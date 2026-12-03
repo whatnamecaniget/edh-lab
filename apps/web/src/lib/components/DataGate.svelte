@@ -2,6 +2,9 @@
 import type { Snippet } from "svelte";
 import { onMount } from "svelte";
 import { cardData } from "$lib/data/cardData.svelte";
+import Banner from "./Banner.svelte";
+import Button from "./Button.svelte";
+import Panel from "./Panel.svelte";
 
 let { children }: { children: Snippet } = $props();
 
@@ -35,11 +38,12 @@ const pct = $derived.by(() => {
 	{/if}
 	{@render children()}
 {:else if cardData.status === 'error'}
-	<section class="panel" role="alert" data-testid="data-error">
-		<h2>Card data did not load</h2>
-		<p>{cardData.error}</p>
-		<button type="button" onclick={() => cardData.reload()}>Try again</button>
-	</section>
+	<div data-testid="data-error">
+		<Panel as="section">
+			<Banner tone="error" title="Card data did not load">{cardData.error}</Banner>
+			<div class="retry"><Button variant="primary" onclick={() => cardData.reload()}>Try again</Button></div>
+		</Panel>
+	</div>
 {:else}
 	<section class="panel" role="status" aria-live="polite" data-testid="data-loading">
 		<h2>Loading card data</h2>
@@ -47,3 +51,7 @@ const pct = $derived.by(() => {
 		<progress max="100" value={pct ?? undefined} aria-label="Download progress"></progress>
 	</section>
 {/if}
+
+<style>
+	.retry { margin-top: var(--space-4); }
+</style>

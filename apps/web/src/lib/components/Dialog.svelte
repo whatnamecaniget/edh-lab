@@ -28,6 +28,8 @@ $effect(() => {
 
 <style>
 	dialog {
+		margin: auto;
+		max-width: calc(100vw - 2rem);
 		width: min(32rem, calc(100vw - 2rem));
 		padding: 0;
 		border: 1px solid var(--line-strong);
