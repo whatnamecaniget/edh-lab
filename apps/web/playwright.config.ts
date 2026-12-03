@@ -1,6 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
-const PORT = 4173;
+// PW_PORT (or PORT) lets parallel agents run e2e against different preview ports.
+const PORT = Number(process.env.PW_PORT ?? process.env.PORT ?? 4173);
 const BASE = process.env.BASE_PATH ?? "/edh-lab";
 
 export default defineConfig({
@@ -13,6 +14,8 @@ export default defineConfig({
     trace: "retain-on-failure",
     // Locally the browser download may be blocked; PW_CHANNEL=chrome uses system Chrome.
     ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}),
+    // CHROME_PATH points at a system Chrome binary (same convention as scripts/ci/lib.mjs).
+    ...(process.env.CHROME_PATH ? { launchOptions: { executablePath: process.env.CHROME_PATH } } : {}),
   },
   webServer: {
     command: `BASE_PATH=${BASE} vite build && BASE_PATH=${BASE} vite preview --port ${PORT} --strictPort`,
