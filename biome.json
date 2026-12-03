@@ -1,0 +1,6 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.0.0/schema.json",
+  "files": { "includes": ["**", "!**/node_modules", "!**/build", "!**/.svelte-kit", "!**/dist", "!.claude/skills/**", "!**/test/fixtures/**/*.json"] },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 110 },
+  "linter": { "rules": { "recommended": true } }
+}
