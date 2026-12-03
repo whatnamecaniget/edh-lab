@@ -7,6 +7,16 @@ import type { CompareOp } from "./ast.ts";
 const NON_ASCII = /[\u0080-￿]/;
 
 /** Lower-case, diacritic-insensitive text ("Nazgûl" → "nazgul", "Æther" → "aether", curly → straight quotes). */
+/** Oracle text without reminder text (parenthesised), as Scryfall's `o:` searches it. */
+export function stripReminder(s: string): string {
+  let prev = s;
+  for (;;) {
+    const next = prev.replace(/\([^()]*\)/g, "");
+    if (next === prev) return next.replace(/[ \t]+\n/g, "\n").replace(/ {2,}/g, " ");
+    prev = next;
+  }
+}
+
 export function normaliseText(s: string): string {
   const lower = s.toLowerCase();
   if (!NON_ASCII.test(lower)) return lower;
@@ -407,7 +417,7 @@ export function regexRisk(src: string): string | undefined {
 export function userRegExp(src: string): RegExp | undefined {
   if (regexRisk(src) !== undefined) return undefined;
   try {
-    return new RegExp(src, "i");
+    return new RegExp(src, "im");
   } catch {
     return undefined;
   }

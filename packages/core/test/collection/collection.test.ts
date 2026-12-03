@@ -322,3 +322,24 @@ describe("performance", () => {
     expect(ms).toBeLessThan(3000);
   });
 });
+
+describe("plain text 200-row fixture (F1 gate)", () => {
+  it("text: parses 100% of 200 rows with correct name/qty/foil/set/cn", () => {
+    const text = expected
+      .map((e) => `${e.qty}x ${e.name} (${(e.set ?? "").toUpperCase()}) ${e.cn}${e.foil ? " *F*" : ""}`)
+      .join("\n");
+    expect(detectFormat(text)).toBe("text");
+    const { rows, warnings } = parseCollection(text);
+    expect(warnings).toEqual([]);
+    expect(rows).toHaveLength(200);
+    rows.forEach((r, i) => {
+      const e = expected[i];
+      expect(r.source).toBe("text");
+      expect(r.name).toBe(e?.name);
+      expect(r.qty).toBe(e?.qty);
+      expect(r.foil).toBe(e?.foil);
+      expect(r.set).toBe(e?.set);
+      expect(r.cn).toBe(e?.cn);
+    });
+  });
+});
