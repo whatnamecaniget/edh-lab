@@ -68,14 +68,14 @@ acceptance: STATE.md shows the run; Phase 0 gate (preview URL live, CI green) re
 
 ## Phase 1 — Card data and collection (cards to be written by the orchestrator)
 
-- T-010 Data: Commander Spellbook combos ingest (weekly) → `combos.json.gz` · sonnet/medium
-- T-011 Data: Scryfall otag role lists (ramp, draw, removal, wipe, tutor, counter, protection, recursion, wincon…) → `roles.json` · sonnet/medium
-- T-012 Data: Game Changers list + banlist + Comprehensive Rules text into `data` · haiku/medium
+- T-010 Data: Commander Spellbook combos ingest (weekly) → `combos.json.gz` · sonnet/medium · status: doing (planning session, 2026-12-03)
+- T-011 Data: Scryfall otag role lists (ramp, draw, removal, wipe, tutor, counter, protection, recursion, wincon…) → `roles.json` · sonnet/medium · status: doing (planning session, 2026-12-03)
+- T-012 Data: Game Changers list + banlist + Comprehensive Rules text into `data` · haiku/medium · status: doing (planning session, 2026-12-03)
 - T-013 Web: data loader (fetch `/edh-lab/data/*`, cache in IndexedDB, version check via meta.json) · sonnet/medium
-- T-014 Core: collection CSV/text parsers (ManaBox, Delver Lens, Dragon Shield, Moxfield, Archidekt, plain list) with 200-row fixtures each · sonnet/medium
+- T-014 Core: collection CSV/text parsers (ManaBox, Delver Lens, Dragon Shield, Moxfield, Archidekt, plain list) with 200-row fixtures each · sonnet/medium · status: doing (planning session, 2026-12-03)
 - T-015 Web: collection store (Dexie), import flow, merge/replace, JSON backup/restore · sonnet/medium
 - T-016 Web: collection browser — virtualised card grid, filters, totals in EUR · sonnet/medium
-- T-017 Core: Scryfall search-syntax subset parser + 50 reference queries · opus/high
+- T-017 Core: Scryfall search-syntax subset parser + 50 reference queries · opus/high · status: doing (planning session, 2026-12-03)
 - T-018 Web: deck check page — paste a list, see the validator report · sonnet/medium
 - T-019 Web: design system pass — tokens, card component, mana/set symbols, states · sonnet/medium + visual review
 - Gate P1: F1–F3 "done when" checks pass (docs/PLAN.md §Feature specs).
