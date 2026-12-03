@@ -48,3 +48,40 @@ export function parseCsv(input: string, delimiter = ","): string[][] {
   if (touched || field !== "" || record.length > 0) endRecord();
   return records;
 }
+
+const KNOWN_COLUMNS = new Set([
+  "name",
+  "card name",
+  "quantity",
+  "qty",
+  "count",
+  "tradelist count",
+  "edition",
+  "edition code",
+  "set code",
+  "set name",
+  "printing",
+  "folder name",
+  "foil",
+  "finish",
+  "scryfall id",
+  "manabox id",
+  "collector number",
+  "collector's number",
+  "language",
+  "condition",
+]);
+
+/** Normalise a header cell for column-name comparison. */
+export const headerCell = (c: string): string => c.trim().toLowerCase().replace(/\s+/g, " ");
+
+/**
+ * Sniff a `;` delimiter for a CSV with no `sep=` line (European Excel exports).
+ * True when the first line split on `;` has at least 2 known column names,
+ * so a text line such as "Sol Ring; foil" stays plain text.
+ */
+export function isSemicolonHeader(firstLine: string): boolean {
+  if (!firstLine.includes(";")) return false;
+  const cells = parseCsv(firstLine, ";")[0] ?? [];
+  return cells.filter((c) => KNOWN_COLUMNS.has(headerCell(c))).length >= 2;
+}
