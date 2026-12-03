@@ -30,6 +30,12 @@ export interface ManualOverride {
   source: string;
 }
 
+/**
+ * Commander-format rule exceptions. A companion ban like Lutri's is a Wizards Commander-format announcement
+ * (the Commander banned/companion list), not Comprehensive Rules text, so it carries no CR number.
+ * The card is Lutri, the Spellchaser. Scryfall has no companion field: the stale check only sees Scryfall's
+ * commander legality changing away from `scryfallStatus`. It cannot detect Wizards lifting a companion ban.
+ */
 export const MANUAL_OVERRIDES: readonly ManualOverride[] = [
   {
     name: "Lutri, the Spellchaser",
@@ -147,7 +153,13 @@ export async function fetchOverrides(
   const http = opts.http ?? createRequester(MIN_REQUEST_GAP_MS, opts.deps);
   const legalityByName = new Map<string, ScryfallLegality | undefined>();
   for (const o of MANUAL_OVERRIDES) {
-    legalityByName.set(o.name, await fetchNamedLegality(o.name, http));
+    // The stale check is advisory: a failed lookup becomes an `unverified` entry, never a build failure.
+    try {
+      legalityByName.set(o.name, await fetchNamedLegality(o.name, http));
+    } catch (err) {
+      opts.log?.(`OVERRIDE CHECK FAILED: ${o.name}: ${err instanceof Error ? err.message : String(err)}`);
+      legalityByName.set(o.name, undefined);
+    }
   }
   const staleOverrides = findStaleOverrides(MANUAL_OVERRIDES, legalityByName);
   for (const s of staleOverrides) opts.log?.(staleLogLine(s));

@@ -99,7 +99,10 @@ Accept, retry on 429/5xx; each retry is logged as `retry N: HTTP <status> ... wa
 
 ### Override schema
 
-Overrides live only in `MANUAL_OVERRIDES` in `src/weekly/overrides.ts` (the single source). The validator's own
+Overrides live only in `MANUAL_OVERRIDES` in `src/weekly/overrides.ts` (the single source). The card is Lutri,
+the Spellchaser (not "Spellshifter"). Companion-scoped entries must equal core's `BANNED_AS_COMPANION`; a data
+test enforces that. Compatibility: `overrides.json` gained `staleOverrides`, and each override's `note` field was
+renamed to `reason`; everything else is additive. The validator's own
 copy of the companion ban is `BANNED_AS_COMPANION` in `packages/core/src/deck.ts`; when you add or remove an
 override here, update that set too (the core tests cover Lutri).
 
@@ -127,8 +130,11 @@ For each override the weekly run calls Scryfall `cards/named?exact=<name>` and r
 
 Each stale entry goes into `staleOverrides` in `overrides.json` and into the build log as a line
 `OVERRIDE STALE: <card> (<kind>): <message>`. The check never fails the build; grep the weekly log for `OVERRIDE STALE`.
-Only `scryfallStatus` is compared, so an override written against `legal` is not stale while Scryfall says `legal`
-(Scryfall cannot express a companion-only ban, so this is the best available signal).
+What the check can and cannot see: it only detects Scryfall's commander legality moving away from the recorded
+`scryfallStatus`. Scryfall has no companion field, so it cannot detect Wizards lifting a companion ban (for Lutri,
+the Spellchaser the override stays "active" while Scryfall says `legal`). A lookup that throws or returns a
+non-OK status is logged as `OVERRIDE CHECK FAILED` and recorded as `unverified`; it never fails the build.
+Check the Wizards Commander banned list by hand when announcements are made.
 
 - `rules.txt.gz` (T-012): the current Comprehensive Rules text, found by parsing the `.txt` link on
   `https://magic.wizards.com/en/rules`.

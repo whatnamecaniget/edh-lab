@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
+import { BANNED_AS_COMPANION } from "@edh-lab/core";
 import { describe, expect, it } from "vitest";
 import { createRequester, type Requester } from "../src/http.ts";
 import { MIN_REQUEST_GAP_MS, USER_AGENT } from "../src/scryfall/bulk.ts";
@@ -192,6 +193,62 @@ describe("overrides", () => {
       expect.objectContaining({ name: "Lutri, the Spellchaser", kind: "obsolete", current: "banned" }),
     ]);
     expect(lines).toEqual([expect.stringMatching(/^OVERRIDE STALE: Lutri, the Spellchaser \(obsolete\)/)]);
+  });
+
+  /** Scryfall requester where the named lookup is replaced by `named`; everything else uses fixtures. */
+  function withNamed(named: () => Promise<Response>): Requester {
+    const base = env(0).http;
+    return {
+      get: (url, accept) => (url.includes("/cards/named") ? named() : base.get(url, accept)),
+    };
+  }
+
+  it("a throwing named lookup is logged and becomes an unverified stale entry, not a failure", async () => {
+    const lines: string[] = [];
+    const o = await fetchOverrides({
+      http: withNamed(async () => {
+        throw new Error("socket hang up");
+      }),
+      log: (m) => lines.push(m),
+    });
+    expect(o.staleOverrides).toEqual([
+      expect.objectContaining({ name: "Lutri, the Spellchaser", kind: "unverified" }),
+    ]);
+    expect(
+      lines.some((l) => l.includes("OVERRIDE CHECK FAILED: Lutri, the Spellchaser: socket hang up")),
+    ).toBe(true);
+    expect(lines.some((l) => l.startsWith("OVERRIDE STALE: Lutri, the Spellchaser (unverified)"))).toBe(true);
+  });
+
+  it("a 500 from the named lookup becomes an unverified stale entry, not a failure", async () => {
+    const o = await fetchOverrides({
+      http: withNamed(async () => new Response("boom", { status: 500 })),
+    });
+    expect(o.staleOverrides).toEqual([
+      expect.objectContaining({ name: "Lutri, the Spellchaser", kind: "unverified" }),
+    ]);
+    expect(o.gameChangers).toHaveLength(3);
+  });
+
+  it("runWeekly still writes overrides.json with the unverified entry when the lookup fails", async () => {
+    const out = await mkdtemp(join(tmpdir(), "edh-ov-"));
+    const meta = await runWeekly({
+      out,
+      targets: ["overrides"],
+      http: { scryfall: withNamed(async () => new Response("boom", { status: 500 })) },
+    });
+    expect(meta.counts.staleOverrides).toBe(1);
+    const written = JSON.parse(await readFile(join(out, "overrides.json"), "utf8"));
+    expect(written.staleOverrides).toEqual([
+      expect.objectContaining({ name: "Lutri, the Spellchaser", kind: "unverified" }),
+    ]);
+  });
+
+  it("the companion-scoped overrides are exactly core's BANNED_AS_COMPANION set (cross-package guard)", () => {
+    const fromData = MANUAL_OVERRIDES.filter((o) => o.scope === "companion")
+      .map((o) => o.name)
+      .sort();
+    expect(fromData).toEqual([...BANNED_AS_COMPANION].sort());
   });
 });
 

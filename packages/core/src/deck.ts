@@ -197,12 +197,15 @@ function checkIdentity(card: CompactCard, identity: ColourString): ValidationIss
  * Cards on the Commander "banned as a companion" list (announcement of 2026-02-09): legal in the deck or as
  * the commander, not as a companion. Scryfall's legality field cannot express this (it reports Lutri as
  * "banned"), so for these cards a Scryfall "banned" is read as "banned as a companion only".
+ * The ban is a Wizards Commander-format announcement, not Comprehensive Rules text (CR 702.139a only defines
+ * the companion keyword). Mirrored by the companion-scoped entries in packages/data/src/weekly/overrides.ts;
+ * a data test asserts the two lists stay equal.
  */
 export const BANNED_AS_COMPANION: ReadonlySet<string> = new Set(["Lutri, the Spellchaser"]);
 
 /**
- * Format legality comes from the Commander banned list, not the Comprehensive Rules; CR 100.6 is the rule
- * that defers to those documents ("These rules may limit the use of some cards"). See also 113.6n.
+ * Format legality comes from the Commander banned list (a Wizards document), not the Comprehensive Rules.
+ * Issue codes still carry the "100.6" label for compatibility; treat it as a legality label, not CR text.
  */
 function checkLegality(card: CompactCard, errors: ValidationIssue[], warnings: ValidationIssue[]): void {
   const status = card.leg.commander;
