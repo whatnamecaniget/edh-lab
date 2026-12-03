@@ -156,16 +156,16 @@ acceptance: `node scripts/ci/lighthouse.mjs` locally shows perf ≥ 90 on three 
 ## Follow-ups from Phase 0 reviews (cards to be written by the orchestrator)
 
 - T-020 Web: hero fan clips outer card titles at 1440 px; light-theme panels too low-contrast · sonnet/medium + visual review
-- T-021 Web: playwright PW_PORT/CHROME_PATH + ci.yml least-privilege publish job · status: reviewed/approved on t/T-021 (1183df8), merge after CI confirms T-035 (optional: env CHROME_PATH="" on e2e step)
+- T-021 Web: playwright PW_PORT/CHROME_PATH + ci.yml least-privilege publish job · status: done (65e2db5; publish job verified on CI)
 - T-022 Lint: clear the 47 Biome warnings (mostly unused imports) · haiku/medium
 - T-023 Data: handle `reversible_card` layout; front_card skipped, gc:false omitted · status: done (c9bad66)
 - T-024 Core: real Vehicle/Spacecraft commander fixtures; fixtures verified vs data branch · status: done (5ef660d)
-- T-025 Core: Lutri — Scryfall shows Commander "banned" but it was unbanned 2026-02-09 except as companion; validator keeps a local override list. Re-check overrides against Scryfall weekly · haiku/medium
+- T-025 Core/Data: Lutri override + weekly stale-override check · status: done (ebfbbc5). Owner: fill override `source` URL
 - T-026 Web: import keyrune CSS where set symbols are first used · haiku/low
 - T-027 Data: pick a protection role tag (candidates `protects-creature`, `gives-protection` on scryfall.com/docs/tagger-tags); dropped otags: land-ramp, spot-removal, protection · haiku/medium · status: done in T-033 (protects-creature)
 - T-028 Core: text-list qty heuristics, ; CSV detection, unmatched id/name codes · status: done (fe025b5)
 - T-029 Core: confirm Delver Lens and Archidekt CSV headers against a real export (ask owner for a sample in FEEDBACK if needed) · haiku/medium
-- T-030 Data: after the first real Actions runs, check logs for empty otags and Spellbook field mismatches; fix · sonnet/medium
+- T-030 Data: audit of real Actions runs (data healthy), retry logging · status: done (5b20699)
 
 ### T-033 Data: weekly Spellbook fetch hits HTTP 429 at ~22.5k combos
 
@@ -188,3 +188,75 @@ paths: scripts/ci/lighthouse.mjs, scripts/ci/**, .github/workflows/ci.yml (light
 goal: CI run on main 422b746 (T-034 merge): check/test/build/e2e all success, a11y 100, but Lighthouse perf = 85 (< 90) → ok:false, whereas the run on 42c6133 scored 98. The script already takes the median of 3 runs. Find what varies (`gh run list --repo whatnamecaniget/edh-lab`, `gh run view <id> --log` for the lighthouse step; per-run scores and LCP/TBT/CLS details; external Scryfall CDN hero images in the lab? network throttling on shared runners?) and make the measurement deterministic and the page fast: e.g. block/stub external image hosts in the Lighthouse run, preload/size hero images, use `--throttling-method=simulate` with fixed CPU slowdown, print per-run metrics into the log and into latest.json. Do not lower the 90 threshold.
 acceptance: `node scripts/ci/lighthouse.mjs` locally ≥ 90 on three consecutive runs; the script logs per-run perf + LCP/TBT/CLS; after push, three consecutive CI runs on main have perf ≥ 90 (check `git fetch origin ci-status --depth 1; git show origin/ci-status:latest.json` — you may only verify the first; say so).
 commands: pnpm check && pnpm test && MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab pnpm build && node scripts/ci/lighthouse.mjs
+
+### T-036 Core: re-cite CR 100.6 legality labels
+
+phase: P1 · priority: 3 · deps: none · model: sonnet/medium · status: todo
+paths: packages/core/src/deck.ts, packages/core/test/**
+goal: Generic Commander legality issue codes (banned, not legal, unknown) carry a `100.6` rule label (tournament rules) and older test titles cite CR 100.6. Verify each rule against rules.txt on the `data` branch, re-label with the correct CR number or a non-CR source label ("Commander banned list"), keep issue codes stable.
+acceptance: rules suite green; no test title cites a CR number that does not match the rules text; `pnpm check && pnpm test`.
+
+### T-037 Gate P1 verification (F1–F3)
+
+phase: P1 · priority: 1 · deps: none · model: sonnet/medium · status: doing (builder running on t/T-037)
+paths: packages/core/test/search/**, docs/gate-p1.md, scripts/gate/**
+goal: Verify F1–F3 done-when checks with evidence; build the 50-reference-query F2 suite (env-gated).
+acceptance: docs/gate-p1.md table all PASS.
+
+## Phase 2 — Commanders, decks, buying (F4–F6, F8). Gate: checks pass; visual review ≥ 8 on new screens
+
+### T-040 Data: EDHREC weekly cache
+
+phase: P2 · priority: 1 · deps: T-030 · model: sonnet/medium · status: todo
+paths: packages/data/src/edhrec/**, packages/data/test/edhrec*.ts, .github/workflows/data-weekly.yml (add step), packages/data/README.md
+goal: Weekly step (Actions only) fetching EDHREC JSON for the top ~500 commanders by popularity plus any commander id listed in an optional `commanders-extra.json` (owner collection is NOT available in Actions): per commander the card list with inclusion % and synergy, theme tags, average deck cost. 1 request/s max, personal-use User-Agent, retry/backoff as in http.ts, cap output < 6 MB gz → `edhrec.json.gz` on `data`.
+acceptance: unit tests on recorded fixtures (parse, rate limit, 429 backoff, cap); real local run for 5 commanders reports sizes; README documents schema; stale/missing commanders tolerated.
+
+### T-041 Core: commander ranker (F4)
+
+phase: P2 · priority: 1 · deps: T-040, T-010, T-011, T-013, T-016 · model: opus/high · status: todo
+paths: packages/core/src/rank/**, packages/core/test/rank/**
+goal: Pure function `rankCommanders(collection, cards, edhrec, combos, roles, prices, opts)` → ranked list with per-commander breakdown: owned staples (inclusion-weighted), synergy score, completable combos (all pieces owned, or ≤ 2 missing with EUR cost), EUR cost of missing high-inclusion pieces, deck viability (enough owned playables in colour identity). Deterministic, explainable (each score lists contributing cards).
+acceptance: fixtures-based unit tests; documented scoring formula in code comments; Top-10 for a hand-built test collection (≥ 3 archetypes) reviewed by an Opus reviewer against EDHREC data; performance < 500 ms for 5,000 owned cards × 500 commanders.
+
+### T-042 Web: commanders page (F4 UI)
+
+phase: P2 · priority: 2 · deps: T-041, T-019 · model: sonnet/medium + visual review · status: todo
+paths: apps/web/src/routes/commanders/**, apps/web/src/lib/commanders/**, apps/web/e2e/commanders.spec.ts
+goal: Ranked commander grid with breakdown panel (owned staples, combos, missing cost), filters (colour identity, budget), links to deck builder; DataGate + empty states.
+acceptance: e2e with fixtures; screenshots 390/768/1440 × both themes, visual avg ≥ 8, none < 7; axe clean.
+
+### T-043 Core: deck builder (F5)
+
+phase: P2 · priority: 1 · deps: T-041 · model: opus/high · status: todo
+paths: packages/core/src/build/**, packages/core/test/build/**
+goal: `buildDeck(commander(s), collection, cards, edhrec, roles, targets, opts)` → legal 99 from owned cards (+ optional cheap buys under a EUR budget) honouring role targets (ramp/draw/removal/wipe/tutor/protection/wincon, land count, curve), colour-source balance; editing helpers (swap, add, remove with revalidation); stats (curve, colour sources, role counts).
+acceptance: every auto-built deck validates with `validateCommanderDeck` over ≥ 20 generated scenarios (different commanders/collections); role counts within targets; deterministic given a seed; performance < 1 s.
+
+### T-044 Web: deck builder page (F5 UI)
+
+phase: P2 · priority: 2 · deps: T-043, T-018, T-019 · model: sonnet/medium + visual review · status: todo
+paths: apps/web/src/routes/decks/build/**, apps/web/src/lib/deckbuild/**, apps/web/e2e/deck-build.spec.ts
+goal: Pick commander → generate deck → card list grouped by role/type with images, curve + colour-source charts (Observable Plot), swap suggestions, validation banner, save decks in Dexie, export (text/Moxfield/Archidekt).
+acceptance: e2e (generate, edit, reload persists); screenshots both themes at 3 widths, avg ≥ 8, none < 7.
+
+### T-045 Core: budget upgrader + Cardmarket Wants export (F6)
+
+phase: P2 · priority: 2 · deps: T-043 · model: sonnet/medium · status: todo
+paths: packages/core/src/upgrade/**, packages/core/test/upgrade/**
+goal: Given a deck, collection and EUR budget → ranked buy list by value score (inclusion %, synergy, role need, price); output Cardmarket Wants list text in their import format ("1 Card Name" per line; verify format with a quick source check) plus CSV.
+acceptance: unit tests; picks beat a random baseline on the value score over ≥ 20 scenarios; export format test; total price under budget.
+
+### T-046 Web: upgrader page (F6 UI)
+
+phase: P2 · priority: 3 · deps: T-045, T-044 · model: sonnet/medium + visual review · status: todo
+paths: apps/web/src/routes/decks/upgrade/**, apps/web/src/lib/upgrade/**, apps/web/e2e/upgrade.spec.ts
+goal: Budget slider, ranked buy list with images/prices, one-click Wants copy/download.
+acceptance: e2e; visual review ≥ 8.
+
+### T-047 Pod mode (F8)
+
+phase: P2 · priority: 3 · deps: T-018 · model: sonnet/medium + visual review · status: todo
+paths: apps/web/src/routes/pod/**, apps/web/src/lib/pod/**, packages/core/src/pod/**, apps/web/e2e/pod.spec.ts
+goal: Add friends' decks by pasted list or Archidekt URL (fetch from the browser if CORS allows; otherwise paste-only with a clear message), validate each, bracket/power estimate (Game Changers count, combos, tutors, MV curve), store pod in Dexie, share via URL hash.
+acceptance: pod decks validate; e2e; visual review ≥ 8; decks exportable to the gauntlet format (JSON) for T-9xx later.
