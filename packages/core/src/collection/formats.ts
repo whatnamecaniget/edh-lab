@@ -1,4 +1,4 @@
-import { parseCsv } from "./csv.ts";
+import { isSemicolonHeader, parseCsv } from "./csv.ts";
 import type { CollectionRow, ImportFormat, ParseResult } from "./types.ts";
 
 /** Lower-cased header aliases per logical field. First alias present in the header wins. */
@@ -124,6 +124,8 @@ export function parseCsvFormat(text: string, format: Exclude<ImportFormat, "text
   if (sep) {
     delimiter = sep[1] as string;
     body = body.slice(sep[0].length);
+  } else if (isSemicolonHeader(body.split(/\r\n|\r|\n/).find((l) => l.trim() !== "") ?? "")) {
+    delimiter = ";";
   }
   const records = parseCsv(body, delimiter);
   const head = records.shift();
