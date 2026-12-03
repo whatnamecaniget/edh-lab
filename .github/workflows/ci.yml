@@ -1,0 +1,109 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: write # only the main-branch publish step writes (to the ci-status branch)
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  CI_OUT_DIR: ${{ github.workspace }}/apps/web/ci-out
+  CHROME_PATH: /usr/bin/google-chrome
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Record start time
+        id: start
+        run: echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install
+
+      # Every step below runs even if an earlier one failed, so latest.json records each outcome.
+      - name: Check
+        id: check
+        if: always()
+        run: pnpm check
+
+      - name: Test
+        id: test
+        if: always()
+        run: |
+          pnpm test
+          node --test "scripts/**/*.test.mjs"
+
+      - name: Build
+        id: build
+        if: always()
+        run: pnpm build
+
+      - name: Install Playwright browser
+        id: pw
+        if: always()
+        run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+
+      - name: E2E
+        id: e2e
+        if: always()
+        run: pnpm --filter web e2e
+
+      - name: Screenshots and axe
+        id: screens
+        if: always()
+        run: node scripts/ci/screens.mjs
+
+      - name: Lighthouse
+        id: lighthouse
+        if: always()
+        run: node scripts/ci/lighthouse.mjs
+
+      - name: Write latest.json
+        if: always()
+        env:
+          CI_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          CI_REF: ${{ github.head_ref || github.ref }}
+          CI_STARTED_AT: ${{ steps.start.outputs.at }}
+          CI_OUTCOME_CHECK: ${{ steps.check.outcome }}
+          CI_OUTCOME_TEST: ${{ steps.test.outcome }}
+          CI_OUTCOME_BUILD: ${{ steps.build.outcome }}
+          CI_OUTCOME_E2E: ${{ steps.e2e.outcome }}
+          CI_OUTCOME_SCREENS: ${{ steps.screens.outcome }}
+          CI_OUTCOME_LIGHTHOUSE: ${{ steps.lighthouse.outcome }}
+        run: |
+          mkdir -p "$CI_OUT_DIR"
+          node scripts/ci/write-status.mjs
+          cat "$CI_OUT_DIR/latest.json"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-results
+          path: |
+            apps/web/ci-out
+            apps/web/playwright-report
+          if-no-files-found: ignore
+
+      - name: Publish to ci-status branch
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/ci/publish-status.sh
