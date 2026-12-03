@@ -10,9 +10,7 @@ T-034, T-018, T-016, T-028, T-023, T-035, T-024, T-021, T-025, T-030; T-008 clos
 
 ## In flight (builders on branches, not yet reviewed/merged)
 
-- t/T-037 Gate P1 F1–F3 verification + 50 reference-query suite (docs/gate-p1.md) — sonnet
-- t/T-040 EDHREC weekly cache (data) — sonnet
-- t/T-036 re-cite CR 100.6 legality labels (core) — sonnet
+- t/T-037 Gate P1 F1–F3 verification + 50 reference-query suite (docs/gate-p1.md) — sonnet (still running)
   Each: take hand-back, spawn a different reviewer (T-036 → opus/high), then haiku integrator merges, then mark done in TASKS.md/STATE.md.
 
 ## Next

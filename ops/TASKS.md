@@ -191,7 +191,7 @@ commands: pnpm check && pnpm test && MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab pnpm 
 
 ### T-036 Core: re-cite CR 100.6 legality labels
 
-phase: P1 · priority: 3 · deps: none · model: sonnet/medium · status: todo
+phase: P1 · priority: 3 · deps: none · model: sonnet/medium · status: done (604d44e)
 paths: packages/core/src/deck.ts, packages/core/test/**
 goal: Generic Commander legality issue codes (banned, not legal, unknown) carry a `100.6` rule label (tournament rules) and older test titles cite CR 100.6. Verify each rule against rules.txt on the `data` branch, re-label with the correct CR number or a non-CR source label ("Commander banned list"), keep issue codes stable.
 acceptance: rules suite green; no test title cites a CR number that does not match the rules text; `pnpm check && pnpm test`.
@@ -207,7 +207,7 @@ acceptance: docs/gate-p1.md table all PASS.
 
 ### T-040 Data: EDHREC weekly cache
 
-phase: P2 · priority: 1 · deps: T-030 · model: sonnet/medium · status: todo
+phase: P2 · priority: 1 · deps: T-030 · model: sonnet/medium · status: done (8087251; real weekly run pending: check logs/edhrec.json.gz on data)
 paths: packages/data/src/edhrec/**, packages/data/test/edhrec*.ts, .github/workflows/data-weekly.yml (add step), packages/data/README.md
 goal: Weekly step (Actions only) fetching EDHREC JSON for the top ~500 commanders by popularity plus any commander id listed in an optional `commanders-extra.json` (owner collection is NOT available in Actions): per commander the card list with inclusion % and synergy, theme tags, average deck cost. 1 request/s max, personal-use User-Agent, retry/backoff as in http.ts, cap output < 6 MB gz → `edhrec.json.gz` on `data`.
 acceptance: unit tests on recorded fixtures (parse, rate limit, 429 backoff, cap); real local run for 5 commanders reports sizes; README documents schema; stale/missing commanders tolerated.
