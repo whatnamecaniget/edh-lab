@@ -1,0 +1,216 @@
+import { createReadStream } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { gzipSync } from "node:zlib";
+import {
+	CARD_SCHEMA_VERSION,
+	type CardFace,
+	type CompactCard,
+	type CompactPrint,
+	type Legality,
+} from "@edh-lab/core";
+import { chain } from "stream-chain";
+import streamJson from "stream-json";
+import streamArray from "stream-json/streamers/StreamArray.js";
+import type { ScryfallCard, ScryfallFace } from "./types.ts";
+
+export const LEGALITY_FORMATS = [
+	"commander",
+	"brawl",
+	"standardbrawl",
+	"oathbreaker",
+	"duel",
+	"paupercommander",
+	"predh",
+	"vintage",
+	"legacy",
+	"modern",
+	"pioneer",
+	"standard",
+	"pauper",
+] as const;
+
+/** Layouts that are not real, deck-buildable cards. */
+export const SKIPPED_LAYOUTS: ReadonlySet<string> = new Set([
+	"token",
+	"double_faced_token",
+	"emblem",
+	"art_series",
+	"vanguard",
+	"planar",
+	"scheme",
+]);
+
+export function isGameCard(c: ScryfallCard): boolean {
+	if (c.object !== undefined && c.object !== "card") return false;
+	if (SKIPPED_LAYOUTS.has(c.layout)) return false;
+	return true;
+}
+
+/** Streams the elements of a (possibly ~500 MB) top-level JSON array one at a time. */
+export async function* streamCards(path: string): AsyncGenerator<ScryfallCard> {
+	const pipe = chain([
+		createReadStream(path),
+		streamJson.parser(),
+		streamArray.streamArray(),
+	]);
+	for await (const item of pipe as AsyncIterable<{ value: ScryfallCard }>) {
+		yield item.value;
+	}
+}
+
+const WUBRG = "WUBRG";
+export function colourString(colours: readonly string[] | undefined): string {
+	const set = new Set(colours ?? []);
+	return [...WUBRG].filter((c) => set.has(c)).join("");
+}
+
+export function parsePrice(v: string | null | undefined): number | null {
+	if (v === null || v === undefined || v === "") return null;
+	const n = Number(v);
+	return Number.isFinite(n) ? n : null;
+}
+
+function mapLegalities(src: Record<string, string> | undefined) {
+	const out: Record<string, Legality> = {};
+	for (const f of LEGALITY_FORMATS) {
+		const v = src?.[f];
+		out[f] =
+			v === "legal" || v === "banned" || v === "restricted" ? v : "not_legal";
+	}
+	return out;
+}
+
+function mapFace(f: ScryfallFace): CardFace {
+	const face: CardFace = {
+		name: f.name,
+		mc: f.mana_cost ?? "",
+		type: f.type_line ?? "",
+		text: f.oracle_text ?? "",
+	};
+	if (f.colors) face.colors = colourString(f.colors);
+	if (f.color_indicator) face.ind = colourString(f.color_indicator);
+	return face;
+}
+
+export function compactCard(
+	c: ScryfallCard,
+	eur: number | null,
+): CompactCard | null {
+	if (!c.oracle_id || !isGameCard(c)) return null;
+	const faces = c.card_faces;
+	const front = faces?.[0];
+
+	const card: CompactCard = {
+		oid: c.oracle_id,
+		name: c.name,
+		layout: c.layout,
+		mc: c.mana_cost || front?.mana_cost || "",
+		mv: c.cmc ?? 0,
+		type: c.type_line ?? front?.type_line ?? "",
+		text:
+			c.oracle_text ??
+			faces?.map((f) => f.oracle_text ?? "").join("\n//\n") ??
+			"",
+		ci: colourString(c.color_identity),
+		colors: colourString(c.colors ?? front?.colors),
+		kw: c.keywords ?? [],
+		leg: mapLegalities(c.legalities),
+		eur,
+		img: c.image_uris?.normal ?? front?.image_uris?.normal ?? "",
+		set: c.set,
+	};
+	if (c.color_indicator) card.ind = colourString(c.color_indicator);
+	if (faces && faces.length > 0) card.faces = faces.map(mapFace);
+	const pow = c.power ?? front?.power;
+	const tou = c.toughness ?? front?.toughness;
+	const loy = c.loyalty ?? front?.loyalty;
+	if (pow !== undefined) card.pow = pow;
+	if (tou !== undefined) card.tou = tou;
+	if (loy !== undefined) card.loy = loy;
+	if (typeof c.game_changer === "boolean") card.gc = c.game_changer;
+	if (typeof c.edhrec_rank === "number") card.rank = c.edhrec_rank;
+	return card;
+}
+
+export function compactPrint(c: ScryfallCard): CompactPrint | null {
+	if (!c.oracle_id || !isGameCard(c)) return null;
+	return {
+		id: c.id,
+		oid: c.oracle_id,
+		set: c.set,
+		cn: c.collector_number,
+		lang: c.lang,
+		eur: parsePrice(c.prices?.eur),
+		eurFoil: parsePrice(c.prices?.eur_foil),
+	};
+}
+
+export interface CompactInput {
+	oraclePath: string;
+	defaultPath: string;
+	scryfallUpdatedAt: { oracle: string; default: string };
+}
+
+export interface CompactResult {
+	cards: CompactCard[];
+	prints: CompactPrint[];
+}
+
+/** Streams both bulk files and builds the compact records. */
+export async function compact(input: CompactInput): Promise<CompactResult> {
+	const prints: CompactPrint[] = [];
+	const cheapest = new Map<string, number>();
+	for await (const raw of streamCards(input.defaultPath)) {
+		const p = compactPrint(raw);
+		if (!p) continue;
+		prints.push(p);
+		if (p.eur !== null) {
+			const prev = cheapest.get(p.oid);
+			if (prev === undefined || p.eur < prev) cheapest.set(p.oid, p.eur);
+		}
+	}
+
+	const cards: CompactCard[] = [];
+	const seen = new Set<string>();
+	for await (const raw of streamCards(input.oraclePath)) {
+		const oid = raw.oracle_id;
+		if (!oid || seen.has(oid)) continue;
+		const card = compactCard(raw, cheapest.get(oid) ?? null);
+		if (!card) continue;
+		seen.add(oid);
+		cards.push(card);
+	}
+	return { cards, prints };
+}
+
+export interface Meta {
+	schemaVersion: number;
+	builtAt: string;
+	scryfallUpdatedAt: { oracle: string; default: string };
+	counts: { cards: number; prints: number };
+}
+
+/** Runs the compaction and writes cards.json.gz, prints.json.gz and meta.json into outDir. */
+export async function writeOutputs(
+	input: CompactInput,
+	outDir: string,
+	now: () => Date = () => new Date(),
+): Promise<Meta> {
+	const { cards, prints } = await compact(input);
+	const meta: Meta = {
+		schemaVersion: CARD_SCHEMA_VERSION,
+		builtAt: now().toISOString(),
+		scryfallUpdatedAt: input.scryfallUpdatedAt,
+		counts: { cards: cards.length, prints: prints.length },
+	};
+	await mkdir(outDir, { recursive: true });
+	const gz = (v: unknown) => gzipSync(JSON.stringify(v), { level: 9 });
+	await writeFile(join(outDir, "cards.json.gz"), gz(cards));
+	await writeFile(join(outDir, "prints.json.gz"), gz(prints));
+	await writeFile(
+		join(outDir, "meta.json"),
+		`${JSON.stringify(meta, null, 2)}\n`,
+	);
+	return meta;
+}
