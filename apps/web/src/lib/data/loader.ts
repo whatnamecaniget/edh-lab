@@ -16,6 +16,7 @@ export interface CachedFile {
 export interface FileCache {
   get(name: string): Promise<CachedFile | undefined>;
   put(file: CachedFile): Promise<void>;
+  delete(name: string): Promise<void>;
 }
 
 export type Parser = (files: { cards: ArrayBuffer; prints: ArrayBuffer }) => Promise<Parsed>;
@@ -106,6 +107,10 @@ async function fromCache(opts: LoadOptions, cached: CachedSet, stale: boolean): 
   return { ...parsed, meta, stale };
 }
 
+async function dropCache(cache: FileCache): Promise<void> {
+  for (const name of [META, CARDS, PRINTS]) await cache.delete(name).catch(() => undefined);
+}
+
 async function readCache(cache: FileCache): Promise<CachedSet | undefined> {
   try {
     const [meta, cards, prints] = await Promise.all([cache.get(META), cache.get(CARDS), cache.get(PRINTS)]);
@@ -120,7 +125,7 @@ async function readCache(cache: FileCache): Promise<CachedSet | undefined> {
  * from the cached copy. If the network fails and a cache exists, uses it and marks the result stale.
  */
 export async function loadCardData(opts: LoadOptions): Promise<LoadResult> {
-  const cached = await readCache(opts.cache);
+  let cached = await readCache(opts.cache);
   let meta: DataMeta;
   let metaBytes: ArrayBuffer;
   let cardsBytes: ArrayBuffer;
@@ -129,13 +134,30 @@ export async function loadCardData(opts: LoadOptions): Promise<LoadResult> {
     metaBytes = await download(opts, META, "meta");
     meta = parseMeta(metaBytes);
     if (cached && cached.cards.builtAt === meta.builtAt && cached.prints.builtAt === meta.builtAt) {
-      return await fromCache(opts, { ...cached, meta: { ...cached.meta, bytes: metaBytes } }, false);
+      try {
+        return await fromCache(opts, { ...cached, meta: { ...cached.meta, bytes: metaBytes } }, false);
+      } catch (err) {
+        if (err instanceof SchemaError) throw err;
+        // Corrupt cache: drop it and download fresh copies below.
+        await dropCache(opts.cache);
+        cached = undefined;
+      }
     }
     cardsBytes = await download(opts, CARDS, "download");
     printsBytes = await download(opts, PRINTS, "download");
   } catch (err) {
     if (err instanceof SchemaError) throw err;
-    if (cached) return fromCache(opts, cached, true);
+    if (cached) {
+      try {
+        return await fromCache(opts, cached, true);
+      } catch (e) {
+        if (e instanceof SchemaError) throw e;
+        await dropCache(opts.cache);
+        throw new DataError(
+          "The saved card data is damaged and the network is unavailable. Reconnect and reload to download it again.",
+        );
+      }
+    }
     const why = err instanceof Error ? err.message : String(err);
     throw new DataError(`Could not download the card data (${why}). Check your connection and try again.`);
   }

@@ -29,11 +29,11 @@ function woff2Only(): Plugin {
 }
 
 /**
- * Dev only: serve static/data-fixtures at /data/ and /edh-lab/data/ (where production serves the
+ * Dev only: serve dev-fixtures at /data/ and /edh-lab/data/ (where production serves the
  * `data` branch). Not part of the build, so fixtures never replace real data.
  */
 function devDataFixtures(): Plugin {
-  const root = fileURLToPath(new URL("./static/data-fixtures/", import.meta.url));
+  const root = fileURLToPath(new URL("./dev-fixtures/", import.meta.url));
   return {
     name: "dev-data-fixtures",
     apply: "serve",

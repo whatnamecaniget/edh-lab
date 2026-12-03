@@ -20,4 +20,8 @@ export class DexieFileCache implements FileCache {
   async put(file: CachedFile): Promise<void> {
     await this.db.datafiles.put(file);
   }
+
+  async delete(name: string): Promise<void> {
+    await this.db.datafiles.delete(name);
+  }
 }
