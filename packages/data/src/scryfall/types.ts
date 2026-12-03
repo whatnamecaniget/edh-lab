@@ -10,6 +10,7 @@ export interface ScryfallPrices {
 
 export interface ScryfallFace {
   name: string;
+  oracle_id?: string;
   mana_cost?: string;
   type_line?: string;
   oracle_text?: string;
