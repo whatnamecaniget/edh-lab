@@ -62,7 +62,7 @@ acceptance: `pnpm --filter @edh-lab/core test` green; ≥ 60 tests titled `CR <n
 
 ### T-008 Autopilot dry run
 
-phase: P0 · priority: 1 · deps: T-002..T-007 · model: (orchestrator) · status: todo
+phase: P0 · priority: 1 · deps: T-002..T-007 · model: (orchestrator) · status: doing
 goal: One full orchestrator loop completes unattended: lock, read, dispatch, review, merge, push, release.
 acceptance: STATE.md shows the run; Phase 0 gate (preview URL live, CI green) recorded.
 
@@ -71,13 +71,86 @@ acceptance: STATE.md shows the run; Phase 0 gate (preview URL live, CI green) re
 - T-010 Data: Commander Spellbook combos ingest (weekly) → `combos.json.gz` · sonnet/medium · status: done (2026-12-03)
 - T-011 Data: Scryfall otag role lists (ramp, draw, removal, wipe, tutor, counter, protection, recursion, wincon…) → `roles.json` · sonnet/medium · status: done (2026-12-03)
 - T-012 Data: Game Changers list + banlist + Comprehensive Rules text into `data` · haiku/medium · status: done (2026-12-03)
-- T-013 Web: data loader (fetch `/edh-lab/data/*`, cache in IndexedDB, version check via meta.json) · sonnet/medium
+
+### T-013 Web: data loader
+
+phase: P1 · priority: 1 · deps: T-006 · model: sonnet/medium · status: todo
+paths: apps/web/src/lib/data/**, apps/web/static/data-fixtures/** (small hand-made fixtures), apps/web/vite.config.ts only if needed
+goal: Load `cards.json.gz`, `prints.json.gz`, `meta.json` (and later weekly files) from `${base}/data/`, cache in IndexedDB (Dexie, table `datafiles`), refetch only when `meta.json` `builtAt` changes, expose a Svelte 5 store `cardData` with `status` (idle|loading|ready|error), `cards`, `prints`, `index` (core `buildIndex`), progress. Decompress with `DecompressionStream('gzip')`; parse off the main thread (a Web Worker) so the UI stays responsive with ~30k cards.
+acceptance:
+
+- unit tests (vitest + fake-indexeddb): cold load fetches and caches; warm load with same `builtAt` makes only the meta request; changed `builtAt` refetches; newer `schemaVersion` major is refused with a clear error; fetch failure with a cache present falls back to the cache and sets `stale: true`
+- in dev (`pnpm --filter web dev`) with fixtures served at `/edh-lab/data/`, the store reaches `ready`
+- a small `DataGate.svelte` shows loading/error/ready states (no spinner-only screens; say what is loading and its size)
+  commands: pnpm --filter web test && pnpm --filter web build && pnpm check
+  notes: schema in packages/data/README.md; types from @edh-lab/core. Deploy copies the `data` branch into build/data/. Dexie is allowed (also used by T-015; add it here with `fake-indexeddb` as a dev dep). Initial JS budget < 250 KB gz: lazy-import the worker and Dexie code paths used only on data pages.
+
+### T-015 Web: collection store, import flow, backup
+
+phase: P1 · priority: 1 · deps: T-013 · model: sonnet/medium · status: todo
+paths: apps/web/src/lib/collection/**, apps/web/src/routes/collection/import/**, apps/web/e2e/collection-import.spec.ts
+goal: Dexie `collection` table (key = oracle_id + printing id + foil + lang; fields qty, name cache), store API (`add/merge/replace/remove/clear`, totals), import page: paste or file-drop → `detectFormat` + `parseCollection` → `matchRows` against the card index → preview (matched count, unmatched list with reason, warnings) → choose Merge or Replace → commit. JSON backup (download) and restore (file input) with schema version.
+acceptance:
+
+- unit tests: merge sums quantities, replace clears first, backup→restore round trips, 5,000-row import commits in < 3 s (fake-indexeddb)
+- e2e (fixture data): paste a 20-line list, preview shows matched/unmatched, commit, reload, cards persist
+- unmatched rows never silently dropped: shown with name and reason; nothing leaves the browser
+  commands: pnpm --filter web test && pnpm --filter web e2e && pnpm check
+  notes: parsers/matcher are in packages/core/src/collection (T-014). Use T-019's components if merged; otherwise plain Tailwind.
+
+### T-016 Web: collection browser
+
+phase: P1 · priority: 2 · deps: T-015, T-019 · model: sonnet/medium · status: todo
+paths: apps/web/src/routes/collection/+page.svelte, apps/web/src/lib/collection-view/**, apps/web/e2e/collection-browser.spec.ts
+goal: Virtualised image grid (windowed rendering, 10k cards smooth) and list view of the owned collection; filter chips (colour identity, type, MV, set, EUR price range), a search box using core `search()` (Scryfall syntax subset), sort (name, MV, price, rank), qty badges, total EUR value and card count header. Card click opens a detail panel (Oracle text, price, legality).
+acceptance:
+
+- unit test: filter + search pipeline over a 10k generated collection runs < 100 ms
+- e2e: with fixture collection, query `t:creature c:g` narrows the grid; EUR total updates with filters
+- empty state when no collection (links to import); screenshots at 390/768/1440 × both themes reviewed
+  commands: pnpm --filter web test && pnpm --filter web e2e && pnpm check
+  notes: images are Scryfall CDN URLs from `img` (never altered); lazy-load; reserve aspect-ratio 488/680.
+
+### T-018 Web: deck check page
+
+phase: P1 · priority: 2 · deps: T-013, T-019 · model: sonnet/medium · status: todo
+paths: apps/web/src/routes/decks/**, apps/web/src/lib/deckcheck/**, apps/web/e2e/deck-check.spec.ts
+goal: Paste a decklist (Moxfield/Archidekt/plain text, with a `Commander` header/section or first-line convention) → resolve names via the card index → run `validateCommanderDeck` → show the report: pass/fail banner, errors and warnings with CR numbers, stats (total, identity pips, lands, Game Changers), unmatched names. Commander picker if not detectable.
+acceptance:
+
+- unit tests for the list→input mapping (commander detection, qty, split/DFC names, unmatched)
+- e2e with fixtures: a legal list shows pass; a list with an off-identity card shows a COLOUR_IDENTITY error naming the card and CR 903.4
+- shareable via URL hash (compressed list), restores on load
+  commands: pnpm --filter web test && pnpm --filter web e2e && pnpm check
+
+### T-019 Web: design system pass
+
+phase: P1 · priority: 1 · deps: none · model: sonnet/medium + visual review · status: todo
+paths: apps/web/src/app.css, apps/web/src/lib/components/**, apps/web/src/lib/theme.ts, apps/web/src/routes/+layout.svelte, apps/web/src/routes/+page.svelte, apps/web/src/routes/lab/kit/**, apps/web/e2e/**
+goal: Tokens (colour, spacing, radius, elevation, type scale) in one place; reusable components: `Card` (real image with placeholder, foil sheen, qty badge, price chip; replaces showcase-only MtgCard usage), `ManaCost`, `SetSymbol` (imports keyrune CSS here — covers T-026), `Button`, `Chip`, `Panel`, `Stat`, `Skeleton`, `Banner` (info/warn/error/success), `Dialog`, form inputs; loading/empty/error states; includes the T-020 fixes (hero fan clips outer card titles at 1440; light-theme panels too low-contrast). Add a `/lab/kit` dev route (not in nav) showing every component in both themes, used for screenshots.
+acceptance:
+
+- axe: 0 serious/critical on `/` and `/lab/kit` in both themes; body-text contrast ≥ 4.5
+- Playwright screenshots at 390/768/1440 × dark/light of `/` and `/lab/kit`; visual review avg ≥ 8, none < 7
+- initial JS stays < 250 KB gz
+  commands: pnpm --filter web test && PW_CHANNEL=chrome pnpm --filter web e2e && pnpm check && pnpm build
+  notes: keep MTG authenticity: real mana symbols (mana-font), real set symbols (keyrune), Scryfall images unaltered.
+
+### T-031 Data: Scryfall bulk now JSONL
+
+phase: P1 · priority: 1 · deps: none · model: sonnet/medium · status: doing
+paths: packages/data/**
+goal: Scryfall's /bulk-data now exposes only `jsonl_download_uri` (gzipped JSON Lines). data-nightly failed on `download_uri` undefined (2026-12-03). Support the new shape; verify with a real run.
+acceptance: unit tests for listing shape + jsonl.gz parsing; real run produces cards/prints/meta.
+
+### T-032 Web: Lighthouse perf ≥ 90 in CI
+
+phase: P0 · priority: 1 · deps: T-019 · model: sonnet/medium · status: todo
+paths: apps/web/**, scripts/ci/lighthouse.mjs
+goal: CI run 47131711291 reports perf 87 (< 90), so `latest.json` has `ok:false`. Find the cause (hero images from the Scryfall named-card redirect? render-blocking fonts? LCP?) and fix; do not lower the threshold.
+acceptance: `node scripts/ci/lighthouse.mjs` locally shows perf ≥ 90 on three consecutive runs; CI `ok:true`.
+
 - T-014 Core: collection CSV/text parsers (ManaBox, Delver Lens, Dragon Shield, Moxfield, Archidekt, plain list) with 200-row fixtures each · sonnet/medium · status: done (2026-12-03)
-- T-015 Web: collection store (Dexie), import flow, merge/replace, JSON backup/restore · sonnet/medium
-- T-016 Web: collection browser — virtualised card grid, filters, totals in EUR · sonnet/medium
-- T-017 Core: Scryfall search-syntax subset parser + 50 reference queries · opus/high · status: done (2026-12-03)
-- T-018 Web: deck check page — paste a list, see the validator report · sonnet/medium
-- T-019 Web: design system pass — tokens, card component, mana/set symbols, states · sonnet/medium + visual review
 - Gate P1: F1–F3 "done when" checks pass (docs/PLAN.md §Feature specs).
 
 ## Follow-ups from Phase 0 reviews (cards to be written by the orchestrator)
