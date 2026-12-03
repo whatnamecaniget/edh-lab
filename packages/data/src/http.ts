@@ -15,6 +15,8 @@ export interface RetryOptions {
   baseMs?: number;
   /** Upper bound for any single wait, including Retry-After (default 120000). */
   maxMs?: number;
+  /** Called before each retry wait, so slow runs explain themselves in the log. */
+  onRetry?: (info: { url: string; status: number; attempt: number; waitMs: number }) => void;
 }
 
 /** Wait before retry number `attempt` (0-based): Retry-After (seconds or HTTP date) if larger than the exponential step. */
@@ -53,7 +55,11 @@ export function createRequester(
         await throttle();
         res = await deps.fetch(url, { headers: { "User-Agent": USER_AGENT, Accept: accept } });
         if (res.status !== 429 && res.status < 500) return res;
-        if (attempt < retries) await deps.sleep(backoffMs(res, attempt, deps.now(), retry));
+        if (attempt < retries) {
+          const waitMs = backoffMs(res, attempt, deps.now(), retry);
+          retry.onRetry?.({ url, status: res.status, attempt: attempt + 1, waitMs });
+          await deps.sleep(waitMs);
+        }
       }
       return res as Response;
     },

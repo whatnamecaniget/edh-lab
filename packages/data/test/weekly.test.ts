@@ -315,6 +315,22 @@ describe("429 handling", () => {
     expect(e.sleeps).toEqual([30_000]);
   });
 
+  it("reports each retry through onRetry", async () => {
+    const seen: { status: number; attempt: number; waitMs: number }[] = [];
+    const responses = [
+      new Response("", { status: 429, headers: { "Retry-After": "60" } }),
+      new Response("ok"),
+    ];
+    let i = 0;
+    const http = createRequester(
+      0,
+      { fetch: (async () => responses[i++]) as unknown as typeof fetch, sleep: async () => {} },
+      { onRetry: (r) => seen.push(r) },
+    );
+    await http.get("https://x/y");
+    expect(seen).toEqual([{ url: "https://x/y", status: 429, attempt: 1, waitMs: 60_000 }]);
+  });
+
   it("caps the wait and retries at least 3 times before giving up", async () => {
     const e = mk([new Response("", { status: 429, headers: { "Retry-After": "99999" } })]);
     expect((await e.http.get("u")).status).toBe(429);
