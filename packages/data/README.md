@@ -57,10 +57,10 @@ Gzipped JSON array of `CompactPrint` for every game printing in `default_cards` 
 
 ```json
 {
-	"schemaVersion": 1,
-	"builtAt": "ISO time",
-	"scryfallUpdatedAt": { "oracle": "…", "default": "…" },
-	"counts": { "cards": 0, "prints": 0 }
+  "schemaVersion": 1,
+  "builtAt": "ISO time",
+  "scryfallUpdatedAt": { "oracle": "…", "default": "…" },
+  "counts": { "cards": 0, "prints": 0 }
 }
 ```
 `schemaVersion` is `CARD_SCHEMA_VERSION`; readers should refuse a newer major than they know.
