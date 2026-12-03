@@ -158,12 +158,12 @@ acceptance: `node scripts/ci/lighthouse.mjs` locally shows perf ≥ 90 on three 
 - T-020 Web: hero fan clips outer card titles at 1440 px; light-theme panels too low-contrast · sonnet/medium + visual review
 - T-021 Web: playwright.config.ts should also honour `CHROME_PATH`; ci.yml should scope `contents: write` to the publish job only · haiku/medium
 - T-022 Lint: clear the 47 Biome warnings (mostly unused imports) · haiku/medium
-- T-023 Data: handle `reversible_card` layout (no top-level oracle_id); decide whether to omit `gc: false` · sonnet/medium
+- T-023 Data: handle `reversible_card` layout; front_card skipped, gc:false omitted · status: done (c9bad66)
 - T-024 Core: real Vehicle/Spacecraft commander fixtures; verify fixtures' `kw` arrays and Friends forever text against data branch · sonnet/medium
 - T-025 Core: Lutri — Scryfall shows Commander "banned" but it was unbanned 2026-02-09 except as companion; validator keeps a local override list. Re-check overrides against Scryfall weekly · haiku/medium
 - T-026 Web: import keyrune CSS where set symbols are first used · haiku/low
 - T-027 Data: pick a protection role tag (candidates `protects-creature`, `gives-protection` on scryfall.com/docs/tagger-tags); dropped otags: land-ramp, spot-removal, protection · haiku/medium · status: done in T-033 (protects-creature)
-- T-028 Core: text-list parser treats a leading number as quantity ("1996 World Champion" → qty 1996); semicolon CSV without `sep=` detected as text; unmatched reasons should distinguish "id not found" · sonnet/medium
+- T-028 Core: text-list qty heuristics, ; CSV detection, unmatched id/name codes · status: done (fe025b5)
 - T-029 Core: confirm Delver Lens and Archidekt CSV headers against a real export (ask owner for a sample in FEEDBACK if needed) · haiku/medium
 - T-030 Data: after the first real Actions runs, check logs for empty otags and Spellbook field mismatches; fix · sonnet/medium
 
