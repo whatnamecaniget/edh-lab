@@ -1,6 +1,6 @@
 # Handoff (local orchestrator, 2026-12-03) — read this first, then ops/STATE.md, ops/TASKS.md
 
-Local session rules: repo cloned at D:\Claude\edh-lab; no add_repo/fire_trigger; max 3 builder/reviewer agents; models/effort per ORCHESTRATOR §5; owner checks in daily. Windows quirks: `pnpm check` is red locally (CRLF + Biome 2.6 vs 2.0 config) — Linux CI is the truth; Playwright webServer fails on `BASE_PATH=` — build with `MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab pnpm build`, run `vite preview --port 4173` in apps/web, then `PW_CHANNEL=chrome pnpm --filter web exec playwright test`; a stale vite preview (node, port 4173) may still be running — stop it. Worktrees live in .claude/worktrees (gitignored).
+Local session rules: repo cloned at D:\Claude\edh-lab; no add_repo/fire_trigger; max 3 builder/reviewer agents; models/effort per ORCHESTRATOR §5; owner checks in daily. Windows quirks: `pnpm check` is green locally since T-034 (.gitattributes eol=lf; if files are CRLF after pulling run `git rm --cached -r -q . && git reset --hard`); Playwright webServer fails on `BASE_PATH=` — build with `MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab pnpm build`, run `vite preview --port 4173` in apps/web, then `PW_CHANNEL=chrome pnpm --filter web exec playwright test`; a stale vite preview (node, port 4173) may still be running — stop it. Worktrees live in .claude/worktrees (gitignored).
 
 ## Done (on main)
 

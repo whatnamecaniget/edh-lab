@@ -176,7 +176,7 @@ acceptance: unit tests for 429 backoff and the cap; real local run of `--only co
 
 ### T-034 CI: `pnpm check` (biome) red on Linux
 
-phase: P0 · priority: 1 · deps: none · model: haiku/medium · status: todo
+phase: P0 · priority: 1 · deps: none · model: haiku/medium · status: done (e9abfc4; biome also ignores .claude/worktrees)
 paths: biome.json, .gitattributes, any file Biome flags (formatting only), apps/web/src/lib/components/*.svelte
 goal: CI run 47177287463 on main (42c6133): check=failure (test/build/e2e/lighthouse pass; perf 98, a11y 100, axe 0). Biome reports 6 errors: formatting of ops/HANDOFF.md, ops/LOCK.json, apps/web/src/lib/components/Field.svelte and other files, plus noUnusedVariables on Svelte `$props()` destructuring in Dialog/Field/ManaCost/PageHead/Stat (false positives for Svelte 5 runes — configure a Biome override for `**/*.svelte` turning noUnusedVariables/noUnusedImports off, or fix properly). Add `.gitattributes` (`* text=auto eol=lf`) so Windows checkouts stop producing CRLF diffs; bump biome.json `$schema` to the installed Biome version if the CLI says it is outdated (`pnpm exec biome migrate --write`). Do formatting-only changes with `pnpm exec biome format --write .` and verify `git diff --ignore-all-space --stat` shows no logic changes.
 acceptance: `pnpm check` green locally (after `git add --renormalize .`) and in CI; ci-status latest.json `ok:true`.
