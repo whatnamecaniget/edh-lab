@@ -13,3 +13,4 @@ test-results/
 /data-out/
 /packages/data/.cache/
 .claude/worktrees/
+.claude/*.out
