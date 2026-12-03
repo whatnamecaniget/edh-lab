@@ -39,6 +39,14 @@ export const SKIPPED_LAYOUTS: ReadonlySet<string> = new Set([
   "scheme",
 ]);
 
+/**
+ * Oracle id of a printing. `reversible_card` printings carry no top-level `oracle_id`
+ * (each face has its own); the first face is taken as the card's identity.
+ */
+export function oracleIdOf(c: ScryfallCard): string | undefined {
+  return c.oracle_id || c.card_faces?.[0]?.oracle_id || undefined;
+}
+
 export function isGameCard(c: ScryfallCard): boolean {
   if (c.object !== undefined && c.object !== "card") return false;
   if (SKIPPED_LAYOUTS.has(c.layout)) return false;
@@ -95,12 +103,13 @@ function mapFace(f: ScryfallFace): CardFace {
 }
 
 export function compactCard(c: ScryfallCard, eur: number | null): CompactCard | null {
-  if (!c.oracle_id || !isGameCard(c)) return null;
+  const oid = oracleIdOf(c);
+  if (!oid || !isGameCard(c)) return null;
   const faces = c.card_faces;
   const front = faces?.[0];
 
   const card: CompactCard = {
-    oid: c.oracle_id,
+    oid,
     name: c.name,
     layout: c.layout,
     mc: c.mana_cost || front?.mana_cost || "",
@@ -123,16 +132,18 @@ export function compactCard(c: ScryfallCard, eur: number | null): CompactCard | 
   if (pow !== undefined) card.pow = pow;
   if (tou !== undefined) card.tou = tou;
   if (loy !== undefined) card.loy = loy;
-  if (typeof c.game_changer === "boolean") card.gc = c.game_changer;
+  // Only `true` is emitted; a missing `gc` means false (keeps cards.json.gz small).
+  if (c.game_changer === true) card.gc = true;
   if (typeof c.edhrec_rank === "number") card.rank = c.edhrec_rank;
   return card;
 }
 
 export function compactPrint(c: ScryfallCard): CompactPrint | null {
-  if (!c.oracle_id || !isGameCard(c)) return null;
+  const oid = oracleIdOf(c);
+  if (!oid || !isGameCard(c)) return null;
   return {
     id: c.id,
-    oid: c.oracle_id,
+    oid,
     set: c.set,
     cn: c.collector_number,
     lang: c.lang,
@@ -145,20 +156,28 @@ export interface CompactInput {
   oraclePath: string;
   defaultPath: string;
   scryfallUpdatedAt: { oracle: string; default: string };
+  /** Optional diagnostic sink (the CLI passes console.log). */
+  log?: (message: string) => void;
 }
 
 export interface CompactResult {
   cards: CompactCard[];
   prints: CompactPrint[];
+  /** Game-card printings dropped for lacking any oracle id, counted per layout. Expected empty. */
+  dropped: Record<string, number>;
 }
 
 /** Streams both bulk files and builds the compact records. */
 export async function compact(input: CompactInput): Promise<CompactResult> {
   const prints: CompactPrint[] = [];
+  const dropped: Record<string, number> = {};
   const cheapest = new Map<string, number>();
   for await (const raw of streamCards(input.defaultPath)) {
     const p = compactPrint(raw);
-    if (!p) continue;
+    if (!p) {
+      if (isGameCard(raw) && !oracleIdOf(raw)) dropped[raw.layout] = (dropped[raw.layout] ?? 0) + 1;
+      continue;
+    }
     prints.push(p);
     if (p.eur !== null) {
       const prev = cheapest.get(p.oid);
@@ -169,14 +188,20 @@ export async function compact(input: CompactInput): Promise<CompactResult> {
   const cards: CompactCard[] = [];
   const seen = new Set<string>();
   for await (const raw of streamCards(input.oraclePath)) {
-    const oid = raw.oracle_id;
+    const oid = oracleIdOf(raw);
     if (!oid || seen.has(oid)) continue;
     const card = compactCard(raw, cheapest.get(oid) ?? null);
     if (!card) continue;
     seen.add(oid);
     cards.push(card);
   }
-  return { cards, prints };
+  const droppedTotal = Object.values(dropped).reduce((a, b) => a + b, 0);
+  input.log?.(
+    droppedTotal === 0
+      ? "dropped 0 game-card printings without an oracle_id"
+      : `dropped ${droppedTotal} game-card printings without an oracle_id: ${JSON.stringify(dropped)}`,
+  );
+  return { cards, prints, dropped };
 }
 
 export interface Meta {

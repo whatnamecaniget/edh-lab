@@ -38,6 +38,12 @@ Types come from `@edh-lab/core` (`CompactCard`, `CompactPrint`, `CARD_SCHEMA_VER
 
 Gzipped JSON array of `CompactCard`, one per Scryfall `oracle_id` from `oracle_cards`.
 
+- `oid`: top-level `oracle_id`, else `card_faces[0].oracle_id` (`reversible_card` printings have no top-level one;
+  the first face is the card's identity, `name` stays Scryfall's `A // B`, `text` joins the face texts).
+  The build logs how many game-card printings were dropped for having no oracle id (expected 0).
+- Layouts kept: every layout not skipped below, including `normal`, `split`, `flip`, `transform`, `modal_dfc`,
+  `meld`, `leveler`, `class`, `case`, `saga`, `adventure`, `mutate`, `prototype`, `battle`, `augment`, `host`,
+  `reversible_card`, and any layout Scryfall adds later (e.g. `front_card`, `prepare`) as long as it has an oracle id.
 - Skipped: layouts `token`, `double_faced_token`, `emblem`, `art_series`, `vanguard`, `planar`, `scheme`,
   and any object whose `object` is not `card`.
 - `mc`: top-level `mana_cost`, else the front face's. `mv` = `cmc`. `type` = `type_line`.
@@ -45,7 +51,7 @@ Gzipped JSON array of `CompactCard`, one per Scryfall `oracle_id` from `oracle_c
 - `ci`, `colors`, `ind`: WUBRG-ordered strings (`""` = colourless). `colors` falls back to the front face's.
 - `faces`: from `card_faces` as `{ name, mc, type, text, colors?, ind? }`. Absent for single-faced cards.
 - `pow`, `tou`, `loy`: top-level, else front face; omitted if absent.
-- `gc`: copied from Scryfall's `game_changer` boolean when present (omitted otherwise).
+- `gc`: `true` only when Scryfall's `game_changer` is true; omitted otherwise (missing means false).
 - `rank`: `edhrec_rank`, omitted if absent.
 - `eur`: cheapest non-foil EUR across all printings in `default_cards`; `null` if none has one.
 - `img`: `image_uris.normal`, else `card_faces[0].image_uris.normal`, else `""`.
