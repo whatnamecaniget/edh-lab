@@ -86,7 +86,7 @@ describe("partner abilities", () => {
     expect(partnerAbilities(F.pir)).toEqual([{ kind: "partnerWith", name: "Toothy, Imaginary Friend" }]);
   });
 
-  it("CR 702.124k: Backgrounds and Time Lord Doctors are recognised from the type line", () => {
+  it("CR 702.124k / 702.124m: Backgrounds and Time Lord Doctors are recognised from the type line", () => {
     expect(isBackground(F.raisedByGiants)).toBe(true);
     expect(isBackground(F.wilson)).toBe(false);
     expect(isTimeLordDoctor(F.tenthDoctor)).toBe(true);

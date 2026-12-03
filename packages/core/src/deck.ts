@@ -41,8 +41,10 @@ export type IssueCode =
 
 export interface ValidationIssue {
   code: IssueCode;
-  /** Comprehensive Rules number, e.g. "903.5b". */
+  /** Comprehensive Rules number, e.g. "903.5b", when source is "cr"; otherwise a label such as "Commander banned list". */
   rule: string;
+  /** "cr": rule is a Comprehensive Rules number. "list": rule names a non-CR source (the Commander banned list). */
+  source: "cr" | "list";
   message: string;
   /** Names of the cards involved. */
   cards?: string[];
@@ -68,8 +70,15 @@ export interface DeckValidation {
 
 export const DECK_SIZE = 100;
 
-const issue = (code: IssueCode, rule: string, message: string, cards?: string[]): ValidationIssue =>
-  cards ? { code, rule, message, cards } : { code, rule, message };
+/** Label for issues that come from the Commander banned list, which is not Comprehensive Rules text. */
+export const BANNED_LIST_LABEL = "Commander banned list";
+/** Label for issues about Scryfall's Commander legality field (not legal, or no data). */
+export const LEGALITY_LABEL = "Commander legality";
+
+const issue = (code: IssueCode, rule: string, message: string, cards?: string[]): ValidationIssue => {
+  const source = /^\d/.test(rule) ? "cr" : "list";
+  return cards ? { code, rule, source, message, cards } : { code, rule, source, message };
+};
 
 /** Commanders as entries of quantity 1, followed by the other cards. */
 function allEntries(input: CommanderDeckInput): DeckEntry[] {
@@ -205,18 +214,18 @@ export const BANNED_AS_COMPANION: ReadonlySet<string> = new Set(["Lutri, the Spe
 
 /**
  * Format legality comes from the Commander banned list (a Wizards document), not the Comprehensive Rules.
- * Issue codes still carry the "100.6" label for compatibility; treat it as a legality label, not CR text.
+ * Its issues use a non-CR label (source "list"); CR 100.6 is about tournament rules and does not apply.
  */
 function checkLegality(card: CompactCard, errors: ValidationIssue[], warnings: ValidationIssue[]): void {
   const status = card.leg.commander;
   if (status === "banned" && BANNED_AS_COMPANION.has(card.name)) return;
   if (status === "banned")
-    errors.push(issue("BANNED", "100.6", `${card.name} is banned in Commander.`, [card.name]));
+    errors.push(issue("BANNED", BANNED_LIST_LABEL, `${card.name} is banned in Commander.`, [card.name]));
   else if (status === "not_legal")
-    errors.push(issue("NOT_LEGAL", "100.6", `${card.name} is not legal in Commander.`, [card.name]));
+    errors.push(issue("NOT_LEGAL", LEGALITY_LABEL, `${card.name} is not legal in Commander.`, [card.name]));
   else if (status === undefined) {
     warnings.push(
-      issue("LEGALITY_UNKNOWN", "100.6", `${card.name} has no Commander legality data.`, [card.name]),
+      issue("LEGALITY_UNKNOWN", LEGALITY_LABEL, `${card.name} has no Commander legality data.`, [card.name]),
     );
   }
 }
@@ -245,7 +254,7 @@ function checkCompanion(
     errors.push(
       issue(
         "BANNED_AS_COMPANION",
-        "100.6",
+        BANNED_LIST_LABEL,
         `${companion.name} is banned as a companion in Commander (it can still be in the deck or be the commander).`,
         [companion.name],
       ),
@@ -257,7 +266,10 @@ function checkCompanion(
     );
     return;
   }
-  if (hasCommander) errors.push(...checkIdentity(companion, identity));
+  // CR 903.11a: a card brought in from outside the game must fit the commander's colour identity.
+  // Not implemented: the 903.11a same-name-as-a-starting-deck-card check (follow-up).
+  if (hasCommander)
+    errors.push(...checkIdentity(companion, identity).map((i) => ({ ...i, rule: "903.11a" })));
   if (LUTRI_CONDITION.test(condition)) {
     // CR 702.139b: the starting deck, which in Commander includes the commander.
     const dupes = [...countByName(entries)]

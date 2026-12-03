@@ -334,30 +334,32 @@ describe("validateCommanderDeck: commanders", () => {
 });
 
 describe("validateCommanderDeck: legality", () => {
-  it("CR 100.6: a banned card is an error (Mana Crypt)", () => {
+  it("Commander banned list: a banned card is an error (Mana Crypt)", () => {
     const r = validateCommanderDeck(deck([F.atraxa], one(F.manaCrypt), WUBG_BASICS));
     const issue = r.errors.find((i) => i.code === "BANNED");
-    expect(issue?.rule).toBe("100.6");
+    expect(issue?.rule).toBe("Commander banned list");
+    expect(issue?.source).toBe("list");
     expect(issue?.cards).toEqual(["Mana Crypt"]);
   });
 
-  it("CR 100.6: a banned card is an error (Dockside Extortionist)", () => {
+  it("Commander banned list: a banned card is an error (Dockside Extortionist)", () => {
     const r = validateCommanderDeck(deck([F.rograkh], one(F.dockside), [F.mountain]));
     expect(codes(r.errors)).toEqual(["BANNED"]);
   });
 
-  it("CR 100.6: a banned card is an error (Black Lotus)", () => {
+  it("Commander banned list: a banned card is an error (Black Lotus)", () => {
     const r = validateCommanderDeck(deck([F.atraxa], one(F.blackLotus), WUBG_BASICS));
     expect(codes(r.errors)).toContain("BANNED");
   });
 
-  it("CR 100.6: a card that is not legal in Commander is an error (Booster Tutor)", () => {
+  it("Commander legality: a card that is not legal in Commander is an error (Booster Tutor)", () => {
     const r = validateCommanderDeck(deck([F.teveshSzat], one(F.boosterTutor), [F.swamp]));
     const issue = r.errors.find((i) => i.code === "NOT_LEGAL");
-    expect(issue?.rule).toBe("100.6");
+    expect(issue?.rule).toBe("Commander legality");
+    expect(issue?.source).toBe("list");
   });
 
-  it("CR 100.6: a banned commander is an error", () => {
+  it("Commander banned list: a banned commander is an error", () => {
     const bannedAtraxa = {
       ...F.atraxa,
       leg: { ...F.atraxa.leg, commander: "banned" as const },
@@ -366,7 +368,7 @@ describe("validateCommanderDeck: legality", () => {
     expect(codes(r.errors)).toContain("BANNED");
   });
 
-  it("CR 100.6: a card with no Commander legality data gets a warning, not an error", () => {
+  it("Commander legality: a card with no Commander legality data gets a warning, not an error", () => {
     const { commander: _drop, ...rest } = F.solRing.leg;
     const unknown = { ...F.solRing, leg: rest };
     const r = validateCommanderDeck(deck([F.atraxa], one(unknown), WUBG_BASICS));
@@ -429,7 +431,7 @@ describe("validateCommanderDeck: companion", () => {
     expect(issue?.cards).toEqual(["Persistent Petitioners"]);
   });
 
-  it("CR 702.139b: Lutri's check ignores repeated basic lands", () => {
+  it("CR 702.139a: Lutri's check ignores repeated basic lands", () => {
     const input = {
       ...deck([F.toothy], [], [F.island]),
       companion: { ...F.lutri, ci: "U" },
@@ -438,11 +440,12 @@ describe("validateCommanderDeck: companion", () => {
     expect(codes(r.errors)).not.toContain("COMPANION_CONDITION");
   });
 
-  it("CR 903.5c: a companion outside the commander's identity is an error (Lutri with mono-G Wilson)", () => {
+  it("CR 903.11a: a companion outside the commander's identity is an error (Lutri with mono-G Wilson)", () => {
     const input = { ...deck([F.wilson], [], [F.forest]), companion: F.lutri };
     const r = validateCommanderDeck(input);
     const issue = r.errors.find((i) => i.code === "COLOUR_IDENTITY");
     expect(issue?.cards).toEqual(["Lutri, the Spellchaser"]);
+    expect(issue?.rule).toBe("903.11a");
   });
 
   it("CR 702.139a: other companion conditions produce a 'not verified' warning (Keruga)", () => {
@@ -461,7 +464,7 @@ describe("validateCommanderDeck: companion", () => {
     expect(codes(validateCommanderDeck(input).errors)).toContain("NOT_A_COMPANION");
   });
 
-  it("CR 100.6: a companion must itself be legal", () => {
+  it("Commander banned list: a companion must itself be legal", () => {
     const banned = {
       ...F.keruga,
       leg: { ...F.keruga.leg, commander: "banned" as const },
@@ -483,11 +486,11 @@ describe("validateCommanderDeck: stats", () => {
     expect(r.stats.colourIdentity).toBe("WUBG");
   });
 
-  it("CR 903.5: stats count Game Changers (Rhystic Study, Cyclonic Rift, Smothering Tithe)", () => {
+  it("stats count Game Changers (Rhystic Study, Cyclonic Rift, Smothering Tithe)", () => {
     expect(r.stats.gameChangers).toBe(3);
   });
 
-  it("CR 903.5: stats count lands, including land creatures and basics", () => {
+  it("stats count lands, including land creatures and basics", () => {
     const basics = input.cards.filter((e) => e.card.type.startsWith("Basic")).reduce((n, e) => n + e.qty, 0);
     // Command Tower, Breeding Pool, Bayou, Dryad Arbor, Wastes + padded basics (Wastes is also basic)
     expect(r.stats.lands).toBe(4 + basics);
