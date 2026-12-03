@@ -74,7 +74,7 @@ acceptance: STATE.md shows the run; Phase 0 gate (preview URL live, CI green) re
 
 ### T-013 Web: data loader
 
-phase: P1 · priority: 1 · deps: T-006 · model: sonnet/medium · status: todo
+phase: P1 · priority: 1 · deps: T-006 · model: sonnet/medium · status: done (e5a45a2)
 paths: apps/web/src/lib/data/**, apps/web/static/data-fixtures/** (small hand-made fixtures), apps/web/vite.config.ts only if needed
 goal: Load `cards.json.gz`, `prints.json.gz`, `meta.json` (and later weekly files) from `${base}/data/`, cache in IndexedDB (Dexie, table `datafiles`), refetch only when `meta.json` `builtAt` changes, expose a Svelte 5 store `cardData` with `status` (idle|loading|ready|error), `cards`, `prints`, `index` (core `buildIndex`), progress. Decompress with `DecompressionStream('gzip')`; parse off the main thread (a Web Worker) so the UI stays responsive with ~30k cards.
 acceptance:
@@ -138,7 +138,7 @@ acceptance:
 
 ### T-031 Data: Scryfall bulk now JSONL
 
-phase: P1 · priority: 1 · deps: none · model: sonnet/medium · status: doing
+phase: P1 · priority: 1 · deps: none · model: sonnet/medium · status: done (1e5c64e)
 paths: packages/data/**
 goal: Scryfall's /bulk-data now exposes only `jsonl_download_uri` (gzipped JSON Lines). data-nightly failed on `download_uri` undefined (2026-12-03). Support the new shape; verify with a real run.
 acceptance: unit tests for listing shape + jsonl.gz parsing; real run produces cards/prints/meta.
