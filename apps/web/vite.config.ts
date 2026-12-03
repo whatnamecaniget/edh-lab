@@ -1,3 +1,6 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { sveltekit } from "@sveltejs/kit/vite";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, type Plugin } from "vite";
@@ -25,8 +28,33 @@ function woff2Only(): Plugin {
   };
 }
 
+/**
+ * Dev only: serve static/data-fixtures at /data/ and /edh-lab/data/ (where production serves the
+ * `data` branch). Not part of the build, so fixtures never replace real data.
+ */
+function devDataFixtures(): Plugin {
+  const root = fileURLToPath(new URL("./static/data-fixtures/", import.meta.url));
+  return {
+    name: "dev-data-fixtures",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const m = /^(?:\/edh-lab)?\/data\/([\w.-]+)$/.exec((req.url ?? "").split("?")[0] ?? "");
+        const file = m?.[1] ? join(root, m[1]) : null;
+        if (!file || !existsSync(file)) return next();
+        res.setHeader(
+          "Content-Type",
+          file.endsWith(".json") ? "application/json" : "application/octet-stream",
+        );
+        res.setHeader("Cache-Control", "no-cache");
+        res.end(readFileSync(file));
+      });
+    },
+  };
+}
+
 const config: UserConfig = {
-  plugins: [woff2Only(), tailwindcss(), sveltekit()],
+  plugins: [woff2Only(), devDataFixtures(), tailwindcss(), sveltekit()],
   test: { include: ["src/**/*.test.ts"], environment: "node" },
 };
 
