@@ -1,0 +1,21 @@
+{
+  "object": "card",
+  "id": "fixture-lutri-printing",
+  "oracle_id": "158a6225-a246-4fd6-aa57-0df8067b4383",
+  "name": "Lutri, the Spellchaser",
+  "legalities": {
+    "commander": "legal",
+    "brawl": "banned",
+    "standardbrawl": "not_legal",
+    "oathbreaker": "legal",
+    "duel": "legal",
+    "paupercommander": "not_legal",
+    "predh": "not_legal",
+    "vintage": "legal",
+    "legacy": "legal",
+    "modern": "legal",
+    "pioneer": "legal",
+    "standard": "not_legal",
+    "pauper": "not_legal"
+  }
+}

@@ -93,10 +93,49 @@ Accept, retry on 429/5xx; each retry is logged as `retry N: HTTP <status> ... wa
 - `roles.json` (T-011, incl. `protects-creature`, T-033): `{ [tag]: oracle_id[] }` from `cards/search?q=otag:<tag> f:commander&unique=cards`,
   following `has_more`/`next_page`, >= 100 ms apart. Unknown or empty tags give `[]` and a log line.
   The tag list is configurable (`--tags`, or `fetchRoles({ tags })`).
-- `overrides.json` (T-012): `{ schemaVersion, overrides: [{ name, scope, since, note }], gameChangers: oracle_id[] }`.
-  `overrides` is the hand-maintained `MANUAL_OVERRIDES` in `src/weekly/overrides.ts` (starts with Lutri, the
-  Spellchaser: legal in the deck, banned as companion since 2026-02-09). `gameChangers` comes from
-  `is:gamechanger`. Banned cards are not duplicated here: use `leg.commander === "banned"` from `cards.json.gz`.
+- `overrides.json` (T-012, stale check T-025): `{ schemaVersion, overrides: ManualOverride[], gameChangers: oracle_id[],
+  staleOverrides: StaleOverride[] }`. `gameChangers` comes from `is:gamechanger`. Banned cards are not duplicated
+  here: use `leg.commander === "banned"` from `cards.json.gz`.
+
+### Override schema
+
+Overrides live only in `MANUAL_OVERRIDES` in `src/weekly/overrides.ts` (the single source). The card is Lutri,
+the Spellchaser (not "Spellshifter"). Companion-scoped entries must equal core's `BANNED_AS_COMPANION`; a data
+test enforces that. Compatibility: `overrides.json` gained `staleOverrides`, and each override's `note` field was
+renamed to `reason`; everything else is additive. The validator's own
+copy of the companion ban is `BANNED_AS_COMPANION` in `packages/core/src/deck.ts`; when you add or remove an
+override here, update that set too (the core tests cover Lutri).
+
+| field            | type                                         | meaning                                                                  |
+| ---------------- | -------------------------------------------- | ------------------------------------------------------------------------ |
+| `name`           | string                                       | exact English name, used for `cards/named?exact=` lookup                 |
+| `oracleId`       | string, optional                             | Scryfall oracle_id, for reference                                        |
+| `format`         | `"commander"`                                | format the override applies to                                           |
+| `scope`          | `"companion" \| "commander" \| "deck"`       | what it applies to (Lutri: `companion`)                                  |
+| `scryfallStatus` | `legal \| not_legal \| banned \| restricted` | Scryfall's `legalities.commander` value the override was written against |
+| `since`          | ISO date `YYYY-MM-DD`                        | date the change took effect                                              |
+| `reason`         | string                                       | short plain-language reason                                              |
+| `source`         | URL, or `unverified`                         | public source; `unverified` marks one still to be confirmed              |
+
+### Stale check (weekly `overrides` step)
+
+For each override the weekly run calls Scryfall `cards/named?exact=<name>` and reads `legalities.commander`, then
+`checkOverride` compares it with `scryfallStatus`:
+
+- agrees (same value): no entry;
+- `obsolete`: Scryfall now reports `banned`. Scryfall may model the restriction itself, so the override may be
+  redundant, and the validator's reading of `banned` as "companion only" needs review;
+- `changed`: any other different value (`not_legal`, `restricted`, ...);
+- `unverified`: no legality returned for the card.
+
+Each stale entry goes into `staleOverrides` in `overrides.json` and into the build log as a line
+`OVERRIDE STALE: <card> (<kind>): <message>`. The check never fails the build; grep the weekly log for `OVERRIDE STALE`.
+What the check can and cannot see: it only detects Scryfall's commander legality moving away from the recorded
+`scryfallStatus`. Scryfall has no companion field, so it cannot detect Wizards lifting a companion ban (for Lutri,
+the Spellchaser the override stays "active" while Scryfall says `legal`). A lookup that throws or returns a
+non-OK status is logged as `OVERRIDE CHECK FAILED` and recorded as `unverified`; it never fails the build.
+Check the Wizards Commander banned list by hand when announcements are made.
+
 - `rules.txt.gz` (T-012): the current Comprehensive Rules text, found by parsing the `.txt` link on
   `https://magic.wizards.com/en/rules`.
 - `meta-weekly.json`: `{ schemaVersion, builtAt, counts: { combos, roles, gameChangers }, rulesUrl }`.

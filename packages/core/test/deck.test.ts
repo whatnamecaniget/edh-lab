@@ -378,7 +378,8 @@ describe("validateCommanderDeck: legality", () => {
 describe("validateCommanderDeck: companion", () => {
   const UR_BASICS = [F.island, F.mountain];
 
-  it("CR 100.6: Lutri meets its condition in a singleton UR deck but is banned as a companion", () => {
+  // The companion ban is a Wizards Commander announcement (2026-02-09), not CR text; see packages/data overrides.
+  it("Lutri override: meets its CR 702.139a condition in a singleton UR deck but is banned as a companion", () => {
     const input = {
       ...deck([F.roseTyler, F.tenthDoctor], one(F.counterspell, F.fireIce), [F.plains, ...UR_BASICS]),
       companion: F.lutri,
@@ -388,7 +389,26 @@ describe("validateCommanderDeck: companion", () => {
     expect(r.warnings).toEqual([]);
   });
 
-  it("CR 100.6: Lutri is legal in the deck itself although Scryfall reports it banned", () => {
+  it("Lutri override: legal as commander (Scryfall) but rejected as a companion", () => {
+    expect(F.lutri.leg.commander).toBe("legal");
+    const input = {
+      ...deck([F.roseTyler, F.tenthDoctor], one(F.counterspell), [F.island, F.mountain]),
+      companion: F.lutri,
+    };
+    const r = validateCommanderDeck(input);
+    expect(codes(r.errors)).toEqual(["BANNED_AS_COMPANION"]);
+  });
+
+  it("Lutri override: a Scryfall 'banned' still yields only the companion error, not a full ban", () => {
+    const banned = { ...F.lutri, leg: { ...F.lutri.leg, commander: "banned" as const } };
+    const input = {
+      ...deck([F.roseTyler, F.tenthDoctor], one(F.counterspell), [F.island, F.mountain]),
+      companion: banned,
+    };
+    expect(codes(validateCommanderDeck(input).errors)).toEqual(["BANNED_AS_COMPANION"]);
+  });
+
+  it("Lutri override: legal in the deck itself although Scryfall reports it banned", () => {
     const r = validateCommanderDeck(deck([F.toothy], one(F.lutri), [F.island]));
     expect(codes(r.errors)).toEqual(["COLOUR_IDENTITY"]);
     const ur = validateCommanderDeck(deck([F.tenthDoctor], one(F.lutri), [F.island, F.mountain]));

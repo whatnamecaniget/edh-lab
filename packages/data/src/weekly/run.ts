@@ -40,7 +40,7 @@ export interface WeeklyOptions {
 export interface WeeklyMeta {
   schemaVersion: 1;
   builtAt: string;
-  counts: Partial<Record<"combos" | "roles" | "gameChangers", number>>;
+  counts: Partial<Record<"combos" | "roles" | "gameChangers" | "staleOverrides", number>>;
   rulesUrl?: string;
 }
 
@@ -73,9 +73,10 @@ export async function runWeekly(o: WeeklyOptions): Promise<WeeklyMeta> {
     meta.counts.roles = Object.keys(roles).length;
   }
   if (has("overrides")) {
-    const ov = await fetchOverrides({ http: o.http?.scryfall });
+    const ov = await fetchOverrides({ http: o.http?.scryfall, log });
     await writeFile(join(o.out, "overrides.json"), JSON.stringify(ov, null, 1));
     meta.counts.gameChangers = ov.gameChangers.length;
+    meta.counts.staleOverrides = ov.staleOverrides.length;
   }
   if (has("rules")) {
     const rules = await fetchRules({ http: o.http?.wizards });
