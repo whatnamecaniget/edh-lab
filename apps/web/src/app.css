@@ -77,6 +77,10 @@
   --text-2xl: clamp(1.9rem, 4vw, 2.6rem);
   --text-hero: clamp(2.2rem, 4.2vw, 3.4rem);
   --gold: #e6c068;
+  --gold-top: #f0d284;
+  --gold-bottom: #dcb256;
+  --gold-top-hover: #f6dc98;
+  --gold-bottom-hover: #e6bf66;
   --mana-w: #f8f5d9;
   --mana-u: #3a8fd6;
   --mana-b: #5b4a52;
@@ -385,7 +389,7 @@ body::before {
   width: 100%;
   max-width: 50rem;
   margin: 0 auto;
-  aspect-ratio: 16 / 10.5;
+  aspect-ratio: 16 / 8.8;
 }
 .fan::before {
   /* table shadow under the fan */

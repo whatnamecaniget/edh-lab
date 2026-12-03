@@ -10,7 +10,7 @@ export function parseManaCost(cost: string): ManaSymbol[] {
   const out: ManaSymbol[] = [];
   for (const m of cost.matchAll(/\{([^}]+)\}/g)) {
     const name = m[1] ?? "";
-    out.push({ cls: name.replace("/", "").toLowerCase(), name });
+    out.push({ cls: name.replaceAll("/", "").toLowerCase(), name });
   }
   return out;
 }

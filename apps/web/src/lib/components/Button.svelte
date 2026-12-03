@@ -64,13 +64,13 @@ let {
 		transform: translateY(1px);
 	}
 	.primary {
-		background: linear-gradient(180deg, #f0d284, #dcb256);
+		background: linear-gradient(180deg, var(--gold-top), var(--gold-bottom));
 		color: #1c1505;
 		border-color: rgb(0 0 0 / 0.3);
 		box-shadow: 0 10px 24px -12px rgb(230 192 104 / 0.7), 0 1px 0 rgb(255 255 255 / 0.5) inset;
 	}
 	.primary:hover {
-		background: linear-gradient(180deg, #f6dc98, #e6bf66);
+		background: linear-gradient(180deg, var(--gold-top-hover), var(--gold-bottom-hover));
 		border-color: rgb(0 0 0 / 0.4);
 	}
 	.ghost {

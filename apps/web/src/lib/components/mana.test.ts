@@ -11,6 +11,9 @@ describe("parseManaCost", () => {
   it("CR 107.4f: Phyrexian symbols map to the p classes", () => {
     expect(parseManaCost("{G/P}")[0]).toEqual({ cls: "gp", name: "G/P" });
   });
+  it("CR 107.4: two-slash hybrid Phyrexian symbols keep every part", () => {
+    expect(parseManaCost("{G/U/P}")[0]?.cls).toBe("guP".toLowerCase());
+  });
   it("CR 107.3: X and colourless symbols are kept", () => {
     expect(parseManaCost("{X}{C}").map((s) => s.cls)).toEqual(["x", "c"]);
   });
