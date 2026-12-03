@@ -62,7 +62,7 @@ acceptance: `pnpm --filter @edh-lab/core test` green; ≥ 60 tests titled `CR <n
 
 ### T-008 Autopilot dry run
 
-phase: P0 · priority: 1 · deps: T-002..T-007 · model: (orchestrator) · status: doing
+phase: P0 · priority: 1 · deps: T-002..T-007 · model: (orchestrator) · status: done (2026-12-03: ci-status ok:true on c6ef0b5; preview live with data)
 goal: One full orchestrator loop completes unattended: lock, read, dispatch, review, merge, push, release.
 acceptance: STATE.md shows the run; Phase 0 gate (preview URL live, CI green) recorded.
 
@@ -156,10 +156,10 @@ acceptance: `node scripts/ci/lighthouse.mjs` locally shows perf ≥ 90 on three 
 ## Follow-ups from Phase 0 reviews (cards to be written by the orchestrator)
 
 - T-020 Web: hero fan clips outer card titles at 1440 px; light-theme panels too low-contrast · sonnet/medium + visual review
-- T-021 Web: playwright.config.ts should also honour `CHROME_PATH`; ci.yml should scope `contents: write` to the publish job only · haiku/medium
+- T-021 Web: playwright PW_PORT/CHROME_PATH + ci.yml least-privilege publish job · status: reviewed/approved on t/T-021 (1183df8), merge after CI confirms T-035 (optional: env CHROME_PATH="" on e2e step)
 - T-022 Lint: clear the 47 Biome warnings (mostly unused imports) · haiku/medium
 - T-023 Data: handle `reversible_card` layout; front_card skipped, gc:false omitted · status: done (c9bad66)
-- T-024 Core: real Vehicle/Spacecraft commander fixtures; verify fixtures' `kw` arrays and Friends forever text against data branch · sonnet/medium
+- T-024 Core: real Vehicle/Spacecraft commander fixtures; fixtures verified vs data branch · status: done (5ef660d)
 - T-025 Core: Lutri — Scryfall shows Commander "banned" but it was unbanned 2026-02-09 except as companion; validator keeps a local override list. Re-check overrides against Scryfall weekly · haiku/medium
 - T-026 Web: import keyrune CSS where set symbols are first used · haiku/low
 - T-027 Data: pick a protection role tag (candidates `protects-creature`, `gives-protection` on scryfall.com/docs/tagger-tags); dropped otags: land-ramp, spot-removal, protection · haiku/medium · status: done in T-033 (protects-creature)
@@ -183,7 +183,7 @@ acceptance: `pnpm check` green locally (after `git add --renormalize .`) and in 
 
 ### T-035 CI: Lighthouse perf flaky (98 → 85) keeps ci-status ok:false
 
-phase: P0 · priority: 1 · deps: none · model: sonnet/medium · status: todo
+phase: P0 · priority: 1 · deps: none · model: sonnet/medium · status: done (47885a3; first CI run on it pending)
 paths: scripts/ci/lighthouse.mjs, scripts/ci/**, .github/workflows/ci.yml (lighthouse step only), apps/web/src/routes/+page.svelte, apps/web/src/app.html, apps/web/src/lib/components/** (only if the cause is there)
 goal: CI run on main 422b746 (T-034 merge): check/test/build/e2e all success, a11y 100, but Lighthouse perf = 85 (< 90) → ok:false, whereas the run on 42c6133 scored 98. The script already takes the median of 3 runs. Find what varies (`gh run list --repo whatnamecaniget/edh-lab`, `gh run view <id> --log` for the lighthouse step; per-run scores and LCP/TBT/CLS details; external Scryfall CDN hero images in the lab? network throttling on shared runners?) and make the measurement deterministic and the page fast: e.g. block/stub external image hosts in the Lighthouse run, preload/size hero images, use `--throttling-method=simulate` with fixed CPU slowdown, print per-run metrics into the log and into latest.json. Do not lower the 90 threshold.
 acceptance: `node scripts/ci/lighthouse.mjs` locally ≥ 90 on three consecutive runs; the script logs per-run perf + LCP/TBT/CLS; after push, three consecutive CI runs on main have perf ≥ 90 (check `git fetch origin ci-status --depth 1; git show origin/ci-status:latest.json` — you may only verify the first; say so).

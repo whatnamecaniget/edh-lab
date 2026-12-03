@@ -1,20 +1,19 @@
 # State
 
-Phase: P1 (collection). Updated 2026-12-03 by local orchestrator. See ops/HANDOFF.md.
+Phase: P1 (collection). Updated 2026-12-03 by local orchestrator (session 2). See ops/HANDOFF.md.
 
 ## Now
 
-- T-002..T-007 built, reviewed (independent reviewers) and merged locally. Waiting for the GitHub repo to push.
-- Checks at merge: core 183/183, data 23/23, web 7/7 unit + 9/9 e2e, CI/intake scripts 21/21, build OK, axe 0 serious/critical.
-- Visual review of the app shell: average 8.6, minimum 8.
-- Phase 1 progress: T-010..T-012 (weekly data feeds), T-014 (collection importers, 6 formats), T-017 (Scryfall search syntax) built, reviewed and merged. Checks: core 299/299, data 37/37, web 7/7 + 9/9 e2e, scripts 21/21.
-- 2026-12-03 (local orch 2): T-034 done; T-018 (deck check) merged 9db0092; T-016 (collection browser) merged f3269c3; T-035 (Lighthouse flaky 85 vs 98) in build. CI on 422b746 ok:false only due to Lighthouse perf 85. T-008 closes when ok:true.
+- Phase 0 gate passed: preview live with real data, `ci-status` latest.json ok:true (c6ef0b5: perf 98, a11y 100, axe 0). T-008 closed.
+- Phase 1 done so far: data feeds (T-010..T-012, T-031, T-033), loader (T-013), collection store/import/backup (T-015), collection browser (T-016), deck check (T-018), design system (T-019), parsers (T-014, T-028), layouts (T-023), Commander fixtures verified against real data (T-024), CI fixes (T-032, T-034, T-035).
+- Merged this session: T-034, T-018, T-016, T-028, T-023, T-035, T-024. Checks at last merge: core 322, data 51, web 65 unit; scripts 24.
+- Pending: T-021 (approved on branch t/T-021; merge after CI on main confirms T-035 stabilised Lighthouse). Remaining follow-ups: T-022, T-025, T-029, T-030. Then Gate P1 (F1–F3) and Phase 2 cards.
 
 ## Needs you
 
-- (done) repo + Pages exist.
-- Create the scheduled tasks in `ops/SCHEDULES.md` (or tell Claude in chat to create them) and set them to "Automatically approve".
+- T-029: need a real Delver Lens and Archidekt CSV export (or tell Claude where to find them) to confirm importer headers. Non-blocking.
+- Node 20 action deprecation warnings in workflows (non-blocking).
 
 ## Recent
 
-- 2026-12-03: plan written; skeleton, ops playbook, skills; Scryfall data pipeline; Commander rules validator (verified against CR effective 2026-11-06); web app shell; CI, Pages deploy and owner-intake workflows.
+- 2026-12-03: plan, skeleton, ops playbook; Scryfall pipeline; rules validator; web shell; CI/deploy/intake; local orchestrator sessions merged T-013..T-035 (see TASKS.md).
