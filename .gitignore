@@ -12,3 +12,4 @@ test-results/
 # large generated data lives on the `data` branch, never on main
 /data-out/
 /packages/data/.cache/
+.claude/worktrees/
