@@ -1,10 +1,11 @@
 // Lighthouse (performance + accessibility) on the built home page. Writes <out>/lighthouse.json.
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { BASE, outDir, startPreview, webRequire } from "./lib.mjs";
 
-const lighthouse = (await import(webRequire.resolve("lighthouse"))).default;
-const chromeLauncher = await import(webRequire.resolve("chrome-launcher"));
+const lighthouse = (await import(pathToFileURL(webRequire.resolve("lighthouse")).href)).default;
+const chromeLauncher = await import(pathToFileURL(webRequire.resolve("chrome-launcher")).href);
 
 await mkdir(outDir, { recursive: true });
 const { origin, stop } = await startPreview(4175);

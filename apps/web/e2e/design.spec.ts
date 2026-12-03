@@ -15,6 +15,7 @@ for (const p of pages) {
   for (const theme of themes) {
     test(`axe: ${p.name} has no serious or critical issues (${theme})`, async ({ page }) => {
       await page.route("https://api.scryfall.com/**", (r) => r.abort());
+      await page.route("https://cards.scryfall.io/**", (r) => r.abort());
       await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);
       await page.goto(`${BASE}${p.path}`);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
@@ -27,6 +28,7 @@ for (const p of pages) {
       test(`screenshot: ${p.name} ${w}px ${theme}`, async ({ page }) => {
         mkdirSync(SHOTS, { recursive: true });
         await page.route("https://api.scryfall.com/**", (r) => r.abort());
+        await page.route("https://cards.scryfall.io/**", (r) => r.abort());
         await page.setViewportSize({ width: w, height: 900 });
         await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);
         await page.goto(`${BASE}${p.path}`);
@@ -39,6 +41,7 @@ for (const p of pages) {
 
 test("hero fan: every card title stays fully visible at 1440px", async ({ page }) => {
   await page.route("https://api.scryfall.com/**", (r) => r.abort());
+  await page.route("https://cards.scryfall.io/**", (r) => r.abort());
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${BASE}/`);
   await page.waitForTimeout(1200);
