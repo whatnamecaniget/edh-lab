@@ -34,6 +34,7 @@ export const SKIPPED_LAYOUTS: ReadonlySet<string> = new Set([
   "double_faced_token",
   "emblem",
   "art_series",
+  "front_card",
   "vanguard",
   "planar",
   "scheme",

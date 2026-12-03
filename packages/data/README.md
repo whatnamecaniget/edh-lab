@@ -43,8 +43,8 @@ Gzipped JSON array of `CompactCard`, one per Scryfall `oracle_id` from `oracle_c
   The build logs how many game-card printings were dropped for having no oracle id (expected 0).
 - Layouts kept: every layout not skipped below, including `normal`, `split`, `flip`, `transform`, `modal_dfc`,
   `meld`, `leveler`, `class`, `case`, `saga`, `adventure`, `mutate`, `prototype`, `battle`, `augment`, `host`,
-  `reversible_card`, and any layout Scryfall adds later (e.g. `front_card`, `prepare`) as long as it has an oracle id.
-- Skipped: layouts `token`, `double_faced_token`, `emblem`, `art_series`, `vanguard`, `planar`, `scheme`,
+  `reversible_card`, `prepare`, and any layout Scryfall adds later as long as it has an oracle id.
+- Skipped: layouts `token`, `double_faced_token`, `emblem`, `art_series`, `front_card` (deck-type helper cards), `vanguard`, `planar`, `scheme`,
   and any object whose `object` is not `card`.
 - `mc`: top-level `mana_cost`, else the front face's. `mv` = `cmc`. `type` = `type_line`.
 - `text`: top-level `oracle_text`, else face texts joined with `\n//\n`.

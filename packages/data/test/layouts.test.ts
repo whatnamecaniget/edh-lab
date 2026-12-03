@@ -97,10 +97,10 @@ describe("layouts", () => {
     expect(prints.find((p) => p.id === reversible.id)?.oid).toBe(FRONT_OID);
   });
 
-  it("keeps front_card, prepare, host and augment; skips token and art_series", async () => {
+  it("keeps prepare, host and augment; skips front_card, token and art_series", async () => {
     const { cards } = await run();
     const layouts = cards.map((c) => c.layout).sort();
-    expect(layouts).toEqual(["augment", "front_card", "host", "prepare", "reversible_card"]);
+    expect(layouts).toEqual(["augment", "host", "prepare", "reversible_card"]);
   });
 
   it("reports printings still dropped for lacking any oracle id, none for reversible_card", async () => {
