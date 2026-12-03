@@ -1,0 +1,10 @@
+{
+  "object": "list",
+  "total_cards": 3,
+  "has_more": true,
+  "next_page": "https://api.scryfall.com/cards/search?q=otag%3Aramp+f%3Acommander&unique=cards&order=name&page=2",
+  "data": [
+    { "object": "card", "id": "p1", "oracle_id": "bbbbbbbb-0000-4000-8000-000000000002", "name": "Sol Ring" },
+    { "object": "card", "id": "p2", "oracle_id": "bbbbbbbb-0000-4000-8000-000000000001", "name": "Arcane Signet" }
+  ]
+}

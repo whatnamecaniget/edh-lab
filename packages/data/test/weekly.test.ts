@@ -1,0 +1,207 @@
+import { mkdtemp, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
+import { describe, expect, it } from "vitest";
+import { createRequester } from "../src/http.ts";
+import { MIN_REQUEST_GAP_MS, USER_AGENT } from "../src/scryfall/bulk.ts";
+import { DEFAULT_ROLE_TAGS, fetchRoles, parseTagList, searchOracleIds } from "../src/scryfall/roles.ts";
+import { fetchCombos, normaliseIdentity, parseVariant, type SpellbookPage } from "../src/spellbook/combos.ts";
+import { fixtureFetch } from "../src/weekly/fixtures.ts";
+import { fetchOverrides, MANUAL_OVERRIDES } from "../src/weekly/overrides.ts";
+import { fetchRules, parseRulesUrl } from "../src/weekly/rules.ts";
+import { parseOnly, runWeekly } from "../src/weekly/run.ts";
+
+const dir = resolve(dirname(fileURLToPath(import.meta.url)), "fixtures");
+const gap = (c: { at: number }[]) => (c[1]?.at ?? 0) - (c[0]?.at ?? 0);
+const fx = async (f: string) => JSON.parse(await readFile(join(dir, f), "utf8"));
+
+/** Requester over the fixture fetch with a fake clock; records calls. */
+function env(gap: number) {
+  const calls: { url: string; headers: Record<string, string>; at: number }[] = [];
+  let clock = 0;
+  const inner = fixtureFetch(dir);
+  const http = createRequester(gap, {
+    fetch: (async (url: string, init: { headers: Record<string, string> }) => {
+      calls.push({ url, headers: init.headers, at: clock });
+      return inner(url);
+    }) as unknown as typeof fetch,
+    now: () => clock,
+    sleep: async (ms) => {
+      clock += ms;
+    },
+  });
+  return { http, calls };
+}
+
+describe("Spellbook", () => {
+  it("parses a variant: cards, produces, identity, popularity, bracket, short text", async () => {
+    const page = (await fx("spellbook_page1.json")) as SpellbookPage;
+    const c = parseVariant(page.results[0] as never);
+    expect(c).toEqual({
+      id: "1414-2730",
+      cards: [
+        { name: "Thassa's Oracle", oracleId: "aaaaaaaa-0000-4000-8000-000000000001", zone: "H" },
+        { name: "Demonic Consultation", oracleId: "aaaaaaaa-0000-4000-8000-000000000002", zone: "H" },
+      ],
+      produces: ["Win the game"],
+      identity: "UB",
+      popularity: 90210,
+      bracketTag: "R",
+      prerequisites: "Your library has no cards in it other than the named ones.",
+      steps: expect.stringContaining("Demonic Consultation"),
+    });
+  });
+
+  it("keeps card state and commander flag; drops non-commander-legal and empty variants", async () => {
+    const p1 = (await fx("spellbook_page1.json")) as SpellbookPage;
+    const p2 = (await fx("spellbook_page2.json")) as SpellbookPage;
+    expect(parseVariant(p1.results[1] as never)).toBeNull();
+    expect(parseVariant(p2.results[1] as never)).toBeNull();
+    const k = parseVariant(p2.results[0] as never);
+    expect(k?.cards[0]).toMatchObject({ state: "untapped", commander: true, zone: "B" });
+    expect(k?.identity).toBe("UG");
+    expect(k?.popularity).toBeUndefined();
+  });
+
+  it("orders identity WUBRG and maps colourless", () => {
+    expect(normaliseIdentity("GWB")).toBe("WBG");
+    expect(normaliseIdentity("C")).toBe("");
+    expect(normaliseIdentity("")).toBe("");
+    expect(normaliseIdentity(undefined)).toBe("");
+  });
+
+  it("pages through `next`, throttles >= 200 ms, sends UA", async () => {
+    const e = env(250);
+    const combos = await fetchCombos({ http: e.http });
+    expect(combos.map((c) => c.id)).toEqual(["1414-2730", "77-88"]);
+    expect(e.calls).toHaveLength(2);
+    expect(e.calls[0]?.url).toContain("https://backend.commanderspellbook.com/variants/?");
+    expect(e.calls[1]?.url).toContain("offset=2");
+    expect(gap(e.calls)).toBeGreaterThanOrEqual(200);
+    for (const c of e.calls) expect(c.headers["User-Agent"]).toBe(USER_AGENT);
+  });
+
+  it("honours maxPages and fails on HTTP errors", async () => {
+    const e = env(250);
+    expect(await fetchCombos({ http: e.http, maxPages: 1 })).toHaveLength(1);
+    const bad = createRequester(0, {
+      fetch: (async () => new Response("no", { status: 400 })) as unknown as typeof fetch,
+      sleep: async () => {},
+    });
+    await expect(fetchCombos({ http: bad })).rejects.toThrow(/HTTP 400/);
+  });
+});
+
+describe("roles", () => {
+  it("follows next_page, dedupes, falls back to card_faces oracle ids, sorts", async () => {
+    const e = env(MIN_REQUEST_GAP_MS);
+    const ids = await searchOracleIds("otag:ramp f:commander", e.http);
+    expect(ids).toEqual([
+      "bbbbbbbb-0000-4000-8000-000000000001",
+      "bbbbbbbb-0000-4000-8000-000000000002",
+      "bbbbbbbb-0000-4000-8000-000000000003",
+    ]);
+    expect(e.calls).toHaveLength(2);
+    expect(decodeURIComponent(e.calls[0]?.url ?? "")).toContain("q=otag:ramp f:commander");
+    expect(e.calls[0]?.url).toContain("unique=cards");
+    expect(gap(e.calls)).toBeGreaterThanOrEqual(100);
+  });
+
+  it("treats 404 as an empty tag", async () => {
+    const http = createRequester(0, {
+      fetch: (async () => new Response("{}", { status: 404 })) as unknown as typeof fetch,
+      sleep: async () => {},
+    });
+    expect(await fetchRoles({ tags: ["nonsense"], http })).toEqual({ nonsense: [] });
+  });
+
+  it("uses a configurable tag list, defaulting to the documented tags", async () => {
+    const e = env(0);
+    const out = await fetchRoles({ tags: ["draw", "tutor"], http: e.http });
+    expect(Object.keys(out)).toEqual(["draw", "tutor"]);
+    expect(DEFAULT_ROLE_TAGS).toEqual(
+      expect.arrayContaining(["ramp", "draw", "removal", "board-wipe", "tutor", "counterspell"]),
+    );
+    expect(parseTagList(" Ramp, draw ,,Board-Wipe")).toEqual(["ramp", "draw", "board-wipe"]);
+  });
+
+  it("retries 429 with backoff", async () => {
+    let n = 0;
+    const http = createRequester(0, {
+      fetch: (async () =>
+        ++n === 1
+          ? new Response("", { status: 429 })
+          : new Response('{"data":[]}')) as unknown as typeof fetch,
+      sleep: async () => {},
+    });
+    expect(await searchOracleIds("otag:x", http)).toEqual([]);
+    expect(n).toBe(2);
+  });
+});
+
+describe("overrides", () => {
+  it("includes the hand-maintained Lutri companion ban and Game Changers", async () => {
+    const o = await fetchOverrides({ http: env(0).http });
+    expect(o.overrides).toBe(MANUAL_OVERRIDES);
+    expect(o.overrides).toContainEqual(
+      expect.objectContaining({ name: "Lutri, the Spellchaser", scope: "companion", since: "2026-02-09" }),
+    );
+    expect(o.gameChangers).toHaveLength(3);
+  });
+});
+
+describe("rules", () => {
+  it("parses the .txt link and percent-encodes spaces", async () => {
+    const html = await readFile(join(dir, "rules_page.sample.html"), "utf8");
+    expect(parseRulesUrl(html)).toBe(
+      "https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt",
+    );
+    expect(
+      parseRulesUrl("[TXT](<https://media.wizards.com/2026/downloads/MagicCompRules 20261106.txt>)"),
+    ).toBe("https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt");
+    expect(() => parseRulesUrl("<a href='x.pdf'>")).toThrow(/no Comprehensive Rules/);
+  });
+
+  it("downloads the text", async () => {
+    const r = await fetchRules({ http: env(0).http });
+    expect(r.url.endsWith("20261106.txt")).toBe(true);
+    expect(r.text).toContain("903. Commander");
+  });
+});
+
+describe("runWeekly / --only", () => {
+  it("parseOnly validates targets", () => {
+    expect(parseOnly(undefined)).toEqual({ cards: true, weekly: [] });
+    expect(parseOnly("combos,roles,rules")).toEqual({ cards: false, weekly: ["combos", "roles", "rules"] });
+    expect(parseOnly("cards,rules")).toEqual({ cards: true, weekly: ["rules"] });
+    expect(() => parseOnly("bogus")).toThrow(/unknown --only/);
+  });
+
+  it("writes only the selected files and counts them in meta-weekly.json", async () => {
+    const out = await mkdtemp(join(tmpdir(), "edh-weekly-"));
+    const e = env(0);
+    const meta = await runWeekly({
+      out,
+      targets: ["combos", "roles", "overrides", "rules"],
+      tags: ["ramp"],
+      http: { spellbook: e.http, scryfall: e.http, wizards: e.http },
+      now: () => new Date("2026-12-07T03:41:00Z"),
+    });
+    expect(meta.counts).toEqual({ combos: 2, roles: 1, gameChangers: 3 });
+    const combos = JSON.parse(gunzipSync(await readFile(join(out, "combos.json.gz"))).toString());
+    expect(combos).toHaveLength(2);
+    const roles = JSON.parse(await readFile(join(out, "roles.json"), "utf8"));
+    expect(roles.ramp).toHaveLength(3);
+    expect(gunzipSync(await readFile(join(out, "rules.txt.gz"))).toString()).toContain("903.");
+    expect(JSON.parse(await readFile(join(out, "overrides.json"), "utf8")).schemaVersion).toBe(1);
+    expect(JSON.parse(await readFile(join(out, "meta-weekly.json"), "utf8")).builtAt).toBe(
+      "2026-12-07T03:41:00.000Z",
+    );
+
+    const out2 = await mkdtemp(join(tmpdir(), "edh-weekly-"));
+    await runWeekly({ out: out2, targets: ["rules"], http: { wizards: e.http } });
+    await expect(readFile(join(out2, "combos.json.gz"))).rejects.toThrow();
+  });
+});

@@ -1,8 +1,14 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { downloadBulk } from "../scryfall/bulk.ts";
+import { createRequester } from "../http.ts";
+import { downloadBulk, MIN_REQUEST_GAP_MS } from "../scryfall/bulk.ts";
 import { type CompactInput, writeOutputs } from "../scryfall/compact.ts";
+import { parseTagList } from "../scryfall/roles.ts";
+import { SPELLBOOK_GAP_MS } from "../spellbook/combos.ts";
+import { fixtureFetch } from "../weekly/fixtures.ts";
+import { RULES_GAP_MS } from "../weekly/rules.ts";
+import { parseOnly, runWeekly } from "../weekly/run.ts";
 
 const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -14,9 +20,31 @@ async function main(): Promise<void> {
       out: { type: "string" },
       cache: { type: "string" },
       fixtures: { type: "boolean", default: false },
+      only: { type: "string" },
+      tags: { type: "string" },
     },
   });
   const out = resolve(values.out ?? "data-out");
+  const only = parseOnly(values.only);
+
+  if (only.weekly.length > 0) {
+    const fx = values.fixtures
+      ? { fetch: fixtureFetch(resolve(pkgRoot, "test/fixtures")), sleep: async () => {} }
+      : {};
+    const meta = await runWeekly({
+      out,
+      targets: only.weekly,
+      tags: values.tags ? parseTagList(values.tags) : undefined,
+      http: {
+        spellbook: createRequester(SPELLBOOK_GAP_MS, fx),
+        scryfall: createRequester(MIN_REQUEST_GAP_MS, fx),
+        wizards: createRequester(RULES_GAP_MS, fx),
+      },
+      log: console.log,
+    });
+    console.log(`wrote ${only.weekly.join(", ")} to ${out}: ${JSON.stringify(meta.counts)}`);
+  }
+  if (!only.cards) return;
 
   let input: CompactInput;
   if (values.fixtures) {

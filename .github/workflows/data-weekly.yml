@@ -1,0 +1,54 @@
+name: data-weekly
+
+on:
+  schedule:
+    - cron: "41 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Shares a group with data-nightly so the two never force-push `data` at the same time.
+concurrency:
+  group: data-branch-publish
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - run: corepack enable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build weekly data
+        run: pnpm --filter @edh-lab/data build:data -- --only combos,roles,overrides,rules --out "$GITHUB_WORKSPACE/data-weekly"
+
+      - name: Publish to orphan branch `data` (keep the nightly files)
+        run: |
+          set -euo pipefail
+          publish="$(mktemp -d)"
+          cd "$publish"
+          git init -q -b data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          # Start from everything currently on `data` (nightly files), if the branch exists.
+          if git fetch --depth 1 origin data; then
+            git checkout -q FETCH_HEAD -- .
+          fi
+          # Overwrite only the weekly files.
+          for f in combos.json.gz roles.json overrides.json rules.txt.gz meta-weekly.json; do
+            cp "$GITHUB_WORKSPACE/data-weekly/$f" "$publish/$f"
+          done
+          git add -A
+          git commit -q -m "data: weekly build $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push --force origin data
