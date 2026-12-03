@@ -10,7 +10,7 @@ Phase 0 gate passed (T-008). Phase 1: T-010..T-019, T-021, T-023..T-025, T-028, 
 
 ## In flight
 
-- t/T-037 Gate P1 verification (F1–F3 + 50 reference-query suite, docs/gate-p1.md): builder agent was running when I handed off and may or may not have committed. Check `git log main..t/T-037` and its worktree under .claude/worktrees (agent-a9493a32…). If it has commits: spawn a different reviewer (sonnet/medium), then integrator. If the builder left nothing usable: re-run T-037 as a fresh builder (card in TASKS.md). On PASS record "Gate P1 passed" in STATE.md.
+- t/T-037 Gate P1 verification: builder FINISHED, commit 726c3dc on branch t/T-037 (not merged, not reviewed). Report: F1–F3 all PASS; 77 reference queries, 68 identical, 9 data-limited diffs (back-face pow/tou/loy, flavor names, per-printing price/set, r:mythic/is:reprint); search fixes in packages/core/src/search (o: ignores reminder text, ~ forms, DFC colour/m:, is:vanilla etc.); docs/gate-p1.md; env-gated reference.test.ts + scripts/gate/*. NEXT: spawn a different reviewer (sonnet/medium, verify search fixes did not regress and the suite is hermetic), then integrator, then record "Gate P1 passed" in STATE.md. Follow-ups: add pow/tou/loy to CardFace (data schema bump); per-printing set/rarity/price search; confirm e2e windowing + Lighthouse/axe on ci-status after merge.
 
 ## Next
 
