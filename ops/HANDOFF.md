@@ -1,34 +1,26 @@
-# Handoff (local orchestrator, 2026-12-03) — read this first, then ops/STATE.md, ops/TASKS.md
+# Handoff (local orchestrator, 2026-12-03, session 2) — read this first, then ops/STATE.md, ops/TASKS.md
 
-Local session rules: repo cloned at D:\Claude\edh-lab; no add_repo/fire_trigger; max 3 builder/reviewer agents; models/effort per ORCHESTRATOR §5; owner checks in daily. Windows quirks: `pnpm check` is green locally since T-034 (.gitattributes eol=lf; if files are CRLF after pulling run `git rm --cached -r -q . && git reset --hard`); Playwright webServer fails on `BASE_PATH=` — build with `MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab pnpm build`, run `vite preview --port 4173` in apps/web, then `PW_CHANNEL=chrome pnpm --filter web exec playwright test`; a stale vite preview (node, port 4173) may still be running — stop it. Worktrees live in .claude/worktrees (gitignored).
+Local session rules: repo at D:\Claude\edh-lab; max 3 builder/reviewer agents (integrators don't count); models/effort per ORCHESTRATOR §5; worktrees in .claude/worktrees (gitignored); a different agent reviews every task (opus/high for rules fidelity); UI tasks need visual review (avg ≥ 8, none < 7).
+Windows: `pnpm check` is green locally (.gitattributes eol=lf; if files are CRLF run `git rm --cached -r -q . && git reset --hard`). Build with `MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab pnpm build`; Playwright: `vite preview --port <PORT> --strictPort` in apps/web then `PW_PORT=<PORT> PW_CHANNEL=chrome pnpm --filter web exec playwright test` (use distinct ports per agent). Integrator agents: `git pull --no-rebase`, check exit codes, don't pipe through tail.
+CI gotcha: every push to main cancels the in-progress CI run; batch doc pushes and wait for `ci-status` latest.json sha == HEAD (poll with a background until-loop) before judging. CI is ok:true (perf 100, a11y 100) since 65e2db5; publish job (T-021) verified.
 
-## Done (on main)
+## Done on main this session
+T-034, T-018, T-016, T-028, T-023, T-035, T-024, T-021, T-025, T-030; T-008 closed (Phase 0 gate passed). Data nightly re-run confirmed real data: 35,129 cards, no front_card.
 
-T-031 JSONL bulk fix, T-013 data loader, T-019 design system (+T-020, T-026), T-033 weekly data fixes (+T-027), T-032 Lighthouse perf (local 99; Windows lighthouse script fixed).
-Live: data-nightly and data-weekly green; `data` branch has cards/prints/combos(10k)/roles(14 tags)/overrides/rules/metas; site serves /data/.
+## In flight (builders on branches, not yet reviewed/merged)
+- t/T-037 Gate P1 F1–F3 verification + 50 reference-query suite (docs/gate-p1.md) — sonnet
+- t/T-040 EDHREC weekly cache (data) — sonnet
+- t/T-036 re-cite CR 100.6 legality labels (core) — sonnet
+Each: take hand-back, spawn a different reviewer (T-036 → opus/high), then haiku integrator merges, then mark done in TASKS.md/STATE.md.
 
-## In flight
-
-- T-015 (collection store/import/backup): merged 4fbdc9c
-- CI run for the T-032 merge (42c6133): check `git fetch origin ci-status --depth 1; git show origin/ci-status:latest.json` — expect ok:true (perf ≥ 90). If still red, T-008 is not done.
-
-## Next 3 actions
-
-1. Finish T-015 merge; verify CI ok:true; then close T-008 (record Phase 0 gate: preview URL live with data, CI green) in STATE.md.
-2. T-016 (collection browser) and T-018 (deck check) — cards in TASKS.md, deps now met (T-015, T-019, T-013). They touch disjoint paths: run both builders in parallel; wrap pages in <DataGate>; reviewers must do the visual review (screens avg ≥ 8, none < 7).
-3. Follow-ups T-021..T-030 (T-020, T-026, T-027 done): T-021 haiku (playwright CHROME_PATH, ci.yml scope contents:write), T-022 haiku (47+ Biome warnings), T-023 (reversible_card: 92 printings dropped; new layouts front_card/prepare/host), T-024, T-025, T-028, T-029, T-030 (partly done in T-033). Add: T-034 DataGate/Dialog polish if not done in T-015; 'Gate P1' F1–F3 check after T-016/T-018.
+## Next
+1. After T-037 passes: record Gate P1 PASS in STATE.md (Phase 2 cards are already in TASKS.md: T-040..T-047).
+2. Phase 2 order: T-040 → T-041 (ranker, opus/high) → T-042 UI; T-043 (builder, opus/high) → T-044 UI → T-045/T-046; T-047 pod. After Phase 2 write Phase 3 (goldfish F7) cards from docs/PLAN.md.
+3. Skipped: T-022 (only 4 Biome css warnings left; do if idle), T-029 needs owner exports (listed under Needs you).
 
 ## Notes
+- Reviewer follow-ups not tasked: HTTP-date Retry-After test (data); weekly retries may be 429s — next weekly run logs them (T-030) → check logs, maybe raise Scryfall gap; bracketTag letters (E/S/R/O/P/C) meaning undocumented.
+- Needs you (STATE.md): Lutri override `source` URL; T-029 sample CSV exports.
 
-- Integrator agents sometimes rebase away merge commits; instruct `git pull --no-rebase`.
-- Reviewer follow-up not yet tasked: add test for HTTP-date Retry-After (data); weekly combos cap MAX_COMBOS=10k.
-- Update STATE.md "Needs you": nothing blocking; mention Node 20 action deprecation warnings (non-blocking).
-
-## Auto-handoff (owner request, 2026-12-03)
-
-The owner does not want to watch context or start sessions by hand. When your context nears ~180k tokens (and no agent is mid-merge): update this file (<40 lines), STATE.md, TASKS.md, release the lock, commit + push; then start the next orchestrator yourself with `mcp__ccd_session__start_session` (load it via ToolSearch `select:mcp__ccd_session__start_session`): initiation "user_asked", context "fresh", cwd = this repo, brief = "You are the EDH Lab orchestrator (local). Read CLAUDE.md, ops/HANDOFF.md, ops/STATE.md, ops/TASKS.md, ops/ORCHESTRATOR.md and continue per HANDOFF.md. Same local rules: max 3 agents, §5 model table, worktrees, work autonomously, auto-handoff at ~180k context by repeating this procedure." Then end your session.
-
-## Update 4 (final before auto-handoff)
-
-- T-015 merged 4fbdc9c. CI on 42c6133: perf 98, a11y 100, axe 0, tests/build/e2e pass, but `check` (biome) FAILS on Linux → ok:false. Card T-034 written (top priority, haiku/medium): fix first, then confirm ci-status ok:true, then close T-008.
-- Then T-016 + T-018 in parallel.
+## Auto-handoff (owner request)
+When context nears ~180k tokens (and no agent is mid-merge): update this file (<40 lines), STATE.md, TASKS.md, release lock (ops/LOCK.json heartbeat "released"), commit + push; then start the next orchestrator with `mcp__ccd_session__start_session` (ToolSearch `select:mcp__ccd_session__start_session`): initiation "user_asked", context "fresh", cwd = this repo, brief = "You are the EDH Lab orchestrator (local). Read CLAUDE.md, ops/HANDOFF.md, ops/STATE.md, ops/TASKS.md, ops/ORCHESTRATOR.md and continue per HANDOFF.md. Same local rules: max 3 agents, §5 model table, worktrees, work autonomously, auto-handoff at ~180k context by repeating this procedure." Then end your session.
