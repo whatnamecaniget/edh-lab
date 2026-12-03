@@ -421,6 +421,59 @@ describe("parseQuery", () => {
   });
 });
 
+describe("unsupported Scryfall syntax warns (T-048)", () => {
+  const unsupported = [
+    "r:mythic",
+    "rarity:rare",
+    "r>=rare",
+    "is:reprint",
+    "not:reprint",
+    "is:foil",
+    "is:funny",
+    "is:fetchland",
+    "block:ISD",
+    "a:christopher",
+    "ft:flying",
+    "cn:123",
+    "usd>1",
+    "tix<1",
+    "lang:ja",
+    "year>=2020",
+    "produces:g",
+    "art:squirrel",
+  ];
+  for (const q of unsupported) {
+    it(`warns about ${q} and matches every card`, () => {
+      const { warnings } = parseQuery(q);
+      expect(warnings, q).toHaveLength(1);
+      expect(warnings[0]).toMatch(/ignored/);
+      expect(run(q)).toEqual(run(""));
+    });
+  }
+
+  const supported = [
+    "t:creature",
+    "c>=r",
+    "id<=wu",
+    "mv>=3",
+    "pow>=2",
+    "o:draw",
+    "kw:flying",
+    "is:commander",
+    "is:gc",
+    "eur<5",
+    "s:mh3",
+    "f:commander",
+    "-is:dfc",
+    "legal:commander",
+  ];
+  for (const q of supported) {
+    it(`no warning for supported ${q}`, () => {
+      expect(parseQuery(q).warnings, q).toEqual([]);
+    });
+  }
+});
+
 describe("compileQuery and search", () => {
   it("compiles once into a reusable predicate", () => {
     const isBlueInstant = compileQuery("t:instant c:u");
