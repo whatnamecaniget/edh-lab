@@ -9,3 +9,14 @@ let { symbols, label }: { symbols: Pip[]; label?: string } = $props();
 		<i class="ms ms-{s} ms-cost ms-shadow"></i>
 	{/each}
 </span>
+
+<style>
+	.pip-row {
+		display: inline-flex;
+		gap: 0.25rem;
+		align-items: center;
+	}
+	.pip-row :global(.ms) {
+		font-size: 1.05rem;
+	}
+</style>

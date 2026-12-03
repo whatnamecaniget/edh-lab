@@ -1,7 +1,9 @@
 <script lang="ts">
 import { base } from "$app/paths";
 import { showcase } from "$lib/cards";
-import MtgCard from "$lib/components/MtgCard.svelte";
+import Button from "$lib/components/Button.svelte";
+import Card from "$lib/components/Card.svelte";
+import Panel from "$lib/components/Panel.svelte";
 
 const steps = [
   {
@@ -37,8 +39,8 @@ const steps = [
 			simulated table before you sleeve a single card.
 		</p>
 		<div class="hero-actions">
-			<a class="btn btn-primary" href="{base}/collection/">Import your collection</a>
-			<a class="btn" href="{base}/commanders/">Browse commanders</a>
+			<Button variant="primary" href="{base}/collection/">Import your collection</Button>
+			<Button href="{base}/commanders/">Browse commanders</Button>
 		</div>
 	</div>
 
@@ -46,7 +48,7 @@ const steps = [
 		{#each showcase as card, idx (card.name)}
 			{@const i = idx - 2}
 			<li class="fan-card" style="--i:{i}; --n:{idx}; --z:{10 - Math.abs(i)}">
-				<MtgCard {card} priority />
+				<Card name={card.name} type={card.type} colors={card.colors} priority />
 			</li>
 		{/each}
 	</ul>
@@ -57,11 +59,11 @@ const steps = [
 	<ol class="steps">
 		{#each steps as s, n (s.href)}
 			<li>
-				<a class="panel step" href="{base}{s.href}">
+				<Panel class="step" padded={false} href="{base}{s.href}">
 					<span class="step-num" aria-hidden="true">{n + 1}</span>
 					<h3>{s.title}</h3>
 					<p>{s.text}</p>
-				</a>
+				</Panel>
 			</li>
 		{/each}
 	</ol>
@@ -70,10 +72,10 @@ const steps = [
 <style>
 	.hero-title {
 		margin: 0;
-		font-size: clamp(2.4rem, 4.6vw, 3.7rem);
+		font-size: var(--text-hero);
 		font-weight: 560;
 		line-height: 1.04;
-		max-width: 15ch;
+		max-width: 16ch;
 	}
 	.hero-lede {
 		margin: 1.4rem 0 2rem;

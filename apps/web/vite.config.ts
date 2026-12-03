@@ -15,8 +15,8 @@ function woff2Only(): Plugin {
       const file = id.split("?")[0] ?? "";
       if (!/node_modules\/(mana-font|keyrune)\/css\/[a-z]+\.css$/.test(file)) return null;
       const out = code.replace(/@font-face\s*\{[^}]*\}/g, (block) => {
-        const family = /font-family:\s*"([^"]+)"/.exec(block)?.[1];
-        const woff2 = /url\("(\.\.\/fonts\/[^"?]+)\.[a-z0-9]+(?:\?[^"]*)?"\)/.exec(block)?.[1];
+        const family = /font-family:\s*["']([^"']+)["']/.exec(block)?.[1];
+        const woff2 = /url\(["'](\.\.\/fonts\/[^"'?]+)\.[a-z0-9]+(?:\?[^"']*)?["']\)/.exec(block)?.[1];
         if (!family || !woff2 || family === "MPlantin") return "";
         return `@font-face{font-family:"${family}";src:url("${woff2}.woff2") format("woff2");font-weight:normal;font-style:normal;font-display:swap}`;
       });
