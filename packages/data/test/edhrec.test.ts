@@ -208,6 +208,97 @@ describe("fetchEdhrec", () => {
   });
 });
 
+describe("fetchEdhrec abort rules", () => {
+  const manyListing = () => ({
+    container: {
+      json_dict: {
+        cardlists: [
+          {
+            cardviews: Array.from({ length: 30 }, (_, i) => ({
+              name: `Cmd ${i}`,
+              slug: `cmd-${i}`,
+              rank: i + 1,
+              num_decks: 10,
+            })),
+          },
+        ],
+      },
+    },
+  });
+
+  it("aborts after 8 consecutive failures, keeping earlier commanders", async () => {
+    const page = await fx("edhrec_commander.sample.json");
+    const e = env({
+      "commanders/year.json": json(manyListing()),
+      "commanders/cmd-0.json": json(page),
+    });
+    const logs: string[] = [];
+    const r = await fetchEdhrec({
+      http: e.http,
+      index: buildNameIndex(CARDS),
+      top: 30,
+      log: (m) => logs.push(m),
+    });
+    expect(r.stats.written).toBe(1);
+    expect(r.stats.failed).toBe(8);
+    expect(r.stats.aborted).toMatch(/consecutive/);
+    expect(e.calls.length).toBe(1 + 1 + 8);
+    expect(logs.some((l) => l.startsWith("EDHREC ABORTED"))).toBe(true);
+  });
+
+  it("throws (step skipped) when it aborts with nothing written", async () => {
+    const e = env({ "commanders/year.json": json(manyListing()) });
+    await expect(fetchEdhrec({ http: e.http, index: buildNameIndex(CARDS), top: 30 })).rejects.toThrow(
+      /aborted/,
+    );
+  });
+
+  it("stops at once on HTTP 403 with no further requests", async () => {
+    const page = await fx("edhrec_commander.sample.json");
+    const e = env({
+      "commanders/year.json": json(manyListing()),
+      "commanders/cmd-0.json": json(page),
+      "commanders/cmd-1.json": () => new Response("blocked", { status: 403 }),
+    });
+    const r = await fetchEdhrec({ http: e.http, index: buildNameIndex(CARDS), top: 30 });
+    expect(r.stats.aborted).toBe("HTTP 403");
+    expect(r.stats.written).toBe(1);
+    expect(e.calls.length).toBe(3);
+  });
+
+  it("stops on a 429 that persists after retries", async () => {
+    const e = env(
+      {
+        "commanders/year.json": json(manyListing()),
+        "commanders/cmd-0.json": () => new Response("x", { status: 429 }),
+      },
+      1000,
+      1,
+    );
+    await expect(fetchEdhrec({ http: e.http, index: buildNameIndex(CARDS), top: 30 })).rejects.toThrow(
+      /HTTP 429/,
+    );
+  });
+
+  it("aborts when the deadline passes, keeping partial results", async () => {
+    const page = await fx("edhrec_commander.sample.json");
+    const routes: Record<string, () => Response> = { "commanders/year.json": json(manyListing()) };
+    for (let i = 0; i < 30; i++) routes[`commanders/cmd-${i}.json`] = json(page);
+    const e = env(routes);
+    let t = 0;
+    const r = await fetchEdhrec({
+      http: e.http,
+      index: buildNameIndex(CARDS),
+      top: 30,
+      deadlineMs: 2500,
+      clockMs: () => (t += 1000),
+    });
+    expect(r.stats.aborted).toBe("deadline reached");
+    expect(r.stats.written).toBeGreaterThanOrEqual(1);
+    expect(r.stats.written).toBeLessThan(30);
+  });
+});
+
 describe("size cap", () => {
   it("trims card lists until the gz fits", () => {
     let seed = 1;

@@ -176,6 +176,13 @@ Check the Wizards Commander banned list by hand when announcements are made.
   - Failure handling: one bad commander page is logged and counted; a missing `cards.json.gz`, an unreachable
     listing or zero commanders written logs `EDHREC SKIPPED: ...`, writes no file and does not fail the other
     weekly outputs. The workflow keeps last week's `edhrec.json.gz` on `data` in that case.
+  - Abort rules: the step stops (`EDHREC ABORTED: ...`) on HTTP 401/403, on a 429 that survives the retries, after 8
+    consecutive failed commanders, or after a 30 minute wall-clock budget. Partial results are kept if at least one
+    commander was written; otherwise the step is skipped. It runs last, after the other weekly outputs are on disk.
+  - Names that do not match `cards.json.gz` (for example partner pairs listed under a combined name) count as
+    skipped, which is tolerated. If two commanders share a slug, the first entry wins. A malformed
+    `commanders-extra.json` is warned about and ignored. Relative `--cards`/`--out`/`--edhrec-extra` paths resolve
+    against the directory the command runs in (`packages/data` under `pnpm --filter`), not the repo root.
   - CLI: `--only edhrec --cards cards.json.gz [--edhrec-top 500] [--edhrec-extra commanders-extra.json]`.
 - `meta-weekly.json`: `{ schemaVersion, builtAt, counts: { combos, roles, gameChangers, staleOverrides,
   edhrecCommanders, edhrecSkipped }, rulesUrl }` (`edhrecSkipped` = unmapped + failed commanders).

@@ -40,6 +40,9 @@ export interface WeeklyOptions {
   edhrecExtra?: readonly string[];
   /** How many popular commanders the `edhrec` step fetches (default 500). */
   edhrecTop?: number;
+  /** Test hooks for the EDHREC wall-clock deadline. */
+  clockMs?: () => number;
+  edhrecDeadlineMs?: number;
   now?: () => Date;
   log?: (msg: string) => void;
 }
@@ -95,6 +98,8 @@ export async function runWeekly(o: WeeklyOptions): Promise<WeeklyMeta> {
     await writeFile(join(o.out, "rules.txt.gz"), gzipSync(rules.text, { level: 9 }));
     meta.rulesUrl = rules.url;
   }
+  // EDHREC runs last and is optional; meta is written first so the other outputs are on disk before it starts.
+  await writeFile(join(o.out, "meta-weekly.json"), JSON.stringify(meta, null, 1));
   if (has("edhrec")) await runEdhrecStep(o, meta, log);
   await writeFile(join(o.out, "meta-weekly.json"), JSON.stringify(meta, null, 1));
   return meta;
@@ -112,6 +117,8 @@ async function runEdhrecStep(o: WeeklyOptions, meta: WeeklyMeta, log: (m: string
       extra: o.edhrecExtra,
       top: o.edhrecTop,
       now: o.now,
+      clockMs: o.clockMs,
+      deadlineMs: o.edhrecDeadlineMs,
       log,
     });
     if (r.stats.written === 0) throw new Error(`no commanders written (${JSON.stringify(r.stats)})`);

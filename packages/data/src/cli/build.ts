@@ -41,9 +41,17 @@ async function main(): Promise<void> {
         `retry ${i.attempt}: HTTP ${i.status} from ${i.url.slice(0, 120)}, waiting ${i.waitMs} ms`,
       );
     const extraPath = resolve(values["edhrec-extra"] ?? "commanders-extra.json");
-    const edhrecExtra = existsSync(extraPath)
-      ? (JSON.parse(readFileSync(extraPath, "utf8")) as string[])
-      : undefined;
+    let edhrecExtra: string[] | undefined;
+    if (existsSync(extraPath)) {
+      try {
+        const parsed: unknown = JSON.parse(readFileSync(extraPath, "utf8"));
+        if (!Array.isArray(parsed) || !parsed.every((x) => typeof x === "string"))
+          throw new Error("expected a JSON array of strings");
+        edhrecExtra = parsed;
+      } catch (e) {
+        console.warn(`EDHREC extras ignored (${extraPath}): ${(e as Error).message}`);
+      }
+    }
     const meta = await runWeekly({
       out,
       cardsPath: values.cards ? resolve(values.cards) : undefined,

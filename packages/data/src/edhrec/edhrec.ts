@@ -157,10 +157,21 @@ export interface FetchEdhrecOptions {
   top?: number;
   maxCards?: number;
   now?: () => Date;
+  /** Clock in ms for the deadline (injectable for tests). */
+  clockMs?: () => number;
+  /** Wall-clock budget for the whole step (default 30 minutes). */
+  deadlineMs?: number;
+  /** Abort after this many consecutive failed commanders (default 8). */
+  maxConsecutiveFailures?: number;
   log?: (msg: string) => void;
 }
 
+export const EDHREC_DEADLINE_MS = 30 * 60 * 1000;
+export const EDHREC_MAX_CONSECUTIVE_FAILURES = 8;
+
 export interface EdhrecStats {
+  /** Set when the loop stopped early; partial results were kept. */
+  aborted?: string;
   requested: number;
   written: number;
   /** Commander not found in cards.json.gz. */
@@ -172,8 +183,14 @@ export interface EdhrecStats {
   gzBytes: number;
 }
 
+/** Thrown to stop the whole step (blocked, rate limited for good, outage, out of time). */
+export class EdhrecAbort extends Error {}
+
+/** A block (401/403) or a 429 that survived all retries means: stop, do not keep hammering. */
 async function getJson(http: Requester, url: string): Promise<unknown | null> {
   const res = await http.get(url);
+  if (res.status === 401 || res.status === 403 || res.status === 429)
+    throw new EdhrecAbort(`HTTP ${res.status}`);
   if (!res.ok) return null;
   try {
     return await res.json();
@@ -227,6 +244,8 @@ export async function fetchEdhrec(
     gzBytes: 0,
   };
 
+  const clock = o.clockMs ?? Date.now;
+  const start = clock();
   // 1. Popularity listing, 100 per page: year.json, year-2.json, ...
   const popular: PopularCommander[] = [];
   const pages = Math.ceil(top / LISTING_PAGE_SIZE);
@@ -251,19 +270,35 @@ export async function fetchEdhrec(
 
   // 2. One page per commander. Single failures are counted, never fatal.
   const commanders: Record<string, EdhrecCommander> = {};
+  const deadline = start + (o.deadlineMs ?? EDHREC_DEADLINE_MS);
+  const maxFails = o.maxConsecutiveFailures ?? EDHREC_MAX_CONSECUTIVE_FAILURES;
+  let consecutive = 0;
   for (const q of queue) {
+    if (clock() > deadline) {
+      stats.aborted = "deadline reached";
+      break;
+    }
     stats.requested++;
     let page: CommanderPage | null = null;
     try {
       page = parseCommanderPage(await getJson(o.http, `${EDHREC_BASE}/commanders/${q.slug}.json`));
     } catch (e) {
+      if (e instanceof EdhrecAbort) {
+        stats.aborted = e.message;
+        break;
+      }
       log(`edhrec ${q.slug}: ${(e as Error).message}`);
     }
     if (!page) {
       stats.failed++;
       log(`edhrec ${q.slug}: failed or unparseable, skipped`);
+      if (++consecutive >= maxFails) {
+        stats.aborted = `${consecutive} consecutive failures`;
+        break;
+      }
       continue;
     }
+    consecutive = 0;
     const oid = o.index.byName(page.name) ?? (q.name ? o.index.byName(q.name) : undefined);
     if (!oid) {
       stats.skippedUnmapped++;
@@ -290,6 +325,10 @@ export async function fetchEdhrec(
     stats.written++;
   }
 
+  if (stats.aborted) {
+    log(`EDHREC ABORTED: ${stats.aborted} after ${stats.written} commanders`);
+    if (stats.written === 0) throw new Error(`EDHREC aborted: ${stats.aborted}`);
+  }
   const file: EdhrecFile = {
     schemaVersion: EDHREC_SCHEMA_VERSION,
     builtAt: (o.now?.() ?? new Date()).toISOString(),
