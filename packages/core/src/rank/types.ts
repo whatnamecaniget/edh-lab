@@ -65,8 +65,12 @@ export interface RankWeights {
 
 export interface RankOptions {
   weights?: Partial<RankWeights>;
-  /** Inclusion % at or above which a missing card counts as a "high-inclusion" buy. Default 40. */
+  /** Missing cards below this inclusion % are never priced. Default 10. */
   highInclusion?: number;
+  /** How many of the most-included missing cards are priced for the cost component. Default 30. */
+  missingToPrice?: number;
+  /** Staples share at which cost and viability count fully (they scale with staples below it). Default 0.25. */
+  stapleGate?: number;
   /** Owned nonland playables (besides the commander) a deck needs to be viable. Default 60. */
   minNonlandPlayables?: number;
   /** Owned cards per role a deck wants, by Tagger tag. Tags absent from `roles` are ignored. */
@@ -77,6 +81,8 @@ export interface RankOptions {
   maxMissingComboPieces?: number;
   /** Combo raw score at which the combo component reaches 1 - 1/e (~0.63). Default 3. */
   comboSaturation?: number;
+  /** Only this many of the best combos (by weight) add to the raw combo score. Default 5. */
+  comboTopN?: number;
   /** Rank only commanders you own. Default false. */
   ownedCommandersOnly?: boolean;
   /** Drop commanders that are not viable. Default false. */
@@ -96,7 +102,7 @@ export interface ContributingCard {
   contribution: number;
 }
 
-/** A high-inclusion card you do not own. */
+/** A card from the commander's EDHREC list that you do not own. */
 export interface MissingCard {
   oid: string;
   name: string;
@@ -123,8 +129,10 @@ export interface ComboMatch {
   missing: ComboMissingPiece[];
   /** EUR to buy the missing pieces; null if any missing piece has no price. 0 when complete. */
   missingEur: number | null;
-  /** This combo's share of the raw combo score (see rank.ts). */
+  /** This combo's weight; the comboTopN largest weights sum to the raw combo score (see rank.ts). */
   weight: number;
+  /** Spellbook variants with the same pieces, merged into this one. */
+  variants: number;
 }
 
 export interface RoleCount {
@@ -148,21 +156,26 @@ export interface CommanderBreakdown {
   /** Complete combos and near misses (≤ maxMissingComboPieces missing). */
   combos: {
     score: number;
+    /** Sum of the comboTopN largest combo weights. */
     raw: number;
     completeCount: number;
     nearCount: number;
     complete: ComboMatch[];
     near: ComboMatch[];
   };
-  /** What you would buy: missing high-inclusion cards (plus the commander if not owned). */
+  /** What you would buy: the most-included missing cards, plus the commander if not owned. */
   cost: {
     score: number;
-    /** Missing high-inclusion cards plus the commander when not owned, EUR, known prices only. */
+    /** missingStaplesEur + the commander's price when not owned + estimatedEur. */
     buyEur: number;
+    /** Known prices of the priced missing cards. */
     missingStaplesEur: number;
+    /** Missing cards priced (at most missingToPrice). */
     missingCount: number;
-    /** Cards counted in missingCount with no known price (not in buyEur). */
+    /** Priced cards (and the commander) with no known price. */
     unpricedCount: number;
+    /** unpricedCount x the median known price of the priced cards. */
+    estimatedEur: number;
     cards: MissingCard[];
   };
   /** Enough owned playables in colour identity to build the deck. */
@@ -174,6 +187,8 @@ export interface CommanderBreakdown {
     minNonlandPlayables: number;
     roles: RoleCount[];
   };
+  /** min(1, staples / stapleGate): how much cost and viability count. */
+  gate: number;
 }
 
 export interface RankedCommander {

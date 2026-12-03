@@ -13,26 +13,42 @@
  *               share of the inclusion mass you already own (EDHREC staples, weighted by how often played)
  *   synergy   = Σ_owned s·i / Σ_list s·i          (0 if the list has no positive synergy)
  *               the same, for cards distinctive to this commander
- *   combos    = 1 − exp(−raw / comboSaturation), raw = Σ_combo w_c · m_c
- *               over Spellbook combos inside the colour identity that are relevant (the commander is a
- *               piece, or a piece is on its EDHREC list) and do not need a different commander;
+ *   combos    = 1 − exp(−raw / comboSaturation), raw = sum of the comboTopN (5) largest w_c · m_c
+ *               over Spellbook combos inside the colour identity that need no other commander and are
+ *               this commander's plan: the commander is a piece, or at least min(2, pieces) pieces are on
+ *               its EDHREC list with synergy > 0 (a combo that merely contains Sol Ring is not);
+ *               variants with the same piece set count once (the most popular one is shown);
  *               w_c = 2 if the commander is a piece, else 1;
  *               m_c = 1 (complete), 0.5 (1 missing), 0.25 (2 missing). The commander is always available.
  *   cost      = costScaleEur / (costScaleEur + buyEur)
- *               buyEur = EUR of missing list cards with inclusion ≥ highInclusion, plus the commander
- *               if not owned (unknown prices are counted, not summed)
+ *               buyEur = EUR of the missingToPrice (30) most-included list cards you do not own (inclusion
+ *               ≥ highInclusion), plus the commander if not owned. A card with no known price is
+ *               estimated at the median of the priced ones (so unpriced cards never look free).
+ *               Pricing the top N rather than only cards above a fixed inclusion keeps flat lists
+ *               (five-colour "good stuff" commanders with few >40 % cards) from looking free.
  *   viability = 0.6 · min(1, P / minNonlandPlayables) + 0.4 · mean_r min(1, R_r / target_r)
  *               P = owned nonland cards legal in the identity (not the commander, not basics);
  *               R_r = owned cards tagged r (roleTargets) in the identity; without any known role tag
  *               viability = min(1, P / minNonlandPlayables). viable ⇔ P ≥ minNonlandPlayables.
  *
- * score = 100 · Σ_k ŵ_k · component_k with ŵ the weights normalised to sum to 1
- * (defaults: staples 0.35, synergy 0.25, combos 0.10, cost 0.15, viability 0.15).
+ * gate  = min(1, staples / stapleGate)   (stapleGate 0.25)
+ * score = 100 · (ŵ_staples·staples + ŵ_synergy·synergy + ŵ_combos·combos + gate·(ŵ_cost·cost + ŵ_viability·viability))
+ * with ŵ the weights normalised to sum to 1 (defaults: staples 0.35, synergy 0.25, combos 0.10,
+ * cost 0.15, viability 0.15). Cost and viability only say "cheap to finish" and "enough cards in these
+ * colours"; the gate stops a commander you own almost nothing for from winning on those alone
+ * (five-colour commanders always see the whole collection).
  * Ties: higher staples, then lower EDHREC rank, then oracle id. Every list in the breakdown is sorted
  * with an oracle-id tie-break, so the result does not depend on input order.
  *
+ * Known limitations:
+ * - Only single commanders are ranked. Partner, Background and Doctor pairs (combined identity,
+ *   CR 702.124c / 903.3c) are not, because the EDHREC cache has no pages for pairs.
+ * - A commander without an EDHREC page in the cache is never ranked, even if you own it; the cache
+ *   holds the top ~500 commanders plus `commanders-extra.json`.
+ *
  * Cost: one pass over each commander's list (≤ 250 cards); playable and role counts come from
- * 32 colour-identity buckets built once; combos are pre-filtered once to those within reach.
+ * 32 colour-identity buckets built once; combos are pre-filtered once to those within reach and
+ * indexed by piece.
  */
 import type { CompactCard } from "../card.ts";
 import { isBasicLand, isLand } from "../card-helpers.ts";
@@ -76,11 +92,14 @@ export const DEFAULT_RANK_ROLE_TARGETS: Readonly<Record<string, number>> = {
 interface Config {
   weights: RankWeights;
   highInclusion: number;
+  missingToPrice: number;
+  stapleGate: number;
   minNonlandPlayables: number;
   roleTargets: [string, number][];
   costScaleEur: number;
   maxMissingComboPieces: number;
   comboSaturation: number;
+  comboTopN: number;
   ownedCommandersOnly: boolean;
   viableOnly: boolean;
   limit: number;
@@ -89,34 +108,50 @@ interface Config {
 
 const COMBO_MISSING_FACTOR = [1, 0.5, 0.25] as const;
 const MASKS = 32;
+const WEIGHT_KEYS = ["staples", "synergy", "combos", "cost", "viability"] as const;
+
+/** The default when the value is missing, not finite or below `min`; otherwise the value capped at `max`. */
+function num(
+  value: number | undefined,
+  fallback: number,
+  min: number,
+  max = Number.POSITIVE_INFINITY,
+): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < min) return fallback;
+  return Math.min(max, value);
+}
 
 function resolveConfig(opts: RankOptions): Config {
-  const w = { ...DEFAULT_RANK_WEIGHTS, ...opts.weights };
-  const sum = w.staples + w.synergy + w.combos + w.cost + w.viability;
-  const weights: RankWeights =
-    sum > 0
-      ? {
-          staples: w.staples / sum,
-          synergy: w.synergy / sum,
-          combos: w.combos / sum,
-          cost: w.cost / sum,
-          viability: w.viability / sum,
-        }
-      : { ...DEFAULT_RANK_WEIGHTS };
+  // Each weight: a finite number ≥ 0, else the default. All zero → defaults.
+  const w = {} as RankWeights;
+  for (const k of WEIGHT_KEYS) w[k] = num(opts.weights?.[k], DEFAULT_RANK_WEIGHTS[k], 0);
+  const sum = WEIGHT_KEYS.reduce((s, k) => s + w[k], 0);
+  const base = sum > 0 ? w : DEFAULT_RANK_WEIGHTS;
+  const total = sum > 0 ? sum : 1;
+  const weights = {} as RankWeights;
+  for (const k of WEIGHT_KEYS) weights[k] = base[k] / total;
+  const limit = opts.limit;
   return {
     weights,
-    highInclusion: opts.highInclusion ?? 40,
-    minNonlandPlayables: Math.max(1, opts.minNonlandPlayables ?? 60),
+    highInclusion: num(opts.highInclusion, 10, 0, 100),
+    missingToPrice: Math.floor(num(opts.missingToPrice, 30, 0)),
+    stapleGate: num(opts.stapleGate, 0.25, 0, 1),
+    minNonlandPlayables: num(opts.minNonlandPlayables, 60, 1),
     roleTargets: Object.entries(opts.roleTargets ?? DEFAULT_RANK_ROLE_TARGETS)
-      .filter(([, t]) => t > 0)
+      .filter(([, t]) => typeof t === "number" && Number.isFinite(t) && t > 0)
       .sort(([a], [b]) => cmp(a, b)),
-    costScaleEur: Math.max(1e-9, opts.costScaleEur ?? 50),
-    maxMissingComboPieces: Math.min(2, Math.max(0, Math.floor(opts.maxMissingComboPieces ?? 2))),
-    comboSaturation: Math.max(1e-9, opts.comboSaturation ?? 3),
-    ownedCommandersOnly: opts.ownedCommandersOnly ?? false,
-    viableOnly: opts.viableOnly ?? false,
-    limit: opts.limit ?? Number.POSITIVE_INFINITY,
-    maxListed: Math.max(0, opts.maxListed ?? 20),
+    costScaleEur: num(opts.costScaleEur, 50, 1e-9),
+    maxMissingComboPieces: Math.floor(num(opts.maxMissingComboPieces, 2, 0, 2)),
+    comboSaturation: num(opts.comboSaturation, 3, 1e-9),
+    comboTopN: Math.floor(num(opts.comboTopN, 5, 0)),
+    ownedCommandersOnly: opts.ownedCommandersOnly === true,
+    viableOnly: opts.viableOnly === true,
+    // Missing, non-finite or negative: no limit.
+    limit:
+      typeof limit === "number" && Number.isFinite(limit) && limit >= 0
+        ? Math.floor(limit)
+        : Number.POSITIVE_INFINITY,
+    maxListed: Math.floor(num(opts.maxListed, 20, 0)),
   };
 }
 
@@ -227,6 +262,8 @@ interface PreparedCombo {
   needsCommander: string | undefined;
   /** Pieces not owned. */
   missing: string[];
+  /** Spellbook variants with this piece set (merged into one). */
+  variants: number;
 }
 
 /** Resolves pieces to oracle ids and keeps combos within reach (≤ max missing, one more if the commander may cover it). */
@@ -253,6 +290,7 @@ function prepareCombos(
   };
 
   const out: PreparedCombo[] = [];
+  const bySet = new Map<string, PreparedCombo>();
   for (const combo of combos) {
     const oids: string[] = [];
     let needsCommander: string | undefined;
@@ -279,10 +317,29 @@ function prepareCombos(
     if (!ok) continue;
     const missing = oids.filter((o) => !owned.has(o));
     if (missing.length > cfg.maxMissingComboPieces + 1) continue;
+    // Spellbook lists many variants of one piece set (different results or steps): keep one, the most
+    // popular (then lowest id), and count the others.
+    const key = `${[...oids].sort(cmp).join("|")}#${needsCommander ?? ""}`;
+    const prev = bySet.get(key);
+    if (prev) {
+      prev.variants++;
+      if (byPopularity(combo, prev.combo) < 0) prev.combo = combo;
+      continue;
+    }
     const names = oids.map((o) => facts(o)?.card.name ?? o);
-    out.push({ combo, oids, names, mask, needsCommander, missing });
+    const prepared: PreparedCombo = { combo, oids, names, mask, needsCommander, missing, variants: 1 };
+    bySet.set(key, prepared);
+    out.push(prepared);
   }
-  return out;
+  return out.sort((a, b) => byPopularity(a.combo, b.combo));
+}
+
+/** Most popular first, then by id. */
+function byPopularity(
+  a: { popularity?: number | undefined; id: string },
+  b: { popularity?: number | undefined; id: string },
+): number {
+  return (b.popularity ?? 0) - (a.popularity ?? 0) || cmp(a.id, b.id);
 }
 
 function sortContributors(list: ContributingCard[]): ContributingCard[] {
@@ -326,8 +383,10 @@ function scoreList(
 ): {
   staples: CommanderBreakdown["staples"];
   synergy: CommanderBreakdown["synergy"];
+  /** Every counted list card you do not own, by inclusion descending. */
   missing: MissingCard[];
-  listed: Set<string>;
+  /** Counted list cards -> synergy. */
+  listed: Map<string, number>;
 } {
   let totalW = 0;
   let ownedW = 0;
@@ -342,12 +401,12 @@ function scoreList(
     s: number;
   }[] = [];
   const missing: MissingCard[] = [];
-  const listed = new Set<string>();
+  const listed = new Map<string, number>();
   for (const [oid, inclusion, synergy] of page.cards) {
     if (oid === cmdOid || listed.has(oid)) continue;
     const f = ctx.facts(oid);
     if (!f?.legal || f.basic || (f.mask & ~cmdMask) !== 0) continue;
-    listed.add(oid);
+    listed.set(oid, synergy);
     const w = Math.max(0, inclusion) / 100;
     const s = Math.max(0, synergy) * w;
     totalW += w;
@@ -356,8 +415,8 @@ function scoreList(
       ownedW += w;
       ownedS += s;
       ownedCards.push({ oid, name: f.card.name, inclusion, synergy, w, s });
-    } else if (inclusion >= ctx.cfg.highInclusion) {
-      missing.push({ oid, name: f.card.name, inclusion, synergy, eur: ctx.price(oid) });
+    } else {
+      missing.push({ oid, name: f.card.name, inclusion, synergy, eur: null });
     }
   }
   const staplesCards = sortContributors(
@@ -402,15 +461,18 @@ function scoreCombos(
   ctx: ScoreContext,
   cmdOid: string,
   cmdMask: number,
-  listed: ReadonlySet<string>,
+  listed: ReadonlyMap<string, number>,
 ): CommanderBreakdown["combos"] {
   const complete: ComboMatch[] = [];
   const near: ComboMatch[] = [];
-  let raw = 0;
-  // Relevant combos touch the commander or a listed card: gather them from the piece index, in input order.
+  const weights: number[] = [];
+  // Relevant combos contain the commander or a positive-synergy list card: gather them from the piece
+  // index, in prepared order (most popular first).
+  const synergetic = (oid: string): boolean => (listed.get(oid) ?? 0) > 0;
   const stamp = ++ctx.comboIndex.stamp;
   const candidates: number[] = [];
-  for (const oid of [cmdOid, ...listed]) {
+  for (const oid of [cmdOid, ...listed.keys()]) {
+    if (oid !== cmdOid && !synergetic(oid)) continue;
     for (const i of ctx.comboIndex.byPiece.get(oid) ?? []) {
       if (ctx.comboIndex.seen[i] === stamp) continue;
       ctx.comboIndex.seen[i] = stamp;
@@ -423,6 +485,11 @@ function scoreCombos(
     if ((p.mask & ~cmdMask) !== 0) continue;
     if (p.needsCommander !== undefined && p.needsCommander !== cmdOid) continue;
     const usesCommander = p.oids.includes(cmdOid);
+    if (!usesCommander) {
+      let onPlan = 0;
+      for (const o of p.oids) if (synergetic(o)) onPlan++;
+      if (onPlan < Math.min(2, p.oids.length)) continue;
+    }
     const missingOids = usesCommander ? p.missing.filter((o) => o !== cmdOid) : p.missing;
     if (missingOids.length > ctx.cfg.maxMissingComboPieces) continue;
     const missing: ComboMissingPiece[] = missingOids.map((oid) => ({
@@ -434,7 +501,7 @@ function scoreCombos(
       ? null
       : missing.reduce((sum, m) => sum + (m.eur ?? 0), 0);
     const weight = (usesCommander ? 2 : 1) * (COMBO_MISSING_FACTOR[missing.length] ?? 0);
-    raw += weight;
+    weights.push(weight);
     const match: ComboMatch = {
       id: p.combo.id,
       pieces: p.names,
@@ -443,12 +510,14 @@ function scoreCombos(
       missing,
       missingEur,
       weight,
+      variants: p.variants,
     };
     if (p.combo.popularity !== undefined) match.popularity = p.combo.popularity;
     (missing.length === 0 ? complete : near).push(match);
   }
-  const byPopularity = (a: ComboMatch, b: ComboMatch): number =>
-    (b.popularity ?? 0) - (a.popularity ?? 0) || cmp(a.id, b.id);
+  // Only the best few combos count: a deck runs a handful, and long tails of near misses are noise.
+  weights.sort((a, b) => b - a);
+  const raw = weights.slice(0, ctx.cfg.comboTopN).reduce((s, w) => s + w, 0);
   complete.sort((a, b) => Number(b.usesCommander) - Number(a.usesCommander) || byPopularity(a, b));
   near.sort(
     (a, b) =>
@@ -503,25 +572,7 @@ function scoreCommander(ctx: ScoreContext, cmd: CardFacts, page: EdhrecCommander
   const viability = scoreViability(ctx, cmd, owned, cmd.mask);
 
   const cmdEur = ctx.price(oid);
-  let missingStaplesEur = 0;
-  let unpricedCount = 0;
-  for (const m of list.missing) {
-    if (m.eur === null) unpricedCount++;
-    else missingStaplesEur += m.eur;
-  }
-  let buyEur = missingStaplesEur;
-  if (!owned) {
-    if (cmdEur === null) unpricedCount++;
-    else buyEur += cmdEur;
-  }
-  const cost: CommanderBreakdown["cost"] = {
-    score: cfg.costScaleEur / (cfg.costScaleEur + buyEur),
-    buyEur,
-    missingStaplesEur,
-    missingCount: list.missing.length,
-    unpricedCount,
-    cards: list.missing.slice(0, cfg.maxListed),
-  };
+  const cost = scoreCost(ctx, list.missing, owned ? null : { eur: cmdEur });
 
   const components: RankWeights = {
     staples: list.staples.score,
@@ -530,14 +581,14 @@ function scoreCommander(ctx: ScoreContext, cmd: CardFacts, page: EdhrecCommander
     cost: cost.score,
     viability: viability.score,
   };
+  const gate = cfg.stapleGate > 0 ? Math.min(1, components.staples / cfg.stapleGate) : 1;
   const w = cfg.weights;
   const score =
     100 *
     (w.staples * components.staples +
       w.synergy * components.synergy +
       w.combos * components.combos +
-      w.cost * components.cost +
-      w.viability * components.viability);
+      gate * (w.cost * components.cost + w.viability * components.viability));
 
   const edhrec: RankedCommander["edhrec"] = { deckCount: page.deckCount, themes: [...page.themes] };
   if (page.n !== undefined) edhrec.popularityRank = page.n;
@@ -550,7 +601,57 @@ function scoreCommander(ctx: ScoreContext, cmd: CardFacts, page: EdhrecCommander
     components,
     commander: { owned, eur: cmdEur },
     edhrec,
-    breakdown: { staples: list.staples, synergy: list.synergy, combos, cost, viability },
+    breakdown: { staples: list.staples, synergy: list.synergy, combos, cost, viability, gate },
+  };
+}
+
+function median(xs: number[]): number {
+  if (xs.length === 0) return 0;
+  const s = [...xs].sort((a, b) => a - b);
+  const mid = s.length >> 1;
+  return s.length % 2 ? (s[mid] ?? 0) : ((s[mid - 1] ?? 0) + (s[mid] ?? 0)) / 2;
+}
+
+/**
+ * Prices the missingToPrice most-included missing cards (inclusion ≥ highInclusion) plus the commander
+ * when not owned (`commander` non-null). Unknown prices are estimated at the median known price of
+ * those cards (0 if none is known).
+ */
+function scoreCost(
+  ctx: ScoreContext,
+  missing: readonly MissingCard[],
+  commander: { eur: number | null } | null,
+): CommanderBreakdown["cost"] {
+  const { cfg } = ctx;
+  const priced: MissingCard[] = [];
+  for (const m of missing) {
+    if (priced.length >= cfg.missingToPrice || m.inclusion < cfg.highInclusion) break;
+    priced.push({ ...m, eur: ctx.price(m.oid) });
+  }
+  const known = priced.flatMap((m) => (m.eur === null ? [] : [m.eur]));
+  if (commander?.eur != null) known.push(commander.eur);
+  const estimate = median(known);
+  let missingStaplesEur = 0;
+  let unpricedCount = 0;
+  for (const m of priced) {
+    if (m.eur === null) unpricedCount++;
+    else missingStaplesEur += m.eur;
+  }
+  let commanderEur = 0;
+  if (commander) {
+    if (commander.eur === null) unpricedCount++;
+    else commanderEur = commander.eur;
+  }
+  const estimatedEur = unpricedCount * estimate;
+  const buyEur = missingStaplesEur + commanderEur + estimatedEur;
+  return {
+    score: cfg.costScaleEur / (cfg.costScaleEur + buyEur),
+    buyEur,
+    missingStaplesEur,
+    missingCount: priced.length,
+    unpricedCount,
+    estimatedEur,
+    cards: priced.slice(0, cfg.maxListed),
   };
 }
 

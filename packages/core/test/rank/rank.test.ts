@@ -7,6 +7,7 @@ import type {
   EdhrecInput,
   OwnedCard,
   RankedCommander,
+  RankOptions,
   RolesInput,
 } from "../../src/rank/types.ts";
 import { commander, mk } from "./fixtures/world.ts";
@@ -69,7 +70,7 @@ describe("rankCommanders: owned staples", () => {
     const r = only(rankCommanders(own(banned, mountain), cards, edhrec, [], {}));
     expect(r.breakdown.staples.score).toBe(0);
     expect(r.breakdown.staples.listed).toBe(3);
-    expect(r.breakdown.cost.cards.map((c) => c.name)).toEqual(["Bolt", "Rock"]);
+    expect(r.breakdown.cost.cards.map((c) => c.name)).toEqual(["Bolt", "Rock", "Ringer"]);
   });
 
   it("sums several collection rows of the same card and ignores qty 0", () => {
@@ -100,36 +101,62 @@ describe("rankCommanders: synergy", () => {
   });
 });
 
-describe("rankCommanders: cost of missing high-inclusion cards", () => {
-  it("adds missing cards at or above the inclusion threshold, plus the commander if not owned", () => {
+describe("rankCommanders: cost of the missing cards", () => {
+  it("prices the most-included missing cards, plus the commander if not owned", () => {
     const r = only(rankCommanders(own(bolt), cards, edhrec, [], {}));
     expect(r.breakdown.cost.cards).toEqual([
       { oid: rock.oid, name: "Rock", inclusion: 60, synergy: 0, eur: 2 },
+      { oid: ringer.oid, name: "Ringer", inclusion: 20, synergy: -0.1, eur: 3 },
     ]);
-    expect(r.breakdown.cost.missingStaplesEur).toBe(2);
-    expect(r.breakdown.cost.buyEur).toBe(7);
+    expect(r.breakdown.cost.missingStaplesEur).toBe(5);
+    expect(r.breakdown.cost.buyEur).toBe(10);
     expect(r.commander).toEqual({ owned: false, eur: 5 });
     // cost = scale / (scale + buyEur), scale 50
-    expect(r.breakdown.cost.score).toBeCloseTo(50 / 57);
+    expect(r.breakdown.cost.score).toBeCloseTo(50 / 60);
   });
 
-  it("uses the price map over CompactCard.eur and counts unknown prices separately", () => {
+  it("uses the price map over CompactCard.eur and estimates unknown prices at the median known price", () => {
     const prices = new Map<string, number | null>([
       [rock.oid, null],
       [alpha.oid, 1],
     ]);
     const r = only(rankCommanders(own(bolt), cards, edhrec, [], {}, prices));
-    expect(r.breakdown.cost.unpricedCount).toBe(1);
-    expect(r.breakdown.cost.missingStaplesEur).toBe(0);
-    expect(r.breakdown.cost.buyEur).toBe(1);
     expect(r.breakdown.cost.cards[0]?.eur).toBeNull();
+    expect(r.breakdown.cost.unpricedCount).toBe(1);
+    expect(r.breakdown.cost.missingStaplesEur).toBe(3); // Ringer
+    // Known: Ringer 3, commander 1 -> median 2 for Rock.
+    expect(r.breakdown.cost.estimatedEur).toBe(2);
+    expect(r.breakdown.cost.buyEur).toBe(6);
   });
 
-  it("honours highInclusion", () => {
-    const r = only(rankCommanders(own(alpha), cards, edhrec, [], {}, undefined, { highInclusion: 10 }));
-    expect(r.breakdown.cost.cards.map((c) => c.name)).toEqual(["Bolt", "Rock", "Ringer"]);
-    expect(r.breakdown.cost.buyEur).toBeCloseTo(5.5);
-    expect(r.commander.owned).toBe(true);
+  it("honours highInclusion and missingToPrice", () => {
+    const a = only(rankCommanders(own(alpha), cards, edhrec, [], {}, undefined, { highInclusion: 50 }));
+    expect(a.breakdown.cost.cards.map((c) => c.name)).toEqual(["Bolt", "Rock"]);
+    expect(a.breakdown.cost.buyEur).toBeCloseTo(2.5);
+    expect(a.commander.owned).toBe(true);
+    const b = only(rankCommanders(own(alpha), cards, edhrec, [], {}, undefined, { missingToPrice: 1 }));
+    expect(b.breakdown.cost.cards.map((c) => c.name)).toEqual(["Bolt"]);
+  });
+});
+
+describe("rankCommanders: staples gate", () => {
+  it("scales cost and viability by min(1, staples / stapleGate)", () => {
+    // Own Ringer only: staples = 0.2 / 1.6 = 0.125 -> gate 0.5 with stapleGate 0.25.
+    const r = only(rankCommanders(own(ringer), cards, edhrec, [], {}));
+    expect(r.breakdown.gate).toBeCloseTo(0.5);
+    const c = r.components;
+    const expected =
+      100 *
+      (0.35 * c.staples + 0.25 * c.synergy + 0.1 * c.combos + 0.5 * (0.15 * c.cost + 0.15 * c.viability));
+    expect(r.score).toBeCloseTo(expected);
+  });
+
+  it("gives a commander you own nothing for no credit for being cheap", () => {
+    const cheap = commander("Cheap", "R", { eur: 0.1 });
+    const ed: EdhrecInput = { commanders: { [cheap.oid]: page([entry(rock, 30, 0)]) } };
+    const r = only(rankCommanders(own(cheap), [...cards, cheap], ed, [], {}));
+    expect(r.breakdown.gate).toBe(0);
+    expect(r.score).toBe(0);
   });
 });
 
@@ -149,7 +176,7 @@ describe("rankCommanders: combos", () => {
   const islandCard = mk({ name: "Tide", ci: "U", eur: 1 });
   const other = commander("Other", "R");
   const world = [...cards, engine, outlet, extra, islandCard, other];
-  const list = [...alphaList, entry(engine, 30, 0.6)];
+  const list = [...alphaList, entry(engine, 30, 0.6), entry(outlet, 25, 0.3)];
   const ed: EdhrecInput = { commanders: { [alpha.oid]: page(list) } };
 
   it("lists a combo as complete when every piece is owned, and counts the commander as available", () => {
@@ -198,10 +225,41 @@ describe("rankCommanders: combos", () => {
     expect(r.breakdown.combos.completeCount + r.breakdown.combos.nearCount).toBe(0);
   });
 
-  it("ignores combos with no piece on the commander's EDHREC list (not this commander's plan)", () => {
-    const combos = [combo("off", [piece(extra), piece(outlet)], "R")];
-    const r = only(rankCommanders(own(extra, outlet), world, ed, combos, {}));
-    expect(r.breakdown.combos.completeCount).toBe(0);
+  it("ignores combos with fewer than 2 positive-synergy pieces on the list (not this commander's plan)", () => {
+    const combos = [
+      combo("off", [piece(extra), piece(outlet)], "R"), // only Outlet is on the list
+      combo("staple", [piece(rock), piece(extra)], "R"), // Rock is on the list, synergy 0
+      combo("half", [piece(rock), piece(bolt)], "R"), // only Bolt has synergy > 0
+    ];
+    const r = only(rankCommanders(own(extra, outlet, rock, bolt), world, ed, combos, {}));
+    expect(r.breakdown.combos.completeCount + r.breakdown.combos.nearCount).toBe(0);
+    expect(r.breakdown.combos.score).toBe(0);
+  });
+
+  it("merges Spellbook variants with the same pieces, keeping the most popular", () => {
+    const a = { ...combo("a", [piece(bolt), piece(engine)], "R"), popularity: 5 };
+    const b = { ...combo("b", [piece(engine), piece(bolt)], "R"), popularity: 9 };
+    const r = only(rankCommanders(own(bolt, engine), world, ed, [a, b], {}));
+    expect(r.breakdown.combos.completeCount).toBe(1);
+    expect(r.breakdown.combos.complete[0]?.id).toBe("b");
+    expect(r.breakdown.combos.complete[0]?.variants).toBe(2);
+    expect(r.breakdown.combos.raw).toBeCloseTo(1);
+  });
+
+  it("sums only the comboTopN best combo weights", () => {
+    const combos = [
+      combo("k1", [piece(alpha, true), piece(bolt)], "R"), // 2
+      combo("k2", [piece(bolt), piece(engine)], "R"), // 1
+      combo("k3", [piece(bolt), piece(outlet)], "R"), // 1
+      combo("k4", [piece(engine), piece(outlet)], "R"), // 1
+    ];
+    const all = only(rankCommanders(own(bolt, engine, outlet), world, ed, combos, {}));
+    expect(all.breakdown.combos.raw).toBeCloseTo(5);
+    const top2 = only(
+      rankCommanders(own(bolt, engine, outlet), world, ed, combos, {}, undefined, { comboTopN: 2 }),
+    );
+    expect(top2.breakdown.combos.raw).toBeCloseTo(3);
+    expect(top2.breakdown.combos.completeCount).toBe(4);
   });
 
   it("ignores combos that need two different commanders (a partner pair)", () => {
@@ -365,6 +423,23 @@ describe("rankCommanders: ordering and options", () => {
     ).toHaveLength(1);
     expect(rankCommanders(own(beta), world, ed, [], {}, undefined, { viableOnly: true })).toHaveLength(0);
     expect(rankCommanders([], world, ed, [], {}, undefined, { limit: 2 }).map((x) => x.rank)).toEqual([1, 2]);
+  });
+
+  it("sanitises options: missing, non-finite or negative values fall back to defaults", () => {
+    const base = rankCommanders(own(bolt), world, ed, [], {});
+    const odd = rankCommanders(own(bolt), world, ed, [], {}, undefined, {
+      weights: { staples: undefined, synergy: Number.NaN, combos: -1, cost: Number.POSITIVE_INFINITY },
+      limit: -3,
+      maxListed: Number.NaN,
+      costScaleEur: -10,
+      minNonlandPlayables: Number.NaN,
+    } as unknown as RankOptions);
+    expect(odd.map((x) => x.score)).toEqual(base.map((x) => x.score));
+    expect(rankCommanders([], world, ed, [], {}, undefined, { limit: Number.NaN })).toHaveLength(3);
+    const zero = rankCommanders(own(bolt), world, ed, [], {}, undefined, {
+      weights: { staples: 0, synergy: 0, combos: 0, cost: 0, viability: 0 },
+    });
+    expect(zero.map((x) => x.score)).toEqual(base.map((x) => x.score));
   });
 
   it("caps listed cards at maxListed but keeps full totals", () => {

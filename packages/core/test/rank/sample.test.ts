@@ -122,13 +122,16 @@ function table(rs: RankedCommander[]): string {
     .join("\n");
 }
 
+/** Five-colour commanders with flat EDHREC lists (few cards above 40 % inclusion). */
+const FLAT = ["Kenrith, the Returned King", "Child of Alara", "Jodah, the Unifier"];
+
 describe("rankCommanders on the real-data sample", () => {
-  it("ranks all 15 sample commanders", () => {
-    expect(ranked).toHaveLength(15);
+  it("ranks all 8 sample commanders", () => {
+    console.log(`Ranking for the vampires/goblins/elves collection:\n${table(ranked)}`);
+    expect(ranked).toHaveLength(8);
   });
 
   it("puts the three built archetypes (Edgar, Krenko, Lathril) on top", () => {
-    console.log(`Top 10 for the vampires/goblins/elves collection:\n${table(ranked.slice(0, 10))}`);
     expect(
       ranked
         .slice(0, 3)
@@ -137,14 +140,31 @@ describe("rankCommanders on the real-data sample", () => {
     ).toEqual(["Edgar Markov", "Krenko, Mob Boss", "Lathril, Blade of the Elves"]);
   });
 
-  it("ranks commanders the collection has nothing for in the bottom half", () => {
-    for (const name of [
-      "Y'shtola, Night's Blessed",
-      "Urza, Lord High Artificer",
-      "Yuriko, the Tiger's Shadow",
-    ]) {
-      expect(byName(name).rank).toBeGreaterThan(7);
+  it("regression: flat five-colour commanders do not win on cheapness or colour count", () => {
+    // Before the staples gate and top-30 pricing, Kenrith & co. beat real matches: almost no 40 %+ cards
+    // meant a ~€2 buy cost, and five colours see every owned card.
+    for (const flat of FLAT.map(byName)) {
+      expect(flat.breakdown.gate).toBeLessThan(0.6);
+      expect(flat.breakdown.cost.buyEur).toBeGreaterThan(20);
+      for (const real of ranked.filter((r) => r.components.staples >= 2 * flat.components.staples)) {
+        expect(real.rank).toBeLessThan(flat.rank);
+      }
     }
+    expect(byName("Teysa Karlov").rank).toBeLessThan(Math.min(...FLAT.map((n) => byName(n).rank)));
+  });
+
+  it("regression: combo scores differ between commanders (combos must be on the commander's plan)", () => {
+    const scores = ranked.map((r) => r.components.combos);
+    expect(Math.max(...scores) - Math.min(...scores)).toBeGreaterThan(0.3);
+    expect(new Set(scores.map((s) => s.toFixed(2))).size).toBeGreaterThanOrEqual(4);
+    // Krenko's own combos (he is a piece) are worth most.
+    expect(byName("Krenko, Mob Boss").components.combos).toBe(Math.max(...scores));
+    // Only the top 5 combos count.
+    for (const r of ranked) expect(r.breakdown.combos.raw).toBeLessThanOrEqual(10);
+  });
+
+  it("ranks the commander the collection has nothing for last", () => {
+    expect(byName("Urza, Lord High Artificer").rank).toBe(8);
   });
 
   it("explains Edgar's score with owned vampires, led by the most played ones", () => {
@@ -167,8 +187,9 @@ describe("rankCommanders on the real-data sample", () => {
     expect(krenko.breakdown.combos.complete.every((c) => c.usesCommander)).toBe(true);
     const edgar = byName("Edgar Markov");
     const vito = edgar.breakdown.combos.near.filter((c) => c.pieces.includes("Vito, Thorn of the Dusk Rose"));
-    // Cheapest first: Bloodthirsty Conqueror (€29.24) before Exquisite Blood (€30.55).
+    // One missing piece each, cheapest first: Blood Tribute (€2.20), Bloodthirsty Conqueror, Exquisite Blood.
     expect(vito.map((c) => [c.missing.map((m) => m.name), c.missingEur])).toEqual([
+      [["Blood Tribute"], 2.2],
       [["Bloodthirsty Conqueror"], 29.24],
       [["Exquisite Blood"], 30.55],
     ]);

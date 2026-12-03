@@ -51,28 +51,24 @@ export function commander(name: string, ci: string, extra: Partial<CardSpec> = {
   return mk({ name, ci, type: "Legendary Creature — Human", pow: "2", ...extra });
 }
 
-interface SampleCard {
-  oid: string;
-  name: string;
-  type: string;
-  mv: number;
-  ci: string;
-  eur: number | null;
-  text?: string;
-  pow?: string;
-  leg?: string;
-}
+/** [id, name, type, mv, ci, eur, commander legality?, oracle text (commanders only)?] */
+type SampleCard = [string, string, string, number, string, number | null, string?, string?];
+/** [id, popularity, identity, piece ids, id of the piece that must be the commander?] */
+type SampleCombo = [string, number, string, string[], string?];
 
 interface Sample {
   edhrec: EdhrecInput;
   cards: SampleCard[];
-  combos: ComboInput[];
+  combos: SampleCombo[];
   roles: RolesInput;
 }
 
 const data = sample as unknown as Sample;
 
-/** The real-data sample: 15 EDHREC commanders (top 40 cards each), their cards, combos and roles. */
+/**
+ * The real-data sample: 8 EDHREC commanders with their full card lists (~250 each), every Spellbook
+ * combo whose pieces are all in the sample, and Tagger roles. Ids are oracle-id prefixes.
+ */
 export function loadSample(): {
   edhrec: EdhrecInput;
   cards: CompactCard[];
@@ -80,24 +76,27 @@ export function loadSample(): {
   roles: RolesInput;
   byName: Map<string, CompactCard>;
 } {
-  const cards = data.cards.map((c) => {
-    const spec: CardSpec = {
-      oid: c.oid,
-      name: c.name,
-      type: c.type,
-      ci: c.ci,
-      mv: c.mv,
-      text: c.text ?? "",
-      eur: c.eur,
-      legality: (c.leg ?? "legal") as Legality,
-    };
-    if (c.pow !== undefined) spec.pow = c.pow;
-    return mk(spec);
-  });
+  const cards = data.cards.map(([oid, name, type, mv, ci, eur, legality, text]) =>
+    mk({ oid, name, type, mv, ci, eur, legality: (legality ?? "legal") as Legality, text: text ?? "" }),
+  );
+  const nameOf = new Map(cards.map((c) => [c.oid, c.name]));
+  const combos = data.combos.map(
+    ([id, popularity, identity, pieces, cmd]): ComboInput => ({
+      id,
+      popularity,
+      identity,
+      produces: [],
+      cards: pieces.map((oid) =>
+        oid === cmd
+          ? { name: nameOf.get(oid) ?? oid, oracleId: oid, commander: true }
+          : { name: nameOf.get(oid) ?? oid, oracleId: oid },
+      ),
+    }),
+  );
   return {
     edhrec: data.edhrec,
     cards,
-    combos: data.combos,
+    combos,
     roles: data.roles,
     byName: new Map(cards.map((c) => [c.name, c])),
   };
