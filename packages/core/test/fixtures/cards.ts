@@ -542,7 +542,7 @@ export const lutri = card({
   pow: "3",
   tou: "2",
   // Real data (data branch): Scryfall lists Lutri as legal in Commander.
-  leg: leg([...ETERNAL, "modern", "pioneer"]),
+  leg: leg([...ETERNAL, "modern", "pioneer"], { brawl: "banned" }),
 });
 
 export const keruga = card({

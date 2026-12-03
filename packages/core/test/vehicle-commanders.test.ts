@@ -38,7 +38,7 @@ describe("canBeCommander: Vehicles and Spacecraft (real cards)", () => {
     expect(canBeCommander(V.rescueSkiff)).toBe(false);
   });
 
-  it("CR 903.3: a double-faced card is judged by its front face (land front, Vehicle back: not a commander)", () => {
+  it("CR 712.6a / 903.3: a double-faced card is judged by its front face (land front, Vehicle back: not a commander)", () => {
     expect(canBeCommander(V.balambGarden)).toBe(false);
   });
 

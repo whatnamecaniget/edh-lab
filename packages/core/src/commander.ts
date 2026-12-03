@@ -46,7 +46,7 @@ function isCreatureOffBattlefield(card: CompactCard): boolean {
 /**
  * CR 903.3 (rules of 2026-11-06): a legendary card that is (a) a creature card, (b) a Vehicle card, or
  * (c) a Spacecraft card with a power/toughness box; 903.3a: or a card whose text says it can be your
- * commander. Uses the front face (a double-faced card is its front face outside the battlefield).
+ * commander. Uses the front face (CR 712.6a: a double-faced card outside the battlefield and stack has only its front-face characteristics).
  */
 export function canBeCommander(card: CompactCard): boolean {
   if (saysCanBeCommander(card)) return true;
