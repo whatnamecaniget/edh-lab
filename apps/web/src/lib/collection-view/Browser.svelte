@@ -3,9 +3,7 @@ import { onMount } from "svelte";
 import { base } from "$app/paths";
 import { CollectionStore, type OwnedCard } from "$lib/collection/store";
 import Banner from "$lib/components/Banner.svelte";
-import Button from "$lib/components/Button.svelte";
 import EmptyState from "$lib/components/EmptyState.svelte";
-import Field from "$lib/components/Field.svelte";
 import Panel from "$lib/components/Panel.svelte";
 import Skeleton from "$lib/components/Skeleton.svelte";
 import Stat from "$lib/components/Stat.svelte";
@@ -31,7 +29,6 @@ let failed = $state<string | null>(null);
 let showFilters = $state(false);
 
 onMount(() => {
-  showFilters = matchMedia("(min-width: 900px)").matches;
   const store = new CollectionStore();
   store
     .all()
@@ -83,10 +80,6 @@ const sortOptions = [
   { value: "price", label: "Price" },
   { value: "rank", label: "EDHREC rank" },
 ];
-let sortValue = $state<string | number>("name");
-$effect(() => {
-  sort = sortValue as SortKey;
-});
 
 const open = (row: Row) => {
   selected = row;
@@ -109,10 +102,11 @@ const open = (row: Row) => {
 			? 'None of your saved cards are in the current card data. Try importing again.'
 			: 'Import a CSV or paste a list from ManaBox, Moxfield or Archidekt. It stays in this browser.'}
 		core="land"
+		soon={false}
 		cta={{ href: `${base}/collection/import/`, label: 'Import cards' }}
 	/>
 {:else}
-	<Panel as="section" aria-label="Collection summary">
+	<Panel as="section" aria-label="Collection summary" padded={false}>
 		<div class="stats" data-testid="summary">
 			<div data-testid="stat-cards">
 				<Stat
@@ -142,26 +136,20 @@ const open = (row: Row) => {
 
 	<Panel as="section" aria-label="Collection tools">
 		<div class="tools">
-			<div class="search">
-				<Field
-					kind="search"
-					label="Search"
-					placeholder="t:creature c:g o:draw"
-					hint="Scryfall syntax: name, t:, c:, id:, mv:, o:, set:, eur:, is:"
-					bind:value={query}
-				/>
-				{#if result.warnings.length}
-					<p class="warn" role="status" data-testid="search-warnings">{result.warnings.join(' ')}</p>
-				{/if}
-			</div>
-			<div class="sort">
-				<Field kind="select" label="Sort by" options={sortOptions} bind:value={sortValue} />
-				<Button
-					variant="secondary"
-					onclick={() => (dir = dir === 'asc' ? 'desc' : 'asc')}
-				>{dir === 'asc' ? 'Ascending' : 'Descending'}</Button>
-			</div>
-			<div class="view">
+			<input
+				class="ctl search"
+				type="search"
+				aria-label="Search"
+				aria-describedby="search-hint"
+				placeholder="Search: t:creature c:g o:draw"
+				bind:value={query}
+			/>
+			<select class="ctl sortsel" aria-label="Sort by" bind:value={sort}>
+				{#each sortOptions as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
+			</select>
+			<button type="button" class="ctl icon" onclick={() => (dir = dir === 'asc' ? 'desc' : 'asc')}>
+				{dir === 'asc' ? 'Ascending' : 'Descending'}
+			</button>
 			<div class="modes" role="group" aria-label="View">
 				<button type="button" class="seg" aria-pressed={mode === 'grid'} onclick={() => (mode = 'grid')}>Grid</button>
 				<button type="button" class="seg" aria-pressed={mode === 'list'} onclick={() => (mode = 'list')}>List</button>
@@ -175,9 +163,14 @@ const open = (row: Row) => {
 			>
 				Filters{#if filtersActive}<span class="dot" aria-label="active"></span>{/if}
 			</button>
-			</div>
 		</div>
-		<div id="filters" hidden={!showFilters}><Filters bind:filters {sets} active={filtersActive} /></div>
+		{#if result.warnings.length}
+			<p class="warn" role="status" data-testid="search-warnings">{result.warnings.join(" ")}</p>
+		{/if}
+		<div id="filters" hidden={!showFilters}>
+			<p id="search-hint" class="hint">Search uses Scryfall syntax: name, t:, c:, id:, mv:, o:, set:, eur:, is:</p>
+			<Filters bind:filters {sets} active={filtersActive} />
+		</div>
 	</Panel>
 
 	{#if result.rows.length === 0}
@@ -201,28 +194,52 @@ const open = (row: Row) => {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
 	.tools {
-		display: grid;
-		gap: var(--space-4);
-		margin-bottom: var(--space-4);
-	}
-	.sort {
 		display: flex;
-		gap: var(--space-3);
-		align-items: end;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		align-items: center;
 	}
-	.sort :global(.field) {
-		flex: 1;
+	.ctl {
+		font: inherit;
+		font-size: var(--text-sm);
+		min-height: 2.5rem;
+		padding: 0 var(--space-3);
+		color: var(--text);
+		background: var(--surface-2);
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-sm);
+	}
+	.ctl:focus-visible {
+		outline: 3px solid var(--focus);
+		outline-offset: 2px;
+	}
+	.search {
+		flex: 1 1 100%;
+	}
+	.sortsel {
+		flex: 1 1 8rem;
+	}
+	.icon {
+		cursor: pointer;
+		font-weight: 600;
+	}
+	.hint {
+		margin: var(--space-3) 0 var(--space-2);
+		font-size: var(--text-xs);
+		color: var(--muted);
+	}
+	@media (min-width: 900px) {
+		.search {
+			flex: 1 1 18rem;
+		}
+		.sortsel {
+			flex: 0 0 10rem;
+		}
 	}
 	.warn {
 		margin: var(--space-2) 0 0;
 		font-size: var(--text-sm);
 		color: var(--warn);
-	}
-	.view {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-3);
-		align-items: center;
 	}
 	.toggle {
 		font: inherit;
@@ -281,17 +298,12 @@ const open = (row: Row) => {
 		outline: 3px solid var(--focus);
 		outline-offset: -3px;
 	}
-	@media (min-width: 900px) {
-		.tools {
-			grid-template-columns: minmax(0, 1fr) 20rem auto;
-			align-items: start;
-		}
-		.view {
-			margin-top: 1.7rem;
-		}
-		.modes {
-			margin: 0;
-		}
+	.stats {
+		padding: var(--space-3) var(--space-4);
+		gap: var(--space-3);
+	}
+	.stats :global(.hint) {
+		display: none;
 	}
 	.showing {
 		display: none;
@@ -299,6 +311,12 @@ const open = (row: Row) => {
 	@media (min-width: 560px) {
 		.stats {
 			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+		.stats {
+			padding: var(--space-4) var(--space-5);
+		}
+		.stats :global(.hint) {
+			display: block;
 		}
 		.showing {
 			display: block;

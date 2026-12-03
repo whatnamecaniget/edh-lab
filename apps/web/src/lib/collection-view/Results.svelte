@@ -102,7 +102,7 @@ const pos = (i: number): string => {
 				</span>
 				<span class="cost"><ManaCost cost={row.card.mc} size="sm" /></span>
 				<span class="type">{row.card.type}</span>
-				<span class="set"><SetSymbol set={row.card.set} name={row.card.set.toUpperCase()} /></span>
+				<span class="set"><SetSymbol set={row.set} name={row.set.toUpperCase()} /></span>
 				<span class="qty">×{row.qty}</span>
 				<span class="price">{row.price === null ? '—' : formatEur(row.price)}</span>
 			{/if}

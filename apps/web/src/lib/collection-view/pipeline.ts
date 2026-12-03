@@ -8,6 +8,8 @@ export interface Row {
   qty: number;
   foil: boolean;
   printId: string;
+  /** Set code of the owned printing (falls back to the card default). */
+  set: string;
   /** EUR per copy: the owned printing's price (foil-aware), else the card's cheapest price. */
   price: number | null;
 }
@@ -93,7 +95,15 @@ export function joinRows(
     }
     const p = o.printId ? byPrint.get(o.printId) : undefined;
     const printed = p ? (o.foil ? (p.eurFoil ?? p.eur) : p.eur) : null;
-    rows.push({ key: o.key, card, qty: o.qty, foil: o.foil, printId: o.printId, price: printed ?? card.eur });
+    rows.push({
+      key: o.key,
+      card,
+      qty: o.qty,
+      foil: o.foil,
+      printId: o.printId,
+      set: p?.set ?? card.set,
+      price: printed ?? card.eur,
+    });
   }
   return { rows, unknown };
 }
@@ -115,7 +125,7 @@ export function filterPredicate(f: Filters): ((r: Row) => boolean) | null {
       if (!types.some((x) => t.includes(x))) return false;
     }
     if (mv.size && !mv.has(Math.min(7, Math.floor(c.mv)))) return false;
-    if (set && c.set !== set) return false;
+    if (set && r.set !== set) return false;
     if (minEur !== null && (r.price === null || r.price < minEur)) return false;
     if (maxEur !== null && (r.price === null || r.price > maxEur)) return false;
     return true;
@@ -172,7 +182,7 @@ export function totalsOf(rows: readonly Row[]): Totals {
 
 /** Distinct set codes in the collection, sorted. */
 export function setsOf(rows: readonly Row[]): string[] {
-  return [...new Set(rows.map((r) => r.card.set))].sort();
+  return [...new Set(rows.map((r) => r.set))].sort();
 }
 
 export const formatEur = (n: number): string =>

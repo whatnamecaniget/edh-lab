@@ -111,8 +111,6 @@ const FIXTURE_LIST = "1 Sol Ring\n4 Llanowar Elves\n1 Counterspell\n1 Atraxa, Pr
 const generatedList = (n: number) =>
   Array.from({ length: n }, (_, i) => `${1 + (i % 3)} Test Card ${String(i).padStart(4, "0")}`).join("\n");
 
-const eur = (v: string) => Number(v.replace(/[^\d.,-]/g, "").replace(",", "."));
-
 test("empty state links to the importer", async ({ page }) => {
   await serve(page, "fixture");
   await page.goto(`${BASE}/collection/`);
@@ -135,12 +133,12 @@ test("`t:creature c:g` narrows the grid and the EUR total follows", async ({ pag
   await expect(results.getByRole("button")).toHaveCount(2);
   await expect(results.getByRole("button", { name: /Llanowar Elves/ })).toBeVisible();
   await expect(results.getByRole("button", { name: /Sol Ring/ })).toHaveCount(0);
-  const narrowed = eur((await page.getByTestId("stat-value").locator(".value").innerText()) ?? "");
-  expect(narrowed).toBeLessThan(16.7);
+  await expect(page.getByTestId("stat-value").locator(".value")).toHaveText(/13[.,]20/);
   await expect(page.getByTestId("stat-value")).toContainText("of");
 
   // A structured filter narrows too, and clearing brings everything back.
   await page.getByRole("searchbox", { name: "Search" }).fill("");
+  await page.getByRole("button", { name: "Filters" }).click();
   await page.getByRole("button", { name: "Instant", exact: true }).click();
   await expect(results.getByRole("button")).toHaveCount(1);
   await expect(page.getByTestId("stat-value")).toContainText("2.00");
@@ -155,6 +153,7 @@ test("colour, MV and price filters combine; sort and list view work", async ({ p
   await page.goto(`${BASE}/collection/`);
   const results = page.getByTestId("results");
 
+  await page.getByRole("button", { name: "Filters" }).click();
   await page.getByRole("button", { name: "Green", exact: true }).click();
   await expect(results.getByRole("button")).toHaveCount(2); // Llanowar Elves, Atraxa
   await page.getByRole("button", { name: "Mana value 1", exact: true }).click();
@@ -218,7 +217,7 @@ test("a 3000-card collection renders only a window of cards and follows the scro
 
 const themes = ["dark", "light"] as const;
 const widths = [390, 768, 1440] as const;
-const states = ["grid", "list", "detail", "empty"] as const;
+const states = ["grid", "list", "filters", "detail", "empty"] as const;
 
 async function reach(page: Page, state: (typeof states)[number]) {
   if (state === "empty") {
@@ -227,10 +226,11 @@ async function reach(page: Page, state: (typeof states)[number]) {
     await expect(page.getByRole("heading", { name: "No cards yet" })).toBeVisible();
     return;
   }
-  await serve(page, { n: 40, realArt: true }, state === "grid" || state === "detail");
+  await serve(page, { n: 40, realArt: true }, state === "grid" || state === "detail" || state === "filters");
   await importList(page, generatedList(40));
   await page.goto(`${BASE}/collection/`);
-  await expect(page.getByTestId("results")).toBeVisible();
+  await expect(page.getByTestId("results")).toBeVisible({ timeout: 15_000 });
+  if (state === "filters") await page.getByRole("button", { name: "Filters" }).click();
   if (state === "list") await page.getByRole("button", { name: "List", exact: true }).click();
   if (state === "detail") await page.getByTestId("results").getByRole("button").nth(2).click();
 }
@@ -262,7 +262,7 @@ for (const theme of themes) {
         await page.setViewportSize({ width: w, height: 900 });
         await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);
         await reach(page, state);
-        await settle(page, state === "grid" || state === "detail");
+        await settle(page, state !== "list" && state !== "empty");
         await page.screenshot({ path: `${SHOTS}/collection-${state}-${w}-${theme}.png`, fullPage: false });
       });
     }

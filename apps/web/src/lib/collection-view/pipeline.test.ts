@@ -1,7 +1,7 @@
 import type { CompactCard, CompactPrint } from "@edh-lab/core";
 import { describe, expect, it } from "vitest";
 import type { OwnedCard } from "../collection/store";
-import { applyView, joinRows, noFilters, totalsOf, type View } from "./pipeline";
+import { applyView, joinRows, noFilters, setsOf, totalsOf, type View } from "./pipeline";
 import { gridLayout, windowRange } from "./virtual";
 
 const TYPES = [
@@ -148,6 +148,19 @@ describe("collection view pipeline", () => {
     const p = prints.map((x) => (x.id === o.printId ? { ...x, eurFoil: 9.99 } : x));
     expect(joinRows([o], cards, p).rows[0]?.price).toBe(9.99);
     expect(joinRows([{ ...o, printId: "" }], cards, p).rows[0]?.price).toBe(cards[2]?.eur);
+  });
+
+  it("filters and lists sets by the owned printing, not the card default", () => {
+    const o: OwnedCard = { ...(owned[0] as OwnedCard) };
+    const p = prints.map((x) => (x.id === o.printId ? { ...x, set: "zzz" } : x));
+    const j = joinRows([o], cards, p).rows;
+    expect(j[0]?.set).toBe("zzz");
+    expect(setsOf(j)).toEqual(["zzz"]);
+    expect(applyView(j, view({ filters: { ...noFilters(), set: "zzz" } })).rows).toHaveLength(1);
+    expect(applyView(j, view({ filters: { ...noFilters(), set: cards[0]?.set ?? "" } })).rows).toHaveLength(
+      0,
+    );
+    expect(joinRows([{ ...o, printId: "" }], cards, p).rows[0]?.set).toBe(cards[0]?.set);
   });
 
   it("sorts missing prices and ranks last in both directions", () => {

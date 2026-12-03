@@ -39,7 +39,7 @@ for (const r of routes) {
     await expect(
       page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: r.name }),
     ).toHaveAttribute("aria-current", "page");
-    await expect(page.getByText("Coming soon")).toBeVisible();
+    if (r.name !== "Collection") await expect(page.getByText("Coming soon")).toBeVisible();
   });
 }
 
