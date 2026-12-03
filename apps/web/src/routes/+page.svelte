@@ -4,26 +4,26 @@ import { showcase } from "$lib/cards";
 import MtgCard from "$lib/components/MtgCard.svelte";
 
 const steps = [
-	{
-		href: "/collection/",
-		title: "Import collection",
-		text: "Paste a list or upload a CSV. Nothing leaves your browser.",
-	},
-	{
-		href: "/commanders/",
-		title: "Find commanders",
-		text: "See which ones you can build now and what the rest would cost.",
-	},
-	{
-		href: "/decks/",
-		title: "Build",
-		text: "Fill the deck from your cards, then add the cheapest upgrades.",
-	},
-	{
-		href: "/lab/",
-		title: "Test in pod lab",
-		text: "Goldfish it, then play it against three other decks.",
-	},
+  {
+    href: "/collection/",
+    title: "Import collection",
+    text: "Paste a list or upload a CSV. Nothing leaves your browser.",
+  },
+  {
+    href: "/commanders/",
+    title: "Find commanders",
+    text: "See which ones you can build now and what the rest would cost.",
+  },
+  {
+    href: "/decks/",
+    title: "Build",
+    text: "Fill the deck from your cards, then add the cheapest upgrades.",
+  },
+  {
+    href: "/lab/",
+    title: "Test in pod lab",
+    text: "Goldfish it, then play it against three other decks.",
+  },
 ] as const;
 </script>
 

@@ -7,7 +7,7 @@
       "!**/build",
       "!**/.svelte-kit",
       "!**/dist",
-      "!.claude/skills/**",
+      "!.claude/skills",
       "!**/test/fixtures/**/*.json"
     ]
   },

@@ -1,13 +1,5 @@
 <script lang="ts">
-type Name =
-	| "collection"
-	| "commanders"
-	| "decks"
-	| "pod"
-	| "lab"
-	| "home"
-	| "sun"
-	| "moon";
+type Name = "collection" | "commanders" | "decks" | "pod" | "lab" | "home" | "sun" | "moon";
 let { name, size = 22 }: { name: Name; size?: number } = $props();
 </script>
 

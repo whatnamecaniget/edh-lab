@@ -2,22 +2,22 @@
 import type { Pip } from "$lib/cards";
 
 let {
-	title,
-	line,
-	core,
-	cta,
+  title,
+  line,
+  core,
+  cta,
 }: {
-	title: string;
-	line: string;
-	core: string;
-	cta?: { href: string; label: string };
+  title: string;
+  line: string;
+  core: string;
+  cta?: { href: string; label: string };
 } = $props();
 
 const order: Pip[] = ["w", "u", "b", "r", "g"];
 // WUBRG pentagon, as printed on the back of every colour wheel.
 const points = order.map((p, i) => {
-	const a = (-90 + i * 72) * (Math.PI / 180);
-	return { p, x: Math.cos(a).toFixed(3), y: Math.sin(a).toFixed(3) };
+  const a = (-90 + i * 72) * (Math.PI / 180);
+  return { p, x: Math.cos(a).toFixed(3), y: Math.sin(a).toFixed(3) };
 });
 </script>
 

@@ -9,16 +9,15 @@ import ThemeToggle from "$lib/components/ThemeToggle.svelte";
 let { children } = $props();
 
 const links = [
-	{ href: "/collection/", label: "Collection", icon: "collection" },
-	{ href: "/commanders/", label: "Commanders", icon: "commanders" },
-	{ href: "/decks/", label: "Decks", icon: "decks" },
-	{ href: "/pod/", label: "Pod", icon: "pod" },
-	{ href: "/lab/", label: "Lab", icon: "lab" },
+  { href: "/collection/", label: "Collection", icon: "collection" },
+  { href: "/commanders/", label: "Commanders", icon: "commanders" },
+  { href: "/decks/", label: "Decks", icon: "decks" },
+  { href: "/pod/", label: "Pod", icon: "pod" },
+  { href: "/lab/", label: "Lab", icon: "lab" },
 ] as const;
 
 const path = $derived(page.url.pathname);
-const isCurrent = (href: string) =>
-	path === `${base}${href}` || path === `${base}${href.slice(0, -1)}`;
+const isCurrent = (href: string) => path === `${base}${href}` || path === `${base}${href.slice(0, -1)}`;
 </script>
 
 <a class="skip-link" href="#main">Skip to content</a>

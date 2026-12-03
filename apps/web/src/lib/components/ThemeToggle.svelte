@@ -4,12 +4,10 @@ import { initTheme, theme, toggleTheme } from "$lib/theme";
 import Icon from "./Icon.svelte";
 
 onMount(() => {
-	initTheme();
+  initTheme();
 });
 
-const label = $derived(
-	`Switch to ${$theme === "dark" ? "light" : "dark"} theme`,
-);
+const label = $derived(`Switch to ${$theme === "dark" ? "light" : "dark"} theme`);
 </script>
 
 <button type="button" class="icon-btn" aria-label={label} title={label} onclick={() => toggleTheme($theme)}>

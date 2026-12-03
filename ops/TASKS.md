@@ -6,57 +6,68 @@ A task without a full card must get one (written by the orchestrator) before it 
 ## Phase 0 — Foundations and autopilot
 
 ### T-001 Monorepo skeleton, CLAUDE.md, skills, ops files
+
 phase: P0 · priority: 1 · deps: none · model: opus/high · status: done
 notes: done in the planning session on 2026-12-03.
 
 ### T-002 SvelteKit app scaffold
+
 phase: P0 · priority: 1 · deps: T-001 · model: sonnet/medium · status: doing
 paths: apps/web/**
 goal: Static SvelteKit app (adapter-static, base `/edh-lab`), Tailwind, dark game-table theme + light theme, mana-font + keyrune, an app shell with nav (Collection, Commanders, Decks, Pod, Lab) and a polished placeholder home.
 acceptance:
+
 - `pnpm --filter web build` produces `apps/web/build/index.html`
 - `pnpm --filter web test` (vitest) and `pnpm --filter web e2e` (playwright smoke: home renders, nav works, theme toggle) pass
-commands: pnpm install && pnpm --filter web build && pnpm --filter web test && pnpm --filter web e2e
+  commands: pnpm install && pnpm --filter web build && pnpm --filter web test && pnpm --filter web e2e
 
 ### T-003 CI workflow with ci-status branch
+
 phase: P0 · priority: 1 · deps: T-002 · model: sonnet/medium · status: doing
 paths: .github/workflows/ci.yml, scripts/ci/**
 goal: On push/PR: install, check, test, build, Playwright e2e, screenshots (390/768/1440 × dark/light), axe, Lighthouse. Write `latest.json` (+ screenshots under `screens/`) and force-push to orphan branch `ci-status`.
 acceptance:
+
 - workflow YAML passes `actionlint` (run via npx or docker if available; otherwise careful review)
 - `scripts/ci/write-status.mjs` unit-tested: produces the documented JSON shape
-notes: latest.json shape: {sha, ref, startedAt, finishedAt, ok, steps:{check,test,build,e2e}, lighthouse:{perf,a11y}, axe:{serious,critical}, screens:[paths]}
+  notes: latest.json shape: {sha, ref, startedAt, finishedAt, ok, steps:{check,test,build,e2e}, lighthouse:{perf,a11y}, axe:{serious,critical}, screens:[paths]}
 
 ### T-004 GitHub Pages deploy
+
 phase: P0 · priority: 1 · deps: T-002 · model: sonnet/medium · status: doing
 paths: .github/workflows/deploy.yml
 goal: Deploy apps/web/build to Pages on push to main and after the nightly data build; copy the compact data files from the `data` branch into `build/data/`.
 acceptance: workflow valid; uses actions/upload-pages-artifact + actions/deploy-pages; works when `data` branch is missing (skips copy).
 
 ### T-005 Owner intake workflow
+
 phase: P0 · priority: 2 · deps: none · model: sonnet/medium · status: doing
 paths: .github/workflows/intake.yml, scripts/intake/**
 goal: Issues opened BY THE REPO OWNER ONLY with label `feedback` → appended under `## New` in ops/FEEDBACK.md; label `deck` → body saved to `decks/<slug>.txt`; commit, push, close issue with a comment.
 acceptance: owner check uses `github.event.issue.user.login == github.repository_owner`; parser unit-tested.
 
 ### T-006 Nightly data build: Scryfall compact cards
+
 phase: P0 · priority: 1 · deps: T-001 · model: sonnet/medium · status: doing
 paths: packages/data/**, .github/workflows/data-nightly.yml
 goal: Download Scryfall bulk (oracle_cards + default_cards) by streaming, emit `cards.json.gz` (one record per oracle_id, compact fields) and `prints.json.gz` (printing id/set/collector number/name → oracle_id, EUR prices), plus `meta.json`; force-push to orphan branch `data`; then trigger deploy.
 acceptance: unit tests on fixture bulk files pass; output schema documented in packages/data/README.md; workflow valid.
 
 ### T-007 Core: card model, colour identity, Commander deck validator
+
 phase: P0 · priority: 1 · deps: T-001 · model: opus/high · status: doing
 paths: packages/core/**
 goal: Types for compact cards and decks; colour identity per CR 903.4; full Commander deck validation (CR 903.3, 903.5, 903.6 and related, partners/backgrounds/companions, singleton exceptions, bans); rules suite ≥ 60 cases citing CR numbers, using hand-written fixtures in Scryfall shape.
 acceptance: `pnpm --filter @edh-lab/core test` green; ≥ 60 tests titled `CR <number>: …`.
 
 ### T-008 Autopilot dry run
+
 phase: P0 · priority: 1 · deps: T-002..T-007 · model: (orchestrator) · status: todo
 goal: One full orchestrator loop completes unattended: lock, read, dispatch, review, merge, push, release.
 acceptance: STATE.md shows the run; Phase 0 gate (preview URL live, CI green) recorded.
 
 ## Phase 1 — Card data and collection (cards to be written by the orchestrator)
+
 - T-010 Data: Commander Spellbook combos ingest (weekly) → `combos.json.gz` · sonnet/medium
 - T-011 Data: Scryfall otag role lists (ramp, draw, removal, wipe, tutor, counter, protection, recursion, wincon…) → `roles.json` · sonnet/medium
 - T-012 Data: Game Changers list + banlist + Comprehensive Rules text into `data` · haiku/medium

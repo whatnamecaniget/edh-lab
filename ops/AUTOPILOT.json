@@ -1,1 +1,8 @@
-{"orchestrator_trigger_id":"","daily_report_trigger_id":"","weekly_audit_trigger_id":"","repo":"whatnamecaniget/edh-lab","preview_url":"https://whatnamecaniget.github.io/edh-lab/","plan_doc":"https://claude.ai/artifact/928bWeQRfjH3QZzLusPWZK"}
+{
+  "orchestrator_trigger_id": "",
+  "daily_report_trigger_id": "",
+  "weekly_audit_trigger_id": "",
+  "repo": "whatnamecaniget/edh-lab",
+  "preview_url": "https://whatnamecaniget.github.io/edh-lab/",
+  "plan_doc": "https://claude.ai/artifact/928bWeQRfjH3QZzLusPWZK"
+}
