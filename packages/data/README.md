@@ -23,10 +23,10 @@ Options: `--out <dir>` (default `data-out`), `--cache <dir>` (default `packages/
 ## Pipeline
 
 1. `src/scryfall/bulk.ts` reads `https://api.scryfall.com/bulk-data`, picks `oracle_cards` and
-   `default_cards`, and downloads them to the cache dir (file name includes Scryfall's `updated_at`,
+   `default_cards`, and downloads them to the cache dir as gzipped JSON Lines (`jsonl_download_uri`, falling back to the old `download_uri`; cached as `<type>-<updated_at>.jsonl.gz`; file name includes Scryfall's `updated_at`,
    so an unchanged file is reused and stale ones are deleted). Bulk files only, at least 100 ms between
    requests, User-Agent `EDH-Lab/0.1 (+https://github.com/whatnamecaniget/edh-lab)` and an `Accept` header.
-2. `src/scryfall/compact.ts` stream-parses both files (`stream-json`, constant memory; `default_cards`
+2. `src/scryfall/compact.ts` stream-parses both files (gunzip + line-by-line `JSON.parse`, constant memory; `default_cards`
    is ~500 MB) and writes the outputs.
 
 ## Outputs
@@ -106,6 +106,6 @@ The concurrency group `data-branch-publish` is used by the weekly job; give the 
 
 ## Fixtures
 
-`test/fixtures/*.sample.json` are hand-shaped like Scryfall bulk files: normal, transform, modal DFC,
+`test/fixtures/*.sample.jsonl` are hand-shaped like Scryfall bulk files (JSON Lines, uncompressed; `streamCards` gunzips only `.gz` paths): normal, transform, modal DFC,
 adventure, split, a token, an emblem and an art-series card (all skipped), several printings with
 differing and null/foil-only prices, and a `game_changer: true` card.

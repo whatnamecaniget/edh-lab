@@ -1,6 +1,7 @@
 import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { CARD_SCHEMA_VERSION, type CompactCard, type CompactPrint } from "@edh-lab/core";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -12,10 +13,10 @@ import {
   writeOutputs,
 } from "../src/scryfall/compact.ts";
 
-const fx = (n: string) => new URL(`./fixtures/${n}`, import.meta.url).pathname;
+const fx = (n: string) => fileURLToPath(new URL(`./fixtures/${n}`, import.meta.url));
 const input = {
-  oraclePath: fx("oracle_cards.sample.json"),
-  defaultPath: fx("default_cards.sample.json"),
+  oraclePath: fx("oracle_cards.sample.jsonl"),
+  defaultPath: fx("default_cards.sample.jsonl"),
   scryfallUpdatedAt: { oracle: "O", default: "D" },
 };
 

@@ -1,7 +1,8 @@
 import { createReadStream } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { gzipSync } from "node:zlib";
+import { createInterface } from "node:readline";
+import { createGunzip, gzipSync } from "node:zlib";
 import {
   CARD_SCHEMA_VERSION,
   type CardFace,
@@ -9,9 +10,6 @@ import {
   type CompactPrint,
   type Legality,
 } from "@edh-lab/core";
-import { chain } from "stream-chain";
-import streamJson from "stream-json";
-import streamArray from "stream-json/streamers/StreamArray.js";
 import type { ScryfallCard, ScryfallFace } from "./types.ts";
 
 export const LEGALITY_FORMATS = [
@@ -47,11 +45,19 @@ export function isGameCard(c: ScryfallCard): boolean {
   return true;
 }
 
-/** Streams the elements of a (possibly ~500 MB) top-level JSON array one at a time. */
+/**
+ * Streams the cards of a Scryfall bulk file one at a time (constant memory).
+ * Format is JSON Lines, one card per line; a `.gz` path is gunzipped while streaming.
+ */
 export async function* streamCards(path: string): AsyncGenerator<ScryfallCard> {
-  const pipe = chain([createReadStream(path), streamJson.parser(), streamArray.streamArray()]);
-  for await (const item of pipe as AsyncIterable<{ value: ScryfallCard }>) {
-    yield item.value;
+  const raw = createReadStream(path);
+  const source = path.endsWith(".gz") ? raw.pipe(createGunzip()) : raw;
+  raw.on("error", (e) => source.destroy(e));
+  const lines = createInterface({ input: source, crlfDelay: Number.POSITIVE_INFINITY });
+  for await (const line of lines) {
+    const text = line.trim();
+    if (text === "") continue;
+    yield JSON.parse(text) as ScryfallCard;
   }
 }
 

@@ -14,7 +14,10 @@ const WANTED: readonly BulkType[] = ["oracle_cards", "default_cards"];
 export interface BulkEntry {
   type: string;
   updated_at: string;
-  download_uri: string;
+  /** Current Scryfall shape: gzipped JSON Lines. */
+  jsonl_download_uri?: string;
+  /** Old shape (plain JSON array); fallback only. */
+  download_uri?: string;
 }
 
 export interface DownloadedBulk {
@@ -95,13 +98,15 @@ export async function downloadBulk(
   const result = {} as BulkDownloads;
   for (const type of WANTED) {
     const entry = picked[type];
-    const path = join(cacheDir, `${type}-${stamp(entry.updated_at)}.json`);
+    const path = join(cacheDir, `${type}-${stamp(entry.updated_at)}.jsonl.gz`);
     result[type] = { path, updatedAt: entry.updated_at };
     if (await exists(path)) continue;
 
+    const uri = entry.jsonl_download_uri ?? entry.download_uri;
+    if (!uri) throw new Error(`bulk-data entry "${type}" has no download uri`);
     await throttle();
-    const dl = await deps.fetch(entry.download_uri, {
-      headers: headers("application/json;q=0.9,*/*;q=0.8"),
+    const dl = await deps.fetch(uri, {
+      headers: headers("application/gzip,application/octet-stream;q=0.9,*/*;q=0.8"),
     });
     if (!dl.ok || !dl.body) throw new Error(`download of ${type} failed: HTTP ${dl.status}`);
     const part = `${path}.part`;

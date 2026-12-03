@@ -50,8 +50,8 @@ async function main(): Promise<void> {
   if (values.fixtures) {
     const dir = resolve(pkgRoot, "test/fixtures");
     input = {
-      oraclePath: resolve(dir, "oracle_cards.sample.json"),
-      defaultPath: resolve(dir, "default_cards.sample.json"),
+      oraclePath: resolve(dir, "oracle_cards.sample.jsonl"),
+      defaultPath: resolve(dir, "default_cards.sample.jsonl"),
       scryfallUpdatedAt: {
         oracle: "2000-01-01T00:00:00.000+00:00",
         default: "2000-01-01T00:00:00.000+00:00",
