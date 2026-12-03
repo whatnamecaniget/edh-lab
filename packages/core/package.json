@@ -1,12 +1,17 @@
 {
-  "name": "@edh-lab/core",
-  "version": "0.0.0",
-  "private": true,
-  "type": "module",
-  "exports": { ".": "./src/index.ts" },
-  "scripts": {
-    "typecheck": "tsc --noEmit -p .",
-    "test": "vitest run"
-  },
-  "devDependencies": { "vitest": "^3.2.0", "typescript": "^5.8.0" }
+	"name": "@edh-lab/core",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc --noEmit -p .",
+		"test": "vitest run"
+	},
+	"devDependencies": {
+		"vitest": "^3.2.0",
+		"typescript": "^5.8.0"
+	}
 }
