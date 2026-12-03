@@ -1,0 +1,174 @@
+{
+ "panels": {
+  "taglinks": [
+   {
+    "count": 3292,
+    "slug": "infect",
+    "value": "Infect"
+   },
+   {
+    "count": 2120,
+    "slug": "plus-1-plus-1-counters",
+    "value": "+1/+1 Counters"
+   },
+   {
+    "count": 1611,
+    "slug": "planeswalkers",
+    "value": "Planeswalkers"
+   },
+   {
+    "count": 1536,
+    "slug": "proliferate",
+    "value": "Proliferate"
+   },
+   {
+    "count": 815,
+    "slug": "phyrexians",
+    "value": "Phyrexians"
+   },
+   {
+    "count": 335,
+    "slug": "minus-1-minus-1-counters",
+    "value": "-1/-1 Counters"
+   }
+  ]
+ },
+ "budget_counts": {
+  "budget": 4688,
+  "middle": 37512,
+  "expensive": 4688
+ },
+ "container": {
+  "json_dict": {
+   "card": {
+    "id": "d0d33d52-3d28-4635-b985-51e126289259",
+    "name": "Atraxa, Praetors' Voice",
+    "num_decks": 46888,
+    "rank": 4,
+    "salt": 1.7713884992987377,
+    "color_identity": [
+     "G",
+     "W",
+     "U",
+     "B"
+    ]
+   },
+   "cardlists": [
+    {
+     "header": "New Cards",
+     "tag": "newcards",
+     "cardviews": [
+      {
+       "id": "9dd522dd-a894-496e-9d31-68583dba7ecc",
+       "name": "Peace in Our Time",
+       "sanitized": "peace-in-our-time",
+       "synergy": 0.006507447047286135,
+       "num_decks": 68,
+       "potential_decks": 4290
+      },
+      {
+       "id": "c91ec9e3-abd5-4c23-b342-0c6a12cc970a",
+       "name": "Type-03 Borg Vessel",
+       "sanitized": "type-03-borg-vessel",
+       "synergy": 0.005132642807154265,
+       "num_decks": 43,
+       "potential_decks": 3724
+      },
+      {
+       "id": "e453d221-41b6-4e95-83b3-b16695e81c75",
+       "name": "Cryogenic Stasis",
+       "sanitized": "cryogenic-stasis",
+       "synergy": 0.004436156322029998,
+       "num_decks": 118,
+       "potential_decks": 11183
+      },
+      {
+       "id": "76b039c5-e0a1-410a-954b-52f304e31f7f",
+       "name": "Deep Space 9",
+       "sanitized": "deep-space-9",
+       "synergy": 0.004130828942663877,
+       "num_decks": 45,
+       "potential_decks": 4290
+      }
+     ]
+    },
+    {
+     "header": "Top Cards",
+     "tag": "topcards",
+     "cardviews": [
+      {
+       "id": "2d389264-e2d2-4589-9636-faa11fe46710",
+       "name": "Tekuthal, Inquiry Dominus",
+       "sanitized": "tekuthal-inquiry-dominus",
+       "synergy": 0.2702745175241105,
+       "num_decks": 31459,
+       "potential_decks": 46888
+      },
+      {
+       "id": "1d58d08d-cd62-416d-8d8e-7d9c56d5c4da",
+       "name": "Evolution Sage",
+       "sanitized": "evolution-sage",
+       "synergy": 0.23756474435934455,
+       "num_decks": 27884,
+       "potential_decks": 46888
+      },
+      {
+       "id": "4645eebf-c9fc-4ee7-b646-61dc1205b4b0",
+       "name": "Swords to Plowshares",
+       "sanitized": "swords-to-plowshares",
+       "synergy": -0.013766278208202865,
+       "num_decks": 26330,
+       "potential_decks": 46888
+      },
+      {
+       "id": "d38961ce-0257-412f-acec-c5c9886061f8",
+       "name": "Ezuri, Stalker of Spheres",
+       "sanitized": "ezuri-stalker-of-spheres",
+       "synergy": 0.21060152637901003,
+       "num_decks": 24765,
+       "potential_decks": 46888
+      }
+     ]
+    },
+    {
+     "header": "Creatures",
+     "tag": "creatures",
+     "cardviews": [
+      {
+       "id": "3c520263-6bad-4521-ba9e-192ca8223b07",
+       "name": "Flux Channeler",
+       "sanitized": "flux-channeler",
+       "synergy": 0.1710431667116606,
+       "num_decks": 19104,
+       "potential_decks": 46888
+      },
+      {
+       "id": "411bda96-6c65-475d-9850-0a9b3eefa553",
+       "name": "Bloated Contaminator",
+       "sanitized": "bloated-contaminator",
+       "synergy": 0.1362518351183198,
+       "num_decks": 16280,
+       "potential_decks": 46888
+      },
+      {
+       "id": "d1b032e3-14e3-48ba-ab8a-d2b4f8d31a7d",
+       "name": "Venerated Rotpriest",
+       "sanitized": "venerated-rotpriest",
+       "synergy": 0.13273773118090712,
+       "num_decks": 16134,
+       "potential_decks": 46888
+      },
+      {
+       "id": "492c2f9a-51e7-4e0f-9899-23bf43ea988b",
+       "name": "Birds of Paradise",
+       "sanitized": "birds-of-paradise",
+       "synergy": -0.12380566663203008,
+       "num_decks": 15319,
+       "potential_decks": 46888
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

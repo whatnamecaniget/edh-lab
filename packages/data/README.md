@@ -15,7 +15,7 @@ pnpm --filter @edh-lab/data typecheck
 Options: `--out <dir>` (default `data-out`), `--cache <dir>` (default `packages/data/.cache`), `--fixtures`,
 `--only <list>` and `--tags <list>`.
 
-- `--only` is a comma list of steps: `cards` (the nightly bulk build, the default when `--only` is absent),
+- `--only` is a comma list of steps (`edhrec` is the weekly EDHREC cache, see below): `cards` (the nightly bulk build, the default when `--only` is absent),
   and the weekly steps `combos`, `roles`, `overrides`, `rules`, e.g. `--only combos,roles,overrides,rules`.
   Weekly steps never download bulk data. `--fixtures` serves them from `test/fixtures` too.
 - `--tags ramp,draw,...` overrides the otag list for `roles` (default: `DEFAULT_ROLE_TAGS` in `src/scryfall/roles.ts`).
@@ -79,7 +79,7 @@ Gzipped JSON array of `CompactPrint` for every game printing in `default_cards` 
 
 ## Weekly outputs
 
-Built by `--only combos,roles,overrides,rules`. All HTTP goes through `src/http.ts` (throttle, User-Agent,
+Built by `--only combos,roles,overrides,rules,edhrec`. All HTTP goes through `src/http.ts` (throttle, User-Agent,
 Accept, retry on 429/5xx; each retry is logged as `retry N: HTTP <status> ... waiting <ms> ms`, since Scryfall 429s with Retry-After made the 2026-12-03 weekly run spend ~7 of its 8 minutes waiting).
 
 - `combos.json.gz` (T-010): array of `{ id, cards: [{ name, oracleId?, zone?, state?, commander? }], produces: string[],
@@ -138,7 +138,54 @@ Check the Wizards Commander banned list by hand when announcements are made.
 
 - `rules.txt.gz` (T-012): the current Comprehensive Rules text, found by parsing the `.txt` link on
   `https://magic.wizards.com/en/rules`.
-- `meta-weekly.json`: `{ schemaVersion, builtAt, counts: { combos, roles, gameChangers }, rulesUrl }`.
+- `edhrec.json.gz` (T-040, step `edhrec`, optional): popularity and synergy data from EDHREC. Needs the nightly
+  `cards.json.gz` (`--cards <path>`; the workflow fetches it from the `data` branch) to map names to oracle ids.
+  Schema:
+
+  ```json
+  {
+    "schemaVersion": 1,
+    "builtAt": "ISO time",
+    "commanders": {
+      "<commander oracle_id>": {
+        "n": 4,
+        "deckCount": 46888,
+        "themes": ["infect", "proliferate"],
+        "cards": [["<card oracle_id>", 91.9, -0.004]]
+      }
+    }
+  }
+  ```
+
+  - `n`: EDHREC popularity rank (1 = most played, from the last-2-years listing); omitted for extra commanders.
+  - `deckCount`: decks on EDHREC for that commander.
+  - `themes`: up to 8 EDHREC theme slugs, by deck count (`tokens`, `plus-1-plus-1-counters`, ...).
+  - `cards`: up to 250 `[oracle_id, inclusion %, synergy]`, by inclusion descending. Inclusion = `num_decks /
+    potential_decks * 100` (1 decimal; basic lands are included). Synergy is EDHREC's score (3 decimals,
+    roughly -1..1; high = distinctive for this commander). The commander itself and names not in
+    `cards.json.gz` are dropped.
+  - `avgCost` is in the type but never written: the JSON endpoints carry no deck price, only per-card prices.
+  - Size: about 5.5 KB gz per commander (~2.8 MB for 500). If the file would exceed 6 MB gz, every card list is
+    trimmed uniformly until it fits.
+  - Source: `https://json.edhrec.com/pages/commanders/year.json` (100 commanders, ranked; `year-2.json` ... `year-5.json`
+    continue the list) and `https://json.edhrec.com/pages/commanders/<slug>.json` per commander (`container.json_dict.card`,
+    `container.json_dict.cardlists[].cardviews[]` with `num_decks`, `potential_decks`, `synergy`; `panels.taglinks` for themes).
+    One request per second (`EDHREC_GAP_MS`), retry/backoff via `createRequester` (4 retries, 3 s base, honours `Retry-After`).
+  - Extra commanders: `commanders-extra.json` (optional, repo root or `--edhrec-extra <path>`), a JSON array of oracle ids,
+    card names or EDHREC slugs, fetched after the top 500.
+  - Failure handling: one bad commander page is logged and counted; a missing `cards.json.gz`, an unreachable
+    listing or zero commanders written logs `EDHREC SKIPPED: ...`, writes no file and does not fail the other
+    weekly outputs. The workflow keeps last week's `edhrec.json.gz` on `data` in that case.
+  - Abort rules: the step stops (`EDHREC ABORTED: ...`) on HTTP 401/403, on a 429 that survives the retries, after 8
+    consecutive failed commanders, or after a 30 minute wall-clock budget. Partial results are kept if at least one
+    commander was written; otherwise the step is skipped. It runs last, after the other weekly outputs are on disk.
+  - Names that do not match `cards.json.gz` (for example partner pairs listed under a combined name) count as
+    skipped, which is tolerated. If two commanders share a slug, the first entry wins. A malformed
+    `commanders-extra.json` is warned about and ignored. Relative `--cards`/`--out`/`--edhrec-extra` paths resolve
+    against the directory the command runs in (`packages/data` under `pnpm --filter`), not the repo root.
+  - CLI: `--only edhrec --cards cards.json.gz [--edhrec-top 500] [--edhrec-extra commanders-extra.json]`.
+- `meta-weekly.json`: `{ schemaVersion, builtAt, counts: { combos, roles, gameChangers, staleOverrides,
+  edhrecCommanders, edhrecSkipped }, rulesUrl }` (`edhrecSkipped` = unmapped + failed commanders).
   Separate from `meta.json` so neither job overwrites the other's counts.
 
 ## Workflow

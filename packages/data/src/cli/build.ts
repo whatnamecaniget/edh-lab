@@ -1,6 +1,8 @@
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { EDHREC_GAP_MS } from "../edhrec/edhrec.ts";
 import { createRequester, type RetryOptions } from "../http.ts";
 import { downloadBulk, MIN_REQUEST_GAP_MS } from "../scryfall/bulk.ts";
 import { type CompactInput, writeOutputs } from "../scryfall/compact.ts";
@@ -22,6 +24,9 @@ async function main(): Promise<void> {
       fixtures: { type: "boolean", default: false },
       only: { type: "string" },
       tags: { type: "string" },
+      cards: { type: "string" },
+      "edhrec-extra": { type: "string" },
+      "edhrec-top": { type: "string" },
     },
   });
   const out = resolve(values.out ?? "data-out");
@@ -35,14 +40,30 @@ async function main(): Promise<void> {
       console.warn(
         `retry ${i.attempt}: HTTP ${i.status} from ${i.url.slice(0, 120)}, waiting ${i.waitMs} ms`,
       );
+    const extraPath = resolve(values["edhrec-extra"] ?? "commanders-extra.json");
+    let edhrecExtra: string[] | undefined;
+    if (existsSync(extraPath)) {
+      try {
+        const parsed: unknown = JSON.parse(readFileSync(extraPath, "utf8"));
+        if (!Array.isArray(parsed) || !parsed.every((x) => typeof x === "string"))
+          throw new Error("expected a JSON array of strings");
+        edhrecExtra = parsed;
+      } catch (e) {
+        console.warn(`EDHREC extras ignored (${extraPath}): ${(e as Error).message}`);
+      }
+    }
     const meta = await runWeekly({
       out,
+      cardsPath: values.cards ? resolve(values.cards) : undefined,
+      edhrecExtra,
+      edhrecTop: values["edhrec-top"] ? Number(values["edhrec-top"]) : undefined,
       targets: only.weekly,
       tags: values.tags ? parseTagList(values.tags) : undefined,
       http: {
         spellbook: createRequester(SPELLBOOK_GAP_MS, fx, { retries: 6, baseMs: 2000, onRetry }),
         scryfall: createRequester(MIN_REQUEST_GAP_MS, fx, { onRetry }),
         wizards: createRequester(RULES_GAP_MS, fx, { onRetry }),
+        edhrec: createRequester(EDHREC_GAP_MS, fx, { retries: 4, baseMs: 3000, onRetry }),
       },
       log: console.log,
     });

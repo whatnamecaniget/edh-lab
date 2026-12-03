@@ -16,7 +16,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -29,8 +29,18 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # The edhrec step maps EDHREC card names to oracle ids with the nightly cards.json.gz.
+      # If it is not on `data` yet, the step logs "EDHREC SKIPPED" and the other outputs are unaffected.
+      - name: Fetch cards.json.gz from `data`
+        continue-on-error: true
+        run: |
+          git fetch --depth 1 origin data
+          git show FETCH_HEAD:cards.json.gz > "$RUNNER_TEMP/cards.json.gz"
+
+      # ~500 commanders at >= 1 s each is about 9-10 minutes. Optional extra commanders (oracle ids,
+      # names or EDHREC slugs) come from commanders-extra.json at the repo root, if present.
       - name: Build weekly data
-        run: pnpm --filter @edh-lab/data build:data -- --only combos,roles,overrides,rules --out "$GITHUB_WORKSPACE/data-weekly"
+        run: pnpm --filter @edh-lab/data build:data -- --only combos,roles,overrides,rules,edhrec --cards "$RUNNER_TEMP/cards.json.gz" --edhrec-extra "$GITHUB_WORKSPACE/commanders-extra.json" --out "$GITHUB_WORKSPACE/data-weekly"
 
       - name: Publish to orphan branch `data` (keep the nightly files)
         run: |
@@ -49,6 +59,10 @@ jobs:
           for f in combos.json.gz roles.json overrides.json rules.txt.gz meta-weekly.json; do
             cp "$GITHUB_WORKSPACE/data-weekly/$f" "$publish/$f"
           done
+          # edhrec.json.gz is optional: when the step was skipped, keep last week's file on `data`.
+          if [ -f "$GITHUB_WORKSPACE/data-weekly/edhrec.json.gz" ]; then
+            cp "$GITHUB_WORKSPACE/data-weekly/edhrec.json.gz" "$publish/edhrec.json.gz"
+          fi
           git add -A
           git commit -q -m "data: weekly build $(date -u +%Y-%m-%dT%H:%MZ)"
           git push --force origin data
