@@ -1,13 +1,10 @@
 <script lang="ts">
-import { base } from "$app/paths";
-import EmptyState from "$lib/components/EmptyState.svelte";
+import DataGate from "$lib/components/DataGate.svelte";
 import PageHead from "$lib/components/PageHead.svelte";
+import PodBoard from "$lib/pod/PodBoard.svelte";
 </script>
 
-<PageHead title="Pod" lede="Set up a four-player table and see how your deck holds up." />
-<EmptyState
-	title="No pod yet"
-	line="Pick three opponents' decks, or let the app fill the seats, to see who wins the table."
-	core="planeswalker"
-	cta={{ href: `${base}/decks/`, label: 'Go to decks' }}
-/>
+<PageHead title="Pod" lede="Add your friends' decks, check each one and see where it sits on the bracket scale." />
+<DataGate>
+	<PodBoard />
+</DataGate>
