@@ -36,7 +36,7 @@ async function main(): Promise<void> {
       targets: only.weekly,
       tags: values.tags ? parseTagList(values.tags) : undefined,
       http: {
-        spellbook: createRequester(SPELLBOOK_GAP_MS, fx),
+        spellbook: createRequester(SPELLBOOK_GAP_MS, fx, { retries: 6, baseMs: 2000 }),
         scryfall: createRequester(MIN_REQUEST_GAP_MS, fx),
         wizards: createRequester(RULES_GAP_MS, fx),
       },
