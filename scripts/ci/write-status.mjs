@@ -32,6 +32,15 @@ export function buildStatus({ sha, ref, startedAt, finishedAt, outcomes = {}, li
   const steps = Object.fromEntries(STEPS.map((s) => [s, normaliseOutcome(outcomes[s])]));
   const audits = Object.fromEntries(AUDITS.map((s) => [s, normaliseOutcome(outcomes[s])]));
   const lh = { perf: num(lighthouse?.perf), a11y: num(lighthouse?.a11y) };
+  // Extra detail (median LCP/TBT/CLS and per-run scores) when the audit reported it.
+  if (lighthouse && lighthouse.lcp !== undefined) {
+    Object.assign(lh, {
+      lcp: num(lighthouse.lcp),
+      tbt: num(lighthouse.tbt),
+      cls: num(lighthouse.cls),
+      runs: Array.isArray(lighthouse.runs) ? lighthouse.runs.map((r) => num(r?.perf)) : [],
+    });
+  }
   const ax = { serious: num(axe?.serious), critical: num(axe?.critical) };
   const axeClean = ax.serious === 0 && ax.critical === 0;
   const lhOk = lh.perf !== null && lh.a11y !== null && lh.perf >= PERF_MIN && lh.a11y >= A11Y_MIN;
