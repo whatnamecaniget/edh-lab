@@ -1,7 +1,7 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { createRequester } from "../http.ts";
+import { createRequester, type RetryOptions } from "../http.ts";
 import { downloadBulk, MIN_REQUEST_GAP_MS } from "../scryfall/bulk.ts";
 import { type CompactInput, writeOutputs } from "../scryfall/compact.ts";
 import { parseTagList } from "../scryfall/roles.ts";
@@ -31,14 +31,18 @@ async function main(): Promise<void> {
     const fx = values.fixtures
       ? { fetch: fixtureFetch(resolve(pkgRoot, "test/fixtures")), sleep: async () => {} }
       : {};
+    const onRetry: RetryOptions["onRetry"] = (i) =>
+      console.warn(
+        `retry ${i.attempt}: HTTP ${i.status} from ${i.url.slice(0, 120)}, waiting ${i.waitMs} ms`,
+      );
     const meta = await runWeekly({
       out,
       targets: only.weekly,
       tags: values.tags ? parseTagList(values.tags) : undefined,
       http: {
-        spellbook: createRequester(SPELLBOOK_GAP_MS, fx, { retries: 6, baseMs: 2000 }),
-        scryfall: createRequester(MIN_REQUEST_GAP_MS, fx),
-        wizards: createRequester(RULES_GAP_MS, fx),
+        spellbook: createRequester(SPELLBOOK_GAP_MS, fx, { retries: 6, baseMs: 2000, onRetry }),
+        scryfall: createRequester(MIN_REQUEST_GAP_MS, fx, { onRetry }),
+        wizards: createRequester(RULES_GAP_MS, fx, { onRetry }),
       },
       log: console.log,
     });

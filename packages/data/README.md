@@ -80,7 +80,7 @@ Gzipped JSON array of `CompactPrint` for every game printing in `default_cards` 
 ## Weekly outputs
 
 Built by `--only combos,roles,overrides,rules`. All HTTP goes through `src/http.ts` (throttle, User-Agent,
-Accept, retry on 429/5xx).
+Accept, retry on 429/5xx; each retry is logged as `retry N: HTTP <status> ... waiting <ms> ms`, since Scryfall 429s with Retry-After made the 2026-12-03 weekly run spend ~7 of its 8 minutes waiting).
 
 - `combos.json.gz` (T-010): array of `{ id, cards: [{ name, oracleId?, zone?, state?, commander? }], produces: string[],
   identity, popularity?, bracketTag?, prerequisites?, steps? }` from `https://backend.commanderspellbook.com/variants/`
