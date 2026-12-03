@@ -8,7 +8,6 @@ const run = (q: string): string[] => names(search(SEARCH_FIXTURES, q));
 
 const BASICS = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
 const INSTANTS = [
-  "Dragon's Approach",
   "Manamorphose",
   "Fire // Ice",
   "Cyclonic Rift",
@@ -30,7 +29,7 @@ const REFERENCE: ReadonlyArray<readonly [string, readonly string[]]> = [
   ["NAZGÛL", ["Nazgûl"]],
   ["tyler rose", ["Rose Tyler"]],
   ["name:tide", ["Grist, the Hunger Tide"]],
-  ["t:instant -n:e", ["Lightning Bolt", "Cyclonic Rift", "Dragon's Approach"]],
+  ["t:instant -n:e", ["Lightning Bolt", "Cyclonic Rift"]],
   // oracle text
   ['o:"draw a card" mv<=2', ["Thrasios, Triton Hero", "Manamorphose", "Gitaxian Probe"]],
   [
@@ -146,7 +145,6 @@ const REFERENCE: ReadonlyArray<readonly [string, readonly string[]]> = [
   [
     "id<=jeskai t:instant",
     [
-      "Dragon's Approach",
       "Fire // Ice",
       "Cyclonic Rift",
       "Lightning Bolt",
@@ -193,13 +191,7 @@ const REFERENCE: ReadonlyArray<readonly [string, readonly string[]]> = [
   ["cmc>=6", ["Raised by Giants", "Teferi, Temporal Archmage", "Spectral Procession"]],
   [
     "mv:odd t:instant",
-    [
-      "Dragon's Approach",
-      "Lightning Bolt",
-      "Swords to Plowshares",
-      "Booster Tutor",
-      "Brazen Borrower // Petty Theft",
-    ],
+    ["Lightning Bolt", "Swords to Plowshares", "Booster Tutor", "Brazen Borrower // Petty Theft"],
   ],
   ["mv:even t:sorcery", ["Spectral Procession", "Shatterskull Smashing // Shatterskull, the Hammer Pass"]],
   ["mv!=2 t:instant c:u", ["Brazen Borrower // Petty Theft", "Fire // Ice"]],
@@ -230,11 +222,8 @@ const REFERENCE: ReadonlyArray<readonly [string, readonly string[]]> = [
   ["loyalty=3", ["Grist, the Hunger Tide", "Jace, the Mind Sculptor"]],
   // legality
   ["f:commander t:artifact", ["Sol Ring", "Arcane Signet", "Transguild Courier"]],
-  ["banned:commander", ["Mana Crypt", "Black Lotus", "Lutri, the Spellchaser", "Dockside Extortionist"]],
-  [
-    "-format:commander",
-    ["Mana Crypt", "Black Lotus", "Lutri, the Spellchaser", "Dockside Extortionist", "Booster Tutor"],
-  ],
+  ["banned:commander", ["Mana Crypt", "Black Lotus", "Dockside Extortionist"]],
+  ["-format:commander", ["Mana Crypt", "Black Lotus", "Dockside Extortionist", "Booster Tutor"]],
   [
     "legal:pauper t:creature",
     [
@@ -250,7 +239,6 @@ const REFERENCE: ReadonlyArray<readonly [string, readonly string[]]> = [
   [
     "f:pdh t:instant",
     [
-      "Dragon's Approach",
       "Manamorphose",
       "Fire // Ice",
       "Cyclonic Rift",
@@ -294,6 +282,7 @@ const REFERENCE: ReadonlyArray<readonly [string, readonly string[]]> = [
     "is:permanent mv>=5",
     [
       "Teferi, Temporal Archmage",
+      "Tevesh Szat, Doom of Fools",
       "Raised by Giants",
       "The Tenth Doctor",
       "Keruga, the Macrosage",
@@ -319,7 +308,16 @@ const REFERENCE: ReadonlyArray<readonly [string, readonly string[]]> = [
   ],
   [
     "keyword:partner",
-    ["Thrasios, Triton Hero", "Tymna the Weaver", "Rograkh, Son of Rohgahh", "Tevesh Szat, Doom of Fools"],
+    [
+      "Thrasios, Triton Hero",
+      "Pir, Imaginative Rascal",
+      "Toothy, Imaginary Friend",
+      "Wernog, Rider's Chaplain",
+      "Hargilde, Kindly Runechanter",
+      "Tymna the Weaver",
+      "Rograkh, Son of Rohgahh",
+      "Tevesh Szat, Doom of Fools",
+    ],
   ],
   ["eur<1", ["Arcane Signet", "Command Tower", "Cultivate"]],
   ["eur<=1 t:instant", ["Counterspell"]],
