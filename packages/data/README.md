@@ -78,10 +78,13 @@ Accept, retry on 429/5xx).
 
 - `combos.json.gz` (T-010): array of `{ id, cards: [{ name, oracleId?, zone?, state?, commander? }], produces: string[],
   identity, popularity?, bracketTag?, prerequisites?, steps? }` from `https://backend.commanderspellbook.com/variants/`
-  (`limit=500`, follows `next`, >= 250 ms between requests). Only variants with `legalities.commander === true`.
+  (`limit=100`, the server's cap; follows `next`, >= 250 ms between requests, ordered `-popularity`). Only variants
+  with `legalities.commander === true`, and only the first `MAX_COMBOS` (10,000) kept, so the run stops after ~100
+  pages instead of walking all ~22.5k+ (that tripped HTTP 429). 429/5xx are retried up to 6 times with exponential
+  backoff from 2 s, honouring `Retry-After` (each wait capped at 120 s).
   `identity` is WUBRG-ordered (`""` = colourless); `zone` letters are Spellbook's (B, H, G, E, L, C).
   `prerequisites` <= 300 chars, `steps` <= 600 chars.
-- `roles.json` (T-011): `{ [tag]: oracle_id[] }` from `cards/search?q=otag:<tag> f:commander&unique=cards`,
+- `roles.json` (T-011, incl. `protects-creature`, T-033): `{ [tag]: oracle_id[] }` from `cards/search?q=otag:<tag> f:commander&unique=cards`,
   following `has_more`/`next_page`, >= 100 ms apart. Unknown or empty tags give `[]` and a log line.
   The tag list is configurable (`--tags`, or `fetchRoles({ tags })`).
 - `overrides.json` (T-012): `{ schemaVersion, overrides: [{ name, scope, since, note }], gameChangers: oracle_id[] }`.

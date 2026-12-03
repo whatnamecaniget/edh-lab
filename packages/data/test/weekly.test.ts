@@ -122,7 +122,15 @@ describe("roles", () => {
     const out = await fetchRoles({ tags: ["draw", "tutor"], http: e.http });
     expect(Object.keys(out)).toEqual(["draw", "tutor"]);
     expect(DEFAULT_ROLE_TAGS).toEqual(
-      expect.arrayContaining(["ramp", "draw", "removal", "boardwipe", "tutor", "counterspell"]),
+      expect.arrayContaining([
+        "ramp",
+        "draw",
+        "removal",
+        "boardwipe",
+        "tutor",
+        "counterspell",
+        "protects-creature",
+      ]),
     );
     expect(parseTagList(" Ramp, draw ,,Boardwipe")).toEqual(["ramp", "draw", "boardwipe"]);
   });
@@ -203,5 +211,53 @@ describe("runWeekly / --only", () => {
     const out2 = await mkdtemp(join(tmpdir(), "edh-weekly-"));
     await runWeekly({ out: out2, targets: ["rules"], http: { wizards: e.http } });
     await expect(readFile(join(out2, "combos.json.gz"))).rejects.toThrow();
+  });
+});
+
+describe("429 handling", () => {
+  const mk = (responses: Response[]) => {
+    const sleeps: number[] = [];
+    let i = 0;
+    const http = createRequester(0, {
+      fetch: (async () => responses[Math.min(i++, responses.length - 1)]) as unknown as typeof fetch,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+      },
+    });
+    return { http, sleeps, calls: () => i };
+  };
+
+  it("backs off exponentially on repeated 429 and then succeeds", async () => {
+    const e = mk([new Response("", { status: 429 }), new Response("", { status: 429 }), new Response("ok")]);
+    expect((await e.http.get("u")).status).toBe(200);
+    expect(e.sleeps).toEqual([1000, 2000]);
+  });
+
+  it("honours Retry-After seconds when larger than the backoff", async () => {
+    const e = mk([new Response("", { status: 429, headers: { "Retry-After": "30" } }), new Response("ok")]);
+    await e.http.get("u");
+    expect(e.sleeps).toEqual([30_000]);
+  });
+
+  it("caps the wait and retries at least 3 times before giving up", async () => {
+    const e = mk([new Response("", { status: 429, headers: { "Retry-After": "99999" } })]);
+    expect((await e.http.get("u")).status).toBe(429);
+    expect(e.calls()).toBeGreaterThanOrEqual(4);
+    expect(Math.max(...e.sleeps)).toBeLessThanOrEqual(120_000);
+  });
+});
+
+describe("combo cap", () => {
+  it("stops paging once maxCombos is reached", async () => {
+    const e = env(250);
+    const combos = await fetchCombos({ http: e.http, maxCombos: 1 });
+    expect(combos).toHaveLength(1);
+    expect(e.calls).toHaveLength(1);
+  });
+
+  it("asks for the server's page size cap of 100", async () => {
+    const e = env(250);
+    await fetchCombos({ http: e.http, maxPages: 1 });
+    expect(e.calls[0]?.url).toContain("limit=100");
   });
 });

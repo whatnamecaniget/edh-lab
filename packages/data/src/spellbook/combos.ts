@@ -2,7 +2,10 @@ import { createRequester, type HttpDeps, type Requester } from "../http.ts";
 
 export const SPELLBOOK_VARIANTS_URL = "https://backend.commanderspellbook.com/variants/";
 export const SPELLBOOK_GAP_MS = 250;
-export const SPELLBOOK_PAGE_SIZE = 500;
+/** The server silently caps `limit` at 100. */
+export const SPELLBOOK_PAGE_SIZE = 100;
+/** Keep only the most popular combos (the list is ordered by -popularity); sized so combos.json.gz stays well under 3 MB. */
+export const MAX_COMBOS = 10_000;
 
 /** Subset of the Spellbook backend `Variant` object that we read. */
 export interface SpellbookVariant {
@@ -115,6 +118,8 @@ export interface FetchCombosOptions {
   /** Stop after this many pages (for smoke runs). */
   maxPages?: number;
   pageSize?: number;
+  /** Stop once this many combos are kept (default MAX_COMBOS). */
+  maxCombos?: number;
   http?: Requester;
   deps?: Partial<HttpDeps>;
   onPage?: (page: number, total: number) => void;
@@ -122,12 +127,13 @@ export interface FetchCombosOptions {
 
 /** Pages through the variants endpoint by following `next` until it is null. */
 export async function fetchCombos(opts: FetchCombosOptions = {}): Promise<Combo[]> {
-  const http = opts.http ?? createRequester(SPELLBOOK_GAP_MS, opts.deps);
+  const http = opts.http ?? createRequester(SPELLBOOK_GAP_MS, opts.deps, { retries: 6, baseMs: 2000 });
   const limit = opts.pageSize ?? SPELLBOOK_PAGE_SIZE;
   let url: string | null =
     `${SPELLBOOK_VARIANTS_URL}?limit=${limit}&offset=0&ordering=-popularity&q=legal%3Acommander`;
   const out: Combo[] = [];
   const seen = new Set<string>();
+  const cap = opts.maxCombos ?? MAX_COMBOS;
   for (let page = 1; url; page++) {
     const res = await http.get(url);
     if (!res.ok) throw new Error(`Spellbook variants failed: HTTP ${res.status} (${url})`);
@@ -137,9 +143,11 @@ export async function fetchCombos(opts: FetchCombosOptions = {}): Promise<Combo[
       if (c && !seen.has(c.id)) {
         seen.add(c.id);
         out.push(c);
+        if (out.length >= cap) break;
       }
     }
     opts.onPage?.(page, out.length);
+    if (out.length >= cap) break;
     if (opts.maxPages && page >= opts.maxPages) break;
     url = body.next;
   }
