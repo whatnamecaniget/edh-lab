@@ -56,6 +56,7 @@ export async function startPreview(port = 4174) {
     cwd: webDir,
     env: { ...process.env, BASE_PATH: BASE },
     stdio: "ignore",
+    shell: process.platform === "win32",
   });
   const origin = `http://localhost:${port}`;
   try {

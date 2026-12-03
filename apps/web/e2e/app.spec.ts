@@ -22,6 +22,7 @@ test("home renders hero, five cards and quick-start steps", async ({ page }) => 
 
 test("card images that fail to load degrade to named placeholders", async ({ page }) => {
   await page.route("https://api.scryfall.com/**", (r) => r.abort());
+  await page.route("https://cards.scryfall.io/**", (r) => r.abort());
   await page.goto(`${BASE}/`);
   const ph = page.getByTestId("card-placeholder");
   await expect(ph).toHaveCount(5);

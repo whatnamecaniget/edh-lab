@@ -48,7 +48,7 @@ const steps = [
 		{#each showcase as card, idx (card.name)}
 			{@const i = idx - 2}
 			<li class="fan-card" style="--i:{i}; --n:{idx}; --z:{10 - Math.abs(i)}">
-				<Card name={card.name} type={card.type} colors={card.colors} priority />
+				<Card name={card.name} type={card.type} colors={card.colors} src={card.image} priority />
 			</li>
 		{/each}
 	</ul>

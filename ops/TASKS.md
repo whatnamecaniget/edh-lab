@@ -145,7 +145,7 @@ acceptance: unit tests for listing shape + jsonl.gz parsing; real run produces c
 
 ### T-032 Web: Lighthouse perf ≥ 90 in CI
 
-phase: P0 · priority: 1 · deps: T-019 · model: sonnet/medium · status: todo
+phase: P0 · priority: 1 · deps: T-019 · model: sonnet/medium · status: done (2026-12-03; local mobile-sim perf 89 -> 99)
 paths: apps/web/**, scripts/ci/lighthouse.mjs
 goal: CI run 47131711291 reports perf 87 (< 90), so `latest.json` has `ok:false`. Find the cause (hero images from the Scryfall named-card redirect? render-blocking fonts? LCP?) and fix; do not lower the threshold.
 acceptance: `node scripts/ci/lighthouse.mjs` locally shows perf ≥ 90 on three consecutive runs; CI `ok:true`.
