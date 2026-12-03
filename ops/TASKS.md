@@ -68,14 +68,14 @@ acceptance: STATE.md shows the run; Phase 0 gate (preview URL live, CI green) re
 
 ## Phase 1 — Card data and collection (cards to be written by the orchestrator)
 
-- T-010 Data: Commander Spellbook combos ingest (weekly) → `combos.json.gz` · sonnet/medium · status: doing (planning session, 2026-12-03)
-- T-011 Data: Scryfall otag role lists (ramp, draw, removal, wipe, tutor, counter, protection, recursion, wincon…) → `roles.json` · sonnet/medium · status: doing (planning session, 2026-12-03)
-- T-012 Data: Game Changers list + banlist + Comprehensive Rules text into `data` · haiku/medium · status: doing (planning session, 2026-12-03)
+- T-010 Data: Commander Spellbook combos ingest (weekly) → `combos.json.gz` · sonnet/medium · status: done (2026-12-03)
+- T-011 Data: Scryfall otag role lists (ramp, draw, removal, wipe, tutor, counter, protection, recursion, wincon…) → `roles.json` · sonnet/medium · status: done (2026-12-03)
+- T-012 Data: Game Changers list + banlist + Comprehensive Rules text into `data` · haiku/medium · status: done (2026-12-03)
 - T-013 Web: data loader (fetch `/edh-lab/data/*`, cache in IndexedDB, version check via meta.json) · sonnet/medium
-- T-014 Core: collection CSV/text parsers (ManaBox, Delver Lens, Dragon Shield, Moxfield, Archidekt, plain list) with 200-row fixtures each · sonnet/medium · status: doing (planning session, 2026-12-03)
+- T-014 Core: collection CSV/text parsers (ManaBox, Delver Lens, Dragon Shield, Moxfield, Archidekt, plain list) with 200-row fixtures each · sonnet/medium · status: done (2026-12-03)
 - T-015 Web: collection store (Dexie), import flow, merge/replace, JSON backup/restore · sonnet/medium
 - T-016 Web: collection browser — virtualised card grid, filters, totals in EUR · sonnet/medium
-- T-017 Core: Scryfall search-syntax subset parser + 50 reference queries · opus/high · status: doing (planning session, 2026-12-03)
+- T-017 Core: Scryfall search-syntax subset parser + 50 reference queries · opus/high · status: done (2026-12-03)
 - T-018 Web: deck check page — paste a list, see the validator report · sonnet/medium
 - T-019 Web: design system pass — tokens, card component, mana/set symbols, states · sonnet/medium + visual review
 - Gate P1: F1–F3 "done when" checks pass (docs/PLAN.md §Feature specs).
@@ -89,3 +89,7 @@ acceptance: STATE.md shows the run; Phase 0 gate (preview URL live, CI green) re
 - T-024 Core: real Vehicle/Spacecraft commander fixtures; verify fixtures' `kw` arrays and Friends forever text against data branch · sonnet/medium
 - T-025 Core: Lutri — Scryfall shows Commander "banned" but it was unbanned 2026-02-09 except as companion; validator keeps a local override list. Re-check overrides against Scryfall weekly · haiku/medium
 - T-026 Web: import keyrune CSS where set symbols are first used · haiku/low
+- T-027 Data: pick a protection role tag (candidates `protects-creature`, `gives-protection` on scryfall.com/docs/tagger-tags); dropped otags: land-ramp, spot-removal, protection · haiku/medium
+- T-028 Core: text-list parser treats a leading number as quantity ("1996 World Champion" → qty 1996); semicolon CSV without `sep=` detected as text; unmatched reasons should distinguish "id not found" · sonnet/medium
+- T-029 Core: confirm Delver Lens and Archidekt CSV headers against a real export (ask owner for a sample in FEEDBACK if needed) · haiku/medium
+- T-030 Data: after the first real Actions runs, check logs for empty otags and Spellbook field mismatches; fix · sonnet/medium
