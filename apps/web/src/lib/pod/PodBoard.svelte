@@ -312,8 +312,8 @@ const exportable = $derived(views.filter((v) => v.estimate).length);
 								<div data-testid="deck-power"><Stat label="Power" value="{v.estimate.power}/10" hint="rough estimate" /></div>
 								<div data-testid="deck-gc"><Stat label="Game Changers" value={String(v.estimate.gameChangers)} /></div>
 								<div data-testid="deck-tutors"><Stat label="Tutors" value={String(v.estimate.tutors)} /></div>
-								<div data-testid="deck-combos"><Stat label="Combos" value={v.estimate.combos === undefined ? 'Not checked' : String(v.estimate.combos)} hint={v.estimate.combos === undefined ? 'needs combo data' : ''} /></div>
-								<div data-testid="deck-avgmv"><Stat label="Average mana value" value={v.estimate.avgMv.toFixed(2)} hint="spells only" /></div>
+								<div data-testid="deck-combos"><Stat label="Combos" value={v.estimate.combos === undefined ? 'n/a' : String(v.estimate.combos)} hint={v.estimate.combos === undefined ? 'not checked, needs combo data' : ''} /></div>
+								<div data-testid="deck-avgmv"><Stat label="Avg mana value" value={v.estimate.avgMv.toFixed(2)} hint="spells only" /></div>
 								<div>
 									<Stat label="Colour identity" value={vs.stats.colourIdentity || 'Colourless'} />
 									<ManaCost cost={pips(vs.stats.colourIdentity)} size="md" />

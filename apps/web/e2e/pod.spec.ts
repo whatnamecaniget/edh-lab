@@ -93,7 +93,7 @@ test("a pasted legal deck validates and gets a bracket estimate", async ({ page 
   await expect(deck.getByTestId("deck-status")).toContainText("Legal");
   await expect(deck.getByTestId("deck-bracket")).toContainText("Bracket 3");
   await expect(deck.getByTestId("deck-gc")).toContainText("1");
-  await expect(deck.getByTestId("deck-combos")).toContainText("Not checked");
+  await expect(deck.getByTestId("deck-combos")).toContainText("n/a");
   await expect(deck.getByTestId("deck-reasons")).toContainText("1 game changer");
 });
 
