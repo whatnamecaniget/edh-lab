@@ -5,7 +5,6 @@ const BASE = process.env.BASE_PATH ?? "/edh-lab";
 const routes = [
   { name: "Collection", path: "/collection/", heading: "Collection" },
   { name: "Commanders", path: "/commanders/", heading: "Commanders" },
-  { name: "Decks", path: "/decks/", heading: "Decks" },
   { name: "Pod", path: "/pod/", heading: "Pod" },
   { name: "Lab", path: "/lab/", heading: "Lab" },
 ];
