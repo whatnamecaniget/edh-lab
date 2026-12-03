@@ -63,6 +63,10 @@ jobs:
       - name: E2E
         id: e2e
         if: always()
+        # Empty CHROME_PATH (job-level default is the system Chrome) makes
+        # playwright.config.ts fall back to Playwright's bundled chromium.
+        env:
+          CHROME_PATH: ""
         run: pnpm --filter web e2e
 
       - name: Screenshots and axe
