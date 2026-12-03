@@ -1,13 +1,19 @@
 <script lang="ts">
 import { base } from "$app/paths";
-import EmptyState from "$lib/components/EmptyState.svelte";
+import Browser from "$lib/collection-view/Browser.svelte";
+import Button from "$lib/components/Button.svelte";
+import DataGate from "$lib/components/DataGate.svelte";
 import PageHead from "$lib/components/PageHead.svelte";
 </script>
 
 <PageHead title="Collection" lede="Every card you own, with what it is worth." />
-<EmptyState
-	title="No cards yet"
-	line="Import a CSV or paste a list from ManaBox, Moxfield or Archidekt. It stays in this browser."
-	core="land"
-	cta={{ href: `${base}/collection/import/`, label: "Import cards" }}
-/>
+<p class="actions"><Button variant="secondary" size="sm" href="{base}/collection/import/">Import or back up</Button></p>
+<DataGate>
+	<Browser />
+</DataGate>
+
+<style>
+	.actions {
+		margin: 0 0 var(--space-4);
+	}
+</style>

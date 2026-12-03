@@ -9,11 +9,14 @@ let {
   line,
   core,
   cta,
+  soon = true,
 }: {
   title: string;
   line: string;
   core: string;
   cta?: { href: string; label: string };
+  /** Show the Coming soon chip. Turn off for pages that are live. */
+  soon?: boolean;
 } = $props();
 
 const order: Pip[] = ["w", "u", "b", "r", "g"];
@@ -36,7 +39,7 @@ const points = order.map((p, i) => {
 		{/each}
 		<i class="ms ms-{core} core"></i>
 	</div>
-	<Chip tone="accent">Coming soon</Chip>
+	{#if soon}<Chip tone="accent">Coming soon</Chip>{/if}
 	<h2 id="empty-title">{title}</h2>
 	<p>{line}</p>
 	{#if cta}
