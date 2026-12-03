@@ -198,7 +198,7 @@ acceptance: rules suite green; no test title cites a CR number that does not mat
 
 ### T-037 Gate P1 verification (F1–F3)
 
-phase: P1 · priority: 1 · deps: none · model: sonnet/medium · status: doing (builder running on t/T-037)
+phase: P1 · priority: 1 · deps: none · model: sonnet/medium · status: done (2c5bf03 + 950a6b9; Gate P1 passed)
 paths: packages/core/test/search/**, docs/gate-p1.md, scripts/gate/**
 goal: Verify F1–F3 done-when checks with evidence; build the 50-reference-query F2 suite (env-gated).
 acceptance: docs/gate-p1.md table all PASS.
@@ -214,7 +214,7 @@ acceptance: unit tests on recorded fixtures (parse, rate limit, 429 backoff, cap
 
 ### T-041 Core: commander ranker (F4)
 
-phase: P2 · priority: 1 · deps: T-040, T-010, T-011, T-013, T-016 · model: opus/high · status: todo
+phase: P2 · priority: 1 · deps: T-040, T-010, T-011, T-013, T-016 · model: opus/high · status: doing (t/T-041)
 paths: packages/core/src/rank/**, packages/core/test/rank/**
 goal: Pure function `rankCommanders(collection, cards, edhrec, combos, roles, prices, opts)` → ranked list with per-commander breakdown: owned staples (inclusion-weighted), synergy score, completable combos (all pieces owned, or ≤ 2 missing with EUR cost), EUR cost of missing high-inclusion pieces, deck viability (enough owned playables in colour identity). Deterministic, explainable (each score lists contributing cards).
 acceptance: fixtures-based unit tests; documented scoring formula in code comments; Top-10 for a hand-built test collection (≥ 3 archetypes) reviewed by an Opus reviewer against EDHREC data; performance < 500 ms for 5,000 owned cards × 500 commanders.
@@ -256,7 +256,14 @@ acceptance: e2e; visual review ≥ 8.
 
 ### T-047 Pod mode (F8)
 
-phase: P2 · priority: 3 · deps: T-018 · model: sonnet/medium + visual review · status: todo
+phase: P2 · priority: 3 · deps: T-018 · model: sonnet/medium + visual review · status: doing (t/T-047)
 paths: apps/web/src/routes/pod/**, apps/web/src/lib/pod/**, packages/core/src/pod/**, apps/web/e2e/pod.spec.ts
 goal: Add friends' decks by pasted list or Archidekt URL (fetch from the browser if CORS allows; otherwise paste-only with a clear message), validate each, bracket/power estimate (Game Changers count, combos, tutors, MV curve), store pod in Dexie, share via URL hash.
 acceptance: pod decks validate; e2e; visual review ≥ 8; decks exportable to the gauntlet format (JSON) for T-9xx later.
+
+### T-048 Search: unsupported syntax must warn, not match everything
+
+phase: P2 · priority: 3 · deps: T-037 · model: sonnet/medium · status: todo
+paths: packages/core/src/search/**, packages/core/test/search/**
+goal: `r:mythic`, `is:reprint` (and any other unsupported Scryfall keyword) silently match everything. Either support them (needs per-printing rarity/reprint data — see docs/gate-p1.md Gaps) or return a parse warning surfaced by the search API. Also consider `eur>=` on lands (67 of ~70 missing in the Gate P1 diff) and adding pow/tou/loy to CardFace (data schema bump).
+acceptance: unit tests for each unsupported keyword producing a warning; `pnpm check && pnpm test`.
