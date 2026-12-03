@@ -15,6 +15,7 @@ export type PartnerAbility =
 	| { kind: "partner" }
 	| { kind: "partnerWith"; name: string }
 	| { kind: "partnerText"; text: string }
+	/** "Partner—Friends forever" (or the older printed "Friends forever"); one of the 702.124i abilities. */
 	| { kind: "friendsForever" }
 	| { kind: "chooseBackground" }
 	| { kind: "doctorsCompanion" };
@@ -52,13 +53,20 @@ function isCreatureOffBattlefield(card: CompactCard): boolean {
 }
 
 /**
- * CR 903.3: a legendary creature card; 903.3a: or a card whose text says it can be your commander.
- * Uses the front face (a double-faced card is its front face outside the battlefield).
+ * CR 903.3 (rules of 2026-11-06): a legendary card that is (a) a creature card, (b) a Vehicle card, or
+ * (c) a Spacecraft card with a power/toughness box; 903.3a: or a card whose text says it can be your
+ * commander. Uses the front face (a double-faced card is its front face outside the battlefield).
  */
 export function canBeCommander(card: CompactCard): boolean {
 	if (saysCanBeCommander(card)) return true;
 	if (!isLegendary(card)) return false;
-	return hasType(card, "Creature") || isCreatureOffBattlefield(card);
+	const subtypes = parseTypeLine(frontType(card)).subtypes;
+	return (
+		hasType(card, "Creature") ||
+		isCreatureOffBattlefield(card) ||
+		subtypes.includes("Vehicle") ||
+		(subtypes.includes("Spacecraft") && card.pow !== undefined)
+	);
 }
 
 /** Partner abilities printed on a card (CR 702.124), read from rules text without reminder text. */
@@ -95,15 +103,14 @@ export function isBackground(card: CompactCard): boolean {
 	);
 }
 
-/** A legendary creature that is both a Time Lord and a Doctor (CR 702.124m). */
+/** A legendary Time Lord Doctor creature card with no other creature types (CR 702.124m). */
 export function isTimeLordDoctor(card: CompactCard): boolean {
-	const type = frontType(card);
-	const t = parseTypeLine(type);
+	const t = parseTypeLine(frontType(card));
+	const subtypes = [...t.subtypes].sort().join(" ");
 	return (
 		isLegendary(card) &&
 		t.types.includes("Creature") &&
-		/\bTime Lord\b/.test(type) &&
-		t.subtypes.includes("Doctor")
+		subtypes === "Doctor Lord Time"
 	);
 }
 
@@ -177,10 +184,10 @@ export function validateCommanderPair(
 	if (has(pa, "partner") && has(pb, "partner"))
 		return ok("702.124h", "partner", `${pair}: both have partner.`);
 	if (namesCard(pa, b) && namesCard(pb, a))
-		return ok("702.124i", "partnerWith", `${pair}: partner with each other.`);
+		return ok("702.124j", "partnerWith", `${pair}: partner with each other.`);
 	if (has(pa, "friendsForever") && has(pb, "friendsForever"))
 		return ok(
-			"702.124j",
+			"702.124i",
 			"friendsForever",
 			`${pair}: both have friends forever.`,
 		);
@@ -188,7 +195,7 @@ export function validateCommanderPair(
 		pb.flatMap((x) => (x.kind === "partnerText" ? [norm(x.text)] : [])),
 	);
 	if (pa.some((x) => x.kind === "partnerText" && textsB.has(norm(x.text))))
-		return ok("702.124", "partnerText", `${pair}: same partner ability.`);
+		return ok("702.124i", "partnerText", `${pair}: same partner ability.`);
 
 	if (pa.length === 0 || pb.length === 0) {
 		const lacking = pa.length === 0 ? a : b;
@@ -201,7 +208,7 @@ export function validateCommanderPair(
 	const withB = pb.find((x) => x.kind === "partnerWith");
 	if (withA && withB)
 		return fail(
-			"702.124i",
+			"702.124j",
 			`"Partner with" must name the other card: ${pair} do not name each other.`,
 		);
 	return fail(

@@ -9,7 +9,11 @@ import {
 	copyLimit,
 	isLand,
 } from "./card-helpers.ts";
-import { isSubsetIdentity, normaliseColours } from "./colour.ts";
+import {
+	computeColourIdentity,
+	isSubsetIdentity,
+	normaliseColours,
+} from "./colour.ts";
 import {
 	canBeCommander,
 	combinedColourIdentity,
@@ -37,6 +41,7 @@ export type IssueCode =
 	| "COLOUR_IDENTITY"
 	| "BASIC_LAND_TYPE"
 	| "BANNED"
+	| "BANNED_AS_COMPANION"
 	| "NOT_LEGAL"
 	| "LEGALITY_UNKNOWN"
 	| "NO_COMMANDER"
@@ -185,14 +190,25 @@ function checkSingleton(entries: readonly DeckEntry[]): ValidationIssue[] {
 	return out;
 }
 
-/** CR 903.5c (colour identity) and 903.5d (basic land types) for one card. */
+/**
+ * CR 903.5c (colour identity) and 903.5d (basic land types) for one card, one error per cause.
+ * Scryfall's `ci` counts basic land types (Bayou is BG), but under CR 903.4 a land's basic land types add
+ * nothing to its colour identity (Bayou's text is reminder text, 903.4c); 903.5d is what bars it. So colours
+ * explained only by basic land types are reported once, under 903.5d (Dryad Arbor's green colour indicator
+ * still counts under 903.5c).
+ */
 function checkIdentity(
 	card: CompactCard,
 	identity: ColourString,
 ): ValidationIssue[] {
 	const out: ValidationIssue[] = [];
 	const shown = identity === "" ? "colourless" : identity;
-	if (!isSubsetIdentity(card.ci, identity)) {
+	const landColours = normaliseColours(basicLandTypeColours(card));
+	const strict = computeColourIdentity(card, { basicLandTypes: false });
+	const ciBeyondLandTypes = [...normaliseColours(card.ci)]
+		.filter((c) => !landColours.includes(c) || strict.includes(c))
+		.join("");
+	if (!isSubsetIdentity(ciBeyondLandTypes, identity)) {
 		out.push(
 			issue(
 				"COLOUR_IDENTITY",
@@ -202,7 +218,6 @@ function checkIdentity(
 			),
 		);
 	}
-	const landColours = normaliseColours(basicLandTypeColours(card));
 	if (!isSubsetIdentity(landColours, identity)) {
 		out.push(
 			issue(
@@ -216,21 +231,35 @@ function checkIdentity(
 	return out;
 }
 
+/**
+ * Cards on the Commander "banned as a companion" list (announcement of 2026-02-09): legal in the deck or as
+ * the commander, not as a companion. Scryfall's legality field cannot express this (it reports Lutri as
+ * "banned"), so for these cards a Scryfall "banned" is read as "banned as a companion only".
+ */
+export const BANNED_AS_COMPANION: ReadonlySet<string> = new Set([
+	"Lutri, the Spellchaser",
+]);
+
+/**
+ * Format legality comes from the Commander banned list, not the Comprehensive Rules; CR 100.6 is the rule
+ * that defers to those documents ("These rules may limit the use of some cards"). See also 113.6n.
+ */
 function checkLegality(
 	card: CompactCard,
 	errors: ValidationIssue[],
 	warnings: ValidationIssue[],
 ): void {
 	const status = card.leg.commander;
+	if (status === "banned" && BANNED_AS_COMPANION.has(card.name)) return;
 	if (status === "banned")
 		errors.push(
-			issue("BANNED", "903.1", `${card.name} is banned in Commander.`, [
+			issue("BANNED", "100.6", `${card.name} is banned in Commander.`, [
 				card.name,
 			]),
 		);
 	else if (status === "not_legal")
 		errors.push(
-			issue("NOT_LEGAL", "903.1", `${card.name} is not legal in Commander.`, [
+			issue("NOT_LEGAL", "100.6", `${card.name} is not legal in Commander.`, [
 				card.name,
 			]),
 		);
@@ -238,7 +267,7 @@ function checkLegality(
 		warnings.push(
 			issue(
 				"LEGALITY_UNKNOWN",
-				"903.1",
+				"100.6",
 				`${card.name} has no Commander legality data.`,
 				[card.name],
 			),
@@ -267,6 +296,15 @@ function checkCompanion(
 	warnings: ValidationIssue[],
 ): void {
 	checkLegality(companion, errors, warnings);
+	if (BANNED_AS_COMPANION.has(companion.name))
+		errors.push(
+			issue(
+				"BANNED_AS_COMPANION",
+				"100.6",
+				`${companion.name} is banned as a companion in Commander (it can still be in the deck or be the commander).`,
+				[companion.name],
+			),
+		);
 	const condition = companionCondition(companion);
 	if (condition === undefined) {
 		errors.push(

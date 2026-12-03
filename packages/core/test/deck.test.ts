@@ -328,11 +328,12 @@ describe("validateCommanderDeck: colour identity", () => {
 		expect(r.ok).toBe(true);
 	});
 
-	it("CR 903.5c: basic lands outside the identity are errors (Mountain in Atraxa)", () => {
+	it("CR 903.5d: basic lands outside the identity are one error each (Mountain in Atraxa)", () => {
 		const r = validateCommanderDeck(
 			deck([F.atraxa], one(F.mountain), WUBG_BASICS),
 		);
-		expect(codes(r.errors)).toContain("COLOUR_IDENTITY");
+		expect(codes(r.errors)).toEqual(["BASIC_LAND_TYPE"]);
+		expect(rules(r.errors)).toEqual(["903.5d"]);
 	});
 
 	it("CR 903.5d: a land with a basic land type is checked against the identity (Bayou in mono-B)", () => {
@@ -342,6 +343,21 @@ describe("validateCommanderDeck: colour identity", () => {
 		const issue = r.errors.find((i) => i.code === "BASIC_LAND_TYPE");
 		expect(issue?.rule).toBe("903.5d");
 		expect(issue?.cards).toEqual(["Bayou"]);
+		expect(codes(r.errors)).toEqual(["BASIC_LAND_TYPE"]);
+	});
+
+	it("CR 903.5c: colours from real mana symbols on a typed land are still a 903.5c error", () => {
+		const murmuringBosk = {
+			...F.breedingPool,
+			name: "Murmuring Bosk",
+			type: "Land — Forest",
+			text: "({T}: Add {G}.)\nThis land enters tapped.\n{T}: Add {W} or {B}. This land deals 1 damage to you.",
+			ci: "WBG",
+		};
+		const r = validateCommanderDeck(
+			deck([F.wilson], one(murmuringBosk), [F.forest]),
+		);
+		expect(codes(r.errors)).toEqual(["COLOUR_IDENTITY"]);
 	});
 
 	it("CR 903.5d: basic land types are checked even if the data gives no colour identity", () => {
@@ -406,38 +422,38 @@ describe("validateCommanderDeck: commanders", () => {
 });
 
 describe("validateCommanderDeck: legality", () => {
-	it("CR 903.1: a banned card is an error (Mana Crypt)", () => {
+	it("CR 100.6: a banned card is an error (Mana Crypt)", () => {
 		const r = validateCommanderDeck(
 			deck([F.atraxa], one(F.manaCrypt), WUBG_BASICS),
 		);
 		const issue = r.errors.find((i) => i.code === "BANNED");
-		expect(issue?.rule).toBe("903.1");
+		expect(issue?.rule).toBe("100.6");
 		expect(issue?.cards).toEqual(["Mana Crypt"]);
 	});
 
-	it("CR 903.1: a banned card is an error (Dockside Extortionist)", () => {
+	it("CR 100.6: a banned card is an error (Dockside Extortionist)", () => {
 		const r = validateCommanderDeck(
 			deck([F.rograkh], one(F.dockside), [F.mountain]),
 		);
 		expect(codes(r.errors)).toEqual(["BANNED"]);
 	});
 
-	it("CR 903.1: a banned card is an error (Black Lotus)", () => {
+	it("CR 100.6: a banned card is an error (Black Lotus)", () => {
 		const r = validateCommanderDeck(
 			deck([F.atraxa], one(F.blackLotus), WUBG_BASICS),
 		);
 		expect(codes(r.errors)).toContain("BANNED");
 	});
 
-	it("CR 903.1: a card that is not legal in Commander is an error (Booster Tutor)", () => {
+	it("CR 100.6: a card that is not legal in Commander is an error (Booster Tutor)", () => {
 		const r = validateCommanderDeck(
 			deck([F.teveshSzat], one(F.boosterTutor), [F.swamp]),
 		);
 		const issue = r.errors.find((i) => i.code === "NOT_LEGAL");
-		expect(issue?.rule).toBe("903.1");
+		expect(issue?.rule).toBe("100.6");
 	});
 
-	it("CR 903.1: a banned commander is an error", () => {
+	it("CR 100.6: a banned commander is an error", () => {
 		const bannedAtraxa = {
 			...F.atraxa,
 			leg: { ...F.atraxa.leg, commander: "banned" as const },
@@ -446,7 +462,7 @@ describe("validateCommanderDeck: legality", () => {
 		expect(codes(r.errors)).toContain("BANNED");
 	});
 
-	it("CR 903.1: a card with no Commander legality data gets a warning, not an error", () => {
+	it("CR 100.6: a card with no Commander legality data gets a warning, not an error", () => {
 		const { commander: _drop, ...rest } = F.solRing.leg;
 		const unknown = { ...F.solRing, leg: rest };
 		const r = validateCommanderDeck(
@@ -460,7 +476,7 @@ describe("validateCommanderDeck: legality", () => {
 describe("validateCommanderDeck: companion", () => {
 	const UR_BASICS = [F.island, F.mountain];
 
-	it("CR 702.139a: Lutri is a legal companion for a singleton UR deck", () => {
+	it("CR 100.6: Lutri meets its condition in a singleton UR deck but is banned as a companion", () => {
 		const input = {
 			...deck([F.roseTyler, F.tenthDoctor], one(F.counterspell, F.fireIce), [
 				F.plains,
@@ -469,8 +485,19 @@ describe("validateCommanderDeck: companion", () => {
 			companion: F.lutri,
 		};
 		const r = validateCommanderDeck(input);
-		expect(r.errors).toEqual([]);
+		expect(codes(r.errors)).toEqual(["BANNED_AS_COMPANION"]);
 		expect(r.warnings).toEqual([]);
+	});
+
+	it("CR 100.6: Lutri is legal in the deck itself although Scryfall reports it banned", () => {
+		const r = validateCommanderDeck(
+			deck([F.toothy], one(F.lutri), [F.island]),
+		);
+		expect(codes(r.errors)).toEqual(["COLOUR_IDENTITY"]);
+		const ur = validateCommanderDeck(
+			deck([F.tenthDoctor], one(F.lutri), [F.island, F.mountain]),
+		);
+		expect(ur.ok).toBe(true);
 	});
 
 	it("CR 702.139a: Lutri's condition fails with duplicate nonland names (Persistent Petitioners)", () => {
@@ -521,7 +548,7 @@ describe("validateCommanderDeck: companion", () => {
 		);
 	});
 
-	it("CR 903.1: a companion must itself be legal", () => {
+	it("CR 100.6: a companion must itself be legal", () => {
 		const banned = {
 			...F.keruga,
 			leg: { ...F.keruga.leg, commander: "banned" as const },

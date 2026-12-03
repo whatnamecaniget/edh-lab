@@ -328,7 +328,7 @@ export const sevenDwarves = card({
 	mc: "{1}{R}",
 	mv: 2,
 	type: "Creature — Dwarf",
-	text: "Seven Dwarves gets +1/+1 for each other creature named Seven Dwarves you control.\nA deck can have up to seven cards named Seven Dwarves.",
+	text: "This creature gets +1/+1 for each other creature named Seven Dwarves you control.\nA deck can have up to seven cards named Seven Dwarves.",
 	ci: "R",
 	pow: "2",
 	tou: "2",
@@ -391,7 +391,7 @@ export const tymna = card({
 
 export const rograkh = card({
 	name: "Rograkh, Son of Rohgahh",
-	mc: "",
+	mc: "{0}",
 	mv: 0,
 	type: "Legendary Creature — Kobold Warrior",
 	text: "First strike, menace, trample\nPartner (You can have two commanders if both have partner.)",
@@ -444,12 +444,14 @@ export const toothy = card({
 
 export const wilson = card({
 	name: "Wilson, Refined Grizzly",
-	mc: "{1}{G}{G}",
-	mv: 3,
+	mc: "{1}{G}",
+	mv: 2,
 	type: "Legendary Creature — Bear Warrior",
-	text: "This spell can't be countered.\nReach, trample, ward {2}\nChoose a Background (You can have a Background as a second commander.)",
+	text: "This spell can't be countered.\nReach, vigilance, trample\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nChoose a Background (You can have a Background as a second commander.)",
 	ci: "G",
-	kw: ["Reach", "Trample", "Ward", "Choose a Background"],
+	kw: ["Reach", "Vigilance", "Trample", "Ward", "Choose a Background"],
+	pow: "2",
+	tou: "2",
 	leg: leg(ETERNAL),
 });
 
@@ -467,8 +469,8 @@ export const wernog = card({
 	name: "Wernog, Rider's Chaplain",
 	mc: "{W}{B}",
 	mv: 2,
-	type: "Legendary Creature — Human Cleric",
-	text: "When Wernog enters or leaves the battlefield, each opponent may investigate. Each opponent who doesn't loses 1 life. You investigate X times, where X is one plus the number of opponents who investigated this way.\nFriends forever (You can have two commanders if both have friends forever.)",
+	type: "Legendary Creature — Human",
+	text: "When Wernog, Rider's Chaplain enters or leaves the battlefield, each opponent may investigate. Each opponent who doesn't loses 1 life. You investigate X times, where X is one plus the number of opponents who investigated this way.\nPartner—Friends forever (You can have two commanders if both have this ability.)",
 	ci: "WB",
 	kw: ["Friends forever", "Investigate"],
 	pow: "1",
@@ -481,9 +483,11 @@ export const hargilde = card({
 	mc: "{2}{W}{U}",
 	mv: 4,
 	type: "Legendary Creature — Human",
-	text: "{T}: Add {C}{C}. Spend this mana only to cast artifact spells or activate abilities of artifacts.\nFriends forever (You can have two commanders if both have friends forever.)",
+	text: "{T}: Add {C}{C}. Spend this mana only to cast artifact spells or activate abilities of artifacts.\nPartner—Friends forever (You can have two commanders if both have this ability.)",
 	ci: "WU",
 	kw: ["Friends forever"],
+	pow: "2",
+	tou: "3",
 	leg: leg(ETERNAL),
 });
 
@@ -553,13 +557,17 @@ export const lutri = card({
 	name: "Lutri, the Spellchaser",
 	mc: "{1}{U/R}{U/R}",
 	mv: 3,
-	type: "Legendary Creature — Otter Wizard",
-	text: "Companion — Each nonland card in your starting deck has a different name. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nFlash\nWhen Lutri enters, if you cast it, copy target instant or sorcery spell you control. You may choose new targets for the copy.",
+	type: "Legendary Creature — Elemental Otter",
+	text: "Companion — Each nonland card in your starting deck has a different name. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nFlash\nWhen Lutri, the Spellchaser enters, if you cast it, copy target instant or sorcery spell you control. You may choose new targets for the copy.",
 	ci: "UR",
 	kw: ["Companion", "Flash"],
 	pow: "3",
 	tou: "2",
-	leg: leg([...ETERNAL, "modern", "pioneer"]),
+	// Scryfall shows "banned": it cannot express the 2026-02-09 "banned as a companion" status.
+	leg: leg([...ETERNAL, "modern", "pioneer"], {
+		commander: "banned",
+		brawl: "banned",
+	}),
 });
 
 export const keruga = card({
@@ -652,8 +660,8 @@ export const spectralProcession = card({
 
 export const syndicOfTithes = card({
 	name: "Syndic of Tithes",
-	mc: "{2}{W}",
-	mv: 3,
+	mc: "{1}{W}",
+	mv: 2,
 	type: "Creature — Human Cleric",
 	text: "Extort (Whenever you cast a spell, you may pay {W/B}. If you do, each opponent loses 1 life and you gain that much life.)",
 	ci: "W",

@@ -61,12 +61,19 @@ function cdaColours(rulesText: string): ColourString {
 /**
  * Colour identity per CR 903.4: mana symbols in the mana cost and rules text of every face (903.4d: back
  * faces count), colour indicators and colour-defining CDAs; reminder text is ignored (903.4c).
- * Basic land types also count: they grant the intrinsic mana ability "{T}: Add [mana]" (CR 305.6), which is
- * how Bayou gets B and G even though its printed text is only reminder text; CR 903.5d enforces the same.
+ * Basic land types also count, to match Scryfall's `ci` (Bayou is BG, Forest is G). Strictly, CR 903.4 does
+ * not count them (Bayou's only text is reminder text), but CR 903.5d bars such lands from the same decks, so
+ * deck legality is unchanged; the validator reports those lands once, under 903.5d.
+ * Pass `{ basicLandTypes: false }` for the strict CR 903.4 value.
  */
-export function computeColourIdentity(card: CompactCard): ColourString {
+export function computeColourIdentity(
+	card: CompactCard,
+	options: { basicLandTypes?: boolean } = {},
+): ColourString {
 	let colours =
-		manaSymbolColours(card.mc) + (card.ind ?? "") + basicLandTypeColours(card);
+		manaSymbolColours(card.mc) +
+		(card.ind ?? "") +
+		(options.basicLandTypes === false ? "" : basicLandTypeColours(card));
 	for (const face of cardFaces(card)) {
 		const rules = stripReminderText(face.text);
 		colours +=

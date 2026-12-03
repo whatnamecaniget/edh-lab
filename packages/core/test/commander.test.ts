@@ -14,7 +14,7 @@ describe("canBeCommander", () => {
 		expect(canBeCommander(F.atraxa)).toBe(true);
 	});
 
-	it("CR 903.3: a legendary creature with no mana cost can be a commander (Rograkh)", () => {
+	it("CR 903.3: a legendary creature with mana cost {0} can be a commander (Rograkh)", () => {
 		expect(canBeCommander(F.rograkh)).toBe(true);
 	});
 
@@ -46,6 +46,33 @@ describe("canBeCommander", () => {
 		expect(canBeCommander(F.raisedByGiants)).toBe(false);
 	});
 
+	it("CR 903.3: a legendary Vehicle card can be a commander", () => {
+		const vehicle = {
+			...F.solRing,
+			name: "Test Legendary Vehicle",
+			type: "Legendary Artifact — Vehicle",
+			pow: "4",
+			tou: "4",
+		};
+		expect(canBeCommander(vehicle)).toBe(true);
+		expect(canBeCommander({ ...vehicle, type: "Artifact — Vehicle" })).toBe(
+			false,
+		);
+	});
+
+	it("CR 903.3: a legendary Spacecraft can be a commander only with a power/toughness box", () => {
+		const spacecraft = {
+			...F.solRing,
+			name: "Test Spacecraft",
+			type: "Legendary Artifact — Spacecraft",
+			pow: "5",
+			tou: "5",
+		};
+		const { pow: _p, tou: _t, ...noBox } = spacecraft;
+		expect(canBeCommander(spacecraft)).toBe(true);
+		expect(canBeCommander(noBox)).toBe(false);
+	});
+
 	it("CR 903.3: a non-creature land cannot be a commander (Command Tower)", () => {
 		expect(canBeCommander(F.commandTower)).toBe(false);
 	});
@@ -57,7 +84,7 @@ describe("partner abilities", () => {
 		expect(partnerAbilities(F.atraxa)).toEqual([]);
 	});
 
-	it("CR 702.124i: 'Partner with [name]' records the named partner", () => {
+	it("CR 702.124j: 'Partner with [name]' records the named partner", () => {
 		expect(partnerAbilities(F.pir)).toEqual([
 			{ kind: "partnerWith", name: "Toothy, Imaginary Friend" },
 		]);
@@ -91,11 +118,11 @@ describe("validateCommanderPair", () => {
 		expect(r.ok).toBe(false);
 	});
 
-	it("CR 702.124i: 'Partner with' pairs the two named cards in either order (Pir + Toothy)", () => {
+	it("CR 702.124j: 'Partner with' pairs the two named cards in either order (Pir + Toothy)", () => {
 		expect(validateCommanderPair(F.pir, F.toothy).ok).toBe(true);
 		const r = validateCommanderPair(F.toothy, F.pir);
 		expect(r.ok).toBe(true);
-		expect(r.rule).toBe("702.124i");
+		expect(r.rule).toBe("702.124j");
 	});
 
 	it("CR 702.124f: 'Partner with' does not combine with plain Partner (Pir + Thrasios)", () => {
@@ -104,28 +131,29 @@ describe("validateCommanderPair", () => {
 		expect(r.rule).toBe("702.124f");
 	});
 
-	it("CR 702.124i: 'Partner with' only allows the named card", () => {
+	it("CR 702.124j: 'Partner with' only allows the named card", () => {
 		const fakeToothy = { ...F.toothy, name: "Toothy's Cousin" };
 		const r = validateCommanderPair(F.pir, fakeToothy);
 		expect(r.ok).toBe(false);
-		expect(r.rule).toBe("702.124i");
-	});
-
-	it("CR 702.124j: two Friends forever cards can be paired (Wernog + Hargilde)", () => {
-		const r = validateCommanderPair(F.wernog, F.hargilde);
-		expect(r.ok).toBe(true);
 		expect(r.rule).toBe("702.124j");
 	});
 
-	it("CR 702.124j: the 'Partner—Friends forever' wording is the same ability", () => {
-		const newWording = {
+	it("CR 702.124i: two 'Partner—Friends forever' cards can be paired (Wernog + Hargilde)", () => {
+		const r = validateCommanderPair(F.wernog, F.hargilde);
+		expect(r.ok).toBe(true);
+		expect(r.rule).toBe("702.124i");
+	});
+
+	it("CR 702.124i: the older printed 'Friends forever' wording is the same ability", () => {
+		const oldWording = {
 			...F.hargilde,
 			text: F.hargilde.text.replace(
-				/^Friends forever.*$/m,
-				"Partner—Friends forever (You can have two commanders if both have this ability.)",
+				/^Partner—Friends forever.*$/m,
+				"Friends forever (You can have two commanders if both have friends forever.)",
 			),
 		};
-		expect(validateCommanderPair(F.wernog, newWording).ok).toBe(true);
+		expect(oldWording.text).toMatch(/^Friends forever/m);
+		expect(validateCommanderPair(F.wernog, oldWording).ok).toBe(true);
 	});
 
 	it("CR 702.124f: Friends forever does not combine with Partner (Wernog + Tymna)", () => {
@@ -134,7 +162,7 @@ describe("validateCommanderPair", () => {
 		expect(r.rule).toBe("702.124f");
 	});
 
-	it("CR 702.124: 'Partner—[text]' pairs only with the same text", () => {
+	it("CR 702.124i: 'Partner—[text]' pairs only with the same text", () => {
 		const survivorA = {
 			...F.thrasios,
 			name: "Survivor A",
@@ -182,6 +210,15 @@ describe("validateCommanderPair", () => {
 
 	it("CR 702.124m: a Doctor without a companion cannot pair with another legend (The Tenth Doctor + Atraxa)", () => {
 		expect(validateCommanderPair(F.tenthDoctor, F.atraxa).ok).toBe(false);
+	});
+
+	it("CR 702.124m: the Doctor must have no creature types other than Time Lord Doctor", () => {
+		const humanDoctor = {
+			...F.tenthDoctor,
+			type: "Legendary Creature — Human Time Lord Doctor",
+		};
+		expect(isTimeLordDoctor(humanDoctor)).toBe(false);
+		expect(validateCommanderPair(F.roseTyler, humanDoctor).ok).toBe(false);
 	});
 
 	it("CR 903.5b: the same card cannot be both commanders (Thrasios + Thrasios)", () => {

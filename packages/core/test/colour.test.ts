@@ -70,7 +70,7 @@ describe("computeColourIdentity", () => {
 		expect(computeColourIdentity(F.spectralProcession)).toBe("W");
 	});
 
-	it("CR 903.4: a colour indicator defines colour identity (Rograkh has no mana cost and is R)", () => {
+	it("CR 903.4: a colour indicator defines colour identity (Rograkh costs {0} and is R)", () => {
 		expect(computeColourIdentity(F.rograkh)).toBe("R");
 	});
 
@@ -124,8 +124,15 @@ describe("computeColourIdentity", () => {
 		expect(computeColourIdentity(red)).toBe("UR");
 	});
 
-	it("CR 903.5d: basic land types imply the matching mana (Bayou is BG although its text is reminder text)", () => {
+	it("CR 903.5d: like Scryfall, basic land types count towards identity (Bayou is BG although its text is reminder text)", () => {
 		expect(computeColourIdentity(F.bayou)).toBe("BG");
+	});
+
+	it("CR 903.4: strictly, basic land types add no colour (Bayou is colourless, Dryad Arbor is G by its indicator)", () => {
+		const strict = { basicLandTypes: false };
+		expect(computeColourIdentity(F.bayou, strict)).toBe("");
+		expect(computeColourIdentity(F.forest, strict)).toBe("");
+		expect(computeColourIdentity(F.dryadArbor, strict)).toBe("G");
 	});
 
 	it("CR 903.4: Command Tower's 'commander's color identity' text adds no colour", () => {
