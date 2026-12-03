@@ -352,10 +352,11 @@ describe("validateCommanderDeck: legality", () => {
     expect(codes(r.errors)).toContain("BANNED");
   });
 
-  it("Commander banned list: a card that is not legal in Commander is an error (Booster Tutor)", () => {
+  it("Commander legality: a card that is not legal in Commander is an error (Booster Tutor)", () => {
     const r = validateCommanderDeck(deck([F.teveshSzat], one(F.boosterTutor), [F.swamp]));
     const issue = r.errors.find((i) => i.code === "NOT_LEGAL");
     expect(issue?.rule).toBe("Commander legality");
+    expect(issue?.source).toBe("list");
   });
 
   it("Commander banned list: a banned commander is an error", () => {
@@ -367,7 +368,7 @@ describe("validateCommanderDeck: legality", () => {
     expect(codes(r.errors)).toContain("BANNED");
   });
 
-  it("Commander banned list: a card with no Commander legality data gets a warning, not an error", () => {
+  it("Commander legality: a card with no Commander legality data gets a warning, not an error", () => {
     const { commander: _drop, ...rest } = F.solRing.leg;
     const unknown = { ...F.solRing, leg: rest };
     const r = validateCommanderDeck(deck([F.atraxa], one(unknown), WUBG_BASICS));
@@ -430,7 +431,7 @@ describe("validateCommanderDeck: companion", () => {
     expect(issue?.cards).toEqual(["Persistent Petitioners"]);
   });
 
-  it("CR 702.139b: Lutri's check ignores repeated basic lands", () => {
+  it("CR 702.139a: Lutri's check ignores repeated basic lands", () => {
     const input = {
       ...deck([F.toothy], [], [F.island]),
       companion: { ...F.lutri, ci: "U" },
@@ -439,11 +440,12 @@ describe("validateCommanderDeck: companion", () => {
     expect(codes(r.errors)).not.toContain("COMPANION_CONDITION");
   });
 
-  it("CR 903.5c: a companion outside the commander's identity is an error (Lutri with mono-G Wilson)", () => {
+  it("CR 903.11a: a companion outside the commander's identity is an error (Lutri with mono-G Wilson)", () => {
     const input = { ...deck([F.wilson], [], [F.forest]), companion: F.lutri };
     const r = validateCommanderDeck(input);
     const issue = r.errors.find((i) => i.code === "COLOUR_IDENTITY");
     expect(issue?.cards).toEqual(["Lutri, the Spellchaser"]);
+    expect(issue?.rule).toBe("903.11a");
   });
 
   it("CR 702.139a: other companion conditions produce a 'not verified' warning (Keruga)", () => {

@@ -266,7 +266,10 @@ function checkCompanion(
     );
     return;
   }
-  if (hasCommander) errors.push(...checkIdentity(companion, identity));
+  // CR 903.11a: a card brought in from outside the game must fit the commander's colour identity.
+  // Not implemented: the 903.11a same-name-as-a-starting-deck-card check (follow-up).
+  if (hasCommander)
+    errors.push(...checkIdentity(companion, identity).map((i) => ({ ...i, rule: "903.11a" })));
   if (LUTRI_CONDITION.test(condition)) {
     // CR 702.139b: the starting deck, which in Commander includes the commander.
     const dupes = [...countByName(entries)]
