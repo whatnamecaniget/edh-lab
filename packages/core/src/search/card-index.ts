@@ -23,8 +23,8 @@ export interface CardIndex {
   loy: number | undefined;
   kw: string[];
   set: string;
-  /** Lazy: canonical mana symbols of the cost. */
-  mana?: Map<string, number>;
+  /** Lazy: canonical mana symbols of each face's cost ("{1}{R} // {1}{U}" has two). */
+  mana?: Map<string, number>[];
   /** Lazy: card types of the front face. */
   frontTypes?: string[];
   /** Lazy: canBeCommander. */
@@ -61,8 +61,8 @@ export function indexOf(card: CompactCard): CardIndex {
   return ix;
 }
 
-export function manaOf(card: CompactCard, ix: CardIndex): Map<string, number> {
-  ix.mana ??= costSymbols(card.mc);
+export function manaOf(card: CompactCard, ix: CardIndex): Map<string, number>[] {
+  ix.mana ??= card.mc.split(" // ").map(costSymbols);
   return ix.mana;
 }
 

@@ -12,10 +12,12 @@ import type { CompareOp, ParsedQuery, SearchKey, SearchNode } from "./ast.ts";
 import {
   formatOf,
   isFlagOf,
+  lookup,
   normaliseText,
   parseColourValue,
   parseManaQuery,
   parseNumber,
+  regexRisk,
   statKeyOf,
 } from "./values.ts";
 
@@ -85,7 +87,7 @@ function lex(q: string, warnings: string[]): Token[] {
         const key = (kv[1] as string).toLowerCase();
         const op = kv[2] as CompareOp;
         const at = i + kv[0].length;
-        const canonical = KEY_ALIASES[key];
+        const canonical = lookup(KEY_ALIASES, key);
         const isRegex = q[at] === "/" && canonical !== undefined && REGEX_KEYS.has(canonical);
         const [value, next] = q[at] === '"' ? quoted(at) : isRegex ? regex(at) : word(at, false);
         out.push({ t: "kv", key, op, value, regex: isRegex, text: q.slice(i, next) });
@@ -159,7 +161,7 @@ const EQUALITY_ONLY: ReadonlySet<SearchKey> = new Set([
 
 /** Validates a `key op value` token; returns the node or a reason it cannot be used. */
 function termNode(tok: Extract<Token, { t: "kv" }>): SearchNode | string {
-  const key = KEY_ALIASES[tok.key];
+  const key = lookup(KEY_ALIASES, tok.key);
   if (key === undefined) return `Unsupported key "${tok.key}:" in ${tok.text}; ignored.`;
   const { op, value } = tok;
   if (value === "") return `Missing value in ${tok.text}; ignored.`;
@@ -177,6 +179,8 @@ function termNode(tok: Extract<Token, { t: "kv" }>): SearchNode | string {
         } catch {
           return `Invalid regular expression in ${tok.text}; ignored.`;
         }
+        const risk = regexRisk(value);
+        if (risk) return `Regular expression too slow to run (${risk}) in ${tok.text}; ignored.`;
       }
       break;
     case "color":

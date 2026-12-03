@@ -16,6 +16,7 @@ import {
   popcount,
   type StatKey,
   statKeyOf,
+  userRegExp,
 } from "./values.ts";
 
 type Pred = (card: CompactCard, ix: CardIndex) => boolean;
@@ -25,7 +26,8 @@ const never: Pred = () => false;
 
 function textPred(value: string, regex: boolean | undefined, field: "name" | "type"): Pred {
   if (regex) {
-    const re = new RegExp(value, "i");
+    const re = userRegExp(value);
+    if (!re) return always; // the parser warned; never run an unsafe pattern
     return field === "name" ? (c) => re.test(c.name) : (c) => re.test(c.type);
   }
   const v = field === "name" ? normaliseText(value) : value.toLowerCase();
@@ -34,7 +36,8 @@ function textPred(value: string, regex: boolean | undefined, field: "name" | "ty
 
 function oraclePred(value: string, regex: boolean | undefined): Pred {
   if (regex) {
-    const re = new RegExp(value, "i");
+    const re = userRegExp(value);
+    if (!re) return always; // the parser warned; never run an unsafe pattern
     return (c) => re.test(c.text);
   }
   const v = normaliseText(value);
@@ -140,9 +143,11 @@ function isPred(flag: IsFlag): Pred {
       return (c, ix) => frontTypesOf(c, ix).includes("Creature") && c.text.trim() === "";
     case "hybrid":
       return (c, ix) =>
-        [...manaOf(c, ix).keys()].some((s) => s.split("/").filter((p) => p !== "P").length > 1);
+        manaOf(c, ix).some((m) =>
+          [...m.keys()].some((s) => s.split("/").filter((p) => p !== "P").length > 1),
+        );
     case "phyrexian":
-      return (c, ix) => [...manaOf(c, ix).keys()].some((s) => s.split("/").includes("P"));
+      return (c, ix) => manaOf(c, ix).some((m) => [...m.keys()].some((s) => s.split("/").includes("P")));
   }
 }
 
@@ -161,7 +166,10 @@ function termPred(key: SearchKey, op: CompareOp, value: string, regex: boolean |
     }
     case "mana": {
       const q = parseManaQuery(value);
-      return q ? (c, ix) => compareMana(manaOf(c, ix), op, q) : always;
+      if (!q) return always;
+      // Multi-face costs match if any face does; "!=" means no face has exactly that cost.
+      if (op === "!=") return (c, ix) => !manaOf(c, ix).some((m) => compareMana(m, "=", q));
+      return (c, ix) => manaOf(c, ix).some((m) => compareMana(m, op, q));
     }
     case "mv":
     case "pow":

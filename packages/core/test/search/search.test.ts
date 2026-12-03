@@ -156,7 +156,23 @@ const REFERENCE: ReadonlyArray<readonly [string, readonly string[]]> = [
     ],
   ],
   // mana cost
-  ["m:{2}{u}", ["Rhystic Study", "Hargilde, Kindly Runechanter", "Jace, the Mind Sculptor"]],
+  // generic mana is a quantity: a {3}{U} cost contains {2}{U}
+  [
+    "m:{2}{u}",
+    [
+      "Rhystic Study",
+      "Hargilde, Kindly Runechanter",
+      "Jace, the Mind Sculptor",
+      "Toothy, Imaginary Friend",
+      "The Tenth Doctor",
+      "Teferi, Temporal Archmage",
+    ],
+  ],
+  ["m=1g", ["Wilson, Refined Grizzly", "Tarmogoyf", "Grizzly Bears"]],
+  ["m>{1}{g}", ["Pir, Imaginative Rascal", "Raised by Giants", "Grist, the Hunger Tide", "Cultivate"]],
+  ["m:{0}", ["Mana Crypt", "Black Lotus", "Rograkh, Son of Rohgahh"]],
+  // multi-face costs match per face
+  ["m={1}{u}", ["Persistent Petitioners", "Fire // Ice", "Cyclonic Rift"]],
   ["m:{u/g}", ["Keruga, the Macrosage"]],
   ["mana:{r/g}", ["Jegantha, the Wellspring", "Manamorphose"]],
   [
@@ -373,6 +389,21 @@ describe("parseQuery", () => {
     expect(parseQuery("o:/(/").warnings).toHaveLength(1);
   });
 
+  it("does not resolve keys or values through Object.prototype", () => {
+    expect(parseQuery("constructor:x").warnings).toHaveLength(1);
+    expect(parseQuery("pow>constructor").warnings).toHaveLength(1);
+    expect(run("constructor:x sol")).toEqual(["Sol Ring"]);
+  });
+
+  it("refuses regular expressions that could backtrack catastrophically", () => {
+    for (const q of ["o:/.*.*.*z/", "o:/(a+)+$/", "o:/(a|aa)*z/", "n:/(\\w)\\1/", `o:/${"a".repeat(201)}/`]) {
+      expect(parseQuery(q).warnings, q).toHaveLength(1);
+      expect(run(`${q} sol`), q).toEqual(["Sol Ring"]);
+    }
+    expect(parseQuery("o:/when .* enters.*draw/").warnings).toEqual([]);
+    expect(parseQuery("o:/(first|double) strike/").warnings).toEqual([]);
+  });
+
   it("recovers from unbalanced parentheses and quotes", () => {
     expect(parseQuery("(t:instant c:u").warnings).toHaveLength(1);
     expect(run("(t:instant c:u")).toEqual(run("t:instant c:u"));
@@ -420,10 +451,14 @@ describe("compileQuery and search", () => {
     for (const q of queries) search(big, q); // warm up (builds the per-card index)
     for (const q of queries) {
       const pred = compileQuery(q);
-      const t0 = performance.now();
-      big.filter(pred);
-      const ms = performance.now() - t0;
-      expect(ms, q).toBeLessThan(150);
+      // Best of three runs, so one GC pause or noisy CI neighbour does not fail the test.
+      let best = Number.POSITIVE_INFINITY;
+      for (let run = 0; run < 3; run++) {
+        const t0 = performance.now();
+        big.filter(pred);
+        best = Math.min(best, performance.now() - t0);
+      }
+      expect(best, q).toBeLessThan(150);
     }
   });
 });
