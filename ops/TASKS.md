@@ -176,7 +176,15 @@ acceptance: unit tests for 429 backoff and the cap; real local run of `--only co
 
 ### T-034 CI: `pnpm check` (biome) red on Linux
 
-phase: P0 · priority: 1 · deps: none · model: haiku/medium · status: todo
+phase: P0 · priority: 1 · deps: none · model: haiku/medium · status: done (e9abfc4; biome also ignores .claude/worktrees)
 paths: biome.json, .gitattributes, any file Biome flags (formatting only), apps/web/src/lib/components/*.svelte
 goal: CI run 47177287463 on main (42c6133): check=failure (test/build/e2e/lighthouse pass; perf 98, a11y 100, axe 0). Biome reports 6 errors: formatting of ops/HANDOFF.md, ops/LOCK.json, apps/web/src/lib/components/Field.svelte and other files, plus noUnusedVariables on Svelte `$props()` destructuring in Dialog/Field/ManaCost/PageHead/Stat (false positives for Svelte 5 runes — configure a Biome override for `**/*.svelte` turning noUnusedVariables/noUnusedImports off, or fix properly). Add `.gitattributes` (`* text=auto eol=lf`) so Windows checkouts stop producing CRLF diffs; bump biome.json `$schema` to the installed Biome version if the CLI says it is outdated (`pnpm exec biome migrate --write`). Do formatting-only changes with `pnpm exec biome format --write .` and verify `git diff --ignore-all-space --stat` shows no logic changes.
 acceptance: `pnpm check` green locally (after `git add --renormalize .`) and in CI; ci-status latest.json `ok:true`.
+
+### T-035 CI: Lighthouse perf flaky (98 → 85) keeps ci-status ok:false
+
+phase: P0 · priority: 1 · deps: none · model: sonnet/medium · status: todo
+paths: scripts/ci/lighthouse.mjs, scripts/ci/**, .github/workflows/ci.yml (lighthouse step only), apps/web/src/routes/+page.svelte, apps/web/src/app.html, apps/web/src/lib/components/** (only if the cause is there)
+goal: CI run on main 422b746 (T-034 merge): check/test/build/e2e all success, a11y 100, but Lighthouse perf = 85 (< 90) → ok:false, whereas the run on 42c6133 scored 98. The script already takes the median of 3 runs. Find what varies (`gh run list --repo whatnamecaniget/edh-lab`, `gh run view <id> --log` for the lighthouse step; per-run scores and LCP/TBT/CLS details; external Scryfall CDN hero images in the lab? network throttling on shared runners?) and make the measurement deterministic and the page fast: e.g. block/stub external image hosts in the Lighthouse run, preload/size hero images, use `--throttling-method=simulate` with fixed CPU slowdown, print per-run metrics into the log and into latest.json. Do not lower the 90 threshold.
+acceptance: `node scripts/ci/lighthouse.mjs` locally ≥ 90 on three consecutive runs; the script logs per-run perf + LCP/TBT/CLS; after push, three consecutive CI runs on main have perf ≥ 90 (check `git fetch origin ci-status --depth 1; git show origin/ci-status:latest.json` — you may only verify the first; say so).
+commands: pnpm check && pnpm test && MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab pnpm build && node scripts/ci/lighthouse.mjs

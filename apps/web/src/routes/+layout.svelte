@@ -2,11 +2,11 @@
 import "../app.css";
 import "mana-font/css/mana.css";
 import { onMount } from "svelte";
-import { loadManaFont } from "$lib/mana-font";
 import { base } from "$app/paths";
 import { page } from "$app/state";
 import Icon from "$lib/components/Icon.svelte";
 import ThemeToggle from "$lib/components/ThemeToggle.svelte";
+import { loadManaFont } from "$lib/mana-font";
 
 let { children } = $props();
 

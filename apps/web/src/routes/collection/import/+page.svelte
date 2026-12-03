@@ -2,6 +2,8 @@
 import type { ImportFormat } from "@edh-lab/core";
 import { onMount } from "svelte";
 import { base } from "$app/paths";
+import { type ImportPlan, planImport } from "$lib/collection/plan";
+import { BackupError, CollectionStore, type CollectionTotals } from "$lib/collection/store";
 import Banner from "$lib/components/Banner.svelte";
 import Button from "$lib/components/Button.svelte";
 import Chip from "$lib/components/Chip.svelte";
@@ -11,8 +13,6 @@ import Field from "$lib/components/Field.svelte";
 import PageHead from "$lib/components/PageHead.svelte";
 import Panel from "$lib/components/Panel.svelte";
 import Stat from "$lib/components/Stat.svelte";
-import { type ImportPlan, planImport } from "$lib/collection/plan";
-import { BackupError, CollectionStore, type CollectionTotals } from "$lib/collection/store";
 import { cardData } from "$lib/data/cardData.svelte";
 
 const store = new CollectionStore();

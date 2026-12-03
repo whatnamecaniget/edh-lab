@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { streamCards } from "../src/scryfall/compact.ts";
 import { BULK_DATA_URL, createThrottle, downloadBulk, USER_AGENT } from "../src/scryfall/bulk.ts";
+import { streamCards } from "../src/scryfall/compact.ts";
 
 const listing = (stamp: string) => ({
   object: "list",
