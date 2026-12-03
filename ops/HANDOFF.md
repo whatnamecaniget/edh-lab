@@ -7,7 +7,7 @@ T-031 JSONL bulk fix, T-013 data loader, T-019 design system (+T-020, T-026), T-
 Live: data-nightly and data-weekly green; `data` branch has cards/prints/combos(10k)/roles(14 tags)/overrides/rules/metas; site serves /data/.
 
 ## In flight
-- T-015 (collection store/import/backup): branch `t/T-015`, APPROVED by reviewer (avg 7.9). Builder agent a1ffc25b50cf3f3e7 is making two small fixes (centre Dialog.svelte; DataGate error state styling) then reports a hash. Then: integrator (haiku/low) merges `--no-ff`, runs checks, pushes. Mark T-015 done.
+- T-015 (collection store/import/backup): merged 4fbdc9c
 - CI run for the T-032 merge (42c6133): check `git fetch origin ci-status --depth 1; git show origin/ci-status:latest.json` — expect ok:true (perf ≥ 90). If still red, T-008 is not done.
 
 ## Next 3 actions

@@ -87,7 +87,7 @@ acceptance:
 
 ### T-015 Web: collection store, import flow, backup
 
-phase: P1 · priority: 1 · deps: T-013 · model: sonnet/medium · status: review (t/T-015 97e6d0d)
+phase: P1 · priority: 1 · deps: T-013 · model: sonnet/medium · status: done (4fbdc9c)
 paths: apps/web/src/lib/collection/**, apps/web/src/routes/collection/import/**, apps/web/e2e/collection-import.spec.ts
 goal: Dexie `collection` table (key = oracle_id + printing id + foil + lang; fields qty, name cache), store API (`add/merge/replace/remove/clear`, totals), import page: paste or file-drop → `detectFormat` + `parseCollection` → `matchRows` against the card index → preview (matched count, unmatched list with reason, warnings) → choose Merge or Replace → commit. JSON backup (download) and restore (file input) with schema version.
 acceptance:
