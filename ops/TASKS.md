@@ -100,7 +100,7 @@ acceptance:
 
 ### T-016 Web: collection browser
 
-phase: P1 · priority: 2 · deps: T-015, T-019 · model: sonnet/medium · status: todo
+phase: P1 · priority: 2 · deps: T-015, T-019 · model: sonnet/medium · status: done (f3269c3)
 paths: apps/web/src/routes/collection/+page.svelte, apps/web/src/lib/collection-view/**, apps/web/e2e/collection-browser.spec.ts
 goal: Virtualised image grid (windowed rendering, 10k cards smooth) and list view of the owned collection; filter chips (colour identity, type, MV, set, EUR price range), a search box using core `search()` (Scryfall syntax subset), sort (name, MV, price, rank), qty badges, total EUR value and card count header. Card click opens a detail panel (Oracle text, price, legality).
 acceptance:
@@ -113,7 +113,7 @@ acceptance:
 
 ### T-018 Web: deck check page
 
-phase: P1 · priority: 2 · deps: T-013, T-019 · model: sonnet/medium · status: todo
+phase: P1 · priority: 2 · deps: T-013, T-019 · model: sonnet/medium · status: done (9db0092)
 paths: apps/web/src/routes/decks/**, apps/web/src/lib/deckcheck/**, apps/web/e2e/deck-check.spec.ts
 goal: Paste a decklist (Moxfield/Archidekt/plain text, with a `Commander` header/section or first-line convention) → resolve names via the card index → run `validateCommanderDeck` → show the report: pass/fail banner, errors and warnings with CR numbers, stats (total, identity pips, lands, Game Changers), unmatched names. Commander picker if not detectable.
 acceptance:
@@ -151,19 +151,19 @@ goal: CI run 47131711291 reports perf 87 (< 90), so `latest.json` has `ok:false`
 acceptance: `node scripts/ci/lighthouse.mjs` locally shows perf ≥ 90 on three consecutive runs; CI `ok:true`.
 
 - T-014 Core: collection CSV/text parsers (ManaBox, Delver Lens, Dragon Shield, Moxfield, Archidekt, plain list) with 200-row fixtures each · sonnet/medium · status: done (2026-12-03)
-- Gate P1: F1–F3 "done when" checks pass (docs/PLAN.md §Feature specs).
+- Gate P1: F1–F3 "done when" checks pass (docs/PLAN.md §Feature specs). (T-016, T-018 done; check after CI is ok:true)
 
 ## Follow-ups from Phase 0 reviews (cards to be written by the orchestrator)
 
 - T-020 Web: hero fan clips outer card titles at 1440 px; light-theme panels too low-contrast · sonnet/medium + visual review
 - T-021 Web: playwright.config.ts should also honour `CHROME_PATH`; ci.yml should scope `contents: write` to the publish job only · haiku/medium
 - T-022 Lint: clear the 47 Biome warnings (mostly unused imports) · haiku/medium
-- T-023 Data: handle `reversible_card` layout (no top-level oracle_id); decide whether to omit `gc: false` · sonnet/medium
+- T-023 Data: handle `reversible_card` layout; front_card skipped, gc:false omitted · status: done (c9bad66)
 - T-024 Core: real Vehicle/Spacecraft commander fixtures; verify fixtures' `kw` arrays and Friends forever text against data branch · sonnet/medium
 - T-025 Core: Lutri — Scryfall shows Commander "banned" but it was unbanned 2026-02-09 except as companion; validator keeps a local override list. Re-check overrides against Scryfall weekly · haiku/medium
 - T-026 Web: import keyrune CSS where set symbols are first used · haiku/low
 - T-027 Data: pick a protection role tag (candidates `protects-creature`, `gives-protection` on scryfall.com/docs/tagger-tags); dropped otags: land-ramp, spot-removal, protection · haiku/medium · status: done in T-033 (protects-creature)
-- T-028 Core: text-list parser treats a leading number as quantity ("1996 World Champion" → qty 1996); semicolon CSV without `sep=` detected as text; unmatched reasons should distinguish "id not found" · sonnet/medium
+- T-028 Core: text-list qty heuristics, ; CSV detection, unmatched id/name codes · status: done (fe025b5)
 - T-029 Core: confirm Delver Lens and Archidekt CSV headers against a real export (ask owner for a sample in FEEDBACK if needed) · haiku/medium
 - T-030 Data: after the first real Actions runs, check logs for empty otags and Spellbook field mismatches; fix · sonnet/medium
 

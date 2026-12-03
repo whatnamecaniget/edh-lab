@@ -221,6 +221,82 @@ describe("matching", () => {
   });
 });
 
+describe("text list quantity heuristics (T-028)", () => {
+  const one = (line: string) => parseCollection(line, "text").rows[0];
+  it("treats a bare 4-digit leading number as part of the name: 1996 World Champion", () => {
+    expect(one("1996 World Champion")).toMatchObject({ name: "1996 World Champion", qty: 1 });
+  });
+  it("treats a bare 3-digit number as part of the name, but accepts it with x", () => {
+    expect(one("100 Something")).toMatchObject({ name: "100 Something", qty: 1 });
+    expect(one("100x Island")).toMatchObject({ name: "Island", qty: 100 });
+  });
+  it("rejects quantities above 999 even with x", () => {
+    expect(one("1000x Island")).toMatchObject({ name: "1000x Island", qty: 1 });
+  });
+  it("still reads 3, 3x, 3 x and 99 as quantities", () => {
+    expect(one("3 Sol Ring")).toMatchObject({ name: "Sol Ring", qty: 3 });
+    expect(one("3x Sol Ring")).toMatchObject({ name: "Sol Ring", qty: 3 });
+    expect(one("3 x Sol Ring")).toMatchObject({ name: "Sol Ring", qty: 3 });
+    expect(one("99 Island")).toMatchObject({ name: "Island", qty: 99 });
+  });
+  it("does not eat the first letter x of a name: 2 xenagos", () => {
+    expect(one("2 Xenagos, God of Revels")).toMatchObject({ name: "Xenagos, God of Revels", qty: 2 });
+    expect(one("2 xenagos")).toMatchObject({ name: "xenagos", qty: 2 });
+  });
+  it("leaves +2 Mace alone and keeps set/foil tails on a number-named card", () => {
+    expect(one("+2 Mace")).toMatchObject({ name: "+2 Mace", qty: 1 });
+    expect(one("1996 World Champion (PCEL) 1 *F*")).toMatchObject({
+      name: "1996 World Champion",
+      qty: 1,
+      set: "pcel",
+      cn: "1",
+      foil: true,
+    });
+  });
+});
+
+describe("semicolon CSV detection (T-028)", () => {
+  const semi = "Name;Quantity;Set code;Foil\nSol Ring;2;cmm;normal\n";
+  it("detects a ;-delimited header without a sep= line", () => {
+    expect(detectFormat(semi)).not.toBe("text");
+  });
+  it("parses a ;-delimited file without sep= into rows", () => {
+    const { rows } = parseCollection(semi);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ name: "Sol Ring", qty: 2 });
+  });
+  it("keeps a plain-text line containing a semicolon as text", () => {
+    expect(detectFormat("Sol Ring; foil\n")).toBe("text");
+    expect(detectFormat("Name; something\nSol Ring\n")).toBe("text");
+  });
+});
+
+describe("unmatched reason codes (T-028)", () => {
+  const index = buildIndex([card("o1", "Sol Ring")], [print("o1", "cmm", "1")]);
+  const unknownId = "00000000-0000-4000-8000-000000000000";
+  it("reports id-not-found when a Scryfall id is not in the index", () => {
+    const r = matchRows(
+      [{ name: "Nonexistent", scryfallId: unknownId, qty: 1, foil: false, source: "manabox" }],
+      index,
+    );
+    expect(r.unmatched[0]?.code).toBe("id-not-found");
+    expect(r.unmatched[0]?.reason).toContain("Scryfall id not found");
+  });
+  it("reports name-not-found when only a name is given", () => {
+    const r = matchRows([{ name: "Nonexistent", qty: 1, foil: false, source: "text" }], index);
+    expect(r.unmatched[0]?.code).toBe("name-not-found");
+    expect(r.unmatched[0]?.reason).toContain('no card named "Nonexistent"');
+  });
+  it("still matches by name when the id is unknown but the name is known", () => {
+    const r = matchRows(
+      [{ name: "Sol Ring", scryfallId: unknownId, qty: 1, foil: false, source: "manabox" }],
+      index,
+    );
+    expect(r.unmatched).toHaveLength(0);
+    expect(r.matched).toHaveLength(1);
+  });
+});
+
 describe("performance", () => {
   it("parses + matches 5,000 rows in < 3 s (generous margin; typically ~50 ms)", () => {
     const lines = ["Name,Set code,Set name,Collector number,Foil,Rarity,Quantity,Scryfall ID,Language"];

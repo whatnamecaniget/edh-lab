@@ -16,9 +16,19 @@ export interface MatchedEntry {
   foil: boolean;
 }
 
+/** Why a row could not be matched. */
+export type UnmatchedCode = "id-not-found" | "name-not-found";
+
+export const UNMATCHED_LABELS: Record<UnmatchedCode, string> = {
+  "id-not-found": "Scryfall id not found",
+  "name-not-found": "Card name not found",
+};
+
 export interface UnmatchedRow {
   row: CollectionRow;
+  /** Human-readable reason (kept for existing consumers). */
   reason: string;
+  code: UnmatchedCode;
 }
 
 export interface MatchResult {
@@ -97,7 +107,16 @@ export function matchRows(rows: readonly CollectionRow[], index: CardIndex): Mat
     }
     const card = row.name ? index.byName.get(normaliseName(row.name)) : undefined;
     if (!card) {
-      unmatched.push({ row, reason: `no card named "${row.name}"` });
+      // A Scryfall id was given but is not in the index, and the name did not rescue it.
+      if (row.scryfallId) {
+        unmatched.push({
+          row,
+          code: "id-not-found",
+          reason: `${UNMATCHED_LABELS["id-not-found"]}: ${row.scryfallId}`,
+        });
+      } else {
+        unmatched.push({ row, code: "name-not-found", reason: `no card named "${row.name}"` });
+      }
       continue;
     }
     // Name matched; pin the printing if the row's set has exactly one printing of this card.

@@ -112,7 +112,7 @@ describe("legalities", () => {
 describe("game changers and rank", () => {
   it("maps game_changer when present", () => {
     expect(byName("Rhystic Study").gc).toBe(true);
-    expect(byName("Sol Ring").gc).toBe(false);
+    expect(byName("Sol Ring").gc).toBeUndefined();
     expect(byName("Llanowar Elves").gc).toBeUndefined();
   });
   it("maps edhrec_rank", () => {

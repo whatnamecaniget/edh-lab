@@ -5,7 +5,6 @@ const BASE = process.env.BASE_PATH ?? "/edh-lab";
 const routes = [
   { name: "Collection", path: "/collection/", heading: "Collection" },
   { name: "Commanders", path: "/commanders/", heading: "Commanders" },
-  { name: "Decks", path: "/decks/", heading: "Decks" },
   { name: "Pod", path: "/pod/", heading: "Pod" },
   { name: "Lab", path: "/lab/", heading: "Lab" },
 ];
@@ -39,7 +38,7 @@ for (const r of routes) {
     await expect(
       page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: r.name }),
     ).toHaveAttribute("aria-current", "page");
-    await expect(page.getByText("Coming soon")).toBeVisible();
+    if (r.name !== "Collection") await expect(page.getByText("Coming soon")).toBeVisible();
   });
 }
 

@@ -70,7 +70,7 @@ async function main(): Promise<void> {
     };
   }
 
-  const meta = await writeOutputs(input, out);
+  const meta = await writeOutputs({ ...input, log: console.log }, out);
   console.log(`wrote ${meta.counts.cards} cards, ${meta.counts.prints} prints to ${out}`);
 }
 
