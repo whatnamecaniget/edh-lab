@@ -3,7 +3,7 @@ import { MIN_REQUEST_GAP_MS } from "./bulk.ts";
 
 export const SEARCH_URL = "https://api.scryfall.com/cards/search";
 
-/** Default Scryfall Tagger tags (slugs checked against scryfall.com/docs/tagger-tags; `protection`, `land-ramp`, `spot-removal` have no such tag). Tags with no results are kept as empty arrays and reported. */
+/** Default Scryfall Tagger tags (slugs verified by a real run on 2026-12-03, all non-empty; `protection`, `land-ramp`, `spot-removal` have no such tag; the protection role is `protects-creature`, 964 commander-legal cards, chosen over the narrower `gives-protection`, 118). Tags with no results are kept as empty arrays and reported. */
 export const DEFAULT_ROLE_TAGS: readonly string[] = [
   "ramp",
   "mana-rock",
@@ -18,6 +18,7 @@ export const DEFAULT_ROLE_TAGS: readonly string[] = [
   "recursion",
   "graveyard-hate",
   "win-condition",
+  "protects-creature",
 ];
 
 interface SearchList {

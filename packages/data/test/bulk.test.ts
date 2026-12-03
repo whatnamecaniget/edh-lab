@@ -1,4 +1,4 @@
-import { mkdtemp, readdir } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -127,5 +127,49 @@ describe("downloadBulk", () => {
       sleep: async () => {},
     };
     await expect(downloadBulk(dir, deps)).rejects.toThrow(/oracle_cards/);
+  });
+});
+
+describe("streamCards", () => {
+  const write = async (name: string, data: Buffer | string) => {
+    const dir = await mkdtemp(join(tmpdir(), "edh-stream-"));
+    const p = join(dir, name);
+    await writeFile(p, data);
+    return p;
+  };
+  const collect = async (p: string) => {
+    const out: unknown[] = [];
+    for await (const c of streamCards(p)) out.push(c);
+    return out;
+  };
+
+  it("throws on a truncated gzip file", async () => {
+    const full = gzipSync('{"n":1}\n'.repeat(5000));
+    const p = await write("t.jsonl.gz", full.subarray(0, Math.floor(full.length / 2)));
+    await expect(collect(p)).rejects.toThrow();
+  });
+
+  it("reads CRLF line endings", async () => {
+    const p = await write("c.jsonl", '{"n":1}\r\n{"n":2}\r\n');
+    expect(await collect(p)).toEqual([{ n: 1 }, { n: 2 }]);
+  });
+
+  it("skips blank and whitespace-only lines", async () => {
+    const p = await write("b.jsonl.gz", gzipSync('\n{"n":1}\n\n  \n{"n":2}\n\n'));
+    expect(await collect(p)).toEqual([{ n: 1 }, { n: 2 }]);
+  });
+});
+
+describe("downloadBulk self-heal", () => {
+  it("re-downloads a corrupt cached file", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "edh-bulk-"));
+    const stamp = "2026-01-01T00:00:00.000+00:00";
+    const first = await downloadBulk(dir, fakeEnv(stamp).deps);
+    const good = await readFile(first.oracle_cards.path);
+    await writeFile(first.oracle_cards.path, good.subarray(0, good.length - 6));
+    const again = fakeEnv(stamp);
+    const res = await downloadBulk(dir, again.deps);
+    expect(again.calls.map((c) => c.url)).toEqual([BULK_DATA_URL, "https://d/o.jsonl.gz"]);
+    expect(await readFile(res.oracle_cards.path)).toEqual(good);
   });
 });

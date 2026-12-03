@@ -1,8 +1,9 @@
-import { createWriteStream } from "node:fs";
+import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { Readable } from "node:stream";
+import { Readable, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { createGunzip } from "node:zlib";
 
 export const BULK_DATA_URL = "https://api.scryfall.com/bulk-data";
 export const USER_AGENT = "EDH-Lab/0.1 (+https://github.com/whatnamecaniget/edh-lab)";
@@ -67,9 +68,12 @@ export function pickBulk(listing: { data: BulkEntry[] }): Record<BulkType, BulkE
 
 const stamp = (updatedAt: string) => updatedAt.replace(/[^0-9A-Za-z]/g, "");
 
-async function exists(path: string): Promise<boolean> {
+/** True if the file exists and gunzips to the end without error (catches truncated or corrupt caches). */
+export async function isValidGzip(path: string): Promise<boolean> {
   try {
-    return (await stat(path)).size > 0;
+    if ((await stat(path)).size === 0) return false;
+    await pipeline(createReadStream(path), createGunzip(), new Writable({ write: (_c, _e, cb) => cb() }));
+    return true;
   } catch {
     return false;
   }
@@ -100,7 +104,8 @@ export async function downloadBulk(
     const entry = picked[type];
     const path = join(cacheDir, `${type}-${stamp(entry.updated_at)}.jsonl.gz`);
     result[type] = { path, updatedAt: entry.updated_at };
-    if (await exists(path)) continue;
+    if (await isValidGzip(path)) continue;
+    await rm(path, { force: true }); // corrupt or truncated cache: download again
 
     const uri = entry.jsonl_download_uri ?? entry.download_uri;
     if (!uri) throw new Error(`bulk-data entry "${type}" has no download uri`);

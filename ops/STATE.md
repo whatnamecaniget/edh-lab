@@ -1,6 +1,6 @@
 # State
 
-Phase: P0 (foundations). Updated 2026-12-03 by the planning session.
+Phase: P1 (collection). Updated 2026-12-03 by local orchestrator. See ops/HANDOFF.md.
 
 ## Now
 
@@ -12,7 +12,7 @@ Phase: P0 (foundations). Updated 2026-12-03 by the planning session.
 
 ## Needs you
 
-- Create the public repo `whatnamecaniget/edh-lab` (empty, no README); Settings → Pages → Source: GitHub Actions.
+- (done) repo + Pages exist.
 - Create the scheduled tasks in `ops/SCHEDULES.md` (or tell Claude in chat to create them) and set them to "Automatically approve".
 
 ## Recent
