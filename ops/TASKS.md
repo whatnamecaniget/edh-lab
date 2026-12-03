@@ -263,7 +263,7 @@ acceptance: pod decks validate; e2e; visual review ≥ 8; decks exportable to th
 
 ### T-048 Search: unsupported syntax must warn, not match everything
 
-phase: P2 · priority: 3 · deps: T-037 · model: sonnet/medium · status: todo
+phase: P2 · priority: 3 · deps: T-037 · model: sonnet/medium · status: done (5f3bc6b; parser/UI already warned — tests only. Still open: eur on lands, pow/tou/loy, per-printing r:/is:reprint need data work)
 paths: packages/core/src/search/**, packages/core/test/search/**
 goal: `r:mythic`, `is:reprint` (and any other unsupported Scryfall keyword) silently match everything. Either support them (needs per-printing rarity/reprint data — see docs/gate-p1.md Gaps) or return a parse warning surfaced by the search API. Also consider `eur>=` on lands (67 of ~70 missing in the Gate P1 diff) and adding pow/tou/loy to CardFace (data schema bump).
 acceptance: unit tests for each unsupported keyword producing a warning; `pnpm check && pnpm test`.
