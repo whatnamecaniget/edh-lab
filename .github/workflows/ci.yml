@@ -5,7 +5,7 @@ on:
   pull_request:
 
 permissions:
-  contents: write # only the main-branch publish step writes (to the ci-status branch)
+  contents: read # the publish job overrides this with contents: write (ci-status branch)
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -102,8 +102,35 @@ jobs:
             apps/web/playwright-report
           if-no-files-found: ignore
 
-      - name: Publish to ci-status branch
+      - name: Upload status for publish job
         if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-status
+          path: apps/web/ci-out
+          if-no-files-found: ignore
+
+  # Only this job writes to the repo: it force-pushes latest.json and screens/ to the ci-status branch.
+  publish:
+    needs: ci
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download status from ci job
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ci-status
+          path: apps/web/ci-out
+
+      - name: Publish to ci-status branch
+        if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash scripts/ci/publish-status.sh
