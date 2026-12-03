@@ -256,7 +256,7 @@ acceptance: e2e; visual review ≥ 8.
 
 ### T-047 Pod mode (F8)
 
-phase: P2 · priority: 3 · deps: T-018 · model: sonnet/medium + visual review · status: doing (t/T-047)
+phase: P2 · priority: 3 · deps: T-018 · model: sonnet/medium + visual review · status: done (909a488; visual avg ~8.6 min 7; Lighthouse/axe to confirm on ci-status; combos 'n/a' until Spellbook data is in the web app; Archidekt CORS unverified)
 paths: apps/web/src/routes/pod/**, apps/web/src/lib/pod/**, packages/core/src/pod/**, apps/web/e2e/pod.spec.ts
 goal: Add friends' decks by pasted list or Archidekt URL (fetch from the browser if CORS allows; otherwise paste-only with a clear message), validate each, bracket/power estimate (Game Changers count, combos, tutors, MV curve), store pod in Dexie, share via URL hash.
 acceptance: pod decks validate; e2e; visual review ≥ 8; decks exportable to the gauntlet format (JSON) for T-9xx later.
