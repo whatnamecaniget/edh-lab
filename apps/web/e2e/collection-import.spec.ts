@@ -74,6 +74,7 @@ test("backup downloads, replace asks for confirmation, restore brings it back", 
   await expect(dialog).toBeVisible();
   // Cancel leaves the collection alone.
   await dialog.getByRole("button", { name: "Keep my collection" }).click();
+  await expect(dialog).toBeHidden();
   await expect(page.getByTestId("totals")).toContainText("2");
   await page.getByRole("button", { name: "Replace collection" }).click();
   await dialog.getByRole("button", { name: "Replace collection" }).click();
