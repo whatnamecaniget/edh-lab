@@ -1,5 +1,6 @@
 /** Compiles a search AST into a predicate over CompactCard. Values are parsed once, here, not per card. */
 import type { CompactCard } from "../card.ts";
+import { isBackground } from "../commander.ts";
 import type { CompareOp, SearchKey, SearchNode } from "./ast.ts";
 import { type CardIndex, frontTypesOf, indexOf, isCommanderCached, manaOf } from "./card-index.ts";
 import {
@@ -16,6 +17,7 @@ import {
   popcount,
   type StatKey,
   statKeyOf,
+  stripReminder,
   userRegExp,
 } from "./values.ts";
 
@@ -38,30 +40,70 @@ function oraclePred(value: string, regex: boolean | undefined): Pred {
   if (regex) {
     const re = userRegExp(value);
     if (!re) return always; // the parser warned; never run an unsafe pattern
-    return (c) => re.test(c.text);
+    return (_, ix) => re.test(ix.plain);
   }
   const v = normaliseText(value);
   if (!v.includes("~")) return (_, ix) => ix.text.includes(v);
+  // Current Oracle wording says "this creature" where older text used the card name; `~` matches both.
   const parts = v.split("~");
-  return (_, ix) => ix.names.some((n) => ix.text.includes(parts.join(n)));
+  const selfWords = SELF_WORDS.map((w) => `this ${w}`);
+  return (_, ix) =>
+    [
+      ...ix.names,
+      ...ix.names.map((n) => n.split(",")[0] ?? n),
+      ...ix.names.map((n) => n.split(/[ ,]/)[0] ?? n),
+      ...selfWords,
+    ].some((n) => ix.text.includes(parts.join(n)));
 }
 
-function colourMaskPred(field: "colors" | "ci", op: CompareOp, q: number): Pred {
+const SELF_WORDS = [
+  "creature",
+  "artifact",
+  "enchantment",
+  "land",
+  "planeswalker",
+  "permanent",
+  "spell",
+  "battle",
+  "saga",
+  "aura",
+  "equipment",
+  "vehicle",
+  "class",
+  "siege",
+  "case",
+  "room",
+];
+
+/** Colour masks a `c:` query is tested against: the card's, plus each face's (Scryfall matches any face). */
+const masksOf = (ix: CardIndex, field: "colors" | "ci"): number[] =>
+  field === "ci" || ix.faceColors.length === 0 ? [ix[field]] : [ix.colors, ...ix.faceColors];
+
+function maskTest(op: CompareOp, q: number): (m: number) => boolean {
   switch (op) {
     case ":":
     case "=":
-      return (_, ix) => ix[field] === q;
+      return (m) => m === q;
     case "!=":
-      return (_, ix) => ix[field] !== q;
+      return (m) => m !== q;
     case ">=":
-      return (_, ix) => (ix[field] & q) === q;
+      return (m) => (m & q) === q;
     case ">":
-      return (_, ix) => (ix[field] & q) === q && ix[field] !== q;
+      return (m) => (m & q) === q && m !== q;
     case "<=":
-      return (_, ix) => (ix[field] & ~q) === 0;
+      return (m) => (m & ~q) === 0;
     case "<":
-      return (_, ix) => (ix[field] & ~q) === 0 && ix[field] !== q;
+      return (m) => (m & ~q) === 0 && m !== q;
   }
+}
+
+/** True if any mask passes (all masks, for `!=`). */
+function anyMask(field: "colors" | "ci", op: CompareOp, test: (m: number) => boolean): Pred {
+  return op === "!=" ? (_, ix) => masksOf(ix, field).every(test) : (_, ix) => masksOf(ix, field).some(test);
+}
+
+function colourMaskPred(field: "colors" | "ci", op: CompareOp, q: number): Pred {
+  return anyMask(field, op, maskTest(op, q));
 }
 
 /** Scryfall semantics: `c:` means "at least these colours", `id:` means "fits in this identity". */
@@ -71,9 +113,9 @@ function colourPred(key: "color" | "identity", op: CompareOp, value: ColourValue
     case "colourless":
       return colourMaskPred(field, op, 0);
     case "multi":
-      return op === "!=" ? (_, ix) => popcount(ix[field]) < 2 : (_, ix) => popcount(ix[field]) >= 2;
+      return anyMask(field, op, op === "!=" ? (m) => popcount(m) < 2 : (m) => popcount(m) >= 2);
     case "count":
-      return (_, ix) => compare(popcount(ix[field]), op, value.n);
+      return anyMask(field, op, (m) => compare(popcount(m), op, value.n));
     case "mask": {
       const effective: CompareOp = op === ":" ? (key === "color" ? ">=" : "<=") : op;
       return colourMaskPred(field, effective, value.mask);
@@ -121,7 +163,7 @@ const DFC_LAYOUTS = new Set(["transform", "modal_dfc", "meld", "reversible_card"
 function isPred(flag: IsFlag): Pred {
   switch (flag) {
     case "commander":
-      return isCommanderCached;
+      return (c, ix) => isCommanderCached(c, ix) || isBackground(c);
     case "gamechanger":
     case "gc":
       return (c) => c.gc === true;
@@ -140,14 +182,22 @@ function isPred(flag: IsFlag): Pred {
     case "spell":
       return (c, ix) => !frontTypesOf(c, ix).includes("Land");
     case "vanilla":
-      return (c, ix) => frontTypesOf(c, ix).includes("Creature") && c.text.trim() === "";
+      return (c, ix) =>
+        frontTypesOf(c, ix).includes("Land")
+          ? false
+          : c.faces
+            ? /\bcreature\b/i.test(c.faces[0]?.type ?? "") &&
+              stripReminder(c.faces[0]?.text ?? "").trim() === ""
+            : frontTypesOf(c, ix).includes("Creature") && ix.plain.trim() === "";
     case "hybrid":
       return (c, ix) =>
-        manaOf(c, ix).some((m) =>
-          [...m.keys()].some((s) => s.split("/").filter((p) => p !== "P").length > 1),
+        [manaOf(c, ix)[0]].some((m) =>
+          [...(m?.keys() ?? [])].some((s) => s.split("/").filter((p) => p !== "P").length > 1),
         );
     case "phyrexian":
-      return (c, ix) => manaOf(c, ix).some((m) => [...m.keys()].some((s) => s.split("/").includes("P")));
+      return (c, ix) =>
+        [manaOf(c, ix)[0]].some((m) => [...(m?.keys() ?? [])].some((s) => s.split("/").includes("P"))) ||
+        /\{[^}]*\/p\}/i.test(ix.plain);
   }
 }
 

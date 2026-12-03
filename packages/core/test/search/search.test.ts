@@ -170,7 +170,7 @@ const REFERENCE: ReadonlyArray<readonly [string, readonly string[]]> = [
   ["m>{1}{g}", ["Pir, Imaginative Rascal", "Raised by Giants", "Grist, the Hunger Tide", "Cultivate"]],
   ["m:{0}", ["Mana Crypt", "Black Lotus", "Rograkh, Son of Rohgahh"]],
   // multi-face costs match per face
-  ["m={1}{u}", ["Persistent Petitioners", "Fire // Ice", "Cyclonic Rift"]],
+  ["m={1}{u}", ["Persistent Petitioners", "Fire // Ice", "Cyclonic Rift", "Brazen Borrower // Petty Theft"]],
   ["m:{u/g}", ["Keruga, the Macrosage"]],
   ["mana:{r/g}", ["Jegantha, the Wellspring", "Manamorphose"]],
   [
@@ -253,6 +253,7 @@ const REFERENCE: ReadonlyArray<readonly [string, readonly string[]]> = [
       "Tevesh Szat, Doom of Fools",
       "Pir, Imaginative Rascal",
       "Wilson, Refined Grizzly",
+      "Raised by Giants",
       "Grist, the Hunger Tide",
     ],
   ],
@@ -458,5 +459,84 @@ describe("compileQuery and search", () => {
       }
       expect(best, q).toBeLessThan(150);
     }
+  });
+});
+
+describe("Scryfall parity fixes (T-037)", () => {
+  const mk = (over: Partial<CompactCard>): CompactCard => ({
+    oid: "x",
+    name: "X",
+    layout: "normal",
+    mc: "",
+    mv: 0,
+    type: "Creature",
+    text: "",
+    ci: "",
+    colors: "",
+    kw: [],
+    leg: {},
+    eur: null,
+    img: "",
+    set: "",
+    ...over,
+  });
+  const hit = (c: CompactCard, q: string): boolean => search([c], q).length === 1;
+
+  it("o: ignores reminder text", () => {
+    const c = mk({ text: "Cycling {2} ({2}, Discard this card: Draw a card.)" });
+    expect(hit(c, "o:cycling")).toBe(true);
+    expect(hit(c, "o:draw")).toBe(false);
+  });
+  it("o:/regex/ anchors per line, after reminder text is removed", () => {
+    const c = mk({ text: "({W/B} can be paid with either {W} or {B}.)\nFlying" });
+    expect(hit(c, "o:/^Flying/")).toBe(true);
+  });
+  it("~ matches 'this creature', a short legendary name and the full name", () => {
+    expect(hit(mk({ text: "When this creature enters, draw a card." }), 'o:"when ~ enters"')).toBe(true);
+    const tourach = mk({ name: "Tourach, Dread Cantor", text: "When Tourach enters, x." });
+    expect(hit(tourach, 'o:"when ~ enters"')).toBe(true);
+  });
+  it("c: matches any face of a transform or modal DFC", () => {
+    const dfc = mk({
+      layout: "modal_dfc",
+      colors: "G",
+      ci: "WUBRG",
+      faces: [
+        { name: "A", mc: "", type: "Creature", text: "", colors: "G" },
+        { name: "B", mc: "", type: "Enchantment", text: "", colors: "WUBRG" },
+      ],
+    });
+    expect(hit(dfc, "c:wu")).toBe(true);
+    expect(hit(dfc, "c:m")).toBe(true);
+  });
+  it("m: reads every face's cost", () => {
+    const dfc = mk({
+      layout: "modal_dfc",
+      mc: "{B}",
+      faces: [
+        { name: "A", mc: "{B}", type: "Creature", text: "" },
+        { name: "B", mc: "{2}{G}{G}", type: "Creature", text: "" },
+      ],
+    });
+    expect(hit(dfc, "m:{G}{G}")).toBe(true);
+  });
+  it("is:phyrexian sees symbols in rules text; is:commander includes Backgrounds", () => {
+    expect(hit(mk({ text: "Equip {B/P}{B/P}" }), "is:phyrexian")).toBe(true);
+    const bg = mk({
+      type: "Legendary Enchantment — Background",
+      text: "Commander creatures you own have haste.",
+    });
+    expect(hit(bg, "is:commander")).toBe(true);
+  });
+  it("is:vanilla uses the front face and ignores reminder-only text", () => {
+    expect(hit(mk({ text: "({S} can be paid with one mana from a snow source.)" }), "is:vanilla")).toBe(true);
+    const dfc = mk({
+      layout: "transform",
+      faces: [
+        { name: "A", mc: "", type: "Creature", text: "Trample" },
+        { name: "B", mc: "", type: "Creature", text: "" },
+      ],
+    });
+    expect(hit(dfc, "is:vanilla")).toBe(false);
   });
 });
