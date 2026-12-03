@@ -3,11 +3,7 @@ import "keyrune/css/keyrune.css";
 
 type Rarity = "common" | "uncommon" | "rare" | "mythic";
 
-let {
-  set,
-  rarity,
-  name,
-}: { set: string; rarity?: Rarity; name?: string } = $props();
+let { set, rarity, name }: { set: string; rarity?: Rarity; name?: string } = $props();
 </script>
 
 <i
