@@ -1,0 +1,14 @@
+node_modules/
+dist/
+build/
+.svelte-kit/
+coverage/
+playwright-report/
+test-results/
+*.log
+.env
+.env.*
+.DS_Store
+# large generated data lives on the `data` branch, never on main
+/data-out/
+/packages/data/.cache/
