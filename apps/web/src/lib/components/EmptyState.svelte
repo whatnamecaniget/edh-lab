@@ -1,5 +1,8 @@
 <script lang="ts">
 import type { Pip } from "$lib/cards";
+import Button from "./Button.svelte";
+import Chip from "./Chip.svelte";
+import Panel from "./Panel.svelte";
 
 let {
   title,
@@ -21,7 +24,7 @@ const points = order.map((p, i) => {
 });
 </script>
 
-<section class="panel empty" aria-labelledby="empty-title">
+<Panel as="section" padded={false} class="empty" aria-labelledby="empty-title">
 	<div class="sigil" aria-hidden="true">
 		<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="0.6">
 			<circle cx="50" cy="50" r="46" stroke-dasharray="1.5 2.5" />
@@ -33,10 +36,10 @@ const points = order.map((p, i) => {
 		{/each}
 		<i class="ms ms-{core} core"></i>
 	</div>
-	<span class="badge">Coming soon</span>
+	<Chip tone="accent">Coming soon</Chip>
 	<h2 id="empty-title">{title}</h2>
 	<p>{line}</p>
 	{#if cta}
-		<a class="btn" href={cta.href}>{cta.label}</a>
+		<Button href={cta.href}>{cta.label}</Button>
 	{/if}
-</section>
+</Panel>
