@@ -16,6 +16,9 @@ export function fixtureFetch(fixturesDir: string): typeof fetch {
         await read(url.includes("page=2") ? "scryfall_search_page2.json" : "scryfall_search_page1.json"),
       );
     }
+    if (url.startsWith("https://api.scryfall.com/cards/named")) {
+      return new Response(await read("scryfall_named_lutri.json"));
+    }
     if (url === "https://magic.wizards.com/en/rules")
       return new Response(await read("rules_page.sample.html"));
     if (url.endsWith(".txt")) return new Response(await read("rules.sample.txt"));

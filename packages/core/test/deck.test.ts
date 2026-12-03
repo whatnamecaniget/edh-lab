@@ -388,6 +388,25 @@ describe("validateCommanderDeck: companion", () => {
     expect(r.warnings).toEqual([]);
   });
 
+  it("CR 702.139a: Lutri is legal as commander (Scryfall) but rejected as a companion by the override", () => {
+    expect(F.lutri.leg.commander).toBe("legal");
+    const input = {
+      ...deck([F.roseTyler, F.tenthDoctor], one(F.counterspell), [F.island, F.mountain]),
+      companion: F.lutri,
+    };
+    const r = validateCommanderDeck(input);
+    expect(codes(r.errors)).toEqual(["BANNED_AS_COMPANION"]);
+  });
+
+  it("CR 100.6: a Scryfall 'banned' on Lutri still yields only the companion error, not a full ban", () => {
+    const banned = { ...F.lutri, leg: { ...F.lutri.leg, commander: "banned" as const } };
+    const input = {
+      ...deck([F.roseTyler, F.tenthDoctor], one(F.counterspell), [F.island, F.mountain]),
+      companion: banned,
+    };
+    expect(codes(validateCommanderDeck(input).errors)).toEqual(["BANNED_AS_COMPANION"]);
+  });
+
   it("CR 100.6: Lutri is legal in the deck itself although Scryfall reports it banned", () => {
     const r = validateCommanderDeck(deck([F.toothy], one(F.lutri), [F.island]));
     expect(codes(r.errors)).toEqual(["COLOUR_IDENTITY"]);
