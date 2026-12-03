@@ -84,7 +84,13 @@ export function matchRows(rows: readonly CollectionRow[], index: CardIndex): Mat
   for (const row of rows) {
     let print: CompactPrint | undefined;
     if (row.scryfallId) print = index.byPrintId.get(row.scryfallId.toLowerCase());
-    if (!print && row.set && row.cn) print = index.bySetCn.get(`${row.set.toLowerCase()}|${normCn(row.cn)}`);
+    if (!print && row.set && row.cn) {
+      const bySet = index.bySetCn.get(`${row.set.toLowerCase()}|${normCn(row.cn)}`);
+      // Exports sometimes use set codes that differ from Scryfall's. If the name clearly
+      // identifies a different card, distrust set+cn and fall through to the name match.
+      const named = row.name ? index.byName.get(normaliseName(row.name)) : undefined;
+      if (bySet && !(named && named.oid !== bySet.oid)) print = bySet;
+    }
     if (print) {
       add(print.oid, print.id, row);
       continue;

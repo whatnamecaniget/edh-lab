@@ -166,6 +166,7 @@ describe("matching", () => {
         row({ name: "Wrong", scryfallId: fakeId("cmd", "259"), set: "c21", cn: "263" }),
         row({ name: "Wrong", set: "C21", cn: "263" }),
         row({ name: "sol ring" }),
+        row({ name: "Fire // Ice", set: "c21", cn: "263" }),
       ],
       idx,
     );
@@ -174,6 +175,7 @@ describe("matching", () => {
       { oid: "o-sol", printId: fakeId("cmd", "259"), qty: 1, foil: false },
       { oid: "o-sol", printId: fakeId("c21", "263"), qty: 1, foil: false },
       { oid: "o-sol", qty: 1, foil: false },
+      { oid: "o-fire", qty: 1, foil: false }, // set+cn points at Sol Ring but the name says Fire // Ice
     ]);
   });
   it("matches front faces, split names and diacritics case-insensitively", () => {
