@@ -214,21 +214,21 @@ acceptance: unit tests on recorded fixtures (parse, rate limit, 429 backoff, cap
 
 ### T-041 Core: commander ranker (F4)
 
-phase: P2 · priority: 1 · deps: T-040, T-010, T-011, T-013, T-016 · model: opus/high · status: doing (t/T-041)
+phase: P2 · priority: 1 · deps: T-040, T-010, T-011, T-013, T-016 · model: opus/high · status: done (70cccf9; 2 review rounds; nits: combo near-miss ties at 0.57, highInclusion default 10 misnamed)
 paths: packages/core/src/rank/**, packages/core/test/rank/**
 goal: Pure function `rankCommanders(collection, cards, edhrec, combos, roles, prices, opts)` → ranked list with per-commander breakdown: owned staples (inclusion-weighted), synergy score, completable combos (all pieces owned, or ≤ 2 missing with EUR cost), EUR cost of missing high-inclusion pieces, deck viability (enough owned playables in colour identity). Deterministic, explainable (each score lists contributing cards).
 acceptance: fixtures-based unit tests; documented scoring formula in code comments; Top-10 for a hand-built test collection (≥ 3 archetypes) reviewed by an Opus reviewer against EDHREC data; performance < 500 ms for 5,000 owned cards × 500 commanders.
 
 ### T-042 Web: commanders page (F4 UI)
 
-phase: P2 · priority: 2 · deps: T-041, T-019 · model: sonnet/medium + visual review · status: todo
+phase: P2 · priority: 2 · deps: T-041, T-019 · model: sonnet/medium + visual review · status: doing (t/T-042)
 paths: apps/web/src/routes/commanders/**, apps/web/src/lib/commanders/**, apps/web/e2e/commanders.spec.ts
 goal: Ranked commander grid with breakdown panel (owned staples, combos, missing cost), filters (colour identity, budget), links to deck builder; DataGate + empty states.
 acceptance: e2e with fixtures; screenshots 390/768/1440 × both themes, visual avg ≥ 8, none < 7; axe clean.
 
 ### T-043 Core: deck builder (F5)
 
-phase: P2 · priority: 1 · deps: T-041 · model: opus/high · status: todo
+phase: P2 · priority: 1 · deps: T-041 · model: opus/high · status: doing (t/T-043)
 paths: packages/core/src/build/**, packages/core/test/build/**
 goal: `buildDeck(commander(s), collection, cards, edhrec, roles, targets, opts)` → legal 99 from owned cards (+ optional cheap buys under a EUR budget) honouring role targets (ramp/draw/removal/wipe/tutor/protection/wincon, land count, curve), colour-source balance; editing helpers (swap, add, remove with revalidation); stats (curve, colour sources, role counts).
 acceptance: every auto-built deck validates with `validateCommanderDeck` over ≥ 20 generated scenarios (different commanders/collections); role counts within targets; deterministic given a seed; performance < 1 s.
