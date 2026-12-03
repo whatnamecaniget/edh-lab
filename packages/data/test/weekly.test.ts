@@ -122,9 +122,9 @@ describe("roles", () => {
     const out = await fetchRoles({ tags: ["draw", "tutor"], http: e.http });
     expect(Object.keys(out)).toEqual(["draw", "tutor"]);
     expect(DEFAULT_ROLE_TAGS).toEqual(
-      expect.arrayContaining(["ramp", "draw", "removal", "board-wipe", "tutor", "counterspell"]),
+      expect.arrayContaining(["ramp", "draw", "removal", "boardwipe", "tutor", "counterspell"]),
     );
-    expect(parseTagList(" Ramp, draw ,,Board-Wipe")).toEqual(["ramp", "draw", "board-wipe"]);
+    expect(parseTagList(" Ramp, draw ,,Boardwipe")).toEqual(["ramp", "draw", "boardwipe"]);
   });
 
   it("retries 429 with backoff", async () => {
