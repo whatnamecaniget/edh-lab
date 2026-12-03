@@ -19,3 +19,6 @@ Live: data-nightly and data-weekly green; `data` branch has cards/prints/combos(
 - Integrator agents sometimes rebase away merge commits; instruct `git pull --no-rebase`.
 - Reviewer follow-up not yet tasked: add test for HTTP-date Retry-After (data); weekly combos cap MAX_COMBOS=10k.
 - Update STATE.md "Needs you": nothing blocking; mention Node 20 action deprecation warnings (non-blocking).
+
+## Auto-handoff (owner request, 2026-12-03)
+The owner does not want to watch context or start sessions by hand. When your context nears ~180k tokens (and no agent is mid-merge): update this file (<40 lines), STATE.md, TASKS.md, release the lock, commit + push; then start the next orchestrator yourself with `mcp__ccd_session__start_session` (load it via ToolSearch `select:mcp__ccd_session__start_session`): initiation "user_asked", context "fresh", cwd = this repo, brief = "You are the EDH Lab orchestrator (local). Read CLAUDE.md, ops/HANDOFF.md, ops/STATE.md, ops/TASKS.md, ops/ORCHESTRATOR.md and continue per HANDOFF.md. Same local rules: max 3 agents, §5 model table, worktrees, work autonomously, auto-handoff at ~180k context by repeating this procedure." Then end your session.
