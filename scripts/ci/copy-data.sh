@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Copy *.json.gz and meta.json from the `data` branch into apps/web/build/data/.
+# Never fails the build: if the branch is missing the copy is skipped.
+set -uo pipefail
+
+dest="${1:-apps/web/build/data}"
+
+if ! git ls-remote --exit-code --heads origin data >/dev/null 2>&1; then
+  echo "data branch not found, skipping data copy"
+  exit 0
+fi
+if ! git fetch --depth 1 origin data:refs/remotes/origin/data >/dev/null 2>&1; then
+  echo "could not fetch data branch, skipping data copy"
+  exit 0
+fi
+
+mkdir -p "$dest"
+count=0
+while IFS= read -r path; do
+  case "$path" in
+    *.json.gz | meta.json | */meta.json)
+      git show "refs/remotes/origin/data:$path" > "$dest/$(basename "$path")" && count=$((count + 1))
+      ;;
+  esac
+done < <(git ls-tree -r --name-only refs/remotes/origin/data)
+echo "copied $count data file(s) into $dest"
+exit 0
