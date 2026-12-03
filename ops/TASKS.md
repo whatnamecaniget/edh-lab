@@ -81,6 +81,7 @@ acceptance: STATE.md shows the run; Phase 0 gate (preview URL live, CI green) re
 - Gate P1: F1–F3 "done when" checks pass (docs/PLAN.md §Feature specs).
 
 ## Follow-ups from Phase 0 reviews (cards to be written by the orchestrator)
+
 - T-020 Web: hero fan clips outer card titles at 1440 px; light-theme panels too low-contrast · sonnet/medium + visual review
 - T-021 Web: playwright.config.ts should also honour `CHROME_PATH`; ci.yml should scope `contents: write` to the publish job only · haiku/medium
 - T-022 Lint: clear the 47 Biome warnings (mostly unused imports) · haiku/medium
