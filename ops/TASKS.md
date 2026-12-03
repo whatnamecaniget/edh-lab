@@ -87,7 +87,7 @@ acceptance:
 
 ### T-015 Web: collection store, import flow, backup
 
-phase: P1 · priority: 1 · deps: T-013 · model: sonnet/medium · status: todo
+phase: P1 · priority: 1 · deps: T-013 · model: sonnet/medium · status: review (t/T-015 97e6d0d)
 paths: apps/web/src/lib/collection/**, apps/web/src/routes/collection/import/**, apps/web/e2e/collection-import.spec.ts
 goal: Dexie `collection` table (key = oracle_id + printing id + foil + lang; fields qty, name cache), store API (`add/merge/replace/remove/clear`, totals), import page: paste or file-drop → `detectFormat` + `parseCollection` → `matchRows` against the card index → preview (matched count, unmatched list with reason, warnings) → choose Merge or Replace → commit. JSON backup (download) and restore (file input) with schema version.
 acceptance:
@@ -125,7 +125,7 @@ acceptance:
 
 ### T-019 Web: design system pass
 
-phase: P1 · priority: 1 · deps: none · model: sonnet/medium + visual review · status: todo
+phase: P1 · priority: 1 · deps: none · model: sonnet/medium + visual review · status: done (aefd6a6)
 paths: apps/web/src/app.css, apps/web/src/lib/components/**, apps/web/src/lib/theme.ts, apps/web/src/routes/+layout.svelte, apps/web/src/routes/+page.svelte, apps/web/src/routes/lab/kit/**, apps/web/e2e/**
 goal: Tokens (colour, spacing, radius, elevation, type scale) in one place; reusable components: `Card` (real image with placeholder, foil sheen, qty badge, price chip; replaces showcase-only MtgCard usage), `ManaCost`, `SetSymbol` (imports keyrune CSS here — covers T-026), `Button`, `Chip`, `Panel`, `Stat`, `Skeleton`, `Banner` (info/warn/error/success), `Dialog`, form inputs; loading/empty/error states; includes the T-020 fixes (hero fan clips outer card titles at 1440; light-theme panels too low-contrast). Add a `/lab/kit` dev route (not in nav) showing every component in both themes, used for screenshots.
 acceptance:
@@ -162,14 +162,14 @@ acceptance: `node scripts/ci/lighthouse.mjs` locally shows perf ≥ 90 on three 
 - T-024 Core: real Vehicle/Spacecraft commander fixtures; verify fixtures' `kw` arrays and Friends forever text against data branch · sonnet/medium
 - T-025 Core: Lutri — Scryfall shows Commander "banned" but it was unbanned 2026-02-09 except as companion; validator keeps a local override list. Re-check overrides against Scryfall weekly · haiku/medium
 - T-026 Web: import keyrune CSS where set symbols are first used · haiku/low
-- T-027 Data: pick a protection role tag (candidates `protects-creature`, `gives-protection` on scryfall.com/docs/tagger-tags); dropped otags: land-ramp, spot-removal, protection · haiku/medium
+- T-027 Data: pick a protection role tag (candidates `protects-creature`, `gives-protection` on scryfall.com/docs/tagger-tags); dropped otags: land-ramp, spot-removal, protection · haiku/medium · status: done in T-033 (protects-creature)
 - T-028 Core: text-list parser treats a leading number as quantity ("1996 World Champion" → qty 1996); semicolon CSV without `sep=` detected as text; unmatched reasons should distinguish "id not found" · sonnet/medium
 - T-029 Core: confirm Delver Lens and Archidekt CSV headers against a real export (ask owner for a sample in FEEDBACK if needed) · haiku/medium
 - T-030 Data: after the first real Actions runs, check logs for empty otags and Spellbook field mismatches; fix · sonnet/medium
 
 ### T-033 Data: weekly Spellbook fetch hits HTTP 429 at ~22.5k combos
 
-phase: P1 · priority: 1 · deps: T-031 · model: sonnet/medium · status: todo
+phase: P1 · priority: 1 · deps: T-031 · model: sonnet/medium · status: review (t/T-033 1500910)
 paths: packages/data/src/spellbook/**, packages/data/src/http.ts, packages/data/src/weekly/**, packages/data/README.md
 goal: data-weekly run 47134209978 failed: Spellbook `variants/?limit=100&…` returned 429 on page 226 (offset 22500), the server caps `limit` at 100 so the full list is 225+ pages. Honour `Retry-After`/back off on 429 (≥ 3 retries, exponential), and cap the output at the most popular N combos (decide N so combos.json.gz stays < 3 MB gz; order is already `-popularity`; also keep any combo whose cards appear in Game Changers? no — keep it simple). Keep ≥ 250 ms between requests. Also confirm roles/overrides/rules steps work for real (run them locally; network available) and fix empty otags (overlaps T-027/T-030: do the protection tag choice here).
 acceptance: unit tests for 429 backoff and the cap; real local run of `--only combos,roles,overrides,rules` completes and reports sizes and any empty otags.
