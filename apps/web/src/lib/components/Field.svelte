@@ -28,7 +28,9 @@ let {
 }: Props = $props();
 
 const id = $props.id();
-const describedby = $derived([hint ? `${id}-h` : "", error ? `${id}-e` : ""].filter(Boolean).join(" ") || undefined);
+const describedby = $derived(
+  [hint ? `${id}-h` : "", error ? `${id}-e` : ""].filter(Boolean).join(" ") || undefined,
+);
 </script>
 
 {#if kind === 'checkbox'}
