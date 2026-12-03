@@ -1,0 +1,20 @@
+{
+  "count": 4,
+  "next": null,
+  "previous": "https://backend.commanderspellbook.com/variants/?limit=2&offset=0",
+  "results": [
+    {
+      "id": "77-88",
+      "uses": [
+        { "card": { "name": "Kinnan, Bonder Prodigy", "oracleId": "aaaaaaaa-0000-4000-8000-000000000004" }, "zoneLocations": ["B"], "battlefieldCardState": "untapped", "mustBeCommander": true },
+        { "card": { "name": "Basalt Monolith", "oracleId": "aaaaaaaa-0000-4000-8000-000000000005" }, "zoneLocations": ["B"] }
+      ],
+      "produces": [{ "feature": { "name": "Infinite colourless mana" } }, { "feature": { "name": "Infinite untap" } }],
+      "identity": "GU",
+      "notablePrerequisites": "Both permanents have been under your control since the start of the turn.",
+      "description": "1. Tap Basalt Monolith for {C}{C}{C}. 2. Use Kinnan's ability to untap it.",
+      "legalities": { "commander": true }
+    },
+    { "id": "empty-uses", "uses": [], "produces": [], "identity": "", "legalities": { "commander": true } }
+  ]
+}

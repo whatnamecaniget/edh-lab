@@ -1,0 +1,33 @@
+{
+  "count": 4,
+  "next": "https://backend.commanderspellbook.com/variants/?limit=2&offset=2",
+  "previous": null,
+  "results": [
+    {
+      "id": "1414-2730",
+      "status": "OK",
+      "uses": [
+        { "card": { "id": 1, "name": "Thassa's Oracle", "oracleId": "aaaaaaaa-0000-4000-8000-000000000001" }, "zoneLocations": ["H"], "quantity": 1, "mustBeCommander": false, "battlefieldCardState": "", "exileCardState": "", "graveyardCardState": "", "libraryCardState": "" },
+        { "card": { "id": 2, "name": "Demonic Consultation", "oracleId": "aaaaaaaa-0000-4000-8000-000000000002" }, "zoneLocations": ["H"], "quantity": 1 }
+      ],
+      "requires": [],
+      "produces": [{ "feature": { "id": 9, "name": "Win the game" }, "quantity": 1 }],
+      "identity": "UB",
+      "manaNeeded": "{U}{B}",
+      "easyPrerequisites": "Your library has no cards in it other than the named ones.",
+      "notablePrerequisites": "",
+      "description": "1. Cast Demonic Consultation naming a card not in your deck.\n2. Cast Thassa's Oracle with the trigger on the stack.",
+      "popularity": 90210,
+      "bracketTag": "R",
+      "legalities": { "commander": true, "pauper_commander": false }
+    },
+    {
+      "id": "banned-combo",
+      "status": "OK",
+      "uses": [{ "card": { "name": "Some Banned Card", "oracleId": "aaaaaaaa-0000-4000-8000-000000000003" }, "zoneLocations": ["B"] }],
+      "produces": [{ "feature": { "name": "Infinite mana" } }],
+      "identity": "G",
+      "legalities": { "commander": false }
+    }
+  ]
+}

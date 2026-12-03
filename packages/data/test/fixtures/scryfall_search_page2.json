@@ -1,0 +1,9 @@
+{
+  "object": "list",
+  "total_cards": 3,
+  "has_more": false,
+  "data": [
+    { "object": "card", "id": "p3", "name": "Reversible Thing", "card_faces": [{ "oracle_id": "bbbbbbbb-0000-4000-8000-000000000003" }, { "oracle_id": "bbbbbbbb-0000-4000-8000-000000000003" }] },
+    { "object": "card", "id": "p4", "oracle_id": "bbbbbbbb-0000-4000-8000-000000000002", "name": "Sol Ring" }
+  ]
+}

@@ -1,0 +1,7 @@
+Magic: The Gathering Comprehensive Rules
+
+These rules are effective as of November 6, 2026.
+
+903. Commander
+
+903.4. The colour identity of a card is the union of the colour identities of its mana symbols.

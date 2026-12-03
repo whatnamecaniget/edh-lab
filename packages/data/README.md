@@ -12,7 +12,13 @@ pnpm --filter @edh-lab/data test
 pnpm --filter @edh-lab/data typecheck
 ```
 
-Options: `--out <dir>` (default `data-out`), `--cache <dir>` (default `packages/data/.cache`), `--fixtures`.
+Options: `--out <dir>` (default `data-out`), `--cache <dir>` (default `packages/data/.cache`), `--fixtures`,
+`--only <list>` and `--tags <list>`.
+
+- `--only` is a comma list of steps: `cards` (the nightly bulk build, the default when `--only` is absent),
+  and the weekly steps `combos`, `roles`, `overrides`, `rules`, e.g. `--only combos,roles,overrides,rules`.
+  Weekly steps never download bulk data. `--fixtures` serves them from `test/fixtures` too.
+- `--tags ramp,draw,...` overrides the otag list for `roles` (default: `DEFAULT_ROLE_TAGS` in `src/scryfall/roles.ts`).
 
 ## Pipeline
 
@@ -65,10 +71,38 @@ Gzipped JSON array of `CompactPrint` for every game printing in `default_cards` 
 ```
 `schemaVersion` is `CARD_SCHEMA_VERSION`; readers should refuse a newer major than they know.
 
+## Weekly outputs
+
+Built by `--only combos,roles,overrides,rules`. All HTTP goes through `src/http.ts` (throttle, User-Agent,
+Accept, retry on 429/5xx).
+
+- `combos.json.gz` (T-010): array of `{ id, cards: [{ name, oracleId?, zone?, state?, commander? }], produces: string[],
+  identity, popularity?, bracketTag?, prerequisites?, steps? }` from `https://backend.commanderspellbook.com/variants/`
+  (`limit=500`, follows `next`, >= 250 ms between requests). Only variants with `legalities.commander === true`.
+  `identity` is WUBRG-ordered (`""` = colourless); `zone` letters are Spellbook's (B, H, G, E, L, C).
+  `prerequisites` <= 300 chars, `steps` <= 600 chars.
+- `roles.json` (T-011): `{ [tag]: oracle_id[] }` from `cards/search?q=otag:<tag> f:commander&unique=cards`,
+  following `has_more`/`next_page`, >= 100 ms apart. Unknown or empty tags give `[]` and a log line.
+  The tag list is configurable (`--tags`, or `fetchRoles({ tags })`).
+- `overrides.json` (T-012): `{ schemaVersion, overrides: [{ name, scope, since, note }], gameChangers: oracle_id[] }`.
+  `overrides` is the hand-maintained `MANUAL_OVERRIDES` in `src/weekly/overrides.ts` (starts with Lutri, the
+  Spellchaser: legal in the deck, banned as companion since 2026-02-09). `gameChangers` comes from
+  `is:gamechanger`. Banned cards are not duplicated here: use `leg.commander === "banned"` from `cards.json.gz`.
+- `rules.txt.gz` (T-012): the current Comprehensive Rules text, found by parsing the `.txt` link on
+  `https://magic.wizards.com/en/rules`.
+- `meta-weekly.json`: `{ schemaVersion, builtAt, counts: { combos, roles, gameChangers }, rulesUrl }`.
+  Separate from `meta.json` so neither job overwrites the other's counts.
+
 ## Workflow
 
 `.github/workflows/data-nightly.yml` (`data-nightly`, 02:17 UTC daily + manual) builds into `data-out/`,
 force-pushes only those three files to the orphan branch `data`, then triggers `deploy.yml`.
+
+`.github/workflows/data-weekly.yml` (`data-weekly`, Mondays 03:41 UTC + manual) builds the weekly files, fetches
+the current `data` branch, overwrites only the weekly files and force-pushes a fresh orphan commit holding all files.
+Both workflows must preserve each other's files: the nightly job currently publishes only its three files, so it
+needs the same fetch-and-overlay step (see `data-weekly.yml`) or the weekly files disappear until the next Monday.
+The concurrency group `data-branch-publish` is used by the weekly job; give the nightly job the same group.
 
 ## Fixtures
 
