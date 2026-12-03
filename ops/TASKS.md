@@ -100,7 +100,7 @@ acceptance:
 
 ### T-016 Web: collection browser
 
-phase: P1 · priority: 2 · deps: T-015, T-019 · model: sonnet/medium · status: todo
+phase: P1 · priority: 2 · deps: T-015, T-019 · model: sonnet/medium · status: done (f3269c3)
 paths: apps/web/src/routes/collection/+page.svelte, apps/web/src/lib/collection-view/**, apps/web/e2e/collection-browser.spec.ts
 goal: Virtualised image grid (windowed rendering, 10k cards smooth) and list view of the owned collection; filter chips (colour identity, type, MV, set, EUR price range), a search box using core `search()` (Scryfall syntax subset), sort (name, MV, price, rank), qty badges, total EUR value and card count header. Card click opens a detail panel (Oracle text, price, legality).
 acceptance:
@@ -151,7 +151,7 @@ goal: CI run 47131711291 reports perf 87 (< 90), so `latest.json` has `ok:false`
 acceptance: `node scripts/ci/lighthouse.mjs` locally shows perf ≥ 90 on three consecutive runs; CI `ok:true`.
 
 - T-014 Core: collection CSV/text parsers (ManaBox, Delver Lens, Dragon Shield, Moxfield, Archidekt, plain list) with 200-row fixtures each · sonnet/medium · status: done (2026-12-03)
-- Gate P1: F1–F3 "done when" checks pass (docs/PLAN.md §Feature specs).
+- Gate P1: F1–F3 "done when" checks pass (docs/PLAN.md §Feature specs). (T-016, T-018 done; check after CI is ok:true)
 
 ## Follow-ups from Phase 0 reviews (cards to be written by the orchestrator)
 
