@@ -113,7 +113,7 @@ acceptance:
 
 ### T-018 Web: deck check page
 
-phase: P1 · priority: 2 · deps: T-013, T-019 · model: sonnet/medium · status: todo
+phase: P1 · priority: 2 · deps: T-013, T-019 · model: sonnet/medium · status: done (9db0092)
 paths: apps/web/src/routes/decks/**, apps/web/src/lib/deckcheck/**, apps/web/e2e/deck-check.spec.ts
 goal: Paste a decklist (Moxfield/Archidekt/plain text, with a `Commander` header/section or first-line convention) → resolve names via the card index → run `validateCommanderDeck` → show the report: pass/fail banner, errors and warnings with CR numbers, stats (total, identity pips, lands, Game Changers), unmatched names. Commander picker if not detectable.
 acceptance:
