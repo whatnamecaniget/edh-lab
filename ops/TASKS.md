@@ -166,3 +166,10 @@ acceptance: `node scripts/ci/lighthouse.mjs` locally shows perf ≥ 90 on three 
 - T-028 Core: text-list parser treats a leading number as quantity ("1996 World Champion" → qty 1996); semicolon CSV without `sep=` detected as text; unmatched reasons should distinguish "id not found" · sonnet/medium
 - T-029 Core: confirm Delver Lens and Archidekt CSV headers against a real export (ask owner for a sample in FEEDBACK if needed) · haiku/medium
 - T-030 Data: after the first real Actions runs, check logs for empty otags and Spellbook field mismatches; fix · sonnet/medium
+
+### T-033 Data: weekly Spellbook fetch hits HTTP 429 at ~22.5k combos
+
+phase: P1 · priority: 1 · deps: T-031 · model: sonnet/medium · status: todo
+paths: packages/data/src/spellbook/**, packages/data/src/http.ts, packages/data/src/weekly/**, packages/data/README.md
+goal: data-weekly run 47134209978 failed: Spellbook `variants/?limit=100&…` returned 429 on page 226 (offset 22500), the server caps `limit` at 100 so the full list is 225+ pages. Honour `Retry-After`/back off on 429 (≥ 3 retries, exponential), and cap the output at the most popular N combos (decide N so combos.json.gz stays < 3 MB gz; order is already `-popularity`; also keep any combo whose cards appear in Game Changers? no — keep it simple). Keep ≥ 250 ms between requests. Also confirm roles/overrides/rules steps work for real (run them locally; network available) and fix empty otags (overlaps T-027/T-030: do the protection tag choice here).
+acceptance: unit tests for 429 backoff and the cap; real local run of `--only combos,roles,overrides,rules` completes and reports sizes and any empty otags.
