@@ -1,0 +1,207 @@
+/**
+ * Input and output shapes of the commander ranker (F4). Inputs mirror the files on the `data` branch
+ * (see packages/data/README.md) so the app can pass the parsed JSON straight in:
+ * `edhrec.json.gz` (EdhrecInput), `combos.json.gz` (ComboInput[]), `roles.json` (RolesInput).
+ */
+import type { ColourString } from "../card.ts";
+
+/** One owned card. The collection importer's `MatchedEntry` fits; several entries per oid are summed. */
+export interface OwnedCard {
+  /** Scryfall oracle_id */
+  oid: string;
+  qty: number;
+}
+
+/** `[oracle_id, inclusion %, synergy]`, as in `edhrec.json.gz`. Inclusion is 0..100, synergy roughly -1..1. */
+export type EdhrecCardEntry = readonly [oid: string, inclusion: number, synergy: number];
+
+/** One commander page in `edhrec.json.gz`. */
+export interface EdhrecCommanderInput {
+  /** EDHREC popularity rank, 1 = most played. */
+  n?: number;
+  deckCount: number;
+  themes: readonly string[];
+  /** By inclusion, descending. */
+  cards: readonly EdhrecCardEntry[];
+}
+
+/** `edhrec.json.gz`: commander oracle_id -> page. Only these commanders are ranked. */
+export interface EdhrecInput {
+  commanders: Readonly<Record<string, EdhrecCommanderInput>>;
+}
+
+/** One piece of a Commander Spellbook combo. */
+export interface ComboPieceInput {
+  name: string;
+  oracleId?: string;
+  /** The combo needs this card to be your commander. */
+  commander?: boolean;
+}
+
+/** One Commander Spellbook variant from `combos.json.gz`. */
+export interface ComboInput {
+  id: string;
+  cards: readonly ComboPieceInput[];
+  produces: readonly string[];
+  /** WUBRG order, "" = colourless. */
+  identity: ColourString;
+  popularity?: number;
+}
+
+/** `roles.json`: Scryfall Tagger tag -> oracle_ids. */
+export type RolesInput = Readonly<Record<string, readonly string[]>>;
+
+/** EUR price per oracle_id; overrides `CompactCard.eur`. A `null` value means "no price known". */
+export type PriceInput = ReadonlyMap<string, number | null>;
+
+/** Relative weights of the five components; they are normalised to sum to 1. */
+export interface RankWeights {
+  staples: number;
+  synergy: number;
+  combos: number;
+  cost: number;
+  viability: number;
+}
+
+export interface RankOptions {
+  weights?: Partial<RankWeights>;
+  /** Missing cards below this inclusion % are never priced. Default 10. */
+  highInclusion?: number;
+  /** How many of the most-included missing cards are priced for the cost component. Default 30. */
+  missingToPrice?: number;
+  /** Staples share at which cost and viability count fully (they scale with staples below it). Default 0.25. */
+  stapleGate?: number;
+  /** Owned nonland playables (besides the commander) a deck needs to be viable. Default 60. */
+  minNonlandPlayables?: number;
+  /** Owned cards per role a deck wants, by Tagger tag. Tags absent from `roles` are ignored. */
+  roleTargets?: Readonly<Record<string, number>>;
+  /** EUR at which the cost component falls to 0.5. Default 50. */
+  costScaleEur?: number;
+  /** Most missing pieces a combo may have and still be listed (0..2). Default 2. */
+  maxMissingComboPieces?: number;
+  /** Combo raw score at which the combo component reaches 1 - 1/e (~0.63). Default 3. */
+  comboSaturation?: number;
+  /** Only this many of the best combos (by weight) add to the raw combo score. Default 5. */
+  comboTopN?: number;
+  /** Rank only commanders you own. Default false. */
+  ownedCommandersOnly?: boolean;
+  /** Drop commanders that are not viable. Default false. */
+  viableOnly?: boolean;
+  /** Return at most this many commanders. Default: all. */
+  limit?: number;
+  /** Longest card/combo list in each breakdown (totals always cover everything). Default 20. */
+  maxListed?: number;
+}
+
+/** A card that adds to a score; `contribution` is its share of that component (the shares sum to the score). */
+export interface ContributingCard {
+  oid: string;
+  name: string;
+  inclusion: number;
+  synergy: number;
+  contribution: number;
+}
+
+/** A card from the commander's EDHREC list that you do not own. */
+export interface MissingCard {
+  oid: string;
+  name: string;
+  inclusion: number;
+  synergy: number;
+  /** null when no price is known */
+  eur: number | null;
+}
+
+export interface ComboMissingPiece {
+  oid: string;
+  name: string;
+  eur: number | null;
+}
+
+export interface ComboMatch {
+  id: string;
+  /** Piece names, in Spellbook order. */
+  pieces: string[];
+  produces: string[];
+  popularity?: number;
+  /** The commander is one of the pieces (it is always available, owned or not). */
+  usesCommander: boolean;
+  missing: ComboMissingPiece[];
+  /** EUR to buy the missing pieces; null if any missing piece has no price. 0 when complete. */
+  missingEur: number | null;
+  /** This combo's weight; the comboTopN largest weights sum to the raw combo score (see rank.ts). */
+  weight: number;
+  /** Spellbook variants with the same pieces, merged into this one. */
+  variants: number;
+}
+
+export interface RoleCount {
+  role: string;
+  owned: number;
+  target: number;
+}
+
+export interface CommanderBreakdown {
+  /** Owned EDHREC cards, inclusion-weighted (0..1). */
+  staples: {
+    score: number;
+    /** Owned cards from the EDHREC list (after filtering). */
+    owned: number;
+    /** Cards in the EDHREC list that count (legal, in identity, not basic lands). */
+    listed: number;
+    cards: ContributingCard[];
+  };
+  /** Owned positive-synergy cards, weighted by synergy x inclusion (0..1). */
+  synergy: { score: number; owned: number; cards: ContributingCard[] };
+  /** Complete combos and near misses (≤ maxMissingComboPieces missing). */
+  combos: {
+    score: number;
+    /** Sum of the comboTopN largest combo weights. */
+    raw: number;
+    completeCount: number;
+    nearCount: number;
+    complete: ComboMatch[];
+    near: ComboMatch[];
+  };
+  /** What you would buy: the most-included missing cards, plus the commander if not owned. */
+  cost: {
+    score: number;
+    /** missingStaplesEur + the commander's price when not owned + estimatedEur. */
+    buyEur: number;
+    /** Known prices of the priced missing cards. */
+    missingStaplesEur: number;
+    /** Missing cards priced (at most missingToPrice). */
+    missingCount: number;
+    /** Priced cards (and the commander) with no known price. */
+    unpricedCount: number;
+    /** unpricedCount x the median known price of the priced cards. */
+    estimatedEur: number;
+    cards: MissingCard[];
+  };
+  /** Enough owned playables in colour identity to build the deck. */
+  viability: {
+    score: number;
+    viable: boolean;
+    nonlandPlayables: number;
+    landPlayables: number;
+    minNonlandPlayables: number;
+    roles: RoleCount[];
+  };
+  /** min(1, staples / stapleGate): how much cost and viability count. */
+  gate: number;
+}
+
+export interface RankedCommander {
+  /** 1-based position. */
+  rank: number;
+  oid: string;
+  name: string;
+  colourIdentity: ColourString;
+  /** 0..100 */
+  score: number;
+  /** Each component 0..1 (same keys as the weights). */
+  components: RankWeights;
+  commander: { owned: boolean; eur: number | null };
+  edhrec: { popularityRank?: number; deckCount: number; themes: string[] };
+  breakdown: CommanderBreakdown;
+}
