@@ -17,12 +17,12 @@ export function cardFaces(card: CompactCard): CardFace[] {
   return [face];
 }
 
-/** The front face's type line (the type line a card has in the library or command zone, CR 711.4). */
+/** The front face's type line (the type line a card has in the library or command zone, CR 712.6a). */
 export function frontType(card: CompactCard): string {
   return cardFaces(card)[0]?.type ?? card.type.split(" // ")[0] ?? card.type;
 }
 
-/** Removes reminder text (parenthesised text, CR 207.2) from rules text. Handles nesting. */
+/** Removes reminder text (parenthesised text, CR 207.2a) from rules text. Handles nesting. */
 export function stripReminderText(text: string): string {
   let out = text;
   let prev = "";

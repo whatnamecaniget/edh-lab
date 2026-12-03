@@ -172,7 +172,7 @@ const v = $derived(result?.validation);
 						<ul class="issues">
 							{#each v.errors as e, i (i)}
 								<li>
-									<Chip tone="danger">CR {e.rule}</Chip>
+									<Chip tone="danger">{e.source === 'cr' ? `CR ${e.rule}` : e.rule}</Chip>
 									<div>
 										<p class="msg">{e.message}</p>
 										{#if issueNote(e)}<p class="note">{issueNote(e)}</p>{/if}
@@ -189,7 +189,7 @@ const v = $derived(result?.validation);
 						<ul class="issues">
 							{#each v.warnings as w, i (i)}
 								<li>
-									<Chip tone="warn">CR {w.rule}</Chip>
+									<Chip tone="warn">{w.source === 'cr' ? `CR ${w.rule}` : w.rule}</Chip>
 									<p class="msg">{w.message}</p>
 								</li>
 							{/each}
