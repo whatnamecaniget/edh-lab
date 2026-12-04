@@ -2,11 +2,12 @@ import { expect, test } from "@playwright/test";
 
 const BASE = process.env.BASE_PATH ?? "/edh-lab";
 
+// stub: true while the page is still a "Coming soon" placeholder; flip to false when it ships.
 const routes = [
-  { name: "Collection", path: "/collection/", heading: "Collection" },
-  { name: "Commanders", path: "/commanders/", heading: "Commanders" },
-  { name: "Pod", path: "/pod/", heading: "Pod" },
-  { name: "Lab", path: "/lab/", heading: "Lab" },
+  { name: "Collection", path: "/collection/", heading: "Collection", stub: false },
+  { name: "Commanders", path: "/commanders/", heading: "Commanders", stub: true },
+  { name: "Pod", path: "/pod/", heading: "Pod", stub: false },
+  { name: "Lab", path: "/lab/", heading: "Lab", stub: true },
 ];
 
 test("home renders hero, five cards and quick-start steps", async ({ page }) => {
@@ -38,7 +39,7 @@ for (const r of routes) {
     await expect(
       page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: r.name }),
     ).toHaveAttribute("aria-current", "page");
-    if (r.name !== "Collection") await expect(page.getByText("Coming soon")).toBeVisible();
+    if (r.stub) await expect(page.getByText("Coming soon")).toBeVisible();
   });
 }
 

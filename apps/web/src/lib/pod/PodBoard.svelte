@@ -230,7 +230,7 @@ const exportable = $derived(views.filter((v) => v.estimate).length);
 			/>
 		</div>
 		<div class="actions">
-			<Button variant="primary" onclick={add} disabled={text.trim() === ''}>Add to pod</Button>
+			<Button variant="primary" onclick={add} disabled={text.trim() === '' || !cardData.index}>Add to pod</Button>
 		</div>
 	</Panel>
 
