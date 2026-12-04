@@ -121,8 +121,11 @@ export type KillCause = 0 | 1 | 2 | 3;
  * have length maxTurns and are indexed by turn − 1 (index 0 = end of turn 1). Turn fields use 0 = never.
  */
 export interface GameRecord {
+  /** Mulligans taken, the free one included. */
   mulligans: number;
+  /** Cards in the kept hand after bottoming. */
   handSize: number;
+  /** Lands in the kept hand after bottoming. */
   openingLands: number;
   landsInPlay: Uint8Array;
   manaAvailable: Uint8Array;
@@ -131,7 +134,7 @@ export interface GameRecord {
   colours: Uint8Array;
   /** First turn without a land drop, 0 = none. */
   firstMissedDrop: number;
-  /** Cards seen by turn min(8, maxTurns). */
+  /** Cards seen by turn min(8, maxTurns): the kept hand plus draws, bottomed cards excluded. */
   cardsSeen: number;
   /** Lands seen by turn min(8, maxTurns). */
   landsSeen: number;
