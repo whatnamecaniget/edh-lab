@@ -27,10 +27,13 @@
  *               popular one is shown);
  *               w_c = m_c · (2 if the commander is a piece, else 1);
  *               m_c = 1 (complete), 0.25 (1 missing), 0.1 (2 missing). The commander is always available.
- *   cost      = costScaleEur / (costScaleEur + buyEur)
+ *   cost      = costScaleEur / (costScaleEur + scoredEur)
  *               buyEur = EUR of the missingToPrice (30) most-included list cards you do not own (inclusion
  *               ≥ minPricedInclusion, default 10 %), plus the commander if not owned. A card with no known price is
  *               estimated at the median of the priced ones (so unpriced cards never look free).
+ *               scoredEur = the same sum with each missing card (known or estimated) capped at maxCardEur
+ *               (default EUR 20); the commander's own price is never capped. One luxury card most decks skip
+ *               (a EUR 160 dual land at 21 % inclusion) cannot decide a ranking; buyEur still reports it.
  *               Pricing the top N rather than only cards above a fixed inclusion keeps flat lists
  *               (five-colour "good stuff" commanders with few >40 % cards) from looking free.
  *   viability = 0.6 · min(1, P / minNonlandPlayables) + 0.4 · mean_r min(1, R_r / target_r)
@@ -38,12 +41,23 @@
  *               R_r = owned cards tagged r (roleTargets) in the identity; without any known role tag
  *               viability = min(1, P / minNonlandPlayables). viable ⇔ P ≥ minNonlandPlayables.
  *
- * gate  = min(1, staples / stapleGate)   (stapleGate 0.25)
- * score = 100 · (ŵ_staples·staples + ŵ_synergy·synergy + ŵ_combos·combos + gate·(ŵ_cost·cost + ŵ_viability·viability))
+ *   coverage  = min over the identity colours (CR 903.4; a pair's combined identity, CR 702.124c) of
+ *               min(1, n_c / minColourCards), n_c = owned nonland cards inside the identity whose colour identity
+ *               contains colour c (not the commander, not basics); 1 for a colourless commander. Viability
+ *               counts every card inside the identity, so 60 white cards make a WUR commander "viable";
+ *               coverage is what says the deck has nothing red. It is a multiplier, not a weighted part.
+ *
+ * gate   = min(1, staples / stapleGate)   (stapleGate 0.25)
+ * factor = coverageFloor + (1 − coverageFloor) · coverage   (coverageFloor 0.1, minColourCards 12)
+ * score  = 100 · factor · (ŵ_staples·staples + ŵ_synergy·synergy + ŵ_combos·combos + gate·(ŵ_cost·cost + ŵ_viability·viability))
  * with ŵ the weights normalised to sum to 1 (defaults: staples 0.35, synergy 0.25, combos 0.10,
  * cost 0.15, viability 0.15). Cost and viability only say "cheap to finish" and "enough cards in these
  * colours"; the gate stops a commander you own almost nothing for from winning on those alone
  * (five-colour commanders always see the whole collection).
+ * The coverage floor is low on purpose: on real data a 280-card mono-white collection still owns much of
+ * an artifact commander's colourless list (Jhoira, UR, scores 32 before coverage, while the 10th mono-W or
+ * colourless commander scores 8), so a floor of 0.4 left commanders the collection owns no blue or red card
+ * for in its top 10.
  * Ties: higher staples, then lower EDHREC rank, then oracle id. Every list in the breakdown is sorted
  * with an oracle-id tie-break, so the result does not depend on input order.
  *
@@ -52,7 +66,7 @@
  * - A commander without an EDHREC page in the cache is never ranked, even if you own it; the cache
  *   holds the top ~500 commanders plus `commanders-extra.json`.
  *
- * Cost: one pass over each commander's list (≤ 250 cards); playable and role counts come from
+ * Cost: one pass over each commander's list (≤ 250 cards); playable, role and per-colour counts come from
  * 32 colour-identity buckets built once; combos are pre-filtered once to those within reach and
  * indexed by piece.
  */
@@ -63,6 +77,7 @@ import { canBeCommander, combinedColourIdentity, validateCommanderPair } from ".
 import { colourMask } from "../search/values.ts";
 import { splitPairKey } from "./pair.ts";
 import type {
+  ColourCoverage,
   ComboInput,
   ComboMatch,
   ComboMissingPiece,
@@ -104,6 +119,9 @@ interface Config {
   minNonlandPlayables: number;
   roleTargets: [string, number][];
   costScaleEur: number;
+  maxCardEur: number;
+  minColourCards: number;
+  coverageFloor: number;
   maxMissingComboPieces: number;
   comboSaturation: number;
   comboTopN: number;
@@ -114,11 +132,20 @@ interface Config {
   maxListed: number;
 }
 
+const DEFAULT_MAX_CARD_EUR = 20;
 const COMBO_MISSING_FACTOR = [1, 0.25, 0.1] as const;
 /** Ceiling of the near-miss part of the combo score; below the weakest complete combo (1). */
 const NEAR_CAP = 0.9;
 const MASKS = 32;
 const WEIGHT_KEYS = ["staples", "synergy", "combos", "cost", "viability"] as const;
+/** WUBRG with their colourMask bits. */
+const COLOURS = [
+  ["W", 1],
+  ["U", 2],
+  ["B", 4],
+  ["R", 8],
+  ["G", 16],
+] as const;
 
 /** The default when the value is missing, not finite or below `min`; otherwise the value capped at `max`. */
 function num(
@@ -151,6 +178,11 @@ function resolveConfig(opts: RankOptions): Config {
       .filter(([, t]) => typeof t === "number" && Number.isFinite(t) && t > 0)
       .sort(([a], [b]) => cmp(a, b)),
     costScaleEur: num(opts.costScaleEur, 50, 1e-9),
+    // Infinity turns the cap off; 0, negative or NaN fall back.
+    maxCardEur:
+      typeof opts.maxCardEur === "number" && opts.maxCardEur > 0 ? opts.maxCardEur : DEFAULT_MAX_CARD_EUR,
+    minColourCards: num(opts.minColourCards, 12, 1),
+    coverageFloor: num(opts.coverageFloor, 0.1, 0, 1),
     maxMissingComboPieces: Math.floor(num(opts.maxMissingComboPieces, 2, 0, 2)),
     comboSaturation: num(opts.comboSaturation, 3, 1e-9),
     comboTopN: Math.floor(num(opts.comboTopN, 5, 1)),
@@ -222,8 +254,26 @@ function subsetSums(bucket: readonly number[]): number[] {
   return out;
 }
 
+/** For every identity mask M and colour bit k, Σ bucket[m] over masks m ⊆ M that contain k. */
+function colourSums(bucket: readonly number[]): number[][] {
+  const out = Array.from({ length: MASKS }, () => COLOURS.map(() => 0));
+  for (let M = 0; M < MASKS; M++) {
+    const row = out[M] as number[];
+    for (let m = 0; m < MASKS; m++) {
+      const n = bucket[m] ?? 0;
+      if (n === 0 || (m & ~M) !== 0) continue;
+      COLOURS.forEach(([, bit], k) => {
+        if (m & bit) row[k] = (row[k] ?? 0) + n;
+      });
+    }
+  }
+  return out;
+}
+
 interface PlayableCounts {
   nonland: number[];
+  /** [identity mask][WUBRG index]: owned nonland cards inside the identity that contain the colour. */
+  nonlandByColour: number[][];
   land: number[];
   roles: { role: string; target: number; tagged: ReadonlySet<string>; counts: number[] }[];
 }
@@ -254,6 +304,7 @@ function countPlayables(
   }
   return {
     nonland: subsetSums(nonland),
+    nonlandByColour: colourSums(nonland),
     land: subsetSums(land),
     roles: roleBuckets.map((r) => ({
       role: r.role,
@@ -550,14 +601,21 @@ function scoreCombos(
   };
 }
 
+/** Owned commanders are in the playable counts for their identity; they are not deck fillers. */
+function ownedCommanders(
+  ctx: ScoreContext,
+  cmds: readonly CardFacts[],
+  counted: (c: CardFacts) => boolean,
+): number {
+  return cmds.filter((c) => ctx.owned.has(c.card.oid) && c.legal && !c.basic && counted(c)).length;
+}
+
 function scoreViability(
   ctx: ScoreContext,
   cmds: readonly CardFacts[],
   cmdMask: number,
 ): CommanderBreakdown["viability"] {
-  // Owned commanders are in the playable counts for their identity; they are not deck fillers.
-  const self = (counted: (c: CardFacts) => boolean): number =>
-    cmds.filter((c) => ctx.owned.has(c.card.oid) && c.legal && !c.basic && counted(c)).length;
+  const self = (counted: (c: CardFacts) => boolean): number => ownedCommanders(ctx, cmds, counted);
   const nonlandPlayables = (ctx.playables.nonland[cmdMask] ?? 0) - self((c) => !c.land);
   const landPlayables = (ctx.playables.land[cmdMask] ?? 0) - self((c) => c.land);
   const roles: RoleCount[] = ctx.playables.roles.map((r) => ({
@@ -579,6 +637,33 @@ function scoreViability(
   };
 }
 
+/** Owned nonland cards per identity colour; the weakest colour decides (see the file header). */
+function scoreCoverage(
+  ctx: ScoreContext,
+  cmds: readonly CardFacts[],
+  cmdMask: number,
+): CommanderBreakdown["coverage"] {
+  const { minColourCards, coverageFloor } = ctx.cfg;
+  const counts = ctx.playables.nonlandByColour[cmdMask] ?? [];
+  const colours: ColourCoverage[] = [];
+  COLOURS.forEach(([colour, bit], k) => {
+    if ((cmdMask & bit) === 0) return;
+    const owned = (counts[k] ?? 0) - ownedCommanders(ctx, cmds, (c) => !c.land && (c.mask & bit) !== 0);
+    colours.push({ colour, owned, score: Math.min(1, owned / minColourCards) });
+  });
+  const score = colours.reduce((s, c) => Math.min(s, c.score), 1);
+  return {
+    score,
+    factor: coverageFloor + (1 - coverageFloor) * score,
+    minColourCards,
+    colours,
+    uncovered: colours
+      .filter((c) => c.owned === 0)
+      .map((c) => c.colour)
+      .join(""),
+  };
+}
+
 /**
  * Scores one commander, or a partner pair (two entries in `cmds`, CR 702.124c: combined identity; the page
  * is the pair page, the commanders you do not own are all bought).
@@ -597,6 +682,7 @@ function scoreCommander(
   const list = scoreList(ctx, cmdOids, cmdMask, page);
   const combos = scoreCombos(ctx, cmdOids, cmdMask, list.listed);
   const viability = scoreViability(ctx, cmds, cmdMask);
+  const coverage = scoreCoverage(ctx, cmds, cmdMask);
 
   const prices = cmds.map((c) => ctx.price(c.card.oid));
   const cmdEur = prices.some((p) => p === null) ? null : prices.reduce<number>((s, p) => s + (p ?? 0), 0);
@@ -614,6 +700,7 @@ function scoreCommander(
   const w = cfg.weights;
   const score =
     100 *
+    coverage.factor *
     (w.staples * components.staples +
       w.synergy * components.synergy +
       w.combos * components.combos +
@@ -631,7 +718,7 @@ function scoreCommander(
     commander: { owned, eur: cmdEur },
     edhrec,
     ...(cmds.length > 1 ? { pair: cmds.map((c) => ({ oid: c.card.oid, name: c.card.name })) } : {}),
-    breakdown: { staples: list.staples, synergy: list.synergy, combos, cost, viability, gate },
+    breakdown: { staples: list.staples, synergy: list.synergy, combos, cost, viability, gate, coverage },
   };
 }
 
@@ -643,9 +730,10 @@ function median(xs: number[]): number {
 }
 
 /**
- * Prices the missingToPrice most-included missing cards (inclusion ≥ minPricedInclusion) plus the commander
- * when not owned (`commander` non-null). Unknown prices are estimated at the median known price of
- * those cards (0 if none is known).
+ * Prices the missingToPrice most-included missing cards (inclusion ≥ minPricedInclusion) plus the commanders
+ * you do not own (`commanders`). Unknown prices are estimated at the median known price of those cards and
+ * commanders (0 if none is known). The score uses scoredEur: each missing card capped at maxCardEur, the
+ * commanders uncapped.
  */
 function scoreCost(
   ctx: ScoreContext,
@@ -661,22 +749,32 @@ function scoreCost(
   const known = priced.flatMap((m) => (m.eur === null ? [] : [m.eur]));
   for (const c of commanders) if (c.eur != null) known.push(c.eur);
   const estimate = median(known);
+  const cap = cfg.maxCardEur;
   let missingStaplesEur = 0;
   let unpricedCount = 0;
+  let scoredEur = 0;
+  let cappedCount = 0;
   for (const m of priced) {
+    const eur = m.eur ?? estimate;
     if (m.eur === null) unpricedCount++;
     else missingStaplesEur += m.eur;
+    scoredEur += Math.min(eur, cap);
+    if (eur > cap) cappedCount++;
   }
   let commanderEur = 0;
   for (const c of commanders) {
     if (c.eur === null) unpricedCount++;
     else commanderEur += c.eur;
+    scoredEur += c.eur ?? estimate;
   }
   const estimatedEur = unpricedCount * estimate;
   const buyEur = missingStaplesEur + commanderEur + estimatedEur;
   return {
-    score: cfg.costScaleEur / (cfg.costScaleEur + buyEur),
+    score: cfg.costScaleEur / (cfg.costScaleEur + scoredEur),
     buyEur,
+    scoredEur,
+    cappedCount,
+    maxCardEur: cap,
     missingStaplesEur,
     missingCount: priced.length,
     unpricedCount,
@@ -735,7 +833,8 @@ export function rankCommanders(
     for (const id of ids) {
       const f = facts(id);
       // A Background (CR 702.124k) is an enchantment, so it fails canBeCommander and Background pairs are
-      // dropped here; Doctor pairs (702.124m) are not in the cache.
+      // dropped here. Doctor pairs (702.124m: a Time Lord Doctor and a creature with Doctor's companion) can
+      // be cached from the listing ("A // B"); both halves are legendary creatures, so they are ranked.
       if (f?.legal && canBeCommander(f.card)) cmds.push(f);
     }
     if (cmds.length !== ids.length) continue;

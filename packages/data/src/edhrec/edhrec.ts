@@ -267,7 +267,11 @@ function resolveListedPair(
   return null;
 }
 
-/** Pair pages (fallback for pairs the listing did not carry): a miss is normal and never counts toward the consecutive-failure abort; a block still stops. */
+/**
+ * Pair pages (fallback for pairs the listing did not carry). A miss is normal and never aborts the run, but
+ * `maxConsecutiveFailures` (default EDHREC_MAX_CONSECUTIVE_FAILURES, 8) misses in a row stop the pair phase;
+ * a block (EdhrecAbort) or the deadline stops it too. Singles already fetched are always kept.
+ */
 async function fetchPairs(
   o: FetchEdhrecOptions,
   commanders: Record<string, EdhrecCommander>,
