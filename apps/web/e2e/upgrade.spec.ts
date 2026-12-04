@@ -1,0 +1,261 @@
+import { mkdirSync } from "node:fs";
+import { gzipSync } from "node:zlib";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+
+const BASE = process.env.BASE_PATH ?? "/edh-lab";
+const SHOTS = process.env.SHOT_DIR ?? "test-results/screens";
+
+// A small red world: one commander, 90 red or colourless cards (60 get imported), basics and Wastes.
+const card = (over: Record<string, unknown> & { oid: string; name: string }) => ({
+  layout: "normal",
+  mc: "",
+  mv: 0,
+  type: "Artifact",
+  text: "",
+  ci: "",
+  colors: "",
+  kw: [],
+  leg: { commander: "legal" },
+  eur: 1,
+  img: "",
+  set: "tst",
+  ...over,
+});
+
+const TYPES = ["Creature — Goblin", "Instant", "Sorcery", "Artifact", "Enchantment", "Creature — Elf"];
+const cmdr = card({
+  oid: "cmd-krenko",
+  name: "Krenko Test, Goblin Boss",
+  mc: "{2}{R}{R}",
+  mv: 4,
+  type: "Legendary Creature — Goblin Warrior",
+  ci: "R",
+  colors: "R",
+  rank: 3,
+  img: "https://cards.scryfall.io/normal/front/test/cmd.jpg",
+});
+const reds = Array.from({ length: 90 }, (_, i) =>
+  card({
+    oid: `red-${i}`,
+    name: `Red Card ${String(i).padStart(2, "0")}`,
+    mc: i % 4 === 0 ? `{${(i % 5) + 1}}` : `{${(i % 4) + 1}}{R}`,
+    mv: (i % 6) + 1,
+    type: TYPES[i % TYPES.length],
+    ci: i % 4 === 0 ? "" : "R",
+    colors: i % 4 === 0 ? "" : "R",
+    eur: 0.4 + (i % 5) * 0.8,
+    rank: 100 + i,
+    img: `https://cards.scryfall.io/normal/front/test/${i}.jpg`,
+  }),
+);
+const basics = [
+  card({ oid: "basic-R", name: "Mountain", type: "Basic Land — Mountain", ci: "R", eur: 0.05, set: "tst" }),
+  card({ oid: "basic-C", name: "Wastes", type: "Basic Land", eur: 0.1 }),
+];
+const world = [cmdr, ...reds, ...basics];
+
+const roles = {
+  ramp: reds.slice(0, 14).map((c) => c.oid),
+  draw: reds.slice(14, 26).map((c) => c.oid),
+  removal: reds.slice(26, 38).map((c) => c.oid),
+  boardwipe: reds.slice(38, 42).map((c) => c.oid),
+  tutor: reds.slice(42, 45).map((c) => c.oid),
+  "protects-creature": reds.slice(45, 50).map((c) => c.oid),
+};
+const edhrec = {
+  commanders: {
+    [cmdr.oid]: {
+      n: 3,
+      deckCount: 5000,
+      themes: ["Goblins"],
+      cards: reds.map((c, i) => [c.oid, Math.max(2, 85 - i), i < 12 ? 0.4 : 0.05]),
+    },
+  },
+};
+
+const SVG = (url: string) => {
+  const h = [...url].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 360, 7);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680"><rect width="488" height="680" fill="hsl(${h} 45% 38%)"/><rect x="24" y="24" width="440" height="632" rx="18" fill="none" stroke="#e6c068" stroke-width="6"/></svg>`;
+};
+
+interface Opts {
+  edhrec?: boolean;
+}
+
+async function serve(page: Page, o: Opts = {}) {
+  await page.route(
+    /\/data\/(meta\.json|cards\.json\.gz|prints\.json\.gz|edhrec\.json\.gz|roles\.json)$/,
+    async (route) => {
+      const name = route.request().url().split("/").pop() as string;
+      if (name === "meta.json") {
+        await route.fulfill({
+          json: {
+            schemaVersion: 1,
+            builtAt: "2026-01-01T00:00:00.000Z",
+            counts: { cards: world.length, prints: 0 },
+          },
+        });
+      } else if (name === "cards.json.gz") {
+        await route.fulfill({
+          body: gzipSync(JSON.stringify(world)),
+          contentType: "application/octet-stream",
+        });
+      } else if (name === "prints.json.gz") {
+        await route.fulfill({ body: gzipSync("[]"), contentType: "application/octet-stream" });
+      } else if (name === "edhrec.json.gz") {
+        if (o.edhrec === false) await route.fulfill({ status: 404, body: "" });
+        else
+          await route.fulfill({
+            body: gzipSync(JSON.stringify(edhrec)),
+            contentType: "application/octet-stream",
+          });
+      } else {
+        await route.fulfill({ json: roles });
+      }
+    },
+  );
+  await page.route(/cards\.scryfall\.io|api\.scryfall\.com/, (route) =>
+    route.fulfill({ body: SVG(route.request().url()), contentType: "image/svg+xml" }),
+  );
+}
+
+// Own the weaker half: the strong cards (low index) are the ones worth buying.
+const ownedList = reds
+  .slice(30, 90)
+  .map((c) => `1 ${c.name}`)
+  .concat(["1 Krenko Test, Goblin Boss"])
+  .join("\n");
+
+async function importOwned(page: Page) {
+  await page.goto(`${BASE}/collection/import/`);
+  await page.getByLabel("Paste a list or CSV").fill(ownedList);
+  await page.getByRole("button", { name: "Preview" }).click();
+  await page.getByRole("button", { name: "Add to collection" }).click();
+  await expect(page.getByTestId("import-message")).toContainText("Added");
+}
+
+async function saveDeck(page: Page) {
+  await page.goto(`${BASE}/decks/build/`);
+  await page.getByLabel("Search commanders").fill("Krenko");
+  await page.getByRole("button", { name: "Build with Krenko Test, Goblin Boss" }).click();
+  await page.getByLabel("Budget for buys (EUR)").fill("0");
+  await page.getByRole("button", { name: "Build deck" }).click();
+  await expect(page.getByTestId("deck-view")).toBeVisible();
+  await page.getByLabel("Deck name").fill("Goblin pile");
+  await page.getByRole("button", { name: "Save deck" }).click();
+  await expect(page.getByTestId("save-state")).toContainText("Saved on this device");
+}
+
+async function ready(page: Page) {
+  await serve(page);
+  await importOwned(page);
+  await saveDeck(page);
+  await page.goto(`${BASE}/decks/upgrade/`);
+  await expect(page.getByTestId("spend")).toBeVisible();
+}
+
+const spentOf = async (page: Page): Promise<number> =>
+  Number(((await page.getByTestId("total").textContent()) ?? "").replace(/[^0-9.]/g, ""));
+
+test("empty: no saved decks points to the builder", async ({ page }) => {
+  await serve(page);
+  await page.goto(`${BASE}/decks/upgrade/`);
+  await expect(page.getByRole("heading", { level: 1, name: "Upgrade a deck" })).toBeVisible();
+  await expect(page.getByTestId("upgrade-empty")).toContainText("No saved decks yet");
+  await page.getByRole("link", { name: "Open the deck builder" }).click();
+  await expect(page).toHaveURL(new RegExp(`${BASE}/decks/build/$`));
+});
+
+test("the decks page links to the upgrader", async ({ page }) => {
+  await serve(page);
+  await page.goto(`${BASE}/decks/`);
+  await page.getByRole("link", { name: "Upgrade a saved deck" }).click();
+  await expect(page).toHaveURL(new RegExp(`${BASE}/decks/upgrade/$`));
+});
+
+test("budget: buys stay under the budget; rows have images, prices and the caveat", async ({ page }) => {
+  await ready(page);
+  await page.getByLabel("Budget in euros").fill("4");
+  await expect(page.getByTestId("buy-row").first()).toBeVisible();
+  const spent = await spentOf(page);
+  expect(spent).toBeGreaterThan(0);
+  expect(spent).toBeLessThanOrEqual(4);
+  const row = page.getByTestId("buy-row").first();
+  await expect(row.locator("img")).toBeVisible();
+  await expect(row.getByTestId("price")).toContainText("€");
+  await expect(page.getByTestId("wants-caveat")).toContainText("Cardmarket Wants format is unverified");
+  await page.getByLabel("Budget in euros").fill("40");
+  await expect.poll(() => spentOf(page)).toBeGreaterThanOrEqual(spent);
+  await page.getByLabel("Budget in euros").fill("0");
+  await expect(page.getByTestId("buys-empty")).toBeVisible();
+});
+
+test("wants: copy and downloads", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await ready(page);
+  await page.getByLabel("Budget in euros").fill("20");
+  const text = page.getByTestId("wants-text");
+  await expect(text).toHaveValue(/^1 Red Card \d\d\n/);
+  await page.getByRole("button", { name: "Copy Wants" }).click();
+  await expect(page.getByText("Copied to the clipboard.")).toBeVisible();
+  const clip = await page.evaluate(() => navigator.clipboard.readText());
+  expect(clip.replace(/\r/g, "")).toBe(await text.inputValue());
+  const [txt] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download .txt" }).click(),
+  ]);
+  expect(txt.suggestedFilename()).toBe("goblin-pile-wants.txt");
+  const [csv] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download CSV" }).click(),
+  ]);
+  expect(csv.suggestedFilename()).toBe("goblin-pile-buys.csv");
+});
+
+test("the budget is remembered after a reload", async ({ page }) => {
+  await ready(page);
+  await page.getByLabel("Budget in euros").fill("12");
+  await page.reload();
+  await expect(page.getByLabel("Budget in euros")).toHaveValue("12");
+});
+
+test("error: a failed data load says so", async ({ page }) => {
+  await serve(page);
+  await page.route(/\/data\/cards\.json\.gz$/, (r) => r.fulfill({ status: 500, body: "" }));
+  await page.goto(`${BASE}/decks/upgrade/`);
+  await expect(page.getByTestId("data-error")).toBeVisible();
+});
+
+for (const theme of ["dark", "light"] as const) {
+  test(`axe: upgrader has no serious or critical issues (${theme})`, async ({ page }) => {
+    await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);
+    await ready(page);
+    await page.getByLabel("Budget in euros").fill("20");
+    await expect(page.getByTestId("buy-row").first()).toBeVisible();
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    const bad = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    expect(bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+  });
+
+  for (const w of [390, 768, 1440] as const) {
+    test(`screenshot: upgrader ${w}px ${theme}`, async ({ page }) => {
+      mkdirSync(SHOTS, { recursive: true });
+      await page.setViewportSize({ width: w, height: 900 });
+      await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);
+      await ready(page);
+      await page.getByLabel("Budget in euros").fill("20");
+      await expect(page.getByTestId("buy-row").first()).toBeVisible();
+      await page.evaluate(async () => {
+        for (let y = 0; y < document.body.scrollHeight; y += 700) {
+          window.scrollTo(0, y);
+          await new Promise((r) => setTimeout(r, 40));
+        }
+        window.scrollTo(0, 0);
+      });
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: `${SHOTS}/upgrade-${w}-${theme}.png`, fullPage: true });
+      await page.screenshot({ path: `${SHOTS}/upgrade-${w}-${theme}-top.png`, fullPage: false });
+    });
+  }
+}
