@@ -41,8 +41,30 @@ export interface CardProfile {
   name: string;
   kind: CardKind;
   cost: ManaCost;
-  /** A land: colours it taps for, mana per tap, when it enters tapped, and what it fetches (fetch lands). */
-  land?: { colours: ColourMask; amount: number; tapped: "never" | "always" | "unless"; fetch?: ColourMask };
+  /**
+   * A land: colours it taps for, mana per tap, when it enters tapped, and what it fetches (fetch lands).
+   * `tapped: "unless"` (CR 614.1d) always comes with exactly one condition, `otherLands` or `opponentsMin`;
+   * "never" and "always" come with neither.
+   */
+  land?: {
+    colours: ColourMask;
+    amount: number;
+    tapped: "never" | "always" | "unless";
+    fetch?: ColourMask;
+    /**
+     * With `tapped: "unless"`: the land enters untapped iff the number of OTHER lands you control as it
+     * enters is in [min, max], both inclusive. max 99 means no upper bound (99, not Infinity, keeps the
+     * profile JSON-safe). Check lands and snarls [1, 99], battle and slow lands [2, 99], fast lands and
+     * Starting Town [0, 2], threshold lands such as Mystic Sanctuary [3, 99], "If you control two or more
+     * other lands, this land enters tapped" [0, 1].
+     */
+    otherLands?: [number, number];
+    /**
+     * With `tapped: "unless"`: the land enters untapped iff the game has at least this many opponents
+     * (`GoldfishOptions.opponents`). Crowd lands ("unless you have two or more opponents") have 2.
+     */
+    opponentsMin?: number;
+  };
   /** A nonland mana source: rocks, dorks (`sick`), rituals and Treasure makers (`once`). */
   mana?: { amount: number; colours: ColourMask; sick: boolean; once: boolean };
   /** Land ramp: lands put onto the battlefield and into hand; `types` 0 = any basic. */
