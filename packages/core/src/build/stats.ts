@@ -121,8 +121,9 @@ const round2 = (x: number): number => Math.round(x * 100) / 100;
 
 /**
  * Assembles a BuiltDeck from picks: validates with validateCommanderDeck, computes stats and the role
- * report, and lists shortfalls (roles below their minimum, a deck short of 100, plus `extra` from the
- * builder).
+ * report, and lists shortfalls (roles below their minimum, fewer nonland cards or lands than the targets,
+ * a deck short of 100). `extra` holds the builder's more specific messages; it replaces the generic
+ * nonland/lands ones. Edits call this too, so the shortfalls stay current.
  */
 export function finaliseDeck(
   base: {
@@ -142,6 +143,24 @@ export function finaliseDeck(
   const stats = deckStats(base.commanders, base.picks, base.colourIdentity);
   const roles = roleReport(stats.roleCounts, base.targets, hasData);
   const shortfalls: Shortfall[] = [...extra];
+  // Nonland and land counts against the targets; the builder's own messages (in `extra`) win.
+  const nonlandTarget = DECK_SIZE - base.commanders.length - base.targets.lands;
+  if (stats.nonlands < nonlandTarget && !extra.some((s) => s.kind === "nonland")) {
+    shortfalls.push({
+      kind: "nonland",
+      wanted: nonlandTarget,
+      got: stats.nonlands,
+      message: `Only ${stats.nonlands} of ${nonlandTarget} nonland cards.`,
+    });
+  }
+  if (stats.lands < base.targets.lands && !extra.some((s) => s.kind === "lands")) {
+    shortfalls.push({
+      kind: "lands",
+      wanted: base.targets.lands,
+      got: stats.lands,
+      message: `Only ${stats.lands} of ${base.targets.lands} lands.`,
+    });
+  }
   for (const r of roles) {
     if (r.status !== "short") continue;
     shortfalls.push({

@@ -33,10 +33,19 @@ export const DEFAULT_ROLE_TARGETS: Readonly<Record<BuildRole, RoleTarget>> = {
   wipe: { min: 2, max: 5 },
   tutor: { min: 1, max: 5 },
   protection: { min: 2, max: 6 },
-  wincon: { min: 2, max: 8 },
+  // Tagger's `win-condition` holds only alternate-win cards (~60), so it is informational by default.
+  wincon: { min: 0, max: 8 },
 };
 
 export const DEFAULT_LANDS = 37;
+
+/**
+ * Tagger's `tutor` tag also covers land searchers (Cultivate, Farseek, Evolving Wilds). A card that is a
+ * land or also has `ramp` does not count as a tutor, so those never use up the tutor cap.
+ */
+export function cleanRoles(roles: readonly BuildRole[], land: boolean): BuildRole[] {
+  return land || roles.includes("ramp") ? roles.filter((r) => r !== "tutor") : [...roles];
+}
 
 /** Share of nonland cards at MV 0..6 and 7+. */
 export const DEFAULT_CURVE: readonly number[] = [0.02, 0.1, 0.24, 0.22, 0.17, 0.11, 0.08, 0.06];

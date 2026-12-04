@@ -7,7 +7,7 @@ import type { CompactCard } from "../card.ts";
 import { isBasicLand, isLand } from "../card-helpers.ts";
 import type { RolesInput } from "../rank/types.ts";
 import { finaliseDeck } from "./stats.ts";
-import { BUILD_ROLES, DEFAULT_ROLE_TAGS } from "./targets.ts";
+import { BUILD_ROLES, cleanRoles, DEFAULT_ROLE_TAGS } from "./targets.ts";
 import type { BuildPick, BuildRole, BuiltDeck, PickSource } from "./types.ts";
 
 export interface AddOptions {
@@ -68,7 +68,7 @@ export function addCard(
       source === "buy"
         ? `Added by you. Buy${eur === null ? "" : ` for €${eur.toFixed(2)}`}.`
         : "Added by you.",
-    roles: rolesOf(card.oid, roles, opts.roleTags),
+    roles: cleanRoles(rolesOf(card.oid, roles, opts.roleTags), isLand(card)),
     eur,
     land: isLand(card),
   };

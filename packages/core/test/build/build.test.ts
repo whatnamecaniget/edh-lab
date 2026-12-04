@@ -432,4 +432,114 @@ describe("editing", () => {
     expect(d.buys.count).toBe(1);
     expect(d.buys.totalEur).toBeCloseTo(spare.eur ?? 0);
   });
+
+  it("keeps the nonland and land shortfalls current after edits", () => {
+    const thinDeck = build(own(reds.slice(0, 20)));
+    const card = thinDeck.picks.find((p) => !p.land) as BuiltDeck["picks"][number];
+    const d = removeCard(thinDeck, card.card.oid);
+    expect(d.shortfalls).toContainEqual(expect.objectContaining({ kind: "nonland", wanted: 62, got: 19 }));
+
+    const mountain = deck.picks.find((p) => p.card.name === "Mountain") as BuiltDeck["picks"][number];
+    const moreLand = swapCards(deck, victim.card.oid, mountain.card, roles);
+    expect(moreLand.shortfalls).toContainEqual(
+      expect.objectContaining({ kind: "nonland", wanted: 62, got: 61 }),
+    );
+    const lessLand = swapCards(deck, mountain.card.oid, spare, roles);
+    expect(lessLand.shortfalls).toContainEqual(
+      expect.objectContaining({ kind: "lands", wanted: 37, got: 36 }),
+    );
+  });
+});
+
+describe("role tags and caps", () => {
+  const ramp = mk({ oid: "rampy", name: "Rampy", ci: "R", type: "Sorcery" });
+  const tutor = mk({ oid: "tutory", name: "Tutory", ci: "R", type: "Sorcery" });
+  const fetch = mk({ oid: "fetchy", name: "Fetchy", ci: "", mv: 0, type: "Land" });
+  const tagRoles: RolesInput = { ramp: ["rampy"], tutor: ["rampy", "tutory", "fetchy"] };
+
+  it("does not count land searchers (ramp or lands tagged tutor) as tutors", () => {
+    const cards = [alpha, ramp, tutor, fetch, ...basics()];
+    const page: EdhrecInput = { commanders: edhrecPage(alpha.oid, [fetch]) };
+    const d = buildDeck(alpha, own([ramp, tutor, fetch]), cards, page, tagRoles, {}, {});
+    expect(d.picks.find((p) => p.card.oid === "rampy")?.roles).toEqual(["ramp"]);
+    expect(d.picks.find((p) => p.card.oid === "tutory")?.roles).toEqual(["tutor"]);
+    expect(d.picks.find((p) => p.card.oid === "fetchy")?.roles).toEqual([]);
+    expect(d.stats.roleCounts.tutor).toBe(1);
+    const added = addCard(removeCard(d, "rampy"), ramp, tagRoles);
+    expect(added.picks.find((p) => p.card.oid === "rampy")?.roles).toEqual(["ramp"]);
+  });
+
+  it("goes over a role cap rather than adding basic lands, and says so", () => {
+    const wipes = Array.from({ length: 30 }, (_, i) =>
+      mk({ oid: `wipe-${i}`, name: `Wipe ${i}`, ci: "R", mv: (i % 5) + 2, type: "Sorcery" }),
+    );
+    const cards = [alpha, ...wipes, ...basics()];
+    const d = buildDeck(
+      alpha,
+      own(wipes),
+      cards,
+      { commanders: {} },
+      { boardwipe: wipes.map((w) => w.oid) },
+      {},
+      {},
+    );
+    expect(d.validation.ok).toBe(true);
+    expect(d.stats.nonlands).toBe(30);
+    const wipe = d.roles.find((r) => r.role === "wipe");
+    expect(wipe).toMatchObject({ count: 30, max: 5, status: "over" });
+    expect(d.shortfalls.some((s) => s.kind === "role")).toBe(false);
+    expect(d.picks.filter((p) => /board wipes cap/.test(p.reason))).toHaveLength(25);
+    const nonland = d.shortfalls.find((s) => s.kind === "nonland");
+    expect(nonland?.message).toMatch(/role caps lifted for 25/);
+  });
+
+  it("does not let role caps keep an owned land out", () => {
+    const rampLands = Array.from({ length: 20 }, (_, i) =>
+      mk({ oid: `rl-${i}`, name: `Ramp Land ${i}`, ci: "R", mv: 0, type: "Land" }),
+    );
+    const cards = [alpha, ...reds, ...rampLands, ...basics()];
+    const page: EdhrecInput = { commanders: edhrecPage(alpha.oid, [...reds, ...rampLands]) };
+    const r: RolesInput = { ...roles, ramp: [...(roles.ramp ?? []), ...rampLands.map((l) => l.oid)] };
+    const d = buildDeck(alpha, own([...reds, ...rampLands]), cards, page, r, {}, {});
+    for (const l of rampLands) expect(d.picks.some((p) => p.card.oid === l.oid)).toBe(true);
+    expect(d.validation.ok).toBe(true);
+  });
+
+  it("wincon is informational by default (Tagger's tag is alternate wins only)", () => {
+    expect(resolveTargets({}, 99).roles.wincon.min).toBe(0);
+  });
+});
+
+describe("buys: value per euro", () => {
+  it("spends the budget on a cheap card before a pricier one with a bit more inclusion", () => {
+    const pricey = mk({ oid: "pricey", name: "Pricey", ci: "R", eur: 4 });
+    const cheap = mk({ oid: "cheap", name: "Cheap", ci: "R", eur: 0.2 });
+    const owned = reds.slice(0, 61);
+    const page: EdhrecInput = {
+      commanders: {
+        [alpha.oid]: {
+          deckCount: 100,
+          themes: [],
+          cards: [
+            [pricey.oid, 90, 0],
+            [cheap.oid, 80, 0],
+          ],
+        },
+      },
+    };
+    const d = buildDeck(
+      alpha,
+      own(owned),
+      [alpha, ...reds, pricey, cheap, ...basics()],
+      page,
+      {},
+      {},
+      {
+        budgetEur: 4.1,
+      },
+    );
+    // Both cannot fit (4.20 > 4.10); by score alone Pricey would win, by value per euro Cheap does.
+    const bought = d.picks.filter((p) => p.source === "buy").map((p) => p.card.oid);
+    expect(bought).toEqual(["cheap"]);
+  });
 });

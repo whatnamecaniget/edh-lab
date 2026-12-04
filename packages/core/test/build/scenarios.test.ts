@@ -168,7 +168,8 @@ describe("buildDeck scenarios", () => {
       it("keeps roles within targets, or reports the shortfall", () => {
         for (const r of deck.roles) {
           if (r.status === "no-data") continue;
-          expect(r.count).toBeLessThanOrEqual(r.max);
+          // Over a cap only instead of a basic land; reported as "over", never as a shortfall.
+          if (r.count > r.max) expect(r.status).toBe("over");
           if (r.count < r.min) {
             expect(r.status).toBe("short");
             expect(deck.shortfalls).toContainEqual(expect.objectContaining({ kind: "role", role: r.role }));

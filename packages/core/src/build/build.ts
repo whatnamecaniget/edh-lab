@@ -9,16 +9,19 @@
  * Score of a candidate (i = inclusion / 100, s = synergy, both the best over the commanders' pages):
  *   on the EDHREC list:  0.1 + i + 0.5·max(0, s)
  *   off the list:        0.01 + 0.04·popularity (from CompactCard.rank) + 0.03·min(2, roles)
- *   × (1 + variety·(u − ½)), u a seeded hash of the oracle id; × 0.7 for a buy.
+ *   × (1 + variety·(u − ½)), u a seeded hash of the oracle id;
+ *   a buy × 0.7 / (1 + eur / 2): value per euro, so the budget goes on cheap cards first.
  * Lands get + 0.15 per extra identity colour they make (multicolour decks only).
+ * Roles come from Tagger tags (cleanRoles: land searchers tagged `tutor` count as ramp, not tutors).
  *
  * Steps, each greedy and deterministic (ties: seeded hash, then oracle id):
  * 1. Role minimums, in BUILD_ROLES order: the best nonland card with the role, until the minimum is met.
  * 2. The other nonland slots (99 − land target): the best card, × 0.6 if its curve bucket is full. Buys here
- *    need at least `minBuyInclusion` % inclusion. A card never takes a role above its maximum.
+ *    need at least `minBuyInclusion` % inclusion. A card does not take a role above its maximum, unless
+ *    the slot would otherwise go to a basic land: then a second pass lifts the caps (role status "over").
  * 3. Nonbasic lands, up to the land target: those on the EDHREC list or making 2+ identity colours; at most
  *    4 lands that make none of a coloured deck's colours. Owned lands first; only fixing lands (2+
- *    colours) are bought, and only for slots a basic would otherwise take.
+ *    colours) are bought, and only for slots a basic would otherwise take. Role caps do not apply.
  * 4. Basic lands for the remaining land slots and any nonland slots left empty, split between the colours
  *    by the pips of the nonland cards (each colour at least 15 %), net of the nonbasic lands' sources.
  *    Without a basic land for the identity (no Wastes in the pool), owned lands and then any remaining
@@ -33,7 +36,14 @@ import { BANNED_AS_COMPANION, DECK_SIZE } from "../deck.ts";
 import type { EdhrecInput, OwnedCard, RolesInput } from "../rank/types.ts";
 import { colourMask } from "../search/values.ts";
 import { finaliseDeck, landColours, manaPips, roleLabel, rolesWithData } from "./stats.ts";
-import { BUILD_ROLES, CURVE_BUCKETS, curveBucket, DEFAULT_ROLE_TAGS, resolveTargets } from "./targets.ts";
+import {
+  BUILD_ROLES,
+  CURVE_BUCKETS,
+  cleanRoles,
+  curveBucket,
+  DEFAULT_ROLE_TAGS,
+  resolveTargets,
+} from "./targets.ts";
 import type {
   BuildOptions,
   BuildPick,
@@ -48,6 +58,8 @@ import type {
 type CardPool = ReadonlyMap<string, CompactCard> | readonly CompactCard[];
 
 const BUY_FACTOR = 0.7;
+/** EUR at which a buy's score halves (on top of BUY_FACTOR). */
+const BUY_PRICE_SCALE = 2;
 const FULL_BUCKET_FACTOR = 0.6;
 const FIXING_BONUS = 0.15;
 const MAX_COLOURLESS_LANDS = 4;
@@ -281,8 +293,8 @@ function collectCandidates(
     const eur = cfg.prices?.has(oid) ? (cfg.prices.get(oid) ?? null) : card.eur;
     const entry = list.get(oid);
     if (!isOwned && (entry === undefined || entry.inclusion <= 0)) continue;
-    const roles = rolesOf.get(oid) ?? [];
     const land = isLand(card);
+    const roles = cleanRoles(rolesOf.get(oid) ?? [], land);
     const makes = land ? landColours(card, identity) : "";
     const tie = hashUnit(cfg.seed, oid);
     let score = entry
@@ -292,7 +304,7 @@ function collectCandidates(
         0.03 * Math.min(2, roles.length);
     if (land && identity.length >= 2 && makes.length >= 2) score += FIXING_BONUS * (makes.length - 1);
     score *= 1 + cfg.variety * (hashUnit(cfg.seed ^ 0x5bd1e995, oid) - 0.5);
-    if (!isOwned) score *= BUY_FACTOR;
+    if (!isOwned) score *= BUY_FACTOR / (1 + (eur ?? 0) / BUY_PRICE_SCALE);
     const c: Candidate = {
       card,
       owned: isOwned,
@@ -314,7 +326,7 @@ function collectCandidates(
   return [...byName.values()].sort(byScore);
 }
 
-/** Step 1: nonbasic lands. */
+/** Step 3: nonbasic lands. Role caps do not apply: a land never displaces a spell, only a basic. */
 function pickLands(
   st: BuildState,
   lands: readonly Candidate[],
@@ -333,7 +345,7 @@ function pickLands(
     if (!c.owned && (!fixing || (c.inclusion ?? 0) < st.cfg.minBuyInclusion)) continue;
     const none = identity.length > 0 && c.makes === "";
     if (none && colourless >= MAX_COLOURLESS_LANDS) continue;
-    if (!affordable(st, c) || !underRoleMax(st, c)) continue;
+    if (!affordable(st, c)) continue;
     take(st, c);
     count += 1;
     if (none) colourless += 1;
@@ -342,7 +354,7 @@ function pickLands(
   }
 }
 
-/** Step 2: role minimums. */
+/** Step 1: role minimums. */
 function pickRoles(st: BuildState, nonlands: readonly Candidate[], slots: number, picks: BuildPick[]): void {
   for (const role of BUILD_ROLES) {
     if (!st.hasData[role]) continue;
@@ -358,8 +370,18 @@ function pickRoles(st: BuildState, nonlands: readonly Candidate[], slots: number
   }
 }
 
-/** Step 3: the other nonland slots, by score with the curve as a soft target. */
-function pickFill(st: BuildState, nonlands: readonly Candidate[], slots: number, picks: BuildPick[]): void {
+/**
+ * Step 2: the other nonland slots, by score with the curve as a soft target. With `liftCaps`, role maximums
+ * are ignored (a card over a cap beats a basic land); returns how many cards went over a cap.
+ */
+function pickFill(
+  st: BuildState,
+  nonlands: readonly Candidate[],
+  slots: number,
+  picks: BuildPick[],
+  liftCaps = false,
+): number {
+  let over = 0;
   while (picks.length < slots) {
     let best: Candidate | undefined;
     let bestScore = Number.NEGATIVE_INFINITY;
@@ -368,7 +390,7 @@ function pickFill(st: BuildState, nonlands: readonly Candidate[], slots: number,
       if (c.score < bestScore || (c.score === bestScore && best !== undefined)) break;
       if (st.taken.has(c.card.oid)) continue;
       if (!c.owned && (c.inclusion ?? 0) < st.cfg.minBuyInclusion) continue;
-      if (!affordable(st, c) || !underRoleMax(st, c)) continue;
+      if (!affordable(st, c) || (!liftCaps && !underRoleMax(st, c))) continue;
       const full = (st.curve[c.bucket] ?? 0) >= (st.targets.curve[c.bucket] ?? 0);
       const s = full ? c.score * FULL_BUCKET_FACTOR : c.score;
       if (s > bestScore) {
@@ -376,18 +398,24 @@ function pickFill(st: BuildState, nonlands: readonly Candidate[], slots: number,
         bestScore = s;
       }
     }
-    if (!best) return;
+    if (!best) return over;
+    const capped = best.roles.filter((r) => st.hasData[r] && st.roleCounts[r] + 1 > st.targets.roles[r].max);
     take(st, best);
     const why: PickWhy =
       best.inclusion === undefined ? "filler" : (best.synergy ?? 0) >= SYNERGY_REASON ? "synergy" : "staple";
-    const lead =
+    let lead =
       best.inclusion !== undefined
         ? ""
         : best.roles.length > 0
           ? `Not on the EDHREC list; ${best.roles.map(roleLabel).join(", ")}.`
           : "Filler from your collection.";
+    if (capped.length > 0) {
+      over += 1;
+      lead = `${lead} Over the ${capped.map(roleLabel).join(" and ")} cap, instead of a basic land.`.trim();
+    }
     picks.push(toPick(best, why, lead));
   }
+  return over;
 }
 
 /** Step 4: basic lands, split by pips net of the nonbasic lands' colour sources. */
@@ -501,6 +529,8 @@ export function buildDeck(
   const nonlandPicks: BuildPick[] = [];
   pickRoles(st, nonlandCands, nonlandSlots, nonlandPicks);
   pickFill(st, nonlandCands, nonlandSlots, nonlandPicks);
+  // Slots still open would go to basic lands: a playable card over a role cap is better.
+  const overCaps = pickFill(st, nonlandCands, nonlandSlots, nonlandPicks, true);
   const landPicks: BuildPick[] = [];
   pickLands(st, landCands, identity, landPicks);
 
@@ -509,11 +539,12 @@ export function buildDeck(
     basicsByColour.has("C") || COLOUR_ORDER.some((c) => identity.includes(c) && basicsByColour.has(c));
   const extra: Shortfall[] = [];
   if (nonlandPicks.length < nonlandSlots) {
+    const caps = overCaps > 0 ? `, even with role caps lifted for ${overCaps}` : "";
     extra.push({
       kind: "nonland",
       wanted: nonlandSlots,
       got: nonlandPicks.length,
-      message: `Only ${nonlandPicks.length} of ${nonlandSlots} nonland cards${hasBasic ? ": filled with basic lands" : ""}.`,
+      message: `Only ${nonlandPicks.length} of ${nonlandSlots} nonland cards${caps}${hasBasic ? ": filled with basic lands" : ""}.`,
     });
   }
   const open = slots - landPicks.length - nonlandPicks.length;
