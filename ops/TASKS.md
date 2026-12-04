@@ -307,7 +307,7 @@ acceptance: real-data F5 re-check (p2-real.test.ts, EDH_DATA_DIR) shows 0 of 80 
 
 ### T-064 Web+core: partner pairs in commanders page and deck builder
 
-phase: P2 · priority: 3 · deps: T-061 · model: sonnet/medium + visual review · status: todo
+phase: P2 · priority: 3 · deps: T-061 · model: sonnet/medium + visual review · status: done (merged locally f69588e — NOT yet pushed, see Needs you; sonnet review visual 8.0; axe fixed; e2e 231/231)
 paths: apps/web/src/routes/commanders/**, apps/web/src/lib/commanders/**, apps/web/src/lib/deckbuild/**, packages/core/src/build/**, apps/web/e2e/**
 goal: After T-061, pair pages are cached under pair keys (rankCommanders `includePairs`, default off). Show pair entries (two cards, "A + B"), make 'Build this deck' carry both commanders (builder is single-commander today — needs pair support in session/saved deck/generate()), use edhrecPagesFor in core build.ts `mergeEdhrec` and deckbuild/swaps.ts. Then enable includePairs in the web.
 acceptance: e2e for a pair entry and builder; visual review >= 8; `pnpm check && pnpm test && pnpm build`.
