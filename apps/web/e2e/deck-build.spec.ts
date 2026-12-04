@@ -467,6 +467,23 @@ const fill = async (page: Page) => {
   await expect(page.getByTestId("save-state")).toContainText("Saved on this device");
 };
 
+test("?partner= equal to ?commander= is ignored with a note", async ({ page }) => {
+  await serve(page);
+  await importOwned(page);
+  await page.goto(`${BASE}/decks/build/?commander=cmd-pa&partner=cmd-pa`);
+  await expect(page.getByTestId("deck-view")).toBeVisible();
+  await expect(page.getByText("cannot be paired")).toBeVisible();
+  await expect(page.getByTestId("commander-row")).not.toContainText("+");
+  await expect(page.getByTestId("validation")).toContainText("Legal Commander deck");
+});
+
+const seriousAxe = async (page: Page) => {
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  return violations
+    .filter((v) => v.impact === "serious" || v.impact === "critical")
+    .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
+};
+
 for (const theme of ["dark", "light"] as const) {
   for (const w of [390, 768, 1440] as const) {
     test(`screenshot: builder partner pair ${w}px ${theme}`, async ({ page }) => {
@@ -488,6 +505,27 @@ for (const theme of ["dark", "light"] as const) {
       await page.screenshot({ path: `${SHOTS}/build-pair-${w}-${theme}.png`, fullPage: true });
     });
   }
+
+  test(`axe: partner picker, paired setup and generated pair deck (${theme})`, async ({ page }) => {
+    await serve(page);
+    await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);
+    await importOwned(page);
+    await page.goto(`${BASE}/decks/build/`);
+    await page.getByLabel("Search commanders").fill("Ruby Partner");
+    await expect(page.getByTestId("picker-results")).toBeVisible();
+    expect(await seriousAxe(page)).toEqual([]);
+    await page.getByRole("button", { name: "Build with Ruby Partner, Firewright" }).click();
+    await page.getByRole("button", { name: "Add a partner" }).click();
+    await expect(page.getByTestId("picker-results")).toContainText("Verdant Partner");
+    expect(await seriousAxe(page)).toEqual([]);
+    await page.getByRole("button", { name: "Pair with Verdant Partner, Wildcaller" }).click();
+    await expect(page.getByTestId("selected-commander")).toContainText("Verdant Partner");
+    expect(await seriousAxe(page)).toEqual([]);
+    await page.getByRole("button", { name: "Build deck" }).click();
+    await expect(page.getByTestId("deck-view")).toBeVisible();
+    await expect(page.getByTestId("charts").locator("svg")).toHaveCount(2);
+    expect(await seriousAxe(page)).toEqual([]);
+  });
 
   test(`axe: builder has no serious or critical issues (${theme})`, async ({ page }) => {
     await serve(page);

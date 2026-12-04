@@ -61,8 +61,8 @@ const shown = $derived(
 		<ul data-testid="picker-results">
 			{#each shown as c (c.oid)}
 				<li>
-					<button type="button" onclick={() => onpick(c)} aria-label={lead ? `Pair with ${c.name}` : `Build with ${c.name}`}>
-						<span class="nm">{c.name}</span>
+					<button type="button" onclick={() => onpick(c)}>
+						<span class="nm"><span class="sr">{lead ? 'Pair with' : 'Build with'} </span>{c.name}</span>
 						<ManaCost cost={c.mc} size="sm" />
 						{#if owned.has(c.oid)}<Chip tone="success">Owned</Chip>{:else if c.eur !== null}<Chip>{eur(c.eur)}</Chip>{/if}
 					</button>
@@ -92,6 +92,7 @@ const shown = $derived(
 		cursor: pointer;
 	}
 	button:hover { border-color: var(--accent); }
+	.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 	.nm { font-weight: 600; overflow-wrap: anywhere; }
 	.none { margin: 0; color: var(--muted); font-size: var(--text-sm); }
 </style>

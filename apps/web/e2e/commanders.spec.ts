@@ -383,6 +383,21 @@ for (const theme of themes) {
     expect(await scan()).toEqual([]);
   });
 
+  test(`axe: partner pair tile and breakdown have no serious or critical issues (${theme})`, async ({
+    page,
+  }) => {
+    await serve(page);
+    await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);
+    await seed(page);
+    await page.goto(`${BASE}/commanders/`);
+    await expect(tiles(page)).toHaveCount(8);
+    await tiles(page).filter({ hasText: "Tymna" }).click();
+    await expect(page.getByTestId("breakdown-art").locator("img")).toHaveCount(2);
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    const bad = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    expect(bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+  });
+
   test(`axe: empty state has no serious or critical issues (${theme})`, async ({ page }) => {
     await serve(page);
     await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);

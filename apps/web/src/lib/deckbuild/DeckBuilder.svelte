@@ -318,7 +318,7 @@ const fmtDate = (t: number): string =>
 						{:else if choosingPartner}
 							<h3>Choose a partner</h3>
 							<CommanderPicker cards={cardData.cards} {owned} onpick={pickPartner} lead={commander} />
-							<Button variant="ghost" size="sm" onclick={() => (choosingPartner = false)}>Cancel</Button>
+							<Button variant="secondary" size="sm" onclick={() => (choosingPartner = false)}>Cancel</Button>
 						{:else}
 							<Button size="sm" onclick={() => (choosingPartner = true)}>Add a partner</Button>
 							<p class="muted">{commander.name} can be paired with a second commander.</p>
