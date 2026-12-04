@@ -401,7 +401,7 @@ acceptance:
 
 ### T-054 Core sim: results model (accumulator, merge, report)
 
-phase: P3 · priority: 2 · deps: T-050 · model: sonnet/medium · status: todo
+phase: P3 · priority: 2 · deps: T-050 · model: sonnet/medium · status: done (7167839; sonnet reviewed APPROVE; keep7 = mulligans===0 (UI copy in T-059: opening seven kept as drawn); also landed fixture follow-ups from T-050 review)
 paths: packages/core/src/sim/report.ts, packages/core/src/sim/index.ts (export line), packages/core/test/sim/report.test.ts
 goal: Fold `GameRecord`s into a mergeable, structured-cloneable `Accumulator` and turn it into a `GoldfishReport`: mulligans, mana consistency, curve-out, commander turn distribution, combo turn, kill turn, each probability with a 95% Wilson interval.
 acceptance:
