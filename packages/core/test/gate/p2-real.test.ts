@@ -4,16 +4,25 @@
  * `EDH_DATA_DIR=<dir> pnpm --filter @edh-lab/core exec vitest run test/gate` (EDH_REPORT=<file> writes a JSON report).
  *
  * F4: rank the whole EDHREC set for a plausible collection (three archetypes + staples + noise) and check
- *     the top 10 against EDHREC popularity. F5: build decks for many real commanders and validate each.
+ *     the top 10 against EDHREC popularity; then (T-062) for colour-narrow collections built from card text
+ *     (mono-white, Golgari) and a budget one, check that no top-10 commander needs a colour the collection
+ *     owns no nonland card of. F5: build decks for many real commanders and validate each.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildDeck } from "../../src/build/index.ts";
 import type { CompactCard } from "../../src/card.ts";
+import { isLand } from "../../src/card-helpers.ts";
 import { validateCommanderDeck } from "../../src/deck.ts";
 import { rankCommanders } from "../../src/rank/index.ts";
-import type { ComboInput, EdhrecInput, OwnedCard, RolesInput } from "../../src/rank/types.ts";
+import type {
+  ComboInput,
+  EdhrecInput,
+  OwnedCard,
+  RankedCommander,
+  RolesInput,
+} from "../../src/rank/types.ts";
 
 const dir = process.env.EDH_DATA_DIR;
 const read = <T>(f: string): T => JSON.parse(readFileSync(join(dir ?? "", f), "utf8")) as T;
@@ -66,14 +75,92 @@ describe.skipIf(!dir)("Gate P2 on real data", () => {
     return [...owned].map((oid) => ({ oid, qty: 1 }));
   }
 
-  it("F4: top-10 for a test collection is sensible against EDHREC data", () => {
-    for (const name of ARCHETYPES)
-      expect(edhrec.commanders[(byName.get(name) as CompactCard).oid]).toBeTruthy();
-    const col = collection();
-    const t0 = performance.now();
-    const ranked = rankCommanders(col, cards, edhrec, combos, roles);
-    const ms = performance.now() - t0;
-    const top = ranked.slice(0, 10).map((r) => ({
+  /** Most-included cards across every EDHREC page, best first. */
+  function popularCards(): string[] {
+    const total = new Map<string, number>();
+    for (const page of Object.values(edhrec.commanders))
+      for (const [oid, inc] of page.cards) total.set(oid, (total.get(oid) ?? 0) + inc);
+    return [...total.entries()].sort((a, b) => b[1] - a[1] || cmp(a[0], b[0])).map(([oid]) => oid);
+  }
+
+  const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+  const deckCard = (c: CompactCard): boolean => c.leg.commander === "legal" && !isLand(c);
+  const inside = (ci: string, identity: string): boolean => [...ci].every((x) => identity.includes(x));
+  const take = (xs: CompactCard[], n: number): CompactCard[] =>
+    [...xs].sort((a, b) => cmp(a.oid, b.oid)).slice(0, n);
+
+  /** 60 colourless nonland staples: the most-included colourless cards on EDHREC. */
+  function colourlessStaples(): CompactCard[] {
+    return popularCards()
+      .map((oid) => byOid.get(oid))
+      .filter((c): c is CompactCard => c !== undefined && c.ci === "" && deckCard(c))
+      .slice(0, 60);
+  }
+
+  /** B: mono-white tokens, built from card text (220 cheap white token/anthem cards) + 60 colourless staples. */
+  function monoWhite(): OwnedCard[] {
+    const white = cards.filter(
+      (c) =>
+        c.ci === "W" &&
+        deckCard(c) &&
+        c.eur !== null &&
+        c.eur < 1 &&
+        /create[^.]*token|creatures you control get \+/i.test(c.text),
+    );
+    return [...take(white, 220), ...colourlessStaples()].map((c) => ({ oid: c.oid, qty: 1 }));
+  }
+
+  /** C: budget, all colours: 300 cards under EUR 0.50 from the 1,500 most played. */
+  function budget(): OwnedCard[] {
+    return popularCards()
+      .slice(0, 1500)
+      .map((oid) => byOid.get(oid))
+      .filter((c): c is CompactCard => c !== undefined && c.eur !== null && c.eur < 0.5)
+      .slice(0, 300)
+      .map((c) => ({ oid: c.oid, qty: 1 }));
+  }
+
+  /** D: Golgari graveyard from card text (290 B/G cards) + 60 colourless staples + 8 cached B/G commanders. */
+  function golgari(): OwnedCard[] {
+    const bg = cards.filter(
+      (c) => c.ci !== "" && inside(c.ci, "BG") && deckCard(c) && /graveyard/i.test(c.text),
+    );
+    const commanders = Object.entries(edhrec.commanders)
+      .flatMap(([oid, p]) => {
+        const c = byOid.get(oid);
+        return c && c.ci !== "" && inside(c.ci, "BG") && /graveyard/i.test(c.text)
+          ? [{ c, n: p.n ?? 1e9 }]
+          : [];
+      })
+      .sort((a, b) => a.n - b.n || cmp(a.c.oid, b.c.oid))
+      .slice(0, 8)
+      .map((x) => x.c);
+    return [...take(bg, 290), ...colourlessStaples(), ...commanders].map((c) => ({ oid: c.oid, qty: 1 }));
+  }
+
+  /**
+   * Identity colours with no owned nonland card (legal, inside the identity, not a commander itself), counted
+   * from the collection directly rather than from the ranker's breakdown.
+   */
+  function uncoveredColours(r: RankedCommander, owned: ReadonlySet<string>): string[] {
+    const self = new Set(r.pair?.map((p) => p.oid) ?? [r.oid]);
+    return [...r.colourIdentity].filter(
+      (colour) =>
+        ![...owned].some((oid) => {
+          const c = byOid.get(oid);
+          return (
+            c !== undefined &&
+            !self.has(oid) &&
+            deckCard(c) &&
+            c.ci.includes(colour) &&
+            inside(c.ci, r.colourIdentity)
+          );
+        }),
+    );
+  }
+
+  const topRows = (ranked: RankedCommander[]) =>
+    ranked.slice(0, 10).map((r) => ({
       rank: r.rank,
       name: r.name,
       ci: r.colourIdentity,
@@ -83,9 +170,21 @@ describe.skipIf(!dir)("Gate P2 on real data", () => {
       stapleListed: r.breakdown.staples.listed,
       combosComplete: r.breakdown.combos.completeCount,
       buyEur: Math.round(r.breakdown.cost.buyEur),
+      coverage: r.breakdown.coverage
+        ? Object.fromEntries(r.breakdown.coverage.colours.map((c) => [c.colour, c.owned]))
+        : null,
       viable: r.breakdown.viability.viable,
       ownsCommander: r.commander.owned,
     }));
+
+  it("F4: top-10 for a test collection is sensible against EDHREC data", () => {
+    for (const name of ARCHETYPES)
+      expect(edhrec.commanders[(byName.get(name) as CompactCard).oid]).toBeTruthy();
+    const col = collection();
+    const t0 = performance.now();
+    const ranked = rankCommanders(col, cards, edhrec, combos, roles);
+    const ms = performance.now() - t0;
+    const top = topRows(ranked);
     // popularity baseline (ignores the collection) for comparison
     const popular = Object.entries(edhrec.commanders)
       .filter(([, p]) => p.n !== undefined)
@@ -100,6 +199,40 @@ describe.skipIf(!dir)("Gate P2 on real data", () => {
     expect(names.filter((n) => popular.includes(n)).length).toBeLessThan(10);
     // Every top-10 commander is legal and viable-or-explained.
     for (const r of ranked.slice(0, 10)) expect(r.breakdown.staples.owned).toBeGreaterThan(0);
+    // T-062: one low-inclusion luxury card (Bayou, EUR 160+) must not put unowned Prossh above owned Korvold.
+    const at = (name: string) => ranked.findIndex((r) => r.name === name);
+    expect(at("Korvold, Fae-Cursed King")).toBeGreaterThanOrEqual(0);
+    expect(at("Korvold, Fae-Cursed King")).toBeLessThan(at("Prossh, Skyraider of Kher"));
+  });
+
+  it("F4 (T-062): CR 903.4 no top-10 commander needs a colour the collection owns no nonland card of; < 500 ms", () => {
+    const sets: [string, OwnedCard[]][] = [
+      ["A seeded", collection()],
+      ["B mono-white tokens", monoWhite()],
+      ["C budget", budget()],
+      ["D golgari graveyard", golgari()],
+    ];
+    const out: Record<string, unknown> = {};
+    const bad: string[] = [];
+    let slowest = 0;
+    for (const [label, col] of sets) {
+      rankCommanders(col, cards, edhrec, combos, roles); // warm-up (JIT)
+      const t0 = performance.now();
+      const ranked = rankCommanders(col, cards, edhrec, combos, roles);
+      const ms = performance.now() - t0;
+      slowest = Math.max(slowest, ms);
+      const owned = new Set(col.map((c) => c.oid));
+      for (const r of ranked.slice(0, 10)) {
+        const gaps = uncoveredColours(r, owned);
+        if (gaps.length)
+          bad.push(`${label}: #${r.rank} ${r.name} (${r.colourIdentity}) owns no ${gaps.join("")}`);
+      }
+      out[label] = { collection: owned.size, ms: Math.round(ms), top: topRows(ranked) };
+    }
+    report.coverage = out;
+    expect(sets[1]?.[1].length).toBeGreaterThanOrEqual(250);
+    expect(bad).toEqual([]);
+    expect(slowest).toBeLessThan(500);
   });
 
   it("F5: every auto-built deck validates and role counts are within targets (real data)", () => {

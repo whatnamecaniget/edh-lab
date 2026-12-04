@@ -147,8 +147,11 @@ describe("rankCommanders: staples gate", () => {
     const r = only(rankCommanders(own(ringer), cards, edhrec, [], {}));
     expect(r.breakdown.gate).toBeCloseTo(0.5);
     const c = r.components;
+    // One red card owned: coverage 1/12, factor 0.1 + 0.9/12.
+    expect(r.breakdown.coverage.factor).toBeCloseTo(0.175);
     const expected =
       100 *
+      0.175 *
       (0.35 * c.staples + 0.25 * c.synergy + 0.1 * c.combos + 0.5 * (0.15 * c.cost + 0.15 * c.viability));
     expect(r.score).toBeCloseTo(expected);
   });
@@ -429,18 +432,23 @@ describe("rankCommanders: ordering and options", () => {
   };
 
   it("sorts by score, best first, with 1-based ranks", () => {
-    const r = rankCommanders(own(bolt, beta), world, ed, [], {});
+    // 12 more red cards, so every commander's red is fully covered and only the parts decide.
+    const reds = Array.from({ length: 12 }, (_, i) => mk({ name: `Red ${i}`, ci: "R" }));
+    const r = rankCommanders(own(bolt, beta, ...reds), [...world, ...reds], ed, [], {});
+    expect(r.every((x) => x.breakdown.coverage.factor === 1)).toBe(true);
     expect(r.map((x) => x.name)).toEqual(["Beta", "Alpha", "Gamma"]);
     expect(r.map((x) => x.rank)).toEqual([1, 2, 3]);
     for (let i = 1; i < r.length; i++) expect(r[i - 1]?.score).toBeGreaterThanOrEqual(r[i]?.score ?? 0);
   });
 
-  it("score is 100 x the weighted sum of the components", () => {
+  it("score is 100 x the coverage factor x the weighted sum of the components", () => {
     const r = rankCommanders(own(bolt), world, ed, [], {}, undefined, {
       weights: { staples: 1, synergy: 1, combos: 0, cost: 0, viability: 0 },
     });
     for (const x of r) {
-      expect(x.score).toBeCloseTo(50 * (x.components.staples + x.components.synergy));
+      expect(x.score).toBeCloseTo(
+        x.breakdown.coverage.factor * 50 * (x.components.staples + x.components.synergy),
+      );
       expect(x.score).toBeGreaterThanOrEqual(0);
       expect(x.score).toBeLessThanOrEqual(100);
     }
@@ -522,6 +530,210 @@ describe("rankCommanders: ordering and options", () => {
     const a = rankCommanders(own(bolt), world, ed, [], {});
     const b = rankCommanders(own(bolt), new Map(world.map((c) => [c.oid, c])), ed, [], {});
     expect(b).toEqual(a);
+  });
+});
+
+describe("rankCommanders: colour coverage", () => {
+  const whites = Array.from({ length: 20 }, (_, i) => mk({ name: `White ${i}`, ci: "W", type: "Creature" }));
+  const mono = commander("Mono W", "W", { eur: 1 });
+  const jeskai = commander("Jeskai", "WUR", { eur: 1 });
+  const list = whites.map((c, i) => entry(c, 80 - i, 0.1));
+  const world = [...whites, mono, jeskai];
+  const byName = (r: RankedCommander[], n: string) => r.find((x) => x.name === n) as RankedCommander;
+
+  it("CR 903.4: a white-only collection ranks a mono-W commander above a WUR commander it covers equally well", () => {
+    // Same list, same owned share, same price; Jeskai is the more popular one, so only coverage separates them.
+    const ed: EdhrecInput = {
+      commanders: { [jeskai.oid]: page(list, 1), [mono.oid]: page(list, 2) },
+    };
+    const r = rankCommanders(own(...whites), world, ed, [], {});
+    expect(r.map((x) => x.name)).toEqual(["Mono W", "Jeskai"]);
+    const m = byName(r, "Mono W");
+    const j = byName(r, "Jeskai");
+    expect(j.components).toEqual(m.components);
+    expect(j.breakdown.coverage).toEqual({
+      score: 0,
+      factor: 0.1,
+      minColourCards: 12,
+      colours: [
+        { colour: "W", owned: 20, score: 1 },
+        { colour: "U", owned: 0, score: 0 },
+        { colour: "R", owned: 0, score: 0 },
+      ],
+      uncovered: "UR",
+    });
+    expect(m.breakdown.coverage.factor).toBe(1);
+    expect(j.score).toBeCloseTo(0.1 * m.score);
+  });
+
+  it("CR 903.4: counts owned nonland cards per identity colour, inside the identity, not the commander, lands or basics", () => {
+    const azorius = commander("Azorius", "WU");
+    const w = Array.from({ length: 5 }, (_, i) => mk({ name: `W${i}`, ci: "W" }));
+    const wu = Array.from({ length: 3 }, (_, i) => mk({ name: `WU${i}`, ci: "WU" }));
+    const uLands = Array.from({ length: 4 }, (_, i) => mk({ name: `U land ${i}`, ci: "U", type: "Land" }));
+    const plains = mk({ name: "Plains", ci: "W", type: "Basic Land — Plains" });
+    const orzhov = mk({ name: "Orzhov card", ci: "WB" });
+    const ed: EdhrecInput = { commanders: { [azorius.oid]: page([entry(w[0] as CompactCard, 50, 0)]) } };
+    const r = only(
+      rankCommanders(
+        own(azorius, ...w, ...wu, ...uLands, plains, orzhov),
+        [azorius, ...w, ...wu, ...uLands, plains, orzhov],
+        ed,
+        [],
+        {},
+      ),
+    );
+    expect(r.breakdown.coverage.colours).toEqual([
+      { colour: "W", owned: 8, score: 8 / 12 },
+      { colour: "U", owned: 3, score: 3 / 12 },
+    ]);
+    expect(r.breakdown.coverage.score).toBeCloseTo(0.25);
+    expect(r.breakdown.coverage.factor).toBeCloseTo(0.1 + 0.9 * 0.25);
+    expect(r.breakdown.coverage.uncovered).toBe("");
+  });
+
+  it("CR 903.4: a five-colour commander still needs coverage in all five colours", () => {
+    const five = commander("Five", "WUBRG");
+    const byColour = (c: string, n: number) =>
+      Array.from({ length: n }, (_, i) => mk({ name: `${c} card ${i}`, ci: c }));
+    const [w, u, b, r, g] = ["W", "U", "B", "R", "G"].map((c) => byColour(c, 12)) as CompactCard[][];
+    const all = [five, ...(w ?? []), ...(u ?? []), ...(b ?? []), ...(r ?? []), ...(g ?? [])];
+    const ed: EdhrecInput = { commanders: { [five.oid]: page((w ?? []).map((c) => entry(c, 50, 0))) } };
+    const cov = (cs: CompactCard[]) => only(rankCommanders(own(...cs), all, ed, [], {})).breakdown.coverage;
+    const noGreen = cov([...(w ?? []), ...(u ?? []), ...(b ?? []), ...(r ?? [])]);
+    expect(noGreen.score).toBe(0);
+    expect(noGreen.uncovered).toBe("G");
+    expect(noGreen.factor).toBeCloseTo(0.1);
+    const someGreen = cov([...(w ?? []), ...(u ?? []), ...(b ?? []), ...(r ?? []), ...(g ?? []).slice(0, 6)]);
+    expect(someGreen.score).toBeCloseTo(0.5);
+    const full = cov([...(w ?? []), ...(u ?? []), ...(b ?? []), ...(r ?? []), ...(g ?? [])]);
+    expect(full.score).toBe(1);
+    expect(full.factor).toBe(1);
+    expect(full.colours.map((c) => c.colour).join("")).toBe("WUBRG");
+  });
+
+  it("CR 903.4: a colourless commander is always fully covered", () => {
+    const golem = commander("Golem", "");
+    const ed: EdhrecInput = { commanders: { [golem.oid]: page([entry(rock, 50, 0)]) } };
+    const r = only(rankCommanders(own(rock), [golem, rock], ed, [], {}));
+    expect(r.breakdown.coverage).toEqual({
+      score: 1,
+      factor: 1,
+      minColourCards: 12,
+      colours: [],
+      uncovered: "",
+    });
+  });
+
+  it("CR 702.124c: a partner pair is covered over its combined identity", () => {
+    const pw = commander("Pw", "W", { text: "Partner" });
+    const pu = commander("Pu", "U", { text: "Partner" });
+    const key = [pw.oid, pu.oid].sort().join("+");
+    const ed: EdhrecInput = { commanders: { [key]: page(list) } };
+    const r = only(
+      rankCommanders(own(...whites, pw), [...world, pw, pu], ed, [], {}, undefined, { includePairs: true }),
+    );
+    expect(r.breakdown.coverage.colours).toEqual([
+      { colour: "W", owned: 20, score: 1 },
+      { colour: "U", owned: 0, score: 0 },
+    ]);
+    expect(r.breakdown.coverage.uncovered).toBe("U");
+  });
+
+  it("the whole score is multiplied by the coverage factor", () => {
+    const ed: EdhrecInput = { commanders: { [jeskai.oid]: page(list) } };
+    const r = only(rankCommanders(own(...whites.slice(0, 3)), world, ed, [], {}));
+    const c = r.components;
+    const g = r.breakdown.gate;
+    const raw =
+      100 * (0.35 * c.staples + 0.25 * c.synergy + 0.1 * c.combos + g * (0.15 * c.cost + 0.15 * c.viability));
+    expect(r.score).toBeCloseTo(0.1 * raw);
+  });
+
+  it("honours minColourCards and coverageFloor; invalid values fall back to the defaults", () => {
+    const ed: EdhrecInput = { commanders: { [mono.oid]: page(list) } };
+    const cov = (o: RankOptions) =>
+      only(rankCommanders(own(...whites.slice(0, 6)), world, ed, [], {}, undefined, o)).breakdown.coverage;
+    expect(cov({}).score).toBeCloseTo(0.5);
+    expect(cov({ minColourCards: 3 }).score).toBe(1);
+    expect(cov({ coverageFloor: 1 }).factor).toBe(1);
+    expect(cov({ coverageFloor: 0 }).factor).toBeCloseTo(0.5);
+    expect(cov({ minColourCards: 0, coverageFloor: -1 })).toEqual(cov({}));
+    expect(cov({ minColourCards: Number.NaN, coverageFloor: Number.NaN })).toEqual(cov({}));
+    expect(cov({ coverageFloor: 2 }).factor).toBe(1); // capped at 1, like stapleGate
+  });
+
+  it("ties stay deterministic with coverage applied: score, staples, EDHREC rank, then oracle id", () => {
+    const a = commander("Tie A", "WU");
+    const b = commander("Tie B", "WU");
+    const ed: EdhrecInput = { commanders: { [b.oid]: page(list), [a.oid]: page(list) } };
+    for (const e of [ed, { commanders: { [a.oid]: page(list), [b.oid]: page(list) } }]) {
+      const r = rankCommanders(own(...whites), [...whites, b, a], e, [], {});
+      expect(r[0]?.score).toBe(r[1]?.score);
+      expect(r.map((x) => x.name)).toEqual(a.oid < b.oid ? ["Tie A", "Tie B"] : ["Tie B", "Tie A"]);
+    }
+  });
+});
+
+describe("rankCommanders: robust cost", () => {
+  const a = mk({ name: "Owned A", ci: "R", eur: 1 });
+  const b = mk({ name: "Owned B", ci: "R", eur: 1 });
+  const filler = mk({ name: "Filler", ci: "R", eur: 2 });
+  const luxury = mk({ name: "Luxury", ci: "R", eur: 150 });
+  const mid = mk({ name: "Mid", ci: "R", eur: 10 });
+  const p = commander("P", "R", { eur: 1 });
+  const q = commander("Q", "R", { eur: 1 });
+  const reds = Array.from({ length: 12 }, (_, i) => mk({ name: `Red ${i}`, ci: "R" }));
+  const world = [a, b, filler, luxury, mid, p, q, ...reds];
+  // P is the better fit (Mid adds unowned synergy to Q's list, Luxury adds none to P's) and differs only in
+  // one 20 % card: EUR 150 for P, EUR 10 for Q.
+  const ed: EdhrecInput = {
+    commanders: {
+      [p.oid]: page([entry(a, 60, 0.3), entry(b, 50, 0), entry(filler, 40, 0), entry(luxury, 20, 0)], 2),
+      [q.oid]: page([entry(a, 60, 0.3), entry(b, 50, 0), entry(filler, 40, 0), entry(mid, 20, 0.25)], 1),
+    },
+  };
+  const mine = own(a, b, ...reds);
+
+  it("one EUR 150 card at 20 % inclusion does not flip two otherwise tied commanders", () => {
+    const r = rankCommanders(mine, world, ed, [], {});
+    expect(r.map((x) => x.name)).toEqual(["P", "Q"]);
+    const pr = r[0] as RankedCommander;
+    expect(pr.components.synergy).toBeGreaterThan((r[1] as RankedCommander).components.synergy);
+    // The real money is still reported in full; the score counts Luxury at the cap.
+    expect(pr.breakdown.cost.buyEur).toBeCloseTo(153);
+    expect(pr.breakdown.cost.scoredEur).toBeCloseTo(23);
+    expect(pr.breakdown.cost.cappedCount).toBe(1);
+    expect(pr.breakdown.cost.maxCardEur).toBe(20);
+    expect(pr.breakdown.cost.score).toBeCloseTo(50 / 73);
+    // Without the cap the expensive card decides the order.
+    const uncapped = rankCommanders(mine, world, ed, [], {}, undefined, {
+      maxCardEur: Number.POSITIVE_INFINITY,
+    });
+    expect(uncapped.map((x) => x.name)).toEqual(["Q", "P"]);
+    expect(uncapped[1]?.breakdown.cost.scoredEur).toBeCloseTo(153);
+  });
+
+  it("never caps the commander's own price; caps an estimated price like a known one", () => {
+    const pricey = commander("Pricey", "R", { eur: 100 });
+    const ed2: EdhrecInput = {
+      commanders: { [pricey.oid]: page([entry(a, 60, 0), entry(luxury, 30, 0), entry(mid, 25, 0)]) },
+    };
+    const prices = new Map<string, number | null>([[mid.oid, null]]);
+    const r = only(rankCommanders(mine, [...world, pricey], ed2, [], {}, prices));
+    // Known: Luxury 150, commander 100 -> Mid estimated at the median, 125.
+    expect(r.breakdown.cost.estimatedEur).toBeCloseTo(125);
+    expect(r.breakdown.cost.buyEur).toBeCloseTo(375);
+    expect(r.breakdown.cost.scoredEur).toBeCloseTo(20 + 20 + 100);
+    expect(r.breakdown.cost.cappedCount).toBe(2);
+  });
+
+  it("maxCardEur: invalid values fall back to 20", () => {
+    const at = (o: RankOptions) =>
+      rankCommanders(mine, world, ed, [], {}, undefined, o).find((x) => x.name === "P")?.breakdown.cost;
+    expect(at({ maxCardEur: 5 })?.scoredEur).toBeCloseTo(5 + 2 + 1);
+    expect(at({ maxCardEur: -1 })?.maxCardEur).toBe(20);
+    expect(at({ maxCardEur: Number.NaN })?.maxCardEur).toBe(20);
   });
 });
 

@@ -79,6 +79,16 @@ export interface RankOptions {
   roleTargets?: Readonly<Record<string, number>>;
   /** EUR at which the cost component falls to 0.5. Default 50. */
   costScaleEur?: number;
+  /**
+   * The cost score counts each missing card at no more than this many EUR, so one luxury card most decks
+   * skip cannot decide a ranking (the commander's own price is never capped). `buyEur` still reports the
+   * real total. Default 20; `Infinity` turns the cap off.
+   */
+  maxCardEur?: number;
+  /** Owned nonland cards of a colour at which that colour counts as fully covered. Default 12. */
+  minColourCards?: number;
+  /** Score multiplier when some identity colour has no owned card (coverage 0); 1 turns coverage off. Default 0.1. */
+  coverageFloor?: number;
   /** Most missing pieces a combo may have and still be listed (0..2). Default 2. */
   maxMissingComboPieces?: number;
   /** Combo raw score at which the combo component reaches 1 - 1/e (~0.63). Default 3. */
@@ -145,6 +155,16 @@ export interface RoleCount {
   target: number;
 }
 
+/** Owned cards in one colour of the commander's identity. */
+export interface ColourCoverage {
+  /** "W", "U", "B", "R" or "G". */
+  colour: string;
+  /** Owned nonland cards inside the identity whose colour identity contains this colour (not the commander, not basics). */
+  owned: number;
+  /** min(1, owned / minColourCards). */
+  score: number;
+}
+
 export interface CommanderBreakdown {
   /** Owned EDHREC cards, inclusion-weighted (0..1). */
   staples: {
@@ -169,9 +189,15 @@ export interface CommanderBreakdown {
   };
   /** What you would buy: the most-included missing cards, plus the commander if not owned. */
   cost: {
+    /** costScaleEur / (costScaleEur + scoredEur). */
     score: number;
-    /** missingStaplesEur + the commander's price when not owned + estimatedEur. */
+    /** missingStaplesEur + the commander's price when not owned + estimatedEur: the real money. */
     buyEur: number;
+    /** What the score counts: buyEur with each missing card (known or estimated) capped at maxCardEur; the commander uncapped. */
+    scoredEur: number;
+    /** Missing cards whose price (known or estimated) is above maxCardEur. */
+    cappedCount: number;
+    maxCardEur: number;
     /** Known prices of the priced missing cards. */
     missingStaplesEur: number;
     /** Missing cards priced (at most missingToPrice). */
@@ -193,6 +219,21 @@ export interface CommanderBreakdown {
   };
   /** min(1, staples / stapleGate): how much cost and viability count. */
   gate: number;
+  /**
+   * Owned cards in each colour of the identity (combined identity for a pair, CR 702.124c). The weakest colour
+   * decides: a WUR commander for a white-only collection has coverage 0.
+   */
+  coverage: {
+    /** min over the identity colours of their score; 1 for a colourless commander. */
+    score: number;
+    /** coverageFloor + (1 − coverageFloor) · score; the whole score is multiplied by it. */
+    factor: number;
+    minColourCards: number;
+    /** One entry per identity colour, WUBRG order. */
+    colours: ColourCoverage[];
+    /** Identity colours with no owned card, WUBRG order ("" if none): "you own no red cards". */
+    uncovered: ColourString;
+  };
 }
 
 export interface RankedCommander {
