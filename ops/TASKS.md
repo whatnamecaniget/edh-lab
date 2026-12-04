@@ -287,7 +287,7 @@ notes: first check EDHREC pair URL format against the existing fetcher; stay wit
 
 ### T-062 Core: ranker colour coverage and robust cost (F4)
 
-phase: P2 · priority: 1 · deps: T-061 · model: opus/high · status: todo
+phase: P2 · priority: 1 · deps: T-061 · model: opus/high · status: done (e7373b5; opus reviewed; coverageFloor 0.1 kept (0.25/0.4 tested, hard tier rejected); maxCardEur 20 cap in cost score; breakdown.coverage added)
 paths: packages/core/src/rank/**, packages/core/test/rank/**, packages/core/test/gate/p2-real.test.ts
 goal: Gate P2 Opus review (docs/gate-p2.md "Opus review") found F4 FAIL: viability counts owned cards inside the commander's colours, so a white-only collection makes WUR commanders look viable; and `scoreCost` sums plain prices of the 30 most-included missing cards so one EUR 150 card at 21% inclusion can flip a ranking (Korvold vs Prossh).
 Add a per-colour coverage term (lowest owned-nonland-card count over the commander's colours ÷ `minColourCards`, default 12; multiplier e.g. 0.4 + 0.6c, or folded into gate/viability), expose it in the breakdown so the UI can say "you own no red cards". Cap each missing card's price at `maxCardEur` (default 20) or weight by inclusion; commander's own price uncapped.
@@ -311,3 +311,10 @@ phase: P2 · priority: 3 · deps: T-061 · model: sonnet/medium + visual review 
 paths: apps/web/src/routes/commanders/**, apps/web/src/lib/commanders/**, apps/web/src/lib/deckbuild/**, packages/core/src/build/**, apps/web/e2e/**
 goal: After T-061, pair pages are cached under pair keys (rankCommanders `includePairs`, default off). Show pair entries (two cards, "A + B"), make 'Build this deck' carry both commanders (builder is single-commander today — needs pair support in session/saved deck/generate()), use edhrecPagesFor in core build.ts `mergeEdhrec` and deckbuild/swaps.ts. Then enable includePairs in the web.
 acceptance: e2e for a pair entry and builder; visual review >= 8; `pnpm check && pnpm test && pnpm build`.
+
+### T-065 Web: show colour coverage on commanders page
+
+phase: P2 · priority: 2 · deps: T-064 · model: sonnet/medium + visual review · status: todo
+paths: apps/web/src/routes/commanders/**, apps/web/src/lib/commanders/**, apps/web/e2e/commanders.spec.ts
+goal: T-062 added `breakdown.coverage` ({score, factor, colours[], uncovered}) but the UI still shows "Playable" for a commander whose colour you own no cards in. Show "You own no blue or red cards" from `coverage.uncovered`, add a "Colour coverage" line to the breakdown dialog, and make the "Playable" chip and playable-only filter require `coverage.uncovered === ""` (web-side, do not change core viable semantics).
+acceptance: e2e for a commander with an uncovered colour (chip not Playable, message shown, playable-only filter hides it); visual review >= 8; `pnpm check && pnpm test && pnpm build`.
