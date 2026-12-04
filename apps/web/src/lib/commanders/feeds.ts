@@ -23,7 +23,12 @@ export interface FeedOptions {
   fetch: typeof fetch;
   /** SvelteKit `base`, e.g. "/edh-lab" or "". */
   base: string;
+  /** Share downloads between callers (the commanders page and the deck builder read the same files). */
+  memo?: Map<string, Promise<unknown>>;
 }
+
+/** One download per file per page session, shared by every loader that passes it. */
+export const sharedMemo: Map<string, Promise<unknown>> = new Map();
 
 async function gunzip(bytes: ArrayBuffer): Promise<string> {
   const head = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
@@ -34,7 +39,20 @@ async function gunzip(bytes: ArrayBuffer): Promise<string> {
 }
 
 /** Fetch `file` from the data folder and parse it. Returns `undefined` on 404 or an HTML fallback page. */
-async function fetchJson<T>(opts: FeedOptions, file: string): Promise<T | undefined> {
+export function fetchJson<T>(opts: FeedOptions, file: string): Promise<T | undefined> {
+  const memo = opts.memo;
+  if (!memo) return fetchJsonOnce<T>(opts, file);
+  const key = `${opts.base}/${file}`;
+  let p = memo.get(key) as Promise<T | undefined> | undefined;
+  if (!p) {
+    p = fetchJsonOnce<T>(opts, file);
+    memo.set(key, p);
+    p.catch(() => memo.delete(key));
+  }
+  return p;
+}
+
+async function fetchJsonOnce<T>(opts: FeedOptions, file: string): Promise<T | undefined> {
   const res = await opts.fetch(`${opts.base}/data/${file}`);
   if (res.status === 404) return undefined;
   if (!res.ok) throw new FeedError("failed", `${file}: HTTP ${res.status}`);
@@ -48,7 +66,8 @@ async function fetchJson<T>(opts: FeedOptions, file: string): Promise<T | undefi
 
 let cached: Promise<Feeds> | undefined;
 
-async function run(opts: FeedOptions): Promise<Feeds> {
+async function run(input: FeedOptions): Promise<Feeds> {
+  const opts: FeedOptions = { ...input, memo: input.memo ?? sharedMemo };
   let edhrec: EdhrecInput | undefined;
   try {
     edhrec = await fetchJson<EdhrecInput>(opts, "edhrec.json.gz");
@@ -81,4 +100,5 @@ export function loadFeeds(opts: FeedOptions): Promise<Feeds> {
 /** Test hook. */
 export function resetFeedCache(): void {
   cached = undefined;
+  sharedMemo.clear();
 }

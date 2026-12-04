@@ -244,7 +244,7 @@ test("export offers text, Moxfield and Archidekt lists", async ({ page }) => {
   const text = page.getByTestId("export-text");
   await expect(text).toHaveValue(/^Commander\n1 Krenko Test, Goblin Boss\n\nDeck\n/);
   await page.getByLabel("Format").selectOption("moxfield");
-  await expect(text).toHaveValue(/1 Krenko Test, Goblin Boss \(TST\)/);
+  await expect(text).toHaveValue(/^1 Krenko Test, Goblin Boss \(TST\)\n\n/);
   await page.getByLabel("Format").selectOption("archidekt");
   await expect(text).toHaveValue(/\[Commander\{top\}\]/);
   const [download] = await Promise.all([
@@ -252,6 +252,79 @@ test("export offers text, Moxfield and Archidekt lists", async ({ page }) => {
     page.getByRole("button", { name: "Download .txt" }).click(),
   ]);
   expect(download.suggestedFilename()).toBe("krenko-test-goblin-boss-archidekt.txt");
+});
+
+test("the card list switches between tiles and a compact list", async ({ page }) => {
+  await serve(page);
+  await importOwned(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await build(page);
+  const picks = page.getByTestId("pick");
+  await expect(page.getByRole("button", { name: "Tiles" })).toHaveAttribute("aria-pressed", "true");
+  const tileH = (await picks.first().boundingBox())?.height ?? 0;
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  await expect(page.getByRole("button", { name: "List", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(picks.first().locator(".lname")).toBeVisible();
+  expect((await picks.first().boundingBox())?.height ?? 999).toBeLessThan(tileH / 2);
+  await expect(page.getByTestId("stat-total")).toContainText("100/100");
+});
+
+test("a group can be collapsed and opened again", async ({ page }) => {
+  await serve(page);
+  await importOwned(page);
+  await build(page);
+  const group = page.getByTestId("group-ramp");
+  await expect(group.getByTestId("pick").first()).toBeVisible();
+  await group.locator("summary").click();
+  await expect(group.getByTestId("pick").first()).toBeHidden();
+  await group.locator("summary").click();
+  await expect(group.getByTestId("pick").first()).toBeVisible();
+});
+
+test("on a phone the list is compact and Roles come before the card list", async ({ page }) => {
+  await serve(page);
+  await importOwned(page);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await build(page);
+  await expect(page.getByRole("button", { name: "List", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  const roles = await page.getByTestId("roles").boundingBox();
+  const list = await page.getByTestId("group-ramp").boundingBox();
+  expect(roles?.y ?? Number.POSITIVE_INFINITY).toBeLessThan(list?.y ?? 0);
+  // One line per card, at most 44px tall, and only the first group starts open.
+  const row = await page.getByTestId("pick").first().boundingBox();
+  expect(row?.height ?? 999).toBeLessThanOrEqual(44);
+  await expect(page.getByTestId("group-ramp")).toHaveJSProperty("open", true);
+  await expect(page.locator("details.group").nth(1)).toHaveJSProperty("open", false);
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  console.log(`builder filled page height at 390px: ${height}`);
+  expect(height).toBeLessThan(5000);
+  const wide = await page.evaluate(() =>
+    [...document.querySelectorAll("body *")]
+      .filter((e) => e.getBoundingClientRect().right > window.innerWidth + 0.5)
+      .slice(0, 5)
+      .map((e) => `${e.tagName}.${e.className}`),
+  );
+  expect(wide).toEqual([]);
+});
+
+test("the reports come before the card list in the DOM, so tab order matches the page", async ({ page }) => {
+  await serve(page);
+  await importOwned(page);
+  await build(page);
+  const before = await page.evaluate(() => {
+    const side = document.querySelector(".side") as Node;
+    const main = document.querySelector(".main") as Node;
+    return Boolean(side.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  expect(before).toBe(true);
+  // Group summaries are named by their text, not by the arrow glyph.
+  await expect(page.locator("details.group").first().locator("summary")).toHaveAccessibleName(/^Ramp \d+$/);
 });
 
 test("without EDHREC data the builder says so and still builds", async ({ page }) => {

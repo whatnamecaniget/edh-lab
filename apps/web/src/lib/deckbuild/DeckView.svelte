@@ -1,5 +1,6 @@
 <script lang="ts">
 import type { BuiltDeck, CompactCard, EdhrecInput, RolesInput } from "@edh-lab/core";
+import { onMount } from "svelte";
 import { pipsOf } from "$lib/collection-view/pipeline";
 import Banner from "$lib/components/Banner.svelte";
 import Button from "$lib/components/Button.svelte";
@@ -39,6 +40,18 @@ let {
 
 let groupBy = $state<GroupBy>("role");
 let addQuery = $state("");
+/** Tiles show the art; the list is one line per card, for long decks and small screens. */
+let layout = $state<"tiles" | "list">("tiles");
+/** On small screens only the first group starts open, so the page is not thousands of pixels long. */
+let compact = $state(false);
+onMount(() => {
+  if (matchMedia("(max-width: 1099px)").matches) {
+    layout = "list";
+    compact = true;
+  }
+});
+
+const noEdhrec = $derived(deck.commanders.some((c) => !edhrec.commanders[c.oid]));
 
 const groups = $derived(groupPicks(deck, groupBy));
 const count = $derived(deck.picks.reduce((n, p) => n + p.qty, 0) + deck.commanders.length);
@@ -112,6 +125,10 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 			{/if}
 		</div>
 
+		{#if noEdhrec && Object.keys(edhrec.commanders).length > 0}
+			<div data-testid="no-edhrec-commander"><Banner tone="warn" title="No EDHREC data for this commander">Picks use card popularity and role targets only, and the buy list may be empty or thin.</Banner></div>
+		{/if}
+
 		<Panel as="div">
 			<div class="stats">
 				<div data-testid="stat-total"><Stat label="Cards" value="{count}/100" /></div>
@@ -129,92 +146,7 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 	<Charts stats={deck.stats} identity={deck.colourIdentity} />
 
 	<div class="cols">
-		<div class="main">
-			{#if swaps.length}
-				<Panel as="section" aria-labelledby="swaps-h" data-testid="swaps">
-					<h2 id="swaps-h">Swap suggestions</h2>
-					<p class="sub">Cards that fit this commander better than the weakest picks. Buys stay inside your budget.</p>
-					<ul class="swaplist">
-						{#each swaps as s (s.card.oid)}
-							<li>
-								<div class="swaptext">
-									<p class="swapline"><strong>{s.card.name}</strong> <span class="muted">for</span> {s.out.card.name}
-										{#if s.source === 'buy'}<Chip tone="warn">Buy {s.eur === null ? '' : eur(s.eur)}</Chip>{:else}<Chip tone="success">Owned</Chip>{/if}
-									</p>
-									<p class="muted">{s.reason}</p>
-								</div>
-								<Button size="sm" onclick={() => onswap(s)}><span class="sr">Swap {s.out.card.name} for {s.card.name}</span><span aria-hidden="true">Swap</span></Button>
-							</li>
-						{/each}
-					</ul>
-				</Panel>
-			{/if}
-
-			<Panel as="section" aria-labelledby="list-h">
-				<div class="listhead">
-					<h2 id="list-h">Card list</h2>
-					<div class="seg" role="group" aria-label="Group cards by">
-						<button type="button" aria-pressed={groupBy === 'role'} onclick={() => (groupBy = 'role')}>Role</button>
-						<button type="button" aria-pressed={groupBy === 'type'} onclick={() => (groupBy = 'type')}>Type</button>
-					</div>
-				</div>
-
-				<div class="add">
-					<Field label="Add a card" kind="search" bind:value={addQuery} placeholder="Search by name" hint="Cards in this colour identity that are legal in Commander." />
-					{#if found.length}
-						<ul class="found" data-testid="add-results">
-							{#each found as c (c.oid)}
-								<li>
-									<span class="nm">{c.name}</span>
-									<ManaCost cost={c.mc} size="sm" />
-									{#if owned.has(c.oid)}<Chip tone="success">Owned</Chip>{:else if c.eur !== null}<Chip tone="warn">Buy {eur(c.eur)}</Chip>{:else}<Chip>No price</Chip>{/if}
-									<Button size="sm" onclick={() => { onadd(c); addQuery = ''; }} disabled={!owned.has(c.oid) && c.eur === null}><span class="sr">Add {c.name}</span><span aria-hidden="true">Add</span></Button>
-								</li>
-							{/each}
-						</ul>
-					{:else if aq.length >= 2}
-						<p class="muted">No card matches that in this colour identity.</p>
-					{/if}
-				</div>
-
-				<div class="cmdr" data-testid="commander-row">
-					{#each deck.commanders as c (c.oid)}
-						<div class="cmdrcard"><Card name={c.name} type={c.type} colors={pipsOf(c.ci)} src={c.img || undefined} priority /></div>
-						<div>
-							<p class="label">Commander</p>
-							<p class="cname">{c.name}</p>
-							<p class="muted">{c.type}</p>
-							<ManaCost cost={c.mc} />
-						</div>
-					{/each}
-				</div>
-
-				{#each groups as g (g.key)}
-					<section class="group" aria-labelledby="g-{g.key.replace(/\W/g, '')}" data-testid="group-{g.key.replace(/\W/g, '')}">
-						<h3 id="g-{g.key.replace(/\W/g, '')}">{g.label} <span class="n">{g.count}</span></h3>
-						<ul class="tiles">
-							{#each g.picks as p (p.card.oid)}
-								<li class="tile" data-testid="pick">
-									<Card name={p.card.name} type={p.card.type} colors={pipsOf(p.card.ci)} src={p.card.img || undefined} qty={p.qty > 1 ? p.qty : undefined} />
-									<div class="meta">
-										<p class="tname">{p.card.name}</p>
-										<p class="tsub">
-											{#if p.source === 'buy'}<Chip tone="warn">Buy {p.eur === null ? '' : eur(p.eur)}</Chip>{:else if p.source === 'owned'}<Chip tone="success">Owned</Chip>{:else}<Chip>Basic land</Chip>{/if}
-										</p>
-										<p class="why">{p.reason}</p>
-										<div class="tact">
-											{#if p.source === 'basic'}<Button size="sm" onclick={() => onadd(p.card)}><span class="sr">Add another {p.card.name}</span><span aria-hidden="true">+1</span></Button>{/if}
-											<Button size="sm" variant="ghost" onclick={() => onremove(p.card.oid)}><span class="sr">Remove {p.qty > 1 ? 'one ' : ''}{p.card.name}</span><span aria-hidden="true">{p.source === 'basic' ? '−1' : 'Remove'}</span></Button>
-										</div>
-									</div>
-								</li>
-							{/each}
-						</ul>
-					</section>
-				{/each}
-			</Panel>
-		</div>
-
+		<!-- Reports come first in the DOM so tab order matches what a phone shows; wide screens place them on the right. -->
 		<aside class="side" aria-label="Deck reports">
 			<Panel as="section" aria-labelledby="roles-h" data-testid="roles">
 				<h2 id="roles-h">Roles</h2>
@@ -256,6 +188,111 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 				{/if}
 			</Panel>
 		</aside>
+		<div class="main">
+			{#if swaps.length}
+				<Panel as="section" aria-labelledby="swaps-h" data-testid="swaps">
+					<h2 id="swaps-h">Swap suggestions</h2>
+					<p class="sub">Cards that fit this commander better than the weakest picks. Buys stay inside your budget.</p>
+					<ul class="swaplist">
+						{#each swaps as s (s.card.oid)}
+							<li>
+								<div class="swaptext">
+									<p class="swapline"><strong>{s.card.name}</strong> <span class="muted">for</span> {s.out.card.name}
+										{#if s.source === 'buy'}<Chip tone="warn">Buy {s.eur === null ? '' : eur(s.eur)}</Chip>{:else}<Chip tone="success">Owned</Chip>{/if}
+									</p>
+									<p class="muted">{s.reason}</p>
+								</div>
+								<Button size="sm" onclick={() => onswap(s)}><span class="sr">Swap {s.out.card.name} for {s.card.name}</span><span aria-hidden="true">Swap</span></Button>
+							</li>
+						{/each}
+					</ul>
+				</Panel>
+			{/if}
+
+			<Panel as="section" aria-labelledby="list-h">
+				<div class="listhead">
+					<h2 id="list-h">Card list</h2>
+					<div class="segs">
+						<div class="seg" role="group" aria-label="Group cards by">
+							<button type="button" aria-pressed={groupBy === 'role'} onclick={() => (groupBy = 'role')}>Role</button>
+							<button type="button" aria-pressed={groupBy === 'type'} onclick={() => (groupBy = 'type')}>Type</button>
+						</div>
+						<div class="seg" role="group" aria-label="Card layout">
+							<button type="button" aria-pressed={layout === 'tiles'} onclick={() => (layout = 'tiles')}>Tiles</button>
+							<button type="button" aria-pressed={layout === 'list'} onclick={() => (layout = 'list')}>List</button>
+						</div>
+					</div>
+				</div>
+
+				<div class="add">
+					<Field label="Add a card" kind="search" bind:value={addQuery} placeholder="Search by name" hint="Cards in this colour identity that are legal in Commander." />
+					{#if found.length}
+						<ul class="found" data-testid="add-results">
+							{#each found as c (c.oid)}
+								<li>
+									<span class="nm">{c.name}</span>
+									<ManaCost cost={c.mc} size="sm" />
+									{#if owned.has(c.oid)}<Chip tone="success">Owned</Chip>{:else if c.eur !== null}<Chip tone="warn">Buy {eur(c.eur)}</Chip>{:else}<Chip>No price</Chip>{/if}
+									<Button size="sm" onclick={() => { onadd(c); addQuery = ''; }} disabled={!owned.has(c.oid) && c.eur === null}><span class="sr">Add {c.name}</span><span aria-hidden="true">Add</span></Button>
+								</li>
+							{/each}
+						</ul>
+					{:else if aq.length >= 2}
+						<p class="muted">No card matches that in this colour identity.</p>
+					{/if}
+				</div>
+
+				<div class="cmdr" data-testid="commander-row">
+					{#each deck.commanders as c (c.oid)}
+						<div class="cmdrcard"><Card name={c.name} type={c.type} colors={pipsOf(c.ci)} src={c.img || undefined} priority /></div>
+						<div>
+							<p class="label">Commander</p>
+							<p class="cname">{c.name}</p>
+							<p class="muted">{c.type}</p>
+							<ManaCost cost={c.mc} />
+						</div>
+					{/each}
+				</div>
+
+				{#each groups as g, gi (g.key)}
+					<details class="group" open={!compact || gi === 0} data-testid="group-{g.key.replace(/\W/g, '')}">
+						<summary><span class="arrow" aria-hidden="true"></span><h3>{g.label} <span class="n">{g.count}</span></h3></summary>
+						{#if layout === 'list'}
+						<ul class="lines">
+							{#each g.picks as p (p.card.oid)}
+								<li class="line" data-testid="pick">
+									<span class="lname" title={p.card.name}>{#if p.qty > 1}{p.qty}× {/if}{p.card.name}</span>
+										<span class="lchip">{#if p.source === 'buy'}<Chip tone="warn">Buy {p.eur === null ? '' : eur(p.eur)}</Chip>{:else if p.source === 'owned'}<Chip tone="success">Owned</Chip>{:else}<Chip>Basic</Chip>{/if}</span>
+										{#if p.source === 'basic'}<button type="button" class="mini" onclick={() => onadd(p.card)}><span class="sr">Add another {p.card.name}</span><span aria-hidden="true">+</span></button>{/if}
+										<button type="button" class="mini" onclick={() => onremove(p.card.oid)}><span class="sr">Remove {p.qty > 1 ? 'one ' : ''}{p.card.name}</span><span aria-hidden="true">−</span></button>
+								</li>
+							{/each}
+						</ul>
+						{:else}
+						<ul class="tiles">
+							{#each g.picks as p (p.card.oid)}
+								<li class="tile" data-testid="pick">
+									<Card name={p.card.name} type={p.card.type} colors={pipsOf(p.card.ci)} src={p.card.img || undefined} qty={p.qty > 1 ? p.qty : undefined} />
+									<div class="meta">
+										<p class="tname">{p.card.name}</p>
+										<p class="tsub">
+											{#if p.source === 'buy'}<Chip tone="warn">Buy {p.eur === null ? '' : eur(p.eur)}</Chip>{:else if p.source === 'owned'}<Chip tone="success">Owned</Chip>{:else}<Chip>Basic land</Chip>{/if}
+										</p>
+										<p class="why">{p.reason}</p>
+										<div class="tact">
+											{#if p.source === 'basic'}<Button size="sm" onclick={() => onadd(p.card)}><span class="sr">Add another {p.card.name}</span><span aria-hidden="true">+1</span></Button>{/if}
+											<Button size="sm" variant="ghost" onclick={() => onremove(p.card.oid)}><span class="sr">Remove {p.qty > 1 ? 'one ' : ''}{p.card.name}</span><span aria-hidden="true">{p.source === 'basic' ? '−1' : 'Remove'}</span></Button>
+										</div>
+									</div>
+								</li>
+							{/each}
+						</ul>
+						{/if}
+					</details>
+				{/each}
+			</Panel>
+		</div>
+
 	</div>
 </div>
 
@@ -288,7 +325,18 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 	.label { margin: 0; font-size: var(--text-xs); color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
 	.cname { margin: 0.1rem 0; font-family: var(--font-display); font-size: var(--text-lg); overflow-wrap: anywhere; }
 	.group { margin-top: var(--space-5); }
-	.group h3 { padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); margin-bottom: var(--space-4); }
+	.group > summary { cursor: pointer; padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); margin-bottom: var(--space-4); list-style: none; display: flex; align-items: center; gap: var(--space-2); min-height: 2.5rem; }
+	.group > summary::-webkit-details-marker { display: none; }
+	.arrow::before { content: '▾'; color: var(--text); font-size: var(--text-base); }
+	.group:not([open]) .arrow::before { content: '▸'; }
+	.group:not([open]) > summary { margin-bottom: 0; }
+	.segs { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+	.lines { list-style: none; margin: 0; padding: 0; display: grid; }
+	.line { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-2); height: 2.75rem; border-bottom: 1px solid var(--line); }
+	.lname { flex: 1 1 0; min-width: 0; font-size: var(--text-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.lchip { flex: none; white-space: nowrap; }
+	.mini { flex: none; width: 2.25rem; height: 2.25rem; display: inline-grid; place-items: center; font: inherit; font-size: var(--text-lg); line-height: 1; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--text); cursor: pointer; }
+	.mini:hover { border-color: var(--accent); background: var(--surface-3); }
 	.n { margin-left: 0.4rem; font-size: var(--text-sm); color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
 	.tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); }
 	.tile { display: grid; gap: var(--space-2); align-content: start; min-width: 0; }
@@ -307,9 +355,12 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 	.price { font-variant-numeric: tabular-nums; color: var(--accent-strong); white-space: nowrap; }
 	.total { margin: 0 0 var(--space-3); font-size: var(--text-xl); font-family: var(--font-display); }
 	.total .muted { font-size: var(--text-sm); font-family: var(--font-body, inherit); }
+	/* Below the two-column layout the reports (roles, buy list) come before the long card list. */
 	@media (min-width: 1100px) {
-		.cols { grid-template-columns: minmax(0, 1fr) 21rem; }
-		.side { position: sticky; top: var(--space-4); }
+		.cols { grid-template-columns: minmax(0, 1fr) 22rem; }
+		.main { grid-column: 1; grid-row: 1; }
+		td :global(.chip) { white-space: nowrap; }
+		.side { grid-column: 2; grid-row: 1; position: sticky; top: var(--space-4); }
 		.summary { grid-template-columns: 1fr; }
 	}
 </style>

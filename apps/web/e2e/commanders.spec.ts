@@ -5,7 +5,30 @@ import { expect, type Page, test } from "@playwright/test";
 
 const BASE = process.env.BASE_PATH ?? "/edh-lab";
 const SHOTS = process.env.SHOT_DIR ?? "test-results/screens";
-const TINY = `<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680"><rect width="488" height="680" fill="#456"/></svg>`;
+
+/** A card-shaped placeholder (frame, art, title bar, text box), tinted per card so tiles are told apart. */
+function cardSvg(url: string): string {
+  const key =
+    url
+      .split("/")
+      .pop()
+      ?.replace(/\.\w+(\?.*)?$/, "") ?? "card";
+  let h = 0;
+  for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  const name = ALL.find((c) => c.oid === key)?.name ?? key;
+  const label = name.replace(/[<>&"]/g, "").slice(0, 30);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680" viewBox="0 0 488 680">
+<rect width="488" height="680" rx="26" fill="#111"/>
+<rect x="14" y="14" width="460" height="652" rx="18" fill="hsl(${h} 25% 30%)"/>
+<rect x="30" y="30" width="428" height="46" rx="10" fill="hsl(${h} 30% 78%)"/>
+<text x="44" y="62" font-family="sans-serif" font-size="23" fill="#222">${label}</text>
+<rect x="30" y="88" width="428" height="300" fill="hsl(${h} 55% 45%)"/>
+<circle cx="244" cy="238" r="90" fill="hsl(${(h + 40) % 360} 60% 62%)"/>
+<rect x="30" y="400" width="428" height="36" rx="8" fill="hsl(${h} 30% 78%)"/>
+<rect x="30" y="448" width="428" height="190" rx="8" fill="hsl(${h} 40% 88%)"/>
+<rect x="48" y="470" width="390" height="10" fill="#8886"/><rect x="48" y="494" width="340" height="10" fill="#8886"/><rect x="48" y="518" width="372" height="10" fill="#8886"/>
+</svg>`;
+}
 
 // ---- A small, fully fake world: no network, no real data -------------------------------------------------
 
@@ -153,7 +176,7 @@ async function serve(page: Page, edhrecMode: Feed | (() => Feed) = "ok") {
   );
   await page.route(/\/data\/roles\.json$/, (route) => route.fulfill({ json: roles }));
   await page.route(/cards\.scryfall\.io|api\.scryfall\.com/, (route) =>
-    route.fulfill({ body: TINY, contentType: "image/svg+xml" }),
+    route.fulfill({ body: cardSvg(route.request().url()), contentType: "image/svg+xml" }),
   );
 }
 
@@ -249,7 +272,7 @@ test("ranks commanders best first and the filters narrow the grid", async ({ pag
   await expect(tiles(page)).toHaveCount(1);
 });
 
-test("the breakdown shows owned staples, combos, missing cost and a deck builder link state", async ({
+test("the breakdown shows owned staples, combos, missing cost and a working deck builder link", async ({
   page,
 }) => {
   await serve(page);
@@ -263,10 +286,17 @@ test("the breakdown shows owned staples, combos, missing cost and a deck builder
   await expect(dialog.getByTestId("combo-list")).toContainText("Krenko, Mob Boss + Ember 01");
   await expect(dialog.getByTestId("missing-list").getByRole("listitem").first()).toContainText("€");
   await expect(dialog.getByTestId("buy-total")).toContainText("€");
-  await expect(dialog.getByRole("button", { name: "Build this deck" })).toBeDisabled();
-  await expect(dialog.getByText("Deck builder coming soon")).toBeVisible();
+  const build = dialog.getByRole("link", { name: "Build this deck" });
+  await expect(build).toHaveAttribute("href", `${BASE}/decks/build/?commander=cmd-krenko`);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+  await tiles(page).filter({ hasText: "Krenko" }).click();
+  await page
+    .getByRole("dialog", { name: "Krenko, Mob Boss" })
+    .getByRole("link", { name: "Build this deck" })
+    .click();
+  await expect(page).toHaveURL(/\/decks\/build\/\?commander=cmd-krenko/);
+  await expect(page.getByText("Krenko, Mob Boss").first()).toBeVisible();
 });
 
 // ---- Accessibility and screenshots -------------------------------------------------------------------------
@@ -331,6 +361,13 @@ for (const theme of themes) {
       await expect(page.getByTestId("breakdown")).toBeVisible();
       await page.waitForTimeout(400);
       await page.screenshot({ path: `${SHOTS}/commanders-detail-${w}-${theme}.png` });
+      await page.getByRole("dialog").evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+        for (const c of el.querySelectorAll("*"))
+          if (c.scrollHeight > c.clientHeight + 20) c.scrollTop = c.scrollHeight;
+      });
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: `${SHOTS}/commanders-detail-foot-${w}-${theme}.png` });
     });
   }
 }

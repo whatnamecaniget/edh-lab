@@ -52,9 +52,6 @@ export function applyView(list: readonly RankedCommander[], v: View): RankedComm
   return out;
 }
 
-/** Where "Build this deck" goes once the builder page exists. */
+/** Where "Build this deck" goes. */
 export const builderHref = (base: string, oid: string): string =>
   `${base}/decks/build/?commander=${encodeURIComponent(oid)}`;
-
-/** Flip when the deck builder route (T-044) ships. */
-export const BUILDER_READY = false;

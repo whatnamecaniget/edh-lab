@@ -161,10 +161,13 @@ export function suggestUpgrades(
   prices: PriceInput = new Map(),
   opts: UpgradeOptions = {},
 ): UpgradeResult {
-  const budgetEur = Math.max(0, opts.budgetEur ?? 25);
+  const finite = (n: number | undefined): n is number => typeof n === "number" && Number.isFinite(n);
+  // A NaN or infinite option would poison every comparison below, so it falls back to the default.
+  const budgetEur = Math.max(0, finite(opts.budgetEur) ? opts.budgetEur : 25);
   const budgetCents = Math.round(budgetEur * 100);
-  const capCents =
-    opts.maxCardEur === undefined ? Number.POSITIVE_INFINITY : Math.round(opts.maxCardEur * 100);
+  const capCents = finite(opts.maxCardEur)
+    ? Math.round(Math.max(0, opts.maxCardEur) * 100)
+    : Number.POSITIVE_INFINITY;
   const maxBuys = opts.maxBuys ?? 15;
   const maxFree = opts.maxFreeSwaps ?? 15;
   const minGain = opts.minGain ?? 0.1;
@@ -258,7 +261,7 @@ export function suggestUpgrades(
       for (const c of candidates) {
         if (used.has(c.oid) || inDeck.has(c.oid) || owned.has(c.oid) !== free) continue;
         const price = free ? 0 : priceOf(c);
-        if (price === null) continue;
+        if (price === null || !Number.isFinite(price) || price < 0) continue;
         const cents = Math.round(price * 100);
         if (!free && (cents > capCents || spentCents + cents > budgetCents)) continue;
         const qIn = quality(listed.get(c.oid), roleOf.get(c.oid) ?? [], counts, limits, false);

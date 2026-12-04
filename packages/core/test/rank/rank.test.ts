@@ -129,10 +129,12 @@ describe("rankCommanders: cost of the missing cards", () => {
     expect(r.breakdown.cost.buyEur).toBe(6);
   });
 
-  it("honours highInclusion and missingToPrice", () => {
-    const a = only(rankCommanders(own(alpha), cards, edhrec, [], {}, undefined, { highInclusion: 50 }));
+  it("honours minPricedInclusion (and the old highInclusion name) and missingToPrice", () => {
+    const a = only(rankCommanders(own(alpha), cards, edhrec, [], {}, undefined, { minPricedInclusion: 50 }));
     expect(a.breakdown.cost.cards.map((c) => c.name)).toEqual(["Bolt", "Rock"]);
     expect(a.breakdown.cost.buyEur).toBeCloseTo(2.5);
+    const old = only(rankCommanders(own(alpha), cards, edhrec, [], {}, undefined, { highInclusion: 50 }));
+    expect(old.breakdown.cost.buyEur).toBeCloseTo(2.5);
     expect(a.commander.owned).toBe(true);
     const b = only(rankCommanders(own(alpha), cards, edhrec, [], {}, undefined, { missingToPrice: 1 }));
     expect(b.breakdown.cost.cards.map((c) => c.name)).toEqual(["Bolt"]);
@@ -203,8 +205,54 @@ describe("rankCommanders: combos", () => {
       ["one", 1, 4],
       ["two", 2, 5],
     ]);
-    // raw = 0.5 (1 missing) + 0.25 (2 missing)
-    expect(r.breakdown.combos.raw).toBeCloseTo(0.75);
+    // near term = 0.9 · (1 − exp(−(0.25 + 0.1)))
+    expect(r.breakdown.combos.raw).toBeCloseTo(0.9 * (1 - Math.exp(-0.35)));
+  });
+
+  it("a complete combo outranks any number of near-misses, and more near-misses beat fewer", () => {
+    const done = [combo("done", [piece(bolt), piece(engine)], "R")];
+    const sets = [
+      [bolt, outlet],
+      [bolt, rock],
+      [bolt, ringer],
+      [bolt, extra],
+      [engine, outlet],
+      [engine, rock],
+      [engine, ringer],
+      [engine, extra],
+      [bolt, outlet, rock],
+      [bolt, outlet, ringer],
+    ];
+    const manyNear = sets.map((pcs, i) =>
+      combo(
+        `m${i}`,
+        pcs.map((c) => piece(c)),
+        "R",
+      ),
+    );
+    const mk2 = (cs: ComboInput[], have: CompactCard[]) =>
+      only(rankCommanders(own(...have), world, ed, cs, {})).breakdown.combos;
+    const complete = mk2(done, [bolt, engine]);
+    const near = mk2(manyNear, [bolt]);
+    expect(complete.completeCount).toBe(1);
+    expect(near.nearCount).toBeGreaterThanOrEqual(3);
+    expect(near.completeCount).toBe(0);
+    expect(complete.score).toBeGreaterThan(near.score);
+    expect(near.raw).toBeLessThan(1);
+    const few = mk2(manyNear.slice(0, 2), [bolt]);
+    expect(near.score).toBeGreaterThan(few.score);
+    expect(few.score).toBeGreaterThan(0);
+  });
+
+  it("comboTopN below 1 (or not a number) falls back to the default instead of dropping every combo", () => {
+    const combos = [combo("c1", [piece(alpha, true), piece(bolt)], "R")];
+    const raw = (n: number) =>
+      only(rankCommanders(own(bolt), world, ed, combos, {}, undefined, { comboTopN: n })).breakdown.combos
+        .raw;
+    expect(raw(0)).toBeCloseTo(2);
+    expect(raw(-3)).toBeCloseTo(2);
+    expect(raw(Number.NaN)).toBeCloseTo(2);
+    expect(raw(1)).toBeCloseTo(2);
   });
 
   it("reports a null combo cost when a missing piece has no price", () => {
@@ -409,6 +457,25 @@ describe("rankCommanders: ordering and options", () => {
       {},
     );
     expect(r.map((x) => x.name)).toEqual(["Gamma", "Beta"]);
+  });
+
+  it("equal scores are ordered by the lower EDHREC rank number, whatever the input order", () => {
+    const a = commander("Tie A", "R");
+    const b = commander("Tie B", "R");
+    const lst = [entry(bolt, 60, 0.5), entry(rock, 50, 0), entry(ringer, 20, 0.2)];
+    const e2: EdhrecInput = {
+      commanders: {
+        [a.oid]: { ...page(lst), n: 2 },
+        [b.oid]: { ...page(lst), n: 1 },
+      },
+    };
+    const r = rankCommanders(own(bolt), [...world, a, b], e2, [], {});
+    const [x, y] = r;
+    expect(x?.score).toBeCloseTo(y?.score ?? -1);
+    expect(r.map((c) => c.rank)).toEqual([1, 2]);
+    expect(x?.name).toBe("Tie B"); // lower EDHREC rank number first
+    const again = rankCommanders(own(bolt), [...world, b, a], e2, [], {});
+    expect(again.map((c) => c.name)).toEqual(r.map((c) => c.name));
   });
 
   it("is deterministic: input order does not change the result", () => {

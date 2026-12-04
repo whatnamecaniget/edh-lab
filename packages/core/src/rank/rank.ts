@@ -13,16 +13,23 @@
  *               share of the inclusion mass you already own (EDHREC staples, weighted by how often played)
  *   synergy   = Σ_owned s·i / Σ_list s·i          (0 if the list has no positive synergy)
  *               the same, for cards distinctive to this commander
- *   combos    = 1 − exp(−raw / comboSaturation), raw = sum of the comboTopN (5) largest w_c · m_c
- *               over Spellbook combos inside the colour identity that need no other commander and are
- *               this commander's plan: the commander is a piece, or at least min(2, pieces) pieces are on
- *               its EDHREC list with synergy > 0 (a combo that merely contains Sol Ring is not);
- *               variants with the same piece set count once (the most popular one is shown);
- *               w_c = 2 if the commander is a piece, else 1;
- *               m_c = 1 (complete), 0.5 (1 missing), 0.25 (2 missing). The commander is always available.
+ *   combos    = 1 − exp(−raw / comboSaturation), raw = complete + near
+ *               complete = sum of the comboTopN (5) largest w_c over the combos you can already play
+ *               near     = 0.9 · (1 − exp(−Σ w_c)) over the combos missing 1 or 2 pieces (all of them)
+ *               near-misses can never add up to one complete combo (0.9 < 1, the weight of the weakest
+ *               complete combo), so a commander with a finished combo always beats one with only near-misses,
+ *               and more near-misses still rank above fewer (the curve is strictly increasing, so the
+ *               old tie at "five near-misses" is gone).
+ *               Combos considered: the Spellbook ones inside the colour identity that need no other
+ *               commander and are this commander's plan: the commander is a piece, or at least
+ *               min(2, pieces) pieces are on its EDHREC list with synergy > 0 (a combo that merely
+ *               contains Sol Ring is not); variants with the same piece set count once (the most
+ *               popular one is shown);
+ *               w_c = m_c · (2 if the commander is a piece, else 1);
+ *               m_c = 1 (complete), 0.25 (1 missing), 0.1 (2 missing). The commander is always available.
  *   cost      = costScaleEur / (costScaleEur + buyEur)
  *               buyEur = EUR of the missingToPrice (30) most-included list cards you do not own (inclusion
- *               ≥ highInclusion), plus the commander if not owned. A card with no known price is
+ *               ≥ minPricedInclusion, default 10 %), plus the commander if not owned. A card with no known price is
  *               estimated at the median of the priced ones (so unpriced cards never look free).
  *               Pricing the top N rather than only cards above a fixed inclusion keeps flat lists
  *               (five-colour "good stuff" commanders with few >40 % cards) from looking free.
@@ -91,7 +98,7 @@ export const DEFAULT_RANK_ROLE_TARGETS: Readonly<Record<string, number>> = {
 
 interface Config {
   weights: RankWeights;
-  highInclusion: number;
+  minPricedInclusion: number;
   missingToPrice: number;
   stapleGate: number;
   minNonlandPlayables: number;
@@ -106,7 +113,9 @@ interface Config {
   maxListed: number;
 }
 
-const COMBO_MISSING_FACTOR = [1, 0.5, 0.25] as const;
+const COMBO_MISSING_FACTOR = [1, 0.25, 0.1] as const;
+/** Ceiling of the near-miss part of the combo score; below the weakest complete combo (1). */
+const NEAR_CAP = 0.9;
 const MASKS = 32;
 const WEIGHT_KEYS = ["staples", "synergy", "combos", "cost", "viability"] as const;
 
@@ -133,7 +142,7 @@ function resolveConfig(opts: RankOptions): Config {
   const limit = opts.limit;
   return {
     weights,
-    highInclusion: num(opts.highInclusion, 10, 0, 100),
+    minPricedInclusion: num(opts.minPricedInclusion ?? opts.highInclusion, 10, 0, 100),
     missingToPrice: Math.floor(num(opts.missingToPrice, 30, 0)),
     stapleGate: num(opts.stapleGate, 0.25, 0, 1),
     minNonlandPlayables: num(opts.minNonlandPlayables, 60, 1),
@@ -143,7 +152,7 @@ function resolveConfig(opts: RankOptions): Config {
     costScaleEur: num(opts.costScaleEur, 50, 1e-9),
     maxMissingComboPieces: Math.floor(num(opts.maxMissingComboPieces, 2, 0, 2)),
     comboSaturation: num(opts.comboSaturation, 3, 1e-9),
-    comboTopN: Math.floor(num(opts.comboTopN, 5, 0)),
+    comboTopN: Math.floor(num(opts.comboTopN, 5, 1)),
     ownedCommandersOnly: opts.ownedCommandersOnly === true,
     viableOnly: opts.viableOnly === true,
     // Missing, non-finite or negative: no limit.
@@ -465,7 +474,8 @@ function scoreCombos(
 ): CommanderBreakdown["combos"] {
   const complete: ComboMatch[] = [];
   const near: ComboMatch[] = [];
-  const weights: number[] = [];
+  const completeW: number[] = [];
+  let nearW = 0;
   // Relevant combos contain the commander or a positive-synergy list card: gather them from the piece
   // index, in prepared order (most popular first).
   const synergetic = (oid: string): boolean => (listed.get(oid) ?? 0) > 0;
@@ -501,7 +511,8 @@ function scoreCombos(
       ? null
       : missing.reduce((sum, m) => sum + (m.eur ?? 0), 0);
     const weight = (usesCommander ? 2 : 1) * (COMBO_MISSING_FACTOR[missing.length] ?? 0);
-    weights.push(weight);
+    if (missing.length === 0) completeW.push(weight);
+    else nearW += weight;
     const match: ComboMatch = {
       id: p.combo.id,
       pieces: p.names,
@@ -515,9 +526,11 @@ function scoreCombos(
     if (p.combo.popularity !== undefined) match.popularity = p.combo.popularity;
     (missing.length === 0 ? complete : near).push(match);
   }
-  // Only the best few combos count: a deck runs a handful, and long tails of near misses are noise.
-  weights.sort((a, b) => b - a);
-  const raw = weights.slice(0, ctx.cfg.comboTopN).reduce((s, w) => s + w, 0);
+  // Only the best few complete combos count: a deck runs a handful. Near misses are folded into one
+  // capped term instead (see NEAR_CAP), so a long tail of them can never outweigh a finished combo.
+  completeW.sort((a, b) => b - a);
+  const raw =
+    completeW.slice(0, ctx.cfg.comboTopN).reduce((s, w) => s + w, 0) + NEAR_CAP * (1 - Math.exp(-nearW));
   complete.sort((a, b) => Number(b.usesCommander) - Number(a.usesCommander) || byPopularity(a, b));
   near.sort(
     (a, b) =>
@@ -613,7 +626,7 @@ function median(xs: number[]): number {
 }
 
 /**
- * Prices the missingToPrice most-included missing cards (inclusion ≥ highInclusion) plus the commander
+ * Prices the missingToPrice most-included missing cards (inclusion ≥ minPricedInclusion) plus the commander
  * when not owned (`commander` non-null). Unknown prices are estimated at the median known price of
  * those cards (0 if none is known).
  */
@@ -625,7 +638,7 @@ function scoreCost(
   const { cfg } = ctx;
   const priced: MissingCard[] = [];
   for (const m of missing) {
-    if (priced.length >= cfg.missingToPrice || m.inclusion < cfg.highInclusion) break;
+    if (priced.length >= cfg.missingToPrice || m.inclusion < cfg.minPricedInclusion) break;
     priced.push({ ...m, eur: ctx.price(m.oid) });
   }
   const known = priced.flatMap((m) => (m.eur === null ? [] : [m.eur]));

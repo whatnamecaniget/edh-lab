@@ -37,5 +37,5 @@ export function toCsv(list: readonly UpgradeSuggestion[]): string {
       String(s.inclusion),
     ].join(","),
   );
-  return `${[head, ...rows].join("\n")}\n`;
+  return `${[head, ...rows].join("\r\n")}\r\n`;
 }
