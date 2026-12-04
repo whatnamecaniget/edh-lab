@@ -21,6 +21,7 @@ export interface SimCardSpec extends CardSpec {
 export function simCard(spec: SimCardSpec): CompactCard {
   const card = mk(spec);
   const land = /\bLand\b/.test(card.type);
+  if (spec.mv === undefined && spec.mc !== undefined) card.mv = parseManaCost(spec.mc).mv;
   card.mc = spec.mc ?? (land ? "" : `{${card.mv}}`);
   if (spec.kw) card.kw = spec.kw;
   return card;
@@ -51,6 +52,8 @@ export interface LandsAndFillersSpec {
   commanders?: 1 | 2;
   /** Override the library size (unfinished decks); defaults to 100 − commanders. */
   librarySize?: number;
+  /** Printed mana cost of the commander(s) (default "{3}"); its mana value follows from it. */
+  commanderCost?: string;
 }
 
 /**
@@ -66,8 +69,7 @@ export function landsAndFillers(spec: LandsAndFillersSpec): CommanderDeckInput {
       name: `Test Commander ${i + 1}`,
       type: "Legendary Creature — Human",
       ci: spec.colours,
-      mv: 3,
-      mc: "{3}",
+      mc: spec.commanderCost ?? "{3}",
       pow: "3",
     }),
   );

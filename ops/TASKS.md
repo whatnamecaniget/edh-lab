@@ -384,7 +384,7 @@ acceptance:
 
 ### T-053 Core sim: exact maths reference (hypergeometric, colours, London mulligan, land drops)
 
-phase: P3 · priority: 1 · deps: none · model: opus/high · status: todo
+phase: P3 · priority: 1 · deps: none · model: opus/high · status: done (1e6d930; opus reviewed APPROVE, maths independently verified vs engine; NOTE keepAttempt[3] = (1-q)^3 = 0.007552 (engine reading: last attempt always keeps; card text 0.006070 is stale), counted has 3 entries, maxMulligans counts all mulligans incl. the free one)
 paths: packages/core/src/sim/exact.ts, packages/core/test/sim/exact.test.ts
 goal: The referee for the gate: exact probabilities (no sampling) for opening hands, mulligan outcomes under the T-050 policy, lands seen and land drops by turn, and colour coverage, for a 99-card library.
 acceptance:
@@ -401,7 +401,7 @@ acceptance:
 
 ### T-054 Core sim: results model (accumulator, merge, report)
 
-phase: P3 · priority: 2 · deps: T-050 · model: sonnet/medium · status: todo
+phase: P3 · priority: 2 · deps: T-050 · model: sonnet/medium · status: done (7167839; sonnet reviewed APPROVE; keep7 = mulligans===0 (UI copy in T-059: opening seven kept as drawn); also landed fixture follow-ups from T-050 review)
 paths: packages/core/src/sim/report.ts, packages/core/src/sim/index.ts (export line), packages/core/test/sim/report.test.ts
 goal: Fold `GameRecord`s into a mergeable, structured-cloneable `Accumulator` and turn it into a `GoldfishReport`: mulligans, mana consistency, curve-out, commander turn distribution, combo turn, kill turn, each probability with a 95% Wilson interval.
 acceptance:
