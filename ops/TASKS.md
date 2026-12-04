@@ -314,7 +314,7 @@ acceptance: e2e for a pair entry and builder; visual review >= 8; `pnpm check &&
 
 ### T-065 Web: show colour coverage on commanders page
 
-phase: P2 · priority: 2 · deps: T-064 · model: sonnet/medium + visual review · status: todo
+phase: P2 · priority: 2 · deps: T-064 · model: sonnet/medium + visual review · status: built (t/T-065 af778ef, e2e 240/240; needs review + merge)
 paths: apps/web/src/routes/commanders/**, apps/web/src/lib/commanders/**, apps/web/e2e/commanders.spec.ts
 goal: T-062 added `breakdown.coverage` ({score, factor, colours[], uncovered}) but the UI still shows "Playable" for a commander whose colour you own no cards in. Show "You own no blue or red cards" from `coverage.uncovered`, add a "Colour coverage" line to the breakdown dialog, and make the "Playable" chip and playable-only filter require `coverage.uncovered === ""` (web-side, do not change core viable semantics).
 acceptance: e2e for a commander with an uncovered colour (chip not Playable, message shown, playable-only filter hides it); visual review >= 8; `pnpm check && pnpm test && pnpm build`.
