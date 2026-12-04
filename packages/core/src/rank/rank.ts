@@ -48,8 +48,7 @@
  * with an oracle-id tie-break, so the result does not depend on input order.
  *
  * Known limitations:
- * - Only single commanders are ranked. Partner, Background and Doctor pairs (combined identity,
- *   CR 702.124c / 903.3c) are not, because the EDHREC cache has no pages for pairs.
+ * - Partner pairs are ranked only when the cache has a pair page (key: pair.ts), as one entry named "A + B".
  * - A commander without an EDHREC page in the cache is never ranked, even if you own it; the cache
  *   holds the top ~500 commanders plus `commanders-extra.json`.
  *
@@ -60,8 +59,9 @@
 import type { CompactCard } from "../card.ts";
 import { isBasicLand, isLand } from "../card-helpers.ts";
 import { normaliseName } from "../collection/match.ts";
-import { canBeCommander } from "../commander.ts";
+import { canBeCommander, combinedColourIdentity, validateCommanderPair } from "../commander.ts";
 import { colourMask } from "../search/values.ts";
+import { splitPairKey } from "./pair.ts";
 import type {
   ComboInput,
   ComboMatch,
@@ -386,7 +386,7 @@ function indexCombos(combos: readonly PreparedCombo[]): ComboIndex {
 
 function scoreList(
   ctx: ScoreContext,
-  cmdOid: string,
+  cmdOids: ReadonlySet<string>,
   cmdMask: number,
   page: EdhrecCommanderInput,
 ): {
@@ -412,7 +412,7 @@ function scoreList(
   const missing: MissingCard[] = [];
   const listed = new Map<string, number>();
   for (const [oid, inclusion, synergy] of page.cards) {
-    if (oid === cmdOid || listed.has(oid)) continue;
+    if (cmdOids.has(oid) || listed.has(oid)) continue;
     const f = ctx.facts(oid);
     if (!f?.legal || f.basic || (f.mask & ~cmdMask) !== 0) continue;
     listed.set(oid, synergy);
@@ -468,7 +468,7 @@ function scoreList(
 
 function scoreCombos(
   ctx: ScoreContext,
-  cmdOid: string,
+  cmdOids: ReadonlySet<string>,
   cmdMask: number,
   listed: ReadonlyMap<string, number>,
 ): CommanderBreakdown["combos"] {
@@ -481,8 +481,8 @@ function scoreCombos(
   const synergetic = (oid: string): boolean => (listed.get(oid) ?? 0) > 0;
   const stamp = ++ctx.comboIndex.stamp;
   const candidates: number[] = [];
-  for (const oid of [cmdOid, ...listed.keys()]) {
-    if (oid !== cmdOid && !synergetic(oid)) continue;
+  for (const oid of [...cmdOids, ...listed.keys()]) {
+    if (!cmdOids.has(oid) && !synergetic(oid)) continue;
     for (const i of ctx.comboIndex.byPiece.get(oid) ?? []) {
       if (ctx.comboIndex.seen[i] === stamp) continue;
       ctx.comboIndex.seen[i] = stamp;
@@ -493,14 +493,14 @@ function scoreCombos(
   for (const i of candidates) {
     const p = ctx.combos[i] as PreparedCombo;
     if ((p.mask & ~cmdMask) !== 0) continue;
-    if (p.needsCommander !== undefined && p.needsCommander !== cmdOid) continue;
-    const usesCommander = p.oids.includes(cmdOid);
+    if (p.needsCommander !== undefined && !cmdOids.has(p.needsCommander)) continue;
+    const usesCommander = p.oids.some((o) => cmdOids.has(o));
     if (!usesCommander) {
       let onPlan = 0;
       for (const o of p.oids) if (synergetic(o)) onPlan++;
       if (onPlan < Math.min(2, p.oids.length)) continue;
     }
-    const missingOids = usesCommander ? p.missing.filter((o) => o !== cmdOid) : p.missing;
+    const missingOids = usesCommander ? p.missing.filter((o) => !cmdOids.has(o)) : p.missing;
     if (missingOids.length > ctx.cfg.maxMissingComboPieces) continue;
     const missing: ComboMissingPiece[] = missingOids.map((oid) => ({
       oid,
@@ -550,16 +550,17 @@ function scoreCombos(
 
 function scoreViability(
   ctx: ScoreContext,
-  cmd: CardFacts,
-  cmdOwned: boolean,
+  cmds: readonly CardFacts[],
   cmdMask: number,
 ): CommanderBreakdown["viability"] {
-  const self = (counted: boolean): number => (cmdOwned && cmd.legal && !cmd.basic && counted ? 1 : 0);
-  const nonlandPlayables = (ctx.playables.nonland[cmdMask] ?? 0) - self(!cmd.land);
-  const landPlayables = (ctx.playables.land[cmdMask] ?? 0) - self(cmd.land);
+  // Owned commanders are in the playable counts for their identity; they are not deck fillers.
+  const self = (counted: (c: CardFacts) => boolean): number =>
+    cmds.filter((c) => ctx.owned.has(c.card.oid) && c.legal && !c.basic && counted(c)).length;
+  const nonlandPlayables = (ctx.playables.nonland[cmdMask] ?? 0) - self((c) => !c.land);
+  const landPlayables = (ctx.playables.land[cmdMask] ?? 0) - self((c) => c.land);
   const roles: RoleCount[] = ctx.playables.roles.map((r) => ({
     role: r.role,
-    owned: (r.counts[cmdMask] ?? 0) - self(r.tagged.has(cmd.card.oid)),
+    owned: (r.counts[cmdMask] ?? 0) - self((c) => r.tagged.has(c.card.oid)),
     target: r.target,
   }));
   const min = ctx.cfg.minNonlandPlayables;
@@ -576,16 +577,29 @@ function scoreViability(
   };
 }
 
-function scoreCommander(ctx: ScoreContext, cmd: CardFacts, page: EdhrecCommanderInput): RankedCommander {
+/**
+ * Scores one commander, or a partner pair (two entries in `cmds`, CR 702.124c: combined identity; the page
+ * is the pair page, the commanders you do not own are all bought).
+ */
+function scoreCommander(
+  ctx: ScoreContext,
+  cmds: readonly CardFacts[],
+  oid: string,
+  name: string,
+  page: EdhrecCommanderInput,
+): RankedCommander {
   const { cfg } = ctx;
-  const oid = cmd.card.oid;
-  const owned = ctx.owned.has(oid);
-  const list = scoreList(ctx, oid, cmd.mask, page);
-  const combos = scoreCombos(ctx, oid, cmd.mask, list.listed);
-  const viability = scoreViability(ctx, cmd, owned, cmd.mask);
+  const cmdMask = cmds.reduce((m, c) => m | c.mask, 0);
+  const cmdOids = new Set(cmds.map((c) => c.card.oid));
+  const owned = cmds.every((c) => ctx.owned.has(c.card.oid));
+  const list = scoreList(ctx, cmdOids, cmdMask, page);
+  const combos = scoreCombos(ctx, cmdOids, cmdMask, list.listed);
+  const viability = scoreViability(ctx, cmds, cmdMask);
 
-  const cmdEur = ctx.price(oid);
-  const cost = scoreCost(ctx, list.missing, owned ? null : { eur: cmdEur });
+  const prices = cmds.map((c) => ctx.price(c.card.oid));
+  const cmdEur = prices.some((p) => p === null) ? null : prices.reduce<number>((s, p) => s + (p ?? 0), 0);
+  const toBuy = cmds.flatMap((c) => (ctx.owned.has(c.card.oid) ? [] : [{ eur: ctx.price(c.card.oid) }]));
+  const cost = scoreCost(ctx, list.missing, toBuy);
 
   const components: RankWeights = {
     staples: list.staples.score,
@@ -608,12 +622,13 @@ function scoreCommander(ctx: ScoreContext, cmd: CardFacts, page: EdhrecCommander
   return {
     rank: 0,
     oid,
-    name: cmd.card.name,
-    colourIdentity: cmd.card.ci,
+    name,
+    colourIdentity: combinedColourIdentity(cmds.map((c) => c.card)),
     score,
     components,
     commander: { owned, eur: cmdEur },
     edhrec,
+    ...(cmds.length > 1 ? { pair: cmds.map((c) => ({ oid: c.card.oid, name: c.card.name })) } : {}),
     breakdown: { staples: list.staples, synergy: list.synergy, combos, cost, viability, gate },
   };
 }
@@ -633,7 +648,7 @@ function median(xs: number[]): number {
 function scoreCost(
   ctx: ScoreContext,
   missing: readonly MissingCard[],
-  commander: { eur: number | null } | null,
+  commanders: readonly { eur: number | null }[],
 ): CommanderBreakdown["cost"] {
   const { cfg } = ctx;
   const priced: MissingCard[] = [];
@@ -642,7 +657,7 @@ function scoreCost(
     priced.push({ ...m, eur: ctx.price(m.oid) });
   }
   const known = priced.flatMap((m) => (m.eur === null ? [] : [m.eur]));
-  if (commander?.eur != null) known.push(commander.eur);
+  for (const c of commanders) if (c.eur != null) known.push(c.eur);
   const estimate = median(known);
   let missingStaplesEur = 0;
   let unpricedCount = 0;
@@ -651,9 +666,9 @@ function scoreCost(
     else missingStaplesEur += m.eur;
   }
   let commanderEur = 0;
-  if (commander) {
-    if (commander.eur === null) unpricedCount++;
-    else commanderEur = commander.eur;
+  for (const c of commanders) {
+    if (c.eur === null) unpricedCount++;
+    else commanderEur += c.eur;
   }
   const estimatedEur = unpricedCount * estimate;
   const buyEur = missingStaplesEur + commanderEur + estimatedEur;
@@ -712,10 +727,20 @@ export function rankCommanders(
 
   const ranked: RankedCommander[] = [];
   for (const [oid, page] of Object.entries(edhrec.commanders)) {
-    const cmd = facts(oid);
-    if (!cmd?.legal || !canBeCommander(cmd.card)) continue;
-    if (cfg.ownedCommandersOnly && !owned.has(oid)) continue;
-    const r = scoreCommander(ctx, cmd, page);
+    const ids = splitPairKey(oid) ?? [oid];
+    const cmds: CardFacts[] = [];
+    for (const id of ids) {
+      const f = facts(id);
+      if (f?.legal && canBeCommander(f.card)) cmds.push(f);
+    }
+    if (cmds.length !== ids.length) continue;
+    const [first, second] = cmds;
+    // CR 702.124: a pair needs a matching partner ability (the data step only writes such pairs, but the
+    // file is untrusted input here).
+    if (first && second && !validateCommanderPair(first.card, second.card).ok) continue;
+    if (cfg.ownedCommandersOnly && !cmds.every((c) => owned.has(c.card.oid))) continue;
+    const name = cmds.map((c) => c.card.name).join(" + ");
+    const r = scoreCommander(ctx, cmds, oid, name, page);
     if (cfg.viableOnly && !r.breakdown.viability.viable) continue;
     ranked.push(r);
   }

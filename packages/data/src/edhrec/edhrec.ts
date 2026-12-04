@@ -1,5 +1,7 @@
 import { gzipSync } from "node:zlib";
+import type { CompactCard } from "@edh-lab/core";
 import type { Requester } from "../http.ts";
+import { DEFAULT_MAX_PAIRS, selectPairs } from "./pairs.ts";
 
 export const EDHREC_BASE = "https://json.edhrec.com/pages";
 /** EDHREC is a hobby site: never faster than one request per second. */
@@ -156,6 +158,13 @@ export interface FetchEdhrecOptions {
   /** How many popular commanders to fetch (default 500). */
   top?: number;
   maxCards?: number;
+  /**
+   * Full card data (cards.json.gz). When given, partner pairs among the fetched commanders are fetched too
+   * and stored under the pair key (see pairs.ts). Omitted: no pairs.
+   */
+  pairCards?: readonly CompactCard[];
+  /** Most pair pages to request (default 150; 0 = none). */
+  maxPairs?: number;
   now?: () => Date;
   /** Clock in ms for the deadline (injectable for tests). */
   clockMs?: () => number;
@@ -178,6 +187,10 @@ export interface EdhrecStats {
   skippedUnmapped: number;
   /** Request failed or page unparseable. */
   failed: number;
+  /** Partner pair pages requested, written, and not found / unparseable (404s are expected for rare pairs). */
+  pairsRequested: number;
+  pairsWritten: number;
+  pairsMissing: number;
   /** Cards in commander lists that are not in cards.json.gz (or the commander itself). */
   droppedCards: number;
   gzBytes: number;
@@ -229,6 +242,66 @@ function extraToQueueItem(e: string, index: NameIndex): QueueItem {
   return { slug: e };
 }
 
+/** Pair pages: a miss is normal and never counts toward the consecutive-failure abort; a block still stops. */
+async function fetchPairs(
+  o: FetchEdhrecOptions,
+  commanders: Record<string, EdhrecCommander>,
+  deadline: number,
+  clock: () => number,
+  stats: EdhrecStats,
+  log: (msg: string) => void,
+): Promise<void> {
+  const maxCards = o.maxCards ?? MAX_CARDS_PER_COMMANDER;
+  const pairs = selectPairs(
+    o.pairCards ?? [],
+    new Map(Object.entries(commanders)),
+    o.maxPairs ?? DEFAULT_MAX_PAIRS,
+  );
+  log(`edhrec: ${pairs.length} partner pairs to try`);
+  for (const p of pairs) {
+    if (clock() > deadline) {
+      log("edhrec pairs: deadline reached, stopping");
+      return;
+    }
+    stats.pairsRequested++;
+    let page: CommanderPage | null = null;
+    try {
+      page = parseCommanderPage(await getJson(o.http, `${EDHREC_BASE}/commanders/${p.slug}.json`));
+    } catch (e) {
+      if (e instanceof EdhrecAbort) {
+        log(`EDHREC pairs ABORTED: ${e.message} (singles kept)`);
+        return;
+      }
+    }
+    if (!page) {
+      stats.pairsMissing++;
+      continue;
+    }
+    const own = new Set(p.cards.map((c) => c.oid));
+    const cards: [string, number, number][] = [];
+    for (const c of page.cards) {
+      const coid = o.index.byName(c.name);
+      if (!coid || own.has(coid)) {
+        stats.droppedCards++;
+        continue;
+      }
+      cards.push([coid, c.inclusion, c.synergy]);
+      if (cards.length >= maxCards) break;
+    }
+    if (cards.length === 0) {
+      stats.pairsMissing++;
+      continue;
+    }
+    commanders[p.key] = {
+      ...(page.rank ? { n: page.rank } : {}),
+      deckCount: page.numDecks,
+      themes: page.themes,
+      cards,
+    };
+    stats.pairsWritten++;
+  }
+}
+
 export async function fetchEdhrec(
   o: FetchEdhrecOptions,
 ): Promise<{ file: EdhrecFile; gz: Buffer; stats: EdhrecStats }> {
@@ -240,6 +313,9 @@ export async function fetchEdhrec(
     written: 0,
     skippedUnmapped: 0,
     failed: 0,
+    pairsRequested: 0,
+    pairsWritten: 0,
+    pairsMissing: 0,
     droppedCards: 0,
     gzBytes: 0,
   };
@@ -323,6 +399,10 @@ export async function fetchEdhrec(
       cards,
     };
     stats.written++;
+  }
+
+  if (!stats.aborted && o.pairCards) {
+    await fetchPairs(o, commanders, deadline, clock, stats, log);
   }
 
   if (stats.aborted) {

@@ -25,7 +25,7 @@ export interface EdhrecCommanderInput {
   cards: readonly EdhrecCardEntry[];
 }
 
-/** `edhrec.json.gz`: commander oracle_id -> page. Only these commanders are ranked. */
+/** `edhrec.json.gz`: commander oracle_id (or partner-pair key, see pair.ts) -> page. Only these are ranked. */
 export interface EdhrecInput {
   commanders: Readonly<Record<string, EdhrecCommanderInput>>;
 }
@@ -196,8 +196,12 @@ export interface CommanderBreakdown {
 export interface RankedCommander {
   /** 1-based position. */
   rank: number;
+  /** Oracle id, or the pair key (see pair.ts) for a partner pair. */
   oid: string;
+  /** "A + B" for a partner pair. */
   name: string;
+  /** Set for a partner pair (CR 702.124): its two commanders, in pair-key order. */
+  pair?: { oid: string; name: string }[];
   colourIdentity: ColourString;
   /** 0..100 */
   score: number;
