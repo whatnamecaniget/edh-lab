@@ -17,16 +17,25 @@
  *  - `land.fetch`: 0 = any basic land card, else the mask of basic land types it can find (Polluted Delta
  *    U|B, which also finds duals with those types). A fetch land has `colours` 0 and `amount` 0 and its
  *    `tapped` is the fetched land's state, or "always" when the fetch land itself enters tapped.
- *  - `land.tapped: "unless"` (check, fast, slow, snarl lands): the profile does not evaluate the condition.
- *    Assumption for the engine: such a land enters tapped only when it is the first land on the battlefield
- *    (nothing can satisfy its condition), untapped otherwise.
+ *  - `land.tapped: "unless"` (check, battle, slow, fast, snarl, threshold, crowd lands; CR 614.1c, 614.1d)
+ *    always carries exactly one condition, which the engine evaluates when the land is played:
+ *    `otherLands: [min, max]`, untapped iff the number of OTHER lands you control as it enters is in
+ *    [min, max] (max 99 = no upper bound), or `opponentsMin`, untapped iff `opts.opponents` >= it. A land
+ *    with `tapped: "unless"` and neither field never comes out of the text model (hand models must keep the
+ *    same rule). Conditions are read by the `UNTAPPED_IF` table, which states its approximations; a
+ *    condition it does not know is "always" tapped.
+ *  - A land creature (Dryad Arbor) is summoning sick (CR 302.6): `tapped: "always"`, the same for its mana.
  *  - `mana.sick` applies to any nonland source, not just creatures: a mana creature without haste
  *    (CR 302.6), a rock that enters tapped (CR 614.1d), Smothering Tithe's first Treasure. A sick source
  *    gives no mana the turn it enters.
  *  - Colour masks are resolved at profile time: "any colour" means any colour of the deck identity (W|U|B|R|G
  *    in a colourless deck); commander-identity mana in a colourless deck makes nothing (CR 106.5).
- *  - `amount` n with a colour mask means n mana per activation, all of one colour from the mask (Gilded Lotus:
- *    three of one colour; Sol Ring: {C}{C}). "Any combination" sources are therefore read conservatively.
+ *  - `amount` n with a colour mask means n mana per activation, each of them any one type of the mask, chosen
+ *    independently: the reading of the T-052 payment solver (mana.ts). Exact for Sol Ring ({C}{C}), a
+ *    Talisman, Relic of Sauron ("two mana in any combination of {U}, {B}, and/or {R}"). Approximation, slightly
+ *    overstated: n mana "of any one color" (Gilded Lotus, Coveted Jewel, Zaxara) is stored the same way, and
+ *    so are sources with several fixed symbols (Timeless Lotus {W}{U}{B}{R}{G}, Nantuko Elder {C}{G}), so
+ *    they can pay any mix of their types (Nantuko Elder pays {G}{G}).
  *  - A nonland card with an empty mana cost (suspend cards, Lotus Bloom) gets no behaviour and is flagged
  *    `no-mana-cost`: the engine must never cast a nonland card whose `mc` is empty (CR 118.6: no mana cost is
  *    an unpayable cost).
@@ -59,6 +68,7 @@ export const OUT_OF_SCOPE: readonly string[] = [
   "Vehicles are never crewed.",
   "Only the opponents' life totals are tracked.",
   "Mana that can only be spent on some spells, and mana that scales with the board, is ignored.",
+  "Lands that enter tapped unless a condition holds check only your other lands or the number of opponents.",
 ];
 
 /** Tagger roles the text model handles; any other role on a card is listed as unmodelled. */
@@ -104,6 +114,9 @@ const TUTOR_TYPES: ReadonlySet<string> = new Set([
 
 type Tapped = "never" | "always" | "unless";
 
+/** The condition a `tapped: "unless"` land carries (see `CardProfile.land`). */
+type UntappedIf = { otherLands: [number, number] } | { opponentsMin: number };
+
 /** One mana ability (or ritual / Treasure effect) as read from the text. */
 interface ManaAbility {
   colours: ColourMask;
@@ -129,6 +142,8 @@ interface Acc {
   /** Returns or sacrifices lands on entering (Karoo lands, Lotus Field, Khalni Gem). */
   bounce: boolean;
   tapped: Tapped;
+  /** Set exactly when `tapped` is "unless". */
+  untappedIf: UntappedIf | undefined;
   fetch: ColourMask | undefined;
   fetchTapped: boolean;
   rampLands: CardProfile["rampLands"];
@@ -158,7 +173,10 @@ const NUM = "a|an|one|two|three|four|five";
 const ENTERS_TAPPED = `enters (?:the battlefield )?tapped`;
 /** Text before an effect that makes it a triggered or activated ability rather than the spell's effect. */
 const TRIGGER_OR_COST = /\b(?:When|Whenever|At the beginning|For each|If)\b|:/i;
-/** Mana that can only be spent on some things, or an ability usable only sometimes (CR 106.6). */
+/**
+ * Mana that can only be spent on some things (CR 106.6), or a mana ability with an activation restriction
+ * such as "Activate only if you control …" or "Activate only once each turn" (CR 602.5b).
+ */
 const RESTRICTED = /Spend this mana only|Activate only|can't be spent|only to cast/i;
 const THEN_DISCARD = new RegExp(`^\\s*Then (?:if [^,]*, )?(?:discard|put) (${NUM}) cards?`, "i");
 const DRAW_NOT_PLAIN = /\bIf\b|instead|—|[Dd]iscard/;
@@ -169,6 +187,80 @@ const DRAW_NOT_PLAIN = /\bIf\b|instead|—|[Dd]iscard/;
  */
 const MODE_LINE = /^•/;
 const SACRIFICE_COST = /As an additional cost to cast this spell, sacrifice/i;
+
+/** `otherLands` upper bound for "no upper bound" (a number, not Infinity, so profiles stay JSON-safe). */
+const ANY_LANDS = 99;
+const BASIC = "Plains|Island|Swamp|Mountain|Forest";
+const BASICS = "Plains|Islands|Swamps|Mountains|Forests";
+
+/**
+ * Conditions of "enters tapped unless …", "If you don't, this land enters tapped" and "If …, this land enters
+ * tapped" lands (CR 614.1c, 614.1d), tested in order against the line; the first match wins and returns the
+ * condition under which the land enters untapped, or null for one a goldfish never meets.
+ * The engine counts only your other lands, so the land conditions are approximated by that count: "a
+ * Plains or an Island" or "a basic land" is one other land, a basic land card in hand (snarls) too, and
+ * "three or more other Islands" or "two or more basic lands" is that many other lands.
+ * A condition not listed (a legendary creature, a planeswalker, a Mount or Vehicle, an Equipment, a creature
+ * type in hand or play, a player at 13 or less life) is not tracked: the land is always tapped, the
+ * conservative reading.
+ */
+const UNTAPPED_IF: readonly { re: RegExp; untapped: (m: RegExpExecArray) => UntappedIf | null }[] = [
+  // Check lands and Castles: "unless you control a Plains or an Island.", "unless you control a Forest.",
+  // "unless you control a basic land.": one other land.
+  {
+    re: new RegExp(
+      `unless you control (?:a|an) (?:${BASIC}|basic land)(?: or (?:a|an) (?:${BASIC}))?\\.`,
+      "i",
+    ),
+    untapped: () => ({ otherLands: [1, ANY_LANDS] }),
+  },
+  // Snarls: "you may reveal a Mountain or Forest card from your hand. If you don't, …": one other land.
+  {
+    re: new RegExp(
+      `you may reveal (?:a|an) (?:${BASIC})(?: or (?:a|an )?(?:${BASIC}))? card from your hand\\.`,
+      "i",
+    ),
+    untapped: () => ({ otherLands: [1, ANY_LANDS] }),
+  },
+  // Battle lands "unless you control two or more basic lands.", slow lands "two or more other lands.",
+  // threshold lands "three or more other Islands.": that many other lands.
+  {
+    re: new RegExp(`unless you control (${NUM}) or more (?:other )?(?:basic )?(?:lands|${BASICS})\\.`, "i"),
+    untapped: (m) => ({ otherLands: [count(m[1] ?? ""), ANY_LANDS] }),
+  },
+  // Fast lands: "unless you control two or fewer other lands.".
+  {
+    re: new RegExp(`unless you control (${NUM}) or fewer other lands\\.`, "i"),
+    untapped: (m) => ({ otherLands: [0, count(m[1] ?? "")] }),
+  },
+  // Starting Town: "unless it's your first, second, or third turn of the game.": at most two other lands
+  // (exact when every land drop was made and no land was ramped).
+  {
+    re: /unless it['’]s your first, second, or third turn of the game\./i,
+    untapped: () => ({ otherLands: [0, 2] }),
+  },
+  // Creature lands: "If you control two or more other lands, this land enters tapped.": at most one.
+  {
+    re: new RegExp(`^If you control (${NUM}) or more other lands, (?:this land|~|it) ${ENTERS_TAPPED}`, "i"),
+    untapped: (m) => ({ otherLands: [0, count(m[1] ?? "") - 1] }),
+  },
+  // Crowd lands: "unless you have two or more opponents.": the game's opponent count.
+  {
+    re: new RegExp(`unless you have (${NUM}) or more opponents\\.`, "i"),
+    untapped: (m) => ({ opponentsMin: count(m[1] ?? "") }),
+  },
+  // Turbulent lands: "unless your opponents control eight or more lands.": goldfish opponents have none.
+  { re: /unless your opponents control/i, untapped: () => null },
+];
+
+/** The condition under which a land with this line enters untapped; null = always tapped. */
+function untappedIf(line: string): UntappedIf | null {
+  for (const { re, untapped } of UNTAPPED_IF) {
+    const m = re.exec(line);
+    if (m) return untapped(m);
+  }
+  return null;
+}
 
 /**
  * The text model. Every line of the front face (reminder text removed, the card's own name and short name
@@ -185,9 +277,9 @@ const PATTERNS: readonly Pattern[] = [
       acc.tapped = "never";
     },
   },
-  // Check, slow, fast and snarl lands (CR 614.1d): "This land enters tapped unless you control …", "If you
-  // control two or more other lands, this land enters tapped.", "you may reveal a Forest or Island card from
-  // your hand. If you don't, this land enters tapped."
+  // Conditional lands (CR 614.1c, 614.1d): "This land enters tapped unless you control …", "If you control
+  // two or more other lands, this land enters tapped.", "you may reveal a Forest or Island card from your
+  // hand. If you don't, this land enters tapped." The condition comes from `UNTAPPED_IF`; none = always.
   {
     where: "land",
     key: "tapped",
@@ -196,8 +288,10 @@ const PATTERNS: readonly Pattern[] = [
       `${ENTERS_TAPPED} unless|^If [^,]+, (?:this land|~|it) ${ENTERS_TAPPED}|If you don't, (?:this land|~|it) ${ENTERS_TAPPED}`,
       "i",
     ),
-    apply: (_m, acc) => {
-      acc.tapped = "unless";
+    apply: (m, acc) => {
+      const condition = untappedIf(m.input);
+      acc.tapped = condition ? "unless" : "always";
+      acc.untappedIf = condition ?? undefined;
     },
   },
   // Tapped lands: "This land enters tapped.", "Hall of the Bandit Lord enters tapped." (CR 614.1d).
@@ -553,6 +647,7 @@ function newAcc(identity: ColourMask, kind: CardKind): Acc {
     noUntap: false,
     bounce: false,
     tapped: "never",
+    untappedIf: undefined,
     fetch: undefined,
     fetchTapped: false,
     rampLands: undefined,
@@ -659,7 +754,10 @@ function textProfile(card: CompactCard, identity: ColourMask): { profile: TextPr
     if (acc.bounce && amount > 1) amount = 1;
     let tapped = acc.tapped;
     if (acc.fetch !== undefined && tapped !== "always") tapped = acc.fetchTapped ? "always" : tapped;
+    // CR 302.6: a land creature (Dryad Arbor) can't tap for mana the turn it enters, like a tapped land.
+    if (typeLine.types.includes("Creature") && !card.kw.includes("Haste")) tapped = "always";
     profile.land = { colours: amount > 0 ? (mana?.colours ?? 0) : 0, amount, tapped };
+    if (tapped === "unless" && acc.untappedIf) Object.assign(profile.land, acc.untappedIf);
     if (acc.fetch !== undefined) profile.land.fetch = acc.fetch;
     if (acc.bounce) flags.push("ramp");
   } else if (mana && !acc.bounce) {
