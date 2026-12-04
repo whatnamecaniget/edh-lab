@@ -1,5 +1,11 @@
 <script lang="ts">
-import type { BuiltDeck, CompactCard, EdhrecInput, RolesInput } from "@edh-lab/core";
+import {
+  type BuiltDeck,
+  type CompactCard,
+  type EdhrecInput,
+  edhrecPagesFor,
+  type RolesInput,
+} from "@edh-lab/core";
 import { onMount } from "svelte";
 import { pipsOf } from "$lib/collection-view/pipeline";
 import Banner from "$lib/components/Banner.svelte";
@@ -51,7 +57,7 @@ onMount(() => {
   }
 });
 
-const noEdhrec = $derived(deck.commanders.some((c) => !edhrec.commanders[c.oid]));
+const noEdhrec = $derived(edhrecPagesFor(deck.commanders, edhrec).length === 0);
 
 const groups = $derived(groupPicks(deck, groupBy));
 const count = $derived(deck.picks.reduce((n, p) => n + p.qty, 0) + deck.commanders.length);
@@ -126,7 +132,7 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 		</div>
 
 		{#if noEdhrec && Object.keys(edhrec.commanders).length > 0}
-			<div data-testid="no-edhrec-commander"><Banner tone="warn" title="No EDHREC data for this commander">Picks use card popularity and role targets only, and the buy list may be empty or thin.</Banner></div>
+			<div data-testid="no-edhrec-commander"><Banner tone="warn" title={deck.commanders.length > 1 ? "No EDHREC data for these commanders" : "No EDHREC data for this commander"}>Picks use card popularity and role targets only, and the buy list may be empty or thin.</Banner></div>
 		{/if}
 
 		<Panel as="div">

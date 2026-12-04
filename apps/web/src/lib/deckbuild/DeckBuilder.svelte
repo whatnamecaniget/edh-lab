@@ -20,6 +20,7 @@ import DeckView from "./DeckView.svelte";
 import { type BuildData, getBuildData } from "./data";
 import { EXPORT_FORMATS, type ExportFormat, exportDeck, exportFileName } from "./export";
 import { eur } from "./model";
+import { canHavePartner, pairsWith } from "./partners";
 import { type BuildInputs, generate, restoreDeck, toSavedPicks } from "./session";
 import { DeckStore, newDeckId, type SavedDeck } from "./store";
 import type { SwapSuggestion } from "./swaps";
@@ -33,6 +34,9 @@ let saved = $state.raw<SavedDeck[]>([]);
 let store: DeckStore | null = null;
 
 let commander = $state.raw<CompactCard | null>(null);
+/** Second commander of a partner pair (CR 702.124), or null. */
+let partner = $state.raw<CompactCard | null>(null);
+let choosingPartner = $state(false);
 let budget = $state(0);
 let variety = $state("0");
 let seed = $state(1);
@@ -58,6 +62,10 @@ const inputs = $derived.by((): BuildInputs | null =>
     : null,
 );
 const ownedCount = $derived(owned.size);
+const leaders = $derived(commander ? (partner ? [commander, partner] : [commander]) : []);
+const leaderNames = (a: CompactCard, b?: CompactCard | null): string =>
+  b ? `${a.name} + ${b.name}` : a.name;
+const shortName = (c: CompactCard): string => c.name.split(",")[0] ?? c.name;
 const exportText = $derived(deck ? exportDeck(deck, format) : "");
 const formatHint = $derived(EXPORT_FORMATS.find((f) => f.id === format)?.hint ?? "");
 
@@ -84,11 +92,20 @@ onMount(() => {
       storeError =
         "This browser would not open its local storage, so decks will not be kept after you leave.";
     }
-    const wanted = new URLSearchParams(location.search).get("commander");
+    const q = new URLSearchParams(location.search);
+    const wanted = q.get("commander");
     const target = wanted ? cardMap.get(wanted) : undefined;
     if (target) {
       pick(target);
+      const wantedPartner = q.get("partner");
+      const second = wantedPartner ? cardMap.get(wantedPartner) : undefined;
+      if (second && pairsWith(target, second)) partner = second;
+      else if (wantedPartner)
+        notice =
+          "That partner cannot be paired with this commander, so the deck is built with one commander.";
+      const keep = notice;
       build();
+      notice = keep;
     } else if (saved[0]) {
       open(saved[0]);
     }
@@ -97,18 +114,34 @@ onMount(() => {
   return () => store?.close();
 });
 
+const rename = (): void => {
+  if (commander)
+    deckName = `${[commander, partner]
+      .filter(Boolean)
+      .map((c) => shortName(c as CompactCard))
+      .join(" + ")} deck`;
+};
+
 const pick = (c: CompactCard): void => {
   commander = c;
+  partner = null;
+  choosingPartner = false;
   deck = null;
   deckId = null;
-  deckName = `${c.name.split(",")[0]} deck`;
   dirty = false;
   notice = "";
+  rename();
+};
+
+const pickPartner = (c: CompactCard | null): void => {
+  partner = c;
+  choosingPartner = false;
+  rename();
 };
 
 const build = (): void => {
   if (!commander || !inputs) return;
-  deck = generate(commander, { seed, variety: Number(variety), budgetEur: budget }, inputs);
+  deck = generate(leaders, { seed, variety: Number(variety), budgetEur: budget }, inputs);
   dirty = true;
   notice = "";
   if (deckId) void persist();
@@ -122,6 +155,8 @@ const reroll = (): void => {
 
 const newDeck = (): void => {
   commander = null;
+  partner = null;
+  choosingPartner = false;
   deck = null;
   deckId = null;
   dirty = false;
@@ -137,6 +172,8 @@ const open = (s: SavedDeck): void => {
     return;
   }
   commander = c;
+  partner = s.partner ? (cardMap.get(s.partner) ?? null) : null;
+  choosingPartner = false;
   deck = restored;
   deckId = s.id;
   deckName = s.name;
@@ -151,8 +188,9 @@ const persist = async (): Promise<void> => {
   if (!deck || !commander || !store) return;
   const rec: SavedDeck = {
     id: deckId ?? newDeckId(),
-    name: deckName.trim() || `${commander.name} deck`,
+    name: deckName.trim() || `${leaderNames(commander, partner)} deck`,
     commander: commander.oid,
+    ...(partner ? { partner: partner.oid } : {}),
     seed,
     variety: Number(variety),
     budgetEur: budget,
@@ -257,14 +295,36 @@ const fmtDate = (t: number): string =>
 					</div>
 				{/if}
 			{:else}
-				<div class="cmdr" class:compact={!!deck} data-testid="selected-commander">
-					<div class="art"><Card name={commander.name} type={commander.type} colors={pipsOf(commander.ci)} src={commander.img || undefined} priority /></div>
+				<div class="cmdr" class:compact={!!deck} class:pair={!!partner} data-testid="selected-commander">
+					<div class="art">
+						{#each leaders as c (c.oid)}
+							<Card name={c.name} type={c.type} colors={pipsOf(c.ci)} src={c.img || undefined} priority />
+						{/each}
+					</div>
 					<div class="info">
-						<p class="cname">{commander.name}</p>
-						<p class="muted">{commander.type}</p>
-						<ManaCost cost={commander.mc} />
+						<p class="cname">{leaderNames(commander, partner)}</p>
+						{#if partner}
+							<p class="muted">Partner pair, shared colour identity</p>
+						{:else}
+							<p class="muted">{commander.type}</p>
+						{/if}
+						<span class="costs">{#each leaders as c, i (c.oid)}{#if i > 0}<span class="muted" aria-hidden="true">+</span>{/if}<ManaCost cost={c.mc} />{/each}</span>
 					</div>
 				</div>
+				{#if !deck && canHavePartner(commander)}
+					<div class="partner" data-testid="partner-section">
+						{#if partner}
+							<Button variant="ghost" size="sm" onclick={() => pickPartner(null)}>Remove partner {partner.name}</Button>
+						{:else if choosingPartner}
+							<h3>Choose a partner</h3>
+							<CommanderPicker cards={cardData.cards} {owned} onpick={pickPartner} lead={commander} />
+							<Button variant="ghost" size="sm" onclick={() => (choosingPartner = false)}>Cancel</Button>
+						{:else}
+							<Button size="sm" onclick={() => (choosingPartner = true)}>Add a partner</Button>
+							<p class="muted">{commander.name} can be paired with a second commander.</p>
+						{/if}
+					</div>
+				{/if}
 				<div class="opts">
 					<Field label="Budget for buys (EUR)" kind="number" bind:value={budget} hint="Set 0 to build from your collection only." />
 					<Field label="Variety" kind="select" bind:value={variety} options={[
@@ -331,10 +391,11 @@ const fmtDate = (t: number): string =>
 					<ul class="saved">
 						{#each saved as s (s.id)}
 							{@const c = cardMap.get(s.commander)}
+							{@const p = s.partner ? cardMap.get(s.partner) : undefined}
 							<li data-testid="saved-deck">
 								<div>
 									<p class="sname">{s.name}</p>
-									<p class="muted">{c?.name ?? 'Unknown commander'} · saved {fmtDate(s.savedAt)}{s.budgetEur > 0 ? ` · ${eur(s.budgetEur)} budget` : ''}</p>
+									<p class="muted">{c ? leaderNames(c, p) : 'Unknown commander'} · saved {fmtDate(s.savedAt)}{s.budgetEur > 0 ? ` · ${eur(s.budgetEur)} budget` : ''}</p>
 								</div>
 								<div class="actions tight">
 									<Button size="sm" onclick={() => open(s)}><span class="sr">Open {s.name}</span><span aria-hidden="true">Open</span></Button>
@@ -377,6 +438,14 @@ const fmtDate = (t: number): string =>
 	.cmdr { display: grid; grid-template-columns: 6.5rem 1fr; gap: var(--space-4); align-items: center; margin-bottom: var(--space-5); }
 	.cmdr.compact { grid-template-columns: 1fr; margin-bottom: var(--space-4); }
 	.cmdr.compact .art { display: none; }
+	.art { display: flex; gap: var(--space-2); }
+	.art > :global(*) { flex: 1 1 0; min-width: 0; }
+	.cmdr.pair { grid-template-columns: 12rem 1fr; }
+	.cmdr.pair.compact { grid-template-columns: 1fr; }
+	.costs { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+	.partner { display: grid; gap: var(--space-3); justify-items: start; margin-bottom: var(--space-5); }
+	.partner :global(.picker) { width: 100%; }
+	.partner h3 { margin: 0; font-size: var(--text-base); font-family: var(--font-display); }
 	.cname { margin: 0 0 0.2rem; font-family: var(--font-display); font-size: var(--text-xl); overflow-wrap: anywhere; }
 	.opts { display: grid; gap: var(--space-4); grid-template-columns: 1fr; }
 	.actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-4); }
@@ -395,5 +464,6 @@ const fmtDate = (t: number): string =>
 		.opts { grid-template-columns: 2fr 3fr 1fr; align-items: start; }
 		.savebar { grid-template-columns: 1fr auto; }
 		.cmdr { grid-template-columns: 8rem 1fr; }
+		.cmdr.pair { grid-template-columns: 16rem 1fr; }
 	}
 </style>

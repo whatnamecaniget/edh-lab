@@ -26,10 +26,14 @@ export interface BuildInputs {
   roles: RolesInput;
 }
 
-/** A fresh deck for `commander` from the collection plus buys under the budget. */
-export function generate(commander: CompactCard, p: BuildParams, inp: BuildInputs): BuiltDeck {
+/** A fresh deck for the commander, or the partner pair (CR 702.124), from the collection plus buys under the budget. */
+export function generate(
+  commanders: CompactCard | readonly CompactCard[],
+  p: BuildParams,
+  inp: BuildInputs,
+): BuiltDeck {
   return buildDeck(
-    commander,
+    commanders,
     inp.owned,
     inp.cards,
     inp.edhrec,
@@ -56,13 +60,15 @@ export function toSavedPicks(deck: BuiltDeck): SavedPick[] {
 /**
  * Rebuilds a saved deck: starts from an empty-collection build (basic lands only), edits it to the saved
  * card list with the core editors, so validation, stats and role reports are computed by the same code as
- * for a fresh build, then puts the saved reasons back. Null when the commander or a card is gone from the data.
+ * for a fresh build, then puts the saved reasons back. Null when a commander or a card is gone from the data.
  */
 export function restoreDeck(saved: SavedDeck, inp: BuildInputs): BuiltDeck | null {
-  const commander = inp.cards.get(saved.commander);
-  if (!commander) return null;
+  const lead = inp.cards.get(saved.commander);
+  if (!lead) return null;
+  const partner = saved.partner ? inp.cards.get(saved.partner) : undefined;
+  if (saved.partner && !partner) return null;
   let deck = buildDeck(
-    commander,
+    partner ? [lead, partner] : lead,
     [],
     inp.cards,
     inp.edhrec,

@@ -1,7 +1,7 @@
 import type { RankedCommander } from "@edh-lab/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { FeedError, loadFeeds, resetFeedCache } from "./feeds";
-import { applyView, builderHref, isFiltered, noView } from "./view";
+import { applyView, builderHref, builderHrefFor, isFiltered, noView } from "./view";
 
 function ranked(
   rank: number,
@@ -69,6 +69,20 @@ describe("applyView", () => {
 describe("builderHref", () => {
   it("passes the oracle id as a query", () => {
     expect(builderHref("/edh-lab", "a b")).toBe("/edh-lab/decks/build/?commander=a%20b");
+  });
+
+  it("CR 702.124c: a partner pair carries both commanders, a single one only its own id", () => {
+    const pair = ranked(1, "A + B", "WU", {
+      oid: "a+b",
+      pair: [
+        { oid: "a", name: "A" },
+        { oid: "b", name: "B" },
+      ],
+    });
+    expect(builderHrefFor("/edh-lab", pair)).toBe("/edh-lab/decks/build/?commander=a&partner=b");
+    expect(builderHrefFor("/edh-lab", ranked(2, "C", "R", { oid: "c" }))).toBe(
+      "/edh-lab/decks/build/?commander=c",
+    );
   });
 });
 

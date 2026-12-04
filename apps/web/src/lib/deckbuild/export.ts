@@ -12,7 +12,7 @@ export const EXPORT_FORMATS: readonly { id: ExportFormat; label: string; hint: s
   {
     id: "moxfield",
     label: "Moxfield",
-    hint: "Paste into Moxfield's bulk edit. The commander comes first, then a blank line.",
+    hint: "Paste into Moxfield's bulk edit. The commanders come first, then a blank line.",
   },
   {
     id: "archidekt",
@@ -53,7 +53,9 @@ export function exportDeck(deck: Pick<BuiltDeck, "commanders" | "picks">, format
 }
 
 export const exportFileName = (deck: Pick<BuiltDeck, "commanders">, format: ExportFormat): string => {
-  const name = (deck.commanders[0]?.name ?? "deck")
+  const name = deck.commanders
+    .map((c) => c.name)
+    .join(" ")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");

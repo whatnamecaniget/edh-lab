@@ -15,8 +15,10 @@ export interface SavedPick {
 export interface SavedDeck {
   id: string;
   name: string;
-  /** Commander oracle id. */
+  /** Commander oracle id (the first commander of a partner pair). */
   commander: string;
+  /** Oracle id of the second commander of a partner pair (CR 702.124); absent for a single commander. */
+  partner?: string;
   seed: number;
   variety: number;
   budgetEur: number;

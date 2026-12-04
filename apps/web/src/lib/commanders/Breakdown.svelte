@@ -6,13 +6,13 @@ import { formatEur, pipsOf } from "$lib/collection-view/pipeline";
 import Button from "$lib/components/Button.svelte";
 import Card from "$lib/components/Card.svelte";
 import Chip from "$lib/components/Chip.svelte";
-import { builderHref } from "./view";
+import { builderHrefFor } from "./view";
 
 let {
   r,
-  card,
+  cards,
   open = $bindable(false),
-}: { r: RankedCommander | null; card: CompactCard | undefined; open?: boolean } = $props();
+}: { r: RankedCommander | null; cards: (CompactCard | undefined)[]; open?: boolean } = $props();
 
 let el: HTMLDialogElement | undefined = $state();
 const uid = $props.id();
@@ -43,8 +43,10 @@ const b = $derived(r?.breakdown);
 	{#if r && b}
 		<div class="sheet" data-testid="breakdown">
 			<header class="head">
-				<div class="art">
-					<Card name={r.name} type={card?.type ?? 'Legendary Creature'} colors={pipsOf(r.colourIdentity)} src={card?.img || undefined} priority />
+				<div class="art" class:pairart={cards.length > 1} data-testid="breakdown-art">
+					{#each cards as c, i (c?.oid ?? i)}
+						<Card name={c?.name ?? r.name} type={c?.type ?? 'Legendary Creature'} colors={pipsOf(c?.ci ?? r.colourIdentity)} src={c?.img || undefined} priority />
+					{/each}
 				</div>
 				<div class="id">
 					<p class="eyebrow">Rank {r.rank}</p>
@@ -65,7 +67,7 @@ const b = $derived(r?.breakdown);
 						<p class="buy">
 							{#if b.cost.buyEur === 0}Nothing to buy for the top cards
 							{:else}About <strong data-testid="buy-total">{formatEur(b.cost.buyEur)}</strong> to finish{/if}
-							{#if !r.commander.owned}<br /><span class="muted">Commander not owned{r.commander.eur !== null ? `, ${formatEur(r.commander.eur)}` : ''}</span>{/if}
+							{#if !r.commander.owned}<br /><span class="muted">{r.pair ? 'A commander is not owned' : 'Commander not owned'}{r.commander.eur !== null ? `, ${formatEur(r.commander.eur)}` : ''}</span>{/if}
 						</p>
 					</div>
 				</div>
@@ -161,7 +163,7 @@ const b = $derived(r?.breakdown);
 			</div>
 
 			<footer class="foot">
-				<Button variant="primary" href={builderHref(base, r.oid)}>Build this deck</Button>
+				<Button variant="primary" href={builderHrefFor(base, r)}>Build this deck</Button>
 				<Button variant="secondary" onclick={() => (open = false)}>Close</Button>
 			</footer>
 		</div>
@@ -200,6 +202,15 @@ const b = $derived(r?.breakdown);
 	.head .art {
 		width: min(11rem, 60%);
 	}
+	.head .art.pairart {
+		display: flex;
+		gap: var(--space-2);
+		width: min(20rem, 100%);
+	}
+	.head .art.pairart > :global(*) {
+		flex: 1 1 0;
+		min-width: 0;
+	}
 	.id {
 		justify-self: stretch;
 	}
@@ -212,6 +223,9 @@ const b = $derived(r?.breakdown);
 		}
 		.head .art {
 			width: auto;
+		}
+		.head:has(.pairart) {
+			grid-template-columns: 17rem 1fr;
 		}
 	}
 	.eyebrow {

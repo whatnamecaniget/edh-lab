@@ -18,7 +18,7 @@ import Panel from "$lib/components/Panel.svelte";
 import Skeleton from "$lib/components/Skeleton.svelte";
 import { cardData } from "$lib/data/cardData.svelte";
 import Breakdown from "./Breakdown.svelte";
-import { FeedError, loadFeeds } from "./feeds";
+import { FeedError, type Feeds, loadFeeds } from "./feeds";
 import { applyView, isFiltered, noView, type SortKey } from "./view";
 
 type Phase = "collection" | "feeds" | "ranking" | "ready" | "empty" | "missing" | "failed";
@@ -41,6 +41,10 @@ const SORTS: { value: SortKey; label: string }[] = [
 let phase = $state<Phase>("collection");
 let error = $state("");
 let ranked = $state.raw<RankedCommander[]>([]);
+let feeds: Feeds | null = null;
+let owned: RankOwned[] = [];
+/** Partner pairs (CR 702.124) ranked beside single commanders. */
+let includePairs = $state(true);
 let view = $state(noView());
 let budget = $state("");
 let shown = $state(PAGE);
@@ -60,10 +64,27 @@ $effect(() => {
 
 const nextFrame = () => new Promise<void>((r) => setTimeout(r, 0));
 
+const pairCards = (r: RankedCommander): (CompactCard | undefined)[] =>
+  r.pair ? r.pair.map((p) => byOid.get(p.oid)) : [byOid.get(r.oid)];
+
+async function rank(): Promise<void> {
+  if (!feeds) return;
+  const f = feeds;
+  // Paint the loading state first; the ranker takes a few hundred milliseconds.
+  await nextFrame();
+  ranked = rankCommanders(owned, cardData.cards, f.edhrec, f.combos, f.roles, undefined, { includePairs });
+}
+
+async function togglePairs(): Promise<void> {
+  includePairs = !includePairs;
+  selected = null;
+  detailOpen = false;
+  await rank();
+}
+
 async function run(): Promise<void> {
   phase = "collection";
   error = "";
-  let owned: RankOwned[];
   const store = new CollectionStore();
   try {
     const sums = new Map<string, number>();
@@ -82,11 +103,9 @@ async function run(): Promise<void> {
   }
   phase = "feeds";
   try {
-    const feeds = await loadFeeds({ fetch: (i, init) => fetch(i, init), base });
+    feeds = await loadFeeds({ fetch: (i, init) => fetch(i, init), base });
     phase = "ranking";
-    // Paint the loading state first; the ranker takes a few hundred milliseconds.
-    await nextFrame();
-    ranked = rankCommanders(owned, cardData.cards, feeds.edhrec, feeds.combos, feeds.roles);
+    await rank();
     phase = "ready";
   } catch (e) {
     if (e instanceof FeedError && e.kind === "missing") {
@@ -189,6 +208,7 @@ const clear = () => {
 			<div class="chips toggles" role="group" aria-label="Show only">
 				<button type="button" class="tchip" aria-pressed={view.ownedOnly} onclick={() => (view = { ...view, ownedOnly: !view.ownedOnly })}>Commander owned</button>
 				<button type="button" class="tchip" aria-pressed={view.playableOnly} onclick={() => (view = { ...view, playableOnly: !view.playableOnly })}>Playable now</button>
+				<button type="button" class="tchip" aria-pressed={includePairs} onclick={togglePairs}>Include partner pairs</button>
 				{#if filtered}<Button variant="ghost" size="sm" onclick={clear}>Clear filters</Button>{/if}
 			</div>
 		</div>
@@ -207,12 +227,14 @@ const clear = () => {
 	{:else}
 		<ol class="grid" data-testid="commander-grid">
 			{#each visible as r (r.oid)}
-				{@const c = byOid.get(r.oid)}
-				<li>
+				{@const cs = pairCards(r)}
+				<li class:wide={cs.length > 1}>
 					<button type="button" class="tile" data-testid="commander-tile" onclick={() => open(r)}>
 						<span class="rank" aria-label="Rank {r.rank}">{r.rank}</span>
-						<span class="art">
-							<Card name={r.name} type={c?.type ?? 'Legendary Creature'} colors={pipsOf(r.colourIdentity)} src={c?.img || undefined} />
+						<span class="art" class:pairart={cs.length > 1}>
+							{#each cs as c, i (c?.oid ?? i)}
+								<Card name={c?.name ?? r.name} type={c?.type ?? 'Legendary Creature'} colors={pipsOf(c?.ci ?? r.colourIdentity)} src={c?.img || undefined} />
+							{/each}
 						</span>
 						<span class="body">
 							<span class="name">{r.name}</span>
@@ -241,7 +263,7 @@ const clear = () => {
 		{/if}
 	{/if}
 
-	<Breakdown r={selected} card={selected ? byOid.get(selected.oid) : undefined} bind:open={detailOpen} />
+	<Breakdown r={selected} cards={selected ? pairCards(selected) : []} bind:open={detailOpen} />
 {/if}
 
 <style>
@@ -409,8 +431,19 @@ const clear = () => {
 		border: 1px solid rgb(0 0 0 / 0.35);
 		border-radius: var(--radius-pill);
 	}
+	.grid > li.wide {
+		grid-column: span 2;
+	}
 	.art {
 		display: block;
+	}
+	.art.pairart {
+		display: flex;
+		gap: var(--space-1);
+	}
+	.art.pairart > :global(*) {
+		flex: 1 1 0;
+		min-width: 0;
 	}
 	.body {
 		display: grid;

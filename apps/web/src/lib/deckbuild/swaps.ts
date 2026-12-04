@@ -6,6 +6,7 @@ import {
   type CompactCard,
   DEFAULT_ROLE_TAGS,
   type EdhrecInput,
+  edhrecPagesFor,
   isSubsetIdentity,
   type PickSource,
   type RolesInput,
@@ -46,9 +47,9 @@ function rolesOf(oid: string, roles: RolesInput): BuildRole[] {
  * inside the budget left. A swap never takes a role below its minimum unless the new card has that role.
  */
 export function suggestSwaps(deck: BuiltDeck, ctx: SwapContext): SwapSuggestion[] {
-  const cmdr = deck.commanders[0];
-  const page = cmdr ? ctx.edhrec.commanders[cmdr.oid] : undefined;
-  if (!cmdr || !page) return [];
+  const pages = edhrecPagesFor(deck.commanders, ctx.edhrec);
+  if (pages.length === 0) return [];
+  const cmdrNames = deck.commanders.map((c) => c.name).join(" + ");
   const inDeck = new Set([...deck.picks.map((p) => p.card.oid), ...deck.commanders.map((c) => c.oid)]);
   const report = new Map(deck.roles.map((r) => [r.role, r]));
 
@@ -59,7 +60,18 @@ export function suggestSwaps(deck: BuiltDeck, ctx: SwapContext): SwapSuggestion[
     synergy: number;
     owned: boolean;
   }[] = [];
-  for (const [oid, inclusion, synergy] of page.cards) {
+  // Best inclusion and synergy per card over the pages (a pair page alone, else both single pages).
+  const listed = new Map<string, [number, number]>();
+  for (const page of pages) {
+    for (const [oid, inclusion, synergy] of page.cards) {
+      const prev = listed.get(oid);
+      listed.set(oid, [
+        Math.max(prev?.[0] ?? 0, inclusion),
+        Math.max(prev?.[1] ?? Number.NEGATIVE_INFINITY, synergy),
+      ]);
+    }
+  }
+  for (const [oid, [inclusion, synergy]] of listed) {
     if (inDeck.has(oid)) continue;
     const card = ctx.cards.get(oid);
     if (card?.leg.commander !== "legal" || !isSubsetIdentity(card.ci, deck.colourIdentity)) continue;
@@ -97,7 +109,7 @@ export function suggestSwaps(deck: BuiltDeck, ctx: SwapContext): SwapSuggestion[
       card: c.card,
       source: c.owned ? "owned" : "buy",
       eur: c.owned ? null : c.card.eur,
-      reason: `In ${Math.round(c.inclusion)}% of ${cmdr.name} decks${
+      reason: `In ${Math.round(c.inclusion)}% of ${cmdrNames} decks${
         c.synergy > 0.1 ? ", strong synergy" : ""
       }. ${target.p.card.name} is in ${Math.round(target.p.inclusion ?? 0)}%.`,
     });
