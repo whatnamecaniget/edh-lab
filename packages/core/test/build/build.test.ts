@@ -287,6 +287,30 @@ describe("buildDeck: commanders", () => {
     expect(deck.picks.find((p) => p.card.name === "Island")?.qty).toBeGreaterThan(0);
   });
 
+  it("CR 702.124c: a partner pair uses its own EDHREC page, not the union of the two single pages", () => {
+    const pw = commander("Partner W", "W", { oid: "pw", text: "Partner" });
+    const pu = commander("Partner U", "U", { oid: "pu", text: "Partner" });
+    const a = mk({ oid: "only-pair", name: "Only Pair", ci: "", mv: 2 });
+    const b = mk({ oid: "only-single", name: "Only Single", ci: "", mv: 2 });
+    const cards = [pw, pu, a, b, ...basics()];
+    const page = (n: number, cs: [string, number, number][]) => ({
+      n,
+      deckCount: 100,
+      themes: [],
+      cards: cs,
+    });
+    const single = page(1, [["only-single", 90, 0.2]]);
+    const edhrec: EdhrecInput = {
+      commanders: { pw: single, "pu+pw": page(2, [["only-pair", 80, 0.1]]) },
+    };
+    const deck = buildDeck([pw, pu], [], cards, edhrec, {}, {}, { budgetEur: 50 });
+    expect(deck.picks.find((p) => p.card.oid === "only-pair")?.inclusion).toBe(80);
+    expect(deck.picks.find((p) => p.card.oid === "only-single")?.inclusion).toBeUndefined();
+    // No pair page: the single pages are merged.
+    const merged = buildDeck([pw, pu], [], cards, { commanders: { pw: single } }, {}, {}, { budgetEur: 50 });
+    expect(merged.picks.find((p) => p.card.oid === "only-single")?.inclusion).toBe(90);
+  });
+
   it("CR 903.4: a colourless commander gets Wastes and colourless cards only", () => {
     const golem = commander("Golem", "", { oid: "golem", type: "Legendary Artifact Creature — Golem" });
     const deck = buildDeck(golem, everything, [golem, ...world], edhrec, roles, {}, {});

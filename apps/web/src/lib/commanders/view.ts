@@ -52,6 +52,14 @@ export function applyView(list: readonly RankedCommander[], v: View): RankedComm
   return out;
 }
 
-/** Where "Build this deck" goes. */
-export const builderHref = (base: string, oid: string): string =>
-  `${base}/decks/build/?commander=${encodeURIComponent(oid)}`;
+/** Where "Build this deck" goes. A partner pair adds `&partner=` (the lead is the first commander). */
+export const builderHref = (base: string, oid: string, partner?: string): string =>
+  `${base}/decks/build/?commander=${encodeURIComponent(oid)}${
+    partner ? `&partner=${encodeURIComponent(partner)}` : ""
+  }`;
+
+/** The builder link for a ranked entry: one commander, or both of a partner pair. */
+export const builderHrefFor = (base: string, r: Pick<RankedCommander, "oid" | "pair">): string =>
+  r.pair && r.pair.length === 2
+    ? builderHref(base, r.pair[0]?.oid ?? r.oid, r.pair[1]?.oid)
+    : builderHref(base, r.oid);

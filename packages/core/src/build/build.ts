@@ -33,6 +33,7 @@ import { basicLandTypeColours, isBasicLand, isLand, parseTypeLine } from "../car
 import { COLOUR_ORDER, type Colour } from "../colour.ts";
 import { combinedColourIdentity } from "../commander.ts";
 import { BANNED_AS_COMPANION, DECK_SIZE } from "../deck.ts";
+import { edhrecPagesFor } from "../rank/pair.ts";
 import type { EdhrecInput, OwnedCard, RolesInput } from "../rank/types.ts";
 import { colourMask } from "../search/values.ts";
 import { finaliseDeck, landColours, manaPips, roleLabel, rolesWithData } from "./stats.ts";
@@ -133,8 +134,8 @@ function mergeEdhrec(
   edhrec: EdhrecInput,
 ): Map<string, { inclusion: number; synergy: number }> {
   const out = new Map<string, { inclusion: number; synergy: number }>();
-  for (const c of commanders) {
-    for (const [oid, inclusion, synergy] of edhrec.commanders[c.oid]?.cards ?? []) {
+  for (const page of edhrecPagesFor(commanders, edhrec)) {
+    for (const [oid, inclusion, synergy] of page.cards) {
       const prev = out.get(oid);
       out.set(oid, {
         inclusion: Math.max(prev?.inclusion ?? 0, inclusion),

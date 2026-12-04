@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { getBuildData, loadBuildData } from "./data";
 import { exportDeck, exportFileName } from "./export";
 import { groupPicks, mainType } from "./model";
+import { canHavePartner, pairsWith, partnerCandidates } from "./partners";
 import { type BuildInputs, generate, restoreDeck, toSavedPicks } from "./session";
 import { DeckStore, newDeckId, type SavedDeck } from "./store";
 import { suggestSwaps } from "./swaps";
@@ -225,5 +226,114 @@ describe("data loader", () => {
     await getBuildData(fetchFn, "");
     await getBuildData(fetchFn, "");
     expect(calls).toBe(4);
+  });
+});
+
+describe("partner pairs", () => {
+  const tymna = card({
+    oid: "tymna",
+    name: "Tymna the Weaver",
+    type: "Legendary Creature — Human Cleric",
+    ci: "WB",
+    text: "Partner",
+  });
+  const thrasios = card({
+    oid: "thrasios",
+    name: "Thrasios, Triton Hero",
+    type: "Legendary Creature — Merfolk Wizard",
+    ci: "GU",
+    text: "Partner",
+  });
+  const plain = card({ oid: "plain", name: "Plain Legend", type: "Legendary Creature — Elf", ci: "G" });
+  const pairBasics = ["W", "U", "B", "G"].map((c) =>
+    card({ oid: `pb-${c}`, name: `Basic ${c}`, type: `Basic Land — ${c}`, ci: c, mv: 0, eur: 0.05 }),
+  );
+  const others = Array.from({ length: 80 }, (_, i) =>
+    card({
+      oid: `o${i}`,
+      name: `Other ${String(i).padStart(2, "0")}`,
+      ci: ["", "W", "U", "B", "G"][i % 5] ?? "",
+      mv: (i % 5) + 1,
+    }),
+  );
+  const pairWorld = [tymna, thrasios, plain, ...pairBasics, ...others];
+  const pairCards = new Map(pairWorld.map((c) => [c.oid, c]));
+  const pairEdhrec: EdhrecInput = {
+    commanders: {
+      "thrasios+tymna": {
+        n: 1,
+        deckCount: 10,
+        themes: [],
+        cards: others.map((c, i) => [c.oid, 10 + i * 0.5, 0.1] as const),
+      },
+    },
+  };
+  const pairInputs: BuildInputs = {
+    cards: pairCards,
+    owned: others.slice(0, 40).map((c) => ({ oid: c.oid, qty: 1 })),
+    edhrec: pairEdhrec,
+    roles: {},
+  };
+
+  it("CR 702.124c: generate builds a legal 98-card deck in the combined identity", () => {
+    const deck = generate([tymna, thrasios], params, pairInputs);
+    expect(deck.commanders.map((c) => c.oid)).toEqual(["tymna", "thrasios"]);
+    expect(deck.colourIdentity).toBe("WUBG");
+    expect(deck.validation.ok).toBe(true);
+    expect(deck.picks.reduce((n, p) => n + p.qty, 0)).toBe(98);
+    expect(deck.picks.find((p) => p.card.oid === "o0")?.inclusion).toBe(10);
+  });
+
+  it("CR 702.124a: a partner pair saves both commanders and restores with the same cards", () => {
+    const deck = generate([tymna, thrasios], params, pairInputs);
+    const saved: SavedDeck = {
+      id: "p",
+      name: "pair",
+      commander: "tymna",
+      partner: "thrasios",
+      ...params,
+      picks: toSavedPicks(deck),
+      savedAt: 1,
+    };
+    const back = restoreDeck(JSON.parse(JSON.stringify(saved)) as SavedDeck, pairInputs);
+    expect(back?.commanders.map((c) => c.oid)).toEqual(["tymna", "thrasios"]);
+    expect(back?.validation.ok).toBe(true);
+    const key = (d: BuiltDeck) => d.picks.map((p) => `${p.card.oid}x${p.qty}`).sort();
+    expect(key(back as BuiltDeck)).toEqual(key(deck));
+    expect(restoreDeck({ ...saved, partner: "gone" }, pairInputs)).toBeNull();
+  });
+
+  it("exports both commanders in every format", () => {
+    const deck = generate([tymna, thrasios], params, pairInputs);
+    const text = exportDeck(deck, "text");
+    expect(text.startsWith("Commander\n1 Tymna the Weaver\n1 Thrasios, Triton Hero\n\nDeck\n")).toBe(true);
+    const mox = exportDeck(deck, "moxfield").split("\n");
+    expect(mox.slice(0, 3)).toEqual(["1 Tymna the Weaver (TST)", "1 Thrasios, Triton Hero (TST)", ""]);
+    const arch = exportDeck(deck, "archidekt").split("\n");
+    expect(arch[0]).toContain("[Commander{top}]");
+    expect(arch[1]).toContain("[Commander{top}]");
+    expect(exportFileName(deck, "text")).toBe("tymna-the-weaver-thrasios-triton-hero-text.txt");
+  });
+
+  it("CR 702.124c: swaps come from the pair page", () => {
+    const deck = generate([tymna, thrasios], params, pairInputs);
+    const s = suggestSwaps(deck, {
+      cards: pairCards,
+      owned: new Map(),
+      edhrec: pairEdhrec,
+      roles: {},
+      budgetLeftEur: 20,
+    });
+    expect(s.length).toBeGreaterThan(0);
+    expect(s[0]?.reason).toContain("Tymna the Weaver + Thrasios, Triton Hero");
+  });
+
+  it("CR 702.124h: only cards that pair with the lead are offered as its partner", () => {
+    expect(canHavePartner(tymna)).toBe(true);
+    expect(canHavePartner(plain)).toBe(false);
+    expect(pairsWith(tymna, thrasios)).toBe(true);
+    expect(pairsWith(tymna, plain)).toBe(false);
+    expect(partnerCandidates(tymna, pairWorld, new Map()).map((c) => c.oid)).toEqual(["thrasios"]);
+    expect(partnerCandidates(plain, pairWorld, new Map())).toEqual([]);
   });
 });

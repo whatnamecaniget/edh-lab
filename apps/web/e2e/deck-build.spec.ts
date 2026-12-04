@@ -64,7 +64,33 @@ const tower = card({
   eur: 0.5,
   rank: 50,
 });
-const world = [cmdr, ...reds, tower, ...basics];
+// A partner pair (CR 702.124): red and green, so the pair identity is RG.
+const partnerA = card({
+  oid: "cmd-pa",
+  name: "Ruby Partner, Firewright",
+  mc: "{1}{R}",
+  mv: 2,
+  type: "Legendary Creature — Human Wizard",
+  text: "Partner",
+  ci: "R",
+  colors: "R",
+  rank: 20,
+  img: "https://cards.scryfall.io/normal/front/test/pa.jpg",
+});
+const partnerB = card({
+  oid: "cmd-pb",
+  name: "Verdant Partner, Wildcaller",
+  mc: "{1}{G}",
+  mv: 2,
+  type: "Legendary Creature — Elf Druid",
+  text: "Partner",
+  ci: "G",
+  colors: "G",
+  rank: 21,
+  img: "https://cards.scryfall.io/normal/front/test/pb.jpg",
+});
+const forest = card({ oid: "basic-G", name: "Forest", type: "Basic Land — Forest", ci: "G", eur: 0.05 });
+const world = [cmdr, partnerA, partnerB, ...reds, tower, ...basics, forest];
 
 const roles = {
   ramp: [...reds.slice(0, 14).map((c) => c.oid), tower.oid],
@@ -81,6 +107,13 @@ const edhrec = {
       deckCount: 5000,
       themes: ["Goblins"],
       cards: [...reds.map((c, i) => [c.oid, Math.max(2, 85 - i), i < 12 ? 0.4 : 0.05]), [tower.oid, 60, 0.1]],
+    },
+    // Pair key: the two oracle ids sorted and joined by "+" (see packages/core/src/rank/pair.ts).
+    [`${partnerA.oid}+${partnerB.oid}`]: {
+      n: 9,
+      deckCount: 900,
+      themes: ["Value"],
+      cards: [...reds.map((c, i) => [c.oid, Math.max(2, 80 - i), i < 12 ? 0.4 : 0.05])],
     },
   },
 };
@@ -250,6 +283,83 @@ test("?commander= from the commanders page builds straight away", async ({ page 
   await expect(page.getByTestId("validation")).toContainText("Legal Commander deck");
 });
 
+const pairDeck = async (page: Page) => {
+  await page.goto(`${BASE}/decks/build/`);
+  await page.getByLabel("Search commanders").fill("Ruby Partner");
+  await page.getByRole("button", { name: "Build with Ruby Partner, Firewright" }).click();
+  await page.getByRole("button", { name: "Add a partner" }).click();
+  await page.getByLabel("Search partners").fill("Verdant");
+  await page.getByRole("button", { name: "Pair with Verdant Partner, Wildcaller" }).click();
+  await page.getByLabel("Budget for buys (EUR)").fill("10");
+  await page.getByRole("button", { name: "Build deck" }).click();
+  await expect(page.getByTestId("deck-view")).toBeVisible();
+};
+
+test("partner pair: pick a partner, get a legal 100-card deck, export both, save and reopen", async ({
+  page,
+}) => {
+  await serve(page);
+  await importOwned(page);
+  await page.goto(`${BASE}/decks/build/`);
+  await page.getByLabel("Search commanders").fill("Krenko");
+  await page.getByRole("button", { name: "Build with Krenko Test, Goblin Boss" }).click();
+  // Krenko has no partner ability, so no partner section.
+  await expect(page.getByTestId("partner-section")).toHaveCount(0);
+  await page.getByRole("button", { name: "Pick another commander" }).click();
+  await pairDeck(page);
+  await expect(page.getByTestId("validation")).toContainText("Legal Commander deck");
+  await expect(page.getByTestId("stat-total")).toContainText("100/100");
+  await expect(page.getByTestId("commander-row")).toContainText("Ruby Partner, Firewright");
+  await expect(page.getByTestId("commander-row")).toContainText("Verdant Partner, Wildcaller");
+  await page.getByRole("button", { name: "Export" }).click();
+  const exported = page.getByTestId("export-text");
+  const head = async (n: number) => (await exported.inputValue()).split("\n").slice(0, n);
+  expect(await head(5)).toEqual([
+    "Commander",
+    "1 Ruby Partner, Firewright",
+    "1 Verdant Partner, Wildcaller",
+    "",
+    "Deck",
+  ]);
+  await page.getByLabel("Format").selectOption("moxfield");
+  expect(await head(3)).toEqual([
+    "1 Ruby Partner, Firewright (TST)",
+    "1 Verdant Partner, Wildcaller (TST)",
+    "",
+  ]);
+  await page.getByLabel("Format").selectOption("archidekt");
+  expect(await head(2)).toEqual([
+    "1x Ruby Partner, Firewright (tst) [Commander{top}]",
+    "1x Verdant Partner, Wildcaller (tst) [Commander{top}]",
+  ]);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Save deck" }).click();
+  await expect(page.getByTestId("save-state")).toContainText("Saved on this device");
+  await page.reload();
+  await expect(page.getByTestId("deck-view")).toBeVisible();
+  await expect(page.getByTestId("commander-row")).toContainText("Verdant Partner, Wildcaller");
+  await expect(page.getByTestId("stat-total")).toContainText("100/100");
+  await page.getByRole("button", { name: "Start a new deck" }).click();
+  await expect(page.getByTestId("saved-deck")).toContainText(
+    "Ruby Partner, Firewright + Verdant Partner, Wildcaller",
+  );
+});
+
+test("?commander=&partner= builds the pair; a partner that does not pair is ignored with a note", async ({
+  page,
+}) => {
+  await serve(page);
+  await importOwned(page);
+  await page.goto(`${BASE}/decks/build/?commander=cmd-pa&partner=cmd-pb`);
+  await expect(page.getByTestId("deck-view")).toBeVisible();
+  await expect(page.getByTestId("commander-row")).toContainText("Verdant Partner, Wildcaller");
+  await expect(page.getByTestId("validation")).toContainText("Legal Commander deck");
+  await page.goto(`${BASE}/decks/build/?commander=cmd-pa&partner=cmd-krenko`);
+  await expect(page.getByTestId("deck-view")).toBeVisible();
+  await expect(page.getByText("cannot be paired")).toBeVisible();
+  await expect(page.getByTestId("commander-row")).not.toContainText("Verdant");
+});
+
 test("export offers text, Moxfield and Archidekt lists", async ({ page }) => {
   await serve(page);
   await importOwned(page);
@@ -357,7 +467,66 @@ const fill = async (page: Page) => {
   await expect(page.getByTestId("save-state")).toContainText("Saved on this device");
 };
 
+test("?partner= equal to ?commander= is ignored with a note", async ({ page }) => {
+  await serve(page);
+  await importOwned(page);
+  await page.goto(`${BASE}/decks/build/?commander=cmd-pa&partner=cmd-pa`);
+  await expect(page.getByTestId("deck-view")).toBeVisible();
+  await expect(page.getByText("cannot be paired")).toBeVisible();
+  await expect(page.getByTestId("commander-row")).not.toContainText("+");
+  await expect(page.getByTestId("validation")).toContainText("Legal Commander deck");
+});
+
+const seriousAxe = async (page: Page) => {
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  return violations
+    .filter((v) => v.impact === "serious" || v.impact === "critical")
+    .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
+};
+
 for (const theme of ["dark", "light"] as const) {
+  for (const w of [390, 768, 1440] as const) {
+    test(`screenshot: builder partner pair ${w}px ${theme}`, async ({ page }) => {
+      mkdirSync(SHOTS, { recursive: true });
+      await serve(page);
+      await page.setViewportSize({ width: w, height: 900 });
+      await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);
+      await importOwned(page);
+      await pairDeck(page);
+      await page.evaluate(async () => {
+        for (let y = 0; y < document.body.scrollHeight; y += 700) {
+          window.scrollTo(0, y);
+          await new Promise((r) => setTimeout(r, 40));
+        }
+        window.scrollTo(0, 0);
+      });
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: `${SHOTS}/build-pair-${w}-${theme}-top.png`, fullPage: false });
+      await page.screenshot({ path: `${SHOTS}/build-pair-${w}-${theme}.png`, fullPage: true });
+    });
+  }
+
+  test(`axe: partner picker, paired setup and generated pair deck (${theme})`, async ({ page }) => {
+    await serve(page);
+    await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);
+    await importOwned(page);
+    await page.goto(`${BASE}/decks/build/`);
+    await page.getByLabel("Search commanders").fill("Ruby Partner");
+    await expect(page.getByTestId("picker-results")).toBeVisible();
+    expect(await seriousAxe(page)).toEqual([]);
+    await page.getByRole("button", { name: "Build with Ruby Partner, Firewright" }).click();
+    await page.getByRole("button", { name: "Add a partner" }).click();
+    await expect(page.getByTestId("picker-results")).toContainText("Verdant Partner");
+    expect(await seriousAxe(page)).toEqual([]);
+    await page.getByRole("button", { name: "Pair with Verdant Partner, Wildcaller" }).click();
+    await expect(page.getByTestId("selected-commander")).toContainText("Verdant Partner");
+    expect(await seriousAxe(page)).toEqual([]);
+    await page.getByRole("button", { name: "Build deck" }).click();
+    await expect(page.getByTestId("deck-view")).toBeVisible();
+    await expect(page.getByTestId("charts").locator("svg")).toHaveCount(2);
+    expect(await seriousAxe(page)).toEqual([]);
+  });
+
   test(`axe: builder has no serious or critical issues (${theme})`, async ({ page }) => {
     await serve(page);
     await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);

@@ -38,6 +38,7 @@ interface Fake {
   type: string;
   ci: string;
   eur: number;
+  text?: string;
 }
 
 const pad = (i: number) => String(i).padStart(2, "0");
@@ -58,6 +59,14 @@ const COMMANDERS = [
   spec("cmd-talrand", "Talrand, Sky Summoner", "U", 1, "Legendary Creature — Merfolk Wizard"),
   spec("cmd-edgar", "Edgar Markov", "WBR", 12, "Legendary Creature — Vampire Knight"),
 ];
+// A partner pair (CR 702.124): WB + GU. Only the pair page exists, so it ranks as one tile.
+const PARTNERS = [
+  {
+    ...spec("cmd-thrasios", "Thrasios, Triton Hero", "GU", 2, "Legendary Creature — Merfolk Wizard"),
+    text: "Partner",
+  },
+  { ...spec("cmd-tymna", "Tymna the Weaver", "WB", 3, "Legendary Creature — Human Cleric"), text: "Partner" },
+];
 const ART = Array.from({ length: 60 }, (_, i) =>
   spec(`art-${pad(i)}`, `Test Artifact ${pad(i)}`, "", 0.25 + (i % 10) * 0.75),
 );
@@ -68,7 +77,7 @@ const mono = (letter: string, word: string, base: number) =>
 const GREEN = mono("g", "Verdant", 0.5);
 const RED = mono("r", "Ember", 1);
 const BLUE = mono("u", "Tide", 0.75);
-const ALL = [...COMMANDERS, ...ART, ...GREEN, ...RED, ...BLUE];
+const ALL = [...COMMANDERS, ...PARTNERS, ...ART, ...GREEN, ...RED, ...BLUE];
 
 const cardRow = (c: Fake) => ({
   oid: c.oid,
@@ -77,7 +86,7 @@ const cardRow = (c: Fake) => ({
   mc: "{2}",
   mv: 2,
   type: c.type,
-  text: "",
+  text: c.text ?? "",
   ci: c.ci,
   colors: c.ci,
   kw: [],
@@ -119,6 +128,15 @@ const edhrec = {
           .sort((a, b) => b[1] - a[1]),
       },
     ]),
+  ),
+};
+const [pairA, pairB] = PARTNERS as [Fake, Fake];
+(edhrec.commanders as Record<string, unknown>)[`${pairA.oid}+${pairB.oid}`] = {
+  n: 12,
+  deckCount: 4200,
+  themes: ["Value", "Tokens"],
+  cards: [...ART.slice(0, 30), ...[...GREEN, ...BLUE].filter((c) => c.ci !== "")].map(
+    (c, i): [string, number, number] => [c.oid, Math.max(8, 70 - i * 1.4), 0.05],
   ),
 };
 const combos = [
@@ -228,20 +246,20 @@ test("a failed EDHREC download shows an error and Try again recovers", async ({ 
   await page.goto(`${BASE}/commanders/`);
   await expect(page.getByTestId("rank-error")).toContainText("Commanders did not load");
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(tiles(page)).toHaveCount(7);
+  await expect(tiles(page)).toHaveCount(8);
 });
 
 test("ranks commanders best first and the filters narrow the grid", async ({ page }) => {
   await serve(page);
   await seed(page);
   await page.goto(`${BASE}/commanders/`);
-  await expect(tiles(page)).toHaveCount(7);
-  await expect(page.getByTestId("count")).toContainText("7 commanders ranked");
+  await expect(tiles(page)).toHaveCount(8);
+  await expect(page.getByTestId("count")).toContainText("8 commanders ranked");
 
   const ranks = await tiles(page).evaluateAll((els) =>
     els.map((e) => Number(e.querySelector(".rank")?.textContent)),
   );
-  expect(ranks).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  expect(ranks).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
 
   // Colour identity: commanders that fit inside blue + green.
   await page.getByRole("button", { name: "Blue", exact: true }).click();
@@ -249,9 +267,9 @@ test("ranks commanders best first and the filters narrow the grid", async ({ pag
   await expect(tiles(page)).toHaveCount(2);
   await expect(tiles(page).filter({ hasText: "Kinnan" })).toHaveCount(1);
   await expect(tiles(page).filter({ hasText: "Talrand" })).toHaveCount(1);
-  await expect(page.getByTestId("count")).toContainText("Showing 2 of 7");
+  await expect(page.getByTestId("count")).toContainText("Showing 2 of 8");
   await page.getByRole("button", { name: "Clear filters" }).click();
-  await expect(tiles(page)).toHaveCount(7);
+  await expect(tiles(page)).toHaveCount(8);
 
   // Owned commander, then budget, then search.
   await page.getByRole("button", { name: "Commander owned" }).click();
@@ -299,6 +317,46 @@ test("the breakdown shows owned staples, combos, missing cost and a working deck
   await expect(page.getByText("Krenko, Mob Boss").first()).toBeVisible();
 });
 
+test("a partner pair is one tile with both cards, opens a breakdown and builds with both commanders", async ({
+  page,
+}) => {
+  await serve(page);
+  await seed(page);
+  await page.goto(`${BASE}/commanders/`);
+  const pair = tiles(page).filter({ hasText: "Thrasios, Triton Hero + Tymna the Weaver" });
+  await expect(pair).toHaveCount(1);
+  await expect(pair.locator(".art img")).toHaveCount(2);
+  await pair.click();
+  const dialog = page.getByRole("dialog", { name: "Thrasios, Triton Hero + Tymna the Weaver" });
+  await expect(dialog.getByTestId("breakdown-art").locator("img")).toHaveCount(2);
+  const build = dialog.getByRole("link", { name: "Build this deck" });
+  await expect(build).toHaveAttribute(
+    "href",
+    `${BASE}/decks/build/?commander=cmd-thrasios&partner=cmd-tymna`,
+  );
+  await build.click();
+  await expect(page.getByTestId("deck-view")).toBeVisible();
+  await expect(page.getByTestId("commander-row")).toContainText("Thrasios, Triton Hero");
+  await expect(page.getByTestId("commander-row")).toContainText("Tymna the Weaver");
+  // This fixture has no basic lands, so the deck is short; the legal 100-card build is covered in deck-build.spec.ts.
+  await expect(page.getByTestId("validation")).toBeVisible();
+});
+
+test("Include partner pairs turns the pair tiles off and on", async ({ page }) => {
+  await serve(page);
+  await seed(page);
+  await page.goto(`${BASE}/commanders/`);
+  const toggle = page.getByRole("button", { name: "Include partner pairs" });
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(tiles(page)).toHaveCount(8);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(tiles(page)).toHaveCount(7);
+  await expect(tiles(page).filter({ hasText: "Tymna" })).toHaveCount(0);
+  await toggle.click();
+  await expect(tiles(page)).toHaveCount(8);
+});
+
 // ---- Accessibility and screenshots -------------------------------------------------------------------------
 
 const themes = ["dark", "light"] as const;
@@ -312,7 +370,7 @@ for (const theme of themes) {
     await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);
     await seed(page);
     await page.goto(`${BASE}/commanders/`);
-    await expect(tiles(page)).toHaveCount(7);
+    await expect(tiles(page)).toHaveCount(8);
     const scan = async () => {
       const { violations } = await new AxeBuilder({ page }).analyze();
       return violations
@@ -323,6 +381,21 @@ for (const theme of themes) {
     await tiles(page).first().click();
     await expect(page.getByTestId("breakdown")).toBeVisible();
     expect(await scan()).toEqual([]);
+  });
+
+  test(`axe: partner pair tile and breakdown have no serious or critical issues (${theme})`, async ({
+    page,
+  }) => {
+    await serve(page);
+    await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);
+    await seed(page);
+    await page.goto(`${BASE}/commanders/`);
+    await expect(tiles(page)).toHaveCount(8);
+    await tiles(page).filter({ hasText: "Tymna" }).click();
+    await expect(page.getByTestId("breakdown-art").locator("img")).toHaveCount(2);
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    const bad = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    expect(bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
   });
 
   test(`axe: empty state has no serious or critical issues (${theme})`, async ({ page }) => {
@@ -347,6 +420,23 @@ for (const theme of themes) {
       await page.screenshot({ path: `${SHOTS}/commanders-empty-${w}-${theme}.png`, fullPage: true });
     });
 
+    test(`screenshot: partner pair detail ${w}px ${theme}`, async ({ page }) => {
+      mkdirSync(SHOTS, { recursive: true });
+      await serve(page);
+      await page.setViewportSize({ width: w, height: 900 });
+      await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);
+      await seed(page);
+      await page.goto(`${BASE}/commanders/`);
+      await expect(tiles(page)).toHaveCount(8);
+      await page.waitForTimeout(500);
+      await tiles(page).filter({ hasText: "Tymna" }).scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${SHOTS}/commanders-pair-tile-${w}-${theme}.png` });
+      await tiles(page).filter({ hasText: "Tymna" }).click();
+      await expect(page.getByTestId("breakdown")).toBeVisible();
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: `${SHOTS}/commanders-pair-detail-${w}-${theme}.png` });
+    });
+
     test(`screenshot: commanders filled and breakdown ${w}px ${theme}`, async ({ page }) => {
       mkdirSync(SHOTS, { recursive: true });
       await serve(page);
@@ -354,7 +444,7 @@ for (const theme of themes) {
       await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);
       await seed(page);
       await page.goto(`${BASE}/commanders/`);
-      await expect(tiles(page)).toHaveCount(7);
+      await expect(tiles(page)).toHaveCount(8);
       await page.waitForTimeout(800);
       await page.screenshot({ path: `${SHOTS}/commanders-filled-${w}-${theme}.png`, fullPage: true });
       await tiles(page).first().click();
