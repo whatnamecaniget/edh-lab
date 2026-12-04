@@ -85,6 +85,8 @@ export interface RankOptions {
   comboSaturation?: number;
   /** Only this many of the best complete combos (by weight) add to the raw combo score; near misses are capped separately. At least 1; smaller or invalid values use the default 5. */
   comboTopN?: number;
+  /** Also rank partner pairs that have a pair page (CR 702.124). Default false: the UI cannot show them yet. */
+  includePairs?: boolean;
   /** Rank only commanders you own. Default false. */
   ownedCommandersOnly?: boolean;
   /** Drop commanders that are not viable. Default false. */

@@ -189,7 +189,7 @@ describe("suggestUpgrades", () => {
     expect(new Set(r.buys.map((q) => q.card.oid))).toEqual(new Set([x.oid, y.oid]));
   });
 
-  it("CR 903.3c: a cached pair page is used for two commanders, in either order, instead of the singles", () => {
+  it("a cached pair page is used for two commanders, in either order, instead of the singles", () => {
     const a = commander("Partner A", "U");
     const b = commander("Partner B", "B");
     const x = mk({ name: "Only A Likes", ci: "U", eur: 1 });

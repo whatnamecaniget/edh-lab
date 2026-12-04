@@ -49,6 +49,8 @@ export function selectPairs(
   cards: readonly CompactCard[],
   fetched: ReadonlyMap<string, { n?: number }>,
   max: number = DEFAULT_MAX_PAIRS,
+  /** Pair keys already stored (e.g. from the listing): not selected again. */
+  exclude: ReadonlySet<string> = new Set(),
 ): CommanderPair[] {
   if (max <= 0) return [];
   const eligible = cards
@@ -63,7 +65,9 @@ export function selectPairs(
       const a = eligible[i] as CompactCard;
       const b = eligible[j] as CompactCard;
       const r = validateCommanderPair(a, b);
+      // Background (CR 702.124k) and Doctor's companion (702.124m) pairs are left out on purpose.
       if (!r.ok || r.via === "background" || r.via === "doctor") continue;
+      if (exclude.has(pairKey(a.oid, b.oid))) continue;
       out.push({
         key: pairKey(a.oid, b.oid),
         slug: pairSlug(a.name, b.name),

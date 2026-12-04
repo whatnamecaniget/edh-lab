@@ -1,5 +1,5 @@
 /**
- * Partner-pair keys in `edhrec.json.gz` (CR 903.3c, 702.124).
+ * Partner-pair keys in `edhrec.json.gz` (CR 702.124a, 702.124c, 903.4).
  *
  * Canonical key: the two commanders' oracle ids, sorted ascending (plain string order) and joined by "+".
  * Oracle ids are UUIDs, so they never contain "+", and a single-commander key never does either.

@@ -48,7 +48,7 @@
  * with an oracle-id tie-break, so the result does not depend on input order.
  *
  * Known limitations:
- * - Partner pairs are ranked only when the cache has a pair page (key: pair.ts), as one entry named "A + B".
+ * - Partner pairs are ranked only with `includePairs` (default false) and when the cache has a pair page (key: pair.ts), as one entry named "A + B".
  * - A commander without an EDHREC page in the cache is never ranked, even if you own it; the cache
  *   holds the top ~500 commanders plus `commanders-extra.json`.
  *
@@ -108,6 +108,7 @@ interface Config {
   comboSaturation: number;
   comboTopN: number;
   ownedCommandersOnly: boolean;
+  includePairs: boolean;
   viableOnly: boolean;
   limit: number;
   maxListed: number;
@@ -154,6 +155,7 @@ function resolveConfig(opts: RankOptions): Config {
     comboSaturation: num(opts.comboSaturation, 3, 1e-9),
     comboTopN: Math.floor(num(opts.comboTopN, 5, 1)),
     ownedCommandersOnly: opts.ownedCommandersOnly === true,
+    includePairs: opts.includePairs === true,
     viableOnly: opts.viableOnly === true,
     // Missing, non-finite or negative: no limit.
     limit:
@@ -728,14 +730,17 @@ export function rankCommanders(
   const ranked: RankedCommander[] = [];
   for (const [oid, page] of Object.entries(edhrec.commanders)) {
     const ids = splitPairKey(oid) ?? [oid];
+    if (ids.length > 1 && !cfg.includePairs) continue;
     const cmds: CardFacts[] = [];
     for (const id of ids) {
       const f = facts(id);
+      // A Background (CR 702.124k) is an enchantment, so it fails canBeCommander and Background pairs are
+      // dropped here; Doctor pairs (702.124m) are not in the cache.
       if (f?.legal && canBeCommander(f.card)) cmds.push(f);
     }
     if (cmds.length !== ids.length) continue;
     const [first, second] = cmds;
-    // CR 702.124: a pair needs a matching partner ability (the data step only writes such pairs, but the
+    // CR 702.124a: a pair needs a matching partner ability (the data step only writes such pairs, but the
     // file is untrusted input here).
     if (first && second && !validateCommanderPair(first.card, second.card).ok) continue;
     if (cfg.ownedCommandersOnly && !cmds.every((c) => owned.has(c.card.oid))) continue;

@@ -532,6 +532,7 @@ describe("rankCommanders: partner pairs", () => {
   const wcard = mk({ name: "W Card", ci: "W", eur: 1 });
   const ucard = mk({ name: "U Card", ci: "U", eur: 1 });
   const gcard = mk({ name: "G Card", ci: "G", eur: 1 });
+  const INC = { includePairs: true };
   const world = [pw, pu, plain, wcard, ucard, gcard];
   const key = [pw.oid, pu.oid].sort().join("+");
   const ed: EdhrecInput = {
@@ -541,7 +542,7 @@ describe("rankCommanders: partner pairs", () => {
   };
 
   it("CR 702.124c: ranks a cached pair page as one entry in the combined identity", () => {
-    const r = only(rankCommanders(own(wcard, ucard), world, ed, [], {}));
+    const r = only(rankCommanders(own(wcard, ucard), world, ed, [], {}, undefined, INC));
     expect(r.oid).toBe(key);
     expect(r.name).toBe("Pair U + Pair W");
     expect(r.pair?.map((p) => p.oid).sort()).toEqual([pu.oid, pw.oid].sort());
@@ -552,28 +553,37 @@ describe("rankCommanders: partner pairs", () => {
   });
 
   it("buys every commander of the pair you do not own, and owns the pair only if you own both", () => {
-    const none = only(rankCommanders(own(wcard), world, ed, [], {}));
+    const none = only(rankCommanders(own(wcard), world, ed, [], {}, undefined, INC));
     expect(none.commander.owned).toBe(false);
     expect(none.commander.eur).toBe(10);
     expect(none.breakdown.cost.buyEur).toBeGreaterThanOrEqual(10);
-    const half = only(rankCommanders([...own(pw), ...own(wcard)], world, ed, [], {}));
+    const half = only(rankCommanders([...own(pw), ...own(wcard)], world, ed, [], {}, undefined, INC));
     expect(half.breakdown.cost.buyEur).toBeGreaterThanOrEqual(6);
     expect(half.breakdown.cost.buyEur).toBeLessThan(10);
-    const both = only(rankCommanders([...own(pw, pu), ...own(wcard)], world, ed, [], {}));
+    const both = only(rankCommanders([...own(pw, pu), ...own(wcard)], world, ed, [], {}, undefined, INC));
     expect(both.commander.owned).toBe(true);
     const ownedOnly = rankCommanders(own(pw, wcard), world, ed, [], {}, undefined, {
       ownedCommandersOnly: true,
+      includePairs: true,
     });
     expect(ownedOnly).toEqual([]);
   });
 
   it("CR 702.124f: skips a pair key whose commanders have no matching partner ability", () => {
     const bad = { commanders: { [[pw.oid, plain.oid].sort().join("+")]: page([entry(wcard, 80, 0)]) } };
-    expect(rankCommanders(own(wcard), world, bad, [], {})).toEqual([]);
+    expect(rankCommanders(own(wcard), world, bad, [], {}, undefined, INC)).toEqual([]);
+  });
+
+  it("leaves pairs out unless includePairs is set", () => {
+    expect(rankCommanders(own(wcard, ucard), world, ed, [], {})).toEqual([]);
+    expect(rankCommanders(own(wcard, ucard), world, ed, [], {}, undefined, { includePairs: false })).toEqual(
+      [],
+    );
+    expect(rankCommanders(own(wcard, ucard), world, ed, [], {}, undefined, INC)).toHaveLength(1);
   });
 
   it("skips a pair key naming an unknown card", () => {
     const bad = { commanders: { [`${pw.oid}+nope`]: page([entry(wcard, 80, 0)]) } };
-    expect(rankCommanders(own(wcard), world, bad, [], {})).toEqual([]);
+    expect(rankCommanders(own(wcard), world, bad, [], {}, undefined, INC)).toEqual([]);
   });
 });
