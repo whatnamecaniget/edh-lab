@@ -1,5 +1,6 @@
 <script lang="ts">
 import type { BuiltDeck, CompactCard, EdhrecInput, RolesInput } from "@edh-lab/core";
+import { onMount } from "svelte";
 import { pipsOf } from "$lib/collection-view/pipeline";
 import Banner from "$lib/components/Banner.svelte";
 import Button from "$lib/components/Button.svelte";
@@ -39,6 +40,11 @@ let {
 
 let groupBy = $state<GroupBy>("role");
 let addQuery = $state("");
+/** Tiles show the art; the list is one line per card, for long decks and small screens. */
+let layout = $state<"tiles" | "list">("tiles");
+onMount(() => {
+  if (matchMedia("(max-width: 639px)").matches) layout = "list";
+});
 
 const groups = $derived(groupPicks(deck, groupBy));
 const count = $derived(deck.picks.reduce((n, p) => n + p.qty, 0) + deck.commanders.length);
@@ -153,9 +159,15 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 			<Panel as="section" aria-labelledby="list-h">
 				<div class="listhead">
 					<h2 id="list-h">Card list</h2>
-					<div class="seg" role="group" aria-label="Group cards by">
-						<button type="button" aria-pressed={groupBy === 'role'} onclick={() => (groupBy = 'role')}>Role</button>
-						<button type="button" aria-pressed={groupBy === 'type'} onclick={() => (groupBy = 'type')}>Type</button>
+					<div class="segs">
+						<div class="seg" role="group" aria-label="Group cards by">
+							<button type="button" aria-pressed={groupBy === 'role'} onclick={() => (groupBy = 'role')}>Role</button>
+							<button type="button" aria-pressed={groupBy === 'type'} onclick={() => (groupBy = 'type')}>Type</button>
+						</div>
+						<div class="seg" role="group" aria-label="Card layout">
+							<button type="button" aria-pressed={layout === 'tiles'} onclick={() => (layout = 'tiles')}>Tiles</button>
+							<button type="button" aria-pressed={layout === 'list'} onclick={() => (layout = 'list')}>List</button>
+						</div>
 					</div>
 				</div>
 
@@ -190,8 +202,20 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 				</div>
 
 				{#each groups as g (g.key)}
-					<section class="group" aria-labelledby="g-{g.key.replace(/\W/g, '')}" data-testid="group-{g.key.replace(/\W/g, '')}">
-						<h3 id="g-{g.key.replace(/\W/g, '')}">{g.label} <span class="n">{g.count}</span></h3>
+					<details class="group" open data-testid="group-{g.key.replace(/\W/g, '')}">
+						<summary><h3>{g.label} <span class="n">{g.count}</span></h3></summary>
+						{#if layout === 'list'}
+						<ul class="lines">
+							{#each g.picks as p (p.card.oid)}
+								<li class="line" data-testid="pick">
+									<span class="lname">{#if p.qty > 1}{p.qty}× {/if}{p.card.name}</span>
+									{#if p.source === 'buy'}<Chip tone="warn">Buy {p.eur === null ? '' : eur(p.eur)}</Chip>{:else if p.source === 'owned'}<Chip tone="success">Owned</Chip>{:else}<Chip>Basic land</Chip>{/if}
+									{#if p.source === 'basic'}<Button size="sm" onclick={() => onadd(p.card)}><span class="sr">Add another {p.card.name}</span><span aria-hidden="true">+1</span></Button>{/if}
+									<Button size="sm" variant="ghost" onclick={() => onremove(p.card.oid)}><span class="sr">Remove {p.qty > 1 ? 'one ' : ''}{p.card.name}</span><span aria-hidden="true">{p.source === 'basic' ? '−1' : 'Remove'}</span></Button>
+								</li>
+							{/each}
+						</ul>
+						{:else}
 						<ul class="tiles">
 							{#each g.picks as p (p.card.oid)}
 								<li class="tile" data-testid="pick">
@@ -210,7 +234,8 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 								</li>
 							{/each}
 						</ul>
-					</section>
+						{/if}
+					</details>
 				{/each}
 			</Panel>
 		</div>
@@ -288,7 +313,15 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 	.label { margin: 0; font-size: var(--text-xs); color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
 	.cname { margin: 0.1rem 0; font-family: var(--font-display); font-size: var(--text-lg); overflow-wrap: anywhere; }
 	.group { margin-top: var(--space-5); }
-	.group h3 { padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); margin-bottom: var(--space-4); }
+	.group > summary { cursor: pointer; padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); margin-bottom: var(--space-4); list-style: none; display: flex; align-items: center; gap: var(--space-2); min-height: 2.5rem; }
+	.group > summary::-webkit-details-marker { display: none; }
+	.group > summary::before { content: '▾'; color: var(--muted); font-size: var(--text-sm); }
+	.group:not([open]) > summary::before { content: '▸'; }
+	.group:not([open]) > summary { margin-bottom: 0; }
+	.segs { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+	.lines { list-style: none; margin: 0; padding: 0; display: grid; }
+	.line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: 0.3rem 0; border-bottom: 1px solid var(--line); }
+	.lname { flex: 1 1 8rem; min-width: 0; font-size: var(--text-sm); font-weight: 600; overflow-wrap: anywhere; }
 	.n { margin-left: 0.4rem; font-size: var(--text-sm); color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
 	.tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); }
 	.tile { display: grid; gap: var(--space-2); align-content: start; min-width: 0; }
@@ -307,7 +340,10 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 	.price { font-variant-numeric: tabular-nums; color: var(--accent-strong); white-space: nowrap; }
 	.total { margin: 0 0 var(--space-3); font-size: var(--text-xl); font-family: var(--font-display); }
 	.total .muted { font-size: var(--text-sm); font-family: var(--font-body, inherit); }
+	/* Below the two-column layout the reports (roles, buy list) come before the long card list. */
+	.side { order: -1; }
 	@media (min-width: 1100px) {
+		.side { order: 0; }
 		.cols { grid-template-columns: minmax(0, 1fr) 21rem; }
 		.side { position: sticky; top: var(--space-4); }
 		.summary { grid-template-columns: 1fr; }

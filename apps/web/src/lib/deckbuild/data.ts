@@ -1,4 +1,5 @@
 import type { EdhrecInput, RolesInput } from "@edh-lab/core";
+import { fetchJson } from "$lib/commanders/feeds";
 
 /** The two data-branch files the deck builder needs beyond cards.json.gz. Both are optional. */
 export interface BuildData {
@@ -7,22 +8,6 @@ export interface BuildData {
   /** False when the file could not be loaded; the builder then runs without it. */
   hasEdhrec: boolean;
   hasRoles: boolean;
-}
-
-const isGzip = (b: Uint8Array): boolean => b.length > 2 && b[0] === 0x1f && b[1] === 0x8b;
-
-async function gunzip(bytes: Uint8Array): Promise<string> {
-  const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream("gzip"));
-  return new Response(stream).text();
-}
-
-async function fetchJson(fetchFn: typeof fetch, url: string, gz: boolean): Promise<unknown> {
-  const res = await fetchFn(url);
-  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  // A server may already have undone the gzip; trust the bytes, not the file name.
-  const text = gz && isGzip(bytes) ? await gunzip(bytes) : new TextDecoder().decode(bytes);
-  return JSON.parse(text);
 }
 
 const isEdhrec = (v: unknown): v is EdhrecInput =>
@@ -36,8 +21,8 @@ const isRoles = (v: unknown): v is RolesInput => typeof v === "object" && v !== 
 /** Loads `edhrec.json.gz` and `roles.json` from `${base}/data/`. A missing or broken file is reported, not thrown. */
 export async function loadBuildData(fetchFn: typeof fetch, base: string): Promise<BuildData> {
   const [e, r] = await Promise.allSettled([
-    fetchJson(fetchFn, `${base}/data/edhrec.json.gz`, true),
-    fetchJson(fetchFn, `${base}/data/roles.json`, false),
+    fetchJson<unknown>({ fetch: fetchFn, base }, "edhrec.json.gz"),
+    fetchJson<unknown>({ fetch: fetchFn, base }, "roles.json"),
   ]);
   const edhrec = e.status === "fulfilled" && isEdhrec(e.value) ? e.value : null;
   const roles = r.status === "fulfilled" && isRoles(r.value) ? r.value : null;

@@ -34,7 +34,7 @@ async function gunzip(bytes: ArrayBuffer): Promise<string> {
 }
 
 /** Fetch `file` from the data folder and parse it. Returns `undefined` on 404 or an HTML fallback page. */
-async function fetchJson<T>(opts: FeedOptions, file: string): Promise<T | undefined> {
+export async function fetchJson<T>(opts: FeedOptions, file: string): Promise<T | undefined> {
   const res = await opts.fetch(`${opts.base}/data/${file}`);
   if (res.status === 404) return undefined;
   if (!res.ok) throw new FeedError("failed", `${file}: HTTP ${res.status}`);

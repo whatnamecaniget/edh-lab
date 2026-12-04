@@ -15,7 +15,7 @@ import {
   toCsv,
   type UpgradeSuggestion,
 } from "../../src/upgrade/index.ts";
-import { basics, loadSample, mk, rng } from "../build/fixtures.ts";
+import { basics, commander, loadSample, mk, rng } from "../build/fixtures.ts";
 
 const sample = loadSample();
 const pool = [...sample.cards, ...basics().filter((b) => !sample.byName.has(b.name))];
@@ -140,6 +140,43 @@ describe("suggestUpgrades", () => {
     expect(r.buys.some((b) => b.card.oid === first.card.oid)).toBe(false);
   });
 
+  it("a NaN, infinite or negative price is never bought", () => {
+    const s = all[2] as Scenario;
+    const buys = run(s).buys;
+    expect(buys.length).toBeGreaterThan(2);
+    const bad = [Number.NaN, Number.POSITIVE_INFINITY, -5];
+    const prices = new Map(buys.slice(0, 3).map((b, i) => [b.card.oid, bad[i] as number]));
+    const r = suggestUpgrades(s.deck, s.collection, pool, sample.edhrec, sample.roles, prices, {
+      budgetEur: s.budget,
+    });
+    for (const b of r.buys) {
+      expect(prices.has(b.card.oid)).toBe(false);
+      expect(Number.isFinite(b.eur) && b.eur >= 0).toBe(true);
+    }
+    expect(Number.isFinite(r.totalEur)).toBe(true);
+    expect(r.totalEur).toBeLessThanOrEqual(s.budget + 1e-9);
+  });
+
+  it("a partner pair merges both commanders' EDHREC pages", () => {
+    const a = commander("Partner A", "U");
+    const b = commander("Partner B", "B");
+    const x = mk({ name: "Only A Likes", ci: "U", eur: 1 });
+    const y = mk({ name: "Only B Likes", ci: "B", eur: 1 });
+    const junk = Array.from({ length: 30 }, (_, i) => mk({ name: `Junk ${i}`, ci: "" }));
+    const world = [a, b, x, y, ...junk, ...basics()];
+    const edhrec = {
+      commanders: {
+        [a.oid]: { cards: [[x.oid, 90, 0.5]] },
+        [b.oid]: { cards: [[y.oid, 90, 0.5]] },
+      },
+    } as unknown as typeof sample.edhrec;
+    const own = junk.map((c) => ({ oid: c.oid, qty: 1 }));
+    const deck = buildDeck([a, b], own, world, edhrec, {}, {}, { seed: 1 });
+    expect(deck.picks.some((p) => p.card.oid === x.oid || p.card.oid === y.oid)).toBe(false);
+    const r = suggestUpgrades(deck, own, world, edhrec, {}, new Map(), { budgetEur: 10, minGain: 0.1 });
+    expect(new Set(r.buys.map((q) => q.card.oid))).toEqual(new Set([x.oid, y.oid]));
+  });
+
   it("never suggests excluded cards", () => {
     const s = all[0] as Scenario;
     const first = run(s).buys[0] as UpgradeSuggestion;
@@ -148,15 +185,16 @@ describe("suggestUpgrades", () => {
   });
 
   it("picks beat a random baseline on value over >= 20 scenarios", () => {
-    // Value is judged independently of the ranker: inclusion and synergy gain per price.
+    // Held-out measure: the ranker scores inclusion, synergy and role need; this judges on raw inclusion
+    // gain per price only, so a pass is not the ranker agreeing with itself.
     const meta = (oid: string, cmd: CompactCard) => {
       const e = sample.edhrec.commanders[cmd.oid]?.cards.find((c) => c[0] === oid);
-      return { inc: e?.[1] ?? 0, syn: e?.[2] ?? 0 };
+      return { inc: e?.[1] ?? 0 };
     };
     const value = (s: Scenario, x: { card: CompactCard; out: CompactCard; eur: number }) => {
       const a = meta(x.card.oid, s.cmd);
       const b = meta(x.out.oid, s.cmd);
-      return (((a.inc - b.inc) / 100 + 0.3 * (a.syn - b.syn)) * 100) / (1 + x.eur / 10);
+      return (a.inc - b.inc) / (1 + x.eur / 10);
     };
     let wins = 0;
     let used = 0;
@@ -227,14 +265,14 @@ describe("exports", () => {
     expect(toCardmarketWants([])).toBe("");
   });
 
-  it("CSV: header, RFC 4180 quoting, two decimals", () => {
+  it("CSV: header, RFC 4180 quoting and CRLF, two decimals", () => {
     expect(toCsv(list)).toBe(
       [
         "quantity,name,eur,replaces,valueScore,inclusion",
         "1,Sol Ring,1.50,Filler,12.5,90",
         '1,"Delver of Secrets // Insectile Aberration, ""the"" Test",2.00,,3,40',
         "",
-      ].join("\n"),
+      ].join("\r\n"),
     );
   });
 });

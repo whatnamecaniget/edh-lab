@@ -65,7 +65,9 @@ export interface RankWeights {
 
 export interface RankOptions {
   weights?: Partial<RankWeights>;
-  /** Missing cards below this inclusion % are never priced. Default 10. */
+  /** Missing cards below this EDHREC inclusion % are never priced for the cost component. Default 10. */
+  minPricedInclusion?: number;
+  /** @deprecated Old name of `minPricedInclusion`; used only when that is not set. */
   highInclusion?: number;
   /** How many of the most-included missing cards are priced for the cost component. Default 30. */
   missingToPrice?: number;
@@ -129,7 +131,7 @@ export interface ComboMatch {
   missing: ComboMissingPiece[];
   /** EUR to buy the missing pieces; null if any missing piece has no price. 0 when complete. */
   missingEur: number | null;
-  /** This combo's weight; the comboTopN largest weights sum to the raw combo score (see rank.ts). */
+  /** This combo's weight; complete combos: the comboTopN largest weights sum into the raw combo score; near-misses are capped below 1 (see rank.ts). */
   weight: number;
   /** Spellbook variants with the same pieces, merged into this one. */
   variants: number;
@@ -156,7 +158,7 @@ export interface CommanderBreakdown {
   /** Complete combos and near misses (≤ maxMissingComboPieces missing). */
   combos: {
     score: number;
-    /** Sum of the comboTopN largest combo weights. */
+    /** Top complete-combo weights plus the capped near-miss term (see rank.ts). */
     raw: number;
     completeCount: number;
     nearCount: number;

@@ -258,7 +258,7 @@ export function suggestUpgrades(
       for (const c of candidates) {
         if (used.has(c.oid) || inDeck.has(c.oid) || owned.has(c.oid) !== free) continue;
         const price = free ? 0 : priceOf(c);
-        if (price === null) continue;
+        if (price === null || !Number.isFinite(price) || price < 0) continue;
         const cents = Math.round(price * 100);
         if (!free && (cents > capCents || spentCents + cents > budgetCents)) continue;
         const qIn = quality(listed.get(c.oid), roleOf.get(c.oid) ?? [], counts, limits, false);

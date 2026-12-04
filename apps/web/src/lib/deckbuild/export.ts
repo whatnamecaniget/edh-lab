@@ -12,12 +12,12 @@ export const EXPORT_FORMATS: readonly { id: ExportFormat; label: string; hint: s
   {
     id: "moxfield",
     label: "Moxfield",
-    hint: "Paste into Moxfield's bulk edit. Mark the commander there after importing.",
+    hint: "Paste into Moxfield's bulk edit. The commander comes first, then a blank line.",
   },
   {
     id: "archidekt",
     label: "Archidekt",
-    hint: "Paste into Archidekt's text import. Categories are kept in square brackets.",
+    hint: "Paste into Archidekt's text import. The category brackets follow Archidekt's documented syntax but are untested there.",
   },
 ];
 
@@ -43,6 +43,7 @@ export function exportDeck(deck: Pick<BuiltDeck, "commanders" | "picks">, format
     for (const p of picks) lines.push(`${p.qty} ${p.card.name}`);
   } else if (format === "moxfield") {
     for (const c of deck.commanders) lines.push(`1 ${c.name} (${c.set.toUpperCase()})`);
+    lines.push("");
     for (const p of picks) lines.push(`${p.qty} ${p.card.name} (${p.card.set.toUpperCase()})`);
   } else {
     for (const c of deck.commanders) lines.push(`1x ${c.name} (${c.set}) [Commander{top}]`);

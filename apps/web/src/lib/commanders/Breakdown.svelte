@@ -6,7 +6,7 @@ import { formatEur, pipsOf } from "$lib/collection-view/pipeline";
 import Button from "$lib/components/Button.svelte";
 import Card from "$lib/components/Card.svelte";
 import Chip from "$lib/components/Chip.svelte";
-import { BUILDER_READY, builderHref } from "./view";
+import { builderHref } from "./view";
 
 let {
   r,
@@ -161,12 +161,7 @@ const b = $derived(r?.breakdown);
 			</div>
 
 			<footer class="foot">
-				{#if BUILDER_READY}
-					<Button variant="primary" href={builderHref(base, r.oid)}>Build this deck</Button>
-				{:else}
-					<span data-href={builderHref(base, r.oid)}><Button variant="primary" disabled>Build this deck</Button></span>
-					<Chip tone="accent">Deck builder coming soon</Chip>
-				{/if}
+				<Button variant="primary" href={builderHref(base, r.oid)}>Build this deck</Button>
 				<Button variant="secondary" onclick={() => (open = false)}>Close</Button>
 			</footer>
 		</div>
@@ -195,16 +190,28 @@ const b = $derived(r?.breakdown);
 		gap: var(--space-5);
 		padding: var(--space-5);
 	}
+	/* Narrow: the card art sits above the text, centred. */
 	.head {
 		display: grid;
-		grid-template-columns: 7.5rem 1fr;
+		grid-template-columns: 1fr;
 		gap: var(--space-4);
-		align-items: start;
+		justify-items: center;
+	}
+	.head .art {
+		width: min(11rem, 60%);
+	}
+	.id {
+		justify-self: stretch;
 	}
 	@media (min-width: 640px) {
 		.head {
 			grid-template-columns: 10rem 1fr;
 			gap: var(--space-5);
+			justify-items: stretch;
+			align-items: start;
+		}
+		.head .art {
+			width: auto;
 		}
 	}
 	.eyebrow {

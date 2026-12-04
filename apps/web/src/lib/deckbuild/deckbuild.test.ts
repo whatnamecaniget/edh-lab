@@ -75,9 +75,12 @@ describe("export", () => {
     expect(text).toContain("Mountain");
   });
 
-  it("Moxfield lines carry the set code in capitals", () => {
-    const lines = exportDeck(deck, "moxfield").trim().split("\n");
-    expect(lines[0]).toBe("1 Alpha, the Test (TST)");
+  it("Moxfield lines carry the set code in capitals; a blank line follows the commander", () => {
+    const all = exportDeck(deck, "moxfield").split("\n");
+    expect(all[0]).toBe("1 Alpha, the Test (TST)");
+    expect(all[1]).toBe("");
+    const lines = all.slice(2).filter((l) => l !== "");
+    expect(lines.length).toBeGreaterThan(50);
     expect(lines.every((l) => /^\d+ .+ \([A-Z]+\)$/.test(l))).toBe(true);
   });
 
@@ -191,6 +194,8 @@ describe("data loader", () => {
   const ok = (body: Uint8Array | string) =>
     ({
       ok: true,
+      status: 200,
+      headers: new Headers(),
       arrayBuffer: async () => (typeof body === "string" ? new TextEncoder().encode(body) : body).buffer,
     }) as Response;
 
