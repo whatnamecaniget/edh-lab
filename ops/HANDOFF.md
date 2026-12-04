@@ -12,7 +12,7 @@ T-065 (c97f1d4), Gate P2 recheck PASS (4f62aa0; F6 partial = owner import), Phas
 
 ## In flight
 
-- T-051 card profiles: branch `t/T-051` at adfb7b8 (round-2 fixes). Reviewer agent a04d254db9d5bc356 (opus) was re-reviewing when the session stopped; if no verdict arrived, start a fresh opus/high reviewer (merge main locally detached first; only conflict is sim/index.ts exports, keep alphabetical). APPROVE → integrator → mark done in TASKS.md.
+- T-051: round 1 and 2 reviews both CHANGES; escalated: opus/xhigh builder (agent abc7f1002e075c885) fixing round 3 on branch `t/T-051b` (from t/T-051 adfb7b8): adds `land.otherLands` (+ crowd marker) to types.ts for check/slow/fast/battle/threshold lands, fixes the mask doc, perf test robust. Then: fresh opus/high review (reviewer a04d254db9d5bc356 knows the context, resumable via SendMessage), integrator merges `t/T-051b`, mark T-051 done, and add the new types.ts field names to the T-055 card (engine: untapped iff other-lands count within [min,max]).
 
 ## Next
 
