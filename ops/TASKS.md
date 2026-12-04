@@ -242,7 +242,7 @@ acceptance: e2e (generate, edit, reload persists); screenshots both themes at 3 
 
 ### T-045 Core: budget upgrader + Cardmarket Wants export (F6)
 
-phase: P2 · priority: 2 · deps: T-043 · model: sonnet/medium · status: doing (t/T-045)
+phase: P2 · priority: 2 · deps: T-043 · model: sonnet/medium · status: done (d7eb3fc; nits in T-049)
 paths: packages/core/src/upgrade/**, packages/core/test/upgrade/**
 goal: Given a deck, collection and EUR budget → ranked buy list by value score (inclusion %, synergy, role need, price); output Cardmarket Wants list text in their import format ("1 Card Name" per line; verify format with a quick source check) plus CSV.
 acceptance: unit tests; picks beat a random baseline on the value score over ≥ 20 scenarios; export format test; total price under budget.
@@ -271,6 +271,7 @@ acceptance: unit tests for each unsupported keyword producing a warning; `pnpm c
 ### T-049 Polish: commanders page + ranker nits
 
 phase: P2 · priority: 3 · deps: T-044 · model: sonnet/medium · status: todo
-paths: apps/web/src/routes/commanders/**, apps/web/src/lib/commanders/**, apps/web/e2e/commanders.spec.ts, packages/core/src/rank/**, packages/core/test/rank/**
+paths: apps/web/src/routes/commanders/**, apps/web/src/lib/commanders/**, apps/web/e2e/commanders.spec.ts, packages/core/src/rank/**, packages/core/test/rank/**, packages/core/src/upgrade/**, packages/core/test/upgrade/**
 goal: (1) set BUILDER_READY=true in lib/commanders/view.ts once /decks/build exists (T-044) and cover the link in e2e; (2) detail screenshots should capture the dialog foot (missing-cost list, fit, build button), and use a fixture with a real card image; (3) at 390 px stack card art above text in the dialog header; (4) ranker: complete combos should outweigh near-misses (many commanders tie at 0.57), rename/document highInclusion (default now 10); (5) dedupe the EDHREC/roles/combos loader between lib/commanders/feeds.ts and lib/deckbuild if T-044 added its own.
-acceptance: e2e + screenshots both themes; unit tests for the combo weighting; pnpm check && pnpm test.
+(6) upgrader: reject non-finite/negative prices (`Number.isFinite(price) && price >= 0` next to the null check; NaN currently passes the budget check), toCsv CRLF per RFC 4180 (optional), Thrasios+Tymna partner pair yields zero buys (check EDHREC key for pairs), baseline test uses held-out measure. T-046 UI must keep the caveat that the Cardmarket Wants format is unverified (verify with one live import).
+acceptance: e2e + screenshots both themes; unit tests for the combo weighting and price guard; pnpm check && pnpm test.
