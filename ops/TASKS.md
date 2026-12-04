@@ -228,21 +228,21 @@ acceptance: e2e with fixtures; screenshots 390/768/1440 × both themes, visual a
 
 ### T-043 Core: deck builder (F5)
 
-phase: P2 · priority: 1 · deps: T-041 · model: opus/high · status: doing (t/T-043)
+phase: P2 · priority: 1 · deps: T-041 · model: opus/high · status: done (12f20ce; 2 review rounds; also narrowed .gitignore/biome build ignores to apps/web/build)
 paths: packages/core/src/build/**, packages/core/test/build/**
 goal: `buildDeck(commander(s), collection, cards, edhrec, roles, targets, opts)` → legal 99 from owned cards (+ optional cheap buys under a EUR budget) honouring role targets (ramp/draw/removal/wipe/tutor/protection/wincon, land count, curve), colour-source balance; editing helpers (swap, add, remove with revalidation); stats (curve, colour sources, role counts).
 acceptance: every auto-built deck validates with `validateCommanderDeck` over ≥ 20 generated scenarios (different commanders/collections); role counts within targets; deterministic given a seed; performance < 1 s.
 
 ### T-044 Web: deck builder page (F5 UI)
 
-phase: P2 · priority: 2 · deps: T-043, T-018, T-019 · model: sonnet/medium + visual review · status: todo
+phase: P2 · priority: 2 · deps: T-043, T-018, T-019 · model: sonnet/medium + visual review · status: doing (t/T-044)
 paths: apps/web/src/routes/decks/build/**, apps/web/src/lib/deckbuild/**, apps/web/e2e/deck-build.spec.ts
 goal: Pick commander → generate deck → card list grouped by role/type with images, curve + colour-source charts (Observable Plot), swap suggestions, validation banner, save decks in Dexie, export (text/Moxfield/Archidekt).
 acceptance: e2e (generate, edit, reload persists); screenshots both themes at 3 widths, avg ≥ 8, none < 7.
 
 ### T-045 Core: budget upgrader + Cardmarket Wants export (F6)
 
-phase: P2 · priority: 2 · deps: T-043 · model: sonnet/medium · status: todo
+phase: P2 · priority: 2 · deps: T-043 · model: sonnet/medium · status: doing (t/T-045)
 paths: packages/core/src/upgrade/**, packages/core/test/upgrade/**
 goal: Given a deck, collection and EUR budget → ranked buy list by value score (inclusion %, synergy, role need, price); output Cardmarket Wants list text in their import format ("1 Card Name" per line; verify format with a quick source check) plus CSV.
 acceptance: unit tests; picks beat a random baseline on the value score over ≥ 20 scenarios; export format test; total price under budget.
