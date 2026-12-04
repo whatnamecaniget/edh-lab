@@ -4,7 +4,7 @@
     "includes": [
       "**",
       "!**/node_modules",
-      "!**/build",
+      "!apps/web/build",
       "!**/.svelte-kit",
       "!**/dist",
       "!.claude/skills",
