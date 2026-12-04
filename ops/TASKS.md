@@ -270,7 +270,7 @@ acceptance: unit tests for each unsupported keyword producing a warning; `pnpm c
 
 ### T-049 Polish: commanders page + ranker nits
 
-phase: P2 · priority: 3 · deps: T-044 · model: sonnet/medium · status: todo (partial uncommitted work in .claude/worktrees/agent-a83edb90ba94becbf)
+phase: P2 · priority: 3 · deps: T-044 · model: sonnet/medium · status: done (1e2604b; opus reviewed ranker/upgrader; visual avg 8.1 min 7; e2e 210/210; skipped: partner picker, real-image fixture; loader memo shared; EDHREC has no partner-pair pages → T-061)
 paths: apps/web/src/routes/commanders/**, apps/web/src/lib/commanders/**, apps/web/e2e/commanders.spec.ts, packages/core/src/rank/**, packages/core/test/rank/**, packages/core/src/upgrade/**, packages/core/test/upgrade/**
 goal: (1) set BUILDER_READY=true in lib/commanders/view.ts once /decks/build exists (T-044) and cover the link in e2e; (2) detail screenshots should capture the dialog foot (missing-cost list, fit, build button), and use a fixture with a real card image; (3) at 390 px stack card art above text in the dialog header; (4) ranker: complete combos should outweigh near-misses (many commanders tie at 0.57), rename/document highInclusion (default now 10); (5) dedupe the EDHREC/roles/combos loader between lib/commanders/feeds.ts and lib/deckbuild if T-044 added its own.
 (6) upgrader: reject non-finite/negative prices (`Number.isFinite(price) && price >= 0` next to the null check; NaN currently passes the budget check), toCsv CRLF per RFC 4180 (optional), Thrasios+Tymna partner pair yields zero buys (check EDHREC key for pairs), baseline test uses held-out measure. T-046 UI must keep the caveat that the Cardmarket Wants format is unverified (verify with one live import).

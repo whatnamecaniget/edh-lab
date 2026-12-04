@@ -5,6 +5,7 @@
       "**",
       "!**/node_modules",
       "!apps/web/build",
+      "!**/test-results",
       "!**/.svelte-kit",
       "!**/dist",
       "!.claude/skills",
