@@ -71,3 +71,63 @@ Every task meets avg >= 8 and no score under 7 (a 7 is the floor, not under it).
 6. Partner pairs have no EDHREC page (T-061, todo), so ranker and builder cannot score them from EDHREC; the builder merges both commanders' pages instead.
 7. Visual review per-screen scores are not stored in the repo; only per-task aggregates.
 8. Added: `packages/core/test/gate/p2-real.test.ts` (skipped without `EDH_DATA_DIR`, so `pnpm test` stays hermetic). Cards, combos and EDHREC are gunzipped from `origin/data` into the directory; `roles.json` is copied as is.
+
+## Opus review
+
+Independent review on 2026-12-04 of d3bc560 (not written by the verifier). Data: `origin/data` snapshot (35,129 cards, 490 EDHREC pages, Spellbook combos, `roles.json`). `EDH_DATA_DIR=<dir> pnpm --filter @edh-lab/core exec vitest run test/gate` passes (3 tests) and reproduces the F4 table above exactly. Extra evidence came from throwaway scripts (`node --experimental-strip-types`, importing `packages/core/src`), not committed.
+
+### F4: ranker top-10. Verdict: FAIL (small fix, card below)
+
+**Collection A (the verifier's seeded 749 cards).** The top-10 is sensible. Krenko is first (EDHREC #5, 54 % of the inclusion mass owned, 4 complete combos that use the commander). The three built archetypes are in the top 4. Ranks 5 to 10 are unowned commanders in the colours the collection is deep in (BRG aristocrats, UR, red goblins), and their costs are low (EUR 13 to 54). The UI has a "Commander owned" filter (`Board.svelte`), which handles "what can I play tonight".
+
+**Prossh (unowned, #2) above Korvold (owned, #3).** The gap is 0.03 points, so this is a tie. The ranker follows the F4 definition here. It counts the commander as a missing piece and prices it, but Prossh costs EUR 0.34, so owning Korvold is worth almost nothing in the score. Korvold scores higher on staples (52 % against 51 %), synergy (50 % against 48 %) and combos (0.86 against 0.80). It loses only on cost: EUR 370 against EUR 181. Most of Korvold's EUR 370 comes from one card. `scoreCost` adds up the plain prices of the 30 most-included missing cards. For Korvold the 29th of those is Bayou: EUR 162.69, 21 % inclusion, a reserved-list dual that 79 % of Korvold decks skip and that no budget builder would buy. Without Bayou, Korvold costs about EUR 207 and ranks clearly above Prossh. With every card price capped at EUR 20, Korvold gets 57.5 and Prossh 56.5. So the inversion is not an ownership defect. It is a **cost-robustness defect**: one expensive card that most decks leave out can decide a ranking. An owned-commander bonus would only hide it.
+
+**Collection B (mono-white tokens, 280 cards, built from card text, not from any EDHREC page).** It holds 220 cheap white token/anthem cards and 60 colourless staples. The top-10 is not acceptable. 9 of the 10 need a colour the player owns **zero** cards of: Éowyn (WUR) #1, Arabella (WR) #2, Caesar (WBR), Zinnia (WUR), Brimaz (WB), Jace (WUBR) and others. Only Myrel (W) at #3 is playable. The cause is in `rank.ts`. Viability counts owned cards _inside_ the identity (subset masks), so W-only cards make a WUR deck "viable 1.00". Cost prices only the 30 most-included missing cards, which for a three-colour list are cheap, and not the ~40 off-colour cards the deck needs. Nothing in the score measures colour coverage. A data limit makes it worse: the cache holds only 7 mono-white commanders (Adeline is just outside the top 500, Darien is not in it).
+
+**Collection D (Golgari graveyard, 350 B/G/colourless cards built from text, 8 owned commanders).** This top-10 is mostly right: Meren #1, then owned Sephiroth, Syr Konrad, Ayara and Braids. But Teysa (WB, 0 white cards) is #4, Korvold (0 red) #6, Muldrotha (0 blue) #7 and Juri (0 red) #10. Each sits above owned, fully playable mono-black commanders. Same defect.
+
+**Collection C (budget 300: cards under EUR 0.50 from the 1,500 most played, all colours).** Sensible. Niv-Mizzet, Parun is #1 with the Curiosity combo complete. Buy costs are EUR 20 to 146 and every colour is covered (31 to 48 cards each).
+
+So the ranker reacts to the collection rather than to popularity. It is not just reproducing the seeded case. But it fails "what the collection supports" when the collection is colour-narrow, and one test collection (B) gets a top-10 that would mislead the user.
+
+A prototype of the fix, applied as a post-process with no ranker change: coverage c = the minimum over the identity colours of min(1, owned nonland cards of that colour / 12), score × (0.4 + 0.6 c), and card prices capped at EUR 20. Results:
+
+- A: unchanged, except Korvold now ranks above Prossh.
+- B: the top 4 are all mono-white (Myrel, Elesh Norn, Giada, Delney), then colourless.
+- C: unchanged.
+- D: all B/G/colourless, with 6 owned commanders in the top 10.
+
+**Proposed card T-062 Core: ranker colour coverage and robust cost (F4)**: phase P2 · priority 1 · model opus/high · paths `packages/core/src/rank/**`, `packages/core/test/rank/**`.
+
+- Goal: add a colour-coverage term. Per identity colour, count the owned nonland cards that contain it (from the existing `countPlayables` buckets, by single colour). Coverage = the minimum over the colours of min(1, n / `minColourCards`, default 12). Apply it as a multiplier on the score, or fold it into the gate and viability, and report it in the breakdown so the UI can say "you own no red cards".
+- Goal: make the cost robust. Cap each missing card's price at `maxCardEur` (default 20), or weight it by inclusion, so one low-inclusion luxury card cannot decide a ranking. Keep the commander's own price uncapped.
+- Acceptance: unit tests with synthetic fixtures:
+  1. A W-only collection ranks a mono-W commander above a WUR commander whose list it covers equally well.
+  2. One EUR 150 card at 20 % inclusion does not flip two otherwise tied commanders.
+  3. A five-colour commander still needs coverage in all five colours.
+  4. Ties are deterministic.
+- Acceptance: on real data, re-run `test/gate` and extend `p2-real.test.ts` with a text-built mono-colour collection. No top-10 commander may need a colour with 0 owned nonland cards. Korvold must rank above Prossh in collection A. Ranking time stays under 500 ms. `pnpm check && pnpm test`.
+
+### F5: role counts within targets. Verdict: PASS with follow-up (card below)
+
+The verifier's explanation is wrong. I rebuilt the same 80 decks (40 commanders, budgets 0 and 30, seed 7). The cap-lifting pass (`pickFill(..., liftCaps = true)`) **never fired**: 0 picks carry "Over the … cap", and no deck has a nonland shortfall.
+
+- All 58 decks with a role "over" go over because of **nonbasic lands**. Step 3 (`pickLands`) ignores role caps by design, and `take()` adds a land's Tagger roles to `roleCounts`.
+- Examples: Phyrexian Tower (ramp), Otawara, Soaring City (removal), Ziatora's Proving Ground (draw).
+- The nonland cards alone are never over a maximum, in 0 of 80 decks. The typical pattern is 16 ramp spells + 1 land against a max of 16, or 14 removal spells + 1 channel land against 14. The excess is at most 3 (Zada, owned only: ramp 19 of 16).
+- Minimums: 79 of 80 met. The miss (Ayula, owned only, one board wipe) is reported as a shortfall, as T-043 requires.
+
+Against T-043 ("honouring role targets … role counts within targets"), the spell choices meet the targets. The report flags `over` only because it counts utility lands that replace a basic and cost no spell slot. A player would not call Otawara "too much removal". So the behaviour is right and the report is misleading: the role report says `over` for 58 of 80 (73 %) real-data decks. Do not loosen the gate wording. Fix the count.
+
+**Proposed card T-063 Core+web: role counts treat utility lands separately (F5)**: phase P2 · priority 2 · model sonnet/medium · paths `packages/core/src/build/**`, `packages/core/test/build/**`, `apps/web/src/lib/deckbuild/**`.
+
+- Goal: count only nonland cards in `roleCounts` for the min/max status. Report lands that also fill a role separately (`RoleReport.lands`), shown as "16 + 1 land" in the role table.
+- Goal: the cap-lift pass stays as it is. Its "over" status stays and needs a unit test, because real data never exercised it.
+- Acceptance: on real data (`test/gate` F5), 0 of 80 decks show `over` from lands alone. Any `over` must come with an "Over the … cap" pick reason. A scenario test forces the cap-lift (a tiny collection that is all ramp) and checks the status and the reason. Existing build scenarios stay green. The role table e2e and screenshots are updated. `pnpm check && pnpm test && pnpm build`.
+
+### Summary
+
+| Feature | Verdict                     | Why                                                                                                                                                                                                                             |
+| ------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F4      | FAIL (T-062)                | The seeded top-10 is sensible (Prossh/Korvold is a 0.03-point tie caused by one EUR 163 card in the cost sum). A mono-white collection gets 9 of 10 commanders needing colours it owns no cards of; a Golgari one gets 4 of 10. |
+| F5      | PASS with follow-up (T-063) | Every deck validates. Nonland role picks are always within [min, max]; "over" comes only from utility lands, and the cap-lift pass never ran. Fix the report, not the gate wording.                                             |
