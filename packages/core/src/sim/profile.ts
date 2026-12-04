@@ -6,15 +6,38 @@
  *  2. Oracle-text patterns (the `PATTERNS` table below), read from the front face with reminder text removed;
  *  3. nothing: Tagger roles never invent behaviour. A role the profile does not capture is listed in
  *     `unmodelled` so the UI can say what the simulation ignores.
+ * A wrong profile is worse than a missing one: when a text pattern is not sure (restricted mana, "for each"
+ * mana, qualified tutors, bounce lands…), the behaviour is left out and the role is flagged in `unmodelled`.
  *
  * Faces: only the front face is read (CR 712.8: a double-faced card is cast front face up). So a modal DFC
  * with a spell front and a land back is a spell, a DFC with a land front is that land, and transform back
  * faces are ignored. Split, adventure and flip cards are read as their first half, like `parseManaCost`.
  *
- * Goldfish assumptions (no opponents act): "any colour" and "a colour an opponent's land could produce" mean
- * any colour of the deck's identity; shock lands are paid for with life and enter untapped; a "choose a
- * colour" land picks the first identity colour (WUBRG order) it does not already make; "for each" mana counts
- * once; a free self-sacrifice land search (Sakura-Tribe Elder) is used when the card resolves.
+ * Conventions the engine (T-055) relies on:
+ *  - `land.fetch`: 0 = any basic land card, else the mask of basic land types it can find (Polluted Delta
+ *    U|B, which also finds duals with those types). A fetch land has `colours` 0 and `amount` 0 and its
+ *    `tapped` is the fetched land's state, or "always" when the fetch land itself enters tapped.
+ *  - `land.tapped: "unless"` (check, fast, slow, snarl lands): the profile does not evaluate the condition.
+ *    Assumption for the engine: such a land enters tapped only when it is the first land on the battlefield
+ *    (nothing can satisfy its condition), untapped otherwise.
+ *  - `mana.sick` applies to any nonland source, not just creatures: a mana creature without haste
+ *    (CR 302.6), a rock that enters tapped (CR 614.1d), Smothering Tithe's first Treasure. A sick source
+ *    gives no mana the turn it enters.
+ *  - Colour masks are resolved at profile time: "any colour" means any colour of the deck identity (W|U|B|R|G
+ *    in a colourless deck); commander-identity mana in a colourless deck makes nothing (CR 106.5).
+ *  - `amount` n with a colour mask means n mana per activation, all of one colour from the mask (Gilded Lotus:
+ *    three of one colour; Sol Ring: {C}{C}). "Any combination" sources are therefore read conservatively.
+ *  - A nonland card with an empty mana cost (suspend cards, Lotus Bloom) gets no behaviour and is flagged
+ *    `no-mana-cost`: the engine must never cast a nonland card whose `mc` is empty (CR 118.6: no mana cost is
+ *    an unpayable cost).
+ *
+ * Goldfish assumptions (no opponents act): "a colour an opponent's land / a basic land you control could
+ * produce" means any identity colour; shock lands are paid for with life and enter untapped; a "chosen colour"
+ * is the first identity colour (WUBRG order) the card does not already make; a free self-sacrifice land
+ * search (Sakura-Tribe Elder) is used when the card resolves; a card with a repeatable and a sacrifice mana
+ * ability (Crystal Vein) is profiled by its repeatable ability only; bounce and sacrifice-on-entry lands
+ * (Karoo lands, Lotus Field) are profiled as one mana of their colours (their net gain per land drop, the
+ * less-wrong option: an extra land's worth of mana is never assumed) and flagged `ramp`.
  */
 import type { CompactCard } from "../card.ts";
 import { parseTypeLine, rulesLines } from "../card-helpers.ts";
@@ -35,6 +58,7 @@ export const OUT_OF_SCOPE: readonly string[] = [
   "Planeswalker abilities are ignored.",
   "Vehicles are never crewed.",
   "Only the opponents' life totals are tracked.",
+  "Mana that can only be spent on some spells, and mana that scales with the board, is ignored.",
 ];
 
 /** Tagger roles the text model handles; any other role on a card is listed as unmodelled. */
@@ -70,30 +94,47 @@ const LAND_TYPE_MASK: Readonly<Record<string, ColourMask>> = {
 };
 const COUNT: Readonly<Record<string, number>> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5 };
 const PERMANENT_TYPES: ReadonlySet<string> = new Set(["Artifact", "Enchantment", "Planeswalker", "Battle"]);
-const TUTOR_TYPE_RE: readonly (readonly [TutorFilter, RegExp])[] = (
-  ["creature", "artifact", "enchantment", "instant", "sorcery", "land"] as const
-).map((t) => [t, new RegExp(`\\b${t}\\b`)] as const);
+const TUTOR_TYPES: ReadonlySet<string> = new Set([
+  "creature",
+  "artifact",
+  "enchantment",
+  "instant",
+  "sorcery",
+]);
 
 type Tapped = "never" | "always" | "unless";
+
+/** One mana ability (or ritual / Treasure effect) as read from the text. */
+interface ManaAbility {
+  colours: ColourMask;
+  amount: number;
+  /** Single use: sacrifices the card, a ritual or a Treasure. */
+  once: boolean;
+  /** Has {T} in its cost (a creature's such ability is summoning sick, CR 302.6). */
+  taps: boolean;
+  /** Makes "one mana of the chosen color". */
+  chosen: boolean;
+}
 
 /** Everything the patterns collect while reading one card's lines. */
 interface Acc {
   readonly identity: ColourMask;
   readonly kind: CardKind;
-  /** Colours of mana abilities on the land / nonland card; amount is the most one activation makes. */
-  colours: ColourMask;
-  amount: number;
-  /** Some mana ability makes "one mana of the chosen color". */
-  chosen: boolean;
-  /** Every mana source found is single-use (sacrifice, ritual, Treasure, does not untap). */
-  once: boolean;
-  /** A creature taps for the mana (CR 302.6). */
-  tapsCreature: boolean;
+  abilities: ManaAbility[];
+  /** An "Add" effect was found but not modelled (restricted, "for each", unusual cost or wording). */
+  skippedMana: boolean;
+  /** A nonland permanent that enters tapped. */
+  entersTapped: boolean;
   noUntap: boolean;
+  /** Returns or sacrifices lands on entering (Karoo lands, Lotus Field, Khalni Gem). */
+  bounce: boolean;
   tapped: Tapped;
   fetch: ColourMask | undefined;
+  fetchTapped: boolean;
   rampLands: CardProfile["rampLands"];
   onCast: number;
+  /** Cards discarded as an additional cost to cast the spell. */
+  discardCost: number;
   perTurn: number;
   extraLandDrops: number;
   tutor: CardProfile["tutor"];
@@ -114,12 +155,24 @@ interface Pattern {
 
 const ETB = String.raw`When (?:this \w+|~) enters(?: the battlefield)?, (?:you may )?`;
 const NUM = "a|an|one|two|three|four|five";
+const ENTERS_TAPPED = `enters (?:the battlefield )?tapped`;
 /** Text before an effect that makes it a triggered or activated ability rather than the spell's effect. */
-const TRIGGER_OR_COST = /\b(?:When|Whenever|At the beginning)\b|:/i;
+const TRIGGER_OR_COST = /\b(?:When|Whenever|At the beginning|For each|If)\b|:/i;
+/** Mana that can only be spent on some things, or an ability usable only sometimes (CR 106.6). */
+const RESTRICTED = /Spend this mana only|Activate only|can't be spent|only to cast/i;
+const THEN_DISCARD = new RegExp(`^\\s*Then (?:if [^,]*, )?(?:discard|put) (${NUM}) cards?`, "i");
+const DRAW_NOT_PLAIN = /\bIf\b|instead|—|[Dd]iscard/;
+/**
+ * Lines that are never read: modes of a modal spell ("• Draw a card.", a choice, not an effect), and every
+ * line of a spell with "As an additional cost to cast this spell, sacrifice …" (Natural Order, Village Rites:
+ * the engine cannot pay a sacrifice, so the effect is not modelled).
+ */
+const MODE_LINE = /^•/;
+const SACRIFICE_COST = /As an additional cost to cast this spell, sacrifice/i;
 
 /**
- * The text model. Every line of the front face (reminder text removed, the card's own name replaced by "~")
- * is tested against each entry, in order.
+ * The text model. Every line of the front face (reminder text removed, the card's own name and short name
+ * replaced by "~") is tested against each entry, in order.
  */
 const PATTERNS: readonly Pattern[] = [
   // Shock lands: "As this land enters, you may pay 2 life. If you don't, it enters tapped." Goldfish pays.
@@ -127,50 +180,78 @@ const PATTERNS: readonly Pattern[] = [
     where: "land",
     key: "tapped",
     group: "tapped",
-    re: /you may pay \d+ life\. If you don't, it enters (?:the battlefield )?tapped/i,
+    re: new RegExp(String.raw`you may pay \d+ life\. If you don't, (?:this land|~|it) ${ENTERS_TAPPED}`, "i"),
     apply: (_m, acc) => {
       acc.tapped = "never";
     },
   },
-  // Check, slow and fast lands: "This land enters tapped unless you control …" (CR 614.1d).
+  // Check, slow, fast and snarl lands (CR 614.1d): "This land enters tapped unless you control …", "If you
+  // control two or more other lands, this land enters tapped.", "you may reveal a Forest or Island card from
+  // your hand. If you don't, this land enters tapped."
   {
     where: "land",
     key: "tapped",
     group: "tapped",
-    re: /enters (?:the battlefield )?tapped unless|^If [^,]+, (?:this land|~|it) enters (?:the battlefield )?tapped/i,
+    re: new RegExp(
+      `${ENTERS_TAPPED} unless|^If [^,]+, (?:this land|~|it) ${ENTERS_TAPPED}|If you don't, (?:this land|~|it) ${ENTERS_TAPPED}`,
+      "i",
+    ),
     apply: (_m, acc) => {
       acc.tapped = "unless";
     },
   },
-  // Tapped lands: "This land enters tapped." (CR 614.1d).
+  // Tapped lands: "This land enters tapped.", "Hall of the Bandit Lord enters tapped." (CR 614.1d).
   {
     where: "land",
     key: "tapped",
     group: "tapped",
-    re: /\b(?:this land|~|it) enters (?:the battlefield )?tapped\b/i,
+    re: new RegExp(String.raw`(?:\bthis land|~|\bit) ${ENTERS_TAPPED}\b`, "i"),
     apply: (_m, acc) => {
       acc.tapped = "always";
     },
   },
-  // Mana abilities of lands and permanents: "{T}: Add {G}.", "{1}, {T}: Add {U}{B}.", "{T}, Sacrifice this
-  // artifact: Add one mana of any color." (CR 605.1a). Costs other than {T}, generic mana, life and
-  // sacrificing the card itself are not modelled.
+  // Rocks that enter tapped (Worn Powerstone, the Diamonds): the mana is sick on the turn it enters.
+  {
+    where: "nonland",
+    key: "tapped",
+    re: new RegExp(String.raw`(?:\bthis \w+|~) ${ENTERS_TAPPED}\b`, "i"),
+    apply: (_m, acc) => {
+      acc.entersTapped = true;
+    },
+  },
+  // Bounce and sacrifice-on-entry lands: "When this land enters, return a land you control to its owner's
+  // hand.", "sacrifice it unless you return an untapped Island", "If this land would enter, sacrifice two
+  // untapped lands instead"; and rocks that cost lands, like Khalni Gem ("return two lands you control") and
+  // Mox Diamond ("If this artifact would enter, you may discard a land card instead").
+  {
+    where: "any",
+    key: "land",
+    re: new RegExp(
+      String.raw`When (?:this \w+|~) enters, (?:return|sacrifice) (?:${NUM}) (?:untapped )?(?:\w+ )?lands?\b|sacrifice it unless you return|If (?:this \w+|~) would enter, (?:sacrifice|you may discard a land)`,
+      "i",
+    ),
+    apply: (_m, acc) => {
+      acc.bounce = true;
+    },
+  },
+  // Mana abilities of lands and permanents (CR 605.1a): "{T}: Add {G}.", "{1}, {T}: Add {U}{B}.", "{T},
+  // Sacrifice this artifact: Add one mana of any color." Costs other than {T}, generic mana, life and
+  // sacrificing the card itself are not modelled, nor is restricted mana.
   {
     where: "any",
     key: ": add ",
     re: /^([^:]+): Add ([^.]+)/,
-    apply: (m, acc) => addManaAbility(acc, m[1] ?? "", m[2] ?? ""),
+    apply: (m, acc) => addManaAbility(acc, m[1] ?? "", m[2] ?? "", m.input),
   },
   // Fetch lands: "{T}, Pay 1 life, Sacrifice this land: Search your library for an Island or Swamp card, put
-  // it onto the battlefield, then shuffle." `fetch` 0 = any basic land card, else the basic land types it
-  // finds (CR 701.23a). `tapped` is the fetched land's state.
+  // it onto the battlefield, then shuffle." `fetch` 0 = any basic land card (CR 701.23a).
   {
     where: "land",
     key: "search your library",
-    re: /^\{T\}(?:, Pay \d+ life)?, Sacrifice (?:this land|~): Search your library for (?:a|an) (.+?) card, put it onto the battlefield( tapped)?/i,
+    re: /^\{T\}(?:, Pay \d+ life)?, Sacrifice (?:this land|~): Search your library for (?:a|an) ([^.]+?) card, put it onto the battlefield( tapped)?/i,
     apply: (m, acc) => {
       acc.fetch = landTypeMask(m[1] ?? "");
-      acc.tapped = m[2] ? "always" : "never";
+      acc.fetchTapped = m[2] !== undefined;
     },
   },
   // Rituals: an instant or sorcery whose line is "Add {B}{B}{B}." is single-use mana.
@@ -178,7 +259,10 @@ const PATTERNS: readonly Pattern[] = [
     where: "spell",
     key: "add ",
     re: /^Add ([^.]+)/,
-    apply: (m, acc) => addMana(acc, m[1] ?? "", 0, true),
+    apply: (m, acc) => {
+      if (RESTRICTED.test(m.input)) acc.skippedMana = true;
+      else addMana(acc, m[1] ?? "", 0, true, false);
+    },
   },
   // Treasure: "Create a Treasure token." on a spell or as an "enters" trigger is one mana of any colour per
   // Treasure, once (CR 111.10a). Treasure from other triggers depends on opponents and is not modelled.
@@ -188,8 +272,15 @@ const PATTERNS: readonly Pattern[] = [
     re: new RegExp(String.raw`(${ETB})?\bcreate (${NUM}) Treasure tokens?`, "i"),
     apply: (m, acc) => {
       if (acc.kind === "spell" ? TRIGGER_OR_COST.test(m.input.slice(0, m.index)) : !m[1]) return;
-      acc.colours |= anyColour(acc.identity);
-      acc.amount += count(m[2] ?? "");
+      if (/^ (?:if|unless|for each)\b/i.test(m.input.slice(m.index + m[0].length))) return; // conditional
+      const amount = count(m[2] ?? "");
+      acc.abilities.push({
+        colours: anyColour(acc.identity),
+        amount,
+        once: true,
+        taps: false,
+        chosen: false,
+      });
     },
   },
   // Mana Vault, Grim Monolith: a rock that does not untap is used once (paying to untap is never better).
@@ -208,7 +299,7 @@ const PATTERNS: readonly Pattern[] = [
     where: "nonland",
     key: "search your library",
     re: new RegExp(
-      String.raw`^(${ETB}|Sacrifice (?:this \w+|~): )?search your library for (?:up to )?(${NUM}) (.+?) cards?, (?:reveal (?:it|them|those cards), )?put (.+?), then shuffle`,
+      String.raw`^(${ETB}|Sacrifice (?:this \w+|~): )?search your library for (?:up to )?(${NUM}) ([^.]+?) cards?, (?:reveal (?:it|them|those cards), )?put (.+?), then shuffle`,
       "i",
     ),
     apply: (m, acc) => {
@@ -218,8 +309,9 @@ const PATTERNS: readonly Pattern[] = [
       acc.rampLands = rampPut(m[4] ?? "", count(m[2] ?? ""), landTypeMask(desc));
     },
   },
-  // Tutors: "Search your library for a creature card, reveal it, then shuffle and put the card on top." A
-  // description naming two types keeps the first (conservative). Land searches are ramp, above.
+  // Tutors: "Search your library for a creature card, reveal it, then shuffle and put the card on top." Only
+  // plain card types are modelled; any qualifier (colour, subtype, supertype, "with mana value X or less",
+  // power…) leaves the tutor unmodelled. Two types keep the first (conservative). Land searches are ramp.
   {
     where: "nonland",
     key: "search your library",
@@ -227,10 +319,22 @@ const PATTERNS: readonly Pattern[] = [
     apply: (m, acc) => {
       if (acc.kind !== "spell" && !m[1]) return;
       const desc = m[2] ?? "";
-      if (isLandDescription(desc)) return;
+      const rest = m[3] ?? "";
+      // Gamble, Curse-Marred Demon: a random discard may lose the card found.
+      if (isLandDescription(desc) || !/^(?:,| and )/.test(rest) || /discard/i.test(rest)) return;
       const filter = tutorFilter(desc);
-      const to = tutorDestination(m[3] ?? "");
+      const to = tutorDestination(rest);
       if (filter && to) acc.tutor = { filter, to };
+    },
+  },
+  // Discard as an additional cost: "As an additional cost to cast this spell, discard a card." The discarded
+  // cards are subtracted from the spell's draw (Tormenting Voice nets one card).
+  {
+    where: "spell",
+    key: "additional cost",
+    re: new RegExp(String.raw`^As an additional cost to cast this spell, discard (${NUM}) cards?\.?$`, "i"),
+    apply: (m, acc) => {
+      acc.discardCost += count(m[1] ?? "");
     },
   },
   // One-shot draw: "Draw three cards.", "You draw two cards and lose 2 life.", "Draw three cards, then put two
@@ -244,8 +348,12 @@ const PATTERNS: readonly Pattern[] = [
     ),
     apply: (m, acc) => {
       if (acc.kind !== "spell" && !m[1]) return;
-      const net = count(m[2] ?? "") - count(m[3] ?? "") - count(m[4] ?? "");
-      if (net > 0) acc.onCast += net;
+      // Conditional or replacement draws ("Addendum — If …, instead scry 3, then draw three cards") and wheels
+      // ("Discard your hand, then draw four cards") are not modelled.
+      if (DRAW_NOT_PLAIN.test(m.input.slice(0, m.index))) return;
+      // "Draw two cards. Then discard a card unless you attacked this turn.": the discard is assumed.
+      const then = THEN_DISCARD.exec(m.input.slice(m.index + m[0].length));
+      acc.onCast += count(m[2] ?? "") - count(m[3] ?? "") - count(m[4] ?? "") - count(then?.[1] ?? "");
     },
   },
   // Draw engines: "At the beginning of your upkeep, you draw a card and lose 1 life." The whole line must be
@@ -300,19 +408,14 @@ function rampPut(put: string, n: number, types: ColourMask): NonNullable<CardPro
   return { battlefield: 0, tapped: false, hand: n, types };
 }
 
+/** "" → any; "creature" → creature; "artifact or enchantment" → artifact; any other word → not modelled. */
 function tutorFilter(desc: string): TutorFilter | undefined {
-  const d = desc.trim().toLowerCase();
-  if (d === "") return "any";
-  let best: TutorFilter | undefined;
-  let at = Number.POSITIVE_INFINITY;
-  for (const [t, re] of TUTOR_TYPE_RE) {
-    const i = d.search(re);
-    if (i >= 0 && i < at) {
-      best = t;
-      at = i;
-    }
-  }
-  return best;
+  const words = desc.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "any";
+  const [first = "", or, second = ""] = words;
+  // "creature" or "instant or sorcery"; "artifact creature" (both types at once) is a qualifier.
+  const plain = words.length === 1 || (words.length === 3 && or === "or" && TUTOR_TYPES.has(second));
+  return plain && TUTOR_TYPES.has(first) ? (first as TutorFilter) : undefined;
 }
 
 function tutorDestination(rest: string): NonNullable<CardProfile["tutor"]>["to"] | undefined {
@@ -326,7 +429,7 @@ function tutorDestination(rest: string): NonNullable<CardProfile["tutor"]>["to"]
  * Adds a mana ability with cost `cost` ("{T}", "{1}, {T}", "{T}, Sacrifice this artifact") and effect
  * `phrase` (the text after "Add "). Generic mana in the cost is subtracted from the amount (Signets).
  */
-function addManaAbility(acc: Acc, cost: string, phrase: string): void {
+function addManaAbility(acc: Acc, cost: string, phrase: string, line: string): void {
   let generic = 0;
   let tap = false;
   let sacrifice = false;
@@ -336,48 +439,68 @@ function addManaAbility(acc: Acc, cost: string, phrase: string): void {
     else if (n) generic += Number(n[1]);
     else if (/^Pay \d+ life$/i.test(part)) continue;
     else if (/^Sacrifice (?:this \w+|~)$/i.test(part)) sacrifice = true;
-    else return;
+    else {
+      acc.skippedMana = true;
+      return;
+    }
   }
-  if (!tap && !sacrifice) return;
-  if (addMana(acc, phrase, generic, sacrifice) && tap && acc.kind === "creature") acc.tapsCreature = true;
+  if ((!tap && !sacrifice) || RESTRICTED.test(line)) {
+    acc.skippedMana = true;
+    return;
+  }
+  // Witch Engine: "Target opponent gains control of this creature" after one use.
+  addMana(acc, phrase, generic, sacrifice || /gains control of/i.test(line), tap);
 }
 
-/** "one mana of any color", "three mana of any one color", "two mana in any combination of colors" + rest. */
+/** "one mana of any color" + a known goldfish rest; "two mana in any combination of colors". */
 const ANY_COLOUR_MANA = new RegExp(
-  `^(${NUM}) mana (?:of any (?:one )?colou?r|in any combination of colou?rs)(.*)$`,
+  `^(${NUM}) mana (?:of any (?:one )?colou?r|in any combination of colou?rs)( in your commander's colou?r identity| that a (?:basic )?land (?:an opponent|you) controls? could produce)?$`,
   "i",
 );
+/** "two mana in any combination of {U}, {B}, and/or {R}" (Relic of Sauron). */
+const COMBINATION_OF = new RegExp(
+  `^(${NUM}) mana in any combination of ((?:\\{[WUBRGC]\\}|,|\\s|and/or|or|and)+)$`,
+  "i",
+);
+const SYMBOLS = /^((?:\{[WUBRGC]\})+)$/;
 
-/** Parses an "Add …" effect into `acc`; returns whether it made any mana. */
-function addMana(acc: Acc, phrase: string, generic: number, once: boolean): boolean {
+/** Parses an "Add …" effect into an ability on `acc`; anything not understood is skipped and noted. */
+function addMana(acc: Acc, phrase: string, generic: number, once: boolean, taps: boolean): void {
   let colours = 0;
   let amount = 0;
-  for (const alt of phrase.split(/,? or |, /)) {
-    const symbols = /^((?:\{[WUBRGC]\})+)/.exec(alt);
+  let chosen = false;
+  const combination = COMBINATION_OF.exec(phrase);
+  const alts = combination ? [] : phrase.split(/,? or |, /);
+  if (combination) {
+    for (const s of (combination[2] ?? "").matchAll(/\{([WUBRGC])\}/g))
+      colours |= SYMBOL_MASK[s[1] ?? ""] ?? 0;
+    amount = count(combination[1] ?? "");
+  }
+  for (const alt of alts) {
+    const symbols = SYMBOLS.exec(alt);
+    const any = symbols ? null : ANY_COLOUR_MANA.exec(alt);
     if (symbols) {
       const list = (symbols[1] ?? "").slice(1, -1).split("}{");
       for (const s of list) colours |= SYMBOL_MASK[s] ?? 0;
       amount = Math.max(amount, list.length);
-      continue;
-    }
-    const any = ANY_COLOUR_MANA.exec(alt);
-    if (any) {
-      const rest = any[2] ?? "";
-      colours |= /commander's colou?r identity/i.test(rest) ? acc.identity : anyColour(acc.identity);
+    } else if (any) {
+      colours |= /commander's/i.test(any[2] ?? "") ? acc.identity : anyColour(acc.identity);
       amount = Math.max(amount, count(any[1] ?? ""));
-      continue;
-    }
-    if (/^one mana of the chosen colou?r/i.test(alt)) {
-      acc.chosen = true;
+    } else if (/^one mana of the chosen colou?r$/i.test(alt)) {
+      chosen = true;
       amount = Math.max(amount, 1);
+    } else {
+      // "{G} for each Elf", "X mana", "one mana of any color among …": not sure, so not modelled.
+      acc.skippedMana = true;
+      return;
     }
   }
   amount -= generic;
-  if (amount <= 0) return false;
-  acc.colours |= colours;
-  acc.amount = Math.max(acc.amount, amount);
-  acc.once &&= once;
-  return true;
+  if (amount <= 0 || (colours === 0 && !chosen)) {
+    acc.skippedMana = true;
+    return;
+  }
+  acc.abilities.push({ colours, amount, once, taps, chosen });
 }
 
 function kindOf(types: readonly string[]): CardKind {
@@ -408,37 +531,54 @@ function chosenColour(identity: ColourMask, made: ColourMask): ColourMask {
   return 0;
 }
 
-function readText(card: CompactCard, identity: ColourMask): { kind: CardKind; acc: Acc } {
-  const face = card.faces?.[0]; // the front face; single-faced cards use the top-level fields
-  const front = face?.name ?? card.name;
-  const typeLine = parseTypeLine(face?.type ?? card.type);
-  const kind = kindOf(typeLine.types);
-  const acc: Acc = {
+/** The card's own name and, for "Name, Title" cards, its short name: both are written "~". */
+function selfNames(front: string): string[] {
+  const comma = front.indexOf(", ");
+  return comma > 2 ? [front, front.slice(0, comma)] : [front];
+}
+
+function selfToTilde(line: string, names: readonly string[]): string {
+  let out = line;
+  for (const n of names) if (n.length > 0 && out.includes(n)) out = out.split(n).join("~");
+  return out;
+}
+
+function newAcc(identity: ColourMask, kind: CardKind): Acc {
+  return {
     identity,
     kind,
-    colours: 0,
-    amount: 0,
-    chosen: false,
-    once: true,
-    tapsCreature: false,
+    abilities: [],
+    skippedMana: false,
+    entersTapped: false,
     noUntap: false,
+    bounce: false,
     tapped: "never",
     fetch: undefined,
+    fetchTapped: false,
     rampLands: undefined,
     onCast: 0,
+    discardCost: 0,
     perTurn: 0,
     extraLandDrops: 0,
     tutor: undefined,
   };
+}
+
+function readText(card: CompactCard, identity: ColourMask, kind: CardKind, subtypes: readonly string[]): Acc {
+  const face = card.faces?.[0]; // the front face; single-faced cards use the top-level fields
+  const names = selfNames(face?.name ?? card.name);
+  const acc = newAcc(identity, kind);
   // CR 305.6: a land with a basic land type taps for that colour.
   if (kind === "land") {
-    for (const sub of typeLine.subtypes) acc.colours |= LAND_TYPE_MASK[sub.toLowerCase()] ?? 0;
-    if (acc.colours !== 0) acc.amount = 1;
+    let colours = 0;
+    for (const sub of subtypes) colours |= LAND_TYPE_MASK[sub.toLowerCase()] ?? 0;
+    if (colours !== 0) acc.abilities.push({ colours, amount: 1, once: false, taps: true, chosen: false });
   }
   const text = face?.text ?? card.text;
-  const landSearchCost = /sacrifice a land/i.test(text);
+  if (kind === "spell" && SACRIFICE_COST.test(text)) return acc;
   for (const raw of rulesLines(text)) {
-    const line = front.length > 0 && raw.includes(front) ? raw.split(front).join("~") : raw;
+    if (MODE_LINE.test(raw)) continue;
+    const line = selfToTilde(raw, names);
     const lower = line.toLowerCase();
     const done: string[] = [];
     for (const p of PATTERNS_BY_KIND[kind]) {
@@ -450,9 +590,35 @@ function readText(card: CompactCard, identity: ColourMask): { kind: CardKind; ac
       p.apply(m, acc);
     }
   }
-  if (landSearchCost) acc.rampLands = undefined; // Harrow-style: the land sacrificed as a cost is not modelled
-  if (acc.chosen) acc.colours |= chosenColour(identity, acc.colours);
-  return { kind, acc };
+  if (/sacrifice a land/i.test(text)) acc.rampLands = undefined; // Harrow: the land sacrificed is not modelled
+  return acc;
+}
+
+interface ResolvedMana {
+  colours: ColourMask;
+  amount: number;
+  once: boolean;
+  taps: boolean;
+}
+
+/** Repeatable abilities win over single-use ones (Crystal Vein is a {C} land, not a {C}{C} one). */
+function resolveMana(acc: Acc): ResolvedMana | undefined {
+  const repeatable = acc.abilities.filter((a) => !a.once);
+  const use = repeatable.length > 0 ? repeatable : acc.abilities;
+  if (use.length === 0) return undefined;
+  let colours = 0;
+  let amount = 0;
+  let chosen = false;
+  let taps = false;
+  for (const a of use) {
+    colours |= a.colours;
+    amount = Math.max(amount, a.amount);
+    chosen ||= a.chosen;
+    taps ||= a.taps;
+  }
+  if (chosen) colours |= chosenColour(acc.identity, colours);
+  if (colours === 0) return undefined;
+  return { colours, amount, once: repeatable.length === 0 || acc.noUntap, taps };
 }
 
 function power(card: CompactCard, kind: CardKind): number {
@@ -468,10 +634,14 @@ function haste(card: CompactCard, kind: CardKind): boolean {
   return face === undefined || /\bhaste\b/i.test(face.text);
 }
 
-/** The text profile's behaviour fields. */
-function textFields(card: CompactCard, identity: ColourMask): Omit<CardProfile, "unmodelled" | "source"> {
-  const { kind, acc } = readText(card, identity);
-  const profile: Omit<CardProfile, "unmodelled" | "source"> = {
+type TextProfile = Omit<CardProfile, "unmodelled" | "source">;
+
+/** The text profile's fields plus flags that must be listed as unmodelled whatever the tags say. */
+function textProfile(card: CompactCard, identity: ColourMask): { profile: TextProfile; flags: string[] } {
+  const face = card.faces?.[0];
+  const typeLine = parseTypeLine(face?.type ?? card.type);
+  const kind = kindOf(typeLine.types);
+  const profile: TextProfile = {
     oid: card.oid,
     name: card.name,
     kind,
@@ -479,28 +649,39 @@ function textFields(card: CompactCard, identity: ColourMask): Omit<CardProfile, 
     power: power(card, kind),
     haste: haste(card, kind),
   };
+  // CR 118.6: no mana cost is unpayable; suspend and similar cards are never cast from hand.
+  if (kind !== "land" && card.mc.trim() === "") return { profile, flags: ["no-mana-cost"] };
+  const acc = readText(card, identity, kind, typeLine.subtypes);
+  const flags: string[] = [];
+  const mana = resolveMana(acc);
   if (kind === "land") {
-    const amount = acc.colours === 0 ? 0 : acc.amount;
-    profile.land = { colours: acc.colours, amount, tapped: acc.tapped };
+    let amount = mana?.amount ?? 0;
+    if (acc.bounce && amount > 1) amount = 1;
+    let tapped = acc.tapped;
+    if (acc.fetch !== undefined && tapped !== "always") tapped = acc.fetchTapped ? "always" : tapped;
+    profile.land = { colours: amount > 0 ? (mana?.colours ?? 0) : 0, amount, tapped };
     if (acc.fetch !== undefined) profile.land.fetch = acc.fetch;
-  } else if (acc.colours !== 0 && acc.amount > 0) {
+    if (acc.bounce) flags.push("ramp");
+  } else if (mana && !acc.bounce) {
     profile.mana = {
-      amount: acc.amount,
-      colours: acc.colours,
-      sick: acc.tapsCreature && !profile.haste,
-      once: acc.once || acc.noUntap,
+      amount: mana.amount,
+      colours: mana.colours,
+      sick: (mana.taps && kind === "creature" && !profile.haste) || (acc.entersTapped && !mana.once),
+      once: mana.once,
     };
-  }
+  } else if (mana) flags.push("ramp"); // Khalni Gem: returning lands costs more than the rock gives early
+  if (acc.skippedMana && !capturesRamp(profile)) flags.push("ramp");
   if (acc.rampLands) profile.rampLands = acc.rampLands;
-  if (acc.onCast > 0 || acc.perTurn > 0) profile.draw = { onCast: acc.onCast, perTurn: acc.perTurn };
+  const onCast = Math.max(0, acc.onCast - acc.discardCost);
+  if (onCast > 0 || acc.perTurn > 0) profile.draw = { onCast, perTurn: acc.perTurn };
   if (acc.extraLandDrops > 0) profile.extraLandDrops = acc.extraLandDrops;
   if (acc.tutor) profile.tutor = acc.tutor;
-  return profile;
+  return { profile, flags };
 }
 
-function hasBehaviour(p: Omit<CardProfile, "unmodelled" | "source">): boolean {
+function hasBehaviour(p: TextProfile): boolean {
   return (
-    p.land !== undefined ||
+    (p.land !== undefined && (p.land.amount > 0 || p.land.fetch !== undefined)) ||
     p.mana !== undefined ||
     p.rampLands !== undefined ||
     p.draw !== undefined ||
@@ -509,18 +690,24 @@ function hasBehaviour(p: Omit<CardProfile, "unmodelled" | "source">): boolean {
   );
 }
 
-function captures(family: "ramp" | "draw" | "tutor", p: Omit<CardProfile, "unmodelled" | "source">): boolean {
-  if (family === "ramp")
-    return (
-      p.land !== undefined || p.mana !== undefined || p.rampLands !== undefined || (p.extraLandDrops ?? 0) > 0
-    );
+function capturesRamp(p: TextProfile): boolean {
+  return (
+    (p.land !== undefined && (p.land.amount > 0 || p.land.fetch !== undefined)) ||
+    (p.mana !== undefined && p.mana.amount > 0) ||
+    p.rampLands !== undefined ||
+    (p.extraLandDrops ?? 0) > 0
+  );
+}
+
+function captures(family: "ramp" | "draw" | "tutor", p: TextProfile): boolean {
+  if (family === "ramp") return capturesRamp(p);
   if (family === "draw") return p.draw !== undefined && p.draw.onCast + p.draw.perTurn > 0;
   return p.tutor !== undefined || p.rampLands !== undefined || p.land?.fetch !== undefined;
 }
 
 /** Roles the profile does not capture: uncaptured modelled roles by family, every other role by name. */
-function unmodelledRoles(p: Omit<CardProfile, "unmodelled" | "source">, tags: readonly string[]): string[] {
-  const out = new Set<string>();
+function unmodelledRoles(p: TextProfile, tags: readonly string[], flags: readonly string[]): string[] {
+  const out = new Set<string>(flags);
   for (const tag of tags) {
     const family = ROLE_FAMILY[tag];
     if (family === undefined) out.add(tag);
@@ -539,16 +726,17 @@ export function profileCard(
   tags: readonly string[],
   models: Readonly<Record<string, CardModel>> = HAND_MODELS,
 ): CardProfile {
-  const text = textFields(card, identity);
+  const { profile, flags } = textProfile(card, identity);
   const model = models[card.oid];
   if (model === undefined) {
-    return { ...text, source: hasBehaviour(text) ? "text" : "none", unmodelled: unmodelledRoles(text, tags) };
+    const source = hasBehaviour(profile) ? "text" : "none";
+    return { ...profile, source, unmodelled: unmodelledRoles(profile, tags, flags) };
   }
   const { note: _note, unmodelled, ...fields } = model;
-  const merged = { ...text, ...fields };
+  const merged = { ...profile, ...fields };
   return {
     ...merged,
     source: "model",
-    unmodelled: unmodelled ? [...unmodelled] : unmodelledRoles(merged, tags),
+    unmodelled: unmodelled ? [...unmodelled] : unmodelledRoles(merged, tags, []),
   };
 }

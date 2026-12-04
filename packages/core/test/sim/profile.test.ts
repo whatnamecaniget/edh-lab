@@ -99,8 +99,12 @@ describe("profileCard: lands", () => {
     expect(prof("Breeding Pool", G | U).land?.tapped).toBe("never");
   });
 
-  it("CR 106.7: Command Tower, Exotic Orchard and Fellwar Stone make any colour of the deck identity", () => {
+  it("CR 903.4: Command Tower and Path of Ancestry make any colour of the commander's identity", () => {
     expect(prof("Command Tower", W | U | G).land).toEqual({ colours: W | U | G, amount: 1, tapped: "never" });
+    expect(prof("Path of Ancestry", W | B).land).toEqual({ colours: W | B, amount: 1, tapped: "always" });
+  });
+
+  it("CR 106.7: Exotic Orchard and Fellwar Stone make any identity colour (goldfish assumption)", () => {
     expect(prof("Exotic Orchard", B | R).land).toEqual({ colours: B | R, amount: 1, tapped: "never" });
     expect(prof("Fellwar Stone", U | R | G).mana).toEqual({
       amount: 1,
@@ -108,12 +112,14 @@ describe("profileCard: lands", () => {
       sick: false,
       once: false,
     });
-    expect(prof("Path of Ancestry", W | B).land).toEqual({ colours: W | B, amount: 1, tapped: "always" });
   });
 
-  it("CR 903.4f: commander-identity mana in a colourless deck makes no mana", () => {
-    expect(prof("Command Tower", 0).land).toEqual({ colours: 0, amount: 0, tapped: "never" });
+  it("CR 106.5: commander-identity mana in a colourless deck makes no mana, flagged ramp", () => {
+    const tower = prof("Command Tower", 0);
+    expect(tower.land).toEqual({ colours: 0, amount: 0, tapped: "never" });
+    expect(tower.unmodelled).toEqual(["ramp"]);
     expect(prof("Arcane Signet", 0).mana).toBeUndefined();
+    expect(prof("Arcane Signet", 0).unmodelled).toEqual(["ramp"]);
   });
 
   it("CR 106.1b: Ancient Tomb adds two colourless", () => {
@@ -178,8 +184,106 @@ describe("profileCard: lands", () => {
     expect(p.unmodelled).toEqual(["draw", "ramp"]);
   });
 
-  it("Gaea's Cradle counts as one mana (scaling not modelled)", () => {
-    expect(prof("Gaea's Cradle", G).land).toEqual({ colours: G, amount: 1, tapped: "never" });
+  it('"Add … for each" mana is not modelled from text and is flagged ramp', () => {
+    for (const name of ["Gaea's Cradle", "Serra's Sanctum", "Cabal Coffers"]) {
+      const p = prof(name, W | B | G);
+      expect(p.land, name).toEqual({ colours: 0, amount: 0, tapped: "never" });
+      expect(p.unmodelled, name).toEqual(["ramp"]);
+      expect(p.source, name).toBe("none");
+    }
+    for (const name of [
+      "Priest of Titania",
+      "Elvish Archdruid",
+      "Gyre Sage",
+      "Battle Hymn",
+      "Songs of the Damned",
+      "Mana Geyser",
+    ]) {
+      const p = prof(name, B | R | G);
+      expect(p.mana, name).toBeUndefined();
+      expect(p.unmodelled, name).toContain("ramp");
+    }
+  });
+
+  it("CR 614.1d: lands that name themselves enter tapped (full or short name)", () => {
+    expect(prof("Hall of the Bandit Lord", R).land).toEqual({ colours: C, amount: 1, tapped: "always" });
+    expect(prof("Teferi's Isle", U).land).toEqual({ colours: U, amount: 2, tapped: "always" });
+    expect(prof("Minas Morgul, Dark Fortress", B).land).toEqual({ colours: B, amount: 1, tapped: "always" });
+    expect(prof("Boseiju, Who Endures", G).land).toEqual({ colours: G, amount: 1, tapped: "never" });
+  });
+
+  it("CR 614.1d: a fetch land that enters tapped stays tapped (Mountain Valley, Bad River, Rocky Tar Pit)", () => {
+    expect(prof("Mountain Valley", R | G).land).toEqual({
+      colours: 0,
+      amount: 0,
+      tapped: "always",
+      fetch: R | G,
+    });
+    expect(prof("Bad River", U | B).land).toEqual({ colours: 0, amount: 0, tapped: "always", fetch: U | B });
+    expect(prof("Rocky Tar Pit", B | R).land).toEqual({
+      colours: 0,
+      amount: 0,
+      tapped: "always",
+      fetch: B | R,
+    });
+  });
+
+  it('CR 614.1d: snarls ("If you don\'t, this land enters tapped") are "unless"', () => {
+    expect(prof("Game Trail", R | G).land).toEqual({ colours: R | G, amount: 1, tapped: "unless" });
+    expect(prof("Vineglimmer Snarl", G | U).land?.tapped).toBe("unless");
+    expect(prof("Necroblossom Snarl", B | G).land?.tapped).toBe("unless");
+  });
+
+  it("CR 106.6: restricted mana is skipped; what is left is the land's mana", () => {
+    expect(prof("Cavern of Souls", W | U).land).toEqual({ colours: C, amount: 1, tapped: "never" });
+    expect(prof("Eldrazi Temple", G).land).toEqual({ colours: C, amount: 1, tapped: "never" });
+    expect(prof("Secluded Courtyard", W).land?.colours).toBe(C);
+    expect(prof("Unclaimed Territory", W).land?.colours).toBe(C);
+    expect(prof("Spire of Industry", W | U).land).toEqual({ colours: C, amount: 1, tapped: "never" });
+    expect(prof("Plaza of Heroes", W | U).land).toEqual({ colours: C, amount: 1, tapped: "never" });
+    expect(prof("Shrine of the Forsaken Gods", G).land).toEqual({ colours: C, amount: 1, tapped: "never" });
+  });
+
+  it("CR 106.6: a land whose only mana is restricted makes none and flags ramp", () => {
+    for (const name of ["Temple of the False God", "Mishra's Workshop", "Untaidake, the Cloud Keeper"]) {
+      const p = prof(name, W | U);
+      expect(p.land?.amount, name).toBe(0);
+      expect(p.unmodelled, name).toContain("ramp");
+    }
+    expect(prof("Untaidake, the Cloud Keeper", W).land?.tapped).toBe("always");
+  });
+
+  it("CR 106.6: restricted nonland mana is skipped", () => {
+    expect(prof("Sceptre of Eternal Glory", W | U).mana).toEqual({
+      amount: 1,
+      colours: W | U,
+      sick: false,
+      once: false,
+    });
+    for (const name of ["Pyramid of the Pantheon", "Somberwald Sage", "Gwenna, Eyes of Gaea", "Geosurge"]) {
+      const p = prof(name, R | G);
+      expect(p.mana, name).toBeUndefined();
+      expect(p.unmodelled, name).toContain("ramp");
+    }
+  });
+
+  it("a land with a repeatable and a sacrifice mana ability uses only the repeatable one", () => {
+    expect(prof("Crystal Vein", G).land).toEqual({ colours: C, amount: 1, tapped: "never" });
+    expect(prof("Havenwood Battleground", G).land).toEqual({ colours: G, amount: 1, tapped: "always" });
+    expect(prof("Ancient Spring", W | U | B).land).toEqual({ colours: U, amount: 1, tapped: "always" });
+    expect(prof("Tinder Farm", R | G | W).land).toEqual({ colours: G, amount: 1, tapped: "always" });
+  });
+
+  it("bounce and sacrifice-on-entry lands make one mana of their colours and flag ramp", () => {
+    const chamber = prof("Simic Growth Chamber", G | U);
+    expect(chamber.land).toEqual({ colours: G | U, amount: 1, tapped: "always" });
+    expect(chamber.unmodelled).toEqual(["ramp"]);
+    expect(prof("Coral Atoll", U).land).toEqual({ colours: C | U, amount: 1, tapped: "always" });
+    expect(prof("Coral Atoll", U).unmodelled).toEqual(["ramp"]);
+    expect(prof("Lotus Field", W | G).land).toEqual({ colours: W | G, amount: 1, tapped: "always" });
+    expect(prof("Lotus Field", W | G).unmodelled).toEqual(["ramp"]);
+    expect(prof("Scorched Ruins", R).land).toEqual({ colours: C, amount: 1, tapped: "never" });
+    expect(prof("Scorched Ruins", R).unmodelled).toEqual(["ramp"]);
   });
 });
 
@@ -247,17 +351,61 @@ describe("profileCard: mana sources", () => {
     });
   });
 
-  it("CR 111.10a: Treasure created alongside a draw counts (Big Score: two Treasures, draw two)", () => {
+  it("CR 111.10a: Treasure created alongside a draw counts (Big Score: two Treasures, net one card)", () => {
     const p = prof("Big Score", R);
     expect(p.mana).toEqual({ amount: 2, colours: R, sick: false, once: true });
-    expect(p.draw).toEqual({ onCast: 2, perTurn: 0 });
+    expect(p.draw).toEqual({ onCast: 1, perTurn: 0 });
+    expect(prof("Pirate's Pillage", R).mana).toEqual({ amount: 2, colours: R, sick: false, once: true });
+    expect(prof("Unexpected Windfall", R).mana?.amount).toBe(2);
+    expect(prof("Seize the Spoils", R).mana).toEqual({ amount: 1, colours: R, sick: false, once: true });
+  });
+
+  it("CR 614.1d: rocks that enter tapped are sick the turn they enter", () => {
+    expect(prof("Worn Powerstone", G).mana).toEqual({ amount: 2, colours: C, sick: true, once: false });
+    expect(prof("Charcoal Diamond", B).mana).toEqual({ amount: 1, colours: B, sick: true, once: false });
+    expect(prof("Coldsteel Heart", U | R).mana).toEqual({ amount: 1, colours: U, sick: true, once: false });
+    expect(prof("Star Compass", W | G).mana).toEqual({ amount: 1, colours: W | G, sick: true, once: false });
+    expect(prof("Guardian Idol", G).mana).toEqual({ amount: 1, colours: C, sick: true, once: false });
+    expect(prof("Timeless Lotus", WUBRG).mana).toEqual({
+      amount: 5,
+      colours: WUBRG,
+      sick: true,
+      once: false,
+    });
+    expect(prof("Arc Reactor", R).mana).toEqual({ amount: 3, colours: C, sick: true, once: false });
+  });
+
+  it("Relic of Sauron makes two mana from U, B or R", () => {
+    expect(prof("Relic of Sauron", U | B | R).mana).toEqual({
+      amount: 2,
+      colours: U | B | R,
+      sick: false,
+      once: false,
+    });
+  });
+
+  it("Khalni Gem returns two lands: not modelled, flagged ramp", () => {
+    const p = prof("Khalni Gem", G);
+    expect(p.mana).toBeUndefined();
+    expect(p.unmodelled).toEqual(["ramp"]);
+  });
+
+  it("CR 118.6: a nonland card with no mana cost gets no behaviour and is flagged", () => {
+    const vision = prof("Ancestral Vision", U);
+    expect(vision.draw).toBeUndefined();
+    expect(vision.source).toBe("none");
+    expect(vision.unmodelled).toEqual(["draw", "no-mana-cost"]);
+    expect(prof("Lotus Bloom", U).mana).toBeUndefined();
+    expect(prof("Lotus Bloom", U).unmodelled).toEqual(["no-mana-cost", "ramp"]);
+    expect(prof("Profane Tutor", B).tutor).toBeUndefined();
+    expect(prof("Profane Tutor", B).unmodelled).toEqual(["no-mana-cost", "tutor"]);
   });
 
   it("CR 605.1a: generic mana in the activation cost is netted out (Dimir Signet makes one U or B)", () => {
     expect(prof("Dimir Signet", U | B).mana).toEqual({ amount: 1, colours: U | B, sick: false, once: false });
   });
 
-  it("CR 111.10a: a sacrifice mana ability is used once (Lotus Petal)", () => {
+  it("CR 605.1a: a sacrifice mana ability is used once (Lotus Petal)", () => {
     expect(prof("Lotus Petal", W | U).mana).toEqual({ amount: 1, colours: W | U, sick: false, once: true });
   });
 
@@ -368,6 +516,14 @@ describe("profileCard: draw", () => {
     expect(looting.unmodelled).toEqual(["draw"]);
   });
 
+  it("CR 601.2b: cards discarded as an additional cost are subtracted from the draw", () => {
+    expect(prof("Tormenting Voice", R).draw).toEqual({ onCast: 1, perTurn: 0 });
+    expect(prof("Thrill of Possibility", R).draw).toEqual({ onCast: 1, perTurn: 0 });
+    expect(prof("Cathartic Reunion", R).draw).toEqual({ onCast: 1, perTurn: 0 });
+    expect(prof("Seize the Spoils", R).draw).toEqual({ onCast: 1, perTurn: 0 });
+    expect(prof("Pirate's Pillage", R).draw).toEqual({ onCast: 1, perTurn: 0 });
+  });
+
   it("CR 121.1: Phyrexian Arena draws one per turn", () => {
     const p = prof("Phyrexian Arena", B);
     expect(p.draw).toEqual({ onCast: 0, perTurn: 1 });
@@ -411,9 +567,25 @@ describe("profileCard: tutors", () => {
     expect(prof("Mystical Tutor", U).tutor).toEqual({ filter: "instant", to: "top" });
   });
 
-  it("CR 701.23a: Green Sun's Zenith and Natural Order put a creature onto the battlefield", () => {
-    expect(prof("Green Sun's Zenith", G).tutor).toEqual({ filter: "creature", to: "battlefield" });
-    expect(prof("Natural Order", G).tutor).toEqual({ filter: "creature", to: "battlefield" });
+  it("CR 701.23a: tutors with any qualifier are not modelled and flag tutor", () => {
+    const names = [
+      "Green Sun's Zenith",
+      "Natural Order",
+      "Chord of Calling",
+      "Imperial Recruiter",
+      "Spellseeker",
+      "Trinket Mage",
+      "Beseech the Queen",
+      "Sarkhan's Triumph",
+      "The Seriema",
+      "Ranger-Captain of Eos",
+      "Whir of Invention",
+    ];
+    for (const name of names) {
+      const p = prof(name, WUBRG);
+      expect(p.tutor, name).toBeUndefined();
+      expect(p.unmodelled, name).toContain("tutor");
+    }
   });
 
   it("land tutors are ramp, not tutors", () => {
@@ -469,6 +641,45 @@ describe("profileCard: combat and other roles", () => {
     expect(p.draw).toBeUndefined();
     expect(p.tutor).toBeUndefined();
     expect(p.unmodelled).toEqual(["draw", "ramp", "tutor"]);
+  });
+});
+
+describe("profileCard: false positives found by the full-pool survey", () => {
+  it("CR 700.2: modes of a modal spell are choices, not effects (Kozilek's Command)", () => {
+    const p = prof("Kozilek's Command", U | R);
+    expect(p.draw).toBeUndefined();
+    expect(p.unmodelled).toContain("draw");
+  });
+
+  it("CR 601.2b: a sacrifice as an additional cost leaves the spell unmodelled (Village Rites)", () => {
+    const p = prof("Village Rites", B);
+    expect(p.draw).toBeUndefined();
+    expect(p.unmodelled).toEqual(["draw"]);
+  });
+
+  it("CR 121.1: conditional, replacement and wheel draws are not modelled; a later discard is netted", () => {
+    expect(prof("Precognitive Perception", U).draw).toEqual({ onCast: 3, perTurn: 0 });
+    expect(prof("Pyretic Charge", R).draw).toBeUndefined();
+    expect(prof("Chart a Course", U | R).draw).toEqual({ onCast: 1, perTurn: 0 });
+  });
+
+  it("Mox Diamond costs a land card: not modelled, flagged ramp", () => {
+    const p = prof("Mox Diamond", G);
+    expect(p.mana).toBeUndefined();
+    expect(p.unmodelled).toEqual(["ramp"]);
+  });
+
+  it("CR 701.23a: a random discard after the search, or a two-type card (artifact creature), is not a tutor", () => {
+    expect(prof("Gamble", R).tutor).toBeUndefined();
+    expect(prof("Sphinx Summoner", U | B).tutor).toBeUndefined();
+  });
+
+  it("CR 111.10a: Treasure that depends on opponents is not modelled (Visions of Ruin)", () => {
+    expect(prof("Visions of Ruin", R).mana).toBeUndefined();
+  });
+
+  it("Witch Engine is used once: the opponent gains control of it", () => {
+    expect(prof("Witch Engine", B).mana).toEqual({ amount: 4, colours: B, sick: true, once: true });
   });
 });
 
