@@ -1,5 +1,30 @@
 # Gate P2: F4, F5, F6, F8 verification
 
+## Recheck after T-061 to T-064 (2026-12-04): gate passes
+
+Independent recheck on local `main` c97f1d4 (T-062 ranker coverage and cost cap, T-063 role counts, T-061/T-064 partner pairs) against the `data` snapshot b24326b (nightly 2026-12-04T03:45Z). `EDH_DATA_DIR=<dir> pnpm --filter @edh-lab/core exec vitest run test/gate`: 4 of 4 pass, three runs in a row.
+
+| Feature | Result  | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F4      | PASS    | Collections A (seeded), B (mono-white tokens), C (budget) and D (Golgari), ranked as the commanders page does (partner pairs on): 0 of 40 top-10 entries need a colour with 0 owned nonland cards (was 9 of 10 in B, 4 of 10 in D). Korvold 57.5 above Prossh 56.5 in A (was 56.0 / 56.0). Ranking time, median of 3 warm runs: 150 to 320 ms per collection (up to 485 ms with parallel sessions on the machine), limit 500 ms. Review below.        |
+| F5      | PASS    | 80 decks (40 commanders x budgets 0 and 30): 80 of 80 validate, 0 of 80 flag a role `over` (was 58). Counting spells + utility lands, as before T-063, still gives 58 (ramp 36, draw 21, removal 19), so the drop is the new count, not changed picks. Each role count equals its nonland picks. Minimums met in 79 of 80 (Ayula, owned only, 1 board wipe short, reported as a shortfall). Highest spend EUR 29.99 of 30. Slowest build 24 to 51 ms. |
+| F6      | PARTIAL | Unchanged. The Cardmarket Wants format needs one live import by the owner (non-blocking, flagged).                                                                                                                                                                                                                                                                                                                                                    |
+| F8      | PASS    | Unchanged.                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+
+**Gate P2: PASS.** F4, F5 and F8 pass. F6 is partial only for the live Cardmarket check, which the owner has to do once; it does not block.
+
+### F4 review (independent Opus reviewer). Verdict: PASS
+
+- **A (749 cards).** Krenko 62.8, Korvold 57.5 (owned), Prossh 56.5, Atraxa 54.6, then Ovika, The Locust God, Slimefoot and Squee, The Great Goblin, Zada, Kykar (all unowned, EUR 13 to 135). Same list as before; only Korvold and Prossh swap, now by a full point because the cost score caps each card at EUR 20 (Korvold still shows EUR 370 to buy, Bayou included). Every colour of every entry has 84 or more owned cards. Sensible.
+- **B (280 cards, 220 white).** Myrel, Karn Legacy Reforged, Elesh Norn, Delney, Anti-Venom, Zhulodok, Cloud, Giada, Ultima, Light-Paws. All 7 mono-white commanders in the cache are in it; the other 3 are colourless. Scores are low (27 to 8), which is honest for a thin pile of token cards. Acceptable. Nit: a colourless commander has coverage 1 by definition, so Karn (#2) ranks on the 60 colourless staples alone and ignores the 220 white cards. Fine for now; revisit if owners report it.
+- **C (300 budget cards, all colours).** Shiko and Narset, Niv-Mizzet Parun (Curiosity combo complete), Kalamax, Zinnia, Terra, Saheeli, Dr. Madison Li, Caesar, Rootha, Jace. Buy EUR 20 to 146, every colour 26 to 42 owned cards. Sensible.
+- **D (356 cards: 179 B, 91 G, 20 BG, 60 colourless, 8 B/G commanders).** Re-created from the description above, so the owned commanders differ from the earlier throwaway run. Top 10: eight mono-black commanders, Karn, owned Syr Konrad at #10. Teysa, Korvold, Muldrotha and Juri are gone. The owned BG commanders (Mycotyrant #13, Meren #16, Grist #17) sit just below, within 3 points; the collection is two-thirds black, so mono-black leading is right. No owned-commander bonus, as decided above; the "Commander owned" filter covers "what can I play now".
+- Follow-up already carded: T-065 shows coverage on the commanders page ("You own no red cards").
+
+Test changes (`packages/core/test/gate/p2-real.test.ts`): the coverage check ranks with `includePairs: true` (the commanders page default), times the median of 3 warm runs, and has a 60 s test timeout (16 full rankings went past the 5 s default). F5 rows add `overWithLands`, the pre-T-063 count, for comparison.
+
+## First run (2026-12-04)
+
 Run on 2026-12-04 against `origin/main` 73a4fa1 and the `data` branch snapshot built 2026-12-04 (490 EDHREC commander pages). `pnpm check` clean; `pnpm test`: core 652 passed (79 skipped = real-data suites that need `EDH_DATA_DIR` / `EDH_CARDS_JSON`), data 83 passed, web 106 passed.
 
 | Feature | Done-when check (docs/PLAN.md)                                         | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Result  |
@@ -62,6 +87,8 @@ Only the aggregate per task is recorded in the repo; per-screen scores are not (
 Every task meets avg >= 8 and no score under 7 (a 7 is the floor, not under it). The 768 px set of the upgrader averaged 7.9, below 8 on its own, and was recorded as a nit (label wrap).
 
 ## Gaps
+
+Items 1, 2 and 6 are resolved (T-062, T-063, T-061/T-064; see the recheck at the top).
 
 1. F4: no stored Opus review of a top-10; the review above is by the verifier. Recommended: an Opus pass over the table in this file (or over the owner's real collection once imported). Possible ranker tuning: owned commanders could get a small boost so an unowned commander in the same colours (Prossh over Korvold) does not outrank an owned one.
 2. F5: "within targets" holds only as designed. Role caps are lifted when the alternative is a basic land: 58 of 80 real-data decks have a role over its max (ramp 36, draw 21, removal 19), flagged `over` in the role report. Minimums are met in 79 of 80 decks. If "within targets" must be strict, change the cap rule or the wording.
@@ -127,7 +154,7 @@ Against T-043 ("honouring role targets … role counts within targets"), the spe
 
 ### Summary
 
-| Feature | Verdict                     | Why                                                                                                                                                                                                                             |
-| ------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| F4      | FAIL (T-062)                | The seeded top-10 is sensible (Prossh/Korvold is a 0.03-point tie caused by one EUR 163 card in the cost sum). A mono-white collection gets 9 of 10 commanders needing colours it owns no cards of; a Golgari one gets 4 of 10. |
-| F5      | PASS with follow-up (T-063) | Every deck validates. Nonland role picks are always within [min, max]; "over" comes only from utility lands, and the cap-lift pass never ran. Fix the report, not the gate wording.                                             |
+| Feature | Verdict                       | Why                                                                                                                                                                                                                             |
+| ------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F4      | FAIL (T-062; PASS on recheck) | The seeded top-10 is sensible (Prossh/Korvold is a 0.03-point tie caused by one EUR 163 card in the cost sum). A mono-white collection gets 9 of 10 commanders needing colours it owns no cards of; a Golgari one gets 4 of 10. |
+| F5      | PASS with follow-up (T-063)   | Every deck validates. Nonland role picks are always within [min, max]; "over" comes only from utility lands, and the cap-lift pass never ran. Fix the report, not the gate wording.                                             |

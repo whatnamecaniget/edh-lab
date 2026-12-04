@@ -216,10 +216,18 @@ describe.skipIf(!dir)("Gate P2 on real data", () => {
     const bad: string[] = [];
     let slowest = 0;
     for (const [label, col] of sets) {
-      rankCommanders(col, cards, edhrec, combos, roles); // warm-up (JIT)
-      const t0 = performance.now();
-      const ranked = rankCommanders(col, cards, edhrec, combos, roles);
-      const ms = performance.now() - t0;
+      // as the commanders page ranks (partner pairs on by default, Board.svelte)
+      const rank = () => rankCommanders(col, cards, edhrec, combos, roles, undefined, { includePairs: true });
+      rank(); // warm-up (JIT)
+      // median of three timed runs: one run on a busy machine is noise, not the ranker
+      const times: number[] = [];
+      let ranked: RankedCommander[] = [];
+      for (let i = 0; i < 3; i++) {
+        const t0 = performance.now();
+        ranked = rank();
+        times.push(performance.now() - t0);
+      }
+      const ms = [...times].sort((a, b) => a - b)[1] ?? 0;
       slowest = Math.max(slowest, ms);
       const owned = new Set(col.map((c) => c.oid));
       for (const r of ranked.slice(0, 10)) {
@@ -233,7 +241,7 @@ describe.skipIf(!dir)("Gate P2 on real data", () => {
     expect(sets[1]?.[1].length).toBeGreaterThanOrEqual(250);
     expect(bad).toEqual([]);
     expect(slowest).toBeLessThan(500);
-  });
+  }, 60_000); // 16 full rankings; each one is bounded by the 500 ms check above
 
   it("F5: every auto-built deck validates and role counts are within targets (real data)", () => {
     const col = collection();
@@ -277,6 +285,10 @@ describe.skipIf(!dir)("Gate P2 on real data", () => {
           errors: v.errors.map((e) => e.message ?? e),
           short: deck.roles.filter((r) => r.status === "short").map((r) => r.role),
           over: deck.roles.filter((r) => r.status === "over").map((r) => r.role),
+          // what the pre-T-063 report flagged: spells + utility lands over the maximum
+          overWithLands: deck.roles
+            .filter((r) => r.status !== "no-data" && r.count + r.lands > r.max)
+            .map((r) => r.role),
           buys: deck.buys.count,
           eur: deck.buys.totalEur,
           badRoleReport: bad.length,
@@ -298,7 +310,7 @@ describe.skipIf(!dir)("Gate P2 on real data", () => {
     }
     report.f5 = { decks: built, commanders: picks.size, slowestMs: Math.round(slowest), rows };
     expect(built).toBeGreaterThanOrEqual(60);
-  });
+  }, 60_000);
 
   it("writes the report when EDH_REPORT is set", () => {
     if (process.env.EDH_REPORT) writeFileSync(process.env.EDH_REPORT, JSON.stringify(report, null, 2));
