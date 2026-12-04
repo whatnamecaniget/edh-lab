@@ -1,5 +1,8 @@
 import { gzipSync } from "node:zlib";
+import type { CompactCard } from "@edh-lab/core";
+import { canBeCommander, pairKey, validateCommanderPair } from "@edh-lab/core";
 import type { Requester } from "../http.ts";
+import { DEFAULT_MAX_PAIRS, selectPairs } from "./pairs.ts";
 
 export const EDHREC_BASE = "https://json.edhrec.com/pages";
 /** EDHREC is a hobby site: never faster than one request per second. */
@@ -156,6 +159,13 @@ export interface FetchEdhrecOptions {
   /** How many popular commanders to fetch (default 500). */
   top?: number;
   maxCards?: number;
+  /**
+   * Full card data (cards.json.gz). When given, partner pairs among the fetched commanders are fetched too
+   * and stored under the pair key (see pairs.ts). Omitted: no pairs.
+   */
+  pairCards?: readonly CompactCard[];
+  /** Most pair pages to request (default 150; 0 = none). */
+  maxPairs?: number;
   now?: () => Date;
   /** Clock in ms for the deadline (injectable for tests). */
   clockMs?: () => number;
@@ -178,6 +188,12 @@ export interface EdhrecStats {
   skippedUnmapped: number;
   /** Request failed or page unparseable. */
   failed: number;
+  /** Partner pair pages requested, written, and not found / unparseable (404s are expected for rare pairs). */
+  pairsRequested: number;
+  /** Pair pages that came from the popularity listing ("A // B" entries); no extra requests. */
+  pairsFromListing: number;
+  pairsWritten: number;
+  pairsMissing: number;
   /** Cards in commander lists that are not in cards.json.gz (or the commander itself). */
   droppedCards: number;
   gzBytes: number;
@@ -229,6 +245,97 @@ function extraToQueueItem(e: string, index: NameIndex): QueueItem {
   return { slug: e };
 }
 
+/**
+ * Maps a listing entry named "A // B" to a partner pair: both halves must be cards in cards.json.gz that can
+ * legally pair (CR 702.124a). Needs `pairCards` for the legality check; without it nothing is mapped.
+ */
+function resolveListedPair(
+  pageName: string,
+  listedName: string | undefined,
+  index: NameIndex,
+  cards: ReadonlyMap<string, CompactCard>,
+): { key: string; oids: [string, string] } | null {
+  for (const name of [pageName, listedName]) {
+    const halves = name?.split(" // ");
+    if (halves?.length !== 2) continue;
+    const a = cards.get(index.byName(halves[0] ?? "") ?? "");
+    const b = cards.get(index.byName(halves[1] ?? "") ?? "");
+    if (!a || !b || a.oid === b.oid) continue;
+    if (!canBeCommander(a) || !canBeCommander(b) || !validateCommanderPair(a, b).ok) continue;
+    return { key: pairKey(a.oid, b.oid), oids: [a.oid, b.oid] };
+  }
+  return null;
+}
+
+/** Pair pages (fallback for pairs the listing did not carry): a miss is normal and never counts toward the consecutive-failure abort; a block still stops. */
+async function fetchPairs(
+  o: FetchEdhrecOptions,
+  commanders: Record<string, EdhrecCommander>,
+  deadline: number,
+  clock: () => number,
+  stats: EdhrecStats,
+  log: (msg: string) => void,
+): Promise<void> {
+  const maxCards = o.maxCards ?? MAX_CARDS_PER_COMMANDER;
+  const pairs = selectPairs(
+    o.pairCards ?? [],
+    new Map(Object.entries(commanders)),
+    o.maxPairs ?? DEFAULT_MAX_PAIRS,
+    new Set(Object.keys(commanders)),
+  );
+  let consecutive = 0;
+  log(`edhrec: ${pairs.length} partner pairs to try`);
+  for (const p of pairs) {
+    if (clock() > deadline) {
+      log("edhrec pairs: deadline reached, stopping");
+      return;
+    }
+    stats.pairsRequested++;
+    let page: CommanderPage | null = null;
+    try {
+      page = parseCommanderPage(await getJson(o.http, `${EDHREC_BASE}/commanders/${p.slug}.json`));
+    } catch (e) {
+      if (e instanceof EdhrecAbort) {
+        log(`EDHREC pairs ABORTED: ${e.message} (singles kept)`);
+        return;
+      }
+      log(`edhrec pair ${p.slug}: ${(e as Error).message}`);
+    }
+    if (!page) {
+      stats.pairsMissing++;
+      if (++consecutive >= (o.maxConsecutiveFailures ?? EDHREC_MAX_CONSECUTIVE_FAILURES)) {
+        log(`edhrec pairs: ${consecutive} misses in a row, stopping`);
+        return;
+      }
+      continue;
+    }
+    consecutive = 0;
+    const own = new Set(p.cards.map((c) => c.oid));
+    const cards: [string, number, number][] = [];
+    for (const c of page.cards) {
+      const coid = o.index.byName(c.name);
+      if (!coid || own.has(coid)) {
+        stats.droppedCards++;
+        continue;
+      }
+      cards.push([coid, c.inclusion, c.synergy]);
+      if (cards.length >= maxCards) break;
+    }
+    if (cards.length === 0) {
+      stats.pairsMissing++;
+      log(`edhrec pair ${p.slug}: no usable cards`);
+      continue;
+    }
+    commanders[p.key] = {
+      ...(page.rank ? { n: page.rank } : {}),
+      deckCount: page.numDecks,
+      themes: page.themes,
+      cards,
+    };
+    stats.pairsWritten++;
+  }
+}
+
 export async function fetchEdhrec(
   o: FetchEdhrecOptions,
 ): Promise<{ file: EdhrecFile; gz: Buffer; stats: EdhrecStats }> {
@@ -240,10 +347,15 @@ export async function fetchEdhrec(
     written: 0,
     skippedUnmapped: 0,
     failed: 0,
+    pairsRequested: 0,
+    pairsFromListing: 0,
+    pairsWritten: 0,
+    pairsMissing: 0,
     droppedCards: 0,
     gzBytes: 0,
   };
 
+  const pairLookup = new Map((o.pairCards ?? []).map((c) => [c.oid, c]));
   const clock = o.clockMs ?? Date.now;
   const start = clock();
   // 1. Popularity listing, 100 per page: year.json, year-2.json, ...
@@ -299,22 +411,28 @@ export async function fetchEdhrec(
       continue;
     }
     consecutive = 0;
-    const oid = o.index.byName(page.name) ?? (q.name ? o.index.byName(q.name) : undefined);
+    const single = o.index.byName(page.name) ?? (q.name ? o.index.byName(q.name) : undefined);
+    // The listing has partner pairs as "A // B" entries; a full-name match above wins, so a double-faced
+    // commander (also "A // B") stays a single.
+    const pair = single ? null : resolveListedPair(page.name, q.name, o.index, pairLookup);
+    const oid = single ?? pair?.key;
     if (!oid) {
       stats.skippedUnmapped++;
       log(`edhrec ${page.name}: not in cards.json.gz, skipped`);
       continue;
     }
+    const own = new Set(pair?.oids ?? [oid]);
     const cards: [string, number, number][] = [];
     for (const c of page.cards) {
       const coid = o.index.byName(c.name);
-      if (!coid || coid === oid) {
+      if (!coid || own.has(coid)) {
         stats.droppedCards++;
         continue;
       }
       cards.push([coid, c.inclusion, c.synergy]);
       if (cards.length >= maxCards) break;
     }
+    if (pair) stats.pairsFromListing++;
     const rank = q.rank ?? page.rank;
     commanders[oid] = {
       ...(rank ? { n: rank } : {}),
@@ -323,6 +441,10 @@ export async function fetchEdhrec(
       cards,
     };
     stats.written++;
+  }
+
+  if (!stats.aborted && o.pairCards) {
+    await fetchPairs(o, commanders, deadline, clock, stats, log);
   }
 
   if (stats.aborted) {

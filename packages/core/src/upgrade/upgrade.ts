@@ -9,6 +9,7 @@ import type { CompactCard } from "../card.ts";
 import { isBasicLand, isLand } from "../card-helpers.ts";
 import { isSubsetIdentity } from "../colour.ts";
 import { type CommanderDeckInput, validateCommanderDeck } from "../deck.ts";
+import { edhrecPagesFor } from "../rank/pair.ts";
 import type { EdhrecInput, OwnedCard, PriceInput, RolesInput } from "../rank/types.ts";
 
 type CardPool = ReadonlyMap<string, CompactCard> | readonly CompactCard[];
@@ -74,8 +75,8 @@ interface Limits {
 
 function mergeList(commanders: readonly CompactCard[], edhrec: EdhrecInput): Map<string, Listed> {
   const out = new Map<string, Listed>();
-  for (const c of commanders) {
-    for (const [oid, inclusion, synergy] of edhrec.commanders[c.oid]?.cards ?? []) {
+  for (const page of edhrecPagesFor(commanders, edhrec)) {
+    for (const [oid, inclusion, synergy] of page.cards) {
       const prev = out.get(oid);
       out.set(oid, {
         inclusion: Math.max(prev?.inclusion ?? 0, inclusion),

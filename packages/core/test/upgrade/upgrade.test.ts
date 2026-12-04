@@ -189,6 +189,26 @@ describe("suggestUpgrades", () => {
     expect(new Set(r.buys.map((q) => q.card.oid))).toEqual(new Set([x.oid, y.oid]));
   });
 
+  it("a cached pair page is used for two commanders, in either order, instead of the singles", () => {
+    const a = commander("Partner A", "U");
+    const b = commander("Partner B", "B");
+    const x = mk({ name: "Only A Likes", ci: "U", eur: 1 });
+    const z = mk({ name: "Only The Pair Likes", ci: "B", eur: 1 });
+    const junk = Array.from({ length: 30 }, (_, i) => mk({ name: `Junk ${i}`, ci: "" }));
+    const world = [a, b, x, z, ...junk, ...basics()];
+    const key = [a.oid, b.oid].sort().join("+");
+    const edhrec = {
+      commanders: {
+        [a.oid]: { cards: [[x.oid, 90, 0.5]] },
+        [key]: { cards: [[z.oid, 90, 0.5]] },
+      },
+    } as unknown as typeof sample.edhrec;
+    const own = junk.map((c) => ({ oid: c.oid, qty: 1 }));
+    const deck = buildDeck([b, a], own, world, { commanders: {} }, {}, {}, { seed: 1 });
+    const r = suggestUpgrades(deck, own, world, edhrec, {}, new Map(), { budgetEur: 10, minGain: 0.1 });
+    expect(r.buys.map((q) => q.card.oid)).toEqual([z.oid]);
+  });
+
   it("never suggests excluded cards", () => {
     const s = all[0] as Scenario;
     const first = run(s).buys[0] as UpgradeSuggestion;

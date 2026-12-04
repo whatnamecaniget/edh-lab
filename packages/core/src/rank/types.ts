@@ -25,7 +25,7 @@ export interface EdhrecCommanderInput {
   cards: readonly EdhrecCardEntry[];
 }
 
-/** `edhrec.json.gz`: commander oracle_id -> page. Only these commanders are ranked. */
+/** `edhrec.json.gz`: commander oracle_id (or partner-pair key, see pair.ts) -> page. Only these are ranked. */
 export interface EdhrecInput {
   commanders: Readonly<Record<string, EdhrecCommanderInput>>;
 }
@@ -85,6 +85,8 @@ export interface RankOptions {
   comboSaturation?: number;
   /** Only this many of the best complete combos (by weight) add to the raw combo score; near misses are capped separately. At least 1; smaller or invalid values use the default 5. */
   comboTopN?: number;
+  /** Also rank partner pairs that have a pair page (CR 702.124). Default false: the UI cannot show them yet. */
+  includePairs?: boolean;
   /** Rank only commanders you own. Default false. */
   ownedCommandersOnly?: boolean;
   /** Drop commanders that are not viable. Default false. */
@@ -196,8 +198,12 @@ export interface CommanderBreakdown {
 export interface RankedCommander {
   /** 1-based position. */
   rank: number;
+  /** Oracle id, or the pair key (see pair.ts) for a partner pair. */
   oid: string;
+  /** "A + B" for a partner pair. */
   name: string;
+  /** Set for a partner pair (CR 702.124): its two commanders, in pair-key order. */
+  pair?: { oid: string; name: string }[];
   colourIdentity: ColourString;
   /** 0..100 */
   score: number;

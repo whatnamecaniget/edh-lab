@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
+import type { CompactCard } from "@edh-lab/core";
 import { buildNameIndex, fetchEdhrec, type NamedCard } from "../edhrec/edhrec.ts";
 import type { Requester } from "../http.ts";
 import { fetchRoles } from "../scryfall/roles.ts";
@@ -110,10 +111,12 @@ async function runEdhrecStep(o: WeeklyOptions, meta: WeeklyMeta, log: (m: string
   try {
     if (!o.cardsPath) throw new Error("no cards.json.gz path (--cards) to map names to oracle ids");
     if (!o.http?.edhrec) throw new Error("no EDHREC requester");
-    const cards = JSON.parse(gunzipSync(await readFile(o.cardsPath)).toString("utf8")) as NamedCard[];
+    const cards = JSON.parse(gunzipSync(await readFile(o.cardsPath)).toString("utf8")) as (NamedCard &
+      CompactCard)[];
     const r = await fetchEdhrec({
       http: o.http.edhrec,
       index: buildNameIndex(cards),
+      pairCards: cards,
       extra: o.edhrecExtra,
       top: o.edhrecTop,
       now: o.now,
