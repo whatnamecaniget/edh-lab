@@ -1,7 +1,16 @@
 import type { RankedCommander } from "@edh-lab/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { FeedError, loadFeeds, resetFeedCache } from "./feeds";
-import { applyView, builderHref, builderHrefFor, isFiltered, noView } from "./view";
+import {
+  applyView,
+  builderHref,
+  builderHrefFor,
+  isFiltered,
+  isPlayable,
+  lowColourHints,
+  noView,
+  uncoveredMessage,
+} from "./view";
 
 function ranked(
   rank: number,
@@ -63,6 +72,58 @@ describe("applyView", () => {
     expect(cheap.map((r) => r.rank)).toEqual([1, 2, 3, 4]);
     const owned = applyView(list, { ...noView(), sort: "owned" });
     expect(owned[0]?.rank).toBe(1);
+  });
+});
+
+const cov = (
+  uncovered: string,
+  colours: [string, number][] = [],
+  min = 12,
+): RankedCommander["breakdown"]["coverage"] =>
+  ({
+    score: 0,
+    factor: 1,
+    minColourCards: min,
+    uncovered,
+    colours: colours.map(([colour, owned]) => ({ colour, owned, score: Math.min(1, owned / min) })),
+  }) as never;
+const withCov = (uncovered: string, viable = true): RankedCommander =>
+  ranked(1, "X", "UR", {
+    breakdown: { cost: { buyEur: 0 }, viability: { viable }, coverage: cov(uncovered) },
+  } as never);
+
+describe("colour coverage", () => {
+  it("CR 903.4: names the identity colours with no owned card in plain words", () => {
+    expect(uncoveredMessage("")).toBe("");
+    expect(uncoveredMessage("R")).toBe("You own no red cards");
+    expect(uncoveredMessage("UR")).toBe("You own no blue or red cards");
+    expect(uncoveredMessage("WUB")).toBe("You own no white, blue or black cards");
+  });
+
+  it("hints at colours that have some cards but fewer than the minimum", () => {
+    const c = cov("", [
+      ["U", 12],
+      ["R", 4],
+      ["G", 1],
+      ["B", 0],
+    ]);
+    expect(lowColourHints(c)).toEqual(["Only 4 red cards owned", "Only 1 green card owned"]);
+  });
+
+  it("is playable only when viable and every identity colour has an owned card", () => {
+    expect(isPlayable(withCov(""))).toBe(true);
+    expect(isPlayable(withCov("U"))).toBe(false);
+    expect(isPlayable(withCov("", false))).toBe(false);
+  });
+
+  it("CR 702.124c: the playable-only filter hides an entry with an uncovered colour, a pair's combined identity too", () => {
+    const good = withCov("");
+    const pair = [
+      { oid: "a", name: "A" },
+      { oid: "b", name: "B" },
+    ];
+    const bad = { ...withCov("UR"), rank: 2, pair } as RankedCommander;
+    expect(applyView([good, bad], { ...noView(), playableOnly: true })).toEqual([good]);
   });
 });
 

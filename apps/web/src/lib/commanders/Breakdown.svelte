@@ -6,7 +6,7 @@ import { formatEur, pipsOf } from "$lib/collection-view/pipeline";
 import Button from "$lib/components/Button.svelte";
 import Card from "$lib/components/Card.svelte";
 import Chip from "$lib/components/Chip.svelte";
-import { builderHrefFor } from "./view";
+import { builderHrefFor, colourWord, isPlayable, lowColourHints, uncoveredMessage } from "./view";
 
 let {
   r,
@@ -91,6 +91,30 @@ const b = $derived(r?.breakdown);
 				{/if}
 			</section>
 
+			{#if b.coverage}
+				<section aria-labelledby="{uid}-cov" data-testid="coverage">
+					<h3 id="{uid}-cov">Colour coverage</h3>
+					{#if b.coverage.uncovered}
+						<p class="sub"><Chip tone="warn">{uncoveredMessage(b.coverage.uncovered)}</Chip></p>
+					{:else if b.coverage.colours.length === 0}
+						<p class="sub">A colourless commander needs no colour cards.</p>
+					{:else}
+						<p class="sub">You own cards in every colour of this commander.</p>
+					{/if}
+					{#if b.coverage.colours.length}
+						<ul class="rows covrows">
+							{#each b.coverage.colours as c (c.colour)}
+								<li>
+									<span class="nm"><i class="ms ms-{c.colour.toLowerCase()} ms-cost" aria-hidden="true"></i> {colourWord(c.colour)[0]?.toUpperCase()}{colourWord(c.colour).slice(1)}</span>
+									<span class="num">{c.owned} {c.owned === 1 ? "card" : "cards"} owned</span>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+					{#each lowColourHints(b.coverage) as h (h)}<p class="muted note" data-testid="colour-hint">{h}. About {b.coverage.minColourCards} give full coverage.</p>{/each}
+				</section>
+			{/if}
+
 			<div class="cols">
 				<section aria-labelledby="{uid}-own">
 					<h3 id="{uid}-own">Owned staples</h3>
@@ -150,7 +174,7 @@ const b = $derived(r?.breakdown);
 					<h3 id="{uid}-fit">Cards you can play</h3>
 					<p class="sub">
 						<strong>{b.viability.nonlandPlayables}</strong> of {b.viability.minNonlandPlayables} nonland cards needed
-						{#if b.viability.viable}<Chip tone="success">Playable now</Chip>{:else}<Chip tone="warn">Short on cards</Chip>{/if}
+						{#if r && isPlayable(r)}<Chip tone="success">Playable now</Chip>{:else if b.viability.viable}<Chip tone="warn">Missing a colour</Chip>{:else}<Chip tone="warn">Short on cards</Chip>{/if}
 					</p>
 					{#if b.viability.roles.length}
 						<ul class="rows">
@@ -431,6 +455,11 @@ const b = $derived(r?.breakdown);
 		align-items: center;
 		gap: var(--space-3);
 		justify-content: flex-end;
+	}
+	.covrows .nm {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
 	}
 	.ms {
 		font-size: 1.15rem;
