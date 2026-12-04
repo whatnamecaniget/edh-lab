@@ -276,3 +276,11 @@ goal: (1) set BUILDER_READY=true in lib/commanders/view.ts once /decks/build exi
 (6) upgrader: reject non-finite/negative prices (`Number.isFinite(price) && price >= 0` next to the null check; NaN currently passes the budget check), toCsv CRLF per RFC 4180 (optional), Thrasios+Tymna partner pair yields zero buys (check EDHREC key for pairs), baseline test uses held-out measure. T-046 UI must keep the caveat that the Cardmarket Wants format is unverified (verify with one live import).
 (7) deck builder page (from T-044 review): Moxfield export needs a blank line after the commander (Moxfield treats the card before the first blank line as the commander; drop the 'mark it manually' hint); filled page is ~9–16k px tall: add collapsible groups or compact list view and move Roles/Buy-list reports up on mobile; partner commanders in the picker; Archidekt export bracket syntax unverified (note in UI/README).
 acceptance: e2e + screenshots both themes; unit tests for the combo weighting and price guard; pnpm check && pnpm test.
+
+### T-061 Data: EDHREC pages for partner commanders and pairs
+
+phase: P2 · priority: 3 · deps: none · model: sonnet/medium · status: todo
+paths: packages/data/src/edhrec/**, packages/data/test/**, packages/core/src/upgrade/**, packages/core/src/rank/**
+goal: `edhrec.json.gz` has 490 commander pages and none for partner pairs (e.g. Thrasios + Tymna), so upgrader and builder yield zero buys for them (found in T-049 review). Fetch partner pair pages (EDHREC pair slugs) within the plan's request limits, and make the core upgrader/ranker look up the pair key; ranker should score partner pairs (CR 903.3c, 702.124).
+acceptance: unit tests for pair key construction and lookup; data step test with fixtures; `pnpm check && pnpm test`.
+notes: first check EDHREC pair URL format against the existing fetcher; stay within the rate limits in docs/PLAN.md.
