@@ -456,10 +456,6 @@ const clear = () => {
 	:global([data-theme='light']) .score strong {
 		color: var(--accent);
 	}
-	.score small {
-		font-size: var(--text-xs);
-		color: var(--muted);
-	}
 	.cost {
 		font-size: var(--text-sm);
 		color: var(--muted);
