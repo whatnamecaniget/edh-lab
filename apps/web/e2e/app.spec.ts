@@ -5,7 +5,7 @@ const BASE = process.env.BASE_PATH ?? "/edh-lab";
 // stub: true while the page is still a "Coming soon" placeholder; flip to false when it ships.
 const routes = [
   { name: "Collection", path: "/collection/", heading: "Collection", stub: false },
-  { name: "Commanders", path: "/commanders/", heading: "Commanders", stub: true },
+  { name: "Commanders", path: "/commanders/", heading: "Commanders", stub: false },
   { name: "Pod", path: "/pod/", heading: "Pod", stub: false },
   { name: "Lab", path: "/lab/", heading: "Lab", stub: true },
 ];
