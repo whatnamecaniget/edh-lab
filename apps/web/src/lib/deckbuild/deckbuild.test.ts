@@ -1,0 +1,224 @@
+import "fake-indexeddb/auto";
+import { gzipSync } from "node:zlib";
+import type { BuiltDeck, CompactCard, EdhrecInput, OwnedCard, RolesInput } from "@edh-lab/core";
+import { addCard, removeCard } from "@edh-lab/core";
+import { describe, expect, it } from "vitest";
+import { getBuildData, loadBuildData } from "./data";
+import { exportDeck, exportFileName } from "./export";
+import { groupPicks, mainType } from "./model";
+import { type BuildInputs, generate, restoreDeck, toSavedPicks } from "./session";
+import { DeckStore, newDeckId, type SavedDeck } from "./store";
+import { suggestSwaps } from "./swaps";
+
+const card = (over: Partial<CompactCard> & { oid: string; name: string }): CompactCard => ({
+  layout: "normal",
+  mc: "",
+  mv: 2,
+  type: "Creature — Goblin",
+  text: "",
+  ci: "R",
+  colors: "R",
+  kw: [],
+  leg: { commander: "legal" },
+  eur: 1,
+  img: "",
+  set: "tst",
+  ...over,
+});
+
+const cmdr = card({ oid: "cmd", name: "Alpha, the Test", type: "Legendary Creature — Goblin", mv: 3 });
+const reds = Array.from({ length: 90 }, (_, i) =>
+  card({
+    oid: `r${i}`,
+    name: `Red ${String(i).padStart(2, "0")}`,
+    mv: (i % 6) + 1,
+    type: i % 3 === 0 ? "Instant" : "Creature — Goblin",
+    ci: i % 4 === 0 ? "" : "R",
+    eur: 0.5 + (i % 4),
+  }),
+);
+const basics = [
+  card({ oid: "b-R", name: "Mountain", type: "Basic Land — Mountain", ci: "R", mv: 0, eur: 0.05 }),
+  card({ oid: "b-C", name: "Wastes", type: "Basic Land", ci: "", mv: 0, eur: 0.1 }),
+];
+const world = [cmdr, ...reds, ...basics];
+const cards = new Map(world.map((c) => [c.oid, c]));
+const roles: RolesInput = {
+  ramp: reds.slice(0, 12).map((c) => c.oid),
+  removal: reds.slice(12, 22).map((c) => c.oid),
+};
+const edhrec: EdhrecInput = {
+  commanders: {
+    cmd: {
+      n: 1,
+      deckCount: 100,
+      themes: [],
+      cards: reds.map((c, i) => [c.oid, 80 - i * 0.8, i < 10 ? 0.5 : 0] as const),
+    },
+  },
+};
+const owned: OwnedCard[] = reds.slice(0, 60).map((c) => ({ oid: c.oid, qty: 1 }));
+const inputs: BuildInputs = { cards, owned, edhrec, roles };
+const params = { seed: 1, variety: 0, budgetEur: 0 };
+
+describe("export", () => {
+  const deck = generate(cmdr, params, inputs);
+
+  it("plain text lists the commander first, then every card with its quantity", () => {
+    const text = exportDeck(deck, "text");
+    expect(text.startsWith("Commander\n1 Alpha, the Test\n\nDeck\n")).toBe(true);
+    const total = text
+      .split("\n")
+      .slice(4)
+      .reduce((n, l) => n + (Number.parseInt(l, 10) || 0), 0);
+    expect(total).toBe(99);
+    expect(text).toContain("Mountain");
+  });
+
+  it("Moxfield lines carry the set code in capitals", () => {
+    const lines = exportDeck(deck, "moxfield").trim().split("\n");
+    expect(lines[0]).toBe("1 Alpha, the Test (TST)");
+    expect(lines.every((l) => /^\d+ .+ \([A-Z]+\)$/.test(l))).toBe(true);
+  });
+
+  it("Archidekt marks the commander and gives each card a category", () => {
+    const lines = exportDeck(deck, "archidekt").trim().split("\n");
+    expect(lines[0]).toBe("1x Alpha, the Test (tst) [Commander{top}]");
+    expect(lines.slice(1).every((l) => /^\d+x .+ \(\w+\) \[[^\]]+\]$/.test(l))).toBe(true);
+  });
+
+  it("file names are slugged", () => {
+    expect(exportFileName(deck, "moxfield")).toBe("alpha-the-test-moxfield.txt");
+  });
+});
+
+describe("grouping", () => {
+  const deck = generate(cmdr, params, inputs);
+  it("by role puts ramp first and lands last, counting every copy", () => {
+    const groups = groupPicks(deck, "role");
+    expect(groups[0]?.key).toBe("ramp");
+    expect(groups.at(-1)?.key).toBe("Lands");
+    expect(groups.reduce((n, g) => n + g.count, 0)).toBe(99);
+  });
+  it("by type separates instants from creatures and lands", () => {
+    const groups = groupPicks(deck, "type");
+    expect(groups.map((g) => g.key)).toEqual(expect.arrayContaining(["Creature", "Instant", "Land"]));
+    const first = deck.picks.find((p) => p.card.type === "Instant");
+    expect(first && mainType(first)).toBe("Instant");
+  });
+});
+
+describe("swap suggestions", () => {
+  const ctx = (_deck: BuiltDeck, budget: number) => ({
+    cards,
+    owned: new Map(owned.map((o) => [o.oid, o.qty])),
+    edhrec,
+    roles,
+    budgetLeftEur: budget,
+  });
+
+  it("only suggests cards outside the deck, inside the identity, and never overspends", () => {
+    const deck = generate(cmdr, params, inputs);
+    const inDeck = new Set(deck.picks.map((p) => p.card.oid));
+    const s = suggestSwaps(deck, ctx(deck, 3));
+    const spend = s.reduce((n, x) => n + (x.eur ?? 0), 0);
+    expect(spend).toBeLessThanOrEqual(3);
+    for (const x of s) {
+      expect(inDeck.has(x.card.oid)).toBe(false);
+      expect(inDeck.has(x.out.card.oid)).toBe(true);
+      expect(x.reason.length).toBeGreaterThan(0);
+    }
+    expect(new Set(s.map((x) => x.out.card.oid)).size).toBe(s.length);
+  });
+
+  it("gives nothing when the commander has no EDHREC page", () => {
+    const deck = generate(cmdr, params, inputs);
+    expect(suggestSwaps(deck, { ...ctx(deck, 5), edhrec: { commanders: {} } })).toEqual([]);
+  });
+});
+
+describe("save and restore", () => {
+  it("a saved deck comes back with the same cards, reasons and a valid check, after edits", () => {
+    let deck = generate(cmdr, { ...params, budgetEur: 10 }, inputs);
+    deck = removeCard(deck, deck.picks.find((p) => !p.land)?.card.oid ?? "");
+    const extra = reds[89] as CompactCard;
+    deck = addCard(deck, extra, roles);
+    const saved: SavedDeck = {
+      id: "x",
+      name: "t",
+      commander: cmdr.oid,
+      ...params,
+      budgetEur: 10,
+      picks: toSavedPicks(deck),
+      savedAt: 1,
+    };
+    const back = restoreDeck(JSON.parse(JSON.stringify(saved)) as SavedDeck, inputs);
+    expect(back).not.toBeNull();
+    const key = (d: BuiltDeck) => d.picks.map((p) => `${p.card.oid}x${p.qty}`).sort();
+    expect(key(back as BuiltDeck)).toEqual(key(deck));
+    expect((back as BuiltDeck).validation.ok).toBe(deck.validation.ok);
+    expect((back as BuiltDeck).buys.totalEur).toBeCloseTo(deck.buys.totalEur, 5);
+    expect((back as BuiltDeck).picks.find((p) => p.why === "role")?.reason).toBeTruthy();
+  });
+
+  it("restoring with a missing commander gives null", () => {
+    expect(
+      restoreDeck({ id: "x", name: "t", commander: "gone", ...params, picks: [], savedAt: 1 }, inputs),
+    ).toBeNull();
+  });
+
+  it("the store keeps decks newest first and removes them", async () => {
+    const s = new DeckStore(`t-${Math.random()}`);
+    const mk = (id: string, at: number): SavedDeck => ({
+      id,
+      name: id,
+      commander: "cmd",
+      ...params,
+      picks: [],
+      savedAt: at,
+    });
+    await s.put(mk("a", 1));
+    await s.put(mk("b", 2));
+    expect((await s.all()).map((d) => d.id)).toEqual(["b", "a"]);
+    await s.remove("b");
+    expect((await s.all()).map((d) => d.id)).toEqual(["a"]);
+    expect(newDeckId()).not.toBe(newDeckId());
+    s.close();
+  });
+});
+
+describe("data loader", () => {
+  const ok = (body: Uint8Array | string) =>
+    ({
+      ok: true,
+      arrayBuffer: async () => (typeof body === "string" ? new TextEncoder().encode(body) : body).buffer,
+    }) as Response;
+
+  it("reads the gzipped EDHREC file and the roles file", async () => {
+    const fetchFn = (async (url: string) =>
+      url.endsWith("edhrec.json.gz")
+        ? ok(new Uint8Array(gzipSync(JSON.stringify(edhrec))))
+        : ok(JSON.stringify(roles))) as unknown as typeof fetch;
+    const d = await loadBuildData(fetchFn, "/edh-lab");
+    expect(d.hasEdhrec && d.hasRoles).toBe(true);
+    expect(d.edhrec.commanders.cmd?.cards.length).toBe(90);
+    expect(d.roles.ramp?.length).toBe(12);
+  });
+
+  it("a missing file is reported and replaced by an empty one", async () => {
+    const fetchFn = (async () => ({ ok: false, status: 404 }) as Response) as unknown as typeof fetch;
+    const d = await loadBuildData(fetchFn, "");
+    expect(d).toMatchObject({ hasEdhrec: false, hasRoles: false, roles: {}, edhrec: { commanders: {} } });
+  });
+
+  it("a total failure is not cached", async () => {
+    let calls = 0;
+    const fetchFn = (async () => {
+      calls++;
+      return { ok: false, status: 500 } as Response;
+    }) as unknown as typeof fetch;
+    await getBuildData(fetchFn, "");
+    await getBuildData(fetchFn, "");
+    expect(calls).toBe(4);
+  });
+});
