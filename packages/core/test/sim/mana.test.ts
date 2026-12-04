@@ -87,7 +87,9 @@ describe("canPay", () => {
     expect(canPay(createManaPool(0), parseManaCost("{G/P}"))).toBe(true);
 
     expect(payAll(poolOf(FOREST, ISLAND), "{1}{G/P}")).toEqual({ ok: true, life: 0, used: [1, 1] });
-    expect(payAll(poolOf(ISLAND, ISLAND), "{1}{G/P}")).toEqual({ ok: true, life: 2, used: [1, 0] });
+    const islands = payAll(poolOf(ISLAND, ISLAND), "{1}{G/P}");
+    expect(islands.life).toBe(2);
+    expect((islands.used[0] ?? 0) + (islands.used[1] ?? 0)).toBe(1);
     // One Forest and cost {G/P}{G/P}: one paid with mana, one with life.
     expect(payAll(poolOf(FOREST), "{G/P}{G/P}")).toEqual({ ok: true, life: 2, used: [1] });
     // The Forest is needed for {G}, so the Phyrexian pip is paid with life.
@@ -151,8 +153,29 @@ describe("pay keeps flexibility", () => {
   });
 
   it("uses colourless and single-colour sources for generic before multicolour ones", () => {
-    const r = payAll(poolOf([ANY, 1], FOREST, WASTES, BREEDING_POOL), "{2}");
-    expect(r.used).toEqual([0, 1, 1, 0]);
+    const r = payAll(poolOf(WASTES, WASTES, FOREST, FOREST, BREEDING_POOL), "{2}");
+    expect(r.used[4]).toBe(0);
+    expect((r.used[0] ?? 0) + (r.used[1] ?? 0)).toBe(1);
+    expect((r.used[2] ?? 0) + (r.used[3] ?? 0)).toBe(1);
+  });
+
+  it("never spends the last source of a mana type when another payment keeps it", () => {
+    // Wastes is the only colourless source: generic goes on the Forest and the dual instead.
+    const pool = poolOf([ANY, 1], FOREST, WASTES, BREEDING_POOL);
+    expect(payAll(pool, "{2}").used).toEqual([0, 1, 0, 1]);
+    expect(producibleColours(pool)).toBe(ANY | C);
+  });
+
+  it("pay {1}{R} from Plains + 2x Stomping Ground keeps W producible", () => {
+    const pool = poolOf(PLAINS, [R | G, 1], [R | G, 1]);
+    expect(payAll(pool, "{1}{R}").used).toEqual([0, 1, 1]);
+    expect(canPay(pool, parseManaCost("{W}"))).toBe(true);
+  });
+
+  it("pay {1} from Plains + 2x Stomping Ground keeps W producible", () => {
+    const pool = poolOf(PLAINS, [R | G, 1], [R | G, 1]);
+    expect(payAll(pool, "{1}").used[0]).toBe(0);
+    expect(producibleColours(pool)).toBe(W | R | G);
   });
 
   it("pays generic with the more redundant colour", () => {
@@ -382,7 +405,83 @@ describe("brute-force reference", () => {
     }
     expect(payable).toBeGreaterThan(1000);
   });
+
+  it("after pay, no valid payment leaves a strictly larger set of producible mana types (300 random pools)", () => {
+    const rng = createRng(77);
+    let checked = 0;
+    for (let t = 0; t < 300; t++) {
+      const n = 1 + rng.int(6);
+      const sources: Source[] = [];
+      for (let i = 0; i < n; i++) sources.push([pick(rng, SOURCE_MASKS), rng.next() < 0.2 ? 2 : 1]);
+      let mc = "";
+      for (let i = 1 + rng.int(4); i > 0; i--) mc += pick(rng, SYMBOLS);
+      const x = mc.includes("X") ? rng.int(3) : 0;
+      const cost = parseManaCost(mc);
+      const label = `${mc} x=${x} from ${JSON.stringify(sources)}`;
+      const leftovers = bruteLeftovers(sources, cost, x);
+      const pool = poolOf(...sources);
+      const r = pay(pool, cost, x, new Uint8Array(pool.count));
+      expect(r.ok, label).toBe(leftovers.length > 0);
+      if (!r.ok) continue;
+      checked++;
+      const kept = producibleColours(pool);
+      expect(leftovers, label).toContain(kept);
+      const larger = leftovers.filter((l) => l !== kept && (l & kept) === kept);
+      expect(larger, label).toEqual([]);
+    }
+    expect(checked).toBeGreaterThan(150);
+  });
 });
+
+/**
+ * Every producible-type mask a valid payment can leave behind. Valid payments use the choice `pay` makes:
+ * the most Phyrexian symbols paid with mana, then the most two-brid symbols paid with their colour.
+ */
+function bruteLeftovers(sources: readonly Source[], cost: ManaCost, x: number): number[] {
+  const supply = units(sources);
+  const k = cost.twoBrid.length;
+  const p = cost.phyrexian.length;
+  const options: { demands: number[]; generic: number; score: number }[] = [];
+  for (let c = 0; c < 1 << (k + p); c++) {
+    const demands = [...cost.pips, ...Array<number>(cost.colourless).fill(C)];
+    let generic = cost.generic + x * cost.x;
+    let twoColour = 0;
+    let phyMana = 0;
+    cost.twoBrid.forEach((m, j) => {
+      if (c & (1 << j)) {
+        demands.push(m);
+        twoColour++;
+      } else generic += 2;
+    });
+    cost.phyrexian.forEach((m, j) => {
+      if (c & (1 << (k + j))) {
+        demands.push(m);
+        phyMana++;
+      }
+    });
+    if (demands.length + generic <= supply.length && matchAll(demands, supply)) {
+      options.push({ demands, generic, score: phyMana * 16 + twoColour });
+    }
+  }
+  const best = Math.max(-1, ...options.map((o) => o.score));
+  const out = new Set<number>();
+  for (const o of options.filter((q) => q.score === best)) {
+    const size = o.demands.length + o.generic;
+    for (let s = 0; s < 1 << supply.length; s++) {
+      if (popcount(s) !== size) continue;
+      const spent = supply.filter((_, i) => s & (1 << i));
+      if (!matchAll(o.demands, spent)) continue;
+      out.add(supply.reduce((acc, m, i) => (s & (1 << i) ? acc : acc | m), 0));
+    }
+  }
+  return [...out];
+}
+
+function popcount(v: number): number {
+  let n = 0;
+  for (let b = v; b; b &= b - 1) n++;
+  return n;
+}
 
 describe("performance", () => {
   it("1,000,000 canPay calls on 8 sources take under 500 ms", () => {

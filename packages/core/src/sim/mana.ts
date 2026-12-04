@@ -216,9 +216,9 @@ export function maxX(pool: ManaPool, cost: ManaCost): number {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Paying: choose the cheapest feasible two-brid/Phyrexian choice, then assign coloured symbols one mana at a
-// time, most constrained first, from the least flexible source that keeps the rest payable; then generic
-// from the least flexible sources.
+// Paying: choose the preferred feasible two-brid/Phyrexian choice, set aside mana that keeps the most mana
+// types (see below), then assign coloured symbols one mana at a time, most constrained first, from the least
+// flexible source that keeps the rest payable; then generic from the least flexible sources.
 
 const result: PayResult = { ok: false, life: 0 };
 let tried = new Uint8Array(64);
@@ -295,40 +295,133 @@ function spendColoured(pool: ManaPool, mask: number, used: Uint8Array): void {
     pool.amount[i] = (pool.amount[i] ?? 0) + 1;
     tried[i] = 1;
   }
+  // Falling out of the loop (no source passes) cannot happen: `fits` held before this mana, so the source a
+  // full assignment uses for it keeps the rest payable.
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Keeping mana types: before spending, `pay` sets aside one mana from sources covering as many of the
+// pool's mana types as it can while the cost stays payable. The set kept is inclusion-maximal: types are
+// added one at a time with an exact check (a small search over which sources to set aside), and the
+// family of keepable type sets is closed under subsets, so no payment can leave a strictly larger set.
+
+/** Mana types in the order `pay` tries to keep them: colours first, colourless last. */
+const KEEP_ORDER = [MANA.W, MANA.U, MANA.B, MANA.R, MANA.G, MANA.C] as const;
+const keepStack = new Int32Array(8);
+const keepBest = new Int32Array(8);
+let keepBestN = 0;
+let keepBestCovered = 0;
+
+/** Does a source before `i` make exactly the same types and still have mana? (It was tried already.) */
+function hasEarlierTwin(pool: ManaPool, i: number): boolean {
+  const m = pool.colours[i];
+  for (let j = 0; j < i; j++) if (pool.colours[j] === m && (pool.amount[j] ?? 0) > 0) return true;
+  return false;
+}
+
+/**
+ * Can one mana from each of a few sources be set aside so the set-aside sources make every type in
+ * `target` and the loaded demand is still payable from the rest? On success the sources are recorded in
+ * `keepBest`. The pool is restored either way. Depth ≤ 6: each level covers at least one new type.
+ */
+function keepSearch(pool: ManaPool, target: number, covered: number, depth: number): boolean {
+  const missing = target & ~covered;
+  if (missing === 0) {
+    for (let d = 0; d < depth; d++) keepBest[d] = keepStack[d] ?? 0;
+    keepBestN = depth;
+    keepBestCovered = covered;
+    return true;
+  }
+  const t = missing & -missing;
+  const { colours, amount } = pool;
+  for (let i = 0; i < pool.count; i++) {
+    const m = colours[i] ?? 0;
+    if ((m & t) === 0 || (amount[i] ?? 0) === 0 || hasEarlierTwin(pool, i)) continue;
+    amount[i] = (amount[i] ?? 0) - 1;
+    keepStack[depth] = i;
+    const ok = fits(pool) && keepSearch(pool, target, covered | m, depth + 1);
+    amount[i] = (amount[i] ?? 0) + 1;
+    if (ok) return true;
+  }
+  return false;
+}
+
+/** Choice preference: most Phyrexian symbols paid with mana, then most two-brid symbols paid with colour. */
+function choiceScore(c: number, k: number): number {
+  return popcount(c >>> k) * 16 + popcount(c & ((1 << k) - 1));
+}
+
+/** First choice with `score` that is payable while keeping `target`; −1 if none. Fills `keepBest`. */
+function keepChoice(
+  pool: ManaPool,
+  cost: ManaCost,
+  x: number,
+  bits: number,
+  score: number,
+  target: number,
+): number {
+  const k = Math.min(cost.twoBrid.length, CHOICE_LIMIT);
+  for (let c = 0; c < 1 << bits; c++) {
+    if (choiceScore(c, k) !== score) continue;
+    loadDemand(cost, x, c);
+    if (fits(pool) && keepSearch(pool, target, 0, 0)) return c;
+  }
+  return -1;
 }
 
 /**
  * Pays `cost` with X = `x` from the pool. On success the mana spent is removed from `pool.amount` (what is
  * left of a partly used source stays available as floating mana) and added to `used[i]` per source.
- * Two-brid symbols are paid with their colour and Phyrexian symbols with mana whenever the rest stays
- * payable; Phyrexian symbols that cannot be paid with mana cost 2 life (`life`). On failure nothing changes.
- * The returned object is reused by the next call.
+ * `used` must have at least `pool.count` entries (writes past its end are dropped) and, being a
+ * Uint8Array, holds counts modulo 256: clear it each turn. Phyrexian symbols are paid with mana whenever
+ * the rest stays payable, else 2 life each (`life`); an engine that prefers life can precompile a copy of
+ * the cost with an empty `phyrexian` list and add 2 life per symbol itself. Two-brid symbols are paid with
+ * their colour when possible. Among payments with that choice, the one used leaves an inclusion-maximal
+ * set of producible mana types (it never spends the last source of a type when another payment would keep
+ * it); within that, coloured symbols are paid most constrained first and generic from the least flexible
+ * sources. On failure nothing changes. The returned object is reused by the next call.
  */
 export function pay(pool: ManaPool, cost: ManaCost, x: number, used: Uint8Array): Readonly<PayResult> {
   result.ok = false;
   result.life = 0;
+  const k = Math.min(cost.twoBrid.length, CHOICE_LIMIT);
   const bits = choiceBits(cost, true);
-  let choice = -1;
-  let choiceCount = -1;
-  for (let c = (1 << bits) - 1; c >= 0 && choiceCount < bits; c--) {
-    const n = popcount(c);
-    if (n <= choiceCount) continue;
+  let score = -1;
+  for (let c = 0; c < 1 << bits; c++) {
+    const s = choiceScore(c, k);
+    if (s <= score) continue;
     loadDemand(cost, x, c);
-    if (fits(pool)) {
-      choice = c;
-      choiceCount = n;
+    if (fits(pool)) score = s;
+  }
+  if (score < 0) return result;
+
+  const available = producibleColours(pool);
+  let choice = keepChoice(pool, cost, x, bits, score, available);
+  if (choice < 0) {
+    choice = keepChoice(pool, cost, x, bits, score, 0); // succeeds: a choice with this score fits
+    let kept = 0;
+    for (const t of KEEP_ORDER) {
+      if ((available & t) === 0 || kept & t) continue;
+      const c = keepChoice(pool, cost, x, bits, score, kept | t);
+      if (c >= 0) {
+        choice = c;
+        kept = keepBestCovered & available;
+      }
     }
   }
-  if (choice < 0) return result;
+
   loadDemand(cost, x, choice);
+  const { amount } = pool;
+  for (let d = 0; d < keepBestN; d++) amount[keepBest[d] ?? 0] = (amount[keepBest[d] ?? 0] ?? 0) - 1;
   for (let m = mostConstrained(pool); m >= 0; m = mostConstrained(pool)) spendColoured(pool, m, used);
   clearTried(pool);
   for (let g = 0; g < genericNeed; g++) {
     const i = bestSource(pool, ALL_TYPES);
     if (i < 0) break; // unreachable: `fits` checked the total
-    pool.amount[i] = (pool.amount[i] ?? 0) - 1;
+    amount[i] = (amount[i] ?? 0) - 1;
     used[i] = (used[i] ?? 0) + 1;
   }
+  for (let d = 0; d < keepBestN; d++) amount[keepBest[d] ?? 0] = (amount[keepBest[d] ?? 0] ?? 0) + 1;
   result.ok = true;
   result.life = lifeNeed;
   return result;
