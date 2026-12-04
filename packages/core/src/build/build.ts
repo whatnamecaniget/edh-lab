@@ -258,7 +258,7 @@ function underRoleMax(st: BuildState, c: Candidate): boolean {
 
 function take(st: BuildState, c: Candidate): void {
   st.taken.add(c.card.oid);
-  for (const r of c.roles) st.roleCounts[r] += 1;
+  if (!c.land) for (const r of c.roles) st.roleCounts[r] += 1;
   if (!c.land) st.curve[c.bucket] = (st.curve[c.bucket] ?? 0) + 1;
   if (!c.owned && c.eur !== null) st.spentCents += Math.round(c.eur * 100);
 }

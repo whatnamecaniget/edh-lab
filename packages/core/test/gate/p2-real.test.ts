@@ -151,6 +151,15 @@ describe.skipIf(!dir)("Gate P2 on real data", () => {
         expect(v.errors, `${cmd.name} (${label})`).toEqual([]);
         expect(deck.validation.ok).toBe(true);
         expect(bad, `${cmd.name} (${label}) role report`).toEqual([]);
+        // T-063: utility lands never push a role over its maximum; only spells count.
+        expect(
+          deck.roles.filter((r) => r.status === "over"),
+          `${cmd.name} (${label}) over from lands alone`,
+        ).toEqual([]);
+        for (const r of deck.roles) {
+          const spells = deck.picks.filter((p) => !p.land && p.roles.includes(r.role)).length;
+          expect(r.count, `${cmd.name} ${r.role}`).toBe(spells);
+        }
         expect(deck.buys.totalEur).toBeLessThanOrEqual(budget);
       }
     }

@@ -349,7 +349,7 @@ describe("buildDeck: stats", () => {
       .reduce((n, p) => n + p.qty, 0);
     expect(deck.stats.colourSources.R).toBe(redSources);
     expect(deck.stats.colourSources.U).toBe(0);
-    const ramp = deck.picks.filter((p) => p.roles.includes("ramp")).length;
+    const ramp = deck.picks.filter((p) => !p.land && p.roles.includes("ramp")).length;
     expect(deck.stats.roleCounts.ramp).toBe(ramp);
     expect(deck.stats.total).toBe(100);
   });
@@ -418,7 +418,7 @@ describe("editing", () => {
   });
 
   it("updates role counts and shortfalls after an edit", () => {
-    const rampPicks = deck.picks.filter((p) => p.roles.includes("ramp"));
+    const rampPicks = deck.picks.filter((p) => !p.land && p.roles.includes("ramp"));
     let d = deck;
     for (const p of rampPicks) d = removeCard(d, p.card.oid);
     const ramp = d.roles.find((r) => r.role === "ramp");
@@ -486,7 +486,7 @@ describe("role tags and caps", () => {
     expect(d.validation.ok).toBe(true);
     expect(d.stats.nonlands).toBe(30);
     const wipe = d.roles.find((r) => r.role === "wipe");
-    expect(wipe).toMatchObject({ count: 30, max: 5, status: "over" });
+    expect(wipe).toMatchObject({ count: 30, max: 5, status: "over", lands: 0 });
     expect(d.shortfalls.some((s) => s.kind === "role")).toBe(false);
     expect(d.picks.filter((p) => /board wipes cap/.test(p.reason))).toHaveLength(25);
     const nonland = d.shortfalls.find((s) => s.kind === "nonland");
@@ -503,6 +503,26 @@ describe("role tags and caps", () => {
     const d = buildDeck(alpha, own([...reds, ...rampLands]), cards, page, r, {}, {});
     for (const l of rampLands) expect(d.picks.some((p) => p.card.oid === l.oid)).toBe(true);
     expect(d.validation.ok).toBe(true);
+  });
+
+  it("counts only nonland cards toward a role's min/max; utility lands are reported separately", () => {
+    const rampLands = Array.from({ length: 20 }, (_, i) =>
+      mk({ oid: `rl-${i}`, name: `Ramp Land ${i}`, ci: "R", mv: 0, type: "Land" }),
+    );
+    const cards = [alpha, ...reds, ...rampLands, ...basics()];
+    const page: EdhrecInput = { commanders: edhrecPage(alpha.oid, [...reds, ...rampLands]) };
+    const r: RolesInput = { ...roles, ramp: [...(roles.ramp ?? []), ...rampLands.map((l) => l.oid)] };
+    const d = buildDeck(alpha, own([...reds, ...rampLands]), cards, page, r, {}, {});
+    const ramp = d.roles.find((x) => x.role === "ramp");
+    const spells = d.picks.filter((p) => !p.land && p.roles.includes("ramp")).length;
+    expect(ramp?.count).toBe(spells);
+    expect(ramp?.lands).toBe(d.picks.filter((p) => p.land && p.roles.includes("ramp")).length);
+    expect(ramp?.lands).toBeGreaterThan(0);
+    expect(ramp?.status).toBe("ok");
+    expect(d.stats.roleCounts.ramp).toBe(spells);
+    expect(d.roles.every((x) => x.status !== "over")).toBe(true);
+    const shown = d.roles.find((x) => x.role === "draw");
+    expect(shown?.lands).toBe(0);
   });
 
   it("wincon is informational by default (Tagger's tag is alternate wins only)", () => {

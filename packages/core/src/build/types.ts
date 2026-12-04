@@ -83,7 +83,10 @@ export interface RoleReport {
   role: BuildRole;
   min: number;
   max: number;
+  /** Nonland cards in the role; only these count toward min and max. */
   count: number;
+  /** Lands that also fill the role, shown beside the count. */
+  lands: number;
   /** "no-data": none of the role's tags are in the roles input, so the role is not counted. */
   status: "ok" | "short" | "over" | "no-data";
 }
@@ -116,7 +119,10 @@ export interface BuildStats {
   colourSources: Record<Colour, number>;
   /** Coloured mana symbols in the nonland cards' costs (hybrid split between its colours). */
   pips: Record<Colour, number>;
+  /** Nonland cards per role (what the min/max targets apply to). */
   roleCounts: Record<BuildRole, number>;
+  /** Lands that also fill a role (Phyrexian Tower = ramp); reported beside the count, not against targets. */
+  landRoleCounts: Record<BuildRole, number>;
 }
 
 export interface BuiltDeck {
