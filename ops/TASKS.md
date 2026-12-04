@@ -279,7 +279,7 @@ acceptance: e2e + screenshots both themes; unit tests for the combo weighting an
 
 ### T-061 Data: EDHREC pages for partner commanders and pairs
 
-phase: P2 · priority: 3 · deps: none · model: sonnet/medium · status: todo
+phase: P2 · priority: 3 · deps: none · model: sonnet/medium · status: done (92d7fae; opus reviewed 2 rounds; EDHREC lists partner pairs as "A // B" entries → mapped to pair keys, 10 pairs on real listing; ranker includePairs default off; web UI/builder pair support → T-064)
 paths: packages/data/src/edhrec/**, packages/data/test/**, packages/core/src/upgrade/**, packages/core/src/rank/**
 goal: `edhrec.json.gz` has 490 commander pages and none for partner pairs (e.g. Thrasios + Tymna), so upgrader and builder yield zero buys for them (found in T-049 review). Fetch partner pair pages (EDHREC pair slugs) within the plan's request limits, and make the core upgrader/ranker look up the pair key; ranker should score partner pairs (CR 903.3c, 702.124).
 acceptance: unit tests for pair key construction and lookup; data step test with fixtures; `pnpm check && pnpm test`.
