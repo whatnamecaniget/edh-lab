@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copy *.json.gz and meta.json from the `data` branch into apps/web/build/data/.
+# Copy *.json.gz, meta.json and roles.json from the `data` branch into apps/web/build/data/.
 # Never fails the build: if the branch is missing the copy is skipped.
 set -uo pipefail
 
@@ -18,7 +18,7 @@ mkdir -p "$dest"
 count=0
 while IFS= read -r path; do
   case "$path" in
-    *.json.gz | meta.json | */meta.json)
+    *.json.gz | meta.json | */meta.json | roles.json)
       git show "refs/remotes/origin/data:$path" > "$dest/$(basename "$path")" && count=$((count + 1))
       ;;
   esac
