@@ -1,0 +1,188 @@
+/**
+ * Shared types for the goldfish simulator (F7). Everything here is plain data and structured-cloneable,
+ * so a compiled deck and game records can cross the Web Worker boundary.
+ */
+
+/** Bit set of mana types: W 1, U 2, B 4, R 8, G 16, colourless mana (C) 32. */
+export type ColourMask = number;
+
+/** The `ColourMask` bit of each mana type. */
+export const MANA = { W: 1, U: 2, B: 4, R: 8, G: 16, C: 32 } as const;
+
+/**
+ * A parsed mana cost. Every symbol lands in exactly one field: numbers and {S} in `generic`, {X} in `x`,
+ * {C} in `colourless`, coloured and hybrid symbols in `pips`, {2/W}-style symbols in `twoBrid`, and
+ * Phyrexian symbols in `phyrexian`.
+ */
+export interface ManaCost {
+  /** Mana value (CR 202.3): X counts 0, {2/W} counts 2. */
+  mv: number;
+  /** Generic mana from numerical symbols, plus {S} (snow sources are not tracked). */
+  generic: number;
+  /** Number of variable symbols ({X}, {Y}, {Z}). */
+  x: number;
+  /** Number of {C} symbols: each needs one colourless mana (CR 107.4c). */
+  colourless: number;
+  /** One mask per coloured or hybrid symbol: the mana types that can pay it ({W/U} = W|U, {C/W} = C|W). */
+  pips: number[];
+  /** One mask per monocoloured hybrid symbol such as {2/W}: one mana of that colour or two generic. */
+  twoBrid: number[];
+  /** One mask per Phyrexian symbol ({G/P} = G, {G/U/P} = G|U): one mana of those colours or 2 life. */
+  phyrexian: number[];
+}
+
+export type CardKind = "land" | "creature" | "permanent" | "spell";
+
+export type TutorFilter = "any" | "creature" | "artifact" | "enchantment" | "instant" | "sorcery" | "land";
+
+/** What the simulator knows about one card. Filled by `profileCard` (T-051); declared here. */
+export interface CardProfile {
+  oid: string;
+  name: string;
+  kind: CardKind;
+  cost: ManaCost;
+  /** A land: colours it taps for, mana per tap, when it enters tapped, and what it fetches (fetch lands). */
+  land?: { colours: ColourMask; amount: number; tapped: "never" | "always" | "unless"; fetch?: ColourMask };
+  /** A nonland mana source: rocks, dorks (`sick`), rituals and Treasure makers (`once`). */
+  mana?: { amount: number; colours: ColourMask; sick: boolean; once: boolean };
+  /** Land ramp: lands put onto the battlefield and into hand; `types` 0 = any basic. */
+  rampLands?: { battlefield: number; tapped: boolean; hand: number; types: ColourMask };
+  draw?: { onCast: number; perTurn: number };
+  extraLandDrops?: number;
+  tutor?: { filter: TutorFilter; to: "hand" | "battlefield" | "top" };
+  power: number;
+  haste: boolean;
+  /** Where the behaviour came from: Oracle text patterns, a hand model, or nothing. */
+  source: "text" | "model" | "none";
+  /** Roles the card has that the simulator does not model (e.g. "removal"). */
+  unmodelled: string[];
+}
+
+export interface CompiledCombo {
+  id: string;
+  /** Profile indices of the pieces. */
+  pieces: number[];
+  win: "table" | "one" | null;
+}
+
+export interface ProfileCoverage {
+  modelled: number;
+  textOnly: number;
+  unmodelled: { oid: string; name: string; roles: string[] }[];
+}
+
+/** A deck compiled once for many games: plain data, structured-cloneable. */
+export interface CompiledDeck {
+  profiles: CardProfile[];
+  /** The library as profile indices: 99 (98 with partners), basics repeated. Commanders are not in it. */
+  library: Uint16Array;
+  /** Profile indices of the commander(s), which start in the command zone (CR 903.6). */
+  commanders: number[];
+  identity: ColourMask;
+  combos: CompiledCombo[];
+  coverage: ProfileCoverage;
+  warnings: string[];
+}
+
+/**
+ * Deterministic London mulligan policy. Keep iff the lands in the drawn seven are in
+ * [minLands, maxLands]; the last allowed attempt is always kept. When bottoming, a land goes while lands in
+ * hand exceed `bottomLandsAbove`, otherwise the highest mana value nonland, otherwise a land.
+ */
+export interface MulliganRule {
+  minLands: number;
+  maxLands: number;
+  /** Mulligans allowed, the free one included (clamped so the hand never goes below zero cards). */
+  maxMulligans: number;
+  /** CR 103.5c: in multiplayer the first mulligan is free. */
+  freeFirst: boolean;
+  bottomLandsAbove: number;
+}
+
+export interface GoldfishOptions {
+  games: number;
+  seed: number;
+  /** Turns per game, 1..20 (default 10). */
+  maxTurns: number;
+  mulligan: MulliganRule;
+  /** Draw on turn 1 (default true: CR 103.8c, no player skips the first draw in multiplayer). */
+  firstDraw: boolean;
+  /** Goldfish opponents to kill (default 1). */
+  opponents: 1 | 3;
+  /** Turns on which the commander is removed (default []). */
+  commanderRemovedOnTurns: number[];
+}
+
+/** 0 none, 1 combat damage, 2 commander damage, 3 combo. */
+export type KillCause = 0 | 1 | 2 | 3;
+
+/**
+ * The outcome of one game. Preallocated once per worker and reused (`resetGameRecord`). Per-turn arrays
+ * have length maxTurns and are indexed by turn − 1 (index 0 = end of turn 1). Turn fields use 0 = never.
+ */
+export interface GameRecord {
+  mulligans: number;
+  handSize: number;
+  openingLands: number;
+  landsInPlay: Uint8Array;
+  manaAvailable: Uint8Array;
+  manaSpent: Uint8Array;
+  /** Mask of the mana colours producible at the end of each turn. */
+  colours: Uint8Array;
+  /** First turn without a land drop, 0 = none. */
+  firstMissedDrop: number;
+  /** Cards seen by turn min(8, maxTurns). */
+  cardsSeen: number;
+  /** Lands seen by turn min(8, maxTurns). */
+  landsSeen: number;
+  /** Turn each commander was first cast, per commander, 0 = never. */
+  commanderTurn: Uint8Array;
+  comboTurn: number;
+  /** Index into `CompiledDeck.combos`, −1 = none. */
+  comboIndex: number;
+  killTurn: number;
+  killCause: KillCause;
+  /** The game ended by drawing from an empty library (CR 704.5b). */
+  decked: boolean;
+}
+
+export function createGameRecord(maxTurns: number, commanders: number): GameRecord {
+  return {
+    mulligans: 0,
+    handSize: 0,
+    openingLands: 0,
+    landsInPlay: new Uint8Array(maxTurns),
+    manaAvailable: new Uint8Array(maxTurns),
+    manaSpent: new Uint8Array(maxTurns),
+    colours: new Uint8Array(maxTurns),
+    firstMissedDrop: 0,
+    cardsSeen: 0,
+    landsSeen: 0,
+    commanderTurn: new Uint8Array(commanders),
+    comboTurn: 0,
+    comboIndex: -1,
+    killTurn: 0,
+    killCause: 0,
+    decked: false,
+  };
+}
+
+/** Clears a record in place for the next game (no allocation). */
+export function resetGameRecord(rec: GameRecord): void {
+  rec.mulligans = 0;
+  rec.handSize = 0;
+  rec.openingLands = 0;
+  rec.landsInPlay.fill(0);
+  rec.manaAvailable.fill(0);
+  rec.manaSpent.fill(0);
+  rec.colours.fill(0);
+  rec.firstMissedDrop = 0;
+  rec.cardsSeen = 0;
+  rec.landsSeen = 0;
+  rec.commanderTurn.fill(0);
+  rec.comboTurn = 0;
+  rec.comboIndex = -1;
+  rec.killTurn = 0;
+  rec.killCause = 0;
+  rec.decked = false;
+}

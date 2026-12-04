@@ -8,4 +8,5 @@ export * from "./deck.ts";
 export * from "./pod/index.ts";
 export * from "./rank/index.ts";
 export * from "./search/index.ts";
+export * from "./sim/index.ts";
 export * from "./upgrade/index.ts";
