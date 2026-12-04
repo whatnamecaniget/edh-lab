@@ -235,7 +235,7 @@ acceptance: every auto-built deck validates with `validateCommanderDeck` over �
 
 ### T-044 Web: deck builder page (F5 UI)
 
-phase: P2 · priority: 2 · deps: T-043, T-018, T-019 · model: sonnet/medium + visual review · status: doing (t/T-044)
+phase: P2 · priority: 2 · deps: T-043, T-018, T-019 · model: sonnet/medium + visual review · status: done (ac52d3b; visual avg ~8.1 min 7.5; e2e 192/192; adds @observablehq/plot, lazy chunk)
 paths: apps/web/src/routes/decks/build/**, apps/web/src/lib/deckbuild/**, apps/web/e2e/deck-build.spec.ts
 goal: Pick commander → generate deck → card list grouped by role/type with images, curve + colour-source charts (Observable Plot), swap suggestions, validation banner, save decks in Dexie, export (text/Moxfield/Archidekt).
 acceptance: e2e (generate, edit, reload persists); screenshots both themes at 3 widths, avg ≥ 8, none < 7.
@@ -243,13 +243,13 @@ acceptance: e2e (generate, edit, reload persists); screenshots both themes at 3 
 ### T-045 Core: budget upgrader + Cardmarket Wants export (F6)
 
 phase: P2 · priority: 2 · deps: T-043 · model: sonnet/medium · status: done (d7eb3fc; nits in T-049)
-paths: packages/core/src/upgrade/**, packages/core/test/upgrade/**
+paths: packages/core/src/upgrade/**, packages/core/test/upgrade/**, apps/web/src/lib/deckbuild/**, apps/web/src/routes/decks/build/**, apps/web/e2e/deck-build.spec.ts
 goal: Given a deck, collection and EUR budget → ranked buy list by value score (inclusion %, synergy, role need, price); output Cardmarket Wants list text in their import format ("1 Card Name" per line; verify format with a quick source check) plus CSV.
 acceptance: unit tests; picks beat a random baseline on the value score over ≥ 20 scenarios; export format test; total price under budget.
 
 ### T-046 Web: upgrader page (F6 UI)
 
-phase: P2 · priority: 3 · deps: T-045, T-044 · model: sonnet/medium + visual review · status: todo
+phase: P2 · priority: 3 · deps: T-045, T-044 · model: sonnet/medium + visual review · status: doing (t/T-046)
 paths: apps/web/src/routes/decks/upgrade/**, apps/web/src/lib/upgrade/**, apps/web/e2e/upgrade.spec.ts
 goal: Budget slider, ranked buy list with images/prices, one-click Wants copy/download.
 acceptance: e2e; visual review ≥ 8.
@@ -270,8 +270,9 @@ acceptance: unit tests for each unsupported keyword producing a warning; `pnpm c
 
 ### T-049 Polish: commanders page + ranker nits
 
-phase: P2 · priority: 3 · deps: T-044 · model: sonnet/medium · status: todo
+phase: P2 · priority: 3 · deps: T-044 · model: sonnet/medium · status: doing (t/T-049)
 paths: apps/web/src/routes/commanders/**, apps/web/src/lib/commanders/**, apps/web/e2e/commanders.spec.ts, packages/core/src/rank/**, packages/core/test/rank/**, packages/core/src/upgrade/**, packages/core/test/upgrade/**
 goal: (1) set BUILDER_READY=true in lib/commanders/view.ts once /decks/build exists (T-044) and cover the link in e2e; (2) detail screenshots should capture the dialog foot (missing-cost list, fit, build button), and use a fixture with a real card image; (3) at 390 px stack card art above text in the dialog header; (4) ranker: complete combos should outweigh near-misses (many commanders tie at 0.57), rename/document highInclusion (default now 10); (5) dedupe the EDHREC/roles/combos loader between lib/commanders/feeds.ts and lib/deckbuild if T-044 added its own.
 (6) upgrader: reject non-finite/negative prices (`Number.isFinite(price) && price >= 0` next to the null check; NaN currently passes the budget check), toCsv CRLF per RFC 4180 (optional), Thrasios+Tymna partner pair yields zero buys (check EDHREC key for pairs), baseline test uses held-out measure. T-046 UI must keep the caveat that the Cardmarket Wants format is unverified (verify with one live import).
+(7) deck builder page (from T-044 review): Moxfield export needs a blank line after the commander (Moxfield treats the card before the first blank line as the commander; drop the 'mark it manually' hint); filled page is ~9–16k px tall: add collapsible groups or compact list view and move Roles/Buy-list reports up on mobile; partner commanders in the picker; Archidekt export bracket syntax unverified (note in UI/README).
 acceptance: e2e + screenshots both themes; unit tests for the combo weighting and price guard; pnpm check && pnpm test.
