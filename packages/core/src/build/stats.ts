@@ -63,11 +63,12 @@ export function deckStats(
   const colourSources = zeroColours();
   const pips = zeroColours();
   const roleCounts = Object.fromEntries(BUILD_ROLES.map((r) => [r, 0])) as Record<BuildRole, number>;
+  const landRoleCounts = Object.fromEntries(BUILD_ROLES.map((r) => [r, 0])) as Record<BuildRole, number>;
   let lands = 0;
   let nonlands = 0;
   let mvSum = 0;
   for (const p of picks) {
-    for (const r of p.roles) roleCounts[r] += p.qty;
+    for (const r of p.roles) (p.land ? landRoleCounts : roleCounts)[r] += p.qty;
     if (p.land) {
       lands += p.qty;
       for (const c of landColours(p.card, identity)) colourSources[c as Colour] += p.qty;
@@ -89,6 +90,7 @@ export function deckStats(
     colourSources,
     pips,
     roleCounts,
+    landRoleCounts,
   };
 }
 
@@ -96,12 +98,13 @@ export function roleReport(
   counts: Readonly<Record<BuildRole, number>>,
   targets: ResolvedTargets,
   hasData: Readonly<Record<BuildRole, boolean>>,
+  landCounts: Readonly<Record<BuildRole, number>>,
 ): RoleReport[] {
   return BUILD_ROLES.map((role) => {
     const { min, max } = targets.roles[role];
     const count = counts[role];
     const status = !hasData[role] ? "no-data" : count < min ? "short" : count > max ? "over" : "ok";
-    return { role, min, max, count, status };
+    return { role, min, max, count, lands: landCounts[role], status };
   });
 }
 
@@ -141,7 +144,7 @@ export function finaliseDeck(
     cards: base.picks.map((p) => ({ card: p.card, qty: p.qty })),
   });
   const stats = deckStats(base.commanders, base.picks, base.colourIdentity);
-  const roles = roleReport(stats.roleCounts, base.targets, hasData);
+  const roles = roleReport(stats.roleCounts, base.targets, hasData, stats.landRoleCounts);
   const shortfalls: Shortfall[] = [...extra];
   // Nonland and land counts against the targets; the builder's own messages (in `extra`) win.
   const nonlandTarget = DECK_SIZE - base.commanders.length - base.targets.lands;

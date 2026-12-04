@@ -53,10 +53,21 @@ const basics = [
   card({ oid: "basic-R", name: "Mountain", type: "Basic Land — Mountain", ci: "R", eur: 0.05, set: "tst" }),
   card({ oid: "basic-C", name: "Wastes", type: "Basic Land", eur: 0.1 }),
 ];
-const world = [cmdr, ...reds, ...basics];
+const tower = card({
+  oid: "land-tower",
+  name: "Utility Tower",
+  type: "Land",
+  mc: "",
+  mv: 0,
+  ci: "",
+  colors: "",
+  eur: 0.5,
+  rank: 50,
+});
+const world = [cmdr, ...reds, tower, ...basics];
 
 const roles = {
-  ramp: reds.slice(0, 14).map((c) => c.oid),
+  ramp: [...reds.slice(0, 14).map((c) => c.oid), tower.oid],
   draw: reds.slice(14, 26).map((c) => c.oid),
   removal: reds.slice(26, 38).map((c) => c.oid),
   boardwipe: reds.slice(38, 42).map((c) => c.oid),
@@ -69,7 +80,7 @@ const edhrec = {
       n: 3,
       deckCount: 5000,
       themes: ["Goblins"],
-      cards: reds.map((c, i) => [c.oid, Math.max(2, 85 - i), i < 12 ? 0.4 : 0.05]),
+      cards: [...reds.map((c, i) => [c.oid, Math.max(2, 85 - i), i < 12 ? 0.4 : 0.05]), [tower.oid, 60, 0.1]],
     },
   },
 };
@@ -123,7 +134,7 @@ async function serve(page: Page, o: Opts = {}) {
 const ownedList = reds
   .slice(0, 60)
   .map((c) => `1 ${c.name}`)
-  .concat(["1 Krenko Test, Goblin Boss"])
+  .concat(["1 Krenko Test, Goblin Boss", "1 Utility Tower"])
   .join("\n");
 
 async function importOwned(page: Page) {
@@ -166,6 +177,9 @@ test("generate: a legal 100-card deck with charts, roles and a buy list", async 
   await expect(page.getByTestId("stat-total")).toContainText("100/100");
   await expect(page.getByTestId("charts").locator("svg")).toHaveCount(2);
   await expect(page.getByTestId("roles")).toContainText("Ramp");
+  // A utility land that taps for mana is listed beside the spell count, not counted against the ramp maximum.
+  await expect(page.getByTestId("role-count-ramp")).toContainText(/\d+ \+ 1 land/);
+  await expect(page.getByTestId("roles")).not.toContainText("over");
   const buys = page.getByTestId("buys-total");
   if (await buys.count()) await expect(buys).toContainText("€");
   await expect(page.getByTestId("stat-buys")).toContainText("€");

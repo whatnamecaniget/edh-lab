@@ -300,7 +300,7 @@ acceptance:
 
 ### T-063 Core+web: role counts treat utility lands separately (F5)
 
-phase: P2 · priority: 2 · deps: none · model: sonnet/medium · status: todo
+phase: P2 · priority: 2 · deps: none · model: sonnet/medium · status: review
 paths: packages/core/src/build/**, packages/core/test/build/**, apps/web/src/lib/deckbuild/**, apps/web/e2e/deck-build.spec.ts
 goal: In 58 of 80 real-data decks a role is reported "over" only because nonbasic utility lands (Phyrexian Tower = ramp, Otawara = removal) add their role tags; spells alone are never over a max. Count only nonland cards toward min/max status; report lands that also fill a role separately (`RoleReport.lands`, shown as "16 + 1 land"). Leave the cap-lift pass but add a unit test forcing it (tiny all-ramp collection) checking status and the "Over the … cap" reason.
 acceptance: real-data F5 re-check (p2-real.test.ts, EDH_DATA_DIR) shows 0 of 80 decks "over" from lands alone; existing build scenarios green; role table e2e + screenshots updated; `pnpm check && pnpm test && pnpm build`.

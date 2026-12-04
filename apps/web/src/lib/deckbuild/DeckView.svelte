@@ -156,7 +156,7 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 						{#each deck.roles as r (r.role)}
 							<tr>
 								<th scope="row">{ROLE_LABEL[r.role]}</th>
-								<td class="num">{r.status === 'no-data' ? '–' : r.count}</td>
+								<td class="num" data-testid="role-count-{r.role}">{r.status === 'no-data' ? '–' : r.count}{#if r.status !== 'no-data' && r.lands > 0}{' '}<span class="landnote">+ {r.lands} {r.lands === 1 ? 'land' : 'lands'}</span>{/if}</td>
 								<td class="num">{r.min}–{r.max}</td>
 								<td><Chip tone={statusTone[r.status]}>{statusText(r)}</Chip></td>
 							</tr>
@@ -350,6 +350,7 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 	thead th { font-size: var(--text-xs); color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
 	tbody th { font-weight: 600; }
 	.num { text-align: right; font-variant-numeric: tabular-nums; }
+	.landnote { color: var(--muted); display: block; font-size: var(--text-xs); white-space: nowrap; }
 	.plain { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); font-size: var(--text-sm); }
 	.buy li { display: flex; justify-content: space-between; gap: var(--space-3); padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
 	.price { font-variant-numeric: tabular-nums; color: var(--accent-strong); white-space: nowrap; }
