@@ -325,7 +325,7 @@ Context, constraints, dependency waves and review focus: docs/phase3-cards-draft
 
 ### T-050 Core sim: types, seeded RNG, mana cost parser, library and London mulligan
 
-phase: P3 · priority: 1 · deps: none · model: opus/high · status: todo
+phase: P3 · priority: 1 · deps: none · model: opus/high · status: done (bd6dcba; opus reviewed APPROVE; follow-ups: landsAndFillers commanderCost option, simCard mv from mc, GameRecord field docs → fold into T-054)
 paths: packages/core/src/sim/types.ts, packages/core/src/sim/rng.ts, packages/core/src/sim/cost.ts, packages/core/src/sim/mulligan.ts, packages/core/src/sim/index.ts, packages/core/src/index.ts (one export line), packages/core/test/sim/rng.test.ts, packages/core/test/sim/cost.test.ts, packages/core/test/sim/mulligan.test.ts, packages/core/test/sim/fixtures.ts
 goal: The shared types every later sim card codes against, a fast seeded RNG with independent streams, a mana-cost parser, and game setup: commander(s) to the command zone, shuffle the rest into the library, draw seven, London mulligan with the multiplayer free first mulligan and a deterministic keep/bottom policy.
 acceptance:
