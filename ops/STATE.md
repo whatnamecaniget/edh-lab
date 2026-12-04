@@ -9,7 +9,7 @@ Phase: P2 (commanders, decks, buying). Gate P1 passed 2026-12-04 (T-037, docs/ga
 - Merged this session: T-034, T-018, T-016, T-028, T-023, T-035, T-024, T-021, T-025, T-030, T-036, T-040. Phase 2 cards T-040..T-047 written; T-037 (Gate P1) in progress (builder on t/T-037).
 - Pending: T-021 (approved on branch t/T-021; merge after CI on main confirms T-035 stabilised Lighthouse). Remaining follow-ups: T-022, T-025, T-029, T-030. Then Gate P1 (F1–F3) and Phase 2 cards.
 
-- Phase 2 in flight: Merged: T-041 ranker (70cccf9). Merged T-043 deck builder (12f20ce), pod e2e CI fix (7aa55fc). In flight: T-042 commanders page, T-044 deck builder page, T-045 upgrader core. Also merged: T-047 pod mode (909a488), T-048 search-warning tests (5f3bc6b).
+- Phase 2 in flight: Merged: T-041 ranker (70cccf9). Merged T-043 deck builder (12f20ce), pod e2e CI fix (7aa55fc). Merged T-042 commanders page (1430b8c); roles.json now shipped to site (7aaffb6). In flight: T-044 deck builder page, T-045 upgrader core. Next: T-046 upgrader page, T-049 polish. Also merged: T-047 pod mode (909a488), T-048 search-warning tests (5f3bc6b).
 
 ## Needs you
 

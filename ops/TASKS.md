@@ -221,7 +221,7 @@ acceptance: fixtures-based unit tests; documented scoring formula in code commen
 
 ### T-042 Web: commanders page (F4 UI)
 
-phase: P2 · priority: 2 · deps: T-041, T-019 · model: sonnet/medium + visual review · status: doing (t/T-042)
+phase: P2 · priority: 2 · deps: T-041, T-019 · model: sonnet/medium + visual review · status: done (1430b8c; visual avg ~8.3 min 8; full e2e 169/169; follow-ups in T-049)
 paths: apps/web/src/routes/commanders/**, apps/web/src/lib/commanders/**, apps/web/e2e/commanders.spec.ts
 goal: Ranked commander grid with breakdown panel (owned staples, combos, missing cost), filters (colour identity, budget), links to deck builder; DataGate + empty states.
 acceptance: e2e with fixtures; screenshots 390/768/1440 × both themes, visual avg ≥ 8, none < 7; axe clean.
@@ -267,3 +267,10 @@ phase: P2 · priority: 3 · deps: T-037 · model: sonnet/medium · status: done 
 paths: packages/core/src/search/**, packages/core/test/search/**
 goal: `r:mythic`, `is:reprint` (and any other unsupported Scryfall keyword) silently match everything. Either support them (needs per-printing rarity/reprint data — see docs/gate-p1.md Gaps) or return a parse warning surfaced by the search API. Also consider `eur>=` on lands (67 of ~70 missing in the Gate P1 diff) and adding pow/tou/loy to CardFace (data schema bump).
 acceptance: unit tests for each unsupported keyword producing a warning; `pnpm check && pnpm test`.
+
+### T-049 Polish: commanders page + ranker nits
+
+phase: P2 · priority: 3 · deps: T-044 · model: sonnet/medium · status: todo
+paths: apps/web/src/routes/commanders/**, apps/web/src/lib/commanders/**, apps/web/e2e/commanders.spec.ts, packages/core/src/rank/**, packages/core/test/rank/**
+goal: (1) set BUILDER_READY=true in lib/commanders/view.ts once /decks/build exists (T-044) and cover the link in e2e; (2) detail screenshots should capture the dialog foot (missing-cost list, fit, build button), and use a fixture with a real card image; (3) at 390 px stack card art above text in the dialog header; (4) ranker: complete combos should outweigh near-misses (many commanders tie at 0.57), rename/document highInclusion (default now 10); (5) dedupe the EDHREC/roles/combos loader between lib/commanders/feeds.ts and lib/deckbuild if T-044 added its own.
+acceptance: e2e + screenshots both themes; unit tests for the combo weighting; pnpm check && pnpm test.
