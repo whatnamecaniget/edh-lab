@@ -42,11 +42,21 @@ const ANCIENT_TOMB: Source = [C, 2];
 const BREEDING_POOL: Source = [G | U, 1];
 const HALLOWED_FOUNTAIN: Source = [W | U, 1];
 const TALISMAN_UB: Source = [U | B | C, 1];
+const STOMPING_GROUND: Source = [R | G, 1];
+const COMMAND_TOWER: Source = [ANY, 1];
+const RELIQUARY_TOWER: Source = [C, 1];
+const ROGUES_PASSAGE: Source = [C, 1];
 
-/** Pays and returns the result plus the `used` counts per source. */
-function payAll(pool: ManaPool, mc: string, x = 0): { ok: boolean; life: number; used: number[] } {
+/** Pays (with the default keep mask unless `keep` is given) and returns the result plus `used` per source. */
+function payAll(
+  pool: ManaPool,
+  mc: string,
+  x = 0,
+  keep?: number,
+): { ok: boolean; life: number; used: number[] } {
   const used = new Uint8Array(pool.count);
-  const r = pay(pool, parseManaCost(mc), x, used);
+  const cost = parseManaCost(mc);
+  const r = keep === undefined ? pay(pool, cost, x, used) : pay(pool, cost, x, used, keep);
   return { ok: r.ok, life: r.life, used: [...used] };
 }
 
@@ -153,29 +163,80 @@ describe("pay keeps flexibility", () => {
   });
 
   it("uses colourless and single-colour sources for generic before multicolour ones", () => {
-    const r = payAll(poolOf(WASTES, WASTES, FOREST, FOREST, BREEDING_POOL), "{2}");
-    expect(r.used[4]).toBe(0);
-    expect((r.used[0] ?? 0) + (r.used[1] ?? 0)).toBe(1);
-    expect((r.used[2] ?? 0) + (r.used[3] ?? 0)).toBe(1);
+    // Colourless is not kept by default, so both Wastes pay; keeping C spends one Wastes and one Forest.
+    const board = [WASTES, WASTES, FOREST, FOREST, BREEDING_POOL];
+    expect(payAll(poolOf(...board), "{2}").used).toEqual([1, 1, 0, 0, 0]);
+    const keepC = payAll(poolOf(...board), "{2}", 0, ANY | C);
+    expect(keepC.used[4]).toBe(0);
+    expect((keepC.used[0] ?? 0) + (keepC.used[1] ?? 0)).toBe(1);
+    expect((keepC.used[2] ?? 0) + (keepC.used[3] ?? 0)).toBe(1);
   });
 
-  it("never spends the last source of a mana type when another payment keeps it", () => {
-    // Wastes is the only colourless source: generic goes on the Forest and the dual instead.
-    const pool = poolOf([ANY, 1], FOREST, WASTES, BREEDING_POOL);
-    expect(payAll(pool, "{2}").used).toEqual([0, 1, 0, 1]);
+  it("keeps the five colours by default, not colourless: a colourless land pays generic first", () => {
+    const pool = poolOf(COMMAND_TOWER, FOREST, WASTES, BREEDING_POOL);
+    expect(payAll(pool, "{2}").used).toEqual([0, 1, 1, 0]);
+    expect(producibleColours(pool)).toBe(ANY);
+  });
+
+  it("a keep mask with C never spends the last colourless source when another payment keeps it", () => {
+    const pool = poolOf(COMMAND_TOWER, FOREST, WASTES, BREEDING_POOL);
+    expect(payAll(pool, "{2}", 0, ANY | C).used).toEqual([0, 1, 0, 1]);
     expect(producibleColours(pool)).toBe(ANY | C);
   });
 
-  it("pay {1}{R} from Plains + 2x Stomping Ground keeps W producible", () => {
-    const pool = poolOf(PLAINS, [R | G, 1], [R | G, 1]);
-    expect(payAll(pool, "{1}{R}").used).toEqual([0, 1, 1]);
-    expect(canPay(pool, parseManaCost("{W}"))).toBe(true);
+  it("Forest, Island, Breeding Pool, Reliquary Tower: {1}{G} spends Forest and Tower, keeping {G}{U}", () => {
+    const pool = poolOf(FOREST, ISLAND, BREEDING_POOL, RELIQUARY_TOWER);
+    expect(payAll(pool, "{1}{G}").used).toEqual([1, 0, 0, 1]);
+    expect(canPay(pool, parseManaCost("{G}{U}"))).toBe(true);
+    // Asked to keep C too, it keeps G, U and C (three types) instead.
+    const keepC = poolOf(FOREST, ISLAND, BREEDING_POOL, RELIQUARY_TOWER);
+    expect(payAll(keepC, "{1}{G}", 0, ANY | C).used).toEqual([1, 1, 0, 0]);
+    expect(producibleColours(keepC)).toBe(G | U | C);
+  });
+
+  it("Command Tower, Forest, Rogue's Passage, Breeding Pool: {2} spends Forest and Passage", () => {
+    const pool = poolOf(COMMAND_TOWER, FOREST, ROGUES_PASSAGE, BREEDING_POOL);
+    expect(payAll(pool, "{2}").used).toEqual([0, 1, 1, 0]);
+    expect(canPay(pool, parseManaCost("{W}{G}"))).toBe(true);
+    expect(canPay(pool, parseManaCost("{U}{B}"))).toBe(true);
+  });
+
+  it("keeps the most colours: Plains + Stomping Ground pays {1} with the Plains, keeping R and G", () => {
+    const pool = poolOf(PLAINS, STOMPING_GROUND);
+    expect(payAll(pool, "{1}").used).toEqual([1, 0]);
+    expect(producibleColours(pool)).toBe(R | G);
+  });
+
+  it("keeps the most colours: Stomping Ground, Plains, Island pay {1}{U} with Plains and Island", () => {
+    const pool = poolOf(STOMPING_GROUND, PLAINS, ISLAND);
+    expect(payAll(pool, "{1}{U}").used).toEqual([0, 1, 1]);
+    expect(producibleColours(pool)).toBe(R | G);
+  });
+
+  it("pay {1}{R} from Plains + 2x Stomping Ground keeps R and G (two colours) over W (one)", () => {
+    const pool = poolOf(PLAINS, STOMPING_GROUND, STOMPING_GROUND);
+    const r = payAll(pool, "{1}{R}");
+    expect(r.used[0]).toBe(1);
+    expect((r.used[1] ?? 0) + (r.used[2] ?? 0)).toBe(1);
+    expect(producibleColours(pool)).toBe(R | G);
+    // A caller that only cares about white keeps the Plains.
+    const white = poolOf(PLAINS, STOMPING_GROUND, STOMPING_GROUND);
+    expect(payAll(white, "{1}{R}", 0, W).used).toEqual([0, 1, 1]);
+    expect(canPay(white, parseManaCost("{W}"))).toBe(true);
   });
 
   it("pay {1} from Plains + 2x Stomping Ground keeps W producible", () => {
-    const pool = poolOf(PLAINS, [R | G, 1], [R | G, 1]);
+    const pool = poolOf(PLAINS, STOMPING_GROUND, STOMPING_GROUND);
     expect(payAll(pool, "{1}").used[0]).toBe(0);
     expect(producibleColours(pool)).toBe(W | R | G);
+  });
+
+  it("when as many colours can be kept either way, ties go to W, then U, B, R, G", () => {
+    expect(payAll(poolOf(PLAINS, ISLAND), "{1}").used).toEqual([0, 1]);
+    expect(payAll(poolOf(ISLAND, PLAINS), "{1}").used).toEqual([1, 0]);
+    expect(payAll(poolOf(FOREST, SWAMP, MOUNTAIN), "{2}").used).toEqual([1, 0, 1]);
+    // Only the keep mask counts: without W in it, U wins.
+    expect(payAll(poolOf(PLAINS, ISLAND), "{1}", 0, U | B | R | G).used).toEqual([1, 0]);
   });
 
   it("pays generic with the more redundant colour", () => {
@@ -406,9 +467,10 @@ describe("brute-force reference", () => {
     expect(payable).toBeGreaterThan(1000);
   });
 
-  it("after pay, no valid payment leaves a strictly larger set of producible mana types (300 random pools)", () => {
+  it("after pay, no valid payment keeps more of the kept mana types, ties to W, U, B, R, G, C (300 random pools)", () => {
     const rng = createRng(77);
     let checked = 0;
+    let withC = 0;
     for (let t = 0; t < 300; t++) {
       const n = 1 + rng.int(6);
       const sources: Source[] = [];
@@ -417,21 +479,35 @@ describe("brute-force reference", () => {
       for (let i = 1 + rng.int(4); i > 0; i--) mc += pick(rng, SYMBOLS);
       const x = mc.includes("X") ? rng.int(3) : 0;
       const cost = parseManaCost(mc);
-      const label = `${mc} x=${x} from ${JSON.stringify(sources)}`;
       const leftovers = bruteLeftovers(sources, cost, x);
-      const pool = poolOf(...sources);
-      const r = pay(pool, cost, x, new Uint8Array(pool.count));
-      expect(r.ok, label).toBe(leftovers.length > 0);
-      if (!r.ok) continue;
-      checked++;
-      const kept = producibleColours(pool);
-      expect(leftovers, label).toContain(kept);
-      const larger = leftovers.filter((l) => l !== kept && (l & kept) === kept);
-      expect(larger, label).toEqual([]);
+      // The default mask (the five colours), the five colours plus C, and a random mask.
+      for (const keep of [undefined, ANY | C, rng.int(64)]) {
+        const label = `${mc} x=${x} keep=${keep} from ${JSON.stringify(sources)}`;
+        const pool = poolOf(...sources);
+        const used = new Uint8Array(pool.count);
+        const r = keep === undefined ? pay(pool, cost, x, used) : pay(pool, cost, x, used, keep);
+        expect(r.ok, label).toBe(leftovers.length > 0);
+        if (!r.ok) continue;
+        checked++;
+        const left = producibleColours(pool);
+        expect(leftovers, label).toContain(left);
+        const mask = keep ?? ANY;
+        if (mask & C && left & C) withC++;
+        const best = leftovers.map((l) => l & mask).sort(keepPreference)[0];
+        expect(left & mask, label).toBe(best);
+      }
     }
-    expect(checked).toBeGreaterThan(150);
+    expect(checked).toBeGreaterThan(450);
+    expect(withC).toBeGreaterThan(20);
   });
 });
+
+/** Order of preference for kept type sets: more types first, then the set with W, then U, B, R, G, C. */
+function keepPreference(a: number, b: number): number {
+  if (popcount(a) !== popcount(b)) return popcount(b) - popcount(a);
+  for (const t of [W, U, B, R, G, C]) if ((a & t) !== (b & t)) return a & t ? -1 : 1;
+  return 0;
+}
 
 /**
  * Every producible-type mask a valid payment can leave behind. Valid payments use the choice `pay` makes:

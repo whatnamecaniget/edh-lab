@@ -216,9 +216,10 @@ export function maxX(pool: ManaPool, cost: ManaCost): number {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Paying: choose the preferred feasible two-brid/Phyrexian choice, set aside mana that keeps the most mana
-// types (see below), then assign coloured symbols one mana at a time, most constrained first, from the least
-// flexible source that keeps the rest payable; then generic from the least flexible sources.
+// Paying: choose the preferred feasible two-brid/Phyrexian choice, set aside mana that keeps the most of the
+// caller's kept mana types (see below), then assign coloured symbols one mana at a time, most constrained
+// first, from the least flexible source that keeps the rest payable; then generic from the least flexible
+// sources.
 
 const result: PayResult = { ok: false, life: 0 };
 let tried = new Uint8Array(64);
@@ -300,17 +301,60 @@ function spendColoured(pool: ManaPool, mask: number, used: Uint8Array): void {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Keeping mana types: before spending, `pay` sets aside one mana from sources covering as many of the
-// pool's mana types as it can while the cost stays payable. The set kept is inclusion-maximal: types are
-// added one at a time with an exact check (a small search over which sources to set aside), and the
-// family of keepable type sets is closed under subsets, so no payment can leave a strictly larger set.
+// Keeping mana types: before spending, `pay` sets aside one mana from sources that make a set of the
+// caller's "kept" mana types (default: the five colours) while the cost stays payable from the rest. It
+// tries the subsets of the kept types the pool can make from the most types to the fewest (ties: the set
+// with W, then U, B, R, G, C) and takes the first one an exact search can set aside, so no valid payment
+// leaves more kept types producible. Set-aside sources are the most flexible ones; the rest pay.
 
-/** Mana types in the order `pay` tries to keep them: colours first, colourless last. */
-const KEEP_ORDER = [MANA.W, MANA.U, MANA.B, MANA.R, MANA.G, MANA.C] as const;
+/** The five colours: the mana types `pay` keeps producible unless told otherwise. */
+const COLOURS = MANA.W | MANA.U | MANA.B | MANA.R | MANA.G;
+
+/**
+ * All 64 mana-type sets in the order `pay` tries to keep them: more types first; among sets of one size,
+ * the one with W first, then U, B, R, G, C. Index 63 is the empty set.
+ */
+const KEEP_SETS = keepSets();
+
+function keepSets(): Uint8Array {
+  // Sort key: type count, then the type bits read W-first (W is the most significant).
+  const key = (m: number): number => {
+    let k = 0;
+    for (let b = 0; b < 6; b++) if (m & (1 << b)) k |= 32 >> b;
+    return popcount(m) * 64 + k;
+  };
+  const sets = Array.from({ length: 64 }, (_, m) => m).sort((a, b) => key(b) - key(a));
+  return Uint8Array.from(sets);
+}
+
 const keepStack = new Int32Array(8);
 const keepBest = new Int32Array(8);
 let keepBestN = 0;
-let keepBestCovered = 0;
+/** Sources with mana, most flexible (`RANK`) first, ties by index: the order sources are set aside in. */
+let keepOrder = new Int32Array(64);
+let keepOrderN = 0;
+
+/**
+ * Fills `keepOrder` (allocation only when the pool outgrows it) and returns the most `target` types one
+ * source makes.
+ */
+function orderForKeeping(pool: ManaPool, target: number): number {
+  const { colours, amount } = pool;
+  if (keepOrder.length < pool.count) keepOrder = new Int32Array(colours.length);
+  keepOrderN = 0;
+  let cover = 0;
+  for (let i = 0; i < pool.count; i++) {
+    const rank = RANK[colours[i] ?? 0] ?? 0;
+    if ((amount[i] ?? 0) === 0 || rank === 0) continue;
+    cover = Math.max(cover, popcount((colours[i] ?? 0) & target));
+    let j = keepOrderN++;
+    for (; j > 0 && (RANK[colours[keepOrder[j - 1] ?? 0] ?? 0] ?? 0) < rank; j--) {
+      keepOrder[j] = keepOrder[j - 1] ?? 0;
+    }
+    keepOrder[j] = i;
+  }
+  return cover;
+}
 
 /** Does a source before `i` make exactly the same types and still have mana? (It was tried already.) */
 function hasEarlierTwin(pool: ManaPool, i: number): boolean {
@@ -321,21 +365,24 @@ function hasEarlierTwin(pool: ManaPool, i: number): boolean {
 
 /**
  * Can one mana from each of a few sources be set aside so the set-aside sources make every type in
- * `target` and the loaded demand is still payable from the rest? On success the sources are recorded in
- * `keepBest`. The pool is restored either way. Depth ≤ 6: each level covers at least one new type.
+ * `target` and the loaded demand is still payable from the rest? Exact: every source making the lowest
+ * missing type is tried (most flexible first, so the least flexible are left to pay). On success the
+ * sources are recorded in `keepBest`. The pool is restored either way. Depth ≤ 6: each level covers at
+ * least one new type.
  */
 function keepSearch(pool: ManaPool, target: number, covered: number, depth: number): boolean {
   const missing = target & ~covered;
   if (missing === 0) {
     for (let d = 0; d < depth; d++) keepBest[d] = keepStack[d] ?? 0;
     keepBestN = depth;
-    keepBestCovered = covered;
     return true;
   }
   const t = missing & -missing;
   const { colours, amount } = pool;
-  for (let i = 0; i < pool.count; i++) {
+  for (let o = 0; o < keepOrderN; o++) {
+    const i = keepOrder[o] ?? 0;
     const m = colours[i] ?? 0;
+    // Twins share a rank and keep index order in `keepOrder`, so the earlier twin was tried at this level.
     if ((m & t) === 0 || (amount[i] ?? 0) === 0 || hasEarlierTwin(pool, i)) continue;
     amount[i] = (amount[i] ?? 0) - 1;
     keepStack[depth] = i;
@@ -376,36 +423,53 @@ function keepChoice(
  * Uint8Array, holds counts modulo 256: clear it each turn. Phyrexian symbols are paid with mana whenever
  * the rest stays payable, else 2 life each (`life`); an engine that prefers life can precompile a copy of
  * the cost with an empty `phyrexian` list and add 2 life per symbol itself. Two-brid symbols are paid with
- * their colour when possible. Among payments with that choice, the one used leaves an inclusion-maximal
- * set of producible mana types (it never spends the last source of a type when another payment would keep
- * it); within that, coloured symbols are paid most constrained first and generic from the least flexible
- * sources. On failure nothing changes. The returned object is reused by the next call.
+ * their colour when possible. Among payments with that choice, the one used leaves as many of the `keep`
+ * mana types producible as any payment can (default the five colours; pass e.g. the deck's colour identity,
+ * plus `MANA.C` if it has {C} symbols), ties going to the set with W, then U, B, R, G, C. Within that, the
+ * most flexible sources are kept, coloured symbols are paid most constrained first and generic from the
+ * least flexible sources (colourless-only first). On failure nothing changes. The returned object is reused
+ * by the next call.
  */
-export function pay(pool: ManaPool, cost: ManaCost, x: number, used: Uint8Array): Readonly<PayResult> {
+export function pay(
+  pool: ManaPool,
+  cost: ManaCost,
+  x: number,
+  used: Uint8Array,
+  keep: ColourMask = COLOURS,
+): Readonly<PayResult> {
   result.ok = false;
   result.life = 0;
   const k = Math.min(cost.twoBrid.length, CHOICE_LIMIT);
   const bits = choiceBits(cost, true);
   let score = -1;
+  let choice = -1;
   for (let c = 0; c < 1 << bits; c++) {
     const s = choiceScore(c, k);
     if (s <= score) continue;
     loadDemand(cost, x, c);
-    if (fits(pool)) score = s;
+    if (fits(pool)) {
+      score = s;
+      choice = c;
+    }
   }
-  if (score < 0) return result;
+  if (choice < 0) return result;
 
-  const available = producibleColours(pool);
-  let choice = keepChoice(pool, cost, x, bits, score, available);
-  if (choice < 0) {
-    choice = keepChoice(pool, cost, x, bits, score, 0); // succeeds: a choice with this score fits
-    let kept = 0;
-    for (const t of KEEP_ORDER) {
-      if ((available & t) === 0 || kept & t) continue;
-      const c = keepChoice(pool, cost, x, bits, score, kept | t);
+  // Every choice with this score needs the same amount of mana, so `spare` holds for all of them. Each
+  // set-aside source takes one spare mana, so at most `spare * cover` types can be kept.
+  keepBestN = 0;
+  loadDemand(cost, x, choice);
+  const target = producibleColours(pool) & keep;
+  const spare = totalMana(pool) - colouredNeed() - genericNeed;
+  if (target !== 0 && spare > 0) {
+    const reach = spare * orderForKeeping(pool, target);
+    // The last entry, the empty set, is skipped: `choice` already pays keeping nothing.
+    for (let s = 0; s < 63; s++) {
+      const set = KEEP_SETS[s] ?? 0;
+      if ((set & ~target) !== 0 || popcount(set) > reach) continue;
+      const c = keepChoice(pool, cost, x, bits, score, set);
       if (c >= 0) {
         choice = c;
-        kept = keepBestCovered & available;
+        break;
       }
     }
   }
