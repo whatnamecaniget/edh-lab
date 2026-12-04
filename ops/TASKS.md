@@ -367,7 +367,7 @@ acceptance:
 
 ### T-052 Core sim: mana sources and payment solver
 
-phase: P3 · priority: 1 · deps: T-050 · model: opus/high · status: todo
+phase: P3 · priority: 1 · deps: T-050 · model: opus/high · status: done (4e16d21 via branch t/T-052b; opus reviewed 3 rounds (escalated to xhigh for round 3); pay(pool,cost,x,used,keep) keeps most colours, T-055 passes keep mask + life-first Phyrexian)
 paths: packages/core/src/sim/mana.ts, packages/core/src/sim/index.ts (export line), packages/core/test/sim/mana.test.ts
 goal: Decide fast whether a set of untapped sources can pay a `ManaCost` (coloured pips, hybrid, two-brid, Phyrexian, `{C}`, generic, X) and pay it choosing sources that keep the most flexibility; report the most mana available and which identity colours can be produced.
 acceptance:
