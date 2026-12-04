@@ -1,6 +1,6 @@
 # State
 
-Phase: P2 (commanders, decks, buying). Gate P1 passed 2026-12-04 (T-037, docs/gate-p1.md). Updated by local orchestrator (session 3). See ops/HANDOFF.md.
+Phase: P3 (goldfish simulator). Gate P2 passed 2026-12-04 (docs/gate-p2.md recheck: F4/F5/F8 pass, F6 partial = owner import). Updated by local orchestrator (session 5). See ops/HANDOFF.md.
 
 ## Now
 
@@ -9,9 +9,11 @@ Phase: P2 (commanders, decks, buying). Gate P1 passed 2026-12-04 (T-037, docs/ga
 - Merged this session: T-034, T-018, T-016, T-028, T-023, T-035, T-024, T-021, T-025, T-030, T-036, T-040. Phase 2 cards T-040..T-047 written; T-037 (Gate P1) in progress (builder on t/T-037).
 - Pending: T-021 (approved on branch t/T-021; merge after CI on main confirms T-035 stabilised Lighthouse). Remaining follow-ups: T-022, T-025, T-029, T-030. Then Gate P1 (F1–F3) and Phase 2 cards.
 
-- Phase 2 in flight: Merged: T-041 ranker (70cccf9). Merged T-043 deck builder (12f20ce), pod e2e CI fix (7aa55fc). Merged T-042 commanders page (1430b8c); roles.json now shipped to site (7aaffb6). Merged T-045 upgrader core (d7eb3fc). Merged T-044 deck builder page (ac52d3b). Merged T-046 upgrader page (21e185c). Merged T-049 polish (1e2604b). Gate P2 run (docs/gate-p2.md): F5/F8 pass, F4 FAIL (colour coverage + cost cap → T-062), F6 partial (Wants format unverified). Merged T-061 partner pairs (92d7fae); Merged T-062 ranker colour coverage (e7373b5); T-064 pair UI merged locally (f69588e, unpushed); T-065 coverage UI built on t/T-065 (af778ef), awaiting review; Merged T-063 role counts (5d6fb4f); T-064 pair UI. Phase 3 cards wait for Gate P2 pass. Phase 3 cards drafted in docs/phase3-cards-draft.md (T-050..T-060; move into TASKS.md after Gate P2). Then Phase 2 gate. Also merged: T-047 pod mode (909a488), T-048 search-warning tests (5f3bc6b).
+- Phase 2 in flight: Merged: T-041 ranker (70cccf9). Merged T-043 deck builder (12f20ce), pod e2e CI fix (7aa55fc). Merged T-042 commanders page (1430b8c); roles.json now shipped to site (7aaffb6). Merged T-045 upgrader core (d7eb3fc). Merged T-044 deck builder page (ac52d3b). Merged T-046 upgrader page (21e185c). Merged T-049 polish (1e2604b). Gate P2 run (docs/gate-p2.md): F5/F8 pass, F4 FAIL (colour coverage + cost cap → T-062), F6 partial (Wants format unverified). Merged T-061 partner pairs (92d7fae); Merged T-062 ranker colour coverage (e7373b5); T-064 pair UI merged locally (f69588e, unpushed); T-065 coverage UI merged (c97f1d4); Gate P2 recheck merged (4f62aa0); Phase 3 cards in TASKS.md, wave 1 (T-050, T-053) building; Merged T-063 role counts (5d6fb4f); T-064 pair UI. Phase 3 cards wait for Gate P2 pass. Phase 3 cards drafted in docs/phase3-cards-draft.md (T-050..T-060; move into TASKS.md after Gate P2). Then Phase 2 gate. Also merged: T-047 pod mode (909a488), T-048 search-warning tests (5f3bc6b).
 
 ## Needs you
+
+- F6: do one live Cardmarket Wants import with a double-faced card to confirm the export format (Gate P2 partial, non-blocking).
 
 - PUSH BLOCKED (2026-12-04): active gh account switched to Syberialist, push returns 403. Run `gh auth switch --user whatnamecaniget`, then `git push origin main` from D:Claudeedh-lab (local main is ahead by several commits: T-064 merge f69588e + ops).
 
