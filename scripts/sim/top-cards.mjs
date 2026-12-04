@@ -3,6 +3,7 @@
 //   default: reads cards.json.gz and roles.json from origin/data (needs the ref locally: git fetch origin data --depth 1).
 //   --all        also list cards that are fully captured (default lists only cards with unmodelled roles or no behaviour)
 //   --no-models  profile from Oracle text alone (HAND_MODELS ignored): shows what models are still needed
+//   `--all --no-models` prints the full top 300 text profile, one line per card.
 // Needs Node >= 22.18 (runs the TypeScript sources directly).
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";

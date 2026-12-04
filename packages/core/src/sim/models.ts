@@ -7,7 +7,7 @@
  */
 import { type CardProfile, MANA } from "./types.ts";
 
-const { B, G, R } = MANA;
+const { B, G, R, U, W } = MANA;
 
 /** Any colour (a Treasure's mana). The payment solver only ever asks for identity colours. */
 const ANY = MANA.W | MANA.U | MANA.B | MANA.R | MANA.G;
@@ -40,7 +40,7 @@ export const HAND_MODELS: Readonly<Record<string, CardModel>> = {
   // Dockside Extortionist
   "697bcfe1-ecbf-42a1-bfc7-0766d48ca56b": {
     mana: { amount: 3, colours: ANY, sick: false, once: true },
-    note: "Three Treasures once: assumes opponents control three artifacts and enchantments between them.",
+    note: "Three Treasures once: assumes opponents control three artifacts and enchantments between them (banned in Commander).",
   },
   // Mystic Remora
   "8a52f3c0-2552-4425-b2e3-5496eb2232a7": {
@@ -70,8 +70,8 @@ export const HAND_MODELS: Readonly<Record<string, CardModel>> = {
   },
   // Wild Growth
   "706ae742-1807-44b7-a4fa-f2e26f61519a": {
-    mana: { amount: 1, colours: G, sick: false, once: false },
-    note: "One extra {G} per turn, the turn it enters included: assumes an untapped land to enchant that is tapped for mana.",
+    mana: { amount: 1, colours: G, sick: true, once: false },
+    note: "One extra {G} per turn from the next turn on: assumes a land to enchant that is tapped for mana every turn.",
   },
   // Harrow
   "705509e9-a034-4a5a-9c65-66f58748b8a2": {
@@ -81,12 +81,12 @@ export const HAND_MODELS: Readonly<Record<string, CardModel>> = {
   // Sylvan Library
   "92eed395-62ca-4293-882b-8565c40daab5": {
     draw: { onCast: 0, perTurn: 1 },
-    note: "One extra card per turn: draws two extra, puts one back, pays no life.",
+    note: "One extra card per turn: draws two extra, pays 4 life to keep one and puts the other back (own life is not tracked).",
   },
   // Reflecting Pool
   "67f43ac6-2a58-4b53-b5d7-0330e2a252e2": {
     land: { colours: ANY, amount: 1, tapped: "never" },
-    note: "Taps for one mana of any colour of the deck: assumes lands that can make each colour.",
+    note: "Taps for one mana of any colour of the deck: assumes another land in play that can make each colour.",
   },
   // Urborg, Tomb of Yawgmoth
   "db6174d7-211d-4817-b8e4-8384594c83f9": {
@@ -154,19 +154,19 @@ export const HAND_MODELS: Readonly<Record<string, CardModel>> = {
   },
   // Chrome Mox
   "ec3d4466-547c-4e02-b1b5-a156ec4637e9": {
-    note: "not modelled: imprinting exiles a card from hand and its cost is {0}, so a model would give free mana.",
+    note: "not modelled: the card it exiles from hand can't be charged, so a model would be a free rock.",
   },
   // Mox Diamond
   "f3c5978a-70fa-431f-933b-b954bd0db0ea": {
-    note: "not modelled: discards a land and its cost is {0}, so a model would give free mana.",
+    note: "not modelled: the land it discards can't be charged, so a model would be a free rock.",
   },
   // Mox Opal
   "de2440de-e948-4811-903c-0bbe376ff64d": {
-    note: "not modelled: needs metalcraft (three artifacts) and its cost is {0}, so a model would give free mana.",
+    note: "not modelled: needs metalcraft (three artifacts), which the sim can't check, so a model would be a free rock.",
   },
   // Mox Amber
   "7a43bd27-fdd8-41f0-9bc4-92568f3408f1": {
-    note: "not modelled: needs a legendary creature or planeswalker and its cost is {0}, so a model would give free mana.",
+    note: "not modelled: needs a legendary creature or planeswalker, which the sim can't check, so a model would be a free rock.",
   },
   // Windfall
   "08becc07-28bc-4a2f-a6b0-28a2998d2f50": {
@@ -218,7 +218,7 @@ export const HAND_MODELS: Readonly<Record<string, CardModel>> = {
   },
   // Everflowing Chalice
   "0a79237e-0811-4a8a-bd4d-db3ca91bff22": {
-    note: "not modelled: multikicker {2} sets its mana and its cost is {0}, so a model would give free mana.",
+    note: "not modelled: its mana comes from multikicker {2}, which the sim can't pay, so a model would be a free rock.",
   },
   // Archmage Emeritus
   "8305d576-21d8-4ce7-8eda-a7cd9793aca5": {
@@ -259,9 +259,43 @@ export const HAND_MODELS: Readonly<Record<string, CardModel>> = {
   // Urza's Saga
   "4c6a0c30-b547-4eff-8ff4-0ca25803c076": {
     note: "not modelled: gains its mana ability after chapter I and is sacrificed after chapter III, which a land model cannot state.",
+    unmodelled: ["ramp", "tutor"],
   },
   // Cabal Coffers
   "7358e164-5704-4e78-9b21-6a9bf2a968ce": {
     note: "not modelled: mana scales with your Swamps and costs {2} to activate.",
+  },
+  // Modal double-faced cards with a land back: played as the land, the goldfish-faithful choice.
+  // Sink into Stupor // Soporific Springs
+  "bcc6eece-75ea-494c-b33a-d4477d504e0b": {
+    kind: "land",
+    power: 0,
+    haste: false,
+    land: { colours: U, amount: 1, tapped: "never" },
+    note: "Played as the land back (a goldfish has no use for the spell): taps for {U}, pays 3 life to enter untapped.",
+  },
+  // Fell the Profane // Fell Mire
+  "053a69d8-2b5e-4f14-8b02-ca405891dc4a": {
+    kind: "land",
+    power: 0,
+    haste: false,
+    land: { colours: B, amount: 1, tapped: "never" },
+    note: "Played as the land back (a goldfish has no use for the spell): taps for {B}, pays 3 life to enter untapped.",
+  },
+  // Malakir Rebirth // Malakir Mire
+  "a731e87b-8d99-4b64-8ee3-8e540d652366": {
+    kind: "land",
+    power: 0,
+    haste: false,
+    land: { colours: B, amount: 1, tapped: "always" },
+    note: "Played as the land back (a goldfish has no use for the spell): taps for {B}, enters tapped.",
+  },
+  // Witch Enchanter // Witch-Blessed Meadow
+  "0355249a-8e4e-41db-9cea-1b901faffbe6": {
+    kind: "land",
+    power: 0,
+    haste: false,
+    land: { colours: W, amount: 1, tapped: "never" },
+    note: "Played as the land back (a goldfish has no use for the spell): taps for {W}, pays 3 life to enter untapped.",
   },
 };

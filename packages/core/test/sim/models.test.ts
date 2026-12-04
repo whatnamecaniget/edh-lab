@@ -125,12 +125,25 @@ describe("HAND_MODELS table", () => {
     }
   });
 
+  it("a modal double-faced card with a land back is a land model that is a land of one colour", () => {
+    const mdfc = ENTRIES.filter(([, m]) => m.kind === "land");
+    expect(mdfc.length).toBe(4);
+    for (const [oid, m] of mdfc) {
+      expect(m.land?.amount, oid).toBe(1);
+      expect(m.power, oid).toBe(0);
+      expect(m.haste, oid).toBe(false);
+    }
+  });
+
   it('a "not modelled" entry sets no behaviour field', () => {
     let n = 0;
     for (const [oid, m] of ENTRIES) {
       if (!m.note.startsWith("not modelled:")) continue;
       n++;
-      expect(Object.keys(m), oid).toEqual(["note"]);
+      expect(
+        Object.keys(m).filter((k) => k !== "unmodelled"),
+        oid,
+      ).toEqual(["note"]);
       expect(m.note.length, oid).toBeGreaterThan("not modelled: ".length + 8);
     }
     expect(n).toBeGreaterThan(0);
