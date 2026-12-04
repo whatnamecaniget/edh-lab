@@ -296,6 +296,35 @@ test("on a phone the list is compact and Roles come before the card list", async
   const roles = await page.getByTestId("roles").boundingBox();
   const list = await page.getByTestId("group-ramp").boundingBox();
   expect(roles?.y ?? Number.POSITIVE_INFINITY).toBeLessThan(list?.y ?? 0);
+  // One line per card, at most 44px tall, and only the first group starts open.
+  const row = await page.getByTestId("pick").first().boundingBox();
+  expect(row?.height ?? 999).toBeLessThanOrEqual(44);
+  await expect(page.getByTestId("group-ramp")).toHaveJSProperty("open", true);
+  await expect(page.locator("details.group").nth(1)).toHaveJSProperty("open", false);
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  console.log(`builder filled page height at 390px: ${height}`);
+  expect(height).toBeLessThan(5000);
+  const wide = await page.evaluate(() =>
+    [...document.querySelectorAll("body *")]
+      .filter((e) => e.getBoundingClientRect().right > window.innerWidth + 0.5)
+      .slice(0, 5)
+      .map((e) => `${e.tagName}.${e.className}`),
+  );
+  expect(wide).toEqual([]);
+});
+
+test("the reports come before the card list in the DOM, so tab order matches the page", async ({ page }) => {
+  await serve(page);
+  await importOwned(page);
+  await build(page);
+  const before = await page.evaluate(() => {
+    const side = document.querySelector(".side") as Node;
+    const main = document.querySelector(".main") as Node;
+    return Boolean(side.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  expect(before).toBe(true);
+  // Group summaries are named by their text, not by the arrow glyph.
+  await expect(page.locator("details.group").first().locator("summary")).toHaveAccessibleName(/^Ramp \d+$/);
 });
 
 test("without EDHREC data the builder says so and still builds", async ({ page }) => {

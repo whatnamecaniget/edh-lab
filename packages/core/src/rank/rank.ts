@@ -19,10 +19,12 @@
  *               near-misses can never add up to one complete combo (0.9 < 1, the weight of the weakest
  *               complete combo), so a commander with a finished combo always beats one with only near-misses,
  *               and more near-misses still rank above fewer (the curve is strictly increasing, so the
- *               old tie at "five near-misses" is gone). Combos are the Spellbook ones inside the colour identity that need no other commander and are
- *               this commander's plan: the commander is a piece, or at least min(2, pieces) pieces are on
- *               its EDHREC list with synergy > 0 (a combo that merely contains Sol Ring is not);
- *               variants with the same piece set count once (the most popular one is shown);
+ *               old tie at "five near-misses" is gone).
+ *               Combos considered: the Spellbook ones inside the colour identity that need no other
+ *               commander and are this commander's plan: the commander is a piece, or at least
+ *               min(2, pieces) pieces are on its EDHREC list with synergy > 0 (a combo that merely
+ *               contains Sol Ring is not); variants with the same piece set count once (the most
+ *               popular one is shown);
  *               w_c = m_c · (2 if the commander is a piece, else 1);
  *               m_c = 1 (complete), 0.25 (1 missing), 0.1 (2 missing). The commander is always available.
  *   cost      = costScaleEur / (costScaleEur + buyEur)
@@ -150,7 +152,7 @@ function resolveConfig(opts: RankOptions): Config {
     costScaleEur: num(opts.costScaleEur, 50, 1e-9),
     maxMissingComboPieces: Math.floor(num(opts.maxMissingComboPieces, 2, 0, 2)),
     comboSaturation: num(opts.comboSaturation, 3, 1e-9),
-    comboTopN: Math.floor(num(opts.comboTopN, 5, 0)),
+    comboTopN: Math.floor(num(opts.comboTopN, 5, 1)),
     ownedCommandersOnly: opts.ownedCommandersOnly === true,
     viableOnly: opts.viableOnly === true,
     // Missing, non-finite or negative: no limit.
@@ -524,7 +526,8 @@ function scoreCombos(
     if (p.combo.popularity !== undefined) match.popularity = p.combo.popularity;
     (missing.length === 0 ? complete : near).push(match);
   }
-  // Only the best few combos count: a deck runs a handful, and long tails of near misses are noise.
+  // Only the best few complete combos count: a deck runs a handful. Near misses are folded into one
+  // capped term instead (see NEAR_CAP), so a long tail of them can never outweigh a finished combo.
   completeW.sort((a, b) => b - a);
   const raw =
     completeW.slice(0, ctx.cfg.comboTopN).reduce((s, w) => s + w, 0) + NEAR_CAP * (1 - Math.exp(-nearW));

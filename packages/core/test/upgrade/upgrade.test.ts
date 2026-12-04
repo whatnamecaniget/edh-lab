@@ -109,6 +109,18 @@ describe("suggestUpgrades", () => {
     expect(bought).toBeGreaterThan(20);
   });
 
+  it("a NaN budget or card cap falls back to the defaults instead of breaking the limits", () => {
+    const s = all[0] as Scenario;
+    const base = suggestUpgrades(s.deck, s.collection, pool, sample.edhrec, sample.roles, new Map(), {});
+    const nan = suggestUpgrades(s.deck, s.collection, pool, sample.edhrec, sample.roles, new Map(), {
+      budgetEur: Number.NaN,
+      maxCardEur: Number.NaN,
+    });
+    expect(nan).toEqual(base);
+    expect(nan.budgetEur).toBe(25);
+    expect(nan.totalEur).toBeLessThanOrEqual(25);
+  });
+
   it("a zero budget buys nothing that costs money", () => {
     const r = run(all[0] as Scenario, { budgetEur: 0 });
     expect(r.buys.filter((b) => b.eur > 0)).toEqual([]);

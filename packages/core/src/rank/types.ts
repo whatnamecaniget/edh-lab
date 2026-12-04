@@ -83,7 +83,7 @@ export interface RankOptions {
   maxMissingComboPieces?: number;
   /** Combo raw score at which the combo component reaches 1 - 1/e (~0.63). Default 3. */
   comboSaturation?: number;
-  /** Only this many of the best combos (by weight) add to the raw combo score. Default 5. */
+  /** Only this many of the best complete combos (by weight) add to the raw combo score; near misses are capped separately. At least 1; smaller or invalid values use the default 5. */
   comboTopN?: number;
   /** Rank only commanders you own. Default false. */
   ownedCommandersOnly?: boolean;

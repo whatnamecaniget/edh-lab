@@ -1,5 +1,5 @@
 import type { EdhrecInput, RolesInput } from "@edh-lab/core";
-import { fetchJson } from "$lib/commanders/feeds";
+import { fetchJson, sharedMemo } from "$lib/commanders/feeds";
 
 /** The two data-branch files the deck builder needs beyond cards.json.gz. Both are optional. */
 export interface BuildData {
@@ -19,10 +19,14 @@ const isEdhrec = (v: unknown): v is EdhrecInput =>
 const isRoles = (v: unknown): v is RolesInput => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Loads `edhrec.json.gz` and `roles.json` from `${base}/data/`. A missing or broken file is reported, not thrown. */
-export async function loadBuildData(fetchFn: typeof fetch, base: string): Promise<BuildData> {
+export async function loadBuildData(
+  fetchFn: typeof fetch,
+  base: string,
+  memo?: Map<string, Promise<unknown>>,
+): Promise<BuildData> {
   const [e, r] = await Promise.allSettled([
-    fetchJson<unknown>({ fetch: fetchFn, base }, "edhrec.json.gz"),
-    fetchJson<unknown>({ fetch: fetchFn, base }, "roles.json"),
+    fetchJson<unknown>({ fetch: fetchFn, base, memo }, "edhrec.json.gz"),
+    fetchJson<unknown>({ fetch: fetchFn, base, memo }, "roles.json"),
   ]);
   const edhrec = e.status === "fulfilled" && isEdhrec(e.value) ? e.value : null;
   const roles = r.status === "fulfilled" && isRoles(r.value) ? r.value : null;
@@ -38,7 +42,7 @@ let cached: Promise<BuildData> | null = null;
 
 /** In-memory cache for the page session; a total failure is not cached, so a retry can succeed. */
 export function getBuildData(fetchFn: typeof fetch, base: string): Promise<BuildData> {
-  cached ??= loadBuildData(fetchFn, base).then((d) => {
+  cached ??= loadBuildData(fetchFn, base, sharedMemo).then((d) => {
     if (!d.hasEdhrec && !d.hasRoles) cached = null;
     return d;
   });

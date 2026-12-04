@@ -42,9 +42,16 @@ let groupBy = $state<GroupBy>("role");
 let addQuery = $state("");
 /** Tiles show the art; the list is one line per card, for long decks and small screens. */
 let layout = $state<"tiles" | "list">("tiles");
+/** On small screens only the first group starts open, so the page is not thousands of pixels long. */
+let compact = $state(false);
 onMount(() => {
-  if (matchMedia("(max-width: 639px)").matches) layout = "list";
+  if (matchMedia("(max-width: 1099px)").matches) {
+    layout = "list";
+    compact = true;
+  }
 });
+
+const noEdhrec = $derived(deck.commanders.some((c) => !edhrec.commanders[c.oid]));
 
 const groups = $derived(groupPicks(deck, groupBy));
 const count = $derived(deck.picks.reduce((n, p) => n + p.qty, 0) + deck.commanders.length);
@@ -118,6 +125,10 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 			{/if}
 		</div>
 
+		{#if noEdhrec && Object.keys(edhrec.commanders).length > 0}
+			<div data-testid="no-edhrec-commander"><Banner tone="warn" title="No EDHREC data for this commander">Picks use card popularity and role targets only, and the buy list may be empty or thin.</Banner></div>
+		{/if}
+
 		<Panel as="div">
 			<div class="stats">
 				<div data-testid="stat-total"><Stat label="Cards" value="{count}/100" /></div>
@@ -135,6 +146,48 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 	<Charts stats={deck.stats} identity={deck.colourIdentity} />
 
 	<div class="cols">
+		<!-- Reports come first in the DOM so tab order matches what a phone shows; wide screens place them on the right. -->
+		<aside class="side" aria-label="Deck reports">
+			<Panel as="section" aria-labelledby="roles-h" data-testid="roles">
+				<h2 id="roles-h">Roles</h2>
+				<table>
+					<thead><tr><th scope="col">Role</th><th scope="col" class="num">Cards</th><th scope="col" class="num">Target</th><th scope="col">Status</th></tr></thead>
+					<tbody>
+						{#each deck.roles as r (r.role)}
+							<tr>
+								<th scope="row">{ROLE_LABEL[r.role]}</th>
+								<td class="num">{r.status === 'no-data' ? '–' : r.count}</td>
+								<td class="num">{r.min}–{r.max}</td>
+								<td><Chip tone={statusTone[r.status]}>{statusText(r)}</Chip></td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</Panel>
+
+			{#if deck.shortfalls.length}
+				<Panel as="section" aria-labelledby="short-h" data-testid="shortfalls">
+					<h2 id="short-h">What the builder could not do</h2>
+					<ul class="plain">
+						{#each deck.shortfalls as s, i (i)}<li>{s.message}</li>{/each}
+					</ul>
+				</Panel>
+			{/if}
+
+			<Panel as="section" aria-labelledby="buys-h" data-testid="buys">
+				<h2 id="buys-h">Buy list</h2>
+				{#if buys.length === 0}
+					<p class="muted">Nothing to buy. Every card is in your collection{budgetEur > 0 ? ' or a basic land' : ''}.</p>
+				{:else}
+					<p class="total" data-testid="buys-total">{eur(deck.buys.totalEur)} <span class="muted">for {deck.buys.count} {deck.buys.count === 1 ? 'card' : 'cards'}{deck.buys.unpriced ? `, ${deck.buys.unpriced} without a price` : ''}</span></p>
+					<ul class="plain buy">
+						{#each buys as p (p.card.oid)}
+							<li><span>{p.card.name}</span><span class="price">{p.eur === null ? 'No price' : eur(p.eur)}</span></li>
+						{/each}
+					</ul>
+				{/if}
+			</Panel>
+		</aside>
 		<div class="main">
 			{#if swaps.length}
 				<Panel as="section" aria-labelledby="swaps-h" data-testid="swaps">
@@ -201,17 +254,17 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 					{/each}
 				</div>
 
-				{#each groups as g (g.key)}
-					<details class="group" open data-testid="group-{g.key.replace(/\W/g, '')}">
-						<summary><h3>{g.label} <span class="n">{g.count}</span></h3></summary>
+				{#each groups as g, gi (g.key)}
+					<details class="group" open={!compact || gi === 0} data-testid="group-{g.key.replace(/\W/g, '')}">
+						<summary><span class="arrow" aria-hidden="true"></span><h3>{g.label} <span class="n">{g.count}</span></h3></summary>
 						{#if layout === 'list'}
 						<ul class="lines">
 							{#each g.picks as p (p.card.oid)}
 								<li class="line" data-testid="pick">
-									<span class="lname">{#if p.qty > 1}{p.qty}× {/if}{p.card.name}</span>
-									{#if p.source === 'buy'}<Chip tone="warn">Buy {p.eur === null ? '' : eur(p.eur)}</Chip>{:else if p.source === 'owned'}<Chip tone="success">Owned</Chip>{:else}<Chip>Basic land</Chip>{/if}
-									{#if p.source === 'basic'}<Button size="sm" onclick={() => onadd(p.card)}><span class="sr">Add another {p.card.name}</span><span aria-hidden="true">+1</span></Button>{/if}
-									<Button size="sm" variant="ghost" onclick={() => onremove(p.card.oid)}><span class="sr">Remove {p.qty > 1 ? 'one ' : ''}{p.card.name}</span><span aria-hidden="true">{p.source === 'basic' ? '−1' : 'Remove'}</span></Button>
+									<span class="lname" title={p.card.name}>{#if p.qty > 1}{p.qty}× {/if}{p.card.name}</span>
+										<span class="lchip">{#if p.source === 'buy'}<Chip tone="warn">Buy {p.eur === null ? '' : eur(p.eur)}</Chip>{:else if p.source === 'owned'}<Chip tone="success">Owned</Chip>{:else}<Chip>Basic</Chip>{/if}</span>
+										{#if p.source === 'basic'}<button type="button" class="mini" onclick={() => onadd(p.card)}><span class="sr">Add another {p.card.name}</span><span aria-hidden="true">+</span></button>{/if}
+										<button type="button" class="mini" onclick={() => onremove(p.card.oid)}><span class="sr">Remove {p.qty > 1 ? 'one ' : ''}{p.card.name}</span><span aria-hidden="true">−</span></button>
 								</li>
 							{/each}
 						</ul>
@@ -240,47 +293,6 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 			</Panel>
 		</div>
 
-		<aside class="side" aria-label="Deck reports">
-			<Panel as="section" aria-labelledby="roles-h" data-testid="roles">
-				<h2 id="roles-h">Roles</h2>
-				<table>
-					<thead><tr><th scope="col">Role</th><th scope="col" class="num">Cards</th><th scope="col" class="num">Target</th><th scope="col">Status</th></tr></thead>
-					<tbody>
-						{#each deck.roles as r (r.role)}
-							<tr>
-								<th scope="row">{ROLE_LABEL[r.role]}</th>
-								<td class="num">{r.status === 'no-data' ? '–' : r.count}</td>
-								<td class="num">{r.min}–{r.max}</td>
-								<td><Chip tone={statusTone[r.status]}>{statusText(r)}</Chip></td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</Panel>
-
-			{#if deck.shortfalls.length}
-				<Panel as="section" aria-labelledby="short-h" data-testid="shortfalls">
-					<h2 id="short-h">What the builder could not do</h2>
-					<ul class="plain">
-						{#each deck.shortfalls as s, i (i)}<li>{s.message}</li>{/each}
-					</ul>
-				</Panel>
-			{/if}
-
-			<Panel as="section" aria-labelledby="buys-h" data-testid="buys">
-				<h2 id="buys-h">Buy list</h2>
-				{#if buys.length === 0}
-					<p class="muted">Nothing to buy. Every card is in your collection{budgetEur > 0 ? ' or a basic land' : ''}.</p>
-				{:else}
-					<p class="total" data-testid="buys-total">{eur(deck.buys.totalEur)} <span class="muted">for {deck.buys.count} {deck.buys.count === 1 ? 'card' : 'cards'}{deck.buys.unpriced ? `, ${deck.buys.unpriced} without a price` : ''}</span></p>
-					<ul class="plain buy">
-						{#each buys as p (p.card.oid)}
-							<li><span>{p.card.name}</span><span class="price">{p.eur === null ? 'No price' : eur(p.eur)}</span></li>
-						{/each}
-					</ul>
-				{/if}
-			</Panel>
-		</aside>
 	</div>
 </div>
 
@@ -315,13 +327,16 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 	.group { margin-top: var(--space-5); }
 	.group > summary { cursor: pointer; padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); margin-bottom: var(--space-4); list-style: none; display: flex; align-items: center; gap: var(--space-2); min-height: 2.5rem; }
 	.group > summary::-webkit-details-marker { display: none; }
-	.group > summary::before { content: '▾'; color: var(--muted); font-size: var(--text-sm); }
-	.group:not([open]) > summary::before { content: '▸'; }
+	.arrow::before { content: '▾'; color: var(--text); font-size: var(--text-base); }
+	.group:not([open]) .arrow::before { content: '▸'; }
 	.group:not([open]) > summary { margin-bottom: 0; }
 	.segs { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 	.lines { list-style: none; margin: 0; padding: 0; display: grid; }
-	.line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: 0.3rem 0; border-bottom: 1px solid var(--line); }
-	.lname { flex: 1 1 8rem; min-width: 0; font-size: var(--text-sm); font-weight: 600; overflow-wrap: anywhere; }
+	.line { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-2); height: 2.75rem; border-bottom: 1px solid var(--line); }
+	.lname { flex: 1 1 0; min-width: 0; font-size: var(--text-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.lchip { flex: none; white-space: nowrap; }
+	.mini { flex: none; width: 2.25rem; height: 2.25rem; display: inline-grid; place-items: center; font: inherit; font-size: var(--text-lg); line-height: 1; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--text); cursor: pointer; }
+	.mini:hover { border-color: var(--accent); background: var(--surface-3); }
 	.n { margin-left: 0.4rem; font-size: var(--text-sm); color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
 	.tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); }
 	.tile { display: grid; gap: var(--space-2); align-content: start; min-width: 0; }
@@ -341,11 +356,11 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 	.total { margin: 0 0 var(--space-3); font-size: var(--text-xl); font-family: var(--font-display); }
 	.total .muted { font-size: var(--text-sm); font-family: var(--font-body, inherit); }
 	/* Below the two-column layout the reports (roles, buy list) come before the long card list. */
-	.side { order: -1; }
 	@media (min-width: 1100px) {
-		.side { order: 0; }
-		.cols { grid-template-columns: minmax(0, 1fr) 21rem; }
-		.side { position: sticky; top: var(--space-4); }
+		.cols { grid-template-columns: minmax(0, 1fr) 22rem; }
+		.main { grid-column: 1; grid-row: 1; }
+		td :global(.chip) { white-space: nowrap; }
+		.side { grid-column: 2; grid-row: 1; position: sticky; top: var(--space-4); }
 		.summary { grid-template-columns: 1fr; }
 	}
 </style>

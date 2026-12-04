@@ -15,12 +15,13 @@ function cardSvg(url: string): string {
       ?.replace(/\.\w+(\?.*)?$/, "") ?? "card";
   let h = 0;
   for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) % 360;
-  const label = key.replace(/[^\w -]/g, "").slice(0, 22);
+  const name = ALL.find((c) => c.oid === key)?.name ?? key;
+  const label = name.replace(/[<>&"]/g, "").slice(0, 30);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680" viewBox="0 0 488 680">
 <rect width="488" height="680" rx="26" fill="#111"/>
 <rect x="14" y="14" width="460" height="652" rx="18" fill="hsl(${h} 25% 30%)"/>
 <rect x="30" y="30" width="428" height="46" rx="10" fill="hsl(${h} 30% 78%)"/>
-<text x="44" y="62" font-family="sans-serif" font-size="26" fill="#222">${label}</text>
+<text x="44" y="62" font-family="sans-serif" font-size="23" fill="#222">${label}</text>
 <rect x="30" y="88" width="428" height="300" fill="hsl(${h} 55% 45%)"/>
 <circle cx="244" cy="238" r="90" fill="hsl(${(h + 40) % 360} 60% 62%)"/>
 <rect x="30" y="400" width="428" height="36" rx="8" fill="hsl(${h} 30% 78%)"/>
