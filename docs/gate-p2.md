@@ -2,7 +2,7 @@
 
 ## Recheck after T-061 to T-064 (2026-12-04): gate passes
 
-Independent recheck on local `main` 6a79b2a (T-062 ranker coverage and cost cap, T-063 role counts, T-061/T-064 partner pairs) against the `data` snapshot b24326b (nightly 2026-12-04T03:45Z). `EDH_DATA_DIR=<dir> pnpm --filter @edh-lab/core exec vitest run test/gate`: 4 of 4 pass, three runs in a row.
+Independent recheck on local `main` c97f1d4 (T-062 ranker coverage and cost cap, T-063 role counts, T-061/T-064 partner pairs) against the `data` snapshot b24326b (nightly 2026-12-04T03:45Z). `EDH_DATA_DIR=<dir> pnpm --filter @edh-lab/core exec vitest run test/gate`: 4 of 4 pass, three runs in a row.
 
 | Feature | Result  | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | ------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
