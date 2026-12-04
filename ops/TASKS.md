@@ -249,7 +249,7 @@ acceptance: unit tests; picks beat a random baseline on the value score over ≥
 
 ### T-046 Web: upgrader page (F6 UI)
 
-phase: P2 · priority: 3 · deps: T-045, T-044 · model: sonnet/medium + visual review · status: todo (partial uncommitted work in .claude/worktrees/agent-ad66dff35366e3fe9)
+phase: P2 · priority: 3 · deps: T-045, T-044 · model: sonnet/medium + visual review · status: done (21e185c; visual avg ~8.1 min 7 (768px sets 7.9); e2e 206/206; nits: free-swaps branch has no e2e fixture, CSV content unchecked, chip wrap at 1440, 768 label wrap)
 paths: apps/web/src/routes/decks/upgrade/**, apps/web/src/lib/upgrade/**, apps/web/e2e/upgrade.spec.ts
 goal: Budget slider, ranked buy list with images/prices, one-click Wants copy/download.
 acceptance: e2e; visual review ≥ 8.
