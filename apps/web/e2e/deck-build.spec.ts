@@ -1,0 +1,316 @@
+import { mkdirSync } from "node:fs";
+import { gzipSync } from "node:zlib";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+
+const BASE = process.env.BASE_PATH ?? "/edh-lab";
+const SHOTS = process.env.SHOT_DIR ?? "test-results/screens";
+
+// A small red world: one commander, 90 red or colourless cards (60 get imported), basics and Wastes.
+const card = (over: Record<string, unknown> & { oid: string; name: string }) => ({
+  layout: "normal",
+  mc: "",
+  mv: 0,
+  type: "Artifact",
+  text: "",
+  ci: "",
+  colors: "",
+  kw: [],
+  leg: { commander: "legal" },
+  eur: 1,
+  img: "",
+  set: "tst",
+  ...over,
+});
+
+const TYPES = ["Creature — Goblin", "Instant", "Sorcery", "Artifact", "Enchantment", "Creature — Elf"];
+const cmdr = card({
+  oid: "cmd-krenko",
+  name: "Krenko Test, Goblin Boss",
+  mc: "{2}{R}{R}",
+  mv: 4,
+  type: "Legendary Creature — Goblin Warrior",
+  ci: "R",
+  colors: "R",
+  rank: 3,
+  img: "https://cards.scryfall.io/normal/front/test/cmd.jpg",
+});
+const reds = Array.from({ length: 90 }, (_, i) =>
+  card({
+    oid: `red-${i}`,
+    name: `Red Card ${String(i).padStart(2, "0")}`,
+    mc: i % 4 === 0 ? `{${(i % 5) + 1}}` : `{${(i % 4) + 1}}{R}`,
+    mv: (i % 6) + 1,
+    type: TYPES[i % TYPES.length],
+    ci: i % 4 === 0 ? "" : "R",
+    colors: i % 4 === 0 ? "" : "R",
+    eur: 0.4 + (i % 5) * 0.8,
+    rank: 100 + i,
+    img: `https://cards.scryfall.io/normal/front/test/${i}.jpg`,
+  }),
+);
+const basics = [
+  card({ oid: "basic-R", name: "Mountain", type: "Basic Land — Mountain", ci: "R", eur: 0.05, set: "tst" }),
+  card({ oid: "basic-C", name: "Wastes", type: "Basic Land", eur: 0.1 }),
+];
+const world = [cmdr, ...reds, ...basics];
+
+const roles = {
+  ramp: reds.slice(0, 14).map((c) => c.oid),
+  draw: reds.slice(14, 26).map((c) => c.oid),
+  removal: reds.slice(26, 38).map((c) => c.oid),
+  boardwipe: reds.slice(38, 42).map((c) => c.oid),
+  tutor: reds.slice(42, 45).map((c) => c.oid),
+  "protects-creature": reds.slice(45, 50).map((c) => c.oid),
+};
+const edhrec = {
+  commanders: {
+    [cmdr.oid]: {
+      n: 3,
+      deckCount: 5000,
+      themes: ["Goblins"],
+      cards: reds.map((c, i) => [c.oid, Math.max(2, 85 - i), i < 12 ? 0.4 : 0.05]),
+    },
+  },
+};
+
+const SVG = (url: string) => {
+  const h = [...url].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 360, 7);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680"><rect width="488" height="680" fill="hsl(${h} 45% 38%)"/><rect x="24" y="24" width="440" height="632" rx="18" fill="none" stroke="#e6c068" stroke-width="6"/></svg>`;
+};
+
+interface Opts {
+  edhrec?: boolean;
+}
+
+async function serve(page: Page, o: Opts = {}) {
+  await page.route(
+    /\/data\/(meta\.json|cards\.json\.gz|prints\.json\.gz|edhrec\.json\.gz|roles\.json)$/,
+    async (route) => {
+      const name = route.request().url().split("/").pop() as string;
+      if (name === "meta.json") {
+        await route.fulfill({
+          json: {
+            schemaVersion: 1,
+            builtAt: "2026-01-01T00:00:00.000Z",
+            counts: { cards: world.length, prints: 0 },
+          },
+        });
+      } else if (name === "cards.json.gz") {
+        await route.fulfill({
+          body: gzipSync(JSON.stringify(world)),
+          contentType: "application/octet-stream",
+        });
+      } else if (name === "prints.json.gz") {
+        await route.fulfill({ body: gzipSync("[]"), contentType: "application/octet-stream" });
+      } else if (name === "edhrec.json.gz") {
+        if (o.edhrec === false) await route.fulfill({ status: 404, body: "" });
+        else
+          await route.fulfill({
+            body: gzipSync(JSON.stringify(edhrec)),
+            contentType: "application/octet-stream",
+          });
+      } else {
+        await route.fulfill({ json: roles });
+      }
+    },
+  );
+  await page.route(/cards\.scryfall\.io|api\.scryfall\.com/, (route) =>
+    route.fulfill({ body: SVG(route.request().url()), contentType: "image/svg+xml" }),
+  );
+}
+
+const ownedList = reds
+  .slice(0, 60)
+  .map((c) => `1 ${c.name}`)
+  .concat(["1 Krenko Test, Goblin Boss"])
+  .join("\n");
+
+async function importOwned(page: Page) {
+  await page.goto(`${BASE}/collection/import/`);
+  await page.getByLabel("Paste a list or CSV").fill(ownedList);
+  await page.getByRole("button", { name: "Preview" }).click();
+  await page.getByRole("button", { name: "Add to collection" }).click();
+  await expect(page.getByTestId("import-message")).toContainText("Added");
+}
+
+async function build(page: Page, budget = 10) {
+  await page.goto(`${BASE}/decks/build/`);
+  await page.getByLabel("Search commanders").fill("Krenko");
+  await page.getByRole("button", { name: "Build with Krenko Test, Goblin Boss" }).click();
+  await page.getByLabel("Budget for buys (EUR)").fill(String(budget));
+  await page.getByRole("button", { name: "Build deck" }).click();
+  await expect(page.getByTestId("deck-view")).toBeVisible();
+}
+
+test("empty: shows the commander search and no saved decks", async ({ page }) => {
+  await serve(page);
+  await page.goto(`${BASE}/decks/build/`);
+  await expect(page.getByRole("heading", { level: 1, name: "Deck builder" })).toBeVisible();
+  await expect(page.getByLabel("Search commanders")).toBeVisible();
+  await expect(page.getByTestId("saved-empty")).toContainText("No saved decks yet");
+});
+
+test("the decks page links to the builder", async ({ page }) => {
+  await serve(page);
+  await page.goto(`${BASE}/decks/`);
+  await page.getByRole("link", { name: "Build a deck from your collection" }).click();
+  await expect(page).toHaveURL(new RegExp(`${BASE}/decks/build/$`));
+});
+
+test("generate: a legal 100-card deck with charts, roles and a buy list", async ({ page }) => {
+  await serve(page);
+  await importOwned(page);
+  await build(page);
+  await expect(page.getByTestId("validation")).toContainText("Legal Commander deck");
+  await expect(page.getByTestId("stat-total")).toContainText("100/100");
+  await expect(page.getByTestId("charts").locator("svg")).toHaveCount(2);
+  await expect(page.getByTestId("roles")).toContainText("Ramp");
+  const buys = page.getByTestId("buys-total");
+  if (await buys.count()) await expect(buys).toContainText("€");
+  await expect(page.getByTestId("stat-buys")).toContainText("€");
+  await expect(page.getByTestId("pick").first()).toBeVisible();
+});
+
+test("edit: removing a card breaks the size rule and adding one back fixes it", async ({ page }) => {
+  await serve(page);
+  await importOwned(page);
+  await build(page);
+  const first = page.getByTestId("group-ramp").getByTestId("pick").first();
+  const name = ((await first.locator(".tname").textContent()) ?? "").trim();
+  await first.getByRole("button", { name: `Remove ${name}` }).click();
+  await expect(page.getByTestId("validation")).toContainText("Not legal yet");
+  await expect(page.getByTestId("validation-errors")).toContainText("CR 903.5a");
+  await expect(page.getByTestId("stat-total")).toContainText("99/100");
+  await page.getByLabel("Add a card").fill(name);
+  await page.getByRole("button", { name: `Add ${name}` }).click();
+  await expect(page.getByTestId("validation")).toContainText("Legal Commander deck");
+  await expect(page.getByTestId("stat-total")).toContainText("100/100");
+});
+
+test("swap suggestions bring back a strong card that was removed", async ({ page }) => {
+  await serve(page);
+  await importOwned(page);
+  await build(page, 0);
+  const top = page.getByTestId("pick").filter({ hasText: "Red Card 00" });
+  await top.getByRole("button", { name: "Remove Red Card 00" }).click();
+  await expect(top).toHaveCount(0);
+  const swaps = page.getByTestId("swaps");
+  await expect(swaps).toContainText("Red Card 00");
+  await swaps.getByRole("button", { name: /^Swap .+ for Red Card 00$/ }).click();
+  await expect(top).toHaveCount(1);
+  await expect(page.getByTestId("stat-total")).toContainText("99/100");
+});
+
+test("a saved deck survives a reload and its edits are kept", async ({ page }) => {
+  await serve(page);
+  await importOwned(page);
+  await build(page);
+  await page.getByLabel("Deck name").fill("Goblin pile");
+  await page.getByRole("button", { name: "Save deck" }).click();
+  await expect(page.getByTestId("save-state")).toContainText("Saved on this device");
+  const first = page.getByTestId("group-ramp").getByTestId("pick").first();
+  const name = ((await first.locator(".tname").textContent()) ?? "").trim();
+  await first.getByRole("button", { name: `Remove ${name}` }).click();
+  await expect(page.getByTestId("stat-total")).toContainText("99/100");
+  await expect(page.getByTestId("save-state")).toContainText("Saved on this device");
+
+  await page.reload();
+  await expect(page.getByTestId("deck-view")).toBeVisible();
+  await expect(page.getByLabel("Deck name")).toHaveValue("Goblin pile");
+  await expect(page.getByTestId("stat-total")).toContainText("99/100");
+  await expect(page.getByTestId("pick").filter({ hasText: name })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Start a new deck" }).click();
+  await expect(page.getByTestId("saved-deck")).toHaveCount(1);
+  await page.getByRole("button", { name: "Delete Goblin pile" }).click();
+  await expect(page.getByTestId("saved-empty")).toBeVisible();
+});
+
+test("?commander= from the commanders page builds straight away", async ({ page }) => {
+  await serve(page);
+  await importOwned(page);
+  await page.goto(`${BASE}/decks/build/?commander=${cmdr.oid}`);
+  await expect(page.getByTestId("deck-view")).toBeVisible();
+  await expect(page.getByTestId("selected-commander")).toContainText("Krenko Test");
+  await expect(page.getByTestId("validation")).toContainText("Legal Commander deck");
+});
+
+test("export offers text, Moxfield and Archidekt lists", async ({ page }) => {
+  await serve(page);
+  await importOwned(page);
+  await build(page);
+  await page.getByRole("button", { name: "Export" }).click();
+  const text = page.getByTestId("export-text");
+  await expect(text).toHaveValue(/^Commander\n1 Krenko Test, Goblin Boss\n\nDeck\n/);
+  await page.getByLabel("Format").selectOption("moxfield");
+  await expect(text).toHaveValue(/1 Krenko Test, Goblin Boss \(TST\)/);
+  await page.getByLabel("Format").selectOption("archidekt");
+  await expect(text).toHaveValue(/\[Commander\{top\}\]/);
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download .txt" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("krenko-test-goblin-boss-archidekt.txt");
+});
+
+test("without EDHREC data the builder says so and still builds", async ({ page }) => {
+  await serve(page, { edhrec: false });
+  await importOwned(page);
+  await build(page, 0);
+  await expect(page.getByTestId("data-notice")).toContainText("EDHREC data did not load");
+  await expect(page.getByTestId("validation")).toContainText("Legal Commander deck");
+});
+
+const fill = async (page: Page) => {
+  await importOwned(page);
+  await build(page);
+  await page.getByLabel("Deck name").fill("Goblin pile");
+  await page.getByRole("button", { name: "Save deck" }).click();
+  await expect(page.getByTestId("save-state")).toContainText("Saved on this device");
+};
+
+for (const theme of ["dark", "light"] as const) {
+  test(`axe: builder has no serious or critical issues (${theme})`, async ({ page }) => {
+    await serve(page);
+    await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);
+    await fill(page);
+    await page.goto(`${BASE}/decks/build/`);
+    await expect(page.getByTestId("deck-view")).toBeVisible();
+    await expect(page.getByTestId("charts").locator("svg")).toHaveCount(2);
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    const bad = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    expect(bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+  });
+
+  for (const w of [390, 768, 1440] as const) {
+    for (const state of ["empty", "filled"] as const) {
+      test(`screenshot: builder ${state} ${w}px ${theme}`, async ({ page }) => {
+        mkdirSync(SHOTS, { recursive: true });
+        await serve(page);
+        await page.setViewportSize({ width: w, height: 900 });
+        await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);
+        if (state === "filled") {
+          await fill(page);
+          await page.getByRole("button", { name: "Pick another commander" }).click();
+          await page.getByRole("button", { name: "Open Goblin pile" }).click();
+          await expect(page.getByTestId("charts").locator("svg")).toHaveCount(2);
+        } else {
+          await page.goto(`${BASE}/decks/build/`);
+          await expect(page.getByTestId("saved-empty")).toBeVisible();
+        }
+        // Card images are lazy: walk down the page so every tile has its art, then back to the top.
+        await page.evaluate(async () => {
+          for (let y = 0; y < document.body.scrollHeight; y += 700) {
+            window.scrollTo(0, y);
+            await new Promise((r) => setTimeout(r, 40));
+          }
+          window.scrollTo(0, 0);
+        });
+        await page.waitForTimeout(500);
+        await page.screenshot({ path: `${SHOTS}/build-${state}-${w}-${theme}.png`, fullPage: true });
+        await page.screenshot({ path: `${SHOTS}/build-${state}-${w}-${theme}-top.png`, fullPage: false });
+      });
+    }
+  }
+}

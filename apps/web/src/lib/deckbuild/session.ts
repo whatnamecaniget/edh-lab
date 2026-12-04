@@ -1,0 +1,99 @@
+import {
+  addCard,
+  type BuildPick,
+  type BuiltDeck,
+  buildDeck,
+  type CompactCard,
+  type EdhrecInput,
+  type OwnedCard,
+  type PickWhy,
+  type RolesInput,
+  removeCard,
+} from "@edh-lab/core";
+import type { SavedDeck, SavedPick } from "./store";
+
+export interface BuildParams {
+  seed: number;
+  variety: number;
+  budgetEur: number;
+}
+
+export interface BuildInputs {
+  /** Every card, by oracle id. */
+  cards: ReadonlyMap<string, CompactCard>;
+  owned: readonly OwnedCard[];
+  edhrec: EdhrecInput;
+  roles: RolesInput;
+}
+
+/** A fresh deck for `commander` from the collection plus buys under the budget. */
+export function generate(commander: CompactCard, p: BuildParams, inp: BuildInputs): BuiltDeck {
+  return buildDeck(
+    commander,
+    inp.owned,
+    inp.cards,
+    inp.edhrec,
+    inp.roles,
+    {},
+    { seed: p.seed, variety: p.variety, budgetEur: Math.max(0, p.budgetEur) },
+  );
+}
+
+/** What is stored of a deck: card ids, counts, where each came from and why. */
+export function toSavedPicks(deck: BuiltDeck): SavedPick[] {
+  return deck.picks.map((p) => ({
+    oid: p.card.oid,
+    qty: p.qty,
+    source: p.source,
+    why: p.why,
+    reason: p.reason,
+    eur: p.eur,
+    ...(p.inclusion !== undefined ? { inclusion: p.inclusion } : {}),
+    ...(p.synergy !== undefined ? { synergy: p.synergy } : {}),
+  }));
+}
+
+/**
+ * Rebuilds a saved deck: starts from an empty-collection build (basic lands only), edits it to the saved
+ * card list with the core editors, so validation, stats and role reports are computed by the same code as
+ * for a fresh build, then puts the saved reasons back. Null when the commander or a card is gone from the data.
+ */
+export function restoreDeck(saved: SavedDeck, inp: BuildInputs): BuiltDeck | null {
+  const commander = inp.cards.get(saved.commander);
+  if (!commander) return null;
+  let deck = buildDeck(
+    commander,
+    [],
+    inp.cards,
+    inp.edhrec,
+    inp.roles,
+    {},
+    { seed: saved.seed, variety: saved.variety, budgetEur: 0 },
+  );
+  const want = new Map(saved.picks.map((p) => [p.oid, p]));
+  for (const p of [...deck.picks]) {
+    const target = want.get(p.card.oid)?.qty ?? 0;
+    for (let n = p.qty; n > target; n--) deck = removeCard(deck, p.card.oid);
+  }
+  for (const s of saved.picks) {
+    const card = inp.cards.get(s.oid);
+    if (!card) continue;
+    const have = deck.picks.find((p) => p.card.oid === s.oid)?.qty ?? 0;
+    for (let n = have; n < s.qty; n++) {
+      deck = addCard(deck, card, inp.roles, { source: s.source, eur: s.eur });
+    }
+  }
+  const meta = new Map(saved.picks.map((s) => [s.oid, s]));
+  const picks: BuildPick[] = deck.picks.map((p) => {
+    const s = meta.get(p.card.oid);
+    if (!s) return p;
+    return {
+      ...p,
+      why: s.why as PickWhy,
+      reason: s.reason,
+      ...(s.inclusion !== undefined ? { inclusion: s.inclusion } : {}),
+      ...(s.synergy !== undefined ? { synergy: s.synergy } : {}),
+    };
+  });
+  return { ...deck, picks };
+}
