@@ -357,6 +357,44 @@ test("Include partner pairs turns the pair tiles off and on", async ({ page }) =
   await expect(tiles(page)).toHaveCount(8);
 });
 
+test("a commander with a colour you own no cards in is not Playable, says so, and the playable filter hides it", async ({
+  page,
+}) => {
+  await serve(page);
+  await seed(page);
+  await page.goto(`${BASE}/commanders/`);
+  // Atraxa is WUBG; the fixture collection has green and no white or black cards.
+  const atraxa = tiles(page).filter({ hasText: "Atraxa" });
+  await expect(atraxa.getByTestId("colour-gap")).toHaveText("You own no white or black cards");
+  await expect(atraxa.getByText("Playable", { exact: true })).toHaveCount(0);
+  // Kinnan (UG) is covered in both colours.
+  const kinnan = tiles(page).filter({ hasText: "Kinnan" });
+  await expect(kinnan.getByTestId("colour-gap")).toHaveCount(0);
+  await expect(kinnan.getByText("Playable", { exact: true })).toHaveCount(1);
+  // The pair is covered over its combined identity GUWB (Atraxa, owned, has white and black).
+  await expect(tiles(page).filter({ hasText: "Tymna" }).getByTestId("colour-gap")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Playable now" }).click();
+  await expect(tiles(page).filter({ hasText: "Atraxa" })).toHaveCount(0);
+  await expect(tiles(page).filter({ hasText: "Kinnan" })).toHaveCount(1);
+  await page.getByRole("button", { name: "Clear filters" }).click();
+
+  await tiles(page).filter({ hasText: "Atraxa" }).click();
+  const cov = page.getByTestId("coverage");
+  await expect(cov.getByRole("heading", { name: "Colour coverage" })).toBeVisible();
+  await expect(cov).toContainText("You own no white or black cards");
+  await expect(cov.getByRole("listitem")).toHaveCount(4);
+  await expect(cov.getByRole("listitem").filter({ hasText: "White" })).toContainText("0 cards owned");
+  await expect(cov.locator("i.ms-w")).toHaveCount(1);
+  await expect(page.getByTestId("breakdown")).toContainText("Missing a colour");
+  await page.keyboard.press("Escape");
+
+  // Krenko owns a few red cards: a hint, not a gap.
+  await tiles(page).filter({ hasText: "Krenko" }).click();
+  await expect(page.getByTestId("colour-hint")).toHaveText(/^Only \d+ red cards owned/);
+  await expect(page.getByTestId("coverage")).toContainText("You own cards in every colour");
+});
+
 // ---- Accessibility and screenshots -------------------------------------------------------------------------
 
 const themes = ["dark", "light"] as const;
@@ -392,6 +430,7 @@ for (const theme of themes) {
     await page.goto(`${BASE}/commanders/`);
     await expect(tiles(page)).toHaveCount(8);
     await tiles(page).filter({ hasText: "Tymna" }).click();
+    await expect(page.getByTestId("coverage").getByRole("listitem")).toHaveCount(4);
     await expect(page.getByTestId("breakdown-art").locator("img")).toHaveCount(2);
     const { violations } = await new AxeBuilder({ page }).analyze();
     const bad = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
@@ -407,6 +446,45 @@ for (const theme of themes) {
     const bad = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
     expect(bad.map((v) => v.id)).toEqual([]);
   });
+
+  test(`axe: uncovered-colour tile and breakdown have no serious or critical issues (${theme})`, async ({
+    page,
+  }) => {
+    await serve(page);
+    await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);
+    await seed(page);
+    await page.goto(`${BASE}/commanders/`);
+    await expect(tiles(page).filter({ hasText: "Atraxa" }).getByTestId("colour-gap")).toBeVisible();
+    const scan = async () =>
+      (await new AxeBuilder({ page }).analyze()).violations
+        .filter((v) => v.impact === "serious" || v.impact === "critical")
+        .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
+    expect(await scan()).toEqual([]);
+    await tiles(page).filter({ hasText: "Atraxa" }).click();
+    await expect(page.getByTestId("coverage")).toBeVisible();
+    expect(await scan()).toEqual([]);
+  });
+
+  for (const w of widths) {
+    test(`screenshot: colour coverage ${w}px ${theme}`, async ({ page }) => {
+      mkdirSync(SHOTS, { recursive: true });
+      await serve(page);
+      await page.setViewportSize({ width: w, height: 900 });
+      await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);
+      await seed(page);
+      await page.goto(`${BASE}/commanders/`);
+      await expect(tiles(page)).toHaveCount(8);
+      await page.waitForTimeout(500);
+      const atraxa = tiles(page).filter({ hasText: "Atraxa" });
+      await atraxa.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${SHOTS}/commanders-coverage-tile-${w}-${theme}.png` });
+      await atraxa.click();
+      await expect(page.getByTestId("coverage")).toBeVisible();
+      await page.getByTestId("coverage").scrollIntoViewIfNeeded();
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: `${SHOTS}/commanders-coverage-detail-${w}-${theme}.png` });
+    });
+  }
 
   for (const w of widths) {
     test(`screenshot: commanders empty ${w}px ${theme}`, async ({ page }) => {

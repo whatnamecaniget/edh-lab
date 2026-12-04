@@ -13,6 +13,29 @@ export interface View {
   sort: SortKey;
 }
 
+type Coverage = RankedCommander["breakdown"]["coverage"];
+
+const WORDS: Record<string, string> = { W: "white", U: "blue", B: "black", R: "red", G: "green" };
+export const colourWord = (c: string): string => WORDS[c] ?? c;
+
+/** "You own no blue or red cards" for the identity colours with no owned card; "" when all are covered. */
+export function uncoveredMessage(uncovered: string): string {
+  const w = [...uncovered].map(colourWord);
+  if (w.length === 0) return "";
+  const list = w.length === 1 ? w[0] : `${w.slice(0, -1).join(", ")} or ${w[w.length - 1]}`;
+  return `You own no ${list} cards`;
+}
+
+/** "Only 4 red cards owned" for colours that have some cards, but fewer than the coverage minimum. */
+export const lowColourHints = (c: Coverage | undefined): string[] =>
+  (c?.colours ?? [])
+    .filter((x) => x.owned > 0 && x.owned < (c?.minColourCards ?? 0))
+    .map((x) => `Only ${x.owned} ${colourWord(x.colour)} ${x.owned === 1 ? "card" : "cards"} owned`);
+
+/** Playable: enough cards (core's viable) and at least one owned card in every colour of the identity. */
+export const isPlayable = (r: RankedCommander): boolean =>
+  r.breakdown.viability.viable && (r.breakdown.coverage?.uncovered ?? "") === "";
+
 export const noView = (): View => ({
   colours: [],
   maxBuyEur: null,
@@ -39,7 +62,7 @@ export function applyView(list: readonly RankedCommander[], v: View): RankedComm
       fits(r.colourIdentity, v.colours) &&
       (v.maxBuyEur === null || r.breakdown.cost.buyEur <= v.maxBuyEur) &&
       (!v.ownedOnly || r.commander.owned) &&
-      (!v.playableOnly || r.breakdown.viability.viable) &&
+      (!v.playableOnly || isPlayable(r)) &&
       (q === "" || norm(r.name).includes(q)),
   );
   if (v.sort === "cheapest") {

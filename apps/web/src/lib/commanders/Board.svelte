@@ -19,7 +19,7 @@ import Skeleton from "$lib/components/Skeleton.svelte";
 import { cardData } from "$lib/data/cardData.svelte";
 import Breakdown from "./Breakdown.svelte";
 import { FeedError, type Feeds, loadFeeds } from "./feeds";
-import { applyView, isFiltered, noView, type SortKey } from "./view";
+import { applyView, isFiltered, isPlayable, noView, type SortKey, uncoveredMessage } from "./view";
 
 type Phase = "collection" | "feeds" | "ranking" | "ready" | "empty" | "missing" | "failed";
 
@@ -248,9 +248,10 @@ const clear = () => {
 							<span class="cost">
 								{#if r.breakdown.cost.buyEur === 0}Nothing to buy{:else}{formatEur(r.breakdown.cost.buyEur)} to finish{/if}
 							</span>
+							{#if r.breakdown.coverage?.uncovered}<span class="gap" data-testid="colour-gap">{uncoveredMessage(r.breakdown.coverage.uncovered)}</span>{/if}
 							<span class="tags">
 								{#if r.commander.owned}<Chip tone="success">Owned</Chip>{/if}
-								{#if r.breakdown.viability.viable}<Chip tone="info">Playable</Chip>{/if}
+								{#if isPlayable(r)}<Chip tone="info">Playable</Chip>{/if}
 								{#if r.breakdown.combos.completeCount > 0}<Chip tone="accent">{r.breakdown.combos.completeCount} {r.breakdown.combos.completeCount === 1 ? 'combo' : 'combos'}</Chip>{/if}
 							</span>
 						</span>
@@ -492,6 +493,10 @@ const clear = () => {
 	.cost {
 		font-size: var(--text-sm);
 		color: var(--muted);
+	}
+	.gap {
+		font-size: var(--text-sm);
+		color: var(--warn);
 	}
 	.tags {
 		display: flex;
