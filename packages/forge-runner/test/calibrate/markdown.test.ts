@@ -1,6 +1,16 @@
-import { type CalibrationMetrics, compareMetrics, PENDING_REAL_RUN } from "@edh-lab/core";
+import {
+  type CalibrationMetrics,
+  compareMetrics,
+  comparePooledMulligan,
+  PENDING_REAL_RUN,
+} from "@edh-lab/core";
 import { describe, expect, it } from "vitest";
-import { calibrationMarkdown, sectionMarkdown } from "../../src/calibrate/markdown.ts";
+import {
+  calibrationMarkdown,
+  LANDS_CI_NOTE,
+  pooledMarkdown,
+  sectionMarkdown,
+} from "../../src/calibrate/markdown.ts";
 import { t059Report } from "./goldfish.ts";
 
 const report = t059Report();
@@ -8,7 +18,7 @@ const game = (cmd: number, mull = 0): CalibrationMetrics => ({
   commanderTurn: cmd,
   landsByTurn: [1, 2, 3, 4, 5, 6, 7, 8],
   mulligans: mull,
-  endTurn: null,
+  endTurn: 8,
 });
 
 const tableRows = (md: string): string[] =>
@@ -38,6 +48,28 @@ describe("calibration markdown", () => {
     const mull = tableRows(md).find((r) => r.startsWith("| Games with a mulligan"));
     expect(mull).toContain("0.0% (0.0% to ");
     expect(mull).toContain("±5.0 pts");
+  });
+
+  it("an inconclusive row says so and names the side to check if it holds; lands CI caveat is printed", () => {
+    const md = sectionMarkdown({
+      deck: "Atraxa",
+      report: compareMetrics([game(4), game(8), game(5), game(9)], report),
+    });
+    const cmd = tableRows(md).find((r) => r.startsWith("| Commander cast turn"));
+    expect(cmd).toMatch(/\| inconclusive \(if it holds: harness\) \|$/);
+    expect(md).toContain(LANDS_CI_NOTE);
+  });
+
+  it("the pooled mulligan section shows one row, pending without Forge games", () => {
+    const pending = pooledMarkdown(comparePooledMulligan([{ forge: [], goldfish: report }]));
+    expect(pending).toContain("### All decks: mulligan rate (pooled)");
+    expect(tableRows(pending)[1]).toMatch(
+      new RegExp(`^\\| Games with a mulligan, all decks pooled \\| ${PENDING_REAL_RUN} \\|`),
+    );
+    const md = calibrationMarkdown([{ deck: "Atraxa", report: compareMetrics([], report) }], {
+      pooled: comparePooledMulligan([{ forge: [game(4, 1)], goldfish: report }]),
+    });
+    expect(md.indexOf("### All decks: mulligan rate (pooled)")).toBeLessThan(md.indexOf("### Atraxa"));
   });
 
   it("no goldfish report: the section says why", () => {

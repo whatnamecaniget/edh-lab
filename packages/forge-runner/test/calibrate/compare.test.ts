@@ -3,6 +3,7 @@ import {
   type CalibrationReport,
   type CalibrationRow,
   compareMetrics,
+  comparePooledMulligan,
   compileDeck,
   DEFAULT_CALIBRATION_TOLERANCE,
   PENDING_REAL_RUN,
@@ -20,6 +21,10 @@ const rowOf = (r: CalibrationReport, metric: CalibrationRow["metric"]): Calibrat
   if (!row) throw new Error(`no row ${metric}`);
   return row;
 };
+
+/** `n` synthetic games, the first `k` of them with a mulligan. */
+const mulled = (k: number, n: number): CalibrationMetrics[] =>
+  Array.from({ length: n }, (_, i) => game(4, 8, i < k ? 1 : 0));
 
 /** A synthetic Forge game: commander on `cmd`, one land a turn for `turns` turns, `mull` mulligans. */
 const game = (cmd: number | null, turns = 8, mull = 0, end: number | null = turns): CalibrationMetrics => ({
@@ -112,16 +117,25 @@ describe("compareMetrics with synthetic Forge games", () => {
 
   it("within tolerance is |delta| <= tolerance, judged on both sides of it", () => {
     const d = Math.abs(cmd.delta ?? 0);
-    const tol = (t: number) => ({ ...DEFAULT_CALIBRATION_TOLERANCE, commanderTurn: t });
+    const tol = (t: number) => ({ ...DEFAULT_CALIBRATION_TOLERANCE, commanderTurn: t, mulliganRate: 1 });
     expect(rowOf(compareMetrics(forge, report, tol(d + 0.01)), "commanderTurn")).toMatchObject({
       within: true,
       status: "ok",
       fix: null,
     });
-    expect(rowOf(compareMetrics(forge, report, tol(Math.max(0, d - 0.01))), "commanderTurn")).toMatchObject({
-      within: false,
-      status: "miss",
-    });
+    // Four games: the delta's interval is wide, so just past the tolerance is not a confident miss.
+    const past = compareMetrics(forge, report, tol(Math.max(0, d - 0.01)));
+    expect(rowOf(past, "commanderTurn")).toMatchObject({ within: false, status: "inconclusive" });
+    expect(rowOf(past, "commanderTurn").note).toContain("inconclusive, more Forge games needed");
+    expect(past.status).toBe("inconclusive");
+  });
+
+  it("a miss is confident only when the delta's interval lies wholly outside the tolerance band", () => {
+    for (const row of compareMetrics([game(9), game(10), game(9), game(10)], report).rows) {
+      if (row.status !== "miss") continue;
+      const { lo, hi } = row.deltaCi ?? { lo: 0, hi: 0 };
+      expect(lo > (row.tolerance ?? 0) || hi < -(row.tolerance ?? 0)).toBe(true);
+    }
   });
 
   it("a slower Forge is reported as the expected direction; past tolerance it points at the harness", () => {
@@ -146,9 +160,19 @@ describe("compareMetrics with synthetic Forge games", () => {
     expect(rowOf(late, "commanderLate").forge).toMatchObject({ mean: 0.5, n: 4 });
   });
 
-  it("a game that ended before the horizon without a cast is censored, not counted as late", () => {
-    const short = compareMetrics([game(4), game(null, 6), game(null, 10)], report);
+  it("a game that neither reached the horizon nor was won is left out of both commander rows, cast or not", () => {
+    const short = compareMetrics(
+      [game(4), game(3, 6, 0, null), game(null, 6, 0, null), game(null, 10)],
+      report,
+    );
+    expect(rowOf(short, "commanderTurn").forge).toMatchObject({ mean: 4, n: 1 });
     expect(rowOf(short, "commanderLate").forge).toMatchObject({ mean: 0.5, n: 2 });
+  });
+
+  it("a game won before the horizon stays in the commander rows, cast or not", () => {
+    const won = compareMetrics([game(3, 6), game(null, 6)], report);
+    expect(rowOf(won, "commanderTurn").forge).toMatchObject({ mean: 3, n: 1 });
+    expect(rowOf(won, "commanderLate").forge).toMatchObject({ mean: 0.5, n: 2 });
   });
 
   it("lands at a turn use only games that reached that own turn", () => {
@@ -165,16 +189,21 @@ describe("compareMetrics with synthetic Forge games", () => {
     expect(row).toMatchObject({ status: "miss", fix: "harness" });
   });
 
-  it("mulligan rate: Wilson interval for Forge; a gap past 5 points points at the goldfish model", () => {
-    const ten = [...Array(3)].map(() => game(4, 8, 1)).concat([...Array(7)].map(() => game(4)));
-    const row = rowOf(compareMetrics(ten, report), "mulliganRate");
-    expect(row.forge?.mean).toBeCloseTo(0.3, 12);
-    expect(row.forge?.lo).toBeCloseTo(0.1078, 4);
-    expect(row.forge?.hi).toBeCloseTo(0.6032, 4);
-    expect(Math.abs(row.delta ?? 0)).toBeGreaterThan(0.05);
-    expect(row).toMatchObject({ status: "miss", fix: "goldfish model" });
+  it("mulligan rate: Wilson interval for Forge; past 5 points at n = 10 it is inconclusive, not a miss", () => {
+    // This deck mulligans in about 88% of goldfish games (38 lands in 42 cards: flooded hands go back).
+    const row = rowOf(compareMetrics(mulled(7, 10), report), "mulliganRate");
+    expect(row.forge?.mean).toBeCloseTo(0.7, 12);
+    expect(row.forge?.lo).toBeCloseTo(0.3968, 4);
+    expect(row.forge?.hi).toBeCloseTo(0.8922, 4);
+    expect(row.delta).toBeLessThan(-0.05);
+    expect(row).toMatchObject({ status: "inconclusive", fix: "goldfish model" });
     expect(row.deltaCi?.lo).toBeLessThan(row.delta ?? 0);
-    expect(row.deltaCi?.hi).toBeGreaterThan(row.delta ?? 0);
+    expect(row.deltaCi?.hi).toBeGreaterThan(-0.05);
+  });
+
+  it("mulligan rate: the same gap over 300 games is a confident miss pointing at the goldfish model", () => {
+    const row = rowOf(compareMetrics(mulled(210, 300), report), "mulliganRate");
+    expect(row).toMatchObject({ status: "miss", fix: "goldfish model" });
   });
 
   it("this deck never kills three opponents in 10 goldfish turns, so the end turn has no goldfish side", () => {
@@ -221,6 +250,49 @@ describe("compareMetrics with synthetic Forge games", () => {
       goldfish: null,
       status: "no data",
     });
+  });
+});
+
+describe("comparePooledMulligan", () => {
+  const rate = 1 - report.mulligan.keep7.p;
+  const other = { ...report, mulligan: { ...report.mulligan, keep7: { p: 0.5, lo: 0.49, hi: 0.51 } } };
+
+  it("without Forge games it is pending and goldfish is the plain mean of the decks", () => {
+    const row = comparePooledMulligan([
+      { forge: [], goldfish: report },
+      { forge: [], goldfish: other },
+    ]);
+    expect(row.status).toBe("pending");
+    expect(row.goldfish?.mean).toBeCloseTo((rate + 0.5) / 2, 12);
+    expect(row.goldfish?.n).toBe(10000);
+  });
+
+  it("pools Forge games over decks and weights each deck's goldfish rate by its Forge games", () => {
+    const row = comparePooledMulligan([
+      { forge: mulled(10, 30), goldfish: report },
+      { forge: mulled(5, 10), goldfish: other },
+    ]);
+    expect(row.label).toBe("Games with a mulligan, all decks pooled");
+    expect(row.forge).toMatchObject({ n: 40 });
+    expect(row.forge?.mean).toBeCloseTo(15 / 40, 12);
+    expect(row.goldfish?.mean).toBeCloseTo(0.75 * rate + 0.25 * 0.5, 12);
+    expect(row.goldfish?.lo).toBeLessThan(row.goldfish?.mean ?? 0);
+    expect(row.delta).toBeCloseTo(15 / 40 - (0.75 * rate + 0.25 * 0.5), 12);
+    expect(row.tolerance).toBe(0.05);
+  });
+
+  it("pooling turns per-deck noise into a verdict: 10 decks x 30 games agreeing with goldfish is ok", () => {
+    const k = Math.round(rate * 30);
+    const decks = Array.from({ length: 10 }, () => ({ forge: mulled(k, 30), goldfish: report }));
+    const pooled = comparePooledMulligan(decks);
+    expect(Math.abs(pooled.delta ?? 1)).toBeLessThanOrEqual(0.05);
+    expect(pooled.status).toBe("ok");
+  });
+
+  it("a 20-point pooled gap over 300 games is a confident miss", () => {
+    const k = Math.round((rate - 0.2) * 30);
+    const decks = Array.from({ length: 10 }, () => ({ forge: mulled(k, 30), goldfish: report }));
+    expect(comparePooledMulligan(decks)).toMatchObject({ status: "miss", fix: "goldfish model" });
   });
 });
 

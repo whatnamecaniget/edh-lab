@@ -8,7 +8,13 @@
  *
  * Censoring: goldfish stops at `report.maxTurns` (the horizon), so turn metrics compare the mean among games
  * where the event happened by the horizon, on both sides; the share of games without the commander by the horizon
- * is a separate row (a Forge game that ended earlier without a cast is censored and left out of it).
+ * is a separate row. Both commander rows leave out every Forge game that neither reached the horizon nor was won
+ * (a timeout, a loss or a cut-off log), cast or not: keeping its early cast but not its missing one would make
+ * Forge look fast.
+ *
+ * Misses: a row is a "miss" only when the delta's 95% interval lies wholly outside the tolerance band; a delta
+ * past the tolerance whose interval still reaches the band is "inconclusive" (more Forge games needed). The
+ * mulligan rule is the same for every deck, so `comparePooledMulligan` pools the mulligan rate over all decks.
  *
  * Default tolerances and why (`DEFAULT_CALIBRATION_TOLERANCE`):
  * - Commander turn +-0.75 turns. Less than one turn, so a one-turn systematic shift (enough to move a deck's
@@ -21,8 +27,8 @@
  *   both and is still under one land drop.
  * - Mulligan rate +-5 percentage points. The share of games with at least one mulligan (the free one
  *   included, as both sides count it) is about 20% (gate-p3); 5 points is the gap at which keep rules
- *   differ in substance (it shifts the means above by about 0.1). Resolving it needs about 250 Forge games;
- *   with fewer the delta interval is reported so a miss inside the noise is visible as such.
+ *   differ in substance (it shifts the means above by about 0.1). Resolving it needs about 250 Forge games,
+ *   more than one deck gets: per deck it is mostly "inconclusive"; the pooled row is the one to read.
  * - Lands at turns 3 and 7 and the end (kill) turn have no default tolerance: they are reported for
  *   reading, not judged (pass a tolerance to judge them).
  *
@@ -83,7 +89,7 @@ export type CalibrationMetricId =
   | "mulliganRate"
   | "endTurn";
 
-export type CalibrationRowStatus = "ok" | "miss" | "info" | "no data" | "pending";
+export type CalibrationRowStatus = "ok" | "miss" | "inconclusive" | "info" | "no data" | "pending";
 
 /** Where to look first after a miss: the goldfish engine or the Forge harness (pilot, log extraction). */
 export type CalibrationFix = "goldfish model" | "harness";
@@ -108,8 +114,11 @@ export interface CalibrationRow {
 }
 
 export interface CalibrationReport {
-  /** pending: no Forge games; incomplete: some judged metric has no data on one side. */
-  status: "pending" | "ok" | "miss" | "incomplete";
+  /**
+   * pending: no Forge games; miss: a judged row is a confident miss; inconclusive: a judged row is past its
+   * tolerance but within noise; incomplete: some judged metric has no data on one side.
+   */
+  status: "pending" | "ok" | "miss" | "inconclusive" | "incomplete";
   forgeGames: number;
   goldfishGames: number;
   /** Goldfish turns played (`report.maxTurns`): turn metrics are compared up to it. */
@@ -224,6 +233,8 @@ interface RowSpec {
   below: string;
   /** Why the expected direction is expected (shown when the delta has that sign), if there is one. */
   expected?: { sign: 1 | -1; why: string };
+  /** A sentence added to the note whenever there are values (a caveat about the row). */
+  remark?: string;
 }
 
 const fmt = (x: number, unit: CalibrationRow["unit"]): string =>
@@ -257,30 +268,45 @@ function makeRow(
   const why =
     spec.expected && sign === spec.expected.sign ? ` (expected direction: ${spec.expected.why})` : "";
   const fix = within === false ? (sign > 0 ? spec.fixAbove : spec.fixBelow) : null;
-  const noisy =
+  // A confident miss: the whole delta interval lies outside the tolerance band.
+  const confident =
     within === false &&
     deltaCi !== null &&
     tolerance !== null &&
-    deltaCi.lo <= tolerance &&
-    deltaCi.hi >= -tolerance
-      ? "; the delta's interval reaches the tolerance, so more Forge games may clear it"
-      : "";
+    (deltaCi.lo > tolerance || deltaCi.hi < -tolerance);
   const verdict =
     within === null
       ? ""
       : within
         ? "; within tolerance"
-        : `; outside tolerance, check the ${fix} first${noisy}`;
+        : confident
+          ? `; outside tolerance, check the ${fix} first`
+          : `; past the tolerance but the delta's interval still reaches it: inconclusive, more Forge games ` +
+            `needed (if it holds, check the ${fix})`;
+  const remark = spec.remark ? ` ${spec.remark}` : "";
   return {
     ...base,
     delta,
     deltaCi,
     within,
-    status: within === null ? "info" : within ? "ok" : "miss",
+    status: within === null ? "info" : within ? "ok" : confident ? "miss" : "inconclusive",
     fix,
-    note: `${words}${why}${verdict}.`,
+    note: `${words}${why}${verdict}.${remark}`,
   };
 }
+
+const MULLIGAN_SPEC: Omit<RowSpec, "tolerance" | "label"> = {
+  metric: "mulliganRate",
+  unit: "share",
+  fixAbove: "goldfish model",
+  fixBelow: "goldfish model",
+  above: "higher",
+  below: "lower",
+};
+
+/** Forge games that say something about the horizon: they reached it or were won before it. */
+const observedToHorizon = (m: CalibrationMetrics, horizon: number): boolean =>
+  m.endTurn !== null || m.landsByTurn.length >= horizon;
 
 const SLOW = "the Forge AI is not an optimal pilot";
 
@@ -302,8 +328,11 @@ export function compareMetrics(
   const g = goldfish.games;
   const rows: CalibrationRow[] = [];
 
+  // Commander rows use only games that reached the horizon or were won before it: a timeout, loss or cut-off
+  // log says when an early cast happened but not whether a missing one would have, so it is left out whole.
+  const observed = forge.filter((m) => observedToHorizon(m, horizon));
   // Commander turn, among games where it was cast by the horizon.
-  const castTurns = forge.flatMap((m) =>
+  const castTurns = observed.flatMap((m) =>
     m.commanderTurn !== null && m.commanderTurn <= horizon ? [m.commanderTurn] : [],
   );
   const fCmd = sample(castTurns);
@@ -328,13 +357,9 @@ export function compareMetrics(
     ),
   );
 
-  // Share of games without the commander by the horizon, among games that cast it by then or lasted that long
-  // (a game that ended earlier without a cast is censored: it says nothing about the horizon).
-  const late = forge.filter(
-    (m) => (m.commanderTurn === null || m.commanderTurn > horizon) && m.landsByTurn.length >= horizon,
-  ).length;
-  const seen = castTurns.length + late;
-  const fLate = seen > 0 ? share(late, seen) : null;
+  // Share of games without the commander by the horizon (same games).
+  const late = observed.length - castTurns.length;
+  const fLate = observed.length > 0 ? share(late, observed.length) : null;
   const never = goldfish.commander.never[commander];
   const gLate = never && g > 0 ? share(Math.round(never.p * g), g) : null;
   rows.push(
@@ -384,6 +409,8 @@ export function compareMetrics(
           above: "more",
           below: "fewer",
           expected: { sign: -1, why: "Forge counts land drops only, goldfish also ramped lands" },
+          remark:
+            "The goldfish interval uses the Forge sample's spread (the goldfish report keeps means only).",
         },
         fLands && interval(fLands),
         gLands && interval(gLands),
@@ -398,16 +425,7 @@ export function compareMetrics(
   const gMull = g > 0 ? share(g - Math.round(goldfish.mulligan.keep7.p * g), g) : null;
   rows.push(
     makeRow(
-      {
-        metric: "mulliganRate",
-        label: "Games with a mulligan",
-        unit: "share",
-        tolerance: tol.mulliganRate,
-        fixAbove: "goldfish model",
-        fixBelow: "goldfish model",
-        above: "higher",
-        below: "lower",
-      },
+      { ...MULLIGAN_SPEC, label: "Games with a mulligan", tolerance: tol.mulliganRate },
       fMull,
       gMull,
       fMull && gMull ? deltaOfShares(fMull, gMull) : null,
@@ -444,8 +462,59 @@ export function compareMetrics(
     ? "pending"
     : judged.some((r) => r.status === "miss")
       ? "miss"
-      : judged.every((r) => r.status === "ok")
-        ? "ok"
-        : "incomplete";
+      : judged.some((r) => r.status === "inconclusive")
+        ? "inconclusive"
+        : judged.every((r) => r.status === "ok")
+          ? "ok"
+          : "incomplete";
   return { status, forgeGames: forge.length, goldfishGames: g, horizon, commander, rows };
+}
+
+export interface PooledMulliganInput {
+  forge: readonly CalibrationMetrics[];
+  goldfish: GoldfishReport;
+}
+
+/**
+ * The mulligan rate over every calibration deck at once. The mulligan rule is policy-wide (one rule for every
+ * deck), so pooling gives the ~250 Forge games a +-5 point tolerance needs. Forge: the pooled share with its
+ * Wilson interval. Goldfish: what goldfish predicts for the same mix of games, each deck's rate weighted by its
+ * Forge games (equal weights while there are none), with a normal interval from each deck's goldfish games.
+ */
+export function comparePooledMulligan(
+  decks: readonly PooledMulliganInput[],
+  tol: CalibrationTolerance = DEFAULT_CALIBRATION_TOLERANCE,
+): CalibrationRow {
+  const used = decks.filter((d) => d.goldfish.games > 0);
+  const forgeGames = used.reduce((s, d) => s + d.forge.length, 0);
+  const pending = forgeGames === 0;
+  const weight = (d: PooledMulliganInput): number =>
+    pending ? 1 / used.length : d.forge.length / forgeGames;
+  const rate = (d: PooledMulliganInput): number => 1 - d.goldfish.mulligan.keep7.p;
+  let p = 0;
+  let variance = 0;
+  for (const d of used) {
+    const w = weight(d);
+    p += w * rate(d);
+    variance += (w * w * rate(d) * (1 - rate(d))) / d.goldfish.games;
+  }
+  const half = Z * Math.sqrt(variance);
+  const goldfish: CalibrationInterval | null =
+    used.length === 0
+      ? null
+      : {
+          mean: p,
+          lo: Math.max(0, p - half),
+          hi: Math.min(1, p + half),
+          n: used.reduce((s, d) => s + d.goldfish.games, 0),
+        };
+  const mulled = used.reduce((s, d) => s + d.forge.filter((m) => m.mulligans > 0).length, 0);
+  const forge = pending ? null : share(mulled, forgeGames);
+  return makeRow(
+    { ...MULLIGAN_SPEC, label: "Games with a mulligan, all decks pooled", tolerance: tol.mulliganRate },
+    forge,
+    goldfish,
+    forge && goldfish ? deltaOfShares(forge, goldfish) : null,
+    pending,
+  );
 }

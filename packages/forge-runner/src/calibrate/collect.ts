@@ -1,7 +1,8 @@
 /**
  * Calibration pods' Forge output → metrics per calibration deck (T-075). A calibration pod seats one deck of the
- * gauntlet against three do-nothing decks (basic lands only); the deck is found by its seat name (the `.dck`
- * `Name=`, which is the gauntlet deck's name or id). Games need the full log (sim without `-q`).
+ * gauntlet against three do-nothing decks (basic lands only) whose `.dck` `Name=` starts with
+ * `DO_NOTHING_PREFIX`; the deck is found by its seat name (its `Name=` is the gauntlet deck's name or id). Games
+ * need the full log (sim without `-q`) and their `Game Result:` line (a truncated or crashed game is skipped).
  */
 import type { CalibrationMetrics } from "@edh-lab/core";
 import { parseGameLog } from "../parse/log.ts";
@@ -22,12 +23,24 @@ export interface CalibrationLog {
   text: string;
 }
 
+/** `.dck` `Name=` prefix of the do-nothing decks in calibration pods (e.g. `Do nothing 1`). */
+export const DO_NOTHING_PREFIX = "Do nothing";
+
+export interface CollectOptions {
+  /**
+   * Require the other seats to be do-nothing decks (`DO_NOTHING_PREFIX`); default true. False accepts any pod
+   * with exactly one gauntlet deck: only for reading ordinary captures (tests, smoke runs), whose opponents
+   * interact, so the numbers are not a goldfish comparison.
+   */
+  requireDoNothing?: boolean;
+}
+
 export interface CollectedCalibration {
   /** Metrics per deck id, one entry per usable game. */
   byDeck: Record<string, CalibrationMetrics[]>;
   /** Games used. */
   games: number;
-  /** Games skipped (no calibration deck, several gauntlet decks, no log). */
+  /** Games skipped (not a calibration pod, no log, no result line). */
   skipped: number;
   warnings: string[];
 }
@@ -38,6 +51,7 @@ const TURN = /^Turn: Turn \d+ \(/;
 function calibrationSeat(
   seats: readonly string[],
   byName: ReadonlyMap<string, CalibrationDeckRef>,
+  requireDoNothing: boolean,
 ): { seat: number; deck: CalibrationDeckRef } | string {
   const found = seats.flatMap((name, seat) => {
     const deck = byName.get(name.trim());
@@ -46,6 +60,11 @@ function calibrationSeat(
   const [first] = found;
   if (!first) return "no gauntlet deck among the seats";
   if (found.length > 1) return `${found.length} gauntlet decks in one pod: not a calibration pod`;
+  if (requireDoNothing) {
+    const others = seats.filter((_, s) => s !== first.seat);
+    const odd = others.filter((name) => !name.trim().startsWith(DO_NOTHING_PREFIX));
+    if (odd.length > 0) return `opponents are not "${DO_NOTHING_PREFIX}" decks (${odd.join(", ")})`;
+  }
   return first;
 }
 
@@ -56,13 +75,20 @@ function calibrationSeat(
 export function collectCalibration(
   logs: readonly CalibrationLog[],
   decks: readonly CalibrationDeckRef[],
+  opts: CollectOptions = {},
 ): CollectedCalibration {
+  const requireDoNothing = opts.requireDoNothing ?? true;
+  const out: CollectedCalibration = { byDeck: {}, games: 0, skipped: 0, warnings: [] };
   const byName = new Map<string, CalibrationDeckRef>();
   for (const d of decks) {
-    byName.set(d.id.trim(), d);
-    byName.set(d.name.trim(), d);
+    for (const key of new Set([d.id.trim(), d.name.trim()])) {
+      const had = byName.get(key);
+      if (had && had !== d) {
+        out.warnings.push(`decks "${had.id}" and "${d.id}" share the name or id "${key}": "${d.id}" is used`);
+      }
+      byName.set(key, d);
+    }
   }
-  const out: CollectedCalibration = { byDeck: {}, games: 0, skipped: 0, warnings: [] };
   for (const log of logs) {
     const sim = parseSimOutput(log.text);
     if (sim.games.length === 0) continue;
@@ -70,7 +96,12 @@ export function collectCalibration(
     const texts = splitGames(log.text);
     for (const [i, result] of sim.games.entries()) {
       const tag = `${log.file} game ${result.index}`;
-      const found = calibrationSeat(result.seats, byName);
+      if (result.ms === undefined) {
+        out.skipped++;
+        out.warnings.push(`${tag}: no result line (truncated or crashed game)`);
+        continue;
+      }
+      const found = calibrationSeat(result.seats, byName, requireDoNothing);
       if (typeof found === "string") {
         out.skipped++;
         out.warnings.push(`${tag}: ${found}`);

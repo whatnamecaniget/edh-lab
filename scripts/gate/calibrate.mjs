@@ -10,7 +10,10 @@
 //
 // --results: a directory searched recursively for Forge sim stdout files (*.txt, *.log, optionally .gz); a
 //   missing or empty directory means no real run yet. The calibration deck's seat is found by the `.dck` Name=
-//   being the gauntlet deck's id or name.
+//   being the gauntlet deck's id or name; the other three seats must be named `Do nothing ...`
+//   (DO_NOTHING_PREFIX), other pods are skipped with a warning.
+// --max-turns: goldfish turns, 7 to 20 (lands at turn 7 need 7); turn metrics are compared up to it.
+// The report ends with the mulligan rate pooled over all decks (the rule is the same for every deck).
 // --decks: a `Gauntlet` JSON (core `buildGauntlet`, e.g. archetypes.json from the data branch).
 // Card data (for goldfish): --cards/--roles/--combos, else read from the local `origin/data` ref
 // (`git fetch origin data --depth 1` first). Without card data the report is still printed, goldfish "not run".
@@ -20,6 +23,7 @@ import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import {
   compareMetrics,
+  comparePooledMulligan,
   compileDeck,
   DEFAULT_CALIBRATION_TOLERANCE,
   resolveOptions,
@@ -99,7 +103,7 @@ function logFiles(dir) {
 const opts = parseArgs(process.argv.slice(2));
 const games = int(opts, "games", 10_000, 1, 1_000_000);
 const seed = int(opts, "seed", 1, 0, 2 ** 32 - 1);
-const maxTurns = int(opts, "max-turns", 20, 1, 20);
+const maxTurns = int(opts, "max-turns", 20, 7, 20);
 
 const gauntlet = readJson(opts.decks);
 if (gauntlet?.kind !== "gauntlet" || !Array.isArray(gauntlet.decks)) {
@@ -145,19 +149,23 @@ function goldfish(deck) {
   return toReport(runGoldfish(compiled, resolveOptions({ games, seed, maxTurns, opponents: 3 })));
 }
 
+const pooledInput = [];
 const sections = gauntlet.decks.map((deck) => {
   const report = goldfish(deck);
   if (typeof report === "string") return { deck: deck.name, report: null, why: report };
   const forge = collected.byDeck[deck.id] ?? [];
+  pooledInput.push({ forge, goldfish: report });
   return { deck: deck.name, report: compareMetrics(forge, report, DEFAULT_CALIBRATION_TOLERANCE) };
 });
+const pooled =
+  pooledInput.length > 0 ? comparePooledMulligan(pooledInput, DEFAULT_CALIBRATION_TOLERANCE) : null;
 
 const header = [
   `Forge output: ${files.length} files in ${opts.results}; ${collected.games} calibration games used, ` +
     `${collected.skipped} skipped. Goldfish: ${games} games per deck, seed ${seed}, ${maxTurns} turns, 3 opponents.`,
   "",
 ];
-const md = `${calibrationMarkdown(sections)}\n${header.join("\n")}`;
+const md = `${calibrationMarkdown(sections, { pooled })}\n${header.join("\n")}`;
 const warnings = collected.warnings.length
   ? `\n<details><summary>${collected.warnings.length} warnings</summary>\n\n${collected.warnings
       .map((w) => `- ${w}`)
