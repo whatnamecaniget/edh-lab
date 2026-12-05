@@ -1,0 +1,61 @@
+{
+  "i": 260,
+  "turn": 21,
+  "seat": 3,
+  "phase": "Main phase, precombat",
+  "text": "Game over: no winner (timeout)",
+  "life": [40, 3, 36, 25],
+  "battlefield": [
+    [
+      "Deserted Beach",
+      "Sunken Hollow",
+      "Shineshadow Snarl",
+      "Talisman of Hierarchy",
+      "Fetid Heath",
+      "Y'shtola, Night's Blessed",
+      "Curiosity",
+      "Darkwater Catacombs",
+      "Reaper's Scythe",
+      "Urianger Augurelt"
+    ],
+    [
+      "Mountain",
+      "Mountain",
+      "Mountain",
+      "Goblin Warchief",
+      "Mountain",
+      "Rundvelt Hordemaster",
+      "Mountain",
+      "Krenko, Mob Boss",
+      "Treasure Nabber",
+      "Heraldic Banner"
+    ],
+    [
+      "Forest",
+      "Forest",
+      "Tifa Lockhart",
+      "Forest",
+      "Forest",
+      "Forest",
+      "Forest",
+      "Forest",
+      "Raised by Giants"
+    ],
+    [
+      "Tainted Field",
+      "Temple of Malice",
+      "Sol Ring",
+      "Badlands",
+      "Edgar Markov",
+      "Vampire of the Dire Moon",
+      "Bloodline Keeper",
+      "Vampire Token"
+    ]
+  ],
+  "graveyard": [0, 1, 2, 2],
+  "exile": [0, 1, 0, 0],
+  "commanderCasts": [1, 1, 1, 1],
+  "boardConfidence": "log",
+  "winner": null,
+  "endReason": "timeout"
+}

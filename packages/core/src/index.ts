@@ -9,6 +9,7 @@ export * from "./gauntlet/index.ts";
 export * from "./matchup/index.ts";
 export * from "./pod/index.ts";
 export * from "./rank/index.ts";
+export * from "./replay/index.ts";
 export * from "./search/index.ts";
 export * from "./sim/index.ts";
 export * from "./upgrade/index.ts";

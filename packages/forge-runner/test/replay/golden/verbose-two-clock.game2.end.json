@@ -1,0 +1,38 @@
+{
+  "i": 178,
+  "turn": 20,
+  "seat": 3,
+  "phase": "Beginning of Combat Step",
+  "text": "Game over: no winner (timeout)",
+  "life": [44, 37, 40, 37],
+  "battlefield": [
+    [
+      "Island",
+      "Raffine's Tower",
+      "Shineshadow Snarl",
+      "Urianger Augurelt",
+      "Deserted Beach",
+      "Dancer's Chakrams",
+      "Prairie Stream",
+      "Y'shtola, Night's Blessed"
+    ],
+    [
+      "Mountain",
+      "Goblin Motivator",
+      "Mountain",
+      "Grenzo, Havoc Raiser",
+      "Mountain",
+      "Goblin Warchief",
+      "Mountain",
+      "Krenko, Mob Boss"
+    ],
+    ["Forest", "Forest", "Tifa Lockhart", "Forest", "Blackblade Reforged", "Skyclave Pick-Axe"],
+    ["Nomad Outpost", "Shineshadow Snarl", "Voldaren Estate", "Vampire Token", "Marauding Blight-Priest"]
+  ],
+  "graveyard": [1, 1, 2, 2],
+  "exile": [0, 0, 0, 0],
+  "commanderCasts": [1, 1, 1, 0],
+  "boardConfidence": "log",
+  "winner": null,
+  "endReason": "timeout"
+}
