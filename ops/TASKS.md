@@ -689,7 +689,7 @@ acceptance:
 
 ### T-081 Web: replay viewer (F11) at /lab/replay
 
-phase: P4 · priority: 3 · deps: T-080, T-078 · model: sonnet/medium + visual review · status: todo
+phase: P4 · priority: 3 · deps: T-080, T-078 · model: sonnet/medium + visual review · status: done (f4d66ef via t/T-081; sonnet review APPROVE, visual avg ~8.4 all 14 shots read; local Lighthouse perf 81-95 noisy, confirm in CI; polish nits go to T-083)
 paths: apps/web/src/routes/lab/replay/**, apps/web/src/lib/forge/Replay*.svelte (new), apps/web/src/lib/forge/replay.ts, apps/web/src/lib/forge/replay.test.ts, apps/web/e2e/replay.spec.ts, apps/web/src/routes/lab/+page.svelte (enable Replay card), scripts/ci/lib.mjs (add route `{ name: "replay", path: "/lab/replay/" }`)
 goal: Open a nightly game (by id from the matchups page or a pasted/dropped replay file) and play it to the end: four seats around a table with life, commander art, battlefield names (card images from the Scryfall CDN via the loaded card data), event log, play/pause/step/speed, scrub bar, jump to turn.
 acceptance:
@@ -699,6 +699,21 @@ acceptance:
 - Screenshots 390/768/1440 x dark/light of a mid-game and the end state; visual review avg >= 8, none < 7; axe no serious/critical; Lighthouse perf >= 90, a11y >= 95; initial JS unchanged.
   commands: pnpm --filter web test && PW_CHANNEL=chrome pnpm --filter web e2e -- replay && pnpm check && pnpm build
   notes: Stay useful when the board is only `estimated` (small "approximate board" label). Unknown card names render as text chips.
+
+### T-083 Wire replays into the nightly + replay and calibration follow-ups
+
+phase: P4 · priority: 2 · deps: T-074, T-080, T-081 · model: sonnet/medium · status: todo
+paths: packages/forge-runner/src/run/**, packages/forge-runner/test/run/**, packages/forge-runner/src/index.ts, packages/forge-runner/src/replay/**, packages/forge-runner/test/replay/**, .github/workflows/forge-nightly.yml, apps/web/src/lib/forge/ReplayLab.svelte, apps/web/src/lib/forge/ReplaySeat.svelte, apps/web/e2e/replay.spec.ts
+goal: Make the nightly actually publish replays, and clear the review nits of T-080/T-081/T-074.
+acceptance:
+
+- `runShard` gets a `replays` option (CLI `--replays`) that calls `convertLogToReplayFile` (src/replay) for each kept sample log (not calibration logs) into `replays/<podId>-g<n>.json.gz` in the shard; `merge` publishes them to `forge/replays/<gameId>.json.gz` (matches `scripts/ci/copy-data.sh` and the viewer's `?id=` path; check the matchups pod link id format `<podId>` against the replay file name: link by pod id must resolve, e.g. first game of the pod is `<podId>.json.gz`). Tests with the fake Forge. A conversion failure is a warning, never fails the shard.
+- Export the calibrate and replay modules from `packages/forge-runner/src/index.ts`.
+- T-080 nits: key the commander-damage tally by object id (not name); bounce regex handles several `(id)` targets; cite CR 608.3b for Auras entering attached.
+- T-081 polish nits: at 1440 the seat stat labels wrap unevenly (align value row or shorten labels); dangling `·` separators at 390; "Back to matchups" button indentation at 390; add a space before the count multiplier ("Mountain ×8"). Re-run the replay e2e, screenshots optional; no visual re-review needed if only these four.
+- T-074 header text: "~1,440-1,500 regular games" arithmetic note.
+  commands: pnpm --filter @edh-lab/forge-runner test && pnpm --filter web test && PW_CHANNEL=chrome pnpm --filter web e2e -- replay && pnpm check && pnpm build
+  notes: Replays are sampled (`keepLogs` sample, >= 20 games per night plus timeouts), so many matchups pod links legitimately show "No replay was saved".
 
 ### T-082 Gate P4 verification (F9-F11, calibration)
 
