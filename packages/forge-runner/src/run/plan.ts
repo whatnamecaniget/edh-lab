@@ -48,14 +48,13 @@ export const DEFAULT_MIN_PER_GAME = 1.15;
  */
 export const DEFAULT_CALIBRATION_PODS = 10;
 /**
- * Wall minutes a calibration game costs a Forge process (5 games per process, 60 s clock). Local probe (Forge
- * 2.0.16, 4 decks x 5 games against three do-nothing decks, docs/forge-notes.md): median game 6.1 s, mean
- * 13.5 s (2 of 20 hit the clock), 19.5 s of process wall per game with the JVM start. A runner is ~2.5x slower
- * per game (63 s vs ~25 s for regular games), but a game never runs past the 60 s clock: ~0.5 min expected,
- * 0.75 planned so the shards are not cut short. The first forge-calibrate run reports the real figure
- * (`calibration-summary.json`, shardMinutesPerGame x concurrency).
+ * Wall minutes a calibration game costs a Forge process (5 games per process, 60 s clock). First forge-calibrate
+ * run (47560912426, T-086): 1,200 games on 5 shards of 2 processes, slowest shard 30.8 min, so 0.128 shard-min
+ * and 0.26 process-min a game (Forge mean 12.6 s a game, 3.4% clock stops). 0.3 keeps ~15% margin for a slower
+ * deck mix or runner; too high only ends shards early, too low skips the last rounds. (0.75 was planned from a
+ * local probe before any runner data.)
  */
-export const CALIBRATION_MIN_PER_GAME = 0.75;
+export const CALIBRATION_MIN_PER_GAME = 0.3;
 /** Calibration may use at most this share of the night's capacity; the round robin keeps the rest. */
 export const CALIBRATION_MAX_SHARE = 0.4;
 /**

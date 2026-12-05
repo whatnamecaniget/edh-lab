@@ -29,10 +29,13 @@
  *   half-width near 0.3; Forge counts land drops only (`Land:` lines) while goldfish also counts lands put
  *   onto the battlefield by ramp, a known bias of 0.2-0.4 for a deck with a few land-ramp spells. 0.6 covers
  *   both and is still under one land drop.
- * - Mulligan rate +-5 percentage points. The share of games with at least one mulligan (the free one
- *   included, as both sides count it) is about 20% (gate-p3); 5 points is the gap at which keep rules
- *   differ in substance (it shifts the means above by about 0.1). Resolving it needs about 250 Forge games,
- *   more than one deck gets: per deck it is mostly "inconclusive"; the pooled row is the one to read.
+ * - Mulligan rate +-10 percentage points (T-086; 5 before). The share of games with at least one mulligan, the
+ *   free first one included on both sides (CR 103.5c: Forge logs it as "mulliganed down to 7 cards"). The keep
+ *   rules differ by design: goldfish keeps any 2-5 lands, Forge 2.0.16's AI scores the hand (OpeningHand.keep),
+ *   so Forge mulligans more (first real run: 26.5% vs 19.0%, +7.5 points pooled; the expected direction). The
+ *   row guards the judged metrics, and a keep-rule gap moves them little: over the 30 archetypes a 2-4 lands
+ *   rule (+5.7 points) moved the commander turn by +0.01 and lands at turn 5 by -0.05, a 3-5 lands rule
+ *   (+28 points) by -0.07 and +0.20. So up to 10 points the other rows stay sound (docs/forge-notes.md).
  * - Lands at turns 3 and 7 and the end (kill) turn have no default tolerance: they are reported for
  *   reading, not judged (pass a tolerance to judge them).
  *
@@ -70,7 +73,7 @@ export interface CalibrationTolerance {
 export const DEFAULT_CALIBRATION_TOLERANCE: Readonly<CalibrationTolerance> = {
   commanderTurn: 0.75,
   lands5: 0.6,
-  mulliganRate: 0.05,
+  mulliganRate: 0.1,
 };
 
 /** The text a report shows when there are no Forge games yet. */
@@ -306,6 +309,12 @@ const MULLIGAN_SPEC: Omit<RowSpec, "tolerance" | "label"> = {
   fixBelow: "goldfish model",
   above: "higher",
   below: "lower",
+  // T-086: Forge 2.0.16's AI keeps when its hand score (odds of the lands it needs by a turn, cheap castable
+  // plays, key cards) clears a bar, and sends back 5-land hands with few spells; goldfish keeps any 2-5 lands.
+  expected: {
+    sign: 1,
+    why: "Forge's AI keeps by a hand score, pickier than goldfish's 2-5 lands rule",
+  },
 };
 
 /** Forge games that say something about the horizon: they reached it or were won before it. */

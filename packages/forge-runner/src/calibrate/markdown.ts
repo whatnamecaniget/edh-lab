@@ -12,9 +12,12 @@ export interface CalibrationSection {
   /** Null when goldfish could not be run for the deck (e.g. no card data); `why` says so. */
   report: CalibrationReport | null;
   why?: string;
+  /** Set when the deck is harness-excluded (`harnessExclusion`): the reason; it is left out of the pooled verdict. */
+  excluded?: string;
 }
 
 const PENDING = "pending real run";
+const EXCLUDED = "harness-excluded";
 
 function num(x: number, unit: CalibrationRow["unit"]): string {
   return unit === "share" ? `${(x * 100).toFixed(1)}%` : x.toFixed(2);
@@ -86,11 +89,14 @@ export function sectionMarkdown(s: CalibrationSection): string {
   const head = `### ${esc(s.deck)}`;
   const r = s.report;
   if (r === null) return `${head}\n\n${PENDING}; goldfish not run (${s.why ?? "no goldfish report"}).\n`;
-  const status = r.status === "pending" ? PENDING : r.status;
+  const status =
+    s.excluded !== undefined
+      ? `${EXCLUDED}**: ${esc(s.excluded)} (left out of the pooled verdict).`
+      : `${r.status === "pending" ? PENDING : r.status}**.`;
   const lines = [
     head,
     "",
-    `Status: **${status}**. Forge games: ${r.forgeGames}; goldfish games: ${r.goldfishGames}, ${r.horizon} turns.`,
+    `Status: **${status} Forge games: ${r.forgeGames}; goldfish games: ${r.goldfishGames}, ${r.horizon} turns.`,
     "",
     ...tableHead(),
     ...r.rows.map((x) => tableRow(x, r.status === "pending")),
@@ -192,11 +198,19 @@ export function calibrationMarkdown(
       return row([
         s.deck,
         String(r.forgeGames),
-        r.status === "pending" ? PENDING : r.status,
+        s.excluded !== undefined ? `${EXCLUDED}: ${s.excluded}` : r.status === "pending" ? PENDING : r.status,
         misses.length > 0 ? misses.join("; ") : "-",
       ]);
     }),
   ];
+  const left = sections.filter((s) => s.excluded !== undefined);
+  const leftOut =
+    left.length > 0
+      ? [
+          `Left out of the pooled verdict (${EXCLUDED}): ${left.map((s) => `${s.deck} (${s.excluded})`).join("; ")}.`,
+          "",
+        ]
+      : [];
   const intro =
     "Forge plays each deck against three do-nothing decks; goldfish plays the same deck alone. Turns are the " +
     "deck's own turns. Delta is Forge minus goldfish: positive turns mean Forge is slower, which is expected " +
@@ -211,6 +225,7 @@ export function calibrationMarkdown(
     intro,
     "",
     ...pooled,
+    ...leftOut,
     ...run,
     ...summary,
     "",

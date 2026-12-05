@@ -23,8 +23,12 @@ import {
 } from "./plan.ts";
 import { PLAN_SCHEMA } from "./types.ts";
 
-/** Forge games asked per deck: enough for the pooled verdict (docs/forge-notes.md). */
-export const DEFAULT_CALIBRATION_GAMES_PER_DECK = 40;
+/**
+ * Forge games asked per deck (T-086; 40 before): 3x the first run's, so each deck's own intervals are ~1.7x
+ * narrower and the pooled ones lose most of their per-deck noise. 30 decks x 120 = 3,600 games = 6 shards of
+ * ~77 min at the measured cost (docs/forge-notes.md).
+ */
+export const DEFAULT_CALIBRATION_GAMES_PER_DECK = 120;
 /** Seed stream of calibration runs, apart from the nightly's request (1), calibration (2) and round robin (3). */
 const CALIBRATION_RUN_STREAM = 4;
 
@@ -32,7 +36,7 @@ export interface CalibrationPlanInput {
   /** ISO date (YYYY-MM-DD); pod ids are `<night>-c0001` …. */
   night: string;
   archetypes: Gauntlet;
-  /** Games asked per deck (rounded up to whole pods), default 40. */
+  /** Games asked per deck (rounded up to whole pods), default DEFAULT_CALIBRATION_GAMES_PER_DECK. */
   gamesPerDeck?: number;
   /** Games per Forge process (`-n`), default CALIBRATION_GAMES_PER_POD. */
   gamesPerPod?: number;

@@ -321,19 +321,19 @@ describe("plan → run-shard → merge (CLIs, fake Forge)", () => {
     expect(p.stderr).toEqual([]);
     expect(code).toBe(0);
     const plan = JSON.parse(readFileSync(join(root, "plan", "plan.json"), "utf8")) as NightPlan;
-    // 40 games a deck in pods of 5; one shard of 2 x 100 min at 0.75 min a game finishes 266.
-    expect(plan.pods).toHaveLength(30 * 8);
-    expect(plan.calibration).toHaveLength(30 * 8);
-    expect(plan).toMatchObject({ gamesPerPod: 5, clockSec: 60, calibrationGamesPerPod: 5, shards: 5 });
-    expect(JSON.parse(readFileSync(join(root, "plan", "matrix.json"), "utf8"))).toEqual([0, 1, 2, 3, 4]);
+    // 120 games a deck in pods of 5; one shard of 2 x 100 min at 0.3 min a game finishes 666.
+    expect(plan.pods).toHaveLength(30 * 24);
+    expect(plan.calibration).toHaveLength(30 * 24);
+    expect(plan).toMatchObject({ gamesPerPod: 5, clockSec: 60, calibrationGamesPerPod: 5, shards: 6 });
+    expect(JSON.parse(readFileSync(join(root, "plan", "matrix.json"), "utf8"))).toEqual([0, 1, 2, 3, 4, 5]);
     const decks = JSON.parse(readFileSync(join(root, "plan", "decks.json"), "utf8"));
     expect(decks.decks.filter((d: { id: string }) => d.id.startsWith("calibration-idle-"))).toHaveLength(3);
     expect(JSON.parse(p.stdout[0] as string)).toMatchObject({
       mode: "calibration",
-      pods: 240,
-      games: 1200,
-      shards: 5,
-      shardCapacity: 266,
+      pods: 720,
+      games: 3600,
+      shards: 6,
+      shardCapacity: 666,
     });
   });
 
