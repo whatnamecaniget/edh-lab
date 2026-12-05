@@ -128,12 +128,15 @@ describe("plan → run-shard → merge (CLIs, fake Forge)", () => {
           shard,
           "--concurrency",
           "2",
+          "--replays",
         ],
         s,
         FAKE,
       );
       expect(rc).toBe(0);
       expect(JSON.parse(s.stdout[0] as string).failures).toEqual([]);
+      // --replays is accepted; the sampled pods' games are converted (or warned about), never a failure.
+      expect(JSON.parse(s.stdout[0] as string).replays).toEqual(expect.any(Number));
     }
     const shard0 = readFileSync(join(root, "shards", "forge-shard-0", "results.jsonl"), "utf8")
       .trim()
@@ -220,12 +223,20 @@ describe("plan → run-shard → merge (CLIs, fake Forge)", () => {
     };
     writeFileSync(join(dir, "results.jsonl"), `${JSON.stringify(game)}\n`);
     writeFileSync(join(dir, "logs", "2026-12-05-a0001.log.gz"), gzipSync("log"));
+    mkdirSync(join(dir, "replays"), { recursive: true });
+    writeFileSync(join(dir, "replays", "2026-12-05-a0001-g1.json.gz"), gzipSync("{}"));
+    mkdirSync(join(root, "forge", "replays"), { recursive: true });
+    writeFileSync(join(root, "forge", "replays", "2026-11-01-a0001-g1.json.gz"), "old");
     const m = io(root);
     expect(await mergeMain(args, m)).toBe(0);
     const summary = JSON.parse(readFileSync(join(root, "forge", "summary.json"), "utf8"));
     expect(summary.games).toBe(1);
     expect(summary.warnings[0]).toMatch(/forge-shard-0: shard did not finish/);
     expect(existsSync(join(root, "forge", "logs", "2026-12-05-a0001.log.gz"))).toBe(true);
+    // Replays are published as forge/replays/<game id>.json.gz (what copy-data.sh and the viewer read); a
+    // replay older than the 14-day window goes with the other dated files.
+    expect(readdirSync(join(root, "forge", "replays"))).toEqual(["2026-12-05-a0001-g1.json.gz"]);
+    expect(JSON.parse(m.stdout[0] as string)).toMatchObject({ replays: 1 });
   });
 
   it("merge publishes a calibration-only night without touching latest.json, logs under calibration-logs/, and skips a partial JSONL line", async () => {

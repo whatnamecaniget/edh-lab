@@ -8,8 +8,8 @@
  * - `unknown-cards.json`: card name → deck ids, for names Forge did not recognise;
  * - `shard.json`: the `ShardResult` summary without the records (played, skipped, timeouts, failures, logs);
  * - `logs/<pod id>.log.gz`: gzip of Forge's stdout (header + full game log of each game of the pod) for the
- *   kept pods. These paths are the hook for the replay converter (T-080): it reads exactly these files,
- *   splits them with `splitGames` and writes `replays/<pod id>-g<n>.json.gz` next to them. Not done here.
+ *   kept pods;
+ * - `replays/<pod id>-g<n>.json.gz` (option `replays`): the replay of each game of a kept sample log (T-080).
  * - `logs/calibration/<pod id>.log.gz`: every calibration pod's stdout (T-075 reads this folder on its own;
  *   only the final attempt of a retried pod is kept, so no game is counted twice).
  * - `decks/d001.dck` …: the decks as played.
@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import type { Gauntlet, PodPlan } from "@edh-lab/core";
 import { DEFAULT_CLOCK_SEC } from "../forge.ts";
+import { convertLogToReplayFile } from "../replay/file.ts";
 import { type DeckFile, deckFiles, type Layouts } from "./decks.ts";
 import { forgeJarIn } from "./jar.ts";
 import { DEFAULT_SAMPLE_PODS, pickSample } from "./plan.ts";
@@ -38,6 +39,12 @@ export interface RunShardOptions {
   timeoutSec: number;
   /** "sample": the `sample` pods, calibration pods, and every pod with a timeout or a crash. */
   keepLogs: KeepLogs;
+  /**
+   * Write a replay (T-080) of every game of each kept sample log (not calibration logs) to
+   * `replays/<game id>.json.gz`, the game id being the record's `podId` (`<pod id>-g<n>`) that the matchups
+   * evidence links to. A conversion failure is a warning in shard.json, never a shard failure.
+   */
+  replays?: boolean;
   /** Games per pod (`-n`), default 1. */
   gamesPerPod?: number;
   /** Forge's per-game clock (`-c`), default 300 s. */
@@ -67,6 +74,8 @@ const tail = (text: string): string => text.split(/\r?\n/).slice(-STDERR_TAIL_LI
 
 /** Where the kept log of a pod goes (relative to the shard's outDir). T-080 reads these. */
 export const podLogPath = (podId: string): string => `logs/${podId}.log.gz`;
+/** Where the replay of a game goes (relative to the shard's outDir); `gameId` is the record's `podId`. */
+export const replayPath = (gameId: string): string => `replays/${gameId}.json.gz`;
 /** Folder (inside the shard's `logs/`) of the calibration pods' logs. */
 export const CALIBRATION_LOG_DIR = "calibration";
 /** Where a calibration pod's log goes (relative to the shard's outDir). T-075 reads these. */
@@ -116,6 +125,7 @@ export async function runShard(opts: RunShardOptions): Promise<ShardResult> {
   const failures: PodFailure[] = [];
   const unknown = new Map<string, Set<string>>();
   const logs: string[] = [];
+  const replays: string[] = [];
   const warnings = new Map<string, string[]>();
   const started = new Set<string>();
   let retries = 0;
@@ -133,6 +143,33 @@ export async function runShard(opts: RunShardOptions): Promise<ShardResult> {
       ...(opts.command ? { command: opts.command } : {}),
     });
     return { raw, out: podOutcome(raw, pod, run.games) };
+  };
+
+  const writeReplays = async (
+    pod: PodPlan,
+    records: readonly GameRecord[],
+    logGzPath: string,
+  ): Promise<void> => {
+    const podDecks = seats.get(pod.id) as DeckFile[];
+    const meta = { seats: podDecks.map((d) => d.title), commanders: podDecks.map((d) => d.commanders) };
+    for (const r of records) {
+      const n = Number(/-g(\d+)$/.exec(r.podId)?.[1]);
+      if (!Number.isInteger(n) || n < 1) continue;
+      const rel = replayPath(r.podId);
+      try {
+        await convertLogToReplayFile({
+          logGzPath,
+          outPath: join(opts.outDir, rel),
+          meta: { ...meta, gameId: r.podId },
+          game: n,
+        });
+        replays.push(rel);
+      } catch (e) {
+        const msg = `${r.podId}: replay not written (${e instanceof Error ? e.message : String(e)})`;
+        warnings.set(pod.id, [...(warnings.get(pod.id) ?? []), msg]);
+        log(msg);
+      }
+    }
   };
 
   const play = async (pod: PodPlan): Promise<void> => {
@@ -180,6 +217,7 @@ export async function runShard(opts: RunShardOptions): Promise<ShardResult> {
       const rel = isCal ? calibrationLogPath(pod.id) : podLogPath(pod.id);
       writeFileSync(join(opts.outDir, rel), gzipSync(raw.stdout));
       logs.push(rel);
+      if (opts.replays && !isCal) await writeReplays(pod, out.results, join(opts.outDir, rel));
     }
   };
 
@@ -203,6 +241,7 @@ export async function runShard(opts: RunShardOptions): Promise<ShardResult> {
   writeFileSync(join(opts.outDir, "unknown-cards.json"), `${JSON.stringify(unknownCards, null, 1)}\n`);
   const order = new Map(opts.plan.map((p, i) => [p.id, i]));
   logs.sort((a, b) => a.localeCompare(b));
+  replays.sort((a, b) => a.localeCompare(b));
   failures.sort((a, b) => (order.get(a.podId) ?? 0) - (order.get(b.podId) ?? 0));
   const shard: ShardResult = {
     pods: opts.plan.length,
@@ -214,6 +253,7 @@ export async function runShard(opts: RunShardOptions): Promise<ShardResult> {
     failures,
     unknownCards,
     logs,
+    replays,
     warnings: opts.plan.flatMap((p) => warnings.get(p.id) ?? []).slice(0, MAX_WARNINGS),
     ms: now() - t0,
     results,

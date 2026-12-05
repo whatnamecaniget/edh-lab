@@ -60,7 +60,7 @@ const heading = $derived(`Seat ${index + 1}: ${deck}`);
 	<div class="nums">
 		<Stat label="Life" value={String(life)} />
 		<Stat label="Graveyard" value={String(graveyard)} />
-		<Stat label="Exiled from play" value={String(exile)} />
+		<Stat label="Exiled" value={String(exile)} />
 		<Stat label="Commander casts" value={String(casts)} />
 	</div>
 	<div class="bf">
@@ -70,7 +70,7 @@ const heading = $derived(`Seat ${index + 1}: ${deck}`);
 		{:else}
 			<ul>
 				{#each permanents as p (p.name)}
-					<li>{p.name}{#if p.count > 1}<span class="n"> ×{p.count}</span>{/if}</li>
+					<li>{p.name}{#if p.count > 1}{" "}<span class="n">×{p.count}</span>{/if}</li>
 				{/each}
 			</ul>
 		{/if}
@@ -90,7 +90,7 @@ const heading = $derived(`Seat ${index + 1}: ${deck}`);
 	h3 { margin: 0; font-size: var(--text-base); font-weight: 650; overflow-wrap: anywhere; }
 	.cmd { margin: 0.1rem 0 0; font-size: var(--text-sm); color: var(--muted); overflow-wrap: anywhere; }
 	.tags { display: flex; flex-direction: column; align-items: flex-end; gap: 0.3rem; }
-	.nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+	.nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); align-items: end; }
 	.bf h4 { margin: 0 0 var(--space-2); font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
 	.none { margin: 0; font-size: var(--text-sm); color: var(--muted); }
 	ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35rem; }

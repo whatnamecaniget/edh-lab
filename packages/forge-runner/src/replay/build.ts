@@ -70,7 +70,7 @@ interface State {
   stack: Pending[];
   /** Mana sources seen by id but not yet placed: they belong to whoever casts or activates next. */
   mana: { name: string; id: number }[];
-  /** Per seat: combat damage taken from each commander (by name), CR 903.10a. */
+  /** Per seat: combat damage taken from each commander (by object id, by name when no id is logged), CR 903.10a. */
   commanderDamage: Map<string, number>[];
 }
 
@@ -153,14 +153,23 @@ const castStep: Step = (s, e, line) => {
 const SURVEIL = / surveiled (\d+) card\(s\) to the graveyard$/;
 const COUNTER = /\bCounter (.+?) \(\d+\)/;
 const SHUFFLED = /\bShuffle (.+?) \((\d+)\) into its owner's library/g;
-const BOUNCED = /to its owner's hand\. \(Targeting: (.+?) \((\d+)\)\)/g;
+/** `to its owner's hand. (Targeting: A (12), B (13))`: one or more `Name (id)` targets, comma separated. */
+const BOUNCED = /to its owner's hand\. \(Targeting: (.+?\(\d+\)(?:, .+?\(\d+\))*)\)/g;
+/** One `Name (id)` target of a list (names may hold commas: the id's parentheses end each target). */
+const TARGET = /(.+?) \((\d+)\)(?:, |$)/g;
 const ENTERED_TOKEN = /\[Zone Changer: (.+? Token) \((\d+)\)\]/;
 
 /** Permanents a resolving spell shuffles into a library or returns to a hand (Forge prints no zone change). */
 function moveOff(s: State, e: GameEvent, body: string): boolean {
   let changed = false;
-  for (const m of [...body.matchAll(SHUFFLED), ...body.matchAll(BOUNCED)]) {
-    if (m[1] && m[2] && take(s.board, m[1], Number(m[2]), e.seat)) changed = true;
+  const targets = [
+    ...[...body.matchAll(SHUFFLED)].map((m) => [m[1], m[2]] as const),
+    ...[...body.matchAll(BOUNCED)].flatMap((m) =>
+      [...(m[1] ?? "").matchAll(TARGET)].map((t) => [t[1], t[2]] as const),
+    ),
+  ];
+  for (const [name, id] of targets) {
+    if (name && id && take(s.board, name, Number(id), e.seat)) changed = true;
   }
   return changed;
 }
@@ -195,6 +204,7 @@ const resolveStep: Step = (s, e, line) => {
   if (!permanent && !spell) return inferred;
   const pending = popSpell(s, card);
   if (!pending) return inferred;
+  // CR 608.3b: a resolving Aura spell enters the battlefield attached to its target (CR 303.4a), not the graveyard.
   const aura = spell && /^ +Attach to /.test(body.slice(`${card} (${e.id}) -`.length));
   if (permanent) place(s.board, pending.seat, card);
   else if (aura) place(s.board, pending.seat, card, e.id);
@@ -231,8 +241,10 @@ const damageStep: Step = (s, e, line) => {
   const target = e.target;
   const tally = target === undefined ? undefined : s.commanderDamage[target];
   if (!amount || target === undefined || !tally || !isAnyCommander(s, e.card)) return false;
-  const total = (tally.get(e.card) ?? 0) + Number(amount);
-  tally.set(e.card, total);
+  // By object id when the line prints one (a card keeps its id across zones), else by name.
+  const key = e.id !== undefined ? `#${e.id}` : e.card;
+  const total = (tally.get(key) ?? 0) + Number(amount);
+  tally.set(key, total);
   return total >= 21 && clearSeat(s.board, target);
 };
 
