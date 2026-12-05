@@ -417,7 +417,7 @@ acceptance:
 
 ### T-055 Core sim: game engine and `runGoldfish`
 
-phase: P3 · priority: 1 · deps: T-050, T-051, T-052, T-054 · model: opus/high · status: todo
+phase: P3 · priority: 1 · deps: T-050, T-051, T-052, T-054 · model: opus/high · status: done (8ef0918 via t/T-055; opus reviewed 2 rounds APPROVE; ~33k games/s; adds optional land.types/land.basic to types.ts and one OUT_OF_SCOPE line in profile.ts; follow-ups: tutor type mask, Treasure spells as rituals, skipped cards not reconsidered, draw spells can deck)
 paths: packages/core/src/sim/compile.ts, packages/core/src/sim/engine.ts, packages/core/src/sim/run.ts, packages/core/src/sim/bench.ts, packages/core/src/sim/index.ts (export lines), packages/core/test/sim/engine.test.ts, packages/core/test/sim/compile.test.ts, packages/core/test/sim/perf.test.ts
 goal: Compile a Commander deck (with roles and Spellbook combos) once, then play seeded goldfish games turn by turn with a documented greedy policy, filling a `GameRecord` per game; `runGoldfish` runs a batch in-thread and returns an accumulator.
 acceptance:
@@ -436,7 +436,7 @@ acceptance:
 
 ### T-056 Core sim: statistical validation against exact maths (gate test)
 
-phase: P3 · priority: 1 · deps: T-053, T-055 · model: opus/high · status: todo
+phase: P3 · priority: 1 · deps: T-053, T-055 · model: opus/high · status: done (a4297e8 via t/T-056; opus APPROVE; 62 checks pass at 1M games, max |delta| 0.0011, max 2.63 SE)
 paths: packages/core/test/sim/validation.test.ts, scripts/gate/goldfish-validate.mjs
 goal: Prove the engine's sampling matches exact maths within the gate tolerance on decks where the exact answer is known, and keep that proof in the test suite.
 acceptance:
