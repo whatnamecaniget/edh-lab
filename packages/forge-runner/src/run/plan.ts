@@ -35,25 +35,39 @@ export interface ForgeRequest {
 export const DEFAULT_GAMES = 2400;
 export const DEFAULT_GAMES_PER_POD = 2;
 export const DEFAULT_SAMPLE_PODS = 24;
-/** Wall minutes per regular game per Forge process (guess for a 4 vCPU runner; docs/forge-notes.md). */
-export const DEFAULT_MIN_PER_GAME = 2 / 3;
 /**
- * Calibration pods asked per archetype deck, one game each. T-075 needs ~40 games per deck to resolve commander
- * turn (+-0.75) and lands at turn 5 (+-0.6), so calibration takes several nights (or a larger
- * `--calibration-pods` / dispatch); 30 decks x 10 = 300 games asked per calibrate night.
+ * Wall minutes per regular game per Forge process on ubuntu-latest (4 vCPU, 2 processes), JVM starts and
+ * timeouts included. First real nightly (run 47547536411): 182 games in 106.4 min on one shard of 2 processes
+ * = 1.17 process-min per game (63.3 s per game plus ~13.6 s of JVM start per 2-game pod); pods started before
+ * the 100-minute budget ran out finish after it, so 1.15 against that budget.
+ */
+export const DEFAULT_MIN_PER_GAME = 1.15;
+/**
+ * Calibration pods asked per archetype deck by the nightly's `--calibrate` path (off by default; calibration
+ * has its own workflow, forge-calibrate.yml, T-084).
  */
 export const DEFAULT_CALIBRATION_PODS = 10;
 /**
- * Wall minutes a calibration game costs a Forge process: one deck has to take three idle players from 40 to 0
- * (a real local game took 241 s against the 300 s clock), so ~4 min, about 6 regular games.
+ * Wall minutes a calibration game costs a Forge process (5 games per process, 60 s clock). Local probe (Forge
+ * 2.0.16, 4 decks x 5 games against three do-nothing decks, docs/forge-notes.md): median game 6.1 s, mean
+ * 13.5 s (2 of 20 hit the clock), 19.5 s of process wall per game with the JVM start. A runner is ~2.5x slower
+ * per game (63 s vs ~25 s for regular games), but a game never runs past the 60 s clock: ~0.5 min expected,
+ * 0.75 planned so the shards are not cut short. The first forge-calibrate run reports the real figure
+ * (`calibration-summary.json`, shardMinutesPerGame x concurrency).
  */
-export const CALIBRATION_MIN_PER_GAME = 4;
+export const CALIBRATION_MIN_PER_GAME = 0.75;
 /** Calibration may use at most this share of the night's capacity; the round robin keeps the rest. */
 export const CALIBRATION_MAX_SHARE = 0.4;
-/** One game per calibration pod, so every calibration game has its own `-s` seed (docs/forge-notes.md). */
-export const CALIBRATION_GAMES_PER_POD = 1;
-/** Forge's clock for calibration games (T-075). */
-export const CALIBRATION_CLOCK_SEC = 300;
+/**
+ * Games per calibration pod (one Forge process): one JVM start for five games. The games of a process are
+ * independent shuffles from the pod's `-s` seed (docs/forge-notes.md); only who starts follows the previous game.
+ */
+export const CALIBRATION_GAMES_PER_POD = 5;
+/**
+ * Forge's clock for calibration games: games against idle decks mostly end by a win well inside it (local
+ * median 6.1 s); a game that hits it keeps its turns so far (own turn >= 7 in the probe).
+ */
+export const CALIBRATION_CLOCK_SEC = 60;
 export const MAX_REQUEST_GAMES = 10_000;
 
 type Obj = Record<string, unknown>;
@@ -140,12 +154,15 @@ export interface NightPlanInput {
   request?: ForgeRequest | null;
   /**
    * Games budget for the night (default 2,400), in regular games; request and calibration games come out of it
-   * (a calibration game counts as ~6, see `minutesPerGame`).
+   * (a calibration game is weighted, see `minutesPerGame`).
    */
   games?: number;
   gamesPerPod?: number;
   clockSec: number;
-  /** Add calibration pods: every archetype deck against three do-nothing decks (T-075). */
+  /**
+   * Add calibration pods: every archetype deck against three do-nothing decks (T-075). Off in the nightly
+   * workflow since T-084 (forge-calibrate.yml plans calibration on its own); kept for manual use.
+   */
   calibrate?: boolean;
   /** Calibration pods per archetype deck. */
   calibrationPods?: number;
@@ -153,7 +170,7 @@ export interface NightPlanInput {
   /** Regular games one shard finishes in its time budget (`nightCapacity` with shards = 1). */
   shardCapacity: number;
   /**
-   * Wall minutes per regular game per process (the `shardCapacity` assumption, default 2/3); a calibration
+   * Wall minutes per regular game per process (the `shardCapacity` assumption, default 1.15); a calibration
    * game counts as CALIBRATION_MIN_PER_GAME / this many regular games in the budget and the capacity.
    */
   minutesPerGame?: number;
@@ -233,7 +250,7 @@ export function buildNightPlan(input: NightPlanInput): NightPlanOutput {
     }
   }
 
-  // Budget and capacity count regular games; a calibration game costs `calWeight` of them (~6).
+  // Budget and capacity count regular games; a calibration game costs `calWeight` of them.
   const calWeight = CALIBRATION_MIN_PER_GAME / minPerGame;
   const capacity = Math.min(budget, input.maxShards * input.shardCapacity);
   const calibration: string[] = [];
@@ -246,7 +263,7 @@ export function buildNightPlan(input: NightPlanInput): NightPlanOutput {
     else {
       if (perDeck < per) {
         warnings.push(
-          `calibrate: ${per} pods per deck asked, ${perDeck} fit ${Math.round(CALIBRATION_MAX_SHARE * 100)}% of the night (a calibration game costs ~${CALIBRATION_MIN_PER_GAME} min)`,
+          `calibrate: ${per} pods per deck asked, ${perDeck} fit ${Math.round(CALIBRATION_MAX_SHARE * 100)}% of the night (a calibration pod is ${CALIBRATION_GAMES_PER_POD} games of ~${CALIBRATION_MIN_PER_GAME} min)`,
         );
       }
       const made = plan(

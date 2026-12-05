@@ -287,13 +287,113 @@ describe("plan → run-shard → merge (CLIs, fake Forge)", () => {
     expect(existsSync(join(root, "forge", "logs", "calibration"))).toBe(false);
   });
 
-  it("plan with an empty request file and no archetypes makes an empty matrix", async () => {
+  it("plan fails loudly (exit 1, nothing written) without archetypes.json and without a request", async () => {
     const root = tmp();
     writeFileSync(join(root, "request.json"), "");
+    const none = io(root);
     expect(
-      await planMain(["--request", "request.json", "--out", "plan", "--night", "2026-12-05"], io(root)),
+      await planMain(["--request", "request.json", "--out", "plan", "--night", "2026-12-05"], none),
+    ).toBe(1);
+    expect(none.stderr.join("\n")).toMatch(/no archetypes\.json and no request/);
+    expect(none.stderr.join("\n")).toMatch(/data-weekly/);
+    expect(existsSync(join(root, "plan", "matrix.json"))).toBe(false);
+  });
+
+  it("plan fails loudly when the plan would have no pods (too few archetype decks, no request)", async () => {
+    const root = tmp();
+    writeFileSync(join(root, "a.json"), JSON.stringify(gauntlet([deck("a1"), deck("a2")])));
+    const few = io(root);
+    expect(await planMain(["--archetypes", "a.json", "--out", "plan", "--night", "2026-12-05"], few)).toBe(1);
+    expect(few.stderr.join("\n")).toMatch(/no pods to play/);
+    expect(few.stderr.join("\n")).toMatch(/only 2 archetype decks/);
+    expect(existsSync(join(root, "plan", "plan.json"))).toBe(false);
+  });
+
+  it("plan --calibration-only plans calibration pods with the calibration defaults", async () => {
+    const root = tmp();
+    const arch = gauntlet(Array.from({ length: 30 }, (_, i) => deck(`arch-${i + 1}`)));
+    writeFileSync(join(root, "a.json"), JSON.stringify(arch));
+    const p = io(root);
+    const code = await planMain(
+      ["--calibration-only", "--archetypes", "a.json", "--out", "plan", "--night", "2026-12-05"],
+      p,
+    );
+    expect(p.stderr).toEqual([]);
+    expect(code).toBe(0);
+    const plan = JSON.parse(readFileSync(join(root, "plan", "plan.json"), "utf8")) as NightPlan;
+    // 40 games a deck in pods of 5; one shard of 2 x 100 min at 0.75 min a game finishes 266.
+    expect(plan.pods).toHaveLength(30 * 8);
+    expect(plan.calibration).toHaveLength(30 * 8);
+    expect(plan).toMatchObject({ gamesPerPod: 5, clockSec: 60, calibrationGamesPerPod: 5, shards: 5 });
+    expect(JSON.parse(readFileSync(join(root, "plan", "matrix.json"), "utf8"))).toEqual([0, 1, 2, 3, 4]);
+    const decks = JSON.parse(readFileSync(join(root, "plan", "decks.json"), "utf8"));
+    expect(decks.decks.filter((d: { id: string }) => d.id.startsWith("calibration-idle-"))).toHaveLength(3);
+    expect(JSON.parse(p.stdout[0] as string)).toMatchObject({
+      mode: "calibration",
+      pods: 240,
+      games: 1200,
+      shards: 5,
+      shardCapacity: 266,
+    });
+  });
+
+  it("plan --calibration-only needs archetypes.json and takes no request or --calibrate", async () => {
+    const root = tmp();
+    const missing = io(root);
+    expect(await planMain(["--calibration-only", "--out", "plan"], missing)).toBe(1);
+    expect(missing.stderr.join("\n")).toMatch(/needs archetypes\.json.*data-weekly/s);
+    writeFileSync(join(root, "r.json"), "");
+    expect(await planMain(["--calibration-only", "--out", "p", "--request", "r.json"], io(root))).toBe(2);
+    expect(await planMain(["--calibration-only", "--out", "p", "--calibrate"], io(root))).toBe(2);
+  });
+
+  it("calibration run: plan --calibration-only → run-shard → merge publishes calibration files and their summary", async () => {
+    const root = tmp();
+    writeFileSync(join(root, "a.json"), JSON.stringify(gauntlet([deck("arch-1"), deck("arch-2")])));
+    expect(
+      await planMain(
+        [
+          "--calibration-only",
+          "--archetypes",
+          "a.json",
+          "--out",
+          "plan",
+          "--night",
+          "2026-12-05",
+          "--games-per-deck",
+          "2",
+          "--games-per-pod",
+          "2",
+        ],
+        io(root),
+      ),
     ).toBe(0);
-    expect(readFileSync(join(root, "plan", "matrix.json"), "utf8")).toBe("[]");
+    const forge = fakeForgeDir(root);
+    const state = scenario(root, { stdout: "verbose-two-clock.stdout.txt" });
+    const s = io(root);
+    const shardArgs = ["--plan", "plan/plan.json", "--decks", "plan/decks.json", "--forge", forge];
+    expect(await shardMain([...shardArgs, "--out", "shards/forge-shard-0", "--shard", "0"], s, FAKE)).toBe(0);
+    const calls = readFileSync(join(state, "calls.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
+    expect(calls).toHaveLength(2);
+    expect(calls.every((c) => c.games === "2" && c.clock === "60" && c.quiet === false)).toBe(true);
+
+    const m = io(root);
+    const args = ["--plan", "plan/plan.json", "--decks", "plan/decks.json", "--shards", "shards"];
+    expect(await mergeMain([...args, "--out", "forge"], m)).toBe(0);
+    const out = join(root, "forge");
+    expect(existsSync(join(out, "latest.json"))).toBe(false);
+    const cal = JSON.parse(gunzipSync(readFileSync(join(out, "calibration-2026-12-05.json.gz"))).toString());
+    expect(cal).toHaveLength(4);
+    expect(readdirSync(join(out, "calibration-logs")).sort()).toEqual([
+      "2026-12-05-c0001.log.gz",
+      "2026-12-05-c0002.log.gz",
+    ]);
+    const summary = JSON.parse(readFileSync(join(out, "calibration-summary.json"), "utf8"));
+    expect(summary).toMatchObject({ games: 4, plannedGames: 4, gamesPerPod: 2, clockSec: 60, shards: 1 });
+    expect(JSON.parse(m.stdout[0] as string)).toMatchObject({ calibrationGames: 4 });
   });
 
   it("reports bad input with exit code 2 (usage) or 1 (bad data)", async () => {

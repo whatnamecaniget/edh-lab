@@ -216,7 +216,32 @@ the 2.0.16 jar itself (`javap -c` on `forge.game.GameLogFormatter`, `GameOutcome
 - Rough Actions arithmetic for T-074, unmeasured (ubuntu-latest: 4 vCPU, 16 GB; guess 1-2 games/min per
   runner with 2 processes): 8 shards × 120 min ≈ 1,000-1,900 games, so 2,000/night is borderline with 8
   shards. T-074 should measure on the first real run and size shards (more matrix jobs) and the clock from it.
+  Measured since: see "First real nightly on Actions" below (1.17 process-min per game, 12-14 shards).
   Public repo: Actions minutes are free; a private repo's 2,000 min/month cap would not allow this nightly.
+
+## First real nightly on Actions (T-084 reading of run 47547536411, 2026-12-05)
+
+ubuntu-latest (4 vCPU), Temurin 17, Forge 2.0.16, 1 shard, CONCURRENCY 2, 2 games per process, clock 240 s,
+data from `forge/summary.json` and `forge/results-2026-12-05.json.gz` on `data`:
+
+- 182 of 196 planned games in 106.4 min (budget 100 min; 7 pods skipped for time), 0 failures, 0 unknown cards,
+  8 timeouts (4.4%, all at the 240 s clock), seat-bias chi-square p 0.54.
+- Forge's own time per game: mean 63.3 s (timeouts included); finished games mean 55 s, median 41 s, p10 21 s,
+  p90 111 s, max 235 s. Global turns per finished game: median 37 (p10 29, p90 47); ~1.1 s per global turn.
+- Process wall not spent in games: 2 x 106.4 min - 192.1 game-min = 20.6 min over 91 pods = **~13.6 s per pod**
+  (JVM start and card database load, plus the idle tail of the last pods).
+- **1.17 process-minutes per game**; against the 100-minute start budget (pods started before it finish after
+  it) the planner uses `MIN_PER_GAME` 1.15 (was a 0.666 guess, 1.75x too optimistic): 173 games per shard of
+  2 x 100 min, so 2,000 games need 12 shards and the default 2,400 need 14 (`MAX_SHARDS` 16).
+- Game 2 of a process is faster per turn than game 1 (median 0.87 s vs 1.27 s per global turn): JIT warm-up,
+  one more reason to run several games per process.
+- Verified on Linux by this run: `install.mjs` with GNU tar, Temurin 17 from `actions/setup-java`, `sim` headless
+  without xvfb, 2 Forge processes sharing one install dir, and the output format (every game parsed; the only
+  parser warnings were loss texts, T-085). `-s` reproducibility on the runner is still unchecked.
+- **Who starts game 2+ of a process:** the lowest-seated loser of the previous game, never its winner: in all 87
+  game-2s with a game-1 winner, `firstSeat` was the first loser in seat order (Forge gives the start to a loser,
+  as in a match). Game 1's first player is random (24/23/19/25 by seat). So a pod's `-n` games are independent
+  shuffles but not independent in turn order; seat bias of game 2+ reflects game 1's result.
 
 ## Fixtures (`packages/forge-runner/fixtures/real/`)
 
@@ -233,14 +258,47 @@ README for each file. Decks: `scripts/forge/make-fixture-decks.mjs` (4 `buildDec
    locally 4 parallel processes from one dir worked.
 6. Whether `-s` reproducibility holds on the runner.
 
-## Calibration pods (T-075 requirements for T-074 `calibrate: true`)
+## Calibration pods (T-075 requirements; T-084 changes)
 
 `scripts/gate/calibrate.mjs` compares Forge games with goldfish. For it to find the games:
 
-- One pod = one gauntlet deck + three do-nothing decks. The gauntlet deck's `.dck` `Name=` equals its gauntlet name or id. The do-nothing decks' `Name=` starts with `Do nothing` (`DO_NOTHING_PREFIX`, exported from `packages/forge-runner/src/calibrate/collect.ts`: `Do nothing 1/2/3`), unique in the pod and never equal to a gauntlet id or name. Otherwise the pod is skipped with a warning.
+- One pod = one gauntlet deck + three do-nothing decks. The gauntlet deck's `.dck` `Name=` equals its gauntlet name or id. The do-nothing decks' `Name=` starts with `Do nothing` (`DO_NOTHING_PREFIX`, exported from `packages/forge-runner/src/calibrate/collect.ts`: `Do nothing 1/2/3`), unique in the pod and never equal to a gauntlet id or name. Otherwise the pod is skipped with a warning. Pass `--decks` the archetype decks only (not a decks.json that also lists the do-nothing decks: every seat would then match a deck and every game would be skipped).
 - Run `sim` WITHOUT `-q` (the full log is needed). Keep every calibration game's raw stdout (`keepLogs: "all"`) as `*.txt` or `*.log` (`.gz` allowed) in a results directory of its own (searched recursively). Never keep a crashed attempt next to its retry (complete games would count twice). Games without a `Game Result:` line are skipped.
-- Clock `-c 300`, a different `-s` seed per game. Clock stops are excluded from the win-turn row and from the commander rows.
-- Report step inputs: `archetypes.json` as `--decks`; `cards.json.gz`, `roles.json`, `combos.json.gz` from `data` (or `--cards/--roles/--combos`). Run: `node --experimental-transform-types --no-warnings scripts/gate/calibrate.mjs --results <dir> --decks archetypes.json [--out report.md]` (exit 0 even on misses).
-- Volume: ~40 games per deck resolves commander turn (+-0.75) and lands at turn 5 (+-0.6); the mulligan rate is judged on the pooled row (~250 games in total). A row is a "miss" only when its 95% delta interval lies wholly outside the tolerance, otherwise "inconclusive".
+- Since T-084: **5 games per Forge process** (`-n 5`, one `-s` seed per pod) and a **60 s clock**; the report compares up to own turn 7 (`--max-turns 7`). T-075 asked for one `-s` seed per game; that rule is relaxed: the games of one process are independent shuffles from the pod's seed (different card ids, hands and first land drops in every game of the probe), and the only carried-over state is who starts (the lowest-seated loser of the previous game, see the first-nightly notes). In a 4-player game nobody skips the first draw (CR 103.8c), so who starts does not change any own-turn metric. Clock stops are excluded from the win-turn row and, unless they reached the horizon, from the commander rows.
+- Report step inputs: `archetypes.json` as `--decks`; `cards.json.gz`, `roles.json`, `combos.json.gz` from `data` (or `--cards/--roles/--combos`). Run: `node --experimental-transform-types --no-warnings scripts/gate/calibrate.mjs --results <dir> --decks archetypes.json --max-turns 7 [--out report.md]` (exit 0 even on misses).
+- **Verdict (T-084): pooled over decks** (core `poolCalibration`): per metric the mean of the decks' deltas (Forge - goldfish, each deck the same weight) with a 95% t interval over decks, judged by the T-075 rule (a "miss" only when the whole interval lies outside the tolerance, otherwise "inconclusive" past it). A harness or goldfish-model bias moves every deck the same way, so 30 decks x ~40 games resolve +-0.75 turns and +-0.6 lands easily; each deck's own rows stay in the report as information only. The report also has a "Forge run" section: the share of games reaching own turn 7, games won before it, games the clock cut before it, clock stops, own turns (p10/median/p90) and Forge ms per game.
 - Known bias: Forge's log shows land drops only (`Land:`), so ramp decks read low on lands versus goldfish. Only the first partner commander is compared.
-- Do-nothing deck: basic lands plus a commander that never acts; confirm in the first real run that it never casts, attacks or blocks in a way that changes the calibration deck's damage.
+- Do-nothing deck: 99 Wastes under Progenitus (never castable). In the probe they only played Wastes and passed; they take the free first mulligan (all-Wastes hands) like everyone.
+
+## Calibration runs (`forge-calibrate.yml`, T-084)
+
+Calibration left the nightly (the nightly spends 100% on the gauntlet; the plan's `--calibrate` path is kept,
+off). The weekly/dispatch workflow plans with `plan --calibration-only` (`buildCalibrationPlan`): 40 games per
+deck in pods of 5, round by round with the deck order shifted every round so a shard that runs out of time cuts
+every deck about equally, the deck's seat rotating over its pods.
+
+Local probe that chose the settings (this desktop, Forge 2.0.16, 2 processes, `-n 5 -c 60`, Krenko, Urza,
+Atraxa and Tifa from `archetypes.json`, 5 games each, scratch only):
+
+|                                  | 4-player (deck + 3 do-nothing)                  | 2-player (deck + 1 do-nothing) |
+| -------------------------------- | ----------------------------------------------- | ------------------------------ |
+| Shard wall for 20 games          | 194.8 s (19.5 s a game with JVM starts)         | 49.5 s                         |
+| Forge ms per game                | median 6.1 s, mean 13.5 s, 1 clock stop, 1 draw | 0.6-11.4 s                     |
+| Own turns taken                  | median 10 (p10 7, p90 17)                       | median ~7                      |
+| Reached own turn 7               | 19 of 20 (1 won on turn 6)                      | 15 of 20 (won earlier)         |
+| Won before casting the commander | 0                                               | 3                              |
+
+- **60 s clock**: 4-player calibration games mostly end by a win long before it (Krenko wins on own turn 7-9
+  in 4-25 s); only a slow AI board (Urza, 20 own turns) or a loop hits it. A runner is ~2.5x slower per game
+  (regular games: 63 s vs ~25 s), so the first run must confirm the share reaching own turn 7 (the report's
+  "Forge run" section). A Forge draw (`has accepted that the game is a draw`, game 4 of the Tifa pod at
+  58.7 s) was also seen: the parser gives it `endReason: "draw"`.
+- **2-player rejected**: 4x cheaper, but the metrics change: the deck kills its one 40-life opponent before
+  own turn 7 in 5 of 20 games (vs 1 of 20 in 4-player; the lands-at-7 row loses them), wins before casting its
+  commander in 3 (vs 0), and turn order starts to matter: in a 2-player game the starting player skips its
+  first draw (CR 103.8a), and game 1's starter is random (later games: the idle loser), while in 4-player
+  nobody skips it (CR 103.8c), as goldfish assumes (`firstDraw` true). So calibration stays 4-player.
+- **What the first forge-calibrate run must report** (step summary and `forge/calibration-summary.json`):
+  the share of games reaching own turn 7 (keep the clock if >= ~90%, else raise it), clock stops, Forge ms per
+  game, and `shardMinutesPerGame` x CONCURRENCY = the real `MIN_PER_GAME` (planned 0.75; set it in the
+  workflow env and `CALIBRATION_MIN_PER_GAME`), plus skipped pods (should be 0 at 5 shards).

@@ -13,8 +13,12 @@
  * Forge look fast.
  *
  * Misses: a row is a "miss" only when the delta's 95% interval lies wholly outside the tolerance band; a delta
- * past the tolerance whose interval still reaches the band is "inconclusive" (more Forge games needed). The
- * mulligan rule is the same for every deck, so `comparePooledMulligan` pools the mulligan rate over all decks.
+ * past the tolerance whose interval still reaches the band is "inconclusive" (more Forge games needed).
+ *
+ * The verdict (T-084) is `poolCalibration`: per metric the mean of the decks' deltas with a 95% interval over
+ * decks, judged by the same rule. A harness or goldfish-model bias moves every deck the same way, so ~40 games a
+ * deck over ~30 decks resolve it while each deck's own rows stay informational. (`comparePooledMulligan`, the
+ * mulligan rate pooled over games, is the older T-075 view of the same question.)
  *
  * Default tolerances and why (`DEFAULT_CALIBRATION_TOLERANCE`):
  * - Commander turn +-0.75 turns. Less than one turn, so a one-turn systematic shift (enough to move a deck's
@@ -310,6 +314,78 @@ const observedToHorizon = (m: CalibrationMetrics, horizon: number): boolean =>
 
 const SLOW = "the Forge AI is not an optimal pilot";
 
+/** Every metric in report order. */
+export const CALIBRATION_METRICS: readonly CalibrationMetricId[] = [
+  "commanderTurn",
+  "commanderLate",
+  "lands3",
+  "lands5",
+  "lands7",
+  "mulliganRate",
+  "endTurn",
+];
+
+/** The row spec (label, unit, tolerance, directions) of a metric, for per-deck and pooled rows alike. */
+function rowSpec(metric: CalibrationMetricId, horizon: number, tol: CalibrationTolerance): RowSpec {
+  switch (metric) {
+    case "commanderTurn":
+      return {
+        metric,
+        label: `Commander cast turn (cast by turn ${horizon})`,
+        unit: "turns",
+        tolerance: tol.commanderTurn,
+        fixAbove: "harness",
+        fixBelow: "goldfish model",
+        above: "slower",
+        below: "faster",
+        expected: { sign: 1, why: SLOW },
+      };
+    case "commanderLate":
+      return {
+        metric,
+        label: `Commander not cast by turn ${horizon}`,
+        unit: "share",
+        tolerance: undefined,
+        fixAbove: "harness",
+        fixBelow: "goldfish model",
+        above: "higher",
+        below: "lower",
+        expected: { sign: 1, why: SLOW },
+      };
+    case "lands3":
+    case "lands5":
+    case "lands7":
+      return {
+        metric,
+        label: `Lands in play, turn ${metric.slice(-1)}`,
+        unit: "lands",
+        tolerance: tol[metric],
+        // Forge counts land drops only (ramped lands are not in its log): fewer lands points at the harness.
+        fixAbove: "goldfish model",
+        fixBelow: "harness",
+        above: "more",
+        below: "fewer",
+        expected: { sign: -1, why: "Forge counts land drops only, goldfish also ramped lands" },
+        remark:
+          "The goldfish interval uses the Forge sample's spread (the goldfish report keeps means only).",
+      };
+    case "mulliganRate":
+      return { ...MULLIGAN_SPEC, label: "Games with a mulligan", tolerance: tol.mulliganRate };
+    case "endTurn":
+      return {
+        metric,
+        label: `Win turn (won by turn ${horizon})`,
+        unit: "turns",
+        tolerance: tol.endTurn,
+        fixAbove: "harness",
+        fixBelow: "goldfish model",
+        above: "slower",
+        below: "faster",
+        expected: { sign: 1, why: SLOW },
+      };
+  }
+}
+
 /**
  * Forge calibration games vs a goldfish report of the same deck. With no Forge games every row is
  * "pending real run" (goldfish values still shown). Rows: commander turn (mean among games cast by the
@@ -339,17 +415,7 @@ export function compareMetrics(
   const gCmd = cdfSpread(goldfish.commander.byTurn[commander] ?? [], g);
   rows.push(
     makeRow(
-      {
-        metric: "commanderTurn",
-        label: `Commander cast turn (cast by turn ${horizon})`,
-        unit: "turns",
-        tolerance: tol.commanderTurn,
-        fixAbove: "harness",
-        fixBelow: "goldfish model",
-        above: "slower",
-        below: "faster",
-        expected: { sign: 1, why: SLOW },
-      },
+      rowSpec("commanderTurn", horizon, tol),
       fCmd && interval(fCmd),
       gCmd && interval(gCmd),
       fCmd && gCmd ? deltaOfMeans(fCmd, gCmd) : null,
@@ -364,17 +430,7 @@ export function compareMetrics(
   const gLate = never && g > 0 ? share(Math.round(never.p * g), g) : null;
   rows.push(
     makeRow(
-      {
-        metric: "commanderLate",
-        label: `Commander not cast by turn ${horizon}`,
-        unit: "share",
-        tolerance: undefined,
-        fixAbove: "harness",
-        fixBelow: "goldfish model",
-        above: "higher",
-        below: "lower",
-        expected: { sign: 1, why: SLOW },
-      },
+      rowSpec("commanderLate", horizon, tol),
       fLate,
       gLate,
       fLate && gLate ? deltaOfShares(fLate, gLate) : null,
@@ -383,10 +439,10 @@ export function compareMetrics(
   );
 
   // Lands in play by turn.
-  for (const [turn, t] of [
-    [3, tol.lands3],
-    [5, tol.lands5],
-    [7, tol.lands7],
+  for (const [turn, metric] of [
+    [3, "lands3"],
+    [5, "lands5"],
+    [7, "lands7"],
   ] as const) {
     const values = forge.flatMap((m) => {
       const v = m.landsByTurn[turn - 1];
@@ -398,20 +454,7 @@ export function compareMetrics(
     const gLands: Spread | null = gMean === undefined ? null : { mean: gMean, sd: fLands?.sd ?? null, n: g };
     rows.push(
       makeRow(
-        {
-          metric: turn === 3 ? "lands3" : turn === 5 ? "lands5" : "lands7",
-          label: `Lands in play, turn ${turn}`,
-          unit: "lands",
-          tolerance: t,
-          // Forge counts land drops only (ramped lands are not in its log): fewer lands points at the harness.
-          fixAbove: "goldfish model",
-          fixBelow: "harness",
-          above: "more",
-          below: "fewer",
-          expected: { sign: -1, why: "Forge counts land drops only, goldfish also ramped lands" },
-          remark:
-            "The goldfish interval uses the Forge sample's spread (the goldfish report keeps means only).",
-        },
+        rowSpec(metric, horizon, tol),
         fLands && interval(fLands),
         gLands && interval(gLands),
         fLands && gLands ? deltaOfMeans(fLands, gLands) : null,
@@ -425,7 +468,7 @@ export function compareMetrics(
   const gMull = g > 0 ? share(g - Math.round(goldfish.mulligan.keep7.p * g), g) : null;
   rows.push(
     makeRow(
-      { ...MULLIGAN_SPEC, label: "Games with a mulligan", tolerance: tol.mulliganRate },
+      rowSpec("mulliganRate", horizon, tol),
       fMull,
       gMull,
       fMull && gMull ? deltaOfShares(fMull, gMull) : null,
@@ -439,17 +482,7 @@ export function compareMetrics(
   const gEnd = cdfSpread(goldfish.kill.byTurn, g);
   rows.push(
     makeRow(
-      {
-        metric: "endTurn",
-        label: `Win turn (won by turn ${horizon})`,
-        unit: "turns",
-        tolerance: tol.endTurn,
-        fixAbove: "harness",
-        fixBelow: "goldfish model",
-        above: "slower",
-        below: "faster",
-        expected: { sign: 1, why: SLOW },
-      },
+      rowSpec("endTurn", horizon, tol),
       fEnd && interval(fEnd),
       gEnd && interval(gEnd),
       fEnd && gEnd ? deltaOfMeans(fEnd, gEnd) : null,
@@ -457,17 +490,97 @@ export function compareMetrics(
     ),
   );
 
-  const judged = rows.filter((r) => r.tolerance !== null);
-  const status: CalibrationReport["status"] = pending
-    ? "pending"
-    : judged.some((r) => r.status === "miss")
-      ? "miss"
-      : judged.some((r) => r.status === "inconclusive")
-        ? "inconclusive"
-        : judged.every((r) => r.status === "ok")
-          ? "ok"
-          : "incomplete";
+  const status = verdict(rows, pending);
   return { status, forgeGames: forge.length, goldfishGames: g, horizon, commander, rows };
+}
+
+/** A pooled row: the per-deck rows of one metric averaged over decks. */
+export interface PooledCalibrationRow extends CalibrationRow {
+  /** Decks with a value on both sides (the pool); `forge.n` / `goldfish.n` are their games summed. */
+  decks: number;
+}
+
+export interface PooledCalibrationReport {
+  /** As `CalibrationReport.status`, from the pooled rows: this is the calibration verdict. */
+  status: CalibrationReport["status"];
+  /** Decks with at least one Forge game. */
+  decks: number;
+  forgeGames: number;
+  horizon: number;
+  rows: PooledCalibrationRow[];
+}
+
+/**
+ * Mean of the values and its 95% t interval over them (one value per deck); no interval below 2 values. A share's
+ * interval is kept inside 0..1.
+ */
+function overDecks(values: readonly number[], n: number, unit?: CalibrationRow["unit"]): CalibrationInterval {
+  const i = interval(sample(values) as Spread);
+  const clamp = (x: number | null): number | null =>
+    x === null || unit !== "share" ? x : Math.min(1, Math.max(0, x));
+  return { mean: i.mean, lo: clamp(i.lo), hi: clamp(i.hi), n };
+}
+
+/**
+ * The calibration verdict (T-084): per metric, the mean over decks of each deck's delta (Forge mean minus
+ * goldfish mean) with a 95% t interval over decks (df = decks - 1), judged against the tolerance with the same
+ * rule as a deck row (a miss only when the whole interval lies outside the band). Pooling over decks is what
+ * makes ~40 games a deck enough: a deck's own row is noisy (and stays informational), but a harness or model
+ * bias moves every deck the same way. Equal weight per deck; a deck without a value for a metric (no Forge
+ * game reached that turn, or no goldfish side) is left out of that metric. The interval covers both the
+ * per-deck sampling noise and real differences between decks, so it is conservative.
+ * Expects reports of one run (same horizon); the horizon is read from the first.
+ */
+export function poolCalibration(
+  reports: readonly CalibrationReport[],
+  tol: CalibrationTolerance = DEFAULT_CALIBRATION_TOLERANCE,
+): PooledCalibrationReport {
+  const horizon = reports[0]?.horizon ?? 0;
+  const played = reports.filter((r) => r.forgeGames > 0);
+  const pending = played.length === 0;
+  const rows = CALIBRATION_METRICS.map((metric): PooledCalibrationRow => {
+    const spec = rowSpec(metric, horizon, tol);
+    const deckRows = played.flatMap((r) => {
+      const row = r.rows.find((x) => x.metric === metric);
+      return row?.forge && row.goldfish && row.delta !== null
+        ? [{ forge: row.forge, goldfish: row.goldfish, delta: row.delta }]
+        : [];
+    });
+    const decks = deckRows.length;
+    if (decks === 0) return { ...makeRow(spec, null, null, null, pending), decks };
+    const forge = overDecks(
+      deckRows.map((d) => d.forge.mean),
+      deckRows.reduce((s, d) => s + d.forge.n, 0),
+      spec.unit,
+    );
+    const goldfish = overDecks(
+      deckRows.map((d) => d.goldfish.mean),
+      deckRows.reduce((s, d) => s + d.goldfish.n, 0),
+      spec.unit,
+    );
+    const delta = overDecks(
+      deckRows.map((d) => d.delta),
+      decks,
+    );
+    const deltaCi = delta.lo === null || delta.hi === null ? null : { lo: delta.lo, hi: delta.hi };
+    return { ...makeRow(spec, forge, goldfish, deltaCi, pending), decks };
+  });
+  return {
+    status: verdict(rows, pending),
+    decks: played.length,
+    forgeGames: played.reduce((s, r) => s + r.forgeGames, 0),
+    horizon,
+    rows,
+  };
+}
+
+/** Report status from its rows: a confident miss, then inconclusive, then ok when every judged row is ok. */
+function verdict(rows: readonly CalibrationRow[], pending: boolean): CalibrationReport["status"] {
+  const judged = rows.filter((r) => r.tolerance !== null);
+  if (pending) return "pending";
+  if (judged.some((r) => r.status === "miss")) return "miss";
+  if (judged.some((r) => r.status === "inconclusive")) return "inconclusive";
+  return judged.every((r) => r.status === "ok") ? "ok" : "incomplete";
 }
 
 export interface PooledMulliganInput {

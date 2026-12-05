@@ -7,6 +7,7 @@
 import type { CalibrationMetrics } from "@edh-lab/core";
 import { parseGameLog } from "../parse/log.ts";
 import { parseSimOutput, splitGames } from "../parse/sim.ts";
+import type { EndReason } from "../parse/types.ts";
 import { extractMetrics } from "./metrics.ts";
 
 export interface CalibrationDeckRef {
@@ -35,6 +36,18 @@ export interface CollectOptions {
   requireDoNothing?: boolean;
 }
 
+/** One used calibration game, for the report's run section (how far games get before they end). */
+export interface CalibrationRun {
+  deck: string;
+  /** Own turns the calibration deck took (`landsByTurn.length`). */
+  ownTurns: number;
+  endReason: EndReason;
+  /** The calibration deck won. */
+  won: boolean;
+  /** Forge's own ms for the game (no JVM start). */
+  ms: number;
+}
+
 export interface CollectedCalibration {
   /** Metrics per deck id, one entry per usable game. */
   byDeck: Record<string, CalibrationMetrics[]>;
@@ -42,6 +55,8 @@ export interface CollectedCalibration {
   games: number;
   /** Games skipped (not a calibration pod, no log, no result line). */
   skipped: number;
+  /** The used games in reading order. */
+  runs: CalibrationRun[];
   warnings: string[];
 }
 
@@ -78,7 +93,7 @@ export function collectCalibration(
   opts: CollectOptions = {},
 ): CollectedCalibration {
   const requireDoNothing = opts.requireDoNothing ?? true;
-  const out: CollectedCalibration = { byDeck: {}, games: 0, skipped: 0, warnings: [] };
+  const out: CollectedCalibration = { byDeck: {}, games: 0, skipped: 0, runs: [], warnings: [] };
   const byName = new Map<string, CalibrationDeckRef>();
   for (const d of decks) {
     for (const key of new Set([d.id.trim(), d.name.trim()])) {
@@ -123,6 +138,13 @@ export function collectCalibration(
       const list = out.byDeck[deck.id] ?? [];
       list.push(metrics);
       out.byDeck[deck.id] = list;
+      out.runs.push({
+        deck: deck.id,
+        ownTurns: metrics.landsByTurn.length,
+        endReason: result.endReason,
+        won: result.winner === seat && result.endReason !== "timeout",
+        ms: result.ms,
+      });
       out.games++;
     }
   }

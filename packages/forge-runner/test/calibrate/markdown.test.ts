@@ -1,16 +1,13 @@
-import {
-  type CalibrationMetrics,
-  compareMetrics,
-  comparePooledMulligan,
-  PENDING_REAL_RUN,
-} from "@edh-lab/core";
+import { type CalibrationMetrics, compareMetrics, PENDING_REAL_RUN, poolCalibration } from "@edh-lab/core";
 import { describe, expect, it } from "vitest";
 import {
   calibrationMarkdown,
   LANDS_CI_NOTE,
   pooledMarkdown,
+  runStatsMarkdown,
   sectionMarkdown,
 } from "../../src/calibrate/markdown.ts";
+import { calibrationRunStats } from "../../src/calibrate/run.ts";
 import { t059Report } from "./goldfish.ts";
 
 const report = t059Report();
@@ -60,16 +57,63 @@ describe("calibration markdown", () => {
     expect(md).toContain(LANDS_CI_NOTE);
   });
 
-  it("the pooled mulligan section shows one row, pending without Forge games", () => {
-    const pending = pooledMarkdown(comparePooledMulligan([{ forge: [], goldfish: report }]));
-    expect(pending).toContain("### All decks: mulligan rate (pooled)");
-    expect(tableRows(pending)[1]).toMatch(
-      new RegExp(`^\\| Games with a mulligan, all decks pooled \\| ${PENDING_REAL_RUN} \\|`),
+  it("the pooled verdict section: one row per metric with the decks pooled, pending without Forge games", () => {
+    const pending = pooledMarkdown(poolCalibration([compareMetrics([], report)]));
+    expect(pending).toContain("### Verdict: all decks pooled");
+    expect(pending).toContain(`Status: **${PENDING_REAL_RUN}**`);
+    const rows = tableRows(pending);
+    expect(rows[0]).toBe(
+      "| Metric | Decks | Forge mean (95% CI over decks) | Goldfish mean (95% CI over decks) | Mean delta F-G (95% CI over decks) | Tolerance | Result |",
     );
-    const md = calibrationMarkdown([{ deck: "Atraxa", report: compareMetrics([], report) }], {
-      pooled: comparePooledMulligan([{ forge: [game(4, 1)], goldfish: report }]),
+    expect(rows).toHaveLength(8);
+    expect(rows[1]).toMatch(
+      new RegExp(`^\\| Commander cast turn \\(cast by turn 10\\) \\| 0 \\| ${PENDING_REAL_RUN} \\|`),
+    );
+  });
+
+  it("a pooled miss names the side to check; the verdict comes before the per-deck tables", () => {
+    const decks = [
+      [game(9), game(10), game(9)],
+      [game(9), game(9), game(10)],
+      [game(10), game(9), game(9)],
+    ].map((g) => compareMetrics(g, report));
+    const pooled = poolCalibration(decks);
+    const md = pooledMarkdown(pooled);
+    expect(md).toContain("Status: **miss**. 3 decks, 9 Forge games.");
+    const cmd = tableRows(md).find((r) => r.startsWith("| Commander cast turn"));
+    expect(cmd).toMatch(/^\| Commander cast turn \(cast by turn 10\) \| 3 \| /);
+    expect(cmd).toMatch(/\| \*\*miss\*\*: check harness \|$/);
+    const all = calibrationMarkdown(
+      decks.map((r, i) => ({ deck: `Deck ${i}`, report: r })),
+      { pooled },
+    );
+    expect(all.indexOf("### Verdict: all decks pooled")).toBeLessThan(
+      all.indexOf("### Per deck (informational)"),
+    );
+    expect(all.indexOf("### Per deck (informational)")).toBeLessThan(all.indexOf("### Deck 0"));
+  });
+
+  it("the run section reports the share of games reaching own turn 7, clock stops and game time", () => {
+    const md = runStatsMarkdown({
+      games: 200,
+      reachTurn: 7,
+      reached: 190,
+      wonBefore: 8,
+      cutBefore: 2,
+      clockStops: 15,
+      draws: 1,
+      ownTurns: { p10: 7, median: 10, p90: 14 },
+      ms: { mean: 21_500, median: 9_000, p90: 60_000 },
     });
-    expect(md.indexOf("### All decks: mulligan rate (pooled)")).toBeLessThan(md.indexOf("### Atraxa"));
+    expect(md).toContain("### Forge run");
+    expect(md).toContain("Own turn 7 reached: **95.0%** of games (190 of 200)");
+    expect(md).toContain("won before it: 8; stopped by the clock before it: 2");
+    expect(md).toContain("Clock stops: 15 (7.5%); draws: 1.");
+    expect(md).toContain("Own turns taken: median 10 (p10 7, p90 14).");
+    expect(md).toContain("Forge ms per game: mean 21.5 s, median 9.0 s, p90 60.0 s.");
+    const all = calibrationMarkdown([], { run: calibrationRunStats([]) });
+    expect(all).toContain("### Forge run");
+    expect(all).toContain("No calibration games.");
   });
 
   it("no goldfish report: the section says why", () => {
@@ -85,6 +129,7 @@ describe("calibration markdown", () => {
       { deck: "No data deck", report: null },
     ]);
     expect(md.startsWith("## Goldfish vs Forge\n")).toBe(true);
+    expect(md).toContain("### Per deck (informational)");
     const summary = tableRows(md).slice(0, 4);
     expect(summary[0]).toBe("| Deck | Forge games | Status | Misses |");
     expect(summary[1]).toMatch(
