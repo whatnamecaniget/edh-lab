@@ -715,6 +715,20 @@ acceptance:
   commands: pnpm --filter @edh-lab/forge-runner test && pnpm --filter web test && PW_CHANNEL=chrome pnpm --filter web e2e -- replay && pnpm check && pnpm build
   notes: Replays are sampled (`keepLogs` sample, >= 20 games per night plus timeouts), so many matchups pod links legitimately show "No replay was saved".
 
+### T-084 Calibration workflow: separate, cheaper, pooled (owner-approved 2026-12-05)
+
+phase: P4 · priority: 2 · deps: T-083 and the first real forge-nightly run (timings) · model: opus/high · status: todo
+paths: .github/workflows/forge-calibrate.yml (new), .github/workflows/forge-nightly.yml, packages/forge-runner/src/run/**, packages/forge-runner/src/calibrate/**, packages/core/src/gauntlet/calibrate.ts, scripts/gate/calibrate.mjs, tests, docs/forge-notes.md
+goal: Get a calibration verdict in one run without eating the nightly's 2,000-game budget.
+acceptance:
+
+- Remove calibration from the nightly plan (keep the code path, default off, so the nightly always spends 100% on the gauntlet); new `forge-calibrate.yml` (`workflow_dispatch` plus weekly schedule) runs up to 20 shards of calibration pods only and publishes `forge/calibration-<date>.json.gz` and the report markdown to `data`.
+- Cheaper games, measured first: use the first nightly's timings (ms per game, JVM start) to choose (a) a short clock (target ~60 s) that still reaches own turn >= 7 for most games (report the share that does), (b) several games per Forge process (`-n 5`; relax the one-seed-per-game rule in T-075 docs/tests: games in one process are independent shuffles from one seed), (c) optionally 2-player pods (1 deck + 1 do-nothing) if the Forge sim supports it: probe once and keep only if the metrics are unchanged; otherwise keep 4-player.
+- Pooled judgement in `compareMetrics`/report: per metric, mean delta (Forge - goldfish) across decks with a CI over decks, judged against the tolerance; per-deck rows informational. Tests with synthetic bias.
+- Nightly: raise `MAX_SHARDS` toward 12-16 (public repo allows 20) once timings show >= 2,000 games needs it; update header arithmetic. Confirm the repo is public first (private repos have a minutes cap, see docs/forge-notes.md).
+  commands: pnpm --filter @edh-lab/forge-runner test && pnpm --filter @edh-lab/core test && pnpm check && pnpm build
+  notes: Do not tune blind: read `forge/summary.json` of the first real nightly (ms per game, maxShardMinutes, skipped pods, timeouts). T-075 requirements for calibration pods are in docs/forge-notes.md (Do nothing names, no -q, raw logs kept).
+
 ### T-082 Gate P4 verification (F9-F11, calibration)
 
 phase: P4 · priority: 1 · deps: T-074, T-075, T-077, T-079, T-081 + owner push + first nightly run · model: sonnet/medium · status: todo
