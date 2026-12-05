@@ -454,7 +454,7 @@ acceptance:
 
 ### T-057 Core sim: hand models for the top ~300 cards
 
-phase: P3 · priority: 2 · deps: T-051 · model: sonnet/medium · status: todo
+phase: P3 · priority: 2 · deps: T-051 · model: sonnet/medium · status: done (e146c54 via t/T-057; opus reviewed 2 rounds APPROVE; 60 models; follow-ups for profile.ts: narrow model ANY to deck identity, note-only models should keep text source+flags)
 paths: packages/core/src/sim/models.ts, packages/core/test/sim/models.test.ts, scripts/sim/top-cards.mjs
 goal: Fill `HAND_MODELS` for the most played nonland cards whose Oracle-text profile is wrong or empty (Rhystic Study, Smothering Tithe, Mana Vault, Dockside Extortionist, Esper Sentinel, Exploration, Azusa, Oracle of Mul Daya, Sylvan Library, Mystic Remora, Ancient Tomb-style lands, MDFC lands …), each with a one-line goldfish assumption.
 acceptance:
