@@ -17,6 +17,7 @@ Options: `--out <dir>` (default `data-out`), `--cache <dir>` (default `packages/
 
 - `--only` is a comma list of steps (`edhrec` is the weekly EDHREC cache, see below): `cards` (the nightly bulk build, the default when `--only` is absent),
   and the weekly steps `combos`, `roles`, `overrides`, `rules`, e.g. `--only combos,roles,overrides,rules`.
+  `gauntlet` (T-073, see below) builds the archetype decks from the `edhrec` output.
   Weekly steps never download bulk data. `--fixtures` serves them from `test/fixtures` too.
 - `--tags ramp,draw,...` overrides the otag list for `roles` (default: `DEFAULT_ROLE_TAGS` in `src/scryfall/roles.ts`).
 
@@ -192,6 +193,19 @@ Check the Wizards Commander banned list by hand when announcements are made.
 
 `.github/workflows/data-nightly.yml` (`data-nightly`, 02:17 UTC daily + manual) builds into `data-out/`,
 force-pushes only those three files to the orphan branch `data`, then triggers `deploy.yml`.
+
+- `archetypes.json` + `archetypes-meta.json` (T-073, step `gauntlet`, optional): ~30 archetype decks for the Forge
+  nightly. `pickArchetypes` (`src/gauntlet/pick.ts`) picks 30 commanders with >= 2,000 EDHREC decks: colourless, every
+  mono colour, >= 6 two-colour, >= 3 three-plus colour, themes spread, brackets 2-4 when the data has them; ties go to
+  deck count, then oracle id, so a run is repeatable. Each deck is `buildDeck` over a synthetic collection of the
+  commander's top 99 EDHREC cards (basics free), then checked with `validateCommanderDeck`; an illegal deck fails the
+  step naming the commander. `archetypes.json` is a `Gauntlet` (`buildGauntlet`); `archetypes-meta.json` has per deck
+  the archetype tag, theme, built-deck bracket and power, EDHREC deck count and pick reason.
+  - CLI: `--only gauntlet --cards cards.json.gz [--edhrec <path>] [--roles <path>] --out <dir>`. `--edhrec` and
+    `--roles` default to `<out>/edhrec.json.gz` and `<out>/roles.json` (what the weekly steps write). Without an EDHREC
+    file the step logs `GAUNTLET SKIPPED` and writes nothing. Roles are optional.
+  - Local run against the data branch: `git fetch origin data --depth 1`, `git show FETCH_HEAD:cards.json.gz` (and
+    `edhrec.json.gz`, `roles.json`) into a temp dir, then run the CLI above with those paths.
 
 `.github/workflows/data-weekly.yml` (`data-weekly`, Mondays 03:41 UTC + manual) builds the weekly files, fetches
 the current `data` branch, overwrites only the weekly files and force-pushes a fresh orphan commit holding all files.
