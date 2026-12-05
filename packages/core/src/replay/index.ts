@@ -38,7 +38,10 @@ export interface ReplayFrame {
   battlefield: string[][];
   /** Cards put into each seat's graveyard so far (tokens not counted). */
   graveyard: number[];
-  /** Cards exiled from each seat's battlefield so far (tokens not counted). */
+  /**
+   * Cards exiled from each seat's battlefield so far (tokens and commanders not counted). Only exile from the
+   * battlefield is logged, so this is not the size of the exile zone: label it "exiled from play".
+   */
   exile: number[];
   /** Times each seat has cast its commander so far. */
   commanderCasts: number[];

@@ -12,7 +12,6 @@
       "Adarkar Wastes",
       "Sunken Ruins",
       "Black Mage's Rod",
-      "Alphinaud Leveilleur",
       "Watery Grave",
       "Underground River",
       "Thought Vessel",
@@ -29,15 +28,7 @@
     ],
     [],
     [],
-    [
-      "Shattered Sanctum",
-      "Sacred Foundry",
-      "Unclaimed Territory",
-      "Welcoming Vampire",
-      "Bloodfell Caves",
-      "Vampire Gourmand",
-      "Vampire Token"
-    ]
+    []
   ],
   "graveyard": [23, 6, 9, 3],
   "exile": [1, 0, 0, 0],

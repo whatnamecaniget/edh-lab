@@ -104,7 +104,7 @@ describe("buildReplay: battlefield, graveyard, exile", () => {
     expect(r.frames.at(-2)?.battlefield).toEqual([["Sol Ring"], ["Llanowar Elves"]]);
   });
 
-  it("CR 608.2n: a resolved instant or sorcery goes to its caster's graveyard; a countered spell too", () => {
+  it("CR 608.2n / CR 701.6a: a resolved instant or sorcery goes to its caster's graveyard; a countered spell too", () => {
     const r = replayOf([
       ...TURN1,
       `Add To Stack: ${A} cast Shock`,
@@ -228,5 +228,98 @@ describe("buildReplay: battlefield, graveyard, exile", () => {
     const [a, b] = r.frames.slice(-3, -1);
     expect(a?.battlefield).toEqual([["Mountain"], []]);
     expect(b?.battlefield).toEqual([["Mountain", "Mountain"], []]);
+  });
+
+  const KRENKO_ON_BOARD = [
+    `Add To Stack: ${A} cast Krenko, Mob Boss`,
+    "Resolve Stack: Krenko, Mob Boss - Creature 3 / 3",
+    `Combat: ${A} assigned Krenko, Mob Boss (201) to attack ${B}.`,
+  ];
+
+  it("CR 601.2a: recasting a commander removes a stale copy left by an unlogged move (one id per card in Forge)", () => {
+    const r = replayOf([
+      ...TURN1,
+      ...KRENKO_ON_BOARD,
+      // Forge prints no line when a commander is bounced or shuffled away; the same card is recast with the same id.
+      `Add To Stack: ${A} cast Krenko, Mob Boss`,
+      "Resolve Stack: Krenko, Mob Boss - Creature 3 / 3",
+      `Combat: ${A} assigned Krenko, Mob Boss (201) to attack ${B}.`,
+    ]);
+    const recast = r.frames.find((f, i) => i > 1 && f.text.startsWith("Add To Stack"));
+    expect(recast?.battlefield).toEqual([[], []]);
+    expect(recast?.boardConfidence).toBe("estimated");
+    expect(r.frames.at(-2)?.battlefield).toEqual([["Krenko, Mob Boss"], []]);
+    expect(r.frames.at(-2)?.commanderCasts).toEqual([2, 0]);
+  });
+
+  it("a permanent returned to its owner's hand (Sublime Epiphany, verbose fixture) leaves the battlefield", () => {
+    const r = replayOf([
+      ...TURN1,
+      ...KRENKO_ON_BOARD,
+      `Add To Stack: ${B} cast Sublime Epiphany`,
+      "Resolve Stack: Sublime Epiphany (20) -  Return target nonland permanent to its owner's hand. (Targeting: Krenko, Mob Boss (201)) Create a token that's a copy of target creature you control. (Targeting: Archmage Emeritus (86)) Target player draws a card.",
+    ]);
+    expect(r.frames.at(-2)?.battlefield).toEqual([[], []]);
+    expect(r.frames.at(-2)?.graveyard).toEqual([0, 1]);
+  });
+
+  it("a permanent shuffled into its owner's library (Chaos Warp, verbose fixture) leaves the battlefield", () => {
+    const r = replayOf([
+      ...TURN1,
+      `Combat: ${A} assigned Alphinaud Leveilleur (77) to attack ${B}.`,
+      `Add To Stack: ${B} cast Chaos Warp targeting [Alphinaud Leveilleur (77)]`,
+      `Resolve Stack: Chaos Warp (157) - Shuffle Alphinaud Leveilleur (77) into its owner's library. ${B} reveals the top card of ${A}'s library.`,
+    ]);
+    expect(r.frames.at(-2)?.battlefield).toEqual([[], []]);
+    expect(r.frames.at(-2)?.graveyard).toEqual([0, 1]);
+  });
+
+  it("CR 303.4a: a resolving Aura spell enters the battlefield attached (not the graveyard), with its id", () => {
+    const r = replayOf([
+      ...TURN1,
+      `Add To Stack: ${A} cast Curiosity`,
+      "Resolve Stack: Curiosity (9) -  Attach to Thancred Waters (97)",
+      "Zone Change: Curiosity (9) was put into Graveyard from Battlefield.",
+    ]);
+    const resolved = r.frames.find((f) => f.text.startsWith("Resolve Stack"));
+    expect(resolved?.battlefield).toEqual([["Curiosity"], []]);
+    expect(resolved?.graveyard).toEqual([0, 0]);
+    expect(r.frames.at(-2)?.boardConfidence).toBe("log");
+    expect(r.frames.at(-2)?.graveyard).toEqual([1, 0]);
+  });
+
+  it("a token named by an enters trigger joins the battlefield", () => {
+    const r = replayOf([
+      ...TURN1,
+      "Resolve Stack: Whenever another red creature you control enters, Foundry Street Denizen gets +1/+0 until end of turn. [Zone Changer: Goblin Token (456)]",
+    ]);
+    expect(r.frames.at(-2)?.battlefield).toEqual([["Goblin Token"], []]);
+  });
+
+  it("CR 903.10a: 21 combat damage from one commander removes that player's permanents; non-combat does not count", () => {
+    const hit = (n: number, kind: string) => `Damage: Tifa Lockhart (302) deals ${n} ${kind} damage to ${A}.`;
+    const r = replayOf([
+      ...TURN1,
+      `Land: ${A} played Mountain (10)`,
+      hit(14, "non-combat"),
+      hit(3, "combat"),
+      hit(5, "combat"),
+      `Damage: Goblin Token (50) deals 20 combat damage to ${A}.`,
+      hit(12, "combat"),
+      hit(1, "combat"),
+    ]);
+    const damage = r.frames.filter((f) => f.text.startsWith("Damage"));
+    expect(damage.map((f) => f.battlefield[0]?.length)).toEqual([1, 1, 1, 1, 1, 0]);
+    expect(damage[5]?.boardConfidence).toBe("estimated");
+  });
+
+  it("CR 800.4a: in the final frame every player but the winner has left the game with their permanents", () => {
+    const lines = [...TURN1, `Land: ${A} played Mountain (10)`, `Land: ${B} played Forest (20)`];
+    const won = replayOf(lines, { winner: 1, endReason: "poison" }).frames.at(-1);
+    expect(won?.battlefield).toEqual([[], ["Forest"]]);
+    expect(won?.boardConfidence).toBe("estimated");
+    const timeout = replayOf(lines, { winner: null, endReason: "timeout" }).frames.at(-1);
+    expect(timeout?.battlefield).toEqual([["Mountain"], ["Forest"]]);
+    expect(timeout?.boardConfidence).toBe("log");
   });
 });

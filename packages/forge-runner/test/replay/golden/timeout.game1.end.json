@@ -13,6 +13,7 @@
       "Talisman of Hierarchy",
       "Fetid Heath",
       "Y'shtola, Night's Blessed",
+      "Curiosity",
       "Darkwater Catacombs",
       "Reaper's Scythe",
       "Urianger Augurelt"
@@ -51,7 +52,7 @@
       "Vampire Token"
     ]
   ],
-  "graveyard": [1, 1, 2, 2],
+  "graveyard": [0, 1, 2, 2],
   "exile": [0, 1, 0, 0],
   "commanderCasts": [1, 1, 1, 1],
   "boardConfidence": "log",

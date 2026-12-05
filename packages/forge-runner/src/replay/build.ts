@@ -8,22 +8,31 @@ import { type Board, bindUnique, emptyBoard, findId, place, see, snapshot, take 
  *
  * - Life: exact. Every seat starts at `startingLife` (40, CR 903.7); each `Life: <seat> a > b` line sets it to b.
  * - Battlefield (names per seat, entry order): lands from `Land: … played X (id)` (log); permanent spells when a
- *   `Resolve Stack: X` / `X - Creature P / T` line follows `… cast X` (estimated: enters under the caster, no id
- *   until one is printed); permanents first seen by id as attackers, blockers (log seat) or mana sources (seat of
- *   the next cast/activation; estimated). Removed on `X (id) was put into <zone> from Battlefield` by id, else by
- *   name (estimated), and all at once when a seat's life drops to 0 (CR 800.4a; estimated).
+ *   `Resolve Stack: X` / `X - Creature P / T` / `X (id) - Attach to …` (Aura) line follows `… cast X`
+ *   (estimated: enters under the caster, no id until one is printed); permanents first seen by id as attackers,
+ *   blockers (log seat), mana sources (seat of the next cast/activation) or tokens named by an "enters" trigger
+ *   (`[Zone Changer: X Token (id)]`, under the trigger's activator or the active player); all estimated.
+ * - Removed on `X (id) was put into <zone> from Battlefield`, on `Shuffle X (id) into its owner's library` and on
+ *   `… to its owner's hand. (Targeting: X (id))`, by id, else by name (estimated); a commander when its owner
+ *   casts it again (CR 601.2a: a cast card is on the stack, so a stale copy left by an unlogged move goes); all of
+ *   a seat's permanents when its life drops to 0 or it has taken 21 combat damage from one commander (CR 800.4a,
+ *   CR 903.10a; estimated), and in the final frame those of every player but the winner (CR 800.4a; covers
+ *   poison, concession and other unlogged losses).
  * - Graveyard counts: dead non-token permanents, resolved instants/sorceries and countered spells (to the caster),
- *   discards, surveil-to-graveyard. Exile counts: non-token permanents exiled from the battlefield. A commander
- *   leaving the battlefield is assumed to go to the command zone (counted nowhere).
+ *   discards, surveil-to-graveyard. Exile counts: only non-token permanents exiled from the battlefield (exile
+ *   from hand, library, graveyard or the stack is not counted). A commander leaving the battlefield is assumed to
+ *   go to the command zone (counted nowhere).
  * - Not reconstructed: counters, attachments, tapped state, power/toughness, token types and token creation
- *   (tokens appear only once seen by id), cards entering by search/reanimation/flicker until seen by id, bounce
- *   to hand/library (no log line), mills other than surveil, the board of a player beaten by commander damage or
- *   poison (no log line), control changes, copies.
+ *   (tokens appear only once seen by id), cards entering by search/reanimation/flicker until seen by id, other
+ *   bounces and library moves, mills other than surveil, control changes, copies. Life never moves except on
+ *   logged lines (a player beaten by commander damage keeps the last logged total).
  *
  * Converter assumptions to verify at Gate P4 (all from the 2.0.16 fixtures, real logs, see docs/forge-notes.md):
- * permanent spells resolve as `Name` or `Name - Creature P / T` with no object id, instants/sorceries as
- * `Name (id) - <effect>`; mana lines come before the cast or activation they pay for; a spell cast on one turn
- * resolves on that turn; a commander that dies or is exiled goes to the command zone; ids are unique per game.
+ * permanent spells resolve as `Name` or `Name - Creature P / T` with no object id, Auras as
+ * `Name (id) - Attach to …`, instants/sorceries as `Name (id) - <effect>`; mana lines come before the cast or
+ * activation they pay for; a spell cast on one turn resolves on that turn; a commander that dies, is exiled,
+ * bounced or shuffled goes to the command zone; object ids are stable per card across zones within a game (Forge
+ * prints Krenko as (201) at each of its deaths), so an id names a card, not one stay on the battlefield.
  *
  * Frames: one per log entry, in log order; `Phase:` lines are folded into the frames' `phase` instead of being
  * frames of their own; any line the converter does not understand is a frame that leaves the board unchanged.
@@ -61,12 +70,23 @@ interface State {
   stack: Pending[];
   /** Mana sources seen by id but not yet placed: they belong to whoever casts or activates next. */
   mana: { name: string; id: number }[];
+  /** Per seat: combat damage taken from each commander (by name), CR 903.10a. */
+  commanderDamage: Map<string, number>[];
 }
 
 const firstLine = (text: string): string => text.split("\n", 1)[0] ?? "";
 const isToken = (name: string): boolean => name.endsWith(" Token");
 const isCommander = (s: State, seat: number, name: string): boolean =>
   s.commanders[seat]?.includes(name) ?? false;
+const isAnyCommander = (s: State, name: string): boolean => s.commanders.some((c) => c.includes(name));
+
+/** Removes every permanent of `seat` (it left the game, CR 800.4a); true when there were any. */
+function clearSeat(board: Board, seat: number): boolean {
+  const perms = board.battlefield[seat];
+  if (!perms || perms.length === 0) return false;
+  perms.length = 0;
+  return true;
+}
 
 /** `Name (123)` → name and id; a name without an id gives the name alone. */
 function named(s: string): { name: string; id?: number } {
@@ -114,16 +134,43 @@ const landStep: Step = (s, e) => {
 
 const castStep: Step = (s, e, line) => {
   const paid = / (?:cast|activated) /.test(line) ? payMana(s, e.seat) : false;
+  let stale = false;
   if ((e.kind === "cast" || e.kind === "commanderCast") && e.card) {
     s.stack.push({ seat: e.seat, name: e.card });
-    if (e.kind === "commanderCast")
+    if (e.kind === "commanderCast") {
       s.board.commanderCasts[e.seat] = (s.board.commanderCasts[e.seat] ?? 0) + 1;
+      // CR 601.2a: the commander being cast is on the stack, so a copy of it still on the battlefield was left
+      // there by an unlogged move (bounce, shuffle) and goes.
+      const perms = s.board.battlefield[e.seat] ?? [];
+      const kept = perms.filter((p) => p.name !== e.card);
+      stale = kept.length !== perms.length;
+      s.board.battlefield[e.seat] = kept;
+    }
   }
-  return paid;
+  return paid || stale;
 };
 
 const SURVEIL = / surveiled (\d+) card\(s\) to the graveyard$/;
 const COUNTER = /\bCounter (.+?) \(\d+\)/;
+const SHUFFLED = /\bShuffle (.+?) \((\d+)\) into its owner's library/g;
+const BOUNCED = /to its owner's hand\. \(Targeting: (.+?) \((\d+)\)\)/g;
+const ENTERED_TOKEN = /\[Zone Changer: (.+? Token) \((\d+)\)\]/;
+
+/** Permanents a resolving spell shuffles into a library or returns to a hand (Forge prints no zone change). */
+function moveOff(s: State, e: GameEvent, body: string): boolean {
+  let changed = false;
+  for (const m of [...body.matchAll(SHUFFLED), ...body.matchAll(BOUNCED)]) {
+    if (m[1] && m[2] && take(s.board, m[1], Number(m[2]), e.seat)) changed = true;
+  }
+  return changed;
+}
+
+/** A token named by an "enters" trigger is on the battlefield, guessed under the trigger's seat. */
+function enteredToken(s: State, e: GameEvent, body: string): boolean {
+  const m = ENTERED_TOKEN.exec(body);
+  if (!m?.[1] || !m[2] || !/\benters?\b/.test(body)) return false;
+  return see(s.board, e.seat, m[1], Number(m[2]));
+}
 
 const resolveStep: Step = (s, e, line) => {
   const body = line.replace(/^Resolve Stack: /, "");
@@ -132,7 +179,8 @@ const resolveStep: Step = (s, e, line) => {
     s.board.graveyard[e.seat] = (s.board.graveyard[e.seat] ?? 0) + Number(surveil[1]);
     return false;
   }
-  let inferred = false;
+  const moved = moveOff(s, e, body);
+  let inferred = enteredToken(s, e, body) || moved;
   const countered = COUNTER.exec(body);
   const victim = countered?.[1] ? popSpell(s, countered[1]) : null;
   if (victim) {
@@ -147,7 +195,9 @@ const resolveStep: Step = (s, e, line) => {
   if (!permanent && !spell) return inferred;
   const pending = popSpell(s, card);
   if (!pending) return inferred;
+  const aura = spell && /^ +Attach to /.test(body.slice(`${card} (${e.id}) -`.length));
   if (permanent) place(s.board, pending.seat, card);
+  else if (aura) place(s.board, pending.seat, card, e.id);
   else toGraveyard(s, pending);
   return true;
 };
@@ -167,10 +217,23 @@ const zoneStep: Step = (s, e, line) => {
   return !gone.exact;
 };
 
-/** A damage source printed with its id is a permanent (or a resolving spell): learn its id if unambiguous. */
-const damageStep: Step = (s, e) => {
-  if (e.kind === "damage" && e.card && e.id !== undefined) bindUnique(s.board, e.card, e.id);
-  return false;
+/** `deals N combat damage to` (`non-combat damage` does not match: a digit must precede ` combat`). */
+const COMBAT_DAMAGE = / deals (\d+) combat damage to /;
+
+/**
+ * A damage source printed with its id is a permanent (or a resolving spell): learn its id if unambiguous. Combat
+ * damage from a commander to a player is tallied per commander; at 21 that player loses (CR 903.10a).
+ */
+const damageStep: Step = (s, e, line) => {
+  if (e.kind !== "damage" || !e.card) return false;
+  if (e.id !== undefined) bindUnique(s.board, e.card, e.id);
+  const amount = COMBAT_DAMAGE.exec(line)?.[1];
+  const target = e.target;
+  const tally = target === undefined ? undefined : s.commanderDamage[target];
+  if (!amount || target === undefined || !tally || !isAnyCommander(s, e.card)) return false;
+  const total = (tally.get(e.card) ?? 0) + Number(amount);
+  tally.set(e.card, total);
+  return total >= 21 && clearSeat(s.board, target);
 };
 
 const discardStep: Step = (s, e) => {
@@ -186,10 +249,7 @@ const lifeStep: Step = (s, e, line) => {
   const before = s.board.life[e.seat] ?? 0;
   const after = Number(m[2]);
   s.board.life[e.seat] = after;
-  const perms = s.board.battlefield[e.seat];
-  if (after > 0 || before <= 0 || !perms || perms.length === 0) return false;
-  perms.length = 0;
-  return true;
+  return after <= 0 && before > 0 && clearSeat(s.board, e.seat);
 };
 
 const ASSIGNED = / assigned (.+) to (?:attack|block) /;
@@ -248,6 +308,7 @@ export function buildReplay(events: readonly GameEvent[], meta: ReplayMeta): Rep
     commanders: meta.commanders,
     stack: [],
     mana: [],
+    commanderDamage: meta.seats.map(() => new Map<string, number>()),
   };
   const frames: ReplayFrame[] = [];
   let turn = 0;
@@ -274,6 +335,12 @@ export function buildReplay(events: readonly GameEvent[], meta: ReplayMeta): Rep
   }
   const winner = meta.result?.winner ?? null;
   const endReason = meta.result?.endReason ?? "unknown";
+  // CR 800.4a: every loser has left the game with their permanents, however they lost (poison, concession and
+  // commander damage by a non-combat route print no line of their own).
+  let cleared = false;
+  if (winner !== null) {
+    for (let seat = 0; seat < n; seat++) if (seat !== winner) cleared = clearSeat(s.board, seat) || cleared;
+  }
   frames.push({
     i: frames.length,
     turn,
@@ -281,7 +348,7 @@ export function buildReplay(events: readonly GameEvent[], meta: ReplayMeta): Rep
     ...(last.phase !== undefined ? { phase: last.phase } : {}),
     text: endText(meta.seats, meta.result),
     ...snapshot(s.board),
-    boardConfidence: "log",
+    boardConfidence: cleared ? "estimated" : "log",
     winner,
     endReason,
   });
