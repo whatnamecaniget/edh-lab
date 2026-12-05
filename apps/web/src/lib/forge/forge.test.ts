@@ -4,7 +4,7 @@ import { get } from "svelte/store";
 import { describe, expect, it, vi } from "vitest";
 import type { SavedDeck } from "$lib/deckbuild/store";
 import { actionsDispatchUrl, buildRequest, REQUEST_MAX_CHARS } from "./request";
-import { loadForgeResults, parseLatest } from "./results";
+import { loadForgeResults, parseLatest, parseResultsFile } from "./results";
 
 vi.mock("$app/paths", () => ({ base: "/edh-lab" }));
 const { createForgeStore } = await import("./store");
@@ -213,6 +213,19 @@ describe("loadForgeResults", () => {
     });
     const r = await loadForgeResults({ base: "/edh-lab", fetch: f });
     expect(r.status).toBe("error");
+  });
+
+  it("accepts vsDeck.draws that is a whole number within the games, and rejects anything else", () => {
+    const withDraws = (draws: unknown) => ({
+      ...results,
+      stats: [{ ...results.stats[0], vsDeck: { b: { games: 4, wins: 1, draws } } }],
+    });
+    expect(parseResultsFile(withDraws(0)).stats).toHaveLength(1);
+    expect(parseResultsFile(withDraws(4)).stats).toHaveLength(1);
+    for (const bad of [-1, 5, 1.5, "1", null, Number.NaN]) {
+      expect(() => parseResultsFile(withDraws(bad)), String(bad)).toThrow(/malformed/);
+    }
+    expect(parseResultsFile(results).stats).toHaveLength(1);
   });
 
   it("rejects a results file name that could leave the folder", () => {
