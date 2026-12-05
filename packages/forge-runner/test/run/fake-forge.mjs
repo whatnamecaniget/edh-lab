@@ -4,10 +4,11 @@
 // Behaviour comes from the JSON file named by $FAKE_FORGE (keyed by the `-s` seed, else "default"):
 //   { "state": "<dir>", "bySeed": { "<seed>": Behaviour }, "default": Behaviour }
 //   Behaviour = { stdout?: fixture file, stdoutText?: string, stderr?: fixture file, exit?: number, hangMs?: number,
-//                 failTimes?: number }
+//                 failTimes?: number, oomTimes?: number }
 // - stdout/stderr: files in fixtures/real, printed as they are;
 // - hangMs: after printing stdout, wait this long before exiting (to trip the wall-clock limit);
-// - failTimes: the first N runs with this seed print a Java stack trace and exit 1 (a crash).
+// - failTimes: the first N runs with this seed print a Java stack trace and exit 1 (a crash);
+// - oomTimes: the first N runs with this seed die like Forge with a full heap (OutOfMemoryError, exit 1).
 // Like real Forge it fails at once when started outside the install dir (no jar in its cwd). Every call is
 // appended to <state>/calls.jsonl.
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -26,7 +27,7 @@ const seed = argv.includes("-s") ? after("-s") : "none";
 const scenario = JSON.parse(readFileSync(process.env.FAKE_FORGE, "utf8"));
 appendFileSync(
   join(scenario.state, "calls.jsonl"),
-  `${JSON.stringify({ cwd: process.cwd(), seed, decks, games: after("-n"), clock: after("-c"), quiet: argv.includes("-q") })}\n`,
+  `${JSON.stringify({ cwd: process.cwd(), seed, decks, games: after("-n"), clock: after("-c"), quiet: argv.includes("-q"), xmx: argv.find((a) => a.startsWith("-Xmx")) })}\n`,
 );
 
 // Exits through process.exitCode so piped output is flushed first.
@@ -48,6 +49,11 @@ function main() {
   const counter = join(scenario.state, `runs-${seed}.txt`);
   const runs = existsSync(counter) ? Number(readFileSync(counter, "utf8")) : 0;
   writeFileSync(counter, String(runs + 1));
+  if (runs < (b.oomTimes ?? 0)) {
+    process.stderr.write("main > java.lang.OutOfMemoryError: Java heap space\n== Report a crash ==\n");
+    process.exitCode = 1;
+    return;
+  }
   if (runs < (b.failTimes ?? 0)) {
     process.stderr.write('Exception in thread "main" java.lang.NullPointerException\n\tat forge.Fake.run\n');
     process.exitCode = 1;

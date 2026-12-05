@@ -238,6 +238,34 @@ data from `forge/summary.json` and `forge/results-2026-12-05.json.gz` on `data`:
 - Verified on Linux by this run: `install.mjs` with GNU tar, Temurin 17 from `actions/setup-java`, `sim` headless
   without xvfb, 2 Forge processes sharing one install dir, and the output format (every game parsed; the only
   parser warnings were loss texts, T-085). `-s` reproducibility on the runner is still unchecked.
+
+## First 2,000-game nightly (T-087 reading of run 47564014084, 2026-12-05)
+
+12 shards, 998 planned pods (1,996 games), `data`: `forge/summary.json`, `forge/results-2026-12-05.json.gz`.
+
+- Played 1,894 games (947 pods). 50 pods skipped, all in shards 0, 4, 8 and 11 (11, 13, 14 and 12 pods),
+  all from pod a0837 on: the tail of their stripes. Shards 1-3, 5-7, 9, 10 skipped nothing (a0203, the OOM, sat on shard 10). Striping was not the
+  cause: the pods per shard were equal (83 or 84) and the seats of the six slowest decks were spread 114-144 per
+  shard. The same games ran 1.2-1.26x slower than the decks' means on shards 0, 4, 8 and 11 and 0.70-0.77x on 5,
+  9 and 10, with the same turn counts (38-39 global turns). So it is **runner speed**, which no plan can predict:
+  80 s a game on the slow runners (1.47 process-min per game with JVM starts, 190 game-min per process pair, the
+  100-minute start budget used up after 68-73 pods) against 45-50 s on the fast ones (mean 64.5 s, 1.29).
+- Planner fix: `MIN_PER_GAME` 1.45 (the slow runners), so a shard holds 2 x 100 / 1.45 = 137 games and the plan is
+  capped at `MAX_SHARDS` x 137 = 2,192 games (the default 2,400 plans 2,192 and says so in `plan.warnings`).
+  Slow runners then skip at most a pod or two each (under 2% of the pods); the fast ones finish early. Played
+  games stay above the 2,000 F9 needs unless a majority of runners is slower than the slow ones were.
+- Heap: pod a0203 (Krenko deck) died with `java.lang.OutOfMemoryError: Java heap space` at `-Xmx2g`, twice.
+  The default is now `-Xmx3g` (2 processes x 3g leave 10 GB of the 16 GB runner), and the retry of a pod whose
+  output has an `OutOfMemoryError` runs with `-Xmx4g` (`OOM_RETRY_XMX`; 2 x 4g still fits). Other crashes retry
+  with the same heap. `--xmx` on `run-shard` stays a parameter. `scripts/forge/run-game.mjs` (a local probe
+  tool) still defaults to 2g.
+- Loss text `has lost due to effect of spell '<card>'` (Pact of Negation, pods a0482 game 2 and a0247 game 1) is a
+  spell making a player lose (CR 104.3e): classified `altwin` like a spell's win for the opponents (CR 104.2b),
+  because the replay file schema (core, web) has no other value for it. Both games ended `life` anyway: the
+  Pact loser was not the last one out. The logs of those two pods were not kept (not in the sample), so the
+  fixture `test/parse/real-outcomes/effect-loss.sim.txt` has the real loss text and pod seats but a
+  reconstructed outcome block. Since T-087 a pod with any parser warning keeps its log. All 136 logs kept on
+  `data` parse with no warning except a0203 (`expected 2 games (header), found 0`, the OOM).
 - **Who starts game 2+ of a process:** the lowest-seated loser of the previous game, never its winner: in all 87
   game-2s with a game-1 winner, `firstSeat` was the first loser in seat order (Forge gives the start to a loser,
   as in a match). Game 1's first player is random (24/23/19/25 by seat). So a pod's `-n` games are independent

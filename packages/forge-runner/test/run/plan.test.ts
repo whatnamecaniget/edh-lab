@@ -241,13 +241,49 @@ describe("shards and samples", () => {
     expect(shardCount(0, 300, 8)).toBe(1);
   });
 
-  it("first real nightly: 1.15 min per game per process, so 2,400 games take 14 shards of 2 x 100 min", () => {
-    // Run 47547536411: 182 games in 106.4 min on one shard of 2 processes = 1.17 process-min per game.
-    expect(DEFAULT_MIN_PER_GAME).toBe(1.15);
+  it("2,000-game nightly (run 47564014084): the slowest runners need 1.45 min per game, so a shard of 2 x 100 min holds 137", () => {
+    // 12 shards: 1,894 games, 190 process-min on the four slow shards for 138-146 games (+ ~0.11 JVM start per
+    // game) = 1.47 process-min per game; the mean was 1.29, the fast shards 1.0.
+    expect(DEFAULT_MIN_PER_GAME).toBe(1.45);
     const cap = shardCapacity(2, 100, DEFAULT_MIN_PER_GAME);
-    expect(cap).toBe(173);
-    expect(shardCount(DEFAULT_GAMES, cap, 16)).toBe(14);
-    expect(shardCount(2000, cap, 16)).toBe(12);
+    expect(cap).toBe(137);
+    expect(shardCount(2000, cap, 16)).toBe(15);
+    expect(shardCount(DEFAULT_GAMES, cap, 16)).toBe(16);
+  });
+});
+
+describe("a night that fits the shards (T-087)", () => {
+  const cap = shardCapacity(2, 100, DEFAULT_MIN_PER_GAME);
+  const night = () =>
+    buildNightPlan(input({ games: DEFAULT_GAMES, maxShards: 16, shardCapacity: cap, minutesPerGame: 1.45 }));
+
+  it("caps the games budget at maxShards x shardCapacity instead of planning pods no shard can finish", () => {
+    const { plan } = night();
+    expect(plan.shards).toBe(16);
+    expect(plan.games).toBeLessThanOrEqual(16 * cap);
+    expect(plan.games).toBeGreaterThan(16 * cap - 30); // whole round-robin rounds: within a few pods of full
+    expect(plan.warnings.join(" ")).toMatch(/2400 games asked, 2192 fit 16 shards/);
+    expect(plan.warnings.join(" ")).not.toMatch(/the rest are skipped/);
+  });
+
+  it("does not warn or cap when the asked games fit", () => {
+    const { plan } = buildNightPlan(
+      input({ games: 2000, maxShards: 16, shardCapacity: cap, minutesPerGame: 1.45 }),
+    );
+    expect(plan.warnings).toEqual([]);
+  });
+
+  it("skips under 2% of the pods even when every shard runs at the slowest speed seen (1.47 min per game)", () => {
+    const { plan } = night();
+    const perPod = 2 * 1.47; // process-min of a 2-game pod
+    const pods = stripeShards(plan.pods, plan.shards);
+    let skipped = 0;
+    for (const shard of pods) {
+      // 2 processes start pods until 100 min are used up (200 process-min).
+      const started = Math.min(shard.length, Math.ceil(200 / perPod));
+      skipped += shard.length - started;
+    }
+    expect(skipped / plan.pods.length).toBeLessThan(0.02);
   });
 });
 

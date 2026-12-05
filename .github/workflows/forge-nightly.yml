@@ -16,17 +16,19 @@ name: forge-nightly
 # gauntlet. It has its own workflow, forge-calibrate.yml (weekly and on dispatch); the plan's --calibrate path
 # stays in the code but this workflow never passes it.
 #
-# Budget, from the first real nightly (run 47547536411, 2026-12-05, 1 shard, CONCURRENCY 2): 182 games in
-# 106.4 min = Forge's own 63.3 s per game plus ~13.6 s of JVM start per 2-game pod = 1.17 process-minutes per
-# game. Pods started before minute 100 finish after it, so against the 100-minute budget MIN_PER_GAME = 1.15.
+# Budget (T-087). First real nightly (run 47547536411, 1 shard, CONCURRENCY 2): 182 games in 106.4 min = Forge's own
+# 63.3 s per game plus ~13.6 s of JVM start per 2-game pod = 1.17 process-minutes per game. First 2,000-game
+# nightly (run 47564014084, 12 shards): 1,894 games, mean 1.29, but the four slowest runners needed 1.47 (80 s a
+# game against 45-50 s on the fast ones, same decks and turn counts: runner speed, not the plan) and they skipped
+# all 50 skipped pods. Planned at 1.15 they could not finish; MIN_PER_GAME = 1.45 plans for the slow runners.
 # One Forge process keeps about 2 cores busy and ubuntu-latest has 4 vCPUs (public repo), so CONCURRENCY = 2.
-#   games per shard = concurrency x minutes / min-per-game = 2 x 100 / 1.15 = 173
-#   2,400 games (the default budget) / 173 = 14 shards; 2,000 games = 12 shards
-# MAX_SHARDS = 16 leaves room for request games (16 x 173 = 2,768). GitHub Free runs at most 20 jobs at once per
+#   games per shard = concurrency x minutes / min-per-game = 2 x 100 / 1.45 = 137
+#   the plan never holds more than MAX_SHARDS x 137 = 2,192 games (2,400 asked: 2,192 planned); 2,000 = 15 shards
+# MAX_SHARDS = 16 is the most that leaves room for CI (16 x 137 = 2,192). GitHub Free runs at most 20 jobs at once per
 # account, so 16 shards still leave room for CI (more would only queue). A pod started at minute 100 can still
 # take GAMES_PER_POD x CLOCK_SEC + 120 s = 2 x 240 + 120 s = 10 min, so a shard ends by ~110 min plus ~5 min of
 # setup: inside the 120-minute job limit (the real shard ended at 106.4 min).
-# Runner time: ~14 x 115 = ~1,600 minutes per night. The repo is public (checked 2026-12-05), so Actions
+# Runner time: ~16 x 115 = ~1,840 minutes per night. The repo is public (checked 2026-12-05), so Actions
 # minutes are free and unlimited. A private repo on the free plan gets 2,000 minutes a month, about one night
 # (see docs/forge-notes.md): keep the repo public or cut `games`.
 # Retune from summary.json (msPerGame, maxShardMinutes, timeouts, skippedPods) when Forge or the decks change.
@@ -64,7 +66,7 @@ env:
   MAX_SHARDS: "16"
   CONCURRENCY: "2"
   BUDGET_MIN: "100"
-  MIN_PER_GAME: "1.15"
+  MIN_PER_GAME: "1.45"
   GAMES_PER_POD: "2"
   CLOCK_SEC: "240"
 

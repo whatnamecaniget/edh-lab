@@ -38,6 +38,7 @@ export interface Behaviour {
   exit?: number;
   hangMs?: number;
   failTimes?: number;
+  oomTimes?: number;
 }
 
 /** Writes the fake Forge's scenario and points $FAKE_FORGE at it (spawned processes inherit it). */

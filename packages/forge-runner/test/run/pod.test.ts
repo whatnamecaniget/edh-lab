@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { forgeSeed, podOutcome, type RawRun } from "../../src/run/pod.ts";
+import { forgeSeed, isOutOfMemory, podOutcome, type RawRun } from "../../src/run/pod.ts";
 import { pod } from "./helpers.ts";
 
 const real = (f: string): string => readFileSync(join(import.meta.dirname, "../../fixtures/real", f), "utf8");
@@ -84,5 +84,26 @@ describe("forgeSeed", () => {
       expect(forgeSeed(s)).toBeGreaterThanOrEqual(0);
       expect(forgeSeed(s)).toBeLessThan(2 ** 31);
     }
+  });
+});
+
+describe("isOutOfMemory", () => {
+  // stderr of the first 2,000-game nightly, pod a0203 (Krenko deck, -Xmx2g).
+  const oom = [
+    'Exception: java.lang.OutOfMemoryError thrown from the UncaughtExceptionHandler in thread "SentryExecutorServiceThreadFactory-0"',
+    "main > java.lang.OutOfMemoryError: Java heap space",
+    "== Report a crash ==",
+  ].join("\n");
+
+  it("sees a Java heap OutOfMemoryError in stderr or stdout", () => {
+    expect(isOutOfMemory(raw({ exitCode: 1, stderr: oom }))).toBe(true);
+    expect(isOutOfMemory(raw({ exitCode: 1, stdout: "java.lang.OutOfMemoryError: Java heap space" }))).toBe(
+      true,
+    );
+  });
+
+  it("is false for other crashes and for clean runs", () => {
+    expect(isOutOfMemory(raw({ exitCode: 1, stderr: "java.lang.NullPointerException" }))).toBe(false);
+    expect(isOutOfMemory(raw({}))).toBe(false);
   });
 });

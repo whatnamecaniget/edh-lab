@@ -37,11 +37,12 @@ export const DEFAULT_GAMES_PER_POD = 2;
 export const DEFAULT_SAMPLE_PODS = 24;
 /**
  * Wall minutes per regular game per Forge process on ubuntu-latest (4 vCPU, 2 processes), JVM starts and
- * timeouts included. First real nightly (run 47547536411): 182 games in 106.4 min on one shard of 2 processes
- * = 1.17 process-min per game (63.3 s per game plus ~13.6 s of JVM start per 2-game pod); pods started before
- * the 100-minute budget ran out finish after it, so 1.15 against that budget.
+ * timeouts included, as the SLOWEST runners need it. Runs so far: the first nightly (47547536411) 1.17; the
+ * first 2,000-game nightly (47564014084, 12 shards, 1,894 games) averaged 1.29, with four shards at 1.47 (80 s a
+ * game against 45-50 s on the fast ones: the same decks and turn counts, so it is runner speed, not the plan) and
+ * 50 pods skipped on exactly those four. Planned for the slow runners, 1.45 gives 137 games a shard.
  */
-export const DEFAULT_MIN_PER_GAME = 1.15;
+export const DEFAULT_MIN_PER_GAME = 1.45;
 /**
  * Calibration pods asked per archetype deck by the nightly's `--calibrate` path (off by default; calibration
  * has its own workflow, forge-calibrate.yml, T-084).
@@ -202,15 +203,22 @@ function mergeDecks(lists: readonly (readonly GauntletDeck[])[]): GauntletDeck[]
 export function buildNightPlan(input: NightPlanInput): NightPlanOutput {
   const { night, clockSec } = input;
   if (!DATE.test(night)) throw new Error(`night must be YYYY-MM-DD, got ${night}`);
-  const budget = input.games ?? DEFAULT_GAMES;
+  const asked = input.games ?? DEFAULT_GAMES;
   const gpp = input.gamesPerPod ?? DEFAULT_GAMES_PER_POD;
-  if (!Number.isInteger(budget) || budget < 0)
-    throw new Error(`games must be a whole number >= 0: ${budget}`);
+  if (!Number.isInteger(asked) || asked < 0) throw new Error(`games must be a whole number >= 0: ${asked}`);
   if (!Number.isInteger(gpp) || gpp < 1) throw new Error(`gamesPerPod must be a whole number >= 1: ${gpp}`);
   const minPerGame = input.minutesPerGame ?? DEFAULT_MIN_PER_GAME;
   if (!(minPerGame > 0)) throw new Error(`minutesPerGame must be > 0: ${minPerGame}`);
   const seed = input.seed ?? nightSeed(night);
   const warnings: string[] = [];
+  // Never plan more than the shards can play: pods past a shard's time budget are skipped, and which shards run
+  // slow is not known when planning (T-087), so the cap is what the slow-runner estimate says they all finish.
+  const budget = Math.min(asked, input.maxShards * input.shardCapacity);
+  if (budget < asked) {
+    warnings.push(
+      `${asked} games asked, ${budget} fit ${input.maxShards} shards of ${input.shardCapacity} games (${minPerGame} min per game)`,
+    );
+  }
   const archetypes = input.archetypes?.decks ?? [];
   if (!input.archetypes) warnings.push("no archetypes.json: only request pods are played");
   const archIds = archetypes.map((d) => d.id);

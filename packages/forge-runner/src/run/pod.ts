@@ -89,6 +89,10 @@ export function runPod(o: RunPodOptions): Promise<RawRun> {
   });
 }
 
+/** Java died because its heap was full (`java.lang.OutOfMemoryError: Java heap space`, on stderr or stdout). */
+export const isOutOfMemory = (raw: Pick<RawRun, "stdout" | "stderr">): boolean =>
+  /OutOfMemoryError/.test(raw.stderr) || /OutOfMemoryError/.test(raw.stdout);
+
 export interface PodOutcome {
   /** One record per game: finished games, then (after a wall-clock kill) the unfinished ones as timeouts. */
   results: GameRecord[];

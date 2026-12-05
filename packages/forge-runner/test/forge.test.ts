@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { findForgeJar, PROFILE_PROPERTIES, simArgs } from "../src/forge.ts";
+import { DEFAULT_XMX, findForgeJar, OOM_RETRY_XMX, PROFILE_PROPERTIES, simArgs } from "../src/forge.ts";
 
 const version = JSON.parse(readFileSync(join(import.meta.dirname, "..", "forge-version.json"), "utf8")) as {
   version: string;
@@ -45,7 +45,7 @@ describe("simArgs", () => {
 
   it("runs headless Commander sim with defaults: 1 game, 300 s clock, full log", () => {
     expect(simArgs(base)).toEqual([
-      "-Xmx2g",
+      "-Xmx3g",
       "-Djava.awt.headless=true",
       "-Dfile.encoding=UTF-8",
       "-Dsun.stdout.encoding=UTF-8",
@@ -74,6 +74,12 @@ describe("simArgs", () => {
     const args = simArgs({ ...base, games: 3, clockSec: 60, seed: 7, quiet: true, xmx: "3g" });
     expect(args[0]).toBe("-Xmx3g");
     expect(args.slice(-7)).toEqual(["-n", "3", "-c", "60", "-s", "7", "-q"]);
+  });
+
+  it("keeps the heap a parameter: 3g by default (2g ran out on a Krenko deck), 4g for an OOM retry", () => {
+    expect(DEFAULT_XMX).toBe("3g");
+    expect(OOM_RETRY_XMX).toBe("4g");
+    expect(simArgs({ ...base, xmx: OOM_RETRY_XMX })[0]).toBe("-Xmx4g");
   });
 
   it("rejects fewer than 2 decks and non-integer counts", () => {

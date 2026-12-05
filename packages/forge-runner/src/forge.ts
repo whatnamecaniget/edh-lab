@@ -20,11 +20,19 @@ export interface SimOptions {
   seed?: number;
   /** `-q`: print only the results, not the game log. */
   quiet?: boolean;
-  /** Java heap, default "2g". */
+  /** Java heap, default DEFAULT_XMX ("3g"). */
   xmx?: string;
 }
 
 export const DEFAULT_CLOCK_SEC = 300;
+/**
+ * Default Java heap per Forge process. The first 2,000-game nightly lost a pod to `OutOfMemoryError: Java heap
+ * space` at 2g (a Krenko deck, 2 attempts). The shard runs 2 processes on a 16 GB ubuntu-latest runner, so 3g
+ * each leaves 10 GB for the OS and the runner agent.
+ */
+export const DEFAULT_XMX = "3g";
+/** Heap of the retry of a pod that died with an out-of-memory error: 2 x 4g still fits a 16 GB runner. */
+export const OOM_RETRY_XMX = "4g";
 
 /**
  * `forge.profile.properties` for the install dir: keeps preferences, logs and caches inside it instead of the
@@ -47,7 +55,7 @@ const positiveInt = (value: number, what: string): string => {
 export function simArgs(opts: SimOptions): string[] {
   if (opts.decks.length < 2) throw new Error(`sim needs at least 2 decks, got ${opts.decks.length}`);
   const args = [
-    `-Xmx${opts.xmx ?? "2g"}`,
+    `-Xmx${opts.xmx ?? DEFAULT_XMX}`,
     "-Djava.awt.headless=true",
     "-Dfile.encoding=UTF-8",
     "-Dsun.stdout.encoding=UTF-8",
