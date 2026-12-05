@@ -1,0 +1,276 @@
+name: forge-nightly
+
+# Plays 4-player Commander pods with Forge (headless AI vs AI) every night and publishes the results to the
+# orphan branch `data` under forge/ (read by the app, apps/web/src/lib/forge/results.ts).
+#
+#   plan     makes the night's plan: the owner's request pods (optional `request` input), calibration pods
+#            (`calibrate`), then an archetype round robin (archetypes.json from `data`) sized to `games`.
+#   shard    a matrix of up to MAX_SHARDS jobs; each plays its stripe of the plan with Forge 2.0.16
+#            (packages/forge-runner/forge-version.json, cached) and stops starting pods after BUDGET_MIN.
+#   publish  merges the shards (core mergeResults) and pushes forge/results-<date>.json.gz, latest.json,
+#            summary.json and the sampled game logs (forge/logs/) to `data`; on calibration nights also
+#            calibration-<date>.json.gz and every calibration game's log (forge/calibration-logs/, the results
+#            directory of scripts/gate/calibrate.mjs, T-075). Dated files older than 14 days are deleted.
+#
+# Budget. One Forge process keeps about 2 cores busy and ubuntu-latest has 4 vCPUs (public repo), so a
+# shard runs CONCURRENCY = 2 processes. Measured locally (docs/forge-notes.md): ~15 s median per game alone,
+# ~40 s per game with 4 processes on 6 cores; assumed here ~40 s per game per process = MIN_PER_GAME 0.666.
+#   games per night = shards x concurrency x minutes / min-per-game = 8 x 2 x 100 / 0.666 = 2,400
+# A pod started at minute 100 can still take GAMES_PER_POD x CLOCK_SEC + 120 s = 2 x 240 + 120 s = 10 min,
+# so a shard ends by ~110 min plus ~5 min of setup: inside the 120-minute job limit.
+# Runner time: ~8 x 115 = ~920 minutes per night. A public repo's Actions minutes are free and unlimited.
+# A private repo on the free plan gets 2,000 minutes a month: that would last about 2 nights (see
+# docs/forge-notes.md), so keep the repo public or cut `games`.
+# Tune from the first real runs: summary.json gives msPerGame, maxShardMinutes, timeouts and skipped pods.
+#
+# Calibration (`calibrate: true`, off by default, T-075): single-game pods (one `-s` seed per game, 300 s
+# clock) of each archetype deck against three do-nothing decks, planned before the round robin. A calibration
+# game is slow (one deck must take three players from 40 to 0; a real local game took 241 s), so the plan
+# counts it as ~4 min = 6 regular games and gives calibration at most 40% of the night:
+#   0.4 x 2,400 = 960 regular-game slots / 6 = 160 calibration games = 5 per deck for 30 decks
+# (10 per deck are asked; the plan warns when clipped), leaving ~1,440 regular games for the round robin.
+# T-075 wants ~40 games per deck, so calibration needs several calibrate nights (or a larger `games` input
+# on a manual dispatch: the 40% share grows with it, up to what MAX_SHARDS can finish).
+#
+# The `request` input: GitHub caps a workflow_dispatch input at about 65,535 characters (the app's
+# apps/web/src/lib/forge/request.ts stays under 60,000); longer requests are rejected when dispatching.
+#
+# Forge runs headless (-Djava.awt.headless=true) without a display; if a run ever fails with a
+# HeadlessException, prefix the run-shard command with `xvfb-run -a` (T-070 did not need it).
+# The `request` input holds deck lists only (no secrets); it is passed through an env var, never inlined into
+# a script. No secrets are used; publishing uses the job's GITHUB_TOKEN.
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+    inputs:
+      games:
+        description: "Games budget for the night (request and calibration games come out of it)"
+        required: false
+        default: "2400"
+      request:
+        description: "Optional request JSON from the app: { schema: 1, games, opponents, gauntlet }"
+        required: false
+        default: ""
+      calibrate:
+        description: "Add calibration pods (each archetype deck against three do-nothing decks)"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+# One Forge run at a time; a manual run waits for the nightly instead of cancelling it.
+concurrency:
+  group: forge-nightly
+  cancel-in-progress: false
+
+env:
+  MAX_SHARDS: "8"
+  CONCURRENCY: "2"
+  BUDGET_MIN: "100"
+  MIN_PER_GAME: "0.666"
+  GAMES_PER_POD: "2"
+  CLOCK_SEC: "240"
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - run: corepack enable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # archetypes.json comes from data-weekly (T-073); until it exists only request pods are planned.
+      - name: Fetch archetypes.json and cards.json.gz from `data`
+        run: |
+          set -uo pipefail
+          mkdir -p "$RUNNER_TEMP/in"
+          if git fetch --depth 1 origin data; then
+            for f in archetypes.json cards.json.gz; do
+              git show "FETCH_HEAD:$f" > "$RUNNER_TEMP/in/$f" || rm -f "$RUNNER_TEMP/in/$f"
+            done
+          fi
+          ls -l "$RUNNER_TEMP/in"
+
+      - name: Make the plan
+        id: plan
+        env:
+          GAMES: ${{ inputs.games }}
+          REQUEST: ${{ inputs.request }}
+          CALIBRATE: ${{ inputs.calibrate }}
+        run: |
+          set -euo pipefail
+          args=(--out "$RUNNER_TEMP/plan" --night "$(date -u +%Y-%m-%d)" --games "${GAMES:-2400}"
+            --games-per-pod "$GAMES_PER_POD" --clock "$CLOCK_SEC" --max-shards "$MAX_SHARDS"
+            --concurrency "$CONCURRENCY" --budget-min "$BUDGET_MIN" --min-per-game "$MIN_PER_GAME")
+          if [ -f "$RUNNER_TEMP/in/archetypes.json" ]; then args+=(--archetypes "$RUNNER_TEMP/in/archetypes.json"); fi
+          if [ -f "$RUNNER_TEMP/in/cards.json.gz" ]; then args+=(--cards "$RUNNER_TEMP/in/cards.json.gz"); fi
+          if [ -n "${REQUEST:-}" ]; then
+            printf '%s' "$REQUEST" > "$RUNNER_TEMP/request.json"
+            args+=(--request "$RUNNER_TEMP/request.json")
+          fi
+          if [ "${CALIBRATE:-false}" = "true" ]; then args+=(--calibrate); fi
+          pnpm --filter @edh-lab/forge-runner plan "${args[@]}"
+          echo "matrix=$(cat "$RUNNER_TEMP/plan/matrix.json")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forge-plan
+          path: ${{ runner.temp }}/plan
+          retention-days: 3
+
+  shard:
+    needs: plan
+    if: needs.plan.outputs.matrix != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - run: corepack enable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # ~450 MB extracted; the key changes only when the pin changes.
+      - name: Cache Forge
+        uses: actions/cache@v4
+        with:
+          path: .forge
+          key: forge-${{ hashFiles('packages/forge-runner/forge-version.json') }}
+
+      - name: Install Forge (no-op when the cache hit)
+        run: node scripts/forge/install.mjs .forge
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: forge-plan
+          path: ${{ runner.temp }}/plan
+
+      # Stops 8 minutes before the job limit so the upload below still runs.
+      - name: Play shard ${{ matrix.shard }}
+        timeout-minutes: 112
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: >-
+          pnpm --filter @edh-lab/forge-runner run-shard
+          --plan "$RUNNER_TEMP/plan/plan.json"
+          --decks "$RUNNER_TEMP/plan/decks.json"
+          --layouts "$RUNNER_TEMP/plan/layouts.json"
+          --forge "$GITHUB_WORKSPACE/.forge"
+          --out "$RUNNER_TEMP/shard"
+          --shard "$SHARD"
+          --concurrency "$CONCURRENCY"
+          --budget-min "$BUDGET_MIN"
+          --keep-logs sample
+
+      - name: Upload shard results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: forge-shard-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/shard/results.jsonl
+            ${{ runner.temp }}/shard/unknown-cards.json
+            ${{ runner.temp }}/shard/shard.json
+            ${{ runner.temp }}/shard/logs/
+          retention-days: 14
+          if-no-files-found: warn
+          # A re-run of a failed shard replaces its artifact instead of failing on the name.
+          overwrite: true
+
+  publish:
+    needs: [plan, shard]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.matrix != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: write
+    # Shares a group with data-nightly and data-weekly so the three never force-push `data` at the same time.
+    concurrency:
+      group: data-branch-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - run: corepack enable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: forge-plan
+          path: ${{ runner.temp }}/plan
+
+      # One folder per shard (forge-shard-N/); a shard that uploaded nothing is simply missing.
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: forge-shard-*
+          path: ${{ runner.temp }}/shards
+
+      - name: Merge and publish to orphan branch `data` (keep every other file)
+        run: |
+          set -euo pipefail
+          publish="$(mktemp -d)"
+          cd "$publish"
+          git init -q -b data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          # Start from everything currently on `data` (nightly, weekly and earlier forge/ files).
+          if git fetch --depth 1 origin data; then
+            git checkout -q FETCH_HEAD -- .
+          fi
+          cd "$GITHUB_WORKSPACE"
+          # Exits 3 without writing anything when no game was played, so the last good night stays; a night
+          # with only calibration games writes the calibration files and leaves latest.json alone.
+          pnpm --filter @edh-lab/forge-runner merge \
+            --shards "$RUNNER_TEMP/shards" \
+            --plan "$RUNNER_TEMP/plan/plan.json" \
+            --decks "$RUNNER_TEMP/plan/decks.json" \
+            --out "$publish/forge" \
+            --keep-days 14
+          cd "$publish"
+          git add -A
+          git commit -q -m "data: forge nightly $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push --force origin data
+
+      - name: Trigger deploy
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy.yml --repo "${{ github.repository }}"

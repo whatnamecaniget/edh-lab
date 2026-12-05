@@ -1,0 +1,62 @@
+// A stand-in for `java -jar forge.jar sim …` in tests: prints captured real Forge output (fixtures/real) so the
+// shard logic is tested without Java. Started as `node fake-forge.mjs <the java arguments>`.
+//
+// Behaviour comes from the JSON file named by $FAKE_FORGE (keyed by the `-s` seed, else "default"):
+//   { "state": "<dir>", "bySeed": { "<seed>": Behaviour }, "default": Behaviour }
+//   Behaviour = { stdout?: fixture file, stdoutText?: string, stderr?: fixture file, exit?: number, hangMs?: number,
+//                 failTimes?: number }
+// - stdout/stderr: files in fixtures/real, printed as they are;
+// - hangMs: after printing stdout, wait this long before exiting (to trip the wall-clock limit);
+// - failTimes: the first N runs with this seed print a Java stack trace and exit 1 (a crash).
+// Like real Forge it fails at once when started outside the install dir (no jar in its cwd). Every call is
+// appended to <state>/calls.jsonl.
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const fixtures = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "fixtures", "real");
+const argv = process.argv.slice(2);
+const after = (flag) => argv[argv.indexOf(flag) + 1];
+const jar = after("-jar");
+const deckDir = after("-D");
+const decks = [];
+for (let i = argv.indexOf("-d") + 1; i < argv.length && !argv[i].startsWith("-"); i++) decks.push(argv[i]);
+const seed = argv.includes("-s") ? after("-s") : "none";
+
+const scenario = JSON.parse(readFileSync(process.env.FAKE_FORGE, "utf8"));
+appendFileSync(
+  join(scenario.state, "calls.jsonl"),
+  `${JSON.stringify({ cwd: process.cwd(), seed, decks, games: after("-n"), clock: after("-c"), quiet: argv.includes("-q") })}\n`,
+);
+
+// Exits through process.exitCode so piped output is flushed first.
+function main() {
+  if (!jar || !existsSync(jar)) {
+    process.stderr.write("java.util.MissingResourceException: Can't find bundle for base name en-US\n");
+    process.exitCode = 1;
+    return;
+  }
+  for (const d of decks) {
+    if (!existsSync(join(deckDir, d))) {
+      process.stderr.write(`deck not found: ${d}\n`);
+      process.exitCode = 1;
+      return;
+    }
+  }
+
+  const b = scenario.bySeed?.[seed] ?? scenario.default ?? {};
+  const counter = join(scenario.state, `runs-${seed}.txt`);
+  const runs = existsSync(counter) ? Number(readFileSync(counter, "utf8")) : 0;
+  writeFileSync(counter, String(runs + 1));
+  if (runs < (b.failTimes ?? 0)) {
+    process.stderr.write('Exception in thread "main" java.lang.NullPointerException\n\tat forge.Fake.run\n');
+    process.exitCode = 1;
+    return;
+  }
+  if (b.stdout) process.stdout.write(readFileSync(join(fixtures, b.stdout)));
+  if (b.stdoutText) process.stdout.write(b.stdoutText);
+  if (b.stderr) process.stderr.write(readFileSync(join(fixtures, b.stderr)));
+  process.exitCode = b.exit ?? 0;
+  if (b.hangMs) setTimeout(() => {}, b.hangMs);
+}
+main();

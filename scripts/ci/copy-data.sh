@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Copy *.json.gz, meta.json and roles.json from the `data` branch into apps/web/build/data/.
+# Copy *.json.gz, meta.json and roles.json from the `data` branch into apps/web/build/data/,
+# and the Forge results under forge/ (kept in their folder).
 # Never fails the build: if the branch is missing the copy is skipped.
 set -uo pipefail
 
@@ -18,10 +19,13 @@ mkdir -p "$dest"
 count=0
 while IFS= read -r path; do
   case "$path" in
-    forge/latest.json | forge/results-*.json.gz)
-      # Forge gauntlet results (T-078): keep the folder so the app reads <base>/data/forge/...
-      mkdir -p "$dest/forge"
-      git show "refs/remotes/origin/data:$path" > "$dest/forge/$(basename "$path")" && count=$((count + 1))
+    forge/latest.json | forge/summary.json | forge/results-*.json.gz | forge/replays/*.json.gz)
+      # Forge results (T-074, T-078) and replays (T-080): keep the paths so the app reads <base>/data/forge/...
+      mkdir -p "$dest/$(dirname "$path")"
+      git show "refs/remotes/origin/data:$path" > "$dest/$path" && count=$((count + 1))
+      ;;
+    forge/*)
+      # Other Forge files (raw game logs, calibration results) stay on the data branch; never flattened.
       ;;
     *.json.gz | meta.json | */meta.json | roles.json)
       git show "refs/remotes/origin/data:$path" > "$dest/$(basename "$path")" && count=$((count + 1))

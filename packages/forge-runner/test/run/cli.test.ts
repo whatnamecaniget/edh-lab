@@ -1,0 +1,352 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { gunzipSync, gzipSync } from "node:zlib";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { type CliIo, int, parseArgs, UsageError } from "../../src/run/args.ts";
+import { main as mergeMain } from "../../src/run/cli-merge.ts";
+import { main as planMain } from "../../src/run/cli-plan.ts";
+import { main as shardMain } from "../../src/run/cli-shard.ts";
+import { DO_NOTHING_IDS, doNothingDecks } from "../../src/run/decks.ts";
+import type { NightPlan } from "../../src/run/types.ts";
+import { cleanTmp, deck, FAKE, fakeForgeDir, gauntlet, PINNED_JAR, scenario, tmp } from "./helpers.ts";
+
+const io = (cwd: string): CliIo & { stdout: string[]; stderr: string[] } => {
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  return { cwd, stdout, stderr, out: (s) => stdout.push(s), err: (s) => stderr.push(s) };
+};
+
+afterEach(() => {
+  delete process.env.FAKE_FORGE;
+});
+afterAll(cleanTmp);
+
+describe("argument helpers", () => {
+  it("reads options and flags, ignores a lone --, rejects unknown arguments and missing values", () => {
+    const a = parseArgs(["--", "--games", "12", "--calibrate"], ["games"], ["calibrate"]);
+    expect(a.get("games")).toBe("12");
+    expect(a.get("calibrate")).toBe(true);
+    expect(() => parseArgs(["--nope"], ["games"], [])).toThrow(UsageError);
+    expect(() => parseArgs(["--games"], ["games"], [])).toThrow(/needs a value/);
+    expect(() => parseArgs(["--games", "--x"], ["games"], [])).toThrow(/needs a value/);
+  });
+
+  it("validates whole numbers: rejects abc, 1.5, empty and values below the minimum", () => {
+    const n = (v: string, min = 1) => int(parseArgs(["--n", v], ["n"], []), "n", 7, min);
+    expect(n("12")).toBe(12);
+    expect(int(parseArgs([], ["n"], []), "n", 7)).toBe(7);
+    expect(() => n("abc")).toThrow(/whole number/);
+    expect(() => n("1.5")).toThrow(/whole number/);
+    expect(() => n(" ")).toThrow(/whole number/);
+    expect(() => n("0")).toThrow(/>= 1/);
+    expect(n("0", 0)).toBe(0);
+  });
+});
+
+describe("plan → run-shard → merge (CLIs, fake Forge)", () => {
+  it("plans a night, plays each shard and publishes the merged files", async () => {
+    const root = tmp();
+    const archetypes = gauntlet(Array.from({ length: 6 }, (_, i) => deck(`arch-${i + 1}`)));
+    writeFileSync(join(root, "archetypes.json"), JSON.stringify(archetypes));
+    const req = { schema: 1, games: 4, opponents: "archetypes", gauntlet: gauntlet([deck("mine")]) };
+    writeFileSync(join(root, "request.json"), JSON.stringify(req));
+    writeFileSync(
+      join(root, "cards.json.gz"),
+      gzipSync(
+        JSON.stringify([
+          { oid: "forest", layout: "normal" },
+          { oid: "cmd-mine", layout: "transform" },
+        ]),
+      ),
+    );
+
+    const p = io(root);
+    const code = await planMain(
+      [
+        "--",
+        "--archetypes",
+        "archetypes.json",
+        "--request",
+        "request.json",
+        "--cards",
+        "cards.json.gz",
+        "--out",
+        "plan",
+        "--night",
+        "2026-12-05",
+        "--games",
+        "16",
+        "--games-per-pod",
+        "1",
+        "--max-shards",
+        "2",
+        "--min-per-game",
+        "10",
+        "--budget-min",
+        "100",
+        "--concurrency",
+        "1",
+        "--sample",
+        "2",
+      ],
+      p,
+    );
+    expect(p.stderr).toEqual([]);
+    expect(code).toBe(0);
+    const plan = JSON.parse(readFileSync(join(root, "plan", "plan.json"), "utf8")) as NightPlan;
+    expect(plan.night).toBe("2026-12-05");
+    expect(plan.shards).toBe(2);
+    expect(plan.pods[0]?.id).toBe("2026-12-05-r0001");
+    expect(plan.games).toBeLessThanOrEqual(16);
+    expect(JSON.parse(readFileSync(join(root, "plan", "matrix.json"), "utf8"))).toEqual([0, 1]);
+    expect(JSON.parse(readFileSync(join(root, "plan", "layouts.json"), "utf8"))).toEqual({
+      "cmd-mine": "transform",
+    });
+    expect(JSON.parse(p.stdout[0] as string)).toMatchObject({ night: "2026-12-05", shards: 2, request: 1 });
+
+    const forge = fakeForgeDir(root);
+    scenario(root, { stdout: "verbose.stdout.txt" });
+    for (const shard of ["0", "1"]) {
+      const s = io(root);
+      const args = [
+        "--plan",
+        "plan/plan.json",
+        "--decks",
+        "plan/decks.json",
+        "--layouts",
+        "plan/layouts.json",
+      ];
+      const rc = await shardMain(
+        [
+          ...args,
+          "--forge",
+          forge,
+          "--out",
+          `shards/forge-shard-${shard}`,
+          "--shard",
+          shard,
+          "--concurrency",
+          "2",
+        ],
+        s,
+        FAKE,
+      );
+      expect(rc).toBe(0);
+      expect(JSON.parse(s.stdout[0] as string).failures).toEqual([]);
+    }
+    const shard0 = readFileSync(join(root, "shards", "forge-shard-0", "results.jsonl"), "utf8")
+      .trim()
+      .split("\n");
+    const shard1 = readFileSync(join(root, "shards", "forge-shard-1", "results.jsonl"), "utf8")
+      .trim()
+      .split("\n");
+    expect(shard0.length + shard1.length).toBe(plan.pods.length);
+
+    // An old published night that should be pruned, and one that stays.
+    const out = join(root, "publish", "forge");
+    mkdirSync(join(out, "logs"), { recursive: true });
+    writeFileSync(join(out, "results-2026-11-01.json.gz"), "old");
+    writeFileSync(join(out, "logs", "2026-11-01-a0001.log.gz"), "old");
+    writeFileSync(join(out, "results-2026-12-01.json.gz"), "recent");
+    const m = io(root);
+    expect(
+      await mergeMain(
+        [
+          "--shards",
+          "shards",
+          "--plan",
+          "plan/plan.json",
+          "--decks",
+          "plan/decks.json",
+          "--out",
+          "publish/forge",
+        ],
+        m,
+      ),
+    ).toBe(0);
+    const latest = JSON.parse(readFileSync(join(out, "latest.json"), "utf8"));
+    expect(latest.resultsFile).toBe("results-2026-12-05.json.gz");
+    expect(latest.summary.games).toBe(plan.pods.length);
+    const results = JSON.parse(gunzipSync(readFileSync(join(out, latest.resultsFile))).toString("utf8"));
+    expect(results.pods).toHaveLength(plan.pods.length);
+    expect(results.stats.length).toBeGreaterThan(0);
+    const summary = JSON.parse(readFileSync(join(out, "summary.json"), "utf8"));
+    expect(summary.forgeVersion).toBe("2.0.16");
+    expect(readdirSync(join(out, "logs")).sort()).toEqual(plan.sample.map((id) => `${id}.log.gz`).sort());
+    expect(existsSync(join(out, "results-2026-11-01.json.gz"))).toBe(false);
+    expect(existsSync(join(out, "logs", "2026-11-01-a0001.log.gz"))).toBe(false);
+    expect(existsSync(join(out, "results-2026-12-01.json.gz"))).toBe(true);
+    expect(JSON.parse(m.stdout[0] as string)).toMatchObject({ shards: 2, pruned: 2 });
+  });
+
+  it("merge keeps the games and logs of a shard that did not finish, and refuses to publish an empty night", async () => {
+    const root = tmp();
+    const plan: NightPlan = {
+      schema: 1,
+      night: "2026-12-05",
+      gamesPerPod: 1,
+      clockSec: 240,
+      shards: 1,
+      games: 2,
+      pods: [],
+      sample: [],
+      calibration: [],
+      calibrationGamesPerPod: 1,
+      calibrationClockSec: 300,
+      warnings: [],
+    };
+    writeFileSync(join(root, "plan.json"), JSON.stringify(plan));
+    writeFileSync(
+      join(root, "decks.json"),
+      JSON.stringify(gauntlet(["a", "b", "c", "d"].map((id) => deck(id)))),
+    );
+    const args = ["--plan", "plan.json", "--decks", "decks.json", "--shards", "shards", "--out", "forge"];
+
+    const empty = io(root);
+    expect(await mergeMain(args, empty)).toBe(3);
+    expect(empty.stderr[0]).toMatch(/only 0 games/);
+    expect(existsSync(join(root, "forge", "latest.json"))).toBe(false);
+
+    const dir = join(root, "shards", "forge-shard-0");
+    mkdirSync(join(dir, "logs"), { recursive: true });
+    const game = {
+      podId: "2026-12-05-a0001-g1",
+      seats: ["a", "b", "c", "d"],
+      winner: 1,
+      turns: 30,
+      endReason: "life",
+      ms: 9,
+    };
+    writeFileSync(join(dir, "results.jsonl"), `${JSON.stringify(game)}\n`);
+    writeFileSync(join(dir, "logs", "2026-12-05-a0001.log.gz"), gzipSync("log"));
+    const m = io(root);
+    expect(await mergeMain(args, m)).toBe(0);
+    const summary = JSON.parse(readFileSync(join(root, "forge", "summary.json"), "utf8"));
+    expect(summary.games).toBe(1);
+    expect(summary.warnings[0]).toMatch(/forge-shard-0: shard did not finish/);
+    expect(existsSync(join(root, "forge", "logs", "2026-12-05-a0001.log.gz"))).toBe(true);
+  });
+
+  it("merge publishes a calibration-only night without touching latest.json, logs under calibration-logs/, and skips a partial JSONL line", async () => {
+    const root = tmp();
+    const night = "2026-12-05";
+    const plan: NightPlan = {
+      schema: 1,
+      night,
+      gamesPerPod: 2,
+      clockSec: 240,
+      shards: 1,
+      games: 1,
+      pods: [],
+      sample: [],
+      calibration: [`${night}-c0001`],
+      calibrationGamesPerPod: 1,
+      calibrationClockSec: 300,
+      warnings: [],
+    };
+    writeFileSync(join(root, "plan.json"), JSON.stringify(plan));
+    writeFileSync(join(root, "decks.json"), JSON.stringify(gauntlet([deck("x"), ...doNothingDecks()])));
+    mkdirSync(join(root, "forge"), { recursive: true });
+    writeFileSync(join(root, "forge", "latest.json"), "previous night");
+    const dir = join(root, "shards", "forge-shard-0");
+    mkdirSync(join(dir, "logs", "calibration"), { recursive: true });
+    const game = {
+      podId: `${night}-c0001-g1`,
+      seats: ["x", ...DO_NOTHING_IDS],
+      winner: 0,
+      turns: 30,
+      endReason: "life",
+      ms: 9,
+    };
+    writeFileSync(join(dir, "results.jsonl"), `${JSON.stringify(game)}\n{"podId":"2026-12-05-c00`);
+    writeFileSync(join(dir, "logs", "calibration", `${night}-c0001.log.gz`), gzipSync("log"));
+    const m = io(root);
+    const args = ["--plan", "plan.json", "--decks", "decks.json", "--shards", "shards", "--out", "forge"];
+    expect(await mergeMain(args, m)).toBe(0);
+    expect(m.stderr.join("\n")).toMatch(/line 2 is not valid JSON/);
+    expect(m.stderr.join("\n")).toMatch(/publishing calibration only/);
+    expect(readFileSync(join(root, "forge", "latest.json"), "utf8")).toBe("previous night");
+    expect(existsSync(join(root, "forge", `results-${night}.json.gz`))).toBe(false);
+    const cal = JSON.parse(
+      gunzipSync(readFileSync(join(root, "forge", `calibration-${night}.json.gz`))).toString(),
+    );
+    expect(cal).toHaveLength(1);
+    expect(existsSync(join(root, "forge", "calibration-logs", `${night}-c0001.log.gz`))).toBe(true);
+    expect(existsSync(join(root, "forge", "logs", "calibration"))).toBe(false);
+  });
+
+  it("plan with an empty request file and no archetypes makes an empty matrix", async () => {
+    const root = tmp();
+    writeFileSync(join(root, "request.json"), "");
+    expect(
+      await planMain(["--request", "request.json", "--out", "plan", "--night", "2026-12-05"], io(root)),
+    ).toBe(0);
+    expect(readFileSync(join(root, "plan", "matrix.json"), "utf8")).toBe("[]");
+  });
+
+  it("reports bad input with exit code 2 (usage) or 1 (bad data)", async () => {
+    const root = tmp();
+    const bad = io(root);
+    expect(await planMain(["--out", "x", "--games", "abc"], bad)).toBe(2);
+    expect(bad.stderr[0]).toMatch(/--games must be a whole number/);
+    writeFileSync(join(root, "request.json"), "{not json");
+    const r = io(root);
+    expect(await planMain(["--out", "x", "--request", "request.json"], r)).toBe(1);
+    expect(r.stderr[0]).toMatch(/request: not valid JSON/);
+    const files = ["--plan", "missing.json", "--decks", "d.json", "--forge", "f", "--out", "o"];
+    expect(await shardMain(["--plan", "p.json"], io(root))).toBe(2);
+    expect(await shardMain([...files, "--keep-logs", "some"], io(root))).toBe(2);
+    expect(await shardMain([...files, "--timeout", "abc"], io(root))).toBe(2);
+    const missing = io(root);
+    expect(await shardMain(files, missing)).toBe(1);
+    expect(missing.stderr[0]).toMatch(/missing\.json/);
+  });
+});
+
+describe("scripts/forge/run-game.mjs", () => {
+  const script = join(import.meta.dirname, "..", "..", "..", "..", "scripts", "forge", "run-game.mjs");
+  const run = (args: string[], env: Record<string, string> = {}) =>
+    spawnSync(process.execPath, [script, ...args], { encoding: "utf8", env: { ...process.env, ...env } });
+
+  it("rejects non-numeric --seed, --timeout, --games and --clock with exit code 2", () => {
+    const decks = ["--decks", "a.dck", "b.dck", "--out", "x.txt"];
+    for (const [flag, value] of [
+      ["--seed", "abc"],
+      ["--timeout", "abc"],
+      ["--games", "0"],
+      ["--clock", "1.5"],
+    ] as const) {
+      const r = run([...decks, flag, value]);
+      expect(r.status).toBe(2);
+      expect(r.stderr).toContain(flag);
+    }
+  });
+
+  it("removes its temp deck dir when java cannot be started, and uses the pinned jar", () => {
+    const root = tmp();
+    const forge = fakeForgeDir(root);
+    writeFileSync(join(forge, "forge-gui-desktop-1.0.0-jar-with-dependencies.jar"), "");
+    const temp = join(root, "temp");
+    mkdirSync(temp);
+    const a = join(root, "a.dck");
+    writeFileSync(a, "[metadata]\nName=A\n");
+    const r = run(
+      [
+        "--decks",
+        a,
+        a,
+        "--out",
+        join(root, "out", "g.txt"),
+        "--forge",
+        forge,
+        "--java",
+        join(root, "no-java"),
+      ],
+      { TMPDIR: temp, TEMP: temp, TMP: temp },
+    );
+    expect(r.status).toBe(1);
+    expect(JSON.parse(r.stdout).command).toContain(PINNED_JAR);
+    expect(readdirSync(temp)).toEqual([]);
+  });
+});
