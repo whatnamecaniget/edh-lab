@@ -729,6 +729,8 @@ acceptance:
   commands: pnpm --filter @edh-lab/forge-runner test && pnpm --filter @edh-lab/core test && pnpm check && pnpm build
   notes: Do not tune blind: read `forge/summary.json` of the first real nightly (ms per game, maxShardMinutes, skipped pods, timeouts). T-075 requirements for calibration pods are in docs/forge-notes.md (Do nothing names, no -q, raw logs kept).
 
+  FIRST REAL NIGHTLY (run 47547536411, 2026-12-05, games=200, 1 shard, ubuntu-latest, repo public, Forge 2.0.16, CONCURRENCY 2): workflow works end to end (plan, shard, publish; forge/summary.json, latest.json, results, 56 replays, logs on `data`). 182 of 196 planned games played in 106.4 min (maxShardMinutes 106.4, msPerGame 63341 per game as measured by the runner), 8 timeouts (4.4%), 7 pods skipped for budget, 0 unknown cards, 0 failures, seat-bias chi-square p 0.54. Real cost is about 1.17 shard-min per game at concurrency 2 (planner assumed MIN_PER_GAME 0.666, i.e. 1.75x too optimistic) so 2,000 games need about 12 shards of 100 min: set MIN_PER_GAME near 1.15 and MAX_SHARDS 12-16. Archetypes.json only existed after a manual data-weekly run (it had not run since T-073): the nightly silently planned 0 pods until then; consider making plan fail loudly or the nightly dispatch data-weekly when archetypes.json is missing.
+
 ### T-082 Gate P4 verification (F9-F11, calibration)
 
 phase: P4 · priority: 1 · deps: T-074, T-075, T-077, T-079, T-081 + owner push + first nightly run · model: sonnet/medium · status: todo
@@ -737,3 +739,17 @@ goal: Verify the P4 done-when checks with evidence in the format of docs/gate-p1
 acceptance: all rows PASS, or the gate is marked failed with the blocking task listed. Until the repo is pushed and a nightly has run, the gate status is "pending run" and the orchestrator works on the Phase 3 follow-ups.
 commands: node scripts/gate/forge-gate.mjs && pnpm check && pnpm test && pnpm build
 notes: Real run data: `git fetch origin data --depth 1` (forge/ directory) and `ci-status`.
+
+### T-085 Parser: alternate-win loss texts from the first real nightly
+
+phase: P4 · priority: 2 · deps: T-074 · model: sonnet/medium · status: todo
+paths: packages/forge-runner/src/parse/**, packages/forge-runner/src/calibrate/** (only if EndReason is consumed there), tests and fixtures under packages/forge-runner
+goal: The first real nightly produced loss texts the parser does not classify. Fix classification so end reasons are right.
+acceptance:
+
+- Real texts (fetch `git fetch origin data --depth 1`, read forge/logs/2026-12-05-a0024.log.gz, a0049, a0065, a0069 and the results file): "has lost because an opponent has won by spell 'Mechanized Production' / 'Triskaidekaphile' / 'Simic Ascendancy'" is classified as an alternate win (a new EndReason value or the existing closest one; check how EndReason is consumed by calibration and the report so nothing breaks), not unknown, and the winner/loser attribution stays correct.
+- "has lost trying to draw cards from empty library" and "has lost because of obtaining 10 poison counters" are now seen in real output: add them to the real-seen list and add a short real-log fixture test for each (test titles cite CR 704.5b and CR 704.5c; alt win CR 104.2b).
+- Also check the earlier-noted mislabel "has won due to effect of ..." (life win wrongly) if any real log has it; fix or note in docs/forge-notes.md.
+- A run of the parser over all downloaded real logs yields zero "unclassified loss text" warnings.
+  commands: pnpm --filter @edh-lab/forge-runner test && pnpm check && pnpm build
+  notes: Do not touch run/** (T-084 works there).
