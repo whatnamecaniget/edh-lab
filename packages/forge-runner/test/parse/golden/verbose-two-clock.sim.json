@@ -1,0 +1,36 @@
+{
+  "games": [
+    {
+      "index": 1,
+      "seats": [
+        "Fixture 1 Y'shtola, Night's Blessed",
+        "Fixture 2 Krenko, Mob Boss",
+        "Fixture 3 Tifa Lockhart",
+        "Fixture 4 Edgar Markov"
+      ],
+      "firstSeat": 3,
+      "winner": null,
+      "turns": 13,
+      "endReason": "timeout",
+      "lossReasons": [null, null, null, null],
+      "ms": 12106
+    },
+    {
+      "index": 2,
+      "seats": [
+        "Fixture 1 Y'shtola, Night's Blessed",
+        "Fixture 2 Krenko, Mob Boss",
+        "Fixture 3 Tifa Lockhart",
+        "Fixture 4 Edgar Markov"
+      ],
+      "firstSeat": 0,
+      "winner": null,
+      "turns": 20,
+      "endReason": "timeout",
+      "lossReasons": [null, null, null, null],
+      "ms": 12001
+    }
+  ],
+  "unknownCards": [],
+  "warnings": []
+}
