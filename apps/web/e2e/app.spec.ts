@@ -7,7 +7,7 @@ const routes = [
   { name: "Collection", path: "/collection/", heading: "Collection", stub: false },
   { name: "Commanders", path: "/commanders/", heading: "Commanders", stub: false },
   { name: "Pod", path: "/pod/", heading: "Pod", stub: false },
-  { name: "Lab", path: "/lab/", heading: "Lab", stub: true },
+  { name: "Lab", path: "/lab/", heading: "Lab", stub: false },
 ];
 
 test("home renders hero, five cards and quick-start steps", async ({ page }) => {

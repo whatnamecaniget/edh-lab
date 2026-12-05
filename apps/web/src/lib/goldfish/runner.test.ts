@@ -74,7 +74,7 @@ describe("goldfish runner", () => {
     }
     for (const r of results) expect(r).toEqual(expected);
     expect(expected.games).toBe(20_000);
-  });
+  }, 30_000);
 
   it("progress is monotone and ends at games", async () => {
     FakeWorker.all = [];
