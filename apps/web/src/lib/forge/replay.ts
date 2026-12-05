@@ -24,6 +24,7 @@ const END_REASONS: readonly string[] = [
   "poison",
   "decked",
   "concede",
+  "altwin",
   "timeout",
   "draw",
   "unknown",
