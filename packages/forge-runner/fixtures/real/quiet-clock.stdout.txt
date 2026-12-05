@@ -1,0 +1,66 @@
+Error handling registered!
+02:24:34 [INFO ] GuiBase: ##########################################
+02:24:34 [INFO ] GuiBase: APP: Forge v.2.0.16-SNAPSHOT-11.11
+02:24:34 [INFO ] GuiBase: Java: 17.0.20.1 (Eclipse Adoptium)
+02:24:34 [INFO ] GuiBase: OS: Windows 11 10.0 amd64
+02:24:34 [INFO ] GuiBase: RAM: 2048 MB max, 12 CPUs
+02:24:34 [INFO ] GuiBase: ##########################################
+Language 'en-US' loaded successfully.
+(ThreadUtil first call): Running with priority 5
+Read cards: 34495 archived files in 0 ms (25 parts) using thread pool
+Read cards: 864 files in 0 ms (8 parts) using thread pool
+Simulation mode
+Ai(1)-Fixture 1 Y'shtola, Night's Blessed vs Ai(2)-Fixture 2 Krenko, Mob Boss vs Ai(3)-Fixture 3 Tifa Lockhart vs Ai(4)-Fixture 4 Edgar Markov - four games of Commander seed 6
+Stopping slow match as draw
+Game Outcome: Match Duration 0m : 11s
+Game Outcome: Turn 14
+Game Outcome: Ai(1)-Fixture 1 Y'shtola, Night's Blessed has won because all opponents have lost
+Game Outcome: Ai(2)-Fixture 2 Krenko, Mob Boss has won because all opponents have lost
+Game Outcome: Ai(3)-Fixture 3 Tifa Lockhart has won because all opponents have lost
+Game Outcome: Ai(4)-Fixture 4 Edgar Markov has won because all opponents have lost
+Match Result: Ai(1)-Fixture 1 Y'shtola, Night's Blessed: 0 Ai(2)-Fixture 2 Krenko, Mob Boss: 1 Ai(3)-Fixture 3 Tifa Lockhart: 0 Ai(4)-Fixture 4 Edgar Markov: 0 
+
+Game Result: Game 1 ended in 12057 ms. Ai(2)-Fixture 2 Krenko, Mob Boss has won!
+
+Correcting zone for Y'shtola, Night's Blessed (100)
+Correcting zone for Krenko, Mob Boss (201)
+Correcting zone for Hermes, Overseer of Elpis (8)
+Correcting zone for Hero Token (580)
+Correcting zone for Archmage Emeritus (86)
+Correcting zone for Goro-Goro, Disciple of Ryusei (144)
+Correcting zone for Goblin Matron (112)
+Correcting zone for Goblin Token (573)
+Stopping slow match as draw
+Game Outcome: Match Duration 0m : 11s
+Game Outcome: Turn 18
+Game Outcome: Ai(1)-Fixture 1 Y'shtola, Night's Blessed has won because all opponents have lost
+Game Outcome: Ai(2)-Fixture 2 Krenko, Mob Boss has won because all opponents have lost
+Game Outcome: Ai(3)-Fixture 3 Tifa Lockhart has lost because life total reached 0
+Game Outcome: Ai(4)-Fixture 4 Edgar Markov has won because all opponents have lost
+Match Result: Ai(1)-Fixture 1 Y'shtola, Night's Blessed: 0 Ai(2)-Fixture 2 Krenko, Mob Boss: 2 Ai(3)-Fixture 3 Tifa Lockhart: 0 Ai(4)-Fixture 4 Edgar Markov: 0 
+
+Game Result: Game 2 ended in 12000 ms. Ai(2)-Fixture 2 Krenko, Mob Boss has won!
+
+Game Outcome: Match Duration 0m : 11s
+Game Outcome: Turn 19
+Game Outcome: Ai(1)-Fixture 1 Y'shtola, Night's Blessed has won because all opponents have lost
+Game Outcome: Ai(2)-Fixture 2 Krenko, Mob Boss has lost because life total reached 0
+Game Outcome: Ai(3)-Fixture 3 Tifa Lockhart has lost because life total reached 0
+Game Outcome: Ai(4)-Fixture 4 Edgar Markov has lost because life total reached 0
+Match Result: Ai(1)-Fixture 1 Y'shtola, Night's Blessed: 1 Ai(2)-Fixture 2 Krenko, Mob Boss: 2 Ai(3)-Fixture 3 Tifa Lockhart: 0 Ai(4)-Fixture 4 Edgar Markov: 0 
+
+Game Result: Game 3 ended in 11336 ms. Ai(1)-Fixture 1 Y'shtola, Night's Blessed has won!
+
+Correcting zone for Tireless Tracker (228)
+Correcting zone for Avenger of Zendikar (248)
+Stopping slow match as draw
+Game Outcome: Match Duration 0m : 11s
+Game Outcome: Turn 15
+Game Outcome: Ai(1)-Fixture 1 Y'shtola, Night's Blessed has won because all opponents have lost
+Game Outcome: Ai(2)-Fixture 2 Krenko, Mob Boss has won because all opponents have lost
+Game Outcome: Ai(3)-Fixture 3 Tifa Lockhart has won because all opponents have lost
+Game Outcome: Ai(4)-Fixture 4 Edgar Markov has won because all opponents have lost
+Match Result: Ai(1)-Fixture 1 Y'shtola, Night's Blessed: 1 Ai(2)-Fixture 2 Krenko, Mob Boss: 3 Ai(3)-Fixture 3 Tifa Lockhart: 0 Ai(4)-Fixture 4 Edgar Markov: 0 
+
+Game Result: Game 4 ended in 12002 ms. Ai(2)-Fixture 2 Krenko, Mob Boss has won!
+

@@ -1,0 +1,547 @@
+Error handling registered!
+02:18:07 [INFO ] GuiBase: ##########################################
+02:18:07 [INFO ] GuiBase: APP: Forge v.2.0.16-SNAPSHOT-11.11
+02:18:07 [INFO ] GuiBase: Java: 17.0.20.1 (Eclipse Adoptium)
+02:18:07 [INFO ] GuiBase: OS: Windows 11 10.0 amd64
+02:18:07 [INFO ] GuiBase: RAM: 2048 MB max, 12 CPUs
+02:18:07 [INFO ] GuiBase: ##########################################
+Language 'en-US' loaded successfully.
+(ThreadUtil first call): Running with priority 5
+Read cards: 34495 archived files in 0 ms (25 parts) using thread pool
+Read cards: 864 files in 0 ms (8 parts) using thread pool
+Simulation mode
+Ai(1)-Fixture 1 Y'shtola, Night's Blessed vs Ai(2)-Fixture 2 Krenko, Mob Boss vs Ai(3)-Fixture 3 Tifa Lockhart vs Ai(4)-Fixture 4 Edgar Markov - one game of Commander seed 3
+Correcting zone for Sol Ring (385)
+Correcting zone for Talisman of Hierarchy (7)
+Stopping slow match as draw
+Mulligan: Ai(3)-Fixture 3 Tifa Lockhart has mulliganed down to 7 cards.
+Mulligan: Ai(4)-Fixture 4 Edgar Markov has mulliganed down to 7 cards.
+Mulligan: Ai(1)-Fixture 1 Y'shtola, Night's Blessed has mulliganed down to 7 cards.
+Mulligan: Ai(1)-Fixture 1 Y'shtola, Night's Blessed has mulliganed down to 6 cards.
+Mulligan: Ai(2)-Fixture 2 Krenko, Mob Boss has kept a hand of 7 cards
+Mulligan: Ai(3)-Fixture 3 Tifa Lockhart has kept a hand of 7 cards
+Mulligan: Ai(4)-Fixture 4 Edgar Markov has kept a hand of 7 cards
+Mulligan: Ai(1)-Fixture 1 Y'shtola, Night's Blessed has kept a hand of 6 cards
+Turn: Turn 1 (Ai(2)-Fixture 2 Krenko, Mob Boss)
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Untap step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Upkeep step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Draw step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Main phase, precombat
+Land: Ai(2)-Fixture 2 Krenko, Mob Boss played Mountain (134)
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Beginning of Combat Step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Declare Attackers Step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Declare Blockers Step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' First Strike Damage Step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Combat Damage Step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' End of Combat Step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Main phase, postcombat
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' End step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Cleanup step
+Turn: Turn 2 (Ai(3)-Fixture 3 Tifa Lockhart)
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Untap step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Upkeep step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Draw step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Main phase, precombat
+Land: Ai(3)-Fixture 3 Tifa Lockhart played Forest (243)
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Beginning of Combat Step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Declare Attackers Step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Declare Blockers Step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's First Strike Damage Step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Combat Damage Step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's End of Combat Step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Main phase, postcombat
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's End step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Cleanup step
+Turn: Turn 3 (Ai(4)-Fixture 4 Edgar Markov)
+Phase: Ai(4)-Fixture 4 Edgar Markov's Untap step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Upkeep step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Draw step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Main phase, precombat
+Land: Ai(4)-Fixture 4 Edgar Markov played Tainted Field (364)
+Phase: Ai(4)-Fixture 4 Edgar Markov's Beginning of Combat Step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Declare Attackers Step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Declare Blockers Step
+Phase: Ai(4)-Fixture 4 Edgar Markov's First Strike Damage Step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Combat Damage Step
+Phase: Ai(4)-Fixture 4 Edgar Markov's End of Combat Step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Main phase, postcombat
+Phase: Ai(4)-Fixture 4 Edgar Markov's End step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Cleanup step
+Turn: Turn 4 (Ai(1)-Fixture 1 Y'shtola, Night's Blessed)
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Untap step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Upkeep step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Draw step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Main phase, precombat
+Replacement Effect: Deserted Beach enters tapped unless you control two or more other lands.
+Land: Ai(1)-Fixture 1 Y'shtola, Night's Blessed played Deserted Beach (84)
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Beginning of Combat Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Declare Attackers Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Declare Blockers Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's First Strike Damage Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Combat Damage Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's End of Combat Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Main phase, postcombat
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's End step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Cleanup step
+Turn: Turn 5 (Ai(2)-Fixture 2 Krenko, Mob Boss)
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Untap step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Upkeep step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Draw step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Main phase, precombat
+Land: Ai(2)-Fixture 2 Krenko, Mob Boss played Mountain (164)
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Beginning of Combat Step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Declare Attackers Step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Declare Blockers Step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' First Strike Damage Step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Combat Damage Step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' End of Combat Step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Main phase, postcombat
+Mana: Mountain (134) - {T}: Add {R}.
+Mana: Mountain (164) - {T}: Add {R}.
+Add To Stack: Ai(2)-Fixture 2 Krenko, Mob Boss cast Dragon Fodder
+Resolve Stack: Dragon Fodder (114) - Ai(2)-Fixture 2 Krenko, Mob Boss creates two 1/1 red Goblin creature tokens.
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' End step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Cleanup step
+Turn: Turn 6 (Ai(3)-Fixture 3 Tifa Lockhart)
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Untap step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Upkeep step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Draw step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Main phase, precombat
+Land: Ai(3)-Fixture 3 Tifa Lockhart played Forest (244)
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Beginning of Combat Step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Declare Attackers Step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Declare Blockers Step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's First Strike Damage Step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Combat Damage Step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's End of Combat Step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Main phase, postcombat
+Mana: Forest (243) - {T}: Add {G}.
+Mana: Forest (244) - {T}: Add {G}.
+Add To Stack: Ai(3)-Fixture 3 Tifa Lockhart cast Tifa Lockhart
+Resolve Stack: Tifa Lockhart - Creature 1 / 2
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's End step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Cleanup step
+Turn: Turn 7 (Ai(4)-Fixture 4 Edgar Markov)
+Phase: Ai(4)-Fixture 4 Edgar Markov's Untap step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Upkeep step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Draw step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Main phase, precombat
+Replacement Effect: Temple of Malice enters tapped.
+Land: Ai(4)-Fixture 4 Edgar Markov played Temple of Malice (345)
+Add To Stack: Ai(4)-Fixture 4 Edgar Markov triggered Temple of Malice
+Resolve Stack: Ai(4)-Fixture 4 Edgar Markov scried 1 card(s) to the top of the library
+Resolve Stack: When Temple of Malice enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.) [Zone Changer: Temple of Malice (345)]
+Phase: Ai(4)-Fixture 4 Edgar Markov's Beginning of Combat Step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Declare Attackers Step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Declare Blockers Step
+Phase: Ai(4)-Fixture 4 Edgar Markov's First Strike Damage Step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Combat Damage Step
+Phase: Ai(4)-Fixture 4 Edgar Markov's End of Combat Step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Main phase, postcombat
+Mana: Tainted Field (364) - {T}: Add {C}.
+Add To Stack: Ai(4)-Fixture 4 Edgar Markov cast Sol Ring
+Resolve Stack: Sol Ring
+Mana: Sol Ring (385) - {T}: Add {C}{C}.
+Add To Stack: Ai(4)-Fixture 4 Edgar Markov cast Talisman of Conviction
+Resolve Stack: Talisman of Conviction
+Phase: Ai(4)-Fixture 4 Edgar Markov's End step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Cleanup step
+Turn: Turn 8 (Ai(1)-Fixture 1 Y'shtola, Night's Blessed)
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Untap step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Upkeep step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Draw step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Main phase, precombat
+Replacement Effect: Sunken Hollow enters tapped unless you control two or more basic lands.
+Land: Ai(1)-Fixture 1 Y'shtola, Night's Blessed played Sunken Hollow (19)
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Beginning of Combat Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Declare Attackers Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Declare Blockers Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's First Strike Damage Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Combat Damage Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's End of Combat Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Main phase, postcombat
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's End step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Cleanup step
+Turn: Turn 9 (Ai(2)-Fixture 2 Krenko, Mob Boss)
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Untap step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Upkeep step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Draw step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Main phase, precombat
+Land: Ai(2)-Fixture 2 Krenko, Mob Boss played Mountain (166)
+Mana: Mountain (134) - {T}: Add {R}.
+Mana: Mountain (164) - {T}: Add {R}.
+Mana: Mountain (166) - {T}: Add {R}.
+Add To Stack: Ai(2)-Fixture 2 Krenko, Mob Boss cast Goblin Warchief
+Resolve Stack: Goblin Warchief - Creature 2 / 2
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Beginning of Combat Step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Declare Attackers Step
+Combat: Ai(2)-Fixture 2 Krenko, Mob Boss assigned Goblin Warchief (120) to attack Ai(3)-Fixture 3 Tifa Lockhart.
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Declare Blockers Step
+Combat: Ai(3)-Fixture 3 Tifa Lockhart didn't block Goblin Warchief (120).
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' First Strike Damage Step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Combat Damage Step
+Damage: Goblin Warchief (120) deals 2 combat damage to Ai(3)-Fixture 3 Tifa Lockhart.
+Life: Life: Ai(3)-Fixture 3 Tifa Lockhart 40 > 38
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' End of Combat Step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Main phase, postcombat
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' End step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Cleanup step
+Turn: Turn 10 (Ai(3)-Fixture 3 Tifa Lockhart)
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Untap step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Upkeep step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Draw step
+Mana: Forest (243) - {T}: Add {G}.
+Mana: Forest (244) - {T}: Add {G}.
+Add To Stack: Ai(3)-Fixture 3 Tifa Lockhart cast Ram Through targeting [Tifa Lockhart (302)] [Goblin Token (413)]
+Damage: Tifa Lockhart (302) deals 1 damage to Goblin Token (413).
+Resolve Stack: Ram Through (295) - Target creature you control deals damage equal to its power to target creature you don't control. If the creature you control has trample, excess damage is dealt to that creature's controller instead. (Targeting: Tifa Lockhart (302)) 
+Zone Change: Goblin Token (413) was put into Graveyard from Battlefield.
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Main phase, precombat
+Land: Ai(3)-Fixture 3 Tifa Lockhart played Forest (236)
+Add To Stack: Ai(3)-Fixture 3 Tifa Lockhart triggered Tifa Lockhart
+Resolve Stack: Landfall — Whenever a land you control enters, double Tifa Lockhart's power until end of turn. [Zone Changer: Forest (236)]
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Beginning of Combat Step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Declare Attackers Step
+Combat: Ai(3)-Fixture 3 Tifa Lockhart assigned Tifa Lockhart (302) to attack Ai(2)-Fixture 2 Krenko, Mob Boss.
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Declare Blockers Step
+Combat: Ai(2)-Fixture 2 Krenko, Mob Boss didn't block Tifa Lockhart (302).
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's First Strike Damage Step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Combat Damage Step
+Damage: Tifa Lockhart (302) deals 2 combat damage to Ai(2)-Fixture 2 Krenko, Mob Boss.
+Life: Life: Ai(2)-Fixture 2 Krenko, Mob Boss 40 > 38
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's End of Combat Step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Main phase, postcombat
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's End step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Cleanup step
+Turn: Turn 11 (Ai(4)-Fixture 4 Edgar Markov)
+Phase: Ai(4)-Fixture 4 Edgar Markov's Untap step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Upkeep step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Draw step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Main phase, precombat
+Land: Ai(4)-Fixture 4 Edgar Markov played Badlands (373)
+Mana: Tainted Field (364) - {T}: Add {W} or {B}. Activate only if you control a Swamp.
+Mana: Temple of Malice (345) - {T}: Add {B} or {R}.
+Mana: Badlands (373) - {T}: Add {R}.
+Mana: Sol Ring (385) - {T}: Add {C}{C}.
+Mana: Talisman of Conviction (396) - {T}: Add {C}.
+Add To Stack: Ai(4)-Fixture 4 Edgar Markov cast Edgar Markov
+Resolve Stack: Edgar Markov - Creature 4 / 4
+Phase: Ai(4)-Fixture 4 Edgar Markov's Beginning of Combat Step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Declare Attackers Step
+Combat: Ai(4)-Fixture 4 Edgar Markov assigned Edgar Markov (403) to attack Ai(2)-Fixture 2 Krenko, Mob Boss.
+Add To Stack: Ai(4)-Fixture 4 Edgar Markov triggered Edgar Markov
+Resolve Stack: Whenever Edgar Markov attacks, put a +1/+1 counter on each Vampire you control. [Attacker: Edgar Markov (403)]
+Phase: Ai(4)-Fixture 4 Edgar Markov's Declare Blockers Step
+Combat: Ai(2)-Fixture 2 Krenko, Mob Boss didn't block Edgar Markov (403).
+Phase: Ai(4)-Fixture 4 Edgar Markov's First Strike Damage Step
+Damage: Edgar Markov (403) deals 5 combat damage to Ai(2)-Fixture 2 Krenko, Mob Boss.
+Life: Life: Ai(2)-Fixture 2 Krenko, Mob Boss 38 > 33
+Phase: Ai(4)-Fixture 4 Edgar Markov's Combat Damage Step
+Phase: Ai(4)-Fixture 4 Edgar Markov's End of Combat Step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Main phase, postcombat
+Phase: Ai(4)-Fixture 4 Edgar Markov's End step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Cleanup step
+Turn: Turn 12 (Ai(1)-Fixture 1 Y'shtola, Night's Blessed)
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Untap step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Upkeep step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Draw step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Main phase, precombat
+Replacement Effect: As Shineshadow Snarl enters, you may reveal a Plains or Swamp card from your hand. If you don't, Shineshadow Snarl enters tapped.
+Land: Ai(1)-Fixture 1 Y'shtola, Night's Blessed played Shineshadow Snarl (15)
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Beginning of Combat Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Declare Attackers Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Declare Blockers Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's First Strike Damage Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Combat Damage Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's End of Combat Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Main phase, postcombat
+Mana: Deserted Beach (84) - {T}: Add {W} or {U}.
+Mana: Sunken Hollow (19) - {T}: Add {B}.
+Add To Stack: Ai(1)-Fixture 1 Y'shtola, Night's Blessed cast Talisman of Hierarchy
+Resolve Stack: Talisman of Hierarchy
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's End step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Cleanup step
+Turn: Turn 13 (Ai(2)-Fixture 2 Krenko, Mob Boss)
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Untap step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Upkeep step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Draw step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Main phase, precombat
+Land: Ai(2)-Fixture 2 Krenko, Mob Boss played Mountain (182)
+Mana: Mountain (134) - {T}: Add {R}.
+Mana: Mountain (164) - {T}: Add {R}.
+Mana: Mountain (166) - {T}: Add {R}.
+Add To Stack: Ai(2)-Fixture 2 Krenko, Mob Boss cast Goblin Trashmaster
+Resolve Stack: Goblin Trashmaster - Creature 3 / 3
+Zone Change: Goblin Token (414) was put into Graveyard from Battlefield.
+Add To Stack: Ai(2)-Fixture 2 Krenko, Mob Boss activated Goblin Trashmaster targeting [Talisman of Conviction (396)]
+Zone Change: Talisman of Conviction (396) was put into Graveyard from Battlefield.
+Resolve Stack: Goblin Trashmaster (102) - Destroy Talisman of Conviction (396).
+Mana: Mountain (182) - {T}: Add {R}.
+Add To Stack: Ai(2)-Fixture 2 Krenko, Mob Boss cast Rundvelt Hordemaster
+Resolve Stack: Rundvelt Hordemaster - Creature 1 / 1
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Beginning of Combat Step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Declare Attackers Step
+Combat: Ai(2)-Fixture 2 Krenko, Mob Boss assigned Goblin Warchief (120), Goblin Trashmaster (102) and Rundvelt Hordemaster (150) to attack Ai(4)-Fixture 4 Edgar Markov.
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Declare Blockers Step
+Combat: Ai(4)-Fixture 4 Edgar Markov didn't block Goblin Warchief (120).
+Ai(4)-Fixture 4 Edgar Markov didn't block Goblin Trashmaster (102).
+Ai(4)-Fixture 4 Edgar Markov didn't block Rundvelt Hordemaster (150).
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' First Strike Damage Step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Combat Damage Step
+Damage: Goblin Warchief (120) deals 4 combat damage to Ai(4)-Fixture 4 Edgar Markov.
+Damage: Goblin Trashmaster (102) deals 4 combat damage to Ai(4)-Fixture 4 Edgar Markov.
+Damage: Rundvelt Hordemaster (150) deals 2 combat damage to Ai(4)-Fixture 4 Edgar Markov.
+Life: Life: Ai(4)-Fixture 4 Edgar Markov 40 > 30
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' End of Combat Step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Main phase, postcombat
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' End step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Cleanup step
+Turn: Turn 14 (Ai(3)-Fixture 3 Tifa Lockhart)
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Untap step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Upkeep step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Draw step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Main phase, precombat
+Land: Ai(3)-Fixture 3 Tifa Lockhart played Forest (286)
+Add To Stack: Ai(3)-Fixture 3 Tifa Lockhart triggered Tifa Lockhart
+Resolve Stack: Landfall — Whenever a land you control enters, double Tifa Lockhart's power until end of turn. [Zone Changer: Forest (286)]
+Mana: Forest (243) - {T}: Add {G}.
+Mana: Forest (244) - {T}: Add {G}.
+Mana: Forest (236) - {T}: Add {G}.
+Mana: Forest (286) - {T}: Add {G}.
+Add To Stack: Ai(3)-Fixture 3 Tifa Lockhart cast Skyshroud Claim
+Resolve Stack: Skyshroud Claim (293) - Ai(3)-Fixture 3 Tifa Lockhart searches their library for  up to two Forest cards, puts them onto the battlefield, then shuffles.
+Add To Stack: Ai(3)-Fixture 3 Tifa Lockhart triggered Tifa Lockhart
+Add To Stack: Ai(3)-Fixture 3 Tifa Lockhart triggered Tifa Lockhart
+Resolve Stack: Landfall — Whenever a land you control enters, double Tifa Lockhart's power until end of turn. [Zone Changer: Forest (285)]
+Resolve Stack: Landfall — Whenever a land you control enters, double Tifa Lockhart's power until end of turn. [Zone Changer: Forest (268)]
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Beginning of Combat Step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Declare Attackers Step
+Combat: Ai(3)-Fixture 3 Tifa Lockhart assigned Tifa Lockhart (302) to attack Ai(2)-Fixture 2 Krenko, Mob Boss.
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Declare Blockers Step
+Combat: Ai(2)-Fixture 2 Krenko, Mob Boss didn't block Tifa Lockhart (302).
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's First Strike Damage Step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Combat Damage Step
+Damage: Tifa Lockhart (302) deals 8 combat damage to Ai(2)-Fixture 2 Krenko, Mob Boss.
+Life: Life: Ai(2)-Fixture 2 Krenko, Mob Boss 33 > 25
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's End of Combat Step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Main phase, postcombat
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's End step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Cleanup step
+Turn: Turn 15 (Ai(4)-Fixture 4 Edgar Markov)
+Phase: Ai(4)-Fixture 4 Edgar Markov's Untap step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Upkeep step
+Mana: Tainted Field (364) - {T}: Add {W} or {B}. Activate only if you control a Swamp.
+Mana: Temple of Malice (345) - {T}: Add {B} or {R}.
+Mana: Sol Ring (385) - {T}: Add {C}{C}.
+Add To Stack: Ai(4)-Fixture 4 Edgar Markov cast Anguished Unmaking targeting [Goblin Trashmaster (102)]
+Zone Change: Goblin Trashmaster (102) was put into Exile from Battlefield.
+Life: Life: Ai(4)-Fixture 4 Edgar Markov 30 > 27
+Resolve Stack: Anguished Unmaking (375) - Exile Goblin Trashmaster (102). Ai(4)-Fixture 4 Edgar Markov loses 3 life.
+Phase: Ai(4)-Fixture 4 Edgar Markov's Draw step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Main phase, precombat
+Mana: Badlands (373) - {T}: Add {B}.
+Add To Stack: Ai(4)-Fixture 4 Edgar Markov cast Vampire of the Dire Moon
+Add To Stack: Ai(4)-Fixture 4 Edgar Markov triggered Edgar Markov
+Resolve Stack: Eminence — Whenever you cast another Vampire spell, if Edgar Markov is in the command zone or on the battlefield, create a 1/1 black Vampire creature token. [Card: Vampire of the Dire Moon (354), Activator: Ai(4)-Fixture 4 Edgar Markov, SpellAbility: Vampire of the Dire Moon - Creature 1 / 1]
+Resolve Stack: Vampire of the Dire Moon - Creature 1 / 1
+Phase: Ai(4)-Fixture 4 Edgar Markov's Beginning of Combat Step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Declare Attackers Step
+Combat: Ai(4)-Fixture 4 Edgar Markov assigned Edgar Markov (403) to attack Ai(2)-Fixture 2 Krenko, Mob Boss.
+Add To Stack: Ai(4)-Fixture 4 Edgar Markov triggered Edgar Markov
+Resolve Stack: Whenever Edgar Markov attacks, put a +1/+1 counter on each Vampire you control. [Attacker: Edgar Markov (403)]
+Phase: Ai(4)-Fixture 4 Edgar Markov's Declare Blockers Step
+Combat: Ai(2)-Fixture 2 Krenko, Mob Boss didn't block Edgar Markov (403).
+Phase: Ai(4)-Fixture 4 Edgar Markov's First Strike Damage Step
+Damage: Edgar Markov (403) deals 6 combat damage to Ai(2)-Fixture 2 Krenko, Mob Boss.
+Life: Life: Ai(2)-Fixture 2 Krenko, Mob Boss 25 > 19
+Phase: Ai(4)-Fixture 4 Edgar Markov's Combat Damage Step
+Phase: Ai(4)-Fixture 4 Edgar Markov's End of Combat Step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Main phase, postcombat
+Phase: Ai(4)-Fixture 4 Edgar Markov's End step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Cleanup step
+Turn: Turn 16 (Ai(1)-Fixture 1 Y'shtola, Night's Blessed)
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Untap step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Upkeep step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Draw step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Main phase, precombat
+Land: Ai(1)-Fixture 1 Y'shtola, Night's Blessed played Fetid Heath (52)
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Beginning of Combat Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Declare Attackers Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Declare Blockers Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's First Strike Damage Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Combat Damage Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's End of Combat Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Main phase, postcombat
+Mana: Deserted Beach (84) - {T}: Add {W} or {U}.
+Mana: Shineshadow Snarl (15) - {T}: Add {W} or {B}.
+Damage: Talisman of Hierarchy (7) deals 1 non-combat damage to Ai(1)-Fixture 1 Y'shtola, Night's Blessed.
+Life: Life: Ai(1)-Fixture 1 Y'shtola, Night's Blessed 40 > 39
+Mana: Talisman of Hierarchy (7) - {T}: Add {W} or {B}. Talisman of Hierarchy deals 1 damage to you. 
+Mana: Fetid Heath (52) - {T}: Add {C}.
+Add To Stack: Ai(1)-Fixture 1 Y'shtola, Night's Blessed cast Y'shtola, Night's Blessed
+Resolve Stack: Y'shtola, Night's Blessed - Creature 2 / 4
+Mana: Sunken Hollow (19) - {T}: Add {U}.
+Add To Stack: Ai(1)-Fixture 1 Y'shtola, Night's Blessed cast Curiosity targeting [Y'shtola, Night's Blessed (100)]
+Resolve Stack: Curiosity (9) -  Attach to Y'shtola, Night's Blessed (100)
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's End step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Cleanup step
+Turn: Turn 17 (Ai(2)-Fixture 2 Krenko, Mob Boss)
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Untap step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Upkeep step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Draw step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Main phase, precombat
+Land: Ai(2)-Fixture 2 Krenko, Mob Boss played Mountain (159)
+Mana: Mountain (134) - {T}: Add {R}.
+Mana: Mountain (164) - {T}: Add {R}.
+Mana: Mountain (166) - {T}: Add {R}.
+Add To Stack: Ai(2)-Fixture 2 Krenko, Mob Boss cast Krenko, Mob Boss
+Resolve Stack: Krenko, Mob Boss - Creature 3 / 3
+Mana: Mountain (182) - {T}: Add {R}.
+Mana: Mountain (159) - {T}: Add {R}.
+Add To Stack: Ai(2)-Fixture 2 Krenko, Mob Boss cast Treasure Nabber
+Resolve Stack: Treasure Nabber - Creature 3 / 2
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Beginning of Combat Step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Declare Attackers Step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Declare Blockers Step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' First Strike Damage Step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Combat Damage Step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' End of Combat Step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Main phase, postcombat
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' End step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Cleanup step
+Turn: Turn 18 (Ai(3)-Fixture 3 Tifa Lockhart)
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Untap step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Upkeep step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Draw step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Main phase, precombat
+Land: Ai(3)-Fixture 3 Tifa Lockhart played Forest (267)
+Add To Stack: Ai(3)-Fixture 3 Tifa Lockhart triggered Tifa Lockhart
+Resolve Stack: Landfall — Whenever a land you control enters, double Tifa Lockhart's power until end of turn. [Zone Changer: Forest (267)]
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Beginning of Combat Step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Declare Attackers Step
+Add To Stack: Ai(2)-Fixture 2 Krenko, Mob Boss activated Krenko, Mob Boss
+Resolve Stack: Krenko, Mob Boss (201) - Ai(2)-Fixture 2 Krenko, Mob Boss creates eight 1/1 red Goblin creature tokens.
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Declare Blockers Step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's First Strike Damage Step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Combat Damage Step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's End of Combat Step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Main phase, postcombat
+Mana: Forest (243) - {T}: Add {G}.
+Mana: Forest (244) - {T}: Add {G}.
+Mana: Forest (236) - {T}: Add {G}.
+Mana: Forest (286) - {T}: Add {G}.
+Mana: Forest (268) - {T}: Add {G}.
+Mana: Forest (285) - {T}: Add {G}.
+Add To Stack: Ai(3)-Fixture 3 Tifa Lockhart cast Raised by Giants
+Resolve Stack: Raised by Giants
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's End step
+Phase: Ai(3)-Fixture 3 Tifa Lockhart's Cleanup step
+Turn: Turn 19 (Ai(4)-Fixture 4 Edgar Markov)
+Phase: Ai(4)-Fixture 4 Edgar Markov's Untap step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Upkeep step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Draw step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Main phase, precombat
+Mana: Temple of Malice (345) - {T}: Add {B} or {R}.
+Mana: Badlands (373) - {T}: Add {B}.
+Mana: Sol Ring (385) - {T}: Add {C}{C}.
+Add To Stack: Ai(4)-Fixture 4 Edgar Markov cast Bloodline Keeper
+Add To Stack: Ai(4)-Fixture 4 Edgar Markov triggered Edgar Markov
+Add To Stack: Ai(2)-Fixture 2 Krenko, Mob Boss triggered Treasure Nabber
+Resolve Stack: Whenever an opponent taps an artifact for mana, gain control of that artifact until the end of your next turn. [Tapped for Mana: Sol Ring (385) Produced: {C}{C}]
+Resolve Stack: Eminence — Whenever you cast another Vampire spell, if Edgar Markov is in the command zone or on the battlefield, create a 1/1 black Vampire creature token. [Card: Bloodline Keeper (330), Activator: Ai(4)-Fixture 4 Edgar Markov, SpellAbility: Bloodline Keeper - Creature 3 / 3]
+Resolve Stack: Bloodline Keeper - Creature 3 / 3
+Mana: Tainted Field (364) - {T}: Add {W} or {B}. Activate only if you control a Swamp.
+Add To Stack: Ai(4)-Fixture 4 Edgar Markov activated Bloodline Keeper
+Resolve Stack: Lord of Lineage (330) - Transform Lord of Lineage (330).
+Phase: Ai(4)-Fixture 4 Edgar Markov's Beginning of Combat Step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Declare Attackers Step
+Combat: Ai(4)-Fixture 4 Edgar Markov assigned Edgar Markov (403) and Vampire Token (419) to attack Ai(2)-Fixture 2 Krenko, Mob Boss.
+Add To Stack: Ai(4)-Fixture 4 Edgar Markov triggered Edgar Markov
+Resolve Stack: Whenever Edgar Markov attacks, put a +1/+1 counter on each Vampire you control. [Attacker: Edgar Markov (403)]
+Phase: Ai(4)-Fixture 4 Edgar Markov's Declare Blockers Step
+Combat: Ai(2)-Fixture 2 Krenko, Mob Boss didn't block Edgar Markov (403).
+Ai(2)-Fixture 2 Krenko, Mob Boss didn't block Vampire Token (419).
+Phase: Ai(4)-Fixture 4 Edgar Markov's First Strike Damage Step
+Damage: Edgar Markov (403) deals 9 combat damage to Ai(2)-Fixture 2 Krenko, Mob Boss.
+Life: Life: Ai(2)-Fixture 2 Krenko, Mob Boss 19 > 10
+Phase: Ai(4)-Fixture 4 Edgar Markov's Combat Damage Step
+Damage: Vampire Token (419) deals 5 combat damage to Ai(2)-Fixture 2 Krenko, Mob Boss.
+Life: Life: Ai(2)-Fixture 2 Krenko, Mob Boss 10 > 5
+Phase: Ai(4)-Fixture 4 Edgar Markov's End of Combat Step
+Phase: Ai(4)-Fixture 4 Edgar Markov's Main phase, postcombat
+Phase: Ai(4)-Fixture 4 Edgar Markov's End step
+Add To Stack: Ai(1)-Fixture 1 Y'shtola, Night's Blessed triggered Y'shtola, Night's Blessed
+Resolve Stack: At the beginning of each end step, if a player lost 4 or more life this turn, you draw a card. [Phase: Ai(4)-Fixture 4 Edgar Markov]
+Phase: Ai(4)-Fixture 4 Edgar Markov's Cleanup step
+Turn: Turn 20 (Ai(1)-Fixture 1 Y'shtola, Night's Blessed)
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Untap step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Upkeep step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Draw step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Main phase, precombat
+Land: Ai(1)-Fixture 1 Y'shtola, Night's Blessed played Darkwater Catacombs (98)
+Mana: Shineshadow Snarl (15) - {T}: Add {W} or {B}.
+Mana: Deserted Beach (84) - {T}: Add {W} or {U}.
+Mana: Sunken Hollow (19) - {T}: Add {B}.
+Add To Stack: Ai(1)-Fixture 1 Y'shtola, Night's Blessed cast Reaper's Scythe
+Add To Stack: Ai(1)-Fixture 1 Y'shtola, Night's Blessed triggered Y'shtola, Night's Blessed
+Damage: Y'shtola, Night's Blessed (100) deals 2 non-combat damage to Ai(2)-Fixture 2 Krenko, Mob Boss.
+Damage: Y'shtola, Night's Blessed (100) deals 2 non-combat damage to Ai(3)-Fixture 3 Tifa Lockhart.
+Damage: Y'shtola, Night's Blessed (100) deals 2 non-combat damage to Ai(4)-Fixture 4 Edgar Markov.
+Life: Life: Ai(2)-Fixture 2 Krenko, Mob Boss 5 > 3
+Life: Life: Ai(3)-Fixture 3 Tifa Lockhart 38 > 36
+Life: Life: Ai(4)-Fixture 4 Edgar Markov 27 > 25
+Life: Life: Ai(1)-Fixture 1 Y'shtola, Night's Blessed 39 > 41
+Resolve Stack: Whenever you cast a noncreature spell with mana value 3 or greater, Y'shtola deals 2 damage to each opponent and you gain 2 life. [Card: Reaper's Scythe (56), Activator: Ai(1)-Fixture 1 Y'shtola, Night's Blessed, SpellAbility: Reaper's Scythe]
+Add To Stack: Ai(1)-Fixture 1 Y'shtola, Night's Blessed triggered Curiosity
+Add To Stack: Ai(1)-Fixture 1 Y'shtola, Night's Blessed triggered Curiosity
+Add To Stack: Ai(1)-Fixture 1 Y'shtola, Night's Blessed triggered Curiosity
+Resolve Stack: Whenever enchanted creature deals damage to an opponent, you may draw a card. [Damage Source: Y'shtola, Night's Blessed (100), Damaged: Ai(4)-Fixture 4 Edgar Markov, Amount: 2]
+Resolve Stack: Whenever enchanted creature deals damage to an opponent, you may draw a card. [Damage Source: Y'shtola, Night's Blessed (100), Damaged: Ai(3)-Fixture 3 Tifa Lockhart, Amount: 2]
+Resolve Stack: Whenever enchanted creature deals damage to an opponent, you may draw a card. [Damage Source: Y'shtola, Night's Blessed (100), Damaged: Ai(2)-Fixture 2 Krenko, Mob Boss, Amount: 2]
+Resolve Stack: Reaper's Scythe
+Add To Stack: Ai(1)-Fixture 1 Y'shtola, Night's Blessed triggered Reaper's Scythe
+Resolve Stack: Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.) [Zone Changer: Reaper's Scythe (56)]
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Beginning of Combat Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Declare Attackers Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Declare Blockers Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's First Strike Damage Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Combat Damage Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's End of Combat Step
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Main phase, postcombat
+Mana: Fetid Heath (52) - {T}: Add {C}.
+Mana: Darkwater Catacombs (98) - {1}, {T}: Add {U}{B}.
+Damage: Talisman of Hierarchy (7) deals 1 non-combat damage to Ai(1)-Fixture 1 Y'shtola, Night's Blessed.
+Life: Life: Ai(1)-Fixture 1 Y'shtola, Night's Blessed 41 > 40
+Mana: Talisman of Hierarchy (7) - {T}: Add {W} or {B}. Talisman of Hierarchy deals 1 damage to you. 
+Add To Stack: Ai(1)-Fixture 1 Y'shtola, Night's Blessed cast Urianger Augurelt
+Add To Stack: Ai(2)-Fixture 2 Krenko, Mob Boss triggered Treasure Nabber
+Resolve Stack: Whenever an opponent taps an artifact for mana, gain control of that artifact until the end of your next turn. [Tapped for Mana: Talisman of Hierarchy (7) Produced: {W}]
+Resolve Stack: Urianger Augurelt - Creature 1 / 3
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's End step
+Add To Stack: Ai(1)-Fixture 1 Y'shtola, Night's Blessed triggered Reaper's Scythe
+Resolve Stack: At the beginning of your end step, put a soul counter on this Equipment for each player who lost life this turn. [Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed]
+Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Cleanup step
+Turn: Turn 21 (Ai(2)-Fixture 2 Krenko, Mob Boss)
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Untap step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Upkeep step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Draw step
+Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Main phase, precombat
+Mana: Sol Ring (385) - {T}: Add {C}{C}.
+Mana: Mountain (134) - {T}: Add {R}.
+Add To Stack: Ai(2)-Fixture 2 Krenko, Mob Boss cast Heraldic Banner
+Replacement Effect: As Heraldic Banner enters, choose a color.
+Resolve Stack: Heraldic Banner
+Player Control: Ai(1)-Fixture 1 Y'shtola, Night's Blessed has restored control over themself
+Player Control: Ai(2)-Fixture 2 Krenko, Mob Boss has restored control over themself
+Player Control: Ai(3)-Fixture 3 Tifa Lockhart has restored control over themself
+Player Control: Ai(4)-Fixture 4 Edgar Markov has restored control over themself
+Game Outcome: Match Duration 0m : 04s
+Game Outcome: Turn 11
+Game Outcome: Ai(1)-Fixture 1 Y'shtola, Night's Blessed has won because all opponents have lost
+Game Outcome: Ai(2)-Fixture 2 Krenko, Mob Boss has won because all opponents have lost
+Game Outcome: Ai(3)-Fixture 3 Tifa Lockhart has won because all opponents have lost
+Game Outcome: Ai(4)-Fixture 4 Edgar Markov has won because all opponents have lost
+Match Result: Ai(1)-Fixture 1 Y'shtola, Night's Blessed: 0 Ai(2)-Fixture 2 Krenko, Mob Boss: 1 Ai(3)-Fixture 3 Tifa Lockhart: 0 Ai(4)-Fixture 4 Edgar Markov: 0 
+
+Game Result: Game 1 ended in 5058 ms. Ai(2)-Fixture 2 Krenko, Mob Boss has won!
+

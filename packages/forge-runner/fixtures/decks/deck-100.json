@@ -1,0 +1,390 @@
+{
+  "name": "Fixture 1 Y'shtola, Night's Blessed",
+  "commanders": ["Y'shtola, Night's Blessed"],
+  "cards": [
+    {
+      "name": "Arcane Signet",
+      "qty": 1
+    },
+    {
+      "name": "Talisman of Progress",
+      "qty": 1
+    },
+    {
+      "name": "Talisman of Dominance",
+      "qty": 1
+    },
+    {
+      "name": "Sol Ring",
+      "qty": 1
+    },
+    {
+      "name": "Talisman of Hierarchy",
+      "qty": 1
+    },
+    {
+      "name": "Relic of Legends",
+      "qty": 1
+    },
+    {
+      "name": "Thought Vessel",
+      "qty": 1
+    },
+    {
+      "name": "White Auracite",
+      "qty": 1
+    },
+    {
+      "name": "Archaeomancer's Map",
+      "qty": 1
+    },
+    {
+      "name": "Bender's Waterskin",
+      "qty": 1
+    },
+    {
+      "name": "Void Rend",
+      "qty": 1
+    },
+    {
+      "name": "Papalymo Totolymo",
+      "qty": 1
+    },
+    {
+      "name": "Vindicate",
+      "qty": 1
+    },
+    {
+      "name": "Fandaniel, Telophoroi Ascian",
+      "qty": 1
+    },
+    {
+      "name": "Swords to Plowshares",
+      "qty": 1
+    },
+    {
+      "name": "Lethal Scheme",
+      "qty": 1
+    },
+    {
+      "name": "Observed Stasis",
+      "qty": 1
+    },
+    {
+      "name": "Curiosity",
+      "qty": 1
+    },
+    {
+      "name": "Frantic Search",
+      "qty": 1
+    },
+    {
+      "name": "Transpose",
+      "qty": 1
+    },
+    {
+      "name": "Circle of Power",
+      "qty": 1
+    },
+    {
+      "name": "Alphinaud Leveilleur",
+      "qty": 1
+    },
+    {
+      "name": "Dig Through Time",
+      "qty": 1
+    },
+    {
+      "name": "Syphon Mind",
+      "qty": 1
+    },
+    {
+      "name": "Risky Shortcut",
+      "qty": 1
+    },
+    {
+      "name": "Cleansing Nova",
+      "qty": 1
+    },
+    {
+      "name": "Final Judgment",
+      "qty": 1
+    },
+    {
+      "name": "Thancred Waters",
+      "qty": 1
+    },
+    {
+      "name": "Swiftfoot Boots",
+      "qty": 1
+    },
+    {
+      "name": "Lyse Hext",
+      "qty": 1
+    },
+    {
+      "name": "Emet-Selch of the Third Seat",
+      "qty": 1
+    },
+    {
+      "name": "Exsanguinate",
+      "qty": 1
+    },
+    {
+      "name": "Alisaie Leveilleur",
+      "qty": 1
+    },
+    {
+      "name": "Rewind",
+      "qty": 1
+    },
+    {
+      "name": "Propaganda",
+      "qty": 1
+    },
+    {
+      "name": "Unwind",
+      "qty": 1
+    },
+    {
+      "name": "G'raha Tia, Scion Reborn",
+      "qty": 1
+    },
+    {
+      "name": "Dancer's Chakrams",
+      "qty": 1
+    },
+    {
+      "name": "Counterspell",
+      "qty": 1
+    },
+    {
+      "name": "Archmage Emeritus",
+      "qty": 1
+    },
+    {
+      "name": "Anguished Unmaking",
+      "qty": 1
+    },
+    {
+      "name": "Krile Baldesion",
+      "qty": 1
+    },
+    {
+      "name": "Sublime Epiphany",
+      "qty": 1
+    },
+    {
+      "name": "Hermes, Overseer of Elpis",
+      "qty": 1
+    },
+    {
+      "name": "Geist of Saint Thalia",
+      "qty": 1
+    },
+    {
+      "name": "Torrential Gearhulk",
+      "qty": 1
+    },
+    {
+      "name": "Hraesvelgr of the First Brood",
+      "qty": 1
+    },
+    {
+      "name": "Into the Story",
+      "qty": 1
+    },
+    {
+      "name": "Fellwar Stone",
+      "qty": 1
+    },
+    {
+      "name": "Promise of Loyalty",
+      "qty": 1
+    },
+    {
+      "name": "Stroke of Midnight",
+      "qty": 1
+    },
+    {
+      "name": "Urianger Augurelt",
+      "qty": 1
+    },
+    {
+      "name": "Cut a Deal",
+      "qty": 1
+    },
+    {
+      "name": "Reaper's Scythe",
+      "qty": 1
+    },
+    {
+      "name": "Astrologian's Planisphere",
+      "qty": 1
+    },
+    {
+      "name": "Authority of the Consuls",
+      "qty": 1
+    },
+    {
+      "name": "Black Mage's Rod",
+      "qty": 1
+    },
+    {
+      "name": "Disallow",
+      "qty": 1
+    },
+    {
+      "name": "Dark Ritual",
+      "qty": 1
+    },
+    {
+      "name": "Rite of Replication",
+      "qty": 1
+    },
+    {
+      "name": "Painful Quandary",
+      "qty": 1
+    },
+    {
+      "name": "Cast Away Doubt",
+      "qty": 1
+    },
+    {
+      "name": "Command Tower",
+      "qty": 1
+    },
+    {
+      "name": "Exotic Orchard",
+      "qty": 1
+    },
+    {
+      "name": "Glacial Fortress",
+      "qty": 1
+    },
+    {
+      "name": "Arcane Sanctum",
+      "qty": 1
+    },
+    {
+      "name": "Isolated Chapel",
+      "qty": 1
+    },
+    {
+      "name": "Drowned Catacomb",
+      "qty": 1
+    },
+    {
+      "name": "Prairie Stream",
+      "qty": 1
+    },
+    {
+      "name": "Underground River",
+      "qty": 1
+    },
+    {
+      "name": "Sunken Hollow",
+      "qty": 1
+    },
+    {
+      "name": "Path of Ancestry",
+      "qty": 1
+    },
+    {
+      "name": "Fetid Heath",
+      "qty": 1
+    },
+    {
+      "name": "Choked Estuary",
+      "qty": 1
+    },
+    {
+      "name": "Port Town",
+      "qty": 1
+    },
+    {
+      "name": "Skycloud Expanse",
+      "qty": 1
+    },
+    {
+      "name": "Darkwater Catacombs",
+      "qty": 1
+    },
+    {
+      "name": "Shineshadow Snarl",
+      "qty": 1
+    },
+    {
+      "name": "Desolate Mire",
+      "qty": 1
+    },
+    {
+      "name": "Sunken Ruins",
+      "qty": 1
+    },
+    {
+      "name": "Sunlit Marsh",
+      "qty": 1
+    },
+    {
+      "name": "Idyllic Beachfront",
+      "qty": 1
+    },
+    {
+      "name": "Contaminated Aquifer",
+      "qty": 1
+    },
+    {
+      "name": "Adarkar Wastes",
+      "qty": 1
+    },
+    {
+      "name": "Caves of Koilos",
+      "qty": 1
+    },
+    {
+      "name": "Tundra",
+      "qty": 1
+    },
+    {
+      "name": "Shipwreck Marsh",
+      "qty": 1
+    },
+    {
+      "name": "Deserted Beach",
+      "qty": 1
+    },
+    {
+      "name": "Shattered Sanctum",
+      "qty": 1
+    },
+    {
+      "name": "Hallowed Fountain",
+      "qty": 1
+    },
+    {
+      "name": "Godless Shrine",
+      "qty": 1
+    },
+    {
+      "name": "Watery Grave",
+      "qty": 1
+    },
+    {
+      "name": "Vault of Champions",
+      "qty": 1
+    },
+    {
+      "name": "City of Brass",
+      "qty": 1
+    },
+    {
+      "name": "Raffine's Tower",
+      "qty": 1
+    },
+    {
+      "name": "Island",
+      "qty": 4
+    }
+  ]
+}

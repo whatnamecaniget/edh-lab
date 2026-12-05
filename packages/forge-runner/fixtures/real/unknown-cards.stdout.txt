@@ -1,0 +1,23 @@
+Error handling registered!
+02:18:21 [INFO ] GuiBase: ##########################################
+02:18:21 [INFO ] GuiBase: APP: Forge v.2.0.16-SNAPSHOT-11.11
+02:18:21 [INFO ] GuiBase: Java: 17.0.20.1 (Eclipse Adoptium)
+02:18:21 [INFO ] GuiBase: OS: Windows 11 10.0 amd64
+02:18:21 [INFO ] GuiBase: RAM: 2048 MB max, 12 CPUs
+02:18:21 [INFO ] GuiBase: ##########################################
+Language 'en-US' loaded successfully.
+(ThreadUtil first call): Running with priority 5
+Read cards: 34495 archived files in 0 ms (25 parts) using thread pool
+Read cards: 864 files in 0 ms (8 parts) using thread pool
+Simulation mode
+Ai(1)-Fixture 1 Y'shtola, Night's Blessed vs Ai(2)-Probe Krenko, Mob Boss vs Ai(3)-Fixture 3 Tifa Lockhart vs Ai(4)-Fixture 4 Edgar Markov - one game of Commander seed 4
+Game Outcome: Match Duration 0m : 11s
+Game Outcome: Turn 16
+Game Outcome: Ai(1)-Fixture 1 Y'shtola, Night's Blessed has won because all opponents have lost
+Game Outcome: Ai(2)-Probe Krenko, Mob Boss has lost because life total reached 0
+Game Outcome: Ai(3)-Fixture 3 Tifa Lockhart has lost because life total reached 0
+Game Outcome: Ai(4)-Fixture 4 Edgar Markov has lost because life total reached 0
+Match Result: Ai(1)-Fixture 1 Y'shtola, Night's Blessed: 1 Ai(2)-Probe Krenko, Mob Boss: 0 Ai(3)-Fixture 3 Tifa Lockhart: 0 Ai(4)-Fixture 4 Edgar Markov: 0 
+
+Game Result: Game 1 ended in 12511 ms. Ai(1)-Fixture 1 Y'shtola, Night's Blessed has won!
+

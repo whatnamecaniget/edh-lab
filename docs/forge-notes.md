@@ -1,0 +1,165 @@
+# Forge notes (T-070 spike)
+
+What we learned by running real Forge headless. Everything below was observed on 2026-12-05 with the pinned
+release on a Windows 11 desktop (AMD Ryzen 5 9600X, 6 cores / 12 threads, 31 GB RAM, Temurin Java 17.0.20.1).
+Linux (GitHub Actions) has **not** been run yet; the items T-074/T-082 must check there are listed at the end.
+
+## Version and install
+
+- Pinned: Forge **2.0.16** (GitHub release `forge-2.0.16`, built 2026-11-11 01:23:23; it reports itself as
+  `Forge v.2.0.16-SNAPSHOT-11.11`). Pin, URL and sha256: `packages/forge-runner/forge-version.json`.
+- The official release asset `forge-installer-2.0.16.tar.bz2` (301 MB, sha256 `feb1338c…15d0`) is a plain
+  archive, not an installer: extract it and the desktop jar runs `sim` headless. No Maven build is needed.
+- `node scripts/forge/install.mjs <dir>` downloads it (about 60 s here), checks the sha256, extracts it into
+  `<dir>` (about 15 s, 454 MB on disk), writes `forge.profile.properties` and `.forge-version`, and deletes
+  the archive (`--keep-archive` keeps it). Re-running it is a no-op. On Windows it uses `System32\tar.exe`
+  (bsdtar; Git Bash's GNU tar cannot read `D:/` paths or bz2 without an external bzip2); elsewhere `tar -xjf`.
+- The jar is `forge-gui-desktop-2.0.16-jar-with-dependencies.jar` (32 MB). The card database is
+  `res/cardsfolder` (34,495 card scripts, loaded in about 8 s at every start).
+- `forge.profile.properties` (`userDir=./user/`, `cacheDir=./cache/`) keeps Forge's preferences and its
+  `forge.log` files inside the install dir. Without it Forge writes to `%APPDATA%\Forge` /
+  `~/.forge` and `~/.cache/forge`.
+
+## Command line
+
+`node scripts/forge/run-game.mjs --decks a.dck b.dck c.dck d.dck --out game.txt` runs, with the Forge install
+dir as working directory:
+
+```sh
+java -Xmx2g -Djava.awt.headless=true -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 \
+  -Dsun.stderr.encoding=UTF-8 -Dio.netty.tryReflectionSetAccessible=true \
+  -jar forge-gui-desktop-2.0.16-jar-with-dependencies.jar \
+  sim -D <abs deck dir> -d 1-a.dck 2-b.dck 3-c.dck 4-d.dck -f Commander -n 1 -c 300 [-s <seed>] [-q]
+```
+
+- **Working directory must be the install dir.** Started elsewhere, Forge crashes at once with
+  `MissingResourceException: Can't find bundle for base name en-US` (it loads `res/` relative to the cwd), and
+  it also misses `forge.profile.properties`.
+- **Headless works without a display** (on Windows, with `-Djava.awt.headless=true`); sim mode never opens a
+  window. xvfb should not be needed on Linux, but that is unverified.
+- `-D <dir>` must be an absolute directory; `-d` then takes file names in it (a name ending in `.xxx` is a file,
+  otherwise a deck name). The script copies the decks into a temp dir as `<seat>-<file>` so names never clash.
+- `sim --help` of 2.0.16 (verbatim flags): `-d` decks, `-D` deck dir, `-n` games, `-m` best-of matches
+  (overrides `-n`), `-t` tournament type, `-p` players per tournament match, `-f` format, `-s` RNG seed,
+  `-a` AI profile per player, `-c` clock seconds (default 120), `-mc on|max|off` Monte Carlo AI refinement
+  (default off in sim), `-q` quiet.
+- **There is no "verbose" flag: the per-turn game log is printed unless `-q` is given.** With `-q` only the
+  results are printed. Note the log is printed in one block **after** each game ends.
+- `-s <seed>` makes a game reproducible: seed 1 replayed byte-for-byte (except the timing line) on a second
+  run. Not checked under heavy parallel load (the AI has time-limited decisions, so load could change them).
+- Forge does **not** validate Commander legality in sim: the mono-red probe deck with blue cards (Delver of
+  Secrets, Fire // Ice) played, and after its 3 unknown cards were dropped it played with 97 cards. Our own
+  validator must run before Forge.
+- Exit code was 0 for every finished run, including clock draws and unknown cards.
+
+## Output format (stdout)
+
+Startup lines, then one header line:
+
+```
+Ai(1)-Fixture 1 Y'shtola, Night's Blessed vs Ai(2)-Fixture 2 Krenko, Mob Boss vs … - one game of Commander seed 1
+```
+
+- **Seats**: `Ai(N)-<deck Name=>` where N is the position in `-d` (1-based). The name after `Ai(N)-` is the
+  `.dck` `Name=` metadata, not the file name, and may contain commas and apostrophes.
+- **Turn order**: the starting player is random (seeded); play then follows seat order (verbose fixture:
+  3, 4, 1, 2, 3, …). Eliminated players are skipped.
+
+Per game, after the log (or alone with `-q`):
+
+```
+Game Outcome: Match Duration 0m : 10s
+Game Outcome: Turn 23
+Game Outcome: Ai(1)-Fixture 1 Y'shtola, Night's Blessed has won because all opponents have lost
+Game Outcome: Ai(2)-Fixture 2 Krenko, Mob Boss has lost because life total reached 0
+Game Outcome: Ai(3)-Fixture 3 Tifa Lockhart has lost because life total reached 0
+Game Outcome: Ai(4)-Fixture 4 Edgar Markov has lost due to accumulation of 21 damage from generals
+Match Result: Ai(1)-…: 1 Ai(2)-…: 0 Ai(3)-…: 0 Ai(4)-…: 0
+Game Result: Game 1 ended in 11322 ms. Ai(1)-Fixture 1 Y'shtola, Night's Blessed has won!
+```
+
+- **Winner**: the `Game Result: Game N ended in X ms. <seat> has won!` line, but see draws below.
+- **Turn count — careful**: `Game Outcome: Turn N` is **not** the number of turns taken. It is
+  ceil(T / 2) where T is the last global turn number in the log (verbose: 45 log turns → `Turn 23`;
+  clock fixture: 21 → `Turn 11`). Use the log's `Turn: Turn T (<seat>)` lines when verbose; in quiet mode
+  T is 2N-1 or 2N.
+- **Match Result** is cumulative over the `-n` games of the run, not per game.
+- **Loss reasons** (strings from `res/languages/en-US.properties`; observed ones marked _):
+  `has lost because life total reached 0`_, `has lost due to accumulation of 21 damage from generals`*
+  (commander damage), `has lost because of obtaining 10 poison counters`,
+  `has lost trying to draw cards from empty library`, `has conceded`,
+  `has lost because an opponent has won by spell '<card>'`, `has lost due to effect of spell '<card>'`,
+  `has lost for unknown reason (this is a bug)`. Win reasons: `has won because all opponents have lost`*,
+  `has won due to effect of '<card>'`.
+- **Clock draws (timeouts) are reported as a win.** When `-c` runs out Forge prints
+  `Stopping slow match as draw` (immediately, so it comes **before** that game's log/outcome block), then
+  every surviving player gets `has won because all opponents have lost`, `Match Result` credits one of them
+  and `Game Result` says `<seat> has won!` (`timeout.stdout.txt`, games 1, 2 and 4 of
+  `quiet-clock.stdout.txt`; in game 2 an eliminated player keeps its real loss line). A parser must treat
+  "`Stopping slow match as draw` before the block" or "more than one `has won`" as a timeout, never as a
+  win. The game's ms is then about the clock (12,000-12,057 ms for `-c 12`). Forge's own draw text
+  (`It's a draw!`) was never printed.
+- After a clock stop, Forge prints `Correcting zone for <card> (id)` lines and stderr gets an
+  `InterruptedException` stack trace; harmless.
+- Commander mulligan: the free first mulligan prints `has mulliganed down to 7 cards`, then `… down to 6`;
+  keeps print `has kept a hand of 7 cards`.
+
+Verbose log line kinds seen (prefix before the first `:`): `Phase`, `Mana`, `Resolve Stack`, `Add To Stack`
+(`<seat> cast <card>[ targeting …]`), `Damage` (`<card> (id) deals N [combat|non-combat] damage to <seat or
+card>`), `Life` (`Life: <seat> 40 > 37`, the prefix is doubled), `Turn`, `Land` (`<seat> played <card> (id)`),
+`Combat`, `Zone Change` (`<card> (id) was put into Graveyard from Battlefield`), `Replacement Effect`,
+`Mulligan`, `Discard`, `Player Control`. Some combat continuation lines have no prefix
+(`Ai(3)-… didn't block …`). A commander cast shows as an ordinary `Add To Stack: <seat> cast <commander>`.
+
+Line endings: on Windows Forge prints CRLF for most lines and bare LF for a few (Java `\n` inside strings).
+The committed fixtures are normalised to LF (repo `.gitattributes`); parsers must split on `\r?\n`.
+
+## Card names (`forgeName`)
+
+- Forge keys transform / modal DFC / adventure / flip / meld cards by the **front face**; split cards
+  (incl. aftermath and fuse) by **both halves joined with `//`**, as Scryfall does.
+- Verified with the probe deck (`fixtures/real/decks/probe-krenko.dck`): accepted `Fire // Ice`,
+  `Commit // Memory`, `Delver of Secrets`, `Bonecrusher Giant`, `Akki Lavarunner`, `Lim-Dûl's Vault`,
+  `Sol Ring|C21`; rejected `Delver of Secrets // Insectile Aberration` and `Brazen Borrower // Petty Theft`
+  (full DFC / adventure names) and `Not A Real Card`.
+- An unknown **set code** (`Arcane Signet|ZZZ`) is accepted silently (Forge picks a printing). The fixture
+  decks are written without set codes.
+- **Unknown card names**: Forge prints to **stderr**, twice per entry while loading the decks,
+  `An unsupported card was requested: "<name>" from "<set or null>".` followed by
+  `Forge could not find this card in the Database. …`, then plays on **without** the card (the deck is
+  silently smaller; exit code 0). `unknownToForge(stderr)` returns these names once each; that regex is the
+  check used, and run-game prints its result as `unknownCards`.
+- Forge also logs `The card <name> was not assigned to any set` for a few of its own cards at start-up; that
+  is not about our decks.
+
+## Time and memory (this machine)
+
+- JVM start + card database load: about 9 s per java process (`sim --help` took 9.2 s), so run many games
+  per process (`-n`) or keep processes busy.
+- Single process, one game at a time, 8 distinct finished games (seeds 1, 2, 4, 5): 8.5 to 61.7 s per game,
+  mean 22 s, median 15 s (`Game Outcome: Turn` 16-31, i.e. roughly 31-62 log turns). With start-up, a
+  3-game process took 69.5 s and 104.6 s: **1.7-2.6 games/min** for one process.
+- Peak working set 1.0 GB at `-Xmx2g` (3 games in one process); CPU 137 s over 69.5 s wall, i.e. a Forge
+  process keeps about 2 cores busy (the AI evaluates options on a thread pool).
+- 4 processes in parallel × 3 games: 12 games in 170 s wall = **4.2 games/min**; per game 5-112 s
+  (mean 40 s, slower under contention). The longest games dominate wall time.
+- Clock: the 300 s clock never fired in any game played with it; the slowest game took 112 s (under load).
+- Rough Actions arithmetic for T-074, unmeasured (ubuntu-latest: 4 vCPU, 16 GB; guess 1-2 games/min per
+  runner with 2 processes): 8 shards × 120 min ≈ 1,000-1,900 games, so 2,000/night is borderline with 8
+  shards. T-074 should measure on the first real run and size shards (more matrix jobs) and the clock from it.
+  Public repo: Actions minutes are free; a private repo's 2,000 min/month cap would not allow this nightly.
+
+## Fixtures (`packages/forge-runner/fixtures/real/`)
+
+Captured with `scripts/forge/run-game.mjs` against Forge 2.0.16 (real, not synthetic). See the fixtures
+README for each file. Decks: `scripts/forge/make-fixture-decks.mjs` (4 `buildDeck` decks from `origin/data`).
+
+## What T-074 / T-082 must verify on Linux (Actions)
+
+1. `install.mjs` with GNU `tar -xjf` on ubuntu-latest; the jar runs with Temurin 17 from `actions/setup-java`.
+2. `sim` runs headless without xvfb (if it fails with a `HeadlessException`, add `xvfb-run -a`).
+3. Per-game time and memory on a 4 vCPU runner, and how many parallel processes per runner pay off.
+4. Linux output uses LF only and otherwise matches these fixtures (same prefixes, same outcome lines).
+5. Several Forge processes sharing one install dir (shared `user/` dir, `forge.log`) do not interfere;
+   locally 4 parallel processes from one dir worked.
+6. Whether `-s` reproducibility holds on the runner.
