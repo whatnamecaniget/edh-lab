@@ -773,7 +773,7 @@ FIRST 2,000-GAME NIGHTLY (run 47564014084, games=2000, 12 shards): 1,894 games (
 
 ### T-087 Nightly robustness: heap OOM, loss-by-effect text, skipped pods
 
-phase: P4 · priority: 2 · deps: T-084 · model: sonnet/medium · status: todo
+phase: P4 · priority: 2 · deps: T-084 · model: sonnet/medium · status: done (merged; sonnet reviewer: no code bugs; planner 1.45 caps 2,400 request to 2,192 games on 16 shards; retune from next nightly summary)
 paths: packages/forge-runner/src/forge.ts, packages/forge-runner/src/run/**, packages/forge-runner/src/parse/**, .github/workflows/forge-nightly.yml, .github/workflows/forge-calibrate.yml, docs/forge-notes.md, tests
 goal: Make the 2,400-game nightly land >= 2,000 games reliably.
 acceptance:

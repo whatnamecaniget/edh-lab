@@ -170,7 +170,7 @@ export interface NightPlanInput {
   /** Regular games one shard finishes in its time budget (`nightCapacity` with shards = 1). */
   shardCapacity: number;
   /**
-   * Wall minutes per regular game per process (the `shardCapacity` assumption, default 1.15); a calibration
+   * Wall minutes per regular game per process (the `shardCapacity` assumption, default 1.45); a calibration
    * game counts as CALIBRATION_MIN_PER_GAME / this many regular games in the budget and the capacity.
    */
   minutesPerGame?: number;
