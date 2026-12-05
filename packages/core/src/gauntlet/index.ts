@@ -1,3 +1,4 @@
+export * from "./calibrate.ts";
 export * from "./schedule.ts";
 export * from "./stats.ts";
 // `DeckStats` is already the deck validator's stats type at the package root (deck.ts), so the gauntlet's
