@@ -1,6 +1,6 @@
 # State
 
-Phase 4 in progress: T-070..T-081, T-083 merged (see TASKS.md); remaining T-084 (calibration workflow) and T-082 (gate P4, needs first nightly run). main pushed to origin (efe792f); CI on it pending. Phase 3 gate passed locally 2026-12-05 (docs/gate-p3.md; row 2 CI number pending). Updated by local orchestrator (session 8). See ops/HANDOFF.md.
+Phase 4 in progress: T-070..T-081, T-083 merged. First real forge-nightly (games=200) ran OK 2026-12-05 (182 games, 106 min on 1 shard; findings on T-084 card). In flight: T-084 (calibration workflow + planner constants), T-085 (parser alt-win texts). Then T-082 gate P4 after a larger nightly. Updated by local orchestrator (session 9). See ops/HANDOFF.md.
 
 ## Now
 
