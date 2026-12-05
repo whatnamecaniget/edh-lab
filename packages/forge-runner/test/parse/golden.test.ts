@@ -16,10 +16,11 @@ const UPDATE = process.env.UPDATE_GOLDEN === "1";
 
 function golden(file: string, actual: string): string {
   const path = join(DIR, file);
-  if (UPDATE || !existsSync(path)) {
+  if (UPDATE) {
     mkdirSync(DIR, { recursive: true });
     writeFileSync(path, actual);
   }
+  if (!existsSync(path)) throw new Error(`missing golden ${file}: run with UPDATE_GOLDEN=1 and review it`);
   return readFileSync(path, "utf8");
 }
 

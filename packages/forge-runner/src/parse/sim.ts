@@ -1,6 +1,6 @@
 import { unknownToForge } from "../unknown.ts";
-import { isLogEntry, isSimLine } from "./log.ts";
-import { parseHeader, readSeat, type SeatNames, type SimHeader } from "./seats.ts";
+import { isLogEntry, isSimLine, parseDamage } from "./log.ts";
+import { parseHeader, readSeat, type SeatNames, type SimHeader, seatOf } from "./seats.ts";
 import type { EndReason, GameResult, SimParse } from "./types.ts";
 
 /**
@@ -106,31 +106,55 @@ function readOutcome(lines: readonly string[], names: SeatNames): Outcome {
   return { texts, outcomeTurn };
 }
 
-/** Last global turn of each seat in the log (for the elimination order), and the last turn overall. */
-function logTurns(
-  lines: readonly string[],
-  names: SeatNames,
-): { last: number | null; bySeat: Map<number, number> } {
-  let last: number | null = null;
-  const bySeat = new Map<number, number>();
-  for (const line of lines) {
-    const m = /^Turn: Turn (\d+) \((.*)\)$/.exec(line);
-    if (!m?.[1] || m[2] === undefined) continue;
-    const t = Number(m[1]);
-    last = Math.max(last ?? 0, t);
-    const r = readSeat(m[2], names);
-    if (r && r.rest === "") bySeat.set(r.seat, t);
-  }
-  return { last, bySeat };
+interface LogFacts {
+  /** Last global turn in the log, or null without a log. */
+  last: number | null;
+  /** Seat whose turn is `Turn 1`, when logged. */
+  firstSeat: number | null;
+  /** Last global turn of each seat. */
+  lastTurn: Map<number, number>;
+  /** Line index of the last `Life` line naming each seat or `Damage` line dealing damage to it. */
+  lastHit: Map<number, number>;
 }
 
-/** The reason of the loser eliminated last: from the log's turn order if present, else the majority reason. */
-function lastLossReason(losers: number[], reasons: EndReason[], bySeat: Map<number, number>): EndReason {
-  if (losers.length === 0) return "unknown";
-  if (losers.every((s) => bySeat.has(s))) {
-    const last = losers.reduce((a, b) => ((bySeat.get(b) ?? 0) > (bySeat.get(a) ?? 0) ? b : a));
-    return reasons[last] ?? "unknown";
+/** What the game log (if any) says about turn order and who was hit last. */
+function logFacts(lines: readonly string[], names: SeatNames): LogFacts {
+  const facts: LogFacts = { last: null, firstSeat: null, lastTurn: new Map(), lastHit: new Map() };
+  for (const [i, line] of lines.entries()) {
+    const turn = /^Turn: Turn (\d+) \((.*)\)$/.exec(line);
+    if (turn?.[1] && turn[2] !== undefined) {
+      const t = Number(turn[1]);
+      facts.last = Math.max(facts.last ?? 0, t);
+      const seat = seatOf(turn[2], names);
+      if (seat !== null) {
+        facts.lastTurn.set(seat, t);
+        if (t === 1) facts.firstSeat = seat;
+      }
+      continue;
+    }
+    const life = /^Life: (?:Life: )?(.*) -?\d+ > -?\d+$/.exec(line);
+    const damage = line.startsWith("Damage: ") ? parseDamage(line.slice("Damage: ".length)) : null;
+    const who = life?.[1] ?? damage?.dest;
+    const seat = who === undefined ? null : seatOf(who, names);
+    if (seat !== null) facts.lastHit.set(seat, i);
   }
+  return facts;
+}
+
+/** The seat among `losers` ranked highest, or null when some loser has no rank. */
+function lastBy(losers: number[], rank: Map<number, number>): number | null {
+  if (!losers.every((s) => rank.has(s))) return null;
+  return losers.reduce((a, b) => ((rank.get(b) ?? 0) > (rank.get(a) ?? 0) ? b : a));
+}
+
+/**
+ * The reason of the loser eliminated last. With a log: the loser hit last (its last `Life` line or `Damage` to
+ * it), else the loser whose last turn is latest. Without a log (quiet): the majority reason, `unknown` on a tie.
+ */
+function lastLossReason(losers: number[], reasons: EndReason[], log: LogFacts): EndReason {
+  if (losers.length === 0) return "unknown";
+  const last = lastBy(losers, log.lastHit) ?? lastBy(losers, log.lastTurn);
+  if (last !== null) return reasons[last] ?? "unknown";
   const counts = new Map<EndReason, number>();
   for (const s of losers) {
     const r = reasons[s] ?? "unknown";
@@ -145,7 +169,7 @@ function lastLossReason(losers: number[], reasons: EndReason[], bySeat: Map<numb
 function parseBlock(block: Block, header: SimHeader, fallbackIndex: number, warnings: string[]): GameResult {
   const names = header.seats;
   const { texts, outcomeTurn } = readOutcome(block.lines, names);
-  const log = logTurns(block.lines, names);
+  const log = logFacts(block.lines, names);
   const resultLine = block.lines.findLast((l) => l.startsWith("Game Result:")) ?? "";
   const win = RESULT_WIN.exec(resultLine);
   const draw = RESULT_DRAW.exec(resultLine);
@@ -175,6 +199,7 @@ function parseBlock(block: Block, header: SimHeader, fallbackIndex: number, warn
   const done = (winner: number | null, endReason: EndReason): GameResult => ({
     index,
     seats: names,
+    ...(log.firstSeat !== null ? { firstSeat: log.firstSeat } : {}),
     winner,
     turns,
     endReason,
@@ -191,9 +216,13 @@ function parseBlock(block: Block, header: SimHeader, fallbackIndex: number, warn
     return done(null, "unknown");
   }
   if (draw) return done(null, "draw");
-  if (block.lines.some((l) => l.trim() === STOPPED)) return done(null, "timeout");
-
   const winners = names.flatMap((_, i) => (texts[i]?.startsWith("has won") ? [i] : []));
+  if (block.lines.some((l) => l.trim() === STOPPED)) {
+    if (winners.length === 1) {
+      warnings.push(`${tag}: \`${STOPPED}\` but only one player \`has won\`: counted as a timeout`);
+    }
+    return done(null, "timeout");
+  }
   if (winners.length > 1) {
     warnings.push(`${tag}: ${winners.length} players \`has won\` without \`${STOPPED}\`: timeout`);
     return done(null, "timeout");
@@ -210,7 +239,7 @@ function parseBlock(block: Block, header: SimHeader, fallbackIndex: number, warn
   }
   const losers = names.flatMap((_, i) => (lossReasons[i] === null ? [] : [i]));
   const reasons = lossReasons.map((t) => (t === null ? "unknown" : classifyLoss(t)));
-  return done(winner, lastLossReason(losers, reasons, log.bySeat));
+  return done(winner, lastLossReason(losers, reasons, log));
 }
 
 /**

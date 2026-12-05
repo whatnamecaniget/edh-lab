@@ -53,6 +53,7 @@ describe("parseGameLog on the real verbose game (Forge 2.0.16, seed 1)", () => {
       phase: "Main phase, precombat",
       kind: "land",
       card: "Forest",
+      id: 245,
       text: `Land: ${T} played Forest (245)`,
     });
   });
@@ -152,6 +153,7 @@ describe("parseGameLog on the real verbose game (Forge 2.0.16, seed 1)", () => {
       phase: "Combat Damage Step",
       kind: "damage",
       card: "Welcoming Vampire",
+      id: 329,
       amount: 2,
       target: 2,
       text: "Damage: Welcoming Vampire (329) deals 2 combat damage to Ai(3)-Fixture 3 Tifa Lockhart.",
@@ -162,6 +164,7 @@ describe("parseGameLog on the real verbose game (Forge 2.0.16, seed 1)", () => {
       phase: "Main phase, precombat",
       kind: "damage",
       card: "Tifa Lockhart",
+      id: 302,
       amount: 4,
       text: "Damage: Tifa Lockhart (302) deals 4 damage to Battle Cry Goblin (115).",
     });
@@ -232,6 +235,24 @@ describe("parseGameLog on the real verbose game (Forge 2.0.16, seed 1)", () => {
       ],
       [45, 2, "other", `${T} didn't block Y'shtola, Night's Blessed (100).`],
     ]);
+  });
+
+  it("object ids: same-named permanents stay apart by id; casts print none", () => {
+    expect(at("Zone Change: Archmage Emeritus (448) was put into Graveyard from Battlefield.")).toMatchObject(
+      {
+        kind: "death",
+        card: "Archmage Emeritus",
+        id: 448,
+      },
+    );
+    expect(at("Zone Change: Archmage Emeritus (86) was put into Graveyard from Battlefield.").id).toBe(86);
+    expect(at(`Add To Stack: ${T} cast Nature's Lore`).id).toBeUndefined();
+    expect(at("Mana: Forest (245) - {T}: Add {G}.")).toMatchObject({ card: "Forest", id: 245 });
+    expect(at(`Discard: ${Y} discards Drowned Catacomb (37).`)).toMatchObject({
+      seat: 0,
+      card: "Drowned Catacomb",
+      id: 37,
+    });
   });
 
   it("deaths: permanents put into a graveyard from the battlefield (CR 700.4), not exile", () => {
@@ -340,6 +361,14 @@ describe("parseGameLog on lines never seen in real output", () => {
       ["damage", "Shock", 2, undefined],
       ["attack", "Blight Mamba", 1, undefined],
     ]);
+  });
+
+  it("a very long Damage line parses in linear time", () => {
+    const long = `Damage: ${"x".repeat(200_000)} deals 2 damage${" to y".repeat(20_000)}`;
+    const t0 = performance.now();
+    const evs = parseGameLog(`${head}${long}\n`);
+    expect(performance.now() - t0).toBeLessThan(500);
+    expect(evs.at(-1)).toMatchObject({ kind: "damage", amount: 2 });
   });
 
   it("unknown entry types and unparsable lines are kept as `other` with the active seat", () => {

@@ -147,11 +147,32 @@ the 2.0.16 jar itself (`javap -c` on `forge.game.GameLogFormatter`, `GameOutcome
   `has kept a hand of N cards` (no full stop).
 - **`Correcting zone for …`** is printed live, not only after a clock stop (seen at the start of a normal
   300 s-clock game); like `Stopping slow match as draw` it lands before that game's log block.
-- **Who lost last**: Forge prints `Game Outcome` lines in seat order, not elimination order. With the log, the
-  loser whose last `Turn:` line is latest went out last (verbose: Tifa's combat damage to Edgar Markov, 3 + 5 +
-  14 on turns 17, 21, 25, reaches 21 and his last turn is 22; Krenko's last turn is 39; Tifa Lockhart goes to
-  0 life on turn 45, so the game ended by `life`). Quiet
-  output has no order, so the parser uses the majority loss reason, `unknown` on a tie.
+- **Who lost last** (`endReason`): Forge prints `Game Outcome` lines in seat order, not elimination order, and
+  prints no "player lost" log line. With the log, the parser ranks losers by their **last hit**: the last `Life`
+  line naming the seat or `Damage` line dealing damage to it (an eliminated player is never named again). The
+  last-own-turn rule is wrong when knock-outs come close together (seat 2 dies to commander damage on its turn
+  11, then on turn 12 seat 3 kills seat 0, whose last turn was 9: the game ended by `life`), so it is only the
+  fallback when a loser was never hit; without a log (quiet) the majority loss reason is used, `unknown` on a
+  tie. Verbose fixture: Tifa's combat damage to Edgar Markov (3 + 5 + 14 on turns 17, 21, 25) reaches 21 on
+  turn 25; Krenko goes to −10 on turn 41; Tifa Lockhart is hit to 0 on turn 45, so the game ended by `life`.
+- **`turns` counts every player's turn** (Forge's global counter): 45 in a 4-player game is about 11 rounds.
+  T-074's mean win turn and T-075's `endTurn` must convert (per seat, via `activeSeatByTurn`, or divide by the
+  players still in) before comparing with goldfish's per-player turns.
+- **First player**: Forge picks who takes turn 1 at random (seeded), not seat 0 (verbose: Ai(3); timeout: Ai(2);
+  two-clock: Ai(4)). `GameResult.firstSeat` gives it when the log is present (absent with `-q`). Core's
+  `PodPlan` seat rotation assumes seat 0 goes first, so seat balance there is about deck order only, not who
+  plays first.
+- **What `GameEvent.seat` means**: the player the line names first, for `land`, `cast`/`commanderCast`, stack
+  triggers/activations, `mulligan`, `attack` and block lines, `lifeChange`, `Discard`, `Player Control`, and
+  resolves that start with a player or carry `Activator: Ai(N)-…`. For `damage`, `death`, `Mana`,
+  `Replacement Effect`, `Zone Change` and resolves without `Activator:` it is the **active player**, not the
+  controller or owner (Forge never prints those): Krenko dying to Edgar Markov's Mortify on turn 18 is tagged
+  with Edgar's seat. `target` is the player dealt damage or attacked.
+- **`card` drops the object id** (`Goblin Token (434)` → `Goblin Token`), so two Goblin Tokens look the same
+  there; `GameEvent.id` keeps the id where the line prints one (lands, deaths, damage sources, single
+  attackers, discards, mana sources, `Card (id) - …` resolves; casts print none). Ids are unique within a game,
+  so T-080 can track permanents by id. About half of the resolves (triggered abilities, e.g. `Landfall — …`)
+  have no `card` at all.
 - Not observed and parsed leniently: poison, decking, concession, alternate wins (`has won due to effect of
   '<card>'`), draws. Poison/decked/concede texts are classified from the language file with a warning;
   alternate-win and bug texts give `endReason: "unknown"` and a warning.

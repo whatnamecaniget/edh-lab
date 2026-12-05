@@ -9,7 +9,7 @@
 {"turn":1,"seat":0,"phase":"Upkeep step","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Upkeep step"}
 {"turn":1,"seat":0,"phase":"Draw step","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Draw step"}
 {"turn":1,"seat":0,"phase":"Main phase, precombat","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Main phase, precombat"}
-{"turn":1,"seat":0,"phase":"Main phase, precombat","kind":"land","card":"Island","text":"Land: Ai(1)-Fixture 1 Y'shtola, Night's Blessed played Island (70)"}
+{"turn":1,"seat":0,"phase":"Main phase, precombat","kind":"land","card":"Island","id":70,"text":"Land: Ai(1)-Fixture 1 Y'shtola, Night's Blessed played Island (70)"}
 {"turn":1,"seat":0,"phase":"Beginning of Combat Step","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Beginning of Combat Step"}
 {"turn":1,"seat":0,"phase":"Declare Attackers Step","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Declare Attackers Step"}
 {"turn":1,"seat":0,"phase":"Declare Blockers Step","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Declare Blockers Step"}
@@ -24,8 +24,8 @@
 {"turn":2,"seat":1,"phase":"Upkeep step","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Upkeep step"}
 {"turn":2,"seat":1,"phase":"Draw step","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Draw step"}
 {"turn":2,"seat":1,"phase":"Main phase, precombat","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Main phase, precombat"}
-{"turn":2,"seat":1,"phase":"Main phase, precombat","kind":"land","card":"Mountain","text":"Land: Ai(2)-Fixture 2 Krenko, Mob Boss played Mountain (160)"}
-{"turn":2,"seat":1,"phase":"Main phase, precombat","kind":"other","card":"Mountain","text":"Mana: Mountain (160) - {T}: Add {R}."}
+{"turn":2,"seat":1,"phase":"Main phase, precombat","kind":"land","card":"Mountain","id":160,"text":"Land: Ai(2)-Fixture 2 Krenko, Mob Boss played Mountain (160)"}
+{"turn":2,"seat":1,"phase":"Main phase, precombat","kind":"other","card":"Mountain","id":160,"text":"Mana: Mountain (160) - {T}: Add {R}."}
 {"turn":2,"seat":1,"phase":"Main phase, precombat","kind":"cast","card":"Goblin Motivator","text":"Add To Stack: Ai(2)-Fixture 2 Krenko, Mob Boss cast Goblin Motivator"}
 {"turn":2,"seat":1,"phase":"Main phase, precombat","kind":"resolve","card":"Goblin Motivator","text":"Resolve Stack: Goblin Motivator - Creature 1 / 1"}
 {"turn":2,"seat":1,"phase":"Beginning of Combat Step","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Beginning of Combat Step"}
@@ -42,7 +42,7 @@
 {"turn":3,"seat":2,"phase":"Upkeep step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Upkeep step"}
 {"turn":3,"seat":2,"phase":"Draw step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Draw step"}
 {"turn":3,"seat":2,"phase":"Main phase, precombat","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Main phase, precombat"}
-{"turn":3,"seat":2,"phase":"Main phase, precombat","kind":"land","card":"Forest","text":"Land: Ai(3)-Fixture 3 Tifa Lockhart played Forest (282)"}
+{"turn":3,"seat":2,"phase":"Main phase, precombat","kind":"land","card":"Forest","id":282,"text":"Land: Ai(3)-Fixture 3 Tifa Lockhart played Forest (282)"}
 {"turn":3,"seat":2,"phase":"Beginning of Combat Step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Beginning of Combat Step"}
 {"turn":3,"seat":2,"phase":"Declare Attackers Step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Declare Attackers Step"}
 {"turn":3,"seat":2,"phase":"Declare Blockers Step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Declare Blockers Step"}
@@ -58,7 +58,7 @@
 {"turn":4,"seat":3,"phase":"Draw step","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's Draw step"}
 {"turn":4,"seat":3,"phase":"Main phase, precombat","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's Main phase, precombat"}
 {"turn":4,"seat":3,"phase":"Main phase, precombat","kind":"other","text":"Replacement Effect: Nomad Outpost enters tapped."}
-{"turn":4,"seat":3,"phase":"Main phase, precombat","kind":"land","card":"Nomad Outpost","text":"Land: Ai(4)-Fixture 4 Edgar Markov played Nomad Outpost (371)"}
+{"turn":4,"seat":3,"phase":"Main phase, precombat","kind":"land","card":"Nomad Outpost","id":371,"text":"Land: Ai(4)-Fixture 4 Edgar Markov played Nomad Outpost (371)"}
 {"turn":4,"seat":3,"phase":"Beginning of Combat Step","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's Beginning of Combat Step"}
 {"turn":4,"seat":3,"phase":"Declare Attackers Step","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's Declare Attackers Step"}
 {"turn":4,"seat":3,"phase":"Declare Blockers Step","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's Declare Blockers Step"}
@@ -74,7 +74,7 @@
 {"turn":5,"seat":0,"phase":"Draw step","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Draw step"}
 {"turn":5,"seat":0,"phase":"Main phase, precombat","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Main phase, precombat"}
 {"turn":5,"seat":0,"phase":"Main phase, precombat","kind":"other","text":"Replacement Effect: Raffine's Tower enters tapped."}
-{"turn":5,"seat":0,"phase":"Main phase, precombat","kind":"land","card":"Raffine's Tower","text":"Land: Ai(1)-Fixture 1 Y'shtola, Night's Blessed played Raffine's Tower (92)"}
+{"turn":5,"seat":0,"phase":"Main phase, precombat","kind":"land","card":"Raffine's Tower","id":92,"text":"Land: Ai(1)-Fixture 1 Y'shtola, Night's Blessed played Raffine's Tower (92)"}
 {"turn":5,"seat":0,"phase":"Beginning of Combat Step","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Beginning of Combat Step"}
 {"turn":5,"seat":0,"phase":"Declare Attackers Step","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Declare Attackers Step"}
 {"turn":5,"seat":0,"phase":"Declare Blockers Step","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Declare Blockers Step"}
@@ -89,19 +89,19 @@
 {"turn":6,"seat":1,"phase":"Upkeep step","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Upkeep step"}
 {"turn":6,"seat":1,"phase":"Draw step","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Draw step"}
 {"turn":6,"seat":1,"phase":"Main phase, precombat","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Main phase, precombat"}
-{"turn":6,"seat":1,"phase":"Main phase, precombat","kind":"land","card":"Mountain","text":"Land: Ai(2)-Fixture 2 Krenko, Mob Boss played Mountain (165)"}
-{"turn":6,"seat":1,"phase":"Main phase, precombat","kind":"other","card":"Mountain","text":"Mana: Mountain (160) - {T}: Add {R}."}
-{"turn":6,"seat":1,"phase":"Main phase, precombat","kind":"other","card":"Mountain","text":"Mana: Mountain (165) - {T}: Add {R}."}
+{"turn":6,"seat":1,"phase":"Main phase, precombat","kind":"land","card":"Mountain","id":165,"text":"Land: Ai(2)-Fixture 2 Krenko, Mob Boss played Mountain (165)"}
+{"turn":6,"seat":1,"phase":"Main phase, precombat","kind":"other","card":"Mountain","id":160,"text":"Mana: Mountain (160) - {T}: Add {R}."}
+{"turn":6,"seat":1,"phase":"Main phase, precombat","kind":"other","card":"Mountain","id":165,"text":"Mana: Mountain (165) - {T}: Add {R}."}
 {"turn":6,"seat":1,"phase":"Main phase, precombat","kind":"cast","card":"Grenzo, Havoc Raiser","text":"Add To Stack: Ai(2)-Fixture 2 Krenko, Mob Boss cast Grenzo, Havoc Raiser"}
 {"turn":6,"seat":1,"phase":"Main phase, precombat","kind":"resolve","card":"Grenzo, Havoc Raiser","text":"Resolve Stack: Grenzo, Havoc Raiser - Creature 2 / 2"}
 {"turn":6,"seat":1,"phase":"Beginning of Combat Step","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Beginning of Combat Step"}
 {"turn":6,"seat":1,"phase":"Declare Attackers Step","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Declare Attackers Step"}
-{"turn":6,"seat":1,"phase":"Declare Attackers Step","kind":"attack","card":"Goblin Motivator","amount":1,"target":0,"text":"Combat: Ai(2)-Fixture 2 Krenko, Mob Boss assigned Goblin Motivator (199) to attack Ai(1)-Fixture 1 Y'shtola, Night's Blessed."}
+{"turn":6,"seat":1,"phase":"Declare Attackers Step","kind":"attack","card":"Goblin Motivator","id":199,"amount":1,"target":0,"text":"Combat: Ai(2)-Fixture 2 Krenko, Mob Boss assigned Goblin Motivator (199) to attack Ai(1)-Fixture 1 Y'shtola, Night's Blessed."}
 {"turn":6,"seat":1,"phase":"Declare Blockers Step","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Declare Blockers Step"}
 {"turn":6,"seat":0,"phase":"Declare Blockers Step","kind":"other","text":"Combat: Ai(1)-Fixture 1 Y'shtola, Night's Blessed didn't block Goblin Motivator (199)."}
 {"turn":6,"seat":1,"phase":"First Strike Damage Step","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' First Strike Damage Step"}
 {"turn":6,"seat":1,"phase":"Combat Damage Step","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Combat Damage Step"}
-{"turn":6,"seat":1,"phase":"Combat Damage Step","kind":"damage","card":"Goblin Motivator","amount":1,"target":0,"text":"Damage: Goblin Motivator (199) deals 1 combat damage to Ai(1)-Fixture 1 Y'shtola, Night's Blessed."}
+{"turn":6,"seat":1,"phase":"Combat Damage Step","kind":"damage","card":"Goblin Motivator","id":199,"amount":1,"target":0,"text":"Damage: Goblin Motivator (199) deals 1 combat damage to Ai(1)-Fixture 1 Y'shtola, Night's Blessed."}
 {"turn":6,"seat":0,"phase":"Combat Damage Step","kind":"lifeChange","amount":-1,"text":"Life: Life: Ai(1)-Fixture 1 Y'shtola, Night's Blessed 40 > 39"}
 {"turn":6,"seat":1,"phase":"Combat Damage Step","kind":"other","card":"Grenzo, Havoc Raiser","text":"Add To Stack: Ai(2)-Fixture 2 Krenko, Mob Boss triggered Grenzo, Havoc Raiser"}
 {"turn":6,"seat":1,"phase":"Combat Damage Step","kind":"resolve","text":"Resolve Stack: Whenever a creature you control deals combat damage to a player, exile the top card of that player's library. Until end of turn, you may cast that card and you may spend mana as though it were mana of any color to cast it. [Damage Source: Goblin Motivator (199), Damaged: Ai(1)-Fixture 1 Y'shtola, Night's Blessed, Amount: 1]"}
@@ -114,7 +114,7 @@
 {"turn":7,"seat":2,"phase":"Upkeep step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Upkeep step"}
 {"turn":7,"seat":2,"phase":"Draw step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Draw step"}
 {"turn":7,"seat":2,"phase":"Main phase, precombat","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Main phase, precombat"}
-{"turn":7,"seat":2,"phase":"Main phase, precombat","kind":"land","card":"Forest","text":"Land: Ai(3)-Fixture 3 Tifa Lockhart played Forest (286)"}
+{"turn":7,"seat":2,"phase":"Main phase, precombat","kind":"land","card":"Forest","id":286,"text":"Land: Ai(3)-Fixture 3 Tifa Lockhart played Forest (286)"}
 {"turn":7,"seat":2,"phase":"Beginning of Combat Step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Beginning of Combat Step"}
 {"turn":7,"seat":2,"phase":"Declare Attackers Step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Declare Attackers Step"}
 {"turn":7,"seat":2,"phase":"Declare Blockers Step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Declare Blockers Step"}
@@ -122,8 +122,8 @@
 {"turn":7,"seat":2,"phase":"Combat Damage Step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Combat Damage Step"}
 {"turn":7,"seat":2,"phase":"End of Combat Step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's End of Combat Step"}
 {"turn":7,"seat":2,"phase":"Main phase, postcombat","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Main phase, postcombat"}
-{"turn":7,"seat":2,"phase":"Main phase, postcombat","kind":"other","card":"Forest","text":"Mana: Forest (282) - {T}: Add {G}."}
-{"turn":7,"seat":2,"phase":"Main phase, postcombat","kind":"other","card":"Forest","text":"Mana: Forest (286) - {T}: Add {G}."}
+{"turn":7,"seat":2,"phase":"Main phase, postcombat","kind":"other","card":"Forest","id":282,"text":"Mana: Forest (282) - {T}: Add {G}."}
+{"turn":7,"seat":2,"phase":"Main phase, postcombat","kind":"other","card":"Forest","id":286,"text":"Mana: Forest (286) - {T}: Add {G}."}
 {"turn":7,"seat":2,"phase":"Main phase, postcombat","kind":"commanderCast","card":"Tifa Lockhart","text":"Add To Stack: Ai(3)-Fixture 3 Tifa Lockhart cast Tifa Lockhart"}
 {"turn":7,"seat":2,"phase":"Main phase, postcombat","kind":"resolve","card":"Tifa Lockhart","text":"Resolve Stack: Tifa Lockhart - Creature 1 / 2"}
 {"turn":7,"seat":2,"phase":"End step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's End step"}
@@ -134,7 +134,7 @@
 {"turn":8,"seat":3,"phase":"Draw step","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's Draw step"}
 {"turn":8,"seat":3,"phase":"Main phase, precombat","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's Main phase, precombat"}
 {"turn":8,"seat":3,"phase":"Main phase, precombat","kind":"other","text":"Replacement Effect: As Shineshadow Snarl enters, you may reveal a Plains or Swamp card from your hand. If you don't, Shineshadow Snarl enters tapped."}
-{"turn":8,"seat":3,"phase":"Main phase, precombat","kind":"land","card":"Shineshadow Snarl","text":"Land: Ai(4)-Fixture 4 Edgar Markov played Shineshadow Snarl (346)"}
+{"turn":8,"seat":3,"phase":"Main phase, precombat","kind":"land","card":"Shineshadow Snarl","id":346,"text":"Land: Ai(4)-Fixture 4 Edgar Markov played Shineshadow Snarl (346)"}
 {"turn":8,"seat":3,"phase":"Beginning of Combat Step","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's Beginning of Combat Step"}
 {"turn":8,"seat":3,"phase":"Declare Attackers Step","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's Declare Attackers Step"}
 {"turn":8,"seat":3,"phase":"Declare Blockers Step","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's Declare Blockers Step"}
@@ -142,7 +142,7 @@
 {"turn":8,"seat":3,"phase":"Combat Damage Step","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's Combat Damage Step"}
 {"turn":8,"seat":3,"phase":"End of Combat Step","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's End of Combat Step"}
 {"turn":8,"seat":3,"phase":"Main phase, postcombat","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's Main phase, postcombat"}
-{"turn":8,"seat":3,"phase":"Main phase, postcombat","kind":"other","card":"Nomad Outpost","text":"Mana: Nomad Outpost (371) - {T}: Add {R}, {W}, or {B}."}
+{"turn":8,"seat":3,"phase":"Main phase, postcombat","kind":"other","card":"Nomad Outpost","id":371,"text":"Mana: Nomad Outpost (371) - {T}: Add {R}, {W}, or {B}."}
 {"turn":8,"seat":3,"phase":"Main phase, postcombat","kind":"cast","card":"Indulgent Aristocrat","text":"Add To Stack: Ai(4)-Fixture 4 Edgar Markov cast Indulgent Aristocrat"}
 {"turn":8,"seat":3,"phase":"Main phase, postcombat","kind":"other","card":"Edgar Markov","text":"Add To Stack: Ai(4)-Fixture 4 Edgar Markov triggered Edgar Markov"}
 {"turn":8,"seat":3,"phase":"Main phase, postcombat","kind":"resolve","text":"Resolve Stack: Eminence — Whenever you cast another Vampire spell, if Edgar Markov is in the command zone or on the battlefield, create a 1/1 black Vampire creature token. [Card: Indulgent Aristocrat (398), Activator: Ai(4)-Fixture 4 Edgar Markov, SpellAbility: Indulgent Aristocrat - Creature 1 / 1]"}
@@ -155,7 +155,7 @@
 {"turn":9,"seat":0,"phase":"Draw step","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Draw step"}
 {"turn":9,"seat":0,"phase":"Main phase, precombat","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Main phase, precombat"}
 {"turn":9,"seat":0,"phase":"Main phase, precombat","kind":"other","text":"Replacement Effect: As Shineshadow Snarl enters, you may reveal a Plains or Swamp card from your hand. If you don't, Shineshadow Snarl enters tapped."}
-{"turn":9,"seat":0,"phase":"Main phase, precombat","kind":"land","card":"Shineshadow Snarl","text":"Land: Ai(1)-Fixture 1 Y'shtola, Night's Blessed played Shineshadow Snarl (15)"}
+{"turn":9,"seat":0,"phase":"Main phase, precombat","kind":"land","card":"Shineshadow Snarl","id":15,"text":"Land: Ai(1)-Fixture 1 Y'shtola, Night's Blessed played Shineshadow Snarl (15)"}
 {"turn":9,"seat":0,"phase":"Beginning of Combat Step","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Beginning of Combat Step"}
 {"turn":9,"seat":0,"phase":"Declare Attackers Step","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Declare Attackers Step"}
 {"turn":9,"seat":0,"phase":"Declare Blockers Step","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Declare Blockers Step"}
@@ -163,11 +163,11 @@
 {"turn":9,"seat":0,"phase":"Combat Damage Step","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Combat Damage Step"}
 {"turn":9,"seat":0,"phase":"End of Combat Step","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's End of Combat Step"}
 {"turn":9,"seat":0,"phase":"Main phase, postcombat","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Main phase, postcombat"}
-{"turn":9,"seat":0,"phase":"Main phase, postcombat","kind":"other","card":"Shineshadow Snarl","text":"Mana: Shineshadow Snarl (15) - {T}: Add {W} or {B}."}
-{"turn":9,"seat":0,"phase":"Main phase, postcombat","kind":"other","card":"Island","text":"Mana: Island (70) - {T}: Add {U}."}
+{"turn":9,"seat":0,"phase":"Main phase, postcombat","kind":"other","card":"Shineshadow Snarl","id":15,"text":"Mana: Shineshadow Snarl (15) - {T}: Add {W} or {B}."}
+{"turn":9,"seat":0,"phase":"Main phase, postcombat","kind":"other","card":"Island","id":70,"text":"Mana: Island (70) - {T}: Add {U}."}
 {"turn":9,"seat":0,"phase":"Main phase, postcombat","kind":"cast","card":"Urianger Augurelt","text":"Add To Stack: Ai(1)-Fixture 1 Y'shtola, Night's Blessed cast Urianger Augurelt"}
 {"turn":9,"seat":0,"phase":"Main phase, postcombat","kind":"resolve","card":"Urianger Augurelt","text":"Resolve Stack: Urianger Augurelt - Creature 1 / 3"}
-{"turn":9,"seat":0,"phase":"Main phase, postcombat","kind":"other","card":"Raffine's Tower","text":"Mana: Raffine's Tower (92) - {T}: Add {W}."}
+{"turn":9,"seat":0,"phase":"Main phase, postcombat","kind":"other","card":"Raffine's Tower","id":92,"text":"Mana: Raffine's Tower (92) - {T}: Add {W}."}
 {"turn":9,"seat":0,"phase":"Main phase, postcombat","kind":"cast","card":"Authority of the Consuls","text":"Add To Stack: Ai(1)-Fixture 1 Y'shtola, Night's Blessed cast Authority of the Consuls"}
 {"turn":9,"seat":0,"phase":"Main phase, postcombat","kind":"resolve","card":"Authority of the Consuls","text":"Resolve Stack: Authority of the Consuls"}
 {"turn":9,"seat":0,"phase":"End step","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's End step"}
@@ -177,10 +177,10 @@
 {"turn":10,"seat":1,"phase":"Upkeep step","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Upkeep step"}
 {"turn":10,"seat":1,"phase":"Draw step","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Draw step"}
 {"turn":10,"seat":1,"phase":"Main phase, precombat","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Main phase, precombat"}
-{"turn":10,"seat":1,"phase":"Main phase, precombat","kind":"land","card":"Mountain","text":"Land: Ai(2)-Fixture 2 Krenko, Mob Boss played Mountain (168)"}
-{"turn":10,"seat":1,"phase":"Main phase, precombat","kind":"other","card":"Mountain","text":"Mana: Mountain (160) - {T}: Add {R}."}
-{"turn":10,"seat":1,"phase":"Main phase, precombat","kind":"other","card":"Mountain","text":"Mana: Mountain (165) - {T}: Add {R}."}
-{"turn":10,"seat":1,"phase":"Main phase, precombat","kind":"other","card":"Mountain","text":"Mana: Mountain (168) - {T}: Add {R}."}
+{"turn":10,"seat":1,"phase":"Main phase, precombat","kind":"land","card":"Mountain","id":168,"text":"Land: Ai(2)-Fixture 2 Krenko, Mob Boss played Mountain (168)"}
+{"turn":10,"seat":1,"phase":"Main phase, precombat","kind":"other","card":"Mountain","id":160,"text":"Mana: Mountain (160) - {T}: Add {R}."}
+{"turn":10,"seat":1,"phase":"Main phase, precombat","kind":"other","card":"Mountain","id":165,"text":"Mana: Mountain (165) - {T}: Add {R}."}
+{"turn":10,"seat":1,"phase":"Main phase, precombat","kind":"other","card":"Mountain","id":168,"text":"Mana: Mountain (168) - {T}: Add {R}."}
 {"turn":10,"seat":1,"phase":"Main phase, precombat","kind":"cast","card":"Goblin Warchief","text":"Add To Stack: Ai(2)-Fixture 2 Krenko, Mob Boss cast Goblin Warchief"}
 {"turn":10,"seat":1,"phase":"Main phase, precombat","kind":"other","text":"Replacement Effect: Creatures your opponents control enter tapped."}
 {"turn":10,"seat":1,"phase":"Main phase, precombat","kind":"resolve","card":"Goblin Warchief","text":"Resolve Stack: Goblin Warchief - Creature 2 / 2"}
@@ -195,8 +195,8 @@
 {"turn":10,"seat":3,"phase":"Declare Blockers Step","kind":"other","text":"Ai(4)-Fixture 4 Edgar Markov didn't block Goblin Motivator (199)."}
 {"turn":10,"seat":1,"phase":"First Strike Damage Step","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' First Strike Damage Step"}
 {"turn":10,"seat":1,"phase":"Combat Damage Step","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Combat Damage Step"}
-{"turn":10,"seat":1,"phase":"Combat Damage Step","kind":"damage","card":"Grenzo, Havoc Raiser","amount":2,"target":3,"text":"Damage: Grenzo, Havoc Raiser (151) deals 2 combat damage to Ai(4)-Fixture 4 Edgar Markov."}
-{"turn":10,"seat":1,"phase":"Combat Damage Step","kind":"damage","card":"Goblin Motivator","amount":1,"target":3,"text":"Damage: Goblin Motivator (199) deals 1 combat damage to Ai(4)-Fixture 4 Edgar Markov."}
+{"turn":10,"seat":1,"phase":"Combat Damage Step","kind":"damage","card":"Grenzo, Havoc Raiser","id":151,"amount":2,"target":3,"text":"Damage: Grenzo, Havoc Raiser (151) deals 2 combat damage to Ai(4)-Fixture 4 Edgar Markov."}
+{"turn":10,"seat":1,"phase":"Combat Damage Step","kind":"damage","card":"Goblin Motivator","id":199,"amount":1,"target":3,"text":"Damage: Goblin Motivator (199) deals 1 combat damage to Ai(4)-Fixture 4 Edgar Markov."}
 {"turn":10,"seat":3,"phase":"Combat Damage Step","kind":"lifeChange","amount":-3,"text":"Life: Life: Ai(4)-Fixture 4 Edgar Markov 40 > 37"}
 {"turn":10,"seat":1,"phase":"Combat Damage Step","kind":"other","card":"Grenzo, Havoc Raiser","text":"Add To Stack: Ai(2)-Fixture 2 Krenko, Mob Boss triggered Grenzo, Havoc Raiser"}
 {"turn":10,"seat":1,"phase":"Combat Damage Step","kind":"other","card":"Grenzo, Havoc Raiser","text":"Add To Stack: Ai(2)-Fixture 2 Krenko, Mob Boss triggered Grenzo, Havoc Raiser"}
@@ -209,30 +209,30 @@
 {"turn":11,"seat":2,"kind":"other","text":"Turn: Turn 11 (Ai(3)-Fixture 3 Tifa Lockhart)"}
 {"turn":11,"seat":2,"phase":"Untap step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Untap step"}
 {"turn":11,"seat":2,"phase":"Upkeep step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Upkeep step"}
-{"turn":11,"seat":2,"phase":"Upkeep step","kind":"other","card":"Forest","text":"Mana: Forest (282) - {T}: Add {G}."}
-{"turn":11,"seat":2,"phase":"Upkeep step","kind":"other","card":"Forest","text":"Mana: Forest (286) - {T}: Add {G}."}
+{"turn":11,"seat":2,"phase":"Upkeep step","kind":"other","card":"Forest","id":282,"text":"Mana: Forest (282) - {T}: Add {G}."}
+{"turn":11,"seat":2,"phase":"Upkeep step","kind":"other","card":"Forest","id":286,"text":"Mana: Forest (286) - {T}: Add {G}."}
 {"turn":11,"seat":2,"phase":"Upkeep step","kind":"cast","card":"Ram Through","text":"Add To Stack: Ai(3)-Fixture 3 Tifa Lockhart cast Ram Through targeting [Tifa Lockhart (302)] [Indulgent Aristocrat (398)]"}
-{"turn":11,"seat":2,"phase":"Upkeep step","kind":"damage","card":"Tifa Lockhart","amount":1,"text":"Damage: Tifa Lockhart (302) deals 1 damage to Indulgent Aristocrat (398)."}
-{"turn":11,"seat":2,"phase":"Upkeep step","kind":"resolve","card":"Ram Through","text":"Resolve Stack: Ram Through (295) - Target creature you control deals damage equal to its power to target creature you don't control. If the creature you control has trample, excess damage is dealt to that creature's controller instead. (Targeting: Tifa Lockhart (302)) "}
-{"turn":11,"seat":2,"phase":"Upkeep step","kind":"death","card":"Indulgent Aristocrat","text":"Zone Change: Indulgent Aristocrat (398) was put into Graveyard from Battlefield."}
+{"turn":11,"seat":2,"phase":"Upkeep step","kind":"damage","card":"Tifa Lockhart","id":302,"amount":1,"text":"Damage: Tifa Lockhart (302) deals 1 damage to Indulgent Aristocrat (398)."}
+{"turn":11,"seat":2,"phase":"Upkeep step","kind":"resolve","card":"Ram Through","id":295,"text":"Resolve Stack: Ram Through (295) - Target creature you control deals damage equal to its power to target creature you don't control. If the creature you control has trample, excess damage is dealt to that creature's controller instead. (Targeting: Tifa Lockhart (302)) "}
+{"turn":11,"seat":2,"phase":"Upkeep step","kind":"death","card":"Indulgent Aristocrat","id":398,"text":"Zone Change: Indulgent Aristocrat (398) was put into Graveyard from Battlefield."}
 {"turn":11,"seat":2,"phase":"Draw step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Draw step"}
 {"turn":11,"seat":2,"phase":"Main phase, precombat","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Main phase, precombat"}
-{"turn":11,"seat":2,"phase":"Main phase, precombat","kind":"land","card":"Forest","text":"Land: Ai(3)-Fixture 3 Tifa Lockhart played Forest (237)"}
+{"turn":11,"seat":2,"phase":"Main phase, precombat","kind":"land","card":"Forest","id":237,"text":"Land: Ai(3)-Fixture 3 Tifa Lockhart played Forest (237)"}
 {"turn":11,"seat":2,"phase":"Main phase, precombat","kind":"other","card":"Tifa Lockhart","text":"Add To Stack: Ai(3)-Fixture 3 Tifa Lockhart triggered Tifa Lockhart"}
 {"turn":11,"seat":2,"phase":"Main phase, precombat","kind":"resolve","text":"Resolve Stack: Landfall — Whenever a land you control enters, double Tifa Lockhart's power until end of turn. [Zone Changer: Forest (237)]"}
-{"turn":11,"seat":2,"phase":"Main phase, precombat","kind":"other","card":"Forest","text":"Mana: Forest (237) - {T}: Add {G}."}
+{"turn":11,"seat":2,"phase":"Main phase, precombat","kind":"other","card":"Forest","id":237,"text":"Mana: Forest (237) - {T}: Add {G}."}
 {"turn":11,"seat":2,"phase":"Main phase, precombat","kind":"cast","card":"Nature's Claim","text":"Add To Stack: Ai(3)-Fixture 3 Tifa Lockhart cast Nature's Claim targeting [Authority of the Consuls (40)]"}
-{"turn":11,"seat":2,"phase":"Main phase, precombat","kind":"death","card":"Authority of the Consuls","text":"Zone Change: Authority of the Consuls (40) was put into Graveyard from Battlefield."}
+{"turn":11,"seat":2,"phase":"Main phase, precombat","kind":"death","card":"Authority of the Consuls","id":40,"text":"Zone Change: Authority of the Consuls (40) was put into Graveyard from Battlefield."}
 {"turn":11,"seat":0,"phase":"Main phase, precombat","kind":"lifeChange","amount":4,"text":"Life: Life: Ai(1)-Fixture 1 Y'shtola, Night's Blessed 40 > 44"}
-{"turn":11,"seat":2,"phase":"Main phase, precombat","kind":"resolve","card":"Nature's Claim","text":"Resolve Stack: Nature's Claim (218) - Destroy Authority of the Consuls (40). Ai(1)-Fixture 1 Y'shtola, Night's Blessed gains 4 life."}
+{"turn":11,"seat":2,"phase":"Main phase, precombat","kind":"resolve","card":"Nature's Claim","id":218,"text":"Resolve Stack: Nature's Claim (218) - Destroy Authority of the Consuls (40). Ai(1)-Fixture 1 Y'shtola, Night's Blessed gains 4 life."}
 {"turn":11,"seat":2,"phase":"Beginning of Combat Step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Beginning of Combat Step"}
 {"turn":11,"seat":2,"phase":"Declare Attackers Step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Declare Attackers Step"}
-{"turn":11,"seat":2,"phase":"Declare Attackers Step","kind":"attack","card":"Tifa Lockhart","amount":1,"target":1,"text":"Combat: Ai(3)-Fixture 3 Tifa Lockhart assigned Tifa Lockhart (302) to attack Ai(2)-Fixture 2 Krenko, Mob Boss."}
+{"turn":11,"seat":2,"phase":"Declare Attackers Step","kind":"attack","card":"Tifa Lockhart","id":302,"amount":1,"target":1,"text":"Combat: Ai(3)-Fixture 3 Tifa Lockhart assigned Tifa Lockhart (302) to attack Ai(2)-Fixture 2 Krenko, Mob Boss."}
 {"turn":11,"seat":2,"phase":"Declare Blockers Step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Declare Blockers Step"}
 {"turn":11,"seat":1,"phase":"Declare Blockers Step","kind":"other","text":"Combat: Ai(2)-Fixture 2 Krenko, Mob Boss didn't block Tifa Lockhart (302)."}
 {"turn":11,"seat":2,"phase":"First Strike Damage Step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's First Strike Damage Step"}
 {"turn":11,"seat":2,"phase":"Combat Damage Step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Combat Damage Step"}
-{"turn":11,"seat":2,"phase":"Combat Damage Step","kind":"damage","card":"Tifa Lockhart","amount":2,"target":1,"text":"Damage: Tifa Lockhart (302) deals 2 combat damage to Ai(2)-Fixture 2 Krenko, Mob Boss."}
+{"turn":11,"seat":2,"phase":"Combat Damage Step","kind":"damage","card":"Tifa Lockhart","id":302,"amount":2,"target":1,"text":"Damage: Tifa Lockhart (302) deals 2 combat damage to Ai(2)-Fixture 2 Krenko, Mob Boss."}
 {"turn":11,"seat":1,"phase":"Combat Damage Step","kind":"lifeChange","amount":-2,"text":"Life: Life: Ai(2)-Fixture 2 Krenko, Mob Boss 40 > 38"}
 {"turn":11,"seat":2,"phase":"End of Combat Step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's End of Combat Step"}
 {"turn":11,"seat":2,"phase":"Main phase, postcombat","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Main phase, postcombat"}
@@ -243,21 +243,21 @@
 {"turn":12,"seat":3,"phase":"Upkeep step","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's Upkeep step"}
 {"turn":12,"seat":3,"phase":"Draw step","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's Draw step"}
 {"turn":12,"seat":3,"phase":"Main phase, precombat","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's Main phase, precombat"}
-{"turn":12,"seat":3,"phase":"Main phase, precombat","kind":"land","card":"Voldaren Estate","text":"Land: Ai(4)-Fixture 4 Edgar Markov played Voldaren Estate (370)"}
+{"turn":12,"seat":3,"phase":"Main phase, precombat","kind":"land","card":"Voldaren Estate","id":370,"text":"Land: Ai(4)-Fixture 4 Edgar Markov played Voldaren Estate (370)"}
 {"turn":12,"seat":3,"phase":"Beginning of Combat Step","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's Beginning of Combat Step"}
 {"turn":12,"seat":3,"phase":"Declare Attackers Step","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's Declare Attackers Step"}
-{"turn":12,"seat":3,"phase":"Declare Attackers Step","kind":"attack","card":"Vampire Token","amount":1,"target":1,"text":"Combat: Ai(4)-Fixture 4 Edgar Markov assigned Vampire Token (418) to attack Ai(2)-Fixture 2 Krenko, Mob Boss."}
+{"turn":12,"seat":3,"phase":"Declare Attackers Step","kind":"attack","card":"Vampire Token","id":418,"amount":1,"target":1,"text":"Combat: Ai(4)-Fixture 4 Edgar Markov assigned Vampire Token (418) to attack Ai(2)-Fixture 2 Krenko, Mob Boss."}
 {"turn":12,"seat":3,"phase":"Declare Blockers Step","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's Declare Blockers Step"}
 {"turn":12,"seat":1,"phase":"Declare Blockers Step","kind":"other","text":"Combat: Ai(2)-Fixture 2 Krenko, Mob Boss didn't block Vampire Token (418)."}
 {"turn":12,"seat":3,"phase":"First Strike Damage Step","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's First Strike Damage Step"}
 {"turn":12,"seat":3,"phase":"Combat Damage Step","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's Combat Damage Step"}
-{"turn":12,"seat":3,"phase":"Combat Damage Step","kind":"damage","card":"Vampire Token","amount":1,"target":1,"text":"Damage: Vampire Token (418) deals 1 combat damage to Ai(2)-Fixture 2 Krenko, Mob Boss."}
+{"turn":12,"seat":3,"phase":"Combat Damage Step","kind":"damage","card":"Vampire Token","id":418,"amount":1,"target":1,"text":"Damage: Vampire Token (418) deals 1 combat damage to Ai(2)-Fixture 2 Krenko, Mob Boss."}
 {"turn":12,"seat":1,"phase":"Combat Damage Step","kind":"lifeChange","amount":-1,"text":"Life: Life: Ai(2)-Fixture 2 Krenko, Mob Boss 38 > 37"}
 {"turn":12,"seat":3,"phase":"End of Combat Step","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's End of Combat Step"}
 {"turn":12,"seat":3,"phase":"Main phase, postcombat","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's Main phase, postcombat"}
-{"turn":12,"seat":3,"phase":"Main phase, postcombat","kind":"other","card":"Shineshadow Snarl","text":"Mana: Shineshadow Snarl (346) - {T}: Add {W} or {B}."}
-{"turn":12,"seat":3,"phase":"Main phase, postcombat","kind":"other","card":"Nomad Outpost","text":"Mana: Nomad Outpost (371) - {T}: Add {R}, {W}, or {B}."}
-{"turn":12,"seat":3,"phase":"Main phase, postcombat","kind":"other","card":"Voldaren Estate","text":"Mana: Voldaren Estate (370) - {T}: Add {C}."}
+{"turn":12,"seat":3,"phase":"Main phase, postcombat","kind":"other","card":"Shineshadow Snarl","id":346,"text":"Mana: Shineshadow Snarl (346) - {T}: Add {W} or {B}."}
+{"turn":12,"seat":3,"phase":"Main phase, postcombat","kind":"other","card":"Nomad Outpost","id":371,"text":"Mana: Nomad Outpost (371) - {T}: Add {R}, {W}, or {B}."}
+{"turn":12,"seat":3,"phase":"Main phase, postcombat","kind":"other","card":"Voldaren Estate","id":370,"text":"Mana: Voldaren Estate (370) - {T}: Add {C}."}
 {"turn":12,"seat":3,"phase":"Main phase, postcombat","kind":"cast","card":"Vampire Nighthawk","text":"Add To Stack: Ai(4)-Fixture 4 Edgar Markov cast Vampire Nighthawk"}
 {"turn":12,"seat":3,"phase":"Main phase, postcombat","kind":"other","card":"Edgar Markov","text":"Add To Stack: Ai(4)-Fixture 4 Edgar Markov triggered Edgar Markov"}
 {"turn":12,"seat":3,"phase":"Main phase, postcombat","kind":"resolve","text":"Resolve Stack: Eminence — Whenever you cast another Vampire spell, if Edgar Markov is in the command zone or on the battlefield, create a 1/1 black Vampire creature token. [Card: Vampire Nighthawk (341), Activator: Ai(4)-Fixture 4 Edgar Markov, SpellAbility: Vampire Nighthawk - Creature 2 / 3]"}
@@ -270,11 +270,11 @@
 {"turn":13,"seat":0,"phase":"Draw step","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Draw step"}
 {"turn":13,"seat":0,"phase":"Main phase, precombat","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Main phase, precombat"}
 {"turn":13,"seat":0,"phase":"Main phase, precombat","kind":"other","text":"Replacement Effect: Deserted Beach enters tapped unless you control two or more other lands."}
-{"turn":13,"seat":0,"phase":"Main phase, precombat","kind":"land","card":"Deserted Beach","text":"Land: Ai(1)-Fixture 1 Y'shtola, Night's Blessed played Deserted Beach (84)"}
-{"turn":13,"seat":0,"phase":"Main phase, precombat","kind":"other","card":"Shineshadow Snarl","text":"Mana: Shineshadow Snarl (15) - {T}: Add {W} or {B}."}
-{"turn":13,"seat":0,"phase":"Main phase, precombat","kind":"other","card":"Island","text":"Mana: Island (70) - {T}: Add {U}."}
-{"turn":13,"seat":0,"phase":"Main phase, precombat","kind":"other","card":"Deserted Beach","text":"Mana: Deserted Beach (84) - {T}: Add {W} or {U}."}
-{"turn":13,"seat":0,"phase":"Main phase, precombat","kind":"other","card":"Raffine's Tower","text":"Mana: Raffine's Tower (92) - {T}: Add {B}."}
+{"turn":13,"seat":0,"phase":"Main phase, precombat","kind":"land","card":"Deserted Beach","id":84,"text":"Land: Ai(1)-Fixture 1 Y'shtola, Night's Blessed played Deserted Beach (84)"}
+{"turn":13,"seat":0,"phase":"Main phase, precombat","kind":"other","card":"Shineshadow Snarl","id":15,"text":"Mana: Shineshadow Snarl (15) - {T}: Add {W} or {B}."}
+{"turn":13,"seat":0,"phase":"Main phase, precombat","kind":"other","card":"Island","id":70,"text":"Mana: Island (70) - {T}: Add {U}."}
+{"turn":13,"seat":0,"phase":"Main phase, precombat","kind":"other","card":"Deserted Beach","id":84,"text":"Mana: Deserted Beach (84) - {T}: Add {W} or {U}."}
+{"turn":13,"seat":0,"phase":"Main phase, precombat","kind":"other","card":"Raffine's Tower","id":92,"text":"Mana: Raffine's Tower (92) - {T}: Add {B}."}
 {"turn":13,"seat":0,"phase":"Main phase, precombat","kind":"cast","card":"Dancer's Chakrams","text":"Add To Stack: Ai(1)-Fixture 1 Y'shtola, Night's Blessed cast Dancer's Chakrams"}
 {"turn":13,"seat":0,"phase":"Main phase, precombat","kind":"resolve","card":"Dancer's Chakrams","text":"Resolve Stack: Dancer's Chakrams"}
 {"turn":13,"seat":0,"phase":"Main phase, precombat","kind":"other","card":"Dancer's Chakrams","text":"Add To Stack: Ai(1)-Fixture 1 Y'shtola, Night's Blessed triggered Dancer's Chakrams"}
@@ -291,13 +291,13 @@
 {"turn":14,"seat":1,"kind":"other","text":"Turn: Turn 14 (Ai(2)-Fixture 2 Krenko, Mob Boss)"}
 {"turn":14,"seat":1,"phase":"Untap step","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Untap step"}
 {"turn":14,"seat":1,"phase":"Upkeep step","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Upkeep step"}
-{"turn":14,"seat":1,"phase":"Upkeep step","kind":"other","card":"Mountain","text":"Mana: Mountain (160) - {T}: Add {R}."}
-{"turn":14,"seat":1,"phase":"Upkeep step","kind":"other","card":"Mountain","text":"Mana: Mountain (165) - {T}: Add {R}."}
-{"turn":14,"seat":1,"phase":"Upkeep step","kind":"other","card":"Mountain","text":"Mana: Mountain (168) - {T}: Add {R}."}
+{"turn":14,"seat":1,"phase":"Upkeep step","kind":"other","card":"Mountain","id":160,"text":"Mana: Mountain (160) - {T}: Add {R}."}
+{"turn":14,"seat":1,"phase":"Upkeep step","kind":"other","card":"Mountain","id":165,"text":"Mana: Mountain (165) - {T}: Add {R}."}
+{"turn":14,"seat":1,"phase":"Upkeep step","kind":"other","card":"Mountain","id":168,"text":"Mana: Mountain (168) - {T}: Add {R}."}
 {"turn":14,"seat":1,"phase":"Upkeep step","kind":"cast","card":"Massive Raid","text":"Add To Stack: Ai(2)-Fixture 2 Krenko, Mob Boss cast Massive Raid targeting [Vampire Nighthawk (341)]"}
-{"turn":14,"seat":1,"phase":"Upkeep step","kind":"damage","card":"Massive Raid","amount":3,"text":"Damage: Massive Raid (106) deals 3 damage to Vampire Nighthawk (341)."}
-{"turn":14,"seat":1,"phase":"Upkeep step","kind":"resolve","card":"Massive Raid","text":"Resolve Stack: Massive Raid (106) - Massive Raid (106) deals 3 damage to Vampire Nighthawk (341)."}
-{"turn":14,"seat":1,"phase":"Upkeep step","kind":"death","card":"Vampire Nighthawk","text":"Zone Change: Vampire Nighthawk (341) was put into Graveyard from Battlefield."}
+{"turn":14,"seat":1,"phase":"Upkeep step","kind":"damage","card":"Massive Raid","id":106,"amount":3,"text":"Damage: Massive Raid (106) deals 3 damage to Vampire Nighthawk (341)."}
+{"turn":14,"seat":1,"phase":"Upkeep step","kind":"resolve","card":"Massive Raid","id":106,"text":"Resolve Stack: Massive Raid (106) - Massive Raid (106) deals 3 damage to Vampire Nighthawk (341)."}
+{"turn":14,"seat":1,"phase":"Upkeep step","kind":"death","card":"Vampire Nighthawk","id":341,"text":"Zone Change: Vampire Nighthawk (341) was put into Graveyard from Battlefield."}
 {"turn":14,"seat":1,"phase":"Draw step","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Draw step"}
 {"turn":14,"seat":1,"phase":"Main phase, precombat","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Main phase, precombat"}
 {"turn":14,"seat":1,"phase":"Beginning of Combat Step","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Beginning of Combat Step"}
@@ -307,7 +307,7 @@
 {"turn":14,"seat":1,"phase":"Combat Damage Step","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Combat Damage Step"}
 {"turn":14,"seat":1,"phase":"End of Combat Step","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' End of Combat Step"}
 {"turn":14,"seat":1,"phase":"Main phase, postcombat","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Main phase, postcombat"}
-{"turn":14,"seat":1,"phase":"Main phase, postcombat","kind":"land","card":"Mountain","text":"Land: Ai(2)-Fixture 2 Krenko, Mob Boss played Mountain (187)"}
+{"turn":14,"seat":1,"phase":"Main phase, postcombat","kind":"land","card":"Mountain","id":187,"text":"Land: Ai(2)-Fixture 2 Krenko, Mob Boss played Mountain (187)"}
 {"turn":14,"seat":1,"phase":"End step","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' End step"}
 {"turn":14,"seat":1,"phase":"Cleanup step","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Cleanup step"}
 {"turn":15,"seat":2,"kind":"other","text":"Turn: Turn 15 (Ai(3)-Fixture 3 Tifa Lockhart)"}
@@ -315,8 +315,8 @@
 {"turn":15,"seat":2,"phase":"Upkeep step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Upkeep step"}
 {"turn":15,"seat":2,"phase":"Draw step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Draw step"}
 {"turn":15,"seat":2,"phase":"Main phase, precombat","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Main phase, precombat"}
-{"turn":15,"seat":2,"phase":"Main phase, precombat","kind":"other","card":"Forest","text":"Mana: Forest (282) - {T}: Add {G}."}
-{"turn":15,"seat":2,"phase":"Main phase, precombat","kind":"other","card":"Forest","text":"Mana: Forest (286) - {T}: Add {G}."}
+{"turn":15,"seat":2,"phase":"Main phase, precombat","kind":"other","card":"Forest","id":282,"text":"Mana: Forest (282) - {T}: Add {G}."}
+{"turn":15,"seat":2,"phase":"Main phase, precombat","kind":"other","card":"Forest","id":286,"text":"Mana: Forest (286) - {T}: Add {G}."}
 {"turn":15,"seat":2,"phase":"Main phase, precombat","kind":"cast","card":"Blackblade Reforged","text":"Add To Stack: Ai(3)-Fixture 3 Tifa Lockhart cast Blackblade Reforged"}
 {"turn":15,"seat":2,"phase":"Main phase, precombat","kind":"resolve","card":"Blackblade Reforged","text":"Resolve Stack: Blackblade Reforged"}
 {"turn":15,"seat":2,"phase":"Beginning of Combat Step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Beginning of Combat Step"}
@@ -326,7 +326,7 @@
 {"turn":15,"seat":2,"phase":"Combat Damage Step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Combat Damage Step"}
 {"turn":15,"seat":2,"phase":"End of Combat Step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's End of Combat Step"}
 {"turn":15,"seat":2,"phase":"Main phase, postcombat","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Main phase, postcombat"}
-{"turn":15,"seat":2,"phase":"Main phase, postcombat","kind":"other","card":"Forest","text":"Mana: Forest (237) - {T}: Add {G}."}
+{"turn":15,"seat":2,"phase":"Main phase, postcombat","kind":"other","card":"Forest","id":237,"text":"Mana: Forest (237) - {T}: Add {G}."}
 {"turn":15,"seat":2,"phase":"Main phase, postcombat","kind":"cast","card":"Skyclave Pick-Axe","text":"Add To Stack: Ai(3)-Fixture 3 Tifa Lockhart cast Skyclave Pick-Axe"}
 {"turn":15,"seat":2,"phase":"Main phase, postcombat","kind":"resolve","card":"Skyclave Pick-Axe","text":"Resolve Stack: Skyclave Pick-Axe"}
 {"turn":15,"seat":2,"phase":"Main phase, postcombat","kind":"other","card":"Skyclave Pick-Axe","text":"Add To Stack: Ai(3)-Fixture 3 Tifa Lockhart triggered Skyclave Pick-Axe targeting [Tifa Lockhart (302)]"}
@@ -345,16 +345,16 @@
 {"turn":16,"seat":3,"phase":"Combat Damage Step","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's Combat Damage Step"}
 {"turn":16,"seat":3,"phase":"End of Combat Step","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's End of Combat Step"}
 {"turn":16,"seat":3,"phase":"Main phase, postcombat","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's Main phase, postcombat"}
-{"turn":16,"seat":3,"phase":"Main phase, postcombat","kind":"other","card":"Shineshadow Snarl","text":"Mana: Shineshadow Snarl (346) - {T}: Add {W} or {B}."}
-{"turn":16,"seat":3,"phase":"Main phase, postcombat","kind":"other","card":"Nomad Outpost","text":"Mana: Nomad Outpost (371) - {T}: Add {R}, {W}, or {B}."}
-{"turn":16,"seat":3,"phase":"Main phase, postcombat","kind":"other","card":"Voldaren Estate","text":"Mana: Voldaren Estate (370) - {T}: Add {C}."}
+{"turn":16,"seat":3,"phase":"Main phase, postcombat","kind":"other","card":"Shineshadow Snarl","id":346,"text":"Mana: Shineshadow Snarl (346) - {T}: Add {W} or {B}."}
+{"turn":16,"seat":3,"phase":"Main phase, postcombat","kind":"other","card":"Nomad Outpost","id":371,"text":"Mana: Nomad Outpost (371) - {T}: Add {R}, {W}, or {B}."}
+{"turn":16,"seat":3,"phase":"Main phase, postcombat","kind":"other","card":"Voldaren Estate","id":370,"text":"Mana: Voldaren Estate (370) - {T}: Add {C}."}
 {"turn":16,"seat":3,"phase":"Main phase, postcombat","kind":"cast","card":"Marauding Blight-Priest","text":"Add To Stack: Ai(4)-Fixture 4 Edgar Markov cast Marauding Blight-Priest"}
 {"turn":16,"seat":3,"phase":"Main phase, postcombat","kind":"other","card":"Edgar Markov","text":"Add To Stack: Ai(4)-Fixture 4 Edgar Markov triggered Edgar Markov"}
 {"turn":16,"seat":3,"phase":"Main phase, postcombat","kind":"resolve","text":"Resolve Stack: Eminence — Whenever you cast another Vampire spell, if Edgar Markov is in the command zone or on the battlefield, create a 1/1 black Vampire creature token. [Card: Marauding Blight-Priest (350), Activator: Ai(4)-Fixture 4 Edgar Markov, SpellAbility: Marauding Blight-Priest - Creature 3 / 2]"}
 {"turn":16,"seat":3,"phase":"Main phase, postcombat","kind":"resolve","card":"Marauding Blight-Priest","text":"Resolve Stack: Marauding Blight-Priest - Creature 3 / 2"}
 {"turn":16,"seat":3,"phase":"End step","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's End step"}
 {"turn":16,"seat":0,"phase":"End step","kind":"other","card":"Urianger Augurelt","text":"Add To Stack: Ai(1)-Fixture 1 Y'shtola, Night's Blessed activated Urianger Augurelt"}
-{"turn":16,"seat":3,"phase":"End step","kind":"resolve","card":"Urianger Augurelt","text":"Resolve Stack: Urianger Augurelt (96) - Ai(1)-Fixture 1 Y'shtola, Night's Blessed exiles the top card of their library."}
+{"turn":16,"seat":3,"phase":"End step","kind":"resolve","card":"Urianger Augurelt","id":96,"text":"Resolve Stack: Urianger Augurelt (96) - Ai(1)-Fixture 1 Y'shtola, Night's Blessed exiles the top card of their library."}
 {"turn":16,"seat":3,"phase":"Cleanup step","kind":"other","text":"Phase: Ai(4)-Fixture 4 Edgar Markov's Cleanup step"}
 {"turn":17,"seat":0,"kind":"other","text":"Turn: Turn 17 (Ai(1)-Fixture 1 Y'shtola, Night's Blessed)"}
 {"turn":17,"seat":0,"phase":"Untap step","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Untap step"}
@@ -362,7 +362,7 @@
 {"turn":17,"seat":0,"phase":"Draw step","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Draw step"}
 {"turn":17,"seat":0,"phase":"Main phase, precombat","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Main phase, precombat"}
 {"turn":17,"seat":0,"phase":"Main phase, precombat","kind":"other","text":"Replacement Effect: Prairie Stream enters tapped unless you control two or more basic lands."}
-{"turn":17,"seat":0,"phase":"Main phase, precombat","kind":"land","card":"Prairie Stream","text":"Land: Ai(1)-Fixture 1 Y'shtola, Night's Blessed played Prairie Stream (38)"}
+{"turn":17,"seat":0,"phase":"Main phase, precombat","kind":"land","card":"Prairie Stream","id":38,"text":"Land: Ai(1)-Fixture 1 Y'shtola, Night's Blessed played Prairie Stream (38)"}
 {"turn":17,"seat":0,"phase":"Beginning of Combat Step","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Beginning of Combat Step"}
 {"turn":17,"seat":0,"phase":"Declare Attackers Step","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Declare Attackers Step"}
 {"turn":17,"seat":0,"phase":"Declare Blockers Step","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Declare Blockers Step"}
@@ -370,10 +370,10 @@
 {"turn":17,"seat":0,"phase":"Combat Damage Step","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Combat Damage Step"}
 {"turn":17,"seat":0,"phase":"End of Combat Step","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's End of Combat Step"}
 {"turn":17,"seat":0,"phase":"Main phase, postcombat","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's Main phase, postcombat"}
-{"turn":17,"seat":0,"phase":"Main phase, postcombat","kind":"other","card":"Shineshadow Snarl","text":"Mana: Shineshadow Snarl (15) - {T}: Add {W} or {B}."}
-{"turn":17,"seat":0,"phase":"Main phase, postcombat","kind":"other","card":"Deserted Beach","text":"Mana: Deserted Beach (84) - {T}: Add {W} or {U}."}
-{"turn":17,"seat":0,"phase":"Main phase, postcombat","kind":"other","card":"Island","text":"Mana: Island (70) - {T}: Add {U}."}
-{"turn":17,"seat":0,"phase":"Main phase, postcombat","kind":"other","card":"Raffine's Tower","text":"Mana: Raffine's Tower (92) - {T}: Add {B}."}
+{"turn":17,"seat":0,"phase":"Main phase, postcombat","kind":"other","card":"Shineshadow Snarl","id":15,"text":"Mana: Shineshadow Snarl (15) - {T}: Add {W} or {B}."}
+{"turn":17,"seat":0,"phase":"Main phase, postcombat","kind":"other","card":"Deserted Beach","id":84,"text":"Mana: Deserted Beach (84) - {T}: Add {W} or {U}."}
+{"turn":17,"seat":0,"phase":"Main phase, postcombat","kind":"other","card":"Island","id":70,"text":"Mana: Island (70) - {T}: Add {U}."}
+{"turn":17,"seat":0,"phase":"Main phase, postcombat","kind":"other","card":"Raffine's Tower","id":92,"text":"Mana: Raffine's Tower (92) - {T}: Add {B}."}
 {"turn":17,"seat":0,"phase":"Main phase, postcombat","kind":"commanderCast","card":"Y'shtola, Night's Blessed","text":"Add To Stack: Ai(1)-Fixture 1 Y'shtola, Night's Blessed cast Y'shtola, Night's Blessed"}
 {"turn":17,"seat":0,"phase":"Main phase, postcombat","kind":"resolve","card":"Y'shtola, Night's Blessed","text":"Resolve Stack: Y'shtola, Night's Blessed - Creature 2 / 4"}
 {"turn":17,"seat":0,"phase":"End step","kind":"other","text":"Phase: Ai(1)-Fixture 1 Y'shtola, Night's Blessed's End step"}
@@ -383,9 +383,9 @@
 {"turn":18,"seat":1,"phase":"Upkeep step","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Upkeep step"}
 {"turn":18,"seat":1,"phase":"Draw step","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Draw step"}
 {"turn":18,"seat":1,"phase":"Main phase, precombat","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Main phase, precombat"}
-{"turn":18,"seat":1,"phase":"Main phase, precombat","kind":"other","card":"Mountain","text":"Mana: Mountain (160) - {T}: Add {R}."}
-{"turn":18,"seat":1,"phase":"Main phase, precombat","kind":"other","card":"Mountain","text":"Mana: Mountain (165) - {T}: Add {R}."}
-{"turn":18,"seat":1,"phase":"Main phase, precombat","kind":"other","card":"Mountain","text":"Mana: Mountain (168) - {T}: Add {R}."}
+{"turn":18,"seat":1,"phase":"Main phase, precombat","kind":"other","card":"Mountain","id":160,"text":"Mana: Mountain (160) - {T}: Add {R}."}
+{"turn":18,"seat":1,"phase":"Main phase, precombat","kind":"other","card":"Mountain","id":165,"text":"Mana: Mountain (165) - {T}: Add {R}."}
+{"turn":18,"seat":1,"phase":"Main phase, precombat","kind":"other","card":"Mountain","id":168,"text":"Mana: Mountain (168) - {T}: Add {R}."}
 {"turn":18,"seat":1,"phase":"Main phase, precombat","kind":"commanderCast","card":"Krenko, Mob Boss","text":"Add To Stack: Ai(2)-Fixture 2 Krenko, Mob Boss cast Krenko, Mob Boss"}
 {"turn":18,"seat":1,"phase":"Main phase, precombat","kind":"resolve","card":"Krenko, Mob Boss","text":"Resolve Stack: Krenko, Mob Boss - Creature 3 / 3"}
 {"turn":18,"seat":1,"phase":"Beginning of Combat Step","kind":"other","text":"Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Beginning of Combat Step"}
@@ -402,15 +402,15 @@
 {"turn":19,"seat":2,"phase":"Upkeep step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Upkeep step"}
 {"turn":19,"seat":2,"phase":"Draw step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Draw step"}
 {"turn":19,"seat":2,"phase":"Main phase, precombat","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Main phase, precombat"}
-{"turn":19,"seat":2,"phase":"Main phase, precombat","kind":"other","card":"Forest","text":"Mana: Forest (282) - {T}: Add {G}."}
-{"turn":19,"seat":2,"phase":"Main phase, precombat","kind":"other","card":"Forest","text":"Mana: Forest (286) - {T}: Add {G}."}
-{"turn":19,"seat":2,"phase":"Main phase, precombat","kind":"other","card":"Forest","text":"Mana: Forest (237) - {T}: Add {G}."}
+{"turn":19,"seat":2,"phase":"Main phase, precombat","kind":"other","card":"Forest","id":282,"text":"Mana: Forest (282) - {T}: Add {G}."}
+{"turn":19,"seat":2,"phase":"Main phase, precombat","kind":"other","card":"Forest","id":286,"text":"Mana: Forest (286) - {T}: Add {G}."}
+{"turn":19,"seat":2,"phase":"Main phase, precombat","kind":"other","card":"Forest","id":237,"text":"Mana: Forest (237) - {T}: Add {G}."}
 {"turn":19,"seat":2,"phase":"Main phase, precombat","kind":"other","card":"Blackblade Reforged","text":"Add To Stack: Ai(3)-Fixture 3 Tifa Lockhart activated Blackblade Reforged targeting [Tifa Lockhart (302)]"}
-{"turn":19,"seat":2,"phase":"Main phase, precombat","kind":"resolve","card":"Blackblade Reforged","text":"Resolve Stack: Blackblade Reforged (225) -  Attach to Tifa Lockhart (302)"}
+{"turn":19,"seat":2,"phase":"Main phase, precombat","kind":"resolve","card":"Blackblade Reforged","id":225,"text":"Resolve Stack: Blackblade Reforged (225) -  Attach to Tifa Lockhart (302)"}
 {"turn":19,"seat":2,"phase":"Beginning of Combat Step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Beginning of Combat Step"}
 {"turn":19,"seat":2,"phase":"Declare Attackers Step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Declare Attackers Step"}
 {"turn":19,"seat":1,"phase":"Declare Attackers Step","kind":"other","card":"Krenko, Mob Boss","text":"Add To Stack: Ai(2)-Fixture 2 Krenko, Mob Boss activated Krenko, Mob Boss"}
-{"turn":19,"seat":2,"phase":"Declare Attackers Step","kind":"resolve","card":"Krenko, Mob Boss","text":"Resolve Stack: Krenko, Mob Boss (201) - Ai(2)-Fixture 2 Krenko, Mob Boss creates eight 1/1 red Goblin creature tokens."}
+{"turn":19,"seat":2,"phase":"Declare Attackers Step","kind":"resolve","card":"Krenko, Mob Boss","id":201,"text":"Resolve Stack: Krenko, Mob Boss (201) - Ai(2)-Fixture 2 Krenko, Mob Boss creates eight 1/1 red Goblin creature tokens."}
 {"turn":19,"seat":2,"phase":"Declare Blockers Step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Declare Blockers Step"}
 {"turn":19,"seat":2,"phase":"First Strike Damage Step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's First Strike Damage Step"}
 {"turn":19,"seat":2,"phase":"Combat Damage Step","kind":"other","text":"Phase: Ai(3)-Fixture 3 Tifa Lockhart's Combat Damage Step"}

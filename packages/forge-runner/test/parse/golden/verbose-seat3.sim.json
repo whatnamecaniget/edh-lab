@@ -8,6 +8,7 @@
         "Fixture 3 Tifa Lockhart",
         "Fixture 4 Edgar Markov"
       ],
+      "firstSeat": 0,
       "winner": 2,
       "turns": 32,
       "endReason": "life",

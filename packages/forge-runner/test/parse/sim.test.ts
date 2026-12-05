@@ -14,6 +14,7 @@ describe("parseSimOutput on real Forge 2.0.16 output", () => {
       {
         index: 1,
         seats: SEATS,
+        firstSeat: 2,
         winner: 0,
         turns: 45,
         endReason: "life",
@@ -30,6 +31,7 @@ describe("parseSimOutput on real Forge 2.0.16 output", () => {
       {
         index: 1,
         seats: SEATS,
+        firstSeat: 0,
         winner: 2,
         turns: 32,
         endReason: "life",
@@ -56,6 +58,7 @@ describe("parseSimOutput on real Forge 2.0.16 output", () => {
       {
         index: 1,
         seats: SEATS,
+        firstSeat: 1,
         winner: null,
         turns: 21,
         endReason: "timeout",
@@ -156,6 +159,7 @@ describe("parseSimOutput on truncated output", () => {
       {
         index: 1,
         seats: SEATS,
+        firstSeat: 2,
         winner: null,
         turns: 20,
         endReason: "unknown",
@@ -238,6 +242,48 @@ describe("parseSimOutput on result lines never seen in real output (lenient)", (
     );
     expect(tie.games[0]?.endReason).toBe("unknown");
     expect(tie.warnings).toEqual([]);
+  });
+
+  it("knock-outs close together: the loser hit last decides, not the loser with the latest own turn", () => {
+    // seat 1 dies to commander damage on its own turn 10, seat 2 likewise on turn 11, then on turn 12
+    // seat 3 kills seat 0 (whose last own turn was 9) by life: the game ended by `life`
+    const life = "has lost because life total reached 0";
+    const cmd = "has lost due to accumulation of 21 damage from generals";
+    const log = [
+      "Ai(1)-A vs Ai(2)-B vs Ai(3)-C vs Ai(4)-D - one game of Commander",
+      "Turn: Turn 9 (Ai(1)-A)",
+      "Turn: Turn 10 (Ai(2)-B)",
+      "Damage: Big Cmdr (5) deals 21 combat damage to Ai(2)-B.",
+      "Life: Life: Ai(2)-B 30 > 9",
+      "Turn: Turn 11 (Ai(3)-C)",
+      "Damage: Big Cmdr (5) deals 21 combat damage to Ai(3)-C.",
+      "Life: Life: Ai(3)-C 25 > 4",
+      "Turn: Turn 12 (Ai(4)-D)",
+      "Damage: Goblin (8) deals 3 combat damage to Ai(1)-A.",
+      "Life: Life: Ai(1)-A 3 > 0",
+      "Game Outcome: Turn 6",
+      `Game Outcome: Ai(1)-A ${life}`,
+      `Game Outcome: Ai(2)-B ${cmd}`,
+      `Game Outcome: Ai(3)-C ${cmd}`,
+      "Game Outcome: Ai(4)-D has won because all opponents have lost",
+      "Game Result: Game 1 ended in 5 ms. Ai(4)-D has won!",
+    ].join("\n");
+    const r = parseSimOutput(log);
+    expect(r.warnings).toEqual([]);
+    expect(r.games[0]).toMatchObject({ winner: 3, turns: 12, endReason: "life" });
+  });
+
+  it("the clock line with only one `has won` is still a timeout, with a warning", () => {
+    const r = parseSimOutput(
+      "Ai(1)-A vs Ai(2)-B - one game of Commander\nStopping slow match as draw\nGame Outcome: Turn 3\n" +
+        "Game Outcome: Ai(1)-A has won because all opponents have lost\n" +
+        "Game Outcome: Ai(2)-B has lost because life total reached 0\n" +
+        "Game Result: Game 1 ended in 5 ms. Ai(1)-A has won!\n",
+    );
+    expect(r.games[0]).toMatchObject({ winner: null, endReason: "timeout" });
+    expect(r.warnings).toEqual([
+      "game 1: `Stopping slow match as draw` but only one player `has won`: counted as a timeout",
+    ]);
   });
 
   it("an alternate win or unknown loss text gives endReason unknown and a warning", () => {

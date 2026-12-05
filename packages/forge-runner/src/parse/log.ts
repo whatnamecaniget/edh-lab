@@ -79,6 +79,7 @@ interface State {
 interface Extra {
   seat?: number;
   card?: string;
+  id?: number;
   amount?: number;
   target?: number | null;
 }
@@ -92,24 +93,28 @@ function event(s: State, kind: GameEventKind, text: string, x: Extra = {}): Game
     ...(s.phase !== undefined ? { phase: s.phase } : {}),
     kind,
     ...(x.card !== undefined ? { card: x.card } : {}),
+    ...(x.id !== undefined ? { id: x.id } : {}),
     ...(x.amount !== undefined ? { amount: x.amount } : {}),
     ...(target !== undefined ? { target } : {}),
     text,
   };
 }
 
-/** `Name (123)` → `Name`; a name without an object id is returned as is. */
-const stripId = (s: string): string => s.replace(/ \(\d+\)$/, "");
+/** `Name (123)` → card `Name`, id 123; a name without an object id gives the card alone. */
+function named(s: string): { card: string; id?: number } {
+  const m = / \((\d+)\)$/.exec(s);
+  return m?.[1] ? { card: s.slice(0, m.index), id: Number(m[1]) } : { card: s };
+}
 
-/** The card a `Resolve Stack:` / `Mana:` line starts with, when it plainly does. */
-function leadingCard(body: string): string | undefined {
-  if (body.startsWith("Ai(")) return undefined;
-  const withId = /^(.+?) \(\d+\) - /.exec(body);
-  if (withId?.[1]) return withId[1];
+/** The card (and object id) a `Resolve Stack:` / `Mana:` line starts with, when it plainly does. */
+function leadingCard(body: string): { card?: string; id?: number } {
+  if (body.startsWith("Ai(")) return {};
+  const withId = /^(.+?) \((\d+)\) - /.exec(body);
+  if (withId?.[1] && withId[2]) return { card: withId[1], id: Number(withId[2]) };
   const plain = /^([^.—[(:]+?) - /.exec(body);
-  if (plain?.[1]) return plain[1];
-  if (/^[^.—[(:]+$/.test(body)) return body.trim();
-  return undefined;
+  if (plain?.[1]) return { card: plain[1] };
+  if (/^[^.—[(:]+$/.test(body)) return { card: body.trim() };
+  return {};
 }
 
 function turnLine(s: State, text: string, body: string): GameEvent {
@@ -145,17 +150,17 @@ function landLine(s: State, text: string, body: string): GameEvent {
   const r = readSeat(body, s.names);
   const m = r && /^ played (.+)$/.exec(r.rest);
   if (!r || !m?.[1]) return event(s, "other", text, r ? { seat: r.seat } : {});
-  return event(s, "land", text, { seat: r.seat, card: stripId(m[1]) });
+  return event(s, "land", text, { seat: r.seat, ...named(m[1]) });
 }
 
 function stackLine(s: State, text: string, body: string): GameEvent {
   const r = readSeat(body, s.names);
   const m = r && /^ (\w+) (.+?)(?: targeting .*)?$/.exec(r.rest);
   if (!r || !m?.[1] || !m[2]) return event(s, "other", text, r ? { seat: r.seat } : {});
-  const card = stripId(m[2]);
-  if (m[1] !== "cast") return event(s, "other", text, { seat: r.seat, card });
-  const isCommander = s.commanders[r.seat]?.includes(card) ?? false;
-  return event(s, isCommander ? "commanderCast" : "cast", text, { seat: r.seat, card });
+  const obj = named(m[2]);
+  if (m[1] !== "cast") return event(s, "other", text, { seat: r.seat, ...obj });
+  const isCommander = s.commanders[r.seat]?.includes(obj.card) ?? false;
+  return event(s, isCommander ? "commanderCast" : "cast", text, { seat: r.seat, ...obj });
 }
 
 function resolveLine(s: State, text: string, body: string): GameEvent {
@@ -163,20 +168,40 @@ function resolveLine(s: State, text: string, body: string): GameEvent {
   const at = body.indexOf("Activator: Ai(");
   const activator = at >= 0 ? readSeat(body.slice(at + "Activator: ".length), s.names) : null;
   const seat = own?.seat ?? activator?.seat;
-  const card = leadingCard(body);
-  return event(s, "resolve", text, {
-    ...(seat !== undefined && { seat }),
-    ...(card !== undefined && { card }),
-  });
+  return event(s, "resolve", text, { ...(seat !== undefined && { seat }), ...leadingCard(body) });
 }
 
-const DAMAGE = /^(.+?)(?: \(\d+\))? deals (\d+) (?:(?:combat|non-combat) )?damage.*? to (.+)$/;
+export interface DamageLine {
+  card: string;
+  id?: number;
+  amount: number;
+  /** What was dealt damage: a player label or a card, without the final `.` and ` (as poison counters)`. */
+  dest: string;
+}
+
+/**
+ * Body of a `Damage:` line: `<source>[ (id)] deals N [combat |non-combat ]damage[…] to <dest>[ (as poison
+ * counters)].` Plain string search (no backtracking regex), so very long lines stay linear.
+ */
+export function parseDamage(body: string): DamageLine | null {
+  const at = body.indexOf(" deals ");
+  if (at <= 0) return null;
+  const after = body.slice(at + " deals ".length);
+  const m = /^(\d+) (?:combat |non-combat )?damage/.exec(after);
+  if (!m?.[1]) return null;
+  const to = after.indexOf(" to ", m[0].length);
+  if (to < 0) return null;
+  let dest = after.slice(to + " to ".length);
+  if (dest.endsWith(".")) dest = dest.slice(0, -1);
+  if (dest.endsWith(" (as poison counters)")) dest = dest.slice(0, -" (as poison counters)".length);
+  return { ...named(body.slice(0, at)), amount: Number(m[1]), dest };
+}
 
 function damageLine(s: State, text: string, body: string): GameEvent {
-  const m = DAMAGE.exec(body);
-  if (!m?.[1] || !m[2] || !m[3]) return event(s, "other", text);
-  const dest = m[3].replace(/\.$/, "").replace(/ \(as poison counters\)$/, "");
-  return event(s, "damage", text, { card: m[1], amount: Number(m[2]), target: seatOf(dest, s.names) });
+  const d = parseDamage(body);
+  if (!d) return event(s, "other", text);
+  const { dest, ...rest } = d;
+  return event(s, "damage", text, { ...rest, target: seatOf(dest, s.names) });
 }
 
 function lifeLine(s: State, text: string, body: string): GameEvent {
@@ -192,26 +217,25 @@ function combatLine(s: State, text: string, body: string): GameEvent {
   const m = /^ assigned (.+) to attack (.+?)\.?$/.exec(r.rest);
   if (!m?.[1] || !m[2]) return event(s, "other", text, { seat: r.seat });
   const attackers = m[1].match(/ \(\d+\)/g)?.length ?? 1;
-  const one = attackers === 1 ? { card: stripId(m[1]) } : {};
+  const one = attackers === 1 ? named(m[1]) : {};
   return event(s, "attack", text, { seat: r.seat, ...one, amount: attackers, target: seatOf(m[2], s.names) });
 }
 
 function zoneLine(s: State, text: string, body: string): GameEvent {
   const m = /^(.+?) was put into Graveyard from Battlefield\.?$/.exec(body);
   if (!m?.[1]) return event(s, "other", text);
-  return event(s, "death", text, { card: stripId(m[1]) });
+  return event(s, "death", text, named(m[1]));
 }
 
 function playerLine(s: State, text: string, body: string): GameEvent {
   const r = readSeat(body, s.names);
   if (!r) return event(s, "other", text);
   const discard = /^ discards (.+?)\.?$/.exec(r.rest);
-  return event(s, "other", text, { seat: r.seat, ...(discard?.[1] && { card: stripId(discard[1]) }) });
+  return event(s, "other", text, { seat: r.seat, ...(discard?.[1] ? named(discard[1]) : {}) });
 }
 
 function manaLine(s: State, text: string, body: string): GameEvent {
-  const card = leadingCard(body);
-  return event(s, "other", text, card === undefined ? {} : { card });
+  return event(s, "other", text, leadingCard(body));
 }
 
 type LineParser = (s: State, text: string, body: string) => GameEvent;
