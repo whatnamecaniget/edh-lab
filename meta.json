@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "builtAt": "2026-12-05T03:13:29.994Z",
+  "scryfallUpdatedAt": {
+    "oracle": "2026-12-04T22:02:02.326+00:00",
+    "default": "2026-12-04T22:06:29.560+00:00"
+  },
+  "counts": {
+    "cards": 35129,
+    "prints": 113146
+  }
+}
