@@ -64,6 +64,13 @@ export interface CardProfile {
      * (`GoldfishOptions.opponents`). Crowd lands ("unless you have two or more opponents") have 2.
      */
     opponentsMin?: number;
+    /**
+     * Basic land types of the card (Forest G, Island U…; Breeding Pool G|U), for fetches and land searches.
+     * Filled by `compileDeck` (T-055) from the front-face type line; absent = none.
+     */
+    types?: ColourMask;
+    /** A basic land card (CR 205.4c). Filled by `compileDeck` (T-055); absent = not basic. */
+    basic?: boolean;
   };
   /** A nonland mana source: rocks, dorks (`sick`), rituals and Treasure makers (`once`). */
   mana?: { amount: number; colours: ColourMask; sick: boolean; once: boolean };
