@@ -24,7 +24,7 @@ export const HELP = `Usage: pnpm --filter @edh-lab/forge-runner merge --shards <
 
 Merges the shard outputs under --shards (every folder holding a shard.json or a results.jsonl) into the files
 published under forge/ on the data branch, written into --out: results-<date>.json.gz, latest.json,
-summary.json, logs/<pod id>.log.gz and, on calibration nights, calibration-<date>.json.gz and
+summary.json, logs/<pod id>.log.gz, replays/<game id>.json.gz and, on calibration nights, calibration-<date>.json.gz and
 calibration-logs/<pod id>.log.gz. Then deletes dated files in --out older than --keep-days. With fewer than
 --min-games regular games it writes only the calibration files (latest.json, the last good results, stays);
 with no game at all it writes nothing and exits 3.
@@ -85,6 +85,7 @@ export function readShard(dir: string): ShardOutput {
       failures: [],
       unknownCards: {},
       logs: [],
+      replays: [],
       ms: 0,
       warnings: [
         `${basename(dir)}: shard did not finish (no shard.json); its ${results.length} games are kept`,
@@ -160,6 +161,19 @@ export function main(argv: readonly string[], io: CliIo): Promise<number> {
         logs++;
       }
     }
+    // Replays of the regular games (a sample, so no calibration ones): replays/<game id>.json.gz. The game id
+    // starts with the night's date, so the 14-day rule below prunes them like the other dated files.
+    let replays = 0;
+    if (regular) {
+      for (const dir of dirs) {
+        for (const rel of listFiles(join(dir, "replays"))) {
+          const to = join(out, "replays", rel);
+          mkdirSync(dirname(to), { recursive: true });
+          copyFileSync(join(dir, "replays", rel), to);
+          replays++;
+        }
+      }
+    }
     const stale = pruneList(listFiles(out), plan.night, keepDays);
     for (const rel of stale) rmSync(join(out, rel), { force: true });
     for (const w of merged.summary.warnings) io.err(`warning: ${w}`);
@@ -177,6 +191,7 @@ export function main(argv: readonly string[], io: CliIo): Promise<number> {
         skippedPods: s.skippedPods,
         calibrationGames: s.calibrationGames,
         logs,
+        replays,
         pruned: stale.length,
       }),
     );

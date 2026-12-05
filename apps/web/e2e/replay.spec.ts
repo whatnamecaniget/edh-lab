@@ -107,7 +107,7 @@ test("a replay opened by id shows four seats with life, commanders and the first
   await expect(page.getByTestId("seat-0")).toContainText("Y'shtola, Night's Blessed");
   await expect(page.getByTestId("seat-0")).toContainText("Life");
   await expect(page.getByTestId("seat-0")).toContainText("40");
-  await expect(page.getByTestId("seat-0")).toContainText("Exiled from play");
+  await expect(page.getByTestId("seat-0")).toContainText("Exiled");
   await expect(page.getByTestId("replay-viewer")).toContainText("rebuilt from the game log");
   await expect(page.getByTestId("log")).not.toBeEmpty();
 });
@@ -330,6 +330,31 @@ test("the viewer does not overflow a 390px screen", async ({ page }) => {
   await expect(page.getByTestId("replay-viewer")).toBeVisible();
   await scrubTo(page, Math.floor(FRAMES / 2));
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test("390px polish: no dangling dot separators, the back link lines up with the file button", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  await expect(page.getByTestId("replay-viewer")).toBeVisible();
+  for (const sep of await page.locator(".sep").all()) await expect(sep).toBeHidden();
+  const file = await page.locator(".btnlike").boundingBox();
+  const back = page.getByRole("link", { name: "Back to matchups" });
+  const box = await back.boundingBox();
+  // The ghost button's padding is cancelled, so its label starts where the file button's edge is (1 px border).
+  expect(Math.abs((box?.x ?? 0) + 16 - (file?.x ?? 0))).toBeLessThanOrEqual(3);
+});
+
+test("a permanent that appears several times reads 'Name ×n' with a space", async ({ page }) => {
+  await open(page);
+  let found = false;
+  for (const at of [0.3, 0.5, 0.7, 0.9]) {
+    await scrubTo(page, Math.floor(FRAMES * at));
+    const texts = await page.locator("[data-testid^='seat-'] li").allInnerTexts();
+    found ||= texts.some((t) => /^\S.* ×\d+$/.test(t.replace(/ /g, " ")));
+  }
+  expect(found).toBe(true);
 });
 
 for (const theme of ["dark", "light"] as const) {

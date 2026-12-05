@@ -327,7 +327,7 @@ const winnerName = $derived(
 			<details class="help">
 				<summary>How to read this</summary>
 				<p>The boards are rebuilt from the game log, which does not print the board, so they are a best-effort picture. Life totals follow the log exactly. Counters, attachments and token types are not tracked, and an eliminated player's board is cleared.</p>
-				<p>"Estimated board" means the last change to the boards was inferred, for example who controlled a spell. "Exiled from play" counts only cards exiled from the battlefield; tokens and commanders are not counted, so it is not the size of the exile zone.</p>
+				<p>"Estimated board" means the last change to the boards was inferred, for example who controlled a spell. "Exiled" counts only cards exiled from the battlefield; tokens and commanders are not counted, so it is not the size of the exile zone.</p>
 			</details>
 		</section>
 	{/if}
@@ -374,6 +374,13 @@ const winnerName = $derived(
 	.help { font-size: var(--text-sm); color: var(--muted); }
 	.help summary { cursor: pointer; color: var(--accent-strong); font-weight: 600; width: max-content; }
 	.help p { margin: var(--space-2) 0 0; max-width: 46rem; }
+	/* Narrow screens: the items wrap, so a dot could end a line; the gap alone separates them. And the ghost
+	   button's invisible padding would indent it when it wraps under the file button. */
+	@media (max-width: 599px) {
+		.sep { display: none; }
+		.pick { flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+		.pick :global(.btn.ghost) { margin-inline-start: -1rem; }
+	}
 	@media (min-width: 768px) {
 		.seats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 		.opts { grid-template-columns: 12rem 1fr; }

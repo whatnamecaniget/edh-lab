@@ -47,6 +47,7 @@ const shard = (results: GameRecord[], over: Partial<ShardOutput["shard"]> = {}):
     failures: [],
     unknownCards: {},
     logs: [],
+    replays: [],
     ms: 60_000,
     ...over,
   },

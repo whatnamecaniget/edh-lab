@@ -6,7 +6,8 @@
  * - `summary.json`: the run report (games, ms/game, timeouts, unknown cards with their decks, failures,
  *   skipped pods, seat bias, Forge version);
  * - `calibration-<date>.json.gz` when the night had calibration pods (kept out of the win rates);
- * - `logs/<pod id>.log.gz`: the shards' kept logs, copied as they are (T-080 turns them into replays).
+ * - `logs/<pod id>.log.gz`: the shards' kept logs, copied as they are;
+ * - `replays/<game id>.json.gz`: the shards' replays (T-080), copied as they are.
  * Pure; the CLI does the file work. `pruneList` says which dated files are older than the retention window.
  */
 import {

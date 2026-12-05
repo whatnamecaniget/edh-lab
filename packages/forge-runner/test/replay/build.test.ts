@@ -263,6 +263,17 @@ describe("buildReplay: battlefield, graveyard, exile", () => {
     expect(r.frames.at(-2)?.graveyard).toEqual([0, 1]);
   });
 
+  it("several permanents returned by one spell (`(Targeting: A (id), B (id))`, names with commas) all leave the battlefield", () => {
+    const r = replayOf([
+      ...TURN1,
+      ...KRENKO_ON_BOARD,
+      `Combat: ${A} assigned Goblin Guide (202) to attack ${B}.`,
+      `Add To Stack: ${B} cast Cyclonic Rift`,
+      "Resolve Stack: Cyclonic Rift (30) - Return target nonland permanent you don't control to its owner's hand. (Targeting: Krenko, Mob Boss (201), Goblin Guide (202))",
+    ]);
+    expect(r.frames.at(-2)?.battlefield).toEqual([[], []]);
+  });
+
   it("a permanent shuffled into its owner's library (Chaos Warp, verbose fixture) leaves the battlefield", () => {
     const r = replayOf([
       ...TURN1,
@@ -274,7 +285,7 @@ describe("buildReplay: battlefield, graveyard, exile", () => {
     expect(r.frames.at(-2)?.graveyard).toEqual([0, 1]);
   });
 
-  it("CR 303.4a: a resolving Aura spell enters the battlefield attached (not the graveyard), with its id", () => {
+  it("CR 608.3b / CR 303.4a: a resolving Aura spell enters the battlefield attached (not the graveyard), with its id", () => {
     const r = replayOf([
       ...TURN1,
       `Add To Stack: ${A} cast Curiosity`,
@@ -311,6 +322,17 @@ describe("buildReplay: battlefield, graveyard, exile", () => {
     const damage = r.frames.filter((f) => f.text.startsWith("Damage"));
     expect(damage.map((f) => f.battlefield[0]?.length)).toEqual([1, 1, 1, 1, 1, 0]);
     expect(damage[5]?.boardConfidence).toBe("estimated");
+  });
+
+  it("CR 903.10a: the commander damage tally is per object id: two objects of one name do not add up", () => {
+    const hit = (id: number, n: number) => `Damage: Tifa Lockhart (${id}) deals ${n} combat damage to ${A}.`;
+    const r = replayOf([...TURN1, `Land: ${A} played Mountain (10)`, hit(302, 12), hit(777, 12)]);
+    const damage = r.frames.filter((f) => f.text.startsWith("Damage"));
+    expect(damage.map((f) => f.battlefield[0]?.length)).toEqual([1, 1]);
+    const same = replayOf([...TURN1, `Land: ${A} played Mountain (10)`, hit(302, 12), hit(302, 12)]);
+    expect(
+      same.frames.filter((f) => f.text.startsWith("Damage")).map((f) => f.battlefield[0]?.length),
+    ).toEqual([1, 0]);
   });
 
   it("CR 800.4a: in the final frame every player but the winner has left the game with their permanents", () => {

@@ -23,7 +23,7 @@ import type { NightPlan } from "./types.ts";
 export const HELP = `Usage: pnpm --filter @edh-lab/forge-runner run-shard --plan plan.json --decks decks.json --forge <dir> --out <dir> [options]
 
 Plays the pods of a plan (or of one shard of it) with Forge and writes results.jsonl, unknown-cards.json,
-shard.json and logs/<pod id>.log.gz (kept logs) into --out.
+shard.json, logs/<pod id>.log.gz (kept logs) and, with --replays, replays/<game id>.json.gz into --out.
 
 Options:
   --plan <file>         plan.json from the plan CLI, or a bare PodPlan[] array
@@ -38,6 +38,7 @@ Options:
   --timeout <s>         wall-clock limit per process, default games-per-pod x clock + 120
   --budget-min <m>      stop starting pods after m minutes (running pods finish); default no limit
   --keep-logs <mode>    all | sample | none, default sample
+  --replays             write a replay of each game of the kept sample logs (never calibration logs) to replays/
   --xmx <size>          Java heap per process, default 2g
   --java <path>         java executable, default java
 
@@ -74,7 +75,7 @@ export function main(argv: readonly string[], io: CliIo, command?: ForgeCommand)
       io.out(HELP);
       return 0;
     }
-    const args = parseArgs(argv, OPTIONS, []);
+    const args = parseArgs(argv, OPTIONS, ["replays"]);
     // Every argument is checked before any file is read.
     const planPath = pathFrom(io, need(args, "plan"));
     const decksPath = pathFrom(io, need(args, "decks"));
@@ -115,6 +116,7 @@ export function main(argv: readonly string[], io: CliIo, command?: ForgeCommand)
       concurrency,
       timeoutSec,
       keepLogs,
+      ...(args.has("replays") ? { replays: true } : {}),
       gamesPerPod,
       clockSec,
       ...(plan.sample ? { sample: plan.sample } : {}),
@@ -134,7 +136,7 @@ export function main(argv: readonly string[], io: CliIo, command?: ForgeCommand)
       log: io.err,
     });
     const { results: _records, ...summary } = result;
-    io.out(JSON.stringify({ ...summary, logs: summary.logs.length }));
+    io.out(JSON.stringify({ ...summary, logs: summary.logs.length, replays: summary.replays.length }));
     return result.played > 0 && result.games === 0 && result.failures.length === result.played ? 1 : 0;
   });
 }

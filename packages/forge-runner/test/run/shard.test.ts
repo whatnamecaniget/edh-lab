@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { collectCalibration, DO_NOTHING_PREFIX } from "../../src/calibrate/collect.ts";
+import { decodeReplay } from "../../src/replay/index.ts";
 import { DO_NOTHING_IDS, deckFiles, doNothingDecks } from "../../src/run/decks.ts";
 import { runShard } from "../../src/run/shard.ts";
 import type { GameRecord } from "../../src/run/types.ts";
@@ -314,5 +315,68 @@ describe("runShard with a fake Forge", () => {
     const r = await runShard({ ...base(), jar: "missing.jar", plan: [pod("p", ["a", "b", "c", "d"], 1)] });
     expect(r.failures[0]?.stderrTail).toContain("MissingResourceException");
     expect(r.retries).toBe(1);
+  });
+
+  describe("replays option", () => {
+    const fixture = (name: string): string =>
+      readFileSync(join(import.meta.dirname, "../../fixtures/real", name), "utf8");
+    /** A real verbose capture with its seat names replaced by our .dck Name= values (Deck a .. Deck d). */
+    const asOurs = (name: string): string =>
+      ["Fixture 1", "Fixture 2", "Fixture 3", "Fixture 4"].reduce(
+        (text, from, i) => text.split(from).join(`Deck ${"abcd"[i]}`),
+        fixture(name),
+      );
+
+    it("converts every game of each kept sample log to replays/<pod id>-g<n>.json.gz", async () => {
+      scenario(root, { stdoutText: asOurs("verbose-two-clock.stdout.txt") });
+      const plan = [pod("n-a0001", ["a", "b", "c", "d"], 1)];
+      const r = await runShard({ ...base(), plan, sample: ["n-a0001"], gamesPerPod: 2, replays: true });
+      expect(r.warnings).toEqual([]);
+      expect(r.replays).toEqual(["replays/n-a0001-g1.json.gz", "replays/n-a0001-g2.json.gz"]);
+      expect(readdirSync(join(outDir, "replays")).sort()).toEqual([
+        "n-a0001-g1.json.gz",
+        "n-a0001-g2.json.gz",
+      ]);
+      const g1 = decodeReplay(readFileSync(join(outDir, "replays", "n-a0001-g1.json.gz")));
+      expect(g1.gameId).toBe("n-a0001-g1");
+      expect(g1.seats).toEqual(["Deck a", "Deck b", "Deck c", "Deck d"]);
+      expect(r.results.map((g) => g.podId)).toContain("n-a0001-g1");
+    });
+
+    it("writes no replays unless asked, and none for calibration pods", async () => {
+      scenario(root, { stdoutText: asOurs("verbose.stdout.txt") });
+      const plan = [pod("n-a0001", ["a", "b", "c", "d"], 1)];
+      const off = await runShard({ ...base(), plan, sample: ["n-a0001"] });
+      expect(off.replays).toEqual([]);
+      expect(existsSync(join(outDir, "replays"))).toBe(false);
+      const cal = await runShard({
+        ...base(),
+        plan,
+        outDir: join(root, "cal"),
+        calibration: { pods: ["n-a0001"], gamesPerPod: 1, clockSec: 300 },
+        replays: true,
+      });
+      expect(cal.logs).toEqual(["logs/calibration/n-a0001.log.gz"]);
+      expect(cal.replays).toEqual([]);
+      expect(existsSync(join(root, "cal", "replays"))).toBe(false);
+    });
+
+    it("a game that cannot be converted is a warning, not a shard failure", async () => {
+      // The log holds one game; the pod asks for two, so game 2 has a record (a timeout) but no log text.
+      scenario(root, { stdoutText: asOurs("verbose.stdout.txt"), hangMs: 30_000 });
+      const r = await runShard({
+        ...base(),
+        plan: [pod("n-a0001", ["a", "b", "c", "d"], 1)],
+        sample: ["n-a0001"],
+        gamesPerPod: 2,
+        timeoutSec: 1.5,
+        replays: true,
+      });
+      expect(r.failures).toEqual([]);
+      expect(r.replays).toEqual(["replays/n-a0001-g1.json.gz"]);
+      expect(r.warnings).toEqual([
+        expect.stringMatching(/^n-a0001-g2: replay not written \(no game 2 in the log/),
+      ]);
+    }, 20_000);
   });
 });

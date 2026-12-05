@@ -51,6 +51,10 @@ export function toDckDeck(deck: GauntletDeck, layouts: Layouts = {}, title = dec
 
 export interface DeckFile {
   id: string;
+  /** `Name=` in the .dck: the seat label in Forge's output. */
+  title: string;
+  /** Forge card names of the commanders. */
+  commanders: string[];
   /** File name inside the shard's deck dir (`-D`). */
   file: string;
   text: string;
@@ -77,6 +81,8 @@ export function deckFiles(gauntlet: Gauntlet, layouts: Layouts = {}): DeckFile[]
     const dck = toDckDeck(deck, layouts, title);
     return {
       id: deck.id,
+      title,
+      commanders: dck.commanders,
       file: `d${String(i + 1).padStart(3, "0")}.dck`,
       text: writeDck(dck),
       cardNames: [

@@ -8,7 +8,7 @@ name: forge-nightly
 #   shard    a matrix of up to MAX_SHARDS jobs; each plays its stripe of the plan with Forge 2.0.16
 #            (packages/forge-runner/forge-version.json, cached) and stops starting pods after BUDGET_MIN.
 #   publish  merges the shards (core mergeResults) and pushes forge/results-<date>.json.gz, latest.json,
-#            summary.json and the sampled game logs (forge/logs/) to `data`; on calibration nights also
+#            summary.json and the sampled game logs (forge/logs/) and their replays (forge/replays/, T-080) to `data`; on calibration nights also
 #            calibration-<date>.json.gz and every calibration game's log (forge/calibration-logs/, the results
 #            directory of scripts/gate/calibrate.mjs, T-075). Dated files older than 14 days are deleted.
 #
@@ -28,7 +28,9 @@ name: forge-nightly
 # game is slow (one deck must take three players from 40 to 0; a real local game took 241 s), so the plan
 # counts it as ~4 min = 6 regular games and gives calibration at most 40% of the night:
 #   0.4 x 2,400 = 960 regular-game slots / 6 = 160 calibration games = 5 per deck for 30 decks
-# (10 per deck are asked; the plan warns when clipped), leaving ~1,440 regular games for the round robin.
+# (10 per deck are asked; the plan warns when clipped), leaving 2,400 - 960 = 1,440 regular-game slots for the round robin. The plan counts slots (minutes), not
+# games: a round-robin pod is ~1 slot per game, so a night plays about 1,440-1,500 regular games (a calibration
+# pod that ends early gives its minutes back).
 # T-075 wants ~40 games per deck, so calibration needs several calibrate nights (or a larger `games` input
 # on a manual dispatch: the 40% share grows with it, up to what MAX_SHARDS can finish).
 #
@@ -190,6 +192,7 @@ jobs:
           --concurrency "$CONCURRENCY"
           --budget-min "$BUDGET_MIN"
           --keep-logs sample
+          --replays
 
       - name: Upload shard results
         if: always()
@@ -201,6 +204,7 @@ jobs:
             ${{ runner.temp }}/shard/unknown-cards.json
             ${{ runner.temp }}/shard/shard.json
             ${{ runner.temp }}/shard/logs/
+            ${{ runner.temp }}/shard/replays/
           retention-days: 14
           if-no-files-found: warn
           # A re-run of a failed shard replaces its artifact instead of failing on the name.

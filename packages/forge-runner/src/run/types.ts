@@ -70,6 +70,8 @@ export interface ShardResult {
   unknownCards: Record<string, string[]>;
   /** Paths (relative to outDir) of the kept gzip logs: `logs/<pod id>.log.gz`. */
   logs: string[];
+  /** Paths (relative to outDir) of the replays written (option `replays`): `replays/<game id>.json.gz`. */
+  replays: string[];
   /** Parser warnings (`<pod id>: …`), at most `MAX_WARNINGS`: texts Forge printed that the parser does not know. */
   warnings: string[];
   /** Wall-clock ms of the whole shard. */
