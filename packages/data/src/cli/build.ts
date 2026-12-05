@@ -3,6 +3,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { EDHREC_GAP_MS } from "../edhrec/edhrec.ts";
+import { runGauntlet } from "../gauntlet/run.ts";
 import { createRequester, type RetryOptions } from "../http.ts";
 import { downloadBulk, MIN_REQUEST_GAP_MS } from "../scryfall/bulk.ts";
 import { type CompactInput, writeOutputs } from "../scryfall/compact.ts";
@@ -27,10 +28,24 @@ async function main(): Promise<void> {
       cards: { type: "string" },
       "edhrec-extra": { type: "string" },
       "edhrec-top": { type: "string" },
+      edhrec: { type: "string" },
+      roles: { type: "string" },
     },
   });
   const out = resolve(values.out ?? "data-out");
-  const only = parseOnly(values.only);
+  // `gauntlet` is not a weekly target; parseOnly keeps its shape, so it is split off here.
+  const onlyList = (values.only ?? "").split(",").map((p) => p.trim());
+  const wantGauntlet = onlyList.includes("gauntlet");
+  const only = parseOnly(
+    values.only === undefined ? undefined : onlyList.filter((p) => p !== "gauntlet").join(",") || undefined,
+  );
+  if (
+    wantGauntlet &&
+    values.only !== undefined &&
+    onlyList.filter((p) => p && p !== "gauntlet").length === 0
+  ) {
+    only.cards = false;
+  }
 
   if (only.weekly.length > 0) {
     const fx = values.fixtures
@@ -68,6 +83,22 @@ async function main(): Promise<void> {
       log: console.log,
     });
     console.log(`wrote ${only.weekly.join(", ")} to ${out}: ${JSON.stringify(meta.counts)}`);
+  }
+  if (wantGauntlet) {
+    const edhrecPath = resolve(values.edhrec ?? resolve(out, "edhrec.json.gz"));
+    if (!existsSync(edhrecPath)) {
+      console.log(`GAUNTLET SKIPPED: no EDHREC file at ${edhrecPath}`);
+    } else {
+      const rolesPath = resolve(values.roles ?? resolve(out, "roles.json"));
+      const m = await runGauntlet({
+        out,
+        cardsPath: resolve(values.cards ?? "cards.json.gz"),
+        edhrecPath,
+        rolesPath: existsSync(rolesPath) ? rolesPath : undefined,
+        log: console.log,
+      });
+      console.log(`wrote archetypes.json, archetypes-meta.json (${m.decks.length} decks) to ${out}`);
+    }
   }
   if (!only.cards) return;
 
