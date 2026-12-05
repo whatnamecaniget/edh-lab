@@ -2,4 +2,5 @@
 export * from "./features.ts";
 export * from "./fit.ts";
 export * from "./model.ts";
+export * from "./report.ts";
 export * from "./types.ts";
