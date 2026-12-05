@@ -768,3 +768,18 @@ acceptance:
 - Calibration cost is 6x below plan: set `CALIBRATION_MIN_PER_GAME` and the workflow env to the measured value (about 0.25 with margin) and raise the default `games_per_deck` to ~120 (check the shard count stays <= 20 and one run stays well under 2 h), so per-metric intervals are tight enough to give ok/miss instead of inconclusive; update header arithmetic and tests.
   commands: pnpm --filter @edh-lab/forge-runner test && pnpm --filter @edh-lab/core test && pnpm check && pnpm build
   notes: Do not change the pooled statistics. The pooled report of the first run: git show origin/data:forge/calibration-latest.md. After merge the orchestrator reruns forge-calibrate by hand.
+
+FIRST 2,000-GAME NIGHTLY (run 47564014084, games=2000, 12 shards): 1,894 games (plan 1,996), maxShardMinutes 104.3, msPerGame 64.5 s, timeouts 104 (5.5%), 50 pods skipped for budget, 1 failed pod (a0203, Krenko deck, `java.lang.OutOfMemoryError: Java heap space` at -Xmx2g, 2 attempts), seat bias p 0.47, 0 unknown cards, 270 replays. F9 needs >= 2,000 played games, so the nightly default (2,400, 14 shards) is the evidence run.
+
+### T-087 Nightly robustness: heap OOM, loss-by-effect text, skipped pods
+
+phase: P4 · priority: 2 · deps: T-084 · model: sonnet/medium · status: todo
+paths: packages/forge-runner/src/forge.ts, packages/forge-runner/src/run/**, packages/forge-runner/src/parse/**, .github/workflows/forge-nightly.yml, .github/workflows/forge-calibrate.yml, docs/forge-notes.md, tests
+goal: Make the 2,400-game nightly land >= 2,000 games reliably.
+acceptance:
+
+- OOM: a pod died with `OutOfMemoryError: Java heap space` at `-Xmx2g` (2 processes per 16 GB runner): raise the default heap to 3g (check runner memory in docs/forge-notes.md; ubuntu-latest public = 16 GB), keep it a parameter, test the arg; on an OOM failure the pod's retry uses a larger heap (4g) if cheap to do, else just document.
+- Skipped pods: 50 of ~1,050 pods were skipped for budget although the plan fit (planner said 1,996 games in 12 shards at 1.15 min/game; real 104 min for the slowest shard). Look at how a shard decides to skip (deadline vs BUDGET_MIN) and at the per-shard balance in forge/summary.json on `data` (and results file) to see whether the plan's per-shard load is uneven (e.g. pods sorted by deck so slow decks cluster) and fix the planner to balance shards by predicted cost (spread decks round-robin over shards), plus raise MIN_PER_GAME if the evidence says 1.15 is still too low (nightly: measure shard-minutes per played game from the summary). Target: skipped pods < 2% at the default 2,400 games with MAX_SHARDS 16.
+- Parser: loss text `has lost due to effect of spell 'X'` (2 in the run, logs under forge/logs on `data`) gets a real classification (likely `altwin`-like or `effect`; decide from the log; cite CR 104.3e/104.2b in test titles) with a real-log fixture; zero unclassified warnings over the logs on `data`.
+  commands: pnpm --filter @edh-lab/forge-runner test && pnpm check && pnpm build
+  notes: Run data: git fetch origin data --depth 1; forge/summary.json, forge/results-2026-12-05.json.gz.
