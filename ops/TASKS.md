@@ -623,7 +623,7 @@ acceptance:
 
 ### T-076 Core: matchup model (speed vs interaction), fitted to Forge results
 
-phase: P4 · priority: 2 · deps: T-072, T-056, T-051 · model: opus/high · status: todo
+phase: P4 · priority: 2 · deps: T-072, T-056, T-051 · model: opus/high · status: done (b97e08e via t/T-076; opus review APPROVE; nits recorded in T-077 notes)
 paths: packages/core/src/matchup/** (new: features.ts, model.ts, fit.ts, types.ts, default-weights.json, index.ts, tests), packages/core/src/index.ts (one export line)
 goal: A transparent, cheap predictor of 4-player win probability from deck features, used where Forge has no data and to explain Forge results. Features per deck: goldfish speed (median commander turn, median kill/combo turn from `GoldfishReport`), interaction (counts of removal, counterspells, sweepers, tutors, protection from roles), mana consistency, bracket. Model: Plackett-Luce style strength per deck = linear function of features, fitted to Forge `DeckStats` by regularised maximum likelihood with a small hand-written optimiser (no ML libraries).
 acceptance:
@@ -645,7 +645,7 @@ acceptance:
 - Rules (tested, stated in a code comment): a "beats X" claim needs >= 30 games vs X and a Wilson interval clear of the baseline; otherwise `weak` or omitted; model-only claims are marked and worded "model estimates", never as measured; `threats` rank opponents by how often they won pods that included the subject, with the winning turn; every claim has >= 1 evidence item; every `podIds` entry exists in the input (test fails otherwise); no claim names a card or deck absent from the input.
 - Plain-language text: short sentences, sentence case, numbers with intervals ("Wins 31% of 120 games (24-40%) against Atraxa, Grand Unifier").
   commands: pnpm --filter @edh-lab/core test && pnpm --filter @edh-lab/core typecheck && pnpm check
-  notes: Inside core import `DeckStats` from `./gauntlet/types.ts`. A "beats X" claim must ALSO pass the exact binomial test (`compareToBaseline` p < 0.05), not only a Wilson interval clear of the baseline (Wilson on 3/4 clears 25% but exact p = 0.051), and use a draw-adjusted baseline `(1 - drawRate) / 4`. F10 done-when: every claim links to its simulation data. The page (T-079) turns `evidence` into expanders and replay links.
+  notes: T-076 API (merged): `deckFeatures`, `predictPodOutcome`, `explain`, `weightsConfidence`, `trainingFromPods`, default weights with `weightsSource`. Model facts to respect in claims: the "opponent interaction never helps us" guarantee covers only removal/counterspell/sweeper weights (tutor/protection weights are unconstrained in sign); `logLoss` is in-sample (use holdout before claiming gains with real data); role-only decks (no goldfish report) are scored at reference speed, so mark such claims model-only/low-confidence; never show "fit beats baseline" when there are no decided pods. Inside core import `DeckStats` from `./gauntlet/types.ts`. A "beats X" claim must ALSO pass the exact binomial test (`compareToBaseline` p < 0.05), not only a Wilson interval clear of the baseline (Wilson on 3/4 clears 25% but exact p = 0.051), and use a draw-adjusted baseline `(1 - drawRate) / 4`. F10 done-when: every claim links to its simulation data. The page (T-079) turns `evidence` into expanders and replay links.
 
 ### T-078 Web: gauntlet request builder and results loader (data plumbing)
 
