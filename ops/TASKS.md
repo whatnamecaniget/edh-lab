@@ -566,7 +566,7 @@ acceptance:
 
 ### T-072 Core: gauntlet scheduler and win-rate statistics
 
-phase: P4 · priority: 1 · deps: none · model: opus/high · status: todo
+phase: P4 · priority: 1 · deps: none · model: opus/high · status: done (5d89e5a via t/T-072; opus review 2 rounds APPROVE; stats type exported at root as GauntletDeckStats; round-robin pair spread <= 2 equal games, <= 3 otherwise)
 paths: packages/core/src/gauntlet/** (new: schedule.ts, stats.ts, types.ts, index.ts, tests), packages/core/src/index.ts (one export line)
 goal: Pure TS planning and statistics for Forge runs: which 4-player pods to play, seat rotation, seeds, and win rates with 95% intervals that stay honest in 4-player games.
 acceptance:
@@ -605,7 +605,7 @@ acceptance:
 - Workflow reviewed for syntax (`npx actionlint` if fetchable, else careful reading); no secrets; external actions only at versions already used in this repo.
 - Cannot run without pushing: done when tests pass and an independent reviewer checks the workflow; Gate P4 (T-082) checks the real run.
   commands: pnpm --filter @edh-lab/forge-runner test && pnpm --filter @edh-lab/forge-runner typecheck && pnpm check
-  notes: Per-game time (T-070) decides whether 2,000 games fit. Forge AI vs 3 opponents can take 10-20 minutes in the worst case; the clock `-c` bounds it and timeouts are counted, never dropped.
+  notes: ALWAYS pass a per-night `idPrefix` to `planPods` (`mergeResults` throws on repeated pod ids; keep one result per pod on retries). Core exports the gauntlet stats type at the package root as `GauntletDeckStats` (clashes with deck.ts `DeckStats`). Per-game time (T-070) decides whether 2,000 games fit. Forge AI vs 3 opponents can take 10-20 minutes in the worst case; the clock `-c` bounds it and timeouts are counted, never dropped.
 
 ### T-075 Calibration: goldfish vs Forge (extractors, comparison, tolerance report)
 
@@ -645,7 +645,7 @@ acceptance:
 - Rules (tested, stated in a code comment): a "beats X" claim needs >= 30 games vs X and a Wilson interval clear of the baseline; otherwise `weak` or omitted; model-only claims are marked and worded "model estimates", never as measured; `threats` rank opponents by how often they won pods that included the subject, with the winning turn; every claim has >= 1 evidence item; every `podIds` entry exists in the input (test fails otherwise); no claim names a card or deck absent from the input.
 - Plain-language text: short sentences, sentence case, numbers with intervals ("Wins 31% of 120 games (24-40%) against Atraxa, Grand Unifier").
   commands: pnpm --filter @edh-lab/core test && pnpm --filter @edh-lab/core typecheck && pnpm check
-  notes: F10 done-when: every claim links to its simulation data. The page (T-079) turns `evidence` into expanders and replay links.
+  notes: Inside core import `DeckStats` from `./gauntlet/types.ts`. A "beats X" claim must ALSO pass the exact binomial test (`compareToBaseline` p < 0.05), not only a Wilson interval clear of the baseline (Wilson on 3/4 clears 25% but exact p = 0.051), and use a draw-adjusted baseline `(1 - drawRate) / 4`. F10 done-when: every claim links to its simulation data. The page (T-079) turns `evidence` into expanders and replay links.
 
 ### T-078 Web: gauntlet request builder and results loader (data plumbing)
 
