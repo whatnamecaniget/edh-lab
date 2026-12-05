@@ -702,12 +702,12 @@ acceptance:
 
 ### T-083 Wire replays into the nightly + replay and calibration follow-ups
 
-phase: P4 · priority: 2 · deps: T-074, T-080, T-081 · model: sonnet/medium · status: todo
+phase: P4 · priority: 2 · deps: T-074, T-080, T-081 · model: sonnet/medium · status: done (a82636f via t/T-083; opus review APPROVE; replay ids are the game ids <night>-r0001-g1 end to end; nits: BOUNCED may need "to their owners' hands" form, stale comment in replay/file.ts, cli.test only asserts replays count, replay warnings share MAX_WARNINGS cap, e2e uses mock pod ids)
 paths: packages/forge-runner/src/run/**, packages/forge-runner/test/run/**, packages/forge-runner/src/index.ts, packages/forge-runner/src/replay/**, packages/forge-runner/test/replay/**, .github/workflows/forge-nightly.yml, apps/web/src/lib/forge/ReplayLab.svelte, apps/web/src/lib/forge/ReplaySeat.svelte, apps/web/e2e/replay.spec.ts
 goal: Make the nightly actually publish replays, and clear the review nits of T-080/T-081/T-074.
 acceptance:
 
-- `runShard` gets a `replays` option (CLI `--replays`) that calls `convertLogToReplayFile` (src/replay) for each kept sample log (not calibration logs) into `replays/<podId>-g<n>.json.gz` in the shard; `merge` publishes them to `forge/replays/<gameId>.json.gz` (matches `scripts/ci/copy-data.sh` and the viewer's `?id=` path; check the matchups pod link id format `<podId>` against the replay file name: link by pod id must resolve, e.g. first game of the pod is `<podId>.json.gz`). Tests with the fake Forge. A conversion failure is a warning, never fails the shard.
+- `runShard` gets a `replays` option (CLI `--replays`) converting each kept sample log game to `replays/<gameId>.json.gz` where gameId is the game record id `<pod>-g<n>` (this is what matchups evidence and the viewer use; NOT the bare pod id); merge publishes to `forge/replays/`. Conversion failure is a warning, never fails the shard.
 - Export the calibrate and replay modules from `packages/forge-runner/src/index.ts`.
 - T-080 nits: key the commander-damage tally by object id (not name); bounce regex handles several `(id)` targets; cite CR 608.3b for Auras entering attached.
 - T-081 polish nits: at 1440 the seat stat labels wrap unevenly (align value row or shorten labels); dangling `·` separators at 390; "Back to matchups" button indentation at 390; add a space before the count multiplier ("Mountain ×8"). Re-run the replay e2e, screenshots optional; no visual re-review needed if only these four.
