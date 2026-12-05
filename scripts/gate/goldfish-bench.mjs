@@ -1,7 +1,7 @@
 // P3 gate: goldfish on a real, auto-built deck. Fetches `origin/data`, builds a deck with core's `buildDeck`
 // for a top-10 EDHREC commander (empty collection, 100 EUR buy budget, as the earlier gates did), compiles it,
 // plays 100,000 games single-threaded and prints games/s, profile coverage and the report headlines.
-// Usage: node --experimental-transform-types scripts/gate/goldfish-bench.mjs [commander name] [games]   (run with: node --experimental-transform-types ...)
+// Usage: node --experimental-transform-types --no-warnings scripts/gate/goldfish-bench.mjs [commander name] [games]
 // Needs git + network only for `git fetch origin data`; nothing is written to the repo.
 import { spawnSync } from "node:child_process";
 import { gunzipSync } from "node:zlib";
@@ -18,7 +18,10 @@ const fetched = git(["fetch", "origin", "data", "--depth", "1"]);
 if (fetched.status !== 0) console.error("git fetch origin data failed; using the existing origin/data ref");
 const show = (file) => {
   const r = git(["show", `origin/data:${file}`]);
-  if (r.status !== 0) throw new Error(`cannot read origin/data:${file}`);
+  if (r.status !== 0) {
+    console.error(`cannot read origin/data:${file}; run: git fetch origin data --depth 1`);
+    process.exit(1);
+  }
   return file.endsWith(".gz") ? gunzipSync(r.stdout) : r.stdout;
 };
 const json = (file) => JSON.parse(show(file).toString("utf8"));
@@ -27,9 +30,8 @@ const cards = json("cards.json.gz");
 const edhrec = json("edhrec.json.gz");
 const roles = json("roles.json");
 let combos = [];
-try {
-  combos = json("combos.json.gz");
-} catch {
+if (git(["cat-file", "-e", "origin/data:combos.json.gz"]).status === 0) combos = json("combos.json.gz");
+else {
   console.error("no combos on origin/data: running without combos");
 }
 const byOid = new Map(cards.map((c) => [c.oid, c]));
