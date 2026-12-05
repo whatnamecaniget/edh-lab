@@ -15,8 +15,8 @@
  *  4. Draw step: one card (CR 504.1), skipped on turn 1 when `firstDraw` is false (CR 103.8a). Drawing
  *     from an empty library ends the game: `decked`, the turn is recorded as it stands (CR 704.5b).
  *  5. Main phase, the policy below.
- *  6. Combat: every creature with power that has haste or was controlled since the turn began attacks
- *     (CR 508.1a, 702.10c); no blockers.
+ *  6. Combat: every untapped creature with power that has haste or was controlled since the turn began
+ *     attacks (CR 508.1a, 702.10c); a creature that tapped for mana this turn does not; no blockers.
  *  7. Cleanup: discard down to seven (CR 514.1).
  * Games are played to maxTurns even after a kill or a combo, so per-turn statistics are never cut short;
  * `killTurn` and `comboTurn` record the first time.
@@ -38,7 +38,9 @@
  *  f. X spells: cast with the largest X the remaining mana pays (CR 107.3a), only if X ≥ 1.
  *  g. Rituals (instants and sorceries that add mana) only when their mana lets another spell be cast.
  * Mana: `pay` (mana.ts) keeps the most identity colours producible (plus {C} when the deck has {C}
- * symbols); single-use sources (Treasures, Lotus Petal, rituals) are used only when the rest cannot pay;
+ * symbols); each cost is paid from lands and rocks if they can, else with mana creatures too (a creature
+ * that taps for mana cannot attack that turn), else with single-use sources (Treasures, Lotus Petal,
+ * rituals);
  * Phyrexian symbols are paid with 2 life (life-first; the player's life is not tracked).
  *
  * Effects on resolution: land ramp (`rampLands`: basics, or lands with the listed basic land types, chosen
@@ -200,6 +202,8 @@ export interface GameState {
   readonly fieldTurn: Uint8Array;
   readonly fieldReady: Uint8Array;
   readonly fieldOnce: Uint8Array;
+  /** Turn a creature last tapped for mana (it cannot attack that turn, CR 508.1a); 0 = never. */
+  readonly fieldTapped: Uint8Array;
   fieldN: number;
   landsOnField: number;
   /** Mana types of the permanents on the battlefield (for land choices). */
@@ -229,6 +233,9 @@ export interface GameState {
   readonly poolField: Int16Array;
   readonly poolOnce: Uint8Array;
   poolOnceN: number;
+  /** Pool entry is a repeatable creature source (a dork): spent after lands and rocks. */
+  readonly poolCreature: Uint8Array;
+  poolCreatureN: number;
   readonly used: Uint8Array;
   readonly hidden: Uint8Array;
   readonly snapshot: Uint8Array;
@@ -435,6 +442,7 @@ export function createGameState(deck: CompiledDeck, opts: GoldfishOptions): Game
     fieldTurn: new Uint8Array(cap),
     fieldReady: new Uint8Array(cap),
     fieldOnce: new Uint8Array(cap),
+    fieldTapped: new Uint8Array(cap),
     fieldN: 0,
     landsOnField: 0,
     fieldColours: 0,
@@ -458,6 +466,8 @@ export function createGameState(deck: CompiledDeck, opts: GoldfishOptions): Game
     poolField: new Int16Array(cap * 2),
     poolOnce: new Uint8Array(cap * 2),
     poolOnceN: 0,
+    poolCreature: new Uint8Array(cap * 2),
+    poolCreatureN: 0,
     used: new Uint8Array(cap * 2),
     hidden: new Uint8Array(cap * 2),
     snapshot: new Uint8Array(cap * 2),
@@ -531,9 +541,13 @@ function sourceColours(s: GameState, p: number): number {
 
 function addPoolEntry(s: GameState, colours: number, amount: number, field: number, once: boolean): void {
   const pool = s.pool;
+  // A repeatable creature source (a dork) taps the creature: it is spent after other repeatable sources.
+  const creature = !once && field >= 0 && s.kind[s.fieldProfile[field] as number] === CREATURE;
   s.poolField[pool.count] = field;
   s.poolOnce[pool.count] = once ? 1 : 0;
+  s.poolCreature[pool.count] = creature ? 1 : 0;
   if (once) s.poolOnceN++;
+  if (creature) s.poolCreatureN++;
   addManaSource(pool, colours, amount);
 }
 
@@ -545,6 +559,7 @@ function enter(s: GameState, p: number, ready: number): void {
   s.fieldTurn[i] = t;
   s.fieldReady[i] = ready;
   s.fieldOnce[i] = s.manaOnce[p] ? (s.manaAmount[p] as number) : 0;
+  s.fieldTapped[i] = 0;
   s.onField[p] = (s.onField[p] as number) + 1;
   s.extraOnField += s.extraDrops[p] as number;
   s.drawOnField += s.drawTurn[p] as number;
@@ -604,6 +619,7 @@ function removeCommanders(s: GameState): void {
     s.fieldTurn[i] = s.fieldTurn[last] as number;
     s.fieldReady[i] = s.fieldReady[last] as number;
     s.fieldOnce[i] = s.fieldOnce[last] as number;
+    s.fieldTapped[i] = s.fieldTapped[last] as number;
     s.commandZone[c] = 1;
   }
   recomputeFieldColours(s);
@@ -616,6 +632,7 @@ function removeCommanders(s: GameState): void {
 function buildPool(s: GameState): void {
   clearManaPool(s.pool);
   s.poolOnceN = 0;
+  s.poolCreatureN = 0;
   const t = s.turn;
   for (let i = 0; i < s.fieldN; i++) {
     const p = s.fieldProfile[i] as number;
@@ -636,41 +653,56 @@ function saveAmounts(s: GameState, to: Uint8Array): number {
 function restoreAmounts(s: GameState, from: Uint8Array, count: number): void {
   const pool = s.pool;
   let once = 0;
+  let creatures = 0;
   for (let j = 0; j < count; j++) {
     pool.amount[j] = from[j] as number;
     if (s.poolOnce[j]) once++;
+    if (s.poolCreature[j]) creatures++;
   }
   pool.count = count;
   s.poolOnceN = once;
+  s.poolCreatureN = creatures;
+}
+
+/** Is pool entry `j` held back at payment tier `tier` (0: creatures and single-use, 1: single-use)? */
+function heldBack(s: GameState, j: number, tier: number): boolean {
+  return s.poolOnce[j] === 1 || (tier === 0 && s.poolCreature[j] === 1);
 }
 
 /**
- * Pays `cost` with X = `x`, single-use sources only when the rest cannot pay. Returns the mana spent, −1 when
- * it cannot be paid. With `commit`, single-use permanents remember the mana they have left.
+ * Pays `cost` with X = `x` in tiers: non-creature repeatable sources (lands, rocks) first, then mana
+ * creatures too (tapping one keeps it from attacking, CR 508.1a), then single-use sources. Returns the mana
+ * spent, −1 when it cannot be paid. With `commit`, single-use permanents remember the mana they have left
+ * and creatures that tapped for mana are marked tapped for this turn.
  */
 function payCost(s: GameState, cost: ManaCost, x: number, commit: boolean): number {
   const pool = s.pool;
   const before = totalMana(pool);
   const count = pool.count;
   let ok = false;
-  if (s.poolOnceN > 0) {
-    for (let j = 0; j < count; j++) {
-      if (!s.poolOnce[j]) continue;
-      s.hidden[j] = pool.amount[j] as number;
-      pool.amount[j] = 0;
+  for (let tier = 0; tier < 3 && !ok; tier++) {
+    // Skip a tier that would hold nothing back beyond the next one.
+    if (tier === 0 && s.poolCreatureN === 0) continue;
+    if (tier === 1 && s.poolOnceN === 0) continue;
+    if (tier < 2) {
+      for (let j = 0; j < count; j++) {
+        if (!heldBack(s, j, tier)) continue;
+        s.hidden[j] = pool.amount[j] as number;
+        pool.amount[j] = 0;
+      }
     }
     s.used.fill(0, 0, count);
     ok = pay(pool, cost, x, s.used, s.keep).ok;
-    for (let j = 0; j < count; j++) if (s.poolOnce[j]) pool.amount[j] = s.hidden[j] as number;
+    if (tier < 2)
+      for (let j = 0; j < count; j++) if (heldBack(s, j, tier)) pool.amount[j] = s.hidden[j] as number;
   }
-  if (!ok) {
-    s.used.fill(0, 0, count);
-    if (!pay(pool, cost, x, s.used, s.keep).ok) return -1;
-    if (commit) {
-      for (let j = 0; j < count; j++) {
-        const f = s.poolField[j] as number;
-        if (s.poolOnce[j] && f >= 0 && (s.used[j] as number) > 0) s.fieldOnce[f] = pool.amount[j] as number;
-      }
+  if (!ok) return -1;
+  if (commit) {
+    for (let j = 0; j < count; j++) {
+      const f = s.poolField[j] as number;
+      if (f < 0 || (s.used[j] as number) === 0) continue;
+      if (s.poolOnce[j]) s.fieldOnce[f] = pool.amount[j] as number;
+      if (s.poolCreature[j]) s.fieldTapped[f] = s.turn;
     }
   }
   return before - totalMana(pool);
@@ -1237,7 +1269,10 @@ function combat(s: GameState): void {
     const p = s.fieldProfile[i] as number;
     const pow = s.power[p] as number;
     if (pow === 0 || s.kind[p] !== CREATURE) continue;
-    if (s.fieldTurn[i] === t && ((s.flags[p] as number) & F_HASTE) === 0) continue; // CR 508.1a
+    // CR 508.1a: only untapped creatures that have haste or were controlled since the turn began attack; a
+    // creature that tapped for mana this turn stays home.
+    if (s.fieldTurn[i] === t && ((s.flags[p] as number) & F_HASTE) === 0) continue;
+    if (s.fieldTapped[i] === t) continue;
     dealt += pow;
     const c = s.commanderOf[p] as number;
     if (c >= 0) {
@@ -1330,6 +1365,7 @@ function resetGame(s: GameState): void {
   s.combosDone = s.deck.combos.length === 0;
   clearManaPool(s.pool);
   s.poolOnceN = 0;
+  s.poolCreatureN = 0;
 }
 
 /**
@@ -1371,6 +1407,7 @@ export function playGame(
     s.spent = 0;
     clearManaPool(s.pool);
     s.poolOnceN = 0;
+    s.poolCreatureN = 0;
     if (s.removeOn[t]) removeCommanders(s);
     if (s.drawOnField > 0) draw(s, s.drawOnField);
     if (!s.decked && (t > 1 || s.firstDraw)) draw(s, 1);

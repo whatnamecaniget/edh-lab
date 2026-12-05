@@ -370,6 +370,18 @@ describe("turn structure", () => {
     expect(fast.rec.killTurn).toBe(2);
   });
 
+  it("CR 508.1a: a mana creature that tapped for mana does not attack", () => {
+    // Turn 1: Forest, Llanowar Elves. Turn 2: two Forests and the Elves.
+    const tapped = play(stacked([forest, elves, forest, spell("Three", 3), ...forests(3)]), { maxTurns: 2 });
+    // The three-drop needs the Elves' mana: the Elves tap and stay home.
+    expect(tapped.state.onField[tapped.idx("Three")]).toBe(1);
+    expect(tapped.state.damage).toBe(0);
+    const unused = play(stacked([forest, elves, forest, spell("Two", 2), ...forests(3)]), { maxTurns: 2 });
+    // The two-drop is paid with the Forests first: the Elves stay untapped and attack for 1.
+    expect(unused.state.onField[unused.idx("Two")]).toBe(1);
+    expect(unused.state.damage).toBe(1);
+  });
+
   it("with three opponents a damage kill needs 120 damage", () => {
     const { rec } = play(stacked([forest, creature("Raider", "{G}", 10, true), ...forests(10)]), {
       maxTurns: 14,
@@ -725,7 +737,7 @@ describe("runGoldfish", () => {
     expect(runBatch(deck, opts, 2, 500)).not.toEqual(acc);
   });
 
-  it("4 workers x 2,500 games with deriveSeed batches equal 1 x 10,000 games with the same batch layout", () => {
+  it("10,000 games run as 2,000-game deriveSeed batches spread over 4 workers equal 1 x 10,000 games in one thread", () => {
     const opts = resolveOptions({ games: 10_000, seed: 7 });
     const single = runGoldfish(deck, opts);
     expect(single.games).toBe(10_000);
