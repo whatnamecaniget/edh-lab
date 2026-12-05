@@ -562,7 +562,7 @@ acceptance:
 - Tests against every real/synthetic fixture from T-070: exact expected JSON (golden files) plus property tests: games.length equals `-n`, every winner index is a valid seat, per-seat turn counts are monotone, a truncated log yields a warning and `endReason: "unknown"` and never throws.
 - `pnpm --filter @edh-lab/forge-runner parse <file>` prints the summary (used by the Actions step).
   commands: pnpm --filter @edh-lab/forge-runner test && pnpm --filter @edh-lab/forge-runner typecheck && pnpm check
-  notes: Reviewer checks each regex against raw fixture lines, not the builder's description. If fixtures are synthetic (T-070 fallback), list the unverified parsing assumptions in docs/forge-notes.md for Actions verification.
+  notes: Reviewer checks each regex against raw fixture lines, not the builder's description. Fixtures are REAL Forge 2.0.16 output (T-070); read docs/forge-notes.md first. Real-output facts the parser MUST honour: a clock stop prints `Stopping slow match as draw` before that game's block and Forge then still names a "winner" (every survivor "has won because all opponents have lost"), so count it as `timeout`, never a win; `Game Outcome: Turn N` is ceil(T/2), not the turn count, so count `Turn: Turn T (...)` lines; `Match Result` is a running total; each game's log is one block printed after the game ends; seats are `Ai(N)-<deck Name=>` in deck order, first player random; unknown cards appear on stderr as `An unsupported card was requested: "<name>" from "<set|null>".` (twice per card); CRLF/LF mix on Windows. Poison/decking/concede loss text was never observed (from Forge's language file only): parse leniently, `endReason: "unknown"` plus a warning.
 
 ### T-072 Core: gauntlet scheduler and win-rate statistics
 
@@ -605,7 +605,7 @@ acceptance:
 - Workflow reviewed for syntax (`npx actionlint` if fetchable, else careful reading); no secrets; external actions only at versions already used in this repo.
 - Cannot run without pushing: done when tests pass and an independent reviewer checks the workflow; Gate P4 (T-082) checks the real run.
   commands: pnpm --filter @edh-lab/forge-runner test && pnpm --filter @edh-lab/forge-runner typecheck && pnpm check
-  notes: ALWAYS pass a per-night `idPrefix` to `planPods` (`mergeResults` throws on repeated pod ids; keep one result per pod on retries). Core exports the gauntlet stats type at the package root as `GauntletDeckStats` (clashes with deck.ts `DeckStats`). Per-game time (T-070) decides whether 2,000 games fit. Forge AI vs 3 opponents can take 10-20 minutes in the worst case; the clock `-c` bounds it and timeouts are counted, never dropped.
+  notes: ALWAYS pass a per-night `idPrefix` to `planPods` (`mergeResults` throws on repeated pod ids; keep one result per pod on retries). Core exports the gauntlet stats type at the package root as `GauntletDeckStats` (clashes with deck.ts `DeckStats`). Measured in T-070 (Ryzen 5 9600X): ~9 s JVM+card-DB start per process, 8.5-62 s per game (median 15 s) single process, ~1 GB RSS at -Xmx2g, ~2 cores busy per process. Actions ubuntu-latest has 4 vCPUs (public repo) so budget ~2 concurrent processes per shard at ~40 s/game under load: ~3 games/min per shard; 2,400 games need ~800 shard-minutes (e.g. 8 shards x ~100 min): near the 120-min job cap, so keep a per-shard time budget (stop starting pods when 100 min used and report games played), run multiple games per JVM start with `-n` where seeds allow, and size `games` to what the shards actually finish. Forge must run with the install dir as working directory (else MissingResourceException); `sim` has no verbose flag (omit `-q` for the full log); `-s <seed>` makes a game reproducible. Forge does not check Commander legality in sim (our decks are already validated). Per-game results: the clock `-c` bounds games and timeouts are counted, never dropped.
 
 ### T-075 Calibration: goldfish vs Forge (extractors, comparison, tolerance report)
 
@@ -619,7 +619,7 @@ acceptance:
 - `scripts/gate/calibrate.mjs --results <dir> --decks <gauntlet.json>` prints a markdown table; the nightly (T-074, `calibrate: true`) can run the calibration pods. Tests use synthetic Forge metrics and a real goldfish report from the T-059 fixture deck.
 - Out of scope: running Forge. Without a real run the report says "pending real run".
   commands: pnpm --filter @edh-lab/forge-runner test && pnpm --filter @edh-lab/core test && pnpm check
-  notes: See docs/gate-p3.md for what goldfish does not model. A tolerance miss does not fail CI: the report says which side to fix (goldfish model or harness) and the orchestrator opens a follow-up task.
+  notes: Forge run command and fixtures: docs/forge-notes.md. Forge AI takes ~15 s median per game; calibration games vs do-nothing decks may end early or not at all (Forge "Stopping slow match" clock draws): choose a clock and ignore timeouts in end-turn stats. See docs/gate-p3.md for what goldfish does not model. A tolerance miss does not fail CI: the report says which side to fix (goldfish model or harness) and the orchestrator opens a follow-up task.
 
 ### T-076 Core: matchup model (speed vs interaction), fitted to Forge results
 
