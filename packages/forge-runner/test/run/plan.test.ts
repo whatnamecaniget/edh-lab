@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildCalibrationPlan, type CalibrationPlanInput } from "../../src/run/calibration-plan.ts";
+import {
+  buildCalibrationPlan,
+  type CalibrationPlanInput,
+  DEFAULT_CALIBRATION_GAMES_PER_DECK,
+} from "../../src/run/calibration-plan.ts";
 import { DO_NOTHING_IDS } from "../../src/run/decks.ts";
 import {
   buildNightPlan,
@@ -253,7 +257,7 @@ describe("buildCalibrationPlan (forge-calibrate.yml)", () => {
 
   it("plans only calibration pods: each deck against the three do-nothing decks, 5 games per pod", () => {
     const { plan, decks } = cal();
-    expect(plan.pods).toHaveLength(30 * 8); // ceil(40 / 5) pods per deck
+    expect(plan.pods).toHaveLength(30 * 24); // ceil(120 / 5) pods per deck
     expect(plan.calibration).toEqual(plan.pods.map((p) => p.id));
     expect(plan.sample).toEqual([]);
     expect(plan).toMatchObject({
@@ -262,7 +266,7 @@ describe("buildCalibrationPlan (forge-calibrate.yml)", () => {
       calibrationGamesPerPod: 5,
       calibrationClockSec: 60,
     });
-    expect(plan.games).toBe(30 * 8 * 5);
+    expect(plan.games).toBe(30 * 24 * 5);
     for (const p of plan.pods) {
       expect(p.seats).toHaveLength(4);
       expect(p.seats.filter((s) => (DO_NOTHING_IDS as readonly string[]).includes(s)).sort()).toEqual([
@@ -300,7 +304,7 @@ describe("buildCalibrationPlan (forge-calibrate.yml)", () => {
   });
 
   it("sizes the shards from the calibration capacity, up to maxShards, and warns when games are cut", () => {
-    expect(cal({ shardCapacity: 260 }).plan.shards).toBe(5); // 1,200 games / 260
+    expect(cal({ shardCapacity: 260 }).plan.shards).toBe(14); // 3,600 games / 260
     const tight = cal({ gamesPerDeck: 200, maxShards: 4 });
     expect(tight.plan.shards).toBe(4);
     expect(tight.plan.warnings.join(" ")).toMatch(/6000 calibration games but 4 shards finish about 1040/);
@@ -315,6 +319,21 @@ describe("buildCalibrationPlan (forge-calibrate.yml)", () => {
       calibrationGamesPerPod: 4,
       calibrationClockSec: 90,
     });
+  });
+
+  it("first real calibration run: 0.3 process-min a game, so 120 games x 30 decks take 6 shards of ~75 min", () => {
+    // Run 47560912426: 1,200 games on 5 shards of 2 processes, slowest shard 30.8 min = 0.26 process-min a game.
+    expect(CALIBRATION_MIN_PER_GAME).toBe(0.3);
+    expect(DEFAULT_CALIBRATION_GAMES_PER_DECK).toBe(120);
+    const cap = shardCapacity(2, 100, CALIBRATION_MIN_PER_GAME);
+    expect(cap).toBe(666);
+    const { plan } = cal({ shardCapacity: cap });
+    expect(plan.games).toBe(3600);
+    expect(plan.shards).toBe(6);
+    expect(plan.shards).toBeLessThanOrEqual(20);
+    expect(plan.warnings).toEqual([]);
+    // 600 games a shard at the measured 30.8 / 240 shard-min a game: ~77 min, inside the 100-min budget.
+    expect((plan.games / plan.shards) * (30.78 / 240)).toBeLessThan(80);
   });
 
   it("refuses an empty gauntlet or bad numbers", () => {

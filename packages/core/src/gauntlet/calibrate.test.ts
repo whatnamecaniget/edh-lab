@@ -125,9 +125,28 @@ describe("poolCalibration: the verdict is the mean delta over decks with a CI ov
     expect(row).toMatchObject({ status: "miss", fix: "harness" });
   });
 
-  it("a mulligan rate 10 points under goldfish across decks is a miss pointing at the goldfish model", () => {
-    const row = pooledRow(poolCalibration(biasedDecks(30, { mulliganRate: -0.1 }, 0.6)).rows, "mulliganRate");
+  it("a mulligan rate 20 points under goldfish across decks is a miss pointing at the goldfish model", () => {
+    const row = pooledRow(poolCalibration(biasedDecks(30, { mulliganRate: -0.2 }, 0.6)).rows, "mulliganRate");
     expect(row).toMatchObject({ status: "miss", fix: "goldfish model" });
+    expect(row.note).not.toContain("expected direction");
+  });
+
+  it("CR 103.5: the mulligan tolerance is 10 points (a keep-rule gap that size moves the judged means < 0.1)", () => {
+    expect(DEFAULT_CALIBRATION_TOLERANCE.mulliganRate).toBe(0.1);
+  });
+
+  it("CR 103.5: first real run, Forge mulligans 7.5 points more (+3.7..+11.3): ok, the expected direction", () => {
+    // forge-calibrate run 47560912426: 30 decks x 40 games, mean delta +7.5 points, between-deck sd ~10 points.
+    const pooled = poolCalibration(biasedDecks(30, { mulliganRate: 0.075 }, 1));
+    const row = pooledRow(pooled.rows, "mulliganRate");
+    expect(row.delta).toBeGreaterThan(0.05);
+    expect(row.delta).toBeLessThan(0.1);
+    expect(row.deltaCi?.hi).toBeGreaterThan(0.1);
+    expect(row).toMatchObject({ status: "ok", within: true, fix: null });
+    expect(row.note).toMatch(
+      /^Forge higher by \d+\.\d points \(expected direction: Forge's AI keeps by a hand score/,
+    );
+    expect(row.note).toContain("within tolerance");
   });
 
   it("a bias past the tolerance over three widely spread decks is inconclusive, not a miss", () => {

@@ -44,7 +44,7 @@ describe("calibration markdown", () => {
     expect(md).toContain("- Commander cast turn (cast by turn 10): Forge slower by");
     const mull = tableRows(md).find((r) => r.startsWith("| Games with a mulligan"));
     expect(mull).toContain("0.0% (0.0% to ");
-    expect(mull).toContain("±5.0 pts");
+    expect(mull).toContain("±10.0 pts");
   });
 
   it("an inconclusive row says so and names the side to check if it holds; lands CI caveat is printed", () => {

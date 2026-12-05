@@ -3,8 +3,10 @@
 // calibration deck, plays the same deck in goldfish and prints the verdict pooled over decks (core
 // poolCalibration: per metric the mean of the decks' deltas with a 95% interval over decks), how far the Forge
 // games got (share reaching own turn 7: the check that the calibration clock is long enough), then a table per
-// deck (informational). Decks without Forge games say "pending real run". A tolerance miss never fails: the
-// exit code is 0 unless the inputs are unusable. forge-calibrate.yml runs it with --max-turns 7.
+// deck (informational). Decks without Forge games say "pending real run"; decks Forge cannot pilot like goldfish
+// (forge-runner `HARNESS_EXCLUSIONS`, T-086) show "harness-excluded: <reason>" and are not pooled. A tolerance
+// miss never fails: the exit code is 0 unless the inputs are unusable. forge-calibrate.yml runs it with
+// --max-turns 7.
 //
 // Usage:
 //   node --experimental-transform-types --no-warnings scripts/gate/calibrate.mjs \
@@ -37,6 +39,7 @@ import {
   calibrationMarkdown,
   calibrationRunStats,
   collectCalibration,
+  harnessExclusion,
 } from "../../packages/forge-runner/src/calibrate/index.ts";
 import { forgeName } from "../../packages/forge-runner/src/dck.ts";
 
@@ -156,13 +159,20 @@ function goldfish(deck) {
   return toReport(runGoldfish(compiled, resolveOptions({ games, seed, maxTurns, opponents: 3 })));
 }
 
+const commandersById = new Map(refs.map((r) => [r.id, r.commanders]));
 const sections = gauntlet.decks.map((deck) => {
   const report = goldfish(deck);
   if (typeof report === "string") return { deck: deck.name, report: null, why: report };
   const forge = collected.byDeck[deck.id] ?? [];
-  return { deck: deck.name, report: compareMetrics(forge, report, DEFAULT_CALIBRATION_TOLERANCE) };
+  const excluded = harnessExclusion(commandersById.get(deck.id) ?? []);
+  return {
+    deck: deck.name,
+    report: compareMetrics(forge, report, DEFAULT_CALIBRATION_TOLERANCE),
+    ...(excluded !== null ? { excluded } : {}),
+  };
 });
-const reports = sections.flatMap((s) => (s.report ? [s.report] : []));
+// Harness-excluded decks keep their own rows but stay out of the verdict (T-086).
+const reports = sections.flatMap((s) => (s.report && s.excluded === undefined ? [s.report] : []));
 const pooled = reports.length > 0 ? poolCalibration(reports, DEFAULT_CALIBRATION_TOLERANCE) : null;
 const run = calibrationRunStats(collected.runs);
 

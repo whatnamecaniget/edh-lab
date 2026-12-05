@@ -13,6 +13,7 @@ export {
   collectCalibration,
   DO_NOTHING_PREFIX,
 } from "./collect.ts";
+export { HARNESS_EXCLUSIONS, type HarnessExclusion, harnessExclusion } from "./exclude.ts";
 export {
   type CalibrationMarkdownOptions,
   type CalibrationSection,

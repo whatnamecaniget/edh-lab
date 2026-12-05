@@ -24,13 +24,14 @@ name: forge-calibrate
 # - 4-player pods, not 2-player: the 2-player probe was 4x faster but changed the metrics (games won before own
 #   turn 7: 5 of 20 vs 1 of 20; 3 wins before the commander was cast vs 0), and in 2-player the starting player
 #   skips its first draw (CR 103.8a), which goldfish does not model by default.
-# - MIN_PER_GAME 0.75: planned wall minutes per game per process. Local: 19.5 s per game with the JVM start;
-#   a runner is ~2.5x slower but a game never runs past the clock, so ~0.5 min is expected. Too high only ends
-#   shards early; too low skips the last rounds. The first run's calibration-summary.json gives the real
-#   figure: MIN_PER_GAME = CONCURRENCY x shardMinutesPerGame (printed in the step summary).
-# - 40 games per deck, 30 decks = 1,200 games / (2 x 100 / 0.75 = 266 per shard) = 5 shards (MAX_SHARDS 20 is
-#   GitHub Free's limit of jobs at once; 20 shards would take ~5,300 games).
-# Runner time: ~5 x 110 = ~550 minutes a week; free while the repo is public.
+# - MIN_PER_GAME 0.3: wall minutes per game per process (T-086). First run (47560912426): 1,200 games on 5
+#   shards, slowest 30.8 min = 0.128 shard-min a game x CONCURRENCY 2 = 0.26; 0.3 keeps ~15% margin. Too high
+#   only ends shards early; too low skips the last rounds. Each run's step summary prints the measured figure
+#   (MIN_PER_GAME = CONCURRENCY x shardMinutesPerGame).
+# - 120 games per deck (T-086; 40 left the per-deck and mulligan intervals too wide to judge), 30 decks =
+#   3,600 games / (2 x 100 / 0.3 = 666 per shard) = 6 shards of ~77 min at the measured cost (MAX_SHARDS 20 is
+#   GitHub Free's limit of jobs at once). One run takes ~1.5 h end to end.
+# Runner time: ~6 x 85 = ~510 minutes a week; free while the repo is public.
 #
 # Scheduled for Sunday afternoon (UTC), clear of data-nightly (02:17), data-weekly (Monday 03:41) and
 # forge-nightly (04:23, ~2.5 h). No secrets; publishing uses the job's GITHUB_TOKEN.
@@ -43,7 +44,7 @@ on:
       games_per_deck:
         description: "Calibration games per archetype deck"
         required: false
-        default: "40"
+        default: "120"
 
 permissions:
   contents: read
@@ -56,7 +57,7 @@ env:
   MAX_SHARDS: "20"
   CONCURRENCY: "2"
   BUDGET_MIN: "100"
-  MIN_PER_GAME: "0.75"
+  MIN_PER_GAME: "0.3"
   GAMES_PER_POD: "5"
   CLOCK_SEC: "60"
   # Goldfish turns the report compares up to (own turn 7: the lands-at-7 row needs it).
@@ -98,7 +99,7 @@ jobs:
         run: |
           set -euo pipefail
           args=(--calibration-only --out "$RUNNER_TEMP/plan" --night "$(date -u +%Y-%m-%d)"
-            --games-per-deck "${GAMES_PER_DECK:-40}" --games-per-pod "$GAMES_PER_POD" --clock "$CLOCK_SEC"
+            --games-per-deck "${GAMES_PER_DECK:-120}" --games-per-pod "$GAMES_PER_POD" --clock "$CLOCK_SEC"
             --max-shards "$MAX_SHARDS" --concurrency "$CONCURRENCY" --budget-min "$BUDGET_MIN"
             --min-per-game "$MIN_PER_GAME")
           if [ -f "$RUNNER_TEMP/in/archetypes.json" ]; then args+=(--archetypes "$RUNNER_TEMP/in/archetypes.json"); fi

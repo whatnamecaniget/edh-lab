@@ -266,15 +266,15 @@ README for each file. Decks: `scripts/forge/make-fixture-decks.mjs` (4 `buildDec
 - Run `sim` WITHOUT `-q` (the full log is needed). Keep every calibration game's raw stdout (`keepLogs: "all"`) as `*.txt` or `*.log` (`.gz` allowed) in a results directory of its own (searched recursively). Never keep a crashed attempt next to its retry (complete games would count twice). Games without a `Game Result:` line are skipped.
 - Since T-084: **5 games per Forge process** (`-n 5`, one `-s` seed per pod) and a **60 s clock**; the report compares up to own turn 7 (`--max-turns 7`). T-075 asked for one `-s` seed per game; that rule is relaxed: the games of one process are independent shuffles from the pod's seed (different card ids, hands and first land drops in every game of the probe), and the only carried-over state is who starts (the lowest-seated loser of the previous game, see the first-nightly notes). In a 4-player game nobody skips the first draw (CR 103.8c), so who starts does not change any own-turn metric. Clock stops are excluded from the win-turn row and, unless they reached the horizon, from the commander rows.
 - Report step inputs: `archetypes.json` as `--decks`; `cards.json.gz`, `roles.json`, `combos.json.gz` from `data` (or `--cards/--roles/--combos`). Run: `node --experimental-transform-types --no-warnings scripts/gate/calibrate.mjs --results <dir> --decks archetypes.json --max-turns 7 [--out report.md]` (exit 0 even on misses).
-- **Verdict (T-084): pooled over decks** (core `poolCalibration`): per metric the mean of the decks' deltas (Forge - goldfish, each deck the same weight) with a 95% t interval over decks, judged by the T-075 rule (a "miss" only when the whole interval lies outside the tolerance, otherwise "inconclusive" past it). A harness or goldfish-model bias moves every deck the same way, so 30 decks x ~40 games resolve +-0.75 turns and +-0.6 lands easily; each deck's own rows stay in the report as information only. The report also has a "Forge run" section: the share of games reaching own turn 7, games won before it, games the clock cut before it, clock stops, own turns (p10/median/p90) and Forge ms per game.
+- **Verdict (T-084): pooled over decks** (core `poolCalibration`): per metric the mean of the decks' deltas (Forge - goldfish, each deck the same weight) with a 95% t interval over decks, judged by the T-075 rule (a "miss" only when the whole interval lies outside the tolerance, otherwise "inconclusive" past it). A harness or goldfish-model bias moves every deck the same way, so 30 decks x ~40 games resolve +-0.75 turns and +-0.6 lands easily (since T-086 ~120 games a deck); each deck's own rows stay in the report as information only. The report also has a "Forge run" section: the share of games reaching own turn 7, games won before it, games the clock cut before it, clock stops, own turns (p10/median/p90) and Forge ms per game.
 - Known bias: Forge's log shows land drops only (`Land:`), so ramp decks read low on lands versus goldfish. Only the first partner commander is compared.
-- Do-nothing deck: 99 Wastes under Progenitus (never castable). In the probe they only played Wastes and passed; they take the free first mulligan (all-Wastes hands) like everyone.
+- Do-nothing deck: 99 Wastes under Progenitus (never castable). In the probe they only played Wastes and passed; they mulligan all-Wastes hands down to five (Forge's AI keep rule sends back a hand of only lands).
 
 ## Calibration runs (`forge-calibrate.yml`, T-084)
 
 Calibration left the nightly (the nightly spends 100% on the gauntlet; the plan's `--calibrate` path is kept,
-off). The weekly/dispatch workflow plans with `plan --calibration-only` (`buildCalibrationPlan`): 40 games per
-deck in pods of 5, round by round with the deck order shifted every round so a shard that runs out of time cuts
+off). The weekly/dispatch workflow plans with `plan --calibration-only` (`buildCalibrationPlan`): 120 games per
+deck (T-086; 40 before) in pods of 5, round by round with the deck order shifted every round so a shard that runs out of time cuts
 every deck about equally, the deck's seat rotating over its pods.
 
 Local probe that chose the settings (this desktop, Forge 2.0.16, 2 processes, `-n 5 -c 60`, Krenko, Urza,
@@ -301,4 +301,43 @@ Atraxa and Tifa from `archetypes.json`, 5 games each, scratch only):
 - **What the first forge-calibrate run must report** (step summary and `forge/calibration-summary.json`):
   the share of games reaching own turn 7 (keep the clock if >= ~90%, else raise it), clock stops, Forge ms per
   game, and `shardMinutesPerGame` x CONCURRENCY = the real `MIN_PER_GAME` (planned 0.75; set it in the
-  workflow env and `CALIBRATION_MIN_PER_GAME`), plus skipped pods (should be 0 at 5 shards).
+  workflow env and `CALIBRATION_MIN_PER_GAME`), plus skipped pods (should be 0 at 5 shards). Done: see below.
+
+### First calibration run and its follow-ups (T-086)
+
+forge-calibrate run 47560912426 (2026-12-05, 30 decks x 40 games, 5 shards; logs on `data` under
+`forge/calibration-logs/`): own turn 7 reached in 99.1% of games (the 60 s clock stays), 41 clock stops, 0
+skipped pods. Verdict before T-086: inconclusive (mulligan row). After T-086 the same logs give **ok** (29 decks).
+
+- **Cost.** Slowest shard 30.8 min for 240 games = 0.128 shard-min = 0.26 process-min a game (planned 0.75).
+  `CALIBRATION_MIN_PER_GAME` and the workflow's `MIN_PER_GAME` are 0.3 (~15% margin); the default is now 120
+  games a deck: 3,600 games / 666 a shard = 6 shards of ~77 min, ~1.5 h a run, ~510 runner minutes.
+- **Mulligans: same definition, different keep rule (a real model difference, not a bug).** Both sides count
+  the free first mulligan (CR 103.5c): Forge logs it as `has mulliganed down to 7 cards` and `extractMetrics`
+  counts it; goldfish's `openingHand` counts it in `mulligans` and the report's `keep7` is "no mulligan at all".
+  Forge 26.5% vs goldfish 19.0% of games with a mulligan; Forge has more at every depth (1: 19.9% vs 15.4%;
+  2+: 6.6% vs 3.6%) and differs a lot by deck (Pantlaza 55%, The Necrobloom 50%, Teval 40%; Hakbal and Breya
+  10%; binomial noise at 40 games is ~7 points). Why: Forge 2.0.16's AI keeps with
+  `forge.ai.simulation.OpeningHand.keep` (bytecode read with `javap`; the old `ComputerUtil.scoreHand` path is
+  not used, as it would keep the do-nothing decks' all-Wastes hands, which the logs show going to five). That
+  rule needs a mana land, two lands for 6+ cards unless it has 2 cheap mana sources, and fewer than size-1
+  lands; then it scores the hand 0-100 from the odds of drawing the lands its deck archetype wants by a turn
+  (hypergeometric), cheap castable plays with colour credit and archetype/commander key cards, takes 15 off a
+  5-lands-in-7 hand with 2 or fewer spells (not for ramp/lands decks), and keeps at >= 55 (7 cards), 45 (6),
+  30 (5). Goldfish keeps any 2-5 lands. So Forge also sends back 2-landers without early plays and 5-landers
+  with few spells, deck by deck. It matters little for what calibration judges: over the 30 archetypes a
+  goldfish 2-4 lands rule (+5.7 points of mulligans) moves the commander turn by +0.01 and lands at turn 5 by
+  -0.05; a 3-5 lands rule (+28 points) by -0.07 and +0.20. Hence: the mulligan row has the expected direction
+  "Forge higher" (Forge's AI keeps by a hand score) and a tolerance of +-10 points (was 5): a gap that size
+  moves the judged rows by under 0.1. The first run's +7.5 (CI +3.7..+11.3) is ok. Goldfish's rule is kept.
+- **Anti-Venom, Horrifying Healer: harness-excluded.** Commander cast in 3 of 40 games, on own turns 10, 11
+  and 19, each right after a creature card reached its graveyard (Sun Titan, Codsworth, Witch Enchanter), with
+  5 or more lands (mostly Plains) by own turn 7 in 35 of 40 games. Its card script is fine ({W}{W}{W}{W}{W}, enter trigger
+  "if he was cast, return target creature card from your graveyard"). Forge's `AiController.checkETBEffects`
+  asks the trigger's AI `doTrigger(mandatory = false)` before casting a creature; with no legal target (the
+  trigger would be removed, CR 603.3d) that says no, so the AI holds the commander. Against idle opponents
+  nothing dies, so this is Forge's pilot, not our harness or goldfish. `HARNESS_EXCLUSIONS`
+  (`packages/forge-runner/src/calibrate/exclude.ts`) lists it: the deck is still played and its own rows shown
+  as "harness-excluded: <reason>", but `calibrate.mjs` leaves it out of the pooled verdict. Recheck after a
+  Forge upgrade. (Sythis, Arabella, Hearthhull and Y'shtola had per-deck commander-turn misses at 40 games;
+  not yet examined, the pooled commander row is ok.)

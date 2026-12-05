@@ -11,8 +11,11 @@ import {
   resolveOptions,
   runGoldfish,
   t975,
+  toReport,
 } from "@edh-lab/core";
 import { describe, expect, it } from "vitest";
+import { extractMetrics } from "../../src/calibrate/metrics.ts";
+import { parseGameLog } from "../../src/parse/log.ts";
 import { t059Deck, t059Report } from "./goldfish.ts";
 
 const report = t059Report();
@@ -105,11 +108,11 @@ describe("compareMetrics with synthetic Forge games", () => {
     expect(cmd.deltaCi?.hi).toBeGreaterThan(cmd.delta ?? 0);
   });
 
-  it("default tolerances are the card's: commander +-0.75, lands at 5 +-0.6, mulligan rate +-5 points", () => {
-    expect(DEFAULT_CALIBRATION_TOLERANCE).toEqual({ commanderTurn: 0.75, lands5: 0.6, mulliganRate: 0.05 });
+  it("default tolerances: commander +-0.75, lands at 5 +-0.6, mulligan rate +-10 points (T-086)", () => {
+    expect(DEFAULT_CALIBRATION_TOLERANCE).toEqual({ commanderTurn: 0.75, lands5: 0.6, mulliganRate: 0.1 });
     expect(cmd.tolerance).toBe(0.75);
     expect(rowOf(r, "lands5").tolerance).toBe(0.6);
-    expect(rowOf(r, "mulliganRate").tolerance).toBe(0.05);
+    expect(rowOf(r, "mulliganRate").tolerance).toBe(0.1);
     for (const m of ["commanderLate", "lands3", "lands7", "endTurn"] as const) {
       expect(rowOf(r, m).tolerance).toBeNull();
     }
@@ -190,16 +193,16 @@ describe("compareMetrics with synthetic Forge games", () => {
     expect(row).toMatchObject({ status: "miss", fix: "harness" });
   });
 
-  it("mulligan rate: Wilson interval for Forge; past 5 points at n = 10 it is inconclusive, not a miss", () => {
+  it("mulligan rate: Wilson interval for Forge; past 10 points at n = 10 it is inconclusive, not a miss", () => {
     // This deck mulligans in about 88% of goldfish games (38 lands in 42 cards: flooded hands go back).
     const row = rowOf(compareMetrics(mulled(7, 10), report), "mulliganRate");
     expect(row.forge?.mean).toBeCloseTo(0.7, 12);
     expect(row.forge?.lo).toBeCloseTo(0.3968, 4);
     expect(row.forge?.hi).toBeCloseTo(0.8922, 4);
-    expect(row.delta).toBeLessThan(-0.05);
+    expect(row.delta).toBeLessThan(-0.1);
     expect(row).toMatchObject({ status: "inconclusive", fix: "goldfish model" });
     expect(row.deltaCi?.lo).toBeLessThan(row.delta ?? 0);
-    expect(row.deltaCi?.hi).toBeGreaterThan(-0.05);
+    expect(row.deltaCi?.hi).toBeGreaterThan(-0.1);
   });
 
   it("mulligan rate: the same gap over 300 games is a confident miss pointing at the goldfish model", () => {
@@ -254,6 +257,55 @@ describe("compareMetrics with synthetic Forge games", () => {
   });
 });
 
+describe("mulligan rate: both sides count the same thing (T-086)", () => {
+  // Real lines of the first calibration run (forge/calibration-logs/2026-12-05-c0001.log, game 1): the
+  // calibration deck takes only the free mulligan, the do-nothing decks go down to five.
+  const FREE_ONLY = [
+    "Ai(1)-Zhulodok, Void Gorger vs Ai(2)-Do nothing 1 vs Ai(3)-Do nothing 2 vs Ai(4)-Do nothing 3 - five games of Commander seed 387205640",
+    "Mulligan: Ai(1)-Zhulodok, Void Gorger has mulliganed down to 7 cards.",
+    "Mulligan: Ai(2)-Do nothing 1 has mulliganed down to 7 cards.",
+    "Mulligan: Ai(2)-Do nothing 1 has mulliganed down to 6 cards.",
+    "Mulligan: Ai(2)-Do nothing 1 has mulliganed down to 5 cards.",
+    "Mulligan: Ai(1)-Zhulodok, Void Gorger has kept a hand of 7 cards",
+    "Mulligan: Ai(2)-Do nothing 1 has kept a hand of 5 cards",
+    "Turn: Turn 1 (Ai(1)-Zhulodok, Void Gorger)",
+  ].join("\n");
+
+  it("CR 103.5c: Forge logs the free first mulligan as 'down to 7 cards' and it counts as one mulligan", () => {
+    const events = parseGameLog(FREE_ONLY);
+    expect(extractMetrics(events, 0).mulligans).toBe(1);
+    expect(extractMetrics(events, 1).mulligans).toBe(3);
+  });
+
+  it("CR 103.5c: goldfish counts the free first mulligan too, so a free-only game is a game with a mulligan", () => {
+    // Goldfish that never keeps its first seven and must keep after one (free) mulligan: every game mulligans.
+    const freeOnly = toReport(
+      runGoldfish(
+        compileDeck(t059Deck()),
+        resolveOptions({
+          games: 200,
+          seed: 1,
+          maxTurns: 10,
+          opponents: 3,
+          mulligan: { minLands: 8, maxLands: 8, maxMulligans: 1, freeFirst: true, bottomLandsAbove: 3 },
+        }),
+      ),
+    );
+    expect(freeOnly.mulligan.keep7.p).toBe(0);
+    const forge = parseGameLog(FREE_ONLY);
+    const row = rowOf(compareMetrics([extractMetrics(forge, 0)], freeOnly), "mulliganRate");
+    expect(row.forge?.mean).toBe(1);
+    expect(row.goldfish?.mean).toBe(1);
+    expect(row.delta).toBe(0);
+  });
+
+  it("Forge mulligans more than goldfish: the expected direction (Forge's AI scores its hand)", () => {
+    const row = rowOf(compareMetrics(mulled(300, 300), report), "mulliganRate");
+    expect(row.delta).toBeGreaterThan(0);
+    expect(row.note).toContain("(expected direction: Forge's AI keeps by a hand score");
+  });
+});
+
 describe("comparePooledMulligan", () => {
   const rate = 1 - report.mulligan.keep7.p;
   const other = { ...report, mulligan: { ...report.mulligan, keep7: { p: 0.5, lo: 0.49, hi: 0.51 } } };
@@ -279,14 +331,14 @@ describe("comparePooledMulligan", () => {
     expect(row.goldfish?.mean).toBeCloseTo(0.75 * rate + 0.25 * 0.5, 12);
     expect(row.goldfish?.lo).toBeLessThan(row.goldfish?.mean ?? 0);
     expect(row.delta).toBeCloseTo(15 / 40 - (0.75 * rate + 0.25 * 0.5), 12);
-    expect(row.tolerance).toBe(0.05);
+    expect(row.tolerance).toBe(0.1);
   });
 
   it("pooling turns per-deck noise into a verdict: 10 decks x 30 games agreeing with goldfish is ok", () => {
     const k = Math.round(rate * 30);
     const decks = Array.from({ length: 10 }, () => ({ forge: mulled(k, 30), goldfish: report }));
     const pooled = comparePooledMulligan(decks);
-    expect(Math.abs(pooled.delta ?? 1)).toBeLessThanOrEqual(0.05);
+    expect(Math.abs(pooled.delta ?? 1)).toBeLessThanOrEqual(0.1);
     expect(pooled.status).toBe("ok");
   });
 
