@@ -12,5 +12,7 @@ test-results/
 # large generated data lives on the `data` branch, never on main
 /data-out/
 /packages/data/.cache/
+# Forge install dir (scripts/forge/install.mjs .forge); never commit Forge itself
+/.forge/
 .claude/worktrees/
 .claude/*.out

@@ -1,0 +1,219 @@
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+The card A-Alrund's Epiphany was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Baba Lysaga, Night Witch was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Divide by Zero was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Esika's Chariot was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Faceless Haven was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Fires of Invention was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Goldspan Dragon was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Hullbreaker Horror was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Kumano Faces Kakkazan was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Luminarch Aspirant was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Monster Manual was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Omnath, Locus of Creation was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-The Meathook Massacre was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Unholy Heat was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Blinding Radiance was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Goblin Bruiser was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Ogre Painbringer was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Titanic Pelagosaur was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Treetop Recluse was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+Warning: default (ie. inherited from base class) implementation of confirmAction is used by Tifa Lockhart for forge.ai.ability.PermanentCreatureAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Sublime Epiphany for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of confirmAction is used by Y'shtola, Night's Blessed for forge.ai.ability.PermanentCreatureAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of confirmAction is used by Krenko, Mob Boss for forge.ai.ability.PermanentCreatureAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of confirmAction is used by Krenko, Mob Boss for forge.ai.ability.PermanentCreatureAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of confirmAction is used by Edgar Markov for forge.ai.ability.PermanentCreatureAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of confirmAction is used by Tifa Lockhart for forge.ai.ability.PermanentCreatureAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of confirmAction is used by Tifa Lockhart for forge.ai.ability.PermanentCreatureAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of confirmAction is used by Tifa Lockhart for forge.ai.ability.PermanentCreatureAi. Consider declaring an overloaded method
+SVar 'Double' not found in ability, fallback to Card (Tifa Lockhart). Ability is ()
+SVar 'Double' not defined in Card (Tifa Lockhart)
+No AI assigned for API: ChangeText
+SVar 'Double' not found in ability, fallback to Card (Tifa Lockhart). Ability is ()
+SVar 'Double' not defined in Card (Tifa Lockhart)
+SVar 'Double' not found in ability, fallback to Card (Tifa Lockhart). Ability is ()
+SVar 'Double' not defined in Card (Tifa Lockhart)
+SVar 'Double' not found in ability, fallback to Card (Tifa Lockhart). Ability is ()
+SVar 'Double' not defined in Card (Tifa Lockhart)
+SVar 'Double' not found in ability, fallback to Card (Tifa Lockhart). Ability is ()
+SVar 'Double' not defined in Card (Tifa Lockhart)
+SVar 'Double' not found in ability, fallback to Card (Tifa Lockhart). Ability is ()
+SVar 'Double' not defined in Card (Tifa Lockhart)
+Warning: default (ie. inherited from base class) implementation of confirmAction is used by Y'shtola, Night's Blessed for forge.ai.ability.PermanentCreatureAi. Consider declaring an overloaded method
+Warning: default (ie. inherited from base class) implementation of confirmAction is used by Edgar Markov for forge.ai.ability.PermanentCreatureAi. Consider declaring an overloaded method
+SVar 'Double' not found in ability, fallback to Card (Tifa Lockhart). Ability is ()
+SVar 'Double' not defined in Card (Tifa Lockhart)
+SVar 'Double' not found in ability, fallback to Card (Tifa Lockhart). Ability is ()
+SVar 'Double' not defined in Card (Tifa Lockhart)
+SVar 'Double' not found in ability, fallback to Card (Tifa Lockhart). Ability is ()
+SVar 'Double' not defined in Card (Tifa Lockhart)
+SVar 'Double' not found in ability, fallback to Card (Tifa Lockhart). Ability is ()
+SVar 'Double' not defined in Card (Tifa Lockhart)
+Warning: default (ie. inherited from base class) implementation of confirmAction is used by Krenko, Mob Boss for forge.ai.ability.PermanentCreatureAi. Consider declaring an overloaded method
+SVar 'Double' not found in ability, fallback to Card (Tifa Lockhart). Ability is ()
+SVar 'Double' not defined in Card (Tifa Lockhart)
+SVar 'Double' not found in ability, fallback to Card (Tifa Lockhart). Ability is ()
+SVar 'Double' not defined in Card (Tifa Lockhart)
+SVar 'Double' not found in ability, fallback to Card (Tifa Lockhart). Ability is ()
+SVar 'Double' not defined in Card (Tifa Lockhart)
+SVar 'Double' not found in ability, fallback to Card (Tifa Lockhart). Ability is ()
+SVar 'Double' not defined in Card (Tifa Lockhart)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Tifa Lockhart). Ability is ()
+SVar 'Double' not defined in Card (Tifa Lockhart)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+Warning: default (ie. inherited from base class) implementation of confirmAction is used by Krenko, Mob Boss for forge.ai.ability.PermanentCreatureAi. Consider declaring an overloaded method
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+Warning: default (ie. inherited from base class) implementation of confirmAction is used by Edgar Markov for forge.ai.ability.PermanentCreatureAi. Consider declaring an overloaded method
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+Warning: default (ie. inherited from base class) implementation of confirmAction is used by Krenko, Mob Boss for forge.ai.ability.PermanentCreatureAi. Consider declaring an overloaded method
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
+SVar 'Double' not found in ability, fallback to Card (Unnatural Growth). Ability is ()
+SVar 'Double' not defined in Card (Unnatural Growth)
