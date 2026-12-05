@@ -1,22 +1,24 @@
-# Handoff (local orchestrator, 2026-12-04, session 5 → 6) — read this first, then ops/STATE.md, ops/TASKS.md
+# Handoff (local orchestrator, 2026-12-05, session 6 -> 7) — read this first, then ops/STATE.md, ops/TASKS.md
 
-Local rules: repo D:\Claude\edh-lab; max 3 builder/reviewer agents (integrators don't count); models/effort per ORCHESTRATOR §5; agents use `isolation: "worktree"` (never reuse old worktrees); a different agent reviews every task (opus/high for sim/rules logic); two failed rounds → escalate a tier (opus xhigh); UI tasks need visual review (avg >= 8, none < 7). Windows: build `MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab pnpm build`; Playwright needs `vite preview --port <PORT> --strictPort` after the build (only for apps/web changes); no python; `pnpm exec biome format --write ops` before committing ops. Integrator = haiku/low in the main checkout (merge --no-ff, install+check+test+build, NO push while push is blocked; I used a prompt like: merge, resolve sim/index.ts export conflicts alphabetically, run checks, report hash). Reviewers/builders that were resumed via SendMessage keep context (e.g. reviewer a04d254db9d5bc356 for sim profiles, a62295843794310ae for mana).
+Local rules: repo D:\Claude\edh-lab; max 3 builder/reviewer agents (integrators don't count); models/effort per ORCHESTRATOR §5; agents use `isolation: "worktree"` (never reuse old worktrees; if a worktree vanishes after a usage-limit cutoff the agent may create one outside `.claude/`, e.g. D:\Claude\edh-lab-tNNN — delete such dirs after merge); a different agent reviews every task (opus/high for sim/rules logic); two failed rounds -> escalate a tier; UI tasks need visual review (avg >= 8, none < 7) with screenshots generated LOCALLY (push blocked, so no ci-status: builder runs scripts/ci/screens.mjs or the e2e with SHOT_DIR). Windows: build `MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab pnpm build`; Playwright needs `vite preview --port <PORT> --strictPort` + PW_CHANNEL=chrome + PW_PORT; no python; `pnpm exec biome format --write ops` before committing ops. Integrator = haiku/low in the main checkout (merge --no-ff, install+check+test+build, NO push). Resume reviewers/builders with SendMessage to keep context. Agents may need `node --experimental-transform-types` for TS scripts.
 
 ## !! PUSH BLOCKED
 
-`gh auth status` shows Syberialist active → push 403. Do NOT switch accounts; tell the owner. Local main is ~25 commits ahead of origin/main. Once the account is whatnamecaniget: `git push origin main`, then check ci-status latest.json sha == HEAD and fix red first.
+`gh auth status` shows Syberialist active -> push 403. Do NOT switch accounts; tell the owner. Local main is ~60 commits ahead of origin/main (stale at 8bfa771). Once the account is whatnamecaniget: `git push origin main`, check ci-status latest.json sha == HEAD and fix red first, then read the `goldfish bench:` line from the CI job log into docs/gate-p3.md row 2.
 
-## Done this session (local main, HEAD 2801e7d)
+## Done this session (local main, HEAD after ops commit)
 
-T-065, Gate P2 recheck PASS (F6 partial = owner import), Phase 3 cards in TASKS.md, T-050 (bd6dcba), T-053 (1e6d930), T-054 (7167839), T-052 (4e16d21), T-051 (740c4fe).
+T-057 (e146c54), T-055 (8ef0918), T-056 (a4297e8), T-058 (9fb2851), T-060 (39457f9), T-059 (b3e8e49). Phase 3 / Gate P3 PASS locally (docs/gate-p3.md; only row 2 CI number pending push). Phase 3 follow-ups backlog is at the end of TASKS.md.
 
 ## In flight
 
-Nothing. All agents finished. Stale preview servers: none known.
+Nothing. All agents finished; no preview servers running.
 
-## Next (Phase 3 waves, see docs/phase3-cards-draft.md lines 28-40)
+## Next
 
-1. T-055 engine (opus/high; needs T-050..T-052, T-054, all merged; card lists the conventions: pay keep mask, life-first Phyrexian, `unless` via land.otherLands/opponentsMin, empty-mc never cast, fetch/sick conventions) and T-057 hand models (sonnet/medium; add models.test.ts land-contract assertion) in parallel. 2. T-056 validation + T-058 worker runner (after T-055), then T-059 goldfish page (UI, visual review), T-060 Gate P3. 3. After owner fixes the gh account: push, wait for CI on HEAD.
+1. Phase 4 cards (Forge gauntlet + matchups, F9-F11 + calibration; gate: >= 2,000 games/night free, calibration in tolerance): read docs/PLAN.md (roadmap, F9-F11, Forge sections only) and write cards T-07x in TASKS.md with the writing-plans skill (cards <= 1 builder session each, exact paths/acceptance/commands; note Forge runs only in GitHub Actions, so locally only the harness code/parsers/fixtures are testable; packages/forge-runner is the home). Then dispatch the first wave.
+2. Optionally pick the cheap Phase 3 follow-ups (DeckBuilder ?deck= link for Goldfish; hand-model ANY narrowing in profile.ts) if no Phase 4 card is ready.
+3. After the owner fixes the gh account: push, wait for CI on HEAD.
 
 ## Needs you
 

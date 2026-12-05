@@ -490,7 +490,7 @@ acceptance:
 
 ### T-059 Web: goldfish page (F7 UI)
 
-phase: P3 · priority: 2 · deps: T-058, T-057, T-044 · model: sonnet/medium + visual review · status: todo
+phase: P3 · priority: 2 · deps: T-058, T-057, T-044 · model: sonnet/medium + visual review · status: done (b3e8e49 via t/T-059; sonnet reviewed 2 rounds; visual avg ~8.4 min 7; e2e 32/32; nits: DeckView link has no ?deck= id (needs DeckBuilder change), fixture deck only 43 cards)
 paths: apps/web/src/routes/lab/goldfish/**, apps/web/src/routes/lab/+page.svelte, apps/web/src/lib/goldfish/GoldfishLab.svelte, apps/web/src/lib/goldfish/Charts.svelte, apps/web/src/lib/goldfish/deck-source.ts, apps/web/src/lib/goldfish/goldfish.test.ts, apps/web/src/lib/deckbuild/DeckView.svelte (one "Goldfish this deck" link), apps/web/e2e/goldfish.spec.ts, scripts/ci/lib.mjs (add route `{ name: "goldfish", path: "/lab/goldfish/" }`)
 goal: `/lab/goldfish`: pick a saved deck (Dexie `DeckStore`) or paste a list (deckcheck parser), set games (1k–1M, default 100k), max turns, mulligan rule, first-draw and opponents, seed; run with live progress and games/min; show results with Observable Plot charts and plain-language headlines; list what the simulator does not model and which cards in this deck are not modelled.
 acceptance:
@@ -508,7 +508,7 @@ acceptance:
 
 ### T-060 Gate P3 verification (F7)
 
-phase: P3 · priority: 1 · deps: T-056, T-058, T-059 · model: sonnet/medium · status: partial (39457f9 via t/T-060: rows 1-3 PASS, row 2 CI number pending push; row 4 browser page check pending T-059; gate not yet passed)
+phase: P3 · priority: 1 · deps: T-056, T-058, T-059 · model: sonnet/medium · status: done (39457f9 + row 4 filled 2026-12-05: Gate P3 PASS locally; row 2 CI number pending push)
 paths: docs/gate-p3.md, scripts/gate/goldfish-bench.mjs
 goal: Verify the F7 done-when checks with evidence, in the format of docs/gate-p1.md.
 acceptance:
