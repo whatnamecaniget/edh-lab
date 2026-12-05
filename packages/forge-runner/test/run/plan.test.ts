@@ -115,7 +115,7 @@ describe("buildNightPlan", () => {
   });
 
   it("adds calibration pods against the do-nothing decks, keeps them out of the sample and lists them", () => {
-    const { plan, decks } = buildNightPlan(input({ games: 600, calibrate: true, calibrationPods: 2 }));
+    const { plan, decks } = buildNightPlan(input({ games: 2400, calibrate: true, calibrationPods: 2 }));
     expect(plan.calibration).toHaveLength(60);
     const cal = plan.pods.filter((p) => plan.calibration.includes(p.id));
     for (const p of cal) {
@@ -125,21 +125,39 @@ describe("buildNightPlan", () => {
     expect(decks.decks.filter((d) => d.id.startsWith("calibration-"))).toHaveLength(3);
   });
 
-  it("calibrates with ~40 single-game pods per deck at a 300 s clock, counted once each in the budget", () => {
-    const { plan } = buildNightPlan(input({ games: 2400, gamesPerPod: 2, calibrate: true }));
-    expect(plan.calibration).toHaveLength(30 * 40);
+  it("asks 10 single-game calibration pods per deck at a 300 s clock when the night has room", () => {
+    const { plan } = buildNightPlan(input({ games: 5000, maxShards: 20, calibrate: true }));
+    expect(plan.calibration).toHaveLength(30 * 10);
     expect(plan.calibrationGamesPerPod).toBe(1);
     expect(plan.calibrationClockSec).toBe(300);
-    const regular = plan.pods.length - plan.calibration.length;
-    expect(plan.games).toBe(regular * 2 + plan.calibration.length);
-    expect(plan.games).toBeLessThanOrEqual(2400);
-    expect(regular).toBeGreaterThan(500);
+    expect(plan.warnings.join(" ")).not.toMatch(/calibrate/);
   });
 
-  it("says when calibration gets fewer pods per deck than asked", () => {
-    const { plan } = buildNightPlan(input({ games: 300, calibrate: true }));
-    expect(plan.calibration).toHaveLength(300);
-    expect(plan.warnings.join(" ")).toMatch(/40 pods per deck asked, 10 fit/);
+  it("counts a calibration game as ~4 min (6 regular games) and caps calibration at 40% of the night, with a warning", () => {
+    const { plan } = buildNightPlan(input({ games: 2400, gamesPerPod: 2, calibrate: true }));
+    // 40% of 2,400 regular games = 960 = 160 calibration games: 5 per deck.
+    expect(plan.calibration).toHaveLength(30 * 5);
+    expect(plan.warnings.join(" ")).toMatch(/10 pods per deck asked, 5 fit 40% of the night/);
+    const regular = plan.pods.length - plan.calibration.length;
+    expect(plan.games).toBe(regular * 2 + plan.calibration.length);
+    const load = regular * 2 + plan.calibration.length * 6;
+    expect(load).toBeLessThanOrEqual(2400);
+    expect((plan.calibration.length * 6) / load).toBeLessThanOrEqual(0.41);
+    expect(regular * 2).toBeGreaterThan(1400);
+    expect(plan.shards).toBe(8);
+    // Calibration is planned before the round robin, so a shard's time budget cuts the round robin first.
+    const firstRoundRobin = plan.pods.findIndex((p) => p.id.includes("-a"));
+    expect(plan.pods.slice(0, firstRoundRobin).every((p) => plan.calibration.includes(p.id))).toBe(true);
+  });
+
+  it("sizes the shards by cost, not by game count, when calibration games are planned", () => {
+    const { plan } = buildNightPlan(
+      input({ games: 600, calibrate: true, shardCapacity: 100, maxShards: 20 }),
+    );
+    const regular = plan.pods.length - plan.calibration.length;
+    const load = regular * 2 + plan.calibration.length * 6;
+    expect(plan.shards).toBe(Math.ceil(load / 100));
+    expect(plan.shards).toBeGreaterThan(Math.ceil(plan.games / 100));
   });
 
   it("derives each pod kind's seeds from the night, so one night's streams never repeat the next night's", () => {

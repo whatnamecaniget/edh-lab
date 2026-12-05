@@ -23,11 +23,14 @@ name: forge-nightly
 # docs/forge-notes.md), so keep the repo public or cut `games`.
 # Tune from the first real runs: summary.json gives msPerGame, maxShardMinutes, timeouts and skipped pods.
 #
-# Calibration (`calibrate: true`, T-075) takes ~40 single-game pods per archetype deck out of the same budget:
-# 30 decks x 40 = 1,200 games at a 300 s clock, one `-s` seed per game (-n 1, so one JVM start per game),
-# i.e. about half of a 2,400-game night; the archetype round robin gets the rest. Run it on demand.
-# Calibration games are slow (one deck must take three players from 40 to 0; a local real game took 241 s),
-# so on a calibrate night the shards' time budget cuts the round robin (planned after calibration) first.
+# Calibration (`calibrate: true`, off by default, T-075): single-game pods (one `-s` seed per game, 300 s
+# clock) of each archetype deck against three do-nothing decks, planned before the round robin. A calibration
+# game is slow (one deck must take three players from 40 to 0; a real local game took 241 s), so the plan
+# counts it as ~4 min = 6 regular games and gives calibration at most 40% of the night:
+#   0.4 x 2,400 = 960 regular-game slots / 6 = 160 calibration games = 5 per deck for 30 decks
+# (10 per deck are asked; the plan warns when clipped), leaving ~1,440 regular games for the round robin.
+# T-075 wants ~40 games per deck, so calibration needs several calibrate nights (or a larger `games` input
+# on a manual dispatch: the 40% share grows with it, up to what MAX_SHARDS can finish).
 #
 # The `request` input: GitHub caps a workflow_dispatch input at about 65,535 characters (the app's
 # apps/web/src/lib/forge/request.ts stays under 60,000); longer requests are rejected when dispatching.

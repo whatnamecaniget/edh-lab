@@ -17,9 +17,12 @@ import {
 import { layoutsFor } from "./decks.ts";
 import {
   buildNightPlan,
+  CALIBRATION_MAX_SHARE,
+  CALIBRATION_MIN_PER_GAME,
   DEFAULT_CALIBRATION_PODS,
   DEFAULT_GAMES,
   DEFAULT_GAMES_PER_POD,
+  DEFAULT_MIN_PER_GAME,
   DEFAULT_SAMPLE_PODS,
   type ForgeRequest,
   parseRequest,
@@ -30,8 +33,6 @@ export const DEFAULT_CLOCK = 240;
 export const DEFAULT_MAX_SHARDS = 8;
 export const DEFAULT_CONCURRENCY = 2;
 export const DEFAULT_BUDGET_MIN = 100;
-/** Measured guess for a 4 vCPU runner with 2 Forge processes: ~40 s per game per process (docs/forge-notes.md). */
-export const DEFAULT_MIN_PER_GAME = 2 / 3;
 
 export const HELP = `Usage: pnpm --filter @edh-lab/forge-runner plan --out <dir> [options]
 
@@ -44,11 +45,14 @@ Options:
   --request <file>        the workflow's request input ({ schema: 1, games, opponents, gauntlet }); empty = none
   --cards <file>          cards.json(.gz) from the data branch, for card layouts (split vs double-faced names)
   --night <YYYY-MM-DD>    night date and pod id prefix (default: today, UTC)
-  --games <n>             games budget for the night, default ${DEFAULT_GAMES}
+  --games <n>             games budget for the night (regular games), default ${DEFAULT_GAMES}
   --games-per-pod <n>     games per Forge process (-n), default ${DEFAULT_GAMES_PER_POD}
   --clock <s>             Forge's per-game clock (-c), default ${DEFAULT_CLOCK}
   --calibrate             add calibration pods (each archetype deck vs three do-nothing decks)
-  --calibration-pods <n>  calibration pods per archetype deck (one game each, 300 s clock), default ${DEFAULT_CALIBRATION_PODS}
+  --calibration-pods <n>  calibration pods asked per archetype deck (one game each, 300 s clock), default
+                          ${DEFAULT_CALIBRATION_PODS}. A calibration game counts as ~${CALIBRATION_MIN_PER_GAME} min (about 6 regular games)
+                          and calibration gets at most ${CALIBRATION_MAX_SHARE * 100}% of the night, so fewer pods may fit (a warning
+                          says so). T-075 wants ~40 games per deck: that takes several calibrate nights.
   --max-shards <n>        most matrix jobs, default ${DEFAULT_MAX_SHARDS}
   --concurrency <n>       Forge processes per shard (for the capacity sum), default ${DEFAULT_CONCURRENCY}
   --budget-min <m>        minutes a shard starts pods for (for the capacity sum), default ${DEFAULT_BUDGET_MIN}
@@ -113,10 +117,11 @@ export function main(argv: readonly string[], io: CliIo, today = new Date()): Pr
     }
 
     const concurrency = int(args, "concurrency", DEFAULT_CONCURRENCY);
+    const minutesPerGame = positive(args, "min-per-game", DEFAULT_MIN_PER_GAME);
     const capacity = shardCapacity(
       concurrency,
       positive(args, "budget-min", DEFAULT_BUDGET_MIN),
-      positive(args, "min-per-game", DEFAULT_MIN_PER_GAME),
+      minutesPerGame,
     );
     const { plan, decks } = buildNightPlan({
       night,
@@ -129,6 +134,7 @@ export function main(argv: readonly string[], io: CliIo, today = new Date()): Pr
       calibrationPods: int(args, "calibration-pods", DEFAULT_CALIBRATION_PODS),
       maxShards: int(args, "max-shards", DEFAULT_MAX_SHARDS),
       shardCapacity: Math.max(1, capacity),
+      minutesPerGame,
       sampleSize: int(args, "sample", DEFAULT_SAMPLE_PODS, 0),
     });
 

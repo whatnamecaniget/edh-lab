@@ -35,11 +35,21 @@ export interface ForgeRequest {
 export const DEFAULT_GAMES = 2400;
 export const DEFAULT_GAMES_PER_POD = 2;
 export const DEFAULT_SAMPLE_PODS = 24;
+/** Wall minutes per regular game per Forge process (guess for a 4 vCPU runner; docs/forge-notes.md). */
+export const DEFAULT_MIN_PER_GAME = 2 / 3;
 /**
- * Calibration pods per archetype deck, one game each: T-075 needs ~40 games per deck to resolve commander turn
- * (+-0.75) and lands at turn 5 (+-0.6). 30 archetype decks x 40 = 1,200 games, half a 2,400-game night.
+ * Calibration pods asked per archetype deck, one game each. T-075 needs ~40 games per deck to resolve commander
+ * turn (+-0.75) and lands at turn 5 (+-0.6), so calibration takes several nights (or a larger
+ * `--calibration-pods` / dispatch); 30 decks x 10 = 300 games asked per calibrate night.
  */
-export const DEFAULT_CALIBRATION_PODS = 40;
+export const DEFAULT_CALIBRATION_PODS = 10;
+/**
+ * Wall minutes a calibration game costs a Forge process: one deck has to take three idle players from 40 to 0
+ * (a real local game took 241 s against the 300 s clock), so ~4 min, about 6 regular games.
+ */
+export const CALIBRATION_MIN_PER_GAME = 4;
+/** Calibration may use at most this share of the night's capacity; the round robin keeps the rest. */
+export const CALIBRATION_MAX_SHARE = 0.4;
 /** One game per calibration pod, so every calibration game has its own `-s` seed (docs/forge-notes.md). */
 export const CALIBRATION_GAMES_PER_POD = 1;
 /** Forge's clock for calibration games (T-075). */
@@ -128,7 +138,10 @@ export interface NightPlanInput {
   /** Archetype decks (`archetypes.json`), or null when `data` does not have them yet. */
   archetypes: Gauntlet | null;
   request?: ForgeRequest | null;
-  /** Games budget for the night (default 2,400); request and calibration games come out of it. */
+  /**
+   * Games budget for the night (default 2,400), in regular games; request and calibration games come out of it
+   * (a calibration game counts as ~6, see `minutesPerGame`).
+   */
   games?: number;
   gamesPerPod?: number;
   clockSec: number;
@@ -137,8 +150,13 @@ export interface NightPlanInput {
   /** Calibration pods per archetype deck. */
   calibrationPods?: number;
   maxShards: number;
-  /** Games one shard finishes in its time budget (`nightCapacity` with shards = 1). */
+  /** Regular games one shard finishes in its time budget (`nightCapacity` with shards = 1). */
   shardCapacity: number;
+  /**
+   * Wall minutes per regular game per process (the `shardCapacity` assumption, default 2/3); a calibration
+   * game counts as CALIBRATION_MIN_PER_GAME / this many regular games in the budget and the capacity.
+   */
+  minutesPerGame?: number;
   sampleSize?: number;
   /** Seed override (default: from the night's date). */
   seed?: number;
@@ -173,6 +191,8 @@ export function buildNightPlan(input: NightPlanInput): NightPlanOutput {
   if (!Number.isInteger(budget) || budget < 0)
     throw new Error(`games must be a whole number >= 0: ${budget}`);
   if (!Number.isInteger(gpp) || gpp < 1) throw new Error(`gamesPerPod must be a whole number >= 1: ${gpp}`);
+  const minPerGame = input.minutesPerGame ?? DEFAULT_MIN_PER_GAME;
+  if (!(minPerGame > 0)) throw new Error(`minutesPerGame must be > 0: ${minPerGame}`);
   const seed = input.seed ?? nightSeed(night);
   const warnings: string[] = [];
   const archetypes = input.archetypes?.decks ?? [];
@@ -213,20 +233,29 @@ export function buildNightPlan(input: NightPlanInput): NightPlanOutput {
     }
   }
 
+  // Budget and capacity count regular games; a calibration game costs `calWeight` of them (~6).
+  const calWeight = CALIBRATION_MIN_PER_GAME / minPerGame;
+  const capacity = Math.min(budget, input.maxShards * input.shardCapacity);
   const calibration: string[] = [];
   if (input.calibrate && archIds.length > 0) {
     const per = input.calibrationPods ?? DEFAULT_CALIBRATION_PODS;
-    const perDeck = Math.min(per, Math.floor(left / CALIBRATION_GAMES_PER_POD / archIds.length));
+    // At most CALIBRATION_MAX_SHARE of the night (and of what is left) goes to calibration.
+    const calGames = Math.floor(Math.min(CALIBRATION_MAX_SHARE * capacity, left) / calWeight);
+    const perDeck = Math.min(per, Math.floor(calGames / CALIBRATION_GAMES_PER_POD / archIds.length));
     if (perDeck < 1) warnings.push("calibrate: no budget left for calibration pods");
     else {
-      if (perDeck < per) warnings.push(`calibrate: ${per} pods per deck asked, ${perDeck} fit the budget`);
+      if (perDeck < per) {
+        warnings.push(
+          `calibrate: ${per} pods per deck asked, ${perDeck} fit ${Math.round(CALIBRATION_MAX_SHARE * 100)}% of the night (a calibration game costs ~${CALIBRATION_MIN_PER_GAME} min)`,
+        );
+      }
       const made = plan(
         { subject: archIds, pool: [...DO_NOTHING_IDS], podsPerSubject: perDeck, idPrefix: `${night}-c` },
         2,
       );
       pods.push(...made);
       calibration.push(...made.map((p) => p.id));
-      left = Math.max(0, left - made.length * CALIBRATION_GAMES_PER_POD);
+      left = Math.max(0, left - Math.ceil(made.length * CALIBRATION_GAMES_PER_POD * calWeight));
     }
   } else if (input.calibrate) warnings.push("calibrate: no archetype decks to calibrate");
 
@@ -240,11 +269,14 @@ export function buildNightPlan(input: NightPlanInput): NightPlanOutput {
   } else if (input.archetypes) warnings.push(`only ${archIds.length} archetype decks: no round robin`);
 
   const regular = pods.filter((p) => !calibration.includes(p.id));
-  const games = regular.length * gpp + calibration.length * CALIBRATION_GAMES_PER_POD;
-  const shards = shardCount(games, input.shardCapacity, input.maxShards);
-  if (games > shards * input.shardCapacity) {
+  const calGames = calibration.length * CALIBRATION_GAMES_PER_POD;
+  const games = regular.length * gpp + calGames;
+  /** The plan's cost in regular games (calibration games weighted), what shard capacity is counted in. */
+  const load = Math.ceil(regular.length * gpp + calGames * calWeight);
+  const shards = shardCount(load, input.shardCapacity, input.maxShards);
+  if (load > shards * input.shardCapacity) {
     warnings.push(
-      `${games} games planned but ${shards} shards finish about ${shards * input.shardCapacity}: the rest are skipped`,
+      `the plan costs about ${load} games but ${shards} shards finish about ${shards * input.shardCapacity}: the rest are skipped`,
     );
   }
   const decks = mergeDecks([requestDecks, archetypes, calibration.length > 0 ? doNothingDecks() : []]);
