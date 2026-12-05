@@ -17,6 +17,7 @@ export type ReplayEndReason =
   | "poison"
   | "decked"
   | "concede"
+  | "altwin"
   | "timeout"
   | "draw"
   | "unknown";

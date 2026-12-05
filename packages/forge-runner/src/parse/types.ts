@@ -10,6 +10,7 @@ export type EndReason =
   | "poison"
   | "decked"
   | "concede"
+  | "altwin"
   | "timeout"
   | "draw"
   | "unknown";

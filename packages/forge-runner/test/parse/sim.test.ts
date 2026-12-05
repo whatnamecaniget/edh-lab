@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { classifyLoss, parseSimOutput, splitGames } from "../../src/parse/sim.ts";
 import { GAMES, RUNS, real, run, SEATS } from "./helpers.ts";
@@ -208,12 +210,8 @@ describe("parseSimOutput on result lines never seen in real output (lenient)", (
     expect(r.games[0]?.lossReasons).toEqual([null, null, "has lost because life total reached 0"]);
   });
 
-  it("poison, decking and concession are classified from Forge's language-file text, with a warning", () => {
-    for (const [text, reason] of [
-      ["has lost because of obtaining 10 poison counters", "poison"],
-      ["has lost trying to draw cards from empty library", "decked"],
-      ["has conceded", "concede"],
-    ] as const) {
+  it("concession is classified from Forge's language-file text, with a warning", () => {
+    for (const [text, reason] of [["has conceded", "concede"]] as const) {
       const r = parseSimOutput(
         game(
           ["Ai(1)-A has won because all opponents have lost", `Ai(2)-B ${text}`, `Ai(3)-C ${text}`],
@@ -286,21 +284,16 @@ describe("parseSimOutput on result lines never seen in real output (lenient)", (
     ]);
   });
 
-  it("an alternate win or unknown loss text gives endReason unknown and a warning", () => {
+  it("an unknown loss text gives endReason unknown and a warning", () => {
+    const text = "has lost for unknown reason (this is a bug)";
     const r = parseSimOutput(
       game(
-        [
-          "Ai(1)-A has won due to effect of 'Thassa's Oracle'",
-          "Ai(2)-B has lost because an opponent has won by spell 'Thassa's Oracle'",
-          "Ai(3)-C has lost because an opponent has won by spell 'Thassa's Oracle'",
-        ],
+        ["Ai(1)-A has won because all opponents have lost", `Ai(2)-B ${text}`, `Ai(3)-C ${text}`],
         "Game Result: Game 1 ended in 5 ms. Ai(1)-A has won!",
       ),
     );
     expect(r.games[0]).toMatchObject({ winner: 0, endReason: "unknown" });
-    expect(r.warnings).toEqual([
-      `game 1: unclassified loss text "has lost because an opponent has won by spell 'Thassa's Oracle'"`,
-    ]);
+    expect(r.warnings).toEqual([`game 1: unclassified loss text "${text}"`]);
   });
 
   it("several `has won` lines without the clock line still count as a timeout, with a warning", () => {
@@ -355,8 +348,64 @@ describe("classifyLoss", () => {
     expect(classifyLoss("has lost because of obtaining 10 poison counters")).toBe("poison");
     expect(classifyLoss("has lost trying to draw cards from empty library")).toBe("decked");
     expect(classifyLoss("has conceded")).toBe("concede");
+    expect(classifyLoss("has lost because an opponent has won by spell 'Simic Ascendancy'")).toBe("altwin");
     expect(classifyLoss("has lost due to effect of spell 'Door to Nothingness'")).toBe("unknown");
     expect(classifyLoss("has lost for unknown reason (this is a bug)")).toBe("unknown");
+  });
+});
+
+describe("parseSimOutput on outcome blocks from the first real nightly (2026-12-05)", () => {
+  const nightly = (file: string): ReturnType<typeof parseSimOutput> =>
+    parseSimOutput(
+      readFileSync(join(import.meta.dirname, "real-outcomes", file), "utf8").replace("two games", "one game"),
+    );
+
+  it("CR 704.5b: a loss from drawing out of an empty library is seen in real output and classified decked", () => {
+    const text = "has lost trying to draw cards from empty library";
+    expect(classifyLoss(text)).toBe("decked");
+    const r = nightly("decked.sim.txt");
+    expect(r.warnings).toEqual([]);
+    expect(r.games[0]).toMatchObject({ winner: 2 });
+    expect(r.games[0]?.lossReasons[1]).toBe(text);
+  });
+
+  it("CR 704.5c: a loss from ten poison counters is seen in real output and classified poison", () => {
+    const text = "has lost because of obtaining 10 poison counters";
+    expect(classifyLoss(text)).toBe("poison");
+    const r = nightly("poison.sim.txt");
+    expect(r.warnings).toEqual([]);
+    expect(r.games[0]).toMatchObject({ winner: 1 });
+    expect(r.games[0]?.lossReasons[2]).toBe(text);
+  });
+
+  it("CR 104.2b: a spell's alternate win (Simic Ascendancy) is endReason altwin, the winner stays the caster", () => {
+    const r = nightly("altwin.sim.txt");
+    expect(r.warnings).toEqual([]);
+    expect(r.games[0]).toMatchObject({ winner: 0, endReason: "altwin" });
+    expect(r.games[0]?.lossReasons).toEqual([
+      null,
+      "has lost because an opponent has won by spell 'Simic Ascendancy'",
+      "has lost because an opponent has won by spell 'Simic Ascendancy'",
+      "has lost because an opponent has won by spell 'Simic Ascendancy'",
+    ]);
+  });
+
+  it("CR 104.2b: every alternate-win card text is classified altwin, whatever the card", () => {
+    for (const card of ["Mechanized Production", "Triskaidekaphile", "Simic Ascendancy"]) {
+      expect(classifyLoss(`has lost because an opponent has won by spell '${card}'`)).toBe("altwin");
+    }
+  });
+
+  it("CR 104.2b: an alternate win after an earlier knock-out is still altwin, not the earlier loss reason", () => {
+    const r = parseSimOutput(
+      "Ai(1)-A vs Ai(2)-B vs Ai(3)-C - one game of Commander\nGame Outcome: Turn 4\n" +
+        "Game Outcome: Ai(1)-A has won due to effect of 'Triskaidekaphile'\n" +
+        `Game Outcome: Ai(2)-B ${LIFE}\n` +
+        "Game Outcome: Ai(3)-C has lost because an opponent has won by spell 'Triskaidekaphile'\n" +
+        "Game Result: Game 1 ended in 5 ms. Ai(1)-A has won!\n",
+    );
+    expect(r.warnings).toEqual([]);
+    expect(r.games[0]).toMatchObject({ winner: 0, endReason: "altwin" });
   });
 });
 

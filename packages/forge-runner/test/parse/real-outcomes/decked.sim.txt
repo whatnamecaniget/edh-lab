@@ -1,0 +1,8 @@
+Ai(1)-Anti-Venom, Horrifying Healer vs Ai(2)-Sythis, Harvest's Hand vs Ai(3)-Ms. Bumbleflower vs Ai(4)-The Necrobloom - two games of Commander seed 1093939060
+Game Outcome: Turn 19
+Game Outcome: Ai(1)-Anti-Venom, Horrifying Healer has lost because life total reached 0
+Game Outcome: Ai(2)-Sythis, Harvest's Hand has lost trying to draw cards from empty library
+Game Outcome: Ai(3)-Ms. Bumbleflower has won because all opponents have lost
+Game Outcome: Ai(4)-The Necrobloom has lost because life total reached 0
+
+Game Result: Game 2 ended in 172895 ms. Ai(3)-Ms. Bumbleflower has won!

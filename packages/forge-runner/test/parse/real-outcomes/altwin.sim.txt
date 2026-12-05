@@ -1,0 +1,8 @@
+Ai(1)-Ms. Bumbleflower vs Ai(2)-Teysa Karlov vs Ai(3)-Zhulodok, Void Gorger vs Ai(4)-Aragorn, the Uniter - two games of Commander seed 522310554
+Game Outcome: Turn 15
+Game Outcome: Ai(1)-Ms. Bumbleflower has won due to effect of 'Simic Ascendancy'
+Game Outcome: Ai(2)-Teysa Karlov has lost because an opponent has won by spell 'Simic Ascendancy'
+Game Outcome: Ai(3)-Zhulodok, Void Gorger has lost because an opponent has won by spell 'Simic Ascendancy'
+Game Outcome: Ai(4)-Aragorn, the Uniter has lost because an opponent has won by spell 'Simic Ascendancy'
+
+Game Result: Game 2 ended in 35414 ms. Ai(1)-Ms. Bumbleflower has won!

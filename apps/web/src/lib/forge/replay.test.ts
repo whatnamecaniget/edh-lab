@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   atEnd,
   decodeReplayBytes,
+  endReasonText,
   fetchReplay,
   frameDelayMs,
   groupNames,
@@ -215,6 +216,12 @@ describe("reading replay files", () => {
     expect(() => parseReplay({ ...r, frames: [{ ...frame(0, 0), boardConfidence: "maybe" }] })).toThrow(
       /confidence/,
     );
+  });
+
+  it("CR 104.2b: an alternate-win replay parses and reads as an alternate win", () => {
+    const r = parseReplay({ ...tiny(), endReason: "altwin" });
+    expect(r.endReason).toBe("altwin");
+    expect(endReasonText(r.endReason)).toBe("alternate win condition");
   });
 
   it("keeps the optional fields it knows", () => {
