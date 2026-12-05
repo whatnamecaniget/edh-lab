@@ -20,6 +20,7 @@ export const routes = [
   { name: "decks", path: "/decks/" },
   { name: "pod", path: "/pod/" },
   { name: "lab", path: "/lab/" },
+  { name: "goldfish", path: "/lab/goldfish/" },
 ];
 export const widths = [390, 768, 1440];
 export const themes = ["dark", "light"];

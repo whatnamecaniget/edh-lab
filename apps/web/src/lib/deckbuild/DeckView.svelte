@@ -7,6 +7,7 @@ import {
   type RolesInput,
 } from "@edh-lab/core";
 import { onMount } from "svelte";
+import { base } from "$app/paths";
 import { pipsOf } from "$lib/collection-view/pipeline";
 import Banner from "$lib/components/Banner.svelte";
 import Button from "$lib/components/Button.svelte";
@@ -147,6 +148,7 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 				</div>
 			</div>
 		</Panel>
+		<div><Button variant="secondary" href="{base}/lab/goldfish/">Goldfish this deck</Button></div>
 	</section>
 
 	<Charts stats={deck.stats} identity={deck.colourIdentity} />
