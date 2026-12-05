@@ -1,0 +1,336 @@
+import { describe, expect, it } from "vitest";
+import { classifyLoss, parseSimOutput, splitGames } from "../../src/parse/sim.ts";
+import { GAMES, RUNS, real, run, SEATS } from "./helpers.ts";
+
+const LIFE = "has lost because life total reached 0";
+const GENERALS = "has lost due to accumulation of 21 damage from generals";
+
+describe("parseSimOutput on real Forge 2.0.16 output", () => {
+  it("verbose: seat 0 wins at log turn 45; the last opponent lost to life 0, seat 3 to commander damage", () => {
+    const r = parseSimOutput(run("verbose"));
+    expect(r.warnings).toEqual([]);
+    expect(r.unknownCards).toEqual([]);
+    expect(r.games).toEqual([
+      {
+        index: 1,
+        seats: SEATS,
+        winner: 0,
+        turns: 45,
+        endReason: "life",
+        lossReasons: [null, LIFE, LIFE, GENERALS],
+        ms: 11322,
+      },
+    ]);
+  });
+
+  it("verbose-seat3: a real win by seat 2 (Ai(3)) is reported as winner 2", () => {
+    const r = parseSimOutput(run("verbose-seat3"));
+    expect(r.warnings).toEqual([]);
+    expect(r.games).toEqual([
+      {
+        index: 1,
+        seats: SEATS,
+        winner: 2,
+        turns: 32,
+        endReason: "life",
+        lossReasons: [LIFE, LIFE, null, LIFE],
+        ms: 15913,
+      },
+    ]);
+  });
+
+  it("quiet: three games, Match Result is cumulative but each game is read on its own; turns = 2N - 1", () => {
+    const r = parseSimOutput(run("quiet"));
+    expect(r.warnings).toEqual([]);
+    expect(r.games.map((g) => [g.index, g.winner, g.turns, g.endReason, g.ms])).toEqual([
+      [1, 0, 45, "life", 20468],
+      [2, 0, 41, "life", 61691],
+      [3, 0, 43, "life", 13477],
+    ]);
+  });
+
+  it("timeout: `Stopping slow match as draw` before the log makes a timeout with no winner, not Forge's bogus winner", () => {
+    const r = parseSimOutput(run("timeout"));
+    expect(r.warnings).toEqual([]);
+    expect(r.games).toEqual([
+      {
+        index: 1,
+        seats: SEATS,
+        winner: null,
+        turns: 21,
+        endReason: "timeout",
+        lossReasons: [null, null, null, null],
+        ms: 5058,
+      },
+    ]);
+  });
+
+  it("quiet-clock: games 1, 2, 4 are timeouts (game 2 keeps its one real loss), game 3 is a real win", () => {
+    const r = parseSimOutput(run("quiet-clock"));
+    expect(r.warnings).toEqual([]);
+    expect(r.games.map((g) => [g.index, g.winner, g.turns, g.endReason, g.ms])).toEqual([
+      [1, null, 27, "timeout", 12057],
+      [2, null, 35, "timeout", 12000],
+      [3, 0, 37, "life", 11336],
+      [4, null, 29, "timeout", 12002],
+    ]);
+    expect(r.games[1]?.lossReasons).toEqual([null, null, LIFE, null]);
+  });
+
+  it("verbose-two-clock: two logged games, both stopped by the clock, turns from each game's own log", () => {
+    const r = parseSimOutput(run("verbose-two-clock"));
+    expect(r.warnings).toEqual([]);
+    expect(r.games.map((g) => [g.index, g.winner, g.turns, g.endReason, g.ms])).toEqual([
+      [1, null, 13, "timeout", 12106],
+      [2, null, 20, "timeout", 12001],
+    ]);
+  });
+
+  it("unknown-cards: lists the cards Forge dropped (stderr) and still reads the game", () => {
+    const r = parseSimOutput(run("unknown-cards"));
+    expect(r.unknownCards).toEqual([
+      "Not A Real Card",
+      "Delver of Secrets // Insectile Aberration",
+      "Brazen Borrower // Petty Theft",
+    ]);
+    expect(r.games.map((g) => [g.winner, g.turns, g.endReason])).toEqual([[0, 31, "life"]]);
+    expect(r.games[0]?.seats[1]).toBe("Probe Krenko, Mob Boss");
+  });
+
+  it("reads stdout alone too (no stderr), with CRLF line endings", () => {
+    const r = parseSimOutput(real("quiet.stdout.txt").replace(/\n/g, "\r\n"));
+    expect(r.games).toHaveLength(3);
+    expect(r.warnings).toEqual([]);
+  });
+});
+
+describe("parseSimOutput properties over every real fixture", () => {
+  for (const name of RUNS) {
+    it(`${name}: games.length equals -n, winners are valid seats, lossReasons has one entry per seat`, () => {
+      const r = parseSimOutput(run(name));
+      expect(r.games).toHaveLength(GAMES[name]);
+      r.games.forEach((g, i) => {
+        expect(g.index).toBe(i + 1);
+        expect(g.seats).toHaveLength(4);
+        expect(g.lossReasons).toHaveLength(g.seats.length);
+        if (g.winner !== null) {
+          expect(Number.isInteger(g.winner) && g.winner >= 0 && g.winner < g.seats.length).toBe(true);
+          expect(g.lossReasons[g.winner]).toBeNull();
+        }
+        expect(g.turns).toBeGreaterThan(0);
+      });
+    });
+  }
+});
+
+describe("parseSimOutput on truncated output", () => {
+  for (const name of RUNS) {
+    it(`${name}: every cut inside a game gives a warning and endReason unknown, and never throws`, () => {
+      const full = real(`${name}.stdout.txt`);
+      const lines = full.split("\n");
+      const step = Math.max(1, Math.floor(lines.length / 60));
+      for (let cut = 0; cut < lines.length; cut += step) {
+        // cut in the middle of a line as well as at a line end
+        for (const text of [
+          lines.slice(0, cut).join("\n"),
+          `${lines.slice(0, cut).join("\n")}\nGame Outcome: Ai(1)-Fi`,
+        ]) {
+          const r = parseSimOutput(text);
+          const complete = r.games.filter((g) => g.endReason !== "unknown");
+          expect(complete.length).toBeLessThanOrEqual(GAMES[name]);
+          if (r.games.length < GAMES[name] || r.games.some((g) => g.endReason === "unknown")) {
+            expect(r.warnings.length).toBeGreaterThan(0);
+          }
+          const last = r.games.at(-1);
+          if (last && last.endReason === "unknown") expect(last.winner).toBeNull();
+        }
+      }
+    });
+  }
+
+  it("a log cut before its outcome is one game with endReason unknown, turns from the log so far", () => {
+    const lines = real("verbose.stdout.txt").split("\n");
+    const cut = lines.indexOf("Turn: Turn 20 (Ai(2)-Fixture 2 Krenko, Mob Boss)");
+    const r = parseSimOutput(lines.slice(0, cut + 5).join("\n"));
+    expect(r.games).toEqual([
+      {
+        index: 1,
+        seats: SEATS,
+        winner: null,
+        turns: 20,
+        endReason: "unknown",
+        lossReasons: [null, null, null, null],
+      },
+    ]);
+    expect(r.warnings).toEqual(["game 1: output ends before the game's result (truncated)"]);
+  });
+
+  it("output cut after game 1 of 3 keeps game 1 and warns about the missing games", () => {
+    const text = real("quiet.stdout.txt");
+    const r = parseSimOutput(text.slice(0, text.indexOf("Game Result: Game 1") + 100));
+    expect(r.games.map((g) => g.endReason)).toEqual(["life"]);
+    expect(r.warnings).toEqual(["expected 3 games (header), found 1"]);
+  });
+
+  it("empty or unrelated text gives no games and a warning", () => {
+    expect(parseSimOutput("")).toEqual({
+      games: [],
+      unknownCards: [],
+      warnings: ["no sim header line found"],
+    });
+    expect(parseSimOutput("java.lang.OutOfMemoryError\n").warnings).toEqual(["no sim header line found"]);
+  });
+});
+
+describe("parseSimOutput on result lines never seen in real output (lenient)", () => {
+  const header =
+    "Ai(1)-A vs Ai(2)-B vs Ai(3)-C - one game of Commander seed 1\n" +
+    "Game Outcome: Match Duration 0m : 10s\n";
+  const game = (outcomes: string[], result: string): string =>
+    `${header}Game Outcome: Turn 10\n${outcomes.map((o) => `Game Outcome: ${o}`).join("\n")}\n\n${result}\n`;
+
+  it("Forge's draw line gives a draw with no winner", () => {
+    const r = parseSimOutput(
+      game(
+        [
+          "Ai(1)-A has accepted that the game is a draw",
+          "Ai(2)-B has accepted that the game is a draw",
+          "Ai(3)-C has lost because life total reached 0",
+        ],
+        "Game Result: Game 1 ended in a Draw! Took 900 ms.",
+      ),
+    );
+    expect(r.games[0]).toMatchObject({ winner: null, endReason: "draw", turns: 19, ms: 900 });
+    expect(r.games[0]?.lossReasons).toEqual([null, null, "has lost because life total reached 0"]);
+  });
+
+  it("poison, decking and concession are classified from Forge's language-file text, with a warning", () => {
+    for (const [text, reason] of [
+      ["has lost because of obtaining 10 poison counters", "poison"],
+      ["has lost trying to draw cards from empty library", "decked"],
+      ["has conceded", "concede"],
+    ] as const) {
+      const r = parseSimOutput(
+        game(
+          ["Ai(1)-A has won because all opponents have lost", `Ai(2)-B ${text}`, `Ai(3)-C ${text}`],
+          "Game Result: Game 1 ended in 5 ms. Ai(1)-A has won!",
+        ),
+      );
+      expect(r.games[0]).toMatchObject({ winner: 0, endReason: reason, lossReasons: [null, text, text] });
+      expect(r.warnings).toEqual([`game 1: loss text never seen in real Forge output: "${text}"`]);
+    }
+  });
+
+  it("mixed loss reasons in quiet output (no elimination order): the majority, or unknown on a tie", () => {
+    const life = "has lost because life total reached 0";
+    const cmd = "has lost due to accumulation of 21 damage from generals";
+    const four = (b: string, c: string, d: string): string =>
+      "Ai(1)-A vs Ai(2)-B vs Ai(3)-C vs Ai(4)-D - one game of Commander\n" +
+      "Game Outcome: Turn 10\nGame Outcome: Ai(1)-A has won because all opponents have lost\n" +
+      `Game Outcome: Ai(2)-B ${b}\nGame Outcome: Ai(3)-C ${c}\nGame Outcome: Ai(4)-D ${d}\n` +
+      "Game Result: Game 1 ended in 5 ms. Ai(1)-A has won!\n";
+    expect(parseSimOutput(four(cmd, life, cmd)).games[0]?.endReason).toBe("commander");
+    expect(parseSimOutput(four(life, life, cmd)).games[0]?.endReason).toBe("life");
+    const tie = parseSimOutput(
+      "Ai(1)-A vs Ai(2)-B vs Ai(3)-C - one game of Commander\nGame Outcome: Turn 4\n" +
+        `Game Outcome: Ai(1)-A has won because all opponents have lost\nGame Outcome: Ai(2)-B ${life}\n` +
+        `Game Outcome: Ai(3)-C ${cmd}\nGame Result: Game 1 ended in 5 ms. Ai(1)-A has won!\n`,
+    );
+    expect(tie.games[0]?.endReason).toBe("unknown");
+    expect(tie.warnings).toEqual([]);
+  });
+
+  it("an alternate win or unknown loss text gives endReason unknown and a warning", () => {
+    const r = parseSimOutput(
+      game(
+        [
+          "Ai(1)-A has won due to effect of 'Thassa's Oracle'",
+          "Ai(2)-B has lost because an opponent has won by spell 'Thassa's Oracle'",
+          "Ai(3)-C has lost because an opponent has won by spell 'Thassa's Oracle'",
+        ],
+        "Game Result: Game 1 ended in 5 ms. Ai(1)-A has won!",
+      ),
+    );
+    expect(r.games[0]).toMatchObject({ winner: 0, endReason: "unknown" });
+    expect(r.warnings).toEqual([
+      `game 1: unclassified loss text "has lost because an opponent has won by spell 'Thassa's Oracle'"`,
+    ]);
+  });
+
+  it("several `has won` lines without the clock line still count as a timeout, with a warning", () => {
+    const r = parseSimOutput(
+      game(
+        [
+          "Ai(1)-A has won because all opponents have lost",
+          "Ai(2)-B has won because all opponents have lost",
+          "Ai(3)-C has lost because life total reached 0",
+        ],
+        "Game Result: Game 1 ended in 5 ms. Ai(2)-B has won!",
+      ),
+    );
+    expect(r.games[0]).toMatchObject({ winner: null, endReason: "timeout" });
+    expect(r.warnings).toEqual([
+      "game 1: 2 players `has won` without `Stopping slow match as draw`: timeout",
+    ]);
+  });
+
+  it("a Game Result naming another winner than Game Outcome is warned about; Game Outcome wins", () => {
+    const r = parseSimOutput(
+      game(
+        [
+          "Ai(1)-A has won because all opponents have lost",
+          "Ai(2)-B has lost because life total reached 0",
+          "Ai(3)-C has lost because life total reached 0",
+        ],
+        "Game Result: Game 1 ended in 5 ms. Ai(3)-C has won!",
+      ),
+    );
+    expect(r.games[0]?.winner).toBe(0);
+    expect(r.warnings).toEqual(["game 1: Game Result names seat 2 but Game Outcome seat 0"]);
+  });
+
+  it("reads seat names containing ` vs `, ` has ` and brackets", () => {
+    const text =
+      "Ai(1)-Me vs You has won vs Ai(2)-B [x] - two games of Commander\n" +
+      "Game Outcome: Turn 3\n" +
+      "Game Outcome: Ai(1)-Me vs You has won has won because all opponents have lost\n" +
+      "Game Outcome: Ai(2)-B [x] has lost because life total reached 0\n" +
+      "Game Result: Game 1 ended in 7 ms. Ai(1)-Me vs You has won has won!\n";
+    const r = parseSimOutput(text);
+    expect(r.games[0]).toMatchObject({ seats: ["Me vs You has won", "B [x]"], winner: 0, endReason: "life" });
+    expect(r.warnings).toEqual(["expected 2 games (header), found 1"]);
+  });
+});
+
+describe("classifyLoss", () => {
+  it("maps Forge's loss texts (en-US.properties) to end reasons", () => {
+    expect(classifyLoss("has lost because life total reached 0")).toBe("life");
+    expect(classifyLoss("has lost due to accumulation of 21 damage from generals")).toBe("commander");
+    expect(classifyLoss("has lost because of obtaining 10 poison counters")).toBe("poison");
+    expect(classifyLoss("has lost trying to draw cards from empty library")).toBe("decked");
+    expect(classifyLoss("has conceded")).toBe("concede");
+    expect(classifyLoss("has lost due to effect of spell 'Door to Nothingness'")).toBe("unknown");
+    expect(classifyLoss("has lost for unknown reason (this is a bug)")).toBe("unknown");
+  });
+});
+
+describe("splitGames", () => {
+  it("cuts multi-game output into one text per game, each starting with the header line", () => {
+    const parts = splitGames(real("verbose-two-clock.stdout.txt"));
+    expect(parts).toHaveLength(2);
+    for (const p of parts) expect(p.startsWith("Ai(1)-Fixture 1 Y'shtola")).toBe(true);
+    expect(parts[0]).toContain("Game Result: Game 1 ended");
+    expect(parts[0]).not.toContain("Game Result: Game 2");
+    expect(parts[1]).toContain("Stopping slow match as draw");
+    expect(parts[1]).toContain("Game Result: Game 2 ended");
+  });
+
+  it("keeps a truncated last game", () => {
+    const text = real("verbose-two-clock.stdout.txt");
+    const parts = splitGames(
+      text.slice(0, text.indexOf("Turn: Turn 5 (", text.indexOf("Game Result: Game 1"))),
+    );
+    expect(parts).toHaveLength(2);
+    expect(parts[1]).toContain("Turn: Turn 4 (");
+  });
+});

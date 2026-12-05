@@ -12,6 +12,11 @@ Findings about Forge's command line and output: `docs/forge-notes.md`.
 - `src/forge.ts`: `simArgs(opts)` builds the `java … sim …` arguments, `findForgeJar(files)` finds the desktop
   jar, `PROFILE_PROPERTIES` keeps Forge's user data inside its install dir.
 - `src/unknown.ts`: `unknownToForge(stderr)` lists card names Forge did not recognise.
+- `src/parse/`: `parseSimOutput(stdout + stderr)` → `{ games: GameResult[], unknownCards, warnings }` (winner,
+  turns, end reason, loss texts; timeouts never count as wins), `splitGames(text)` → one text per game,
+  `parseGameLog(gameText, { commanders })` → `GameEvent[]` (land, cast, commanderCast, resolve, attack, damage,
+  lifeChange, death, mulligan, other), `commandersFromDck(dck)`, `activeSeatByTurn(events)`. Seats are 0-based.
+  Golden outputs: `test/parse/golden/` (`UPDATE_GOLDEN=1` regenerates them; review the diff against the raw logs).
 
 ## Scripts (repo root)
 
@@ -28,4 +33,5 @@ node --experimental-transform-types --no-warnings scripts/forge/make-fixture-dec
 ```sh
 pnpm --filter @edh-lab/forge-runner test
 pnpm --filter @edh-lab/forge-runner typecheck
+pnpm --filter @edh-lab/forge-runner parse <stdout file> [stderr file]   # JSON summary; paths from your cwd
 ```

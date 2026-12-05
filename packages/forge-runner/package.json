@@ -11,7 +11,8 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "parse": "tsx src/parse/cli.ts"
   },
   "dependencies": {
     "@edh-lab/core": "workspace:*"

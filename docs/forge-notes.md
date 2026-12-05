@@ -114,6 +114,48 @@ card>`), `Life` (`Life: <seat> 40 > 37`, the prefix is doubled), `Turn`, `Land` 
 Line endings: on Windows Forge prints CRLF for most lines and bare LF for a few (Java `\n` inside strings).
 The committed fixtures are normalised to LF (repo `.gitattributes`); parsers must split on `\r?\n`.
 
+## Parser facts (T-071, verified)
+
+Checked against the fixtures, 13 more real games (seeds 5, 8-12 and a 5-game seed-11 run, scratch only) and
+the 2.0.16 jar itself (`javap -c` on `forge.game.GameLogFormatter`, `GameOutcome`, `Game`, `GameLogEntryType`,
+`forge.view.SimulateMatch`; strings from `res/languages/en-US.properties`).
+
+- **`Game Outcome: Turn N` is `(int) Math.ceil(T / 2.0)`**, T = `PhaseHandler.getTurn()`, the same counter the
+  `Turn: Turn T` lines print (bytecode of `GameLogFormatter.visit(GameEventGameOutcome)`). Held in all 15 logged
+  games, odd and even T (46 → 23, 45 → 23, 35 → 18, 32 → 16). Quiet output therefore only bounds T to 2N-1 or
+  2N; the parser reports 2N-1 there and the exact T when the log is present.
+- **Entry types** (`GameLogEntryType` captions, the complete list): `Game Outcome`, `Match Result`, `Sideboard`,
+  `Turn`, `Mulligan`, `Ante`, `Draft`, `Zone Change`, `Player Control`, `Damage`, `Life`, `Land`, `Discard`,
+  `Combat`, `Information`, `Resolve Stack`, `Add To Stack`, `Replacement Effect`, `Mana`, `Phase`. A line not
+  starting with one of these continues the previous entry (multi-line `Resolve Stack` with blank lines and `•`
+  bullets; `Combat` entries with one bare `Ai(N)-… assigned/didn't block …` line per blocker). There is **no draw
+  entry type**: card draws appear only inside `Resolve Stack` text, so the parser never emits `draw` events.
+- **`Game Result`** (SimulateMatch format strings): `\nGame Result: Game %d ended in %d ms. %s has won!\n` or
+  `\nGame Result: Game %d ended in a Draw! Took %d ms.` (the draw form never observed).
+- **Header**: `Ai(1)-<name> vs Ai(2)-<name> … - <n> game(s) of <format>[ seed <s>]`, `<n>` from
+  `Lang.nounWithNumeral` (`one game`, `two games`, …). With `-a <profile>` each header entry gets ` [<profile>]`
+  (not observed; the log's player names do not have it).
+- **Possessives**: `Phase: Ai(2)-Fixture 2 Krenko, Mob Boss' Upkeep step` (name ending in `s`) vs `…'s Upkeep step`.
+- **Life** lines are `Life: Life: <seat> a > b` (the template `Life: {0} {1} > {2}` under the `Life` type).
+- **Damage** (`{0} deals {1} {2} damage to {3}{4}.`): `combat`/`non-combat` appears only when the target is a
+  player; combat damage to creatures prints plain `deals N damage to <card>`. `{4}` can be ` (as poison counters)`
+  (infect; not observed). The source's controller is never printed.
+- **Zone Change**: `<card> (id) was put into Graveyard from Battlefield.` (deaths, any permanent type: tokens,
+  artifacts, enchantments too), `… into Exile from Battlefield.`, and `Send countered spell to Graveyard`. A
+  commander going back to the command zone prints nothing; recasts are ordinary `cast` lines.
+- **Mulligan**: `has mulliganed down to N cards.` (with a full stop; the free first mulligan says 7) and
+  `has kept a hand of N cards` (no full stop).
+- **`Correcting zone for …`** is printed live, not only after a clock stop (seen at the start of a normal
+  300 s-clock game); like `Stopping slow match as draw` it lands before that game's log block.
+- **Who lost last**: Forge prints `Game Outcome` lines in seat order, not elimination order. With the log, the
+  loser whose last `Turn:` line is latest went out last (verbose: Tifa's combat damage to Edgar Markov, 3 + 5 +
+  14 on turns 17, 21, 25, reaches 21 and his last turn is 22; Krenko's last turn is 39; Tifa Lockhart goes to
+  0 life on turn 45, so the game ended by `life`). Quiet
+  output has no order, so the parser uses the majority loss reason, `unknown` on a tie.
+- Not observed and parsed leniently: poison, decking, concession, alternate wins (`has won due to effect of
+  '<card>'`), draws. Poison/decked/concede texts are classified from the language file with a warning;
+  alternate-win and bug texts give `endReason: "unknown"` and a warning.
+
 ## Card names (`forgeName`)
 
 - Forge keys transform / modal DFC / adventure / flip / meld cards by the **front face**; split cards

@@ -1,0 +1,25 @@
+{
+  "games": [
+    {
+      "index": 1,
+      "seats": [
+        "Fixture 1 Y'shtola, Night's Blessed",
+        "Fixture 2 Krenko, Mob Boss",
+        "Fixture 3 Tifa Lockhart",
+        "Fixture 4 Edgar Markov"
+      ],
+      "winner": 2,
+      "turns": 32,
+      "endReason": "life",
+      "lossReasons": [
+        "has lost because life total reached 0",
+        "has lost because life total reached 0",
+        null,
+        "has lost because life total reached 0"
+      ],
+      "ms": 15913
+    }
+  ],
+  "unknownCards": [],
+  "warnings": []
+}

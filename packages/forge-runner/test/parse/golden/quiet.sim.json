@@ -1,0 +1,63 @@
+{
+  "games": [
+    {
+      "index": 1,
+      "seats": [
+        "Fixture 1 Y'shtola, Night's Blessed",
+        "Fixture 2 Krenko, Mob Boss",
+        "Fixture 3 Tifa Lockhart",
+        "Fixture 4 Edgar Markov"
+      ],
+      "winner": 0,
+      "turns": 45,
+      "endReason": "life",
+      "lossReasons": [
+        null,
+        "has lost because life total reached 0",
+        "has lost because life total reached 0",
+        "has lost because life total reached 0"
+      ],
+      "ms": 20468
+    },
+    {
+      "index": 2,
+      "seats": [
+        "Fixture 1 Y'shtola, Night's Blessed",
+        "Fixture 2 Krenko, Mob Boss",
+        "Fixture 3 Tifa Lockhart",
+        "Fixture 4 Edgar Markov"
+      ],
+      "winner": 0,
+      "turns": 41,
+      "endReason": "life",
+      "lossReasons": [
+        null,
+        "has lost because life total reached 0",
+        "has lost because life total reached 0",
+        "has lost because life total reached 0"
+      ],
+      "ms": 61691
+    },
+    {
+      "index": 3,
+      "seats": [
+        "Fixture 1 Y'shtola, Night's Blessed",
+        "Fixture 2 Krenko, Mob Boss",
+        "Fixture 3 Tifa Lockhart",
+        "Fixture 4 Edgar Markov"
+      ],
+      "winner": 0,
+      "turns": 43,
+      "endReason": "life",
+      "lossReasons": [
+        null,
+        "has lost because life total reached 0",
+        "has lost because life total reached 0",
+        "has lost because life total reached 0"
+      ],
+      "ms": 13477
+    }
+  ],
+  "unknownCards": [],
+  "warnings": []
+}
