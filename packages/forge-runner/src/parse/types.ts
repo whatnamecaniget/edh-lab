@@ -73,7 +73,7 @@ export interface GameEvent {
   /**
    * Forge's object id of that card (`Goblin Token (434)` → 434) when the line prints one: lands, deaths, damage
    * sources, single attackers, discards, `Card (id) - …` resolves and mana sources. Casts print no id. Ids are
-   * unique within one game, so they tell apart two permanents with the same name.
+   * stable per card across zones within one game (a commander keeps its id through every death and recast), so they tell apart two permanents with the same name.
    */
   id?: number;
   /** Damage dealt, signed life change, hand size after a mulligan, number of attackers. */

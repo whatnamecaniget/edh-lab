@@ -676,7 +676,7 @@ acceptance:
 
 ### T-080 Replay extraction (verbose log to compact replay)
 
-phase: P4 · priority: 3 · deps: T-071 · model: opus/high · status: todo
+phase: P4 · priority: 3 · deps: T-071 · model: opus/high · status: done (e1d9fe0 via t/T-080; opus review 2 rounds APPROVE; runShard --replays wiring NOT done: convertLogToReplayFile in src/replay is the hook; nits: commander damage keyed by name not id, enters-token seat guess, multi-target bounce regex, 608.3b cite; ReplayFrame.exile counts only exiled-from-battlefield: T-081 label "exiled from play")
 paths: packages/forge-runner/src/replay/**, packages/forge-runner/test/replay/**, packages/core/src/replay/** (types only: `Replay`, `ReplayFrame`), packages/core/src/index.ts (one export line)
 goal: Convert a verbose Forge game log into a `Replay`: seats with commanders and an ordered list of frames (turn, phase, active seat, event text and a reconstructed lightweight board: life per seat, battlefield permanent names per seat, graveyard/exile counts, command-zone casts) so a viewer can play it to the end.
 acceptance:
