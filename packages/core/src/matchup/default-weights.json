@@ -1,0 +1,17 @@
+{
+  "weightsSource": "default",
+  "n": 0,
+  "draw": -1,
+  "coef": {
+    "speed": 0.5,
+    "commanderSpeed": 0.15,
+    "consistency": 0.25,
+    "removal": 0.15,
+    "counterspell": 0.1,
+    "sweeper": 0.15,
+    "tutor": 0.2,
+    "protection": 0.1,
+    "bracket": 0.4,
+    "interactionVsPace": 0.3
+  }
+}
