@@ -248,15 +248,20 @@ jobs:
             --keep-days 14
           # The report reads this run's logs only (the shard artifacts), not older ones on `data`.
           report="$publish/forge/calibration-$night.md"
-          node --experimental-transform-types --no-warnings scripts/gate/calibrate.mjs \
-            --results "$RUNNER_TEMP/shards" \
-            --decks "$RUNNER_TEMP/plan/archetypes.json" \
-            --cards "$publish/cards.json.gz" \
-            --roles "$publish/roles.json" \
-            --combos "$publish/combos.json.gz" \
-            --max-turns "$HORIZON" \
-            --out "$report" > /dev/null
-          cp "$report" "$publish/forge/calibration-latest.md"
+          if node --experimental-transform-types --no-warnings scripts/gate/calibrate.mjs \
+              --results "$RUNNER_TEMP/shards" \
+              --decks "$RUNNER_TEMP/plan/archetypes.json" \
+              --cards "$publish/cards.json.gz" \
+              --roles "$publish/roles.json" \
+              --combos "$publish/combos.json.gz" \
+              --max-turns "$HORIZON" \
+              --out "$report" > /dev/null; then
+            cp "$report" "$publish/forge/calibration-latest.md"
+          else
+            echo "::warning::calibrate.mjs failed; publishing the run data without the report"
+            echo "report failed" > "$report"
+            cp "$report" "$publish/forge/calibration-latest.md"
+          fi
           {
             cat "$report"
             echo

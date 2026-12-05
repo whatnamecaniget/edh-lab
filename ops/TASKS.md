@@ -717,7 +717,7 @@ acceptance:
 
 ### T-084 Calibration workflow: separate, cheaper, pooled (owner-approved 2026-12-05)
 
-phase: P4 · priority: 2 · deps: T-083 and the first real forge-nightly run (timings) · model: opus/high · status: todo
+phase: P4 · priority: 2 · deps: T-083 and the first real forge-nightly run (timings) · model: opus/high · status: done (merged, reviewer opus/high APPROVE; first calibrate run pending: read reach share, clock stops, shardMinutesPerGame)
 paths: .github/workflows/forge-calibrate.yml (new), .github/workflows/forge-nightly.yml, packages/forge-runner/src/run/**, packages/forge-runner/src/calibrate/**, packages/core/src/gauntlet/calibrate.ts, scripts/gate/calibrate.mjs, tests, docs/forge-notes.md
 goal: Get a calibration verdict in one run without eating the nightly's 2,000-game budget.
 acceptance:
