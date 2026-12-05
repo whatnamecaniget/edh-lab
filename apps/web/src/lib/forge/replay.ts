@@ -263,6 +263,7 @@ const REASONS: Record<ReplayEndReason, string> = {
   poison: "poison counters",
   decked: "drew from an empty library",
   concede: "conceded",
+  altwin: "alternate win condition",
   timeout: "turn limit",
   draw: "draw",
   unknown: "unknown reason",

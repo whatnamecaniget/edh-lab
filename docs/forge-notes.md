@@ -173,9 +173,15 @@ the 2.0.16 jar itself (`javap -c` on `forge.game.GameLogFormatter`, `GameOutcome
   attackers, discards, mana sources, `Card (id) - …` resolves; casts print none). Ids are unique within a game,
   so T-080 can track permanents by id. About half of the resolves (triggered abilities, e.g. `Landfall — …`)
   have no `card` at all.
-- Not observed and parsed leniently: poison, decking, concession, alternate wins (`has won due to effect of
-  '<card>'`), draws. Poison/decked/concede texts are classified from the language file with a warning;
-  alternate-win and bug texts give `endReason: "unknown"` and a warning.
+- Seen in the first real nightly (2026-12-05) and classified: poison, decking, and spell alternate wins. The
+  winner prints `has won due to effect of '<card>'` (not `because all opponents have lost`) and every other seat
+  `has lost because an opponent has won by spell '<card>'`; both give `endReason: "altwin"` (CR 104.2b), and the
+  winner is still the seat that `has won`. Cards seen: Simic Ascendancy, Mechanized Production, Triskaidekaphile.
+  The "has won due to effect of" line is the winner's text, never a life win: it only looked mislabelled because
+  the loss texts of the others are not life texts.
+- Not observed, parsed leniently: concession and draws. The concede text is classified from the language file
+  with a warning; bug texts (`has lost for unknown reason`) and `has lost due to effect of spell` give
+  `endReason: "unknown"` and a warning.
 
 ## Card names (`forgeName`)
 

@@ -27,12 +27,13 @@ const LOSS: readonly [RegExp, EndReason, boolean][] = [
   // [pattern, reason, seen in real output]
   [/^has lost because life total reached 0$/, "life", true],
   [/^has lost due to accumulation of 21 damage from generals$/, "commander", true],
-  [/^has lost because of obtaining 10 poison counters$/, "poison", false],
-  [/^has lost trying to draw cards from empty library$/, "decked", false],
+  [/^has lost because of obtaining 10 poison counters$/, "poison", true],
+  [/^has lost trying to draw cards from empty library$/, "decked", true],
+  [/^has lost because an opponent has won by spell '.+'$/, "altwin", true],
   [/^has conceded$/, "concede", false],
 ];
 
-/** End reason for one Forge loss text; `unknown` for texts it does not know (alternate wins, bugs). */
+/** End reason for one Forge loss text; `unknown` for texts it does not know (bugs, loss-by-effect texts). */
 export function classifyLoss(text: string): EndReason {
   for (const [re, reason] of LOSS) if (re.test(text)) return reason;
   return "unknown";
@@ -237,6 +238,8 @@ function parseBlock(block: Block, header: SimHeader, fallbackIndex: number, warn
   if (resultSeat !== null && resultSeat !== winner) {
     warnings.push(`${tag}: Game Result names seat ${resultSeat} but Game Outcome seat ${winner}`);
   }
+  // CR 104.2b: `has won due to effect of '<card>'` is an alternate win whatever happened to the others before.
+  if (/^has won due to effect of '.+'$/.test(texts[winner] ?? "")) return done(winner, "altwin");
   const losers = names.flatMap((_, i) => (lossReasons[i] === null ? [] : [i]));
   const reasons = lossReasons.map((t) => (t === null ? "unknown" : classifyLoss(t)));
   return done(winner, lastLossReason(losers, reasons, log));

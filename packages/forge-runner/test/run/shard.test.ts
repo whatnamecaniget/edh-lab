@@ -193,15 +193,15 @@ describe("runShard with a fake Forge", () => {
     expect(JSON.parse(readFileSync(join(outDir, "unknown-cards.json"), "utf8"))).toEqual(r.unknownCards);
   });
 
-  it("reports parser warnings by pod (an alternate win, as Forge 2.0.16 printed it in a real archetype game)", async () => {
+  it("reports parser warnings by pod (an unclassified loss text)", async () => {
     const seat = (n: number) => `Ai(${n})-P${n}`;
     const stdoutText = [
       `${seat(1)} vs ${seat(2)} vs ${seat(3)} vs ${seat(4)} - one game of Commander seed 1`,
       "Game Outcome: Match Duration 1m : 49s",
       "Game Outcome: Turn 57",
       `Game Outcome: ${seat(1)} has lost because life total reached 0`,
-      `Game Outcome: ${seat(2)} has won due to effect of 'Mechanized Production'`,
-      `Game Outcome: ${seat(3)} has lost because an opponent has won by spell 'Mechanized Production'`,
+      `Game Outcome: ${seat(2)} has won because all opponents have lost`,
+      `Game Outcome: ${seat(3)} has lost for unknown reason (this is a bug)`,
       `Game Outcome: ${seat(4)} has lost because life total reached 0`,
       "",
       `Game Result: Game 1 ended in 109809 ms. ${seat(2)} has won!`,
