@@ -30,10 +30,14 @@ const LOSS: readonly [RegExp, EndReason, boolean][] = [
   [/^has lost because of obtaining 10 poison counters$/, "poison", true],
   [/^has lost trying to draw cards from empty library$/, "decked", true],
   [/^has lost because an opponent has won by spell '.+'$/, "altwin", true],
+  // A spell made this player lose (Pact of Negation's upkeep, Door to Nothingness, Phage the Untouchable, ...):
+  // CR 104.3e. Like an opponent's alternate win (CR 104.2b) a spell's effect decided the game, so it is `altwin`
+  // (the replay schema has no separate value). Seen in the first 2,000-game nightly (pods a0482, a0247).
+  [/^has lost due to effect of spell '.+'$/, "altwin", true],
   [/^has conceded$/, "concede", false],
 ];
 
-/** End reason for one Forge loss text; `unknown` for texts it does not know (bugs, loss-by-effect texts). */
+/** End reason for one Forge loss text; `unknown` for texts it does not know (bugs). */
 export function classifyLoss(text: string): EndReason {
   for (const [re, reason] of LOSS) if (re.test(text)) return reason;
   return "unknown";

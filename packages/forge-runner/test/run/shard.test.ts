@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { collectCalibration, DO_NOTHING_PREFIX } from "../../src/calibrate/collect.ts";
 import { decodeReplay } from "../../src/replay/index.ts";
 import { DO_NOTHING_IDS, deckFiles, doNothingDecks } from "../../src/run/decks.ts";
-import { runShard } from "../../src/run/shard.ts";
+import { retryHeap, runShard } from "../../src/run/shard.ts";
 import type { GameRecord } from "../../src/run/types.ts";
 import { cleanTmp, deck, FAKE, fakeForgeDir, gauntlet, pod, scenario, tmp } from "./helpers.ts";
 
@@ -32,7 +32,15 @@ afterAll(cleanTmp);
 
 const calls = (
   state: string,
-): { cwd: string; seed: string; decks: string[]; games: string; clock: string; quiet: boolean }[] =>
+): {
+  cwd: string;
+  seed: string;
+  decks: string[];
+  games: string;
+  clock: string;
+  quiet: boolean;
+  xmx: string;
+}[] =>
   readFileSync(join(state, "calls.jsonl"), "utf8")
     .trim()
     .split("\n")
@@ -157,6 +165,36 @@ describe("runShard with a fake Forge", () => {
     expect(calls(state).filter((c) => c.seed === "5")).toHaveLength(2);
   });
 
+  it("starts Forge with a 3g heap and retries a pod that ran out of memory with 4g", async () => {
+    const state = scenario(
+      root,
+      { stdout: "verbose.stdout.txt" },
+      { "5": { stdout: "verbose.stdout.txt", oomTimes: 1 } },
+    );
+    const r = await runShard({
+      ...base(),
+      plan: [pod("n-a0001", ["a", "b", "c", "d"], 5), pod("n-a0002", ["e", "b", "c", "d"], 6)],
+    });
+    expect(r.retries).toBe(1);
+    expect(r.failures).toEqual([]);
+    expect(
+      calls(state)
+        .filter((c) => c.seed === "5")
+        .map((c) => c.xmx),
+    ).toEqual(["-Xmx3g", "-Xmx4g"]);
+    expect(
+      calls(state)
+        .filter((c) => c.seed === "6")
+        .map((c) => c.xmx),
+    ).toEqual(["-Xmx3g"]);
+  });
+
+  it("retries a plain crash with the same heap", async () => {
+    const state = scenario(root, { stdout: "verbose.stdout.txt" }, { "5": { failTimes: 1 } });
+    await runShard({ ...base(), plan: [pod("n-a0001", ["a", "b", "c", "d"], 5)] });
+    expect(calls(state).map((c) => c.xmx)).toEqual(["-Xmx3g", "-Xmx3g"]);
+  });
+
   it("records a pod that crashes twice as a failure, with no results", async () => {
     scenario(root, { stdout: "verbose.stdout.txt" }, { "7": { failTimes: 2 } });
     const r = await runShard({
@@ -248,6 +286,22 @@ describe("runShard with a fake Forge", () => {
     const none = await runShard({ ...base(), plan, outDir: join(root, "none"), keepLogs: "none" });
     expect(none.logs).toEqual([]);
     expect(existsSync(join(root, "none", "logs", "n-a0003.log.gz"))).toBe(false);
+  });
+
+  it("keeps the log of a pod whose output the parser warned about (an unclassified loss text), outside the sample", async () => {
+    const loss = "has lost for unknown reason (this is a bug)";
+    const text =
+      "Ai(1)-A vs Ai(2)-B vs Ai(3)-C vs Ai(4)-D - one game of Commander seed 4\nGame Outcome: Turn 9\n" +
+      "Game Outcome: Ai(1)-A has won because all opponents have lost\n" +
+      `Game Outcome: Ai(2)-B ${loss}\nGame Outcome: Ai(3)-C ${loss}\nGame Outcome: Ai(4)-D ${loss}\n` +
+      "Game Result: Game 1 ended in 5 ms. Ai(1)-A has won!\n";
+    scenario(root, { stdout: "verbose.stdout.txt" }, { "3": { stdoutText: text } });
+    const r = await runShard({
+      ...base(),
+      plan: [pod("n-a0001", ["a", "b", "c", "d"], 1), pod("n-a0003", ["a", "e", "c", "d"], 3)],
+    });
+    expect(r.warnings.join(" ")).toMatch(/n-a0003: .*unclassified loss text/);
+    expect(r.logs).toEqual(["logs/n-a0003.log.gz"]);
   });
 
   it("plays calibration pods with their own games per pod and clock, logs in logs/calibration/, readable by T-075", async () => {
@@ -378,5 +432,15 @@ describe("runShard with a fake Forge", () => {
         expect.stringMatching(/^n-a0001-g2: replay not written \(no game 2 in the log/),
       ]);
     }, 20_000);
+  });
+});
+
+describe("retryHeap", () => {
+  it("gives an out-of-memory retry 4g, or the shard's own heap when that is already larger", () => {
+    expect(retryHeap(undefined)).toBe("4g");
+    expect(retryHeap("2g")).toBe("4g");
+    expect(retryHeap("4g")).toBe("4g");
+    expect(retryHeap("6g")).toBe("6g");
+    expect(retryHeap("8192m")).toBe("8192m");
   });
 });

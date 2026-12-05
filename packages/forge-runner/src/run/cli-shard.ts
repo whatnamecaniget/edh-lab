@@ -39,7 +39,7 @@ Options:
   --budget-min <m>      stop starting pods after m minutes (running pods finish); default no limit
   --keep-logs <mode>    all | sample | none, default sample
   --replays             write a replay of each game of the kept sample logs (never calibration logs) to replays/
-  --xmx <size>          Java heap per process, default 2g
+  --xmx <size>          Java heap per process, default 3g (the retry of an out-of-memory pod gets 4g)
   --java <path>         java executable, default java
 
 Exit code: 0 when the shard ran (failures are reported in shard.json), 1 when every pod it started failed, 2 for

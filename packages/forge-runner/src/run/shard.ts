@@ -18,12 +18,12 @@ import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import type { Gauntlet, PodPlan } from "@edh-lab/core";
-import { DEFAULT_CLOCK_SEC } from "../forge.ts";
+import { DEFAULT_CLOCK_SEC, DEFAULT_XMX, OOM_RETRY_XMX } from "../forge.ts";
 import { convertLogToReplayFile } from "../replay/file.ts";
 import { type DeckFile, deckFiles, type Layouts } from "./decks.ts";
 import { forgeJarIn } from "./jar.ts";
 import { DEFAULT_SAMPLE_PODS, pickSample } from "./plan.ts";
-import { type ForgeCommand, type PodOutcome, podOutcome, type RawRun, runPod } from "./pod.ts";
+import { type ForgeCommand, isOutOfMemory, type PodOutcome, podOutcome, type RawRun, runPod } from "./pod.ts";
 import { type GameRecord, MAX_WARNINGS, type PodFailure, type ShardResult } from "./types.ts";
 
 export type KeepLogs = "all" | "sample" | "none";
@@ -37,7 +37,7 @@ export interface RunShardOptions {
   concurrency: number;
   /** Wall-clock limit per pod process, seconds. */
   timeoutSec: number;
-  /** "sample": the `sample` pods, calibration pods, and every pod with a timeout or a crash. */
+  /** "sample": the `sample` pods, calibration pods, and every pod with a timeout, a crash or a parser warning. */
   keepLogs: KeepLogs;
   /**
    * Write a replay (T-080) of every game of each kept sample log (not calibration logs) to
@@ -63,10 +63,26 @@ export interface RunShardOptions {
   layouts?: Layouts;
   /** Jar file name in `forgeDir` (default: the pinned jar, else the first desktop jar). */
   jar?: string;
+  /** Java heap per Forge process (default DEFAULT_XMX, 3g). */
   xmx?: string;
   command?: ForgeCommand;
   now?: () => number;
   log?: (msg: string) => void;
+}
+
+/** Size of a `-Xmx` value in MB (`3g`, `512m`, `4096k`, plain bytes); NaN when unreadable. */
+function heapMb(xmx: string): number {
+  const m = /^(\d+)([kmg]?)$/i.exec(xmx.trim());
+  if (!m) return Number.NaN;
+  const n = Number(m[1]);
+  const unit = (m[2] ?? "").toLowerCase();
+  return unit === "g" ? n * 1024 : unit === "m" ? n : unit === "k" ? n / 1024 : n / (1024 * 1024);
+}
+
+/** Heap for the retry of a pod that ran out of memory: OOM_RETRY_XMX, unless the shard already runs more. */
+export function retryHeap(xmx: string | undefined): string {
+  const cur = xmx ?? DEFAULT_XMX;
+  return heapMb(cur) >= heapMb(OOM_RETRY_XMX) ? cur : OOM_RETRY_XMX;
 }
 
 const STDERR_TAIL_LINES = 20;
@@ -130,7 +146,7 @@ export async function runShard(opts: RunShardOptions): Promise<ShardResult> {
   const started = new Set<string>();
   let retries = 0;
 
-  const attempt = async (pod: PodPlan): Promise<{ raw: RawRun; out: PodOutcome }> => {
+  const attempt = async (pod: PodPlan, xmx = opts.xmx): Promise<{ raw: RawRun; out: PodOutcome }> => {
     const run = runOf(pod);
     const raw = await runPod({
       pod,
@@ -139,7 +155,7 @@ export async function runShard(opts: RunShardOptions): Promise<ShardResult> {
       forgeDir: opts.forgeDir,
       jar,
       ...run,
-      ...(opts.xmx ? { xmx: opts.xmx } : {}),
+      ...(xmx ? { xmx } : {}),
       ...(opts.command ? { command: opts.command } : {}),
     });
     return { raw, out: podOutcome(raw, pod, run.games) };
@@ -178,8 +194,12 @@ export async function runShard(opts: RunShardOptions): Promise<ShardResult> {
     if (run.out.crashed) {
       retries++;
       tries++;
-      log(`${pod.id}: ${run.out.message}; retrying once`);
-      run = await attempt(pod);
+      const oom = isOutOfMemory(run.raw);
+      const heap = oom ? retryHeap(opts.xmx) : opts.xmx;
+      log(
+        `${pod.id}: ${run.out.message}${oom ? " (out of memory)" : ""}; retrying once${oom ? ` with -Xmx${heap}` : ""}`,
+      );
+      run = await attempt(pod, heap);
     }
     const { raw, out } = run;
     if (out.crashed) {
@@ -212,7 +232,8 @@ export async function runShard(opts: RunShardOptions): Promise<ShardResult> {
     const isCal = calPods.has(pod.id);
     const keep =
       opts.keepLogs === "all" ||
-      (opts.keepLogs === "sample" && (isCal || sample.has(pod.id) || timedOut || out.crashed));
+      (opts.keepLogs === "sample" &&
+        (isCal || sample.has(pod.id) || timedOut || out.crashed || out.warnings.length > 0));
     if (keep && raw.stdout.length > 0) {
       const rel = isCal ? calibrationLogPath(pod.id) : podLogPath(pod.id);
       writeFileSync(join(opts.outDir, rel), gzipSync(raw.stdout));

@@ -36,7 +36,7 @@ import {
 
 export const DEFAULT_CLOCK = 240;
 /**
- * Most nightly matrix jobs. 2,400 games at 1.15 min each over 2 x 100 min shards need 14; 16 leaves room for
+ * Most nightly matrix jobs. 2,400 games at 1.45 min each over 2 x 100 min shards need 18, so the plan is capped at 16 x 137 = 2,192 (T-087); 16 leaves room for
  * request games. GitHub Free runs at most 20 jobs at once (public repo: minutes are free).
  */
 export const DEFAULT_MAX_SHARDS = 16;

@@ -349,7 +349,6 @@ describe("classifyLoss", () => {
     expect(classifyLoss("has lost trying to draw cards from empty library")).toBe("decked");
     expect(classifyLoss("has conceded")).toBe("concede");
     expect(classifyLoss("has lost because an opponent has won by spell 'Simic Ascendancy'")).toBe("altwin");
-    expect(classifyLoss("has lost due to effect of spell 'Door to Nothingness'")).toBe("unknown");
     expect(classifyLoss("has lost for unknown reason (this is a bug)")).toBe("unknown");
   });
 });
@@ -402,6 +401,39 @@ describe("parseSimOutput on outcome blocks from the first real nightly (2026-12-
         "Game Outcome: Ai(1)-A has won due to effect of 'Triskaidekaphile'\n" +
         `Game Outcome: Ai(2)-B ${LIFE}\n` +
         "Game Outcome: Ai(3)-C has lost because an opponent has won by spell 'Triskaidekaphile'\n" +
+        "Game Result: Game 1 ended in 5 ms. Ai(1)-A has won!\n",
+    );
+    expect(r.warnings).toEqual([]);
+    expect(r.games[0]).toMatchObject({ winner: 0, endReason: "altwin" });
+  });
+});
+
+describe("loss by the effect of a spell (first 2,000-game nightly: Pact of Negation, pods a0482 and a0247)", () => {
+  const PACT = "has lost due to effect of spell 'Pact of Negation'";
+
+  it("CR 104.3e: a spell that makes a player lose the game is classified altwin (a spell decided it), not unknown", () => {
+    expect(classifyLoss(PACT)).toBe("altwin");
+    expect(classifyLoss("has lost due to effect of spell 'Door to Nothingness'")).toBe("altwin");
+  });
+
+  it("CR 104.3e: an earlier loss by effect leaves the game's end reason to the last loser, with no warning", () => {
+    const r = parseSimOutput(
+      readFileSync(join(import.meta.dirname, "real-outcomes", "effect-loss.sim.txt"), "utf8").replace(
+        "two games",
+        "one game",
+      ),
+    );
+    expect(r.warnings).toEqual([]);
+    expect(r.games[0]).toMatchObject({ winner: 0, endReason: "life" });
+    expect(r.games[0]?.lossReasons[1]).toBe(PACT);
+  });
+
+  it("CR 104.3e: when most of the losers lost to spells (quiet output has no order), the game is altwin", () => {
+    const r = parseSimOutput(
+      "Ai(1)-A vs Ai(2)-B vs Ai(3)-C - one game of Commander\nGame Outcome: Turn 9\n" +
+        "Game Outcome: Ai(1)-A has won because all opponents have lost\n" +
+        `Game Outcome: Ai(2)-B ${PACT}\n` +
+        `Game Outcome: Ai(3)-C ${PACT}\n` +
         "Game Result: Game 1 ended in 5 ms. Ai(1)-A has won!\n",
     );
     expect(r.warnings).toEqual([]);
