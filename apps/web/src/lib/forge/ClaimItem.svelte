@@ -1,5 +1,6 @@
 <script lang="ts">
 import type { Evidence } from "@edh-lab/core";
+import { base } from "$app/paths";
 import Chip from "$lib/components/Chip.svelte";
 
 let {
@@ -53,11 +54,16 @@ function lines(e: Evidence): string[] {
   return out;
 }
 
-const podText = (ids: string[]): string =>
-  ids.length <= POD_LIST
-    ? ids.join(", ")
-    : `${ids.slice(0, POD_LIST).join(", ")} and ${ids.length - POD_LIST} more`;
+/** Pod ids shown (the rest are counted); each links to its replay, which exists only for sampled games. */
+const shown = (ids: string[]): string[] => ids.slice(0, POD_LIST);
+const more = (ids: string[]): number => Math.max(0, ids.length - POD_LIST);
+const replayHref = (id: string): string => `${base}/lab/replay/?id=${encodeURIComponent(id)}`;
 </script>
+
+{#snippet pods(title: string, ids: string[])}
+	<span class="l pods" data-testid="pod-links">{title}:
+		{#each shown(ids) as id, k (id)}<a href={replayHref(id)}>{id}</a>{k < shown(ids).length - 1 ? ", " : ""}{/each}{#if more(ids) > 0} and {more(ids)} more{/if}.</span>
+{/snippet}
 
 <li class="claim" data-testid="claim">
 	<div class="top">
@@ -82,8 +88,8 @@ const podText = (ids: string[]): string =>
 			{#each evidence as e, i (i)}
 				<li>
 					{#each lines(e) as l (l)}<span class="l">{l}</span>{/each}
-					{#if e.wonPodIds && e.wonPodIds.length > 0}<span class="l pods">Won pods: {podText(e.wonPodIds)}.</span>
-					{:else if e.podIds && e.podIds.length > 0}<span class="l pods">Pods: {podText(e.podIds)}.</span>{/if}
+					{#if e.wonPodIds && e.wonPodIds.length > 0}{@render pods("Won pods", e.wonPodIds)}
+					{:else if e.podIds && e.podIds.length > 0}{@render pods("Pods", e.podIds)}{/if}
 				</li>
 			{/each}
 		</ul>
@@ -104,5 +110,6 @@ const podText = (ids: string[]): string =>
 	.ev summary { cursor: pointer; font-size: var(--text-sm); color: var(--accent-strong); font-weight: 600; width: max-content; }
 	.ev ul { list-style: none; margin: var(--space-2) 0 0; padding: var(--space-3); display: grid; gap: var(--space-2); background: var(--surface-2); border-radius: var(--radius-md); font-size: var(--text-sm); color: var(--muted); }
 	.ev li { display: flex; flex-wrap: wrap; gap: 0 0.4rem; }
+	.pods a { color: var(--accent-strong); text-decoration: underline; }
 	.pods { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 </style>
