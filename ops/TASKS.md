@@ -753,3 +753,18 @@ acceptance:
 - A run of the parser over all downloaded real logs yields zero "unclassified loss text" warnings.
   commands: pnpm --filter @edh-lab/forge-runner test && pnpm check && pnpm build
   notes: Do not touch run/** (T-084 works there).
+
+FIRST REAL CALIBRATION RUN (forge-calibrate run 47560912426, 2026-12-05, 30 decks x 40 games, 5 shards): 1,200 games in 30.8 min max shard; msPerGame 12.6 s (median 8.7, p90 21.0); shardMinutesPerGame 0.12 (planned 0.75, so the calibration pods are 6x cheaper than planned); 41 clock stops (3.4%), 0 skipped pods; own turn 7 reached in 99.1% of games (clock 60 s is right). Pooled verdict INCONCLUSIVE: commander cast turn +0.72 (+0.52..+0.91) vs tolerance +-0.75 (ok, near the edge); lands T5 -0.14 ok; games with a mulligan Forge 26.5% vs goldfish 19.0% (+7.5 pts, CI +3.7..+11.3, tolerance 5.0): inconclusive/likely real. Anti-Venom, Horrifying Healer: commander never cast in 40 Forge games (100%), per-deck "incomplete".
+
+### T-086 Calibration follow-ups: mulligan delta, Anti-Venom, more games per deck
+
+phase: P4 · priority: 2 · deps: T-084 · model: opus/high · status: todo
+paths: packages/core/src/goldfish/** (hand/mulligan model only, if a real model bug), packages/core/src/gauntlet/calibrate.ts, packages/forge-runner/src/calibrate/**, scripts/gate/calibrate.mjs, .github/workflows/forge-calibrate.yml, docs/forge-notes.md, tests
+goal: Explain or close the calibration gaps found by the first real run, with evidence from the logs on `data` (git fetch origin data --depth 1: forge/calibration-logs, forge/calibration-<date>.json.gz).
+acceptance:
+
+- Mulligan: find out why Forge shows 26.5% games with a mulligan vs goldfish 19.0%. Check (1) how the Forge parser counts mulligans (does the Commander free first mulligan `has mulliganed down to 7 cards` count as a mulligan while goldfish counts only paid ones, or goldfish counts both?), (2) the goldfish keep/mulligan rule (T-057 hand models) vs Forge AI's keep rule. Either fix the metric definition so both sides count the same thing (CR 103.5 / Commander free mulligan, cite in test titles) or, if a real model difference, document it and set the tolerance/direction note ("expected direction") with the evidence. The pooled mulligan row must end ok/miss with a stated reason, not inconclusive for lack of a definition.
+- Anti-Venom, Horrifying Healer: read the logs of its pods, find why the commander is never cast (card text unsupported by Forge's AI, an X/alt cost, bad deck legality, harness bug). Fix in the harness if it is ours; otherwise exclude/flag the deck in the report ("harness-excluded: reason") and note in docs/forge-notes.md.
+- Calibration cost is 6x below plan: set `CALIBRATION_MIN_PER_GAME` and the workflow env to the measured value (about 0.25 with margin) and raise the default `games_per_deck` to ~120 (check the shard count stays <= 20 and one run stays well under 2 h), so per-metric intervals are tight enough to give ok/miss instead of inconclusive; update header arithmetic and tests.
+  commands: pnpm --filter @edh-lab/forge-runner test && pnpm --filter @edh-lab/core test && pnpm check && pnpm build
+  notes: Do not change the pooled statistics. The pooled report of the first run: git show origin/data:forge/calibration-latest.md. After merge the orchestrator reruns forge-calibrate by hand.
