@@ -173,6 +173,8 @@ interface Tally {
 /**
  * Per-deck totals over pod results, sorted by deck id. Head-to-head (`vsDeck`) counts every pod the two
  * decks shared and how many of those this deck won. A pod with no winner is a draw for every seat.
+ * Throws (naming the pod) on a repeated pod id, a deck in two seats of one pod, a winner that is not a
+ * seat, or a negative turn count: counting a game twice would overstate certainty.
  */
 export function mergeResults(results: readonly PodResult[]): DeckStats[] {
   const seats = results.reduce((m, r) => Math.max(m, r.seats.length), 0);
@@ -192,12 +194,25 @@ export function mergeResults(results: readonly PodResult[]): DeckStats[] {
     }
     return t;
   };
+  const podIds = new Set<string>();
   for (const r of results) {
     const { winner } = r;
+    if (podIds.has(r.podId)) {
+      throw new Error(
+        `mergeResults: pod ${r.podId} appears twice (use a per-night idPrefix when merging nights)`,
+      );
+    }
+    podIds.add(r.podId);
+    if (new Set(r.seats).size !== r.seats.length) {
+      throw new Error(`mergeResults: pod ${r.podId} has a deck in more than one seat`);
+    }
     if (winner !== null && !(Number.isInteger(winner) && winner >= 0 && winner < r.seats.length)) {
       throw new Error(
         `mergeResults: pod ${r.podId} has winner ${winner}, not one of its ${r.seats.length} seats`,
       );
+    }
+    if (!(Number.isFinite(r.turns) && r.turns >= 0)) {
+      throw new Error(`mergeResults: pod ${r.podId} has turns ${r.turns}, need a number >= 0`);
     }
     r.seats.forEach((deck, seat) => {
       const t = tally(deck);

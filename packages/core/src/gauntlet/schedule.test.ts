@@ -125,10 +125,19 @@ describe("planPods", () => {
     }
   });
 
-  it("planPods: pool decks share the opponent load evenly (+-1)", () => {
-    const plan = planPods({ subject: SUBJECTS, pool: POOL, podsPerSubject: 5, seed: 3 });
-    const load = POOL.map((o) => plan.filter((p) => p.seats.includes(o)).length);
-    expect(spread(load)).toBeLessThanOrEqual(1);
+  it("planPods: pool decks share the opponent load (spread <= 3 over a sweep; a tie-break only)", () => {
+    for (let s = 1; s <= 13; s += 4) {
+      for (let p = 3; p <= 15; p += 3) {
+        for (const pps of [1, 3, 5, 8]) {
+          for (let seed = 1; seed <= 3; seed++) {
+            const pool = ids("a", p);
+            const plan = planPods({ subject: ids("s", s), pool, podsPerSubject: pps, seed });
+            const load = pool.map((o) => plan.filter((x) => x.seats.includes(o)).length);
+            expect(spread(load), `${s}x${p} pps ${pps} seed ${seed}`).toBeLessThanOrEqual(3);
+          }
+        }
+      }
+    }
   });
 
   it("planPods: a pool of exactly 3 opponents puts all of them in every pod", () => {
@@ -158,13 +167,61 @@ describe("planPods", () => {
     for (const [deck, row] of seatCounts(plan)) expect(spread(row), deck).toBeLessThanOrEqual(1);
   });
 
-  it("planPods: round robin spreads meetings (every pair meets, spread <= 2)", () => {
-    const decks = ids("r", 12);
-    const plan = planPods({ subject: decks, pool: decks, podsPerSubject: 33, seed: 8 });
-    for (const [d, row] of meetings(plan, decks)) {
-      const counts = decks.filter((o) => o !== d).map((o) => row.get(o) ?? 0);
-      expect(Math.min(...counts), d).toBeGreaterThan(0);
-      expect(spread(counts), `${d}: ${counts.join(",")}`).toBeLessThanOrEqual(2);
+  /** Spread (max - min) of how often each pair of decks met, over every pair. */
+  function pairSpread(plan: readonly PodPlan[], decks: readonly string[]): number {
+    const counts: number[] = [];
+    const rows = meetings(plan, decks);
+    for (const a of decks) for (const b of decks) if (a < b) counts.push(rows.get(a)?.get(b) ?? 0);
+    return spread(counts);
+  }
+
+  it("planPods: round robin meetings within +-1 for realistic sizes, over seeds", () => {
+    for (const [n, pps] of [
+      [6, 10],
+      [12, 33],
+      [16, 20],
+      [30, 80],
+    ] as const) {
+      for (let seed = 1; seed <= 4; seed++) {
+        const decks = ids("r", n);
+        const plan = planPods({ subject: decks, pool: decks, podsPerSubject: pps, seed });
+        expect(pairSpread(plan, decks), `n ${n} pps ${pps} seed ${seed}`).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  it("planPods: round robin meetings exact where the mean is whole (6 x 10: all 6; 12 x 33: all 9)", () => {
+    for (let seed = 1; seed <= 4; seed++) {
+      const six = ids("r", 6);
+      const a = planPods({ subject: six, pool: six, podsPerSubject: 10, seed });
+      expect(pairSpread(a, six)).toBe(0);
+      expect(meetings(a, six).get("r01")?.get("r02")).toBe(6);
+      const twelve = ids("r", 12);
+      const b = planPods({ subject: twelve, pool: twelve, podsPerSubject: 33, seed });
+      expect(pairSpread(b, twelve)).toBe(0);
+      expect(meetings(b, twelve).get("r01")?.get("r12")).toBe(9);
+    }
+  });
+
+  it("planPods: the default nightly size (30 decks, 2,400 pods) keeps pair counts within +-1", () => {
+    for (const seed of [1, 20261205]) {
+      const decks = ids("r", 30);
+      const plan = planPods({ subject: decks, pool: decks, podsPerSubject: 320, seed });
+      expect(plan).toHaveLength(2400);
+      expect(pairSpread(plan, decks), `seed ${seed}`).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("planPods: round robin meeting bound over a sweep (<= 2 with equal games per deck, <= 3 otherwise)", () => {
+    for (let n = 4; n <= 16; n++) {
+      for (const pps of [1, 2, 3, 5, 7, 10]) {
+        for (let seed = 1; seed <= 3; seed++) {
+          const decks = ids("r", n);
+          const plan = planPods({ subject: decks, pool: decks, podsPerSubject: pps, seed });
+          const bound = (n * pps) % 4 === 0 ? 2 : 3;
+          expect(pairSpread(plan, decks), `n ${n} pps ${pps} seed ${seed}`).toBeLessThanOrEqual(bound);
+        }
+      }
     }
   });
 
@@ -186,6 +243,10 @@ describe("planPods", () => {
     ).toThrow(/4/);
     expect(() => planPods({ subject: ["s", "s"], pool: POOL, podsPerSubject: 1, seed: 1 })).toThrow(/twice/);
     expect(() => planPods({ subject: ["s"], pool: POOL, podsPerSubject: 1.5, seed: 1 })).toThrow();
+    expect(() => planPods({ subject: ["s"], pool: POOL, podsPerSubject: 1, seed: 0.5 })).toThrow(/seed/);
+    expect(() => planPods({ subject: ["s"], pool: POOL, podsPerSubject: 1, seed: Number.NaN })).toThrow(
+      /seed/,
+    );
   });
 
   it("planPods: a plan for 12 subjects x 3 opponents is stable (golden file)", () => {

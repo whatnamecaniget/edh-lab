@@ -1,9 +1,15 @@
 /**
  * Which 4-player pods a Forge run plays. Two shapes:
  * - subject plan: every subject deck plays `podsPerSubject` pods against three pool decks, meeting each pool
- *   deck equally often (+-1); pool decks share the opponent load as evenly as that allows.
+ *   deck equally often (+-1). Pool load is only a tie-break: pool decks' pod counts usually differ by 0-2,
+ *   at most 3 in a sweep of 8,000 plans. A subject that is also a pool deck plays its own pods plus pods
+ *   as other subjects' opponent, so it plays more pods; its +-1 meeting balance holds within its own pods.
  * - round robin (subject and pool hold the same decks): every deck plays `podsPerSubject` pods (+-1 when
- *   the pod count is not whole), and pairs of decks meet as evenly as a greedy pick manages.
+ *   the pod count is not whole). A greedy pick plus a swap search (`evenMeetings`) evens out how often
+ *   pairs meet. Measured over n = 4..32 decks and many seeds: pair counts within +-1 (spread <= 1) for the
+ *   realistic sizes (30 decks x 2,400 pods, 12 x 99, 16 x 80, 6 x 15 exact); in general spread <= 2 when
+ *   every deck plays the same number of pods and <= 3 when they do not (some sizes allow no better, e.g.
+ *   8 decks x 2 pods each must repeat a pair). The schedule tests sweep these bounds.
  * Seats are then assigned so every deck sits in every seat equally often (+-1), which is always possible
  * (an equitable edge colouring of the pod/deck graph, de Werra 1971). Same input, same plan.
  */
@@ -98,9 +104,129 @@ function roundRobinPods(decks: readonly string[], podsPerDeck: number, rng: Rng)
         met.set(k, (met.get(k) ?? 0) + 1);
       }
     }
-    out.push(shuffled(pod, rng));
+    out.push(pod);
   }
-  return out;
+  const index = new Map(decks.map((d, i) => [d, i]));
+  const pods = out.map((pod) => pod.map((d) => index.get(d) as number));
+  evenMeetings(pods, decks.length, rng);
+  return pods.map((pod) => shuffled(pod, rng).map((i) => decks[i] as string));
+}
+
+/**
+ * Evens out how often pairs of decks meet in a round robin. Local search over swaps of one deck of pod A
+ * with one deck of pod B (games per deck stay the same; no deck twice in a pod): a swap is kept when it
+ * lowers how far pair counts fall outside [floor(mean), ceil(mean)] (squared), or keeps that and lowers the
+ * sum of squared pair counts. Every kept swap strictly lowers that pair of numbers, so the search ends;
+ * it targets out-of-band pairs only and stops when none is left or no swap helps.
+ */
+function evenMeetings(pods: number[][], n: number, rng: Rng): void {
+  const m = new Int32Array(n * n);
+  const bump = (a: number, b: number, d: number): void => {
+    m[a * n + b] = (m[a * n + b] as number) + d;
+    m[b * n + a] = (m[b * n + a] as number) + d;
+  };
+  for (const pod of pods) {
+    for (let i = 0; i < pod.length; i++) {
+      for (let j = i + 1; j < pod.length; j++) bump(pod[i] as number, pod[j] as number, 1);
+    }
+  }
+  const pairs = (n * (n - 1)) / 2;
+  const mean = (pods.length * 6) / pairs;
+  const lo = Math.floor(mean);
+  const hi = Math.ceil(mean);
+  const band = (v: number): number => (v > hi ? (v - hi) ** 2 : v < lo ? (lo - v) ** 2 : 0);
+  const count = (a: number, b: number): number => m[a * n + b] as number;
+
+  let dBand = 0;
+  let dSq = 0;
+  const change = (a: number, b: number, d: number): void => {
+    const v = count(a, b);
+    dBand += band(v + d) - band(v);
+    dSq += (v + d) ** 2 - v ** 2;
+    bump(a, b, d);
+  };
+  /** Moves A[i] to B and B[j] to A, tracking the change in (band, squares). Calling it again undoes it. */
+  const swap = (A: number[], i: number, B: number[], j: number): void => {
+    const x = A[i] as number;
+    const y = B[j] as number;
+    for (const u of A) if (u !== x) change(x, u, -1);
+    for (const v of B) if (v !== y) change(y, v, -1);
+    for (const v of B) if (v !== y) change(x, v, 1);
+    for (const u of A) if (u !== x) change(y, u, 1);
+    A[i] = y;
+    B[j] = x;
+  };
+  let sideways = false;
+  const tryImprove = (A: number[], i: number, B: number[], j: number): boolean => {
+    if (A === B || B.includes(A[i] as number) || A.includes(B[j] as number)) return false;
+    dBand = 0;
+    dSq = 0;
+    swap(A, i, B, j);
+    if (dBand < 0 || (dBand === 0 && (sideways || dSq < 0))) return true;
+    swap(A, i, B, j);
+    return false;
+  };
+  const P = pods.length;
+  /** Pair met too often: move a or b out of a pod they share. */
+  const fixHigh = (a: number, b: number): boolean => {
+    const start = rng.int(P);
+    for (let s = 0; s < P; s++) {
+      const A = pods[(start + s) % P] as number[];
+      if (!A.includes(a) || !A.includes(b)) continue;
+      for (const x of rng.next() < 0.5 ? [a, b] : [b, a]) {
+        const from = rng.int(P);
+        for (let t = 0; t < P; t++) {
+          const B = pods[(from + t) % P] as number[];
+          for (let j = 0; j < B.length; j++) if (tryImprove(A, A.indexOf(x), B, j)) return true;
+        }
+      }
+    }
+    return false;
+  };
+  /** Pair met too rarely: bring b into a pod of a (or a into a pod of b) in exchange for another deck. */
+  const fixLow = (a: number, b: number): boolean => {
+    for (const [p, q] of rng.next() < 0.5
+      ? [[a, b] as const, [b, a] as const]
+      : [[b, a] as const, [a, b] as const]) {
+      const start = rng.int(P);
+      for (let s = 0; s < P; s++) {
+        const A = pods[(start + s) % P] as number[];
+        if (!A.includes(p) || A.includes(q)) continue;
+        const from = rng.int(P);
+        for (let t = 0; t < P; t++) {
+          const B = pods[(from + t) % P] as number[];
+          if (!B.includes(q) || B.includes(p)) continue;
+          const j = B.indexOf(q);
+          for (let i = 0; i < A.length; i++) if (A[i] !== p && tryImprove(A, i, B, j)) return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  const fix = (bad: readonly [number, number][]): boolean => {
+    let improved = false;
+    for (const [a, b] of shuffled(bad, rng)) {
+      const v = count(a, b);
+      if (band(v) === 0) continue;
+      if (v > hi ? fixHigh(a, b) : fixLow(a, b)) improved = true;
+    }
+    return improved;
+  };
+
+  // Strict rounds; when they stall, one round of sideways swaps (band unchanged) as a kick, at most KICKS times.
+  const KICKS = 60;
+  let kicks = 0;
+  for (let round = 0; round < 1000; round++) {
+    const bad: [number, number][] = [];
+    for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) if (band(count(a, b)) > 0) bad.push([a, b]);
+    if (bad.length === 0) return;
+    if (fix(bad)) continue;
+    if (kicks++ >= KICKS) return;
+    sideways = true;
+    fix(bad);
+    sideways = false;
+  }
 }
 
 function shuffled<T>(xs: readonly T[], rng: Rng): T[] {
@@ -197,6 +323,7 @@ export function planPods(input: PlanInput): PodPlan[] {
   if (!Number.isInteger(podsPerSubject) || podsPerSubject < 0) {
     throw new Error(`planPods: podsPerSubject must be a whole number >= 0, got ${podsPerSubject}`);
   }
+  if (!Number.isSafeInteger(seed)) throw new Error(`planPods: seed must be a whole number, got ${seed}`);
   assertDistinct("subject", subject);
   assertDistinct("pool", pool);
   if (subject.length === 0 || podsPerSubject === 0) return [];

@@ -137,6 +137,15 @@ describe("mergeResults", () => {
     expect(stats[4]?.bySeat[3]).toEqual({ games: 1, wins: 1 });
   });
 
+  it("mergeResults: rejects a repeated pod id, a deck twice in a pod and negative turns (names the pod)", () => {
+    const ok = pod("p1", ["a", "b", "c", "d"], 0);
+    expect(() => mergeResults([ok, pod("p1", ["e", "f", "g", "h"], 1)])).toThrow(/p1.*twice/);
+    expect(() => mergeResults([pod("p7", ["a", "b", "a", "d"], 0)])).toThrow(/p7/);
+    expect(() => mergeResults([pod("p8", ["a", "b", "c", "d"], 0, -1)])).toThrow(/p8/);
+    expect(() => mergeResults([pod("p9", ["a", "b", "c", "d"], 0, Number.NaN)])).toThrow(/p9/);
+    expect(mergeResults([ok, pod("p2", ["a", "b", "c", "d"], null, 0)])).toHaveLength(4);
+  });
+
   it("mergeResults: rejects a winner that is not a seat", () => {
     expect(() => mergeResults([pod("p1", ["a", "b", "c", "d"], 4)])).toThrow(/p1/);
     expect(() => mergeResults([pod("p1", ["a", "b", "c", "d"], -1)])).toThrow(/p1/);
