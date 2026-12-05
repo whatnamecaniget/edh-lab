@@ -18,6 +18,11 @@ mkdir -p "$dest"
 count=0
 while IFS= read -r path; do
   case "$path" in
+    forge/latest.json | forge/results-*.json.gz)
+      # Forge gauntlet results (T-078): keep the folder so the app reads <base>/data/forge/...
+      mkdir -p "$dest/forge"
+      git show "refs/remotes/origin/data:$path" > "$dest/forge/$(basename "$path")" && count=$((count + 1))
+      ;;
     *.json.gz | meta.json | */meta.json | roles.json)
       git show "refs/remotes/origin/data:$path" > "$dest/$(basename "$path")" && count=$((count + 1))
       ;;
