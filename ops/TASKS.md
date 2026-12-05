@@ -636,7 +636,7 @@ acceptance:
 
 ### T-077 Core: matchup report (counters, beats, pros/cons, threats, every claim linked to data)
 
-phase: P4 · priority: 2 · deps: T-072, T-076 · model: opus/high · status: todo
+phase: P4 · priority: 2 · deps: T-072, T-076 · model: opus/high · status: done (d3f166d via t/T-077; opus review 2 rounds APPROVE; BH-corrected claims, per-opponent baselines, podsUsed, evidence winsOf/wonPodIds)
 paths: packages/core/src/matchup/report.ts (new), packages/core/src/matchup/report.test.ts, packages/core/src/matchup/index.ts (one export line)
 goal: The F10 report for a subject deck from Forge `DeckStats` (and the model where Forge data is thin): who it beats, who beats it, pros/cons and a ranked threat list, each statement carrying `evidence` that points at the data behind it.
 acceptance:
@@ -672,7 +672,7 @@ acceptance:
 - e2e with fixture results (route interception): report renders, expander opens, request copy works (clipboard stub), empty state.
 - Screenshots 390/768/1440 x dark/light of the empty and report states; visual review avg >= 8, none < 7; axe no serious/critical; Lighthouse perf >= 90, a11y >= 95; initial JS unchanged (route lazy).
   commands: pnpm --filter web test && PW_CHANNEL=chrome pnpm --filter web e2e -- matchups && pnpm check && pnpm build
-  notes: Use design-system components (Panel, Stat, Chip, Banner, Button, Field); an Observable Plot of win rate with intervals per opponent is welcome. Copy short, plain, sentence case.
+  notes: T-077 API facts (merged): `buildMatchupReport` THROWS on bad input (repeated pod ids, two stats entries for the subject, malformed `vsDeck.draws`), so the page must catch and show the error state; harden `apps/web/src/lib/forge/results.ts` to reject `vsDeck.draws` that is not a whole number in [0, games] (or drop it as unknown). Report fields for the UI: `comparisons` (opponents tested, BH-corrected at 5%), `podsUsed` vs games (show "from N of M games"), `drawRate`, `baseline`, `model` (weights confidence: always show the "not calibrated" note), `Claim.opponent`, `Evidence.winsOf/wonPodIds`. Help text must explain that head-to-heads come from 4-player pods (a deck can look like it "loses to" F3 only because a third deck won shared pods). Use design-system components (Panel, Stat, Chip, Banner, Button, Field); an Observable Plot of win rate with intervals per opponent is welcome. Copy short, plain, sentence case.
 
 ### T-080 Replay extraction (verbose log to compact replay)
 
