@@ -473,7 +473,7 @@ acceptance:
 
 ### T-058 Web: goldfish worker pool, batching and throughput benchmark
 
-phase: P3 · priority: 1 · deps: T-055 · model: sonnet/medium · status: todo
+phase: P3 · priority: 1 · deps: T-055 · model: sonnet/medium · status: done (9fb2851 via t/T-058; sonnet APPROVE; ~7.5M games/min on 12 cores; nits: dispose runner on bench unmount, share worker/fallback batch handler, throttle live region)
 paths: apps/web/src/lib/goldfish/protocol.ts, apps/web/src/lib/goldfish/sim.worker.ts, apps/web/src/lib/goldfish/runner.ts, apps/web/src/lib/goldfish/runner.test.ts, apps/web/src/routes/lab/bench/+page.svelte, apps/web/e2e/goldfish-bench.spec.ts
 goal: Run goldfish batches in a pool of module Web Workers (size `max(1, min(8, hardwareConcurrency − 1))`), stream progress, merge accumulators, support cancel, fall back to in-thread batches without Worker; a hidden `/lab/bench` route measures games/min on `syntheticBenchDeck()`.
 acceptance:
