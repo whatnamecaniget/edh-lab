@@ -508,7 +508,7 @@ acceptance:
 
 ### T-060 Gate P3 verification (F7)
 
-phase: P3 · priority: 1 · deps: T-056, T-058, T-059 · model: sonnet/medium · status: todo
+phase: P3 · priority: 1 · deps: T-056, T-058, T-059 · model: sonnet/medium · status: partial (39457f9 via t/T-060: rows 1-3 PASS, row 2 CI number pending push; row 4 browser page check pending T-059; gate not yet passed)
 paths: docs/gate-p3.md, scripts/gate/goldfish-bench.mjs
 goal: Verify the F7 done-when checks with evidence, in the format of docs/gate-p1.md.
 acceptance:
@@ -518,3 +518,11 @@ acceptance:
 - All rows PASS, or the gate is marked failed with the blocking task listed.
   commands: pnpm check && pnpm test && pnpm build && node scripts/gate/goldfish-validate.mjs && node scripts/gate/goldfish-bench.mjs
   notes: Gate passed → orchestrator writes Phase 4 cards (ORCHESTRATOR §2). Real card data: `git fetch origin data --depth 1`.
+
+### Phase 3 follow-ups (backlog, no cards yet; ids are placeholders, see docs/gate-p3.md Gaps)
+
+phase: P3 · priority: 3 · status: backlog
+
+- Engine: tutor card-type mask (artifact creatures vs artifact tutors); Treasure-making spells create single-use mana permanents (not rituals); re-check skipped cards later in the same main phase; draw spells should not be cast with a nearly empty library; model Y'shtola-style commander triggers (needs new CardModel fields).
+- Profile/models: narrow hand-model "any colour" to deck identity; note-only models keep text source + flags; model draw cards (14 of 34 unmodelled in the bench deck).
+- Web: bench page disposes runner on unmount; share batch handler between worker and inline fallback; throttle progress live region.
