@@ -594,7 +594,7 @@ acceptance:
 
 ### T-074 Actions: Forge install cache and nightly gauntlet workflow
 
-phase: P4 · priority: 1 · deps: T-070, T-071, T-072, T-073 · model: opus/high · status: todo
+phase: P4 · priority: 1 · deps: T-070, T-071, T-072, T-073 · model: opus/high · status: done (e7d1dd5 via t/T-074; opus review 3 rounds APPROVE; first real Actions run pending (T-082); calibration capped at 40% of night, 10 pods/deck default; nits: header says ~1,440 regular games (really ~1,440-1,500), retune CALIBRATION_MIN_PER_GAME and MAX_SHARDS after first run; setup-java@v4 new to repo)
 paths: .github/workflows/forge-nightly.yml, packages/forge-runner/src/run/** (new: runPod, runShard, plan CLI), packages/forge-runner/test/run/**, scripts/forge/**, packages/forge-runner/package.json
 goal: A sharded nightly workflow that builds/caches the pinned Forge, plays a plan of 4-player pods, parses the results and publishes them, reaching >= 2,000 games per night inside the free Actions allowance.
 acceptance:

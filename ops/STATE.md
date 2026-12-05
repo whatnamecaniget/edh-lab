@@ -1,6 +1,6 @@
 # State
 
-Phase 4 started (cards T-070..T-082; T-073 e12ecb1, T-072 5d89e5a, T-078 dc4293f, T-070 990ffff, T-076 b97e08e, T-077 d3f166d, T-071 642b7ab, T-079 8a2adeb, T-075 3b834aa, T-080 e1d9fe0 merged; T-074 rework (calibration pods), T-081 next). Phase: P3 gate passed locally 2026-12-05 (docs/gate-p3.md; row 2 CI number pending push). Gate P2 passed 2026-12-04 (docs/gate-p2.md recheck: F4/F5/F8 pass, F6 partial = owner import). Next: write Phase 4 cards (Forge gauntlet + matchups, F9-F11) per docs/PLAN.md roadmap. Updated by local orchestrator (session 6). See ops/HANDOFF.md.
+Phase 4 started (cards T-070..T-082; T-073 e12ecb1, T-072 5d89e5a, T-078 dc4293f, T-070 990ffff, T-076 b97e08e, T-077 d3f166d, T-071 642b7ab, T-079 8a2adeb, T-075 3b834aa, T-080 e1d9fe0, T-074 e7d1dd5 merged; T-081 in review; pushed to origin through 41ef39c on 2026-12-05 (gh account switched to whatnamecaniget by owner OK), CI on it pending). Phase: P3 gate passed locally 2026-12-05 (docs/gate-p3.md; row 2 CI number pending push). Gate P2 passed 2026-12-04 (docs/gate-p2.md recheck: F4/F5/F8 pass, F6 partial = owner import). Next: write Phase 4 cards (Forge gauntlet + matchups, F9-F11) per docs/PLAN.md roadmap. Updated by local orchestrator (session 6). See ops/HANDOFF.md.
 
 ## Now
 
@@ -14,8 +14,6 @@ Phase 4 started (cards T-070..T-082; T-073 e12ecb1, T-072 5d89e5a, T-078 dc4293f
 ## Needs you
 
 - F6: do one live Cardmarket Wants import with a double-faced card to confirm the export format (Gate P2 partial, non-blocking).
-
-- PUSH BLOCKED (2026-12-04): active gh account switched to Syberialist, push returns 403. Run `gh auth switch --user whatnamecaniget`, then `git push origin main` from D:Claudeedh-lab (local main is ahead by several commits: T-064 merge f69588e + ops).
 
 - T-029: need a real Delver Lens and Archidekt CSV export (or tell Claude where to find them) to confirm importer headers. Non-blocking.
 - Node 20 action deprecation warnings in workflows (non-blocking).
