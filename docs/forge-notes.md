@@ -226,3 +226,15 @@ README for each file. Decks: `scripts/forge/make-fixture-decks.mjs` (4 `buildDec
 5. Several Forge processes sharing one install dir (shared `user/` dir, `forge.log`) do not interfere;
    locally 4 parallel processes from one dir worked.
 6. Whether `-s` reproducibility holds on the runner.
+
+## Calibration pods (T-075 requirements for T-074 `calibrate: true`)
+
+`scripts/gate/calibrate.mjs` compares Forge games with goldfish. For it to find the games:
+
+- One pod = one gauntlet deck + three do-nothing decks. The gauntlet deck's `.dck` `Name=` equals its gauntlet name or id. The do-nothing decks' `Name=` starts with `Do nothing` (`DO_NOTHING_PREFIX`, exported from `packages/forge-runner/src/calibrate/collect.ts`: `Do nothing 1/2/3`), unique in the pod and never equal to a gauntlet id or name. Otherwise the pod is skipped with a warning.
+- Run `sim` WITHOUT `-q` (the full log is needed). Keep every calibration game's raw stdout (`keepLogs: "all"`) as `*.txt` or `*.log` (`.gz` allowed) in a results directory of its own (searched recursively). Never keep a crashed attempt next to its retry (complete games would count twice). Games without a `Game Result:` line are skipped.
+- Clock `-c 300`, a different `-s` seed per game. Clock stops are excluded from the win-turn row and from the commander rows.
+- Report step inputs: `archetypes.json` as `--decks`; `cards.json.gz`, `roles.json`, `combos.json.gz` from `data` (or `--cards/--roles/--combos`). Run: `node --experimental-transform-types --no-warnings scripts/gate/calibrate.mjs --results <dir> --decks archetypes.json [--out report.md]` (exit 0 even on misses).
+- Volume: ~40 games per deck resolves commander turn (+-0.75) and lands at turn 5 (+-0.6); the mulligan rate is judged on the pooled row (~250 games in total). A row is a "miss" only when its 95% delta interval lies wholly outside the tolerance, otherwise "inconclusive".
+- Known bias: Forge's log shows land drops only (`Land:`), so ramp decks read low on lands versus goldfish. Only the first partner commander is compared.
+- Do-nothing deck: basic lands plus a commander that never acts; confirm in the first real run that it never casts, attacks or blocks in a way that changes the calibration deck's damage.

@@ -609,7 +609,7 @@ acceptance:
 
 ### T-075 Calibration: goldfish vs Forge (extractors, comparison, tolerance report)
 
-phase: P4 · priority: 2 · deps: T-071, T-056 · model: opus/high · status: todo
+phase: P4 · priority: 2 · deps: T-071, T-056 · model: opus/high · status: done (3b834aa via t/T-075; opus review 2 rounds APPROVE; requirements for T-074 calibrate pods in docs/forge-notes.md; forge-runner src/index.ts does not export calibrate yet)
 paths: packages/forge-runner/src/calibrate/** (new), packages/forge-runner/test/calibrate/**, packages/core/src/gauntlet/calibrate.ts (pure comparison maths, new; add one export line to packages/core/src/gauntlet/index.ts), scripts/gate/calibrate.mjs
 goal: Prove the goldfish simulator agrees with Forge where both can be compared. Method: Forge plays each calibration deck against 3 do-nothing decks (basic lands only), so the game is effectively goldfish; from the verbose log extract per game: turn of first commander cast, lands in play at turns 3/5/7, mulligans, turn the game ended; compare with `runGoldfish` reports of the same deck.
 acceptance:
