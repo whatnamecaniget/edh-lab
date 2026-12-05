@@ -117,6 +117,43 @@ describe("mergeNight", () => {
     expect(m.summary.warnings).toEqual(["from the plan", `${NIGHT}-a0001: game 1: odd`]);
   });
 
+  it("summarises the calibration games on their own (what forge-calibrate tunes its constants from)", () => {
+    const calPlan = { ...plan, calibration: [1, 2, 3].map((n) => `${NIGHT}-c000${n}`) };
+    const cal = mergeNight({
+      plan: calPlan,
+      decks,
+      shards: [
+        s0,
+        shard([], {
+          skipped: [`${NIGHT}-c0002`, `${NIGHT}-a0010`],
+          failures: [
+            { podId: `${NIGHT}-c0003`, attempts: 2, exitCode: 1, message: "exit code 1", stderrTail: "" },
+          ],
+          ms: 30 * 60_000,
+        }),
+      ],
+      forgeVersion: "2.0.16",
+    });
+    expect(cal.calibrationSummary).toEqual({
+      schema: 1,
+      date: NIGHT,
+      forgeVersion: "2.0.16",
+      games: 1,
+      plannedGames: 3,
+      gamesPerPod: 1,
+      clockSec: 300,
+      msPerGame: 30_000,
+      timeouts: 0,
+      shards: 2,
+      maxShardMinutes: 90,
+      // (90 + 30) shard minutes over the 2 games the shards recorded.
+      shardMinutesPerGame: 60,
+      skippedPods: 1,
+      failures: [expect.objectContaining({ podId: `${NIGHT}-c0003` })],
+    });
+    expect(mergeNight({ plan, decks, shards: [s1] }).calibrationSummary).toBeNull();
+  });
+
   it("keeps one result per pod game when two shards report it, with a warning", () => {
     const dup = mergeNight({ plan, decks, shards: [s1, s1] });
     expect(dup.results.pods).toHaveLength(1);

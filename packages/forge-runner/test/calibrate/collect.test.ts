@@ -104,4 +104,13 @@ describe("collectCalibration on real Forge output", () => {
     expect(out.games).toBe(2);
     expect(out.byDeck.yshtola?.every((m) => m.endTurn === null)).toBe(true);
   });
+
+  it("records each used game's own turns, Forge ms and end reason for the run section", () => {
+    const out = collectCalibration([log("verbose"), log("verbose-two-clock")], [YSHTOLA], ANY_POD);
+    expect(out.runs).toHaveLength(3);
+    expect(out.runs.map((r) => r.deck)).toEqual(["yshtola", "yshtola", "yshtola"]);
+    expect(out.runs.map((r) => r.ownTurns)).toEqual(out.byDeck.yshtola?.map((m) => m.landsByTurn.length));
+    expect(out.runs[0]).toMatchObject({ endReason: "life", ms: 11322 });
+    expect(out.runs.slice(1).every((r) => r.endReason === "timeout")).toBe(true);
+  });
 });

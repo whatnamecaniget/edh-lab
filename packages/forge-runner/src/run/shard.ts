@@ -52,8 +52,8 @@ export interface RunShardOptions {
   /** Pod ids kept under "sample" (default: 24 pods spread over `plan`). */
   sample?: readonly string[];
   /**
-   * Calibration pods (T-075): played with their own games per pod (1: one `-s` seed per game) and clock, the
-   * wall-clock limit `gamesPerPod x clockSec + 120`, and their logs always kept (unless keepLogs is "none")
+   * Calibration pods (T-075): played with their own games per pod (5 since T-084: independent shuffles from the
+   * pod's `-s` seed) and clock (60 s), the wall-clock limit `gamesPerPod x clockSec + 120`, and their logs always kept (unless keepLogs is "none")
    * under `logs/calibration/`.
    */
   calibration?: { pods: readonly string[]; gamesPerPod: number; clockSec: number };

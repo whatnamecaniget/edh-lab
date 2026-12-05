@@ -74,6 +74,36 @@ export interface NightSummary {
   warnings: string[];
 }
 
+/**
+ * `calibration-summary.json` (T-084): what a run's calibration games cost, for tuning forge-calibrate.yml.
+ * Shard figures cover every pod of the run (a calibration-only run has nothing else).
+ */
+export interface CalibrationRunSummary {
+  schema: number;
+  date: string;
+  forgeVersion: string | null;
+  /** Calibration games recorded (clock stops included). */
+  games: number;
+  /** Calibration games the plan asked for. */
+  plannedGames: number;
+  gamesPerPod: number;
+  clockSec: number;
+  /** Mean Forge ms per calibration game (its own figure: no JVM start). */
+  msPerGame: number;
+  /** Calibration games stopped by a clock. */
+  timeouts: number;
+  shards: number;
+  maxShardMinutes: number;
+  /**
+   * Shard wall minutes summed over shards, per game the shards recorded: x concurrency = the planner's
+   * minutes per game (JVM starts and idle tails included).
+   */
+  shardMinutesPerGame: number;
+  /** Calibration pods never started (time budget). */
+  skippedPods: number;
+  failures: PodFailure[];
+}
+
 export interface MergeInput {
   plan: NightPlan;
   decks: Gauntlet;
@@ -88,6 +118,37 @@ export interface MergeOutput {
   summary: NightSummary;
   calibrationFile: string | null;
   calibration: GameRecord[];
+  /** Null when the run had no calibration game. */
+  calibrationSummary: CalibrationRunSummary | null;
+}
+
+const minutes = (ms: number): number => Math.round(ms / 600) / 100;
+
+function calibrationSummary(
+  input: MergeInput,
+  calibration: readonly GameRecord[],
+  allGames: number,
+): CalibrationRunSummary | null {
+  if (calibration.length === 0) return null;
+  const { plan, shards } = input;
+  const calPods = new Set(plan.calibration);
+  const shardMs = shards.reduce((s, x) => s + x.shard.ms, 0);
+  return {
+    schema: RESULTS_SCHEMA,
+    date: plan.night,
+    forgeVersion: input.forgeVersion ?? null,
+    games: calibration.length,
+    plannedGames: plan.calibration.length * plan.calibrationGamesPerPod,
+    gamesPerPod: plan.calibrationGamesPerPod,
+    clockSec: plan.calibrationClockSec,
+    msPerGame: mean(calibration.map((r) => r.ms)),
+    timeouts: calibration.filter((r) => r.endReason === "timeout").length,
+    shards: shards.length,
+    maxShardMinutes: minutes(Math.max(0, ...shards.map((s) => s.shard.ms))),
+    shardMinutesPerGame: allGames > 0 ? minutes(shardMs / allGames) : 0,
+    skippedPods: shards.reduce((n, s) => n + s.shard.skipped.filter((id) => calPods.has(id)).length, 0),
+    failures: shards.flatMap((s) => s.shard.failures.filter((f) => calPods.has(f.podId))),
+  };
 }
 
 const mean = (xs: readonly number[]): number =>
@@ -167,7 +228,7 @@ export function mergeNight(input: MergeInput): MergeOutput {
       skippedPods: input.shards.reduce((n, s) => n + s.shard.skipped.length, 0),
       retries: input.shards.reduce((n, s) => n + s.shard.retries, 0),
       shards: input.shards.length,
-      maxShardMinutes: Math.round(Math.max(0, ...input.shards.map((s) => s.shard.ms)) / 600) / 100,
+      maxShardMinutes: minutes(Math.max(0, ...input.shards.map((s) => s.shard.ms))),
       calibrationGames: calibration.length,
       seatBias: pods.length > 0 ? seatBias(pods.map(toPodResult)) : null,
       warnings: [...plan.warnings, ...warnings, ...input.shards.flatMap((s) => s.shard.warnings ?? [])].slice(
@@ -177,6 +238,7 @@ export function mergeNight(input: MergeInput): MergeOutput {
     },
     calibrationFile: calibration.length > 0 ? `calibration-${date}.json.gz` : null,
     calibration,
+    calibrationSummary: calibrationSummary(input, calibration, all.length),
   };
 }
 

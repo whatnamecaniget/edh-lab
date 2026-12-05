@@ -250,7 +250,7 @@ describe("runShard with a fake Forge", () => {
     expect(existsSync(join(root, "none", "logs", "n-a0003.log.gz"))).toBe(false);
   });
 
-  it("plays calibration pods with one game per -s seed and a 300 s clock, logs in logs/calibration/, readable by T-075", async () => {
+  it("plays calibration pods with their own games per pod and clock, logs in logs/calibration/, readable by T-075", async () => {
     // The fake prints the real verbose capture with its seat names replaced by our .dck Name= values.
     const calDecks = gauntlet([
       { ...deck("x"), commanders: [{ oid: "y", name: "Y'shtola, Night's Blessed" }] },

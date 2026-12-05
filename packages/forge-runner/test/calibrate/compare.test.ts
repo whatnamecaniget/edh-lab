@@ -7,6 +7,7 @@ import {
   compileDeck,
   DEFAULT_CALIBRATION_TOLERANCE,
   PENDING_REAL_RUN,
+  poolCalibration,
   resolveOptions,
   runGoldfish,
   t975,
@@ -293,6 +294,41 @@ describe("comparePooledMulligan", () => {
     const k = Math.round((rate - 0.2) * 30);
     const decks = Array.from({ length: 10 }, () => ({ forge: mulled(k, 30), goldfish: report }));
     expect(comparePooledMulligan(decks)).toMatchObject({ status: "miss", fix: "goldfish model" });
+  });
+});
+
+describe("poolCalibration over real goldfish reports (synthetic Forge bias)", () => {
+  const gMean = rowOf(compareMetrics([], report), "commanderTurn").goldfish?.mean ?? Number.NaN;
+
+  /** 40 Forge games whose commander turns average `target` (a mix of the two whole turns around it). */
+  const gamesAveraging = (target: number): CalibrationMetrics[] => {
+    const lo = Math.floor(target);
+    const high = Math.round((target - lo) * 40);
+    return Array.from({ length: 40 }, (_, i) => game(i < high ? lo + 1 : lo));
+  };
+  /** 30 decks: deck k's Forge commander turn is goldfish + bias + a spread of -0.6..+0.6 that averages 0. */
+  const decks = (bias: number): CalibrationReport[] =>
+    Array.from({ length: 30 }, (_, k) =>
+      compareMetrics(gamesAveraging(gMean + bias + ((k % 5) - 2) * 0.3), report),
+    );
+
+  it("no bias: decks scattered past the tolerance one by one still pool to ok", () => {
+    const reports = decks(0);
+    expect(reports.some((r) => Math.abs(rowOf(r, "commanderTurn").delta ?? 0) > 0.55)).toBe(true);
+    const row = poolCalibration(reports).rows.find((r) => r.metric === "commanderTurn");
+    expect(Math.abs(row?.delta ?? 1)).toBeLessThan(0.05);
+    expect(row).toMatchObject({ status: "ok", decks: 30 });
+  });
+
+  it("Forge 1.5 turns slower on every deck: a confident pooled miss pointing at the harness", () => {
+    const row = poolCalibration(decks(1.5)).rows.find((r) => r.metric === "commanderTurn");
+    expect(row?.delta).toBeCloseTo(1.5, 1);
+    expect(row).toMatchObject({ status: "miss", fix: "harness" });
+  });
+
+  it("Forge 0.9 turns slower over 3 decks only: past the tolerance but inconclusive", () => {
+    const row = poolCalibration(decks(0.9).slice(1, 4)).rows.find((r) => r.metric === "commanderTurn");
+    expect(row).toMatchObject({ status: "inconclusive", decks: 3 });
   });
 });
 

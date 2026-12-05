@@ -24,10 +24,11 @@ export const HELP = `Usage: pnpm --filter @edh-lab/forge-runner merge --shards <
 
 Merges the shard outputs under --shards (every folder holding a shard.json or a results.jsonl) into the files
 published under forge/ on the data branch, written into --out: results-<date>.json.gz, latest.json,
-summary.json, logs/<pod id>.log.gz, replays/<game id>.json.gz and, on calibration nights, calibration-<date>.json.gz and
-calibration-logs/<pod id>.log.gz. Then deletes dated files in --out older than --keep-days. With fewer than
---min-games regular games it writes only the calibration files (latest.json, the last good results, stays);
-with no game at all it writes nothing and exits 3.
+summary.json, logs/<pod id>.log.gz, replays/<game id>.json.gz and, when calibration pods were played,
+calibration-<date>.json.gz, calibration-summary.json (their cost) and calibration-logs/<pod id>.log.gz.
+Then deletes dated files in --out older than --keep-days. With fewer than --min-games regular games it writes
+only the calibration files (latest.json, the last good results, stays); with no game at all it writes nothing
+and exits 3.
 
 Options:
   --keep-days <n>   days of dated files to keep in --out, default ${DEFAULT_KEEP_DAYS}
@@ -145,6 +146,10 @@ export function main(argv: readonly string[], io: CliIo): Promise<number> {
     }
     if (merged.calibrationFile) {
       writeFileSync(join(out, merged.calibrationFile), gzipSync(JSON.stringify(merged.calibration)));
+    }
+    if (merged.calibrationSummary) {
+      const text = `${JSON.stringify(merged.calibrationSummary, null, 1)}\n`;
+      writeFileSync(join(out, "calibration-summary.json"), text);
     }
     // Every kept log (also those of a shard that did not finish): <shard>/logs/calibration/* go to
     // calibration-logs/ (T-075's results directory), the rest to logs/ (T-080's replay sample).
