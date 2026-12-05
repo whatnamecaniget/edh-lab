@@ -69,6 +69,7 @@ export const OUT_OF_SCOPE: readonly string[] = [
   "Only the opponents' life totals are tracked.",
   "Mana that can only be spent on some spells, and mana that scales with the board, is ignored.",
   "Lands that enter tapped unless a condition holds check only your other lands or the number of opponents.",
+  "A source that makes several fixed mana, like {R}{G}, may pay any mix of them, like {R}{R}.",
 ];
 
 /** Tagger roles the text model handles; any other role on a card is listed as unmodelled. */
