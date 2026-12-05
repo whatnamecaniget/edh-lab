@@ -1,29 +1,26 @@
-# Handoff (local orchestrator, 2026-12-05, session 7 -> 8) — read this first, then ops/STATE.md, ops/TASKS.md
+# Handoff (local orchestrator, 2026-12-05, session 8 -> 9) — read this first, then ops/STATE.md, ops/TASKS.md
 
-Local rules: repo D:\Claude\edh-lab; max 3 builder/reviewer agents (integrators don't count); models/effort per ORCHESTRATOR §5; agents use `isolation: "worktree"` and must create their branch `t/<id>` from current main HEAD (worktrees may start on an older commit; never reuse old worktrees); a different agent reviews every task (opus/high for sim/rules/stats logic, sonnet/medium otherwise); two failed rounds -> escalate a tier; UI tasks need visual review (avg >= 8, none < 7) with screenshots generated LOCALLY (push blocked, so no ci-status). Windows: build `MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab pnpm build`; Playwright needs `vite preview --port <PORT> --strictPort` + PW_CHANNEL=chrome + PW_PORT; no python; `pnpm exec biome format --write ops` before committing ops. Integrator = haiku/low in the main checkout (merge --no-ff, install+check+test+build, NO push); tell it not to touch uncommitted ops edits. Resume reviewers/builders with SendMessage to keep context (a usage-limit cutoff also just needs a SendMessage resume). Real Forge 2.0.16 is installed at D:/Temp/forge (see docs/forge-notes.md).
+Local rules: repo D:\Claude\edh-lab; max 3 builder/reviewer agents (integrators don't count); models/effort per ORCHESTRATOR §5; agents use `isolation: "worktree"` and must create their branch `t/<id>` from current main HEAD (never reuse old worktrees); a different agent reviews every task (opus/high for sim/rules/stats/workflow logic, sonnet/medium otherwise); two failed rounds -> escalate a tier; UI tasks need visual review (avg >= 8, none < 7, reviewer must READ ALL screenshots) with screenshots generated LOCALLY. Windows: build `MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab pnpm build`; Playwright needs `vite preview --port <PORT> --strictPort` + PW_CHANNEL=chrome + PW_PORT; no python; `pnpm exec biome format --write ops` before committing ops. Integrator = haiku/low in the main checkout (merge --no-ff, install+check+test+build, NO push). Resume reviewers/builders with SendMessage (also after a usage-limit cutoff). Real Forge 2.0.16 at D:/Temp/forge (docs/forge-notes.md).
 
-## !! PUSH BLOCKED
+## Push works now
 
-`gh auth status` shows Syberialist active -> push 403. Do NOT switch accounts; tell the owner. Local main is ~80 commits ahead of origin/main. Once the account is whatnamecaniget: `git push origin main`, check ci-status latest.json sha == HEAD and fix red first, then read the `goldfish bench:` line from the CI job log into docs/gate-p3.md row 2, then first run of forge-nightly (T-074).
+Owner allowed switching: gh active account is whatnamecaniget. origin/main = efe792f at handoff (pushed 2026-12-05 evening). Push after each merge once checks are green; never force-push; if 403, tell the owner.
 
-## Done this session (local main, HEAD dad1cd6 + handoff commit)
+## State at handoff (main efe792f + handoff commit)
 
-Phase 4 cards T-070..T-082 written. Merged: T-073 archetype decks (e12ecb1), T-072 gauntlet scheduler+stats (5d89e5a), T-078 request/results lib (dc4293f), T-070 forge-runner + real Forge fixtures (990ffff), T-076 matchup model (b97e08e), T-077 matchup report (d3f166d), T-071 log parser (642b7ab).
-
-## In flight
-
-T-079 matchups page: BUILT on branch `t/T-079` (53939ef), NOT reviewed. Screenshots (12) in D:/Temp/shots-t079/. Builder notes: matchups e2e 22/22, axe clean, Lighthouse not run, initial-JS not measured, one unrelated goldfish-bench e2e timeout locally, pod decks not in request, workflow repo hard-coded whatnamecaniget/edh-lab. Needs: sonnet/medium visual reviewer (score screenshots, run e2e, Lighthouse/bundle check) -> integrator. No other agents running.
+Merged this session: T-079 matchups page, T-075 calibration, T-080 replay extraction, T-074 Forge nightly workflow, T-081 replay viewer, T-083 replay wiring + nits, ci-fix-1 (goldfish runner test timeout, Lab stub flag). Nothing in flight.
+CI on 41ef39c was RED (goldfish runner timeout + stale Lab e2e flag; both fixed in efe792f). CI on efe792f just started: check `gh run list --limit 3` / `git fetch origin ci-status --depth 1 && git show origin/ci-status:latest.json` (sha must == HEAD, ok:true). If red, fix first. Then read the `goldfish bench:` line from the CI job log into docs/gate-p3.md row 2.
 
 ## Next
 
-1. Review + merge T-079 (above).
-2. Dispatch T-074 (opus/high, Forge nightly workflow; read its notes: per-shard time budget, idPrefix, engines >=22.18, copy-data replays case), T-075 (opus/high calibration) and T-080 (opus/high replay extraction) — disjoint paths, all unblocked. Then T-081 (replay viewer, after T-080 + T-078), then T-082 (gate P4, needs push + first nightly run).
-3. Phase 3 follow-ups backlog (end of TASKS.md) when idle. After the owner fixes the gh account: push and wait for CI on HEAD.
+1. When CI on HEAD is green: start the FIRST real nightly by hand: `gh workflow run forge-nightly.yml -f games=200` (small first run; no request), watch with `gh run list --workflow forge-nightly.yml` and `gh run view <id> --log-failed`; fix what breaks (Linux/Java/xvfb/shared-dir/`[Sideboard]` companion are untested; commander of the Do-nothing decks is Progenitus; setup-java@v4 new). Read forge/summary.json on `data` for ms per game, maxShardMinutes, skipped pods, timeouts, unknown cards. Alternate-win parser follow-up (e.g. "has won due to effect of ..." mislabelled as life win) goes into a card.
+2. Then T-084 (card written: separate cheaper pooled calibration workflow, MAX_SHARDS toward 12-16 once timings justify; owner approved) with opus/high; then T-082 gate P4 (needs a nightly with replays + calibration run).
+3. Phase 3 follow-up backlog (end of Phase 3 in TASKS.md) when idle. Review nits parked on T-083 card (BOUNCED "their owners' hands" form, stale comment in replay/file.ts, replay warnings cap, e2e mock pod ids).
 
 ## Needs you
 
-Push/account (above); F6 live Cardmarket Wants import; Lutri override source URL; T-029 sample CSVs.
+F6 live Cardmarket Wants import; Lutri override source URL; T-029 sample CSVs.
 
 ## Auto-handoff
 
-At ~180k context (between tasks): update this file (<40 lines), STATE.md, TASKS.md, release lock, biome format ops, commit (+ push if allowed), then `mcp__ccd_session__start_session` (initiation "user_asked", context "fresh", cwd this repo) with the same brief that started this session, then end.
+At ~180k context (between tasks): update this file (<40 lines), STATE.md, TASKS.md, release lock, biome format ops, commit and push, then `mcp__ccd_session__start_session` (initiation "user_asked", context "fresh", cwd this repo) with the same brief that started this session, then end.

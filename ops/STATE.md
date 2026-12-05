@@ -1,6 +1,6 @@
 # State
 
-Phase 4 started (cards T-070..T-082; T-073 e12ecb1, T-072 5d89e5a, T-078 dc4293f, T-070 990ffff, T-076 b97e08e, T-077 d3f166d, T-071 642b7ab, T-079 8a2adeb, T-075 3b834aa, T-080 e1d9fe0, T-074 e7d1dd5, T-081 f4d66ef, T-083 a82636f merged; next push + first real nightly, then T-084 (calibration), T-082 gate; pushed to origin through 41ef39c on 2026-12-05 (gh account switched to whatnamecaniget by owner OK), CI on it pending). Phase: P3 gate passed locally 2026-12-05 (docs/gate-p3.md; row 2 CI number pending push). Gate P2 passed 2026-12-04 (docs/gate-p2.md recheck: F4/F5/F8 pass, F6 partial = owner import). Next: write Phase 4 cards (Forge gauntlet + matchups, F9-F11) per docs/PLAN.md roadmap. Updated by local orchestrator (session 6). See ops/HANDOFF.md.
+Phase 4 in progress: T-070..T-081, T-083 merged (see TASKS.md); remaining T-084 (calibration workflow) and T-082 (gate P4, needs first nightly run). main pushed to origin (efe792f); CI on it pending. Phase 3 gate passed locally 2026-12-05 (docs/gate-p3.md; row 2 CI number pending). Updated by local orchestrator (session 8). See ops/HANDOFF.md.
 
 ## Now
 
