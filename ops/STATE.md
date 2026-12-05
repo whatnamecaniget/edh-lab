@@ -1,6 +1,6 @@
 # State
 
-Phase 4 in progress: T-070..T-081, T-083 merged. First real forge-nightly (games=200) ran OK 2026-12-05 (182 games, 106 min on 1 shard; findings on T-084 card). T-085 merged (parser alt-win texts). T-084 merged (calibration workflow forge-calibrate.yml, pooled verdict, nightly MIN_PER_GAME 1.15 / MAX_SHARDS 16). Next: run forge-calibrate once, then a bigger nightly, then T-082. Then T-082 gate P4 after a larger nightly. Updated by local orchestrator (session 9). See ops/HANDOFF.md.
+Phase 4 in progress: T-070..T-081, T-083 merged. First real forge-nightly (games=200) ran OK 2026-12-05 (182 games, 106 min on 1 shard; findings on T-084 card). T-085 merged (parser alt-win texts). T-084 merged (calibration workflow forge-calibrate.yml, pooled verdict, nightly MIN_PER_GAME 1.15 / MAX_SHARDS 16). T-086 merged (mulligan tolerance 10 pts with evidence, Anti-Venom harness-excluded, calibration 120 games/deck). First calibration run done 2026-12-05; 2000-game nightly run 47564014084 in progress. Next: rerun forge-calibrate, then T-082. Then T-082 gate P4 after a larger nightly. Updated by local orchestrator (session 9). See ops/HANDOFF.md.
 
 ## Now
 

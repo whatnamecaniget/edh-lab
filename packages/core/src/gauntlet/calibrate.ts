@@ -305,7 +305,7 @@ function makeRow(
 const MULLIGAN_SPEC: Omit<RowSpec, "tolerance" | "label"> = {
   metric: "mulliganRate",
   unit: "share",
-  fixAbove: "goldfish model",
+  fixAbove: "harness",
   fixBelow: "goldfish model",
   above: "higher",
   below: "lower",

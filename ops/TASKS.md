@@ -758,7 +758,7 @@ FIRST REAL CALIBRATION RUN (forge-calibrate run 47560912426, 2026-12-05, 30 deck
 
 ### T-086 Calibration follow-ups: mulligan delta, Anti-Venom, more games per deck
 
-phase: P4 · priority: 2 · deps: T-084 · model: opus/high · status: todo
+phase: P4 · priority: 2 · deps: T-084 · model: opus/high · status: done (merged, opus reviewer APPROVE; rerun forge-calibrate pending)
 paths: packages/core/src/goldfish/** (hand/mulligan model only, if a real model bug), packages/core/src/gauntlet/calibrate.ts, packages/forge-runner/src/calibrate/**, scripts/gate/calibrate.mjs, .github/workflows/forge-calibrate.yml, docs/forge-notes.md, tests
 goal: Explain or close the calibration gaps found by the first real run, with evidence from the logs on `data` (git fetch origin data --depth 1: forge/calibration-logs, forge/calibration-<date>.json.gz).
 acceptance:
