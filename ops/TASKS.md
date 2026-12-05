@@ -552,7 +552,7 @@ acceptance:
 
 ### T-071 Forge-runner: game log parser (result, turns, seats, per-game events)
 
-phase: P4 · priority: 1 · deps: T-070 · model: opus/high · status: todo
+phase: P4 · priority: 1 · deps: T-070 · model: opus/high · status: done (642b7ab via t/T-071; opus review 2 rounds APPROVE; real-fixture parser, GameEvent.id, firstSeat; seat = active player for damage/death events, see docs/forge-notes.md)
 paths: packages/forge-runner/src/parse/**, packages/forge-runner/test/parse/**, packages/forge-runner/fixtures/**, packages/forge-runner/src/index.ts
 goal: Turn Forge sim stdout into structured results: `GameResult` (seats, winner or draw/timeout, turn count, end reason) and, from verbose logs, a compact event list that goldfish calibration (T-075) and replay (T-080) use.
 acceptance:

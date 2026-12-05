@@ -1,6 +1,6 @@
 # State
 
-Phase 4 started (cards T-070..T-082; T-073 e12ecb1, T-072 5d89e5a, T-078 dc4293f, T-070 990ffff, T-076 b97e08e, T-077 d3f166d merged; T-071 in re-review). Phase: P3 gate passed locally 2026-12-05 (docs/gate-p3.md; row 2 CI number pending push). Gate P2 passed 2026-12-04 (docs/gate-p2.md recheck: F4/F5/F8 pass, F6 partial = owner import). Next: write Phase 4 cards (Forge gauntlet + matchups, F9-F11) per docs/PLAN.md roadmap. Updated by local orchestrator (session 6). See ops/HANDOFF.md.
+Phase 4 started (cards T-070..T-082; T-073 e12ecb1, T-072 5d89e5a, T-078 dc4293f, T-070 990ffff, T-076 b97e08e, T-077 d3f166d, T-071 642b7ab merged; T-079 building). Phase: P3 gate passed locally 2026-12-05 (docs/gate-p3.md; row 2 CI number pending push). Gate P2 passed 2026-12-04 (docs/gate-p2.md recheck: F4/F5/F8 pass, F6 partial = owner import). Next: write Phase 4 cards (Forge gauntlet + matchups, F9-F11) per docs/PLAN.md roadmap. Updated by local orchestrator (session 6). See ops/HANDOFF.md.
 
 ## Now
 
