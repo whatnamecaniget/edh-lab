@@ -254,6 +254,20 @@ test("?deck= restores a saved deck", async ({ page }) => {
   await expect(page.getByText("That saved deck was not found")).toBeVisible();
 });
 
+test("results do not overflow a 390px screen", async ({ page }) => {
+  await withFeeds(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${BASE}/lab/goldfish/`);
+  await runList(page);
+  await expect(page.getByTestId("games-done")).toHaveText("5,000", { timeout: 30_000 });
+  await expect(page.locator('[data-testid="goldfish-charts"] svg')).toHaveCount(9, { timeout: 15_000 });
+  const fits = async () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  expect(await fits()).toBe(true);
+  // A shown tooltip stays inside the screen too.
+  await page.getByTestId("headlines").locator(".est").last().focus();
+  expect(await fits()).toBe(true);
+});
+
 test("the lab hub links to goldfish and marks the rest as coming soon", async ({ page }) => {
   await page.goto(`${BASE}/lab/`);
   await page.getByRole("link", { name: /Goldfish/ }).click();

@@ -318,7 +318,7 @@ const pctWidth = $derived(progress.total > 0 ? Math.round((progress.games / prog
 				{#if commanderHead}
 					<Panel><Stat label={commanderHead.before.replace(/ in $/, '')} value={pct(commanderHead.est.p)} hint={intervalText(commanderHead.est)} /></Panel>
 				{/if}
-				<Panel><Stat label="Used all mana on turns 2 to 4" value={pct(report.curveOut.p)} hint={intervalText(report.curveOut)} /></Panel>
+				<Panel><Stat label="All mana used, turns 2 to 4" value={pct(report.curveOut.p)} hint={intervalText(report.curveOut)} /></Panel>
 				{#if killHead}
 					<Panel><Stat label={killHead.before.replace(/ in $/, '')} value={pct(killHead.est.p)} hint={intervalText(killHead.est)} /></Panel>
 				{/if}
@@ -343,7 +343,7 @@ const pctWidth = $derived(progress.total > 0 ? Math.round((progress.games / prog
 			<h2>Commander{combos.length > 0 ? ' and combos' : ''}</h2>
 			<Charts charts={pickCharts(['commander', 'combo'])} />
 			{#if report.commander.never.length > 0}
-				<div class="tiles">
+				<div class="tiles one">
 					{#each report.commander.never as nv, i (i)}
 						<Panel><Stat label="{names.length > 1 ? (names[i] ?? 'Commander') : 'Commander'} never cast" value={pct(nv.p)} hint={intervalText(nv)} /></Panel>
 					{/each}
@@ -366,7 +366,7 @@ const pctWidth = $derived(progress.total > 0 ? Math.round((progress.games / prog
 				{#each causes as c (c.label)}
 					<Panel><Stat label="Ended by {c.label.toLowerCase()}" value={pct(c.share.p)} hint={intervalText(c.share)} /></Panel>
 				{/each}
-				<Panel><Stat label="Flooded" value={pct(report.flood.p)} hint={intervalText(report.flood)} /></Panel>
+				<Panel><Stat label="Flooded: 60% or more lands drawn" value={pct(report.flood.p)} hint={intervalText(report.flood)} /></Panel>
 				<Panel><Stat label="Decked" value={pct(report.decked.p)} hint={intervalText(report.decked)} /></Panel>
 			</div>
 		</section>
@@ -425,6 +425,8 @@ const pctWidth = $derived(progress.total > 0 ? Math.round((progress.games / prog
 	.results { display: grid; gap: var(--space-5); }
 	.results > h2 { margin: var(--space-3) 0 0; }
 	.tiles { display: grid; gap: var(--space-4); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.tiles.one { grid-template-columns: 1fr; }
+	.heads li, .plain li { position: relative; }
 	.heads { margin: var(--space-3) 0 0; padding-left: 1.2rem; display: grid; gap: var(--space-2); }
 	.plain { margin: var(--space-3) 0 0; padding-left: 1.2rem; display: grid; gap: var(--space-2); }
 	.scope { color: var(--muted); }
@@ -432,7 +434,6 @@ const pctWidth = $derived(progress.total > 0 ? Math.round((progress.games / prog
 	summary { cursor: pointer; font-family: var(--font-display); font-size: var(--text-lg); font-weight: 600; }
 	details[open] > summary { margin-bottom: var(--space-2); }
 	.est {
-		position: relative;
 		font-weight: 650;
 		color: var(--accent-strong);
 		text-decoration: underline dotted;
@@ -442,12 +443,11 @@ const pctWidth = $derived(progress.total > 0 ? Math.round((progress.games / prog
 	}
 	.tip {
 		position: absolute;
-		bottom: calc(100% + 0.4rem);
-		left: 50%;
-		transform: translateX(-50%);
+		bottom: calc(100% + 0.2rem);
+		left: 0;
 		z-index: 5;
 		width: max-content;
-		max-width: 15rem;
+		max-width: min(15rem, 80vw);
 		padding: 0.35rem 0.6rem;
 		font-size: var(--text-xs);
 		font-weight: 550;

@@ -406,7 +406,10 @@ export function chartData(report: GoldfishReport, names: readonly string[]): Cha
     charts.push({
       id: "combo",
       title: "Combo assembled by turn",
-      sub: `Share of games where any of ${report.combo.considered} combos is in play by each turn.`,
+      sub:
+        report.combo.considered === 1
+          ? "Share of games where the combo is in play by each turn."
+          : `Share of games where any of ${report.combo.considered} combos is in play by each turn.`,
       kind: "line",
       xTitle: "Turn",
       unit: "pct",
