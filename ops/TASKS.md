@@ -742,7 +742,7 @@ notes: Real run data: `git fetch origin data --depth 1` (forge/ directory) and `
 
 ### T-085 Parser: alternate-win loss texts from the first real nightly
 
-phase: P4 · priority: 2 · deps: T-074 · model: sonnet/medium · status: todo
+phase: P4 · priority: 2 · deps: T-074 · model: sonnet/medium · status: done (merged 9a86fb8)
 paths: packages/forge-runner/src/parse/**, packages/forge-runner/src/calibrate/** (only if EndReason is consumed there), tests and fixtures under packages/forge-runner
 goal: The first real nightly produced loss texts the parser does not classify. Fix classification so end reasons are right.
 acceptance:
