@@ -662,7 +662,7 @@ acceptance:
 
 ### T-079 Web: matchups page (F10) at /lab/matchups
 
-phase: P4 · priority: 2 · deps: T-077, T-078 · model: sonnet/medium + visual review · status: todo
+phase: P4 · priority: 2 · deps: T-077, T-078 · model: sonnet/medium + visual review · status: built on t/T-079 (53939ef), awaiting visual review (screenshots D:/Temp/shots-t079)
 paths: apps/web/src/routes/lab/matchups/**, apps/web/src/lib/forge/MatchupsLab.svelte, apps/web/src/lib/forge/*.svelte (new components), apps/web/src/routes/lab/+page.svelte (enable the Matchups card), apps/web/e2e/matchups.spec.ts, scripts/ci/lib.mjs (add route `{ name: "matchups", path: "/lab/matchups/" }`)
 goal: Pick a saved deck, see the matchup report from the latest Forge results (or the model-only estimate with a clear label), and build/copy a gauntlet request for decks that have no results yet.
 acceptance:
