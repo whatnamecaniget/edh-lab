@@ -580,7 +580,7 @@ acceptance:
 
 ### T-073 Data: archetype gauntlet decks (~30) built from EDHREC averages
 
-phase: P4 · priority: 1 · deps: none · model: sonnet/medium · status: todo
+phase: P4 · priority: 1 · deps: none · model: sonnet/medium · status: done (e12ecb1 via t/T-073; sonnet review APPROVE; nits: bracket-spread not asserted in tests, `gauntlet` not in --help; picks 30 legal decks on real data; Urza/Vivi built at power 10)
 paths: packages/data/src/gauntlet/** (new), packages/data/src/cli/build.ts (register `--only gauntlet`), packages/data/test/gauntlet.test.ts, packages/data/README.md, .github/workflows/data-weekly.yml (only the `--only` list and the copy loop)
 goal: A weekly data step that picks ~30 diverse archetype commanders from the cached EDHREC data and builds a legal 100-card list for each (no owner collection), written as a `Gauntlet` JSON (`archetypes.json`) that the Forge nightly consumes.
 acceptance:
