@@ -20,6 +20,13 @@ import Panel from "$lib/components/Panel.svelte";
 			<span class="go">Open matchups</span>
 		</Panel>
 	</li>
+	<li>
+		<Panel href="{base}/lab/replay/" aria-labelledby="rp-h">
+			<h2 id="rp-h">Replay</h2>
+			<p>Watch a nightly Forge game turn by turn, with life totals, boards and the game log. Open a game from the matchups page, or a replay file.</p>
+			<span class="go">Open replay</span>
+		</Panel>
+	</li>
 </ul>
 
 <style>

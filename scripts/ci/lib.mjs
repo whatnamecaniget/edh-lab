@@ -22,6 +22,7 @@ export const routes = [
   { name: "lab", path: "/lab/" },
   { name: "goldfish", path: "/lab/goldfish/" },
   { name: "matchups", path: "/lab/matchups/" },
+  { name: "replay", path: "/lab/replay/" },
 ];
 export const widths = [390, 768, 1440];
 export const themes = ["dark", "light"];
