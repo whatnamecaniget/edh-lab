@@ -27,6 +27,10 @@ export interface NightPlan {
   sample: string[];
   /** Pod ids of calibration pods (a deck against three do-nothing decks); never part of the win rates. */
   calibration: string[];
+  /** Games per calibration pod: 1, so every calibration game has its own `-s` seed (T-075). */
+  calibrationGamesPerPod: number;
+  /** Forge's clock for calibration pods (T-075 asks for 300 s). */
+  calibrationClockSec: number;
   warnings: string[];
 }
 

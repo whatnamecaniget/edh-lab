@@ -125,6 +125,36 @@ describe("buildNightPlan", () => {
     expect(decks.decks.filter((d) => d.id.startsWith("calibration-"))).toHaveLength(3);
   });
 
+  it("calibrates with ~40 single-game pods per deck at a 300 s clock, counted once each in the budget", () => {
+    const { plan } = buildNightPlan(input({ games: 2400, gamesPerPod: 2, calibrate: true }));
+    expect(plan.calibration).toHaveLength(30 * 40);
+    expect(plan.calibrationGamesPerPod).toBe(1);
+    expect(plan.calibrationClockSec).toBe(300);
+    const regular = plan.pods.length - plan.calibration.length;
+    expect(plan.games).toBe(regular * 2 + plan.calibration.length);
+    expect(plan.games).toBeLessThanOrEqual(2400);
+    expect(regular).toBeGreaterThan(500);
+  });
+
+  it("says when calibration gets fewer pods per deck than asked", () => {
+    const { plan } = buildNightPlan(input({ games: 300, calibrate: true }));
+    expect(plan.calibration).toHaveLength(300);
+    expect(plan.warnings.join(" ")).toMatch(/40 pods per deck asked, 10 fit/);
+  });
+
+  it("derives each pod kind's seeds from the night, so one night's streams never repeat the next night's", () => {
+    const req = request(["m1", "m2"]);
+    const seeds = (night: string) =>
+      new Set(
+        buildNightPlan(input({ night, games: 400, request: req, calibrate: true })).plan.pods.map(
+          (p) => p.seed,
+        ),
+      );
+    const a = seeds("2026-12-05");
+    const b = seeds("2026-12-06");
+    expect([...a].filter((s) => b.has(s))).toEqual([]);
+  });
+
   it("plans only the request when data has no archetypes yet, and nothing at all without either", () => {
     const only = buildNightPlan(
       input({ archetypes: null, request: request(["m1", "m2", "m3", "m4"], { opponents: "pod" }) }),

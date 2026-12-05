@@ -51,13 +51,21 @@ describe("toDckDeck", () => {
 });
 
 describe("deckFiles", () => {
-  it("names files by index and makes repeated deck names unique for Forge's seat labels", () => {
+  it("names files by index and uses the deck id as Name= when the name is taken (a Name= is always a name or an id)", () => {
     const g = gauntlet([deck("a"), { ...deck("b"), name: "Deck a" }, deck("c")]);
     const files = deckFiles(g);
     expect(files.map((f) => f.file)).toEqual(["d001.dck", "d002.dck", "d003.dck"]);
     expect(files[0]?.text).toContain("Name=Deck a\n");
-    expect(files[1]?.text).toContain("Name=Deck a (2)\n");
+    expect(files[1]?.text).toContain("Name=b\n");
     expect(files[0]?.cardNames).toContain("Commander a");
+  });
+
+  it("falls back to '<id> (n)' only when a deck's id is another deck's name", () => {
+    const g = gauntlet([
+      { ...deck("a"), name: "b" },
+      { ...deck("b"), name: "b" },
+    ]);
+    expect(deckFiles(g).map((f) => /^Name=(.*)$/m.exec(f.text)?.[1])).toEqual(["b", "b (2)"]);
   });
 
   it("throws on a repeated deck id", () => {
@@ -66,7 +74,7 @@ describe("deckFiles", () => {
 
   it("writes the do-nothing deck: 99 Wastes under a commander they can never pay for", () => {
     const [f] = deckFiles(gauntlet([doNothingDeck("calibration-idle-1", 1)]));
-    expect(f?.text).toBe("[metadata]\nName=Idle 1\n[Commander]\n1 Progenitus\n[Main]\n99 Wastes\n");
+    expect(f?.text).toBe("[metadata]\nName=Do nothing 1\n[Commander]\n1 Progenitus\n[Main]\n99 Wastes\n");
   });
 });
 

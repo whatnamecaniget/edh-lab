@@ -11,6 +11,7 @@
  *   end of the plan, not one contiguous block of it.
  */
 import {
+  deriveSeed,
   type Gauntlet,
   type GauntletDeck,
   nightCapacity,
@@ -34,7 +35,15 @@ export interface ForgeRequest {
 export const DEFAULT_GAMES = 2400;
 export const DEFAULT_GAMES_PER_POD = 2;
 export const DEFAULT_SAMPLE_PODS = 24;
-export const DEFAULT_CALIBRATION_PODS = 4;
+/**
+ * Calibration pods per archetype deck, one game each: T-075 needs ~40 games per deck to resolve commander turn
+ * (+-0.75) and lands at turn 5 (+-0.6). 30 archetype decks x 40 = 1,200 games, half a 2,400-game night.
+ */
+export const DEFAULT_CALIBRATION_PODS = 40;
+/** One game per calibration pod, so every calibration game has its own `-s` seed (docs/forge-notes.md). */
+export const CALIBRATION_GAMES_PER_POD = 1;
+/** Forge's clock for calibration games (T-075). */
+export const CALIBRATION_CLOCK_SEC = 300;
 export const MAX_REQUEST_GAMES = 10_000;
 
 type Obj = Record<string, unknown>;
@@ -169,8 +178,9 @@ export function buildNightPlan(input: NightPlanInput): NightPlanOutput {
   const archetypes = input.archetypes?.decks ?? [];
   if (!input.archetypes) warnings.push("no archetypes.json: only request pods are played");
   const archIds = archetypes.map((d) => d.id);
+  // One seed stream per pod kind, derived (not seed + stream) so night N's stream 2 is not night N+1's stream 1.
   const plan = (p: Omit<PlanInput, "seed">, stream: number): PodPlan[] =>
-    planPods({ ...p, seed: seed + stream });
+    planPods({ ...p, seed: deriveSeed(seed, stream) });
 
   let left = budget;
   const pods: PodPlan[] = [];
@@ -206,16 +216,17 @@ export function buildNightPlan(input: NightPlanInput): NightPlanOutput {
   const calibration: string[] = [];
   if (input.calibrate && archIds.length > 0) {
     const per = input.calibrationPods ?? DEFAULT_CALIBRATION_PODS;
-    const perDeck = Math.min(per, Math.floor(left / gpp / archIds.length));
+    const perDeck = Math.min(per, Math.floor(left / CALIBRATION_GAMES_PER_POD / archIds.length));
     if (perDeck < 1) warnings.push("calibrate: no budget left for calibration pods");
     else {
+      if (perDeck < per) warnings.push(`calibrate: ${per} pods per deck asked, ${perDeck} fit the budget`);
       const made = plan(
         { subject: archIds, pool: [...DO_NOTHING_IDS], podsPerSubject: perDeck, idPrefix: `${night}-c` },
         2,
       );
       pods.push(...made);
       calibration.push(...made.map((p) => p.id));
-      left = Math.max(0, left - made.length * gpp);
+      left = Math.max(0, left - made.length * CALIBRATION_GAMES_PER_POD);
     }
   } else if (input.calibrate) warnings.push("calibrate: no archetype decks to calibrate");
 
@@ -228,14 +239,14 @@ export function buildNightPlan(input: NightPlanInput): NightPlanOutput {
     }
   } else if (input.archetypes) warnings.push(`only ${archIds.length} archetype decks: no round robin`);
 
-  const games = pods.length * gpp;
+  const regular = pods.filter((p) => !calibration.includes(p.id));
+  const games = regular.length * gpp + calibration.length * CALIBRATION_GAMES_PER_POD;
   const shards = shardCount(games, input.shardCapacity, input.maxShards);
   if (games > shards * input.shardCapacity) {
     warnings.push(
       `${games} games planned but ${shards} shards finish about ${shards * input.shardCapacity}: the rest are skipped`,
     );
   }
-  const regular = pods.filter((p) => !calibration.includes(p.id));
   const decks = mergeDecks([requestDecks, archetypes, calibration.length > 0 ? doNothingDecks() : []]);
   return {
     plan: {
@@ -248,6 +259,8 @@ export function buildNightPlan(input: NightPlanInput): NightPlanOutput {
       pods,
       sample: pickSample(regular, input.sampleSize ?? DEFAULT_SAMPLE_PODS),
       calibration,
+      calibrationGamesPerPod: CALIBRATION_GAMES_PER_POD,
+      calibrationClockSec: CALIBRATION_CLOCK_SEC,
       warnings,
     },
     decks: {

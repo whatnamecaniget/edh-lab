@@ -15,6 +15,8 @@ const plan: NightPlan = {
   pods: [],
   sample: [],
   calibration: [`${NIGHT}-c0001`],
+  calibrationGamesPerPod: 1,
+  calibrationClockSec: 300,
   warnings: ["from the plan"],
 };
 const decks = gauntlet([deck("a"), deck("b"), deck("c"), deck("d"), deck("e"), ...doNothingDecks()]);

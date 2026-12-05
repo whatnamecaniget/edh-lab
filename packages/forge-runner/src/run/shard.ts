@@ -10,6 +10,8 @@
  * - `logs/<pod id>.log.gz`: gzip of Forge's stdout (header + full game log of each game of the pod) for the
  *   kept pods. These paths are the hook for the replay converter (T-080): it reads exactly these files,
  *   splits them with `splitGames` and writes `replays/<pod id>-g<n>.json.gz` next to them. Not done here.
+ * - `logs/calibration/<pod id>.log.gz`: every calibration pod's stdout (T-075 reads this folder on its own;
+ *   only the final attempt of a retried pod is kept, so no game is counted twice).
  * - `decks/d001.dck` …: the decks as played.
  */
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
@@ -34,7 +36,7 @@ export interface RunShardOptions {
   concurrency: number;
   /** Wall-clock limit per pod process, seconds. */
   timeoutSec: number;
-  /** "sample": the `sample` pods, `alwaysKeep` pods, and every pod with a timeout or a crash. */
+  /** "sample": the `sample` pods, calibration pods, and every pod with a timeout or a crash. */
   keepLogs: KeepLogs;
   /** Games per pod (`-n`), default 1. */
   gamesPerPod?: number;
@@ -42,8 +44,12 @@ export interface RunShardOptions {
   clockSec?: number;
   /** Pod ids kept under "sample" (default: 24 pods spread over `plan`). */
   sample?: readonly string[];
-  /** Pod ids whose logs are kept unless keepLogs is "none" (calibration pods). */
-  alwaysKeep?: readonly string[];
+  /**
+   * Calibration pods (T-075): played with their own games per pod (1: one `-s` seed per game) and clock, the
+   * wall-clock limit `gamesPerPod x clockSec + 120`, and their logs always kept (unless keepLogs is "none")
+   * under `logs/calibration/`.
+   */
+  calibration?: { pods: readonly string[]; gamesPerPod: number; clockSec: number };
   /** Stop starting pods once this many seconds have passed (running pods finish). Default: no limit. */
   budgetSec?: number;
   /** Oracle id → layout for Forge card names (see decks.ts). */
@@ -61,6 +67,10 @@ const tail = (text: string): string => text.split(/\r?\n/).slice(-STDERR_TAIL_LI
 
 /** Where the kept log of a pod goes (relative to the shard's outDir). T-080 reads these. */
 export const podLogPath = (podId: string): string => `logs/${podId}.log.gz`;
+/** Folder (inside the shard's `logs/`) of the calibration pods' logs. */
+export const CALIBRATION_LOG_DIR = "calibration";
+/** Where a calibration pod's log goes (relative to the shard's outDir). T-075 reads these. */
+export const calibrationLogPath = (podId: string): string => `logs/${CALIBRATION_LOG_DIR}/${podId}.log.gz`;
 
 function seatFiles(pod: PodPlan, byId: ReadonlyMap<string, DeckFile>): DeckFile[] {
   return pod.seats.map((id) => {
@@ -82,7 +92,7 @@ export async function runShard(opts: RunShardOptions): Promise<ShardResult> {
 
   const deckDir = join(opts.outDir, "decks");
   mkdirSync(deckDir, { recursive: true });
-  mkdirSync(join(opts.outDir, "logs"), { recursive: true });
+  mkdirSync(join(opts.outDir, "logs", CALIBRATION_LOG_DIR), { recursive: true });
   const files = deckFiles(opts.decks, opts.layouts);
   for (const f of files) writeFileSync(join(deckDir, f.file), f.text);
   const byId = new Map(files.map((f) => [f.id, f]));
@@ -92,7 +102,13 @@ export async function runShard(opts: RunShardOptions): Promise<ShardResult> {
   if (!jar) throw new Error(`no Forge desktop jar in ${opts.forgeDir} (run scripts/forge/install.mjs)`);
 
   const sample = new Set(opts.sample ?? pickSample(opts.plan, DEFAULT_SAMPLE_PODS));
-  const always = new Set(opts.alwaysKeep ?? []);
+  const cal = opts.calibration;
+  const calPods = new Set(cal?.pods ?? []);
+  /** Games, clock and wall-clock limit of a pod's Forge run. */
+  const runOf = (pod: PodPlan): { games: number; clockSec: number; timeoutSec: number } =>
+    cal && calPods.has(pod.id)
+      ? { games: cal.gamesPerPod, clockSec: cal.clockSec, timeoutSec: cal.gamesPerPod * cal.clockSec + 120 }
+      : { games, clockSec: opts.clockSec ?? DEFAULT_CLOCK_SEC, timeoutSec: opts.timeoutSec };
   const resultsPath = join(opts.outDir, "results.jsonl");
   writeFileSync(resultsPath, "");
 
@@ -105,19 +121,18 @@ export async function runShard(opts: RunShardOptions): Promise<ShardResult> {
   let retries = 0;
 
   const attempt = async (pod: PodPlan): Promise<{ raw: RawRun; out: PodOutcome }> => {
+    const run = runOf(pod);
     const raw = await runPod({
       pod,
       files: (seats.get(pod.id) as DeckFile[]).map((f) => f.file),
       deckDir,
       forgeDir: opts.forgeDir,
       jar,
-      games,
-      clockSec: opts.clockSec ?? DEFAULT_CLOCK_SEC,
-      timeoutSec: opts.timeoutSec,
+      ...run,
       ...(opts.xmx ? { xmx: opts.xmx } : {}),
       ...(opts.command ? { command: opts.command } : {}),
     });
-    return { raw, out: podOutcome(raw, pod, games) };
+    return { raw, out: podOutcome(raw, pod, run.games) };
   };
 
   const play = async (pod: PodPlan): Promise<void> => {
@@ -157,11 +172,12 @@ export async function runShard(opts: RunShardOptions): Promise<ShardResult> {
       unknown.set(name, set);
     }
     const timedOut = out.results.some((r) => r.endReason === "timeout");
+    const isCal = calPods.has(pod.id);
     const keep =
       opts.keepLogs === "all" ||
-      (opts.keepLogs === "sample" && (sample.has(pod.id) || always.has(pod.id) || timedOut || out.crashed));
+      (opts.keepLogs === "sample" && (isCal || sample.has(pod.id) || timedOut || out.crashed));
     if (keep && raw.stdout.length > 0) {
-      const rel = podLogPath(pod.id);
+      const rel = isCal ? calibrationLogPath(pod.id) : podLogPath(pod.id);
       writeFileSync(join(opts.outDir, rel), gzipSync(raw.stdout));
       logs.push(rel);
     }

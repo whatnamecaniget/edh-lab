@@ -2,6 +2,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { collectCalibration, DO_NOTHING_PREFIX } from "../../src/calibrate/collect.ts";
+import { DO_NOTHING_IDS, deckFiles, doNothingDecks } from "../../src/run/decks.ts";
 import { runShard } from "../../src/run/shard.ts";
 import type { GameRecord } from "../../src/run/types.ts";
 import { cleanTmp, deck, FAKE, fakeForgeDir, gauntlet, pod, scenario, tmp } from "./helpers.ts";
@@ -29,7 +31,7 @@ afterAll(cleanTmp);
 
 const calls = (
   state: string,
-): { cwd: string; seed: string; decks: string[]; games: string; quiet: boolean }[] =>
+): { cwd: string; seed: string; decks: string[]; games: string; clock: string; quiet: boolean }[] =>
   readFileSync(join(state, "calls.jsonl"), "utf8")
     .trim()
     .split("\n")
@@ -245,13 +247,58 @@ describe("runShard with a fake Forge", () => {
     const none = await runShard({ ...base(), plan, outDir: join(root, "none"), keepLogs: "none" });
     expect(none.logs).toEqual([]);
     expect(existsSync(join(root, "none", "logs", "n-a0003.log.gz"))).toBe(false);
-    const always = await runShard({
+  });
+
+  it("plays calibration pods with one game per -s seed and a 300 s clock, logs in logs/calibration/, readable by T-075", async () => {
+    // The fake prints the real verbose capture with its seat names replaced by our .dck Name= values.
+    const calDecks = gauntlet([
+      { ...deck("x"), commanders: [{ oid: "y", name: "Y'shtola, Night's Blessed" }] },
+      deck("a"),
+      deck("b"),
+      deck("c"),
+      deck("d"),
+      ...doNothingDecks(),
+    ]);
+    const names = new Map(deckFiles(calDecks).map((f) => [f.id, /^Name=(.*)$/m.exec(f.text)?.[1]]));
+    expect(DO_NOTHING_IDS.map((id) => names.get(id))).toEqual(
+      [1, 2, 3].map((n) => `${DO_NOTHING_PREFIX} ${n}`),
+    );
+    const fixture = readFileSync(join(import.meta.dirname, "../../fixtures/real/verbose.stdout.txt"), "utf8");
+    const seatNames = [names.get("x"), ...DO_NOTHING_IDS.map((id) => names.get(id))] as string[];
+    const stdoutText = [
+      "Fixture 1 Y'shtola, Night's Blessed",
+      "Fixture 2 Krenko, Mob Boss",
+      "Fixture 3 Tifa Lockhart",
+      "Fixture 4 Edgar Markov",
+    ].reduce((text, from, i) => text.split(from).join(seatNames[i] as string), fixture);
+    const state = scenario(root, { stdout: "verbose.stdout.txt" }, { "21": { stdoutText } });
+
+    const plan = [pod("n-c0001", ["x", ...DO_NOTHING_IDS], 21), pod("n-a0001", ["a", "b", "c", "d"], 22)];
+    const r = await runShard({
       ...base(),
+      decks: calDecks,
       plan,
-      outDir: join(root, "always"),
-      alwaysKeep: ["n-a0001"],
+      gamesPerPod: 2,
+      clockSec: 240,
+      calibration: { pods: ["n-c0001"], gamesPerPod: 1, clockSec: 300 },
     });
-    expect(always.logs).toEqual(["logs/n-a0001.log.gz", "logs/n-a0003.log.gz"]);
+    const c = calls(state);
+    expect(c.find((x) => x.seed === "21")).toMatchObject({ games: "1", clock: "300" });
+    expect(c.find((x) => x.seed === "22")).toMatchObject({ games: "2", clock: "240" });
+    expect(r.logs).toContain("logs/calibration/n-c0001.log.gz");
+    expect(r.logs).not.toContain("logs/n-c0001.log.gz");
+    expect(r.results.filter((g) => g.podId.startsWith("n-c0001"))).toHaveLength(1);
+
+    const text = gunzipSync(readFileSync(join(outDir, "logs", "calibration", "n-c0001.log.gz"))).toString(
+      "utf8",
+    );
+    const collected = collectCalibration(
+      [{ file: "n-c0001.log.gz", text }],
+      [{ id: "x", name: "Deck x", commanders: ["Y'shtola, Night's Blessed"] }],
+    );
+    expect(collected.warnings).toEqual([]);
+    expect(collected.games).toBe(1);
+    expect(collected.byDeck.x).toHaveLength(1);
   });
 
   it("fails fast on a pod naming a deck that is not in the decks file, or without a Forge jar", async () => {

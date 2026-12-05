@@ -48,7 +48,7 @@ Options:
   --games-per-pod <n>     games per Forge process (-n), default ${DEFAULT_GAMES_PER_POD}
   --clock <s>             Forge's per-game clock (-c), default ${DEFAULT_CLOCK}
   --calibrate             add calibration pods (each archetype deck vs three do-nothing decks)
-  --calibration-pods <n>  calibration pods per archetype deck, default ${DEFAULT_CALIBRATION_PODS}
+  --calibration-pods <n>  calibration pods per archetype deck (one game each, 300 s clock), default ${DEFAULT_CALIBRATION_PODS}
   --max-shards <n>        most matrix jobs, default ${DEFAULT_MAX_SHARDS}
   --concurrency <n>       Forge processes per shard (for the capacity sum), default ${DEFAULT_CONCURRENCY}
   --budget-min <m>        minutes a shard starts pods for (for the capacity sum), default ${DEFAULT_BUDGET_MIN}

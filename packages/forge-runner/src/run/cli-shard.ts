@@ -15,7 +15,7 @@ import {
   UsageError,
 } from "./args.ts";
 import type { Layouts } from "./decks.ts";
-import { stripeShards } from "./plan.ts";
+import { CALIBRATION_CLOCK_SEC, CALIBRATION_GAMES_PER_POD, stripeShards } from "./plan.ts";
 import type { ForgeCommand } from "./pod.ts";
 import { type KeepLogs, runShard } from "./shard.ts";
 import type { NightPlan } from "./types.ts";
@@ -118,7 +118,15 @@ export function main(argv: readonly string[], io: CliIo, command?: ForgeCommand)
       gamesPerPod,
       clockSec,
       ...(plan.sample ? { sample: plan.sample } : {}),
-      ...(plan.calibration ? { alwaysKeep: plan.calibration } : {}),
+      ...(plan.calibration && plan.calibration.length > 0
+        ? {
+            calibration: {
+              pods: plan.calibration,
+              gamesPerPod: plan.calibrationGamesPerPod ?? CALIBRATION_GAMES_PER_POD,
+              clockSec: plan.calibrationClockSec ?? CALIBRATION_CLOCK_SEC,
+            },
+          }
+        : {}),
       ...(budget !== undefined ? { budgetSec: budget } : {}),
       layouts,
       ...(str(args, "xmx") ? { xmx: str(args, "xmx") as string } : {}),

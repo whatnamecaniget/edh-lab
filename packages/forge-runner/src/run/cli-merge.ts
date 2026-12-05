@@ -15,6 +15,7 @@ import type { Gauntlet } from "@edh-lab/core";
 import { type CliIo, int, need, parseArgs, pathFrom, readJson, runCli } from "./args.ts";
 import { readPin } from "./jar.ts";
 import { mergeNight, pruneList, type ShardOutput } from "./merge.ts";
+import { CALIBRATION_LOG_DIR } from "./shard.ts";
 import type { GameRecord, NightPlan } from "./types.ts";
 
 export const DEFAULT_KEEP_DAYS = 14;
@@ -23,9 +24,10 @@ export const HELP = `Usage: pnpm --filter @edh-lab/forge-runner merge --shards <
 
 Merges the shard outputs under --shards (every folder holding a shard.json or a results.jsonl) into the files
 published under forge/ on the data branch, written into --out: results-<date>.json.gz, latest.json,
-summary.json, calibration-<date>.json.gz (calibration nights) and logs/<pod id>.log.gz. Then deletes dated
-files in --out older than --keep-days. Writes nothing (exit 3) when fewer than --min-games games were played,
-so a failed night never replaces the last good results.
+summary.json, logs/<pod id>.log.gz and, on calibration nights, calibration-<date>.json.gz and
+calibration-logs/<pod id>.log.gz. Then deletes dated files in --out older than --keep-days. With fewer than
+--min-games regular games it writes only the calibration files (latest.json, the last good results, stays);
+with no game at all it writes nothing and exits 3.
 
 Options:
   --keep-days <n>   days of dated files to keep in --out, default ${DEFAULT_KEEP_DAYS}
@@ -56,10 +58,21 @@ export function findShardDirs(root: string): string[] {
 export function readShard(dir: string): ShardOutput {
   const file = join(dir, "results.jsonl");
   const lines = existsSync(file) ? readFileSync(file, "utf8").split("\n") : [];
-  const results = lines.filter((l) => l.trim() !== "").map((l) => JSON.parse(l) as GameRecord);
+  const results: GameRecord[] = [];
+  const bad: string[] = [];
+  lines.forEach((line, i) => {
+    if (line.trim() === "") return;
+    try {
+      results.push(JSON.parse(line) as GameRecord);
+    } catch {
+      // A shard killed mid-write leaves a partial last line.
+      bad.push(`${basename(dir)}: results.jsonl line ${i + 1} is not valid JSON (partial write?): skipped`);
+    }
+  });
   const summary = join(dir, "shard.json");
   if (existsSync(summary)) {
-    return { shard: JSON.parse(readFileSync(summary, "utf8")) as ShardOutput["shard"], results };
+    const shard = JSON.parse(readFileSync(summary, "utf8")) as ShardOutput["shard"];
+    return { shard: { ...shard, warnings: [...bad, ...(shard.warnings ?? [])] }, results };
   }
   return {
     shard: {
@@ -75,6 +88,7 @@ export function readShard(dir: string): ShardOutput {
       ms: 0,
       warnings: [
         `${basename(dir)}: shard did not finish (no shard.json); its ${results.length} games are kept`,
+        ...bad,
       ],
     },
     results,
@@ -113,23 +127,34 @@ export function main(argv: readonly string[], io: CliIo): Promise<number> {
     const dirs = existsSync(shardsRoot) ? findShardDirs(shardsRoot) : [];
     const shards = dirs.map(readShard);
     const merged = mergeNight({ plan, decks, shards, forgeVersion: readPin().version });
-    if (merged.summary.games < minGames) {
+    const regular = merged.summary.games >= minGames;
+    const calibration = merged.calibration.length > 0;
+    if (!regular && !calibration) {
       io.err(`only ${merged.summary.games} games from ${dirs.length} shard(s): nothing written`);
       return 3;
     }
 
-    mkdirSync(join(out, "logs"), { recursive: true });
-    writeFileSync(join(out, merged.resultsFile), gzipSync(JSON.stringify(merged.results)));
-    writeFileSync(join(out, "latest.json"), `${JSON.stringify(merged.latest, null, 1)}\n`);
-    writeFileSync(join(out, "summary.json"), `${JSON.stringify(merged.summary, null, 1)}\n`);
+    mkdirSync(out, { recursive: true });
+    if (regular) {
+      writeFileSync(join(out, merged.resultsFile), gzipSync(JSON.stringify(merged.results)));
+      writeFileSync(join(out, "latest.json"), `${JSON.stringify(merged.latest, null, 1)}\n`);
+      writeFileSync(join(out, "summary.json"), `${JSON.stringify(merged.summary, null, 1)}\n`);
+    } else {
+      io.err(`only ${merged.summary.games} regular games: publishing calibration only (latest.json kept)`);
+    }
     if (merged.calibrationFile) {
       writeFileSync(join(out, merged.calibrationFile), gzipSync(JSON.stringify(merged.calibration)));
     }
-    // Every kept log under <shard>/logs/ (also those of a shard that did not finish).
+    // Every kept log (also those of a shard that did not finish): <shard>/logs/calibration/* go to
+    // calibration-logs/ (T-075's results directory), the rest to logs/ (T-080's replay sample).
     let logs = 0;
     for (const dir of dirs) {
       for (const rel of listFiles(join(dir, "logs"))) {
-        const to = join(out, "logs", rel);
+        const isCal = rel.startsWith(`${CALIBRATION_LOG_DIR}/`);
+        if (!isCal && !regular) continue;
+        const to = isCal
+          ? join(out, "calibration-logs", rel.slice(CALIBRATION_LOG_DIR.length + 1))
+          : join(out, "logs", rel);
         mkdirSync(dirname(to), { recursive: true });
         copyFileSync(join(dir, "logs", rel), to);
         logs++;

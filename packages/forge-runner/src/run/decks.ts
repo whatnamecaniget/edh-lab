@@ -4,6 +4,7 @@
  * caller passes `layouts` (oracle id → layout, from cards.json) for every card whose layout is not "normal".
  */
 import type { Gauntlet, GauntletDeck } from "@edh-lab/core";
+import { DO_NOTHING_PREFIX } from "../calibrate/collect.ts";
 import { type DckDeck, forgeName, writeDck } from "../dck.ts";
 
 /** Oracle id → Scryfall layout. Cards missing from it are treated as "normal". */
@@ -15,12 +16,13 @@ export const DO_NOTHING_IDS = ["calibration-idle-1", "calibration-idle-2", "cali
 /**
  * A deck that never casts a spell: 99 Wastes under a commander it can never pay for (Progenitus needs coloured
  * mana; Wastes only make colourless). Forge does not check Commander legality in sim, so it plays lands and
- * passes, and the deck under test is effectively goldfishing (T-075).
+ * passes, and the deck under test is effectively goldfishing (T-075). Its `Name=` is `Do nothing <n>`
+ * (`DO_NOTHING_PREFIX`), which T-075's `collectCalibration` requires of the three other seats.
  */
 export function doNothingDeck(id: string, n: number): GauntletDeck {
   return {
     id,
-    name: `Idle ${n}`,
+    name: `${DO_NOTHING_PREFIX} ${n}`,
     legal: false,
     bracket: 1,
     power: 1,
@@ -57,20 +59,22 @@ export interface DeckFile {
 }
 
 /**
- * One `.dck` per gauntlet deck. Files are named `d<index>.dck` (deck ids may hold any character); `Name=` is
- * the deck name, made unique with ` (2)`, ` (3)` … so seat labels in Forge's output never repeat. Throws on a
+ * One `.dck` per gauntlet deck. Files are named `d<index>.dck` (deck ids may hold any character). `Name=` is
+ * the deck name, or the deck id when that name is taken, so seat labels in Forge's output never repeat and a
+ * `Name=` is always a deck's name or id (what T-075's `collectCalibration` matches seats by). Throws on a
  * repeated deck id.
  */
 export function deckFiles(gauntlet: Gauntlet, layouts: Layouts = {}): DeckFile[] {
   const ids = new Set<string>();
-  const titles = new Map<string, number>();
+  const titles = new Set<string>();
   return gauntlet.decks.map((deck, i) => {
     if (ids.has(deck.id)) throw new Error(`deck id ${deck.id} appears twice in the gauntlet`);
     ids.add(deck.id);
-    const base = deck.name.replace(/[\r\n]+/g, " ").trim() || deck.id;
-    const seen = (titles.get(base) ?? 0) + 1;
-    titles.set(base, seen);
-    const dck = toDckDeck(deck, layouts, seen === 1 ? base : `${base} (${seen})`);
+    const name = deck.name.replace(/[\r\n]+/g, " ").trim();
+    // Last resort only when a deck's id is also another deck's name.
+    const title = [name, deck.id, `${deck.id} (${i + 1})`].find((t) => t !== "" && !titles.has(t)) as string;
+    titles.add(title);
+    const dck = toDckDeck(deck, layouts, title);
     return {
       id: deck.id,
       file: `d${String(i + 1).padStart(3, "0")}.dck`,

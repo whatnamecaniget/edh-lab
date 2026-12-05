@@ -7,6 +7,7 @@ import { type CliIo, int, parseArgs, UsageError } from "../../src/run/args.ts";
 import { main as mergeMain } from "../../src/run/cli-merge.ts";
 import { main as planMain } from "../../src/run/cli-plan.ts";
 import { main as shardMain } from "../../src/run/cli-shard.ts";
+import { DO_NOTHING_IDS, doNothingDecks } from "../../src/run/decks.ts";
 import type { NightPlan } from "../../src/run/types.ts";
 import { cleanTmp, deck, FAKE, fakeForgeDir, gauntlet, PINNED_JAR, scenario, tmp } from "./helpers.ts";
 
@@ -191,6 +192,8 @@ describe("plan → run-shard → merge (CLIs, fake Forge)", () => {
       pods: [],
       sample: [],
       calibration: [],
+      calibrationGamesPerPod: 1,
+      calibrationClockSec: 300,
       warnings: [],
     };
     writeFileSync(join(root, "plan.json"), JSON.stringify(plan));
@@ -223,6 +226,54 @@ describe("plan → run-shard → merge (CLIs, fake Forge)", () => {
     expect(summary.games).toBe(1);
     expect(summary.warnings[0]).toMatch(/forge-shard-0: shard did not finish/);
     expect(existsSync(join(root, "forge", "logs", "2026-12-05-a0001.log.gz"))).toBe(true);
+  });
+
+  it("merge publishes a calibration-only night without touching latest.json, logs under calibration-logs/, and skips a partial JSONL line", async () => {
+    const root = tmp();
+    const night = "2026-12-05";
+    const plan: NightPlan = {
+      schema: 1,
+      night,
+      gamesPerPod: 2,
+      clockSec: 240,
+      shards: 1,
+      games: 1,
+      pods: [],
+      sample: [],
+      calibration: [`${night}-c0001`],
+      calibrationGamesPerPod: 1,
+      calibrationClockSec: 300,
+      warnings: [],
+    };
+    writeFileSync(join(root, "plan.json"), JSON.stringify(plan));
+    writeFileSync(join(root, "decks.json"), JSON.stringify(gauntlet([deck("x"), ...doNothingDecks()])));
+    mkdirSync(join(root, "forge"), { recursive: true });
+    writeFileSync(join(root, "forge", "latest.json"), "previous night");
+    const dir = join(root, "shards", "forge-shard-0");
+    mkdirSync(join(dir, "logs", "calibration"), { recursive: true });
+    const game = {
+      podId: `${night}-c0001-g1`,
+      seats: ["x", ...DO_NOTHING_IDS],
+      winner: 0,
+      turns: 30,
+      endReason: "life",
+      ms: 9,
+    };
+    writeFileSync(join(dir, "results.jsonl"), `${JSON.stringify(game)}\n{"podId":"2026-12-05-c00`);
+    writeFileSync(join(dir, "logs", "calibration", `${night}-c0001.log.gz`), gzipSync("log"));
+    const m = io(root);
+    const args = ["--plan", "plan.json", "--decks", "decks.json", "--shards", "shards", "--out", "forge"];
+    expect(await mergeMain(args, m)).toBe(0);
+    expect(m.stderr.join("\n")).toMatch(/line 2 is not valid JSON/);
+    expect(m.stderr.join("\n")).toMatch(/publishing calibration only/);
+    expect(readFileSync(join(root, "forge", "latest.json"), "utf8")).toBe("previous night");
+    expect(existsSync(join(root, "forge", `results-${night}.json.gz`))).toBe(false);
+    const cal = JSON.parse(
+      gunzipSync(readFileSync(join(root, "forge", `calibration-${night}.json.gz`))).toString(),
+    );
+    expect(cal).toHaveLength(1);
+    expect(existsSync(join(root, "forge", "calibration-logs", `${night}-c0001.log.gz`))).toBe(true);
+    expect(existsSync(join(root, "forge", "logs", "calibration"))).toBe(false);
   });
 
   it("plan with an empty request file and no archetypes makes an empty matrix", async () => {
