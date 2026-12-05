@@ -46,6 +46,15 @@ export interface SeatRecord {
   wins: number;
 }
 
+/** Head-to-head record against one opponent. */
+export interface HeadToHeadRecord extends SeatRecord {
+  /**
+   * Shared pods that ended with no winner. `mergeResults` always sets it; optional because results files
+   * written before it existed lack it (then only the deck's overall draw rate is known).
+   */
+  draws?: number;
+}
+
 export interface DeckStats {
   deck: string;
   games: number;
@@ -57,8 +66,8 @@ export interface DeckStats {
   winRate: WinRate;
   /** Mean turn count of the games this deck won; null without wins. */
   meanWinTurn: number | null;
-  /** For each opponent: games that shared a pod with it, and how many of those this deck won. */
-  vsDeck: Record<string, SeatRecord>;
+  /** For each opponent: games that shared a pod with it, how many of those this deck won, and draws. */
+  vsDeck: Record<string, HeadToHeadRecord>;
 }
 
 export interface BaselineComparison {

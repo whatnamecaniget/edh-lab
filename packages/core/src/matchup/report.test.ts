@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { compareToBaseline, mergeResults } from "../gauntlet/stats.ts";
-import type { PodResult } from "../gauntlet/types.ts";
+import type { DeckStats, PodResult } from "../gauntlet/types.ts";
+import { createRng } from "../sim/rng.ts";
 import { DEFAULT_WEIGHTS } from "./model.ts";
 import {
+  benjaminiHochberg,
   buildMatchupReport,
   type Claim,
   classifyHeadToHead,
+  MAX_WEAK_CLAIMS,
   type MatchupReport,
   type MatchupReportInput,
   MIN_CLAIM_GAMES,
+  OTHER_WINNERS,
   reportProblems,
 } from "./report.ts";
 import { deck } from "./test-utils.ts";
@@ -73,7 +77,12 @@ function expectHonest(r: MatchupReport, input: MatchupReportInput): void {
     expect(c.evidence.length, c.text).toBeGreaterThanOrEqual(1);
     for (const e of c.evidence) {
       for (const id of e.podIds ?? []) expect(podIds.has(id), `${c.text}: pod ${id}`).toBe(true);
+      for (const id of e.wonPodIds ?? []) expect(e.podIds ?? [], `${c.text}: won pod ${id}`).toContain(id);
       if (e.deck !== undefined) expect(decks.has(e.deck), `${c.text}: deck ${e.deck}`).toBe(true);
+      if (e.podIds && e.games !== undefined) expect(e.podIds.length, `${c.text}: pods = games`).toBe(e.games);
+      if (e.wonPodIds && e.wins !== undefined)
+        expect(e.wonPodIds.length, `${c.text}: won = wins`).toBe(e.wins);
+      if (e.wins !== undefined) expect(e.winsOf, `${c.text}: whose wins`).toBeDefined();
     }
     for (const d of DECOYS) expect(c.text).not.toContain(d);
     expect(c.text).toMatch(/^[A-Z0-9]/);
@@ -109,6 +118,84 @@ describe("classifyHeadToHead", () => {
   it("omits a matchup that sits on the baseline", () => {
     expect(classifyHeadToHead(30, 120, 0.25).strength).toBeNull();
     expect(classifyHeadToHead(1, 4, 0.25).strength).toBeNull();
+  });
+});
+
+describe("multiple comparisons", () => {
+  it("benjaminiHochberg: step-up adjusted p-values, monotone in p, in input order", () => {
+    const q = benjaminiHochberg([0.01, 0.04, 0.03, 0.005]);
+    expect(q[0]).toBeCloseTo(0.02, 12);
+    expect(q[1]).toBeCloseTo(0.04, 12);
+    expect(q[2]).toBeCloseTo(0.04, 12);
+    expect(q[3]).toBeCloseTo(0.02, 12);
+    expect(benjaminiHochberg([])).toEqual([]);
+    expect(benjaminiHochberg([0.9, 1])).toEqual([1, 1]);
+  });
+
+  it("an exactly average subject against 30 opponents gets no strong claim in >= 95% of seeds", () => {
+    const opponents = Array.from({ length: 30 }, (_, i) => `Opponent ${i + 1}`);
+    const seeds = 100;
+    let withStrong = 0;
+    let weakTotal = 0;
+    for (let seed = 1; seed <= seeds; seed++) {
+      const rng = createRng(seed);
+      const pods: PodResult[] = Array.from({ length: 400 }, (_, i) => {
+        const pool = [...opponents];
+        const seats = [S];
+        for (let k = 0; k < 3; k++) seats.push(pool.splice(rng.int(pool.length), 1)[0] as string);
+        return { podId: `s${seed}-${i}`, seats, winner: rng.int(4), turns: 8, endReason: "win" };
+      });
+      const r = report(pods);
+      expect(r.comparisons).toBe(30);
+      const h2h = [...r.beats, ...r.losesTo];
+      if (h2h.some((c) => c.strength === "strong")) withStrong++;
+      expect(r.beats.filter((c) => c.strength === "weak").length).toBeLessThanOrEqual(MAX_WEAK_CLAIMS);
+      expect(r.losesTo.filter((c) => c.strength === "weak").length).toBeLessThanOrEqual(MAX_WEAK_CLAIMS);
+      weakTotal += h2h.filter((c) => c.strength === "weak").length;
+    }
+    expect(withStrong).toBeLessThanOrEqual(seeds * 0.05);
+    // Weak signs need unadjusted p < 0.05: about one false sign per 30 tests at most, on average.
+    expect(weakTotal / seeds).toBeLessThan(1.5);
+  });
+});
+
+describe("per-opponent baseline", () => {
+  // Reviewer's repro: many draws against a stax deck drag the overall fair share down to ~13%; against X
+  // there are no draws, so 25% wins against X is exactly fair and must not be a "beats".
+  const X = "Plain deck";
+  const pods = [
+    ...series("stax", "Stax deck", 200, { sWins: 10, oppWins: 20, draws: 150 }),
+    ...series("x", X, 120, { sWins: 30, oppWins: 30 }),
+  ];
+  const strip = (stats: DeckStats[]): DeckStats[] =>
+    stats.map((s) => ({
+      ...s,
+      vsDeck: Object.fromEntries(
+        Object.entries(s.vsDeck).map(([k, v]) => [k, { games: v.games, wins: v.wins }]),
+      ),
+    }));
+
+  it("uses the draws of the shared pods (vsDeck draws from mergeResults)", () => {
+    const r = report(pods);
+    expect(r.baseline).toBeLessThan(0.15);
+    expect(about([...r.beats, ...r.losesTo], X)).toBeUndefined();
+  });
+
+  it("falls back to the input pods when they cover every shared game", () => {
+    const r = buildMatchupReport({ subject: S, stats: strip(mergeResults(pods)), pods });
+    expect(about([...r.beats, ...r.losesTo], X)).toBeUndefined();
+  });
+
+  it("with only the overall draw rate known, never lowers the bar: 'beats' is tested against 25%", () => {
+    const r = buildMatchupReport({ subject: S, stats: strip(mergeResults(pods)), pods: [] });
+    expect(about([...r.beats, ...r.losesTo], X)).toBeUndefined();
+    // A real edge still shows: 45% of 120 against 25% is strong even without the draw split.
+    const better = [...pods.slice(0, 200), ...series("y", X, 120, { sWins: 54, oppWins: 20 })];
+    const r2 = buildMatchupReport({ subject: S, stats: strip(mergeResults(better)), pods: [] });
+    const c = about(r2.beats, X);
+    expect(c?.strength).toBe("strong");
+    expect(c?.text).toContain("Fair share is 25%");
+    expect(c?.evidence[0]?.baseline).toBe(0.25);
   });
 });
 
@@ -210,9 +297,30 @@ describe("buildMatchupReport: pros and cons from Forge", () => {
     expect(pro?.strength).toBe("strong");
     expect(pro?.text).toContain("turn 6.0");
     expect(pro?.text).toContain("turn 10.0");
+    expect(pro?.text).toMatch(/turn 6\.0 on average \(6\.0-6\.0\)\. Opponents in its pods win on turn 10\.0/);
     const ids = pro?.evidence.flatMap((e) => e.podIds ?? []) ?? [];
     expect(ids.length).toBe(120 - 0); // 40 own wins + 80 other wins (no draws)
+    const [own, other] = pro?.evidence ?? [];
+    expect(own).toMatchObject({ deck: S, winsOf: S, games: 40, wins: 40, meanTurn: 6, turnInterval: [6, 6] });
+    expect(other).toMatchObject({ winsOf: OTHER_WINNERS, games: 80, wins: 80, meanTurn: 10 });
     expectHonest(r, { subject: S, stats: mergeResults(pods), pods });
+  });
+
+  it("win speed: 95% intervals in the text; under 30 wins a side it is at most weak; |z| < 1.28 is omitted", () => {
+    // 20 own wins (turns 6/8 alternating) vs others at turns 9/11: gap 3, but n < 30 -> weak.
+    const pods = series("a", ATRAXA, 60, { sWins: 20, oppWins: 20, sTurn: 7, oTurn: 10 }).map((p, i) => ({
+      ...p,
+      turns: p.turns + (i % 2 === 0 ? -1 : 1),
+    }));
+    const weak = report(pods).pros.find((c) => c.text.includes("on turn"));
+    expect(weak?.strength).toBe("weak");
+    expect(weak?.text).toMatch(/^Early sign: wins on turn 7\.0 on average \(\d+\.\d-\d+\.\d\)/);
+    // Own wins at turns 4/12 (mean 8), others at 5/13 (mean 9): a 1-turn gap but |z| ~ 0.7 < 1.28 -> no claim.
+    const noisy = series("b", ATRAXA, 60, { sWins: 10, oppWins: 20, sTurn: 8, oTurn: 9 }).map((p, i) => ({
+      ...p,
+      turns: p.turns + (i % 2 === 0 ? -4 : 4),
+    }));
+    expect(allClaims(report(noisy)).some((c) => c.text.includes("on turn"))).toBe(false);
   });
 
   it("winning slower is a con", () => {
@@ -241,8 +349,12 @@ describe("buildMatchupReport: threats", () => {
       /^Big threat won 20 of 40 pods with Subject deck \(\d+-\d+%\)\. Average winning turn 7\.0/,
     );
     const podEv = big?.evidence.find((e) => e.kind === "pods");
-    expect(podEv?.podIds).toHaveLength(20);
-    for (const id of podEv?.podIds ?? []) {
+    // podIds = every shared pod (= games); wonPodIds = the ones it won (= wins), counted for winsOf.
+    expect(podEv).toMatchObject({ games: 40, wins: 20, winsOf: "Big threat" });
+    expect(podEv?.podIds).toHaveLength(40);
+    expect(podEv?.wonPodIds).toHaveLength(20);
+    expect(big?.text).not.toContain("From");
+    for (const id of podEv?.wonPodIds ?? []) {
       const p = pods.find((x) => x.podId === id);
       expect(p?.winner).not.toBeNull();
       expect(p?.seats[p.winner as number]).toBe("Big threat");
@@ -333,6 +445,32 @@ describe("buildMatchupReport: model where Forge is thin", () => {
   });
 });
 
+describe("buildMatchupReport: sampled pods and bad input", () => {
+  it("pod-derived claims say they rest on a sample; stats claims keep the full counts", () => {
+    const all = series("a", ATRAXA, 120, { sWins: 60, oppWins: 30, sTurn: 6, oTurn: 10 });
+    const sample = all.filter((_, i) => i % 2 === 0);
+    const input = { subject: S, stats: mergeResults(all), pods: sample };
+    const r = buildMatchupReport(input);
+    expect(r).toMatchObject({ games: 120, podsUsed: 60 });
+    expect(r.threats.length).toBeGreaterThan(0);
+    for (const t of r.threats) expect(t.text).toContain("From 60 of 120 games.");
+    expect(r.pros.find((c) => c.text.includes("on turn"))?.text).toContain("From 60 of 120 games.");
+    const c = about(r.beats, ATRAXA);
+    expect(c?.evidence.find((e) => e.kind === "stats")).toMatchObject({ games: 120, wins: 60 });
+    expect(c?.evidence.find((e) => e.kind === "pods")).toMatchObject({ games: 60, wins: 30 });
+    expectHonest(r, input);
+  });
+
+  it("throws on a repeated pod id or two stats entries for the subject", () => {
+    const pods = series("a", ATRAXA, 3, { sWins: 1 });
+    const dup = [...pods, { ...(pods[0] as PodResult) }];
+    expect(() => buildMatchupReport({ subject: S, stats: [], pods: dup })).toThrow(/a-0.*twice/);
+    const stats = mergeResults(pods);
+    const subj = stats.find((s) => s.deck === S) as DeckStats;
+    expect(() => buildMatchupReport({ subject: S, stats: [...stats, subj], pods })).toThrow(/2 entries/);
+  });
+});
+
 describe("reportProblems", () => {
   const pods = series("a", ATRAXA, 120, { sWins: 60 });
   const input = { subject: S, stats: mergeResults(pods), pods };
@@ -378,5 +516,22 @@ describe("reportProblems", () => {
       ],
     };
     expect(reportProblems(bad, input).join("\n")).toContain("model estimates");
+  });
+
+  it("finds pod lists that disagree with their counts", () => {
+    const r = buildMatchupReport(input);
+    const bad: MatchupReport = {
+      ...r,
+      pros: [
+        {
+          text: "Wins 1 of 2.",
+          evidence: [{ kind: "pods", podIds: ["a-0"], games: 2, wins: 1, winsOf: S, wonPodIds: ["a-1"] }],
+          strength: "weak",
+        },
+      ],
+    };
+    const problems = reportProblems(bad, input).join("\n");
+    expect(problems).toContain("1 pods for 2 games");
+    expect(problems).toContain("won pods outside its pods");
   });
 });

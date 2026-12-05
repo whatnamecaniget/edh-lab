@@ -5,24 +5,34 @@
  * and replay links.
  *
  * Rules (each pinned by report.test.ts):
- * - Baseline: the fair share of wins is draw-adjusted, `(1 - drawRate) / 4`, where drawRate is the share
- *   of the subject's games that ended with no winner.
- * - A measured "beats X" / "loses to X" claim is `strong` only with >= MIN_CLAIM_GAMES (30) games against X,
- *   a Wilson interval clear of the baseline on the claimed side, AND an exact binomial p < 0.05
- *   (`compareToBaseline`; Wilson alone lets 3 wins of 4 through at p = 0.051). It is `weak` (worded
- *   "Early sign", "Not proven yet") with >= MIN_WEAK_GAMES games and p < WEAK_P on the claimed side, and
- *   omitted otherwise. The overall win rate pro/con follows the same rule.
+ * - Baseline. The fair share of wins is draw-adjusted, `(1 - drawRate) / 4`. The overall pro/con uses the
+ *   subject's overall draw rate. Each head-to-head uses the draw rate of the pods the two decks shared
+ *   (`vsDeck[X].draws`, or the input pods when they cover every shared game). When that is unknown, the bar
+ *   is never lowered: "beats" is tested against the higher value (25%, no draw adjustment) and "loses to"
+ *   against the lower (the overall draw-adjusted baseline).
+ * - Multiple comparisons. Every opponent with >= MIN_WEAK_GAMES games is one test of the head-to-head
+ *   family (`comparisons` on the report). Their exact two-sided p-values are adjusted with
+ *   Benjamini-Hochberg; a claim is `strong` only when the adjusted q < 0.05, the unadjusted exact binomial
+ *   p < 0.05 (`compareToBaseline`; a Wilson interval alone lets 3 wins of 4 through at p = 0.051), the Wilson
+ *   interval is clear of the baseline on the claimed side, and there are >= MIN_CLAIM_GAMES (30) games.
+ * - A head-to-head that fails that is `weak` (worded "Early sign", "Not proven yet") only with >=
+ *   MIN_WEAK_GAMES games and unadjusted p < 0.05, at most MAX_WEAK_CLAIMS per list (smallest p first), and
+ *   omitted otherwise. The overall win rate is a single test with the same thresholds.
  * - Model claims are made only for opponents with fewer than MIN_CLAIM_GAMES Forge games against the subject
  *   and no measured claim; they are `model-only`, start with "Model estimates" and say "Not measured in
- *   Forge". A role-only deck (no goldfish report, so scored at reference speed) is named in the text.
- *   Measured claims never use the words "model estimates".
+ *   Forge". The estimate puts the subject in a pod with three copies of the opponent: a model device for a
+ *   pure head-to-head read, not a pod Forge plays. A role-only deck (no goldfish report, so scored at
+ *   reference speed) is named in the text. Measured claims never use the words "model estimates".
+ * - Pods vs stats. `games`, `winRate` and head-to-head counts come from `stats` (all games). Threats and
+ *   the win-speed claim rest only on the pods given (`podsUsed`); when those are fewer than `games`, their
+ *   text says "From N of M games".
  * - `threats` rank opponents by how many pods that included the subject they won, then by share, then by
- *   mean winning turn; each carries its winning turns and the ids of the pods it won.
+ *   mean winning turn; each carries its winning turns and its pods (all shared, and the ones it won).
  * - Every claim and threat has >= 1 evidence item; every pod id in evidence is an input pod; every deck
  *   named (in text or evidence) comes from the input. Cards are never named. `reportProblems` checks this.
  */
-import { compareToBaseline, mergeResults, winRate } from "../gauntlet/stats.ts";
-import type { DeckStats, PodResult, WinRate } from "../gauntlet/types.ts";
+import { BASELINE_4P, compareToBaseline, mergeResults, winRate } from "../gauntlet/stats.ts";
+import type { DeckStats, HeadToHeadRecord, PodResult, WinRate } from "../gauntlet/types.ts";
 import { DEFAULT_WEIGHTS, explain, predictPodOutcome, termValues, weightsConfidence } from "./model.ts";
 import {
   type DeckFeatures,
@@ -34,12 +44,12 @@ import {
 
 /** Games against an opponent (or overall) needed before a measured claim can be `strong`. */
 export const MIN_CLAIM_GAMES = 30;
-/** Games needed before a lopsided but unproven result is shown as a `weak` "early sign". */
+/** Games needed before a head-to-head is tested at all (and so counted in `comparisons`). */
 export const MIN_WEAK_GAMES = 10;
-/** Exact two-sided p-value a strong claim must beat. */
-export const STRONG_P = 0.05;
-/** Exact two-sided p-value under which a small sample is shown as a weak sign. */
-export const WEAK_P = 0.2;
+/** Level for the exact test, and for the Benjamini-Hochberg adjusted q of a strong head-to-head. */
+export const CLAIM_ALPHA = 0.05;
+/** At most this many weak ("early sign") claims per list. */
+export const MAX_WEAK_CLAIMS = 3;
 /** Seats in a Commander pod, for the fair share. */
 export const POD_SEATS = 4;
 /** Model claims need the estimate this far from the model's fair share (ratio), either way. */
@@ -48,23 +58,41 @@ export const MODEL_LOSES_RATIO = 0.8;
 /** Model pros/cons: terms that move log-strength at least this much, at most this many per side. */
 export const MODEL_TERM_MIN = 0.1;
 export const MODEL_TERMS_MAX = 3;
-/** Wins needed on each side before mean winning turns are compared (weak needs fewer). */
-const TURN_STRONG_N = 10;
-const TURN_WEAK_N = 5;
+/** `Evidence.winsOf` for wins by any deck other than the subject. */
+export const OTHER_WINNERS = "opponents";
+
+/** Win-speed claim: wins needed on each side, |z| and turn gap (strong needs n >= 30 on both sides). */
+const TURN_STRONG = { n: 30, z: 1.96, gap: 0.5 } as const;
+const TURN_WEAK = { n: 5, z: 1.28, gap: 1 } as const;
 
 export type ClaimStrength = "strong" | "weak" | "model-only";
 
+/**
+ * A pointer at the data behind a claim. Two consistency rules hold for every item:
+ * - when both `podIds` and `games` are set, `podIds.length === games` (the pods are exactly those games);
+ * - `wins` counts the wins of `winsOf` (a deck id, or OTHER_WINNERS for any deck but the subject), and when
+ *   `wonPodIds` is set it lists exactly those won pods (`wonPodIds.length === wins`, a subset of `podIds`).
+ */
 export interface Evidence {
   /** pods: links to games; stats: Forge totals; feature: a matchup-model term of a deck. */
   kind: "pods" | "stats" | "feature";
   /** Ids of input pods behind the claim (replay links). */
   podIds?: string[];
+  /** The pods among `podIds` that `winsOf` won. */
+  wonPodIds?: string[];
   /** The deck this evidence is about: the opponent for head-to-head, else the deck named. */
   deck?: string;
   games?: number;
   wins?: number;
+  /** Whose wins `wins` counts: a deck id or OTHER_WINNERS. */
+  winsOf?: string;
   /** Wilson 95% interval of wins / games. */
   interval?: [number, number];
+  /** Fair share the wins were tested against. */
+  baseline?: number;
+  /** Mean winning turn of the pods, with its 95% t interval. */
+  meanTurn?: number;
+  turnInterval?: [number, number];
   /** Model term (feature evidence). */
   feature?: TermName;
 }
@@ -79,25 +107,30 @@ export interface Claim {
 
 export interface Threat {
   deck: string;
-  /** Pods that included the subject and this deck. */
+  /** Input pods that included the subject and this deck. */
   pods: number;
-  /** Of those, pods this deck won. */
+  /** Of those, pods this deck won (always >= 1: decks that never won are not threats). */
   won: number;
   share: WinRate;
-  meanWinTurn: number | null;
-  fastestWinTurn: number | null;
+  meanWinTurn: number;
+  fastestWinTurn: number;
   text: string;
   evidence: Evidence[];
 }
 
 export interface MatchupReport {
   subject: string;
+  /** All of the subject's games in `stats`. */
   games: number;
   winRate: WinRate;
   /** Share of the subject's games with no winner. */
   drawRate: number;
-  /** Draw-adjusted fair share of wins, (1 - drawRate) / 4. */
+  /** Overall draw-adjusted fair share of wins, (1 - drawRate) / 4. */
   baseline: number;
+  /** Subject's pods in the input `pods`: what threats and the win-speed claim rest on. */
+  podsUsed: number;
+  /** Head-to-head tests run (opponents with >= MIN_WEAK_GAMES games), the Benjamini-Hochberg family size. */
+  comparisons: number;
   beats: Claim[];
   losesTo: Claim[];
   pros: Claim[];
@@ -116,24 +149,78 @@ export interface MatchupReportInput {
   weights?: Weights;
 }
 
+/** Fair shares a head-to-head is tested against: equal when the matchup's draw rate is known. */
+export interface Baselines {
+  beats: number;
+  losesTo: number;
+}
+
 export interface HeadToHead {
   strength: "strong" | "weak" | null;
   direction: "above" | "below" | "even";
+  /** Observed win share. */
+  share: number;
+  /** Baseline used on the observed side. */
+  baseline: number;
+  /** Exact two-sided binomial p-value against `baseline`. */
   pValue: number;
+  /** Multiplicity-adjusted p-value used for `strong` (equals pValue when not adjusted). */
+  qValue: number;
   interval: WinRate;
 }
 
-/** The claim rule for `wins` of `games` against a fair share `baseline` (see the module comment). */
-export function classifyHeadToHead(wins: number, games: number, baseline: number): HeadToHead {
-  const c = compareToBaseline(wins, games, baseline);
-  const { direction, pValue, interval } = c;
-  const clear = direction === "above" ? interval.lo > baseline : interval.hi < baseline;
-  let strength: HeadToHead["strength"] = null;
-  if (direction !== "even") {
-    if (games >= MIN_CLAIM_GAMES && clear && pValue < STRONG_P) strength = "strong";
-    else if (games >= MIN_WEAK_GAMES && pValue < WEAK_P) strength = "weak";
+const cmpStr = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Benjamini-Hochberg adjusted p-values (q), in input order. */
+export function benjaminiHochberg(ps: readonly number[]): number[] {
+  const m = ps.length;
+  const order = ps.map((_, i) => i).sort((a, b) => (ps[a] as number) - (ps[b] as number) || a - b);
+  const q = new Array<number>(m).fill(1);
+  let min = 1;
+  for (let r = m - 1; r >= 0; r--) {
+    const i = order[r] as number;
+    min = Math.min(min, ((ps[i] as number) * m) / (r + 1));
+    q[i] = min;
   }
-  return { strength, direction, pValue, interval };
+  return q;
+}
+
+const asBaselines = (b: number | Baselines): Baselines =>
+  typeof b === "number" ? { beats: b, losesTo: b } : b;
+
+/** Which side of the baselines `wins` of `games` sits on, with the exact test on that side. */
+function testSide(wins: number, games: number, b: Baselines): Omit<HeadToHead, "strength" | "qValue"> {
+  const share = games === 0 ? 0 : wins / games;
+  const side = games === 0 ? "even" : share > b.beats ? "above" : share < b.losesTo ? "below" : "even";
+  const baseline = side === "below" ? b.losesTo : b.beats;
+  const c = compareToBaseline(wins, games, baseline);
+  return {
+    direction: side,
+    share,
+    baseline,
+    pValue: side === "even" ? 1 : c.pValue,
+    interval: c.interval,
+  };
+}
+
+/**
+ * The claim rule for `wins` of `games` against the fair share(s) (see the module comment). `qValue` is the
+ * multiplicity-adjusted p-value from the family; a single test passes none (q = p).
+ */
+export function classifyHeadToHead(
+  wins: number,
+  games: number,
+  baselines: number | Baselines,
+  qValue?: number,
+): HeadToHead {
+  const t = testSide(wins, games, asBaselines(baselines));
+  const q = qValue ?? t.pValue;
+  const clear = t.direction === "above" ? t.interval.lo > t.baseline : t.interval.hi < t.baseline;
+  let strength: HeadToHead["strength"] = null;
+  if (t.direction !== "even" && games >= MIN_WEAK_GAMES && t.pValue < CLAIM_ALPHA) {
+    strength = games >= MIN_CLAIM_GAMES && clear && q < CLAIM_ALPHA ? "strong" : "weak";
+  }
+  return { ...t, strength, qValue: q };
 }
 
 const pct = (x: number): number => Math.round(x * 100);
@@ -142,16 +229,45 @@ const rateText = (wins: number, games: number, iv: WinRate): string =>
   `${pct(games === 0 ? 0 : wins / games)}% of ${games} games (${pct(iv.lo)}-${pct(iv.hi)}%)`;
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 const strengthRank: Record<ClaimStrength, number> = { strong: 0, weak: 1, "model-only": 2 };
+const ids = (pods: readonly PodResult[]): string[] => pods.map((p) => p.podId);
+const winnerOf = (p: PodResult): string | null => (p.winner === null ? null : (p.seats[p.winner] ?? null));
 
-function measuredText(h: HeadToHead, wins: number, games: number, where: string, baseline: number): string {
+function measuredText(h: HeadToHead, wins: number, games: number, where: string): string {
   const rate = rateText(wins, games, h.interval);
   return h.strength === "strong"
-    ? `Wins ${rate} ${where}. Fair share is ${pct(baseline)}%.`
+    ? `Wins ${rate} ${where}. Fair share is ${pct(h.baseline)}%.`
     : `Early sign: wins ${rate} ${where}. Not proven yet.`;
 }
 
-function subjectPodsOf(pods: readonly PodResult[], subject: string): PodResult[] {
-  return pods.filter((p) => p.seats.includes(subject));
+/** " From N of M games." when the pods given are a sample of the subject's games. */
+const sampleNote = (podsUsed: number, games: number): string =>
+  podsUsed < games ? ` From ${podsUsed} of ${games} games.` : "";
+
+/** Pods evidence: exactly these pods, and how many `winsOf` won (with their ids). */
+function podsEvidence(pods: readonly PodResult[], winsOf: string, deck?: string): Evidence {
+  const won = pods.filter((p) => winnerOf(p) === winsOf);
+  const e: Evidence = {
+    kind: "pods",
+    podIds: ids(pods),
+    games: pods.length,
+    wins: won.length,
+    winsOf,
+    wonPodIds: ids(won),
+  };
+  if (deck !== undefined) e.deck = deck;
+  return e;
+}
+
+function validateInput(input: MatchupReportInput): void {
+  const seen = new Set<string>();
+  for (const p of input.pods) {
+    if (seen.has(p.podId)) throw new Error(`buildMatchupReport: pod ${p.podId} appears twice in pods`);
+    seen.add(p.podId);
+  }
+  const entries = input.stats.filter((s) => s.deck === input.subject).length;
+  if (entries > 1) {
+    throw new Error(`buildMatchupReport: stats hold ${entries} entries for ${input.subject}, need at most 1`);
+  }
 }
 
 function subjectStatsOf(input: MatchupReportInput, subjectPods: readonly PodResult[]): DeckStats | null {
@@ -161,48 +277,82 @@ function subjectStatsOf(input: MatchupReportInput, subjectPods: readonly PodResu
   return mergeResults(subjectPods).find((s) => s.deck === input.subject) ?? null;
 }
 
-/** Measured head-to-head claims, keyed by opponent. */
+/**
+ * Fair shares for one opponent: from the draws of the pods the two decks shared when known (`draws` on
+ * the record, or input pods covering every shared game); otherwise never below the overall-baseline rule.
+ */
+export function opponentBaselines(
+  rec: HeadToHeadRecord,
+  shared: readonly PodResult[],
+  overall: number,
+): Baselines & { known: boolean } {
+  let draws: number | null = rec.draws ?? null;
+  if (draws === null && shared.length === rec.games) draws = shared.filter((p) => p.winner === null).length;
+  if (draws !== null && rec.games > 0) {
+    const b = (1 - draws / rec.games) / POD_SEATS;
+    return { beats: b, losesTo: b, known: true };
+  }
+  return { beats: Math.max(BASELINE_4P, overall), losesTo: Math.min(BASELINE_4P, overall), known: false };
+}
+
+interface Measured {
+  opponent: string;
+  claim: Claim;
+  h: HeadToHead;
+}
+
+/** Head-to-head claims over the whole family (BH-adjusted), weak ones capped per list. */
 function headToHeadClaims(
-  input: MatchupReportInput,
+  subject: string,
   stats: DeckStats,
   subjectPods: readonly PodResult[],
-  baseline: number,
-): Map<string, { claim: Claim; direction: "above" | "below"; p: number }> {
-  const out = new Map<string, { claim: Claim; direction: "above" | "below"; p: number }>();
-  for (const [opp, rec] of Object.entries(stats.vsDeck)) {
-    const h = classifyHeadToHead(rec.wins, rec.games, baseline);
-    if (h.strength === null || h.direction === "even") continue;
-    const shared = subjectPods.filter((p) => p.seats.includes(opp));
+  overall: number,
+): { measured: Measured[]; claimed: Set<string>; comparisons: number } {
+  const family = Object.entries(stats.vsDeck)
+    .filter(([, rec]) => rec.games >= MIN_WEAK_GAMES)
+    .map(([opponent, rec]) => {
+      const shared = subjectPods.filter((p) => p.seats.includes(opponent));
+      const baselines = opponentBaselines(rec, shared, overall);
+      return { opponent, rec, shared, baselines, p: testSide(rec.wins, rec.games, baselines).pValue };
+    });
+  const q = benjaminiHochberg(family.map((f) => f.p));
+  const all: Measured[] = [];
+  family.forEach((f, i) => {
+    const h = classifyHeadToHead(f.rec.wins, f.rec.games, f.baselines, q[i]);
+    if (h.strength === null || h.direction === "even") return;
     const evidence: Evidence[] = [
       {
         kind: "stats",
-        deck: opp,
-        games: rec.games,
-        wins: rec.wins,
+        deck: f.opponent,
+        games: f.rec.games,
+        wins: f.rec.wins,
+        winsOf: subject,
         interval: [h.interval.lo, h.interval.hi],
+        baseline: h.baseline,
       },
     ];
-    if (shared.length > 0) evidence.push(podsEvidence(shared, input.subject, opp));
-    out.set(opp, {
+    if (f.shared.length > 0) evidence.push(podsEvidence(f.shared, subject, f.opponent));
+    all.push({
+      opponent: f.opponent,
+      h,
       claim: {
-        text: measuredText(h, rec.wins, rec.games, `against ${opp}`, baseline),
+        text: measuredText(h, f.rec.wins, f.rec.games, `against ${f.opponent}`),
         evidence,
         strength: h.strength,
-        opponent: opp,
+        opponent: f.opponent,
       },
-      direction: h.direction,
-      p: h.interval.p,
     });
-  }
-  return out;
-}
-
-/** Pods evidence: the pods, how many there were and how many `winnerDeck` won. */
-function podsEvidence(pods: readonly PodResult[], winnerDeck: string, deck?: string): Evidence {
-  const wins = pods.filter((p) => p.winner !== null && p.seats[p.winner] === winnerDeck).length;
-  const e: Evidence = { kind: "pods", podIds: pods.map((p) => p.podId), games: pods.length, wins };
-  if (deck !== undefined) e.deck = deck;
-  return e;
+  });
+  const claimed = new Set(all.map((m) => m.opponent));
+  const capped = (["above", "below"] as const).flatMap((dir) => {
+    const side = all.filter((m) => m.h.direction === dir);
+    const weak = side
+      .filter((m) => m.h.strength === "weak")
+      .sort((a, b) => a.h.pValue - b.h.pValue || cmpStr(a.opponent, b.opponent))
+      .slice(0, MAX_WEAK_CLAIMS);
+    return [...side.filter((m) => m.h.strength === "strong"), ...weak];
+  });
+  return { measured: capped, claimed, comparisons: family.length };
 }
 
 function overallClaim(
@@ -219,120 +369,162 @@ function overallClaim(
       deck: subject,
       games: stats.games,
       wins: stats.wins,
+      winsOf: subject,
       interval: [h.interval.lo, h.interval.hi],
+      baseline,
     },
   ];
   if (subjectPods.length > 0) evidence.push(podsEvidence(subjectPods, subject, subject));
   return {
-    claim: {
-      text: measuredText(h, stats.wins, stats.games, "overall", baseline),
-      evidence,
-      strength: h.strength,
-    },
+    claim: { text: measuredText(h, stats.wins, stats.games, "overall"), evidence, strength: h.strength },
     direction: h.direction,
   };
 }
 
-const mean = (xs: readonly number[]): number => xs.reduce((s, x) => s + x, 0) / xs.length;
-const variance = (xs: readonly number[], m: number): number =>
-  xs.length < 2 ? 0 : xs.reduce((s, x) => s + (x - m) * (x - m), 0) / (xs.length - 1);
+/** Two-sided 95% t critical values for df 1..30; df > 30 uses 1.96. */
+const T_975 = [
+  12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.16, 2.145, 2.131,
+  2.12, 2.11, 2.101, 2.093, 2.086, 2.08, 2.074, 2.069, 2.064, 2.06, 2.056, 2.052, 2.048, 2.045, 2.042,
+];
+const tCritical = (df: number): number => (df >= 1 && df <= 30 ? (T_975[df - 1] as number) : 1.96);
 
-/** Does the subject win sooner or later than the decks that win its other pods? (Welch z on turns.) */
+interface TurnSummary {
+  n: number;
+  mean: number;
+  variance: number;
+  interval: [number, number];
+}
+
+function summarise(turns: readonly number[]): TurnSummary {
+  const n = turns.length;
+  const mean = turns.reduce((s, x) => s + x, 0) / n;
+  const variance = n < 2 ? 0 : turns.reduce((s, x) => s + (x - mean) * (x - mean), 0) / (n - 1);
+  const half = n < 2 ? 0 : tCritical(n - 1) * Math.sqrt(variance / n);
+  return { n, mean, variance, interval: [mean - half, mean + half] };
+}
+
+/**
+ * Does the subject win sooner or later than the decks that win its other pods? Welch z on the turns of
+ * the input pods: strong needs >= 30 wins on each side, |z| >= 1.96 and a 0.5-turn gap; weak needs >= 5,
+ * |z| >= 1.28 and a 1-turn gap. Each mean carries its 95% t interval.
+ */
 function winSpeedClaim(
   subject: string,
   subjectPods: readonly PodResult[],
+  games: number,
 ): { claim: Claim; faster: boolean } | null {
-  const own = subjectPods.filter((p) => p.winner !== null && p.seats[p.winner] === subject);
-  const other = subjectPods.filter((p) => p.winner !== null && p.seats[p.winner] !== subject);
-  if (own.length < TURN_WEAK_N || other.length < TURN_WEAK_N) return null;
-  const a = own.map((p) => p.turns);
-  const b = other.map((p) => p.turns);
-  const ma = mean(a);
-  const mb = mean(b);
-  const diff = ma - mb;
-  const se = Math.sqrt(variance(a, ma) / a.length + variance(b, mb) / b.length);
-  const significant = se === 0 ? diff !== 0 : Math.abs(diff / se) >= 1.96;
-  let strength: "strong" | "weak" | null = null;
-  if (own.length >= TURN_STRONG_N && other.length >= TURN_STRONG_N && significant && Math.abs(diff) >= 0.5) {
-    strength = "strong";
-  } else if (Math.abs(diff) >= 1) strength = "weak";
+  const own = subjectPods.filter((p) => winnerOf(p) === subject);
+  const other = subjectPods.filter((p) => p.winner !== null && winnerOf(p) !== subject);
+  if (own.length < TURN_WEAK.n || other.length < TURN_WEAK.n) return null;
+  const a = summarise(own.map((p) => p.turns));
+  const b = summarise(other.map((p) => p.turns));
+  const diff = a.mean - b.mean;
+  const se = Math.sqrt(a.variance / a.n + b.variance / b.n);
+  const z = se === 0 ? (diff === 0 ? 0 : Number.POSITIVE_INFINITY) : Math.abs(diff / se);
+  const passes = (r: { n: number; z: number; gap: number }): boolean =>
+    a.n >= r.n && b.n >= r.n && z >= r.z && Math.abs(diff) >= r.gap;
+  const strength = passes(TURN_STRONG) ? "strong" : passes(TURN_WEAK) ? "weak" : null;
   if (strength === null) return null;
+  const iv = (s: TurnSummary): string => `(${turn(s.interval[0])}-${turn(s.interval[1])})`;
   const lead = strength === "weak" ? "Early sign: wins" : "Wins";
+  const ownEv = { ...podsEvidence(own, subject, subject), meanTurn: a.mean, turnInterval: a.interval };
+  const otherEv = { ...podsEvidence(other, OTHER_WINNERS), meanTurn: b.mean, turnInterval: b.interval };
+  // Every pod in `other` was won by a deck other than the subject.
+  otherEv.wins = other.length;
+  otherEv.wonPodIds = ids(other);
   return {
     claim: {
-      text: `${lead} on turn ${turn(ma)} on average. Opponents in its pods win on turn ${turn(mb)}.`,
-      evidence: [podsEvidence(own, subject, subject), podsEvidence(other, subject)],
+      text:
+        `${lead} on turn ${turn(a.mean)} on average ${iv(a)}. ` +
+        `Opponents in its pods win on turn ${turn(b.mean)} ${iv(b)}.${sampleNote(subjectPods.length, games)}`,
+      evidence: [ownEv, otherEv],
       strength,
     },
     faster: diff < 0,
   };
 }
 
-function threatsOf(subject: string, subjectPods: readonly PodResult[]): Threat[] {
-  const byDeck = new Map<string, { pods: number; wonPods: PodResult[] }>();
+function threatsOf(input: MatchupReportInput, subjectPods: readonly PodResult[], games: number): Threat[] {
+  const { subject } = input;
+  const byDeck = new Map<string, PodResult[]>();
   for (const p of subjectPods) {
     for (const d of p.seats) {
       if (d === subject) continue;
-      const t = byDeck.get(d) ?? { pods: 0, wonPods: [] };
-      t.pods++;
-      if (p.winner !== null && p.seats[p.winner] === d) t.wonPods.push(p);
-      byDeck.set(d, t);
+      const list = byDeck.get(d) ?? [];
+      list.push(p);
+      byDeck.set(d, list);
     }
   }
   const out: Threat[] = [];
-  for (const [deck, t] of byDeck) {
-    const won = t.wonPods.length;
+  for (const [deck, shared] of byDeck) {
+    const wonPods = shared.filter((p) => winnerOf(p) === deck);
+    const won = wonPods.length;
     if (won === 0) continue;
-    const share = winRate(won, t.pods);
-    const turns = t.wonPods.map((p) => p.turns);
-    const meanWinTurn = mean(turns);
+    const share = winRate(won, shared.length);
+    const turns = wonPods.map((p) => p.turns);
+    const meanWinTurn = turns.reduce((s, x) => s + x, 0) / won;
     const fastestWinTurn = Math.min(...turns);
+    const evidence: Evidence[] = [
+      { ...podsEvidence(shared, deck, deck), interval: [share.lo, share.hi], meanTurn: meanWinTurn },
+    ];
+    const rec = input.stats.find((s) => s.deck === deck)?.vsDeck[subject];
+    if (rec) {
+      const iv = winRate(rec.wins, rec.games);
+      evidence.push({
+        kind: "stats",
+        deck,
+        games: rec.games,
+        wins: rec.wins,
+        winsOf: deck,
+        interval: [iv.lo, iv.hi],
+      });
+    }
     out.push({
       deck,
-      pods: t.pods,
+      pods: shared.length,
       won,
       share,
       meanWinTurn,
       fastestWinTurn,
       text:
-        `${deck} won ${won} of ${t.pods} pods with ${subject} (${pct(share.lo)}-${pct(share.hi)}%). ` +
-        `Average winning turn ${turn(meanWinTurn)}, fastest ${fastestWinTurn}.`,
-      evidence: [{ kind: "pods", deck, podIds: t.wonPods.map((p) => p.podId), games: t.pods, wins: won }],
+        `${deck} won ${won} of ${shared.length} pods with ${subject} (${pct(share.lo)}-${pct(share.hi)}%). ` +
+        `Average winning turn ${turn(meanWinTurn)}, fastest ${fastestWinTurn}.${sampleNote(subjectPods.length, games)}`,
+      evidence,
     });
   }
   return out.sort(
     (x, y) =>
-      y.won - x.won ||
-      y.share.p - x.share.p ||
-      (x.meanWinTurn ?? 0) - (y.meanWinTurn ?? 0) ||
-      (x.deck < y.deck ? -1 : x.deck > y.deck ? 1 : 0),
+      y.won - x.won || y.share.p - x.share.p || x.meanWinTurn - y.meanWinTurn || cmpStr(x.deck, y.deck),
   );
 }
 
 const roleOnlyNote = (d: string): string => ` No goldfish report for ${d}, so its speed is assumed average.`;
 
-/** Model estimate for the subject in a pod with three copies of `opp` (a pure head-to-head read). */
+/**
+ * Model estimate for the subject in a pod with three copies of `opp`: a model device for a pure
+ * head-to-head read (Forge never plays such a pod).
+ */
 function modelClaim(
   subject: string,
   opp: string,
   fs: DeckFeatures,
   fo: DeckFeatures,
   weights: Weights,
-  forge: { games: number; wins: number } | undefined,
+  forge: HeadToHeadRecord | undefined,
   shared: readonly PodResult[],
-): { claim: Claim; direction: "above" | "below" } | null {
+): { claim: Claim; direction: "above" | "below"; share: number } | null {
   const pod = [fs, fo, fo, fo];
   const out = predictPodOutcome(pod, weights);
-  const p = out.win[0] as number;
+  const share = out.win[0] as number;
   const fair = (1 - out.draw) / POD_SEATS;
-  const ratio = fair > 0 ? p / fair : 1;
+  const ratio = fair > 0 ? share / fair : 1;
   const direction = ratio >= MODEL_BEATS_RATIO ? "above" : ratio <= MODEL_LOSES_RATIO ? "below" : null;
   if (direction === null) return null;
 
   const [ts, to] = termValues(pod) as [Record<TermName, number>, Record<TermName, number>];
   const drivers = TERM_NAMES.map((t) => ({ t, gap: weights.coef[t] * (ts[t] - to[t]) }))
     .filter((d) => d.gap !== 0)
-    .sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap) || (a.t < b.t ? -1 : 1))
+    .sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap) || cmpStr(a.t, b.t))
     .slice(0, 2);
   const evidence: Evidence[] = drivers.flatMap(({ t }): Evidence[] => [
     { kind: "feature", deck: subject, feature: t },
@@ -340,7 +532,7 @@ function modelClaim(
   ]);
   if (evidence.length === 0) evidence.push({ kind: "feature", deck: subject });
 
-  let text = `Model estimates ${pct(p)}% wins against ${opp}, fair share ${pct(fair)}%. Not measured in Forge.`;
+  let text = `Model estimates ${pct(share)}% wins against ${opp}, fair share ${pct(fair)}%. Not measured in Forge.`;
   if (forge && forge.games > 0) {
     const iv = winRate(forge.wins, forge.games);
     evidence.push({
@@ -348,6 +540,7 @@ function modelClaim(
       deck: opp,
       games: forge.games,
       wins: forge.wins,
+      winsOf: subject,
       interval: [iv.lo, iv.hi],
     });
     if (shared.length > 0) evidence.push(podsEvidence(shared, subject, opp));
@@ -355,7 +548,7 @@ function modelClaim(
   }
   if (fs.roleOnly) text += roleOnlyNote(subject);
   if (fo.roleOnly) text += roleOnlyNote(opp);
-  return { claim: { text, evidence, strength: "model-only", opponent: opp }, direction };
+  return { claim: { text, evidence, strength: "model-only", opponent: opp }, direction, share };
 }
 
 /** Plain description of a term's value for a deck ("more removal than a typical deck (12 cards)"). */
@@ -420,30 +613,39 @@ function modelProsCons(
   };
 }
 
+interface Ranked {
+  claim: Claim;
+  /** Sort key within a strength: larger effect first. */
+  key: number;
+}
+
 export function buildMatchupReport(input: MatchupReportInput): MatchupReport {
+  validateInput(input);
   const { subject } = input;
-  const subjectPods = subjectPodsOf(input.pods, subject);
+  const subjectPods = input.pods.filter((p) => p.seats.includes(subject));
   const stats = subjectStatsOf(input, subjectPods);
   const games = stats?.games ?? 0;
   const drawRate = stats && games > 0 ? stats.draws / games : 0;
   const baseline = (1 - drawRate) / POD_SEATS;
 
-  const beats: { claim: Claim; key: number }[] = [];
-  const losesTo: { claim: Claim; key: number }[] = [];
+  const beats: Ranked[] = [];
+  const losesTo: Ranked[] = [];
   const pros: Claim[] = [];
   const cons: Claim[] = [];
 
-  const measured = stats ? headToHeadClaims(input, stats, subjectPods, baseline) : new Map();
-  for (const { claim, direction, p } of measured.values()) {
-    if (direction === "above") beats.push({ claim, key: -p });
-    else losesTo.push({ claim, key: p });
+  const h2h = stats
+    ? headToHeadClaims(subject, stats, subjectPods, baseline)
+    : { measured: [], claimed: new Set<string>(), comparisons: 0 };
+  for (const { claim, h } of h2h.measured) {
+    if (h.direction === "above") beats.push({ claim, key: -(h.share - h.baseline) });
+    else losesTo.push({ claim, key: h.share - h.baseline });
   }
 
   if (stats) {
     const overall = overallClaim(subject, stats, subjectPods, baseline);
     if (overall) (overall.direction === "above" ? pros : cons).push(overall.claim);
   }
-  const speed = winSpeedClaim(subject, subjectPods);
+  const speed = winSpeedClaim(subject, subjectPods, games);
   if (speed) (speed.faster ? pros : cons).push(speed.claim);
 
   const fs = input.features?.get(subject);
@@ -452,28 +654,27 @@ export function buildMatchupReport(input: MatchupReportInput): MatchupReport {
     const weights = input.weights ?? DEFAULT_WEIGHTS;
     model = weightsConfidence(weights);
     for (const [opp, fo] of input.features) {
-      if (opp === subject || measured.has(opp)) continue;
+      if (opp === subject || h2h.claimed.has(opp)) continue;
       const forge = stats?.vsDeck[opp];
       if (forge && forge.games >= MIN_CLAIM_GAMES) continue;
       const shared = subjectPods.filter((p) => p.seats.includes(opp));
       const m = modelClaim(subject, opp, fs, fo, weights, forge, shared);
       if (!m) continue;
-      const p = predictPodOutcome([fs, fo, fo, fo], weights).win[0] as number;
-      if (m.direction === "above") beats.push({ claim: m.claim, key: -p });
-      else losesTo.push({ claim: m.claim, key: p });
+      if (m.direction === "above") beats.push({ claim: m.claim, key: -m.share });
+      else losesTo.push({ claim: m.claim, key: m.share });
     }
     const mpc = modelProsCons(subject, fs, weights);
     pros.push(...mpc.pros);
     cons.push(...mpc.cons);
   }
 
-  const order = (xs: { claim: Claim; key: number }[]): Claim[] =>
+  const order = (xs: Ranked[]): Claim[] =>
     xs
       .sort(
         (a, b) =>
           strengthRank[a.claim.strength] - strengthRank[b.claim.strength] ||
           a.key - b.key ||
-          ((a.claim.opponent ?? "") < (b.claim.opponent ?? "") ? -1 : 1),
+          cmpStr(a.claim.opponent ?? "", b.claim.opponent ?? ""),
       )
       .map((x) => x.claim);
   const byStrength = (xs: Claim[]): Claim[] =>
@@ -488,19 +689,22 @@ export function buildMatchupReport(input: MatchupReportInput): MatchupReport {
     winRate: stats?.winRate ?? winRate(0, 0),
     drawRate,
     baseline,
+    podsUsed: subjectPods.length,
+    comparisons: h2h.comparisons,
     beats: order(beats),
     losesTo: order(losesTo),
     pros: byStrength(pros),
     cons: byStrength(cons),
-    threats: threatsOf(subject, subjectPods),
+    threats: threatsOf(input, subjectPods, games),
     model,
   };
 }
 
 /**
  * Broken report rules, as readable lines (empty = honest): a claim or threat without evidence, a pod id
- * not in the input, a deck absent from the input, a model-only claim not worded as an estimate, or a
- * measured claim worded as one. For tests and the gate check (F10: every claim links to its data).
+ * not in the input, a deck absent from the input, evidence whose pod lists disagree with its counts, a
+ * model-only claim not worded as an estimate, or a measured claim worded as one. For tests and the gate
+ * check (F10: every claim links to its data).
  */
 export function reportProblems(report: MatchupReport, input: MatchupReportInput): string[] {
   const podIds = new Set(input.pods.map((p) => p.podId));
@@ -513,6 +717,27 @@ export function reportProblems(report: MatchupReport, input: MatchupReportInput)
   for (const k of input.features?.keys() ?? []) decks.add(k);
 
   const problems: string[] = [];
+  const checkEvidence = (text: string, e: Evidence): void => {
+    for (const id of [...(e.podIds ?? []), ...(e.wonPodIds ?? [])]) {
+      if (!podIds.has(id)) problems.push(`"${text}" links pod ${id}, which is not in the input`);
+    }
+    if (e.deck !== undefined && !decks.has(e.deck)) {
+      problems.push(`"${text}" names deck ${e.deck}, which is not in the input`);
+    }
+    if (e.winsOf !== undefined && e.winsOf !== OTHER_WINNERS && !decks.has(e.winsOf)) {
+      problems.push(`"${text}" counts wins of ${e.winsOf}, which is not in the input`);
+    }
+    if (e.podIds && e.games !== undefined && e.podIds.length !== e.games) {
+      problems.push(`"${text}" lists ${e.podIds.length} pods for ${e.games} games`);
+    }
+    if (e.wonPodIds && e.wins !== undefined && e.wonPodIds.length !== e.wins) {
+      problems.push(`"${text}" lists ${e.wonPodIds.length} won pods for ${e.wins} wins`);
+    }
+    if (e.wonPodIds && e.podIds) {
+      const all = new Set(e.podIds);
+      if (e.wonPodIds.some((id) => !all.has(id))) problems.push(`"${text}" has won pods outside its pods`);
+    }
+  };
   const check = (
     text: string,
     evidence: readonly Evidence[],
@@ -520,14 +745,7 @@ export function reportProblems(report: MatchupReport, input: MatchupReportInput)
     opponent?: string,
   ) => {
     if (evidence.length === 0) problems.push(`"${text}" has no evidence`);
-    for (const e of evidence) {
-      for (const id of e.podIds ?? []) {
-        if (!podIds.has(id)) problems.push(`"${text}" links pod ${id}, which is not in the input`);
-      }
-      if (e.deck !== undefined && !decks.has(e.deck)) {
-        problems.push(`"${text}" names deck ${e.deck}, which is not in the input`);
-      }
-    }
+    for (const e of evidence) checkEvidence(text, e);
     if (opponent !== undefined && !decks.has(opponent)) {
       problems.push(`"${text}" is about deck ${opponent}, which is not in the input`);
     }

@@ -3,7 +3,15 @@
  * winner (draw or timeout) counts as a game without a win for every seat, intervals are Wilson (they behave
  * at 0 and 100%), and the comparison with the baseline is an exact binomial test (no normal approximation).
  */
-import type { BaselineComparison, DeckStats, PodResult, SeatBias, SeatRecord, WinRate } from "./types.ts";
+import type {
+  BaselineComparison,
+  DeckStats,
+  HeadToHeadRecord,
+  PodResult,
+  SeatBias,
+  SeatRecord,
+  WinRate,
+} from "./types.ts";
 
 /** Fair share of wins in a 4-player pod. */
 export const BASELINE_4P = 0.25;
@@ -167,12 +175,13 @@ interface Tally {
   draws: number;
   winTurns: number;
   bySeat: SeatRecord[];
-  vsDeck: Map<string, SeatRecord>;
+  vsDeck: Map<string, Required<HeadToHeadRecord>>;
 }
 
 /**
  * Per-deck totals over pod results, sorted by deck id. Head-to-head (`vsDeck`) counts every pod the two
- * decks shared and how many of those this deck won. A pod with no winner is a draw for every seat.
+ * decks shared, how many of those this deck won and how many had no winner. A pod with no winner is a
+ * draw for every seat.
  * Throws (naming the pod) on a repeated pod id, a deck in two seats of one pod, a winner that is not a
  * seat, or a negative turn count: counting a game twice would overstate certainty.
  */
@@ -228,9 +237,10 @@ export function mergeResults(results: readonly PodResult[]): DeckStats[] {
       if (winner === null) t.draws++;
       for (const other of r.seats) {
         if (other === deck) continue;
-        const h = t.vsDeck.get(other) ?? { games: 0, wins: 0 };
+        const h = t.vsDeck.get(other) ?? { games: 0, wins: 0, draws: 0 };
         h.games++;
         if (won) h.wins++;
+        if (winner === null) h.draws++;
         t.vsDeck.set(other, h);
       }
     });
@@ -247,7 +257,7 @@ export function mergeResults(results: readonly PodResult[]): DeckStats[] {
       bySeat: t.bySeat,
       winRate: winRate(t.wins, t.games),
       meanWinTurn: t.wins > 0 ? t.winTurns / t.wins : null,
-      vsDeck: Object.fromEntries(vsKeys.map((k) => [k, t.vsDeck.get(k) as SeatRecord])),
+      vsDeck: Object.fromEntries(vsKeys.map((k) => [k, t.vsDeck.get(k) as HeadToHeadRecord])),
     };
   });
 }

@@ -125,14 +125,21 @@ describe("mergeResults", () => {
       { games: 0, wins: 0 },
     ]);
     expect(a?.vsDeck).toEqual({
-      b: { games: 3, wins: 2 },
-      c: { games: 3, wins: 2 },
-      d: { games: 3, wins: 2 },
+      b: { games: 3, wins: 2, draws: 1 },
+      c: { games: 3, wins: 2, draws: 1 },
+      d: { games: 3, wins: 2, draws: 1 },
     });
     expect(a?.winRate).toEqual(winRate(2, 3));
     const b = stats[1];
     expect(b).toMatchObject({ games: 4, wins: 0, draws: 1, meanWinTurn: null });
-    expect(b?.vsDeck.e).toEqual({ games: 1, wins: 0 });
+    expect(b?.vsDeck.e).toEqual({ games: 1, wins: 0, draws: 0 });
+    // Head-to-head draws count only the shared pods with no winner (p3 for a, b, c, d; e never drew).
+    expect(stats[2]?.vsDeck).toMatchObject({
+      a: { draws: 1 },
+      b: { draws: 1 },
+      d: { draws: 1 },
+      e: { draws: 0 },
+    });
     expect(stats[4]).toMatchObject({ deck: "e", games: 1, wins: 1, meanWinTurn: 6 });
     expect(stats[4]?.bySeat[3]).toEqual({ games: 1, wins: 1 });
   });
