@@ -21,6 +21,7 @@ export const routes = [
   { name: "pod", path: "/pod/" },
   { name: "lab", path: "/lab/" },
   { name: "goldfish", path: "/lab/goldfish/" },
+  { name: "matchups", path: "/lab/matchups/" },
 ];
 export const widths = [390, 768, 1440];
 export const themes = ["dark", "light"];

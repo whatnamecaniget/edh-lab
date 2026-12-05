@@ -1,11 +1,10 @@
 <script lang="ts">
 import { base } from "$app/paths";
-import Chip from "$lib/components/Chip.svelte";
 import PageHead from "$lib/components/PageHead.svelte";
 import Panel from "$lib/components/Panel.svelte";
 </script>
 
-<PageHead title="Lab" lede="Test a deck before you sleeve it: solo runs now, full games and matchups later." />
+<PageHead title="Lab" lede="Test a deck before you sleeve it: solo runs and nightly matchups." />
 <ul class="hub">
 	<li>
 		<Panel href="{base}/lab/goldfish/" aria-labelledby="gf-h">
@@ -15,9 +14,10 @@ import Panel from "$lib/components/Panel.svelte";
 		</Panel>
 	</li>
 	<li>
-		<Panel aria-labelledby="later-h">
-			<h2 id="later-h">Forge games and matchups <Chip>Coming soon</Chip></h2>
-			<p>Full simulated games against other decks, then reports on how a deck fares against the pod.</p>
+		<Panel href="{base}/lab/matchups/" aria-labelledby="mu-h">
+			<h2 id="mu-h">Matchups</h2>
+			<p>See which decks yours beats and which beat it, from the nightly Forge games, with the evidence behind each claim.</p>
+			<span class="go">Open matchups</span>
 		</Panel>
 	</li>
 </ul>

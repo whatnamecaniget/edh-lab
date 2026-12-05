@@ -268,12 +268,13 @@ test("results do not overflow a 390px screen", async ({ page }) => {
   expect(await fits()).toBe(true);
 });
 
-test("the lab hub links to goldfish and marks the rest as coming soon", async ({ page }) => {
+test("the lab hub links to goldfish and matchups", async ({ page }) => {
   await page.goto(`${BASE}/lab/`);
   await page.getByRole("link", { name: /Goldfish/ }).click();
   await expect(page).toHaveURL(new RegExp(`${BASE}/lab/goldfish/$`));
   await page.goto(`${BASE}/lab/`);
-  await expect(page.getByText("Coming soon")).toBeVisible();
+  await page.getByRole("link", { name: /Matchups/ }).click();
+  await expect(page).toHaveURL(new RegExp(`${BASE}/lab/matchups/$`));
 });
 
 for (const theme of ["dark", "light"] as const) {

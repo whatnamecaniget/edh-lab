@@ -95,6 +95,15 @@ export function parseLatest(v: unknown): LatestPointer {
 
 const isSeatRecord = (v: unknown): boolean => isObj(v) && isNum(v.games) && isNum(v.wins);
 
+/** A head-to-head record: draws, when present, is a whole number of the shared games (the report builder throws otherwise). */
+const isHeadToHead = (v: unknown): boolean =>
+  isSeatRecord(v) &&
+  (!("draws" in (v as Obj)) ||
+    (isNum((v as Obj).draws) &&
+      Number.isInteger((v as Obj).draws) &&
+      ((v as Obj).draws as number) >= 0 &&
+      ((v as Obj).draws as number) <= ((v as Obj).games as number)));
+
 function isDeckStats(v: unknown): v is GauntletDeckStats {
   return (
     isObj(v) &&
@@ -110,7 +119,7 @@ function isDeckStats(v: unknown): v is GauntletDeckStats {
     isNum(v.winRate.hi) &&
     (v.meanWinTurn === null || isNum(v.meanWinTurn)) &&
     isObj(v.vsDeck) &&
-    Object.values(v.vsDeck).every(isSeatRecord)
+    Object.values(v.vsDeck).every(isHeadToHead)
   );
 }
 
