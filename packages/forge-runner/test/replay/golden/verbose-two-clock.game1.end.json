@@ -1,0 +1,30 @@
+{
+  "i": 120,
+  "turn": 13,
+  "seat": 3,
+  "phase": "End step",
+  "text": "Game over: no winner (timeout)",
+  "life": [35, 40, 36, 41],
+  "battlefield": [
+    ["Arcane Sanctum", "Sunlit Marsh", "Drowned Catacomb", "G'raha Tia, Scion Reborn"],
+    ["Mountain", "Mountain", "Dark-Dweller Oracle"],
+    ["Forest", "Sol Ring", "Forest", "Forest", "Tifa Lockhart", "Forest", "Adventuring Gear"],
+    [
+      "Wind-Scarred Crag",
+      "Badlands",
+      "Legion Lieutenant",
+      "Battlefield Forge",
+      "Forerunner of the Legion",
+      "Vampire Token",
+      "Smoldering Marsh",
+      "Master of Dark Rites",
+      "Rakdos Signet"
+    ]
+  ],
+  "graveyard": [0, 1, 2, 0],
+  "exile": [0, 0, 0, 0],
+  "commanderCasts": [0, 0, 1, 0],
+  "boardConfidence": "log",
+  "winner": null,
+  "endReason": "timeout"
+}

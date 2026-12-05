@@ -1,0 +1,35 @@
+{
+  "i": 439,
+  "turn": 32,
+  "seat": 2,
+  "phase": "Combat Damage Step",
+  "text": "Game over: Fixture 3 Tifa Lockhart won (life)",
+  "life": [-34, -5, 34, 0],
+  "battlefield": [
+    [],
+    [],
+    [
+      "Forest",
+      "Forest",
+      "Forest",
+      "Forest",
+      "Forest",
+      "Sazh Katzroy",
+      "Sazh's Chocobo",
+      "Forest",
+      "Tifa Lockhart",
+      "Forest",
+      "Ancient Greenwarden",
+      "Forest",
+      "Raised by Giants",
+      "Forest"
+    ],
+    []
+  ],
+  "graveyard": [6, 3, 3, 1],
+  "exile": [0, 0, 0, 0],
+  "commanderCasts": [2, 1, 2, 2],
+  "boardConfidence": "log",
+  "winner": 2,
+  "endReason": "life"
+}

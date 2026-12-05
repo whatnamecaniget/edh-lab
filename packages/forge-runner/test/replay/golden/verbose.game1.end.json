@@ -1,0 +1,48 @@
+{
+  "i": 772,
+  "turn": 45,
+  "seat": 0,
+  "phase": "Combat Damage Step",
+  "text": "Game over: Fixture 1 Y'shtola, Night's Blessed won (life)",
+  "life": [23, -10, 0, 18],
+  "battlefield": [
+    [
+      "Shattered Sanctum",
+      "Command Tower",
+      "Adarkar Wastes",
+      "Sunken Ruins",
+      "Black Mage's Rod",
+      "Alphinaud Leveilleur",
+      "Watery Grave",
+      "Underground River",
+      "Thought Vessel",
+      "Glacial Fortress",
+      "Talisman of Dominance",
+      "Fetid Heath",
+      "Fandaniel, Telophoroi Ascian",
+      "Prairie Stream",
+      "Y'shtola, Night's Blessed",
+      "Hermes, Overseer of Elpis",
+      "Godless Shrine",
+      "Astrologian's Planisphere",
+      "Relic of Legends"
+    ],
+    [],
+    [],
+    [
+      "Shattered Sanctum",
+      "Sacred Foundry",
+      "Unclaimed Territory",
+      "Welcoming Vampire",
+      "Bloodfell Caves",
+      "Vampire Gourmand",
+      "Vampire Token"
+    ]
+  ],
+  "graveyard": [23, 6, 9, 3],
+  "exile": [1, 0, 0, 0],
+  "commanderCasts": [2, 5, 4, 0],
+  "boardConfidence": "log",
+  "winner": 0,
+  "endReason": "life"
+}
