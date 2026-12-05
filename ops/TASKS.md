@@ -526,3 +526,185 @@ phase: P3 · priority: 3 · status: backlog
 - Engine: tutor card-type mask (artifact creatures vs artifact tutors); Treasure-making spells create single-use mana permanents (not rituals); re-check skipped cards later in the same main phase; draw spells should not be cast with a nearly empty library; model Y'shtola-style commander triggers (needs new CardModel fields).
 - Profile/models: narrow hand-model "any colour" to deck identity; note-only models keep text source + flags; model draw cards (14 of 34 unmodelled in the bench deck).
 - Web: bench page disposes runner on unmount; share batch handler between worker and inline fallback; throttle progress live region.
+
+## Phase 4 — Forge gauntlet, matchups, replay (F9–F11). Gate: >= 2,000 games/night free in Actions; calibration vs goldfish in tolerance
+
+Forge only runs in GitHub Actions (Java 17 is on the local machine, so a builder MAY try Forge locally; Maven is not installed). Locally the harness code, parsers, schedulers and UI are tested against fixtures; real Forge output is captured once by T-070 and committed as fixtures. Push is blocked until the owner fixes the gh account, so workflow runs (T-074) are verified after the push (Gate P4, T-082). Pod/archetype deck input reuses `Gauntlet` from `packages/core/src/pod/gauntlet.ts` (T-047). Card identity stays the Scryfall `oracle_id`; Forge sees card names, so the `.dck` writer maps oid to the Forge name.
+
+### T-070 Forge-runner: package, `.dck` writer, Forge install and one real game (spike)
+
+phase: P4 · priority: 1 · deps: none · model: opus/high · status: todo
+paths: packages/forge-runner/** (new package `@edh-lab/forge-runner`: package.json, tsconfig.json, src/**, test/**, fixtures/**, forge-version.json, README.md), pnpm-lock.yaml, scripts/forge/** (install, run and fixture-deck scripts), docs/forge-notes.md, .gitignore (install dir only)
+goal: Create the package and prove the harness against real Forge: write Commander `.dck` files from our deck model, install a pinned Forge, run one 4-player Commander game headless and capture its real output as fixtures for the parser (T-071). Document exactly what works.
+acceptance:
+
+- `src/dck.ts`: `writeDck(deck: DckDeck): string` where `DckDeck = { name: string; commanders: string[]; companion?: string; cards: { name: string; qty: number; set?: string }[] }` emits Forge's Commander format (`[metadata]`, `[Commander]`, `[Main]` sections, `qty Name|SET` lines). `forgeName(card: CompactCard): string` maps our names to Forge's (double-faced and split cards as Forge's card scripts expect; verified against the installed Forge). Tests in `dck.test.ts`: golden file for a 100-card fixture deck, a partner pair, a DFC, a split card, a card with comma/apostrophe, qty > 1 for basics, lines without a set have no `|`.
+- `scripts/forge/install.mjs <dir>`: downloads a pinned Forge (version/commit and sha256 recorded in `packages/forge-runner/forge-version.json`), extracts it into `<dir>`, verifies the jar exists. Prefers the official release asset; if none runs headless, document and implement the Maven build instead (`mvn -pl forge-gui-desktop -am package -DskipTests`; Actions installs Maven, do not require it locally).
+- `scripts/forge/run-game.mjs --decks a.dck b.dck c.dck d.dck --out <file>`: runs `java -Xmx2g -jar <forge jar> sim -d ... -f Commander -n 1 -c 300 -q` (flags confirmed against `sim --help` of the pinned version; find the flag that gives the per-turn game log) from the right working directory, headless (`-Djava.awt.headless=true`, xvfb only if needed), with a wall-clock timeout; exit code, stdout and stderr captured.
+- `fixtures/real/`: stdout of >= 3 real games (one quiet, one verbose, one that ended by timeout or draw if reproducible) plus the 4 `.dck` files used, each < 500 KB. `docs/forge-notes.md` records the exact command line, version, working-dir requirements, how winner/turn/seat are printed, how commander damage and loss reasons appear, memory and time per game (games/min on this machine), and what Forge does with a card name it does not know.
+- If Forge cannot be run locally (no network to GitHub releases, Java problems), say so in `docs/forge-notes.md`, hand-write fixtures from Forge's documented output format, mark them `synthetic: true` in `fixtures/README.md`, and list what T-074/T-082 must verify in Actions. Still deliver the writer and scripts.
+  commands: pnpm install && pnpm --filter @edh-lab/forge-runner test && pnpm --filter @edh-lab/forge-runner typecheck && pnpm check && node scripts/forge/install.mjs D:/Temp/forge && node scripts/forge/run-game.mjs --help
+  notes:
+- CLAUDE.md: `packages/forge-runner` = deck to Forge `.dck`, run Forge headless, parse logs (Actions only). Keep it pure ESM TS like `packages/data` (tsx, vitest, `@edh-lab/core` workspace dep). No Forge binaries, jars or card scripts in git (install dir ignored; fixtures only).
+- Forge `sim` mode options (verify with `sim --help`): `-d` decks, `-f` format, `-n` games, `-c` clock seconds, `-q` quiet, `-m` match size, `-D` decks dir; Commander needs 3-4 decks.
+- Fixture decks: 4 auto-built decks from `origin/data` (`git fetch origin data --depth 1`, `cards.json.gz`) via `buildDeck`; keep the generator as `scripts/forge/make-fixture-decks.mjs`.
+- Card names can differ between Scryfall and Forge; expose `unknownToForge(...)` (parse of Forge's unknown-card message) so T-071/T-074 can report them. Document the check used.
+
+### T-071 Forge-runner: game log parser (result, turns, seats, per-game events)
+
+phase: P4 · priority: 1 · deps: T-070 · model: opus/high · status: todo
+paths: packages/forge-runner/src/parse/**, packages/forge-runner/test/parse/**, packages/forge-runner/fixtures/**, packages/forge-runner/src/index.ts
+goal: Turn Forge sim stdout into structured results: `GameResult` (seats, winner or draw/timeout, turn count, end reason) and, from verbose logs, a compact event list that goldfish calibration (T-075) and replay (T-080) use.
+acceptance:
+
+- `parseSimOutput(text: string): { games: GameResult[]; unknownCards: string[]; warnings: string[] }`; `GameResult = { index: number; seats: string[]; winner: number | null; turns: number; endReason: "life" | "commander" | "poison" | "decked" | "concede" | "timeout" | "draw" | "unknown"; lossReasons: (string | null)[]; ms?: number }`.
+- `parseGameLog(text: string): GameEvent[]` with `GameEvent = { turn: number; seat: number; phase?: string; kind: "land" | "cast" | "resolve" | "attack" | "damage" | "lifeChange" | "death" | "draw" | "commanderCast" | "mulligan" | "other"; card?: string; amount?: number; text: string }`. Unparsed lines are kept as `kind: "other"` with their text (never dropped).
+- Tests against every real/synthetic fixture from T-070: exact expected JSON (golden files) plus property tests: games.length equals `-n`, every winner index is a valid seat, per-seat turn counts are monotone, a truncated log yields a warning and `endReason: "unknown"` and never throws.
+- `pnpm --filter @edh-lab/forge-runner parse <file>` prints the summary (used by the Actions step).
+  commands: pnpm --filter @edh-lab/forge-runner test && pnpm --filter @edh-lab/forge-runner typecheck && pnpm check
+  notes: Reviewer checks each regex against raw fixture lines, not the builder's description. If fixtures are synthetic (T-070 fallback), list the unverified parsing assumptions in docs/forge-notes.md for Actions verification.
+
+### T-072 Core: gauntlet scheduler and win-rate statistics
+
+phase: P4 · priority: 1 · deps: none · model: opus/high · status: todo
+paths: packages/core/src/gauntlet/** (new: schedule.ts, stats.ts, types.ts, index.ts, tests), packages/core/src/index.ts (one export line)
+goal: Pure TS planning and statistics for Forge runs: which 4-player pods to play, seat rotation, seeds, and win rates with 95% intervals that stay honest in 4-player games.
+acceptance:
+
+- `planPods(input: { subject: string[]; pool: string[]; podsPerSubject: number; seed: number }): PodPlan[]` (`PodPlan = { id: string; seats: string[]; seed: number }`): deterministic by seed; every deck appears equally in every seat (+-1) over the plan; no deck twice in a pod; each subject meets each pool deck about equally (+-1 where the plan allows it); a plan for 12 subjects x 3 opponents is stable (golden file). An all-pool plan (archetype round robin, `subject = pool`) is supported.
+- `splitShards(plan, shards)` balanced +-1 and order-stable; `gamesPerNight(plan)` helper.
+- `winRate(wins, games, z = 1.96): { p, lo, hi }` with the Wilson interval; `compareToBaseline` reports p vs 0.25 (4-player baseline) with an exact binomial two-sided p-value; `mergeResults(results: PodResult[]): DeckStats[]` where `PodResult = { podId: string; seats: string[]; winner: number | null; turns: number; endReason: string }` and `DeckStats = { deck: string; games: number; wins: number; draws: number; bySeat: { games: number; wins: number }[]; winRate: { p: number; lo: number; hi: number }; meanWinTurn: number | null; vsDeck: Record<string, { games: number; wins: number }> }`. Seat bias is reported (`seatBias` chi-square p) so a biased harness is visible.
+- Tests named plainly (`planPods: seat balance`, `winRate: Wilson known values (0/10, 5/10, 100/100)`); binomial p-values checked against hand-computed values; `mergeResults` on a 2,000-game synthetic run with a known seed recovers the planted win rates within the interval.
+  commands: pnpm --filter @edh-lab/core test && pnpm --filter @edh-lab/core typecheck && pnpm check
+  notes: Plan §Simulation layers: Forge AI is weak, so compare decks/packages, not single cards. Statistics must never overstate certainty (4 players: baseline 25%, draws count as no winner). No Forge dependency: results come in as plain `PodResult[]`.
+
+### T-073 Data: archetype gauntlet decks (~30) built from EDHREC averages
+
+phase: P4 · priority: 1 · deps: none · model: sonnet/medium · status: todo
+paths: packages/data/src/gauntlet/** (new), packages/data/src/cli/build.ts (register `--only gauntlet`), packages/data/test/gauntlet.test.ts, packages/data/README.md, .github/workflows/data-weekly.yml (only the `--only` list and the copy loop)
+goal: A weekly data step that picks ~30 diverse archetype commanders from the cached EDHREC data and builds a legal 100-card list for each (no owner collection), written as a `Gauntlet` JSON (`archetypes.json`) that the Forge nightly consumes.
+acceptance:
+
+- `pickArchetypes(edhrec, cards, { count: 30 })`: deterministic; covers every mono colour, colourless, >= 6 two-colour and >= 3 three-plus-colour commanders, >= 8 distinct EDHREC themes (or all the data has), bracket spread 2-4 via `estimateBracket`; every commander has >= 2,000 decks on EDHREC; output records why each was picked.
+- Each deck is built with `buildDeck` (core, T-043) from a synthetic "owns every card" collection restricted to that commander's EDHREC card list (top ~99 by inclusion), then validated with the core deck validator: all decks `legal: true` or the step fails naming the commander.
+- Writes `archetypes.json` (`Gauntlet` shape via `buildGauntlet`) and `archetypes-meta.json` (per deck: archetype tag, theme, bracket, EDHREC deck count, pick reason); `build:data --only gauntlet` documented in packages/data/README.md; the weekly workflow adds `gauntlet` to `--only` and copies the two files to `data`.
+- Tests with fixtures (no network): picks are stable, coverage rules hold, an illegal build fails loudly. A local run against `origin/data` (`git fetch origin data --depth 1`) produces ~30 legal decks; report the list.
+  commands: pnpm --filter @edh-lab/data test && pnpm --filter @edh-lab/data typecheck && pnpm check && pnpm build
+  notes: `edhrec.json.gz` shape: `commanders[oid] = { n, deckCount, themes[], cards: [oid, inclusionPct, synergy][] }`. See T-041/T-043 for how `buildDeck` takes a collection.
+
+### T-074 Actions: Forge install cache and nightly gauntlet workflow
+
+phase: P4 · priority: 1 · deps: T-070, T-071, T-072, T-073 · model: opus/high · status: todo
+paths: .github/workflows/forge-nightly.yml, packages/forge-runner/src/run/** (new: runPod, runShard, plan CLI), packages/forge-runner/test/run/**, scripts/forge/**, packages/forge-runner/package.json
+goal: A sharded nightly workflow that builds/caches the pinned Forge, plays a plan of 4-player pods, parses the results and publishes them, reaching >= 2,000 games per night inside the free Actions allowance.
+acceptance:
+
+- `runShard(opts: { plan: PodPlan[]; decks: Gauntlet; forgeDir: string; outDir: string; concurrency: number; timeoutSec: number; keepLogs: "all" | "sample" | "none" }): Promise<ShardResult>` writes one `.dck` per deck, runs each pod with a wall-clock timeout, parses with T-071, retries a crashed pod once, writes `results.jsonl` (`PodResult` + `ms`), `unknown-cards.json`, and keeps verbose logs (gzip) for a deterministic sample (>= 20 games/night plus every timeout) for the replay viewer. Unit tests use a fake Forge (a node script printing fixture output), so logic is tested without Java; failures, timeouts, unknown cards and the retry are covered.
+- CLI `pnpm --filter @edh-lab/forge-runner run-shard --plan plan.json --decks decks.json --forge <dir> --out <dir>` and `plan` CLI: default plan = archetype round robin sized to a budget of N games (default 2,400) with `planPods`; optional `request.json` (format from T-078: `Gauntlet` of owner decks + options) adds subject pods.
+- `.github/workflows/forge-nightly.yml`: schedule (daily, off-peak minute) + `workflow_dispatch` with inputs `games` (default 2400), `request` (optional JSON text), `calibrate` (bool); job `plan` (fetch `archetypes.json` from `data`, make the plan, upload it), matrix job `shard` (up to 8 in parallel, `timeout-minutes: 120`, Java 17 via `actions/setup-java`, Forge cached with `actions/cache` keyed on `forge-version.json`, xvfb only if T-070 found it necessary), job `publish` merges shards (`mergeResults`), writes `forge/results-<date>.json.gz`, `forge/latest.json`, `forge/summary.json` (games, ms/game, unknown cards, timeouts) and sample replays to the orphan branch `data`, using the concurrency group `data-branch-publish` and the publish pattern of `data-weekly.yml`; keeps 14 days of result files. The header states the free-tier budget (public repo: unlimited minutes; if private the 2,000 min/month cap binds: say so in docs/forge-notes.md) and the arithmetic games = shards x concurrency x minutes / min-per-game.
+- Workflow reviewed for syntax (`npx actionlint` if fetchable, else careful reading); no secrets; external actions only at versions already used in this repo.
+- Cannot run without pushing: done when tests pass and an independent reviewer checks the workflow; Gate P4 (T-082) checks the real run.
+  commands: pnpm --filter @edh-lab/forge-runner test && pnpm --filter @edh-lab/forge-runner typecheck && pnpm check
+  notes: Per-game time (T-070) decides whether 2,000 games fit. Forge AI vs 3 opponents can take 10-20 minutes in the worst case; the clock `-c` bounds it and timeouts are counted, never dropped.
+
+### T-075 Calibration: goldfish vs Forge (extractors, comparison, tolerance report)
+
+phase: P4 · priority: 2 · deps: T-071, T-056 · model: opus/high · status: todo
+paths: packages/forge-runner/src/calibrate/** (new), packages/forge-runner/test/calibrate/**, packages/core/src/gauntlet/calibrate.ts (pure comparison maths, new; add one export line to packages/core/src/gauntlet/index.ts), scripts/gate/calibrate.mjs
+goal: Prove the goldfish simulator agrees with Forge where both can be compared. Method: Forge plays each calibration deck against 3 do-nothing decks (basic lands only), so the game is effectively goldfish; from the verbose log extract per game: turn of first commander cast, lands in play at turns 3/5/7, mulligans, turn the game ended; compare with `runGoldfish` reports of the same deck.
+acceptance:
+
+- `extractMetrics(events: GameEvent[], seat: number): CalibrationMetrics` (`commanderTurn: number | null; landsByTurn: number[]; mulligans: number; endTurn: number | null`) tested on fixture logs.
+- `compareMetrics(forge: CalibrationMetrics[], goldfish: GoldfishReport, tol: Tolerance): CalibrationReport`: per metric the Forge mean (95% CI), goldfish mean (95% CI), signed delta, within-tolerance. Default tolerances (documented and justified): commander turn +-0.75 turns; lands at turn 5 +-0.6; mulligan rate +-5 points. Forge AI is not an optimal pilot, so a slower Forge is expected and reported by sign.
+- `scripts/gate/calibrate.mjs --results <dir> --decks <gauntlet.json>` prints a markdown table; the nightly (T-074, `calibrate: true`) can run the calibration pods. Tests use synthetic Forge metrics and a real goldfish report from the T-059 fixture deck.
+- Out of scope: running Forge. Without a real run the report says "pending real run".
+  commands: pnpm --filter @edh-lab/forge-runner test && pnpm --filter @edh-lab/core test && pnpm check
+  notes: See docs/gate-p3.md for what goldfish does not model. A tolerance miss does not fail CI: the report says which side to fix (goldfish model or harness) and the orchestrator opens a follow-up task.
+
+### T-076 Core: matchup model (speed vs interaction), fitted to Forge results
+
+phase: P4 · priority: 2 · deps: T-072, T-056, T-051 · model: opus/high · status: todo
+paths: packages/core/src/matchup/** (new: features.ts, model.ts, fit.ts, types.ts, default-weights.json, index.ts, tests), packages/core/src/index.ts (one export line)
+goal: A transparent, cheap predictor of 4-player win probability from deck features, used where Forge has no data and to explain Forge results. Features per deck: goldfish speed (median commander turn, median kill/combo turn from `GoldfishReport`), interaction (counts of removal, counterspells, sweepers, tutors, protection from roles), mana consistency, bracket. Model: Plackett-Luce style strength per deck = linear function of features, fitted to Forge `DeckStats` by regularised maximum likelihood with a small hand-written optimiser (no ML libraries).
+acceptance:
+
+- `deckFeatures(...)`, `predictPod(features: DeckFeatures[], weights: Weights): number[]` (win probabilities, draw mass explicit, sum <= 1), `fitWeights(training: { features: DeckFeatures[]; winner: number | null }[], opts): { weights: Weights; logLoss: number; baselineLogLoss: number }`, `explain(features, weights): { feature: string; contribution: number }[]`.
+- Tests: in a synthetic world with known weights the fit recovers signs and ordering and beats the uniform baseline log-loss; probabilities are symmetric under seat permutation; adding interaction to an opponent never raises our predicted win chance; a missing goldfish report falls back to role-only features and sets a flag.
+- `default-weights.json` hand-set from reasoning (documented in a comment file) until a real Forge fit replaces it; the model exposes `weightsSource: "default" | "fitted"` and `n` training pods ("low confidence" when n < 500) so the UI never presents default weights as calibrated.
+  commands: pnpm --filter @edh-lab/core test && pnpm --filter @edh-lab/core typecheck && pnpm check
+  notes: Plan §Simulation layers 3. Every term is a named feature with a sign a reviewer can sanity-check. No claims without data.
+
+### T-077 Core: matchup report (counters, beats, pros/cons, threats, every claim linked to data)
+
+phase: P4 · priority: 2 · deps: T-072, T-076 · model: opus/high · status: todo
+paths: packages/core/src/matchup/report.ts (new), packages/core/src/matchup/report.test.ts, packages/core/src/matchup/index.ts (one export line)
+goal: The F10 report for a subject deck from Forge `DeckStats` (and the model where Forge data is thin): who it beats, who beats it, pros/cons and a ranked threat list, each statement carrying `evidence` that points at the data behind it.
+acceptance:
+
+- `buildMatchupReport(input: { subject: string; stats: DeckStats[]; pods: PodResult[]; features?: Map<string, DeckFeatures>; weights?: Weights }): MatchupReport` with `MatchupReport = { subject; games; winRate; beats: Claim[]; losesTo: Claim[]; pros: Claim[]; cons: Claim[]; threats: Threat[] }`, `Claim = { text: string; evidence: Evidence[]; strength: "strong" | "weak" | "model-only" }`, `Evidence = { kind: "pods" | "stats" | "feature"; podIds?: string[]; deck?: string; games?: number; wins?: number; interval?: [number, number]; feature?: string }`.
+- Rules (tested, stated in a code comment): a "beats X" claim needs >= 30 games vs X and a Wilson interval clear of the baseline; otherwise `weak` or omitted; model-only claims are marked and worded "model estimates", never as measured; `threats` rank opponents by how often they won pods that included the subject, with the winning turn; every claim has >= 1 evidence item; every `podIds` entry exists in the input (test fails otherwise); no claim names a card or deck absent from the input.
+- Plain-language text: short sentences, sentence case, numbers with intervals ("Wins 31% of 120 games (24-40%) against Atraxa, Grand Unifier").
+  commands: pnpm --filter @edh-lab/core test && pnpm --filter @edh-lab/core typecheck && pnpm check
+  notes: F10 done-when: every claim links to its simulation data. The page (T-079) turns `evidence` into expanders and replay links.
+
+### T-078 Web: gauntlet request builder and results loader (data plumbing)
+
+phase: P4 · priority: 2 · deps: T-072; format agreement with T-074 · model: sonnet/medium · status: todo
+paths: apps/web/src/lib/forge/** (new: request.ts, results.ts, store.ts, tests), apps/web/src/lib/data/** (only to add a loader for `forge/latest.json` and `forge/results-*.json.gz` if that is the right home; keep it small), scripts/ci/copy-data.sh (copy `forge/` from `data` to the site if present)
+goal: Let the owner send decks to the nightly gauntlet and read results back, with no server.
+acceptance:
+
+- `buildRequest(decks: SavedDeck[], opts: { games: number; opponents: "archetypes" | "pod" | "both" }): { json: string; byteLength: number; tooLong: boolean }` makes the `request` input for `forge-nightly.yml` (a `Gauntlet` plus options, <= 60,000 characters, the workflow-input limit; larger sets are rejected with a message to select fewer decks); `actionsDispatchUrl(repo)` returns the "Run workflow" page URL; pod decks (T-047) can be included.
+- `loadForgeResults()` fetches `forge/latest.json` and the named results file lazily and returns `{ status: "none" | "ready" | "error"; date; summary; stats }`, with an honest empty state when nothing has run yet; schema-validated, no `any`; tests with fixture JSON.
+- No UI route in this task (pure lib + store): no visual review.
+  commands: pnpm --filter web test && pnpm --filter web typecheck && pnpm check && pnpm build
+  notes: Owner deck lists must never be committed to `main`; the request lives in the Actions input and results land on `data`. Respect base path `/edh-lab`.
+
+### T-079 Web: matchups page (F10) at /lab/matchups
+
+phase: P4 · priority: 2 · deps: T-077, T-078 · model: sonnet/medium + visual review · status: todo
+paths: apps/web/src/routes/lab/matchups/**, apps/web/src/lib/forge/MatchupsLab.svelte, apps/web/src/lib/forge/*.svelte (new components), apps/web/src/routes/lab/+page.svelte (enable the Matchups card), apps/web/e2e/matchups.spec.ts, scripts/ci/lib.mjs (add route `{ name: "matchups", path: "/lab/matchups/" }`)
+goal: Pick a saved deck, see the matchup report from the latest Forge results (or the model-only estimate with a clear label), and build/copy a gauntlet request for decks that have no results yet.
+acceptance:
+
+- Shows: header with games and win rate + interval; "Beats" and "Loses to" lists with opponent commander art; pros/cons; threat ranking; each claim has an expander with its evidence (games, wins, interval, pod links to replays once T-081 is merged, else plain numbers). Model-only claims carry an "estimate" badge; `weightsSource: "default"` shows a "not calibrated" note.
+- States: no results yet (explains the nightly, "Build request" with copy and the Run workflow link), loading, error, deck without results (model-only + request builder), stale results (> 7 days) banner.
+- e2e with fixture results (route interception): report renders, expander opens, request copy works (clipboard stub), empty state.
+- Screenshots 390/768/1440 x dark/light of the empty and report states; visual review avg >= 8, none < 7; axe no serious/critical; Lighthouse perf >= 90, a11y >= 95; initial JS unchanged (route lazy).
+  commands: pnpm --filter web test && PW_CHANNEL=chrome pnpm --filter web e2e -- matchups && pnpm check && pnpm build
+  notes: Use design-system components (Panel, Stat, Chip, Banner, Button, Field); an Observable Plot of win rate with intervals per opponent is welcome. Copy short, plain, sentence case.
+
+### T-080 Replay extraction (verbose log to compact replay)
+
+phase: P4 · priority: 3 · deps: T-071 · model: opus/high · status: todo
+paths: packages/forge-runner/src/replay/**, packages/forge-runner/test/replay/**, packages/core/src/replay/** (types only: `Replay`, `ReplayFrame`), packages/core/src/index.ts (one export line)
+goal: Convert a verbose Forge game log into a `Replay`: seats with commanders and an ordered list of frames (turn, phase, active seat, event text and a reconstructed lightweight board: life per seat, battlefield permanent names per seat, graveyard/exile counts, command-zone casts) so a viewer can play it to the end.
+acceptance:
+
+- `buildReplay(events: GameEvent[], meta: { seats: string[]; commanders: string[][] }): Replay` with `ReplayFrame = { i: number; turn: number; seat: number; phase?: string; text: string; life: number[]; battlefield: string[][]; graveyard: number[]; exile: number[]; commanderCasts: number[]; boardConfidence: "log" | "estimated" }`; frames monotone in `i` and `turn`; the last frame carries winner and end reason; unparsed lines become text-only frames with the board unchanged (never dropped).
+- Best-effort scope documented (counters, attachments, token types are not reconstructed). Golden tests on each fixture check life totals follow the logged life changes and the replay ends on the logged result. A typical game replay < 150 KB gzip (largest fixture); `Replay` JSON has a schema version.
+- `runShard` (T-074) converts sampled logs to `forge/replays/<gameId>.json.gz` through one small `--replays` option.
+  commands: pnpm --filter @edh-lab/forge-runner test && pnpm --filter @edh-lab/core test && pnpm check
+  notes: If T-070 only has synthetic fixtures, list the converter's assumptions for Gate P4 verification.
+
+### T-081 Web: replay viewer (F11) at /lab/replay
+
+phase: P4 · priority: 3 · deps: T-080, T-078 · model: sonnet/medium + visual review · status: todo
+paths: apps/web/src/routes/lab/replay/**, apps/web/src/lib/forge/Replay*.svelte (new), apps/web/src/lib/forge/replay.ts, apps/web/src/lib/forge/replay.test.ts, apps/web/e2e/replay.spec.ts, apps/web/src/routes/lab/+page.svelte (enable Replay card), scripts/ci/lib.mjs (add route `{ name: "replay", path: "/lab/replay/" }`)
+goal: Open a nightly game (by id from the matchups page or a pasted/dropped replay file) and play it to the end: four seats around a table with life, commander art, battlefield names (card images from the Scryfall CDN via the loaded card data), event log, play/pause/step/speed, scrub bar, jump to turn.
+acceptance:
+
+- Playback state machine in `replay.ts` (play, pause, step, seek, speed 0.5x-8x, ends on the last frame) unit-tested; keyboard: space, arrows, home/end; reduced-motion respected (step only, no auto-animation).
+- e2e: load a fixture replay, plays to the end (last frame shows winner and reason); seek to turn 5; step back and forward; invalid file shows an error banner.
+- Screenshots 390/768/1440 x dark/light of a mid-game and the end state; visual review avg >= 8, none < 7; axe no serious/critical; Lighthouse perf >= 90, a11y >= 95; initial JS unchanged.
+  commands: pnpm --filter web test && PW_CHANNEL=chrome pnpm --filter web e2e -- replay && pnpm check && pnpm build
+  notes: Stay useful when the board is only `estimated` (small "approximate board" label). Unknown card names render as text chips.
+
+### T-082 Gate P4 verification (F9-F11, calibration)
+
+phase: P4 · priority: 1 · deps: T-074, T-075, T-077, T-079, T-081 + owner push + first nightly run · model: sonnet/medium · status: todo
+paths: docs/gate-p4.md, scripts/gate/forge-gate.mjs
+goal: Verify the P4 done-when checks with evidence in the format of docs/gate-p1.md: (1) F9 >= 2,000 games in one nightly run within free Actions limits, with win rates and intervals; (2) F10 every claim in a sample report has resolvable evidence; (3) F11 any 5 nightly games open and play to the end; (4) calibration table within tolerance or a follow-up task per miss; (5) unknown cards < 2% of archetype cards.
+acceptance: all rows PASS, or the gate is marked failed with the blocking task listed. Until the repo is pushed and a nightly has run, the gate status is "pending run" and the orchestrator works on the Phase 3 follow-ups.
+commands: node scripts/gate/forge-gate.mjs && pnpm check && pnpm test && pnpm build
+notes: Real run data: `git fetch origin data --depth 1` (forge/ directory) and `ci-status`.
