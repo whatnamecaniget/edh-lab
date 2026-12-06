@@ -783,3 +783,16 @@ acceptance:
 - Parser: loss text `has lost due to effect of spell 'X'` (2 in the run, logs under forge/logs on `data`) gets a real classification (likely `altwin`-like or `effect`; decide from the log; cite CR 104.3e/104.2b in test titles) with a real-log fixture; zero unclassified warnings over the logs on `data`.
   commands: pnpm --filter @edh-lab/forge-runner test && pnpm check && pnpm build
   notes: Run data: git fetch origin data --depth 1; forge/summary.json, forge/results-2026-12-05.json.gz.
+
+GATE P4 RESULT (T-082 builder, branch t/T-082): F9 PASS (2,350 games), calibration PASS (pooled ok), unknown cards PASS (0%), F10 and F11 FAIL from one cause: pod ids restart at a0001 each run and the merge copies files over the existing ones, so earlier same-day runs left 224 of 508 replays/logs under reused ids (they open a different game). Normal one-run-a-day nights are unaffected.
+
+### T-088 Nightly merge: remove same-night leftovers of logs and replays
+
+phase: P4 · priority: 1 · deps: T-082 · model: sonnet/medium · status: todo
+paths: packages/forge-runner/src/run/cli-merge.ts, packages/forge-runner/src/run/merge.ts, packages/forge-runner/test/run/**, docs/forge-notes.md
+goal: Kept logs and replays under `forge/` always belong to the results file of the same night. Pod ids restart at `a0001` each run and the merge copies new files over whatever is on `data`, so a second run on one date leaves the first run's files under ids the new results reuse.
+acceptance:
+
+- Before copying a run's `logs/`, `replays/` (and `calibration-logs/` for a calibration run), delete the existing files of the same night prefix (`<night>-*`) in `--out`; other nights untouched (still pruned by `--keep-days`). Unit test: `--out` with stale `<night>-a0001` and `<night>-a0999` files plus an older night: after merge only this run's files and the older night remain. Calibration and nightly runs on the same date must not delete each other's files (different directories or id prefix: check).
+- After merge and one clean `forge-nightly` run: `node scripts/gate/forge-gate.mjs --strict` exits 0.
+  commands: pnpm --filter @edh-lab/forge-runner test && pnpm check && pnpm build
