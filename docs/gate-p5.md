@@ -70,3 +70,9 @@ Tests: `node --test scripts/gate/optimise-gate.test.mjs` (synthetic data, also r
 - F12 FAIL with complete data: the variant did not beat even a weakened baseline: look at T-093 (design and
   judge) and T-094 (experiment planning and merge), and the variant lists. "no verdict yet" means run more games.
 - F13 FAIL: T-095 to T-098 (guide schema, checker, prompt, writer); the printed problems name the card.
+
+## Result (2026-12-06, session 13)
+
+F12 **PASS**: optimise run forge-nightly 47615075161 (T-118 request, `--no-half`). Weakened Edgar Markov baseline 360/992 (36.3%), original deck 398/992 (40.1%), difference +3.8 points, adjusted p 0.040, better. It is a thin pass: restoring eight staples moved the win rate by under four points and the p value is close to 0.05.
+
+F13 **PENDING**: no guide on `data`. The repo has no Actions secrets, so `guide.yml` cannot run until the owner adds `CLAUDE_CODE_OAUTH_TOKEN`. Gate status: pending (F13).

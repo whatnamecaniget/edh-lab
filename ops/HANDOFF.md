@@ -8,8 +8,7 @@ T-117 tuned-goldfish-policy UI (Tuned play panel + toggle, runBatch/worker polic
 
 ## In flight
 
-- forge-nightly run 47615075161 (dispatched 05:51 UTC, queued behind scheduled nightly 47612846943; concurrency group forge-nightly): the Gate P5 optimise run (T-118 request, `--no-half`: Edgar Markov weakened baseline vs original, 1,984 games, ~100 min after it starts). Request file in scratch (regenerate with `node --experimental-transform-types --no-warnings scripts/gate/optimise-request.mjs --archetypes <git show origin/data:archetypes.json> --no-half --out req.json`).
-- When it succeeds: `git fetch origin data --depth 1`, then `node scripts/gate/optimise-gate.mjs --request req.json`. F12 needs the full design (992 games/arm for 2 arms) — one run should do it. F13 needs a guide run (guide.yml, needs repo secret CLAUDE_CODE_OAUTH_TOKEN; if missing F13 stays PENDING/names-only). Write result into docs/gate-p5.md, mark T-099 done (or failed with blocker), update STATE/TASKS, push.
+Nothing. Gate P5: F12 PASS (forge-nightly 47615075161); F13 blocked: repo has no Actions secrets, owner must add CLAUDE_CODE_OAUTH_TOKEN, then dispatch guide.yml (request: regenerate with scripts/gate/optimise-request.mjs) and rerun optimise-gate.mjs --request.
 
 ## Next
 
