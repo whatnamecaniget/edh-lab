@@ -1,6 +1,6 @@
-import { type CompactCard, deckKey, type GauntletDeck } from "@edh-lab/core";
+import { type CompactCard, deckKey, type GauntletDeck, type ScoredVariant } from "@edh-lab/core";
 import { describe, expect, it, vi } from "vitest";
-import { buildOptimiseRequest } from "$lib/forge/request";
+import { buildOptimiseRequest, REQUEST_MAX_CHARS } from "$lib/forge/request";
 import {
   loadOptimiseRuns,
   loadOptimiseTotals,
@@ -13,6 +13,9 @@ import {
   decidedBy,
   designFor,
   experimentId,
+  goldfishHint,
+  goldfishMetas,
+  keptVariants,
   MIN_SCORE_GAMES,
   NIGHT_GAMES,
   playedOf,
@@ -25,6 +28,7 @@ import {
   scoreLine,
   verdictP,
   viewResults,
+  withGoldfishMeta,
 } from "./model";
 
 const card = (name: string, over: Partial<CompactCard> = {}): CompactCard => ({
@@ -299,5 +303,81 @@ describe("optimise files", () => {
     const f500 = vi.fn(async () => new Response("", { status: 500 })) as unknown as typeof fetch;
     expect((await loadOptimiseTotals({ base: "", fetch: f500 })).status).toBe("error");
     expect(await loadOptimiseRuns({ base: "", fetch: f404 }, ["2026-12-01/abc"])).toEqual([]);
+  });
+});
+
+describe("goldfish pre-filter", () => {
+  const iv = (mean: number, half: number) => ({ mean, se: half / 1.96, lo: mean - half, hi: mean + half });
+  const sv = (id: string, rank: number | null, mean: number | null, half = 0.05): ScoredVariant => ({
+    variant: { id, commanders: [boss], cards: [] },
+    id,
+    rank,
+    delta: mean,
+    interval: mean === null ? null : iv(mean, half),
+    games: mean === null ? 0 : 1000,
+    dropped: mean === null ? "fails deck validation" : null,
+  });
+  const scored = [sv("b", 2, -0.1), sv("a", 1, -0.3), sv("x", null, null), sv("c", 3, 0.2)];
+
+  it("keeps the best n ranked variants, never a dropped one", () => {
+    expect(keptVariants(scored, 2).map((s) => s.id)).toEqual(["a", "b"]);
+    expect(keptVariants(scored, 12).map((s) => s.id)).toEqual(["a", "b", "c"]);
+    expect(keptVariants(scored, 0)).toEqual([]);
+  });
+
+  it("words the delta: faster or slower only when the interval is clear of zero", () => {
+    expect(goldfishHint(sv("a", 1, -0.3))).toBe("0.30 turns faster than your deck (0.25 to 0.35).");
+    expect(goldfishHint(sv("c", 3, 0.2))).toBe("0.20 turns slower than your deck (0.15 to 0.25).");
+    expect(goldfishHint(sv("d", 2, 0.02))).toBe("About as fast as your deck.");
+    expect(goldfishHint(sv("e", 1, -1, 0.1))).toBe("1.00 turn faster than your deck (0.90 to 1.10).");
+    expect(goldfishHint(sv("f", 1, -0.012, 0.006))).toBe(
+      "0.012 turns faster than your deck (0.006 to 0.018).",
+    );
+    expect(goldfishHint(sv("x", null, null))).toBe("Not played in the goldfish: fails deck validation.");
+  });
+
+  it("records the goldfish delta under each deck's meta; keys and the runner's fields are untouched", () => {
+    const built = buildOptimiseRequest({ decks: [base, variant], games: 2192 });
+    const metas = goldfishMetas([sv("a", 1, -0.3)], 12, 121);
+    const out = withGoldfishMeta(built, metas, REQUEST_MAX_CHARS);
+    const req = JSON.parse(out.json) as {
+      gauntlet: { decks: (GauntletDeck & { key: string; meta?: unknown })[] };
+    };
+    expect(req.gauntlet.decks[0]?.meta).toEqual({
+      goldfish: {
+        role: "baseline",
+        note: "goldfish estimate, not a result",
+        seed: 121,
+        candidates: 12,
+        games: 1000,
+      },
+    });
+    expect(req.gauntlet.decks[1]?.meta).toEqual({
+      goldfish: {
+        role: "variant",
+        note: "goldfish estimate, not a result",
+        seed: 121,
+        candidates: 12,
+        games: 1000,
+        rank: 1,
+        delta: -0.3,
+        lo: -0.35,
+        hi: -0.25,
+        se: 0.0255,
+      },
+    });
+    for (const d of req.gauntlet.decks) {
+      const { key, meta: _meta, ...sent } = d;
+      expect(key).toBe(deckKey(sent));
+    }
+    expect(out.keys).toEqual(built.keys);
+    expect(out.byteLength).toBeGreaterThan(built.byteLength);
+    expect(out.tooLong).toBe(false);
+    // Without the filter nothing changes.
+    expect(withGoldfishMeta(built, [null, null], REQUEST_MAX_CHARS)).toBe(built);
+    // Over the limit: flagged too long with the plain message.
+    const tight = withGoldfishMeta(built, metas, built.json.length + 10);
+    expect(tight.tooLong).toBe(true);
+    expect(tight.message).toMatch(/Test fewer variants/);
   });
 });

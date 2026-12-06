@@ -1,6 +1,7 @@
 export * from "./candidates.ts";
 export * from "./design.ts";
 export * from "./judge.ts";
+export * from "./prefilter.ts";
 export type {
   ArmCounts,
   DeckKeyEntry,

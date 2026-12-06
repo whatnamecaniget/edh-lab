@@ -12,12 +12,18 @@ import {
   designExperiment,
   type ExperimentDesign,
   judge,
+  PREFILTER_CANDIDATES,
+  PREFILTER_SEED,
+  type PrefilterCandidate,
+  type ScoredVariant,
   type ScoreSummary,
   scoreSd,
   type VariantJudgement,
   type Verdict,
   type WinRate,
 } from "@edh-lab/core";
+// Type-only: scripts/gate/optimise-gate.mjs loads this file in Node, where the $lib alias does not resolve.
+import type { BuiltOptimiseRequest } from "$lib/forge/request";
 import type { OptimiseCounts, OptimiseRun, OptimiseTotals } from "$lib/forge/results";
 
 /** Games one nightly run can play (see forge-nightly.yml); optimise requests count against the same budget. */
@@ -295,3 +301,120 @@ export function verdictP(v: VariantView): number {
 export const pValue = (p: number): string => (p < 0.001 ? "under 0.001" : p.toFixed(3));
 
 export const plural = (n: number, one: string, many = `${one}s`): string => (n === 1 ? one : many);
+
+// --- goldfish pre-filter (T-121a) ---------------------------------------------------------------------
+
+/** Shared with scripts/gate/optimise-request.mjs: both live in core (prefilter.ts). */
+export { PREFILTER_CANDIDATES, PREFILTER_SEED };
+/** Goldfish games per step between paints; a step takes a few tens of milliseconds. */
+export const PREFILTER_STEP = 200;
+
+/** The best `n` scored variants (ranked, not dropped), best first. */
+export function keptVariants<V extends PrefilterCandidate>(
+  scored: readonly ScoredVariant<V>[],
+  n: number,
+): ScoredVariant<V>[] {
+  return scored
+    .filter((s) => s.rank !== null)
+    .sort((a, b) => (a.rank as number) - (b.rank as number))
+    .slice(0, Math.max(0, Math.floor(n)));
+}
+
+/** Two decimals, three below 0.1 so small deltas and their ranges do not all read "0.01". */
+const num = (x: number): string => Math.abs(x).toFixed(Math.abs(x) < 0.1 ? 3 : 2);
+
+const turns = (x: number): string => {
+  const t = num(x);
+  return `${t} ${t === "1.00" ? "turn" : "turns"}`;
+};
+
+/**
+ * The goldfish delta as plain words (shown after the label "Goldfish estimate, not a result"). Lower scores
+ * are better, so a negative delta is "faster". Only an interval clear of zero gets a direction.
+ */
+export function goldfishHint(s: Pick<ScoredVariant, "delta" | "interval" | "dropped">): string {
+  if (s.delta === null || s.interval === null)
+    return `Not played in the goldfish: ${s.dropped ?? "no score"}.`;
+  const { lo, hi } = s.interval;
+  if (hi < 0) return `${turns(s.delta)} faster than your deck (${num(hi)} to ${num(lo)}).`;
+  if (lo > 0) return `${turns(s.delta)} slower than your deck (${num(lo)} to ${num(hi)}).`;
+  return "About as fast as your deck.";
+}
+
+const r4 = (x: number): number => Math.round(x * 10_000) / 10_000;
+
+/** What a request deck's `meta.goldfish` holds (the runner ignores `meta`). */
+export interface GoldfishMeta {
+  role: "baseline" | "variant";
+  note: "goldfish estimate, not a result";
+  games: number;
+  seed: number;
+  /** Candidates the filter scored, the dropped ones included. */
+  candidates: number;
+  /** Variants only: rank among the candidates, and the paired objective difference (variant − baseline). */
+  rank?: number;
+  delta?: number;
+  lo?: number;
+  hi?: number;
+  se?: number;
+}
+
+/** `meta.goldfish` for the baseline (first) and each kept variant, in request order. */
+export function goldfishMetas(
+  kept: readonly ScoredVariant[],
+  candidates: number,
+  seed = PREFILTER_SEED,
+): GoldfishMeta[] {
+  const common = { note: "goldfish estimate, not a result" as const, seed, candidates };
+  const games = kept[0]?.games ?? 0;
+  return [
+    { role: "baseline", ...common, games },
+    ...kept.map(
+      (s): GoldfishMeta => ({
+        role: "variant",
+        ...common,
+        games: s.games,
+        ...(s.rank !== null ? { rank: s.rank } : {}),
+        ...(s.interval
+          ? {
+              delta: r4(s.interval.mean),
+              lo: r4(s.interval.lo),
+              hi: r4(s.interval.hi),
+              se: r4(s.interval.se),
+            }
+          : {}),
+      }),
+    ),
+  ];
+}
+
+/**
+ * The request with `meta: { goldfish }` on each deck (by position; null leaves a deck as it is), so a later
+ * task can line up goldfish deltas with Forge's. Keys are untouched (`deckKey` reads only the list). The
+ * size checks are redone on the new JSON against `maxChars` (pass `REQUEST_MAX_CHARS` from forge/request).
+ */
+export function withGoldfishMeta(
+  built: BuiltOptimiseRequest,
+  metas: readonly (GoldfishMeta | null)[],
+  maxChars: number,
+): BuiltOptimiseRequest {
+  if (metas.every((m) => m === null)) return built;
+  const request = JSON.parse(built.json) as { gauntlet: { decks: Record<string, unknown>[] } };
+  request.gauntlet.decks.forEach((d, i) => {
+    const m = metas[i];
+    if (m) d.meta = { ...(d.meta as Record<string, unknown> | undefined), goldfish: m };
+  });
+  const json = JSON.stringify(request);
+  const over = json.length > maxChars;
+  return {
+    ...built,
+    json,
+    byteLength: new TextEncoder().encode(json).length,
+    tooLong: built.tooLong || over,
+    message:
+      built.message ??
+      (over
+        ? `The request is ${json.length.toLocaleString("en")} characters; the limit is ${maxChars.toLocaleString("en")}. Test fewer variants.`
+        : null),
+  };
+}

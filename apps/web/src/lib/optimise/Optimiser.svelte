@@ -1,5 +1,12 @@
 <script lang="ts">
-import { type BuiltDeck, proposeVariants, type Variant } from "@edh-lab/core";
+import {
+  type BuiltDeck,
+  createPrefilter,
+  PREFILTER_GAMES,
+  proposeVariants,
+  type ScoredVariant,
+  type Variant,
+} from "@edh-lab/core";
 import { onMount } from "svelte";
 import { replaceState } from "$app/navigation";
 import { base } from "$app/paths";
@@ -17,7 +24,7 @@ import { type BuildData, getBuildData } from "$lib/deckbuild/data";
 import { eur } from "$lib/deckbuild/model";
 import { restoreDeck } from "$lib/deckbuild/session";
 import { DeckStore, type SavedDeck } from "$lib/deckbuild/store";
-import { actionsDispatchUrl, buildOptimiseRequest } from "$lib/forge/request";
+import { actionsDispatchUrl, buildOptimiseRequest, REQUEST_MAX_CHARS } from "$lib/forge/request";
 import {
   loadOptimiseRuns,
   loadOptimiseTotals,
@@ -30,8 +37,14 @@ import {
   DEFAULT_VARIANTS,
   designFor,
   experimentId,
+  goldfishHint,
+  goldfishMetas,
+  keptVariants,
   MAX_VARIANTS,
   NIGHT_GAMES,
+  PREFILTER_CANDIDATES,
+  PREFILTER_SEED,
+  PREFILTER_STEP,
   pct,
   playedOf,
   plural,
@@ -45,6 +58,7 @@ import {
   type VariantView,
   verdictP,
   viewResults,
+  withGoldfishMeta,
 } from "./model";
 
 const REPO = "whatnamecaniget/edh-lab";
@@ -62,6 +76,13 @@ let deckId = $state("");
 let budget = $state<string | number>(25);
 let count = $state<string | number>(String(DEFAULT_VARIANTS));
 let copyState = $state<"idle" | "done" | "failed">("idle");
+let skipFilter = $state(false);
+
+type FilterState =
+  | { status: "idle" }
+  | { status: "running"; done: number; total: number; candidates: number }
+  | { status: "done"; scored: ScoredVariant<Variant>[] };
+let filter = $state.raw<FilterState>({ status: "idle" });
 
 const cardMap = $derived(new Map(cardData.cards.map((c) => [c.oid, c])));
 const savedDeck = $derived(saved.find((s) => s.id === deckId));
@@ -86,6 +107,10 @@ const deck = $derived.by((): BuiltDeck | null => {
   });
 });
 
+const want = $derived(Math.min(MAX_VARIANTS, Math.max(1, Number(count) || DEFAULT_VARIANTS)));
+
+// With the filter the upgrader proposes up to PREFILTER_CANDIDATES variants and the goldfish keeps the best
+// `want`; without it (the switch) the upgrader's first `want` are tested, as before T-121a.
 const proposal = $derived.by(() => {
   if (!deck || !data) return null;
   try {
@@ -98,13 +123,22 @@ const proposal = $derived.by(() => {
         roles: data.roles,
         upgrade: { budgetEur: normaliseBudget(budget, 25) },
       },
-      Math.min(MAX_VARIANTS, Math.max(1, Number(count) || DEFAULT_VARIANTS)),
+      skipFilter ? want : PREFILTER_CANDIDATES,
     );
   } catch {
     return null;
   }
 });
-const variants = $derived<Variant[]>(proposal?.variants ?? []);
+const candidates = $derived<Variant[]>(proposal?.variants ?? []);
+const kept = $derived(filter.status === "done" ? keptVariants(filter.scored, want) : []);
+const variants = $derived<Variant[]>(skipFilter ? candidates : kept.map((s) => s.variant));
+const filtering = $derived(!skipFilter && candidates.length > 0 && filter.status !== "done");
+const scoredCount = $derived(filter.status === "done" ? filter.scored.length : 0);
+const filterAnnouncement = $derived(
+  skipFilter || filter.status !== "done"
+    ? ""
+    : `Goldfish done: kept ${variants.length} of ${scoredCount} ${plural(scoredCount, "candidate")}.`,
+);
 const deckName = $derived(savedDeck?.name || "Untitled deck");
 
 // The request is built first: its keys (core deckKey of each gauntlet deck as sent) name every arm, in the
@@ -130,7 +164,11 @@ const request = $derived.by(() => {
   const totals = totalsState.status === "ready" ? totalsState.totals : null;
   const design = designFor(keys, totals);
   if (!design) return null;
-  const built = buildOptimiseRequest({ decks, games: Math.max(1, design.totalGames) });
+  const plain = buildOptimiseRequest({ decks, games: Math.max(1, design.totalGames) });
+  // The goldfish deltas ride along under each deck's meta (ignored by the runner) for later correlation.
+  const built = skipFilter
+    ? plain
+    : withGoldfishMeta(plain, goldfishMetas(kept, scoredCount), REQUEST_MAX_CHARS);
   return { design, built, keys, totals };
 });
 const design = $derived(request?.design ?? null);
@@ -176,6 +214,43 @@ onMount(() => {
     ready = true;
   })();
   return () => store?.close();
+});
+
+// Goldfish pre-filter (T-121a): plays the candidates against the deck a few hundred games at a time, so the
+// page stays responsive, then keeps the best. A new deck, budget or collection starts it again.
+let filterToken = 0;
+$effect(() => {
+  const list = candidates;
+  const d = deck;
+  const roles = data?.roles;
+  const token = ++filterToken;
+  if (skipFilter || !d || list.length === 0) {
+    filter = { status: "idle" };
+    return;
+  }
+  const pf = createPrefilter(d, list, {
+    games: PREFILTER_GAMES,
+    seed: PREFILTER_SEED,
+    ...(roles ? { data: { roles } } : {}),
+  });
+  filter = { status: "running", done: 0, total: pf.total, candidates: list.length };
+  void (async () => {
+    // Yield first so the progress paints before the first games run.
+    await new Promise((r) => setTimeout(r, 0));
+    while (token === filterToken) {
+      const finished = pf.step(PREFILTER_STEP);
+      if (token !== filterToken) return;
+      if (finished) {
+        filter = { status: "done", scored: pf.result() };
+        return;
+      }
+      filter = { status: "running", done: pf.done, total: pf.total, candidates: list.length };
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  })();
+  return () => {
+    filterToken++;
+  };
 });
 
 async function loadTotals(): Promise<void> {
@@ -271,6 +346,8 @@ const vs = (a: ArmView, id: string): string => {
 {/snippet}
 
 <div class="lab" data-testid="optimise-lab">
+	<!-- Announced once when the goldfish filter finishes; the progress line itself stays quiet. -->
+	<p class="visually-hidden" role="status" data-testid="filter-status">{filterAnnouncement}</p>
 	{#if loadError}
 		<div data-testid="optimise-error">
 			<Banner tone="error" title="Could not load your data">{loadError}</Banner>
@@ -305,20 +382,42 @@ const vs = (a: ArmView, id: string): string => {
 				<Field label="Deck" kind="select" bind:value={deckId} options={deckOptions} />
 				<Field label="Budget for buys (EUR)" kind="number" bind:value={budget} hint="Most to spend on cards you do not own, per variant." />
 				<Field label="Variants to test" kind="select" bind:value={count} options={countOptions} hint="More variants need more games." />
+				<div class="skip">
+					<Field label="Skip goldfish filter" kind="checkbox" bind:checked={skipFilter} />
+					<p class="hint">Unticked: the goldfish plays up to {PREFILTER_CANDIDATES} candidates and keeps the best. Ticked: the upgrader's top picks go straight to Forge.</p>
+				</div>
 			</div>
 		</Panel>
 
 		{#if !deck}
 			<Banner tone="warn" title="This deck could not be opened">It uses cards that are no longer in the card data. Open it in the deck builder to fix it.</Banner>
-		{:else if variants.length === 0}
+		{:else if candidates.length === 0}
 			<div data-testid="no-variants">
 				<Banner tone="info" title="No swaps to test">The upgrader found no card worth swapping in at this budget. Raise the budget, or add more cards to your collection.</Banner>
+			</div>
+		{:else if filtering}
+			{@const done = filter.status === "running" ? filter.done : 0}
+			{@const total = filter.status === "running" ? Math.max(1, filter.total) : 1}
+			{@const pctDone = Math.round((100 * done) / total)}
+			<Panel as="section" aria-labelledby="gf-h" data-testid="goldfish-filter">
+				<h2 id="gf-h">Picking variants to test</h2>
+				<p class="sub">The goldfish plays {candidates.length} {plural(candidates.length, "candidate")} against your deck, {n(PREFILTER_GAMES)} games each, and keeps the {want} with the best goldfish score for Forge.</p>
+				<div class="bar" role="progressbar" aria-label="Goldfish games played" aria-valuemin="0" aria-valuemax="100" aria-valuenow={pctDone} data-testid="goldfish-progress"><span style="width: {pctDone}%"></span></div>
+				<p class="meta" aria-live="off">{pctDone}% played ({n(done)} of {n(total)} games)</p>
+			</Panel>
+		{:else if variants.length === 0}
+			<div data-testid="no-variants">
+				<Banner tone="info" title="No variant could be played">The goldfish could not play any of the candidates. Turn on Skip goldfish filter to send the upgrader's picks as they are.</Banner>
 			</div>
 		{:else if design && request}
 			<Panel as="section" aria-labelledby="var-h" data-testid="variants">
 				<h2 id="var-h">Variants</h2>
+				{#if !skipFilter}
+					<p class="sub" data-testid="filter-note">The goldfish played {scoredCount} {plural(scoredCount, "candidate")} against your deck and kept the {variants.length} with the best goldfish score. Its numbers are estimates without opponents; Forge decides which is better.</p>
+				{/if}
 				<ol class="variants">
 					{#each variants as v, i (v.key)}
+						{@const gf = skipFilter ? undefined : kept[i]}
 						<li class="variant" data-testid="variant">
 							<div class="vhead">
 								<h3>Variant {i + 1}</h3>
@@ -336,6 +435,9 @@ const vs = (a: ArmView, id: string): string => {
 									</li>
 								{/each}
 							</ul>
+							{#if gf}
+								<p class="gf" data-testid="goldfish-hint"><span class="gf-label">Goldfish estimate, not a result</span> {goldfishHint(gf)}</p>
+							{/if}
 						</li>
 					{/each}
 				</ol>
@@ -476,6 +578,12 @@ const vs = (a: ArmView, id: string): string => {
 	.out { grid-column: 1; color: var(--muted); font-size: var(--text-sm); }
 	.price { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-family: var(--font-display); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent-strong); white-space: nowrap; }
 	.tag { display: inline-block; min-width: 2.2rem; font-size: var(--text-xs); font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+	.skip { display: grid; gap: var(--space-1, 0.25rem); align-content: start; }
+	.hint { margin: 0; font-size: var(--text-xs); color: var(--muted); }
+	.bar { height: 0.6rem; margin-bottom: var(--space-2); border-radius: var(--radius-pill); background: var(--surface-3); border: 1px solid var(--line-strong); overflow: hidden; }
+	.bar span { display: block; height: 100%; background: var(--accent); transition: width 0.2s; }
+	.gf { margin: 0; padding-top: var(--space-3); border-top: 1px dashed var(--line-strong); font-size: var(--text-sm); }
+	.gf-label { display: block; font-size: var(--text-xs); font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
 	.tiles { display: grid; gap: var(--space-4); grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: var(--space-4); }
 	.meta { margin: 0; font-size: var(--text-sm); color: var(--muted); }
 	.actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-3); }
