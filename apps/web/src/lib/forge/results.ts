@@ -216,6 +216,13 @@ export interface OptimiseCounts {
   nights: number;
   /** Per opponent deck id: games and wins against it. */
   opponents: Record<string, { games: number; wins: number }>;
+  /**
+   * Placement score sums (T-121b, core `ArmCounts`): games with a known place, the sum of their scores and of the
+   * squared scores. Absent in files written before T-121b; those arms are judged on wins only.
+   */
+  placeGames?: number;
+  placeSum?: number;
+  placeSumSq?: number;
 }
 
 export interface OptimiseTotals {
@@ -264,7 +271,23 @@ function parseCounts(v: unknown): OptimiseCounts {
     wins: o.wins as number,
     nights: isNonNeg(o.nights) ? o.nights : 1,
     opponents,
+    ...parsePlaces(o),
   };
+}
+
+/** Placement sums of one arm (T-121b): all three or none; placed games are whole and at most the games. */
+function parsePlaces(o: Obj): Pick<OptimiseCounts, "placeGames" | "placeSum" | "placeSumSq"> {
+  if (o.placeGames === undefined && o.placeSum === undefined && o.placeSumSq === undefined) return {};
+  const n = o.placeGames;
+  if (
+    !isNonNeg(n) ||
+    !Number.isInteger(n) ||
+    n > (o.games as number) ||
+    !isNonNeg(o.placeSum) ||
+    !isNonNeg(o.placeSumSq)
+  )
+    return bad("placement counts");
+  return { placeGames: n, placeSum: o.placeSum, placeSumSq: o.placeSumSq };
 }
 
 function parseTimeouts(v: unknown): Record<string, number> {

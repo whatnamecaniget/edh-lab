@@ -197,7 +197,20 @@ interface Fixture {
   wins: [number, ...number[]];
   timeouts?: number[];
   groups?: { planned: number; complete: number };
+  /** Per arm, games in 1st..4th place (T-121b); absent: a file from before placements. */
+  places?: [number, number, number, number][];
 }
+
+const SCORES = [1, 0.5, 0.2, 0];
+/** Placement sums of one arm as the runner writes them (core PLACEMENT_SCORES). */
+const placeSums = (p: [number, number, number, number] | undefined) =>
+  p
+    ? {
+        placeGames: p.reduce((a, b) => a + b, 0),
+        placeSum: p.reduce((s, n, i) => s + n * (SCORES[i] as number), 0),
+        placeSumSq: p.reduce((s, n, i) => s + n * (SCORES[i] as number) ** 2, 0),
+      }
+    : {};
 
 /** Serves the optimiser files for the keys the page put in its request. Reload the page afterwards. */
 async function serveResults(page: Page, keys: string[], experiment: string, fx: Fixture) {
@@ -206,6 +219,7 @@ async function serveResults(page: Page, keys: string[], experiment: string, fx: 
     games: i === 0 ? fx.games[0] : fx.games[1],
     wins: fx.wins[i] ?? 0,
     nights: 2,
+    ...placeSums(fx.places?.[i]),
     opponents: {
       "arch-aggro": { games: 100, wins: Math.round((fx.wins[i] ?? 0) / 30) },
       "arch-control": { games: 100, wins: Math.round((fx.wins[i] ?? 0) / 40) },
@@ -264,7 +278,16 @@ async function withResults(page: Page, fx: Fixture) {
   return req;
 }
 
-const better: Fixture = { games: [3000, 3000], wins: [750, 900, 758], timeouts: [4, 6, 3] };
+const better: Fixture = {
+  games: [3000, 3000],
+  wins: [750, 900, 758],
+  timeouts: [4, 6, 3],
+  places: [
+    [750, 750, 750, 750],
+    [900, 960, 540, 600],
+    [758, 742, 750, 750],
+  ],
+};
 
 test("empty: no saved decks points to the builder", async ({ page }) => {
   await serve(page);
@@ -326,6 +349,10 @@ test("results: a clear gain is better, a flat variant inconclusive, each with it
   await expect(verdicts.nth(0)).toHaveAttribute("data-state", "better");
   await expect(verdicts.nth(0)).toContainText("Better");
   await expect(verdicts.nth(0)).toContainText("+5 points");
+  // T-121b: the placement score and its difference sit next to the win rate.
+  await expect(verdicts.nth(0).getByTestId("score")).toHaveText(
+    "Placement score 0.50 against 0.43, a difference of +0.07.",
+  );
   await expect(verdicts.nth(1)).toHaveAttribute("data-state", "inconclusive");
   await expect(verdicts.nth(1)).toContainText("Inconclusive");
   // Timeouts and dropped groups sit next to each verdict.

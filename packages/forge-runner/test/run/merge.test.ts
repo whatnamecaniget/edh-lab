@@ -401,6 +401,70 @@ describe("optimise results (T-094)", () => {
     expect(later.warnings.join(" ")).toMatch(/never in the totals/);
   });
 
+  it("T-121b: sums each arm's placement score (1st 1, 2nd 0.5, 3rd 0.2, 4th 0) over games with placements", () => {
+    const placedGames = full.map((r, i) => {
+      const seat = r.seats.indexOf(r.podId.includes("r0001") || r.podId.includes("r0003") ? "a" : "e");
+      // Arm seat places, game by game: a gets 1, 4, 2, 3; e gets 1, 1, 3, 2.
+      const own = [1, 4, 1, 1, 2, 3, 3, 2][i] as number;
+      const placements = [2, 3, 4, 4].map((p, s) => (s === seat ? own : p));
+      return i === 0 ? r : { ...r, placements }; // game 1 has no log: no place, still a game and a win
+    });
+    const m = mergeNight({ plan: optPlan, decks, shards: [shard(placedGames)] });
+    const [a, e] = m.optimise?.counts ?? [];
+    expect(a).toMatchObject({ key: "ka", games: 4, wins: 2, placeGames: 3, placeSum: 0.7, placeSumSq: 0.29 });
+    expect(e).toMatchObject({ key: "ke", games: 4, wins: 3, placeGames: 4, placeSum: 2.7 });
+    expect(e?.placeSumSq).toBeCloseTo(2.29, 9);
+    // A night without placements keeps the file as it was before T-121b.
+    const plain = mergeNight({ plan: optPlan, decks, shards: [shard(full)] });
+    expect(plain.optimise?.counts.every((c) => c.placeGames === undefined)).toBe(true);
+  });
+
+  it("T-121b: placement sums add across nights and a re-run replaces them; legacy files still merge", () => {
+    const withPlaces = (c: ArmCounts, n: number, sum: number, sq: number): ArmCounts => ({
+      ...c,
+      placeGames: n,
+      placeSum: sum,
+      placeSumSq: sq,
+    });
+    const legacy = nightFile("2026-12-03", [arm("ka", 8, 2, { x: [8, 2] }), arm("k1", 8, 3, { x: [8, 3] })]);
+    const n1 = nightFile("2026-12-04", [
+      withPlaces(arm("ka", 8, 2, { x: [8, 2] }), 8, 3.2, 2.3),
+      withPlaces(arm("k1", 8, 3, { x: [8, 3] }), 8, 4.1, 3.4),
+    ]);
+    const first = nightFile("2026-12-05", [
+      withPlaces(arm("ka", 8, 1, { y: [8, 1] }), 8, 2.4, 1.54),
+      withPlaces(arm("k1", 8, 4, { y: [8, 4] }), 8, 4.5, 4.13),
+    ]);
+    const rerun = nightFile("2026-12-05", [
+      withPlaces(arm("ka", 4, 1, { y: [4, 1] }), 4, 1.7, 1.29),
+      withPlaces(arm("k1", 4, 2, { y: [4, 2] }), 4, 2.2, 2.04),
+    ]);
+    const t0 = updateOptimiseTotals(null, legacy, null).totals;
+    const t1 = updateOptimiseTotals(t0, n1, null).totals;
+    const t2 = updateOptimiseTotals(t1, first, null).totals;
+    expect(t2.counts.find((c) => c.key === "ka")).toMatchObject({
+      games: 24,
+      placeGames: 16,
+      placeSum: 5.6,
+      placeSumSq: 3.84,
+    });
+    const t3 = updateOptimiseTotals(t2, rerun, first);
+    expect(t3.inTotals).toBe(true);
+    expect(t3.totals).toEqual(updateOptimiseTotals(t1, rerun, null).totals);
+    expect(parseOptimiseTotals(JSON.parse(JSON.stringify(t3.totals)))).toEqual(t3.totals);
+    expect(parseOptimiseNight(JSON.parse(JSON.stringify(n1)))).toEqual(n1);
+    // Placement fields must come together and fit the games.
+    expect(() =>
+      parseOptimiseTotals({
+        ...t3.totals,
+        counts: [{ key: "ka", games: 4, wins: 1, placeGames: 5, placeSum: 1, placeSumSq: 1 }],
+      }),
+    ).toThrow(/optimise-totals/);
+    expect(() =>
+      parseOptimiseTotals({ ...t3.totals, counts: [{ key: "ka", games: 4, wins: 1, placeGames: 4 }] }),
+    ).toThrow(/optimise-totals/);
+  });
+
   it("reads published files back and refuses malformed totals", () => {
     const n = nightFile("2026-12-05", [arm("ka", 8, 1, { x: [8, 1] }), arm("k1", 8, 2, {})]);
     const t = updateOptimiseTotals(null, n, null).totals;

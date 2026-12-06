@@ -37,6 +37,12 @@ export interface GameResult {
   endReason: EndReason;
   /** Per seat: Forge's loss text (`has lost because life total reached 0`, ...) or null (winner, survivor). */
   lossReasons: (string | null)[];
+  /**
+   * Finishing place per seat (seat index -> 1..n, 1 = winner), read from the game log's order of knock-outs
+   * (T-121b, docs/optimiser-notes.md). Tied seats share the lowest place they span; in a game nobody won the
+   * survivors tie above the losers. Absent in quiet (`-q`) output and when the result could not be read.
+   */
+  placements?: number[];
   /** Wall time Forge reports for the game (`ended in X ms`). */
   ms?: number;
 }

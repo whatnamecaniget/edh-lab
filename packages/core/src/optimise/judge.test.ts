@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { createRng, type Rng } from "../sim/rng.ts";
 import { designExperiment } from "./design.ts";
-import { accumulate, holm, judge, twoProportionZ } from "./judge.ts";
+import {
+  accumulate,
+  holm,
+  judge,
+  PLACEMENT_SCORES,
+  placementScore,
+  scoreSd,
+  scoreSummary,
+  twoProportionZ,
+  welchZ,
+} from "./judge.ts";
 import type { ArmCounts, Judgement } from "./types.ts";
 
 const arm = (key: string, wins: number, games: number, extra: Partial<ArmCounts> = {}): ArmCounts => ({
@@ -385,5 +395,182 @@ describe("accumulate", () => {
   it("accumulate: rejects impossible counts and a key twice in one night", () => {
     expect(() => accumulate([[arm("a", 5, 4)]])).toThrow();
     expect(() => accumulate([[arm("a", 1, 4), arm("a", 1, 4)]])).toThrow();
+  });
+});
+
+/** An arm from counts of 1st, 2nd, 3rd and 4th places: wins are the 1sts, every game has a place. */
+function placed(key: string, places: readonly number[], extra: Partial<ArmCounts> = {}): ArmCounts {
+  const games = places.reduce((a, b) => a + b, 0);
+  let sum = 0;
+  let sq = 0;
+  places.forEach((n, i) => {
+    sum += n * placementScore(i + 1);
+    sq += n * placementScore(i + 1) ** 2;
+  });
+  return { key, games, wins: places[0] ?? 0, placeGames: games, placeSum: sum, placeSumSq: sq, ...extra };
+}
+
+/** Drops the placement sums: the same arm as a file from before T-121b. */
+const winsOnly = ({ placeGames: _g, placeSum: _s, placeSumSq: _q, ...rest }: ArmCounts): ArmCounts => rest;
+
+/** Seeded draw of n games with place probabilities `p` (1st..4th): counts per place. */
+function drawPlaces(rng: Rng, n: number, p: readonly number[]): number[] {
+  const out = p.map(() => 0);
+  for (let i = 0; i < n; i++) {
+    let u = rng.next();
+    let k = 0;
+    while (k < p.length - 1 && u >= (p[k] as number)) u -= p[k++] as number;
+    out[k] = (out[k] as number) + 1;
+  }
+  return out;
+}
+
+describe("placement score (T-121b)", () => {
+  it("scores 1st 1, 2nd 0.5, 3rd 0.2, 4th 0; below 4th is 0; a bad place throws", () => {
+    expect(PLACEMENT_SCORES).toEqual([1, 0.5, 0.2, 0]);
+    expect([1, 2, 3, 4, 5].map(placementScore)).toEqual([1, 0.5, 0.2, 0, 0]);
+    expect(() => placementScore(0)).toThrow();
+    expect(() => placementScore(1.5)).toThrow();
+    expect(Object.isFrozen(PLACEMENT_SCORES)).toBe(true);
+  });
+
+  it("scoreSummary: mean and sample sd from the sums, null without placements, throws on impossible sums", () => {
+    // 1 win, 1 second, 2 fourths: scores 1, 0.5, 0, 0 -> mean 0.375, sample variance 0.229166...
+    const s = scoreSummary(placed("a", [1, 1, 0, 2]));
+    expect(s?.games).toBe(4);
+    expect(s?.mean).toBeCloseTo(0.375, 12);
+    expect(s?.sd).toBeCloseTo(Math.sqrt((1.25 - 1.5 ** 2 / 4) / 3), 12);
+    expect(scoreSummary(arm("a", 1, 4))).toBeNull();
+    expect(scoreSd(placed("a", [1, 1, 0, 2]))).toBeCloseTo(s?.sd ?? 0, 12);
+    expect(() => scoreSummary(arm("a", 1, 4, { placeGames: 4, placeSum: 5, placeSumSq: 5 }))).toThrow();
+    expect(() => scoreSummary(arm("a", 1, 4, { placeGames: 5, placeSum: 1, placeSumSq: 1 }))).toThrow();
+    expect(() => scoreSummary(arm("a", 1, 4, { placeGames: 4, placeSum: 1 }))).toThrow();
+    // (sum)^2 > n * sum of squares cannot come from real scores.
+    expect(() => scoreSummary(arm("a", 1, 4, { placeGames: 4, placeSum: 2, placeSumSq: 0.5 }))).toThrow();
+  });
+
+  it("welchZ: matches the textbook formula and is flat without spread", () => {
+    const b = { games: 100, mean: 0.4, sd: 0.3 };
+    const v = { games: 200, mean: 0.5, sd: 0.4 };
+    const t = welchZ(b, v);
+    const se = Math.sqrt(0.09 / 100 + 0.16 / 200);
+    expect(t.se).toBeCloseTo(se, 12);
+    expect(t.z).toBeCloseTo(0.1 / se, 12);
+    expect(t.pBetter + t.pWorse).toBeCloseTo(1, 12);
+    expect(welchZ({ games: 10, mean: 0, sd: 0 }, { games: 10, mean: 0, sd: 0 })).toEqual({
+      z: 0,
+      pBetter: 0.5,
+      pWorse: 0.5,
+      se: 0,
+    });
+  });
+
+  it("legacy counts (no placements) judge exactly as before: wins only, Holm over the win tests", () => {
+    const input = {
+      baseline: arm("b", 250, 1000),
+      variants: [arm("v1", 320, 1000), arm("v2", 260, 1000)],
+      minGames: 1000,
+    };
+    const j = judge(input);
+    expect(j.baseline.score).toBeUndefined();
+    expect(j.variants.every((v) => v.score === undefined)).toBe(true);
+    const ps = input.variants.map((v) => twoProportionZ(input.baseline, v).pBetter);
+    expect(j.variants.map((v) => v.adjustedP)).toEqual(holm(ps));
+    expect(j.variants.map((v) => v.verdict)).toEqual(["better", "inconclusive"]);
+    // A placed baseline against a legacy variant: that variant still has its win test only.
+    const mixed = judge({ baseline: placed("b", [250, 250, 250, 250]), variants: [arm("v1", 320, 1000)] });
+    expect(mixed.variants[0]?.score).toBeUndefined();
+    expect(mixed.baseline.score?.mean).toBeCloseTo(0.425, 12);
+  });
+
+  it("flat win rate, better placements: the score test calls it better, wins alone do not", () => {
+    // Same 25% wins; the variant turns 3rds and 4ths into 2nds (mean score 0.425 -> 0.49).
+    const baseline = placed("b", [250, 250, 250, 250]);
+    const variant = placed("v", [250, 400, 200, 150]);
+    const j = judge({ baseline, variants: [variant], minGames: 1000 });
+    const v = j.variants[0];
+    expect(v?.diff).toBe(0);
+    expect(v?.adjustedP).toBeGreaterThan(0.05);
+    expect(v?.score?.diff).toBeCloseTo(0.065, 12);
+    expect(v?.score?.z).toBeGreaterThan(3.5);
+    expect(v?.score?.adjustedP).toBeLessThan(0.001);
+    expect(v?.score?.diffInterval.lo).toBeGreaterThan(0);
+    expect(v?.verdict).toBe("better");
+    const wins = judge({ baseline: winsOnly(baseline), variants: [winsOnly(variant)], minGames: 1000 });
+    expect(wins.variants[0]?.verdict).toBe("inconclusive");
+  });
+
+  it("one Holm family over every win test and every score test", () => {
+    const baseline = placed("b", [250, 250, 250, 250]);
+    const variants = [placed("v1", [280, 260, 240, 220]), placed("v2", [250, 300, 250, 200])];
+    const j = judge({ baseline, variants });
+    const base = scoreSummary(baseline);
+    const win = variants.map((v) => twoProportionZ(baseline, v).pBetter);
+    const sc = variants.map((v) => welchZ(base as never, scoreSummary(v) as never).pBetter);
+    const adj = holm([...win, ...sc]);
+    expect(j.variants.map((v) => v.adjustedP)).toEqual(adj.slice(0, 2));
+    expect(j.variants.map((v) => v.score?.adjustedP)).toEqual(adj.slice(2));
+  });
+
+  it("win rate and placement pointing opposite ways stay inconclusive", () => {
+    // More wins (40% vs 25%) but every other game 4th: mean score 0.4 against 0.625.
+    const j = judge({
+      baseline: placed("b", [250, 750, 0, 0]),
+      variants: [placed("v", [400, 0, 0, 600])],
+      minGames: 1000,
+    });
+    expect(j.variants[0]?.adjustedP).toBeLessThan(0.05);
+    expect(j.variants[0]?.score?.adjustedPWorse).toBeLessThan(0.05);
+    expect(j.variants[0]?.verdict).toBe("inconclusive");
+  });
+
+  it("a variant that places clearly worse with flat wins is worse", () => {
+    const j = judge({
+      baseline: placed("b", [250, 400, 200, 150]),
+      variants: [placed("v", [250, 250, 250, 250])],
+      minGames: 1000,
+    });
+    expect(j.variants[0]?.verdict).toBe("worse");
+  });
+
+  it("type I error: a null variant is called better in at most alpha + 0.01 of 2,000 experiments", () => {
+    const rng = createRng(121);
+    const p = [0.25, 0.25, 0.25, 0.25];
+    let better = 0;
+    let worse = 0;
+    const trials = 2000;
+    for (let t = 0; t < trials; t++) {
+      const j = judge({
+        baseline: placed("b", drawPlaces(rng, 400, p)),
+        variants: [placed("v", drawPlaces(rng, 400, p))],
+        minGames: 400,
+      });
+      if (j.variants[0]?.verdict === "better") better++;
+      if (j.variants[0]?.verdict === "worse") worse++;
+    }
+    expect(better / trials).toBeLessThanOrEqual(0.06);
+    expect(worse / trials).toBeLessThanOrEqual(0.06);
+  });
+
+  it("accumulate: placement sums add up across nights; a legacy night adds games but no placed games", () => {
+    const n1 = [placed("a", [10, 10, 10, 10]), placed("b", [5, 5, 5, 5])];
+    const n2 = [placed("a", [1, 2, 3, 4])];
+    const out = accumulate([n1, n2]);
+    const a = out.find((c) => c.key === "a");
+    const direct = placed("a", [11, 12, 13, 14]);
+    expect(a?.placeGames).toBe(50);
+    expect(a?.placeSum).toBeCloseTo(direct.placeSum as number, 9);
+    expect(a?.placeSumSq).toBeCloseTo(direct.placeSumSq as number, 9);
+    // Merging the totals of the first night with the second gives the same as merging all at once.
+    expect(accumulate([accumulate([n1]), n2])).toEqual(out);
+    const legacy = accumulate([[winsOnly(placed("a", [10, 10, 10, 10]))], n2]);
+    expect(legacy[0]).toMatchObject({ games: 50, wins: 11, placeGames: 10 });
+    expect(accumulate([[winsOnly(placed("a", [1, 1, 1, 1]))]])[0]).toEqual({
+      key: "a",
+      games: 4,
+      wins: 1,
+      nights: 1,
+    });
+    expect(() => accumulate([[arm("a", 1, 4, { placeGames: 4, placeSum: 9, placeSumSq: 9 })]])).toThrow();
   });
 });

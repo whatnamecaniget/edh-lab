@@ -28,6 +28,7 @@ describe("podOutcome", () => {
         endReason: "timeout",
         ms: 12106,
         firstSeat: 3,
+        placements: [4, 4, 4, 4],
       },
       {
         podId: "n-a0001-g2",
@@ -37,8 +38,18 @@ describe("podOutcome", () => {
         endReason: "timeout",
         ms: 12001,
         firstSeat: 0,
+        placements: [4, 4, 4, 4],
       },
     ]);
+  });
+
+  it("T-121b: carries each game's placements from the log; games killed by the wall clock have none", () => {
+    const o = podOutcome(
+      raw({ stdout: real("verbose.stdout.txt"), timedOut: true, exitCode: null, ms: 51_322 }),
+      p,
+      2,
+    );
+    expect(o.results.map((r) => r.placements)).toEqual([[1, 3, 2, 4], undefined]);
   });
 
   it("after a wall-clock kill, unfinished games are timeouts sharing the remaining wall time", () => {

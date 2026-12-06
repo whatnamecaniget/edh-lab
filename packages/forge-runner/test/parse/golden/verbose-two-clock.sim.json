@@ -13,6 +13,7 @@
       "turns": 13,
       "endReason": "timeout",
       "lossReasons": [null, null, null, null],
+      "placements": [4, 4, 4, 4],
       "ms": 12106
     },
     {
@@ -28,6 +29,7 @@
       "turns": 20,
       "endReason": "timeout",
       "lossReasons": [null, null, null, null],
+      "placements": [4, 4, 4, 4],
       "ms": 12001
     }
   ],

@@ -8,7 +8,22 @@ import {
   parseOptimiseRun,
   parseOptimiseTotals,
 } from "$lib/forge/results";
-import { designFor, experimentId, NIGHT_GAMES, playedOf, points, pValue, runsOf, viewResults } from "./model";
+import {
+  baselineScoreSd,
+  designFor,
+  experimentId,
+  MIN_SCORE_GAMES,
+  NIGHT_GAMES,
+  playedOf,
+  points,
+  pValue,
+  runsOf,
+  score,
+  scoreDiff,
+  scoreLine,
+  verdictP,
+  viewResults,
+} from "./model";
 
 const card = (name: string, over: Partial<CompactCard> = {}): CompactCard => ({
   oid: `oid-${name}`,
@@ -141,6 +156,94 @@ describe("viewResults", () => {
     const v = run([arm("b", 1000, 250), arm("v1", 1000, 250), arm("v2", 1000, 250)], { v1: 7 });
     expect(v.variants[0]?.timeouts).toBe(7);
     expect(run([]).empty).toBe(true);
+  });
+});
+
+/** An arm with places: counts of 1st..4th (wins are the 1sts), sums as the runner writes them. */
+const placedArm = (key: string, places: [number, number, number, number]) => {
+  const scores = [1, 0.5, 0.2, 0];
+  const games = places.reduce((a, b) => a + b, 0);
+  return {
+    ...arm(key, games, places[0]),
+    placeGames: games,
+    placeSum: places.reduce((s, n, i) => s + n * (scores[i] as number), 0),
+    placeSumSq: places.reduce((s, n, i) => s + n * (scores[i] as number) ** 2, 0),
+  };
+};
+
+describe("placement score (T-121b)", () => {
+  const refs = [
+    { key: "b", label: "Baseline" },
+    { key: "v1", label: "Variant 1" },
+  ];
+  const view = (counts: ReturnType<typeof arm>[]) =>
+    viewResults(refs[0] as (typeof refs)[0], refs.slice(1), totals({ counts }), [], 1000);
+
+  it("shows the placement score and its difference next to the win rate when the counts have places", () => {
+    const v = view([placedArm("b", [250, 250, 250, 250]), placedArm("v1", [250, 400, 200, 150])]);
+    const first = v.variants[0];
+    expect(v.baseline.score?.mean).toBeCloseTo(0.425, 9);
+    expect(first?.score?.mean).toBeCloseTo(0.49, 9);
+    expect(first?.judgement.diff).toBe(0);
+    expect(first?.state).toBe("better");
+    expect(scoreLine(first as never, v.baseline)).toBe(
+      "Placement score 0.49 against 0.43, a difference of +0.07.",
+    );
+    // The verdict's p-value is the score test's: the win test alone is far from 0.05.
+    expect(verdictP(first as never)).toBe(first?.judgement.score?.adjustedP);
+    expect(verdictP(first as never)).toBeLessThan(0.05);
+  });
+
+  it("older counts without places: no placement line, the verdict is the win test's", () => {
+    const v = view([arm("b", 1000, 250), arm("v1", 1000, 340)]);
+    const first = v.variants[0];
+    expect(v.baseline.score).toBeNull();
+    expect(first?.score).toBeNull();
+    expect(scoreLine(first as never, v.baseline)).toBeNull();
+    expect(verdictP(first as never)).toBe(first?.judgement.adjustedP);
+  });
+
+  it("formats scores with two decimals and signed differences", () => {
+    expect(score(0.4249)).toBe("0.42");
+    expect(scoreDiff(0.065)).toBe("+0.07");
+    expect(scoreDiff(-0.03)).toBe("-0.03");
+    expect(scoreDiff(0.001)).toBe("0.00");
+  });
+
+  it("plans the score test once the baseline has enough placed games, the win plan before that", () => {
+    const few = totals({ counts: [placedArm("b", [10, 10, 10, 10])] });
+    expect(baselineScoreSd("b", few)).toBeUndefined();
+    expect(designFor(["b", "v1"], few)?.score).toBeUndefined();
+    const many = totals({ counts: [placedArm("b", [50, 50, 50, 50])] });
+    expect(MIN_SCORE_GAMES).toBeLessThanOrEqual(200);
+    const sd = baselineScoreSd("b", many);
+    expect(sd).toBeGreaterThan(0.3);
+    const d = designFor(["b", "v1"], many);
+    expect(d?.score?.sd).toBe(sd);
+    expect(d?.requiredGamesPerArm).toBeLessThanOrEqual(
+      designFor(["b", "v1"], null)?.requiredGamesPerArm ?? 0,
+    );
+    expect((d?.requiredGamesPerArm ?? 1) % 8).toBe(0);
+  });
+
+  it("reads placement sums from the totals and refuses broken ones", () => {
+    const t = parseOptimiseTotals({
+      schema: 1,
+      updated: "2026-12-01",
+      nights: [],
+      counts: [{ key: "k", games: 10, wins: 3, placeGames: 10, placeSum: 4.2, placeSumSq: 3.3 }],
+    });
+    expect(t.counts[0]).toMatchObject({ placeGames: 10, placeSum: 4.2, placeSumSq: 3.3 });
+    const broken = (c: Record<string, unknown>) => () =>
+      parseOptimiseTotals({
+        schema: 1,
+        updated: "x",
+        nights: [],
+        counts: [{ key: "k", games: 10, wins: 3, ...c }],
+      });
+    expect(broken({ placeGames: 11, placeSum: 1, placeSumSq: 1 })).toThrow(/malformed/);
+    expect(broken({ placeGames: 10 })).toThrow(/malformed/);
+    expect(broken({ placeGames: 2.5, placeSum: 1, placeSumSq: 1 })).toThrow(/malformed/);
   });
 });
 

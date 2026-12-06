@@ -9,8 +9,9 @@
  * - `logs/<pod id>.log.gz`: the shards' kept logs, copied as they are;
  * - `replays/<game id>.json.gz`: the shards' replays (T-080), copied as they are;
  * - `optimise-<date>-<experiment>.json.gz` when the night played an optimise request (T-094): per deck key, games,
- *   wins, timeouts and per-opponent records (core `ArmCounts`), and `optimise-totals.json.gz`, every run's counts
- *   summed by core `accumulate` (`updateOptimiseTotals`). Neither is ever pruned.
+ *   wins, placement sums (T-121b), timeouts and per-opponent records (core `ArmCounts`), and
+ *   `optimise-totals.json.gz`, every run's counts summed by core `accumulate` (`updateOptimiseTotals`). Neither is
+ *   ever pruned.
  * Pure; the CLI does the file work. `pruneList` says which dated files are older than the retention window.
  */
 import {
@@ -21,6 +22,7 @@ import {
   type GauntletDeckStats,
   mergeResults,
   type PodResult,
+  placementScore,
   type SeatBias,
   type SeatRecord,
   seatBias,
@@ -183,7 +185,11 @@ export interface OptimiseNightFile {
    * opponents, seats and games.
    */
   groups: { planned: number; complete: number };
-  /** Per deck (`arms` order): games, wins, `nights: 1`, and games and wins against each opponent deck id. */
+  /**
+   * Per deck (`arms` order): games, wins, `nights: 1`, and games and wins against each opponent deck id. Since
+   * T-121b also `placeGames` / `placeSum` / `placeSumSq` (core `placementScore` of the deck's place) when any
+   * of its games had placements; older files lack them and are judged on wins only.
+   */
   counts: ArmCounts[];
   /** Per deck (`arms` order): games stopped by a clock (counted in `games`, nobody won them). */
   timeouts: number[];
@@ -226,6 +232,9 @@ export interface MergeOutput {
   /** `inTotals` is true here; the CLI sets it from `updateOptimiseTotals`. */
   optimise: OptimiseNightFile | null;
 }
+
+/** Rounds float noise off summed placement scores (0.5 and 0.2 are not exact in binary). */
+const tidy = (x: number): number => Math.round(x * 1e9) / 1e9;
 
 const podOf = (gameId: string): string => gameId.replace(/-g\d+$/, "");
 const byKey = (a: [string, unknown], b: [string, unknown]): number =>
@@ -271,6 +280,9 @@ function mergeOptimise(
     let turns = 0;
     let turned = 0;
     let unread = 0;
+    let placeGames = 0;
+    let placeSum = 0;
+    let placeSumSq = 0;
     // Opponent ids are data: a Map keeps a key such as "__proto__" an ordinary entry.
     const opponents = new Map<string, SeatRecord>();
     for (const group of complete) {
@@ -285,6 +297,13 @@ function mergeOptimise(
         }
         if (r.endReason === "timeout") stopped++;
         if (r.endReason === "unknown") unread++;
+        const place = r.placements?.[r.seats.indexOf(arm.id)];
+        if (place !== undefined && Number.isInteger(place) && place >= 1) {
+          const score = placementScore(place);
+          placeGames++;
+          placeSum += score;
+          placeSumSq += score * score;
+        }
         for (const s of r.seats) {
           if (s === arm.id) continue;
           const prev = opponents.get(s) ?? { games: 0, wins: 0 };
@@ -303,6 +322,7 @@ function mergeOptimise(
       games,
       wins,
       nights: 1,
+      ...(placeGames > 0 ? { placeGames, placeSum: tidy(placeSum), placeSumSq: tidy(placeSumSq) } : {}),
       opponents: Object.fromEntries([...opponents].sort(byKey)),
     };
   });
@@ -337,6 +357,18 @@ function mergeOptimise(
   };
 }
 
+/** Placement sums of `total` minus `part` (T-121b); none when neither has them. Throws when `part` has more. */
+function subtractPlaces(total: ArmCounts, part: ArmCounts): Partial<ArmCounts> {
+  if (total.placeGames === undefined && part.placeGames === undefined) return {};
+  const placeGames = (total.placeGames ?? 0) - (part.placeGames ?? 0);
+  const placeSum = tidy((total.placeSum ?? 0) - (part.placeSum ?? 0));
+  const placeSumSq = tidy((total.placeSumSq ?? 0) - (part.placeSumSq ?? 0));
+  if (placeGames < 0 || placeSum < 0 || placeSumSq < 0) {
+    throw new Error(`deck ${part.key} has fewer placed games in the totals than in the night`);
+  }
+  return { placeGames, placeSum, placeSumSq };
+}
+
 /** `total` minus `part`, deck by deck and opponent by opponent; a deck left with nothing is dropped. Throws when
  * `part` is not inside `total`. */
 function subtractCounts(total: readonly ArmCounts[], part: readonly ArmCounts[]): ArmCounts[] {
@@ -360,8 +392,10 @@ function subtractCounts(total: readonly ArmCounts[], part: readonly ArmCounts[])
       if (left.games === 0) opponents.delete(o);
       else opponents.set(o, left);
     }
+    const place = subtractPlaces(t, p);
     if (games === 0 && nights === 0) out.delete(p.key);
-    else out.set(p.key, { key: p.key, games, wins, nights, opponents: Object.fromEntries(opponents) });
+    else
+      out.set(p.key, { key: p.key, games, wins, nights, ...place, opponents: Object.fromEntries(opponents) });
   }
   return [...out.values()];
 }
@@ -457,10 +491,20 @@ const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !
 const isCount = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
 const isRecord = (v: unknown): boolean =>
   isObj(v) && isCount(v.games) && isCount(v.wins) && (v.wins as number) <= (v.games as number);
+const isSum = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0;
+/** Placement sums (T-121b): all three or none, placed games at most the games. */
+const isPlaces = (v: Obj): boolean =>
+  v.placeGames === undefined && v.placeSum === undefined && v.placeSumSq === undefined
+    ? true
+    : isCount(v.placeGames) &&
+      (v.placeGames as number) <= (v.games as number) &&
+      isSum(v.placeSum) &&
+      isSum(v.placeSumSq);
 const isArmCounts = (v: unknown): v is ArmCounts =>
   isObj(v) &&
   typeof v.key === "string" &&
   isRecord(v) &&
+  isPlaces(v) &&
   (v.nights === undefined || isCount(v.nights)) &&
   (v.opponents === undefined || (isObj(v.opponents) && Object.values(v.opponents).every(isRecord)));
 const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
