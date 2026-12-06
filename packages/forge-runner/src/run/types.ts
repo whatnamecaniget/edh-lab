@@ -71,6 +71,11 @@ export interface GameRecord extends PodResult {
   /** Seat that took turn 1 (Forge picks it at random, seeded), when the log shows it. */
   firstSeat?: number;
   /**
+   * Finishing place per seat (1..n, the winner 1st) from the game log (T-121b, parser `placements`); absent
+   * when the log could not tell (quiet output, unreadable result, a game killed by the wall clock).
+   */
+  placements?: number[];
+  /**
    * AI setting per seat (null: Forge's default), only when a seat of the pod had one (T-110): what Forge was
    * started with (`-a` / `-mc`).
    */

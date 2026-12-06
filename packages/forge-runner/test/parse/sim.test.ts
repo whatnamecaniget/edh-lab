@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { classifyLoss, parseSimOutput, splitGames } from "../../src/parse/sim.ts";
-import { GAMES, RUNS, real, run, SEATS } from "./helpers.ts";
+import { GAMES, RUNS, real, run, SEATS, VERBOSE_RUNS } from "./helpers.ts";
+
+const VERBOSE = new Set<string>(VERBOSE_RUNS);
 
 const LIFE = "has lost because life total reached 0";
 const GENERALS = "has lost due to accumulation of 21 damage from generals";
@@ -21,6 +23,8 @@ describe("parseSimOutput on real Forge 2.0.16 output", () => {
         turns: 45,
         endReason: "life",
         lossReasons: [null, LIFE, LIFE, GENERALS],
+        // Edgar Markov out on turn 25, Krenko on 41, Tifa on 45 (docs/forge-notes.md "Who lost last").
+        placements: [1, 3, 2, 4],
         ms: 11322,
       },
     ]);
@@ -38,6 +42,8 @@ describe("parseSimOutput on real Forge 2.0.16 output", () => {
         turns: 32,
         endReason: "life",
         lossReasons: [LIFE, LIFE, null, LIFE],
+        // Krenko to -5 on turn 28, Edgar Markov to 0 on turn 29, Y'shtola to -34 on turn 32.
+        placements: [2, 4, 1, 3],
         ms: 15913,
       },
     ]);
@@ -65,6 +71,8 @@ describe("parseSimOutput on real Forge 2.0.16 output", () => {
         turns: 21,
         endReason: "timeout",
         lossReasons: [null, null, null, null],
+        // Nobody won and nobody was out: the four survivors tie for the lowest place.
+        placements: [4, 4, 4, 4],
         ms: 5058,
       },
     ]);
@@ -459,5 +467,147 @@ describe("splitGames", () => {
     );
     expect(parts).toHaveLength(2);
     expect(parts[1]).toContain("Turn: Turn 4 (");
+  });
+});
+
+describe("placements (T-121b): finishing order from the game log", () => {
+  const LOG4 = "Ai(1)-A vs Ai(2)-B vs Ai(3)-C vs Ai(4)-D - one game of Commander";
+  const block = (lines: string[], outcomes: string[], result: string): string =>
+    [LOG4, ...lines, "Game Outcome: Turn 6", ...outcomes.map((o) => `Game Outcome: ${o}`), result].join("\n");
+  const WON = "has won because all opponents have lost";
+  const DECKED = "has lost trying to draw cards from empty library";
+
+  it("real verbose fixtures: every logged game has one place per seat, the winner 1st, quiet games none", () => {
+    for (const name of RUNS) {
+      for (const g of parseSimOutput(run(name)).games) {
+        if (!VERBOSE.has(name)) {
+          expect(g.placements).toBeUndefined();
+          continue;
+        }
+        expect(g.placements).toHaveLength(g.seats.length);
+        if (g.winner !== null) expect(g.placements?.[g.winner]).toBe(1);
+        for (const p of g.placements ?? []) expect(p >= 1 && p <= g.seats.length).toBe(true);
+      }
+    }
+  });
+
+  it("CR 800.4a: knock-outs close together are ordered by the last line showing each player in the game", () => {
+    const r = parseSimOutput(
+      block(
+        [
+          "Turn: Turn 9 (Ai(1)-A)",
+          "Turn: Turn 10 (Ai(2)-B)",
+          "Damage: Big Cmdr (5) deals 21 combat damage to Ai(2)-B.",
+          "Turn: Turn 11 (Ai(3)-C)",
+          "Damage: Big Cmdr (5) deals 21 combat damage to Ai(3)-C.",
+          "Turn: Turn 12 (Ai(4)-D)",
+          "Life: Life: Ai(1)-A 3 > 0",
+        ],
+        [`Ai(1)-A ${LIFE}`, `Ai(2)-B ${GENERALS}`, `Ai(3)-C ${GENERALS}`, `Ai(4)-D ${WON}`],
+        "Game Result: Game 1 ended in 5 ms. Ai(4)-D has won!",
+      ),
+    );
+    expect(r.games[0]?.placements).toEqual([2, 4, 3, 1]);
+  });
+
+  it("CR 704.3, 704.5a: players last seen in one unbroken run of damage and life lines lose together and tie", () => {
+    const r = parseSimOutput(
+      block(
+        [
+          "Turn: Turn 1 (Ai(1)-A)",
+          "Turn: Turn 2 (Ai(2)-B)",
+          "Turn: Turn 3 (Ai(3)-C)",
+          "Turn: Turn 4 (Ai(4)-D)",
+          "Damage: Dragon (7) deals 9 combat damage to Ai(1)-A.",
+          "Damage: Dragon Token (9) deals 9 combat damage to Ai(2)-B.",
+          "Life: Life: Ai(1)-A 5 > -4",
+          "Life: Life: Ai(2)-B 3 > -6",
+          "Turn: Turn 5 (Ai(3)-C)",
+          "Damage: Dragon (7) deals 9 combat damage to Ai(3)-C.",
+          "Zone Change: Goblin (12) was put into Graveyard from Battlefield.",
+          "Life: Life: Ai(3)-C 4 > -5",
+        ],
+        [`Ai(1)-A ${LIFE}`, `Ai(2)-B ${LIFE}`, `Ai(3)-C ${LIFE}`, `Ai(4)-D ${WON}`],
+        "Game Result: Game 1 ended in 5 ms. Ai(4)-D has won!",
+      ),
+    );
+    // A and B went out in one combat damage step: tied, both take the lower place (4th). C's lines are broken by
+    // a zone change, but C is alone in its run anyway: 2nd.
+    expect(r.games[0]?.placements).toEqual([4, 4, 2, 1]);
+  });
+
+  it("CR 704.5b: a player decked on its own turn went out after a player hit earlier that round", () => {
+    const r = parseSimOutput(
+      block(
+        [
+          "Turn: Turn 1 (Ai(1)-A)",
+          "Life: Life: Ai(1)-A 40 > 30",
+          "Turn: Turn 2 (Ai(2)-B)",
+          "Turn: Turn 3 (Ai(3)-C)",
+          "Turn: Turn 4 (Ai(4)-D)",
+          "Life: Life: Ai(2)-B 5 > 0",
+          "Turn: Turn 5 (Ai(1)-A)",
+          "Turn: Turn 6 (Ai(3)-C)",
+          "Life: Life: Ai(3)-C 2 > 0",
+        ],
+        [`Ai(1)-A ${DECKED}`, `Ai(2)-B ${LIFE}`, `Ai(3)-C ${LIFE}`, `Ai(4)-D ${WON}`],
+        "Game Result: Game 1 ended in 5 ms. Ai(4)-D has won!",
+      ),
+    );
+    // B out on turn 4, A decked drawing on turn 5, C out on turn 6.
+    expect(r.games[0]?.placements).toEqual([3, 4, 2, 1]);
+  });
+
+  it("CR 104.2b: players who lose to an opponent's alternate win lose at once and tie for the lowest place", () => {
+    const alt = "has lost because an opponent has won by spell 'Simic Ascendancy'";
+    const r = parseSimOutput(
+      block(
+        [
+          "Turn: Turn 1 (Ai(1)-A)",
+          "Life: Life: Ai(4)-D 1 > 0",
+          "Turn: Turn 2 (Ai(2)-B)",
+          "Turn: Turn 3 (Ai(3)-C)",
+        ],
+        [
+          "Ai(1)-A has won due to effect of 'Simic Ascendancy'",
+          `Ai(2)-B ${alt}`,
+          `Ai(3)-C ${alt}`,
+          `Ai(4)-D ${LIFE}`,
+        ],
+        "Game Result: Game 1 ended in 5 ms. Ai(1)-A has won!",
+      ),
+    );
+    expect(r.games[0]).toMatchObject({ winner: 0, endReason: "altwin", placements: [1, 3, 3, 4] });
+  });
+
+  it("a clock stop: nobody is 1st, the survivors tie above the player already out", () => {
+    const r = parseSimOutput(
+      [
+        LOG4,
+        "Stopping slow match as draw",
+        "Turn: Turn 1 (Ai(1)-A)",
+        "Life: Life: Ai(3)-C 1 > 0",
+        "Turn: Turn 2 (Ai(2)-B)",
+        "Game Outcome: Turn 1",
+        `Game Outcome: Ai(1)-A ${WON}`,
+        `Game Outcome: Ai(2)-B ${WON}`,
+        `Game Outcome: Ai(3)-C ${LIFE}`,
+        `Game Outcome: Ai(4)-D ${WON}`,
+        "Game Result: Game 1 ended in 5 ms. Ai(1)-A has won!",
+      ].join("\n"),
+    );
+    expect(r.games[0]).toMatchObject({ winner: null, endReason: "timeout", placements: [3, 3, 4, 3] });
+  });
+
+  it("no placements without a log (quiet) or when the result could not be read", () => {
+    const quiet = block(
+      [],
+      [`Ai(1)-A ${WON}`, `Ai(2)-B ${LIFE}`, `Ai(3)-C ${LIFE}`, `Ai(4)-D ${LIFE}`],
+      "Game Result: Game 1 ended in 5 ms. Ai(1)-A has won!",
+    );
+    expect(parseSimOutput(quiet).games[0]?.placements).toBeUndefined();
+    const cut = [LOG4, "Turn: Turn 1 (Ai(1)-A)", "Life: Life: Ai(2)-B 40 > 30"].join("\n");
+    expect(parseSimOutput(cut).games[0]).toMatchObject({ endReason: "unknown" });
+    expect(parseSimOutput(cut).games[0]?.placements).toBeUndefined();
   });
 });

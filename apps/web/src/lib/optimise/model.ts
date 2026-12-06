@@ -12,6 +12,8 @@ import {
   designExperiment,
   type ExperimentDesign,
   judge,
+  type ScoreSummary,
+  scoreSd,
   type VariantJudgement,
   type Verdict,
   type WinRate,
@@ -25,6 +27,11 @@ export const SEATS_PER_BLOCK = 8;
 export const MAX_VARIANTS = 4;
 export const DEFAULT_VARIANTS = 2;
 export const MIN_EFFECT = 0.05;
+/**
+ * Placed baseline games before the design trusts its spread of placement scores (T-121b) and plans the score
+ * test too; with fewer, the plan is the win-rate plan alone.
+ */
+export const MIN_SCORE_GAMES = 100;
 
 export interface ArmRef {
   key: string;
@@ -39,12 +46,26 @@ export function playedOf(keys: readonly string[], totals: OptimiseTotals | null)
 }
 
 /**
+ * Spread of the baseline's placement score in the totals (T-121b), once it has `MIN_SCORE_GAMES` placed games
+ * with some spread; otherwise undefined.
+ */
+export function baselineScoreSd(key: string, totals: OptimiseTotals | null): number | undefined {
+  const c = totals?.counts.find((x) => x.key === key);
+  if (!c || (c.placeGames ?? 0) < MIN_SCORE_GAMES) return undefined;
+  const sd = scoreSd(c);
+  return sd !== null && sd > 0 ? sd : undefined;
+}
+
+/**
  * The experiment for the baseline (first key) and its variants, within one night's games. `played` is the
- * smallest arm total in the totals, so a second night plans only the remainder. Null with no variant.
+ * smallest arm total in the totals, so a second night plans only the remainder. When the baseline has enough
+ * placed games, the design also plans the placement-score test from their spread (core `scoreSd`). Null with
+ * no variant.
  */
 export function designFor(keys: readonly string[], totals: OptimiseTotals | null): ExperimentDesign | null {
   const [baseline, ...variants] = keys;
   if (baseline === undefined || variants.length === 0) return null;
+  const sd = baselineScoreSd(baseline, totals);
   return designExperiment({
     baseline,
     variants,
@@ -52,6 +73,7 @@ export function designFor(keys: readonly string[], totals: OptimiseTotals | null
     minEffect: MIN_EFFECT,
     seats: SEATS_PER_BLOCK,
     played: playedOf(keys, totals),
+    ...(sd !== undefined ? { scoreSd: sd } : {}),
   });
 }
 
@@ -76,6 +98,8 @@ export interface ArmView {
   nights: number;
   /** Win rate with its 95% interval. */
   winRate: WinRate;
+  /** Mean placement score (1st 1, 2nd 0.5, 3rd 0.2, 4th 0), when the arm has placements (T-121b). */
+  score: ScoreSummary | null;
   /** Games stopped by a clock; they count as games nobody won. */
   timeouts: number;
   opponents: { id: string; games: number; wins: number }[];
@@ -109,6 +133,7 @@ function armView(
   ref: ArmRef,
   c: OptimiseCounts,
   winRate: WinRate,
+  score: ScoreSummary | undefined,
   totals: OptimiseTotals,
   runs: readonly OptimiseRun[],
 ): ArmView {
@@ -121,6 +146,7 @@ function armView(
     wins: c.wins,
     nights: c.nights,
     winRate,
+    score: score ?? null,
     timeouts: totals.timeouts[ref.key] ?? fromRuns,
     opponents: Object.entries(c.opponents)
       .map(([id, r]) => ({ id, games: r.games, wins: r.wins }))
@@ -144,7 +170,11 @@ export function viewResults(
   const get = (k: string): OptimiseCounts => by.get(k) ?? zero(k);
   const counts = (k: string): ArmCounts => {
     const c = get(k);
-    return { key: c.key, games: c.games, wins: c.wins, nights: Math.max(1, c.nights) };
+    const places =
+      c.placeGames !== undefined
+        ? { placeGames: c.placeGames, placeSum: c.placeSum ?? 0, placeSumSq: c.placeSumSq ?? 0 }
+        : {};
+    return { key: c.key, games: c.games, wins: c.wins, nights: Math.max(1, c.nights), ...places };
   };
   const j = judge({
     baseline: counts(baseline.key),
@@ -159,12 +189,12 @@ export function viewResults(
   const mine = runs.filter((r) => r.experiment === experiment);
   const base = get(baseline.key);
   return {
-    baseline: armView(baseline, base, j.baseline.winRate, totals, mine),
+    baseline: armView(baseline, base, j.baseline.winRate, j.baseline.score, totals, mine),
     variants: variants.map((ref, i): VariantView => {
       const judgement = j.variants[i] as VariantJudgement;
       const c = get(ref.key);
       return {
-        ...armView(ref, c, judgement.winRate, totals, mine),
+        ...armView(ref, c, judgement.winRate, judgement.score, totals, mine),
         judgement,
         state: judgement.complete ? judgement.verdict : "collecting",
         collected: Math.min(base.games, c.games),
@@ -191,6 +221,74 @@ export function points(x: number): string {
   const text = trim(Math.abs(v).toFixed(1));
   const sign = v > 0 ? "+" : v < 0 ? "-" : "";
   return `${sign}${text} ${text === "1" ? "point" : "points"}`;
+}
+
+/** A mean placement score: 0.4249 -> "0.42". */
+export const score = (x: number): string => (Math.round(x * 100) / 100).toFixed(2);
+
+/** A difference in placement score: 0.065 -> "+0.07", -0.03 -> "-0.03", 0.001 -> "0.00". */
+export function scoreDiff(x: number): string {
+  const v = Math.round(x * 100) / 100;
+  return `${v > 0 ? "+" : v < 0 ? "-" : ""}${Math.abs(v).toFixed(2)}`;
+}
+
+/** How places score (core PLACEMENT_SCORES), for the page. */
+export const SCORE_SCALE = "1st 1, 2nd 0.5, 3rd 0.2, 4th 0";
+
+/** Family-wise level the page judges at (core `judge`'s default). */
+const ALPHA = 0.05;
+
+export interface ScoreLine {
+  /** Variant mean score, "0.49". */
+  mean: string;
+  /** Baseline mean score, "0.43". */
+  base: string;
+  /** Signed difference, "+0.07". */
+  diff: string;
+}
+
+/**
+ * The placement-score figures next to a variant's win rate (T-121b), or null when the published counts have
+ * no placements. The page writes "Placement score 0.49 against 0.43, a difference of +0.07".
+ */
+export function scoreLine(v: VariantView, baseline: ArmView): ScoreLine | null {
+  const s = v.judgement.score;
+  if (!s || !baseline.score) return null;
+  return { mean: score(s.mean), base: score(baseline.score.mean), diff: scoreDiff(s.diff) };
+}
+
+/**
+ * Which test carries a "better" or "worse" verdict: the win test when it passes on its own (Holm-adjusted p
+ * under 0.05 and its interval clear of 0), otherwise the placement-score test. Null without a verdict.
+ */
+export function decidedBy(v: VariantView): "win" | "score" | null {
+  const j = v.judgement;
+  if (v.state === "better") return j.adjustedP < ALPHA && j.diffInterval.lo > 0 ? "win" : "score";
+  if (v.state === "worse") return j.adjustedPWorse < ALPHA && j.diffInterval.hi < 0 ? "win" : "score";
+  return null;
+}
+
+/**
+ * The range sentence under a verdict: the win-rate interval, or, when the placement score decided the verdict,
+ * its interval, so a "Better" never sits next to a win range that includes 0 without saying why.
+ */
+export function rangeText(v: VariantView): string {
+  const s = v.judgement.score;
+  if (decidedBy(v) === "score" && s) {
+    return `Proven on placement score: range ${scoreDiff(s.diffInterval.lo)} to ${scoreDiff(s.diffInterval.hi)}. Win rate range ${points(v.judgement.diffInterval.lo)} to ${points(v.judgement.diffInterval.hi)}.`;
+  }
+  return `Range ${points(v.judgement.diffInterval.lo)} to ${points(v.judgement.diffInterval.hi)}.`;
+}
+
+/**
+ * The Holm-adjusted p-value behind a variant's verdict: for "worse" the smaller of its two "worse" tests,
+ * otherwise the smaller of its two "better" tests (the win test alone when there are no placements).
+ */
+export function verdictP(v: VariantView): number {
+  const j = v.judgement;
+  return v.state === "worse"
+    ? Math.min(j.adjustedPWorse, j.score?.adjustedPWorse ?? 1)
+    : Math.min(j.adjustedP, j.score?.adjustedP ?? 1);
 }
 
 /** A p-value for reading: "0.012", or "under 0.001". */

@@ -5,6 +5,13 @@
  * planned power. Every arm gets the same number of games, a multiple of the seat count, so the forge
  * runner can give every arm the same opponents in every seat. A budget too small for the wanted effect is
  * planned anyway, with a plain warning and the number of nights needed (counts add up across nights).
+ *
+ * With `scoreSd` (T-121b: the baseline's spread of placement scores) the design also sizes the Welch test on
+ * mean placement score. Win and score tests then share one Holm family of 2 x variants tests, so both are
+ * sized at alpha / (2 x variants), and the plan takes the larger of the two needs (in practice the win test's).
+ * So the promise stays the same as without placements: a gain of `minEffect` in win rate is detected with at
+ * least the planned power by the win test alone. The score test is extra power on top (variants that place
+ * better without winning more); its own detectable effect is reported in `score.minDetectableEffect`.
  */
 import { BASELINE_4P, chiSquareP } from "../gauntlet/stats.ts";
 import type { DesignInput, ExperimentArm, ExperimentDesign } from "./types.ts";
@@ -92,6 +99,23 @@ export function minDetectableEffect(games: number, baseRate: number, alpha: numb
   return hi;
 }
 
+/**
+ * Games per arm for a one-sided two-sample z test on mean placement score (equal spread `sd` in both arms, as
+ * estimated from the baseline) to detect a gain of `effect` at level `alpha` with probability `power`:
+ * 2 ((z_alpha + z_power) sd / effect)^2. Not rounded.
+ */
+export function requiredScoreGames(sd: number, effect: number, alpha: number, power: number): number {
+  const z = normalQuantile(1 - alpha) + normalQuantile(power);
+  return 2 * ((z * sd) / effect) ** 2;
+}
+
+/** Smallest gain in mean placement score that `games` per arm detect at `alpha` and `power`; at most 1. */
+export function minDetectableScoreEffect(games: number, sd: number, alpha: number, power: number): number {
+  if (!(games > 0)) return 1;
+  const z = normalQuantile(1 - alpha) + normalQuantile(power);
+  return Math.min(1, z * sd * Math.sqrt(2 / games));
+}
+
 const inOpen01 = (x: number): boolean => x > 0 && x < 1;
 
 /** "5", "8.6": a share as percentage points, one decimal at most. */
@@ -99,6 +123,9 @@ const points = (x: number): string => {
   const s = (Math.round(x * 1000) / 10).toFixed(1);
   return s.endsWith(".0") ? s.slice(0, -2) : s;
 };
+
+/** 0.0512 -> "0.05": a placement score gain, two decimals. */
+const scorePoints = (x: number): string => (Math.round(x * 100) / 100).toFixed(2);
 
 /** 1408 -> "1,408". */
 const thousands = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
@@ -118,7 +145,8 @@ export function designExperiment(input: DesignInput): ExperimentDesign {
   const alpha = input.alpha ?? 0.05;
   const seats = input.seats ?? 4;
   const played = input.played ?? 0;
-  const { baseline, variants, gamesBudget } = input;
+  const { baseline, variants, gamesBudget, scoreSd } = input;
+  const minScoreEffect = input.minScoreEffect ?? 0.05;
   if (variants.length === 0) throw new Error("designExperiment: need at least one variant");
   const keys = new Set([baseline, ...variants]);
   if (keys.size !== variants.length + 1) {
@@ -141,12 +169,23 @@ export function designExperiment(input: DesignInput): ExperimentDesign {
   if (!(Number.isInteger(seats) && seats > 0)) {
     throw new Error(`designExperiment: seats must be a whole number > 0, got ${seats}`);
   }
+  if (scoreSd !== undefined && !(Number.isFinite(scoreSd) && scoreSd > 0 && scoreSd <= 1)) {
+    throw new Error(`designExperiment: scoreSd must be in (0, 1], got ${scoreSd}`);
+  }
+  if (!(minScoreEffect > 0 && minScoreEffect <= 1)) {
+    throw new Error(`designExperiment: minScoreEffect must be in (0, 1], got ${minScoreEffect}`);
+  }
 
   const armCount = variants.length + 1;
-  const alphaPerTest = alpha / variants.length;
-  const required = requiredGames(baseRate, minEffect, alphaPerTest, power);
+  const withScore = scoreSd !== undefined;
+  const alphaPerTest = alpha / (variants.length * (withScore ? 2 : 1));
   // A tiny slack keeps float noise (e.g. 988.0000000001) from adding a whole round of seats.
-  const requiredGamesPerArm = Math.ceil(required / seats - 1e-9) * seats;
+  const roundUp = (games: number): number => Math.ceil(games / seats - 1e-9) * seats;
+  const winRequired = roundUp(requiredGames(baseRate, minEffect, alphaPerTest, power));
+  const scoreRequired = withScore
+    ? roundUp(requiredScoreGames(scoreSd, minScoreEffect, alphaPerTest, power))
+    : 0;
+  const requiredGamesPerArm = withScore ? Math.max(winRequired, scoreRequired) : winRequired;
   const cap = Math.floor(Math.floor(gamesBudget / armCount) / seats) * seats;
   const complete = played >= requiredGamesPerArm;
   const toPlay = Math.ceil(Math.max(0, requiredGamesPerArm - played) / seats) * seats;
@@ -175,12 +214,24 @@ export function designExperiment(input: DesignInput): ExperimentDesign {
     alpha,
     seats,
   };
+  const scoreMde = withScore ? minDetectableScoreEffect(total, scoreSd, alphaPerTest, power) : 0;
+  if (withScore) {
+    design.score = {
+      sd: scoreSd,
+      minEffect: minScoreEffect,
+      requiredGamesPerArm: scoreRequired,
+      minDetectableEffect: scoreMde,
+    };
+  }
   if (total < requiredGamesPerArm) {
     const need = `A gain of ${points(minEffect)} points needs ${thousands(requiredGamesPerArm)} games per deck (${thousands(requiredGamesPerArm * armCount)} in all).`;
+    const seen = withScore
+      ? `a gain of ${points(mde)} points (${scorePoints(scoreMde)} in placement score)`
+      : `a gain of ${points(mde)} points`;
     design.warning =
       cap === 0
         ? `This budget is too small: ${armCount} decks need at least ${thousands(armCount * seats)} games for one game in each seat. ${need}`
-        : `This budget gives ${thousands(gamesPerArm)} games per deck${played > 0 ? ` (${thousands(total)} with earlier nights)` : ""}, enough to detect a gain of ${points(mde)} points, not ${points(minEffect)} points. ${need} Run it on ${nightsNeeded} ${played > 0 ? "more " : ""}nights; the counts add up.`;
+        : `This budget gives ${thousands(gamesPerArm)} games per deck${played > 0 ? ` (${thousands(total)} with earlier nights)` : ""}, enough to detect ${seen}, not ${points(minEffect)} points. ${need} Run it on ${nightsNeeded} ${played > 0 ? "more " : ""}nights; the counts add up.`;
   }
   return design;
 }

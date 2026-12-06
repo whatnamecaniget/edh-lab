@@ -138,6 +138,7 @@ export function podOutcome(
       endReason: g.endReason,
       ms: g.ms ?? 0,
       ...(g.firstSeat !== undefined ? { firstSeat: g.firstSeat } : {}),
+      ...(g.placements !== undefined ? { placements: g.placements } : {}),
     }),
   );
   const base = { unknownCards: parsed.unknownCards, warnings: parsed.warnings };

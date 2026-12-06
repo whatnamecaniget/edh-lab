@@ -127,14 +127,32 @@ interface LogFacts {
   firstSeat: number | null;
   /** Last global turn of each seat. */
   lastTurn: Map<number, number>;
+  /** Line index of each seat's last `Turn: Turn T` line. */
+  lastTurnLine: Map<number, number>;
   /** Line index of the last `Life` line naming each seat or `Damage` line dealing damage to it. */
   lastHit: Map<number, number>;
+  /**
+   * Per line index: the index of the first line of the unbroken run of `Damage` / `Life` lines it belongs to
+   * (its own index for any other line). Players last seen in one run went out together (T-121b).
+   */
+  runStart: number[];
 }
 
 /** What the game log (if any) says about turn order and who was hit last. */
 function logFacts(lines: readonly string[], names: SeatNames): LogFacts {
-  const facts: LogFacts = { last: null, firstSeat: null, lastTurn: new Map(), lastHit: new Map() };
+  const facts: LogFacts = {
+    last: null,
+    firstSeat: null,
+    lastTurn: new Map(),
+    lastTurnLine: new Map(),
+    lastHit: new Map(),
+    runStart: [],
+  };
+  let inRun = false;
   for (const [i, line] of lines.entries()) {
+    const hitLine = line.startsWith("Damage: ") || line.startsWith("Life: ");
+    facts.runStart[i] = hitLine && inRun ? (facts.runStart[i - 1] ?? i) : i;
+    inRun = hitLine;
     const turn = /^Turn: Turn (\d+) \((.*)\)$/.exec(line);
     if (turn?.[1] && turn[2] !== undefined) {
       const t = Number(turn[1]);
@@ -142,6 +160,7 @@ function logFacts(lines: readonly string[], names: SeatNames): LogFacts {
       const seat = seatOf(turn[2], names);
       if (seat !== null) {
         facts.lastTurn.set(seat, t);
+        facts.lastTurnLine.set(seat, i);
         if (t === 1) facts.firstSeat = seat;
       }
       continue;
@@ -180,6 +199,53 @@ function lastLossReason(losers: number[], reasons: EndReason[], log: LogFacts): 
   return top[0];
 }
 
+/** Loss text of a player who lost because an opponent won by a spell (CR 104.2b): every such loser lost at once. */
+const OPPONENT_WON = /^has lost because an opponent has won by spell '.+'$/;
+
+/**
+ * Finishing place per seat (1 = best), from the game log; undefined without a log. Forge prints no "player
+ * lost" line, so a loser is placed by the last log line that shows it still in the game: its last `Life` or
+ * `Damage` line (as `lastLossReason`) or its last own `Turn` line, whichever is later (a decked or
+ * Pact-of-Negation loser is not hit but loses on its own turn). An eliminated player is never named again
+ * (CR 800.4a), so the later that line, the later the knock-out. Losers last seen in the same unbroken run of
+ * `Damage` / `Life` lines (one combat damage step, one spell's damage) tie: state-based actions see them all at
+ * once (CR 704.3, 704.5a). Losers to an opponent's spell win lost at the same moment and tie too. Ties take the lowest place they span (2nd and 3rd tied are both 3rd), so a tie never
+ * earns more than its share. The winner is 1st; in a game nobody won (clock stop, draw) the survivors tie
+ * above every loser, so four survivors are all 4th and nobody gets the winner's place.
+ */
+function placementsOf(
+  seats: number,
+  winner: number | null,
+  lossReasons: readonly (string | null)[],
+  log: LogFacts,
+): number[] | undefined {
+  if (log.last === null) return undefined;
+  const lastSeen = (s: number): number => {
+    const at = Math.max(log.lastHit.get(s) ?? -1, log.lastTurnLine.get(s) ?? -1);
+    return at < 0 ? at : (log.runStart[at] ?? at);
+  };
+  const seatList = Array.from({ length: seats }, (_, i) => i);
+  const losers = seatList.filter((s) => s !== winner && lossReasons[s] != null);
+  const survivors = seatList.filter((s) => s !== winner && lossReasons[s] == null);
+  // Groups best first, each with a sort key; seats in a group tie.
+  const together = losers.filter((s) => OPPONENT_WON.test(lossReasons[s] ?? ""));
+  const apart = losers.filter((s) => !together.includes(s));
+  const groups: number[][] = [];
+  if (winner !== null) groups.push([winner]);
+  if (survivors.length > 0) groups.push(survivors);
+  if (together.length > 0) groups.push(together);
+  const byTime = new Map<number, number[]>();
+  for (const s of apart) byTime.set(lastSeen(s), [...(byTime.get(lastSeen(s)) ?? []), s]);
+  for (const t of [...byTime.keys()].sort((a, b) => b - a)) groups.push(byTime.get(t) as number[]);
+  const out = new Array<number>(seats).fill(seats);
+  let placed = 0;
+  for (const g of groups) {
+    placed += g.length;
+    for (const s of g) out[s] = placed;
+  }
+  return out;
+}
+
 function parseBlock(block: Block, header: SimHeader, fallbackIndex: number, warnings: string[]): GameResult {
   const names = header.seats;
   const { texts, outcomeTurn } = readOutcome(block.lines, names);
@@ -210,16 +276,21 @@ function parseBlock(block: Block, header: SimHeader, fallbackIndex: number, warn
     else if (!seenInReal(t)) warnings.push(`${tag}: loss text never seen in real Forge output: "${t}"`);
   }
 
-  const done = (winner: number | null, endReason: EndReason): GameResult => ({
-    index,
-    seats: names,
-    ...(log.firstSeat !== null ? { firstSeat: log.firstSeat } : {}),
-    winner,
-    turns,
-    endReason,
-    lossReasons,
-    ...(ms !== undefined ? { ms: Number(ms) } : {}),
-  });
+  /** `read`: false when the result itself could not be read; such a game gets no placements either. */
+  const done = (winner: number | null, endReason: EndReason, read = true): GameResult => {
+    const placements = read ? placementsOf(names.length, winner, lossReasons, log) : undefined;
+    return {
+      index,
+      seats: names,
+      ...(log.firstSeat !== null ? { firstSeat: log.firstSeat } : {}),
+      winner,
+      turns,
+      endReason,
+      lossReasons,
+      ...(placements ? { placements } : {}),
+      ...(ms !== undefined ? { ms: Number(ms) } : {}),
+    };
+  };
 
   if (!block.closed || (!win && !draw)) {
     warnings.push(
@@ -227,7 +298,7 @@ function parseBlock(block: Block, header: SimHeader, fallbackIndex: number, warn
         ? `${tag}: unreadable result line "${resultLine}"`
         : `${tag}: output ends before the game's result (truncated)`,
     );
-    return done(null, "unknown");
+    return done(null, "unknown", false);
   }
   if (draw) return done(null, "draw");
   const winners = names.flatMap((_, i) => (texts[i]?.startsWith("has won") ? [i] : []));
@@ -246,7 +317,7 @@ function parseBlock(block: Block, header: SimHeader, fallbackIndex: number, warn
   const winner = winners[0] ?? resultSeat;
   if (winner === null) {
     warnings.push(`${tag}: no winner could be read`);
-    return done(null, "unknown");
+    return done(null, "unknown", false);
   }
   if (resultSeat !== null && resultSeat !== winner) {
     warnings.push(`${tag}: Game Result names seat ${resultSeat} but Game Outcome seat ${winner}`);

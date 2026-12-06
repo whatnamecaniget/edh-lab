@@ -102,6 +102,7 @@ describe("runShard with a fake Forge", () => {
       endReason: "life",
       ms: 11322,
       firstSeat: 2,
+      placements: [1, 3, 2, 4],
     });
     expect(lines[1]?.podId).toBe("n-a0002-g1");
     expect(lines[1]?.seats).toEqual(["e", "a", "b", "c"]);
