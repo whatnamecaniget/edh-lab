@@ -951,3 +951,5 @@ paths: packages/core/test/rank/perf.test.ts
 goal: `ranks 500 commanders for 5,000 owned cards in under 500 ms` takes ~400 ms alone and fails when other test processes run (seen twice in session 10). Measure the median of 5 runs after one warm-up and keep the 500 ms threshold on the median (or raise the limit to 1,000 ms if the median is still tight); keep the assertion meaningful (a real regression to 2x must still fail).
 acceptance: test passes 5 times in a row while `pnpm --filter web test` runs in parallel; `pnpm --filter @edh-lab/core test` green.
 commands: pnpm --filter @edh-lab/core test && pnpm check
+
+Flaky notes (session 10): (1) CI run 47598117678 (docs-only commit 69974a9) failed once on e2e/pod.spec.ts:241 "screenshot: pod filled 390px light" (30 s timeout; the next run passed): candidate for a retry or a longer timeout on pod screenshots. (2) Timing-based unit tests (rank/perf median of 5, sim/profile "30,000 profiles in < 300 ms") fail locally while builders saturate the CPU (87% load); they pass alone and in CI so far. If CI ever shows them red, loosen like T-101.
