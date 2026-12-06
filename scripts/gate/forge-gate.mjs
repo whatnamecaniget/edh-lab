@@ -899,7 +899,12 @@ function rowCalibration() {
   let rerunSame = null;
   if (!opts.skipRecalibrate) {
     const dir = mkdtempSync(join(tmpdir(), "edh-gate-cal-"));
-    const calLogs = source.list("forge/calibration-logs").filter((f) => /\.(gz|log|txt)$/.test(f));
+    // Logs are named <night>-cNNNN; earlier calibration runs' logs stay on `data` for the keep-days window,
+    // so only this summary's night belongs to the published report.
+    const calNight = typeof calSummary.date === "string" ? calSummary.date : "";
+    const calLogs = source
+      .list("forge/calibration-logs")
+      .filter((f) => /\.(gz|log|txt)$/.test(f) && baseName(f).startsWith(`${calNight}-`));
     const logDir = join(dir, "logs");
     mkdirSync(logDir, { recursive: true });
     for (const [i, b] of source.many(calLogs).entries()) writeFileSync(join(logDir, baseName(calLogs[i])), b);
