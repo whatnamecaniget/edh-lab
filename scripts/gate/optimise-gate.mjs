@@ -3,8 +3,8 @@
 // table of docs/gate-p5.md). Until a real optimise run exists the rows print PENDING and the exit code is 0.
 //
 // Usage:
-//   node scripts/gate/optimise-gate.mjs [--ref origin/data | --data <dir>] [--request <file>] [--min-games n]
-//     [--alpha 0.05] [--out report.md] [--strict]
+//   node scripts/gate/optimise-gate.mjs [--ref origin/data | --data <dir>] [--request <file>] [--experiment id]
+//     [--min-games n] [--alpha 0.05] [--out report.md] [--strict]
 //
 // Data: by default `git cat-file origin/data:<path>` (run `git fetch origin data --depth 1` first); --data reads the
 // same layout from a directory. --request is the request JSON the guides were written from (guide.yml input,
@@ -14,7 +14,7 @@
 // Rows (docs/PLAN.md F12, F13, T-099):
 //   F12  at least one variant is "better" than its baseline at Holm-adjusted p < alpha (core judge)
 //   F13  every guide passes the card-name check
-// Exit: 0 unless --strict and a row FAILs (then 1); 2 on bad arguments.
+// Exit: 0 unless --strict and a row FAILs (then 1); 2 on bad arguments or a data source that cannot be read.
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -35,23 +35,31 @@ if (IS_MAIN && !process.execArgv.includes("--experimental-transform-types")) {
   process.exit(res.status ?? 1);
 }
 
-const { judge, checkGuide, normaliseCardName, MIN_JUDGE_GAMES } = await import(
-  "../../packages/core/src/index.ts"
-);
+const { judge, checkGuide, normaliseCardName } = await import("../../packages/core/src/index.ts");
+// The optimiser page's own design (budget one night, minEffect 0.05, 8 seats), so the gate waits for the same
+// requiredGamesPerArm the page shows.
+const { designFor } = await import("../../apps/web/src/lib/optimise/model.ts");
+
+/** Games per arm the page's design needs for these deck keys (baseline first), from core designExperiment. */
+export const requiredGamesFor = (keys) => designFor(keys, null)?.requiredGamesPerArm ?? 0;
 
 const TOTALS = "forge/optimise-totals.json.gz";
 const BRACKET = /\[\[([^\]]*)\]\]/g;
 const pct = (x, d = 1) => (x * 100).toFixed(d) + "%";
+const NIGHT_FILE = /^forge\/optimise-\d{4}-\d{2}-\d{2}-[^/]+\.json\.gz$/;
 
 // ---- pure checks (exported for the test) -----------------------------------------------------------------------
 
 /**
  * F12 from the published files. `totals` is optimise-totals.json.gz (or null), `runs` the parsed
  * optimise-<date>-<experiment>.json.gz night files. Experiments are grouped by experiment id; only runs the totals
- * hold count (inTotals !== false). minGames per experiment = the games the design planned per arm (sum over its
- * runs of groups.planned x gamesPerPod), unless given.
+ * hold count (inTotals !== false). minGames per experiment = max(the games the runs planned per arm, the design's
+ * requiredGamesPerArm for the experiment's decks), so nothing is judged before the full design is in; --min-games
+ * overrides it. `experiment` (id or unique prefix) judges only that experiment. With several experiments judged
+ * no correction is applied across them: each is judged on its own (Holm over its own variants) and the row is
+ * PASS when any one has a better variant.
  */
-export function checkF12(totals, runs, { alpha = 0.05, minGames } = {}) {
+export function checkF12(totals, runs, { alpha = 0.05, minGames, experiment } = {}) {
   if (!totals || !Array.isArray(totals.counts) || runs.length === 0) {
     return {
       status: "PENDING",
@@ -60,8 +68,10 @@ export function checkF12(totals, runs, { alpha = 0.05, minGames } = {}) {
   }
   const held = new Set(totals.nights ?? []);
   const byExp = new Map();
+  const covered = new Set();
   for (const r of runs) {
     if (r.inTotals === false || !held.has(r.date + "/" + r.experiment)) continue;
+    covered.add(r.date + "/" + r.experiment);
     const e = byExp.get(r.experiment) ?? {
       baseline: r.baseline,
       arms: r.arms,
@@ -74,26 +84,66 @@ export function checkF12(totals, runs, { alpha = 0.05, minGames } = {}) {
     e.runs += 1;
     byExp.set(r.experiment, e);
   }
+  const warnings = [...held]
+    .filter((n) => !covered.has(n) && (!experiment || n.split("/")[1]?.startsWith(experiment)))
+    .map(
+      (n) =>
+        "- WARNING: " +
+        n +
+        " is in the totals but has no night file with inTotals true, so its planned games are unknown (the design's requirement still applies)",
+    );
   if (byExp.size === 0) {
     return { status: "PENDING", detail: "optimise files exist but none of their runs is in the totals" };
+  }
+  let ids = [...byExp.keys()].sort();
+  if (experiment) {
+    ids = ids.filter((id) => id.startsWith(experiment));
+    if (ids.length !== 1) {
+      return {
+        status: "FAIL",
+        detail:
+          ids.length === 0
+            ? "no experiment " + experiment + " in the totals (have: " + [...byExp.keys()].join(", ") + ")"
+            : "--experiment " + experiment + " matches " + ids.length + " experiments; give more of the id",
+      };
+    }
   }
   const countsOf = new Map(totals.counts.map((c) => [c.key, c]));
   const rows = [];
   let anyBetter = false;
-  for (const [id, e] of [...byExp].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+  for (const id of ids) {
+    const e = byExp.get(id);
     const base = countsOf.get(e.baseline);
     const variantKeys = e.arms.filter((a) => a.role === "variant").map((a) => a.key);
-    const variants = variantKeys.map((k) => countsOf.get(k)).filter(Boolean);
-    if (!base || variants.length === 0) {
-      rows.push({ experiment: id, error: "counts missing from the totals" });
+    const missing = [e.baseline, ...variantKeys].filter((k) => !countsOf.has(k));
+    if (!base || variantKeys.length === 0 || missing.length > 0) {
+      rows.push({
+        experiment: id,
+        error:
+          "counts missing from the totals for " +
+          (missing.map((k) => k.slice(0, 8)).join(", ") || "its variants"),
+      });
       continue;
     }
-    const j = judge({ baseline: base, variants, alpha, minGames: minGames ?? e.planned });
+    const required = requiredGamesFor([e.baseline, ...variantKeys]);
+    const j = judge({
+      baseline: base,
+      variants: variantKeys.map((k) => countsOf.get(k)),
+      alpha,
+      minGames: minGames ?? Math.max(e.planned, required),
+    });
     if (j.variants.some((v) => v.verdict === "better")) anyBetter = true;
-    rows.push({ experiment: id, planned: e.planned, complete: e.complete, runs: e.runs, judgement: j });
+    rows.push({
+      experiment: id,
+      planned: e.planned,
+      required,
+      complete: e.complete,
+      runs: e.runs,
+      judgement: j,
+    });
   }
   const lines = rows.map((r) => {
-    if (r.error) return "- " + r.experiment + ": " + r.error;
+    if (r.error) return "- " + r.experiment.slice(0, 8) + ": ERROR " + r.error;
     const b = r.judgement.baseline;
     const vs = r.judgement.variants
       .map(
@@ -125,23 +175,39 @@ export function checkF12(totals, runs, { alpha = 0.05, minGames } = {}) {
       b.wins +
       "/" +
       b.games +
-      "); planned " +
+      "); needs " +
+      r.judgement.minGames +
+      " games per arm (planned " +
       r.planned +
-      " games per arm, complete " +
+      ", design " +
+      r.required +
+      "), complete " +
       r.complete +
       "; " +
       vs
     );
   });
+  if (rows.length > 1) {
+    lines.push(
+      "- NOTE: " +
+        rows.length +
+        " experiments judged, each on its own; no correction across experiments. Use --experiment <id> to judge one.",
+    );
+  }
+  lines.push(...warnings);
+  const hasError = rows.some((r) => r.error);
   const verdicts = rows.flatMap((r) => r.judgement?.variants ?? []);
   const unfinished = verdicts.length > 0 && verdicts.every((v) => !v.complete);
+  const status = hasError ? "FAIL" : anyBetter ? "PASS" : "FAIL";
   return {
-    status: anyBetter ? "PASS" : "FAIL",
-    detail: anyBetter
-      ? "at least one variant is better than its baseline at adjusted p < " + alpha
-      : unfinished
-        ? "no verdict yet: no variant has the planned number of games (run the experiment again)"
-        : "no variant is better than its baseline at adjusted p < " + alpha,
+    status,
+    detail: hasError
+      ? "an experiment has decks missing from the totals"
+      : anyBetter
+        ? "at least one variant is better than its baseline at adjusted p < " + alpha
+        : unfinished
+          ? "no verdict yet: no variant has the games the full design needs (run the experiment again)"
+          : "no variant is better than its baseline at adjusted p < " + alpha,
     lines,
   };
 }
@@ -192,16 +258,12 @@ export function checkF13(guides, oracleNames, decks = new Map()) {
   const full = results.filter((r) => r.mode === "full").length;
   return {
     status: failed.length === 0 ? "PASS" : "FAIL",
-    detail:
-      results.length -
-      failed.length +
-      " of " +
-      results.length +
-      " guides pass (" +
-      full +
-      " checked against the full deck, " +
-      (results.length - full) +
-      " from the file alone)",
+    partial: failed.length === 0 && full < results.length,
+    detail: `${
+      failed.length === 0 && full < results.length
+        ? "PARTIAL, only card names were checked for the guides without a deck (pass --request for the real gate): "
+        : ""
+    }${results.length - failed.length} of ${results.length} guides pass (${full} checked against the full deck, ${results.length - full} from the file alone)`,
     lines: failed.map((r) => "- " + r.name + ": " + r.problems.slice(0, 5).join("; ")),
   };
 }
@@ -217,12 +279,15 @@ export function renderReport(rows, overall) {
 export function overallStatus(rows) {
   if (rows.some((r) => r.status === "FAIL")) return "FAILED";
   if (rows.some((r) => r.status === "PENDING")) return "pending run";
-  return "PASSED";
+  return rows.some((r) => r.partial) ? "PASSED (partial: F13 checked card names only)" : "PASSED";
 }
 
 // ---- data access ---------------------------------------------------------------------------------------------
 function makeSource(opts) {
   if (opts.data) {
+    if (!existsSync(opts.data) || !statSync(opts.data).isDirectory()) {
+      throw new Error("--data " + opts.data + " is not a directory");
+    }
     const walk = (rel) =>
       readdirSync(join(opts.data, rel)).flatMap((n) => {
         const r = rel + "/" + n;
@@ -233,6 +298,16 @@ function makeSource(opts) {
       read: (p) => (existsSync(join(opts.data, p)) ? readFileSync(join(opts.data, p)) : null),
       list: (dir) => (existsSync(join(opts.data, dir)) ? walk(dir) : []),
     };
+  }
+  try {
+    execFileSync("git", ["rev-parse", "--verify", "--quiet", opts.ref + "^{commit}"], {
+      cwd: REPO,
+      stdio: "ignore",
+    });
+  } catch {
+    throw new Error(
+      opts.ref + " is not a git ref here (run: git fetch origin data --depth 1, or use --data <dir>)",
+    );
   }
   const git = (args) => {
     try {
@@ -262,7 +337,7 @@ export function parseArgv(argv) {
     const k = argv[i];
     if (k === "--strict") o.strict = true;
     else if (
-      ["--ref", "--data", "--request", "--out", "--min-games", "--alpha"].includes(k) &&
+      ["--ref", "--data", "--request", "--out", "--min-games", "--alpha", "--experiment"].includes(k) &&
       argv[i + 1] !== undefined
     ) {
       const v = argv[++i];
@@ -270,6 +345,10 @@ export function parseArgv(argv) {
         k === "--min-games" || k === "--alpha" ? Number(v) : v;
     } else throw new Error("bad argument: " + k);
   }
+  if (o.minGames !== undefined && !(Number.isFinite(o.minGames) && o.minGames >= 0)) {
+    throw new Error("--min-games must be a number >= 0");
+  }
+  if (!(o.alpha > 0 && o.alpha < 1)) throw new Error("--alpha must be a number between 0 and 1");
   return o;
 }
 
@@ -280,16 +359,22 @@ async function main() {
   } catch (e) {
     console.error(
       e.message +
-        "\nusage: optimise-gate.mjs [--ref r | --data dir] [--request f.json] [--min-games n] [--alpha p] [--out f.md] [--strict]",
+        "\nusage: optimise-gate.mjs [--ref r | --data dir] [--request f.json] [--experiment id] [--min-games n] [--alpha p] [--out f.md] [--strict]",
     );
     process.exit(2);
   }
-  const source = makeSource(opts);
+  let source;
+  try {
+    source = makeSource(opts);
+  } catch (e) {
+    console.error(e.message);
+    process.exit(2);
+  }
   const totalsBuf = source.read(TOTALS);
   const totals = totalsBuf ? parseJson(totalsBuf, true) : null;
   const runs = source
     .list("forge")
-    .filter((p) => /\/optimise-\d{4}-\d{2}-\d{2}-.+\.json\.gz$/.test(p))
+    .filter((p) => NIGHT_FILE.test(p))
     .map((p) => parseJson(source.read(p), true));
   const guides = source
     .list("guide")
@@ -313,7 +398,10 @@ async function main() {
     }
   }
 
-  const f12 = { id: "F12", ...checkF12(totals, runs, { alpha: opts.alpha, minGames: opts.minGames }) };
+  const f12 = {
+    id: "F12",
+    ...checkF12(totals, runs, { alpha: opts.alpha, minGames: opts.minGames, experiment: opts.experiment }),
+  };
   const f13 =
     guides.length > 0 && !cards
       ? {
@@ -326,10 +414,12 @@ async function main() {
   const overall = overallStatus(rows);
   const report = renderReport(rows, overall) + "\n\nData: " + source.label + "\n";
   console.log(report);
-  for (const r of rows) console.log(r.status + " " + r.id + ": " + r.detail);
+  for (const r of rows)
+    console.log(r.status + " " + r.id + (r.partial ? " (names only)" : "") + ": " + r.detail);
+  const pending = rows.filter((r) => r.status === "PENDING").map((r) => r.id);
   if (overall === "pending run")
     console.log(
-      "Gate status: pending run (no real optimise run on the data branch yet; see docs/gate-p5.md).",
+      "Gate status: pending run (" + pending.join(", ") + " waiting for real data; see docs/gate-p5.md).",
     );
   if (opts.out) writeFileSync(opts.out, report);
   if (opts.strict && overall === "FAILED") process.exit(1);

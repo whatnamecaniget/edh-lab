@@ -12,14 +12,25 @@ failed here and list the blocking task.
 | F12 | At least one variant is `better` than its baseline at Holm-adjusted p < 0.05 | core `judge` over `forge/optimise-totals.json.gz`; one experiment per `forge/optimise-<date>-<experiment>.json.gz` (baseline, variant arms, planned games) |
 | F13 | Every guide passes the card-name check                                       | core `checkGuide` on every `guide/*.json`                                                                                                                  |
 
-F12 details: only runs the totals hold count. `minGames` per experiment is the games the design planned per arm
-(sum over its runs of `groups.planned x gamesPerPod`); below that a variant stays inconclusive, so a half-finished
-experiment reads "no verdict yet" and not a false PASS (override with `--min-games`). Totals add up per deck
-key, so a baseline reused in several experiments is judged on all its games.
+F12 details: only runs the totals hold count. A verdict needs the full design: `minGames` per experiment is the
+larger of the games the runs planned per arm (sum of `groups.planned x gamesPerPod`) and the design's
+`requiredGamesPerArm`, computed with core `designExperiment` and the optimiser page's own settings
+(`apps/web/src/lib/optimise/model.ts`: one night of 2,192 games, minEffect 0.05, 8 seats, the experiment's
+variants). Three arms need 1,256 games per arm, which is two nights: after night 1 (728 each) the row prints
+"no verdict yet" (FAIL), not a PASS, however large the difference. Judging only once the planned sample is in
+keeps the false-positive rate at its design level; looking after every night would inflate it. `--min-games`
+overrides the threshold (only for checks, not for the real gate). Totals add up per deck key, so a baseline
+reused in several experiments is judged on all its games. A variant or baseline missing from the totals is an
+ERROR row and FAILs F12. A run in the totals without a night file with `inTotals: true` prints a warning.
+
+With several experiments each is judged on its own (Holm over its own variants) and no correction is applied
+across experiments; the output says so. Use `--experiment <id>` (the id or a unique prefix, as in
+`optimise-<date>-<id>.json.gz`) to judge only the weakened-baseline experiment. Night files are read only
+directly in `forge/`, not in subfolders such as `forge/ai-experiment/`.
 
 F13 details: with `--request <file>` (the request the guides were written from) each guide is re-checked against
 its full deck (names, only deck cards outside matchup notes, card count, colour identity, commanders); the deck is
-matched by `deckKey`, then by `deckId`. Without it the guide file alone is checked: the recorded `check.ok` must be
+matched by `deckKey`, then by `deckId`. Without it the guide file alone is checked, and F13 prints "PASS (names only)" and the gate ends "PASSED (partial)": only names were checked, not the deck. The check is: the recorded `check.ok` must be
 true, and every `[[Card Name]]` in the text and every card in `check.cards` must be a real card in `cards.json.gz`.
 Pass `--request` for the real gate.
 
@@ -28,8 +39,11 @@ Pass `--request` for the real gate.
 ```
 git fetch origin data --depth 1
 node scripts/gate/optimise-gate.mjs --request request.json   # prints PASS / FAIL / PENDING per row, exit 0
+node scripts/gate/optimise-gate.mjs --request request.json --experiment <id>   # judge one experiment
 node scripts/gate/optimise-gate.mjs --request request.json --strict --out gate-p5-report.md   # exit 1 on FAIL
 ```
+
+A data source that cannot be read (`origin/data` not fetched, a bad `--data` directory) and bad option values exit 2; they never read as PENDING.
 
 Other options: `--data <dir>` (an extracted `data` branch instead of `origin/data`), `--alpha`, `--min-games`.
 Tests: `node --test scripts/gate/optimise-gate.test.mjs` (synthetic data, also run by CI's

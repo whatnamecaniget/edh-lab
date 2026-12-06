@@ -96,18 +96,23 @@ const run = (dir, extra = []) =>
   );
 
 /** Totals and one night file for a weakened baseline (8 good cards swapped for filler) against its variant. */
-const experiment = (baseWins, varWins, games = 200, planned = 200) => ({
-  "forge/optimise-totals.json.gz": gz({
-    schema: 1,
-    updated: "2026-12-07",
-    nights: ["2026-12-07/exp1"],
-    counts: [counts("base", games, baseWins), counts("fix", games, varWins)],
-    timeouts: { base: 0, fix: 0 },
-  }),
-  "forge/optimise-2026-12-07-exp1.json.gz": gz(
-    night("exp1", "2026-12-07", ["base", "fix"], { planned, complete: planned }),
-  ),
-});
+// Wins are given per 200 games and scaled; the default 2000 games per arm is above the 2-arm design.
+const experiment = (baseWins0, varWins0, games = 2000, planned = 2000) => {
+  const baseWins = Math.round((baseWins0 * games) / 200);
+  const varWins = Math.round((varWins0 * games) / 200);
+  return {
+    "forge/optimise-totals.json.gz": gz({
+      schema: 1,
+      updated: "2026-12-07",
+      nights: ["2026-12-07/exp1"],
+      counts: [counts("base", games, baseWins), counts("fix", games, varWins)],
+      timeouts: { base: 0, fix: 0 },
+    }),
+    "forge/optimise-2026-12-07-exp1.json.gz": gz(
+      night("exp1", "2026-12-07", ["base", "fix"], { planned, complete: planned }),
+    ),
+  };
+};
 
 const guideFile = (text, extra = {}) => ({
   schema: 1,
@@ -240,4 +245,138 @@ test("F13 FAIL when guides exist but cards.json.gz is missing", () => {
 
 test("bad argument exits 2", () => {
   assert.equal(run(dataDir({}), ["--nope"]).status, 2);
+});
+
+/** Three arms (baseline + 2 variants): the page's design needs 1256 games per arm, two nights of 728. */
+const threeArms = (games, nights = ["2026-12-07/exp3"], planned = 728, extra = {}) => ({
+  "forge/optimise-totals.json.gz": gz({
+    schema: 1,
+    updated: "2026-12-07",
+    nights,
+    counts: [
+      counts("base", games, Math.round(games * 0.1)),
+      counts("v1", games, Math.round(games * 0.4)),
+      counts("v2", games, Math.round(games * 0.3)),
+    ],
+    timeouts: { base: 0, v1: 0, v2: 0 },
+  }),
+  "forge/optimise-2026-12-07-exp3.json.gz": gz(
+    night("exp3", "2026-12-07", ["base", "v1", "v2"], { planned, complete: planned }),
+  ),
+  ...extra,
+});
+
+test("F12: night 1 of 3 arms (728 each, design needs 1256) prints no verdict yet even with a huge effect", () => {
+  const r = run(dataDir({ "cards.json.gz": gz(cards), ...threeArms(728) }));
+  assert.match(r.stdout, /FAIL F12/);
+  assert.match(r.stdout, /no verdict yet/);
+  assert.match(r.stdout, /design 1256/);
+});
+
+test("F12: after the full design (2 nights, 1456 each) the same effect is a PASS", () => {
+  const r = run(
+    dataDir({
+      "cards.json.gz": gz(cards),
+      ...threeArms(1456, ["2026-12-07/exp3", "2026-12-08/exp3"], 728, {
+        "forge/optimise-2026-12-08-exp3.json.gz": gz(
+          night("exp3", "2026-12-08", ["base", "v1", "v2"], { planned: 728, complete: 728 }),
+        ),
+      }),
+    }),
+  );
+  assert.match(r.stdout, /PASS F12/);
+});
+
+test("F12: a variant missing from the totals is an error row, not dropped", () => {
+  const files = threeArms(1456, ["2026-12-07/exp3"], 1456);
+  files["forge/optimise-totals.json.gz"] = gz({
+    schema: 1,
+    updated: "2026-12-07",
+    nights: ["2026-12-07/exp3"],
+    counts: [counts("base", 1456, 100), counts("v1", 1456, 900)],
+    timeouts: {},
+  });
+  const r = run(dataDir({ "cards.json.gz": gz(cards), ...files }));
+  assert.match(r.stdout, /FAIL F12/);
+  assert.match(r.stdout, /ERROR counts missing/);
+});
+
+test("F12: --experiment judges only the named experiment; several are noted as uncorrected", () => {
+  const files = {
+    ...threeArms(1456, ["2026-12-07/exp3", "2026-12-07/exp1"], 1456),
+    ...experiment(40, 90),
+  };
+  files["forge/optimise-totals.json.gz"] = gz({
+    schema: 1,
+    updated: "2026-12-07",
+    nights: ["2026-12-07/exp1", "2026-12-07/exp3"],
+    counts: [
+      counts("base", 1456, 146),
+      counts("v1", 1456, 582),
+      counts("v2", 1456, 437),
+      counts("fix", 1456, 146),
+    ],
+    timeouts: {},
+  });
+  const both = run(dataDir({ "cards.json.gz": gz(cards), ...files }));
+  assert.match(both.stdout, /no correction across experiments/);
+  const one = run(dataDir({ "cards.json.gz": gz(cards), ...files }), ["--experiment", "exp3"]);
+  assert.doesNotMatch(one.stdout, /no correction across experiments/);
+  assert.match(one.stdout, /PASS F12/);
+  const none = run(dataDir({ "cards.json.gz": gz(cards), ...files }), ["--experiment", "zzz"]);
+  assert.match(none.stdout, /FAIL F12/);
+});
+
+test("F12: a run in the totals without a night file warns", () => {
+  const files = experiment(40, 90);
+  files["forge/optimise-totals.json.gz"] = gz({
+    schema: 1,
+    updated: "2026-12-07",
+    nights: ["2026-12-07/exp1", "2026-12-06/exp1"],
+    counts: [counts("base", 200, 40), counts("fix", 200, 90)],
+    timeouts: {},
+  });
+  const r = run(dataDir({ "cards.json.gz": gz(cards), ...files }));
+  assert.match(r.stdout, /WARNING: 2026-12-06\/exp1/);
+});
+
+test("F12: night files in a subfolder of forge/ are ignored", () => {
+  const files = experiment(40, 90);
+  const moved = {};
+  for (const [p, v] of Object.entries(files))
+    moved[p.replace("forge/optimise-2026", "forge/ai-experiment/optimise-2026")] = v;
+  const r = run(dataDir({ "cards.json.gz": gz(cards), ...moved }));
+  assert.match(r.stdout, /PENDING F12/);
+});
+
+test("data source that cannot be read exits 2, not PENDING", () => {
+  assert.equal(run(join(tmpdir(), "edh-gate5-does-not-exist")).status, 2);
+  const r = spawnSync(
+    process.execPath,
+    ["--experimental-transform-types", "--no-warnings", cli, "--ref", "origin/no-such-ref"],
+    { encoding: "utf8" },
+  );
+  assert.equal(r.status, 2);
+});
+
+test("bad --min-games and --alpha exit 2", () => {
+  const d = dataDir({});
+  assert.equal(run(d, ["--min-games", "abc"]).status, 2);
+  assert.equal(run(d, ["--min-games", "-1"]).status, 2);
+  assert.equal(run(d, ["--alpha", "2"]).status, 2);
+  assert.equal(run(d, ["--alpha", "x"]).status, 2);
+});
+
+test("F13 without --request says plainly that only names were checked; pending line names only pending rows", () => {
+  const r = run(
+    dataDir({
+      "cards.json.gz": gz(cards),
+      "guide/k1.json": JSON.stringify(guideFile("Play [[Swamp]].")),
+    }),
+  );
+  assert.match(r.stdout, /PASS F13 \(names only\)/);
+  assert.match(r.stdout, /PARTIAL, only card names/);
+  assert.match(r.stdout, /Gate: pending run/);
+  assert.match(r.stdout, /Gate status: pending run \(F12 waiting/);
+  assert.doesNotMatch(r.stdout, /\(F12, F13/);
 });
