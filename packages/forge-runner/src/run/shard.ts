@@ -24,7 +24,13 @@ import { type DeckFile, deckFiles, type Layouts } from "./decks.ts";
 import { forgeJarIn } from "./jar.ts";
 import { DEFAULT_SAMPLE_PODS, pickSample } from "./plan.ts";
 import { type ForgeCommand, isOutOfMemory, type PodOutcome, podOutcome, type RawRun, runPod } from "./pod.ts";
-import { type GameRecord, MAX_WARNINGS, type PodFailure, type ShardResult } from "./types.ts";
+import {
+  type GameRecord,
+  MAX_REPLAY_WARNINGS,
+  MAX_WARNINGS,
+  type PodFailure,
+  type ShardResult,
+} from "./types.ts";
 
 export type KeepLogs = "all" | "sample" | "none";
 
@@ -143,6 +149,7 @@ export async function runShard(opts: RunShardOptions): Promise<ShardResult> {
   const logs: string[] = [];
   const replays: string[] = [];
   const warnings = new Map<string, string[]>();
+  const replayWarnings = new Map<string, string[]>();
   const started = new Set<string>();
   let retries = 0;
 
@@ -182,7 +189,7 @@ export async function runShard(opts: RunShardOptions): Promise<ShardResult> {
         replays.push(rel);
       } catch (e) {
         const msg = `${r.podId}: replay not written (${e instanceof Error ? e.message : String(e)})`;
-        warnings.set(pod.id, [...(warnings.get(pod.id) ?? []), msg]);
+        replayWarnings.set(pod.id, [...(replayWarnings.get(pod.id) ?? []), msg]);
         log(msg);
       }
     }
@@ -275,7 +282,10 @@ export async function runShard(opts: RunShardOptions): Promise<ShardResult> {
     unknownCards,
     logs,
     replays,
-    warnings: opts.plan.flatMap((p) => warnings.get(p.id) ?? []).slice(0, MAX_WARNINGS),
+    warnings: [
+      ...opts.plan.flatMap((p) => warnings.get(p.id) ?? []).slice(0, MAX_WARNINGS),
+      ...opts.plan.flatMap((p) => replayWarnings.get(p.id) ?? []).slice(0, MAX_REPLAY_WARNINGS),
+    ],
     ms: now() - t0,
     results,
   };

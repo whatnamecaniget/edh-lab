@@ -5,8 +5,8 @@ import {
   createAccumulator,
   type GoldfishOptions,
   mergeAccumulators,
-  runBatch,
 } from "@edh-lab/core";
+import { type DeckCache, handleBatch } from "./batch";
 import type { WorkerRequest, WorkerResponse } from "./protocol";
 
 export interface GoldfishProgress {
@@ -39,34 +39,16 @@ export function defaultPoolSize(): number {
   return Math.max(1, Math.min(8, cores - 1));
 }
 
-function runSafely(
-  deck: CompiledDeck | undefined,
-  cache: { runId: number; deck: CompiledDeck } | null,
-  m: WorkerRequest,
-): { response: WorkerResponse; cache: { runId: number; deck: CompiledDeck } | null } {
-  const next = deck ? { runId: m.runId, deck } : cache;
-  try {
-    if (!next || next.runId !== m.runId) throw new Error("deck not loaded for this run");
-    const t0 = performance.now();
-    const acc = runBatch(next.deck, m.opts, m.batchIndex, m.games);
-    const ms = performance.now() - t0;
-    return { response: { type: "done", runId: m.runId, batchIndex: m.batchIndex, acc, ms }, cache: next };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return { response: { type: "error", runId: m.runId, batchIndex: m.batchIndex, message }, cache: next };
-  }
-}
-
 /** A same-thread stand-in for a Worker, used when Worker is unavailable. Yields to the event loop per batch. */
 class InlineWorker {
   onmessage: ((e: MessageEvent<WorkerResponse>) => void) | null = null;
   onerror: ((e: ErrorEvent) => void) | null = null;
-  private cache: { runId: number; deck: CompiledDeck } | null = null;
+  private cache: DeckCache | null = null;
   private dead = false;
   postMessage(m: WorkerRequest): void {
     setTimeout(() => {
       if (this.dead) return;
-      const r = runSafely(m.deck, this.cache, m);
+      const r = handleBatch(this.cache, m);
       this.cache = r.cache;
       this.onmessage?.({ data: r.response } as MessageEvent<WorkerResponse>);
     }, 0);

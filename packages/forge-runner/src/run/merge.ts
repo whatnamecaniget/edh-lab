@@ -22,6 +22,7 @@ import { isCalibrationDeck } from "./decks.ts";
 import {
   type GameRecord,
   type LatestFile,
+  MAX_REPLAY_WARNINGS,
   MAX_WARNINGS,
   type NightPlan,
   type PodFailure,
@@ -233,7 +234,7 @@ export function mergeNight(input: MergeInput): MergeOutput {
       seatBias: pods.length > 0 ? seatBias(pods.map(toPodResult)) : null,
       warnings: [...plan.warnings, ...warnings, ...input.shards.flatMap((s) => s.shard.warnings ?? [])].slice(
         0,
-        MAX_WARNINGS,
+        MAX_WARNINGS + MAX_REPLAY_WARNINGS,
       ),
     },
     calibrationFile: calibration.length > 0 ? `calibration-${date}.json.gz` : null,

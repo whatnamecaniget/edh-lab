@@ -6,7 +6,7 @@ import { collectCalibration, DO_NOTHING_PREFIX } from "../../src/calibrate/colle
 import { decodeReplay } from "../../src/replay/index.ts";
 import { DO_NOTHING_IDS, deckFiles, doNothingDecks } from "../../src/run/decks.ts";
 import { retryHeap, runShard } from "../../src/run/shard.ts";
-import type { GameRecord } from "../../src/run/types.ts";
+import { type GameRecord, MAX_REPLAY_WARNINGS, MAX_WARNINGS } from "../../src/run/types.ts";
 import { cleanTmp, deck, FAKE, fakeForgeDir, gauntlet, pod, scenario, tmp } from "./helpers.ts";
 
 const decks = gauntlet([
@@ -432,6 +432,40 @@ describe("runShard with a fake Forge", () => {
         expect.stringMatching(/^n-a0001-g2: replay not written \(no game 2 in the log/),
       ]);
     }, 20_000);
+
+    it("replay warnings have their own cap and do not use up the game-warning cap", async () => {
+      const seat = (n: number) => `Ai(${n})-P${n}`;
+      const played = MAX_WARNINGS + 5;
+      const games = played + MAX_REPLAY_WARNINGS + 10;
+      const block = (g: number): string[] => [
+        "Game Outcome: Turn 5",
+        `Game Outcome: ${seat(1)} has lost because life total reached 0`,
+        `Game Outcome: ${seat(2)} has won because all opponents have lost`,
+        `Game Outcome: ${seat(3)} has lost for unknown reason (this is a bug)`,
+        `Game Outcome: ${seat(4)} has lost because life total reached 0`,
+        "",
+        `Game Result: Game ${g} ended in 1000 ms. ${seat(2)} has won!`,
+        "",
+      ];
+      const stdoutText = [
+        `${seat(1)} vs ${seat(2)} vs ${seat(3)} vs ${seat(4)} - ${games} games of Commander seed 1`,
+        ...Array.from({ length: played }, (_, i) => block(i + 1)).flat(),
+      ].join("\n");
+      // Forge plays `played` games (each with a game warning), then the clock hangs: the rest are timeouts with a
+      // record but no log text, so their replays fail.
+      scenario(root, { stdoutText, hangMs: 30_000 });
+      const r = await runShard({
+        ...base(),
+        plan: [pod("n-a0001", ["a", "b", "c", "d"], 1)],
+        sample: ["n-a0001"],
+        gamesPerPod: games,
+        timeoutSec: 1.5,
+        replays: true,
+      });
+      const replayWarnings = r.warnings.filter((w) => /replay not written/.test(w));
+      expect(r.warnings.length - replayWarnings.length).toBe(MAX_WARNINGS);
+      expect(replayWarnings).toHaveLength(MAX_REPLAY_WARNINGS);
+    }, 30_000);
   });
 });
 
