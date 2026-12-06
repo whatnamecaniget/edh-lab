@@ -733,7 +733,7 @@ acceptance:
 
 ### T-082 Gate P4 verification (F9-F11, calibration)
 
-phase: P4 · priority: 1 · deps: T-074, T-075, T-077, T-079, T-081 + owner push + first nightly run · model: sonnet/medium · status: gate FAILED first run (F10/F11, blocked by T-088); re-run `node scripts/gate/forge-gate.mjs --strict` after one clean nightly on a new date
+phase: P4 · priority: 1 · deps: T-074, T-075, T-077, T-079, T-081 + owner push + first nightly run · model: sonnet/medium · status: done (Gate P4 PASS 2026-12-06: nightly 47586012116, strict gate exit 0 on d9ce629; docs/gate-p4.md re-check section; CAL refresh run 47598059565 pending on current engine)
 paths: docs/gate-p4.md, scripts/gate/forge-gate.mjs
 goal: Verify the P4 done-when checks with evidence in the format of docs/gate-p1.md: (1) F9 >= 2,000 games in one nightly run within free Actions limits, with win rates and intervals; (2) F10 every claim in a sample report has resolvable evidence; (3) F11 any 5 nightly games open and play to the end; (4) calibration table within tolerance or a follow-up task per miss; (5) unknown cards < 2% of archetype cards.
 acceptance: all rows PASS, or the gate is marked failed with the blocking task listed. Until the repo is pushed and a nightly has run, the gate status is "pending run" and the orchestrator works on the Phase 3 follow-ups.
@@ -933,3 +933,11 @@ paths: scripts/gate/optimise-gate.mjs (new), docs/gate-p5.md (new)
 goal: Script that reads `data` (`forge/optimise-totals.json.gz`, `guide/*.json`), runs `judge` on the accumulated counts and `checkGuide` on every guide, and prints PASS/FAIL per row: F12 (at least one variant `better` at adjusted p < 0.05 against its baseline; use a deliberately weakened baseline deck, e.g. 8 good cards swapped for filler, so the effect is large enough to detect), F13 (every guide passes the card-name check).
 acceptance: all rows PASS, or the gate is marked failed with the blocking task listed. Until a real run exists the status is "pending run".
 commands: node scripts/gate/optimise-gate.mjs && pnpm check && pnpm test && pnpm build
+
+### T-100 Gate script: stop pinning run ids and job minutes
+
+phase: P4 · priority: 3 · deps: T-082 · model: haiku/medium · status: todo
+paths: scripts/gate/forge-gate.mjs
+goal: `NIGHTLY_RUN` and `CALIBRATION_RUN` are hard-coded (47574133622 and 47571615299, with wall and job minutes), so a report for a newer night prints the wrong run. Read the run id from `gh run list --workflow forge-nightly.yml --status success` by the `date` of `forge/summary.json` (and the calibration run from `forge/calibration-summary.json`), and compute wall and job minutes from `gh run view <id> --json jobs` (keep the pinned values only for `--offline`).
+acceptance: `node scripts/gate/forge-gate.mjs` for the 2026-12-06 night prints run 47586012116 with 18 jobs' minutes; `--offline` unchanged; `pnpm check` green.
+commands: node scripts/gate/forge-gate.mjs --out D:/Temp/report.md && pnpm check
