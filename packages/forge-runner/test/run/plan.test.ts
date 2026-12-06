@@ -366,6 +366,10 @@ describe("optimise requests (T-094)", () => {
       const tiny = night(opt(arms, { games: 1 }));
       expect(tiny.optimise?.groups).toHaveLength(4);
       expect(tiny.optimise?.gamesPerArm).toBe(8);
+      expect(tiny.warnings.join(" ")).toMatch(
+        /optimise: 1 games fit, but the smallest experiment is 32 \(4 seats x 4 decks x 2 games a pod\): playing 32/,
+      );
+      expect(night(opt(arms, { games: 32 })).warnings.join(" ")).not.toMatch(/smallest experiment/);
       const cut = night(opt(arms, { games: 5000 }));
       expect(cut.warnings.join(" ")).toMatch(/request: 5000 games asked, 2192 fit the budget/);
       expect((cut.optimise?.gamesPerArm ?? 0) * 4).toBeLessThanOrEqual(2192);

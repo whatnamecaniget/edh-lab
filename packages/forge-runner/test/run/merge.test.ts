@@ -2,8 +2,11 @@ import { type ArmCounts, accumulate } from "@edh-lab/core";
 import { describe, expect, it } from "vitest";
 import { doNothingDecks } from "../../src/run/decks.ts";
 import {
+  experimentId,
   mergeNight,
   type OptimiseNightFile,
+  type OptimiseTotalsFile,
+  optimiseFileName,
   parseOptimiseNight,
   parseOptimiseTotals,
   pruneList,
@@ -203,18 +206,20 @@ describe("optimise results (T-094)", () => {
     g(1, 2, ["a", "b", "c", "d"], 1),
     g(2, 1, ["e", "b", "c", "d"], 0),
     g(2, 2, ["e", "b", "c", "d"], 0),
-    g(3, 1, ["c", "a", "d", "b"], null),
+    g(3, 1, ["c", "a", "d", "b"], null), // a timeout: a game for "a" that nobody won
     g(3, 2, ["c", "a", "d", "b"], 1),
     g(4, 1, ["c", "e", "d", "b"], 1),
     g(4, 2, ["c", "e", "d", "b"], 0),
   ];
 
-  it("counts every arm's games, wins and per-opponent records as core ArmCounts", () => {
+  it("counts every arm's games, wins, timeouts and per-opponent records as core ArmCounts", () => {
     const m = mergeNight({ plan: optPlan, decks, shards: [shard(full)] });
-    expect(m.optimiseFile).toBe(`optimise-${NIGHT}.json.gz`);
+    const experiment = experimentId("ka", ["ke"]);
+    expect(m.optimiseFile).toBe(`optimise-${NIGHT}-${experiment}.json.gz`);
     expect(m.optimise).toEqual({
       schema: 1,
       date: NIGHT,
+      experiment,
       baseline: "ka",
       arms: [
         { key: "ka", id: "a", name: "Deck a", role: "baseline" },
@@ -238,9 +243,17 @@ describe("optimise results (T-094)", () => {
           opponents: { b: { games: 4, wins: 3 }, c: { games: 4, wins: 3 }, d: { games: 4, wins: 3 } },
         },
       ],
+      timeouts: [1, 0],
+      inTotals: true,
     });
     // The optimise pods are ordinary games of the night's results too.
     expect(m.results.pods).toHaveLength(8);
+  });
+
+  it("names an experiment by its baseline and variant set, in any order", () => {
+    expect(experimentId("ka", ["k1", "k2"])).toBe(experimentId("ka", ["k2", "k1"]));
+    expect(experimentId("ka", ["k1", "k2"])).not.toBe(experimentId("k1", ["ka", "k2"]));
+    expect(experimentId("ka", ["k1"])).not.toBe(experimentId("ka", ["k2"]));
   });
 
   it("counts only groups every arm played in full, so the arms keep the same opponents and games", () => {
@@ -251,6 +264,7 @@ describe("optimise results (T-094)", () => {
       ["ka", 2, 1],
       ["ke", 2, 2],
     ]);
+    expect(m.optimise?.timeouts).toEqual([0, 0]);
     expect(m.summary.warnings.join(" ")).toMatch(/optimise: 1 of 2 opponent groups incomplete/);
     // No complete group: nothing to publish for the experiment.
     const none = mergeNight({ plan: optPlan, decks, shards: [shard(full.slice(0, 3))] });
@@ -264,20 +278,29 @@ describe("optimise results (T-094)", () => {
     expect(m.optimiseFile).toBeNull();
   });
 
-  const nightFile = (date: string, counts: ArmCounts[]): OptimiseNightFile => ({
-    schema: 1,
-    date,
-    baseline: counts[0]?.key ?? "",
-    arms: counts.map((c, i) => ({
-      key: c.key,
-      id: c.key,
-      name: c.key,
-      role: i === 0 ? "baseline" : "variant",
-    })),
-    gamesPerPod: 2,
-    groups: { planned: 1, complete: 1 },
-    counts,
-  });
+  const nightFile = (date: string, counts: ArmCounts[], timeouts?: number[]): OptimiseNightFile => {
+    const baseline = counts[0]?.key ?? "";
+    return {
+      schema: 1,
+      date,
+      experiment: experimentId(
+        baseline,
+        counts.slice(1).map((c) => c.key),
+      ),
+      baseline,
+      arms: counts.map((c, i) => ({
+        key: c.key,
+        id: c.key,
+        name: c.key,
+        role: i === 0 ? "baseline" : "variant",
+      })),
+      gamesPerPod: 2,
+      groups: { planned: 1, complete: 1 },
+      counts,
+      timeouts: timeouts ?? counts.map(() => 0),
+      inTotals: true,
+    };
+  };
   const arm = (
     key: string,
     games: number,
@@ -291,20 +314,27 @@ describe("optimise results (T-094)", () => {
     opponents: Object.fromEntries(Object.entries(opp).map(([o, [n, w]]) => [o, { games: n, wins: w }])),
   });
 
-  it("sums two nights for the same deck key; a changed list starts a new key", () => {
-    const n1 = nightFile("2026-12-04", [arm("ka", 8, 2, { x: [8, 2] }), arm("k1", 8, 3, { x: [8, 3] })]);
-    const n2 = nightFile("2026-12-05", [
-      arm("ka", 8, 1, { x: [4, 1], y: [4, 0] }),
-      arm("k2", 8, 4, { y: [8, 4] }),
-    ]);
+  it("sums two nights for the same deck key, timeouts too; a changed list starts a new key", () => {
+    const n1 = nightFile(
+      "2026-12-04",
+      [arm("ka", 8, 2, { x: [8, 2] }), arm("k1", 8, 3, { x: [8, 3] })],
+      [1, 2],
+    );
+    const n2 = nightFile(
+      "2026-12-05",
+      [arm("ka", 8, 1, { x: [4, 1], y: [4, 0] }), arm("k2", 8, 4, { y: [8, 4] })],
+      [3, 0],
+    );
     const t1 = updateOptimiseTotals(null, n1, null);
     expect(t1.warnings).toEqual([]);
+    expect(t1.inTotals).toBe(true);
     const t2 = updateOptimiseTotals(t1.totals, n2, null);
     expect(t2.totals).toEqual({
       schema: 1,
       updated: "2026-12-05",
-      nights: ["2026-12-04", "2026-12-05"],
+      nights: [`2026-12-04/${n1.experiment}`, `2026-12-05/${n2.experiment}`],
       counts: accumulate([n1.counts, n2.counts]),
+      timeouts: { k1: 2, k2: 0, ka: 4 },
     });
     const ka = t2.totals.counts.find((c) => c.key === "ka");
     expect(ka).toEqual({
@@ -317,37 +347,70 @@ describe("optimise results (T-094)", () => {
     expect(t2.totals.counts.map((c) => c.key)).toEqual(["k1", "k2", "ka"]);
   });
 
-  it("replaces an earlier run of the same night instead of counting it twice", () => {
-    const n1 = nightFile("2026-12-04", [arm("ka", 8, 2, { x: [8, 2] }), arm("k1", 8, 3, { x: [8, 3] })]);
-    const first = nightFile("2026-12-05", [arm("ka", 8, 1, { y: [8, 1] }), arm("k2", 8, 4, { y: [8, 4] })]);
-    const rerun = nightFile("2026-12-05", [
-      arm("ka", 16, 5, { z: [16, 5] }),
-      arm("k1", 16, 6, { z: [16, 6] }),
-    ]);
-    const before = updateOptimiseTotals(updateOptimiseTotals(null, n1, null).totals, first, null).totals;
-    const after = updateOptimiseTotals(before, rerun, first);
-    expect(after.totals).toEqual(
-      updateOptimiseTotals(updateOptimiseTotals(null, n1, null).totals, rerun, null).totals,
-    );
-    expect(after.totals.counts.find((c) => c.key === "k2")).toBeUndefined();
-    expect(after.warnings.join(" ")).toMatch(/replaced the earlier run of 2026-12-05/);
+  it("keeps two different experiments run on one date: both count, each is its own run", () => {
+    const a = nightFile("2026-12-05", [arm("ka", 8, 2, { x: [8, 2] }), arm("k1", 8, 3, { x: [8, 3] })]);
+    const b = nightFile("2026-12-05", [arm("kb", 8, 1, { y: [8, 1] }), arm("k2", 8, 4, { y: [8, 4] })]);
+    // Same baseline, other variants: a different experiment too.
+    const c = nightFile("2026-12-05", [arm("ka", 8, 4, { z: [8, 4] }), arm("k3", 8, 5, { z: [8, 5] })]);
+    const ta = updateOptimiseTotals(null, a, null).totals;
+    const tb = updateOptimiseTotals(ta, b, null);
+    const tc = updateOptimiseTotals(tb.totals, c, null);
+    expect(tb.warnings).toEqual([]);
+    expect(tc.warnings).toEqual([]);
+    expect(tc.totals.nights).toEqual([a, b, c].map((n) => `2026-12-05/${n.experiment}`).sort());
+    expect(tc.totals.counts).toEqual(accumulate([a.counts, b.counts, c.counts]));
+    expect(new Set([a, b, c].map((n) => optimiseFileName(n.date, n.experiment))).size).toBe(3);
   });
 
-  it("never counts a night twice: totals that already hold it without the earlier file stay as they were", () => {
+  it("replaces an earlier run of the same experiment on its date instead of counting it twice", () => {
+    const n1 = nightFile("2026-12-04", [arm("ka", 8, 2, { x: [8, 2] }), arm("k1", 8, 3, { x: [8, 3] })]);
+    const other = nightFile("2026-12-05", [arm("kb", 8, 1, { y: [8, 1] }), arm("k2", 8, 4, { y: [8, 4] })]);
+    const first = nightFile(
+      "2026-12-05",
+      [arm("ka", 8, 1, { y: [8, 1] }), arm("k1", 8, 4, { y: [8, 4] })],
+      [2, 1],
+    );
+    const rerun = nightFile(
+      "2026-12-05",
+      [arm("ka", 16, 5, { z: [16, 5] }), arm("k1", 16, 6, { z: [16, 6] })],
+      [1, 1],
+    );
+    const upTo = (...runs: OptimiseNightFile[]) =>
+      runs.reduce<OptimiseTotalsFile | null>((t, n) => updateOptimiseTotals(t, n, null).totals, null);
+    const after = updateOptimiseTotals(upTo(n1, other, first), rerun, first);
+    expect(after.inTotals).toBe(true);
+    expect(after.totals).toEqual(upTo(n1, other, rerun));
+    expect(after.totals.timeouts).toEqual({ k1: 1, k2: 0, ka: 1, kb: 0 });
+    expect(after.warnings.join(" ")).toMatch(
+      new RegExp(`replaced the earlier run of 2026-12-05/${first.experiment}`),
+    );
+  });
+
+  it("never counts a run twice: totals that hold it without a usable earlier file stay as they were", () => {
     const n = nightFile("2026-12-05", [arm("ka", 8, 1, {}), arm("k1", 8, 2, {})]);
     const t = updateOptimiseTotals(null, n, null).totals;
     const again = updateOptimiseTotals(t, n, null);
     expect(again.totals).toEqual(t);
-    expect(again.warnings.join(" ")).toMatch(/already holds 2026-12-05/);
+    expect(again.inTotals).toBe(false);
+    expect(again.warnings.join(" ")).toMatch(/already holds 2026-12-05\/.*inTotals: false/);
+    // That run's file is marked inTotals: false, so a later re-run cannot subtract numbers the totals never held.
+    const kept = { ...n, counts: [arm("ka", 4, 0, {}), arm("k1", 4, 4, {})], inTotals: false };
+    const later = updateOptimiseTotals(t, n, kept);
+    expect(later.totals).toEqual(t);
+    expect(later.inTotals).toBe(false);
+    expect(later.warnings.join(" ")).toMatch(/never in the totals/);
   });
 
   it("reads published files back and refuses malformed totals", () => {
     const n = nightFile("2026-12-05", [arm("ka", 8, 1, { x: [8, 1] }), arm("k1", 8, 2, {})]);
     const t = updateOptimiseTotals(null, n, null).totals;
     expect(parseOptimiseNight(JSON.parse(JSON.stringify(n)))).toEqual(n);
+    const { inTotals: _, ...noFlag } = n;
+    expect(parseOptimiseNight(JSON.parse(JSON.stringify(noFlag)))).toEqual(n);
     expect(parseOptimiseNight({ schema: 1 })).toBeNull();
     expect(parseOptimiseTotals(JSON.parse(JSON.stringify(t)))).toEqual(t);
     expect(() => parseOptimiseTotals({ schema: 1, nights: "x" })).toThrow(/optimise-totals/);
+    expect(() => parseOptimiseTotals({ ...t, nights: ["2026-12-05"] })).toThrow(/optimise-totals/);
     expect(() =>
       parseOptimiseTotals({ ...t, counts: [{ key: "ka", games: 1, wins: 2, nights: 1 }] }),
     ).toThrow(/optimise-totals/);
@@ -378,5 +441,10 @@ describe("pruneList", () => {
 
   it("rejects a bad date", () => {
     expect(() => pruneList(files, "soon", 14)).toThrow();
+  });
+
+  it("never prunes the optimise files (T-094): an experiment adds up across nights", () => {
+    const old = ["optimise-2026-10-01-0123456789abcdef.json.gz", "optimise-totals.json.gz"];
+    expect(pruneList([...files, ...old], "2026-12-05", 14)).toEqual(pruneList(files, "2026-12-05", 14));
   });
 });

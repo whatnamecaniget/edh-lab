@@ -36,9 +36,9 @@ Merges the shard outputs under --shards (every folder holding a shard.json or a 
 published under forge/ on the data branch, written into --out: results-<date>.json.gz, latest.json,
 summary.json, logs/<pod id>.log.gz, replays/<game id>.json.gz and, when calibration pods were played,
 calibration-<date>.json.gz, calibration-summary.json (their cost) and calibration-logs/<pod id>.log.gz.
-When the plan holds an optimise request: optimise-<date>.json.gz and ${OPTIMISE_TOTALS_FILE} (every night
-summed by deck key; a night merged again replaces its earlier counts).
-Then deletes dated files in --out older than --keep-days. With fewer than --min-games regular games it writes
+When the plan holds an optimise request: optimise-<date>-<experiment>.json.gz and ${OPTIMISE_TOTALS_FILE}
+(every run summed by deck key; the same experiment merged again on its date replaces its earlier counts).
+Then deletes dated files in --out older than --keep-days (never the optimise files). With fewer than --min-games regular games it writes
 only the calibration files (latest.json, the last good results, stays); with no game at all it writes nothing
 and exits 3.
 
@@ -143,10 +143,12 @@ export function removeNightFiles(dir: string, night: string): number {
 const readGzJson = (path: string): unknown => JSON.parse(gunzipSync(readFileSync(path)).toString("utf8"));
 
 /**
- * The totals after this night (read before anything is written, so unreadable totals stop the merge with
- * nothing changed). The night's earlier file, if any, is what a same-night re-run replaces in the totals.
+ * The totals after this run (read before anything is written, so unreadable totals stop the merge with nothing
+ * changed). The run's earlier night file (same date and experiment), if any, is what a re-run replaces in the
+ * totals. Sets `merged.optimise.inTotals` and adds the totals' warnings to `merged.summary` (summary.json and
+ * stderr).
  */
-function optimiseTotals(out: string, merged: MergeOutput, io: CliIo): OptimiseTotalsFile | null {
+function optimiseTotals(out: string, merged: MergeOutput): OptimiseTotalsFile | null {
   if (!merged.optimise || !merged.optimiseFile) return null;
   const totalsPath = join(out, OPTIMISE_TOTALS_FILE);
   let prev: OptimiseTotalsFile | null = null;
@@ -168,8 +170,9 @@ function optimiseTotals(out: string, merged: MergeOutput, io: CliIo): OptimiseTo
       earlier = null;
     }
   }
-  const { totals, warnings } = updateOptimiseTotals(prev, merged.optimise, earlier);
-  for (const w of warnings) io.err(`warning: ${w}`);
+  const { totals, inTotals, warnings } = updateOptimiseTotals(prev, merged.optimise, earlier);
+  merged.optimise.inTotals = inTotals;
+  merged.summary.warnings.push(...warnings);
   return totals;
 }
 
@@ -198,13 +201,14 @@ export function main(argv: readonly string[], io: CliIo): Promise<number> {
       return 3;
     }
 
-    const totals = regular ? optimiseTotals(out, merged, io) : null;
+    const totals = regular ? optimiseTotals(out, merged) : null;
     mkdirSync(out, { recursive: true });
     if (regular) {
       writeFileSync(join(out, merged.resultsFile), gzipSync(JSON.stringify(merged.results)));
       writeFileSync(join(out, "latest.json"), `${JSON.stringify(merged.latest, null, 1)}\n`);
       writeFileSync(join(out, "summary.json"), `${JSON.stringify(merged.summary, null, 1)}\n`);
-      // The night file replaces a same-night leftover (a re-run); the totals already had its counts swapped.
+      // The night file replaces its own earlier copy (a re-run of the same experiment that date), whose counts the
+      // totals already swapped; with inTotals: false when the totals could not take it.
       if (totals && merged.optimise && merged.optimiseFile) {
         writeFileSync(join(out, merged.optimiseFile), gzipSync(JSON.stringify(merged.optimise)));
         writeFileSync(join(out, OPTIMISE_TOTALS_FILE), gzipSync(JSON.stringify(totals)));
@@ -279,6 +283,7 @@ export function main(argv: readonly string[], io: CliIo): Promise<number> {
                 arms: merged.optimise.arms.length,
                 gamesPerArm: merged.optimise.counts[0]?.games ?? 0,
                 groups: merged.optimise.groups,
+                inTotals: merged.optimise.inTotals,
               }
             : null,
       }),

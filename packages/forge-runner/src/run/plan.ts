@@ -312,8 +312,8 @@ export interface OptimiseInput {
 }
 
 /**
- * The optimise block (T-094): opponent triples, each played in all 4 seat rotations (the deck under test in seat
- * 0, 1, 2, 3; the opponents keep their cyclic order after it). One rotation of one triple is a group; every arm
+ * The optimise block (T-094): opponent triples, each played in 4 rotations; the deck under test sits in seat 0..3
+ * in the four rotations, and the opponents keep the same order after it. One rotation of one triple is a group; every arm
  * plays every group once, with the group's seed, so all arms meet the same opponents in the same seats in the
  * same number of games. Triples = games / (gamesPerPod x 4 x arms), at least 1. Within a group the arms come in a
  * seeded random order, so the shard stripes (pod j → shard j mod S) do not tie one arm to some runners (a slow
@@ -418,6 +418,12 @@ export function buildNightPlan(input: NightPlanInput): NightPlanOutput {
       );
     } else {
       const games = Math.min(request.games, left);
+      const smallest = SEATS * requestDecks.length * gpp;
+      if (games < smallest) {
+        warnings.push(
+          `optimise: ${games} games fit, but the smallest experiment is ${smallest} (4 seats x ${requestDecks.length} decks x ${gpp} games a pod): playing ${smallest}`,
+        );
+      }
       const made = planOptimise({ night, seed, arms: requestDecks, pool: archIds, games, gamesPerPod: gpp });
       pods.push(...made.pods);
       optimise = made.optimise;

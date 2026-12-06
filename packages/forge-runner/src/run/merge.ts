@@ -8,14 +8,15 @@
  * - `calibration-<date>.json.gz` when the night had calibration pods (kept out of the win rates);
  * - `logs/<pod id>.log.gz`: the shards' kept logs, copied as they are;
  * - `replays/<game id>.json.gz`: the shards' replays (T-080), copied as they are;
- * - `optimise-<date>.json.gz` when the night played an optimise request (T-094): per deck key, games, wins and
- *   per-opponent records (core `ArmCounts`), and `optimise-totals.json.gz`, every night's counts summed by core
- *   `accumulate` (`updateOptimiseTotals`).
+ * - `optimise-<date>-<experiment>.json.gz` when the night played an optimise request (T-094): per deck key, games,
+ *   wins, timeouts and per-opponent records (core `ArmCounts`), and `optimise-totals.json.gz`, every run's counts
+ *   summed by core `accumulate` (`updateOptimiseTotals`). Neither is ever pruned.
  * Pure; the CLI does the file work. `pruneList` says which dated files are older than the retention window.
  */
 import {
   type ArmCounts,
   accumulate,
+  deckKey,
   type Gauntlet,
   type GauntletDeckStats,
   mergeResults,
@@ -119,8 +120,21 @@ export interface MergeInput {
 }
 
 export const OPTIMISE_SCHEMA = 1;
-/** Undated, so `pruneList` never removes it; the dated night files go after `--keep-days`. */
+/** Undated and never pruned; so are the `optimise-<date>-<experiment>` night files (`pruneList`). */
 export const OPTIMISE_TOTALS_FILE = "optimise-totals.json.gz";
+
+/**
+ * Id of an experiment: core `deckKey` over the baseline key (as "commander") and the variant keys (as cards), so
+ * it is the same for the same baseline and variant set in any order. Two experiments on one date get different
+ * night files and different `nights` entries in the totals.
+ */
+export function experimentId(baseline: string, variants: readonly string[]): string {
+  return deckKey({ commanders: [{ oid: baseline }], cards: variants.map((k) => ({ oid: k, qty: 1 })) });
+}
+
+/** `optimise-<date>-<experiment>.json.gz` (dated, so the name sorts by night; never pruned). */
+export const optimiseFileName = (date: string, experiment: string): string =>
+  `optimise-${date}-${experiment}.json.gz`;
 
 /** One deck of a night's experiment, as the app shows it. */
 export interface OptimiseArmInfo {
@@ -132,10 +146,12 @@ export interface OptimiseArmInfo {
   role: "baseline" | "variant";
 }
 
-/** `forge/optimise-<date>.json.gz` (T-094): one night of an optimiser experiment. */
+/** `forge/optimise-<date>-<experiment>.json.gz` (T-094): one run of an optimiser experiment. */
 export interface OptimiseNightFile {
   schema: number;
   date: string;
+  /** `experimentId(baseline, variant keys)`. */
+  experiment: string;
   /** Key of the baseline deck (the request's first deck). */
   baseline: string;
   /** Baseline first, then the variants, in request order. */
@@ -148,17 +164,26 @@ export interface OptimiseNightFile {
   groups: { planned: number; complete: number };
   /** Per deck (`arms` order): games, wins, `nights: 1`, and games and wins against each opponent deck id. */
   counts: ArmCounts[];
+  /** Per deck (`arms` order): games stopped by a clock (counted in `games`, nobody won them). */
+  timeouts: number[];
+  /**
+   * False when the totals could not take this run (they already held its date and experiment, but the earlier
+   * file was missing or did not match): its counts are only here, and a later re-run never subtracts them.
+   */
+  inTotals: boolean;
 }
 
-/** `forge/optimise-totals.json.gz` (T-094): every published night's counts summed by deck key (core `accumulate`). */
+/** `forge/optimise-totals.json.gz` (T-094): every published run's counts summed by deck key (core `accumulate`). */
 export interface OptimiseTotalsFile {
   schema: number;
-  /** Date of the night merged last. */
+  /** Date of the run merged last. */
   updated: string;
-  /** Dates whose counts are in `counts`, oldest first (a night is never counted twice). */
+  /** Runs whose counts are in `counts`, `<date>/<experiment>`, sorted (a run is never counted twice). */
   nights: string[];
-  /** Sorted by key; `nights` per deck = nights it was played. */
+  /** Sorted by key; `nights` per deck = runs it was played in. */
   counts: ArmCounts[];
+  /** Games stopped by a clock, per deck key (every key of `counts`). */
+  timeouts: Record<string, number>;
 }
 
 export interface MergeOutput {
@@ -170,8 +195,9 @@ export interface MergeOutput {
   calibration: GameRecord[];
   /** Null when the run had no calibration game. */
   calibrationSummary: CalibrationRunSummary | null;
-  /** `optimise-<date>.json.gz`, or null when the night had no optimise request or no full opponent group. */
+  /** `optimiseFileName(...)`, or null when the night had no optimise request or no full opponent group. */
   optimiseFile: string | null;
+  /** `inTotals` is true here; the CLI sets it from `updateOptimiseTotals`. */
   optimise: OptimiseNightFile | null;
 }
 
@@ -209,9 +235,11 @@ function mergeOptimise(
     warnings.push("optimise: no opponent group was played in full, nothing published for the experiment");
     return { file: null, warnings };
   }
+  const timeouts: number[] = [];
   const counts = o.arms.map((arm, i): ArmCounts => {
     let games = 0;
     let wins = 0;
+    let stopped = 0;
     // Opponent ids are data: a Map keeps a key such as "__proto__" an ordinary entry.
     const opponents = new Map<string, SeatRecord>();
     for (const group of complete) {
@@ -219,6 +247,7 @@ function mergeOptimise(
         const won = r.winner !== null && r.seats[r.winner] === arm.id ? 1 : 0;
         games++;
         wins += won;
+        if (r.endReason === "timeout") stopped++;
         for (const s of r.seats) {
           if (s === arm.id) continue;
           const prev = opponents.get(s) ?? { games: 0, wins: 0 };
@@ -226,6 +255,7 @@ function mergeOptimise(
         }
       }
     }
+    timeouts.push(stopped);
     return {
       key: arm.key,
       games,
@@ -241,11 +271,17 @@ function mergeOptimise(
     file: {
       schema: OPTIMISE_SCHEMA,
       date: plan.night,
+      experiment: experimentId(
+        baseline,
+        o.arms.slice(1).map((a) => a.key),
+      ),
       baseline,
       arms: o.arms.map((a) => ({ key: a.key, id: a.id, name: names.get(a.id) ?? a.id, role: a.role })),
       gamesPerPod: plan.gamesPerPod,
       groups: { planned: o.groups.length, complete: complete.length },
       counts,
+      timeouts,
+      inTotals: true,
     },
   };
 }
@@ -279,45 +315,88 @@ function subtractCounts(total: readonly ArmCounts[], part: readonly ArmCounts[])
   return [...out.values()];
 }
 
+/** Timeouts per key: `base` plus `sign` x the run's, kept only for the keys of `counts`. Throws below 0. */
+function addTimeouts(
+  base: Readonly<Record<string, number>>,
+  run: OptimiseNightFile,
+  sign: 1 | -1,
+  counts: readonly ArmCounts[],
+): Record<string, number> {
+  const m = new Map(Object.entries(base));
+  run.counts.forEach((c, i) => {
+    const n = (m.get(c.key) ?? 0) + sign * (run.timeouts[i] ?? 0);
+    if (n < 0) throw new Error(`deck ${c.key} has fewer timeouts in the totals than in the night`);
+    m.set(c.key, n);
+  });
+  return Object.fromEntries(counts.map((c) => [c.key, m.get(c.key) ?? 0]));
+}
+
+/** `<date>/<experiment>`: one run's entry in `OptimiseTotalsFile.nights`. */
+export const runId = (night: Pick<OptimiseNightFile, "date" | "experiment">): string =>
+  `${night.date}/${night.experiment}`;
+
+const sameArms = (a: OptimiseNightFile, b: OptimiseNightFile): boolean =>
+  a.baseline === b.baseline &&
+  a.counts.length === b.counts.length &&
+  a.counts
+    .map((c) => c.key)
+    .sort()
+    .join() ===
+    b.counts
+      .map((c) => c.key)
+      .sort()
+      .join();
+
 /**
- * Adds a night to the totals with core `accumulate`. A night the totals already hold (the same night merged again:
- * a re-run of the publish job, or a second run that day) replaces its earlier counts, `earlier` being the
- * `optimise-<date>.json.gz` published before; without it the totals stay as they were, so no game counts twice.
+ * Adds a run to the totals with core `accumulate`. Runs are told apart by date and experiment, so two different
+ * experiments on one date both count. The same run merged again (a re-run of the publish job, or the same
+ * experiment dispatched twice that day) replaces its earlier counts: `earlier` is its night file published before,
+ * which must have the same decks and be in the totals. Otherwise the totals stay as they were (`inTotals: false`
+ * for this run's file), so no game counts twice and a later re-run never subtracts what the totals never held.
  */
 export function updateOptimiseTotals(
   prev: OptimiseTotalsFile | null,
   night: OptimiseNightFile,
   earlier: OptimiseNightFile | null,
-): { totals: OptimiseTotalsFile; warnings: string[] } {
+): { totals: OptimiseTotalsFile; inTotals: boolean; warnings: string[] } {
   const warnings: string[] = [];
+  const run = runId(night);
   let base: readonly ArmCounts[] = prev?.counts ?? [];
+  let timeouts: Record<string, number> = prev?.timeouts ?? {};
   let nights = prev?.nights ?? [];
-  if (prev && nights.includes(night.date)) {
+  if (prev && nights.includes(run)) {
     const keep = (why: string) => {
       warnings.push(
-        `optimise: ${OPTIMISE_TOTALS_FILE} already holds ${night.date} and ${why}: totals kept as they were (this run's counts are only in optimise-${night.date}.json.gz)`,
+        `optimise: ${OPTIMISE_TOTALS_FILE} already holds ${run} and ${why}: totals kept as they were (this run's counts are only in ${optimiseFileName(night.date, night.experiment)}, marked inTotals: false)`,
       );
-      return { totals: prev, warnings };
+      return { totals: prev, inTotals: false, warnings };
     };
-    if (earlier?.date !== night.date) return keep("its earlier night file is missing");
+    if (!earlier || runId(earlier) !== run || !sameArms(earlier, night)) {
+      return keep("its earlier night file is missing or names other decks");
+    }
+    if (earlier.inTotals === false) return keep("its earlier night file was never in the totals");
     try {
       base = subtractCounts(base, earlier.counts);
+      timeouts = addTimeouts(timeouts, earlier, -1, base);
     } catch (e) {
       return keep(`its earlier night file does not match (${e instanceof Error ? e.message : String(e)})`);
     }
-    nights = nights.filter((d) => d !== night.date);
+    nights = nights.filter((d) => d !== run);
     const games = earlier.counts.map((c) => c.games).join("/");
     warnings.push(
-      `optimise: replaced the earlier run of ${night.date} in the totals (it had ${games} games per deck)`,
+      `optimise: replaced the earlier run of ${run} in the totals (it had ${games} games per deck)`,
     );
   }
+  const counts = accumulate([base, night.counts]);
   return {
     warnings,
+    inTotals: true,
     totals: {
       schema: OPTIMISE_SCHEMA,
       updated: night.date,
-      nights: [...nights, night.date].sort(),
-      counts: accumulate([base, night.counts]),
+      nights: [...nights, run].sort(),
+      counts,
+      timeouts: addTimeouts(timeouts, night, 1, counts),
     },
   };
 }
@@ -334,25 +413,30 @@ const isArmCounts = (v: unknown): v is ArmCounts =>
   (v.nights === undefined || isCount(v.nights)) &&
   (v.opponents === undefined || (isObj(v.opponents) && Object.values(v.opponents).every(isRecord)));
 const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const isRun = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}\/\S+$/.test(v);
 
-/** A published `optimise-<date>.json.gz`, or null when it is not one. */
+/** A published optimise night file, or null when it is not one. `inTotals` absent reads as true. */
 export function parseOptimiseNight(v: unknown): OptimiseNightFile | null {
   if (
     !isObj(v) ||
     v.schema !== OPTIMISE_SCHEMA ||
     !isDate(v.date) ||
+    typeof v.experiment !== "string" ||
     typeof v.baseline !== "string" ||
     !Array.isArray(v.arms) ||
     !Array.isArray(v.counts) ||
-    !v.counts.every(isArmCounts)
+    !v.counts.every(isArmCounts) ||
+    !Array.isArray(v.timeouts) ||
+    !v.timeouts.every(isCount) ||
+    (v.inTotals !== undefined && typeof v.inTotals !== "boolean")
   ) {
     return null;
   }
-  return v as unknown as OptimiseNightFile;
+  return { ...(v as unknown as OptimiseNightFile), inTotals: v.inTotals !== false };
 }
 
 /**
- * The published `optimise-totals.json.gz`. Throws on anything else: the totals hold every earlier night, so a
+ * The published `optimise-totals.json.gz`. Throws on anything else: the totals hold every earlier run, so a
  * file that cannot be read must stop the merge rather than be replaced.
  */
 export function parseOptimiseTotals(v: unknown): OptimiseTotalsFile {
@@ -360,10 +444,11 @@ export function parseOptimiseTotals(v: unknown): OptimiseTotalsFile {
     throw new Error(`${OPTIMISE_TOTALS_FILE} is not a valid totals file (${what}): fix or remove it on data`);
   };
   if (!isObj(v) || v.schema !== OPTIMISE_SCHEMA) return bad("schema");
-  if (!Array.isArray(v.nights) || !v.nights.every(isDate)) return bad("nights");
+  if (!Array.isArray(v.nights) || !v.nights.every(isRun)) return bad("nights");
   if (!isDate(v.updated)) return bad("updated");
   if (!Array.isArray(v.counts) || !v.counts.every(isArmCounts)) return bad("counts");
   if (new Set(v.counts.map((c) => c.key)).size !== v.counts.length) return bad("a deck key twice");
+  if (!isObj(v.timeouts) || !Object.values(v.timeouts).every(isCount)) return bad("timeouts");
   return v as unknown as OptimiseTotalsFile;
 }
 
@@ -486,7 +571,7 @@ export function mergeNight(input: MergeInput): MergeOutput {
     calibrationFile: calibration.length > 0 ? `calibration-${date}.json.gz` : null,
     calibration,
     calibrationSummary: calibrationSummary(input, calibration, all.length),
-    optimiseFile: optimise.file ? `optimise-${date}.json.gz` : null,
+    optimiseFile: optimise.file ? optimiseFileName(date, optimise.file.experiment) : null,
     optimise: optimise.file,
   };
 }
@@ -497,13 +582,15 @@ const DATED = /(\d{4}-\d{2}-\d{2})/;
 /**
  * Files under `forge/` (paths relative to it) whose name carries a date more than `keepDays` - 1 days before
  * `today`: with keepDays = 14, today and the 13 nights before it stay. Undated files (latest.json,
- * summary.json) always stay.
+ * summary.json) always stay, and so do the optimise files: they are tiny, and an experiment adds up across nights.
  */
 export function pruneList(paths: readonly string[], today: string, keepDays: number): string[] {
   const t = Date.parse(`${today}T00:00:00Z`);
   if (Number.isNaN(t)) throw new Error(`pruneList: bad date ${today}`);
   return paths.filter((p) => {
-    const m = DATED.exec(p.split("/").at(-1) ?? "");
+    const name = p.split("/").at(-1) ?? "";
+    if (name.startsWith("optimise-")) return false;
+    const m = DATED.exec(name);
     if (!m?.[1]) return false;
     const d = Date.parse(`${m[1]}T00:00:00Z`);
     return !Number.isNaN(d) && (t - d) / DAY_MS >= keepDays;

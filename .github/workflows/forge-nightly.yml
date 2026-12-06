@@ -14,11 +14,11 @@ name: forge-nightly
 #
 # Optimiser (T-094): a request with "purpose": "optimise" (baseline deck first, then its variants; opponents
 # "archetypes") plans pods in which every deck meets the same archetype opponents in the same seats with the same
-# seeds, out of the same games budget. publish then also pushes forge/optimise-<date>.json.gz (that night's games,
-# wins and per-opponent records per deck key) and forge/optimise-totals.json.gz (all nights summed by deck key, for
-# the app's /lab/optimise). The merge writes both into the `data` checkout below, so `git add -A` publishes them;
-# optimise-<date> files are pruned after 14 days by --keep-days like every dated file, the totals file is undated
-# and stays. A re-run on the same date replaces that night's counts in the totals instead of adding them again.
+# seeds, out of the same games budget. publish then also pushes forge/optimise-<date>-<experiment>.json.gz (that
+# run's games, wins, timeouts and per-opponent records per deck key) and forge/optimise-totals.json.gz (all runs
+# summed by deck key, for the app's /lab/optimise). The merge writes both into the `data` checkout below, so
+# `git add -A` publishes them; --keep-days never prunes optimise files. Two different experiments on one date both
+# count; the same experiment merged again on its date (a re-run) replaces its own counts instead of adding them.
 #
 # Calibration (goldfish vs Forge, T-075) is not part of the nightly since T-084: the whole budget goes to the
 # gauntlet. It has its own workflow, forge-calibrate.yml (weekly and on dispatch); the plan's --calibrate path
