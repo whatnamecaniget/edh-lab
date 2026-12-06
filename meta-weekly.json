@@ -1,0 +1,13 @@
+{
+ "schemaVersion": 1,
+ "builtAt": "2026-12-05T17:07:45.460Z",
+ "counts": {
+  "combos": 10000,
+  "roles": 14,
+  "gameChangers": 53,
+  "staleOverrides": 0,
+  "edhrecCommanders": 500,
+  "edhrecSkipped": 0
+ },
+ "rulesUrl": "https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt"
+}

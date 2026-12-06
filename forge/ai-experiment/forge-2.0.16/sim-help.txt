@@ -1,0 +1,48 @@
+Error handling registered!
+04:27:24 [INFO ] GuiBase: ##########################################
+04:27:24 [INFO ] GuiBase: APP: Forge v.2.0.16-SNAPSHOT-11.11
+04:27:24 [INFO ] GuiBase: Java: 17.0.21.1 (Eclipse Adoptium)
+04:27:24 [INFO ] GuiBase: OS: Linux 7.0.0-1020-azure amd64
+04:27:24 [INFO ] GuiBase: RAM: 3996 MB max, 4 CPUs
+04:27:24 [INFO ] GuiBase: ##########################################
+Language 'en-US' loaded successfully.
+(ThreadUtil first call): Running with priority 5
+Read cards: 34495 archived files in 1 ms (25 parts) using thread pool
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+The card A-Alrund's Epiphany was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Baba Lysaga, Night Witch was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Divide by Zero was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Esika's Chariot was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Faceless Haven was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Fires of Invention was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Goldspan Dragon was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Hullbreaker Horror was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Kumano Faces Kakkazan was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Luminarch Aspirant was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Monster Manual was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Omnath, Locus of Creation was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-The Meathook Massacre was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Unholy Heat was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Blinding Radiance was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Goblin Bruiser was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Ogre Painbringer was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Titanic Pelagosaur was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Treetop Recluse was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+Read cards: 864 files in 0 ms (8 parts) using thread pool
+Simulation mode
+Syntax: forge.exe sim -d <deck1[.dck]> ... <deckX[.dck]> -D [D] -n [N] -m [M] -t [T] -p [P] -f [F] -s [S] -a [A] -mc [on|off] -q
+	sim - stands for simulation mode
+	deck1 (or deck2,...,X) - constructed deck name or filename (has to be quoted when contains multiple words)
+	deck is treated as file if it ends with a dot followed by three numbers or letters
+	D - absolute directory to load decks from
+	N - number of games, defaults to 1 (Ignores match setting)
+	M - Play full match of X games, typically 1,3,5 games. (Optional, overrides N)
+	T - Type of tournament to run with all provided decks (Bracket, RoundRobin, Swiss)
+	P - Amount of players per match (used only with Tournaments, defaults to 2)
+	F - format of games, defaults to constructed
+	S - RNG seed for simulation
+	A - AI profile per player, in the same order as the decks (e.g. -a Default Experimental)
+	c - Clock flag. Set the maximum time in seconds before calling the match a draw, defaults to 120.
+	mc - Flat Monte Carlo AI refinement for this run, on, max or off (default off in simulations; max = desktop strength). Prints timing statistics at the end when on.
+	q - Quiet flag. Output just the game result, not the entire game log.

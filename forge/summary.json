@@ -1,0 +1,38 @@
+{
+ "schema": 1,
+ "date": "2026-12-06",
+ "forgeVersion": "2.0.16",
+ "games": 1984,
+ "plannedGames": 1984,
+ "msPerGame": 64461,
+ "timeouts": 103,
+ "unknownCards": [],
+ "unknownCardDecks": {},
+ "failures": [],
+ "skippedPods": 0,
+ "retries": 0,
+ "shards": 15,
+ "maxShardMinutes": 92.26,
+ "calibrationGames": 0,
+ "seatBias": {
+  "decided": 1877,
+  "wins": [
+   492,
+   490,
+   459,
+   436
+  ],
+  "expected": [
+   469.25,
+   469.25,
+   469.25,
+   469.25
+  ],
+  "chiSquare": 4.60042621204049,
+  "df": 3,
+  "p": 0.20350552210151607
+ },
+ "warnings": [
+  "2026-12-06-r0877: game 2: 2 players `has won` without `Stopping slow match as draw`: timeout"
+ ]
+}

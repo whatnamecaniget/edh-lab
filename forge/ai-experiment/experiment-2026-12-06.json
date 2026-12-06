@@ -1,0 +1,160 @@
+{
+ "schema": 1,
+ "deck": {
+  "id": "41e2790d-49f5-4e98-b8d9-04179f47f13a",
+  "name": "Edgar Markov",
+  "key": "46082da933037180"
+ },
+ "profiles": [
+  "Cautious",
+  "Default",
+  "Experimental",
+  "Hard",
+  "Hardest",
+  "Reckless"
+ ],
+ "mc": [
+  "on"
+ ],
+ "gamesPerPod": 2,
+ "arms": [
+  {
+   "id": "ai-base",
+   "key": "46082da933037180",
+   "name": "Edgar Markov (AI: none)",
+   "role": "baseline",
+   "label": "none"
+  },
+  {
+   "id": "ai-p-cautious",
+   "key": "46082da933037180+ai:profile=Cautious",
+   "name": "Edgar Markov (AI: Cautious)",
+   "role": "variant",
+   "ai": {
+    "profile": "Cautious"
+   },
+   "label": "Cautious"
+  },
+  {
+   "id": "ai-p-default",
+   "key": "46082da933037180+ai:profile=Default",
+   "name": "Edgar Markov (AI: Default)",
+   "role": "variant",
+   "ai": {
+    "profile": "Default"
+   },
+   "label": "Default"
+  },
+  {
+   "id": "ai-p-experimental",
+   "key": "46082da933037180+ai:profile=Experimental",
+   "name": "Edgar Markov (AI: Experimental)",
+   "role": "variant",
+   "ai": {
+    "profile": "Experimental"
+   },
+   "label": "Experimental"
+  },
+  {
+   "id": "ai-p-hard",
+   "key": "46082da933037180+ai:profile=Hard",
+   "name": "Edgar Markov (AI: Hard)",
+   "role": "variant",
+   "ai": {
+    "profile": "Hard"
+   },
+   "label": "Hard"
+  },
+  {
+   "id": "ai-p-hardest",
+   "key": "46082da933037180+ai:profile=Hardest",
+   "name": "Edgar Markov (AI: Hardest)",
+   "role": "variant",
+   "ai": {
+    "profile": "Hardest"
+   },
+   "label": "Hardest"
+  },
+  {
+   "id": "ai-p-reckless",
+   "key": "46082da933037180+ai:profile=Reckless",
+   "name": "Edgar Markov (AI: Reckless)",
+   "role": "variant",
+   "ai": {
+    "profile": "Reckless"
+   },
+   "label": "Reckless"
+  },
+  {
+   "id": "ai-mc-on",
+   "key": "46082da933037180+ai:mc=on",
+   "name": "Edgar Markov (AI: mc on)",
+   "role": "variant",
+   "ai": {
+    "mc": "on"
+   },
+   "label": "mc on"
+  }
+ ],
+ "design": {
+  "arms": [
+   {
+    "key": "46082da933037180",
+    "role": "baseline",
+    "games": 216
+   },
+   {
+    "key": "46082da933037180+ai:profile=Cautious",
+    "role": "variant",
+    "games": 216
+   },
+   {
+    "key": "46082da933037180+ai:profile=Default",
+    "role": "variant",
+    "games": 216
+   },
+   {
+    "key": "46082da933037180+ai:profile=Experimental",
+    "role": "variant",
+    "games": 216
+   },
+   {
+    "key": "46082da933037180+ai:profile=Hard",
+    "role": "variant",
+    "games": 216
+   },
+   {
+    "key": "46082da933037180+ai:profile=Hardest",
+    "role": "variant",
+    "games": 216
+   },
+   {
+    "key": "46082da933037180+ai:profile=Reckless",
+    "role": "variant",
+    "games": 216
+   },
+   {
+    "key": "46082da933037180+ai:mc=on",
+    "role": "variant",
+    "games": 216
+   }
+  ],
+  "gamesPerArm": 216,
+  "totalGames": 1728,
+  "requiredGamesPerArm": 1728,
+  "minDetectableEffect": 0.14774198251251794,
+  "played": 0,
+  "complete": false,
+  "nightsNeeded": 8,
+  "alphaPerTest": 0.0071428571428571435,
+  "baseRate": 0.25,
+  "minEffect": 0.05,
+  "power": 0.8,
+  "alpha": 0.05,
+  "seats": 8,
+  "warning": "This budget gives 216 games per deck, enough to detect a gain of 14.8 points, not 5 points. A gain of 5 points needs 1,728 games per deck (13,824 in all). Run it on 8 nights; the counts add up."
+ },
+ "warnings": [
+  "This budget gives 216 games per deck, enough to detect a gain of 14.8 points, not 5 points. A gain of 5 points needs 1,728 games per deck (13,824 in all). One dispatch is judged on its own."
+ ]
+}
