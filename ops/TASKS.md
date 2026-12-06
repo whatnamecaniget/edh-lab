@@ -834,7 +834,7 @@ acceptance:
 
 - Unit tests for each item (runner dispose called on unmount, throttle with fake timers, BOUNCED plural form on a real log line fixture, separate caps).
 - `pnpm check && pnpm test && pnpm build` green; no visual change, so no screenshots needed (UI behaviour only; reviewer confirms).
-  commands: pnpm --filter @edh-lab/web test && pnpm --filter @edh-lab/forge-runner test && pnpm check && pnpm build
+  commands: pnpm --filter web test && pnpm --filter @edh-lab/forge-runner test && pnpm check && pnpm build
   notes: e2e mock pod ids may stay as they are.
 
 ### T-092 Fill the T-089 engine fields from profiles: tutor mask, cardTypes, Treasure flag
@@ -889,7 +889,7 @@ goal: Pick a saved deck, see proposed variants (swaps in/out with EUR cost of bu
 acceptance:
 
 - e2e with mocked data/results: variants listed, request copy works, verdict "better" and "inconclusive" shown for fixture results; Playwright screenshots 390/768/1440 both themes; visual review average >= 8, none < 7 (reviewer reads every screenshot); axe no serious/critical; Lighthouse perf >= 90, a11y >= 95 in CI.
-  commands: pnpm --filter @edh-lab/web test && pnpm check && pnpm build
+  commands: pnpm --filter web test && pnpm check && pnpm build
   notes: use the deck key carried in the request (see T-094 notes), never recompute it from picks; show `complete: false` as "still collecting games (n of N per arm)" and never a verdict; `nightsNeeded` may be null. Follow the matchups page (T-079) patterns for results loading and claim links.
 
 ### T-096 Core: guide card-name checker and guide schema (pure)
@@ -924,7 +924,7 @@ goal: Load `guide/<deckKey>.json` from `data` for the open deck, render sections
 acceptance:
 
 - e2e with a mocked guide: sections render, card names link to images, missing-guide state shown; Playwright screenshots 390/768/1440 both themes; visual review average >= 8, none < 7; axe no serious/critical; Lighthouse as CI thresholds.
-  commands: pnpm --filter @edh-lab/web test && pnpm check && pnpm build
+  commands: pnpm --filter web test && pnpm check && pnpm build
 
 ### T-099 Gate P5 verification
 
@@ -946,8 +946,8 @@ Flaky test note (session 10): packages/core/test/rank/perf.test.ts ("ranks 500 c
 
 ### T-101 Make the rank perf test robust under load
 
-phase: P2 · priority: 3 · deps: none · model: haiku/medium · status: todo
+phase: P2 · priority: 3 · deps: none · model: haiku/medium · status: done (merged 926ab66 via t/T-101; sonnet review APPROVE; median of 5, 2x regression not caught by design)
 paths: packages/core/test/rank/perf.test.ts
 goal: `ranks 500 commanders for 5,000 owned cards in under 500 ms` takes ~400 ms alone and fails when other test processes run (seen twice in session 10). Measure the median of 5 runs after one warm-up and keep the 500 ms threshold on the median (or raise the limit to 1,000 ms if the median is still tight); keep the assertion meaningful (a real regression to 2x must still fail).
-acceptance: test passes 5 times in a row while `pnpm --filter @edh-lab/web test` runs in parallel; `pnpm --filter @edh-lab/core test` green.
+acceptance: test passes 5 times in a row while `pnpm --filter web test` runs in parallel; `pnpm --filter @edh-lab/core test` green.
 commands: pnpm --filter @edh-lab/core test && pnpm check
