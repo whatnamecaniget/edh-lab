@@ -883,7 +883,7 @@ acceptance:
 
 ### T-095 Web: optimiser page /lab/optimise (F12)
 
-phase: P5 · priority: 2 · deps: T-093, T-094 · model: sonnet/medium + visual review · status: todo
+phase: P5 · priority: 2 · deps: T-093, T-094 · model: sonnet/medium + visual review · status: done (merged e67d49b via t/T-095; sonnet review APPROVE, visual ~8.4; nits: note when design already complete, stack CI at 390)
 paths: apps/web/src/routes/lab/optimise/**, apps/web/src/lib/optimise/**, apps/web/src/lib/forge/request.ts (add purpose), apps/web/src/lib/forge/results.ts (load optimise totals), nav entry, e2e spec apps/web/e2e/optimise.spec.ts
 goal: Pick a saved deck, see proposed variants (swaps in/out with EUR cost of buys, owned vs buy), see the experiment design (games per arm, minimum detectable effect, warning if too small), copy the request JSON for "Run workflow" (same flow as the gauntlet request builder), and view results from `data` (win rate with CI per arm, difference, adjusted p, verdict better/worse/inconclusive, nights accumulated). Every verdict links to the counts it comes from. Empty, loading and error states.
 acceptance:
