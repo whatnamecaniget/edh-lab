@@ -51,27 +51,43 @@ export function policyProblems(file, minGames = 1000) {
 
 /** AI2 over the parsed policy files. */
 export function checkAI2(files, { minGames = 1000 } = {}) {
-  if (files.length === 0) return { status: "PENDING", detail: "no policy file on the data branch yet (policy/*.json)" };
+  if (files.length === 0)
+    return { status: "PENDING", detail: "no policy file on the data branch yet (policy/*.json)" };
   const rows = files.map((f) => ({ f, problems: policyProblems(f, minGames) }));
   const good = rows.filter((r) => r.problems.length === 0);
   const lines = rows.map(({ f, problems }) => {
     const h = f.heldOut;
     return (
-      "- " + (f.deck?.name ?? "?") + " (" + (f.deckKey ?? "?") +
-      "): improved " + f.improved +
-      "; objective " + ci(h?.difference) +
-      "; key turn " + ci(h?.keyTurnDifference) +
-      "; mana " + ci(h?.manaDifference, 2) +
-      "; held-out games " + (h?.games ?? "?") +
-      "; " + (problems.length === 0 ? "COUNTS" : "does not count: " + problems.join(", ")) +
-      "; " + (h?.tradeOff ?? "no trade-off sentence")
+      "- " +
+      (f.deck?.name ?? "?") +
+      " (" +
+      (f.deckKey ?? "?") +
+      "): improved " +
+      f.improved +
+      "; objective " +
+      ci(h?.difference) +
+      "; key turn " +
+      ci(h?.keyTurnDifference) +
+      "; mana " +
+      ci(h?.manaDifference, 2) +
+      "; held-out games " +
+      (h?.games ?? "?") +
+      "; " +
+      (problems.length === 0 ? "COUNTS" : "does not count: " + problems.join(", ")) +
+      "; " +
+      (h?.tradeOff ?? "no trade-off sentence")
     );
   });
   return {
     status: good.length > 0 ? "PASS" : "FAIL",
     detail:
       good.length > 0
-        ? good.length + " of " + files.length + " tuned policies beat the default on held-out games (interval below zero, key turn not later, at least " + minGames + " games)"
+        ? good.length +
+          " of " +
+          files.length +
+          " tuned policies beat the default on held-out games (interval below zero, key turn not later, at least " +
+          minGames +
+          " games)"
         : "none of " + files.length + " policy files has a real held-out improvement",
     lines,
   };
@@ -105,13 +121,22 @@ function makeSource(opts) {
     };
   }
   try {
-    execFileSync("git", ["rev-parse", "--verify", "--quiet", opts.ref + "^{commit}"], { cwd: REPO, stdio: "ignore" });
+    execFileSync("git", ["rev-parse", "--verify", "--quiet", opts.ref + "^{commit}"], {
+      cwd: REPO,
+      stdio: "ignore",
+    });
   } catch {
-    throw new Error(opts.ref + " is not a git ref here (run: git fetch origin data --depth 1, or use --data <dir>)");
+    throw new Error(
+      opts.ref + " is not a git ref here (run: git fetch origin data --depth 1, or use --data <dir>)",
+    );
   }
   const git = (args) => {
     try {
-      return execFileSync("git", args, { cwd: REPO, maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "ignore"] });
+      return execFileSync("git", args, {
+        cwd: REPO,
+        maxBuffer: 1 << 30,
+        stdio: ["ignore", "pipe", "ignore"],
+      });
     } catch {
       return null;
     }
@@ -120,7 +145,9 @@ function makeSource(opts) {
     label: "git ref " + opts.ref,
     read: (p) => git(["show", opts.ref + ":" + p]),
     list: (dir) =>
-      (git(["ls-tree", "-r", "--name-only", opts.ref, dir + "/"])?.toString("utf8") ?? "").split("\n").filter(Boolean),
+      (git(["ls-tree", "-r", "--name-only", opts.ref, dir + "/"])?.toString("utf8") ?? "")
+        .split("\n")
+        .filter(Boolean),
   };
 }
 
@@ -129,7 +156,10 @@ export function parseArgv(argv) {
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === "--strict") o.strict = true;
-    else if (["--ref", "--data", "--notes", "--out", "--min-games"].includes(k) && argv[i + 1] !== undefined) {
+    else if (
+      ["--ref", "--data", "--notes", "--out", "--min-games"].includes(k) &&
+      argv[i + 1] !== undefined
+    ) {
       const v = argv[++i];
       o[k.slice(2).replace(/-(\w)/g, (_, c) => c.toUpperCase())] = k === "--min-games" ? Number(v) : v;
     } else throw new Error("bad argument: " + k);
@@ -143,7 +173,10 @@ function main() {
   try {
     opts = parseArgv(process.argv.slice(2));
   } catch (e) {
-    console.error(e.message + "\nusage: tune-gate.mjs [--ref r | --data dir] [--notes f.md] [--min-games n] [--out f.md] [--strict]");
+    console.error(
+      e.message +
+        "\nusage: tune-gate.mjs [--ref r | --data dir] [--notes f.md] [--min-games n] [--out f.md] [--strict]",
+    );
     process.exit(2);
   }
   let files;
@@ -160,11 +193,22 @@ function main() {
     process.exit(2);
   }
   const notes = existsSync(opts.notes) ? readFileSync(opts.notes, "utf8") : null;
-  const rows = [{ id: "AI1", ...checkAI1(notes) }, { id: "AI2", ...checkAI2(files, { minGames: opts.minGames }) }];
+  const rows = [
+    { id: "AI1", ...checkAI1(notes) },
+    { id: "AI2", ...checkAI2(files, { minGames: opts.minGames }) },
+  ];
   const overall = overallStatus(rows);
   const report = renderReport(rows, overall) + "\n\nData: " + source.label + "\n";
   console.log(report);
-  for (const r of rows) console.log(r.status + " " + r.id + (r.id === "AI1" && r.status === "PASS" ? " (closed by documented STOP, docs/forge-ai-notes.md)" : ": " + r.detail));
+  for (const r of rows)
+    console.log(
+      r.status +
+        " " +
+        r.id +
+        (r.id === "AI1" && r.status === "PASS"
+          ? " (closed by documented STOP, docs/forge-ai-notes.md)"
+          : ": " + r.detail),
+    );
   if (opts.out) writeFileSync(opts.out, report);
   if (opts.strict && overall === "FAILED") process.exit(1);
 }

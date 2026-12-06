@@ -5,17 +5,17 @@
 Produced by `node scripts/gate/tune-gate.mjs` (`--ref origin/data`, policy files from run 47610748552). Re-run it after a new tune run: `git fetch origin data --depth 1`, then the command. `--strict` exits 1 only on FAIL; exit 2 means the data could not be read.
 
 Rules
+
 - AI1: PASS only if the Decision section of `docs/forge-ai-notes.md` says STOP (T-110: no Forge AI profile or `-mc` change moved the win rate detectably, one deck, 216 games per arm). Otherwise PENDING.
 - AI2: at least one `policy/<deckKey>.json` with `improved: true`, `after` beating `before` on the objective, the 95% interval of the objective difference below zero, the key turn not later on average, and at least 1000 held-out games.
 - Shorikai (66fdaa5e084f5290) has `improved: false` (the effect, -0.013, is below the minimum effect of 0.02), so it does not count.
 
 ## Output
 
-
-| Row | Status | Detail |
-| --- | --- | --- |
-| AI1 | PASS | closed by documented STOP, docs/forge-ai-notes.md |
-| AI2 | PASS | 5 of 6 tuned policies beat the default on held-out games (interval below zero, key turn not later, at least 1000 games) |
+| Row | Status | Detail                                                                                                                  |
+| --- | ------ | ----------------------------------------------------------------------------------------------------------------------- |
+| AI1 | PASS   | closed by documented STOP, docs/forge-ai-notes.md                                                                       |
+| AI2 | PASS   | 5 of 6 tuned policies beat the default on held-out games (interval below zero, key turn not later, at least 1000 games) |
 
 **AI2**
 

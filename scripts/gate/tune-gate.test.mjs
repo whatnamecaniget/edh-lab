@@ -30,7 +30,7 @@ const run = (args) => spawnSync(process.execPath, [cli, ...args], { encoding: "u
 const dataDir = (files) => {
   const d = mkdtempSync(join(tmpdir(), "tg-"));
   mkdirSync(join(d, "policy"));
-  files.forEach((f, i) => writeFileSync(join(d, "policy", "f" + i + ".json"), JSON.stringify(f)));
+  for (const [i, f] of files.entries()) writeFileSync(join(d, "policy", `f${i}.json`), JSON.stringify(f));
   return d;
 };
 const notesFile = (t) => {
