@@ -926,6 +926,11 @@ acceptance:
 - e2e with a mocked guide: sections render, card names link to images, missing-guide state shown; Playwright screenshots 390/768/1440 both themes; visual review average >= 8, none < 7; axe no serious/critical; Lighthouse as CI thresholds.
   commands: pnpm --filter web test && pnpm check && pnpm build
 
+### T-120 Deflake T-113 throughput test
+
+phase: P7 · priority: 3 · deps: none · model: sonnet/medium · status: done (t/T-120 merged; sonnet review APPROVE; healthy ~0.97, 10% slowdown ~0.94 under heavy load, a flake is still possible)
+paths: packages/core/test/sim/policy.test.ts
+
 ### T-119 Fix double-counted rotations in AI experiment report
 
 phase: P7 · priority: 3 · deps: none · model: haiku/medium · status: done (t/T-119 merged; sonnet review APPROVE)
