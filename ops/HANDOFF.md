@@ -1,21 +1,22 @@
-# Handoff (local orchestrator, 2026-12-05, session 8 -> 9) — read this first, then ops/STATE.md, ops/TASKS.md
+# Handoff (local orchestrator, 2026-12-06, session 9 -> 10) — read this first, then ops/STATE.md, ops/TASKS.md
 
-Local rules: repo D:\Claude\edh-lab; max 3 builder/reviewer agents (integrators don't count); models/effort per ORCHESTRATOR §5; agents use `isolation: "worktree"` and must create their branch `t/<id>` from current main HEAD (never reuse old worktrees); a different agent reviews every task (opus/high for sim/rules/stats/workflow logic, sonnet/medium otherwise); two failed rounds -> escalate a tier; UI tasks need visual review (avg >= 8, none < 7, reviewer must READ ALL screenshots) with screenshots generated LOCALLY. Windows: build `MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab pnpm build`; Playwright needs `vite preview --port <PORT> --strictPort` + PW_CHANNEL=chrome + PW_PORT; no python; `pnpm exec biome format --write ops` before committing ops. Integrator = haiku/low in the main checkout (merge --no-ff, install+check+test+build, NO push). Resume reviewers/builders with SendMessage (also after a usage-limit cutoff). Real Forge 2.0.16 at D:/Temp/forge (docs/forge-notes.md).
+Local rules: repo D:\Claude\edh-lab; max 3 builder/reviewer agents (integrators don't count); models/effort per ORCHESTRATOR §5; agents use `isolation: "worktree"` and must create their branch `t/<id>` from current main HEAD (never reuse old worktrees); a different agent reviews every task (opus/high for sim/rules/stats/workflow logic, sonnet/medium otherwise); two failed rounds -> escalate a tier; UI tasks need visual review (avg >= 8, none < 7, reviewer must READ ALL screenshots) with screenshots generated LOCALLY. Windows: build `MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab pnpm build`; no python; `pnpm exec biome format --write ops` before committing ops. I merge reviewed branches myself in the main checkout (merge --no-ff, install+check+test+build) and push. gh active account whatnamecaniget; if a push returns 403 tell the owner. Real Forge 2.0.16 at D:/Temp/forge (docs/forge-notes.md). NEVER use `gh run watch` (polls every 3 s, burned the 5000/h API limit once): poll `gh run view <id> --json status` every 2+ minutes.
 
-## Push works now
+## State at handoff (main 7cc84be pushed)
 
-Owner allowed switching: gh active account is whatnamecaniget. origin/main = efe792f at handoff (pushed 2026-12-05 evening). Push after each merge once checks are green; never force-push; if 403, tell the owner.
+Merged this session: T-084 (forge-calibrate.yml, pooled verdict, planner), T-085 (parser altwin), T-086 (mulligan tolerance 10 pts, Anti-Venom harness-excluded, 120 games/deck), T-087 (3g heap + OOM retry, MIN_PER_GAME 1.45, loss-by-effect), T-082 (scripts/gate/forge-gate.mjs + docs/gate-p4.md), T-088 (merge deletes same-night leftovers), plus a flaky-timing test loosened.
+Real runs so far: first nightly (200 games), 2,000-game nightly (1,894 games), 2,400-game nightly 47574133622 on 2026-12-05 (2,350 games, 14 shards, 101.6 min, 0 failures, 0 unknown cards), calibration reruns (latest 47571615299: pooled ok, 29 decks, 3,480 games).
+Gate P4 first verdict FAILED on F10/F11 only because same-day manual reruns left stale logs/replays under reused pod ids (224 of 508 replays); F9, calibration, unknown cards PASS (docs/gate-p4.md).
 
-## State at handoff (main efe792f + handoff commit)
+## In flight
 
-Merged this session: T-079 matchups page, T-075 calibration, T-080 replay extraction, T-074 Forge nightly workflow, T-081 replay viewer, T-083 replay wiring + nits, ci-fix-1 (goldfish runner test timeout, Lab stub flag). Nothing in flight.
-CI on 41ef39c was RED (goldfish runner timeout + stale Lab e2e flag; both fixed in efe792f). CI on efe792f just started: check `gh run list --limit 3` / `git fetch origin ci-status --depth 1 && git show origin/ci-status:latest.json` (sha must == HEAD, ok:true). If red, fix first. Then read the `goldfish bench:` line from the CI job log into docs/gate-p3.md row 2.
+A CLEAN nightly was started 2026-12-06 00:07 UTC: run 47586012116 (default 2,400 request, planner now caps at 2,192 games / 16 shards, ~110 min). Nothing else running.
 
 ## Next
 
-1. When CI on HEAD is green: start the FIRST real nightly by hand: `gh workflow run forge-nightly.yml -f games=200` (small first run; no request), watch with `gh run list --workflow forge-nightly.yml` and `gh run view <id> --log-failed`; fix what breaks (Linux/Java/xvfb/shared-dir/`[Sideboard]` companion are untested; commander of the Do-nothing decks is Progenitus; setup-java@v4 new). Read forge/summary.json on `data` for ms per game, maxShardMinutes, skipped pods, timeouts, unknown cards. Alternate-win parser follow-up (e.g. "has won due to effect of ..." mislabelled as life win) goes into a card.
-2. Then T-084 (card written: separate cheaper pooled calibration workflow, MAX_SHARDS toward 12-16 once timings justify; owner approved) with opus/high; then T-082 gate P4 (needs a nightly with replays + calibration run).
-3. Phase 3 follow-up backlog (end of Phase 3 in TASKS.md) when idle. Review nits parked on T-083 card (BOUNCED "their owners' hands" form, stale comment in replay/file.ts, replay warnings cap, e2e mock pod ids).
+1. When 47586012116 completes (success): `git fetch origin data --depth 1`, read forge/summary.json (games >= 2,000? skipped pods < 2%? failures? OOM retry used?), then `node scripts/gate/forge-gate.mjs --strict` (needs `pnpm install`; ~25 s). Exit 0 -> Gate P4 PASS: update docs/gate-p4.md header/result, TASKS.md T-082 done, STATE.md; commit+push. If F10/F11 still fail, diagnose (replays only ~12% of games; leftover check by ms) and write a card. If games < 2,000, retune MIN_PER_GAME/MAX_SHARDS from the summary.
+2. Then Phase 3 follow-up backlog (end of Phase 3 in TASKS.md) and review nits parked on T-083 card (BOUNCED "their owners' hands" form, stale comment in replay/file.ts, replay warnings cap, e2e mock pod ids). Write Phase 5 cards if a Phase 5 exists in docs/PLAN.md and Gate P4 passed.
+3. Calibration notes to watch: commander cast turn +0.73 vs tolerance +-0.75 (near edge); per-deck commander misses Sythis/Arabella/Hearthhull/Y'shtola unexamined; `effect` end reason is folded into `altwin` (add a distinct value in core+web+forge-runner together if wanted).
 
 ## Needs you
 
