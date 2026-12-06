@@ -59,7 +59,9 @@ const { atEnd } = web;
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, "..", "..");
 
-// ---- facts recorded from GitHub (re-read with `gh` unless --offline) -----------------------------------------
+// ---- facts recorded from GitHub -------------------------------------------------------------------------------
+// The run ids and minutes are read with `gh` (the run of the night's date, see ghFacts). These pinned values are
+// the fallback: used with --offline and when gh cannot answer.
 const NIGHTLY_RUN = {
   id: "47574133622",
   workflow: "forge-nightly (workflow_dispatch)",
@@ -277,18 +279,50 @@ function ghFacts() {
       return null;
     }
   };
-  const minutesOf = (j) => (new Date(j.completedAt).getTime() - new Date(j.startedAt).getTime()) / 60000;
+  const minutesOf = (j) =>
+    j.startedAt && j.completedAt
+      ? (new Date(j.completedAt).getTime() - new Date(j.startedAt).getTime()) / 60000
+      : 0;
   const repo = gh(["repo", "view", REPO_SLUG, "--json", "isPrivate"]);
   if (repo) Object.assign(out, { isPrivate: repo.isPrivate, repoSource: "gh" });
-  for (const [key, run] of [
-    ["nightly", NIGHTLY_RUN],
-    ["calibration", CALIBRATION_RUN],
+  // The night's run: the newest successful run of the workflow created on the summary's date (UTC day).
+  const runOn = (workflow, date) => {
+    const runs = gh([
+      "run",
+      "list",
+      "-R",
+      REPO_SLUG,
+      "--workflow",
+      workflow,
+      "--status",
+      "success",
+      "--json",
+      "databaseId,createdAt,displayTitle,event",
+      "--limit",
+      "20",
+    ]);
+    const hit = (runs ?? [])
+      .filter((r) => r.createdAt.slice(0, 10) === date)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    return hit ? String(hit.databaseId) : null;
+  };
+  const calibrationDate = json(source.read("forge/calibration-summary.json")).date;
+  for (const [key, workflow, date, pinned] of [
+    ["nightly", "forge-nightly.yml", summary.date, NIGHTLY_RUN],
+    ["calibration", "forge-calibrate.yml", calibrationDate, CALIBRATION_RUN],
   ]) {
-    const r = gh(["run", "view", run.id, "-R", REPO_SLUG, "--json", "conclusion,createdAt,updatedAt,jobs"]);
-    if (!r) continue;
+    const id = runOn(workflow, date);
+    const r = id ? gh(["run", "view", id, "-R", REPO_SLUG, "--json", "jobs,createdAt,updatedAt"]) : null;
+    if (!r) {
+      process.stderr.write(
+        `note: ${key} run for ${date} not read from gh; using the pinned run ${pinned.id}\n`,
+      );
+      continue;
+    }
     out[key] = {
-      ...run,
-      conclusion: r.conclusion,
+      ...pinned,
+      id,
+      conclusion: "success", // listed with --status success
       wallMinutes: (new Date(r.updatedAt).getTime() - new Date(r.createdAt).getTime()) / 60000,
       jobMinutes: r.jobs.reduce((s, j) => s + minutesOf(j), 0),
       jobs: r.jobs.length,
