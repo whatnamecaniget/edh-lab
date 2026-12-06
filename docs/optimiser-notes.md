@@ -45,16 +45,27 @@ output gets no `placements` (and is judged on wins only, like files from before 
 - The winner is 1st. Losers are ordered by knock-out time, last out best.
 - Ties take the lowest place they span (2nd and 3rd tied are both 3rd), so a tie never earns more than an
   untied finish could.
+- Players last seen in the same unbroken run of `Damage` / `Life` lines (no `Turn` or other line between,
+  e.g. one combat damage step or one spell hitting everyone) lose together and tie: state-based actions see
+  them all at once (CR 704.3, 704.5a). The hand-checked captures above have no such case; their placements
+  are unchanged by this rule.
 - Players who lose to an opponent's alternate win (`has lost because an opponent has won by spell`, CR
   104.2b) lose at the same moment and tie.
 - A game nobody won (clock stop, draw): no one is 1st; the survivors tie above every player already out, so
   four survivors are all 4th (score 0, the same as the win test, which counts the game as nobody's win), and
   two survivors are both 2nd.
 - No placements when the result could not be read (truncated output, no winner read) or the game was killed
-  by our wall clock (no result block at all).
+  by our wall clock (no result block at all). Such a game still counts in the arm's `games` (as a game
+  nobody won, for the win test) but not in `placeGames`, so the score test simply has fewer games.
 
-Known gap: `endReason` still picks the last loser by last hit only, so a game whose last loser decked on its
-own turn can report the earlier loser's reason. Placements use the stricter rule above.
+Known gaps:
+
+- A player who loses without being hit and not on its own turn is dated by an earlier line, so it can be
+  placed too low: "target player loses the game" effects cast on another player's turn (CR 104.3c), and
+  poison counters added without damage, e.g. by proliferate (CR 704.5c; Forge logs no `Damage` or `Life`
+  line for them). Rare in the archetype pods; it moves a place, never the winner.
+- `endReason` still picks the last loser by last hit only, so a game whose last loser decked on its own turn
+  can report the earlier loser's reason. Placements use the stricter rule above.
 
 ### Score and night files
 
@@ -75,28 +86,35 @@ arm of an experiment shares (same nights, same groups).
   tests, and the two tests on one variant are strongly correlated.
 - **Verdict:** better when the win test (adjusted p < alpha and Newcombe lower bound > 0) or the score test
   (adjusted p < alpha and Welch lower bound > 0) passes and no "worse" test does; worse is the mirror; tests
-  pointing opposite ways stay inconclusive. The page shows the smaller adjusted p of the deciding direction.
+  pointing opposite ways stay inconclusive. The page shows the smaller adjusted p of the deciding direction;
+  when the score test carries the verdict on its own, the card says "Proven on placement score" with the
+  score interval, then the win-rate range.
 - **Design:** `designExperiment({ scoreSd })` sizes both tests at alpha / 2m. `requiredScoreGames` is
   2 ((z_a + z_b) sd / effect)^2 with sd from the baseline arm (`scoreSd` of its counts; the page uses it once
-  the baseline has 100 placed games). `requiredGamesPerArm` is the smaller of the two needs, and both minimum
-  detectable effects are reported (`minDetectableEffect`, `score.minDetectableEffect`). Without `scoreSd` the
-  design is exactly the win-rate design (the gate scripts use that).
+  the baseline has 100 placed games). `requiredGamesPerArm` is the **larger** of the two needs, in practice
+  the win test's at alpha / 2m, so the page's promise ("needed to detect a gain of 5 points") holds on the win
+  test alone and the score test is extra power. Both minimum detectable effects are reported
+  (`minDetectableEffect`, and `score.minDetectableEffect` in the "Smallest gain it can see" hint). Without
+  `scoreSd` the design is exactly the win-rate design (the gate scripts use that).
 
 ### What it buys (simulation, seeded, core `judge`)
 
-Places drawn independently per game; baseline 25% in every place (mean score 0.425, sd 0.377).
+Places drawn independently per game; baseline 25% in every place (mean score 0.425, sd 0.377) unless noted.
+"Wins only" judges the same games without placements (Holm over the win tests alone, alpha / m).
 
-| Case                                          | Games per arm | "better" with score + wins | wins only |
-| --------------------------------------------- | ------------- | -------------------------- | --------- |
-| Null variant, 2,000 runs                      | 400           | 3.6% (worse 4.1%)          | 3.9%      |
-| Null, 3 variants, 2,000 runs                  | 1,000         | 1.0%                       | 2.0%      |
-| Flat win rate, 7 points more 2nds, fewer 4ths | 1,000         | 55%                        | 4%        |
-| +5 win points taken from 4th place            | 1,000         | 83%                        | 82%       |
-| +5 win points taken from 2nd place            | 1,000         | 71%                        | 82%       |
+| Case                                                 | Games per arm | "better" with score + wins | wins only |
+| ---------------------------------------------------- | ------------- | -------------------------- | --------- |
+| Null variant, 2,000 runs                             | 400           | 3.6% (worse 4.1%)          | 3.9%      |
+| Null, uneven places (30 / 15 / 25 / 30%), 2,000 runs | 400           | 3.4% (worse 3.9%)          | 5.3%      |
+| Null, 3 variants, any called better, 2,000 runs      | 400           | 3.7% (worse 3.7%)          | -         |
+| Flat win rate, 7 points more 2nds, fewer 4ths        | 1,256         | 69%                        | 5%        |
+| +5 win points taken from 4th place                   | 1,256         | 94%                        | 91%       |
+| +5 win points taken evenly from 2nd, 3rd and 4th     | 1,256         | 85%                        | 91%       |
+| +5 win points taken from 2nd place                   | 1,256         | 83%                        | 91%       |
 
-So the score test finds variants that survive longer without winning more, which wins alone cannot see,
-and costs some power when a gain is all wins (the win test then runs at alpha / 2m instead of alpha / m).
-With the baseline's spread (0.377) and a 0.05 score target, the plan needs 896 games per arm for one variant
-(992 for wins alone), 1,080 for two (1,256) and 1,272 for four (1,520), in blocks of 8. That smaller plan
-guarantees the planned power for a 0.05 score gain; a 5-point win gain that comes from 2nd places moves the
-score by only 0.025 and gets less than the planned power at that sample.
+1,256 is the plan for one variant with placements (the win test's need at alpha / 2 = 0.025). The plan needs
+1,256 games per deck for one variant, 1,520 for two and 1,784 for four (blocks of 8), against 992, 1,256 and
+1,520 for wins alone at alpha / m: more games, so that a 5-point win gain keeps at least the planned 80% power
+(83 to 94% above) even though the win test now shares its Holm family with the score test. In exchange the
+score test finds variants that survive longer without winning more, which wins alone cannot see (69% against
+5%). The false-positive rates stay under alpha in every null case, as Holm guarantees.

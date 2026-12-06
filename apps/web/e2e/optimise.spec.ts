@@ -351,7 +351,7 @@ test("results: a clear gain is better, a flat variant inconclusive, each with it
   await expect(verdicts.nth(0)).toContainText("+5 points");
   // T-121b: the placement score and its difference sit next to the win rate.
   await expect(verdicts.nth(0).getByTestId("score")).toHaveText(
-    "Placement score 0.50 against 0.43, a difference of +0.07.",
+    "Placement score 0.50 against 0.43, a difference of +0.07 (1st 1, 2nd 0.5, 3rd 0.2, 4th 0).",
   );
   await expect(verdicts.nth(1)).toHaveAttribute("data-state", "inconclusive");
   await expect(verdicts.nth(1)).toContainText("Inconclusive");
@@ -366,6 +366,25 @@ test("results: a clear gain is better, a flat variant inconclusive, each with it
   await expect(counts).toContainText("900");
   await expect(page.getByTestId("counts-v2")).toContainText("758");
   await expect(page.getByTestId("counts-base")).toContainText("750");
+});
+
+test("results: a variant proven on placement score alone says so and shows the score range", async ({
+  page,
+}) => {
+  await withResults(page, {
+    games: [3000, 3000],
+    wins: [750, 760, 750],
+    places: [
+      [750, 750, 750, 750],
+      [760, 1100, 640, 500],
+      [750, 750, 750, 750],
+    ],
+  });
+  const v = page.getByTestId("verdict").first();
+  await expect(v).toHaveAttribute("data-state", "better");
+  await expect(v.getByTestId("score")).toContainText("a difference of +0.05");
+  await expect(v.getByTestId("range")).toContainText("Proven on placement score: range +0.");
+  await expect(v.getByTestId("range")).toContainText("Win rate range -");
 });
 
 test("results: arms short of the planned games show progress and no verdict", async ({ page }) => {

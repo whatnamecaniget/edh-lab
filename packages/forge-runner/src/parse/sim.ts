@@ -131,6 +131,11 @@ interface LogFacts {
   lastTurnLine: Map<number, number>;
   /** Line index of the last `Life` line naming each seat or `Damage` line dealing damage to it. */
   lastHit: Map<number, number>;
+  /**
+   * Per line index: the index of the first line of the unbroken run of `Damage` / `Life` lines it belongs to
+   * (its own index for any other line). Players last seen in one run went out together (T-121b).
+   */
+  runStart: number[];
 }
 
 /** What the game log (if any) says about turn order and who was hit last. */
@@ -141,8 +146,13 @@ function logFacts(lines: readonly string[], names: SeatNames): LogFacts {
     lastTurn: new Map(),
     lastTurnLine: new Map(),
     lastHit: new Map(),
+    runStart: [],
   };
+  let inRun = false;
   for (const [i, line] of lines.entries()) {
+    const hitLine = line.startsWith("Damage: ") || line.startsWith("Life: ");
+    facts.runStart[i] = hitLine && inRun ? (facts.runStart[i - 1] ?? i) : i;
+    inRun = hitLine;
     const turn = /^Turn: Turn (\d+) \((.*)\)$/.exec(line);
     if (turn?.[1] && turn[2] !== undefined) {
       const t = Number(turn[1]);
@@ -197,8 +207,9 @@ const OPPONENT_WON = /^has lost because an opponent has won by spell '.+'$/;
  * lost" line, so a loser is placed by the last log line that shows it still in the game: its last `Life` or
  * `Damage` line (as `lastLossReason`) or its last own `Turn` line, whichever is later (a decked or
  * Pact-of-Negation loser is not hit but loses on its own turn). An eliminated player is never named again
- * (CR 800.4a), so the later that line, the later the knock-out. Losers to an opponent's spell win lost at the
- * same moment and tie. Ties take the lowest place they span (2nd and 3rd tied are both 3rd), so a tie never
+ * (CR 800.4a), so the later that line, the later the knock-out. Losers last seen in the same unbroken run of
+ * `Damage` / `Life` lines (one combat damage step, one spell's damage) tie: state-based actions see them all at
+ * once (CR 704.3, 704.5a). Losers to an opponent's spell win lost at the same moment and tie too. Ties take the lowest place they span (2nd and 3rd tied are both 3rd), so a tie never
  * earns more than its share. The winner is 1st; in a game nobody won (clock stop, draw) the survivors tie
  * above every loser, so four survivors are all 4th and nobody gets the winner's place.
  */
@@ -209,7 +220,10 @@ function placementsOf(
   log: LogFacts,
 ): number[] | undefined {
   if (log.last === null) return undefined;
-  const lastSeen = (s: number): number => Math.max(log.lastHit.get(s) ?? -1, log.lastTurnLine.get(s) ?? -1);
+  const lastSeen = (s: number): number => {
+    const at = Math.max(log.lastHit.get(s) ?? -1, log.lastTurnLine.get(s) ?? -1);
+    return at < 0 ? at : (log.runStart[at] ?? at);
+  };
   const seatList = Array.from({ length: seats }, (_, i) => i);
   const losers = seatList.filter((s) => s !== winner && lossReasons[s] != null);
   const survivors = seatList.filter((s) => s !== winner && lossReasons[s] == null);

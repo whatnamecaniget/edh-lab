@@ -95,8 +95,9 @@ export interface DesignInput {
   /**
    * Standard deviation of one game's placement score for the baseline (from `scoreSd` on its counts). When
    * given, the design also plans the score test: both tests share one Holm family (alpha / (2 x variants) per
-   * test) and `requiredGamesPerArm` is the smaller of the two needs, since either test can call a variant
-   * better. Absent: win rate only, as before T-121b.
+   * test) and `requiredGamesPerArm` is the larger of the two needs, so a gain of `minEffect` in win rate is
+   * still detected at `power` by the win test alone; the score test adds power on top. Absent: win rate
+   * only, as before T-121b.
    */
   scoreSd?: number;
   /** Smallest gain in mean placement score worth detecting (score units, 0..1). Default 0.05. */
@@ -171,7 +172,8 @@ export interface ArmCounts {
   /**
    * Placement score (T-121b): games whose finishing place is known (at most `games`), the sum of their
    * `placementScore`s and the sum of the squared scores. All additive, so nights add up; absent in files
-   * written before T-121b, which are then judged on wins only.
+   * written before T-121b, which are then judged on wins only. A game killed by the runner's wall clock (no
+   * result block, so no places) counts in `games` as a game nobody won but not in `placeGames`.
    */
   placeGames?: number;
   placeSum?: number;

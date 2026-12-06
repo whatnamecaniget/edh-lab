@@ -179,13 +179,26 @@ describe("placement score design (T-121b)", () => {
     expect(d.alphaPerTest).toBe(0.025);
   });
 
-  it("with scoreSd: both tests share Holm (alpha / 2m), the plan takes the smaller need, both effects reported", () => {
+  it("with scoreSd: both tests share Holm (alpha / 2m), the plan takes the larger need, both effects reported", () => {
     const d = designExperiment({ baseline: "b", variants: ["v1", "v2"], gamesBudget: 2192, scoreSd: 0.377 });
     expect(d.alphaPerTest).toBe(0.0125);
     const win = Math.ceil(requiredGames(0.25, 0.05, 0.0125, 0.8) / 4 - 1e-9) * 4;
     const score = Math.ceil(requiredScoreGames(0.377, 0.05, 0.0125, 0.8) / 4 - 1e-9) * 4;
     expect(d.score?.requiredGamesPerArm).toBe(score);
-    expect(d.requiredGamesPerArm).toBe(Math.min(win, score));
+    expect(d.requiredGamesPerArm).toBe(Math.max(win, score));
+    // With a typical spread the win test needs more, so the 5-point promise holds on wins alone.
+    expect(d.requiredGamesPerArm).toBe(win);
+    expect(win).toBeGreaterThan(score);
+    // Games per deck in blocks of 8 for 1, 2 and 4 variants: the win test's need at alpha / 2m.
+    const need = (m: number) =>
+      designExperiment({
+        baseline: "b",
+        variants: Array.from({ length: m }, (_, i) => `v${i}`),
+        gamesBudget: 2192,
+        seats: 8,
+        scoreSd: 0.377,
+      }).requiredGamesPerArm;
+    expect([1, 2, 4].map(need)).toEqual([1256, 1520, 1784]);
     expect(d.score?.minDetectableEffect).toBeCloseTo(
       minDetectableScoreEffect(d.gamesPerArm, 0.377, 0.0125, 0.8),
       12,

@@ -8,9 +8,10 @@
  *
  * With `scoreSd` (T-121b: the baseline's spread of placement scores) the design also sizes the Welch test on
  * mean placement score. Win and score tests then share one Holm family of 2 x variants tests, so both are
- * sized at alpha / (2 x variants), and the plan takes the smaller of the two needs: a variant is better when
- * either test passes, so the power to detect an effect of the planned size on either statistic is at least
- * the planned power.
+ * sized at alpha / (2 x variants), and the plan takes the larger of the two needs (in practice the win test's).
+ * So the promise stays the same as without placements: a gain of `minEffect` in win rate is detected with at
+ * least the planned power by the win test alone. The score test is extra power on top (variants that place
+ * better without winning more); its own detectable effect is reported in `score.minDetectableEffect`.
  */
 import { BASELINE_4P, chiSquareP } from "../gauntlet/stats.ts";
 import type { DesignInput, ExperimentArm, ExperimentDesign } from "./types.ts";
@@ -184,7 +185,7 @@ export function designExperiment(input: DesignInput): ExperimentDesign {
   const scoreRequired = withScore
     ? roundUp(requiredScoreGames(scoreSd, minScoreEffect, alphaPerTest, power))
     : 0;
-  const requiredGamesPerArm = withScore ? Math.min(winRequired, scoreRequired) : winRequired;
+  const requiredGamesPerArm = withScore ? Math.max(winRequired, scoreRequired) : winRequired;
   const cap = Math.floor(Math.floor(gamesBudget / armCount) / seats) * seats;
   const complete = played >= requiredGamesPerArm;
   const toPlay = Math.ceil(Math.max(0, requiredGamesPerArm - played) / seats) * seats;
@@ -223,12 +224,9 @@ export function designExperiment(input: DesignInput): ExperimentDesign {
     };
   }
   if (total < requiredGamesPerArm) {
-    const gain = withScore
-      ? `A gain of ${points(minEffect)} points in win rate or ${scorePoints(minScoreEffect)} in placement score`
-      : `A gain of ${points(minEffect)} points`;
-    const need = `${gain} needs ${thousands(requiredGamesPerArm)} games per deck (${thousands(requiredGamesPerArm * armCount)} in all).`;
+    const need = `A gain of ${points(minEffect)} points needs ${thousands(requiredGamesPerArm)} games per deck (${thousands(requiredGamesPerArm * armCount)} in all).`;
     const seen = withScore
-      ? `a gain of ${points(mde)} points or ${scorePoints(scoreMde)} in placement score`
+      ? `a gain of ${points(mde)} points (${scorePoints(scoreMde)} in placement score)`
       : `a gain of ${points(mde)} points`;
     design.warning =
       cap === 0

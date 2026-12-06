@@ -10,6 +10,7 @@ import {
 } from "$lib/forge/results";
 import {
   baselineScoreSd,
+  decidedBy,
   designFor,
   experimentId,
   MIN_SCORE_GAMES,
@@ -17,6 +18,7 @@ import {
   playedOf,
   points,
   pValue,
+  rangeText,
   runsOf,
   score,
   scoreDiff,
@@ -186,8 +188,11 @@ describe("placement score (T-121b)", () => {
     expect(first?.score?.mean).toBeCloseTo(0.49, 9);
     expect(first?.judgement.diff).toBe(0);
     expect(first?.state).toBe("better");
-    expect(scoreLine(first as never, v.baseline)).toBe(
-      "Placement score 0.49 against 0.43, a difference of +0.07.",
+    expect(scoreLine(first as never, v.baseline)).toEqual({ mean: "0.49", base: "0.43", diff: "+0.07" });
+    // The score test decided: the card shows its range, not only a win range around 0.
+    expect(decidedBy(first as never)).toBe("score");
+    expect(rangeText(first as never)).toMatch(
+      /^Proven on placement score: range \+0\.0\d to \+0\.\d\d\. Win rate range -/,
     );
     // The verdict's p-value is the score test's: the win test alone is far from 0.05.
     expect(verdictP(first as never)).toBe(first?.judgement.score?.adjustedP);
@@ -200,6 +205,10 @@ describe("placement score (T-121b)", () => {
     expect(v.baseline.score).toBeNull();
     expect(first?.score).toBeNull();
     expect(scoreLine(first as never, v.baseline)).toBeNull();
+    expect(decidedBy(first as never)).toBe("win");
+    expect(rangeText(first as never)).toMatch(/^Range \+\d/);
+    const flat = view([arm("b", 1000, 250), arm("v1", 1000, 252)]).variants[0];
+    expect(decidedBy(flat as never)).toBeNull();
     expect(verdictP(first as never)).toBe(first?.judgement.adjustedP);
   });
 
@@ -220,7 +229,8 @@ describe("placement score (T-121b)", () => {
     expect(sd).toBeGreaterThan(0.3);
     const d = designFor(["b", "v1"], many);
     expect(d?.score?.sd).toBe(sd);
-    expect(d?.requiredGamesPerArm).toBeLessThanOrEqual(
+    // Planned on the win test at alpha / 2m, so the 5-point promise holds: more games than wins-only at alpha / m.
+    expect(d?.requiredGamesPerArm).toBeGreaterThanOrEqual(
       designFor(["b", "v1"], null)?.requiredGamesPerArm ?? 0,
     );
     expect((d?.requiredGamesPerArm ?? 1) % 8).toBe(0);

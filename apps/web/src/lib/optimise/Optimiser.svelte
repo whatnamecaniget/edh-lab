@@ -37,7 +37,10 @@ import {
   plural,
   points,
   pValue,
+  rangeText,
   runsOf,
+  SCORE_SCALE,
+  scoreDiff,
   scoreLine,
   type VariantView,
   verdictP,
@@ -341,9 +344,9 @@ const vs = (a: ArmView, id: string): string => {
 			<Panel as="section" aria-labelledby="exp-h" data-testid="experiment">
 				<h2 id="exp-h">The experiment</h2>
 				<div class="tiles">
-					<Stat label="Games per deck" value={n(design.requiredGamesPerArm)} hint={design.score ? `Needed to detect a gain of ${Math.round(design.minEffect * 100)} points, or ${design.score.minEffect.toFixed(2)} in placement score.` : `Needed to detect a gain of ${Math.round(design.minEffect * 100)} points.`} />
+					<Stat label="Games per deck" value={n(design.requiredGamesPerArm)} hint="Needed to detect a gain of {Math.round(design.minEffect * 100)} points." />
 					<Stat label="This run" value={n(design.totalGames)} hint="{n(design.gamesPerArm)} games for each of {design.arms.length} decks." />
-					<Stat label="Smallest gain it can see" value={points(design.minDetectableEffect).replace("+", "")} hint="After this run, with 80% power." />
+					<Stat label="Smallest gain it can see" value={points(design.minDetectableEffect).replace("+", "")} hint={design.score ? `After this run, with 80% power; ${scoreDiff(design.score.minDetectableEffect).replace("+", "")} in placement score.` : "After this run, with 80% power."} />
 					<Stat label="Nights needed" value={nights(design)} hint={design.played > 0 ? `${n(design.played)} games per deck already played.` : `A night plays up to ${n(NIGHT_GAMES)} games.`} />
 				</div>
 				{#if design.warning}
@@ -402,8 +405,11 @@ const vs = (a: ArmView, id: string): string => {
 										{#if v.state === "better"}Better than your deck.{:else if v.state === "worse"}Worse than your deck.{:else}Not clearly different from your deck.{/if}
 										Win rate {pct(v.winRate.p)} against {pct(view.baseline.winRate.p)}, a difference of <strong>{points(v.judgement.diff)}</strong>.
 									</p>
-									{#if scoreLine(v, view.baseline)}<p class="line" data-testid="score">{scoreLine(v, view.baseline)}</p>{/if}
-									<p class="detail">Range {points(v.judgement.diffInterval.lo)} to {points(v.judgement.diffInterval.hi)}. Adjusted p-value {pValue(verdictP(v))}; below 0.05 counts as proven.</p>
+									{#if scoreLine(v, view.baseline)}
+										{@const s = scoreLine(v, view.baseline)}
+										<p class="line" data-testid="score">Placement score {s?.mean} against {s?.base}, a difference of <strong>{s?.diff}</strong> ({SCORE_SCALE}).</p>
+									{/if}
+									<p class="detail" data-testid="range">{rangeText(v)} Adjusted p-value {pValue(verdictP(v))}; below 0.05 counts as proven.</p>
 								{/if}
 								<p class="detail" data-testid="health">
 									{n(v.timeouts)} {plural(v.timeouts, "timeout")} (no-win games).

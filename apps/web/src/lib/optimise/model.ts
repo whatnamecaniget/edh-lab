@@ -232,14 +232,52 @@ export function scoreDiff(x: number): string {
   return `${v > 0 ? "+" : v < 0 ? "-" : ""}${Math.abs(v).toFixed(2)}`;
 }
 
+/** How places score (core PLACEMENT_SCORES), for the page. */
+export const SCORE_SCALE = "1st 1, 2nd 0.5, 3rd 0.2, 4th 0";
+
+/** Family-wise level the page judges at (core `judge`'s default). */
+const ALPHA = 0.05;
+
+export interface ScoreLine {
+  /** Variant mean score, "0.49". */
+  mean: string;
+  /** Baseline mean score, "0.43". */
+  base: string;
+  /** Signed difference, "+0.07". */
+  diff: string;
+}
+
 /**
- * The placement-score sentence next to a variant's win rate (T-121b), or null when the published counts have
- * no placements: "Placement score 0.49 against 0.43, a difference of +0.07."
+ * The placement-score figures next to a variant's win rate (T-121b), or null when the published counts have
+ * no placements. The page writes "Placement score 0.49 against 0.43, a difference of +0.07".
  */
-export function scoreLine(v: VariantView, baseline: ArmView): string | null {
+export function scoreLine(v: VariantView, baseline: ArmView): ScoreLine | null {
   const s = v.judgement.score;
   if (!s || !baseline.score) return null;
-  return `Placement score ${score(s.mean)} against ${score(baseline.score.mean)}, a difference of ${scoreDiff(s.diff)}.`;
+  return { mean: score(s.mean), base: score(baseline.score.mean), diff: scoreDiff(s.diff) };
+}
+
+/**
+ * Which test carries a "better" or "worse" verdict: the win test when it passes on its own (Holm-adjusted p
+ * under 0.05 and its interval clear of 0), otherwise the placement-score test. Null without a verdict.
+ */
+export function decidedBy(v: VariantView): "win" | "score" | null {
+  const j = v.judgement;
+  if (v.state === "better") return j.adjustedP < ALPHA && j.diffInterval.lo > 0 ? "win" : "score";
+  if (v.state === "worse") return j.adjustedPWorse < ALPHA && j.diffInterval.hi < 0 ? "win" : "score";
+  return null;
+}
+
+/**
+ * The range sentence under a verdict: the win-rate interval, or, when the placement score decided the verdict,
+ * its interval, so a "Better" never sits next to a win range that includes 0 without saying why.
+ */
+export function rangeText(v: VariantView): string {
+  const s = v.judgement.score;
+  if (decidedBy(v) === "score" && s) {
+    return `Proven on placement score: range ${scoreDiff(s.diffInterval.lo)} to ${scoreDiff(s.diffInterval.hi)}. Win rate range ${points(v.judgement.diffInterval.lo)} to ${points(v.judgement.diffInterval.hi)}.`;
+  }
+  return `Range ${points(v.judgement.diffInterval.lo)} to ${points(v.judgement.diffInterval.hi)}.`;
 }
 
 /**

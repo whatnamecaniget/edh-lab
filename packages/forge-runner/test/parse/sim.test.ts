@@ -510,6 +510,32 @@ describe("placements (T-121b): finishing order from the game log", () => {
     expect(r.games[0]?.placements).toEqual([2, 4, 3, 1]);
   });
 
+  it("CR 704.3, 704.5a: players last seen in one unbroken run of damage and life lines lose together and tie", () => {
+    const r = parseSimOutput(
+      block(
+        [
+          "Turn: Turn 1 (Ai(1)-A)",
+          "Turn: Turn 2 (Ai(2)-B)",
+          "Turn: Turn 3 (Ai(3)-C)",
+          "Turn: Turn 4 (Ai(4)-D)",
+          "Damage: Dragon (7) deals 9 combat damage to Ai(1)-A.",
+          "Damage: Dragon Token (9) deals 9 combat damage to Ai(2)-B.",
+          "Life: Life: Ai(1)-A 5 > -4",
+          "Life: Life: Ai(2)-B 3 > -6",
+          "Turn: Turn 5 (Ai(3)-C)",
+          "Damage: Dragon (7) deals 9 combat damage to Ai(3)-C.",
+          "Zone Change: Goblin (12) was put into Graveyard from Battlefield.",
+          "Life: Life: Ai(3)-C 4 > -5",
+        ],
+        [`Ai(1)-A ${LIFE}`, `Ai(2)-B ${LIFE}`, `Ai(3)-C ${LIFE}`, `Ai(4)-D ${WON}`],
+        "Game Result: Game 1 ended in 5 ms. Ai(4)-D has won!",
+      ),
+    );
+    // A and B went out in one combat damage step: tied, both take the lower place (4th). C's lines are broken by
+    // a zone change, but C is alone in its run anyway: 2nd.
+    expect(r.games[0]?.placements).toEqual([4, 4, 2, 1]);
+  });
+
   it("CR 704.5b: a player decked on its own turn went out after a player hit earlier that round", () => {
     const r = parseSimOutput(
       block(

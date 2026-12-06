@@ -533,23 +533,37 @@ describe("placement score (T-121b)", () => {
     expect(j.variants[0]?.verdict).toBe("worse");
   });
 
-  it("type I error: a null variant is called better in at most alpha + 0.01 of 2,000 experiments", () => {
-    const rng = createRng(121);
-    const p = [0.25, 0.25, 0.25, 0.25];
+  /** Share of null experiments (every arm drawn alike) with any variant called better, and called worse. */
+  function nullRates(seed: number, p: readonly number[], variants: number, n = 400, trials = 2000) {
+    const rng = createRng(seed);
     let better = 0;
     let worse = 0;
-    const trials = 2000;
     for (let t = 0; t < trials; t++) {
       const j = judge({
-        baseline: placed("b", drawPlaces(rng, 400, p)),
-        variants: [placed("v", drawPlaces(rng, 400, p))],
-        minGames: 400,
+        baseline: placed("b", drawPlaces(rng, n, p)),
+        variants: Array.from({ length: variants }, (_, i) => placed(`v${i}`, drawPlaces(rng, n, p))),
+        minGames: n,
       });
-      if (j.variants[0]?.verdict === "better") better++;
-      if (j.variants[0]?.verdict === "worse") worse++;
+      if (j.variants.some((v) => v.verdict === "better")) better++;
+      if (j.variants.some((v) => v.verdict === "worse")) worse++;
     }
-    expect(better / trials).toBeLessThanOrEqual(0.06);
-    expect(worse / trials).toBeLessThanOrEqual(0.06);
+    return { better: better / trials, worse: worse / trials };
+  }
+
+  it("type I error: a null variant is called better in at most alpha + 0.01 of 2,000 experiments", () => {
+    const r = nullRates(121, [0.25, 0.25, 0.25, 0.25], 1);
+    expect(r.better).toBeLessThanOrEqual(0.06);
+    expect(r.worse).toBeLessThanOrEqual(0.06);
+  });
+
+  it("type I error: uneven places (30% wins, few 2nds) and three null variants stay within alpha + 0.01", () => {
+    const uneven = nullRates(122, [0.3, 0.15, 0.25, 0.3], 1);
+    expect(uneven.better).toBeLessThanOrEqual(0.06);
+    expect(uneven.worse).toBeLessThanOrEqual(0.06);
+    // Family-wise: any of three null variants called better.
+    const three = nullRates(123, [0.25, 0.25, 0.25, 0.25], 3);
+    expect(three.better).toBeLessThanOrEqual(0.06);
+    expect(three.worse).toBeLessThanOrEqual(0.06);
   });
 
   it("accumulate: placement sums add up across nights; a legacy night adds games but no placed games", () => {
