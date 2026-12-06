@@ -801,7 +801,7 @@ acceptance:
 
 ### T-089 Goldfish engine fixes: tutor mask, Treasure makers, second pass, safe draws
 
-phase: P3 · priority: 3 · deps: none · model: opus/high · status: todo
+phase: P3 · priority: 3 · deps: none · model: opus/high · status: done (merged 305e995 via t/T-089; opus review CHANGES (doc conflict, CR titles) then fixed; rampFirst step added beyond card, judged sound; fields unfilled until T-092)
 paths: packages/core/src/sim/engine.ts, packages/core/src/sim/mana.ts, packages/core/src/sim/types.ts, packages/core/src/sim/cost.ts, tests under packages/core/src/sim (new test files `engine-followups.test.ts`), docs/gate-p3.md (Gaps table only). Do NOT touch profile.ts, models.ts, compile.ts, mulligan.ts.
 goal: Close the engine gaps listed in docs/gate-p3.md "Gaps": (1) tutors respect a card-type mask (artifact creature tutor must not fetch an artifact-only tutor target and vice versa; add an optional `mask` to the tutor effect type in types.ts, engine honours it; absent mask = any card as today), (2) a spell that makes Treasure creates single-use mana permanents (carry over to later turns, CR 111.10a) instead of being a one-phase ritual, (3) after each cast in a main phase the hand is re-scanned so a card skipped earlier is reconsidered (second pass, bounded loop, still deterministic and allocation-free per game), (4) draw spells are not cast with a nearly empty library (cast only if library size > drawn count + 1) so a draw spell cannot deck the caster by policy (CR 704.5b still applies to the natural draw).
 acceptance:
@@ -839,7 +839,7 @@ acceptance:
 
 ### T-092 Fill the T-089 engine fields from profiles: tutor mask, cardTypes, Treasure flag
 
-phase: P3 · priority: 3 · deps: T-089, T-090 · model: sonnet/medium · status: todo
+phase: P3 · priority: 3 · deps: T-089, T-090 · model: sonnet/medium · status: done (merged 305e995 via t/T-089; opus review CHANGES (doc conflict, CR titles) then fixed; rampFirst step added beyond card, judged sound; fields unfilled until T-092)
 paths: packages/core/src/sim/profile.ts, packages/core/src/sim/compile.ts, packages/core/src/sim/models.ts, tests under packages/core/test/sim (new `profile-followups.test.ts`), docs/gate-p3.md (Gaps rows only). Do NOT touch engine.ts, mana.ts, types.ts.
 goal: T-089 added optional engine fields (`tutor.mask`/`maskAll`, profile `cardTypes`, `mana.treasure`) that nothing sets yet. Derive them from card data: `cardTypes` from the type line for every profile; `tutor.mask` from tutor text ("search your library for a(n) <type> card", "artifact creature", land/instant/etc.; absent = any card); `mana.treasure` for spells whose text creates Treasure tokens (CR 111.10a) and are currently profiled as rituals.
 acceptance:
