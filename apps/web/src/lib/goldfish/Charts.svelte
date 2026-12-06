@@ -1,6 +1,7 @@
 <script lang="ts">
 import { onMount } from "svelte";
 import Panel from "$lib/components/Panel.svelte";
+import { loadChunk } from "$lib/stale";
 import { type ChartData, pct, readoutText } from "./deck-source";
 
 let { charts }: { charts: ChartData[] } = $props();
@@ -9,9 +10,11 @@ let { charts }: { charts: ChartData[] } = $props();
 type PlotModule = typeof import("@observablehq/plot");
 let plot = $state.raw<PlotModule | null>(null);
 onMount(() => {
-  void import("@observablehq/plot").then((m) => {
-    plot = m;
-  });
+  void loadChunk(() => import("@observablehq/plot"))
+    .then((m) => {
+      plot = m;
+    })
+    .catch(() => {});
 });
 
 const COLOURS = ["var(--accent)", "var(--info)"];

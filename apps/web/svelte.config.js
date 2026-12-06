@@ -17,6 +17,7 @@ export default {
     }),
     paths: { base: base === "/" ? "" : base },
     inlineStyleThreshold: 120_000,
+    version: { pollInterval: 60_000 },
     prerender: { handleHttpError: "warn" },
   },
 };

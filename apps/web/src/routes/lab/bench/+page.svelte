@@ -4,6 +4,7 @@ import Button from "$lib/components/Button.svelte";
 import PageHead from "$lib/components/PageHead.svelte";
 import type { RunnerHolder } from "$lib/goldfish/runner-holder";
 import { createAnnouncer } from "$lib/goldfish/throttle";
+import { loadChunk, staleMessage } from "$lib/stale";
 
 const GAMES = 100_000;
 
@@ -33,15 +34,29 @@ async function start(): Promise<void> {
   games = 0;
   gamesPerMin = 0;
   announcement = "";
+  let mods: [
+    typeof import("@edh-lab/core"),
+    typeof import("$lib/goldfish/runner"),
+    typeof import("$lib/goldfish/runner-holder"),
+  ];
+  try {
+    mods = await loadChunk(() =>
+      Promise.all([
+        import("@edh-lab/core"),
+        import("$lib/goldfish/runner"),
+        import("$lib/goldfish/runner-holder"),
+      ]),
+    );
+  } catch (e) {
+    error = e instanceof Error ? staleMessage(e.message) : "Run failed";
+    running = false;
+    return;
+  }
   const [
     { compileDeck, resolveOptions, syntheticBenchCombos, syntheticBenchDeck },
     { createGoldfishRunner, defaultPoolSize },
     { createRunnerHolder },
-  ] = await Promise.all([
-    import("@edh-lab/core"),
-    import("$lib/goldfish/runner"),
-    import("$lib/goldfish/runner-holder"),
-  ]);
+  ] = mods;
   if (destroyed) return;
   holder ??= createRunnerHolder(createGoldfishRunner);
   const runner = holder.get();
@@ -62,7 +77,7 @@ async function start(): Promise<void> {
       `Benchmark finished: ${GAMES.toLocaleString("en")} games, ${gamesPerMin.toLocaleString("en")} games a minute.`,
     );
   } catch (e) {
-    error = e instanceof Error ? e.message : "Run failed";
+    error = e instanceof Error ? staleMessage(e.message) : "Run failed";
     if (!destroyed) announcer.final(`Benchmark failed: ${error}`);
   } finally {
     runner.dispose();

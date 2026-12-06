@@ -6,6 +6,7 @@ import {
   type GoldfishOptions,
   mergeAccumulators,
 } from "@edh-lab/core";
+import { staleMessage } from "../stale";
 import { type DeckCache, handleBatch } from "./batch";
 import type { WorkerRequest, WorkerResponse } from "./protocol";
 
@@ -167,7 +168,7 @@ export function createGoldfishRunner(options: RunnerOptions = {}): GoldfishRunne
     slots = Array.from({ length: size }, () => {
       const slot: Slot = { worker: factory(), batch: null, deckRun: -1 };
       slot.worker.onmessage = (e: MessageEvent<WorkerResponse>) => onMessage(slot, e.data);
-      slot.worker.onerror = (e: ErrorEvent) => onError(slot, e.message || "Worker failed");
+      slot.worker.onerror = (e: ErrorEvent) => onError(slot, staleMessage(e.message));
       return slot;
     });
   };
