@@ -5,13 +5,22 @@ name: policy-tune
 # earliest turn the deck's plan is online (every commander cast, or a combo assembled) with the most mana spent,
 # and publishes policy/<deckKey>.json to the orphan branch `data` (read by the play guide, T-116, and later
 # by the goldfish page). The file compares the default and the tuned policy on HELD-OUT games only: seeds the
-# search never played. The tuned policy is published as `policy` only when the held-out 95% interval of
-# (tuned - default) lies below zero and the mean gain is at least --min-effect; otherwise `policy` is the default.
+# search and the prune never played. The tuned policy is published as `policy` only when, on held-out games, the
+# 95% interval of the objective difference (tuned - default) lies below zero, the mean gain is at least
+# --min-effect, and the key turn is not later on average; the key-turn and mana-spent differences are reported
+# separately (heldOut.keyTurnDifference, heldOut.manaDifference, heldOut.tradeOff). See docs/goldfish-notes.md.
 #
 #   tune     checks out `data` (cards.json.gz required; roles.json and combos.json.gz when present) and runs
-#            scripts/tune/tune.mjs. Pure CPU, no secrets, no network beyond the checkout. About 10 s per deck
-#            with the defaults on a laptop (~400k goldfish games); a request of 30 decks fits well in the timeout.
+#            scripts/tune/tune.mjs. Pure CPU, no secrets, no network beyond the checkout. Measured locally with
+#            the defaults: 8-31 s per deck (typically 200-500k goldfish games; the worst case, 10 full
+#            refinement rounds plus an ablation prune of all 12 fields, is about 1M games, ~40 s). A runner is
+#            slower than a laptop: budget ~1 min per deck, so a request of 30 decks fits in the 90-minute timeout.
 #   publish  copies policy/*.json onto `data` (every other file kept).
+#
+# Seeds: the same seed replays the same selection, ablation and held-out games, so a rerun with an old seed
+# would report on games an earlier run already chose on. The `seed` input is empty by default and then the run
+# id is used (reduced to 32 bits; the seed used is in each file, search.seed): every dispatch gets fresh games.
+# Give a seed only to reproduce a run.
 #
 # Manual only (workflow_dispatch). The `request` input is the forge-nightly request format, copied from the
 # app ({ schema: 1, games, opponents, gauntlet }); `games` and `opponents` are ignored here. It holds deck lists
@@ -30,9 +39,9 @@ on:
         required: false
         default: ""
       seed:
-        description: "Base seed of the selection and held-out games"
+        description: "Base seed of all games (empty: the run id, so every run uses fresh held-out games)"
         required: false
-        default: "1"
+        default: ""
       held_out_games:
         description: "Held-out games per policy for the reported comparison"
         required: false
@@ -92,7 +101,7 @@ jobs:
           set -uo pipefail
           printf '%s' "$REQUEST" > "$RUNNER_TEMP/request.json"
           args=(--request "$RUNNER_TEMP/request.json" --data "$RUNNER_TEMP/data" --out "$RUNNER_TEMP/out"
-            --summary "$GITHUB_STEP_SUMMARY" --seed "${SEED:-1}" --held-out-games "${HELD_OUT_GAMES:-10000}"
+            --summary "$GITHUB_STEP_SUMMARY" --seed "${SEED:-$GITHUB_RUN_ID}" --held-out-games "${HELD_OUT_GAMES:-10000}"
             --candidates "${CANDIDATES:-40}")
           if [ -n "${DECK:-}" ]; then args+=(--deck "$DECK"); fi
           node --experimental-transform-types --no-warnings scripts/tune/tune.mjs "${args[@]}"

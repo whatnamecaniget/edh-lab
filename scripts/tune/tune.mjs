@@ -1,13 +1,15 @@
 // Goldfish play-policy search (T-113), run by .github/workflows/policy-tune.yml (Actions only).
 // For every deck of a request (the forge-nightly format, copied from the app), searches the goldfish
-// engine's play policy (core tunePolicy: random search, local refinement, pruning, on selection games) and
-// writes <out>/policy/<deckKey>.json with the default and the tuned policy compared on held-out games only.
+// engine's play policy (core tunePolicy: random search and local refinement on selection games, a prune with
+// a margin on separate ablation games) and writes <out>/policy/<deckKey>.json with the default and the tuned
+// policy compared on held-out games only (objective, key turn and mana spent, each with its interval).
 //
 // Usage: node --experimental-transform-types --no-warnings scripts/tune/tune.mjs \
 //          --request <file> --data <dir> --out <dir> [--deck <id>] [--summary <file>]
-//          [--seed 1] [--candidates 40] [--select-games 1000] [--refine-games 3000]
-//          [--refine-rounds 10] [--held-out-games 10000] [--min-effect 0.02] [--max-turns 10] [--opponents 1|3]
-//          [--mana-weight 0.01]
+//          [--seed 1] [--candidates 40] [--select-games 1000] [--refine-games 3000] [--refine-rounds 10]
+//          [--ablation-games 3000] [--prune-margin 2] [--held-out-games 10000] [--min-effect 0.02]
+//          [--max-turns 10] [--opponents 1|3] [--mana-weight 0.05]
+// The same --seed replays the same held-out games: give every run its own seed (the workflow uses the run id).
 // --data is a checkout of the data branch: cards.json.gz (required), roles.json and combos.json.gz (optional).
 // Exit 0 when every deck was written, 1 when one failed (the others are still written), 2 on bad arguments.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -50,6 +52,8 @@ function parse(argv) {
       "select-games": { type: "string" },
       "refine-games": { type: "string" },
       "refine-rounds": { type: "string" },
+      "ablation-games": { type: "string" },
+      "prune-margin": { type: "string" },
       "held-out-games": { type: "string" },
       "max-turns": { type: "string" },
       opponents: { type: "string" },
@@ -66,6 +70,10 @@ function parse(argv) {
   const minEffect =
     values["min-effect"] === undefined ? DEFAULT_TUNE.minEffect : Number(values["min-effect"]);
   if (!Number.isFinite(minEffect) || minEffect < 0) throw new Error("--min-effect must be a number >= 0");
+  const pruneMargin =
+    values["prune-margin"] === undefined ? DEFAULT_TUNE.pruneMargin : Number(values["prune-margin"]);
+  if (!Number.isFinite(pruneMargin) || pruneMargin < 0)
+    throw new Error("--prune-margin must be a number >= 0");
   const maxTurns = intArg(values, "max-turns", 10, 1);
   if (maxTurns > 20) throw new Error("--max-turns must be at most 20");
   return {
@@ -75,11 +83,14 @@ function parse(argv) {
     deck: values.deck || undefined,
     summary: values.summary || undefined,
     config: {
-      seed: intArg(values, "seed", DEFAULT_TUNE.seed, 0),
+      // Run ids exceed 32 bits: the seed is reduced to 32 bits (recorded as search.seed in every file).
+      seed: intArg(values, "seed", DEFAULT_TUNE.seed, 0) % 0x100000000,
       candidates: intArg(values, "candidates", DEFAULT_TUNE.candidates, 0),
       selectGames: intArg(values, "select-games", DEFAULT_TUNE.selectGames, 1),
       refineGames: intArg(values, "refine-games", DEFAULT_TUNE.refineGames, 1),
       refineRounds: intArg(values, "refine-rounds", DEFAULT_TUNE.refineRounds, 0),
+      ablationGames: intArg(values, "ablation-games", DEFAULT_TUNE.ablationGames, 2),
+      pruneMargin,
       heldOutGames: intArg(values, "held-out-games", DEFAULT_TUNE.heldOutGames, 2),
       minEffect,
       objective: { manaWeight },
@@ -91,6 +102,23 @@ function parse(argv) {
 const fmt = (x, d = 2) =>
   x === null || x === undefined ? "never" : typeof x === "number" ? x.toFixed(d) : String(x);
 const turn = (t) => (t === null ? "not within the turns played" : `turn ${t}`);
+
+const ci = (i, d) => `${fmt(i.mean, d)} (95% CI ${fmt(i.lo, d)} to ${fmt(i.hi, d)})`;
+
+/** Why the published policy is the tuned or the default one, in one sentence. */
+export function verdict(result) {
+  const h = result.heldOut;
+  if (result.improved) {
+    return `Tuned policy published: on held-out games the objective improved by ${fmt(-h.difference.mean, 3)} (whole interval below zero, at least ${result.objective.minEffect}) and the key turn is not later (${fmt(h.keyTurnDifference.mean, 3)} turns).`;
+  }
+  if (result.changed.length === 0) return "Default policy published: the search kept no change.";
+  const why = [];
+  if (!(h.difference.hi < 0)) why.push("the objective interval is not below zero");
+  else if (-h.difference.mean < result.objective.minEffect)
+    why.push(`the gain is under ${result.objective.minEffect}`);
+  if (h.keyTurnDifference.mean > 0) why.push("the key turn is later on average");
+  return `Default policy published: ${why.join(" and ")} on held-out games.`;
+}
 
 /** The policy file for one deck (what policy/<deckKey>.json holds). */
 export function policyFile(resolved, compiled, result, now) {
@@ -106,6 +134,7 @@ export function policyFile(resolved, compiled, result, now) {
       combos: compiled.combos.length,
     },
     rules: describePolicy(result.policy),
+    verdict: verdict(result),
     ...result,
   };
 }
@@ -117,7 +146,8 @@ export function summaryLines(file) {
   return [
     `### ${file.deck.name} (${file.deckKey})`,
     "",
-    `Held-out games: ${h.games} per policy (seeds never used by the search; ${file.search.tried} policies tried).`,
+    `Held-out games: ${h.games} per policy (seeds never used by the search or the prune; ${file.search.tried} policies tried; seed ${file.search.seed}).`,
+    `Fields changed after the prune: ${file.changed.length ? file.changed.join(", ") : "none"}; pruned on ablation games: ${file.search.pruned.length ? file.search.pruned.join(", ") : "none"}.`,
     "",
     "| | default | tuned |",
     "|---|---|---|",
@@ -126,11 +156,11 @@ export function summaryLines(file) {
     `| mana spent per game | ${fmt(h.before.manaSpent, 1)} | ${fmt(h.after.manaSpent, 1)} |`,
     `| objective (lower is better) | ${fmt(h.before.objective, 3)} | ${fmt(h.after.objective, 3)} |`,
     "",
-    `Difference tuned − default: ${fmt(d.mean, 3)} (95% CI ${fmt(d.lo, 3)} to ${fmt(d.hi, 3)}). ${
-      file.improved
-        ? `Improved: the tuned policy is published (changed: ${file.changed.join(", ")}).`
-        : "No improvement shown on held-out games: the default policy is published."
-    }`,
+    `Tuned − default per game: objective ${ci(d, 3)}; key turn ${ci(h.keyTurnDifference, 3)}; mana spent ${ci(h.manaDifference, 2)}.`,
+    "",
+    h.tradeOff,
+    "",
+    file.verdict,
     "",
   ];
 }
@@ -181,7 +211,7 @@ export async function main(argv, io = { out: console.log, err: console.error, no
       const file = policyFile(resolved, compiled, result, io.now());
       writeFileSync(join(dir, `${resolved.key}.json`), `${JSON.stringify(file)}\n`);
       io.out(
-        `${resolved.name} (${resolved.key}): ${result.improved ? "improved" : "default kept"}; held-out difference ${fmt(result.heldOut.difference.mean, 3)} [${fmt(result.heldOut.difference.lo, 3)}, ${fmt(result.heldOut.difference.hi, 3)}]; ${result.search.tried} policies tried in ${seconds.toFixed(1)} s`,
+        `${resolved.name} (${resolved.key}): ${result.improved ? "improved" : "default kept"}; objective ${ci(result.heldOut.difference, 3)}; key turn ${ci(result.heldOut.keyTurnDifference, 3)}; mana ${ci(result.heldOut.manaDifference, 2)}; kept ${result.changed.length} field(s) [${result.changed.join(", ")}], pruned ${result.search.pruned.length}; ${result.search.tried} policies tried in ${seconds.toFixed(1)} s`,
       );
       summary.push(...summaryLines(file));
     } catch (e) {

@@ -6,6 +6,8 @@ import { DEFAULT_POLICY } from "../../src/sim/policy.ts";
 import { deriveSeed } from "../../src/sim/rng.ts";
 import { resolveOptions } from "../../src/sim/run.ts";
 import {
+  ABLATION_FIRST,
+  claimImprovement,
   DEFAULT_OBJECTIVE,
   HELD_OUT_FIRST,
   isImprovement,
@@ -51,6 +53,7 @@ const SMALL: Partial<TuneConfig> = {
   selectGames: 300,
   refineGames: 600,
   refineRounds: 3,
+  ablationGames: 600,
   heldOutGames: 3000,
   options: { maxTurns: 8 },
 };
@@ -84,21 +87,57 @@ describe("tunePolicy", () => {
     expect(result.heldOut.before.objective).toBeCloseTo(mean(before.scores), 12);
     expect(result.heldOut.after.objective).toBeCloseTo(mean(after.scores), 12);
     expect(result.heldOut.difference).toEqual(pairedInterval(before.scores, after.scores));
+    expect(result.heldOut.keyTurnDifference).toEqual(pairedInterval(before.keyTurns, after.keyTurns));
+    expect(result.heldOut.manaDifference).toEqual(pairedInterval(before.manaSpent, after.manaSpent));
+    expect(result.heldOut.tradeOff).toMatch(/^Plan online earlier: -/);
+    expect(result.improved).toBe(
+      claimImprovement(result.heldOut.difference, result.heldOut.keyTurnDifference, 0.02),
+    );
     // The selection games give other numbers, and none of them is in the result.
     const selected = playPolicy(deck, DEFAULT_POLICY, opts, 7, 0, SMALL.selectGames as number);
     expect(mean(selected.scores)).not.toBeCloseTo(result.heldOut.before.objective, 6);
     expect(Object.keys(result.search).sort()).toEqual(
-      ["candidates", "refineGames", "refineSteps", "seed", "selectGames", "tried"].sort(),
+      [
+        "ablationGames",
+        "candidates",
+        "pruned",
+        "refineGames",
+        "refineSteps",
+        "seed",
+        "selectGames",
+        "tried",
+      ].sort(),
     );
     expect(result.search.tried).toBeGreaterThan(SMALL.candidates as number);
   });
 
-  it("selection and held-out games never share a seed", () => {
+  it("selection, ablation and held-out games never share a seed", () => {
     const n = 20_000;
-    const selection = new Set<number>();
-    for (let i = 0; i < n; i++) selection.add(deriveSeed(7, i));
-    expect(selection.size).toBe(n);
-    for (let i = 0; i < n; i++) expect(selection.has(deriveSeed(7, (HELD_OUT_FIRST + i) >>> 0))).toBe(false);
+    const seen = new Set<number>();
+    for (const first of [0, ABLATION_FIRST, HELD_OUT_FIRST]) {
+      for (let i = 0; i < n; i++) seen.add(deriveSeed(7, (first + i) >>> 0));
+    }
+    expect(seen.size).toBe(3 * n);
+  });
+
+  it("every field kept helps by more than 2 standard errors on the ablation games", () => {
+    const opts = resolveOptions({ ...SMALL.options, seed: 7 });
+    const n = SMALL.ablationGames as number;
+    const kept = playPolicy(deck, result.tuned, opts, 7, ABLATION_FIRST, n).scores;
+    expect(result.changed.length).toBeGreaterThan(0);
+    for (const key of result.changed) {
+      const reverted = playPolicy(
+        deck,
+        { ...result.tuned, [key]: DEFAULT_POLICY[key] },
+        opts,
+        7,
+        ABLATION_FIRST,
+        n,
+      );
+      const d = pairedInterval(kept, reverted.scores);
+      expect(d.mean).toBeGreaterThan(2 * d.se);
+    }
+    for (const key of result.search.pruned) expect(result.tuned[key]).toBe(DEFAULT_POLICY[key]);
   });
 
   it("is deterministic for a seed", () => {
@@ -112,7 +151,9 @@ describe("tunePolicy", () => {
     expect(r.changed).toEqual([]);
     expect(r.improved).toBe(false);
     expect(r.policy).toEqual(DEFAULT_POLICY);
-    expect(r.heldOut.difference).toEqual({ mean: 0, lo: 0, hi: 0 });
+    expect(r.heldOut.difference).toEqual({ mean: 0, se: 0, lo: 0, hi: 0 });
+    expect(r.heldOut.keyTurnDifference).toEqual({ mean: 0, se: 0, lo: 0, hi: 0 });
+    expect(r.heldOut.manaDifference).toEqual({ mean: 0, se: 0, lo: 0, hi: 0 });
     expect(r.heldOut.after).toEqual(r.heldOut.before);
   });
 });
@@ -140,6 +181,14 @@ describe("held-out interval", () => {
     const before = Array.from({ length: 200 }, (_, i) => (i % 2 === 0 ? 3 : 7));
     const after = before.map((v, i) => v - 0.05 + (i % 4 < 2 ? 2 : -2));
     expect(isImprovement(pairedInterval(before, after))).toBe(false);
+  });
+
+  it("the claim also needs a key turn that is not worse: mana alone never buys a later plan", () => {
+    const objective = { mean: -0.1, lo: -0.15, hi: -0.05 };
+    expect(claimImprovement(objective, { mean: -0.2 }, 0.02)).toBe(true);
+    expect(claimImprovement(objective, { mean: 0 }, 0.02)).toBe(true);
+    expect(claimImprovement(objective, { mean: 0.01 }, 0.02)).toBe(false);
+    expect(claimImprovement({ mean: -0.01, lo: -0.015, hi: -0.005 }, { mean: -0.01 }, 0.02)).toBe(false);
   });
 });
 

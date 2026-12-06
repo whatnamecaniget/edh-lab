@@ -40,8 +40,9 @@ export interface Policy {
   /** 0: among plans that spend the same mana, the higher mana value spells go first; 1: the cheaper ones. */
   cheapFirst: number;
   /**
-   * 1: single-use mana (Treasures, Lotus Petal, rituals) is held for the commander and combo pieces, and a
-   * ritual is cast only when it lets one of those be cast; 0: spent on any spell.
+   * 1: while a commander is in the command zone, or the deck has combos and none has been assembled yet,
+   * single-use mana (Treasures, Lotus Petal, rituals) is held for commanders and combo pieces, and a ritual
+   * is cast only when it lets one of those be cast; after that, and with 0, it is spent on any spell.
    */
   holdOnceMana: number;
   /** Cleanup discard: a land goes first while the hand has more lands than this (CR 514.1). */
@@ -70,7 +71,12 @@ export const POLICY_PARAMS: readonly PolicyParam[] = [
   { key: "rampFirst", min: 0, max: 2, label: "ramp first" },
   { key: "drawFirst", min: 0, max: 1, label: "card draw first" },
   { key: "cheapFirst", min: 0, max: 1, label: "cheaper spells first" },
-  { key: "holdOnceMana", min: 0, max: 1, label: "hold single-use mana for the commander and combo" },
+  {
+    key: "holdOnceMana",
+    min: 0,
+    max: 1,
+    label: "hold single-use mana until the commander is cast or a combo assembled",
+  },
   { key: "discardLandsAbove", min: 1, max: 4, label: "discard a land while lands in hand exceed" },
 ];
 
@@ -178,7 +184,7 @@ export function describePolicy(p: Readonly<Policy>): string[] {
     `Land drop: ${p.landColoursFirst ? "a land adding a missing colour first, then " : ""}${LAND_TAPPED[p.landTapped] ?? LAND_TAPPED[0]}.`,
     `Ramp: ${RAMP[p.rampFirst] ?? RAMP[0]}; card draw ${p.drawFirst ? "first" : "as the spending plan says"}; ${p.cheapFirst ? "cheaper" : "more expensive"} spells first when the mana spent is the same.`,
     p.holdOnceMana
-      ? "Treasures, Lotus Petal and rituals are held for the commander and combo pieces."
+      ? "While the commander is in the command zone (in a deck with combos: also until a combo is assembled), Treasures, Lotus Petal and rituals are held for the commander and combo pieces; after that they are spent on any spell."
       : "Treasures, Lotus Petal and rituals are spent on any spell.",
     `Cleanup: discard a land while more than ${p.discardLandsAbove} are in hand.`,
   ];

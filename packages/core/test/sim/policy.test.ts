@@ -93,6 +93,9 @@ describe("Policy", () => {
     expect(describePolicy({ ...DEFAULT_POLICY, mulliganMinPlays: 2 })[0]).toContain(
       "at least 2 nonland cards",
     );
+    expect(describePolicy({ ...DEFAULT_POLICY, holdOnceMana: 1 }).join(" ")).toContain(
+      "While the commander is in the command zone (in a deck with combos: also until a combo is assembled)",
+    );
   });
 });
 
@@ -312,6 +315,16 @@ describe("policy decisions in the engine", () => {
     const hold = play(deck, { holdOnceMana: 1 }, 4);
     expect(hold.rec.manaSpent[0]).toBe(0);
     expect(hold.rec.commanderTurn[0]).toBe(2);
+  });
+
+  it("holdOnceMana: CR 903.8 once the commander is cast (no combos), ritual mana is spent as usual", () => {
+    // Turn 1: Swamp, the {1} commander. Turn 2: Swamp, Dark Ritual (BBB) and the 3-drop.
+    const deck = stacked([swamp, ritual, spell("Three Drop", 3), swamp], commander("{1}", "B"));
+    const hold = play(deck, { holdOnceMana: 1 }, 2);
+    expect(hold.rec.commanderTurn[0]).toBe(1);
+    expect(hold.inHand("Three Drop")).toBe(0);
+    expect(hold.inHand("Dark Ritual")).toBe(0);
+    expect(hold.rec.manaSpent[1]).toBe(4);
   });
 
   it("discardLandsAbove: CR 514.1 cleanup discards a land first while more than this many are in hand", () => {

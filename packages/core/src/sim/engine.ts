@@ -108,8 +108,9 @@
  *    adding the most mana this turn, first in hand on ties); 2: the same before the commander (c);
  *  - `drawFirst`: card draw that can be paid (the most cards, first in hand on ties) right after that;
  *  - `cheapFirst`: the plan (e) prefers lower mana values instead of higher ones;
- *  - `holdOnceMana`: single-use mana (Treasures, Lotus Petal, ritual mana) pays only for the commander and
- *    combo pieces, and (g) casts a ritual only when it lets one of those be cast;
+ *  - `holdOnceMana`: while a commander is in the command zone, or the deck has combos and none has been
+ *    assembled yet, single-use mana (Treasures, Lotus Petal, ritual mana) pays only for commanders and combo
+ *    pieces, and (g) casts a ritual only when it lets one of those be cast; after that it is spent as usual;
  *  - `discardLandsAbove`: the cleanup discard drops a land first while more lands than this are in hand.
  */
 import {
@@ -1315,10 +1316,20 @@ function resolve(s: GameState, p: number): void {
   draw(s, s.drawCast[p] as number);
 }
 
+/**
+ * Policy `holdOnceMana`: is single-use mana held now? Only while a commander is in the command zone, or the
+ * deck has combos and none has been assembled yet.
+ */
+function holding(s: GameState): boolean {
+  if (!s.polHold) return false;
+  for (let c = 0; c < s.commandZone.length; c++) if (s.commandZone[c]) return true;
+  return s.deck.combos.length > 0 && s.rec.comboTurn === 0;
+}
+
 /** Casts hand card `h`; false (and the card is skipped until the next cast) when it cannot be paid. */
 function castFromHand(s: GameState, h: number, x: number): boolean {
   const p = s.hand[h] as number;
-  const hold = s.polHold && ((s.flags[p] as number) & F_PIECE) === 0;
+  const hold = ((s.flags[p] as number) & F_PIECE) === 0 && holding(s);
   const spent = payCost(s, s.cost[p] as ManaCost, x, true, hold);
   if (spent < 0) {
     skipCard(s, p);
@@ -1442,7 +1453,7 @@ function tryRitual(s: GameState): boolean {
     let enables = false;
     if (payCost(s, s.cost[p] as ManaCost, 0, false) >= 0) {
       addPoolEntry(s, s.manaColours[p] as number, s.manaAmount[p] as number, -1, true);
-      enables = anythingPayable(s, s.polHold);
+      enables = anythingPayable(s, holding(s));
     }
     restoreAmounts(s, s.snapshot, count);
     s.poolOnceN = onceN;

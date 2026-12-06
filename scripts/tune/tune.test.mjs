@@ -100,6 +100,8 @@ function run(paths, extra = []) {
       "400",
       "--refine-rounds",
       "2",
+      "--ablation-games",
+      "400",
       "--held-out-games",
       "2000",
       "--max-turns",
@@ -125,11 +127,16 @@ test("tune.mjs writes policy/<deckKey>.json with held-out results and a summary"
   assert.equal(file.improved, true);
   assert.equal(file.policy.holdOnceMana, 1);
   assert.ok(file.heldOut.difference.hi < 0);
+  assert.ok(file.heldOut.keyTurnDifference.mean < 0);
+  assert.equal(typeof file.heldOut.manaDifference.mean, "number");
+  assert.match(file.verdict, /^Tuned policy published/);
+  assert.match(file.heldOut.tradeOff, /^Plan online earlier/);
   assert.ok(Array.isArray(file.rules) && file.rules.length > 0);
   assert.ok(file.heldOut.before.report.games === 2000 && file.heldOut.after.report.games === 2000);
   const summary = readFileSync(paths.summary, "utf8");
   assert.match(summary, /Ritual toy/);
-  assert.match(summary, /Improved/);
+  assert.match(summary, /Tuned policy published/);
+  assert.match(summary, /key turn/);
 });
 
 test("tune.mjs: a deck that cannot be resolved fails, the others are still written (exit 1)", () => {
