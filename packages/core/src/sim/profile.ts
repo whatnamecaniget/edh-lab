@@ -52,7 +52,14 @@ import type { CompactCard } from "../card.ts";
 import { parseTypeLine, rulesLines } from "../card-helpers.ts";
 import { parseManaCost } from "./cost.ts";
 import { type CardModel, HAND_MODELS } from "./models.ts";
-import { type CardKind, type CardProfile, type ColourMask, MANA, type TutorFilter } from "./types.ts";
+import {
+  CARD_TYPE,
+  type CardKind,
+  type CardProfile,
+  type CardTypeMask,
+  type ColourMask,
+  MANA,
+} from "./types.ts";
 
 /** What the simulator does not model; one plain sentence each, shown in the UI. */
 export const OUT_OF_SCOPE: readonly string[] = [
@@ -105,13 +112,26 @@ const LAND_TYPE_MASK: Readonly<Record<string, ColourMask>> = {
 };
 const COUNT: Readonly<Record<string, number>> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5 };
 const PERMANENT_TYPES: ReadonlySet<string> = new Set(["Artifact", "Enchantment", "Planeswalker", "Battle"]);
-const TUTOR_TYPES: ReadonlySet<string> = new Set([
-  "creature",
-  "artifact",
-  "enchantment",
-  "instant",
-  "sorcery",
-]);
+/** Card types a tutor description may name (CR 205.2a), as mask bits. */
+const TUTOR_TYPES: Readonly<Record<string, CardTypeMask>> = {
+  creature: CARD_TYPE.creature,
+  artifact: CARD_TYPE.artifact,
+  enchantment: CARD_TYPE.enchantment,
+  instant: CARD_TYPE.instant,
+  sorcery: CARD_TYPE.sorcery,
+  planeswalker: CARD_TYPE.planeswalker,
+};
+/** The card types of a type line (CR 205.2a), as mask bits; kindred is not tracked. */
+const TYPE_BITS: Readonly<Record<string, CardTypeMask>> = {
+  Artifact: CARD_TYPE.artifact,
+  Creature: CARD_TYPE.creature,
+  Enchantment: CARD_TYPE.enchantment,
+  Instant: CARD_TYPE.instant,
+  Land: CARD_TYPE.land,
+  Planeswalker: CARD_TYPE.planeswalker,
+  Sorcery: CARD_TYPE.sorcery,
+  Battle: CARD_TYPE.battle,
+};
 
 type Tapped = "never" | "always" | "unless";
 
@@ -128,6 +148,8 @@ interface ManaAbility {
   taps: boolean;
   /** Makes "one mana of the chosen color". */
   chosen: boolean;
+  /** Creates Treasure tokens (CR 111.10a): mana that outlasts the phase, not an "Add" effect. */
+  treasure?: boolean;
 }
 
 /** Everything the patterns collect while reading one card's lines. */
@@ -375,6 +397,7 @@ const PATTERNS: readonly Pattern[] = [
         once: true,
         taps: false,
         chosen: false,
+        treasure: true,
       });
     },
   },
@@ -419,7 +442,7 @@ const PATTERNS: readonly Pattern[] = [
       if (isLandDescription(desc) || !/^(?:,| and )/.test(rest) || /discard/i.test(rest)) return;
       const filter = tutorFilter(desc);
       const to = tutorDestination(rest);
-      if (filter && to) acc.tutor = { filter, to };
+      if (filter && to) acc.tutor = { ...filter, to };
     },
   },
   // Discard as an additional cost: "As an additional cost to cast this spell, discard a card." The discarded
@@ -503,14 +526,25 @@ function rampPut(put: string, n: number, types: ColourMask): NonNullable<CardPro
   return { battlefield: 0, tapped: false, hand: n, types };
 }
 
-/** "" → any; "creature" → creature; "artifact or enchantment" → artifact; any other word → not modelled. */
-function tutorFilter(desc: string): TutorFilter | undefined {
+/**
+ * The filter and card-type mask (CR 205.2a) of a tutor description: "" → any card; "creature" → creature;
+ * "artifact or enchantment" → either type; "artifact creature" → both types at once (`maskAll`).
+ * Any other word (a colour, subtype, supertype, "noncreature"…) is a qualifier: not modelled.
+ */
+function tutorFilter(
+  desc: string,
+): Pick<NonNullable<CardProfile["tutor"]>, "filter" | "mask" | "maskAll"> | undefined {
   const words = desc.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return "any";
-  const [first = "", or, second = ""] = words;
-  // "creature" or "instant or sorcery"; "artifact creature" (both types at once) is a qualifier.
-  const plain = words.length === 1 || (words.length === 3 && or === "or" && TUTOR_TYPES.has(second));
-  return plain && TUTOR_TYPES.has(first) ? (first as TutorFilter) : undefined;
+  if (words.length === 0) return { filter: "any" };
+  const [first = "", second = "", third = ""] = words;
+  const a = TUTOR_TYPES[first];
+  if (a === undefined) return undefined;
+  if (words.length === 1) return { filter: first === "creature" ? "creature" : "any", mask: a };
+  const either = words.length === 3 && second === "or";
+  const b = TUTOR_TYPES[either ? third : second];
+  if (b === undefined || a === b) return undefined;
+  if (either) return { filter: "any", mask: a | b };
+  return words.length === 2 ? { filter: "any", mask: a | b, maskAll: true } : undefined;
 }
 
 function tutorDestination(rest: string): NonNullable<CardProfile["tutor"]>["to"] | undefined {
@@ -695,6 +729,8 @@ interface ResolvedMana {
   amount: number;
   once: boolean;
   taps: boolean;
+  /** Every ability used creates Treasure tokens. */
+  treasure: boolean;
 }
 
 /** Repeatable abilities win over single-use ones (Crystal Vein is a {C} land, not a {C}{C} one). */
@@ -714,7 +750,14 @@ function resolveMana(acc: Acc): ResolvedMana | undefined {
   }
   if (chosen) colours |= chosenColour(acc.identity, colours);
   if (colours === 0) return undefined;
-  return { colours, amount, once: repeatable.length === 0 || acc.noUntap, taps };
+  const once = repeatable.length === 0 || acc.noUntap;
+  return { colours, amount, once, taps, treasure: once && use.every((a) => a.treasure === true) };
+}
+
+function cardTypes(types: readonly string[]): CardTypeMask {
+  let mask = 0;
+  for (const t of types) mask |= TYPE_BITS[t] ?? 0;
+  return mask;
 }
 
 function power(card: CompactCard, kind: CardKind): number {
@@ -744,6 +787,7 @@ function textProfile(card: CompactCard, identity: ColourMask): { profile: TextPr
     cost: parseManaCost(card.mc),
     power: power(card, kind),
     haste: haste(card, kind),
+    cardTypes: cardTypes(typeLine.types),
   };
   // CR 118.6: no mana cost is unpayable; suspend and similar cards are never cast from hand.
   if (kind !== "land" && card.mc.trim() === "") return { profile, flags: ["no-mana-cost"] };
@@ -767,6 +811,7 @@ function textProfile(card: CompactCard, identity: ColourMask): { profile: TextPr
       colours: mana.colours,
       sick: (mana.taps && kind === "creature" && !profile.haste) || (acc.entersTapped && !mana.once),
       once: mana.once,
+      ...(mana.treasure ? { treasure: true } : {}),
     };
   } else if (mana) flags.push("ramp"); // Khalni Gem: returning lands costs more than the rock gives early
   if (acc.skippedMana && !capturesRamp(profile)) flags.push("ramp");
