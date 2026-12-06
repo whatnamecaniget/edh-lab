@@ -1,0 +1,144 @@
+name: guide
+
+# Writes play guides (F13, T-097) with the Claude Agent SDK and publishes them to the orphan branch `data` as
+# guide/<deckKey>.json (read by the deck page, T-098, and the P5 gate, T-099).
+#
+#   write    checks the secret, checks out `data` (cards.json.gz, forge/latest.json and the results file it
+#            names), and runs packages/guide: prompt from the deck, its goldfish numbers and its Forge matchup
+#            report; the answer is checked with checkGuide and retried up to twice with the problems fed back.
+#            All or nothing: if any deck fails, nothing is written and the run is red.
+#   publish  copies the new guide files onto `data` (every other file kept) and triggers a deploy.
+#
+# Manual only (workflow_dispatch). The `request` input is the forge-nightly request format, copied from the
+# app ({ schema: 1, games, opponents, gauntlet }); `games` and `opponents` are ignored here. It holds deck lists
+# only and is passed through an env var, never inlined into a script.
+#
+# Secret: CLAUDE_CODE_OAUTH_TOKEN (the owner's Claude subscription token, `claude setup-token`; see
+# docs/guide-notes.md). It is given to the guide step only, as an env var the Agent SDK's Claude Code process
+# inherits; the program redacts it from every line it prints, and GitHub masks it in the log too. It is never
+# written to a file. Without the secret the run fails at the first step with a message saying how to add it.
+
+on:
+  workflow_dispatch:
+    inputs:
+      request:
+        description: "Request JSON from the app: { schema: 1, games, opponents, gauntlet } (same as forge-nightly)"
+        required: true
+      deck:
+        description: "Optional deck id from the request (default: a guide for every deck)"
+        required: false
+        default: ""
+      model:
+        description: "Claude model"
+        required: false
+        default: "claude-opus-5-5"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guide
+  cancel-in-progress: false
+
+jobs:
+  write:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # true/false only: the secret's value never enters this variable.
+      HAS_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+    steps:
+      - name: Check the CLAUDE_CODE_OAUTH_TOKEN secret
+        if: env.HAS_TOKEN != 'true'
+        run: |
+          echo "::error::The repository secret CLAUDE_CODE_OAUTH_TOKEN is missing. Add it in repo Settings > Secrets and variables > Actions > New repository secret (make it with 'claude setup-token'; see docs/guide-notes.md). Nothing was written."
+          exit 1
+
+      - uses: actions/checkout@v4
+
+      - run: corepack enable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # A detached worktree of `data`: cards.json.gz (required) and forge/ (optional, for the matchup report).
+      - name: Check out `data`
+        run: |
+          set -euo pipefail
+          if ! git fetch --depth 1 origin data; then
+            echo "::error::the data branch is missing: run the data-nightly workflow first"
+            exit 1
+          fi
+          git worktree add --detach "$RUNNER_TEMP/data" FETCH_HEAD
+          if [ ! -f "$RUNNER_TEMP/data/cards.json.gz" ]; then
+            echo "::error::cards.json.gz is not on the data branch: run the data-nightly workflow first"
+            exit 1
+          fi
+
+      - name: Write and check the guides
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          REQUEST: ${{ inputs.request }}
+          DECK: ${{ inputs.deck }}
+          MODEL: ${{ inputs.model }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$REQUEST" > "$RUNNER_TEMP/request.json"
+          args=(--request "$RUNNER_TEMP/request.json" --data "$RUNNER_TEMP/data" --out "$RUNNER_TEMP/out")
+          if [ -n "${DECK:-}" ]; then args+=(--deck "$DECK"); fi
+          if [ -n "${MODEL:-}" ]; then args+=(--model "$MODEL"); fi
+          if ! pnpm --filter @edh-lab/guide write "${args[@]}"; then
+            echo "::error::no guide was written (see the problems above)"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guides
+          path: ${{ runner.temp }}/out/guide
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    needs: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+    # Shares a group with the other workflows that force-push `data`, so they never push at once.
+    concurrency:
+      group: data-branch-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: guides
+          path: ${{ runner.temp }}/guides
+
+      - name: Publish to orphan branch `data` (keep every other file)
+        run: |
+          set -euo pipefail
+          publish="$(mktemp -d)"
+          cd "$publish"
+          git init -q -b data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch --depth 1 origin data
+          git checkout -q FETCH_HEAD -- .
+          mkdir -p guide
+          cp "$RUNNER_TEMP"/guides/*.json guide/
+          git add -A
+          git commit -q -m "data: guide $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push --force origin data
+
+      - name: Trigger deploy
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy.yml --repo "${{ github.repository }}"
