@@ -954,6 +954,19 @@ commands: pnpm --filter @edh-lab/core test && pnpm check
 
 Flaky notes (session 10): (1) CI run 47598117678 (docs-only commit 69974a9) failed once on e2e/pod.spec.ts:241 "screenshot: pod filled 390px light" (30 s timeout; the next run passed): candidate for a retry or a longer timeout on pod screenshots. (2) Timing-based unit tests (rank/perf median of 5, sim/profile "30,000 profiles in < 300 ms") fail locally while builders saturate the CPU (87% load); they pass alone and in CI so far. If CI ever shows them red, loosen like T-101.
 
+### T-102 Stale-deploy chunk errors: recover instead of "Failed to fetch dynamically imported module"
+
+phase: P5 · priority: 1 · deps: none · model: sonnet/medium · status: todo
+paths: apps/web/svelte.config.js, apps/web/src/routes/+layout.svelte (or +layout.ts), apps/web/src/lib/** (a small helper such as lib/stale.ts), call sites of dynamic import() and new Worker (grep: GoldfishLab.svelte runner import, Charts.svelte, any other), e2e spec apps/web/e2e/stale-deploy.spec.ts
+goal: GitHub Pages serves page HTML with max-age=600 and we deploy many times a day, so a cached or open page references hashed chunks that now 404 (reported by the owner: "Failed to fetch dynamically imported module .../chunks/Bch9N91A.js" when running a goldfish simulation). Make the app recover: (1) set kit.version.pollInterval (e.g. 60_000) and use the `updated` store so the app reloads on the next navigation / shows a "New version available — Reload" banner; (2) wrap every dynamic import and worker start in a helper that, on a chunk-load failure, reloads the page once (guard with sessionStorage so it cannot loop) or shows a clear banner with a Reload button; never leaves the run in a silent "failed" state; (3) in the goldfish runner, a failed worker start must report "The app was updated. Reload to continue." rather than the raw error.
+acceptance:
+
+- e2e: route-intercept a chunk request to 404 then click Run on the goldfish page: the page shows the reload message (or reloads once and runs), never the raw "Failed to fetch dynamically imported module" text; a second failure does not loop.
+- Unit test for the helper (retry once, loop guard).
+- pnpm check && pnpm --filter web test && pnpm build green; axe no serious/critical on the banner (both themes).
+  commands: pnpm check && pnpm --filter web test && MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab pnpm build
+  notes: Also consider (separate commit, only if trivial): deploy.yml currently runs on every ops-only push; add paths-ignore for ops/** and docs/** so ops commits do not redeploy.
+
 ## Phase 7 — AI tuning: make the AI play a deck better (owner request 2026-12-06). Gate: tuned beats untuned in Forge at adjusted p < 0.05 on at least one deck, or a documented negative result
 
 Background: Forge's AI is fixed heuristics and does not learn. "Self-learning" here means an automated tuning loop: propose AI settings for one deck, A/B them in Forge against the same opponents with the optimiser's statistics (T-093), keep a setting only when the verdict is `better`. A second, cheaper track tunes a play policy in our own goldfish engine. Budget stays the nightly's ~2,190 Forge games; effects must be large to be detectable. Step 1 decides whether the phase continues at all.
