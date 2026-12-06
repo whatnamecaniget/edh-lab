@@ -936,7 +936,7 @@ commands: node scripts/gate/optimise-gate.mjs && pnpm check && pnpm test && pnpm
 
 ### T-100 Gate script: stop pinning run ids and job minutes
 
-phase: P4 · priority: 3 · deps: T-082 · model: haiku/medium · status: todo
+phase: P4 · priority: 3 · deps: T-082 · model: haiku/medium · status: done (merged 90b44d8 via t/T-100; sonnet review APPROVE; nits: --limit 20 may miss old dates, label pinned fallback as not-this-night, merge the two stderr notes)
 paths: scripts/gate/forge-gate.mjs
 goal: `NIGHTLY_RUN` and `CALIBRATION_RUN` are hard-coded (47574133622 and 47571615299, with wall and job minutes), so a report for a newer night prints the wrong run. Read the run id from `gh run list --workflow forge-nightly.yml --status success` by the `date` of `forge/summary.json` (and the calibration run from `forge/calibration-summary.json`), and compute wall and job minutes from `gh run view <id> --json jobs` (keep the pinned values only for `--offline`).
 acceptance: `node scripts/gate/forge-gate.mjs` for the 2026-12-06 night prints run 47586012116 with 18 jobs' minutes; `--offline` unchanged; `pnpm check` green.
