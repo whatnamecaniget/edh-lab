@@ -137,7 +137,7 @@ describe("default policy", () => {
   it("perf: an explicit default policy keeps at least 95% of the engine's throughput", () => {
     const opts = resolveOptions({ seed: 11, maxTurns: 10 });
     const o = withPolicy(opts, DEFAULT_POLICY);
-    const games = 4000;
+    const games = 500;
     const withPolicyRun = (): number => {
       const state = createGameState(deck, o, { ...DEFAULT_POLICY });
       const rec = createGameRecord(o.maxTurns, deck.commanders.length);
@@ -156,11 +156,18 @@ describe("default policy", () => {
     };
     plainRun();
     withPolicyRun(); // warm-up
+    // Interleave A/B rounds (alternating who goes first) so load spikes hit both arms alike, and compare the
+    // best round of each: contention only ever slows a round, so the max is the least noisy estimate.
     let plain = 0;
     let policy = 0;
-    for (let i = 0; i < 3; i++) {
-      plain = Math.max(plain, plainRun());
-      policy = Math.max(policy, withPolicyRun());
+    for (let i = 0; i < 40; i++) {
+      if (i % 2 === 0) {
+        plain = Math.max(plain, plainRun());
+        policy = Math.max(policy, withPolicyRun());
+      } else {
+        policy = Math.max(policy, withPolicyRun());
+        plain = Math.max(plain, plainRun());
+      }
     }
     console.log(
       `goldfish default policy: ${Math.round(policy * 1000)} vs ${Math.round(plain * 1000)} games/s`,
