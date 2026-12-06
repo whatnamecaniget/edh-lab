@@ -12,6 +12,7 @@ import { generateGuide, MAX_ATTEMPTS } from "./generate.ts";
 import { DEFAULT_GOLDFISH_GAMES, goldfishSummary } from "./goldfish.ts";
 import type { Logger } from "./log.ts";
 import { type ForgeResultsLike, matchupSummary } from "./matchup.ts";
+import { loadPolicyFacts } from "./policy.ts";
 import { buildPrompt } from "./prompt.ts";
 import type { GuideWriter } from "./writer.ts";
 
@@ -46,6 +47,8 @@ export interface RunInput {
   /** Only this request deck (default: every deck). */
   deckId?: string;
   goldfishGames?: number;
+  /** Checkout of `data`: `policy/<deckKey>.json` there gives the deck's tuned policy facts (T-116). */
+  policyDir?: string;
   maxAttempts?: number;
   now?: Date;
 }
@@ -82,12 +85,15 @@ export async function runGuides(i: RunInput): Promise<RunResult> {
           deck.unmatched.map((u) => `${u.qty} ${u.name}`).join(", "),
       );
     }
+    const policy = i.policyDir ? loadPolicyFacts(i.policyDir, deck.key, i.log) : null;
+    if (policy) i.log.info(`${deck.name}: tuned policy facts from policy/${deck.key}.json`);
     const prompt = buildPrompt({
       deckName: deck.name,
       facts: deck.facts,
       input: deck.input,
       goldfish,
       matchup,
+      policy,
       unmatched: deck.unmatched,
     });
     const r = await generateGuide({
@@ -95,6 +101,7 @@ export async function runGuides(i: RunInput): Promise<RunResult> {
       prompt,
       deck: deck.input,
       oracleNames,
+      policy,
       log: i.log,
       maxAttempts: max,
       label: deck.name,

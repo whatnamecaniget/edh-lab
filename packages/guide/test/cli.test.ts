@@ -3,10 +3,11 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
+import { DEFAULT_POLICY, deckKey } from "@edh-lab/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { main } from "../src/cli.ts";
 import { TOKEN_ENV } from "../src/token.ts";
-import { BAD_GUIDE, CARDS, guide, request } from "./fixtures.ts";
+import { BAD_GUIDE, CARDS, DECK, guide, request } from "./fixtures.ts";
 
 const TOKEN = "sk-ant-oat01-CLI-SECRET-abcdef0123456789";
 const dirs: string[] = [];
@@ -80,6 +81,28 @@ describe("guide CLI", () => {
     expect(t.err.join("\n")).toContain(TOKEN_ENV);
     expect(t.err.join("\n")).toContain("repository secret");
     expect(sdk.loaded).toBe(0);
+  });
+
+  it("reads policy/<deckKey>.json from --data and checks the guide against it", async () => {
+    const s = setup();
+    mkdirSync(join(s.data, "policy"));
+    const policy = { ...DEFAULT_POLICY, mulliganMinLands: 3, mulliganMaxLands: 5 };
+    writeFileSync(
+      join(s.data, "policy", `${deckKey(DECK)}.json`),
+      JSON.stringify({ policy, improved: true }),
+    );
+    const wrong = guide({ openingHands: [{ text: "Keep any seven with 2 to 4 lands." }] });
+    const t = io();
+    const sdk = fakeSdk([JSON.stringify(wrong), JSON.stringify(guide())]);
+    const code = await main(
+      ["--request", s.req, "--data", s.data, "--out", s.out, "--goldfish-games", "20"],
+      t.io,
+      { env: { [TOKEN_ENV]: TOKEN }, loadSdk: sdk.load },
+    );
+    expect(code).toBe(0);
+    expect(sdk.calls).toBe(2);
+    expect(t.out.join("\n")).toContain("tuned policy facts");
+    expect(t.err.join("\n")).toContain("2 to 4 lands");
   });
 
   it("writes the guide and never prints the token", async () => {

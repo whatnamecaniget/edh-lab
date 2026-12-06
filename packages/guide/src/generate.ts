@@ -12,6 +12,7 @@ import {
 } from "@edh-lab/core";
 import { extractJson } from "./json.ts";
 import type { Logger } from "./log.ts";
+import { checkPolicyFacts, type PolicyFacts } from "./policy.ts";
 import { retryPrompt } from "./prompt.ts";
 import type { GuideWriter } from "./writer.ts";
 
@@ -25,6 +26,8 @@ export interface GenerateInput {
   oracleNames: readonly string[];
   log: Logger;
   maxAttempts?: number;
+  /** Tuned policy facts the guide must agree with (T-116). */
+  policy?: PolicyFacts | null;
   /** Prefix for log lines, e.g. the deck name. */
   label?: string;
 }
@@ -40,13 +43,18 @@ export function judgeAnswer(
   answer: string,
   deck: CommanderDeckInput,
   oracleNames: readonly string[],
+  policy: PolicyFacts | null = null,
 ): Judged {
   const json = extractJson(answer);
   if (!json.ok) return { ok: false, problems: [json.error] };
   const parsed = parseGuide(json.value);
   if (!parsed.ok) return { ok: false, problems: parsed.errors };
   const check = checkGuide(parsed.guide, deck, oracleNames);
-  if (!check.ok) return { ok: false, problems: formatGuideIssues(check.issues) };
+  const problems = [
+    ...(check.ok ? [] : formatGuideIssues(check.issues)),
+    ...checkPolicyFacts(parsed.guide, policy),
+  ];
+  if (problems.length > 0) return { ok: false, problems };
   return { ok: true, guide: parsed.guide, check };
 }
 
@@ -57,7 +65,7 @@ export async function generateGuide(i: GenerateInput): Promise<GenerateResult> {
   let problems: string[] = [];
   for (let attempt = 1; attempt <= max; attempt++) {
     const answer = await i.writer.write(prompt);
-    const judged = judgeAnswer(answer, i.deck, i.oracleNames);
+    const judged = judgeAnswer(answer, i.deck, i.oracleNames, i.policy ?? null);
     if (judged.ok) {
       i.log.info(`${label}attempt ${attempt}: guide accepted (${judged.check.cards.length} cards named)`);
       return { ok: true, guide: judged.guide, check: judged.check, attempts: attempt };

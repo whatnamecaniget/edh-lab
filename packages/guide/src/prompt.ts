@@ -8,6 +8,7 @@ import { type CommanderDeckInput, GUIDE_SCHEMA_VERSION } from "@edh-lab/core";
 import type { DeckFacts } from "./deck.ts";
 import type { GoldfishSummary } from "./goldfish.ts";
 import type { MatchupSummary } from "./matchup.ts";
+import { type PolicyFacts, policyPromptLines } from "./policy.ts";
 
 export const SYSTEM_PROMPT =
   "You write play guides for Magic: The Gathering Commander decks. You answer with exactly one JSON object " +
@@ -19,6 +20,8 @@ export interface PromptInput {
   input: CommanderDeckInput;
   goldfish: GoldfishSummary | null;
   matchup: MatchupSummary | null;
+  /** Tuned goldfish policy for this deck (T-116); null or left out: no policy section. */
+  policy?: PolicyFacts | null;
   /** Lines of the owner's list that could not be matched to a card (left out of the deck list). */
   unmatched?: readonly { name: string; qty: number }[];
 }
@@ -95,6 +98,7 @@ export function buildPrompt(p: PromptInput): string {
       ? `## Forge results (${p.matchup.date}, 4-player games of AI against AI)`
       : "## Forge results\nNo Forge results for this deck yet: write general matchup notes for common archetypes.",
     ...(p.matchup?.lines ?? []),
+    ...policyPromptLines(p.policy ?? null),
   ].join("\n");
 }
 

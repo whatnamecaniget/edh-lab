@@ -43,6 +43,23 @@ when any deck fails, nothing is written and the run is red.
 Each SDK call is one turn with no tools (`tools: []`), no settings files (`settingSources: []`, so the
 repo's CLAUDE.md is not loaded), no MCP configuration (`strictMcpConfig: true`), no saved session, and an empty temp directory as its working directory.
 
+## Tuned policy facts (T-116)
+
+When `policy/<deckKey>.json` exists on `data` (written by the policy-tune workflow, T-113; see
+`docs/goldfish-notes.md`), the run reads it (`src/policy.ts`) and:
+
+- adds a "Tuned play policy" section to the prompt: the policy's plain-language rules (`describePolicy`),
+  the land range to keep, the median key turn with the policy, and whether it beat the default. The writer is
+  told these are facts it must not contradict.
+- checks the answer (`checkPolicyFacts`): in `mulligan` and `openingHands`, a sentence about keeping or
+  mulliganing that says "N to M lands", "at least N lands" or "at most N lands" with numbers different from
+  the policy's land range is a problem, sent back to the writer like any checker problem (so within the same
+  three calls). Deliberately conservative: other wording, turn numbers and play order are not checked.
+
+No policy file, or one that does not parse (warned in the log): the prompt and the checking are exactly as
+before. The CLI looks in the `--data` checkout. The goldfish numbers in the prompt still come from the
+default play; the policy section is what the tuned play does.
+
 ## Output: `guide/<deckKey>.json` on `data`
 
 ```jsonc
