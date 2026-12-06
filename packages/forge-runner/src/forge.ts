@@ -1,7 +1,7 @@
 /**
  * How to start Forge's headless simulation mode. Pure: builds arguments, does not spawn anything.
  * Flags confirmed with `sim --help` of Forge 2.0.16 (see docs/forge-notes.md):
- * `sim -d <decks...> -D <dir> -n <games> -m <matches> -f <format> -s <seed> -a <ai profiles> -c <clock s> -mc <on|off> -q`.
+ * `sim -d <decks...> -D <dir> -n <games> -m <matches> -f <format> -s <seed> -a <ai profiles> -c <clock s> -mc <on|max|off> -q`.
  * Forge must be started with the install dir as working directory (it loads `res/` relative to it).
  */
 
@@ -22,6 +22,10 @@ export interface SimOptions {
   quiet?: boolean;
   /** Java heap, default DEFAULT_XMX ("3g"). */
   xmx?: string;
+  /** `-a`: AI profile name per player, in seat order (one per deck; T-110). */
+  aiProfiles?: readonly string[];
+  /** `-mc`: Monte Carlo AI refinement for the process (T-110). */
+  mc?: "on" | "max" | "off";
 }
 
 export const DEFAULT_CLOCK_SEC = 300;
@@ -76,6 +80,17 @@ export function simArgs(opts: SimOptions): string[] {
     positiveInt(opts.clockSec ?? DEFAULT_CLOCK_SEC, "clock"),
   ];
   if (opts.seed !== undefined) args.push("-s", String(Math.trunc(opts.seed)));
+  if (opts.aiProfiles !== undefined) {
+    if (opts.aiProfiles.length !== opts.decks.length) {
+      throw new Error(
+        `-a needs one AI profile per deck: ${opts.aiProfiles.length} for ${opts.decks.length} decks`,
+      );
+    }
+    const bad = opts.aiProfiles.find((p) => p === "" || p.startsWith("-") || /\s/.test(p));
+    if (bad !== undefined) throw new Error(`not an AI profile name: ${JSON.stringify(bad)}`);
+    args.push("-a", ...opts.aiProfiles);
+  }
+  if (opts.mc !== undefined) args.push("-mc", opts.mc);
   if (opts.quiet) args.push("-q");
   return args;
 }

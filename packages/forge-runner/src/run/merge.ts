@@ -25,6 +25,7 @@ import {
   type SeatRecord,
   seatBias,
 } from "@edh-lab/core";
+import type { AiSetting } from "./ai.ts";
 import { isCalibrationDeck } from "./decks.ts";
 import {
   type GameRecord,
@@ -138,12 +139,22 @@ export const optimiseFileName = (date: string, experiment: string): string =>
 
 /** One deck of a night's experiment, as the app shows it. */
 export interface OptimiseArmInfo {
-  /** Core `deckKey`: the request's `gauntlet.decks[i].key`. */
+  /** The request's `gauntlet.decks[i].key`: core `deckKey`, plus the AI tag when the deck has `ai` (T-110). */
   key: string;
   /** The request deck's id and name. */
   id: string;
   name: string;
   role: "baseline" | "variant";
+  /** The deck's Forge AI setting (T-110), when it had one. */
+  ai?: AiSetting;
+}
+
+/** How one arm's counted games went (T-110): length and cost. */
+export interface ArmPace {
+  /** Mean game turns (Forge's turn counter, every player's turns) over the games with a turn count. */
+  turns: number;
+  /** Mean Forge ms per game (its own figure; a killed process's games share its wall time). */
+  msPerGame: number;
 }
 
 /** `forge/optimise-<date>-<experiment>.json.gz` (T-094): one run of an optimiser experiment. */
@@ -166,6 +177,11 @@ export interface OptimiseNightFile {
   counts: ArmCounts[];
   /** Per deck (`arms` order): games stopped by a clock (counted in `games`, nobody won them). */
   timeouts: number[];
+  /**
+   * Per deck (`arms` order): mean turns and ms per counted game. Only when an arm has an AI setting (T-110), so
+   * plain optimiser files stay as they were.
+   */
+  pace?: ArmPace[];
   /**
    * False when the totals could not take this run (they already held its date and experiment, but the earlier
    * file was missing or did not match): its counts are only here, and a later re-run never subtracts them.
@@ -236,10 +252,14 @@ function mergeOptimise(
     return { file: null, warnings };
   }
   const timeouts: number[] = [];
+  const pace: ArmPace[] = [];
   const counts = o.arms.map((arm, i): ArmCounts => {
     let games = 0;
     let wins = 0;
     let stopped = 0;
+    let ms = 0;
+    let turns = 0;
+    let turned = 0;
     // Opponent ids are data: a Map keeps a key such as "__proto__" an ordinary entry.
     const opponents = new Map<string, SeatRecord>();
     for (const group of complete) {
@@ -247,6 +267,11 @@ function mergeOptimise(
         const won = r.winner !== null && r.seats[r.winner] === arm.id ? 1 : 0;
         games++;
         wins += won;
+        ms += r.ms;
+        if (r.turns > 0) {
+          turns += r.turns;
+          turned++;
+        }
         if (r.endReason === "timeout") stopped++;
         for (const s of r.seats) {
           if (s === arm.id) continue;
@@ -256,6 +281,10 @@ function mergeOptimise(
       }
     }
     timeouts.push(stopped);
+    pace.push({
+      turns: turned > 0 ? Math.round((turns / turned) * 10) / 10 : 0,
+      msPerGame: games > 0 ? Math.round(ms / games) : 0,
+    });
     return {
       key: arm.key,
       games,
@@ -276,11 +305,20 @@ function mergeOptimise(
         o.arms.slice(1).map((a) => a.key),
       ),
       baseline,
-      arms: o.arms.map((a) => ({ key: a.key, id: a.id, name: names.get(a.id) ?? a.id, role: a.role })),
+      arms: o.arms.map(
+        (a): OptimiseArmInfo => ({
+          key: a.key,
+          id: a.id,
+          name: names.get(a.id) ?? a.id,
+          role: a.role,
+          ...(a.ai ? { ai: a.ai } : {}),
+        }),
+      ),
       gamesPerPod: plan.gamesPerPod,
       groups: { planned: o.groups.length, complete: complete.length },
       counts,
       timeouts,
+      ...(o.arms.some((a) => a.ai) ? { pace } : {}),
       inTotals: true,
     },
   };

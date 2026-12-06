@@ -8,6 +8,7 @@ import type { PodPlan } from "@edh-lab/core";
 import { simArgs } from "../forge.ts";
 import { parseSimOutput } from "../parse/sim.ts";
 import type { GameResult } from "../parse/types.ts";
+import type { PodAi } from "./ai.ts";
 import type { GameRecord } from "./types.ts";
 
 /** Forge's `-s`: our plan seeds are unsigned 32-bit; keep them in Java's positive int range. */
@@ -32,6 +33,8 @@ export interface RunPodOptions {
   /** Wall-clock limit for the whole process; it is killed after that. */
   timeoutSec: number;
   xmx?: string;
+  /** `-a` / `-mc` for this process (T-110); none by default. */
+  ai?: PodAi;
   command?: ForgeCommand;
 }
 
@@ -54,6 +57,8 @@ export function runPod(o: RunPodOptions): Promise<RawRun> {
     clockSec: o.clockSec,
     seed: forgeSeed(o.pod.seed),
     ...(o.xmx ? { xmx: o.xmx } : {}),
+    ...(o.ai?.profiles ? { aiProfiles: o.ai.profiles } : {}),
+    ...(o.ai?.mc ? { mc: o.ai.mc } : {}),
   });
   const cmd = o.command ?? { exe: "java" };
   const t0 = Date.now();
