@@ -1,5 +1,6 @@
 import type { CardIndex, CompactCard, CompactPrint } from "@edh-lab/core";
 import { base } from "$app/paths";
+import { loadChunk } from "../stale";
 import type { DataMeta, Progress } from "./loader";
 
 export type DataStatus = "idle" | "loading" | "ready" | "error";
@@ -34,11 +35,9 @@ class CardDataStore {
     this.error = null;
     try {
       // Lazy: Dexie, the loader and the worker stay out of the initial bundle.
-      const [{ loadCardData }, { DexieFileCache }, { createWorkerParser }] = await Promise.all([
-        import("./loader"),
-        import("./cache"),
-        import("./worker-parser"),
-      ]);
+      const [{ loadCardData }, { DexieFileCache }, { createWorkerParser }] = await loadChunk(() =>
+        Promise.all([import("./loader"), import("./cache"), import("./worker-parser")]),
+      );
       const r = await loadCardData({
         fetch: (input, init) => fetch(input, init),
         base,

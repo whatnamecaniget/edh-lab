@@ -21,6 +21,7 @@ import Panel from "$lib/components/Panel.svelte";
 import Stat from "$lib/components/Stat.svelte";
 import { cardData } from "$lib/data/cardData.svelte";
 import { DeckStore, type SavedDeck } from "$lib/deckbuild/store";
+import { loadChunk, staleMessage } from "$lib/stale";
 import Charts from "./Charts.svelte";
 import {
   type ChartData,
@@ -183,7 +184,7 @@ async function run(): Promise<void> {
   progress = { games: 0, total: opts.games, perMin: 0 };
   const t0 = performance.now();
   try {
-    const mod = await import("./runner");
+    const mod = await loadChunk(() => import("./runner"));
     runner ??= mod.createGoldfishRunner();
     const acc = await runner.run(deck, opts, (p) => {
       progress = { games: p.games, total: p.total, perMin: p.gamesPerMin };
@@ -193,7 +194,7 @@ async function run(): Promise<void> {
     show(acc, true);
     status = "done";
   } catch (e) {
-    const message = e instanceof Error ? e.message : "The run failed.";
+    const message = e instanceof Error ? staleMessage(e.message) : "The run failed.";
     if (message === "Run cancelled") {
       if (lastAcc) show(lastAcc, true);
       status = "cancelled";

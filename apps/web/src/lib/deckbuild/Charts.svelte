@@ -2,6 +2,7 @@
 import { type BuildStats, COLOUR_ORDER, CURVE_MAX } from "@edh-lab/core";
 import { onMount } from "svelte";
 import Panel from "$lib/components/Panel.svelte";
+import { loadChunk } from "$lib/stale";
 
 let { stats, identity }: { stats: BuildStats; identity: string } = $props();
 
@@ -29,9 +30,11 @@ type PlotModule = typeof import("@observablehq/plot");
 let plot = $state.raw<PlotModule | null>(null);
 
 onMount(() => {
-  void import("@observablehq/plot").then((m) => {
-    plot = m;
-  });
+  void loadChunk(() => import("@observablehq/plot"))
+    .then((m) => {
+      plot = m;
+    })
+    .catch(() => {});
   // The colours are CSS variables, so a theme switch needs no redraw; this only covers the mana colours.
   const mo = new MutationObserver(() => themeTick++);
   mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });

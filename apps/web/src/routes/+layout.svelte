@@ -6,6 +6,7 @@ import { base } from "$app/paths";
 import { page } from "$app/state";
 import Icon from "$lib/components/Icon.svelte";
 import ThemeToggle from "$lib/components/ThemeToggle.svelte";
+import UpdateBanner from "$lib/components/UpdateBanner.svelte";
 import { loadManaFont } from "$lib/mana-font";
 
 let { children } = $props();
@@ -25,6 +26,8 @@ const isCurrent = (href: string) => path === `${base}${href}` || path === `${bas
 </script>
 
 <a class="skip-link" href="#main">Skip to content</a>
+
+<UpdateBanner />
 
 <header class="site-header">
 	<a class="brand" href="{base}/" aria-label="EDH Lab home">
