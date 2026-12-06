@@ -8,6 +8,8 @@ export const PLAN_SCHEMA = 1;
 export const RESULTS_SCHEMA = 1;
 /** Cap on warnings kept per shard and per night summary. */
 export const MAX_WARNINGS = 200;
+/** Cap on replay warnings (`replay not written`), kept apart so they never crowd out game warnings. */
+export const MAX_REPLAY_WARNINGS = 50;
 
 /** `plan.json`: the pods of one night, how many shards play them, and which pods keep their logs. */
 export interface NightPlan {
@@ -75,7 +77,10 @@ export interface ShardResult {
   logs: string[];
   /** Paths (relative to outDir) of the replays written (option `replays`): `replays/<game id>.json.gz`. */
   replays: string[];
-  /** Parser warnings (`<pod id>: …`), at most `MAX_WARNINGS`: texts Forge printed that the parser does not know. */
+  /**
+   * Parser warnings (`<pod id>: …`), at most `MAX_WARNINGS`: texts Forge printed that the parser does not know;
+   * then replay warnings, at most `MAX_REPLAY_WARNINGS` (own cap).
+   */
   warnings: string[];
   /** Wall-clock ms of the whole shard. */
   ms: number;

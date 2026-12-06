@@ -153,8 +153,11 @@ const castStep: Step = (s, e, line) => {
 const SURVEIL = / surveiled (\d+) card\(s\) to the graveyard$/;
 const COUNTER = /\bCounter (.+?) \(\d+\)/;
 const SHUFFLED = /\bShuffle (.+?) \((\d+)\) into its owner's library/g;
-/** `to its owner's hand. (Targeting: A (12), B (13))`: one or more `Name (id)` targets, comma separated. */
-const BOUNCED = /to its owner's hand\. \(Targeting: (.+?\(\d+\)(?:, .+?\(\d+\))*)\)/g;
+/**
+ * `to its owner's hand. (Targeting: A (12), B (13))`, or the plural `to their owners' hands. (Targeting: …)`:
+ * one or more `Name (id)` targets, comma separated.
+ */
+const BOUNCED = /to (?:its owner's hand|their owners' hands)\. \(Targeting: (.+?\(\d+\)(?:, .+?\(\d+\))*)\)/g;
 /** One `Name (id)` target of a list (names may hold commas: the id's parentheses end each target). */
 const TARGET = /(.+?) \((\d+)\)(?:, |$)/g;
 const ENTERED_TOKEN = /\[Zone Changer: (.+? Token) \((\d+)\)\]/;

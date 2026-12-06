@@ -138,6 +138,14 @@ describe("plan → run-shard → merge (CLIs, fake Forge)", () => {
       // --replays is accepted; the sampled pods' games are converted (or warned about), never a failure.
       expect(JSON.parse(s.stdout[0] as string).replays).toEqual(expect.any(Number));
     }
+    // The replay files are named <sampled pod id>-g<n>: the ids, not only the count (gamesPerPod is 1).
+    const replayIds = ["0", "1"]
+      .flatMap((shard) => {
+        const dir = join(root, "shards", `forge-shard-${shard}`, "replays");
+        return existsSync(dir) ? readdirSync(dir) : [];
+      })
+      .sort();
+    expect(replayIds).toEqual(plan.sample.map((id) => `${id}-g1.json.gz`).sort());
     const shard0 = readFileSync(join(root, "shards", "forge-shard-0", "results.jsonl"), "utf8")
       .trim()
       .split("\n");

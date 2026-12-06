@@ -62,9 +62,9 @@ export interface ConvertLogOptions {
 }
 
 /**
- * Reads a gzipped verbose log, builds the replay of one game and writes it gzipped to `outPath`. Self-contained
- * so `runShard` (T-074) can call it for its sampled games behind a `--replays` option; that wiring is a later
- * task. Returns the size written. Throws when the log cannot be read or holds no such game.
+ * Reads a gzipped verbose log, builds the replay of one game and writes it gzipped to `outPath`. `runShard` calls it
+ * for the games of its sampled logs behind the `--replays` option. Returns the size written. Throws when the log
+ * cannot be read or holds no such game.
  */
 export async function convertLogToReplayFile(opts: ConvertLogOptions): Promise<{ bytesGzip: number }> {
   const text = gunzipSync(await readFile(opts.logGzPath)).toString("utf8");

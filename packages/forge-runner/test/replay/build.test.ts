@@ -274,6 +274,17 @@ describe("buildReplay: battlefield, graveyard, exile", () => {
     expect(r.frames.at(-2)?.battlefield).toEqual([[], []]);
   });
 
+  it("several permanents returned to their owners' hands (plural form) all leave the battlefield", () => {
+    const r = replayOf([
+      ...TURN1,
+      ...KRENKO_ON_BOARD,
+      `Combat: ${A} assigned Goblin Guide (202) to attack ${B}.`,
+      `Add To Stack: ${B} cast Evacuation`,
+      "Resolve Stack: Evacuation (31) - Return all creatures to their owners' hands. (Targeting: Krenko, Mob Boss (201), Goblin Guide (202))",
+    ]);
+    expect(r.frames.at(-2)?.battlefield).toEqual([[], []]);
+  });
+
   it("a permanent shuffled into its owner's library (Chaos Warp, verbose fixture) leaves the battlefield", () => {
     const r = replayOf([
       ...TURN1,
