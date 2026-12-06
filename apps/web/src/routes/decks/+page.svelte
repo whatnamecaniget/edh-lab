@@ -7,7 +7,7 @@ import DeckChecker from "$lib/deckcheck/DeckChecker.svelte";
 </script>
 
 <PageHead title="Decks" lede="Paste a decklist and see if it is a legal Commander deck." />
-<p class="build"><Button href="{base}/decks/build/" variant="primary">Build a deck from your collection</Button> <Button href="{base}/decks/upgrade/">Upgrade a saved deck</Button></p>
+<p class="build"><Button href="{base}/decks/build/" variant="primary">Build a deck from your collection</Button> <Button href="{base}/decks/upgrade/">Upgrade a saved deck</Button> <Button href="{base}/decks/guide/">Play guide</Button></p>
 <DataGate>
 	<DeckChecker />
 </DataGate>

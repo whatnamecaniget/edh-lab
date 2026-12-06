@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "deckKey": "0123456789abcdef",
+  "deckId": "saved-1",
+  "deckName": "My Atraxa",
+  "generatedAt": "2026-12-06T10:00:00.000Z",
+  "model": "claude-opus-5-5",
+  "attempts": 2,
+  "check": { "ok": true, "cards": ["Atraxa, Praetors’ Voice", "Sol Ring", "Forest", "Fire // Ice"] },
+  "sources": { "goldfishGames": 2000, "matchupDate": "2026-12-05" },
+  "guide": {
+    "schema": 1,
+    "commanders": ["Atraxa, Praetors’ Voice"],
+    "colourIdentity": "WUBG",
+    "cardCount": 100,
+    "planSummary": [
+      {
+        "heading": "Win through proliferate",
+        "text": "Land [[Atraxa, Praetors’ Voice]] by turn four and grow every counter on the table. [[Sol Ring]] makes that turn possible, so keep it in your opening hand."
+      },
+      { "text": "Treat the late game as a race to a board nobody can attack through." }
+    ],
+    "openingHands": [
+      {
+        "heading": "Keep",
+        "text": "Three or four lands with [[Sol Ring]] or a two-mana play. Two lands with [[Sol Ring]] is a keep on the draw."
+      }
+    ],
+    "mulligan": [
+      {
+        "text": "Send back hands with no [[Forest]] or other green source. Take a free mulligan before a risky seven."
+      }
+    ],
+    "turnByTurn": [
+      { "turn": 1, "text": "Play a land. Cast [[Sol Ring]] if you have it." },
+      { "turn": 2, "text": "Add a mana rock or a creature. Hold [[Fire // Ice]] for a small threat." },
+      { "turn": 4, "text": "Cast [[Atraxa, Praetors’ Voice]] and start proliferating." }
+    ],
+    "combos": [
+      {
+        "heading": "Counter engine",
+        "text": "[[Atraxa, Praetors’ Voice]] with any counter permanent grows your board each end step."
+      }
+    ],
+    "matchups": [
+      {
+        "opponent": "Sad Robot Stompy",
+        "text": "Race it. Keep [[Fire // Ice]] for its early creatures and block the rest."
+      },
+      {
+        "opponent": "Muldrotha Value",
+        "text": "It out-values you in a long game, so close the game before turn ten."
+      }
+    ],
+    "mistakes": [
+      {
+        "text": "Do not spend [[Sol Ring]] on a weak play. Waiting a turn for [[Atraxa, Praetors’ Voice]] is better."
+      }
+    ]
+  }
+}
