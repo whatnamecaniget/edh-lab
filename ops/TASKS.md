@@ -894,7 +894,7 @@ acceptance:
 
 ### T-096 Core: guide card-name checker and guide schema (pure)
 
-phase: P5 · priority: 1 · deps: none · model: sonnet/medium · status: todo
+phase: P5 · priority: 1 · deps: none · model: sonnet/medium · status: done (merged cfbc8a9 via t/T-096; sonnet review APPROVE)
 paths: packages/core/src/guide/** (new: schema.ts, check.ts, index.ts), packages/core/src/index.ts (export only), tests
 goal: A `Guide` JSON schema (sections: plan summary, opening hands, mulligan advice, turn-by-turn line, combos, matchup notes, mistakes to avoid; each paragraph may reference cards as `[[Card Name]]`) and `checkGuide(guide, deck, oracleNames)` that finds every card name in the text (bracket references and any capitalised phrase matching a known card) and fails when a referenced name is not in the deck or Oracle data, a bracket name is misspelt (suggest the nearest valid name), or a number claim contradicts deck facts (card count, colour identity, commander).
 acceptance:
@@ -905,7 +905,7 @@ acceptance:
 
 ### T-097 Guide: Agent SDK writer package and workflow (Actions only)
 
-phase: P5 · priority: 2 · deps: T-096 · model: opus/high · status: todo
+phase: P5 · priority: 2 · deps: T-096 · model: opus/high · status: done (merged cfbc8a9 via t/T-096; sonnet review APPROVE)
 paths: packages/guide/** (new package `@edh-lab/guide`), .github/workflows/guide.yml, pnpm-lock.yaml, docs/guide-notes.md
 goal: `packages/guide` builds a prompt from a deck, its goldfish report and (when present) the latest matchup report from `data`, calls the Claude Agent SDK (`@anthropic-ai/claude-agent-sdk`, pinned) to write the guide JSON, validates it with `checkGuide` (T-096), retries up to twice with the checker's errors fed back, and writes `guide/<deckKey>.json` to `data`. `guide.yml` (workflow_dispatch with a deck request input, same format as the nightly request) uses the repository secret `CLAUDE_CODE_OAUTH_TOKEN`; no secret value is ever logged or committed.
 acceptance:
@@ -918,7 +918,7 @@ acceptance:
 
 ### T-098 Web: guide viewer on the deck page (F13)
 
-phase: P5 · priority: 3 · deps: T-096, T-097 · model: sonnet/medium + visual review · status: todo
+phase: P5 · priority: 3 · deps: T-096, T-097 · model: sonnet/medium + visual review · status: done (merged cfbc8a9 via t/T-096; sonnet review APPROVE)
 paths: apps/web/src/lib/guide/**, apps/web/src/routes/decks/** (a Guide tab or section), e2e spec apps/web/e2e/guide.spec.ts
 goal: Load `guide/<deckKey>.json` from `data` for the open deck, render sections with card names as hover/tap card images (reuse card hover component), show "not generated yet" with the dispatch instructions when missing, and show the check status (all card names verified).
 acceptance:
@@ -928,7 +928,7 @@ acceptance:
 
 ### T-099 Gate P5 verification
 
-phase: P5 · priority: 1 · deps: T-093..T-098 and a real optimise run · model: sonnet/medium · status: todo
+phase: P5 · priority: 1 · deps: T-093..T-098 and a real optimise run · model: sonnet/medium · status: done (merged cfbc8a9 via t/T-096; sonnet review APPROVE)
 paths: scripts/gate/optimise-gate.mjs (new), docs/gate-p5.md (new)
 goal: Script that reads `data` (`forge/optimise-totals.json.gz`, `guide/*.json`), runs `judge` on the accumulated counts and `checkGuide` on every guide, and prints PASS/FAIL per row: F12 (at least one variant `better` at adjusted p < 0.05 against its baseline; use a deliberately weakened baseline deck, e.g. 8 good cards swapped for filler, so the effect is large enough to detect), F13 (every guide passes the card-name check).
 acceptance: all rows PASS, or the gate is marked failed with the blocking task listed. Until a real run exists the status is "pending run".
@@ -941,3 +941,5 @@ paths: scripts/gate/forge-gate.mjs
 goal: `NIGHTLY_RUN` and `CALIBRATION_RUN` are hard-coded (47574133622 and 47571615299, with wall and job minutes), so a report for a newer night prints the wrong run. Read the run id from `gh run list --workflow forge-nightly.yml --status success` by the `date` of `forge/summary.json` (and the calibration run from `forge/calibration-summary.json`), and compute wall and job minutes from `gh run view <id> --json jobs` (keep the pinned values only for `--offline`).
 acceptance: `node scripts/gate/forge-gate.mjs` for the 2026-12-06 night prints run 47586012116 with 18 jobs' minutes; `--offline` unchanged; `pnpm check` green.
 commands: node scripts/gate/forge-gate.mjs --out D:/Temp/report.md && pnpm check
+
+Flaky test note (session 10): packages/core/test/rank/perf.test.ts ("ranks 500 commanders ... under 500 ms") takes ~400 ms alone and fails under concurrent load (seen once while other agents ran tests). Loosen to 1,000 ms or measure the median of 3 when next touching rank.
