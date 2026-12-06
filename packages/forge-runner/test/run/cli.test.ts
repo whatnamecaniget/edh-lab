@@ -287,6 +287,89 @@ describe("plan → run-shard → merge (CLIs, fake Forge)", () => {
     expect(existsSync(join(root, "forge", "logs", "calibration"))).toBe(false);
   });
 
+  it("merge removes same-night leftovers of logs and replays, keeps other nights, and a calibration run leaves a nightly run's files alone", async () => {
+    const root = tmp();
+    const night = "2026-12-05";
+    const plan: NightPlan = {
+      schema: 1,
+      night,
+      gamesPerPod: 1,
+      clockSec: 240,
+      shards: 1,
+      games: 1,
+      pods: [],
+      sample: [],
+      calibration: [],
+      calibrationGamesPerPod: 1,
+      calibrationClockSec: 300,
+      warnings: [],
+    };
+    writeFileSync(join(root, "plan.json"), JSON.stringify(plan));
+    writeFileSync(
+      join(root, "decks.json"),
+      JSON.stringify(gauntlet(["a", "b", "c", "d"].map((id) => deck(id)))),
+    );
+    const out = join(root, "forge");
+    for (const d of ["logs", "replays", "calibration-logs"]) mkdirSync(join(out, d), { recursive: true });
+    const put = (rel: string): void => writeFileSync(join(out, rel), "old");
+    put(`logs/${night}-a0001.log.gz`);
+    put(`logs/${night}-a0999.log.gz`);
+    put("logs/2026-12-04-a0001.log.gz");
+    put(`replays/${night}-a0999-g1.json.gz`);
+    put("replays/2026-12-04-a0001-g1.json.gz");
+    put(`calibration-logs/${night}-c0001.log.gz`);
+    const dir = join(root, "shards", "forge-shard-0");
+    mkdirSync(join(dir, "logs"), { recursive: true });
+    mkdirSync(join(dir, "replays"), { recursive: true });
+    const game = {
+      podId: `${night}-a0001-g1`,
+      seats: ["a", "b", "c", "d"],
+      winner: 1,
+      turns: 30,
+      endReason: "life",
+      ms: 9,
+    };
+    writeFileSync(join(dir, "results.jsonl"), `${JSON.stringify(game)}\n`);
+    writeFileSync(join(dir, "logs", `${night}-a0001.log.gz`), gzipSync("new"));
+    writeFileSync(join(dir, "replays", `${night}-a0001-g1.json.gz`), gzipSync("{}"));
+    const args = ["--plan", "plan.json", "--decks", "decks.json", "--shards", "shards", "--out", "forge"];
+    expect(await mergeMain(args, io(root))).toBe(0);
+    expect(readdirSync(join(out, "logs")).sort()).toEqual(
+      ["2026-12-04-a0001.log.gz", `${night}-a0001.log.gz`].sort(),
+    );
+    expect(gunzipSync(readFileSync(join(out, "logs", `${night}-a0001.log.gz`))).toString()).toBe("new");
+    expect(readdirSync(join(out, "replays")).sort()).toEqual(
+      ["2026-12-04-a0001-g1.json.gz", `${night}-a0001-g1.json.gz`].sort(),
+    );
+    expect(existsSync(join(out, "calibration-logs", `${night}-c0001.log.gz`))).toBe(true);
+
+    // A calibration-only run the same day replaces the night's calibration-logs, never logs/ or replays/.
+    const calRoot = tmp();
+    const calPlan: NightPlan = { ...plan, calibration: [`${night}-c0001`] };
+    writeFileSync(join(calRoot, "plan.json"), JSON.stringify(calPlan));
+    writeFileSync(join(calRoot, "decks.json"), JSON.stringify(gauntlet([deck("x"), ...doNothingDecks()])));
+    const calOut = join(calRoot, "forge");
+    mkdirSync(join(calOut, "logs"), { recursive: true });
+    mkdirSync(join(calOut, "calibration-logs"), { recursive: true });
+    writeFileSync(join(calOut, "logs", `${night}-a0001.log.gz`), "nightly");
+    writeFileSync(join(calOut, "calibration-logs", `${night}-c0099.log.gz`), "stale");
+    const cdir = join(calRoot, "shards", "forge-shard-0");
+    mkdirSync(join(cdir, "logs", "calibration"), { recursive: true });
+    const cgame = {
+      podId: `${night}-c0001-g1`,
+      seats: ["x", ...DO_NOTHING_IDS],
+      winner: 0,
+      turns: 30,
+      endReason: "life",
+      ms: 9,
+    };
+    writeFileSync(join(cdir, "results.jsonl"), `${JSON.stringify(cgame)}\n`);
+    writeFileSync(join(cdir, "logs", "calibration", `${night}-c0001.log.gz`), gzipSync("cal"));
+    expect(await mergeMain(args, io(calRoot))).toBe(0);
+    expect(readdirSync(join(calOut, "logs"))).toEqual([`${night}-a0001.log.gz`]);
+    expect(readdirSync(join(calOut, "calibration-logs"))).toEqual([`${night}-c0001.log.gz`]);
+  });
+
   it("plan fails loudly (exit 1, nothing written) without archetypes.json and without a request", async () => {
     const root = tmp();
     writeFileSync(join(root, "request.json"), "");

@@ -271,6 +271,14 @@ data from `forge/summary.json` and `forge/results-2026-12-05.json.gz` on `data`:
   as in a match). Game 1's first player is random (24/23/19/25 by seat). So a pod's `-n` games are independent
   shuffles but not independent in turn order; seat bias of game 2+ reflects game 1's result.
 
+## Same-night reruns (T-088)
+
+Pod ids restart at `a0001` (nightly) or `c0001` (calibration) every run, so the merge first deletes the `<night>-*` files
+in `--out` before copying: `logs/` and `replays/` when the run has regular games, `calibration-logs/` when it has
+calibration pods. A calibration run and a nightly run on one date never delete each other's files (different
+directories, and the ids differ by `a`/`c`); a calibration-only run does not touch `logs/` or `replays/`. Other nights
+are pruned by `--keep-days` only.
+
 ## Fixtures (`packages/forge-runner/fixtures/real/`)
 
 Captured with `scripts/forge/run-game.mjs` against Forge 2.0.16 (real, not synthetic). See the fixtures
