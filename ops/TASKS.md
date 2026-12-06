@@ -1074,10 +1074,49 @@ notes: T-113 output format in docs/goldfish-notes.md and packages/core/src/sim/p
 
 ### T-121 Optimiser upgrade: cheaper, sharper tests (owner asked 2026-12-06 how to get better gains)
 
-phase: P8 · priority: 2 · deps: T-099 · model: opus/high · status: todo (cards T-121a..c below are the plan; write full cards before building)
-Evidence: Gate P5 F12 passed thinly: restoring 8 top staples gave +3.8 points (p 0.040) with 992 games per arm; the design detects about 6.6 points. Real upgrade swaps are smaller than that, so most budget upgrades are undetectable with win/loss alone.
+phase: P8 · priority: 2 · deps: T-099 · status: parent of T-121a..d (cards below)
+Evidence: Gate P5 F12 passed thinly: restoring 8 top staples gave +3.8 points (p 0.040) with 992 games per arm; the design detects about 6.6 points. Real upgrade swaps are smaller, so most budget upgrades are undetectable with win/loss alone. Order: a and b in parallel, then c, then d.
 
-- T-121a Cheaper filter first: score every candidate variant with the goldfish engine (thousands of games in seconds: key turn, mana spent, role counts) and send only the top 2-3 to Forge. Reuses T-113 objective. Needs a validity check that goldfish gain predicts Forge gain (calibration data exists, T-075/T-084).
-- T-121b More signal per game: judge on placement or a points score (1st..4th, turns survived, damage) instead of win/loss only; keeps same opponents in same seats. Needs a new statistic in core judge/design and parsing of placements from Forge logs (check parser already reads them).
-- T-121c Smarter candidates: variants are consecutive groups of 5 swaps (candidates.ts), so a verdict cannot say which swap helped. Test the single best swaps one at a time (successive halving, as T-111 designed), then combine winners and confirm on fresh seeds; add sequential stopping to save games. Feed verdicts back into the upgrader's value scores (which roles or categories actually win).
-  Also consider: structural changes (land count, ramp/removal/draw counts) rather than card-for-card swaps; goldfish already shows large effects there.
+### T-121a Goldfish pre-filter for optimiser variants
+
+phase: P8 · priority: 2 · deps: T-099 · model: opus/high · status: todo
+paths: packages/core/src/optimise/prefilter.ts (new), packages/core/src/optimise/index.ts, packages/core/test/optimise/prefilter.test.ts (new), apps/web/src/lib/optimise/model.ts (+ model.test.ts), apps/web/src/lib/optimise/Optimiser.svelte, scripts/gate/optimise-request.mjs (+ test), docs/optimiser-notes.md (new)
+goal: Over-generate variants (proposeVariants with a large k), score each with the goldfish engine on identical seeds against the baseline deck, and send only the top MAX_VARIANTS to Forge. Forge stays the only judge; goldfish only chooses which variants get tested.
+acceptance:
+
+- `prefilterVariants(baseline: BuiltDeck, variants: Variant[], opts: {games, seed, objective?, policy?}): ScoredVariant[]` in core: compiles each deck (compileDeck), runs runBatch on the same seeds for baseline and variant, returns per-variant paired mean difference of gameScore (T-113 objective, lower is better), a paired interval (pairedInterval from tune.ts), and rank. Pure and deterministic for a given seed. Test names cite no CR unless a rule is tested.
+- Test: a variant that swaps a ramp spell for a vanilla creature scores worse than baseline; one that adds ramp scores better; ranking is stable across two runs with the same seed; a variant identical to baseline scores 0 with interval containing 0.
+- Variants that fail validation or cannot compile are dropped with a reason, never thrown.
+- Optimiser.svelte: asks proposeVariants for up to 12 candidates, prefilters (in the existing worker or a chunked loop so the UI stays responsive, show progress), keeps the top MAX_VARIANTS, shows each variant's goldfish delta as a labelled hint ("goldfish estimate, not a result"). A switch "Skip goldfish filter" restores today's behaviour.
+- optimise-request.mjs gains `--prefilter` (default off) using the same core function; test covers it with a tiny deck.
+- docs/optimiser-notes.md: what the filter claims and does not (goldfish has no opponents, so it cannot see removal/interaction value). Record the goldfish delta in the request JSON under each deck's `meta` (ignored by the runner) so a later task can correlate goldfish delta with Forge delta.
+- No change to judge/design/gate semantics.
+  commands: pnpm --filter @edh-lab/core test; pnpm --filter web test; pnpm check && pnpm test && MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab pnpm build; Playwright optimise.spec.ts (screenshots 390/768/1440, both themes, UI change)
+  notes: reuse runBatch/gameScore/pairedInterval from packages/core/src/sim (run.ts, tune.ts). 2000-game batches take seconds; budget 1000 games per variant, 12 variants.
+
+### T-121b Placement score instead of win/loss only
+
+phase: P8 · priority: 2 · deps: T-099 · model: opus/high · status: todo
+paths: packages/forge-runner/src/parse/*, packages/forge-runner/src/run/pod.ts, merge.ts, plan.ts (only as needed), their tests under packages/forge-runner/test, packages/core/src/optimise/types.ts, judge.ts, design.ts, their tests, apps/web/src/lib/forge/results.ts, apps/web/src/lib/optimise/model.ts (+ tests), docs/optimiser-notes.md
+goal: Extract per-game placement (1st..4th by elimination order, game winner is 1st) for the seat under test and judge variants on mean placement score as well as win rate, so each game carries more than one bit.
+acceptance:
+
+- Step 1 (investigate, write findings in docs/optimiser-notes.md): from the existing Forge sim fixtures in packages/forge-runner/test, show whether elimination order or elimination turn per seat is recoverable from the sim output (lossReasons, game log lines). If only a winner exists, extend the parser to read the per-player loss lines; if impossible, fall back to "turns survived" for the seat under test and say so.
+- GameResult gains `placements?: number[]` (seat index -> 1..n) or equivalent; GameRecord and the optimise night file keep a per-arm `placeSum` and `placeSumSq` (additive, so merging nights still works; old files without them still load and are judged on wins only).
+- Score: win = 1, 2nd = 0.5, 3rd = 0.2, 4th = 0 (constant exported, tested). Core `judge` gets a second statistic: one-sided Welch z on mean score using placeSum/placeSumSq, Holm-adjusted together with the win test (report both; verdict "better" if either test passes at the Holm level of the pair, documented). design.ts: requiredGames for the score statistic using a variance estimate from the baseline arm; minDetectableEffect reports both.
+- Tests: additive merge of night files; legacy night file still judges; synthetic data where win rate is flat but placement improves is detected with the score test and not by wins alone; type-I error simulation (null variant, 2000 trials, rate <= alpha + 0.01).
+- UI model.ts shows placement score and delta next to win rate when available; no new screens, so Playwright screenshot of the existing results block only.
+- gate scripts (optimise-gate.mjs) still pass their tests unchanged.
+  commands: pnpm --filter @edh-lab/forge-runner test; pnpm --filter @edh-lab/core test; pnpm check && pnpm test && MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab pnpm build
+  notes: same opponents and same seats per arm already (plan.ts), so arms are comparable; pairing by group is optional, keep unpaired Welch for simplicity unless variance is clearly better paired.
+
+### T-121c Single-swap testing, successive halving, sequential stopping
+
+phase: P8 · priority: 2 · deps: T-121a, T-121b · model: opus/high · status: todo (write detailed paths after a and b merge)
+goal: Test single swaps (top N by goldfish estimate, then upgrader value) in rounds that drop the weakest half, combine winners, confirm on fresh seeds; stop early when a verdict is clear. Verdicts name which swap helped.
+notes: needs a multi-round request protocol (each round is a new dispatch; state in the optimise totals), alpha spending across rounds, and a plan for the owner-facing report. Card to be finished once a/b show real effect sizes.
+
+### T-121d Structural variants and verdict feedback
+
+phase: P8 · priority: 3 · deps: T-121c · model: opus/high · status: todo
+goal: Variants that change land count or ramp/removal/draw counts (goldfish shows large effects there) and feed verdicts back into the upgrader's value scores.
