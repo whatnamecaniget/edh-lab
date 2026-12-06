@@ -1009,7 +1009,7 @@ acceptance:
 
 ### T-113 Core + Actions: goldfish play-policy search
 
-phase: P7 · priority: 2 · deps: T-091 · model: opus/high · status: todo
+phase: P7 · priority: 2 · deps: T-091 · model: opus/high · status: done (merged 567b6a6 via t/T-113; opus review CHANGES x1 then APPROVE; policy-tune.yml never run yet; docs/goldfish-notes.md added)
 paths: packages/core/src/sim/policy.ts (new, parametrised policy), packages/core/src/sim/tune.ts (new), packages/core/src/sim/index.ts (export), scripts/tune/** (new, runs in Actions), .github/workflows/policy-tune.yml (new, workflow_dispatch), tests
 goal: Make the goldfish engine's decisions (mulligan thresholds, which land to play, spell priority weights, when to hold mana) a small JSON `Policy` with defaults equal to today's behaviour, then search it per deck (random search then local refinement) for the best objective (median turn the commander is cast or the combo fires, mana spent) on seeds that are never reused for the final report. Output `policy/<deckKey>.json` to `data` with the before/after distributions on held-out seeds.
 acceptance:
@@ -1045,3 +1045,12 @@ paths: packages/guide/src/**, docs/guide-notes.md
 goal: When `policy/<deckKey>.json` exists, include its numbers (mulligan rule, land order, key turns) in the guide prompt as facts the writer must not contradict, and have the checker flag guide numbers that disagree with them.
 acceptance: mocked-SDK tests: facts appear in the prompt; a guide contradicting the policy facts is retried with the error; no policy file → behaviour unchanged.
 commands: pnpm --filter @edh-lab/guide test && pnpm check && pnpm build
+
+### T-117 Publish and show tuned goldfish policies
+
+phase: P7 · priority: 3 · deps: T-113 · model: sonnet/medium + visual review · status: todo
+paths: scripts/ci/copy-data.sh (copy policy/_.json keeping the folder), apps/web/src/lib/goldfish/** (load policy/<deckKey>.json and pass it to the runner/worker; show "Tuned play" panel: default vs tuned held-out numbers, changed settings in plain words, trade-off sentence), packages/core only if runBatch needs a policy option, e2e apps/web/e2e/policy.spec.ts
+goal: Goldfish page offers "Use tuned play" when a policy file exists for the deck (default off; results labelled), runBatch/worker accept a policy, copy-data.sh publishes policy/. Never present single settings as proven (only the whole policy is validated on held-out games).
+acceptance: e2e with mocked policy file: panel shown, toggle changes the labelled results; missing file shows nothing; screenshots 390/768/1440 both themes saved to apps/web/test-results/screens/policy-_.png; reviewer reads ALL, avg >= 8, none < 7; axe clean; default (toggle off) results identical to today.
+commands: pnpm --filter web test && pnpm check && MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab pnpm build
+notes: T-113 output format in docs/goldfish-notes.md and packages/core/src/sim/policy.ts; no policy file exists until policy-tune.yml has been dispatched once (needs a request input like the nightly).
