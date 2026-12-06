@@ -1,0 +1,157 @@
+name: policy-tune
+
+# Goldfish play-policy search (T-113). For each deck of a request, searches the goldfish engine's play policy
+# (mulligan thresholds, land order, spell priorities, holding single-use mana, discards: core `Policy`) for the
+# earliest turn the deck's plan is online (every commander cast, or a combo assembled) with the most mana spent,
+# and publishes policy/<deckKey>.json to the orphan branch `data` (read by the play guide, T-116, and later
+# by the goldfish page). The file compares the default and the tuned policy on HELD-OUT games only: seeds the
+# search never played. The tuned policy is published as `policy` only when the held-out 95% interval of
+# (tuned - default) lies below zero and the mean gain is at least --min-effect; otherwise `policy` is the default.
+#
+#   tune     checks out `data` (cards.json.gz required; roles.json and combos.json.gz when present) and runs
+#            scripts/tune/tune.mjs. Pure CPU, no secrets, no network beyond the checkout. About 10 s per deck
+#            with the defaults on a laptop (~400k goldfish games); a request of 30 decks fits well in the timeout.
+#   publish  copies policy/*.json onto `data` (every other file kept).
+#
+# Manual only (workflow_dispatch). The `request` input is the forge-nightly request format, copied from the
+# app ({ schema: 1, games, opponents, gauntlet }); `games` and `opponents` are ignored here. It holds deck lists
+# only and is passed through an env var, never inlined into a script.
+# Does not change Forge or the deck lists; a deck whose cards are not in cards.json.gz fails on its own (the
+# others are still published, the run is red).
+
+on:
+  workflow_dispatch:
+    inputs:
+      request:
+        description: "Request JSON from the app: { schema: 1, games, opponents, gauntlet } (same as forge-nightly)"
+        required: true
+      deck:
+        description: "Optional deck id from the request (default: every deck)"
+        required: false
+        default: ""
+      seed:
+        description: "Base seed of the selection and held-out games"
+        required: false
+        default: "1"
+      held_out_games:
+        description: "Held-out games per policy for the reported comparison"
+        required: false
+        default: "10000"
+      candidates:
+        description: "Random policies tried before the local refinement"
+        required: false
+        default: "40"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: policy-tune
+  cancel-in-progress: false
+
+jobs:
+  tune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - run: corepack enable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # A detached worktree of `data`: cards.json.gz (required), roles.json and combos.json.gz (optional).
+      - name: Check out `data`
+        run: |
+          set -euo pipefail
+          if ! git fetch --depth 1 origin data; then
+            echo "::error::the data branch is missing: run the data-nightly workflow first"
+            exit 1
+          fi
+          git worktree add --detach "$RUNNER_TEMP/data" FETCH_HEAD
+          if [ ! -f "$RUNNER_TEMP/data/cards.json.gz" ]; then
+            echo "::error::cards.json.gz is not on the data branch: run the data-nightly workflow first"
+            exit 1
+          fi
+
+      - name: Search the play policies
+        env:
+          REQUEST: ${{ inputs.request }}
+          DECK: ${{ inputs.deck }}
+          SEED: ${{ inputs.seed }}
+          HELD_OUT_GAMES: ${{ inputs.held_out_games }}
+          CANDIDATES: ${{ inputs.candidates }}
+        run: |
+          set -uo pipefail
+          printf '%s' "$REQUEST" > "$RUNNER_TEMP/request.json"
+          args=(--request "$RUNNER_TEMP/request.json" --data "$RUNNER_TEMP/data" --out "$RUNNER_TEMP/out"
+            --summary "$GITHUB_STEP_SUMMARY" --seed "${SEED:-1}" --held-out-games "${HELD_OUT_GAMES:-10000}"
+            --candidates "${CANDIDATES:-40}")
+          if [ -n "${DECK:-}" ]; then args+=(--deck "$DECK"); fi
+          node --experimental-transform-types --no-warnings scripts/tune/tune.mjs "${args[@]}"
+          status=$?
+          # Exit 1 = some deck failed: publish the others, then fail the run (see the last step).
+          if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then exit "$status"; fi
+          echo "TUNE_STATUS=$status" >> "$GITHUB_ENV"
+          if [ -z "$(ls -A "$RUNNER_TEMP/out/policy" 2>/dev/null)" ]; then
+            echo "::error::no policy file was written (see the problems above)"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: policies
+          path: ${{ runner.temp }}/out/policy
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Fail when a deck failed
+        if: env.TUNE_STATUS == '1'
+        run: |
+          echo "::error::at least one deck failed (see the search step); the others are published"
+          exit 1
+
+  publish:
+    needs: tune
+    # Publish what was written even when one deck failed (the artifact exists only if some file was written).
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    # Shares a group with the other workflows that force-push `data`, so they never push at once.
+    concurrency:
+      group: data-branch-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        id: download
+        continue-on-error: true
+        with:
+          name: policies
+          path: ${{ runner.temp }}/policies
+
+      - name: Publish to orphan branch `data` (keep every other file)
+        if: steps.download.outcome == 'success'
+        run: |
+          set -euo pipefail
+          publish="$(mktemp -d)"
+          cd "$publish"
+          git init -q -b data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch --depth 1 origin data
+          git checkout -q FETCH_HEAD -- .
+          mkdir -p policy
+          cp "$RUNNER_TEMP"/policies/*.json policy/
+          git add -A
+          git commit -q -m "data: goldfish policy $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push --force origin data

@@ -161,6 +161,11 @@ export interface MulliganRule {
   /** CR 103.5c: in multiplayer the first mulligan is free. */
   freeFirst: boolean;
   bottomLandsAbove: number;
+  /**
+   * Keep only with at least this many nonland cards in the seven whose mana value is at most the lands in
+   * the seven plus one (absent or 0 = no such requirement). A play-policy decision (T-113).
+   */
+  minPlays?: number;
 }
 
 export interface GoldfishOptions {

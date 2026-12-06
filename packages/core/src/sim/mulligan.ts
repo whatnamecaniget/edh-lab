@@ -3,6 +3,8 @@
  * in `deck.library`), the library is shuffled, seven cards are drawn (CR 903.7), and the London mulligan
  * (CR 103.5) is applied with a deterministic keep/bottom policy (`MulliganRule`). The first mulligan is
  * free when `rule.freeFirst` (CR 103.5c, multiplayer). Reads only `kind === "land"` and `cost.mv`.
+ * With `rule.minPlays` a seven is kept only if it also has that many nonland cards of mana value at most
+ * its lands + 1.
  */
 import { type Rng, shuffle } from "./rng.ts";
 import type { CardProfile, CompiledDeck, MulliganRule } from "./types.ts";
@@ -55,13 +57,19 @@ export function openingHand(
   // CR 103.5: no further mulligans once the opening hand would be zero cards.
   const maxMulligans = drawn === 0 ? 0 : Math.min(Math.max(0, Math.floor(rule.maxMulligans)), drawn + free);
 
+  const minPlays = rule.minPlays ?? 0;
   let mulligans = 0;
   for (;;) {
     shuffle(lib, rng, 0, n);
     if (mulligans >= maxMulligans) break;
     let lands = 0;
     for (let i = 0; i < drawn; i++) if (isLand(profiles, lib[i] as number)) lands++;
-    if (lands >= rule.minLands && lands <= rule.maxLands) break;
+    if (
+      lands >= rule.minLands &&
+      lands <= rule.maxLands &&
+      (minPlays <= 0 || plays(profiles, lib, drawn, lands) >= minPlays)
+    )
+      break;
     mulligans++;
   }
 
@@ -104,6 +112,16 @@ function chooseBottom(
     bottomed[b] = lib[pick] as number;
     if (isLand(profiles, lib[pick] as number)) lands--;
   }
+}
+
+/** Nonland cards of lib[0..drawn) with mana value at most `lands` + 1. */
+function plays(profiles: readonly CardProfile[], lib: Uint16Array, drawn: number, lands: number): number {
+  let n = 0;
+  for (let i = 0; i < drawn; i++) {
+    const p = profiles[lib[i] as number];
+    if (p !== undefined && p.kind !== "land" && p.cost.mv <= lands + 1) n++;
+  }
+  return n;
 }
 
 function highestNonland(profiles: readonly CardProfile[], lib: Uint16Array, drawn: number): number {
