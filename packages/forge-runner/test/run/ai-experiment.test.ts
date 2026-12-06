@@ -157,7 +157,8 @@ function night(
       ...(a.ai ? { ai: a.ai } : {}),
     })),
     gamesPerPod: 2,
-    groups: { planned: games / 8, complete: games / 8 },
+    // One group is one rotation of an opponent triple, played once by every arm: groups x gamesPerPod = games per arm.
+    groups: { planned: games / 2, complete: games / 2 },
     counts: keys.map((key, i) => ({ key, games: over.played?.[i] ?? games, wins: wins[i] ?? 0, nights: 1 })),
     timeouts,
     pace: ms.map((m, i) => ({ turns: over.turns?.[i] ?? 30, msPerGame: m, unread: over.unread?.[i] ?? 0 })),
@@ -315,6 +316,19 @@ describe("aiVerdicts and aiReport (T-110)", () => {
     expect(text).not.toMatch(/\| Chance \|/);
     expect(text).toMatch(/\*\*STOP\*\*/);
     expect(text).toMatch(/Forge 2\.0\.16/);
+  });
+
+  it("the plan's games per arm are groups x gamesPerPod: a night that matches the experiment has no warning", () => {
+    const nf = night(e, n, [q, q, q, q], [4, 4, 4, 4], MS);
+    expect(nf.groups).toEqual({ planned: n / 2, complete: n / 2 });
+    const text = aiReport({ experiment: e, night: nf, profileFiles: {} });
+    expect(text).not.toMatch(/the plan gave/);
+    const off = aiReport({
+      experiment: e,
+      night: { ...nf, groups: { planned: n / 2 + 1, complete: n / 2 + 1 } },
+      profileFiles: {},
+    });
+    expect(off).toMatch(/warning: the plan gave 298 games per arm, the experiment expected 296\./);
   });
 });
 
