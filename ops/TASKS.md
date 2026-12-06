@@ -851,3 +851,85 @@ acceptance:
   notes: Real card data: git fetch origin data --depth 1.
 
 Parked nits from T-092 review (backlog, none blocking): stale comment "Two types keep the first (conservative)" at packages/core/src/sim/profile.ts ~432; split cards (CR 709.4) should combine both halves' types for tutor masks; removal/counter spells that make Treasure (Hornswoggle, Contract Killing, ...) are now plannable ramp without legal targets (skip the Treasure when the effect needs a target); test title `CR 106.1b: Dark Ritual ... no flag` should cite CR 106.4; more draw models (Mishra's Bauble, Coiling Oracle, Mystic Confluence); Phyrexian Altar rank-304 env-gated test failure predates T-090.
+
+## Phase 5 — Optimiser (F12) and play guide (F13). Gate: variants beat baseline in Forge at p < 0.05; guide card-name check passes
+
+Cards written by orchestrator session 10 (docs/PLAN.md has only the gate line, so the design is here). Design: no server. The optimiser reuses the existing Forge path: the web app builds a request (T-078 format, schema 1) whose gauntlet holds the baseline deck and K variant decks, the owner dispatches it (as for the nightly) and the results file on `data` holds every deck's games against the same opponent pool. A pure core module designs the experiment (candidates, sample size) and judges it (two-proportion test, Holm correction across variants, counts accumulated across nights by deck-content hash). Power reality: with a 25% base win rate, +5 points at 80% power needs ~1,100 games per arm, so a night (~2,190 games) tests about one real variant or several with a big effect; the planner must say so and accumulate across nights. The guide (F13) runs only in Actions with the owner's `CLAUDE_CODE_OAUTH_TOKEN` secret (Needs you: add the repository secret; until then T-097 is tested with a mocked SDK and its workflow stays manual).
+
+### T-093 Core: optimiser experiment design and judgement (pure)
+
+phase: P5 · priority: 1 · deps: none (uses core upgrade/gauntlet modules) · model: opus/high · status: todo
+paths: packages/core/src/optimise/** (new: candidates.ts, design.ts, judge.ts, types.ts, index.ts), packages/core/src/index.ts (export only), tests packages/core/src/optimise/*.test.ts
+goal: (1) `proposeVariants(deck, ctx, k)`: from `suggestUpgrades` (owned cards first, then cheap buys) build up to k variant decks, each a bounded swap set (<= 5 cards in/out, legal per `validateCommanderDeck`, colour identity respected, commander untouched), distinct and ranked by expected value; (2) `designExperiment({baseline, variants, gamesBudget, baseRate, minEffect, power})` returns games per arm (equal opponents and seats for every arm), the minimum detectable effect at that budget, and a plain warning when the budget cannot detect `minEffect`; (3) `judge(counts)` returns per variant: win rate with CI, difference to baseline, one-sided two-proportion z test p, Holm-adjusted p across variants, verdict `better | worse | inconclusive` (better only if adjusted p < 0.05); (4) `deckKey(deck)` stable content hash so counts from different nights for the same list can be summed (`accumulate`).
+acceptance:
+
+- Tests: Holm correction on a known p-value vector; z test against hand-computed values; simulated experiments (seeded binomial draws) have false-positive rate <= 6% at true effect 0 over 2,000 trials and power >= 75% at the designed sample for the designed effect; `deckKey` is order-independent and changes with any card change; every proposed variant validates and differs from baseline by <= 5 cards.
+- `designExperiment` warns (does not throw) when the budget is too small.
+  commands: pnpm --filter @edh-lab/core test && pnpm check && pnpm build
+  notes: stats helpers in packages/core/src/gauntlet/stats.ts (winRate, mergeResults, BASELINE_4P); a 4-player free-for-all has a 0.25 base rate. Test titles for rules cite CR numbers; statistical tests need no CR.
+
+### T-094 Forge-runner: optimise plan, equal-opponent pods and results (nightly path)
+
+phase: P5 · priority: 1 · deps: T-093 · model: opus/high · status: todo
+paths: packages/forge-runner/src/run/plan.ts, packages/forge-runner/src/run/pod.ts, packages/forge-runner/src/run/merge.ts, packages/forge-runner/src/run/types.ts (only what is needed), packages/forge-runner/test/run/**, .github/workflows/forge-nightly.yml, docs/forge-notes.md
+goal: A request with `purpose: "optimise"` (schema stays 1, new optional field) plans pods so that the baseline and every variant face the SAME opponent decks in the same number of games and seats (paired by opponent pod, one request deck per pod), writes `forge/optimise-<night>.json.gz` (per deck key: games, wins, per-opponent wins), and the merge accumulates into `forge/optimise-totals.json.gz` keyed by `deckKey` so repeat nights add up. Normal requests behave exactly as before.
+acceptance:
+
+- Plan test: for baseline + 3 variants the planned games per arm are equal and every arm meets the same opponent multiset; a deck-count change does not change opponent pairing.
+- Merge test: two nights of results for the same deck key sum; a changed list starts a new key; a night with no optimise request writes nothing.
+- Existing plan/merge tests unchanged; `pnpm --filter @edh-lab/forge-runner test` green.
+  commands: pnpm --filter @edh-lab/forge-runner test && pnpm check && pnpm build
+  notes: request parsing in packages/forge-runner/src/run/plan.ts (parseRequest); web builder in apps/web/src/lib/forge/request.ts (T-095 adds the field there). Games per night ~2,190 (see forge-nightly.yml header); optimise requests count against the same budget.
+
+### T-095 Web: optimiser page /lab/optimise (F12)
+
+phase: P5 · priority: 2 · deps: T-093, T-094 · model: sonnet/medium + visual review · status: todo
+paths: apps/web/src/routes/lab/optimise/**, apps/web/src/lib/optimise/**, apps/web/src/lib/forge/request.ts (add purpose), apps/web/src/lib/forge/results.ts (load optimise totals), nav entry, e2e spec apps/web/e2e/optimise.spec.ts
+goal: Pick a saved deck, see proposed variants (swaps in/out with EUR cost of buys, owned vs buy), see the experiment design (games per arm, minimum detectable effect, warning if too small), copy the request JSON for "Run workflow" (same flow as the gauntlet request builder), and view results from `data` (win rate with CI per arm, difference, adjusted p, verdict better/worse/inconclusive, nights accumulated). Every verdict links to the counts it comes from. Empty, loading and error states.
+acceptance:
+
+- e2e with mocked data/results: variants listed, request copy works, verdict "better" and "inconclusive" shown for fixture results; Playwright screenshots 390/768/1440 both themes; visual review average >= 8, none < 7 (reviewer reads every screenshot); axe no serious/critical; Lighthouse perf >= 90, a11y >= 95 in CI.
+  commands: pnpm --filter @edh-lab/web test && pnpm check && pnpm build
+  notes: follow the matchups page (T-079) patterns for results loading and claim links.
+
+### T-096 Core: guide card-name checker and guide schema (pure)
+
+phase: P5 · priority: 1 · deps: none · model: sonnet/medium · status: todo
+paths: packages/core/src/guide/** (new: schema.ts, check.ts, index.ts), packages/core/src/index.ts (export only), tests
+goal: A `Guide` JSON schema (sections: plan summary, opening hands, mulligan advice, turn-by-turn line, combos, matchup notes, mistakes to avoid; each paragraph may reference cards as `[[Card Name]]`) and `checkGuide(guide, deck, oracleNames)` that finds every card name in the text (bracket references and any capitalised phrase matching a known card) and fails when a referenced name is not in the deck or Oracle data, a bracket name is misspelt (suggest the nearest valid name), or a number claim contradicts deck facts (card count, colour identity, commander).
+acceptance:
+
+- Tests: valid guide passes; invented card name fails with the offending text and a suggestion; a real card not in this deck is flagged as `not-in-deck` (allowed only in matchup notes); split/DFC names (`Fire // Ice`, front face alone) resolve; case and apostrophe variants resolve.
+  commands: pnpm --filter @edh-lab/core test && pnpm check && pnpm build
+  notes: card names from the compact card data (name + faces).
+
+### T-097 Guide: Agent SDK writer package and workflow (Actions only)
+
+phase: P5 · priority: 2 · deps: T-096 · model: opus/high · status: todo
+paths: packages/guide/** (new package `@edh-lab/guide`), .github/workflows/guide.yml, pnpm-lock.yaml, docs/guide-notes.md
+goal: `packages/guide` builds a prompt from a deck, its goldfish report and (when present) the latest matchup report from `data`, calls the Claude Agent SDK (`@anthropic-ai/claude-agent-sdk`, pinned) to write the guide JSON, validates it with `checkGuide` (T-096), retries up to twice with the checker's errors fed back, and writes `guide/<deckKey>.json` to `data`. `guide.yml` (workflow_dispatch with a deck request input, same format as the nightly request) uses the repository secret `CLAUDE_CODE_OAUTH_TOKEN`; no secret value is ever logged or committed.
+acceptance:
+
+- Tests with a mocked SDK: a clean response is accepted; a response with an invented card is retried with the error text and then accepted; three bad responses fail the run with a clear message and write nothing; the token is read only from the environment and never appears in logs (test the logger).
+- The workflow file lints (actionlint if available, else YAML parse) and guards with `if: secrets.CLAUDE_CODE_OAUTH_TOKEN != ''` equivalent (a clear failure message when the secret is missing).
+- docs/guide-notes.md: cost per guide, model used, how to add the secret.
+  commands: pnpm --filter @edh-lab/guide test && pnpm check && pnpm build
+  notes: Needs you: the owner adds the secret `CLAUDE_CODE_OAUTH_TOKEN` in repo settings. Do not run the real SDK in the build task.
+
+### T-098 Web: guide viewer on the deck page (F13)
+
+phase: P5 · priority: 3 · deps: T-096, T-097 · model: sonnet/medium + visual review · status: todo
+paths: apps/web/src/lib/guide/**, apps/web/src/routes/decks/** (a Guide tab or section), e2e spec apps/web/e2e/guide.spec.ts
+goal: Load `guide/<deckKey>.json` from `data` for the open deck, render sections with card names as hover/tap card images (reuse card hover component), show "not generated yet" with the dispatch instructions when missing, and show the check status (all card names verified).
+acceptance:
+
+- e2e with a mocked guide: sections render, card names link to images, missing-guide state shown; Playwright screenshots 390/768/1440 both themes; visual review average >= 8, none < 7; axe no serious/critical; Lighthouse as CI thresholds.
+  commands: pnpm --filter @edh-lab/web test && pnpm check && pnpm build
+
+### T-099 Gate P5 verification
+
+phase: P5 · priority: 1 · deps: T-093..T-098 and a real optimise run · model: sonnet/medium · status: todo
+paths: scripts/gate/optimise-gate.mjs (new), docs/gate-p5.md (new)
+goal: Script that reads `data` (`forge/optimise-totals.json.gz`, `guide/*.json`), runs `judge` on the accumulated counts and `checkGuide` on every guide, and prints PASS/FAIL per row: F12 (at least one variant `better` at adjusted p < 0.05 against its baseline; use a deliberately weakened baseline deck, e.g. 8 good cards swapped for filler, so the effect is large enough to detect), F13 (every guide passes the card-name check).
+acceptance: all rows PASS, or the gate is marked failed with the blocking task listed. Until a real run exists the status is "pending run".
+commands: node scripts/gate/optimise-gate.mjs && pnpm check && pnpm test && pnpm build
