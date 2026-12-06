@@ -20,7 +20,7 @@ export function handleBatch(
   try {
     if (!next || next.runId !== m.runId) throw new Error("deck not loaded for this run");
     const t0 = performance.now();
-    const acc = runBatch(next.deck, m.opts, m.batchIndex, m.games);
+    const acc = runBatch(next.deck, m.opts, m.batchIndex, m.games, m.policy);
     const ms = performance.now() - t0;
     return { response: { type: "done", runId: m.runId, batchIndex: m.batchIndex, acc, ms }, cache: next };
   } catch (err) {

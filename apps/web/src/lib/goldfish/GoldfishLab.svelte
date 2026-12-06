@@ -11,7 +11,7 @@ import {
 import { onDestroy, onMount } from "svelte";
 import { replaceState } from "$app/navigation";
 import { base } from "$app/paths";
-import { type Feeds, loadFeeds } from "$lib/commanders/feeds";
+import { type Feeds, fetchJson, loadFeeds } from "$lib/commanders/feeds";
 import Banner from "$lib/components/Banner.svelte";
 import Button from "$lib/components/Button.svelte";
 import Chip from "$lib/components/Chip.svelte";
@@ -45,6 +45,7 @@ import {
   toOptions,
   topCombos,
 } from "./deck-source";
+import { type PolicyInfo, parsePolicyFile, policyKeyFor } from "./policy-file";
 import type { GoldfishRunner } from "./runner";
 
 const PASTE = "paste";
@@ -70,6 +71,12 @@ let report = $state.raw<GoldfishReport | null>(null);
 let compiled = $state.raw<CompiledDeck | null>(null);
 let skipped = $state.raw<DeckSource["unmatched"]>([]);
 let compileWarnings = $state.raw<string[]>([]);
+/** Tuned play (T-117): the deck's policy file when the data branch has one. */
+let policyInfo = $state.raw<PolicyInfo | null>(null);
+let useTuned = $state(false);
+/** How the results on screen were played; null before the first run. */
+let ranTuned = $state<boolean | null>(null);
+let policyToken = 0;
 let runner: GoldfishRunner | null = null;
 let lastPaint = 0;
 let lastAcc: Accumulator | null = null;
@@ -103,6 +110,28 @@ const combos = $derived(report && compiled ? topCombos(report, compiled) : []);
 const commanderHead = $derived(heads.find((h) => h.id === "commander-0"));
 const killHead = $derived(heads.find((h) => h.id === "kill"));
 const coverage = $derived(compiled?.coverage ?? null);
+const policyFileKey = $derived(source?.input ? policyKeyFor(source.input, source.unmatched) : null);
+
+$effect(() => {
+  const k = policyFileKey;
+  const mine = ++policyToken;
+  policyInfo = null;
+  useTuned = false;
+  if (!mounted || !k) return;
+  void (async () => {
+    let info: PolicyInfo | null = null;
+    try {
+      const raw = await fetchJson<unknown>({ fetch: (i, init) => fetch(i, init), base }, `policy/${k}.json`);
+      info = raw === undefined ? null : parsePolicyFile(raw);
+    } catch {
+      info = null; // a missing or unreadable policy file only means no tuned play is offered
+    }
+    if (mine === policyToken) policyInfo = info;
+  })();
+});
+
+const signed = (x: number, d = 2): string => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(d);
+const turnText = (t: number | null): string => (t === null ? "not within the turns" : `turn ${t}`);
 
 onMount(() => {
   void (async () => {
@@ -181,15 +210,22 @@ async function run(): Promise<void> {
   report = null;
   lastAcc = null;
   status = "running";
+  const policy = useTuned && policyInfo?.improved ? policyInfo.policy : undefined;
+  ranTuned = policy !== undefined;
   progress = { games: 0, total: opts.games, perMin: 0 };
   const t0 = performance.now();
   try {
     const mod = await loadChunk(() => import("./runner"));
     runner ??= mod.createGoldfishRunner();
-    const acc = await runner.run(deck, opts, (p) => {
-      progress = { games: p.games, total: p.total, perMin: p.gamesPerMin };
-      show(p.partial);
-    });
+    const acc = await runner.run(
+      deck,
+      opts,
+      (p) => {
+        progress = { games: p.games, total: p.total, perMin: p.gamesPerMin };
+        show(p.partial);
+      },
+      policy,
+    );
     finalSeconds = (performance.now() - t0) / 1000;
     show(acc, true);
     status = "done";
@@ -307,9 +343,46 @@ const pctWidth = $derived(progress.total > 0 ? Math.round((progress.games / prog
 		{/if}
 	</Panel>
 
+	{#if policyInfo}
+		{@const pi = policyInfo}
+		<Panel as="section" aria-labelledby="tuned-h" class="setup" data-testid="tuned-panel">
+			<h2 id="tuned-h">Tuned play</h2>
+			{#if pi.improved}
+				<p class="sub">A search found play decisions that beat the default for this deck. Only the whole set was checked, on {n(pi.games)} games the search never saw. No single setting is proven on its own.</p>
+				<div class="tablewrap">
+					<table data-testid="tuned-numbers">
+						<caption>Held-out games of {pi.maxTurns} turns: default play against tuned play</caption>
+						<thead><tr><th scope="col">Per game</th><th scope="col">Default</th><th scope="col">Tuned</th></tr></thead>
+						<tbody>
+							<tr><th scope="row">Commander out or combo online, median</th><td>{turnText(pi.before.keyTurnMedian)}</td><td>{turnText(pi.after.keyTurnMedian)}</td></tr>
+							<tr><th scope="row">Commander out or combo online, mean turn</th><td>{pi.before.keyTurnMean.toFixed(2)}</td><td>{pi.after.keyTurnMean.toFixed(2)}</td></tr>
+							<tr><th scope="row">Mana spent</th><td>{pi.before.manaSpent.toFixed(1)}</td><td>{pi.after.manaSpent.toFixed(1)}</td></tr>
+						</tbody>
+					</table>
+				</div>
+				<p class="sub diffs" data-testid="tuned-diffs">Tuned minus default, with 95% interval: mean turn {signed(pi.keyTurnDifference.mean)} ({signed(pi.keyTurnDifference.lo)} to {signed(pi.keyTurnDifference.hi)}); mana spent {signed(pi.manaDifference.mean)} ({signed(pi.manaDifference.lo)} to {signed(pi.manaDifference.hi)}).</p>
+				{#if pi.tradeOff}<p class="trade" data-testid="tuned-tradeoff">{pi.tradeOff}</p>{/if}
+				<h3>What it changes</h3>
+				<ul class="plain" data-testid="tuned-changes">
+					{#each pi.changes as c (c.key)}<li>{c.label}: {c.to} instead of {c.from}</li>{/each}
+				</ul>
+				<details>
+					<summary class="small">All the rules it plays by</summary>
+					<ul class="plain">{#each pi.rules as r (r)}<li>{r}</li>{/each}</ul>
+				</details>
+				<Field label="Use tuned play" kind="checkbox" bind:checked={useTuned} hint="Off by default. It applies to the next run and replaces the mulligan rule above with the tuned one." />
+			{:else}
+				<p class="sub" data-testid="tuned-none">{pi.verdict || 'The search found nothing better than the default play for this deck.'} Default play is used.</p>
+			{/if}
+		</Panel>
+	{/if}
+
 	{#if report && compiled}
 		<section class="results" aria-labelledby="results-h" data-testid="goldfish-results">
 			<h2 id="results-h">Results{status === 'running' ? ' so far' : ''}</h2>
+			{#if ranTuned !== null && policyInfo?.improved}
+				<p class="played" data-testid="played-with"><Chip tone={ranTuned ? 'accent' : 'neutral'}>{ranTuned ? 'Tuned play' : 'Default play'}</Chip></p>
+			{/if}
 			{#if compileWarnings.length > 0}
 				<Banner tone="warn" title="Check the deck">{compileWarnings.join(' ')}</Banner>
 			{/if}
@@ -431,6 +504,14 @@ const pctWidth = $derived(progress.total > 0 ? Math.round((progress.games / prog
 	.heads { margin: var(--space-3) 0 0; padding-left: 1.2rem; display: grid; gap: var(--space-2); }
 	.plain { margin: var(--space-3) 0 0; padding-left: 1.2rem; display: grid; gap: var(--space-2); }
 	.scope { color: var(--muted); }
+	.played { margin: 0; }
+	.trade { margin: 0; }
+	.tablewrap { overflow-x: auto; }
+	table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+	caption { text-align: left; color: var(--muted); padding-bottom: var(--space-2); }
+	th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+	thead th { color: var(--muted); font-weight: 600; }
+	summary.small { font-size: var(--text-base); }
 	.roles { color: var(--muted); font-size: var(--text-sm); }
 	summary { cursor: pointer; font-family: var(--font-display); font-size: var(--text-lg); font-weight: 600; }
 	details[open] > summary { margin-bottom: var(--space-2); }

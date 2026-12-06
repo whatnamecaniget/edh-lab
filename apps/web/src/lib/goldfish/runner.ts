@@ -5,6 +5,7 @@ import {
   createAccumulator,
   type GoldfishOptions,
   mergeAccumulators,
+  type Policy,
 } from "@edh-lab/core";
 import { staleMessage } from "../stale";
 import { type DeckCache, handleBatch } from "./batch";
@@ -22,6 +23,7 @@ export interface GoldfishRunner {
     deck: CompiledDeck,
     opts: GoldfishOptions,
     onProgress: (p: GoldfishProgress) => void,
+    policy?: Policy,
   ): Promise<Accumulator>;
   /** Rejects the active run; batches still in flight are discarded when they come back. */
   cancel(): void;
@@ -76,6 +78,7 @@ interface ActiveRun {
   id: number;
   deck: CompiledDeck;
   opts: GoldfishOptions;
+  policy?: Policy;
   next: number;
   batches: number;
   total: number;
@@ -114,6 +117,7 @@ export function createGoldfishRunner(options: RunnerOptions = {}): GoldfishRunne
       const batchIndex = run.next++;
       const games = Math.min(BATCH_SIZE, run.total - batchIndex * BATCH_SIZE);
       const msg: WorkerRequest = { type: "run", runId: run.id, opts: run.opts, batchIndex, games };
+      if (run.policy) msg.policy = run.policy;
       if (slot.deckRun !== run.id) {
         msg.deck = run.deck;
         slot.deckRun = run.id;
@@ -174,7 +178,7 @@ export function createGoldfishRunner(options: RunnerOptions = {}): GoldfishRunne
   };
 
   return {
-    run(deck, opts, onProgress) {
+    run(deck, opts, onProgress, policy) {
       active?.reject(new Error("Run cancelled"));
       active = null;
       ensurePool();
@@ -184,6 +188,7 @@ export function createGoldfishRunner(options: RunnerOptions = {}): GoldfishRunne
           id: ++runCounter,
           deck,
           opts,
+          policy,
           next: 0,
           batches: Math.ceil(total / BATCH_SIZE),
           total,

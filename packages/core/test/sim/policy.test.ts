@@ -109,6 +109,14 @@ describe("default policy", () => {
     { seed: 5, commanderRemovedOnTurns: [4, 6], firstDraw: false },
   ];
 
+  it("runBatch with the default policy equals runBatch without one; a changed policy plays other games", () => {
+    const opts = resolveOptions({ seed: 9, games: 1000 });
+    const plain = runBatch(deck, opts, 0, 1000);
+    expect(runBatch(deck, opts, 0, 1000, DEFAULT_POLICY)).toEqual(plain);
+    const tuned = runBatch(deck, opts, 0, 1000, { ...DEFAULT_POLICY, mulliganMinLands: 4, rampFirst: 2 });
+    expect(tuned).not.toEqual(plain);
+  });
+
   it.each(cases)("plays exactly the games of the engine without a policy (%o)", (partial) => {
     const opts = resolveOptions(partial);
     const games = 1500;

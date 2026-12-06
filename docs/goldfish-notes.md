@@ -93,5 +93,5 @@ refinement rounds plus an ablation prune of all 12 fields) is about 1M games.
   field helps more than 2 SE given the others, on games that are neither selection nor held-out.
 - `holdOnceMana` holds single-use mana only while a commander is in the command zone, or the deck has combos
   and none has been assembled yet; after that it is spent as usual.
-- `runBatch` and the web worker do not take a policy yet; the goldfish page cannot play a tuned policy until
-  they do.
+- `runBatch`, the runner and the web worker take an optional policy (T-117). The goldfish page offers "Use tuned
+  play" (default off) when `data/policy/<deckKey>.json` exists; the tuned mulligan rule replaces the page's rule.

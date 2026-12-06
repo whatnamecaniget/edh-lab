@@ -6,6 +6,7 @@
  */
 import { createGameState, playGame } from "./engine.ts";
 import { DEFAULT_MULLIGAN } from "./mulligan.ts";
+import { type Policy, withPolicy } from "./policy.ts";
 import { type Accumulator, addGame, createAccumulator, mergeAccumulators } from "./report.ts";
 import { createRng, deriveSeed } from "./rng.ts";
 import { type CompiledDeck, createGameRecord, type GoldfishOptions, resetGameRecord } from "./types.ts";
@@ -43,15 +44,21 @@ export function resolveOptions(partial: Partial<GoldfishOptions> = {}): Goldfish
   };
 }
 
-/** Plays batch `batchIndex` (`games` games, seed `deriveSeed(opts.seed, batchIndex)`) in this thread. */
+/**
+ * Plays batch `batchIndex` (`games` games, seed `deriveSeed(opts.seed, batchIndex)`) in this thread. With a
+ * `policy` (T-113, T-117) the games are played with its decisions and its mulligan rule replaces `opts.mulligan`;
+ * without one the engine's default behaviour is unchanged.
+ */
 export function runBatch(
   deck: CompiledDeck,
   opts: GoldfishOptions,
   batchIndex: number,
   games: number,
+  policy?: Readonly<Policy>,
 ): Accumulator {
   const rng = createRng(deriveSeed(opts.seed, batchIndex));
-  const state = createGameState(deck, opts);
+  if (policy) opts = withPolicy(opts, policy);
+  const state = createGameState(deck, opts, policy);
   const rec = createGameRecord(opts.maxTurns, deck.commanders.length);
   const acc = createAccumulator(deck, opts.maxTurns);
   for (let g = 0; g < games; g++) {
@@ -63,11 +70,18 @@ export function runBatch(
 }
 
 /** Plays `opts.games` games in this thread, batch by batch, and merges the batches. */
-export function runGoldfish(deck: CompiledDeck, opts: GoldfishOptions): Accumulator {
+export function runGoldfish(
+  deck: CompiledDeck,
+  opts: GoldfishOptions,
+  policy?: Readonly<Policy>,
+): Accumulator {
   let acc = createAccumulator(deck, opts.maxTurns);
   const batches = Math.ceil(opts.games / BATCH_SIZE);
   for (let i = 0; i < batches; i++) {
-    acc = mergeAccumulators(acc, runBatch(deck, opts, i, Math.min(BATCH_SIZE, opts.games - i * BATCH_SIZE)));
+    acc = mergeAccumulators(
+      acc,
+      runBatch(deck, opts, i, Math.min(BATCH_SIZE, opts.games - i * BATCH_SIZE), policy),
+    );
   }
   return acc;
 }

@@ -1,4 +1,4 @@
-import type { Accumulator, CompiledDeck, GoldfishOptions } from "@edh-lab/core";
+import type { Accumulator, CompiledDeck, GoldfishOptions, Policy } from "@edh-lab/core";
 
 /**
  * Messages between the runner and a goldfish worker. `deck` is sent with the first batch a worker gets in a
@@ -9,6 +9,8 @@ export interface RunMessage {
   runId: number;
   deck?: CompiledDeck;
   opts: GoldfishOptions;
+  /** A tuned play policy (T-117); absent = the engine's default play. */
+  policy?: Policy;
   batchIndex: number;
   games: number;
 }

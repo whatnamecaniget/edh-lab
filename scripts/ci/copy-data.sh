@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Copy *.json.gz, meta.json and roles.json from the `data` branch into apps/web/build/data/,
-# the Forge results under forge/ and the play guides under guide/ (both kept in their folder).
+# the Forge results under forge/, the play guides under guide/ and the tuned policies under policy/
+# (all kept in their folder).
 # Never fails the build: if the branch is missing the copy is skipped.
 set -uo pipefail
 
@@ -27,6 +28,11 @@ while IFS= read -r path; do
     guide/*.json)
       # Play guides (T-097/T-098): the deck page reads <base>/data/guide/<deckKey>.json
       mkdir -p "$dest/guide"
+      git show "refs/remotes/origin/data:$path" > "$dest/$path" && count=$((count + 1))
+      ;;
+    policy/*.json)
+      # Tuned goldfish policies (T-113/T-117): the goldfish page reads <base>/data/policy/<deckKey>.json
+      mkdir -p "$dest/policy"
       git show "refs/remotes/origin/data:$path" > "$dest/$path" && count=$((count + 1))
       ;;
     forge/*)
