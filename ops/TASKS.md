@@ -918,7 +918,7 @@ acceptance:
 
 ### T-098 Web: guide viewer on the deck page (F13)
 
-phase: P5 · priority: 3 · deps: T-096, T-097 · model: sonnet/medium + visual review · status: todo
+phase: P5 · priority: 3 · deps: T-096, T-097 · model: sonnet/medium + visual review · status: done (merged f797e3a via t/T-098; sonnet review: all 18 screenshots read, ~8.1; reviewer found copy-data.sh did not publish guide/*.json, fixed in the same merge; nits: popover covers text on mobile, viewer trusts check.ok)
 paths: apps/web/src/lib/guide/**, apps/web/src/routes/decks/** (a Guide tab or section), e2e spec apps/web/e2e/guide.spec.ts
 goal: Load `guide/<deckKey>.json` from `data` for the open deck, render sections with card names as hover/tap card images (reuse card hover component), show "not generated yet" with the dispatch instructions when missing, and show the check status (all card names verified).
 acceptance:
@@ -953,3 +953,82 @@ acceptance: test passes 5 times in a row while `pnpm --filter web test` runs in 
 commands: pnpm --filter @edh-lab/core test && pnpm check
 
 Flaky notes (session 10): (1) CI run 47598117678 (docs-only commit 69974a9) failed once on e2e/pod.spec.ts:241 "screenshot: pod filled 390px light" (30 s timeout; the next run passed): candidate for a retry or a longer timeout on pod screenshots. (2) Timing-based unit tests (rank/perf median of 5, sim/profile "30,000 profiles in < 300 ms") fail locally while builders saturate the CPU (87% load); they pass alone and in CI so far. If CI ever shows them red, loosen like T-101.
+
+## Phase 7 — AI tuning: make the AI play a deck better (owner request 2026-12-06). Gate: tuned beats untuned in Forge at adjusted p < 0.05 on at least one deck, or a documented negative result
+
+Background: Forge's AI is fixed heuristics and does not learn. "Self-learning" here means an automated tuning loop: propose AI settings for one deck, A/B them in Forge against the same opponents with the optimiser's statistics (T-093), keep a setting only when the verdict is `better`. A second, cheaper track tunes a play policy in our own goldfish engine. Budget stays the nightly's ~2,190 Forge games; effects must be large to be detectable. Step 1 decides whether the phase continues at all.
+
+### T-110 Forge AI experiment: do profiles and Monte Carlo change anything?
+
+phase: P7 · priority: 1 · deps: T-094 · model: opus/high · status: todo
+paths: packages/forge-runner/src/** (request field, `-a` and `-mc` pass-through, result keys), .github/workflows/forge-ai-experiment.yml (new, workflow_dispatch), docs/forge-ai-notes.md (new), tests
+goal: Add an optional `ai: { profile?: string, mc?: "on"|"max"|"off" }` per gauntlet deck (seat) to the request, passed to Forge as `-a` / `-mc`, recorded in results and in the arm key. A manually dispatched workflow runs the same deck against the same opponents under every AI profile shipped with the pinned Forge (list `res/ai/*.ai`) and under `-mc on`, and writes per-arm win rate, game length, timeouts and wall time per game.
+acceptance:
+
+- Tests: request with `ai` parses, round-trips, changes the arm key; without `ai` nothing changes (existing tests green).
+- docs/forge-ai-notes.md lists the profiles found, what each property file tunes, the measured speed cost of `-mc`, and a verdict table using core `judge`: does any profile or `-mc` change the deck's win rate (effect, CI, adjusted p)?
+- Explicit decision at the end of the doc: CONTINUE (some setting changes results) or STOP (nothing does; mark T-111..T-115 `dropped` and keep T-113 only).
+  commands: pnpm --filter @edh-lab/forge-runner test && pnpm check && pnpm build
+  notes: Same-opponent arms and accumulating totals already exist (T-094); reuse `designExperiment` with seats: 8. A real run needs Actions (budget the games, do not exceed the nightly's). Profile files and their keys: read from the Forge distribution the runner installs, not from memory.
+
+### T-111 Core: AI-tuning search (pure)
+
+phase: P7 · priority: 2 · deps: T-110 (decision CONTINUE), T-093 · model: opus/high · status: todo
+paths: packages/core/src/optimise/tune.ts (new), packages/core/src/index.ts (export only), tests
+goal: Pure, seeded search over a deck's AI settings. `aiSpace(profileProps)` describes tunable properties with ranges (read from T-110's notes); `proposeAiVariants(baseline, history, seed)` returns up to 5 candidate settings (one-at-a-time changes first, then combinations of previous winners); `nextRound(arms, results)` runs successive halving using `judge`: drop `worse`, promote `better`, keep collecting `inconclusive` until `minGames`. A winner must beat the baseline at adjusted p < 0.05 in a final confirmation round on fresh seeds (no reuse of the games that selected it).
+acceptance:
+
+- Tests: deterministic for a seed; never proposes the same setting twice; halving drops a clearly worse arm and promotes a clearly better one on synthetic counts; a setting that only wins in the selection games fails confirmation (test with synthetic data); the total games requested never exceed the budget.
+  commands: pnpm --filter @edh-lab/core test && pnpm check && pnpm build
+  notes: Multiple-comparison control matters: reuse the adjustment in `judge`; report how many settings were tried next to every claimed win.
+
+### T-112 Forge runner: per-deck AI settings, generated profile files and request kind `tune`
+
+phase: P7 · priority: 2 · deps: T-110, T-111 · model: opus/high · status: todo
+paths: packages/forge-runner/src/**, .github/workflows/forge-nightly.yml (only the request handling), docs/forge-notes.md, tests
+goal: A request with `purpose: "tune"` and a list of AI settings per deck generates one `.ai` profile file per setting (base profile plus overrides), plays baseline and variants against identical opponents, and writes `forge/tune-<date>-<deck key>.json.gz` and accumulating `forge/tune-totals.json.gz` (same shape as the optimise files, plus the setting for each arm). Never overwrites Forge's own profiles; the generated files live only in the run's temp dir.
+acceptance:
+
+- Tests: profile generation (overrides applied, unknown property rejected), plan/merge/totals as for optimise, arm keys include the setting, copy-data pattern covered.
+- `scripts/ci/copy-data.sh` publishes `forge/tune-*.json.gz` (keep path).
+  commands: pnpm --filter @edh-lab/forge-runner test && pnpm check && pnpm build
+  notes: Per-card hints (for example telling the AI to hold a combo piece) are only worth adding if T-110 shows Forge honours them; verify in the Forge card scripts before adding a hint type.
+
+### T-113 Core + Actions: goldfish play-policy search
+
+phase: P7 · priority: 2 · deps: T-091 · model: opus/high · status: todo
+paths: packages/core/src/sim/policy.ts (new, parametrised policy), packages/core/src/sim/tune.ts (new), packages/core/src/sim/index.ts (export), scripts/tune/** (new, runs in Actions), .github/workflows/policy-tune.yml (new, workflow_dispatch), tests
+goal: Make the goldfish engine's decisions (mulligan thresholds, which land to play, spell priority weights, when to hold mana) a small JSON `Policy` with defaults equal to today's behaviour, then search it per deck (random search then local refinement) for the best objective (median turn the commander is cast or the combo fires, mana spent) on seeds that are never reused for the final report. Output `policy/<deckKey>.json` to `data` with the before/after distributions on held-out seeds.
+acceptance:
+
+- Tests: default policy reproduces current results exactly (existing sim tests unchanged); a toy deck where the optimal policy is known is found by the search; held-out result is reported, never the selection result; objective improvement claimed only when the held-out CI excludes zero.
+- Throughput of the default policy not worse than 95% of today's (perf test).
+  commands: pnpm --filter @edh-lab/core test && pnpm check && pnpm build
+  notes: Does not teach Forge anything; its outputs feed the play guide (T-116) and the goldfish page. Keep policies small (under 20 parameters) to avoid overfitting.
+
+### T-114 Web: AI tuning page /lab/tune
+
+phase: P7 · priority: 3 · deps: T-111, T-112 · model: sonnet/medium + visual review · status: todo
+paths: apps/web/src/routes/lab/tune/**, apps/web/src/lib/tune/**, apps/web/src/lib/forge/request.ts (purpose tune), apps/web/src/lib/forge/results.ts, nav entry on the lab hub (no aria-labelledby on hub Panels, axe label-content-name-mismatch), e2e spec apps/web/e2e/tune.spec.ts
+goal: Pick a saved deck, see the baseline AI settings and the candidate settings, copy the tune request (same flow as optimise), and read results: win rate with CI per setting, verdict, how many settings were tried, rounds completed, and the confirmed winner if any. Follow the optimise page (T-095) patterns for loading, claim links, honest empty/error/collecting states.
+acceptance:
+
+- e2e with mocked results: a confirmed winner, an unconfirmed (selection-only) winner shown as unconfirmed, and a collecting state; screenshots 390/768/1440 both themes saved to apps/web/test-results/screens/tune-*.png; visual review average >= 8, none < 7 (reviewer reads ALL screenshots); axe no serious/critical.
+  commands: pnpm --filter web test && pnpm check && pnpm build
+  notes: never show a verdict while a round is incomplete; show tried-count next to every win.
+
+### T-115 Gate P7 verification
+
+phase: P7 · priority: 1 · deps: T-110..T-114 and real runs · model: sonnet/medium · status: todo
+paths: scripts/gate/tune-gate.mjs (new), docs/gate-p7.md (new)
+goal: Reads `data` (tune totals, policy files), runs `judge` on the confirmation round and prints PASS/FAIL per row: AI1 (at least one deck has a tuned AI setting that beats the untuned baseline at adjusted p < 0.05 on fresh games), AI2 (at least one deck has a goldfish policy whose held-out CI beats default). A documented negative result from T-110 (STOP) also closes the phase.
+acceptance: all rows PASS, or the gate records the blocking task; until real runs exist the status is "pending run".
+commands: node scripts/gate/tune-gate.mjs && pnpm check && pnpm test && pnpm build
+
+### T-116 Guide: use the tuned policy and AI notes (optional, after T-113)
+
+phase: P7 · priority: 3 · deps: T-113, T-097 · model: sonnet/medium · status: todo
+paths: packages/guide/src/**, docs/guide-notes.md
+goal: When `policy/<deckKey>.json` exists, include its numbers (mulligan rule, land order, key turns) in the guide prompt as facts the writer must not contradict, and have the checker flag guide numbers that disagree with them.
+acceptance: mocked-SDK tests: facts appear in the prompt; a guide contradicting the policy facts is retried with the error; no policy file → behaviour unchanged.
+commands: pnpm --filter @edh-lab/guide test && pnpm check && pnpm build

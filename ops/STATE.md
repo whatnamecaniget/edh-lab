@@ -1,6 +1,6 @@
 # State
 
-Phase 4 done (Gate P4 PASSED 2026-12-06, nightly 47586012116). Phase 3 follow-ups T-089..T-092 and Phase 5 T-093, T-094, T-096, T-097 merged; T-095 merged; T-098 in builder; T-099 next; calibration refresh run 47598059565 in flight. Updated by local orchestrator (session 12). See ops/HANDOFF.md.
+Phase 4 done (Gate P4 PASSED 2026-12-06, nightly 47586012116). Phase 3 follow-ups T-089..T-092 and Phase 5 T-093, T-094, T-096, T-097 merged; T-095 and T-098 merged; T-099 (needs a real optimise run) next; Phase 7 AI tuning cards T-110..T-116 written (owner request); calibration refresh run 47598059565 in flight. Updated by local orchestrator (session 12). See ops/HANDOFF.md.
 
 ## Now
 
