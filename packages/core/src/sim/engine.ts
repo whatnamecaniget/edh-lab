@@ -32,11 +32,18 @@
  *  d. A mana source that pays for itself this turn (not sick, makes at least the mana it costs: Sol Ring,
  *     Lotus Petal) is cast before planning.
  *  e. Plan: among the nonland cards in hand that can be paid now, choose the set with the most total mana
- *     (counted without colours, so a colour clash is found when paying: that card is skipped this turn)
- *     preferring higher mana values, ramp on ties; cast ramp in it first, then the highest mana value; plan
- *     again after every cast (ramp may add mana, draws add cards).
+ *     (counted without colours, so a colour clash is found when paying: that card is skipped) preferring
+ *     higher mana values, ramp on ties; cast ramp in it first, then the highest mana value; plan again after
+ *     every cast (ramp may add mana, draws add cards). When the set has no ramp, a ramp card left out whose
+ *     mana arrives this turn (an untapped rock, Treasure, untapped land ramp) is cast first if it plus the
+ *     best set for the mana then left spends more (a {3} rock tapping for two, then a 4-drop, from 5 mana).
  *  f. X spells: cast with the largest X the remaining mana pays (CR 107.3a), only if X ≥ 1.
  *  g. Rituals (instants and sorceries that add mana) only when their mana lets another spell be cast.
+ * Second pass: a card skipped in this main phase (a colour clash, X = 0, a ritual that enabled nothing) is
+ * reconsidered after every later cast, since mana and the hand have changed.
+ * Draws: a card that draws on resolution (`draw.onCast`) is cast, from hand or the command zone, only while
+ * the library has more cards than it draws plus one, so the policy never decks the player by a draw spell;
+ * the natural draw and upkeep draws still lose on an empty library (CR 704.5b).
  * Mana: `pay` (mana.ts) keeps the most identity colours producible (plus {C} when the deck has {C}
  * symbols); each cost is paid from lands and rocks if they can, else with mana creatures too (a creature
  * that taps for mana cannot attack that turn), else with single-use sources (Treasures, Lotus Petal,
@@ -71,9 +78,17 @@
  *    library) first; else, for a land tutor, the land adding the most missing colours; else the matching
  *    card with the highest mana value castable next turn (repeatable mana + 1), else the cheapest. Tutor
  *    filters read the profile kind: creature, land; artifact and enchantment = noncreature permanents;
- *    instant and sorcery = spells (approximations: profiles do not keep card types).
+ *    instant and sorcery = spells. A tutor `mask` narrows that by card type (CR 205.2a): the card found has
+ *    one of the mask's types, or all of them with `maskAll` (an artifact creature tutor finds neither an
+ *    artifact-only nor a creature-only card). Card types come from `cardTypes`, else from the kind (a
+ *    noncreature permanent counts as artifact, enchantment, planeswalker and battle; a spell as instant and
+ *    sorcery). A mask of the land type alone searches like a land tutor.
  *  - Single-use mana permanents (Treasures, Lotus Petal, Mana Vault) keep their unused mana across turns,
  *    and stay on the battlefield when used up (exact for Treasures; slightly generous for the others).
+ *  - A card with `mana.treasure` creates that many Treasure tokens as it resolves (CR 111.10a): token
+ *    mana is ready at once, spent after lands, rocks and dorks, and kept across turns until spent. The card
+ *    is ramp (planned, never a ritual) and is not a mana source itself. Tokens with the same mana types are
+ *    merged at the start of each turn (each mana of a source may be any of its types, so this is exact).
  *  - Discard (cleanup): cards that can never be cast first, then a land while three or more lands are in
  *    hand, then the highest mana value nonland that is not a combo piece, then a land, then any card.
  *  - Mana available on a turn = mana spent + unspent mana of repeatable sources at the end of the main
@@ -98,7 +113,7 @@ import {
 import { openingHand } from "./mulligan.ts";
 import { type Rng, shuffle } from "./rng.ts";
 import type { CardProfile, CompiledDeck, GameRecord, GoldfishOptions, ManaCost } from "./types.ts";
-import { MANA } from "./types.ts";
+import { CARD_TYPE, MANA } from "./types.ts";
 
 // Profile kinds.
 const LAND = 0;
@@ -132,6 +147,15 @@ const TUTOR_CODE: Readonly<Record<string, number>> = {
 const TO_HAND = 0;
 const TO_BATTLEFIELD = 1;
 const TO_TOP = 2;
+/** Card types read from the profile kind when a profile has no `cardTypes` (index = kind code). */
+const KIND_TYPES: readonly number[] = [
+  CARD_TYPE.land,
+  CARD_TYPE.creature,
+  CARD_TYPE.artifact | CARD_TYPE.enchantment | CARD_TYPE.planeswalker | CARD_TYPE.battle,
+  CARD_TYPE.instant | CARD_TYPE.sorcery,
+];
+/** Pool entries of Treasure tokens have `poolField` = TOKEN_FIELD − token index (−1 is ritual mana). */
+const TOKEN_FIELD = -2;
 
 const HAND_SIZE = 7;
 const LIFE = 40;
@@ -175,6 +199,16 @@ export interface GameState {
   /** Tutor filter code, −1 = not a tutor. */
   readonly tutor: Int8Array;
   readonly tutorTo: Uint8Array;
+  /** Tutor card-type mask (0 = none) and whether the found card needs all of its types. */
+  readonly tutorMask: Uint8Array;
+  readonly tutorAll: Uint8Array;
+  /** Card types of each profile (`cardTypes`, else read from the kind). */
+  readonly cardTypes: Uint8Array;
+  /** Treasure tokens a card makes as it resolves, and their mana types. */
+  readonly treasure: Uint8Array;
+  readonly treasureColours: Uint8Array;
+  /** Mana a ramp card adds on the turn it is cast (for planning the second pass). */
+  readonly rampNow: Uint8Array;
   readonly power: Uint8Array;
   /** Commander number of a profile, −1 = not a commander. */
   readonly commanderOf: Int8Array;
@@ -205,6 +239,10 @@ export interface GameState {
   /** Turn a creature last tapped for mana (it cannot attack that turn, CR 508.1a); 0 = never. */
   readonly fieldTapped: Uint8Array;
   fieldN: number;
+  /** Treasure tokens (CR 111.10a): mana types and mana left per entry; entries with 0 left are dropped. */
+  readonly tokenColours: Uint8Array;
+  readonly tokenLeft: Uint8Array;
+  tokenN: number;
   landsOnField: number;
   /** Mana types of the permanents on the battlefield (for land choices). */
   fieldColours: number;
@@ -229,7 +267,7 @@ export interface GameState {
   seenLands: number;
   combosDone: boolean;
   readonly pool: ManaPool;
-  /** Pool entry → battlefield index (−1: ritual mana); single-use flag. */
+  /** Pool entry → battlefield index (−1: ritual mana, ≤ −2: Treasure token, `TOKEN_FIELD`); single-use flag. */
   readonly poolField: Int16Array;
   readonly poolOnce: Uint8Array;
   poolOnceN: number;
@@ -240,6 +278,8 @@ export interface GameState {
   readonly hidden: Uint8Array;
   readonly snapshot: Uint8Array;
   readonly skip: Uint8Array;
+  /** Profiles marked in `skip`. */
+  skipN: number;
   // Planner scratch.
   readonly itemHand: Int16Array;
   readonly itemW: Uint8Array;
@@ -316,6 +356,12 @@ export function createGameState(deck: CompiledDeck, opts: GoldfishOptions): Game
   const extraDrops = u8();
   const tutor = i8();
   const tutorTo = u8();
+  const tutorMask = u8();
+  const tutorAll = u8();
+  const cardTypes = u8();
+  const treasure = u8();
+  const treasureColours = u8();
+  const rampNow = u8();
   const power = u8();
   const commanderOf = i8();
   const cost: ManaCost[] = [];
@@ -329,6 +375,7 @@ export function createGameState(deck: CompiledDeck, opts: GoldfishOptions): Game
     need[i] = clamp8(manaNeed(c));
     mv[i] = clamp8(p.cost.mv);
     if (p.cost.colourless > 0) hasC = true;
+    cardTypes[i] = (p.cardTypes ?? KIND_TYPES[k] ?? 0) & 255;
     let f = 0;
     if (k !== LAND && !p.unmodelled.includes("no-mana-cost")) f |= F_CASTABLE;
     if (p.cost.x > 0) f |= F_X;
@@ -351,6 +398,14 @@ export function createGameState(deck: CompiledDeck, opts: GoldfishOptions): Game
           landMin[i] = clamp8(land.opponentsMin);
         } else if (land.tapped === "unless") landTapped[i] = T_ALWAYS; // no condition: the conservative reading
       }
+    } else if (p.mana?.treasure && p.mana.amount > 0 && p.mana.colours !== 0) {
+      // CR 111.10a: Treasure tokens are mana permanents of their own, ready at once (no {T} of a creature),
+      // so the card is ramp, never a ritual, and pays for itself when it makes at least its cost.
+      treasure[i] = clamp8(p.mana.amount);
+      treasureColours[i] = p.mana.colours & 63;
+      rampNow[i] = treasure[i] as number;
+      f |= F_RAMP;
+      if (p.mana.amount >= manaNeed(c)) f |= F_FREE_RAMP;
     } else if (p.mana && p.mana.amount > 0 && p.mana.colours !== 0) {
       manaColours[i] = p.mana.colours & 63;
       manaAmount[i] = clamp8(p.mana.amount);
@@ -359,7 +414,10 @@ export function createGameState(deck: CompiledDeck, opts: GoldfishOptions): Game
       if (k === SPELL) f |= F_RITUAL;
       else {
         f |= F_RAMP;
-        if (!p.mana.sick && p.mana.amount >= manaNeed(c)) f |= F_FREE_RAMP;
+        if (!p.mana.sick) {
+          rampNow[i] = manaAmount[i] as number;
+          if (p.mana.amount >= manaNeed(c)) f |= F_FREE_RAMP;
+        }
       }
     }
     if (k !== LAND && p.rampLands) {
@@ -367,6 +425,8 @@ export function createGameState(deck: CompiledDeck, opts: GoldfishOptions): Game
       rampHand[i] = clamp8(p.rampLands.hand);
       rampTapped[i] = p.rampLands.tapped ? 1 : 0;
       rampTypes[i] = p.rampLands.types & 31;
+      // Untapped land ramp adds mana now (approximate: the land found may still enter tapped).
+      if (!p.rampLands.tapped) rampNow[i] = clamp8((rampNow[i] as number) + (rampBf[i] as number));
       f |= F_RAMP;
     }
     if (k !== LAND && p.draw) {
@@ -380,6 +440,8 @@ export function createGameState(deck: CompiledDeck, opts: GoldfishOptions): Game
     if (k !== LAND && p.tutor) {
       tutor[i] = TUTOR_CODE[p.tutor.filter] ?? 0;
       tutorTo[i] = p.tutor.to === "battlefield" ? TO_BATTLEFIELD : p.tutor.to === "top" ? TO_TOP : TO_HAND;
+      tutorMask[i] = (p.tutor.mask ?? 0) & 255;
+      tutorAll[i] = p.tutor.maskAll ? 1 : 0;
     }
     if (k === CREATURE) power[i] = clamp8(p.power);
     flags[i] = f;
@@ -398,6 +460,8 @@ export function createGameState(deck: CompiledDeck, opts: GoldfishOptions): Game
   const libSize = deck.library.length;
   const cap = libSize + deck.commanders.length + 16;
   const commanders = deck.commanders.length;
+  // One token entry per resolved card at most: library cards plus commander casts (one per turn, plus one).
+  const tokenCap = libSize + commanders * (maxTurns + 1) + 1;
   return {
     kind,
     cost,
@@ -424,6 +488,12 @@ export function createGameState(deck: CompiledDeck, opts: GoldfishOptions): Game
     extraDrops,
     tutor,
     tutorTo,
+    tutorMask,
+    tutorAll,
+    cardTypes,
+    treasure,
+    treasureColours,
+    rampNow,
     power,
     commanderOf,
     commanderCost,
@@ -444,6 +514,9 @@ export function createGameState(deck: CompiledDeck, opts: GoldfishOptions): Game
     fieldOnce: new Uint8Array(cap),
     fieldTapped: new Uint8Array(cap),
     fieldN: 0,
+    tokenColours: new Uint8Array(tokenCap),
+    tokenLeft: new Uint8Array(tokenCap),
+    tokenN: 0,
     landsOnField: 0,
     fieldColours: 0,
     extraOnField: 0,
@@ -472,6 +545,7 @@ export function createGameState(deck: CompiledDeck, opts: GoldfishOptions): Game
     hidden: new Uint8Array(cap * 2),
     snapshot: new Uint8Array(cap * 2),
     skip: u8(),
+    skipN: 0,
     itemHand: new Int16Array(MAX_ITEMS),
     itemW: new Uint8Array(MAX_ITEMS),
     itemMv: new Uint8Array(MAX_ITEMS),
@@ -601,7 +675,41 @@ function recomputeFieldColours(s: GameState): void {
     if (s.kind[p] !== LAND && s.manaOnce[p] && s.fieldOnce[i] === 0) continue;
     m |= sourceColours(s, p);
   }
+  for (let j = 0; j < s.tokenN; j++) if ((s.tokenLeft[j] as number) > 0) m |= s.tokenColours[j] as number;
   s.fieldColours = m;
+}
+
+/** CR 111.10a: card `p` creates its Treasure tokens; their mana can be spent at once. */
+function makeTreasure(s: GameState, p: number): void {
+  const k = s.tokenN;
+  if (k >= s.tokenColours.length) return; // unreachable: at most one entry per resolved card
+  const colours = s.treasureColours[p] as number;
+  const amount = s.treasure[p] as number;
+  s.tokenN++;
+  s.tokenColours[k] = colours;
+  s.tokenLeft[k] = amount;
+  s.fieldColours |= colours;
+  addPoolEntry(s, colours, amount, TOKEN_FIELD - k, true);
+}
+
+/** Drops used-up Treasure entries and merges those making the same mana types (order kept). */
+function compactTokens(s: GameState): void {
+  const { tokenColours, tokenLeft } = s;
+  let n = 0;
+  for (let j = 0; j < s.tokenN; j++) {
+    const left = tokenLeft[j] as number;
+    if (left === 0) continue;
+    const colours = tokenColours[j] as number;
+    let m = 0;
+    while (m < n && (tokenColours[m] !== colours || (tokenLeft[m] as number) + left > MAX_MANA)) m++;
+    if (m < n) tokenLeft[m] = (tokenLeft[m] as number) + left;
+    else {
+      tokenColours[n] = colours;
+      tokenLeft[n] = left;
+      n++;
+    }
+  }
+  s.tokenN = n;
 }
 
 /** CR 903.9a: commanders on the battlefield go back to the command zone. */
@@ -641,6 +749,11 @@ function buildPool(s: GameState): void {
     const once = s.kind[p] !== LAND && s.manaOnce[p] === 1;
     const amount = once ? (s.fieldOnce[i] as number) : sourceAmount(s, p);
     if (amount > 0) addPoolEntry(s, colours, amount, i, once);
+  }
+  if (s.tokenN === 0) return;
+  compactTokens(s);
+  for (let j = 0; j < s.tokenN; j++) {
+    addPoolEntry(s, s.tokenColours[j] as number, s.tokenLeft[j] as number, TOKEN_FIELD - j, true);
   }
 }
 
@@ -700,7 +813,11 @@ function payCost(s: GameState, cost: ManaCost, x: number, commit: boolean): numb
   if (commit) {
     for (let j = 0; j < count; j++) {
       const f = s.poolField[j] as number;
-      if (f < 0 || (s.used[j] as number) === 0) continue;
+      if ((s.used[j] as number) === 0 || f === -1) continue;
+      if (f <= TOKEN_FIELD) {
+        s.tokenLeft[TOKEN_FIELD - f] = pool.amount[j] as number;
+        continue;
+      }
       if (s.poolOnce[j]) s.fieldOnce[f] = pool.amount[j] as number;
       if (s.poolCreature[j]) s.fieldTapped[f] = s.turn;
     }
@@ -795,10 +912,37 @@ function pushItem(s: GameState, h: number, w: number, mv: number, ramp: boolean)
   s.itemRamp[k] = ramp ? 1 : 0;
 }
 
-/** Can this hand card be cast by the planner (not a land, ritual or X spell, not skipped)? */
+/**
+ * Policy, not a rule: a card that draws on resolution is cast only while the library has more cards than it
+ * draws plus one, so casting it never empties the library (CR 704.5b still applies to the natural draw).
+ */
+function drawSafe(s: GameState, p: number): boolean {
+  const d = s.drawCast[p] as number;
+  return d === 0 || s.libSize - s.libTop > d + 1;
+}
+
+/** Can this card be cast now as far as the policy goes (castable, draw-safe)? Its cost is not checked. */
+function castable(s: GameState, p: number): boolean {
+  return ((s.flags[p] as number) & F_CASTABLE) !== 0 && drawSafe(s, p);
+}
+
+/** Marks a hand card as skipped for the rest of the main phase, or until the next cast. */
+function skipCard(s: GameState, p: number): void {
+  if (s.skip[p] === 0) s.skipN++;
+  s.skip[p] = 1;
+}
+
+/** Second pass: after a cast, cards skipped earlier in the main phase are reconsidered. */
+function clearSkips(s: GameState): void {
+  if (s.skipN === 0) return;
+  s.skip.fill(0);
+  s.skipN = 0;
+}
+
+/** Can this hand card be cast by the planner (not a land, ritual or X spell, not skipped, draw-safe)? */
 function plannable(s: GameState, p: number): boolean {
   const f = s.flags[p] as number;
-  return (f & F_CASTABLE) !== 0 && (f & (F_RITUAL | F_X)) === 0 && s.skip[p] === 0;
+  return (f & F_CASTABLE) !== 0 && (f & (F_RITUAL | F_X)) === 0 && s.skip[p] === 0 && drawSafe(s, p);
 }
 
 /** Hand index of the next spell to cast, −1 when nothing fits. */
@@ -811,14 +955,43 @@ function planNext(s: GameState): number {
   }
   if (s.itemN === 0) return -1;
   sortItems(s);
-  if (choose(s, totalMana(s.pool)) === 0) return -1;
+  const budget = totalMana(s.pool);
+  if (choose(s, budget) === 0) return -1;
   let first = -1;
+  let planned = 0;
   for (let i = 0; i < s.itemN; i++) {
     if (!s.itemTake[i]) continue;
     if (s.itemRamp[i]) return s.itemHand[i] as number;
     if (first < 0) first = s.itemHand[i] as number;
+    planned += s.itemW[i] as number;
   }
-  return first;
+  const ramp = rampFirst(s, budget, planned);
+  return ramp >= 0 ? ramp : first;
+}
+
+/**
+ * Second look when the plan has no ramp: a ramp card left out whose mana arrives this turn (`rampNow`) is
+ * cast first if it plus the best plan for the mana then left spends more than `planned`. Returns its hand
+ * index (the one spending the most; ties: the first in plan order), −1 if none. Overwrites `reach`.
+ */
+function rampFirst(s: GameState, budget: number, planned: number): number {
+  let best = -1;
+  let bestTotal = planned;
+  for (let i = 0; i < s.itemN; i++) {
+    if (!s.itemRamp[i] || s.itemTake[i]) continue;
+    const h = s.itemHand[i] as number;
+    const now = s.rampNow[s.hand[h] as number] as number;
+    const w = s.itemW[i] as number;
+    if (now === 0 || budget + now <= bestTotal) continue; // cannot beat it even spending everything
+    s.itemW[i] = 0; // left out of the plan for the mana that remains (weight 0 adds nothing)
+    const total = w + fillReach(s, Math.min(budget - w + now, MAX_MANA));
+    s.itemW[i] = w;
+    if (total > bestTotal) {
+      best = h;
+      bestTotal = total;
+    }
+  }
+  return best;
 }
 
 /** Is more mana useful this turn? (The most the hand and command zone could spend grows with one mana.) */
@@ -833,7 +1006,7 @@ function manaNeeded(s: GameState): boolean {
   for (let c = 0; c < s.commandZone.length; c++) {
     if (!s.commandZone[c]) continue;
     const p = s.deck.commanders[c] as number;
-    if (((s.flags[p] as number) & F_CASTABLE) === 0) continue;
+    if (!castable(s, p)) continue;
     pushItem(s, -1, clamp8(manaNeed(commanderCostNow(s, c))), 0, false);
   }
   if (s.itemN === 0) return false;
@@ -975,20 +1148,33 @@ function rampLands(s: GameState, p: number): void {
   if (found) shuffleLibrary(s);
 }
 
-function tutorMatches(s: GameState, q: number, filter: number): boolean {
+/** Can tutor `t` find card `q`? Its filter (profile kind), then its card-type mask (CR 205.2a). */
+function tutorMatches(s: GameState, q: number, t: number): boolean {
   const k = s.kind[q] as number;
-  switch (filter) {
+  switch (s.tutor[t]) {
     case 0:
-      return true;
+      break;
     case 1:
-      return k === CREATURE;
+      if (k !== CREATURE) return false;
+      break;
     case 2:
-      return k === LAND;
+      if (k !== LAND) return false;
+      break;
     case 3:
-      return k === PERMANENT;
+      if (k !== PERMANENT) return false;
+      break;
     default:
-      return k === SPELL;
+      if (k !== SPELL) return false;
   }
+  const mask = s.tutorMask[t] as number;
+  if (mask === 0) return true;
+  const types = s.cardTypes[q] as number;
+  return s.tutorAll[t] ? (types & mask) === mask : (types & mask) !== 0;
+}
+
+/** Does tutor `t` look for lands only (a land filter, or a mask of the land type alone)? */
+function landTutor(s: GameState, t: number): boolean {
+  return s.tutor[t] === 2 || s.tutorMask[t] === CARD_TYPE.land;
 }
 
 function libraryPos(s: GameState, p: number): number {
@@ -1002,7 +1188,7 @@ function pieceAtHand(s: GameState, p: number): boolean {
 }
 
 /** Library position of a missing piece of the combo with the fewest missing pieces, −1 if none. */
-function comboTarget(s: GameState, filter: number): number {
+function comboTarget(s: GameState, t: number): number {
   let best = -1;
   let bestMissing = 0;
   for (const combo of s.deck.combos) {
@@ -1017,7 +1203,7 @@ function comboTarget(s: GameState, filter: number): number {
         complete = false;
         break;
       }
-      if (target < 0 && tutorMatches(s, p, filter)) target = pos;
+      if (target < 0 && tutorMatches(s, p, t)) target = pos;
     }
     if (!complete || target < 0) continue;
     if (best < 0 || missing < bestMissing) {
@@ -1028,10 +1214,11 @@ function comboTarget(s: GameState, filter: number): number {
   return best;
 }
 
-function tutorTarget(s: GameState, filter: number): number {
-  const combo = comboTarget(s, filter);
+/** Library position of the card tutor `t` finds, −1 if none. */
+function tutorTarget(s: GameState, t: number): number {
+  const combo = comboTarget(s, t);
   if (combo >= 0) return combo;
-  if (filter === 2) return bestLibraryLand(s, -2, s.fieldColours);
+  if (landTutor(s, t)) return bestLibraryLand(s, -2, s.fieldColours);
   // The matching nonland card with the highest mana value castable next turn, else the cheapest.
   let budget = 1;
   for (let i = 0; i < s.fieldN; i++) {
@@ -1044,7 +1231,7 @@ function tutorTarget(s: GameState, filter: number): number {
   let cheapMv = MAX_MANA + 1;
   for (let pos = s.libTop; pos < s.libSize; pos++) {
     const q = s.lib[pos] as number;
-    if (s.kind[q] === LAND || !tutorMatches(s, q, filter) || !((s.flags[q] as number) & F_CASTABLE)) continue;
+    if (s.kind[q] === LAND || !tutorMatches(s, q, t) || !((s.flags[q] as number) & F_CASTABLE)) continue;
     const v = s.mv[q] as number;
     if (v <= budget && v > bestMv) {
       best = pos;
@@ -1059,9 +1246,8 @@ function tutorTarget(s: GameState, filter: number): number {
 }
 
 function tutor(s: GameState, p: number): void {
-  const filter = s.tutor[p] as number;
-  if (filter < 0) return;
-  const pos = tutorTarget(s, filter);
+  if ((s.tutor[p] as number) < 0) return;
+  const pos = tutorTarget(s, p);
   if (pos < 0) return;
   const q = takeFromLibrary(s, pos);
   shuffleLibrary(s);
@@ -1081,17 +1267,18 @@ function resolve(s: GameState, p: number): void {
       addPoolEntry(s, s.manaColours[p] as number, s.manaAmount[p] as number, -1, true);
     s.extraThisTurn += s.extraDrops[p] as number;
   } else enter(s, p, s.manaSick[p] ? s.turn + 1 : s.turn);
+  if ((s.treasure[p] as number) > 0) makeTreasure(s, p);
   rampLands(s, p);
   tutor(s, p);
   draw(s, s.drawCast[p] as number);
 }
 
-/** Casts hand card `h`; false (and the card is skipped this turn) when it cannot be paid. */
+/** Casts hand card `h`; false (and the card is skipped until the next cast) when it cannot be paid. */
 function castFromHand(s: GameState, h: number, x: number): boolean {
   const p = s.hand[h] as number;
   const spent = payCost(s, s.cost[p] as ManaCost, x, true);
   if (spent < 0) {
-    s.skip[p] = 1;
+    skipCard(s, p);
     return false;
   }
   removeFromHand(s, h);
@@ -1104,7 +1291,7 @@ function castCommanders(s: GameState): boolean {
   for (let c = 0; c < s.commandZone.length; c++) {
     if (!s.commandZone[c]) continue;
     const p = s.deck.commanders[c] as number;
-    if (((s.flags[p] as number) & F_CASTABLE) === 0) continue;
+    if (!castable(s, p)) continue;
     const spent = payCost(s, commanderCostNow(s, c), 0, true);
     if (spent < 0) continue;
     s.spent += spent;
@@ -1120,7 +1307,7 @@ function castCommanders(s: GameState): boolean {
 function castFreeRamp(s: GameState): boolean {
   for (let h = 0; h < s.handN; h++) {
     const p = s.hand[h] as number;
-    if (((s.flags[p] as number) & F_FREE_RAMP) === 0 || s.skip[p]) continue;
+    if (((s.flags[p] as number) & F_FREE_RAMP) === 0 || s.skip[p] || !castable(s, p)) continue;
     if (!canPay(s.pool, s.cost[p] as ManaCost)) continue;
     if (castFromHand(s, h, 0)) return true;
   }
@@ -1131,10 +1318,10 @@ function castXSpell(s: GameState): boolean {
   for (let h = 0; h < s.handN; h++) {
     const p = s.hand[h] as number;
     const f = s.flags[p] as number;
-    if ((f & F_X) === 0 || (f & F_CASTABLE) === 0 || s.skip[p]) continue;
+    if ((f & F_X) === 0 || s.skip[p] || !castable(s, p)) continue;
     const x = maxX(s.pool, s.cost[p] as ManaCost);
     if (x < 1) {
-      s.skip[p] = 1;
+      skipCard(s, p);
       continue;
     }
     if (castFromHand(s, h, x)) return true;
@@ -1150,8 +1337,7 @@ function anythingPayable(s: GameState): boolean {
   }
   for (let c = 0; c < s.commandZone.length; c++) {
     const p = s.deck.commanders[c] as number;
-    if (s.commandZone[c] && (s.flags[p] as number) & F_CASTABLE && canPay(s.pool, commanderCostNow(s, c)))
-      return true;
+    if (s.commandZone[c] && castable(s, p) && canPay(s.pool, commanderCostNow(s, c))) return true;
   }
   return false;
 }
@@ -1161,7 +1347,7 @@ function tryRitual(s: GameState): boolean {
   for (let h = 0; h < s.handN; h++) {
     const p = s.hand[h] as number;
     const f = s.flags[p] as number;
-    if ((f & F_RITUAL) === 0 || (f & F_CASTABLE) === 0 || s.skip[p]) continue;
+    if ((f & F_RITUAL) === 0 || s.skip[p] || !castable(s, p)) continue;
     const count = saveAmounts(s, s.snapshot);
     const onceN = s.poolOnceN;
     let enables = false;
@@ -1172,7 +1358,7 @@ function tryRitual(s: GameState): boolean {
     restoreAmounts(s, s.snapshot, count);
     s.poolOnceN = onceN;
     if (enables && castFromHand(s, h, 0)) return true;
-    s.skip[p] = 1;
+    skipCard(s, p);
   }
   return false;
 }
@@ -1247,16 +1433,25 @@ function checkCombos(s: GameState): void {
 function mainPhase(s: GameState): void {
   buildPool(s);
   s.skip.fill(0);
+  s.skipN = 0;
+  // Every pass either casts a card (it leaves the hand or the command zone) or marks one skipped, so the
+  // loop ends; MAX_ACTIONS is a safety net.
   for (let action = 0; action < MAX_ACTIONS && !s.decked; action++) {
     playLands(s);
     checkCombos(s);
-    if (castCommanders(s) || castFreeRamp(s)) continue;
-    const h = planNext(s);
-    if (h >= 0) {
-      castFromHand(s, h, 0);
+    if (castCommanders(s) || castFreeRamp(s)) {
+      clearSkips(s);
       continue;
     }
-    if (castXSpell(s) || tryRitual(s)) continue;
+    const h = planNext(s);
+    if (h >= 0) {
+      if (castFromHand(s, h, 0)) clearSkips(s);
+      continue;
+    }
+    if (castXSpell(s) || tryRitual(s)) {
+      clearSkips(s);
+      continue;
+    }
     break;
   }
   if (!s.decked) checkCombos(s);
@@ -1361,6 +1556,7 @@ function resetGame(s: GameState): void {
   s.credited.fill(0);
   s.damage = 0;
   s.commanderKills = 0;
+  s.tokenN = 0;
   s.decked = false;
   s.combosDone = s.deck.combos.length === 0;
   clearManaPool(s.pool);
