@@ -879,7 +879,7 @@ acceptance:
 - Merge test: two nights of results for the same deck key sum; a changed list starts a new key; a night with no optimise request writes nothing.
 - Existing plan/merge tests unchanged; `pnpm --filter @edh-lab/forge-runner test` green.
   commands: pnpm --filter @edh-lab/forge-runner test && pnpm check && pnpm build
-  notes: request parsing in packages/forge-runner/src/run/plan.ts (parseRequest); web builder in apps/web/src/lib/forge/request.ts (T-095 adds the field there). Games per night ~2,190 (see forge-nightly.yml header); optimise requests count against the same budget.
+  notes: KEY CONSISTENCY (T-093 review): `deckKey` must be computed from the SAME structure in the web app and in the runner, i.e. the exact `GauntletDeck` that goes into the request (including `unmatched`); carry each deck key in the request (`gauntlet.decks[i].key`, optional, validated against a recomputed `deckKey` in parseRequest) so the two sides can never differ. Use core `judge`, `accumulate` and `designExperiment` (T-093; `judge` takes `minGames` and reports `complete`; `designExperiment` takes `played`); forge-runner imports only core. Request parsing in packages/forge-runner/src/run/plan.ts (parseRequest); web builder in apps/web/src/lib/forge/request.ts (T-095 adds the field there). Games per night ~2,190 (see forge-nightly.yml header); optimise requests count against the same budget.
 
 ### T-095 Web: optimiser page /lab/optimise (F12)
 
@@ -890,7 +890,7 @@ acceptance:
 
 - e2e with mocked data/results: variants listed, request copy works, verdict "better" and "inconclusive" shown for fixture results; Playwright screenshots 390/768/1440 both themes; visual review average >= 8, none < 7 (reviewer reads every screenshot); axe no serious/critical; Lighthouse perf >= 90, a11y >= 95 in CI.
   commands: pnpm --filter @edh-lab/web test && pnpm check && pnpm build
-  notes: follow the matchups page (T-079) patterns for results loading and claim links.
+  notes: use the deck key carried in the request (see T-094 notes), never recompute it from picks; show `complete: false` as "still collecting games (n of N per arm)" and never a verdict; `nightsNeeded` may be null. Follow the matchups page (T-079) patterns for results loading and claim links.
 
 ### T-096 Core: guide card-name checker and guide schema (pure)
 
