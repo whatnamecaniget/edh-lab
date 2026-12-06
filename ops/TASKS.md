@@ -990,7 +990,7 @@ Background: Forge's AI is fixed heuristics and does not learn. "Self-learning" h
 
 ### T-110 Forge AI experiment: do profiles and Monte Carlo change anything?
 
-phase: P7 · priority: 1 · deps: T-094 · model: opus/high · status: code merged 77a80c5 via t/T-110 (opus review CHANGES, fixed, re-review APPROVE); STILL OPEN until one dispatch of forge-ai-experiment.yml runs (not during the forge-nightly window), its report is copied into docs/forge-ai-notes.md and the CONTINUE/STOP decision is recorded. Follow-up nit: clock-rule 'slower' test is any amount; use a threshold (>= 1.2x) or apply it to -mc arms only
+phase: P7 · priority: 1 · deps: T-094 · model: opus/high · status: done (code merged 77a80c5; run 47608250989 2026-12-06 played 1,728 games; decision STOP recorded in docs/forge-ai-notes.md: no profile or -mc changes Edgar Markov win rate by >= 14.8 points; -mc costs 1.64x time). Follow-up nit: clock-rule 'slower' test is any amount; use a threshold (>= 1.2x) or apply it to -mc arms only
 paths: packages/forge-runner/src/** (request field, `-a` and `-mc` pass-through, result keys), .github/workflows/forge-ai-experiment.yml (new, workflow_dispatch), docs/forge-ai-notes.md (new), tests
 goal: Add an optional `ai: { profile?: string, mc?: "on"|"max"|"off" }` per gauntlet deck (seat) to the request, passed to Forge as `-a` / `-mc`, recorded in results and in the arm key. A manually dispatched workflow runs the same deck against the same opponents under every AI profile shipped with the pinned Forge (list `res/ai/*.ai`) and under `-mc on`, and writes per-arm win rate, game length, timeouts and wall time per game.
 acceptance:
@@ -1003,7 +1003,7 @@ acceptance:
 
 ### T-111 Core: AI-tuning search (pure)
 
-phase: P7 · priority: 2 · deps: T-110 (decision CONTINUE), T-093 · model: opus/high · status: todo
+phase: P7 · priority: 2 · deps: T-110 (decision CONTINUE), T-093 · model: opus/high · status: dropped (T-110 decision STOP, 2026-12-06)
 paths: packages/core/src/optimise/tune.ts (new), packages/core/src/index.ts (export only), tests
 goal: Pure, seeded search over a deck's AI settings. `aiSpace(profileProps)` describes tunable properties with ranges (read from T-110's notes); `proposeAiVariants(baseline, history, seed)` returns up to 5 candidate settings (one-at-a-time changes first, then combinations of previous winners); `nextRound(arms, results)` runs successive halving using `judge`: drop `worse`, promote `better`, keep collecting `inconclusive` until `minGames`. A winner must beat the baseline at adjusted p < 0.05 in a final confirmation round on fresh seeds (no reuse of the games that selected it).
 acceptance:
@@ -1014,7 +1014,7 @@ acceptance:
 
 ### T-112 Forge runner: per-deck AI settings, generated profile files and request kind `tune`
 
-phase: P7 · priority: 2 · deps: T-110, T-111 · model: opus/high · status: todo
+phase: P7 · priority: 2 · deps: T-110, T-111 · model: opus/high · status: dropped (T-110 decision STOP, 2026-12-06)
 paths: packages/forge-runner/src/**, .github/workflows/forge-nightly.yml (only the request handling), docs/forge-notes.md, tests
 goal: A request with `purpose: "tune"` and a list of AI settings per deck generates one `.ai` profile file per setting (base profile plus overrides), plays baseline and variants against identical opponents, and writes `forge/tune-<date>-<deck key>.json.gz` and accumulating `forge/tune-totals.json.gz` (same shape as the optimise files, plus the setting for each arm). Never overwrites Forge's own profiles; the generated files live only in the run's temp dir.
 acceptance:
@@ -1038,7 +1038,7 @@ acceptance:
 
 ### T-114 Web: AI tuning page /lab/tune
 
-phase: P7 · priority: 3 · deps: T-111, T-112 · model: sonnet/medium + visual review · status: todo
+phase: P7 · priority: 3 · deps: T-111, T-112 · model: sonnet/medium + visual review · status: dropped (T-110 decision STOP, 2026-12-06)
 paths: apps/web/src/routes/lab/tune/**, apps/web/src/lib/tune/**, apps/web/src/lib/forge/request.ts (purpose tune), apps/web/src/lib/forge/results.ts, nav entry on the lab hub (no aria-labelledby on hub Panels, axe label-content-name-mismatch), e2e spec apps/web/e2e/tune.spec.ts
 goal: Pick a saved deck, see the baseline AI settings and the candidate settings, copy the tune request (same flow as optimise), and read results: win rate with CI per setting, verdict, how many settings were tried, rounds completed, and the confirmed winner if any. Follow the optimise page (T-095) patterns for loading, claim links, honest empty/error/collecting states.
 acceptance:
@@ -1049,7 +1049,7 @@ acceptance:
 
 ### T-115 Gate P7 verification
 
-phase: P7 · priority: 1 · deps: T-110..T-114 and real runs · model: sonnet/medium · status: todo
+phase: P7 · priority: 1 · deps: T-110..T-114 and real runs · model: sonnet/medium · status: todo (reduced by T-110 STOP: AI1 row is closed by the documented negative result; only AI2 remains: policy files exist from policy-tune run 47610748552, 5 of 6 decks improved on held-out; script is a tiny variant of optimise-gate)
 paths: scripts/gate/tune-gate.mjs (new), docs/gate-p7.md (new)
 goal: Reads `data` (tune totals, policy files), runs `judge` on the confirmation round and prints PASS/FAIL per row: AI1 (at least one deck has a tuned AI setting that beats the untuned baseline at adjusted p < 0.05 on fresh games), AI2 (at least one deck has a goldfish policy whose held-out CI beats default). A documented negative result from T-110 (STOP) also closes the phase.
 acceptance: all rows PASS, or the gate records the blocking task; until real runs exist the status is "pending run".

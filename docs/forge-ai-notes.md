@@ -4,9 +4,48 @@ Question: does any AI profile shipped with the pinned Forge (2.0.16), or Forge's
 change a deck's win rate? If something does, Phase 7 tunes AI settings per deck (T-111, T-112, T-114, T-115). If
 nothing does, the Forge side of Phase 7 stops and only the goldfish play-policy search (T-113) goes on.
 
-**Status: pending run.** The code, tests and workflow are in place; no Forge game has been played with `-a` or
-`-mc` yet (Forge needs Actions: cloud and local agent sessions cannot download it). Every section below marked
-_pending run_ is filled from one dispatch of `forge-ai-experiment.yml`.
+**Status: run done, decision STOP** (see Result and Decision below). The sections marked _pending run_ in the templates below were superseded by the Result section.
+
+## Result (forge-ai-experiment run 47608250989, 2026-12-06)
+
+Deck Edgar Markov (key `46082da933037180`), Forge 2.0.16, 8 arms, 216 games per arm (1,728 in all), all 108 opponent groups played, 0 unread results. Source: `forge/ai-experiment/report-latest.md` on `data`.
+The report prints "the plan gave 864 games per arm, the experiment expected 216": that warning is the T-119 double count of rotations (fixed after this run), not a real mismatch; 216 games per arm were judged.
+
+### Arms
+
+| Arm | Setting | Games | Wins | Win rate (95% CI) | Win rate, decided games | Clock stops | Unread | Mean turns | Forge s/game | Forge s/turn | Time x base |
+| --- | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **ai-base** | none | 216 | 90 | 41.7% (35.3%-48.3%) | 43.7% | 10 (4.6%) | 0 | 37.9 | 60.7 | 1.60 | 1.00x |
+| ai-p-cautious | Cautious | 216 | 82 | 38.0% (31.8%-44.6%) | 39.4% | 8 (3.7%) | 0 | 37.5 | 55.9 | 1.49 | 0.92x |
+| ai-p-default | Default | 216 | 91 | 42.1% (35.7%-48.8%) | 44.6% | 12 (5.6%) | 0 | 37.9 | 64.5 | 1.70 | 1.06x |
+| ai-p-experimental | Experimental | 216 | 103 | 47.7% (41.1%-54.3%) | 50.2% | 11 (5.1%) | 0 | 37.9 | 64.6 | 1.70 | 1.06x |
+| ai-p-hard | Hard | 216 | 92 | 42.6% (36.2%-49.3%) | 44.2% | 8 (3.7%) | 0 | 37.7 | 59.0 | 1.57 | 0.97x |
+| ai-p-hardest | Hardest | 216 | 93 | 43.1% (36.6%-49.7%) | 44.5% | 7 (3.2%) | 0 | 37.6 | 55.2 | 1.47 | 0.91x |
+| ai-p-reckless | Reckless | 216 | 84 | 38.9% (32.6%-45.5%) | 41.4% | 13 (6.0%) | 0 | 37.9 | 64.5 | 1.70 | 1.06x |
+| ai-mc-on | mc on | 216 | 90 | 41.7% (35.3%-48.3%) | 46.4% | 22 (10.2%) | 0 | 36.8 | 99.4 | 2.70 | 1.64x |
+### Verdicts (core judge)
+
+| Arm | Compared with | Counted | Diff, points (CI) | Adj. p better | Adj. p worse | Verdict |
+| --- | --- | --- | --- | ---: | ---: | --- |
+| Default | none | yes | +0.5 (-8.8..+9.7) | 0.922 | 1.000 | inconclusive |
+| mc on | none | yes | +0.0 (-9.2..+9.2) | 0.922 | 1.000 | inconclusive |
+| Cautious | Default | yes | -4.2 (-13.3..+5.0) | 1.000 | 0.942 | inconclusive |
+| Experimental | Default | yes | +5.6 (-3.8..+14.8) | 0.614 | 1.000 | inconclusive |
+| Hard | Default | yes | +0.5 (-8.8..+9.7) | 1.000 | 1.000 | inconclusive |
+| Hardest | Default | yes | +0.9 (-8.3..+10.2) | 1.000 | 1.000 | inconclusive |
+| Reckless | Default | yes | -3.2 (-12.4..+6.0) | 1.000 | 0.985 | inconclusive |
+| Cautious | none | no (information) | -3.7 (-11.4..+4.0) | 1.000 | 1.000 | inconclusive |
+| Experimental | none | no (information) | +6.0 (-1.8..+13.8) | 0.521 | 1.000 | inconclusive |
+| Hard | none | no (information) | +0.9 (-6.9..+8.7) | 1.000 | 1.000 | inconclusive |
+| Hardest | none | no (information) | +1.4 (-6.4..+9.2) | 1.000 | 1.000 | inconclusive |
+| Reckless | none | no (information) | -2.8 (-10.5..+5.0) | 1.000 | 1.000 | inconclusive |
+
+Profile arms are compared with the Default arm (under -a every opponent runs Default, so only the deck's profile differs); the Default arm and the -mc arms with the baseline (no -a). Profile arms against the baseline are shown for information. Diff: arm minus reference, judge's one-sided bounds. Adj. p: Holm within a family; counted families split alpha 0.05 between them. A worse verdict is marked (clock) only when the arm is not worse over its decided games and its Forge time per turn is higher.
+### Speed of -mc
+
+- mc on: 99.4 s a game vs 60.7 s (1.64x); clock stops 22 of 216 vs 10 of 216.
+
+Probe answers (full text in the report): `res/ai` ships Cautious, Default, Experimental, Hard, Hardest and Reckless; `-a` takes one profile per player in deck order; `-mc` is per run (`on`, `max`, `off`; default off in simulations) and prints timing statistics when on. 146 properties are set by some profile; 100 differ between profiles.
 
 ## What was built
 
@@ -139,7 +178,14 @@ the family, one-sided (better / worse); counted families split alpha 0.05.
 
 ## Decision
 
-**PENDING RUN.** Rule, applied by `aiVerdicts` and printed at the end of the report:
+**STOP** (recorded 2026-12-06, session 13). Every counted comparison is inconclusive: no profile and no `-mc` changes the win rate of this deck by 14.8 points or more (the effect this budget can detect at power 0.8, alpha 0.025 per family). The best point estimate was Experimental, +5.6 points against Default (CI -3.8..+14.8, adjusted p 0.61), which is not distinguishable from noise. `-mc on` costs 1.64x the time per game and doubles the clock stops (22 of 216 against 10), with no win-rate gain (+0.0).
+
+Limit of this negative result: one deck, 216 games per arm. Smaller effects (for example 5 points, which needs 1,728 games per arm, 13,824 in all) are not excluded. If a later session wants a tighter answer, dispatch `forge-ai-experiment` again with a larger budget on a deck chosen by the owner; until then Phase 7 continues with the goldfish play-policy search only (T-113, T-117).
+
+Consequences: T-111, T-112 and T-114 are `dropped`; T-115 reduces to the AI2 row and the documented STOP; T-110 is closed.
+### Rule that was applied
+
+Applied by `aiVerdicts` and printed at the end of the report:
 
 - **PENDING** while there is no night file, an arm is short of the planned games, or more than 1% of an arm's
   results are unread (fix the parser first: an unread game counts as a game nobody won).
@@ -154,5 +200,3 @@ the family, one-sided (better / worse); counted families split alpha 0.05.
   gate is closed by this documented negative result), keep T-113 (goldfish play-policy search), and record here the
   detectable effect the run had.
 
-Next step: dispatch `forge-ai-experiment` once (Actions > forge-ai-experiment > Run workflow, defaults), then copy
-the report's tables into this file and replace PENDING RUN with its decision.
