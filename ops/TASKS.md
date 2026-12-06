@@ -928,7 +928,7 @@ acceptance:
 
 ### T-119 Fix double-counted rotations in AI experiment report
 
-phase: P7 · priority: 3 · deps: none · model: haiku/medium · status: todo
+phase: P7 · priority: 3 · deps: none · model: haiku/medium · status: done (t/T-119 merged; sonnet review APPROVE)
 paths: packages/forge-runner/src/run/ai-experiment.ts (+ its test)
 goal: line ~540 computes `night.groups.planned * 4 * e.gamesPerPod`, but groups already include the 4 rotations, so the "plan gave N games per arm" warning in the AI report is 4x off. Fix and add a test.
 acceptance: report for a night with groups.planned=G and gamesPerPod=P says G*P games per arm; forge-runner tests green.
