@@ -839,7 +839,7 @@ acceptance:
 
 ### T-092 Fill the T-089 engine fields from profiles: tutor mask, cardTypes, Treasure flag
 
-phase: P3 · priority: 3 · deps: T-089, T-090 · model: sonnet/medium · status: built on t/T-092 (awaiting review): cardTypes, tutor mask, Treasure flag filled from text and the Dockside model
+phase: P3 · priority: 3 · deps: T-089, T-090 · model: sonnet/medium · status: done (merged 691c9f0 via t/T-092; opus review APPROVE; Smothering Tithe deliberately unflagged: treasure means once-on-resolve)
 paths: packages/core/src/sim/profile.ts, packages/core/src/sim/compile.ts, packages/core/src/sim/models.ts, tests under packages/core/test/sim (new `profile-followups.test.ts`), docs/gate-p3.md (Gaps rows only). Do NOT touch engine.ts, mana.ts, types.ts.
 goal: T-089 added optional engine fields (`tutor.mask`/`maskAll`, profile `cardTypes`, `mana.treasure`) that nothing sets yet. Derive them from card data: `cardTypes` from the type line for every profile; `tutor.mask` from tutor text ("search your library for a(n) <type> card", "artifact creature", land/instant/etc.; absent = any card); `mana.treasure` for spells whose text creates Treasure tokens (CR 111.10a) and are currently profiled as rituals.
 acceptance:
@@ -849,3 +849,5 @@ acceptance:
 - docs/gate-p3.md rows for tutor mask and Treasure updated from "fixed (T-089)" to "fixed (T-089, data T-092)".
   commands: pnpm --filter @edh-lab/core test && pnpm check && pnpm build
   notes: Real card data: git fetch origin data --depth 1.
+
+Parked nits from T-092 review (backlog, none blocking): stale comment "Two types keep the first (conservative)" at packages/core/src/sim/profile.ts ~432; split cards (CR 709.4) should combine both halves' types for tutor masks; removal/counter spells that make Treasure (Hornswoggle, Contract Killing, ...) are now plannable ramp without legal targets (skip the Treasure when the effect needs a target); test title `CR 106.1b: Dark Ritual ... no flag` should cite CR 106.4; more draw models (Mishra's Bauble, Coiling Oracle, Mystic Confluence); Phyrexian Altar rank-304 env-gated test failure predates T-090.
