@@ -20,7 +20,7 @@ A CLEAN nightly was started 2026-12-06 00:07 UTC: run 47586012116 (default 2,400
 
 ## Needs you
 
-F6 live Cardmarket Wants import; Lutri override source URL; T-029 sample CSVs.
+F6 live Cardmarket Wants import; Lutri override source URL; T-029 sample CSVs; secret CLAUDE_CODE_OAUTH_TOKEN for the Phase 5 guide (T-097).
 
 ## Auto-handoff
 

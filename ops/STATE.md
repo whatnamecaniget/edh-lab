@@ -15,6 +15,7 @@ Phase 4: T-070..T-088 merged; T-089, T-090, T-091 merged (T-092 merged). Gate P4
 
 - F6: do one live Cardmarket Wants import with a double-faced card to confirm the export format (Gate P2 partial, non-blocking).
 
+- F13 (Phase 5): add the repository secret `CLAUDE_CODE_OAUTH_TOKEN` (repo Settings > Secrets > Actions) before the play guide can run in Actions (T-097). Non-blocking: code is built and tested with a mocked SDK.
 - T-029: need a real Delver Lens and Archidekt CSV export (or tell Claude where to find them) to confirm importer headers. Non-blocking.
 - Node 20 action deprecation warnings in workflows (non-blocking).
 
