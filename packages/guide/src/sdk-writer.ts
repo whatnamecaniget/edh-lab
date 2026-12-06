@@ -3,8 +3,8 @@
  * types; the CLI loads the SDK itself (dynamic import) and passes its `query` in, so tests drive this
  * adapter with a fake `query` and nothing here can start Claude Code by accident.
  *
- * Each `write` is one single-turn query with no tools, no settings files (CLAUDE.md is not loaded) and no
- * saved session. Auth: the Claude Code process inherits CLAUDE_CODE_OAUTH_TOKEN from the environment; the
+ * Each `write` is one single-turn query with no tools, no settings files (CLAUDE.md is not loaded), no MCP
+ * configuration (`strictMcpConfig`) and no saved session. Auth: the Claude Code process inherits CLAUDE_CODE_OAUTH_TOKEN from the environment; the
  * token is never passed as an option or argument. Its stderr goes through the redacting logger.
  */
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
@@ -50,6 +50,8 @@ export function sdkWriter(query: QueryFn, o: SdkWriterOptions): GuideWriter & { 
         maxTurns: 2,
         settingSources: [],
         persistSession: false,
+        // No MCP servers from .mcp.json, user settings or plugins: the writer has no tools at all.
+        strictMcpConfig: true,
         cwd: o.cwd,
         stderr: (data: string) => o.log.warn(`claude: ${data.trimEnd()}`),
         ...(o.effort ? { effort: o.effort } : {}),

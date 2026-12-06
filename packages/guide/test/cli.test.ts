@@ -130,6 +130,24 @@ describe("guide CLI", () => {
     expect(u.err.join("\n")).toMatch(/Usage/);
   });
 
+  it("ignores a resultsFile that is not a bare file name (leading dot, path) and writes without results", async () => {
+    for (const bad of ["..", ".hidden.json", "../cards.json.gz", "a/b.json"]) {
+      const s = setup();
+      mkdirSync(join(s.data, "forge"));
+      writeFileSync(
+        join(s.data, "forge", "latest.json"),
+        JSON.stringify({ schema: 1, date: "2026-12-05", resultsFile: bad, summary: {} }),
+      );
+      const t = io();
+      const code = await main(["--request", s.req, "--data", s.data, "--out", s.out], t.io, {
+        env: { [TOKEN_ENV]: TOKEN },
+        loadSdk: fakeSdk([JSON.stringify(guide())]).load,
+      });
+      expect(code, bad).toBe(0);
+      expect(t.err.join("\n"), bad).toMatch(/no valid resultsFile/);
+    }
+  });
+
   it("reads the latest Forge results from <data>/forge when they exist", async () => {
     const s = setup();
     mkdirSync(join(s.data, "forge"));

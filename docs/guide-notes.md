@@ -31,7 +31,8 @@ From a terminal: `gh workflow run guide.yml -f request="$(cat request.json)"`.
 ## What it does
 
 For each deck: resolve the card references against `cards.json.gz` (a card missing there stops the run
-before any model call), run the goldfish simulator (2,000 games) for numbers, build the matchup report from
+before any model call; lines of the owner's list the app could not match are logged as a warning, left out,
+and the prompt says the list is incomplete), run the goldfish simulator (2,000 games) for numbers, build the matchup report from
 the latest Forge results (`forge/latest.json` on `data`) when the deck has games there, and send one prompt:
 deck list with Oracle text, the four header values the checker demands (`schema`, `commanders`,
 `colourIdentity`, `cardCount`), the answer shape and the rules (`[[Card Name]]`, only cards in the deck except
@@ -40,14 +41,14 @@ asked again with its answer and the problems (`formatGuideIssues`), at most 3 ca
 when any deck fails, nothing is written and the run is red.
 
 Each SDK call is one turn with no tools (`tools: []`), no settings files (`settingSources: []`, so the
-repo's CLAUDE.md is not loaded), no saved session, and an empty temp directory as its working directory.
+repo's CLAUDE.md is not loaded), no MCP configuration (`strictMcpConfig: true`), no saved session, and an empty temp directory as its working directory.
 
 ## Output: `guide/<deckKey>.json` on `data`
 
 ```jsonc
 {
   "schema": 1,
-  "deckKey": "3f1c0a9b5d2e7c41", // see below
+  "deckKey": "…", // core deckKey, see below
   "deckId": "…",
   "deckName": "…",
   "generatedAt": "2026-12-06T10:00:00.000Z",
@@ -61,11 +62,9 @@ repo's CLAUDE.md is not loaded), no saved session, and an empty temp directory a
 }
 ```
 
-`deckKey` (`packages/guide/src/key.ts`, pure): 64-bit FNV-1a, as 16 lower-case hex digits, of
-`c:<sorted commander oids joined by ,>|p:<companion oid or empty>|<sorted "oid*qty" joined by ,>` (repeated
-entries of one oid summed). Names, order, deck id and deck name do not count, so the guide follows the exact
-list. The deck page (T-098) must compute the same key; the optimiser's `deckKey` (T-093) should reuse this
-definition (or move it to core and have this package import it).
+`deckKey` is core's `deckKey` (T-093, `packages/core/src/optimise`), the same key as the optimiser and the
+deck page: a content hash of the list (commanders, companion, cards and unmatched lines), so the guide
+follows the exact list.
 
 ## Model and cost
 

@@ -76,12 +76,19 @@ export async function runGuides(i: RunInput): Promise<RunResult> {
       `${deck.name} (${deck.key}): ${deck.facts.cardCount} cards; goldfish ${goldfish ? `${goldfish.games} games` : "unavailable"}; ` +
         `forge results ${matchup ? matchup.date : "none for this deck"}`,
     );
+    if (deck.unmatched.length > 0) {
+      i.log.warn(
+        `${deck.name}: left out ${deck.unmatched.length} unmatched line(s) of the owner's list: ` +
+          deck.unmatched.map((u) => `${u.qty} ${u.name}`).join(", "),
+      );
+    }
     const prompt = buildPrompt({
       deckName: deck.name,
       facts: deck.facts,
       input: deck.input,
       goldfish,
       matchup,
+      unmatched: deck.unmatched,
     });
     const r = await generateGuide({
       writer: i.writer,

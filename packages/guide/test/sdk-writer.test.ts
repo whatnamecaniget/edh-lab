@@ -35,6 +35,7 @@ describe("sdkWriter", () => {
       tools: [],
       settingSources: [],
       persistSession: false,
+      strictMcpConfig: true,
       cwd: "/tmp/x",
     });
   });

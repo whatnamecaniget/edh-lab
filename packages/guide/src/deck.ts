@@ -3,9 +3,9 @@ import {
   type CommanderDeckInput,
   type CompactCard,
   combinedColourIdentity,
+  deckKey,
   type GauntletDeck,
 } from "@edh-lab/core";
-import { deckKey } from "./key.ts";
 
 export interface DeckFacts {
   commanders: string[];
@@ -18,9 +18,12 @@ export interface DeckFacts {
 export interface ResolvedDeck {
   id: string;
   name: string;
+  /** Core `deckKey` (T-093): the same key as the optimiser and the deck page. */
   key: string;
   input: CommanderDeckInput;
   facts: DeckFacts;
+  /** Lines of the owner's list the app could not match to a card (not in `input`, not in the guide). */
+  unmatched: { name: string; qty: number }[];
 }
 
 /** Resolves every reference by oracle id; throws naming the cards that `cards.json.gz` does not have. */
@@ -44,7 +47,14 @@ export function resolveDeck(deck: GauntletDeck, cards: ReadonlyMap<string, Compa
     cards: entries as { card: CompactCard; qty: number }[],
     ...(companion ? { companion } : {}),
   };
-  return { id: deck.id, name: deck.name, key: deckKey(deck), input, facts: deckFacts(input) };
+  return {
+    id: deck.id,
+    name: deck.name,
+    key: deckKey(deck),
+    input,
+    facts: deckFacts(input),
+    unmatched: (deck.unmatched ?? []).map((u) => ({ name: u.name, qty: u.qty })),
+  };
 }
 
 export function deckFacts(input: CommanderDeckInput): DeckFacts {

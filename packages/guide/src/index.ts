@@ -3,7 +3,6 @@ export * from "./deck.ts";
 export * from "./generate.ts";
 export * from "./goldfish.ts";
 export * from "./json.ts";
-export * from "./key.ts";
 export * from "./log.ts";
 export * from "./matchup.ts";
 export * from "./prompt.ts";

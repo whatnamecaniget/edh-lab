@@ -76,7 +76,8 @@ function latestResults(data: string, log: Logger): ForgeResultsLike | null {
   try {
     const latest = readJson(latestPath) as { resultsFile?: unknown };
     const file = latest.resultsFile;
-    if (typeof file !== "string" || !/^[\w.-]+$/.test(file))
+    // A bare file name in forge/: no path separators, no leading dot (no "..", no hidden files).
+    if (typeof file !== "string" || !/^[\w-][\w.-]*$/.test(file))
       throw new Error("latest.json has no valid resultsFile");
     const results = parseResults(readJson(join(data, "forge", file)));
     log.info(`forge results ${results.date} (${file})`);

@@ -2,9 +2,8 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { PodResult } from "@edh-lab/core";
+import { deckKey, type PodResult } from "@edh-lab/core";
 import { afterEach, describe, expect, it } from "vitest";
-import { deckKey } from "../src/key.ts";
 import { createLogger } from "../src/log.ts";
 import { GUIDE_FILE_SCHEMA, type GuideFile, type RunInput, runGuides } from "../src/run.ts";
 import { BAD_GUIDE, CARDS, DECK, guide, request } from "./fixtures.ts";
@@ -164,6 +163,20 @@ describe("runGuides", () => {
     expect(r.ok).toBe(true);
     expect(writer.prompts).toHaveLength(1);
     await expect(runGuides(base({ writer, log, deckId: "nope" }))).rejects.toThrow(/no deck "nope"/);
+  });
+
+  it("warns about unmatched lines of the owner's list and tells the writer the list is incomplete", async () => {
+    const { log, lines } = logger();
+    const writer = scripted([JSON.stringify(guide())]);
+    const partial = { ...DECK, unmatched: [{ name: "Mystery Proxy", qty: 2 }] };
+    const r = await runGuides(base({ writer, log, request: request([partial]) }));
+    expect(r.ok).toBe(true);
+    expect(lines.some((l) => l.includes("unmatched") && l.includes("2 Mystery Proxy"))).toBe(true);
+    expect(writer.prompts[0]).toContain("2 card(s) of the owner's list could not be matched");
+    expect(writer.prompts[0]).not.toContain("Mystery Proxy");
+    // The key is core's deckKey, which counts unmatched lines: a different list, a different file.
+    expect(r.written[0]).toContain(deckKey(partial));
+    expect(deckKey(partial)).not.toBe(deckKey(DECK));
   });
 
   it("refuses a deck whose cards are not in cards.json.gz, naming them", async () => {

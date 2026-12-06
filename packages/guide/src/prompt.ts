@@ -19,6 +19,8 @@ export interface PromptInput {
   input: CommanderDeckInput;
   goldfish: GoldfishSummary | null;
   matchup: MatchupSummary | null;
+  /** Lines of the owner's list that could not be matched to a card (left out of the deck list). */
+  unmatched?: readonly { name: string; qty: number }[];
 }
 
 /** Longest previous answer repeated in a retry prompt. */
@@ -30,6 +32,17 @@ function cardLine(qty: number, c: CommanderDeckInput["commanders"][number]): str
   const parts = [`${qty} ${c.name}`, c.mc || "no mana cost", c.type];
   if (c.text) parts.push(oneLine(c.text));
   return parts.join(" | ");
+}
+
+/** Says the list is incomplete, so the guide does not claim a full deck or name the missing cards. */
+function unmatchedNote(unmatched: readonly { name: string; qty: number }[]): string[] {
+  const n = unmatched.reduce((s, u) => s + u.qty, 0);
+  if (n === 0) return [];
+  return [
+    "",
+    `Note: ${n} card(s) of the owner's list could not be matched to card data and are left out of the list ` +
+      "above. Do not name them and do not describe the deck as a full 100-card deck.",
+  ];
 }
 
 export function buildPrompt(p: PromptInput): string {
@@ -71,6 +84,7 @@ export function buildPrompt(p: PromptInput): string {
     "",
     `## Deck list (${facts.cardCount} cards: quantity name | mana cost | type | Oracle text)`,
     ...deckList,
+    ...unmatchedNote(p.unmatched ?? []),
     "",
     p.goldfish
       ? `## Goldfish (${p.goldfish.games} games of the deck alone, 10 turns)`
