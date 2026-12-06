@@ -827,7 +827,7 @@ acceptance:
 
 ### T-091 Web follow-ups: bench disposal, shared batch handler, progress throttle; replay nits
 
-phase: P3/P4 · priority: 3 · deps: none · model: sonnet/medium · status: todo
+phase: P3/P4 · priority: 3 · deps: none · model: sonnet/medium · status: done (merged f088448 via t/T-091; sonnet review APPROVE; e2e goldfish-bench not run locally, CI covers; nit: merge-level cap can still cut late replay warnings)
 paths: apps/web/src/routes/lab/bench/+page.svelte, apps/web/src/lib/goldfish/** (runner.ts, GoldfishLab.svelte, worker file, tests), packages/forge-runner/src/replay/build.ts, packages/forge-runner/src/replay/file.ts, packages/forge-runner/test/replay/**, packages/forge-runner/src/run/types.ts (only to split replay warnings from MAX_WARNINGS), tests.
 goal: Web: the bench page disposes its runner on unmount; the batch handler is shared between the worker and the inline fallback (one function, two callers); progress live region is throttled (<= 1 announcement per 2 s, final result always announced). Replay (T-083 nits): BOUNCED also matches the "to their owners' hands" form, fix the stale comment in replay/file.ts, replay warnings no longer share the MAX_WARNINGS cap with game warnings (own cap), and a cli test asserts the replay file ids, not only the count.
 acceptance:
