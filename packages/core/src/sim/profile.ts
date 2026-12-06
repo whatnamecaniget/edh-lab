@@ -816,6 +816,24 @@ function unmodelledRoles(p: TextProfile, tags: readonly string[], flags: readonl
 }
 
 /**
+ * CR 903.4 / CR 106.5: a hand model that taps for "any colour" (all five bits) only makes the colours of the deck
+ * identity, like a text profile (`anyColour`). Other masks are left as written. Returns a copy where it changes.
+ */
+function narrowAnyColour<T extends Omit<CardProfile, "unmodelled" | "source">>(
+  p: T,
+  identity: ColourMask,
+): T {
+  const narrow = (colours: ColourMask): ColourMask =>
+    (colours & WUBRG) === WUBRG ? (colours & ~WUBRG) | anyColour(identity) : colours;
+  let out = p;
+  if (p.land && narrow(p.land.colours) !== p.land.colours)
+    out = { ...out, land: { ...p.land, colours: narrow(p.land.colours) } };
+  if (p.mana && narrow(p.mana.colours) !== p.mana.colours)
+    out = { ...out, mana: { ...p.mana, colours: narrow(p.mana.colours) } };
+  return out;
+}
+
+/**
  * The simulator's view of one card. `identity` is the deck's colour identity, `tags` the card's Tagger roles
  * (roles.json), `models` the hand models (default `HAND_MODELS`), which take precedence over the text.
  */
@@ -832,10 +850,12 @@ export function profileCard(
     return { ...profile, source, unmodelled: unmodelledRoles(profile, tags, flags) };
   }
   const { note: _note, unmodelled, ...fields } = model;
-  const merged = { ...profile, ...fields };
+  const merged = narrowAnyColour({ ...profile, ...fields }, identity);
+  // A note-only model changes no behaviour, so the text-derived flags (ramp, no-mana-cost) still apply.
+  const noteOnly = Object.keys(fields).length === 0;
   return {
     ...merged,
     source: "model",
-    unmodelled: unmodelled ? [...unmodelled] : unmodelledRoles(merged, tags, []),
+    unmodelled: unmodelled ? [...unmodelled] : unmodelledRoles(merged, tags, noteOnly ? flags : []),
   };
 }

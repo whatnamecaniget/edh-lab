@@ -99,6 +99,129 @@ export const HAND_MODELS: Readonly<Record<string, CardModel>> = {
     note: "Taps for {G} as a Forest; making every other land a Forest is ignored.",
   },
 
+  // Draw spells and engines the text profile does not read (T-090): plain draws, net draws after a discard or a
+  // look-and-keep, and symmetric per-turn engines. Engines that need the board or opponents stay unmodelled.
+  // Dig Through Time
+  "f8b17b89-26ce-4208-874a-9e1d66514640": {
+    draw: { onCast: 2, perTurn: 0 },
+    note: "Two cards net: looks at seven and keeps two; delve is ignored, so the full cost is paid.",
+  },
+  // Fact or Fiction
+  "437b2dab-15e0-4b9a-a204-58622d37a3b3": {
+    draw: { onCast: 3, perTurn: 0 },
+    note: "Three cards net: assumes the opponent's split leaves a pile of three; the other pile is lost.",
+  },
+  // Stock Up
+  "2251e34e-4ce8-4452-9dc6-d8cce8583996": {
+    draw: { onCast: 2, perTurn: 0 },
+    note: "Two cards net: looks at five and keeps two.",
+  },
+  // Experimental Augury
+  "2ee08dcd-5558-45be-b619-8a550f3865ad": {
+    draw: { onCast: 1, perTurn: 0 },
+    note: "One card net: looks at three and keeps one; the later cheaper copy of the effect is ignored.",
+  },
+  // Expressive Iteration
+  "c7aecca5-2f67-4245-ab2d-e723d8b23a67": {
+    draw: { onCast: 1, perTurn: 0 },
+    note: "One card net: the card exiled to play this turn is ignored.",
+  },
+  // Tezzeret's Gambit
+  "b33d2b77-f068-4fdc-a1a8-0353a35e3973": {
+    draw: { onCast: 2, perTurn: 0 },
+    note: "Draws two; proliferate is ignored.",
+  },
+  // Demand Answers
+  "c11e84a1-dbda-429b-8cd6-fd0deaefc689": {
+    draw: { onCast: 1, perTurn: 0 },
+    note: "Draws two and discards a card (the discard is chosen over sacrificing an artifact), so one card net.",
+  },
+  // Spelunking
+  "2962fe4c-bf48-454b-8a6b-0f8253352ae8": {
+    draw: { onCast: 1, perTurn: 0 },
+    note: "Draws one; the land put onto the battlefield from hand is ignored.",
+  },
+  // Ichor Wellspring
+  "5b5ef43b-13fd-4461-8d2d-18be65e9a790": {
+    draw: { onCast: 1, perTurn: 0 },
+    note: "Draws one when it enters; the draw when it goes to the graveyard is ignored.",
+  },
+  // Secret Rendezvous
+  "34b90d3e-f48c-41ff-b3e4-5cab7a9cd597": {
+    draw: { onCast: 3, perTurn: 0 },
+    note: "Draws three; the opponent's draw does not matter in a goldfish.",
+  },
+  // Cut a Deal
+  "8b5cffd5-5db3-4151-9275-d91387554412": {
+    draw: { onCast: 1, perTurn: 0 },
+    note: "Draws one: assumes one opponent draws a card, giving one draw back.",
+  },
+  // Flame of Anor
+  "ecd49d85-9c8c-4cc9-9a83-072ecd433677": {
+    draw: { onCast: 2, perTurn: 0 },
+    note: "Draws two (the first mode); the damage mode is ignored.",
+  },
+  // Combustible Gearhulk
+  "3494a575-f68e-4e78-9f6b-142cd8a0edea": {
+    draw: { onCast: 3, perTurn: 0 },
+    note: "Draws three: assumes the opponent lets you draw rather than mill and cast.",
+  },
+  // Kozilek, Butcher of Truth
+  "7b8528b0-71eb-4c9e-bed9-aa2d2e84038f": {
+    draw: { onCast: 4, perTurn: 0 },
+    note: "Draws four when cast; annihilator is ignored.",
+  },
+  // Howling Mine
+  "d26b27db-a567-4631-b4b6-7294222fbdd1": {
+    draw: { onCast: 0, perTurn: 1 },
+    note: "One extra card per turn: assumes it is untapped in your draw step; opponents' extra draws are ignored.",
+  },
+  // Dictate of Kruphix
+  "be74a4c1-d569-4203-b28a-3e2ac6a82990": {
+    draw: { onCast: 0, perTurn: 1 },
+    note: "One extra card per turn; opponents' extra draws and the revealed top card are ignored.",
+  },
+  // Kami of the Crescent Moon
+  "38cfe4a0-6ead-435b-9f86-928205c0a52c": {
+    draw: { onCast: 0, perTurn: 1 },
+    note: "One extra card per turn; opponents' extra draws are ignored.",
+  },
+  // Font of Mythos
+  "7194a262-5e7a-4c12-b271-2bc5e0799477": {
+    draw: { onCast: 0, perTurn: 2 },
+    note: "Two extra cards per turn; opponents' extra draws are ignored.",
+  },
+  // Spiteful Visions
+  "922cf963-2b1b-43ad-819e-6e49133e6aae": {
+    draw: { onCast: 0, perTurn: 1 },
+    note: "One extra card per turn; the 1 damage per draw to every player is ignored (own life is not tracked).",
+  },
+  // Scrawling Crawler
+  "1d60c80d-9a95-4051-bbf7-02ca51ee1be2": {
+    draw: { onCast: 0, perTurn: 1 },
+    note: "One card per turn at your upkeep; the opponents' draws and life loss are ignored.",
+  },
+  // Stormfist Crusader
+  "0d3bebc6-662a-4cd4-ad1e-aeed0c5e04f6": {
+    draw: { onCast: 0, perTurn: 1 },
+    note: "One card per turn at your upkeep; the 1 life lost each upkeep is ignored (own life is not tracked).",
+  },
+  // Dark Confidant
+  "2068185c-1b50-47d0-aa3f-bf505d199428": {
+    draw: { onCast: 0, perTurn: 1 },
+    note: "One card per turn from your upkeep; the life lost equal to its mana value is ignored (own life is not tracked).",
+  },
+  // Bloodgift Demon
+  "e64b184d-9746-4723-a928-d459b5c3ee6c": {
+    draw: { onCast: 0, perTurn: 1 },
+    note: "One card per turn at your upkeep (you are the target player); the 1 life lost is ignored.",
+  },
+  // Vision Skeins
+  "6d42dff5-97ec-4768-b112-84a3584d0b87": {
+    draw: { onCast: 2, perTurn: 0 },
+    note: "Draws two; the opponent's draws do not matter in a goldfish.",
+  },
+
   // Cards that cannot be expressed in CardModel's fields: the profile stays as the text reads it.
   // Path to Exile
   "d683d985-9888-4d21-8b5f-69e69ce4a03b": {
