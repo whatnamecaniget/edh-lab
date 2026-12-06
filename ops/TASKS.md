@@ -973,7 +973,7 @@ Background: Forge's AI is fixed heuristics and does not learn. "Self-learning" h
 
 ### T-110 Forge AI experiment: do profiles and Monte Carlo change anything?
 
-phase: P7 · priority: 1 · deps: T-094 · model: opus/high · status: todo
+phase: P7 · priority: 1 · deps: T-094 · model: opus/high · status: code merged 77a80c5 via t/T-110 (opus review CHANGES, fixed, re-review APPROVE); STILL OPEN until one dispatch of forge-ai-experiment.yml runs (not during the forge-nightly window), its report is copied into docs/forge-ai-notes.md and the CONTINUE/STOP decision is recorded. Follow-up nit: clock-rule 'slower' test is any amount; use a threshold (>= 1.2x) or apply it to -mc arms only
 paths: packages/forge-runner/src/** (request field, `-a` and `-mc` pass-through, result keys), .github/workflows/forge-ai-experiment.yml (new, workflow_dispatch), docs/forge-ai-notes.md (new), tests
 goal: Add an optional `ai: { profile?: string, mc?: "on"|"max"|"off" }` per gauntlet deck (seat) to the request, passed to Forge as `-a` / `-mc`, recorded in results and in the arm key. A manually dispatched workflow runs the same deck against the same opponents under every AI profile shipped with the pinned Forge (list `res/ai/*.ai`) and under `-mc on`, and writes per-arm win rate, game length, timeouts and wall time per game.
 acceptance:
