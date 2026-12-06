@@ -870,7 +870,7 @@ acceptance:
 
 ### T-094 Forge-runner: optimise plan, equal-opponent pods and results (nightly path)
 
-phase: P5 · priority: 1 · deps: T-093 · model: opus/high · status: in progress (builder running on t/T-094)
+phase: P5 · priority: 1 · deps: T-093 · model: opus/high · status: built on t/T-094 (a5b6768), opus review running
 paths: packages/forge-runner/src/run/plan.ts, packages/forge-runner/src/run/pod.ts, packages/forge-runner/src/run/merge.ts, packages/forge-runner/src/run/types.ts (only what is needed), packages/forge-runner/test/run/**, .github/workflows/forge-nightly.yml, docs/forge-notes.md
 goal: A request with `purpose: "optimise"` (schema stays 1, new optional field) plans pods so that the baseline and every variant face the SAME opponent decks in the same number of games and seats (paired by opponent pod, one request deck per pod), writes `forge/optimise-<night>.json.gz` (per deck key: games, wins, per-opponent wins), and the merge accumulates into `forge/optimise-totals.json.gz` keyed by `deckKey` so repeat nights add up. Normal requests behave exactly as before.
 acceptance:
@@ -905,7 +905,7 @@ acceptance:
 
 ### T-097 Guide: Agent SDK writer package and workflow (Actions only)
 
-phase: P5 · priority: 2 · deps: T-096 · model: opus/high · status: built on t/T-097 (4954f52), awaiting review
+phase: P5 · priority: 2 · deps: T-096 · model: opus/high · status: done (merged 4ca947c via t/T-097; opus review CHANGES (core deckKey, unmatched warning, hardening) then fixed; real SDK run and secret still needed)
 paths: packages/guide/** (new package `@edh-lab/guide`), .github/workflows/guide.yml, pnpm-lock.yaml, docs/guide-notes.md
 goal: `packages/guide` builds a prompt from a deck, its goldfish report and (when present) the latest matchup report from `data`, calls the Claude Agent SDK (`@anthropic-ai/claude-agent-sdk`, pinned) to write the guide JSON, validates it with `checkGuide` (T-096), retries up to twice with the checker's errors fed back, and writes `guide/<deckKey>.json` to `data`. `guide.yml` (workflow_dispatch with a deck request input, same format as the nightly request) uses the repository secret `CLAUDE_CODE_OAUTH_TOKEN`; no secret value is ever logged or committed.
 acceptance:
