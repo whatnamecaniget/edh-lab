@@ -33,12 +33,15 @@ const card = (oid, name, type, mv, text = "", ci = "B", extra = {}) => ({
 });
 
 function fixture() {
-  const commander = card("cmd", "Test Commander", "Legendary Creature — Vampire", 4, "Flying", "B");
+  // Mana costs only matter to the goldfish (--prefilter): the good cards are one-mana rocks.
+  const commander = card("cmd", "Test Commander", "Legendary Creature — Vampire", 4, "Flying", "B", {
+    mc: "{2}{B}{B}",
+  });
   const goods = Array.from({ length: 10 }, (_, i) =>
-    card(`good${i}`, `Good ${i}`, "Artifact", 1, "{T}: Add {C}.", "", { rank: i + 1 }),
+    card(`good${i}`, `Good ${i}`, "Artifact", 1, "{T}: Add {C}.", "", { rank: i + 1, mc: "{1}" }),
   );
   const others = Array.from({ length: 30 }, (_, i) =>
-    card(`oth${i}`, `Other ${i}`, "Sorcery", 3, "Draw.", "B", { rank: 100 + i }),
+    card(`oth${i}`, `Other ${i}`, "Sorcery", 3, "Draw.", "B", { rank: 100 + i, mc: "{2}{B}" }),
   );
   const swamp = card("swamp", "Swamp", "Basic Land — Swamp", 0, "", "B");
   const vanillas = [
@@ -189,4 +192,41 @@ test("fails with a plain message when the deck has too few good cards or fillers
   const r = run(paths, ["--swap", "12"]);
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /good non-land cards|vanilla filler/);
+});
+
+test("--prefilter scores more candidates in the goldfish, keeps the best and records the delta under meta", () => {
+  const { paths } = fixture();
+  const r = run(paths, ["--swap", "4", "--prefilter", "--prefilter-games", "300"]);
+  assert.equal(r.status, 0, r.stderr);
+  const summary = JSON.parse(r.stdout);
+  assert.equal(summary.goldfish.candidates, 7, "all, best half, other half and 4 single restores");
+  const req = JSON.parse(readFileSync(paths.out, "utf8"));
+  const [base, ...variants] = req.gauntlet.decks;
+  assert.equal(variants.length, 2, "keeps as many variants as without the filter");
+  assert.equal(base.id, "t118-baseline");
+  assert.equal(base.meta.goldfish.role, "baseline");
+  assert.equal(variants[0].id, "t118-restore-all", "restoring every rock is the goldfish's best");
+  variants.forEach((d, i) => {
+    const g = d.meta.goldfish;
+    assert.equal(g.role, "variant");
+    assert.equal(g.rank, i + 1);
+    assert.equal(g.games, 300);
+    assert.equal(g.note, "goldfish estimate, not a result");
+    assert.ok(g.lo <= g.delta && g.delta <= g.hi);
+  });
+  assert.ok(variants[0].meta.goldfish.delta < 0, "restoring the rocks is faster than the weakened baseline");
+  // The runner accepts it: meta is ignored and the keys still match the lists.
+  assert.deepEqual(JSON.parse(parseWithRunner(paths.out).stdout), { purpose: "optimise", n: 3 });
+});
+
+test("without --prefilter the request carries no meta (today's behaviour)", () => {
+  const { paths } = fixture();
+  const r = run(paths, ["--swap", "4"]);
+  assert.equal(r.status, 0, r.stderr);
+  const req = JSON.parse(readFileSync(paths.out, "utf8"));
+  assert.ok(req.gauntlet.decks.every((d) => d.meta === undefined));
+  assert.deepEqual(
+    req.gauntlet.decks.map((d) => d.id),
+    ["t118-baseline", "t118-restore-all", "t118-restore-half"],
+  );
 });

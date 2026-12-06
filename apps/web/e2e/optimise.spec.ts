@@ -299,6 +299,32 @@ test("variants are listed with swaps, owned or priced, and the design explains t
   await expect(list).toHaveCount(1);
 });
 
+test("goldfish filter: candidates are played first, each kept variant shows a labelled estimate", async ({
+  page,
+}) => {
+  await noTotals(page);
+  await ready(page);
+  await expect(page.getByTestId("filter-note")).toContainText("kept the 2 fastest");
+  const hints = page.getByTestId("goldfish-hint");
+  await expect(hints).toHaveCount(2);
+  await expect(hints.first()).toContainText("Goldfish estimate, not a result");
+  const req = await copiedRequest(page);
+  const decks = req.gauntlet.decks as unknown as { meta?: { goldfish?: { role: string; rank?: number } } }[];
+  expect(decks.map((d) => d.meta?.goldfish?.role)).toEqual(["baseline", "variant", "variant"]);
+  expect(decks.slice(1).map((d) => d.meta?.goldfish?.rank)).toEqual([1, 2]);
+});
+
+test("skip goldfish filter: the upgrader's picks go as before, with no estimate", async ({ page }) => {
+  await noTotals(page);
+  await ready(page);
+  await page.getByLabel("Skip goldfish filter").check();
+  await expect(page.getByTestId("variant")).toHaveCount(2);
+  await expect(page.getByTestId("goldfish-hint")).toHaveCount(0);
+  await expect(page.getByTestId("filter-note")).toHaveCount(0);
+  const req = await copiedRequest(page);
+  expect(req.gauntlet.decks.every((d) => !("meta" in d))).toBe(true);
+});
+
 test("copying the request puts an optimise request with keyed decks on the clipboard", async ({ page }) => {
   await noTotals(page);
   await ready(page);
