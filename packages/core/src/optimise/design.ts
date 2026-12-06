@@ -105,7 +105,9 @@ const thousands = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))
 
 /**
  * Plans games per arm for the baseline and its variants within `gamesBudget` (games = pods; each pod holds
- * one deck under test and three opponents). Takes only what `minEffect` needs when the budget allows more.
+ * one deck under test and three opponents). Takes only what `minEffect` needs when the budget allows more;
+ * with `played` (games each arm already has from earlier nights) it plans only the remainder, and none
+ * once the sample is complete (then judge once, with `minGames` = requiredGamesPerArm).
  * Throws on impossible settings (repeated keys, rates outside 0..1, a negative budget); a budget that is
  * merely too small gives a `warning`, not an error.
  */
@@ -115,6 +117,7 @@ export function designExperiment(input: DesignInput): ExperimentDesign {
   const power = input.power ?? 0.8;
   const alpha = input.alpha ?? 0.05;
   const seats = input.seats ?? 4;
+  const played = input.played ?? 0;
   const { baseline, variants, gamesBudget } = input;
   if (variants.length === 0) throw new Error("designExperiment: need at least one variant");
   const keys = new Set([baseline, ...variants]);
@@ -123,6 +126,9 @@ export function designExperiment(input: DesignInput): ExperimentDesign {
   }
   if (!(Number.isFinite(gamesBudget) && gamesBudget >= 0)) {
     throw new Error(`designExperiment: gamesBudget must be a number >= 0, got ${gamesBudget}`);
+  }
+  if (!(Number.isInteger(played) && played >= 0)) {
+    throw new Error(`designExperiment: played must be a whole number >= 0, got ${played}`);
   }
   if (!inOpen01(baseRate)) throw new Error(`designExperiment: baseRate must be in (0, 1), got ${baseRate}`);
   if (!(minEffect > 0 && baseRate + minEffect < 1)) {
@@ -142,9 +148,12 @@ export function designExperiment(input: DesignInput): ExperimentDesign {
   // A tiny slack keeps float noise (e.g. 988.0000000001) from adding a whole round of seats.
   const requiredGamesPerArm = Math.ceil(required / seats - 1e-9) * seats;
   const cap = Math.floor(Math.floor(gamesBudget / armCount) / seats) * seats;
-  const gamesPerArm = Math.min(requiredGamesPerArm, cap);
-  const mde = minDetectableEffect(gamesPerArm, baseRate, alphaPerTest, power);
-  const nightsNeeded = cap > 0 ? Math.ceil(requiredGamesPerArm / cap) : Number.POSITIVE_INFINITY;
+  const complete = played >= requiredGamesPerArm;
+  const toPlay = Math.ceil(Math.max(0, requiredGamesPerArm - played) / seats) * seats;
+  const gamesPerArm = Math.min(toPlay, cap);
+  const total = played + gamesPerArm;
+  const mde = minDetectableEffect(total, baseRate, alphaPerTest, power);
+  const nightsNeeded = complete ? 0 : cap > 0 ? Math.ceil(toPlay / cap) : null;
   const arms: ExperimentArm[] = [
     { key: baseline, role: "baseline", games: gamesPerArm },
     ...variants.map((key): ExperimentArm => ({ key, role: "variant", games: gamesPerArm })),
@@ -156,6 +165,8 @@ export function designExperiment(input: DesignInput): ExperimentDesign {
     totalGames: gamesPerArm * armCount,
     requiredGamesPerArm,
     minDetectableEffect: mde,
+    played,
+    complete,
     nightsNeeded,
     alphaPerTest,
     baseRate,
@@ -164,12 +175,12 @@ export function designExperiment(input: DesignInput): ExperimentDesign {
     alpha,
     seats,
   };
-  if (gamesPerArm < requiredGamesPerArm) {
+  if (total < requiredGamesPerArm) {
     const need = `A gain of ${points(minEffect)} points needs ${thousands(requiredGamesPerArm)} games per deck (${thousands(requiredGamesPerArm * armCount)} in all).`;
     design.warning =
       cap === 0
         ? `This budget is too small: ${armCount} decks need at least ${thousands(armCount * seats)} games for one game in each seat. ${need}`
-        : `This budget gives ${thousands(gamesPerArm)} games per deck, enough to detect a gain of ${points(mde)} points, not ${points(minEffect)} points. ${need} Run it on ${nightsNeeded} nights; the counts add up.`;
+        : `This budget gives ${thousands(gamesPerArm)} games per deck${played > 0 ? ` (${thousands(total)} with earlier nights)` : ""}, enough to detect a gain of ${points(mde)} points, not ${points(minEffect)} points. ${need} Run it on ${nightsNeeded} ${played > 0 ? "more " : ""}nights; the counts add up.`;
   }
   return design;
 }

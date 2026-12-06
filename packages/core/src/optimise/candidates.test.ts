@@ -239,6 +239,24 @@ describe("proposeVariants", () => {
     }
   });
 
+  it("k = Infinity gives every disjoint group of the upgrader's swaps", () => {
+    const s = all[0] as Scenario;
+    const up = suggestUpgrades(
+      s.deck,
+      s.ctx.collection,
+      s.ctx.cards,
+      s.ctx.edhrec,
+      s.ctx.roles,
+      new Map(),
+      s.ctx.upgrade,
+    );
+    const swaps = up.freeSwaps.length + up.buys.length;
+    const r = proposeVariants(s.deck, s.ctx, Number.POSITIVE_INFINITY);
+    expect(r.variants.length).toBe(Math.ceil(swaps / 5));
+    expect(r.variants.reduce((n, v) => n + v.swaps.length, 0)).toBe(swaps);
+    expect(proposeVariants(s.deck, s.ctx, Number.NaN).variants).toEqual([]);
+  });
+
   it("is deterministic; k of 0 gives no variants", () => {
     const s = all[1] as Scenario;
     expect(proposeVariants(s.deck, s.ctx, 3)).toEqual(proposeVariants(s.deck, s.ctx, 3));

@@ -72,7 +72,7 @@ const round3 = (x: number): number => Math.round(x * 1000) / 1000;
  * Up to `k` variant decks of `deck`, best first, each swapping 1..5 cards (`ctx.swapsPerVariant`, default
  * 5) suggested by `suggestUpgrades`: a legal card in the commander's colour identity (CR 903.4), new to
  * the deck (CR 903.5b), for one of the deck's nonland cards. Fewer than `k` when the upgrader has too few
- * swaps; none when it has none. Deterministic.
+ * swaps; none when it has none. `k` = Infinity gives every group. Deterministic.
  */
 export function proposeVariants(deck: BuiltDeck, ctx: VariantContext, k: number): VariantProposal {
   const baseCards: DeckEntry[] = deck.picks.map((p) => ({ card: p.card, qty: p.qty }));
@@ -81,7 +81,13 @@ export function proposeVariants(deck: BuiltDeck, ctx: VariantContext, k: number)
     baseline: { key: baseKey, commanders: [...deck.commanders], cards: baseCards },
     variants: [],
   };
-  const want = Number.isFinite(k) ? Math.max(0, Math.floor(k)) : 0;
+  // k = Infinity means every group the upgrader's swaps make; NaN or less than 1 means none.
+  const want =
+    k === Number.POSITIVE_INFINITY
+      ? Number.MAX_SAFE_INTEGER
+      : Number.isFinite(k)
+        ? Math.max(0, Math.floor(k))
+        : 0;
   if (want === 0) return proposal;
   const per = ctx.swapsPerVariant;
   const size = Number.isFinite(per) ? Math.min(MAX_VARIANT_SWAPS, Math.max(1, Math.floor(per as number))) : 5;

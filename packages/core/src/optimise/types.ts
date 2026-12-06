@@ -92,6 +92,11 @@ export interface DesignInput {
   alpha?: number;
   /** Seats per pod; games per arm are a multiple of it so every arm sits in every seat equally. Default 4. */
   seats?: number;
+  /**
+   * Games each arm has already played on earlier nights (from accumulated counts; pass the smallest arm's
+   * games). Night 2 onwards then plans only the remainder. Default 0.
+   */
+  played?: number;
 }
 
 export interface ExperimentArm {
@@ -102,15 +107,26 @@ export interface ExperimentArm {
 
 export interface ExperimentDesign {
   arms: ExperimentArm[];
-  /** Games for every arm (same opponents and seats for each); a multiple of `seats`. */
+  /** Games to play now for every arm (same opponents and seats for each); a multiple of `seats`. */
   gamesPerArm: number;
   totalGames: number;
   /** Games per arm needed to detect `minEffect` at `power`, rounded up to a multiple of `seats`. */
   requiredGamesPerArm: number;
-  /** Smallest gain in win rate this design detects at `power` (1 - baseRate when it has no games). */
+  /**
+   * Smallest gain in win rate detected at `power` once this plan is played (games already played plus
+   * `gamesPerArm`); 1 - baseRate with no games.
+   */
   minDetectableEffect: number;
-  /** Nights at this budget for every arm to reach `requiredGamesPerArm` (Infinity with no games). */
-  nightsNeeded: number;
+  /** Games each arm had already played (the `played` input). */
+  played: number;
+  /** True when `played` already reaches `requiredGamesPerArm`: stop and judge, no games are planned. */
+  complete: boolean;
+  /**
+   * Nights at this budget, this one included, until every arm reaches `requiredGamesPerArm`; 0 when
+   * complete. null when the budget cannot fit one game per seat for every arm (never Infinity, which JSON
+   * would turn into null anyway).
+   */
+  nightsNeeded: number | null;
   /** Per-comparison level used for the design (Bonferroni, the first step of Holm). */
   alphaPerTest: number;
   baseRate: number;
@@ -138,6 +154,12 @@ export interface JudgeInput {
   variants: readonly ArmCounts[];
   /** Family-wise level for the verdicts. Default 0.05. */
   alpha?: number;
+  /**
+   * Games both arms need before a verdict: pass the design's `requiredGamesPerArm`. Until baseline and
+   * variant both have this many, the verdict stays inconclusive (judging every night before the planned
+   * sample is reached would inflate false positives). Default MIN_JUDGE_GAMES (30).
+   */
+  minGames?: number;
 }
 
 export type Verdict = "better" | "worse" | "inconclusive";
@@ -150,7 +172,11 @@ export interface VariantJudgement {
   winRate: WinRate;
   /** Variant win rate minus baseline win rate. */
   diff: number;
-  /** 95% Newcombe (hybrid Wilson) interval of the difference. */
+  /**
+   * Newcombe (hybrid Wilson) interval of the difference at z = normalQuantile(1 - alpha), so each end is a
+   * one-sided bound matched to the per-variant test (a 90% two-sided interval at alpha 0.05). Not
+   * Holm-adjusted: with several variants a verdict can stay inconclusive while lo > 0.
+   */
   diffInterval: { lo: number; hi: number };
   /** Pooled two-proportion z statistic (positive: variant wins more). */
   z: number;
@@ -160,7 +186,12 @@ export interface VariantJudgement {
   adjustedP: number;
   /** One-sided p-value for "the variant is worse", Holm-adjusted across the variants. */
   adjustedPWorse: number;
-  /** better: adjusted p < alpha. worse: adjusted p for worse < alpha. Otherwise inconclusive. */
+  /** Both arms have at least `minGames` games; until then the verdict is inconclusive. */
+  complete: boolean;
+  /**
+   * better: complete, adjusted p < alpha and diffInterval.lo > 0. worse: complete, adjusted p for worse
+   * < alpha and diffInterval.hi < 0. Otherwise inconclusive.
+   */
   verdict: Verdict;
 }
 
@@ -168,4 +199,6 @@ export interface Judgement {
   baseline: { key: string; games: number; wins: number; nights: number; winRate: WinRate };
   variants: VariantJudgement[];
   alpha: number;
+  /** Games per arm required for a verdict (the `minGames` input or its default). */
+  minGames: number;
 }

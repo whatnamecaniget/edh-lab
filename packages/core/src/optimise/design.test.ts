@@ -83,8 +83,45 @@ describe("designExperiment", () => {
     expect(d.gamesPerArm).toBe(0);
     expect(d.totalGames).toBe(0);
     expect(d.minDetectableEffect).toBe(0.75);
-    expect(d.nightsNeeded).toBe(Number.POSITIVE_INFINITY);
+    expect(d.nightsNeeded).toBeNull();
+    expect(d.complete).toBe(false);
     expect(d.warning).toBeTruthy();
+    expect(JSON.parse(JSON.stringify(d)).nightsNeeded).toBeNull();
+  });
+
+  it("designExperiment: with games already played, night 2+ plans only the remainder", () => {
+    const keys = ["a", "b", "c"];
+    const night1 = designExperiment({ baseline: "base", variants: keys, gamesBudget: 2190 });
+    expect(night1.played).toBe(0);
+    expect(night1.complete).toBe(false);
+    const night2 = designExperiment({ baseline: "base", variants: keys, gamesBudget: 2190, played: 544 });
+    expect(night2.gamesPerArm).toBe(544);
+    expect(night2.nightsNeeded).toBe(2);
+    expect(night2.warning).toMatch(/1,088 with earlier nights/);
+    expect(night2.warning).toMatch(/2 more nights/);
+    expect(night2.minDetectableEffect).toBeLessThan(night1.minDetectableEffect);
+    const night3 = designExperiment({ baseline: "base", variants: keys, gamesBudget: 2190, played: 1088 });
+    expect(night3.gamesPerArm).toBe(night3.requiredGamesPerArm - 1088);
+    expect(night3.gamesPerArm % 4).toBe(0);
+    expect(night3.nightsNeeded).toBe(1);
+    expect(night3.warning).toBeUndefined();
+    expect(night3.minDetectableEffect).toBeLessThanOrEqual(0.05);
+    const done = designExperiment({
+      baseline: "base",
+      variants: keys,
+      gamesBudget: 2190,
+      played: night3.requiredGamesPerArm,
+    });
+    expect(done.complete).toBe(true);
+    expect(done.gamesPerArm).toBe(0);
+    expect(done.totalGames).toBe(0);
+    expect(done.nightsNeeded).toBe(0);
+    expect(done.warning).toBeUndefined();
+    // A played count off the seat grid still plans whole rounds of seats.
+    const odd = designExperiment({ baseline: "base", variants: ["a"], gamesBudget: 2190, played: 985 });
+    expect(odd.gamesPerArm).toBe(4);
+    expect(() => designExperiment({ baseline: "b", variants: ["v"], gamesBudget: 9, played: -1 })).toThrow();
+    expect(() => designExperiment({ baseline: "b", variants: ["v"], gamesBudget: 9, played: 1.5 })).toThrow();
   });
 
   it("designExperiment: a budget smaller than one pod per seat per arm warns instead of throwing", () => {
