@@ -21,26 +21,50 @@ _pending run_ is filled from one dispatch of `forge-ai-experiment.yml`.
   one flag per Forge process, passed when a seat asks for it, and two different modes in one pod are refused
   (`parseRequest` already refuses request decks that can share a pod with different modes). Pods with no setting
   start Forge exactly as before (no `-a`, no `-mc`).
+- **Parser.** With `-a` Forge appends ` [<profile>]` to each entry of the sim header line (Parser facts in
+  docs/forge-notes.md; the log's player names do not have it). The header gives the seat names every winner line is
+  matched against, so the shard passes the pod's profiles to `parseSimOutput` and exactly that suffix is taken off
+  each seat, once; a deck name that itself ends in brackets (`B [x]`) keeps them. Without this every game of an
+  `-a` pod would read as no winner (`endReason: "unknown"`). The fake Forge in the tests adds the suffix too.
 - **Results.** Game records of pods with a setting carry `ai`: the per-seat settings (null for Forge's default).
-  Optimise night files carry each arm's `ai`, and, when an arm has one, `pace`: mean turns and Forge ms per counted
-  game per arm. Plain optimiser files are unchanged.
+  Optimise night files carry each arm's `ai`, and, when an arm has one, `pace`: mean turns, Forge ms per counted
+  game and the number of games whose result could not be read (`unread`) per arm. Plain optimiser files are
+  unchanged.
 - **Experiment.** `buildAiExperiment` (`src/run/ai-experiment.ts`) turns one archetype deck into an optimise
   request: the baseline (no setting: what the nightly plays), one arm per profile found in `res/ai/*.ai`, one arm per
   Monte Carlo mode (default `on`). The deck under test is taken out of the opponents. Games are sized with core
-  `designExperiment` at `seats: 8` (4 seats x 2 games a pod), capped at the nightly's 2,192 games. `planOptimise`
+  `designExperiment` at `seats: 8` (4 seats x 2 games a pod), capped at the nightly's 2,192 games and at what the
+  workflow's shards hold (the plan CLI's capacity options, 1,776 games), so the plan plays exactly the games per arm
+  the experiment expects. `planOptimise`
   (T-094) then gives every arm the same opponent triples, seats and seeds. The `Default` arm checks that passing
   `-a` at all (with `Default` for the opponents) changes nothing against the baseline.
-- **Report.** `aiVerdicts` judges the night file with core `judge` (one look, Holm over every non-baseline arm) and
-  `aiReport` writes the markdown: verdict table, cost of `-mc`, the profiles' differing properties, the probe and
-  the decision. A "worse" verdict on an arm whose clock-stop share is more than 5 points above the baseline's is
-  shown as "worse (clock)" and does not count as a changed result: a stopped game is a game nobody wins, so a slow
-  setting can lose games to Forge's clock rather than to worse play.
+- **Report.** `aiVerdicts` judges the night file with core `judge`, once, at the planned sample (`minGames` = the
+  design's games per arm), and `aiReport` writes the markdown: an arm table (win rate, win rate over decided games,
+  clock stops, unread results, mean turns, Forge seconds a game and a turn), the verdict table, the cost of `-mc`,
+  the detectable effect for the games actually played, the profiles' differing properties, the probe and the
+  decision.
+  - **References.** Under `-a` every opponent of a profile arm runs `Default`, while the baseline's opponents run
+    whatever Forge gives a player without `-a`. So the profile arms are compared with the **Default arm** (only the
+    deck's profile differs), and the **Default arm** and the **`-mc` arms** with the **baseline** (`-mc` arms play
+    without `-a`, like the baseline; the Default comparison says whether `-a` itself changes anything). The profile
+    arms against the baseline are shown for information and not counted. Without a Default profile, profile arms
+    are compared with the baseline.
+  - **Multiplicity.** Holm within each family (one reference), and alpha 0.05 split evenly over the counted families
+    (0.025 each with a Default arm). judge's "better" and "worse" are separate Holm families, so the chance of a
+    false "better" stays under 5% but the chance of **any** false verdict, and so of a false CONTINUE, is up to
+    about **10%**.
+  - **Clock.** A stopped game is a game nobody wins, so a slow setting can lose games to Forge's clock rather than to
+    worse play. A "worse" verdict is shown as "worse (clock)", and not counted, only when the arm is not worse over
+    the games that ended with a winner (wins / (games - clock stops), judged the same way) **and** its Forge time
+    per turn is higher than its reference's. Otherwise it stays "worse" and counts.
 - **CLI.** `pnpm --filter @edh-lab/forge-runner exec tsx src/run/cli-ai.ts prepare|report` (help: `--help`).
 - **Workflow.** `.github/workflows/forge-ai-experiment.yml` (manual dispatch; inputs `deck`, default "Edgar
-  Markov", `games`, default 1,728, `mc`, default `on`). Plan job: installs Forge, copies `res/ai/*.ai`, saves
+  Markov", `games`, default 1,728, `mc`, default `on`). Plan job: refuses to start while forge-nightly is queued
+  or running, installs Forge, copies `res/ai/*.ai`, saves
   `sim --help` and the `javap -c -constants` output of `SimulateMatch`, `AiProfileUtil` and `AiProps` (the probe),
   prepares and plans. Shard jobs: as the nightly. Publish: merges into `forge/ai-experiment/` on `data` (its own
-  folder, never copied into the app, nothing pruned, logs left in the 14-day shard artifacts), writes
+  folder, never copied into the app; never pruned: `pruneList` skips `ai-experiment/` when the nightly merges
+  `forge/` with its 14-day rule, and this merge keeps 3,650 days; logs left in the 14-day shard artifacts), writes
   `report-<date>.md` and `report-latest.md` there and copies the probe and the profile files to
   `forge/ai-experiment/forge-2.0.16/`. The report is also the run's step summary.
 
@@ -50,13 +74,16 @@ One dispatch plays at most the nightly's 2,192 games; the default 1,728 games is
 four profiles (36 opponent triples x 4 seat rotations x 2 games). On 16 shards of 2 processes at `MIN_PER_GAME`
 1.8 (nightly: 1.45) a shard holds 111 games. An `-mc` game cannot outlast Forge's 240 s clock, so even if every
 `-mc` game ran into it the slowest shard needs about 100 minutes. Dispatch outside the nightly's window
-(forge-nightly starts 04:23 UTC and runs about 2.5 h).
+(forge-nightly starts 04:23 UTC and runs about 2.5 h); the plan job refuses to start while it is queued or running.
 
-Power: at 288 games per arm with 5 variants (Holm), the experiment detects a change of about **12 points** of win
-rate (base rate 25%, power 0.8). A STOP therefore means "no setting moves this deck by 12 points or more", not "no
-effect at all". Smaller effects would need more games than Phase 7's budget allows per decision (5 points needs
-1,600 games per arm); `optimise-totals.json.gz` in `forge/ai-experiment/` adds dispatches up by arm key if a
-borderline result needs a second night.
+Power: at 288 games per arm with 5 counted comparisons, the experiment detects a change of about **12 points** of
+win rate (base rate 25%, power 0.8; the report prints the figure for the games actually played). A STOP therefore
+means "no setting moves this deck by 12 points or more", not "no effect at all". Smaller effects would need more
+games than Phase 7's budget allows per decision (5 points needs 1,600 games per arm). The verdict is one look at
+one dispatch: adding a second dispatch to a borderline result and judging again would inflate false positives, so
+a new question gets a new, fully planned run (merge still writes `optimise-totals.json.gz` there; the report does
+not use it). An arm short of the planned games (skipped or failed pods drop whole opponent groups) makes the
+report PENDING: run it again rather than judge a smaller sample.
 
 ## What to verify in the probe (pending run)
 
@@ -86,26 +113,44 @@ against "nobody simulates": still a fair test of whether `-mc` changes results, 
 | none (baseline) | pending run    | 1.00x       | pending run | pending run |
 | mc on           | pending run    | pending run | pending run | pending run |
 
+## Arms (pending run)
+
+Win rate = wins / games (clock stops count as games nobody won), Wilson 95% interval; decided = wins / (games -
+clock stops).
+
+| Arm            | Setting                  | Games       | Win rate (95% CI) | Win rate, decided | Clock stops | Unread      |
+| -------------- | ------------------------ | ----------- | ----------------- | ----------------- | ----------- | ----------- |
+| ai-base        | none (baseline)          | pending run | pending run       | pending run       | pending run | pending run |
+| ai-p-default   | Default                  | pending run | pending run       | pending run       | pending run | pending run |
+| ai-p-<profile> | each other profile found | pending run | pending run       | pending run       | pending run | pending run |
+| ai-mc-on       | mc on                    | pending run | pending run       | pending run       | pending run | pending run |
+
 ## Verdict table (core `judge`, pending run)
 
-Win rate = wins / games (clock stops count as games nobody won), Wilson 95% interval. Diff = arm minus baseline in
-points with judge's one-sided 95% bounds. Adjusted p = Holm over every non-baseline arm, one-sided (better / worse).
+Diff = arm minus reference in points with judge's one-sided bounds at the family's alpha. Adjusted p = Holm within
+the family, one-sided (better / worse); counted families split alpha 0.05.
 
-| Arm            | Setting                  | Games       | Win rate (95% CI) | Diff, points (CI) | Adj. p better | Adj. p worse | Verdict     |
-| -------------- | ------------------------ | ----------- | ----------------- | ----------------- | ------------- | ------------ | ----------- |
-| ai-base        | none (baseline)          | pending run | pending run       | baseline          |               |              |             |
-| ai-p-default   | Default                  | pending run | pending run       | pending run       | pending run   | pending run  | pending run |
-| ai-p-<profile> | each other profile found | pending run | pending run       | pending run       | pending run   | pending run  | pending run |
-| ai-mc-on       | mc on                    | pending run | pending run       | pending run       | pending run   | pending run  | pending run |
+| Arm                      | Compared with   | Counted          | Diff, points (CI) | Adj. p better | Adj. p worse | Verdict     |
+| ------------------------ | --------------- | ---------------- | ----------------- | ------------- | ------------ | ----------- |
+| Default                  | none (baseline) | yes              | pending run       | pending run   | pending run  | pending run |
+| mc on                    | none (baseline) | yes              | pending run       | pending run   | pending run  | pending run |
+| each other profile found | Default         | yes              | pending run       | pending run   | pending run  | pending run |
+| each other profile found | none (baseline) | no (information) | pending run       | pending run   | pending run  | pending run |
 
 ## Decision
 
 **PENDING RUN.** Rule, applied by `aiVerdicts` and printed at the end of the report:
 
-- **CONTINUE** if any arm is `better` or `worse` than the baseline at Holm-adjusted p < 0.05 with the interval
-  agreeing (core `judge`), excluding "worse (clock)". Then T-111..T-115 go ahead; T-111's `aiSpace` takes its
-  properties and ranges from the profiles and `AiProps` listed above.
-- **STOP** if every arm is inconclusive. Then mark T-111, T-112, T-114 and T-115 `dropped` in `ops/TASKS.md` (T-115's
+- **PENDING** while there is no night file, an arm is short of the planned games, or more than 1% of an arm's
+  results are unread (fix the parser first: an unread game counts as a game nobody won).
+- **CONTINUE** if any counted comparison is `better` or `worse` (core `judge`: Holm-adjusted p below the family's
+  alpha, interval agreeing), excluding "worse (clock)": a profile against the Default arm, the Default arm or an
+  `-mc` arm against the baseline. Up to about 10% of CONTINUE decisions can be false (see Multiplicity). Then
+  T-111..T-115 go ahead; T-111's `aiSpace` takes its properties and ranges from the profiles and `AiProps` listed
+  above. If only the Default arm differs from the baseline, the finding is that passing `-a` changes the opponents
+  (Forge's default for a player without `-a` is not the Default profile), not that a profile helps the deck: check
+  the probe before T-111.
+- **STOP** if every counted comparison is inconclusive (or "worse (clock)"). Then mark T-111, T-112, T-114 and T-115 `dropped` in `ops/TASKS.md` (T-115's
   gate is closed by this documented negative result), keep T-113 (goldfish play-policy search), and record here the
   detectable effect the run had.
 

@@ -197,7 +197,7 @@ export async function runShard(opts: RunShardOptions): Promise<ShardResult> {
       ...(ai ? { ai: ai.forge } : {}),
       ...(opts.command ? { command: opts.command } : {}),
     });
-    const out = podOutcome(raw, pod, run.games);
+    const out = podOutcome(raw, pod, run.games, ai?.forge.profiles);
     if (ai) out.results = out.results.map((r) => ({ ...r, ai: ai.seats }));
     return { raw, out };
   };

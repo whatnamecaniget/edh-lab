@@ -121,6 +121,11 @@ export interface MergeInput {
 }
 
 export const OPTIMISE_SCHEMA = 1;
+/**
+ * Folder under `forge/` of the AI experiment (T-110, forge-ai-experiment.yml). Its own workflow merges into it; the
+ * nightly's merge (`--out forge`, 14 days) never prunes anything in it.
+ */
+export const AI_EXPERIMENT_DIR = "ai-experiment";
 /** Undated and never pruned; so are the `optimise-<date>-<experiment>` night files (`pruneList`). */
 export const OPTIMISE_TOTALS_FILE = "optimise-totals.json.gz";
 
@@ -155,6 +160,11 @@ export interface ArmPace {
   turns: number;
   /** Mean Forge ms per game (its own figure; a killed process's games share its wall time). */
   msPerGame: number;
+  /**
+   * Games whose result the parser could not read (`endReason: "unknown"`: no winner although Forge named one,
+   * or truncated output). Counted as games nobody won, so the AI report waits while there are more than a few.
+   */
+  unread: number;
 }
 
 /** `forge/optimise-<date>-<experiment>.json.gz` (T-094): one run of an optimiser experiment. */
@@ -260,6 +270,7 @@ function mergeOptimise(
     let ms = 0;
     let turns = 0;
     let turned = 0;
+    let unread = 0;
     // Opponent ids are data: a Map keeps a key such as "__proto__" an ordinary entry.
     const opponents = new Map<string, SeatRecord>();
     for (const group of complete) {
@@ -273,6 +284,7 @@ function mergeOptimise(
           turned++;
         }
         if (r.endReason === "timeout") stopped++;
+        if (r.endReason === "unknown") unread++;
         for (const s of r.seats) {
           if (s === arm.id) continue;
           const prev = opponents.get(s) ?? { games: 0, wins: 0 };
@@ -284,6 +296,7 @@ function mergeOptimise(
     pace.push({
       turns: turned > 0 ? Math.round((turns / turned) * 10) / 10 : 0,
       msPerGame: games > 0 ? Math.round(ms / games) : 0,
+      unread,
     });
     return {
       key: arm.key,
@@ -621,11 +634,13 @@ const DATED = /(\d{4}-\d{2}-\d{2})/;
  * Files under `forge/` (paths relative to it) whose name carries a date more than `keepDays` - 1 days before
  * `today`: with keepDays = 14, today and the 13 nights before it stay. Undated files (latest.json,
  * summary.json) always stay, and so do the optimise files: they are tiny, and an experiment adds up across nights.
+ * Nothing under `ai-experiment/` (AI_EXPERIMENT_DIR) is pruned either: it is kept as the record of that experiment.
  */
 export function pruneList(paths: readonly string[], today: string, keepDays: number): string[] {
   const t = Date.parse(`${today}T00:00:00Z`);
   if (Number.isNaN(t)) throw new Error(`pruneList: bad date ${today}`);
   return paths.filter((p) => {
+    if (p.startsWith(`${AI_EXPERIMENT_DIR}/`)) return false;
     const name = p.split("/").at(-1) ?? "";
     if (name.startsWith("optimise-")) return false;
     const m = DATED.exec(name);

@@ -32,8 +32,9 @@ import {
   str,
   UsageError,
 } from "./args.ts";
+import { DEFAULT_BUDGET_MIN, DEFAULT_CONCURRENCY, DEFAULT_MAX_SHARDS } from "./cli-plan.ts";
 import { experimentId, optimiseFileName, parseOptimiseNight } from "./merge.ts";
-import { DEFAULT_GAMES_PER_POD } from "./plan.ts";
+import { DEFAULT_GAMES_PER_POD, DEFAULT_MIN_PER_GAME, shardCapacity } from "./plan.ts";
 
 export const HELP = `Usage: tsx src/run/cli-ai.ts <prepare|report> [options]
 
@@ -46,6 +47,9 @@ prepare: one deck under every Forge AI profile and Monte Carlo mode, as an optim
   --games <n>            games for the whole experiment, default ${DEFAULT_AI_EXPERIMENT_GAMES}, at most ${MAX_AI_EXPERIMENT_GAMES}
   --games-per-pod <n>    default ${DEFAULT_GAMES_PER_POD} (games per arm are a multiple of 4 x this)
   --min-effect <x>       smallest win-rate change to plan for (share), default 0.05
+  --max-shards <n>, --concurrency <n>, --budget-min <m>, --min-per-game <m>
+                         the plan CLI's capacity options: when any is given (the rest default as in plan), the
+                         games are capped at max shards x shard capacity, so the plan plays what this designs
 
 report: the markdown report of a merged run, with core judge's verdicts and the CONTINUE / STOP decision.
   --experiment <file>    experiment.json from prepare
@@ -56,7 +60,18 @@ report: the markdown report of a merged run, with core judge's verdicts and the 
   --probe <file>         text to quote under "Forge probe" (sim --help, javap lines), optional
   --forge-version <v>    shown in the report, optional`;
 
-const PREPARE = ["archetypes", "profiles-dir", "out", "deck", "mc", "games", "games-per-pod", "min-effect"];
+const CAPACITY = ["max-shards", "concurrency", "budget-min", "min-per-game"];
+const PREPARE = [
+  "archetypes",
+  "profiles-dir",
+  "out",
+  "deck",
+  "mc",
+  "games",
+  "games-per-pod",
+  "min-effect",
+  ...CAPACITY,
+];
 const REPORT = ["experiment", "night-dir", "date", "profiles-dir", "out", "probe", "forge-version"];
 
 /** `<name>.ai` files of a directory: name → text, sorted by name. */
@@ -95,6 +110,14 @@ function prepare(argv: readonly string[], io: CliIo): number {
   const gamesPerPod = int(args, "games-per-pod", DEFAULT_GAMES_PER_POD);
   const minEffect = str(args, "min-effect") === undefined ? undefined : positive(args, "min-effect", 0.05);
   const mc = parseModes(str(args, "mc"));
+  const capacity = CAPACITY.some((k) => args.has(k))
+    ? int(args, "max-shards", DEFAULT_MAX_SHARDS) *
+      shardCapacity(
+        int(args, "concurrency", DEFAULT_CONCURRENCY),
+        positive(args, "budget-min", DEFAULT_BUDGET_MIN),
+        positive(args, "min-per-game", DEFAULT_MIN_PER_GAME),
+      )
+    : undefined;
   const archetypes = readJson(archPath);
   if (!isGauntlet(archetypes)) throw new Error(`${archPath} is not a gauntlet`);
   const deck = resolveDeck(archetypes, str(args, "deck") ?? DEFAULT_AI_EXPERIMENT_DECK);
@@ -107,6 +130,7 @@ function prepare(argv: readonly string[], io: CliIo): number {
     games,
     gamesPerPod,
     ...(minEffect !== undefined ? { minEffect } : {}),
+    ...(capacity !== undefined ? { capacity } : {}),
   });
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "request.json"), `${JSON.stringify(made.request)}\n`);

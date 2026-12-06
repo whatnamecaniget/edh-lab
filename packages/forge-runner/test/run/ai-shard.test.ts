@@ -71,6 +71,8 @@ describe("runShard with AI settings (T-110)", () => {
       undefined,
     ]);
     expect("ai" in (records[3] as GameRecord)).toBe(false);
+    // The fake Forge adds " [<profile>]" to the header under -a, as Forge does: winners are still read.
+    expect(records.map((r) => [r.winner !== null, r.endReason])).toEqual(records.map(() => [true, "life"]));
   });
 
   it("refuses a pod mixing Monte Carlo modes, or a deck with a bad setting, before playing anything", async () => {

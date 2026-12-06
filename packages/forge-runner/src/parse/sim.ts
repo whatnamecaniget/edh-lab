@@ -68,9 +68,18 @@ function blocks(lines: readonly string[]): Block[] {
   return out;
 }
 
-function findHeader(lines: readonly string[]): { at: number; header: SimHeader } | null {
+/** Options of the sim output readers. */
+export interface SimParseOptions {
+  /** The `-a` profile per seat the process was started with (T-110): Forge adds ` [<profile>]` to the header. */
+  aiProfiles?: readonly string[];
+}
+
+function findHeader(
+  lines: readonly string[],
+  opts: SimParseOptions = {},
+): { at: number; header: SimHeader } | null {
   for (const [at, line] of lines.entries()) {
-    const header = parseHeader(line);
+    const header = parseHeader(line, opts.aiProfiles);
     if (header) return { at, header };
   }
   return null;
@@ -254,10 +263,10 @@ function parseBlock(block: Block, header: SimHeader, fallbackIndex: number, warn
  * winners are 0-based (`Ai(1)` is seat 0). Never throws: a truncated game gets `endReason: "unknown"` and a
  * warning; a run with fewer games than its header announced gets a warning.
  */
-export function parseSimOutput(text: string): SimParse {
+export function parseSimOutput(text: string, opts: SimParseOptions = {}): SimParse {
   const unknownCards = unknownToForge(text);
   const lines = text.split(/\r?\n/);
-  const found = findHeader(lines);
+  const found = findHeader(lines, opts);
   if (!found) return { games: [], unknownCards, warnings: ["no sim header line found"] };
   const { header } = found;
   const warnings: string[] = [];

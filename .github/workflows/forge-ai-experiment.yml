@@ -10,15 +10,20 @@ name: forge-ai-experiment
 #            `plan` gives every arm the same opponent triples, seats and seeds (planOptimise, T-094).
 #   shard    the nightly's shard job: Forge starts with -a <profile per seat> and/or -mc for the arms' pods.
 #   publish  merge into forge/ai-experiment/ on `data` (never copied into the app: copy-data.sh only takes
-#            forge/<file> at the top), then `cli-ai.ts report`: core judge's verdict table (win rate, CI, Holm-adjusted
-#            p), mean turns, Forge seconds a game, clock stops per arm, the profiles' differing properties and the
-#            CONTINUE / STOP decision. The report is the run's step summary and forge/ai-experiment/report-<date>.md.
+#            forge/<file> at the top; never pruned: the nightly's 14-day rule skips ai-experiment/, and this merge
+#            keeps 3,650 days), then `cli-ai.ts report`: per-arm win rate, decided-game win rate, mean turns,
+#            Forge seconds a game and a turn, clock stops and unread results; core judge's verdicts (profiles
+#            against the Default arm, Default and -mc against the baseline); the profiles' differing properties
+#            and the CONTINUE / STOP / PENDING decision. The report is the run's step summary and
+#            forge/ai-experiment/report-<date>.md.
 #
-# Budget (do not exceed the nightly's): at most 2,192 games (cli-ai caps it), default 1,728 = 6 arms x 288 games on
-# up to MAX_SHARDS 16 shards of 2 Forge processes, like the nightly. MIN_PER_GAME 1.8 (nightly 1.45) leaves room for
+# Budget (do not exceed the nightly's): at most 2,192 games, and at most what the shards hold (prepare gets the
+# plan's capacity options: 16 x floor(2 x 100 / 1.8) = 1,776), so the plan plays exactly the games per arm the
+# experiment expects. Default 1,728 = 6 arms x 288 games on up to MAX_SHARDS 16 shards of 2 Forge processes, like
+# the nightly. MIN_PER_GAME 1.8 (nightly 1.45) leaves room for
 # slower -mc games: an -mc game cannot outlast Forge's CLOCK_SEC clock, so even if every -mc game ran into it the
-# slowest shard would need about 100 minutes. Dispatch it outside the nightly's window (forge-nightly starts 04:23 UTC
-# and runs ~2.5 h): both use most of GitHub Free's 20 parallel jobs.
+# slowest shard would need about 100 minutes. The plan job refuses to start while forge-nightly is queued or running
+# (forge-nightly starts 04:23 UTC and runs ~2.5 h): both use most of GitHub Free's 20 parallel jobs.
 
 on:
   workflow_dispatch:
@@ -55,9 +60,27 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
+      - name: Refuse to start while forge-nightly is queued or running
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          busy=0
+          for status in queued in_progress; do
+            n="$(gh run list --repo "${{ github.repository }}" --workflow forge-nightly.yml --status "$status" --json databaseId --jq length)"
+            busy=$((busy + n))
+          done
+          if [ "$busy" -gt 0 ]; then
+            echo "::error::forge-nightly is queued or running: dispatch the AI experiment after it has finished"
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
 
       - run: corepack enable
@@ -140,7 +163,8 @@ jobs:
             --archetypes "$RUNNER_TEMP/in/archetypes.json" \
             --profiles-dir "$RUNNER_TEMP/plan/ai/profiles" \
             --deck "${DECK:-Edgar Markov}" --games "${GAMES:-1728}" --mc "${MC:-on}" \
-            --games-per-pod "$GAMES_PER_POD" --out "$exp"
+            --games-per-pod "$GAMES_PER_POD" --max-shards "$MAX_SHARDS" --concurrency "$CONCURRENCY" \
+            --budget-min "$BUDGET_MIN" --min-per-game "$MIN_PER_GAME" --out "$exp"
           args=(--out "$RUNNER_TEMP/plan" --night "$(date -u +%Y-%m-%d)" --games "$(jq .games "$exp/request.json")"
             --request "$exp/request.json" --archetypes "$exp/archetypes.json"
             --games-per-pod "$GAMES_PER_POD" --clock "$CLOCK_SEC" --max-shards "$MAX_SHARDS"
@@ -285,9 +309,10 @@ jobs:
           fi
           cd "$GITHUB_WORKSPACE"
           out="$publish/forge/ai-experiment"
-          # Its own folder: optimise-<date>-<experiment>.json.gz (per-arm counts, timeouts, pace, AI settings) and
-          # optimise-totals.json.gz (dispatches add up by arm key), results-<date>.json.gz (every game, with the
-          # seats' AI settings). Nothing here is pruned; raw logs stay in the shard artifacts (14 days).
+          # Its own folder: optimise-<date>-<experiment>.json.gz (per-arm counts, timeouts, pace incl. unread results,
+          # AI settings), optimise-totals.json.gz (merge always writes it; the report judges one dispatch only) and
+          # results-<date>.json.gz (every game, with the seats' AI settings). --keep-days 3650 here and the nightly's
+          # pruneList skipping ai-experiment/ keep it all; raw logs stay in the shard artifacts (14 days).
           pnpm --filter @edh-lab/forge-runner merge \
             --shards "$RUNNER_TEMP/shards" \
             --plan "$RUNNER_TEMP/plan/plan.json" \

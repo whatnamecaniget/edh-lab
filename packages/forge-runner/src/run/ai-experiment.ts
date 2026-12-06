@@ -6,18 +6,20 @@
  * in the same seats with the same seeds (`planOptimise`), so the arms differ only in the setting.
  *
  * `buildAiExperiment` makes the request (sized with core `designExperiment`, seats = 4 x games per pod = 8) and
- * `aiReport` judges the published night file with core `judge` and writes the markdown report and the decision:
- * CONTINUE when some setting changes the win rate, STOP when none does. Pure; cli-ai.ts does the files.
+ * `aiReport` judges the published night file with core `judge` (see `aiVerdicts` for what each arm is compared
+ * with) and writes the markdown report and the decision: CONTINUE when some setting changes the win rate, STOP when
+ * none does, PENDING while the data cannot say. Pure; cli-ai.ts does the files.
  */
 import {
+  type ArmCounts,
   deckKey,
   designExperiment,
   type ExperimentDesign,
   type Gauntlet,
   type GauntletDeck,
-  type Judgement,
   judge,
-  MIN_JUDGE_GAMES,
+  minDetectableEffect,
+  type VariantJudgement,
 } from "@edh-lab/core";
 import {
   type AiSetting,
@@ -81,6 +83,11 @@ export interface AiExperimentInput {
   gamesPerPod?: number;
   /** Smallest win-rate change worth planning for (designExperiment's minEffect), default 0.05. */
   minEffect?: number;
+  /**
+   * Games the workflow's shards can play (max shards x shard capacity, as the `plan` CLI counts it). The budget is
+   * capped at it, so the plan plays exactly the games per arm this design (and so the report) expects.
+   */
+  capacity?: number;
 }
 
 export interface AiExperiment {
@@ -155,9 +162,14 @@ export function buildAiExperiment(input: AiExperimentInput): AiExperiment {
       `the experiment needs at least 3 opponent decks besides the deck under test (got ${opponents.length})`,
     );
   }
-  const budget = Math.min(input.games, MAX_AI_EXPERIMENT_GAMES);
+  const capacity = input.capacity ?? Number.POSITIVE_INFINITY;
+  const budget = Math.min(input.games, MAX_AI_EXPERIMENT_GAMES, capacity);
   if (budget < input.games) {
-    warnings.push(`${input.games} games asked, capped at ${MAX_AI_EXPERIMENT_GAMES} (the nightly's budget)`);
+    warnings.push(
+      budget === capacity && capacity < MAX_AI_EXPERIMENT_GAMES
+        ? `${input.games} games asked, capped at ${capacity} (what the shards can play)`
+        : `${input.games} games asked, capped at ${MAX_AI_EXPERIMENT_GAMES} (the nightly's budget)`,
+    );
   }
   const design = designExperiment({
     baseline: arms[0]?.key as string,
@@ -167,7 +179,16 @@ export function buildAiExperiment(input: AiExperimentInput): AiExperiment {
     ...(input.minEffect !== undefined ? { minEffect: input.minEffect } : {}),
   });
   if (design.gamesPerArm === 0) throw new Error(design.warning ?? "the games budget is too small");
-  if (design.warning) warnings.push(design.warning);
+  // The verdict is one look at one dispatch (adding nights and judging again inflates false positives), so the
+  // optimiser's advice to spread the sample over more nights is left out here.
+  if (design.warning) {
+    warnings.push(
+      design.warning.replace(
+        / Run it on \d+ (more )?nights; the counts add up\./,
+        " One dispatch is judged on its own.",
+      ),
+    );
+  }
 
   const decks: RequestDeck[] = arms.map((a) => ({
     ...plain,
@@ -205,46 +226,132 @@ export function buildAiExperiment(input: AiExperimentInput): AiExperiment {
 
 export type AiVerdict = "better" | "worse" | "worse (clock)" | "inconclusive";
 
-/** One row of the verdict table. */
-export interface AiVerdictRow {
+/** How one arm played (no comparison). */
+export interface AiArmRow {
   arm: AiArm;
   games: number;
   wins: number;
-  /** Wins / games, with its Wilson 95% interval. */
+  /** Wins / games (Wilson 95%; clock stops are games nobody won). */
   winRate: { p: number; lo: number; hi: number };
-  /** Win rate minus the baseline's, with judge's interval; null for the baseline. */
-  diff: { d: number; lo: number; hi: number } | null;
-  /** Holm-adjusted one-sided p for better / worse; null for the baseline. */
-  adjustedP: number | null;
-  adjustedPWorse: number | null;
-  verdict: AiVerdict | null;
+  /** Games stopped by a clock. */
   timeouts: number;
-  /** Mean turns and Forge ms per game (null when the night file has no pace). */
+  /** Wins / (games - clock stops): the win rate over the games that ended with a winner (or a draw). */
+  decidedRate: number;
+  /** Games whose result the parser could not read; null when the night file has no pace. */
+  unread: number | null;
   turns: number | null;
   msPerGame: number | null;
+  /** Forge ms per game turn (msPerGame / turns). */
+  msPerTurn: number | null;
   /** msPerGame / the baseline's. */
   timeRatio: number | null;
+}
+
+/** One arm judged against a reference arm. */
+export interface AiComparison {
+  arm: AiArm;
+  reference: AiArm;
+  /** Part of the decision (false: shown for information only). */
+  counted: boolean;
+  /** Arm minus reference win rate, with judge's one-sided bounds at the family's alpha. */
+  diff: { d: number; lo: number; hi: number };
+  adjustedP: number;
+  adjustedPWorse: number;
+  complete: boolean;
+  verdict: AiVerdict;
 }
 
 export type AiDecision = "CONTINUE" | "STOP" | "PENDING";
 
 export interface AiVerdicts {
-  judgement: Judgement | null;
-  rows: AiVerdictRow[];
+  rows: AiArmRow[];
+  comparisons: AiComparison[];
   decision: AiDecision;
   /** Why, in one sentence. */
   reason: string;
+  /** Holm families counted in the decision; each is judged at alpha / families. */
+  families: number;
+  /** The alpha each counted family is judged at (0.05 / families). */
+  familyAlpha: number;
+  /** Fewest games any arm played (complete opponent groups only). */
+  gamesPlayed: number;
+  /** Smallest win-rate change those games detect at the design's power (Bonferroni over every counted comparison). */
+  minDetectableEffect: number;
+}
+
+/** Share of an arm's games with an unread result above which the report waits (PENDING). */
+export const MAX_UNREAD_SHARE = 0.01;
+
+const isMcArm = (a: AiArm): boolean => a.ai?.mc !== undefined && a.ai.profile === undefined;
+const isDefaultArm = (a: AiArm): boolean => a.ai?.profile === DEFAULT_AI_PROFILE && a.ai.mc === undefined;
+
+interface Family {
+  reference: number;
+  variants: number[];
+  counted: boolean;
 }
 
 /**
- * Judges a published night file of the experiment (core `judge`, one look, Holm over every variant arm). A "worse"
- * verdict on an arm whose clock-stop share exceeds the baseline's by more than CLOCK_SHARE_MARGIN is "worse
- * (clock)": a stopped game is a game nobody wins, so a slow setting loses games to Forge's clock, not to
- * worse play; it does not count as a changed result. Decision: CONTINUE when an arm is "better" or "worse", STOP
- * when every complete arm is inconclusive, PENDING without data (night null or fewer than MIN_JUDGE_GAMES games).
+ * Which arm each arm is compared with. Under `-a` the opponents of a profile arm run the Default profile, while the
+ * baseline's opponents run whatever Forge gives a player without `-a`; so:
+ * - the Default arm and the Monte Carlo arms are compared with the baseline (no `-a`: Default checks that `-a`
+ *   itself changes nothing; an `-mc` arm plays with the same opponents' profiles as the baseline);
+ * - the other profile arms are compared with the Default arm (same opponents' profiles), and, for information
+ *   only, with the baseline;
+ * - without a Default arm the profile arms are compared with the baseline (counted).
+ */
+export function aiFamilies(arms: readonly AiArm[]): Family[] {
+  const def = arms.findIndex(isDefaultArm);
+  const idx = arms.map((_, i) => i).slice(1);
+  const profiles = idx.filter((i) => !isMcArm(arms[i] as AiArm) && i !== def);
+  const mc = idx.filter((i) => isMcArm(arms[i] as AiArm));
+  if (def < 0)
+    return [{ reference: 0, variants: [...profiles, ...mc], counted: true }].filter(
+      (f) => f.variants.length > 0,
+    );
+  return [
+    { reference: 0, variants: [def, ...mc], counted: true },
+    { reference: def, variants: profiles, counted: true },
+    { reference: 0, variants: profiles, counted: false },
+  ].filter((f) => f.variants.length > 0);
+}
+
+/**
+ * Judges a published night file of the experiment with core `judge`: one look, at the planned sample
+ * (`minGames` = the design's games per arm), Holm within each family of comparisons (`aiFamilies`) and alpha
+ * split evenly over the counted families (Bonferroni), so the chance of a false "better" stays under 0.05 and of
+ * any false verdict (better and worse are separate Holm families in judge) under about 0.10.
+ *
+ * A "worse" verdict is relabelled "worse (clock)", and not counted, only when the arm is not worse over the games
+ * that ended with a winner (wins / (games - clock stops), judged the same way) and its Forge time per turn is
+ * higher than the reference's: then it lost games to the clock, not to worse play. Otherwise it stays "worse".
+ *
+ * Decision: PENDING without data, with an arm short of the planned games, or with more than MAX_UNREAD_SHARE of an
+ * arm's results unread; CONTINUE when a counted comparison is "better" or "worse"; else STOP.
  */
 export function aiVerdicts(experiment: AiExperimentFile, night: OptimiseNightFile | null): AiVerdicts {
-  const empty = (reason: string): AiVerdicts => ({ judgement: null, rows: [], decision: "PENDING", reason });
+  const planned = experiment.design.gamesPerArm;
+  const families = aiFamilies(experiment.arms);
+  const counted = families.filter((f) => f.counted);
+  const familyAlpha = experiment.design.alpha / Math.max(1, counted.length);
+  const comparisonsCounted = counted.reduce((n, f) => n + f.variants.length, 0);
+  const mde = (games: number): number =>
+    minDetectableEffect(
+      games,
+      experiment.design.baseRate,
+      experiment.design.alpha / Math.max(1, comparisonsCounted),
+      experiment.design.power,
+    );
+  const empty = (reason: string): AiVerdicts => ({
+    rows: [],
+    comparisons: [],
+    decision: "PENDING",
+    reason,
+    families: counted.length,
+    familyAlpha,
+    gamesPlayed: 0,
+    minDetectableEffect: mde(0),
+  });
   if (!night) return empty("pending run: no night file yet");
   const byKey = new Map(night.counts.map((c, i) => [c.key, i]));
   const at = experiment.arms.map((a) => byKey.get(a.key));
@@ -252,77 +359,123 @@ export function aiVerdicts(experiment: AiExperimentFile, night: OptimiseNightFil
     return empty("the night file does not hold every arm of this experiment (another experiment's file?)");
   }
   const idx = at as number[];
-  const counts = idx.map((i) => night.counts[i] as (typeof night.counts)[number]);
-  const [baseCounts, ...variantCounts] = counts;
-  if (!baseCounts) return empty("no baseline arm");
-  const j = judge({ baseline: baseCounts, variants: variantCounts });
+  const counts = idx.map((i) => night.counts[i] as ArmCounts);
   const timeouts = idx.map((i) => night.timeouts[i] ?? 0);
   const pace = idx.map((i) => night.pace?.[i] ?? null);
-  const share = (k: number): number =>
-    (counts[k]?.games ?? 0) > 0 ? (timeouts[k] ?? 0) / (counts[k]?.games ?? 1) : 0;
   const baseMs = pace[0]?.msPerGame ?? 0;
-  const rows = experiment.arms.map((arm, k): AiVerdictRow => {
-    const c = counts[k] as (typeof counts)[number];
-    const v = k === 0 ? null : (j.variants[k - 1] ?? null);
-    const clockBound = share(k) - share(0) > CLOCK_SHARE_MARGIN;
-    const verdict: AiVerdict | null = v
-      ? v.verdict === "worse" && clockBound
-        ? "worse (clock)"
-        : v.verdict
-      : null;
+  const perTurn = (k: number): number | null => {
     const p = pace[k];
+    return p && p.turns > 0 ? p.msPerGame / p.turns : null;
+  };
+  const rows = experiment.arms.map((arm, k): AiArmRow => {
+    const c = counts[k] as ArmCounts;
+    const p = pace[k];
+    const decided = c.games - (timeouts[k] ?? 0);
     return {
       arm,
       games: c.games,
       wins: c.wins,
-      winRate: k === 0 ? j.baseline.winRate : (v?.winRate ?? { p: 0, lo: 0, hi: 1 }),
-      diff: v ? { d: v.diff, lo: v.diffInterval.lo, hi: v.diffInterval.hi } : null,
-      adjustedP: v ? v.adjustedP : null,
-      adjustedPWorse: v ? v.adjustedPWorse : null,
-      verdict,
+      winRate: judge({ baseline: c, variants: [] }).baseline.winRate,
       timeouts: timeouts[k] ?? 0,
+      decidedRate: decided > 0 ? c.wins / decided : 0,
+      unread: p ? p.unread : null,
       turns: p ? p.turns : null,
       msPerGame: p ? p.msPerGame : null,
+      msPerTurn: perTurn(k),
       timeRatio: p && baseMs > 0 ? p.msPerGame / baseMs : null,
     };
   });
-  if (counts.some((c) => c.games < MIN_JUDGE_GAMES)) {
+  const decidedCounts = (k: number): ArmCounts => ({
+    key: (counts[k] as ArmCounts).key,
+    wins: (counts[k] as ArmCounts).wins,
+    games: (counts[k] as ArmCounts).games - (timeouts[k] ?? 0),
+  });
+  const comparisons: AiComparison[] = [];
+  for (const f of families) {
+    const alpha = f.counted ? familyAlpha : experiment.design.alpha;
+    const ref = counts[f.reference] as ArmCounts;
+    const j = judge({
+      baseline: ref,
+      variants: f.variants.map((k) => counts[k] as ArmCounts),
+      alpha,
+      minGames: planned,
+    });
+    const decided = judge({
+      baseline: decidedCounts(f.reference),
+      variants: f.variants.map(decidedCounts),
+      alpha,
+      minGames: 0,
+    });
+    f.variants.forEach((k, n) => {
+      const v = j.variants[n] as VariantJudgement;
+      const notWorseDecided = decided.variants[n]?.verdict !== "worse";
+      const armTurn = perTurn(k);
+      const refTurn = perTurn(f.reference);
+      const slower = armTurn !== null && refTurn !== null && armTurn > refTurn;
+      comparisons.push({
+        arm: experiment.arms[k] as AiArm,
+        reference: experiment.arms[f.reference] as AiArm,
+        counted: f.counted,
+        diff: { d: v.diff, lo: v.diffInterval.lo, hi: v.diffInterval.hi },
+        adjustedP: v.adjustedP,
+        adjustedPWorse: v.adjustedPWorse,
+        complete: v.complete,
+        verdict: v.verdict === "worse" && notWorseDecided && slower ? "worse (clock)" : v.verdict,
+      });
+    });
+  }
+  const gamesPlayed = Math.min(...counts.map((c) => c.games));
+  const base = {
+    rows,
+    comparisons,
+    families: counted.length,
+    familyAlpha,
+    gamesPlayed,
+    minDetectableEffect: mde(gamesPlayed),
+  };
+  const unread = rows.filter((r) => r.unread !== null && r.unread > MAX_UNREAD_SHARE * r.games);
+  if (unread.length > 0) {
     return {
-      judgement: j,
-      rows,
+      ...base,
       decision: "PENDING",
-      reason: `fewer than ${MIN_JUDGE_GAMES} games in an arm`,
+      reason: `the parser could not read the result of ${unread.map((r) => `${r.unread} of ${r.games} games of ${r.arm.label}`).join(", ")}: fix the parser before judging`,
     };
   }
-  const changed = rows.filter((r) => r.verdict === "better" || r.verdict === "worse");
+  if (gamesPlayed < planned) {
+    return {
+      ...base,
+      decision: "PENDING",
+      reason: `an arm has ${gamesPlayed} of the ${planned} planned games (skipped or failed pods drop whole opponent groups): judge only the planned sample, so run it again`,
+    };
+  }
+  const changed = comparisons.filter((c) => c.counted && (c.verdict === "better" || c.verdict === "worse"));
   if (changed.length > 0) {
     return {
-      judgement: j,
-      rows,
+      ...base,
       decision: "CONTINUE",
-      reason: `${changed.map((r) => `${r.arm.label} is ${r.verdict}`).join("; ")} than the baseline at Holm-adjusted p < ${j.alpha}`,
+      reason: changed.map((c) => `${c.arm.label} is ${c.verdict} than ${c.reference.label}`).join("; "),
     };
   }
-  const clock = rows.filter((r) => r.verdict === "worse (clock)");
+  const clock = comparisons.filter((c) => c.counted && c.verdict === "worse (clock)");
   return {
-    judgement: j,
-    rows,
+    ...base,
     decision: "STOP",
-    reason: `no setting changes the win rate at Holm-adjusted p < ${j.alpha}${clock.length > 0 ? ` (${clock.map((r) => r.arm.label).join(", ")} only lose games to the clock)` : ""}`,
+    reason: `no setting changes the win rate by ${points(base.minDetectableEffect)} points or more${clock.length > 0 ? ` (${clock.map((c) => c.arm.label).join(", ")} only lose games to the clock)` : ""}`,
   };
 }
 
-const pct = (x: number): string => `${(Math.round(x * 1000) / 10).toFixed(1)}%`;
-const pts = (x: number): string => `${x >= 0 ? "+" : ""}${(Math.round(x * 1000) / 10).toFixed(1)}`;
-const pval = (p: number | null): string => (p === null ? "" : p < 0.001 ? "<0.001" : p.toFixed(3));
+const points = (x: number): string => (Math.round(x * 1000) / 10).toFixed(1);
+const pct = (x: number): string => `${points(x)}%`;
+const pts = (x: number): string => `${x >= 0 ? "+" : ""}${points(x)}`;
+const pval = (p: number): string => (p < 0.001 ? "<0.001" : p.toFixed(3));
 const secs = (ms: number | null): string => (ms === null ? "" : (ms / 1000).toFixed(1));
 const cell = (s: string): string => s.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
 
-/** The verdict table (markdown) of `aiVerdicts`. */
-export function verdictTable(v: AiVerdicts): string {
+/** The per-arm table (markdown). */
+export function armTable(v: AiVerdicts): string {
   const head =
-    "| Arm | Setting | Games | Wins | Win rate (95% CI) | Diff, points (CI) | Adj. p better | Adj. p worse | Verdict | Mean turns | Forge s/game | Time x base | Clock stops |\n" +
-    "| --- | --- | ---: | ---: | --- | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: |";
+    "| Arm | Setting | Games | Wins | Win rate (95% CI) | Win rate, decided games | Clock stops | Unread | Mean turns | Forge s/game | Forge s/turn | Time x base |\n" +
+    "| --- | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |";
   const rows = v.rows.map((r) =>
     [
       r.arm.role === "baseline" ? `**${r.arm.id}**` : r.arm.id,
@@ -330,14 +483,33 @@ export function verdictTable(v: AiVerdicts): string {
       String(r.games),
       String(r.wins),
       `${pct(r.winRate.p)} (${pct(r.winRate.lo)}-${pct(r.winRate.hi)})`,
-      r.diff ? `${pts(r.diff.d)} (${pts(r.diff.lo)}..${pts(r.diff.hi)})` : "baseline",
-      pval(r.adjustedP),
-      pval(r.adjustedPWorse),
-      r.verdict ?? "",
+      pct(r.decidedRate),
+      `${r.timeouts} (${pct(r.games > 0 ? r.timeouts / r.games : 0)})`,
+      r.unread === null ? "" : String(r.unread),
       r.turns === null ? "" : r.turns.toFixed(1),
       secs(r.msPerGame),
+      r.msPerTurn === null ? "" : (r.msPerTurn / 1000).toFixed(2),
       r.timeRatio === null ? "" : `${r.timeRatio.toFixed(2)}x`,
-      `${r.timeouts} (${pct(r.games > 0 ? r.timeouts / r.games : 0)})`,
+    ].join(" | "),
+  );
+  return [head, ...rows.map((r) => `| ${r} |`)].join("\n");
+}
+
+/** The verdict table (markdown): every comparison, counted ones first. */
+export function verdictTable(v: AiVerdicts): string {
+  const head =
+    "| Arm | Compared with | Counted | Diff, points (CI) | Adj. p better | Adj. p worse | Verdict |\n" +
+    "| --- | --- | --- | --- | ---: | ---: | --- |";
+  const ordered = [...v.comparisons.filter((c) => c.counted), ...v.comparisons.filter((c) => !c.counted)];
+  const rows = ordered.map((c) =>
+    [
+      cell(c.arm.label),
+      cell(c.reference.label),
+      c.counted ? "yes" : "no (information)",
+      `${pts(c.diff.d)} (${pts(c.diff.lo)}..${pts(c.diff.hi)})`,
+      pval(c.adjustedP),
+      pval(c.adjustedPWorse),
+      c.complete ? c.verdict : `${c.verdict} (short of the planned games)`,
     ].join(" | "),
   );
   return [head, ...rows.map((r) => `| ${r} |`)].join("\n");
@@ -353,7 +525,7 @@ export interface AiReportInput {
   probe?: string;
 }
 
-/** The markdown report of one dispatch: setup, verdict table, speed of `-mc`, profile contents, decision. */
+/** The markdown report of one dispatch: setup, arm and verdict tables, speed of `-mc`, profiles, decision. */
 export function aiReport(input: AiReportInput): string {
   const { experiment: e, night } = input;
   const v = aiVerdicts(e, night);
@@ -362,26 +534,41 @@ export function aiReport(input: AiReportInput): string {
   out.push(`# Forge AI experiment: ${e.deck.name}${night ? ` (${night.date})` : ""}`, "");
   out.push(
     `Forge ${input.forgeVersion ?? "(version unknown)"}; deck \`${e.deck.id}\` (key \`${e.deck.key}\`); ${e.arms.length} arms; ${e.gamesPerPod} games a pod.`,
-    `Planned ${e.design.gamesPerArm} games per arm (${e.design.totalGames} in all; designExperiment with seats ${e.design.seats}): detects a change of ${pts(e.design.minDetectableEffect).slice(1)} points at power ${e.design.power} (Holm, alpha ${e.design.alpha}).`,
+    `Planned ${e.design.gamesPerArm} games per arm (${e.design.totalGames} in all; designExperiment with seats ${e.design.seats}).`,
   );
   if (night) {
-    out.push(`Opponent groups played in full: ${night.groups.complete} of ${night.groups.planned}.`);
+    const planned = night.groups.planned * 4 * e.gamesPerPod;
+    out.push(
+      `Opponent groups played in full: ${night.groups.complete} of ${night.groups.planned}; ${v.gamesPlayed} games per arm judged.`,
+    );
+    if (planned !== e.design.gamesPerArm) {
+      out.push(
+        `- warning: the plan gave ${planned} games per arm, the experiment expected ${e.design.gamesPerArm}.`,
+      );
+    }
   }
-  for (const w of e.warnings) out.push(`- warning: ${w}`);
-  out.push("", "## Verdicts (core judge)", "");
-  if (v.rows.length > 0) out.push(verdictTable(v), "");
-  else out.push(`Pending run: ${v.reason}.`, "");
   out.push(
-    "Win rate: wins / games (clock stops count as games nobody won). Diff: arm minus baseline, judge's one-sided 95% bounds. Adj. p: Holm over every non-baseline arm. A worse verdict with clock stops more than 5 points above the baseline's is marked (clock).",
+    `These games detect a win-rate change of ${points(v.minDetectableEffect)} points at power ${e.design.power} (${v.families} counted famil${v.families === 1 ? "y" : "ies"} of comparisons, each at alpha ${v.familyAlpha.toFixed(3)}).`,
+  );
+  for (const w of e.warnings) out.push(`- warning: ${w}`);
+  out.push("", "## Arms", "");
+  if (v.rows.length > 0) out.push(armTable(v), "");
+  else out.push(`Pending run: ${v.reason}.`, "");
+  out.push("## Verdicts (core judge)", "");
+  if (v.comparisons.length > 0 && v.rows.length > 0) out.push(verdictTable(v), "");
+  else out.push("Pending run.", "");
+  out.push(
+    "Profile arms are compared with the Default arm (under -a every opponent runs Default, so only the deck's profile differs); the Default arm and the -mc arms with the baseline (no -a). Profile arms against the baseline are shown for information. Diff: arm minus reference, judge's one-sided bounds. Adj. p: Holm within a family; counted families split alpha 0.05 between them. A worse verdict is marked (clock) only when the arm is not worse over its decided games and its Forge time per turn is higher.",
     "",
   );
-  const mcRows = v.rows.filter((r) => r.arm.ai?.mc && !r.arm.ai.profile);
+  const mcRows = v.rows.filter((r) => isMcArm(r.arm));
   out.push("## Speed of -mc", "");
   if (mcRows.length === 0) out.push("Pending run.", "");
   else {
+    const b = v.rows[0];
     for (const r of mcRows) {
       out.push(
-        `- ${r.arm.label}: ${secs(r.msPerGame)} s a game vs ${secs(v.rows[0]?.msPerGame ?? null)} s (${r.timeRatio === null ? "?" : `${r.timeRatio.toFixed(2)}x`}); clock stops ${r.timeouts} of ${r.games} vs ${v.rows[0]?.timeouts ?? 0} of ${v.rows[0]?.games ?? 0}.`,
+        `- ${r.arm.label}: ${secs(r.msPerGame)} s a game vs ${secs(b?.msPerGame ?? null)} s (${r.timeRatio === null ? "?" : `${r.timeRatio.toFixed(2)}x`}); clock stops ${r.timeouts} of ${r.games} vs ${b?.timeouts ?? 0} of ${b?.games ?? 0}.`,
       );
     }
     out.push("");

@@ -6,6 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { armKey } from "../../src/run/ai.ts";
 import {
   type AiExperimentFile,
+  aiFamilies,
   aiReport,
   aiVerdicts,
   buildAiExperiment,
@@ -64,6 +65,8 @@ describe("buildAiExperiment (T-110)", () => {
     expect(made.request.games).toBe(288 * 6);
     expect(e.design.minDetectableEffect).toBeGreaterThan(0.05);
     expect(e.warnings.join(" ")).toMatch(/enough to detect a gain of/);
+    expect(e.warnings.join(" ")).toMatch(/One dispatch is judged on its own\./);
+    expect(e.warnings.join(" ")).not.toMatch(/nights/);
   });
 
   it("is a valid optimise request against the other archetypes, which the planner plays with equal games per arm", () => {
@@ -102,6 +105,28 @@ describe("buildAiExperiment (T-110)", () => {
     );
     const noDefault = buildAiExperiment({ deck: edgar, archetypes, profiles: ["Reckless"], games: 1000 });
     expect(noDefault.experiment.warnings.join(" ")).toMatch(/no Default\.ai among the profiles/);
+    // Capped at what the shards hold (16 x 111 = 1,776): 1,776 / 6 arms -> 296 per arm, so the plan agrees.
+    const fit = buildAiExperiment({
+      deck: edgar,
+      archetypes,
+      profiles: PROFILES,
+      games: 2192,
+      capacity: 1776,
+    });
+    expect(fit.experiment.design.gamesPerArm).toBe(296);
+    expect(fit.experiment.warnings.join(" ")).toMatch(/capped at 1776 \(what the shards can play\)/);
+    const { plan: fitted } = buildNightPlan({
+      night: "2026-12-06",
+      archetypes: fit.archetypes,
+      request: fit.request,
+      games: fit.request.games,
+      gamesPerPod: 2,
+      clockSec: 240,
+      maxShards: 16,
+      shardCapacity: 111,
+    });
+    expect(fitted.optimise?.gamesPerArm).toBe(fit.experiment.design.gamesPerArm);
+    expect(fitted.warnings).toEqual([]);
     const few = gauntlet([edgar, deck("o1"), deck("o2")]);
     expect(() =>
       buildAiExperiment({ deck: edgar, archetypes: few, profiles: PROFILES, games: 1000 }),
@@ -109,13 +134,14 @@ describe("buildAiExperiment (T-110)", () => {
   });
 });
 
-/** A night file for experiment `e`: wins and timeouts per arm (games each), pace from ms. */
+/** A night file for experiment `e`: games per arm, wins, timeouts and ms per arm; turns 30 and no unread by default. */
 function night(
   e: AiExperimentFile,
   games: number,
   wins: number[],
   timeouts: number[],
   ms: number[],
+  over: { turns?: number[]; unread?: number[]; played?: number[] } = {},
 ): OptimiseNightFile {
   const keys = e.arms.map((a) => a.key);
   return {
@@ -132,12 +158,16 @@ function night(
     })),
     gamesPerPod: 2,
     groups: { planned: games / 8, complete: games / 8 },
-    counts: keys.map((key, i) => ({ key, games, wins: wins[i] ?? 0, nights: 1 })),
+    counts: keys.map((key, i) => ({ key, games: over.played?.[i] ?? games, wins: wins[i] ?? 0, nights: 1 })),
     timeouts,
-    pace: ms.map((m) => ({ turns: 30, msPerGame: m })),
+    pace: ms.map((m, i) => ({ turns: over.turns?.[i] ?? 30, msPerGame: m, unread: over.unread?.[i] ?? 0 })),
     inTotals: true,
   };
 }
+
+/** Verdict of `arm` against `reference` (labels). */
+const verdictOf = (v: ReturnType<typeof aiVerdicts>, arm: string, reference: string) =>
+  v.comparisons.find((c) => c.arm.label === arm && c.reference.label === reference);
 
 describe("aiVerdicts and aiReport (T-110)", () => {
   const e = buildAiExperiment({
@@ -146,60 +176,125 @@ describe("aiVerdicts and aiReport (T-110)", () => {
     profiles: ["Default", "Reckless"],
     games: 1200,
   }).experiment;
-  // Arms: base, Default, Reckless, mc on; 296 games each... use what the design gave.
+  // Arms: none (baseline), Default, Reckless, mc on; 296 games each.
   const n = e.design.gamesPerArm;
+  const q = Math.round(n * 0.25);
+  const MS = [30_000, 30_000, 30_000, 30_000];
 
   it("PENDING without data", () => {
+    expect(n).toBe(296);
     expect(aiVerdicts(e, null).decision).toBe("PENDING");
     const text = aiReport({ experiment: e, night: null, profileFiles: {} });
     expect(text).toMatch(/Pending run/);
     expect(text).toMatch(/\*\*PENDING\*\*/);
   });
 
-  it("CONTINUE when a setting clearly changes the win rate (judge: better at Holm-adjusted p < 0.05)", () => {
-    const q = Math.round(n * 0.25);
-    const v = aiVerdicts(
-      e,
-      night(e, n, [q, q, Math.round(n * 0.45), q], [5, 5, 5, 5], [30_000, 30_000, 29_000, 95_000]),
-    );
-    expect(v.rows.map((r) => r.verdict)).toEqual([null, "inconclusive", "better", "inconclusive"]);
+  it("compares Default and -mc with the baseline, other profiles with Default (and with the baseline for information)", () => {
+    expect(
+      aiFamilies(e.arms).map((f) => [
+        e.arms[f.reference]?.label,
+        f.variants.map((k) => e.arms[k]?.label),
+        f.counted,
+      ]),
+    ).toEqual([
+      ["none", ["Default", "mc on"], true],
+      ["Default", ["Reckless"], true],
+      ["none", ["Reckless"], false],
+    ]);
+    const noDefault = buildAiExperiment({
+      deck: edgar,
+      archetypes,
+      profiles: ["Reckless"],
+      games: 1200,
+    }).experiment;
+    expect(
+      aiFamilies(noDefault.arms).map((f) => [
+        f.reference,
+        f.variants.map((k) => noDefault.arms[k]?.label),
+        f.counted,
+      ]),
+    ).toEqual([[0, ["Reckless", "mc on"], true]]);
+  });
+
+  it("judges at the planned sample, alpha split over the counted families; the detectable effect is reported", () => {
+    const v = aiVerdicts(e, night(e, n, [q, q, q, q], [4, 4, 4, 4], MS));
+    expect(v.families).toBe(2);
+    expect(v.familyAlpha).toBeCloseTo(0.025, 10);
+    expect(v.comparisons.every((c) => c.complete)).toBe(true);
+    expect(v.gamesPlayed).toBe(n);
+    expect(v.minDetectableEffect).toBeGreaterThan(0.08);
+    expect(v.decision).toBe("STOP");
+    expect(v.reason).toMatch(/no setting changes the win rate by \d+\.\d points or more/);
+  });
+
+  it("CONTINUE when a profile clearly beats the Default arm", () => {
+    const v = aiVerdicts(e, night(e, n, [q, q, Math.round(n * 0.45), q], [5, 5, 5, 5], MS));
+    expect(verdictOf(v, "Reckless", "Default")?.verdict).toBe("better");
+    expect(verdictOf(v, "Default", "none")?.verdict).toBe("inconclusive");
     expect(v.decision).toBe("CONTINUE");
-    expect(v.reason).toMatch(/Reckless is better/);
-    expect(v.rows[3]?.timeRatio).toBeCloseTo(95 / 30, 5);
+    expect(v.reason).toMatch(/Reckless is better than Default/);
   });
 
-  it("STOP when every setting is inconclusive; a worse result that comes from clock stops does not count", () => {
-    const q = Math.round(n * 0.25);
-    const same = aiVerdicts(
-      e,
-      night(e, n, [q, q + 2, q - 3, q], [4, 4, 4, 4], [30_000, 30_000, 30_000, 60_000]),
-    );
-    expect(same.decision).toBe("STOP");
-    // mc on: many clock stops (games nobody won), so it wins less: "worse (clock)", still STOP.
-    const slow = aiVerdicts(
-      e,
-      night(
+  it("a profile arm is judged against Default: no change there is no change, even if both differ from the baseline", () => {
+    // -a itself matters (Default 40% vs none 25%), Reckless is the same as Default.
+    const v = aiVerdicts(e, night(e, n, [q, Math.round(n * 0.4), Math.round(n * 0.4), q], [4, 4, 4, 4], MS));
+    expect(verdictOf(v, "Reckless", "Default")?.verdict).toBe("inconclusive");
+    expect(verdictOf(v, "Reckless", "none")).toMatchObject({ verdict: "better", counted: false });
+    expect(verdictOf(v, "Default", "none")?.verdict).toBe("better");
+    expect(v.decision).toBe("CONTINUE");
+    expect(v.reason).toBe("Default is better than none");
+  });
+
+  describe("clock stops", () => {
+    const stops = Math.round(n * 0.5);
+    // Baseline decided win rate: q / (n - 4) ≈ 25%.
+    const sameDecided = Math.round((q / (n - 4)) * (n - stops));
+
+    it("worse only from clock stops (decided games not worse, slower per turn): worse (clock), not counted", () => {
+      const v = aiVerdicts(
         e,
-        n,
-        [q, q, q, Math.round(n * 0.1)],
-        [4, 4, 4, Math.round(n * 0.5)],
-        [30_000, 30_000, 30_000, 200_000],
-      ),
-    );
-    expect(slow.rows[3]?.verdict).toBe("worse (clock)");
-    expect(slow.decision).toBe("STOP");
-    expect(slow.reason).toMatch(/mc on only lose games to the clock/);
-    // A worse result without extra clock stops is a real change.
-    const worse = aiVerdicts(
-      e,
-      night(e, n, [q, q, Math.round(n * 0.08), q], [4, 4, 4, 4], [30_000, 30_000, 30_000, 60_000]),
-    );
-    expect(worse.rows[2]?.verdict).toBe("worse");
-    expect(worse.decision).toBe("CONTINUE");
+        night(e, n, [q, q, q, sameDecided], [4, 4, 4, stops], [30_000, 30_000, 30_000, 200_000]),
+      );
+      expect(verdictOf(v, "mc on", "none")?.verdict).toBe("worse (clock)");
+      expect(v.decision).toBe("STOP");
+      expect(v.reason).toMatch(/mc on only lose games to the clock/);
+    });
+
+    it("stays worse (and counts) when the decided games are worse too", () => {
+      const v = aiVerdicts(
+        e,
+        night(e, n, [q, q, q, 10], [4, 4, 4, stops], [30_000, 30_000, 30_000, 200_000]),
+      );
+      expect(verdictOf(v, "mc on", "none")?.verdict).toBe("worse");
+      expect(v.decision).toBe("CONTINUE");
+    });
+
+    it("stays worse (and counts) when the arm is not slower per turn", () => {
+      // Same Forge time per turn as the baseline (more turns, not slower turns).
+      const v = aiVerdicts(
+        e,
+        night(e, n, [q, q, q, sameDecided], [4, 4, 4, stops], [30_000, 30_000, 30_000, 60_000], {
+          turns: [30, 30, 30, 60],
+        }),
+      );
+      expect(verdictOf(v, "mc on", "none")?.verdict).toBe("worse");
+      expect(v.decision).toBe("CONTINUE");
+    });
   });
 
-  it("the report has the verdict table, the cost of -mc, the profiles' differing properties and the decision", () => {
-    const q = Math.round(n * 0.25);
+  it("PENDING while results are unread (more than 1% of an arm's games) or an arm is short of the planned games", () => {
+    const unread = aiVerdicts(e, night(e, n, [q, q, 0, q], [4, 4, 4, 4], MS, { unread: [0, 0, n, 0] }));
+    expect(unread.decision).toBe("PENDING");
+    expect(unread.reason).toMatch(/could not read the result of 296 of 296 games of Reckless/);
+    const fewUnread = aiVerdicts(e, night(e, n, [q, q, q, q], [4, 4, 4, 4], MS, { unread: [0, 2, 0, 0] }));
+    expect(fewUnread.decision).toBe("STOP");
+    const short = aiVerdicts(e, night(e, n, [q, q, q, q], [4, 4, 4, 4], MS, { played: [n, n, n - 8, n] }));
+    expect(short.decision).toBe("PENDING");
+    expect(short.reason).toMatch(/288 of the 296 planned games/);
+    expect(verdictOf(short, "Reckless", "Default")?.complete).toBe(false);
+  });
+
+  it("the report has the arm and verdict tables, the cost of -mc, the profiles' differing properties and the decision", () => {
     const text = aiReport({
       experiment: e,
       night: night(e, n, [q, q, q, q], [4, 4, 4, 9], [30_000, 30_000, 30_000, 90_000]),
@@ -208,10 +303,14 @@ describe("aiVerdicts and aiReport (T-110)", () => {
       probe: "-a  AI profile per player",
     });
     expect(text).toMatch(
-      /\| Arm \| Setting \| Games \| Wins \| Win rate \(95% CI\) \| Diff, points \(CI\) \| Adj\. p better/,
+      /\| Arm \| Setting \| Games \| Wins \| Win rate \(95% CI\) \| Win rate, decided games/,
     );
-    expect(text).toMatch(/\| ai-mc-on \| mc on \| \d+ \|/);
+    expect(text).toMatch(/\| Arm \| Compared with \| Counted \| Diff, points \(CI\) \| Adj\. p better/);
+    expect(text).toMatch(/\| Reckless \| Default \| yes \|/);
+    expect(text).toMatch(/\| Reckless \| none \| no \(information\) \|/);
+    expect(text).toMatch(/\| ai-mc-on \| mc on \| 296 \|/);
     expect(text).toMatch(/mc on: 90\.0 s a game vs 30\.0 s \(3\.00x\)/);
+    expect(text).toMatch(/detect a win-rate change of \d+\.\d points/);
     expect(text).toMatch(/\| PlayAggro \| false \| true \|/);
     expect(text).not.toMatch(/\| Chance \|/);
     expect(text).toMatch(/\*\*STOP\*\*/);
@@ -278,6 +377,28 @@ describe("cli-ai prepare and report (T-110)", () => {
     expect(await main([...report, "--profiles-dir", "ai", "--out", "pub/report.md"], io)).toBe(0);
     expect(JSON.parse(outLines.at(-1) as string).decision).toBe("STOP");
     expect(readFileSync(join(dir, "pub", "report.md"), "utf8")).toMatch(/\| PlayAggro \| false \| true \|/);
+    // The plan CLI's capacity options cap the games: 2 shards x floor(2 x 100 / 1.8) = 222 -> 4 arms x 48.
+    expect(
+      await main(
+        [
+          "prepare",
+          "--archetypes",
+          "archetypes.json",
+          "--profiles-dir",
+          "ai",
+          "--out",
+          "exp2",
+          "--games",
+          "2000",
+          "--max-shards",
+          "2",
+          "--min-per-game",
+          "1.8",
+        ],
+        io,
+      ),
+    ).toBe(0);
+    expect(JSON.parse(outLines.at(-1) as string)).toMatchObject({ gamesPerArm: 48, games: 192 });
     expect(await main(["prepare", "--mc", "sometimes"], io)).toBe(2);
     expect(await main(["nope"], io)).toBe(2);
   });

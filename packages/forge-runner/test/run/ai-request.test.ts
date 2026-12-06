@@ -169,10 +169,18 @@ describe("planning and merging an AI experiment (T-110)", () => {
       [32, 0],
     ]);
     expect(m.optimise?.timeouts).toEqual([0, 0, 16]);
+    // A game whose result the parser could not read is counted per arm (the AI report waits on it).
+    const unreadGame = { ...(results[0] as GameRecord), winner: null, endReason: "unknown" };
+    const m2 = mergeNight({
+      plan: out.plan,
+      decks: out.decks,
+      shards: [{ ...shard, results: [unreadGame, ...results.slice(1)] }],
+    });
+    expect(m2.optimise?.pace?.map((p) => p.unread)).toEqual([1, 0, 0]);
     expect(m.optimise?.pace).toEqual([
-      { turns: 20, msPerGame: 30_000 },
-      { turns: 20, msPerGame: 30_000 },
-      { turns: 25, msPerGame: 90_000 },
+      { turns: 20, msPerGame: 30_000, unread: 0 },
+      { turns: 20, msPerGame: 30_000, unread: 0 },
+      { turns: 25, msPerGame: 90_000, unread: 0 },
     ]);
   });
 });

@@ -5,7 +5,9 @@
  *
  * Header (forge.view.SimulateMatch): `Ai(1)-<name> vs Ai(2)-<name> … - <n> game(s) of <format>[ seed <s>]`, where
  * `<n>` is `Lang.nounWithNumeral` (`one game`, `three games`, …). With `-a <profile>` Forge appends ` [<profile>]`
- * to each header entry (not to the player's name in the log); that case was not observed.
+ * to each header entry (not to the player's name in the log); that case was not observed. So the caller passes the
+ * profiles the process was started with, and exactly that suffix is taken off each seat's entry: a deck name that
+ * itself ends in brackets (`B [x]`) is kept as it is.
  */
 
 const HEADER = /^(Ai\(1\)-.*) - (\S+) games? of (.+?)(?: seed (-?\d+))?$/;
@@ -42,8 +44,11 @@ export interface SimHeader {
   seed: number | null;
 }
 
-/** Reads the sim header line, or null when the line is not one. */
-export function parseHeader(line: string): SimHeader | null {
+/**
+ * Reads the sim header line, or null when the line is not one. `profiles`: the `-a` profile of each seat (T-110),
+ * whose ` [<profile>]` suffix Forge adds to the header entry; only that exact suffix is removed, once.
+ */
+export function parseHeader(line: string, profiles?: readonly string[]): SimHeader | null {
   const m = HEADER.exec(line);
   if (!m?.[1] || !m[2] || !m[3]) return null;
   const parts = m[1].split(/ vs (?=Ai\(\d+\)-)/);
@@ -51,7 +56,9 @@ export function parseHeader(line: string): SimHeader | null {
   for (const [i, part] of parts.entries()) {
     const prefix = `Ai(${i + 1})-`;
     if (!part.startsWith(prefix)) return null;
-    seats.push(part.slice(prefix.length));
+    const entry = part.slice(prefix.length);
+    const suffix = profiles?.[i] === undefined ? null : ` [${profiles[i]}]`;
+    seats.push(suffix !== null && entry.endsWith(suffix) ? entry.slice(0, -suffix.length) : entry);
   }
   const word = m[2].toLowerCase();
   const games = /^\d+$/.test(word) ? Number(word) : NUMBER_WORDS.indexOf(word);
