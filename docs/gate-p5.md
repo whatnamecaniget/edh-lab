@@ -76,3 +76,7 @@ Tests: `node --test scripts/gate/optimise-gate.test.mjs` (synthetic data, also r
 F12 **PASS**: optimise run forge-nightly 47615075161 (T-118 request, `--no-half`). Weakened Edgar Markov baseline 360/992 (36.3%), original deck 398/992 (40.1%), difference +3.8 points, adjusted p 0.040, better. It is a thin pass: restoring eight staples moved the win rate by under four points and the p value is close to 0.05.
 
 F13 **PENDING**: no guide on `data`. The repo has no Actions secrets, so `guide.yml` cannot run until the owner adds `CLAUDE_CODE_OAUTH_TOKEN`. Gate status: pending (F13).
+
+## Update (2026-12-06, secret added)
+
+F13 **PASS**: guide.yml run 47669507379 wrote guide/46082da933037180.json for the restored deck; `optimise-gate.mjs --request` checked it against the full deck: 1 of 1 passes. **Gate P5: PASSED** (F12 is a thin pass, see above).

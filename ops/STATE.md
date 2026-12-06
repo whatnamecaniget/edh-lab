@@ -1,6 +1,6 @@
 # State
 
-Phase 4 done (Gate P4 PASSED 2026-12-06, nightly 47586012116). Phase 3 follow-ups T-089..T-092 and Phase 5 T-093, T-094, T-096, T-097 merged; T-095 and T-098 merged; T-099 (needs a real optimise run) next; Phase 7: T-110 experiment run, decision STOP (AI profiles/-mc change nothing detectable; T-111/112/114 dropped), T-113 and T-117 (tuned goldfish play) merged, policy files published; T-115 reduced to AI2; T-099 gate script merged, waits for a real optimise run (T-118 request); calibration refresh run 47598059565 in flight. T-117 tuned-policy UI merged (5a48bb7). Gate P7 script passed (T-115). Gate P5: F12 PASS (run 47615075161), F13 blocked on CLAUDE_CODE_OAUTH_TOKEN. Updated by local orchestrator (session 13). See ops/HANDOFF.md.
+Phase 4 done (Gate P4 PASSED 2026-12-06, nightly 47586012116). Phase 3 follow-ups T-089..T-092 and Phase 5 T-093, T-094, T-096, T-097 merged; T-095 and T-098 merged; T-099 (needs a real optimise run) next; Phase 7: T-110 experiment run, decision STOP (AI profiles/-mc change nothing detectable; T-111/112/114 dropped), T-113 and T-117 (tuned goldfish play) merged, policy files published; T-115 reduced to AI2; T-099 gate script merged, waits for a real optimise run (T-118 request); calibration refresh run 47598059565 in flight. T-117 tuned-policy UI merged (5a48bb7). Gate P7 script passed (T-115). Gate P5 PASSED (F12 run 47615075161, F13 guide run 47669507379). Updated by local orchestrator (session 13). See ops/HANDOFF.md.
 
 ## Now
 

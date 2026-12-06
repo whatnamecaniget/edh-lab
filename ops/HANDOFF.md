@@ -8,16 +8,16 @@ T-117 tuned-goldfish-policy UI (Tuned play panel + toggle, runBatch/worker polic
 
 ## In flight
 
-Nothing. Gate P5: F12 PASS (forge-nightly 47615075161); F13 blocked: repo has no Actions secrets, owner must add CLAUDE_CODE_OAUTH_TOKEN, then dispatch guide.yml (request: regenerate with scripts/gate/optimise-request.mjs) and rerun optimise-gate.mjs --request.
+Nothing. Gate P5 PASSED (secret added by owner; guide.yml works in Actions, T-097/T-098 verified).
 
 ## Next
 
-1. After T-099: Phase 5/7 gates done; check docs/PLAN.md roadmap for the next phase, write cards (writing-plans skill) or pick backlog.
+1. Phase 5 and 7 gates done; check docs/PLAN.md roadmap for the next phase, write cards (writing-plans skill) or pick backlog.
 2. Backlog: T-116 guide uses policy facts (todo, deps met: policy files exist); T-110 clock-rule threshold nit; T-095 nits; flaky e2e pod.spec 390 light; rank perf test flake; Mishra's Bauble/Coiling Oracle/Mystic Confluence models; T-100 nits; tune.test.mjs does not assert policy `options` field; optimise-gate imports apps/web optimise/model.ts (rename would break it).
 
 ## Needs you (owner)
 
-F6 live Cardmarket Wants import; Lutri override source URL; T-029 sample CSVs; repo secret CLAUDE_CODE_OAUTH_TOKEN (play guide, T-097/T-098 unverified in Actions).
+F6 live Cardmarket Wants import; Lutri override source URL; T-029 sample CSVs; (secret CLAUDE_CODE_OAUTH_TOKEN is now set).
 
 ## Auto-handoff
 

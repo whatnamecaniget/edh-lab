@@ -945,7 +945,7 @@ phase: P5 · priority: 1 · deps: T-093, T-094 · model: sonnet/medium · status
 
 ### T-099 Gate P5 verification
 
-phase: P5 · priority: 1 · deps: T-093..T-098 and a real optimise run · model: sonnet/medium · status: partial: F12 PASS (forge-nightly run 47615075161, Edgar Markov weakened baseline 36.3% vs original 40.1%, +3.8 points, adjusted p 0.040, 992 games per arm; a thin pass) ; F13 BLOCKED on the owner adding repo secret CLAUDE_CODE_OAUTH_TOKEN (gh secret list is empty), then dispatch guide.yml with the request and rerun `node scripts/gate/optimise-gate.mjs --request <req>`
+phase: P5 · priority: 1 · deps: T-093..T-098 and a real optimise run · model: sonnet/medium · status: done (Gate P5 PASSED 2026-12-06: F12 PASS run 47615075161, thin pass +3.8 points p 0.040; F13 PASS guide.yml run 47669507379, 1 of 1 guide checked against the full deck)
 paths: scripts/gate/optimise-gate.mjs (new), docs/gate-p5.md (new)
 goal: Script that reads `data` (`forge/optimise-totals.json.gz`, `guide/*.json`), runs `judge` on the accumulated counts and `checkGuide` on every guide, and prints PASS/FAIL per row: F12 (at least one variant `better` at adjusted p < 0.05 against its baseline; use a deliberately weakened baseline deck, e.g. 8 good cards swapped for filler, so the effect is large enough to detect), F13 (every guide passes the card-name check).
 acceptance: all rows PASS, or the gate is marked failed with the blocking task listed. Until a real run exists the status is "pending run".
