@@ -111,6 +111,23 @@ function listFiles(root: string): string[] {
   return out;
 }
 
+/**
+ * Deletes the files directly in `dir` whose name starts with `<night>-`: the leftovers of an earlier run on the
+ * same date. Pod ids restart at a0001 each run, so a kept log or replay under a reused id would open a different
+ * game than the one in the new results file. Other nights are left to the --keep-days rule. Returns the count.
+ */
+export function removeNightFiles(dir: string, night: string): number {
+  if (!existsSync(dir)) return 0;
+  let n = 0;
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (!name.startsWith(`${night}-`) || statSync(p).isDirectory()) continue;
+    rmSync(p, { force: true });
+    n++;
+  }
+  return n;
+}
+
 export function main(argv: readonly string[], io: CliIo): Promise<number> {
   return runCli(io, HELP, () => {
     if (argv.includes("--help") || argv.includes("-h")) {
@@ -153,6 +170,13 @@ export function main(argv: readonly string[], io: CliIo): Promise<number> {
     }
     // Every kept log (also those of a shard that did not finish): <shard>/logs/calibration/* go to
     // calibration-logs/ (T-075's results directory), the rest to logs/ (T-080's replay sample).
+    // Same-night leftovers go first. A regular run owns logs/ and replays/ (pod ids <night>-aNNNN), a run with
+    // calibration pods owns calibration-logs/ (<night>-cNNNN); neither touches the other's directories.
+    if (regular) {
+      removeNightFiles(join(out, "logs"), plan.night);
+      removeNightFiles(join(out, "replays"), plan.night);
+    }
+    if (calibration) removeNightFiles(join(out, "calibration-logs"), plan.night);
     let logs = 0;
     for (const dir of dirs) {
       for (const rel of listFiles(join(dir, "logs"))) {
