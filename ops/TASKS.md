@@ -733,7 +733,7 @@ acceptance:
 
 ### T-082 Gate P4 verification (F9-F11, calibration)
 
-phase: P4 · priority: 1 · deps: T-074, T-075, T-077, T-079, T-081 + owner push + first nightly run · model: sonnet/medium · status: todo
+phase: P4 · priority: 1 · deps: T-074, T-075, T-077, T-079, T-081 + owner push + first nightly run · model: sonnet/medium · status: gate FAILED first run (F10/F11, blocked by T-088); re-run `node scripts/gate/forge-gate.mjs --strict` after one clean nightly on a new date
 paths: docs/gate-p4.md, scripts/gate/forge-gate.mjs
 goal: Verify the P4 done-when checks with evidence in the format of docs/gate-p1.md: (1) F9 >= 2,000 games in one nightly run within free Actions limits, with win rates and intervals; (2) F10 every claim in a sample report has resolvable evidence; (3) F11 any 5 nightly games open and play to the end; (4) calibration table within tolerance or a follow-up task per miss; (5) unknown cards < 2% of archetype cards.
 acceptance: all rows PASS, or the gate is marked failed with the blocking task listed. Until the repo is pushed and a nightly has run, the gate status is "pending run" and the orchestrator works on the Phase 3 follow-ups.
@@ -788,7 +788,7 @@ GATE P4 RESULT (T-082 builder, branch t/T-082): F9 PASS (2,350 games), calibrati
 
 ### T-088 Nightly merge: remove same-night leftovers of logs and replays
 
-phase: P4 · priority: 1 · deps: T-082 · model: sonnet/medium · status: todo
+phase: P4 · priority: 1 · deps: T-082 · model: sonnet/medium · status: done (merged; reviewer APPROVE; strict gate re-run pending a clean nightly)
 paths: packages/forge-runner/src/run/cli-merge.ts, packages/forge-runner/src/run/merge.ts, packages/forge-runner/test/run/**, docs/forge-notes.md
 goal: Kept logs and replays under `forge/` always belong to the results file of the same night. Pod ids restart at `a0001` each run and the merge copies new files over whatever is on `data`, so a second run on one date leaves the first run's files under ids the new results reuse.
 acceptance:

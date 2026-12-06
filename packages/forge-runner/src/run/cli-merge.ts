@@ -117,7 +117,7 @@ function listFiles(root: string): string[] {
  * game than the one in the new results file. Other nights are left to the --keep-days rule. Returns the count.
  */
 export function removeNightFiles(dir: string, night: string): number {
-  if (!existsSync(dir)) return 0;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(night) || !existsSync(dir)) return 0;
   let n = 0;
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
