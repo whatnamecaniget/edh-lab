@@ -926,13 +926,21 @@ acceptance:
 - e2e with a mocked guide: sections render, card names link to images, missing-guide state shown; Playwright screenshots 390/768/1440 both themes; visual review average >= 8, none < 7; axe no serious/critical; Lighthouse as CI thresholds.
   commands: pnpm --filter web test && pnpm check && pnpm build
 
+### T-119 Fix double-counted rotations in AI experiment report
+
+phase: P7 · priority: 3 · deps: none · model: haiku/medium · status: todo
+paths: packages/forge-runner/src/run/ai-experiment.ts (+ its test)
+goal: line ~540 computes `night.groups.planned * 4 * e.gamesPerPod`, but groups already include the 4 rotations, so the "plan gave N games per arm" warning in the AI report is 4x off. Fix and add a test.
+acceptance: report for a night with groups.planned=G and gamesPerPod=P says G*P games per arm; forge-runner tests green.
+commands: pnpm --filter @edh-lab/forge-runner test && pnpm check
+
 ### T-118 Headless optimise request for Gate P5
 
 phase: P5 · priority: 1 · deps: T-093, T-094 · model: sonnet/medium · status: done (merged via t/T-118; sonnet review APPROVE). `scripts/gate/optimise-request.mjs` builds the weakened-baseline request (Edgar Markov, 8 good cards swapped for filler, variants restore all / restore 4). Use `--no-half` (2 arms need 992 games/arm, fits one night) — 3 arms need 1256 = 2 nights. Nit: ai-experiment.ts:540 multiplies groups.planned by 4 again (groups already include rotations) so the AI report warning "plan gave N games per arm" may fire spuriously.
 
 ### T-099 Gate P5 verification
 
-phase: P5 · priority: 1 · deps: T-093..T-098 and a real optimise run · model: sonnet/medium · status: todo
+phase: P5 · priority: 1 · deps: T-093..T-098 and a real optimise run · model: sonnet/medium · status: script merged (t/T-099, opus review APPROVE); gate PENDING until the real optimise run exists: after forge-ai-experiment finishes, dispatch forge-nightly with the T-118 request (`--no-half`), then run `node scripts/gate/optimise-gate.mjs --request <file>` and write the result into docs/gate-p5.md; also needs a guide run for F13
 paths: scripts/gate/optimise-gate.mjs (new), docs/gate-p5.md (new)
 goal: Script that reads `data` (`forge/optimise-totals.json.gz`, `guide/*.json`), runs `judge` on the accumulated counts and `checkGuide` on every guide, and prints PASS/FAIL per row: F12 (at least one variant `better` at adjusted p < 0.05 against its baseline; use a deliberately weakened baseline deck, e.g. 8 good cards swapped for filler, so the effect is large enough to detect), F13 (every guide passes the card-name check).
 acceptance: all rows PASS, or the gate is marked failed with the blocking task listed. Until a real run exists the status is "pending run".
