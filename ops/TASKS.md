@@ -796,3 +796,43 @@ acceptance:
 - Before copying a run's `logs/`, `replays/` (and `calibration-logs/` for a calibration run), delete the existing files of the same night prefix (`<night>-*`) in `--out`; other nights untouched (still pruned by `--keep-days`). Unit test: `--out` with stale `<night>-a0001` and `<night>-a0999` files plus an older night: after merge only this run's files and the older night remain. Calibration and nightly runs on the same date must not delete each other's files (different directories or id prefix: check).
 - After merge and one clean `forge-nightly` run: `node scripts/gate/forge-gate.mjs --strict` exits 0.
   commands: pnpm --filter @edh-lab/forge-runner test && pnpm check && pnpm build
+
+## Phase 3/4 follow-ups (cards written by orchestrator session 10)
+
+### T-089 Goldfish engine fixes: tutor mask, Treasure makers, second pass, safe draws
+
+phase: P3 · priority: 3 · deps: none · model: opus/high · status: todo
+paths: packages/core/src/sim/engine.ts, packages/core/src/sim/mana.ts, packages/core/src/sim/types.ts, packages/core/src/sim/cost.ts, tests under packages/core/src/sim (new test files `engine-followups.test.ts`), docs/gate-p3.md (Gaps table only). Do NOT touch profile.ts, models.ts, compile.ts, mulligan.ts.
+goal: Close the engine gaps listed in docs/gate-p3.md "Gaps": (1) tutors respect a card-type mask (artifact creature tutor must not fetch an artifact-only tutor target and vice versa; add an optional `mask` to the tutor effect type in types.ts, engine honours it; absent mask = any card as today), (2) a spell that makes Treasure creates single-use mana permanents (carry over to later turns, CR 111.10a) instead of being a one-phase ritual, (3) after each cast in a main phase the hand is re-scanned so a card skipped earlier is reconsidered (second pass, bounded loop, still deterministic and allocation-free per game), (4) draw spells are not cast with a nearly empty library (cast only if library size > drawn count + 1) so a draw spell cannot deck the caster by policy (CR 704.5b still applies to the natural draw).
+acceptance:
+
+- Tests (titles cite CR numbers): `CR 111.10a: a spell that makes Treasure leaves single-use mana for the next turn`, `CR 704.5b: draw spell is not cast with a nearly empty library`, tutor mask test (creature-only mask never fetches a noncreature card), second-pass test (ramp spell then a 4-drop castable in the same turn).
+- Existing tests, exact-maths checks (within 1% of hypergeometric) and the goldfish gate still pass; perf: `pnpm --filter @edh-lab/core test` includes the >= 100k games/min bench and it must not regress by more than 10% (report numbers before/after).
+- docs/gate-p3.md Gaps rows for these four are updated to "fixed (T-089)".
+  commands: pnpm --filter @edh-lab/core test && pnpm check && pnpm build
+  notes: Profile/model data that would feed `mask` and the Treasure flag is T-090's job; this task only adds the engine support plus tests that build profiles by hand. Keep the new type fields optional so T-090 can land in either order.
+
+### T-090 Goldfish profiles and hand models: identity narrowing, note-only flags, draw models
+
+phase: P3 · priority: 3 · deps: none (feeds T-089 fields; optional fields) · model: sonnet/medium · status: todo
+paths: packages/core/src/sim/profile.ts, packages/core/src/sim/models.ts, packages/core/src/sim/compile.ts, tests under packages/core/src/sim (new test file `models-followups.test.ts`), docs/gate-p3.md (Gaps rows for these items). Do NOT touch engine.ts, mana.ts, types.ts (if a type field is needed, ask via a TODO in the report, do not edit).
+goal: (1) Hand-modelled "any colour" mana is narrowed to the deck's colour identity (CR 903.4), as text profiles already do; (2) a note-only hand model keeps the text-derived flags (so removing a model's numbers does not drop e.g. haste/tutor flags); (3) add hand models for the ~20 most common draw/loot cards among commanders in the data (Rhystic Study-style engines excluded; plain "draw N", "draw N then discard M", cantrips), using the existing model format.
+acceptance:
+
+- Tests: `CR 903.4: any-colour hand model only makes colours in the deck identity`, note-only model keeps text flags, each new draw model loads and compiles (table test over all new entries).
+- Bench deck (apps/web or core fixture used by bench.ts): count of unmodelled draw cards drops (report before/after).
+- `pnpm --filter @edh-lab/core test` green, goldfish gate maths unchanged.
+  commands: pnpm --filter @edh-lab/core test && pnpm check && pnpm build
+  notes: Use `git fetch origin data --depth 1` for real card data; models format is in models.ts.
+
+### T-091 Web follow-ups: bench disposal, shared batch handler, progress throttle; replay nits
+
+phase: P3/P4 · priority: 3 · deps: none · model: sonnet/medium · status: todo
+paths: apps/web/src/routes/lab/bench/+page.svelte, apps/web/src/lib/goldfish/** (runner.ts, GoldfishLab.svelte, worker file, tests), packages/forge-runner/src/replay/build.ts, packages/forge-runner/src/replay/file.ts, packages/forge-runner/test/replay/**, packages/forge-runner/src/run/types.ts (only to split replay warnings from MAX_WARNINGS), tests.
+goal: Web: the bench page disposes its runner on unmount; the batch handler is shared between the worker and the inline fallback (one function, two callers); progress live region is throttled (<= 1 announcement per 2 s, final result always announced). Replay (T-083 nits): BOUNCED also matches the "to their owners' hands" form, fix the stale comment in replay/file.ts, replay warnings no longer share the MAX_WARNINGS cap with game warnings (own cap), and a cli test asserts the replay file ids, not only the count.
+acceptance:
+
+- Unit tests for each item (runner dispose called on unmount, throttle with fake timers, BOUNCED plural form on a real log line fixture, separate caps).
+- `pnpm check && pnpm test && pnpm build` green; no visual change, so no screenshots needed (UI behaviour only; reviewer confirms).
+  commands: pnpm --filter @edh-lab/web test && pnpm --filter @edh-lab/forge-runner test && pnpm check && pnpm build
+  notes: e2e mock pod ids may stay as they are.
