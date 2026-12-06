@@ -1057,7 +1057,7 @@ commands: node scripts/gate/tune-gate.mjs && pnpm check && pnpm test && pnpm bui
 
 ### T-116 Guide: use the tuned policy and AI notes (optional, after T-113)
 
-phase: P7 · priority: 3 · deps: T-113, T-097 · model: sonnet/medium · status: todo
+phase: P7 · priority: 3 · deps: T-113, T-097 · model: sonnet/medium · status: done (merged session 15; sonnet review APPROVE after one round: checker made conservative, skips any sentence that is not a plain "keep" statement). Nit: goldfish numbers in the guide prompt still come from default play; turn numbers unchecked
 paths: packages/guide/src/**, docs/guide-notes.md
 goal: When `policy/<deckKey>.json` exists, include its numbers (mulligan rule, land order, key turns) in the guide prompt as facts the writer must not contradict, and have the checker flag guide numbers that disagree with them.
 acceptance: mocked-SDK tests: facts appear in the prompt; a guide contradicting the policy facts is retried with the error; no policy file → behaviour unchanged.

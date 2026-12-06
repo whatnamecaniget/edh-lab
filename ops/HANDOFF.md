@@ -1,4 +1,4 @@
-# Handoff (local orchestrator, 2026-12-06, session 14 -> 15) — read this first, then ops/STATE.md, ops/TASKS.md
+# Handoff (local orchestrator, 2026-12-07, session 15 -> 16) — read this first, then ops/STATE.md, ops/TASKS.md
 
 Local rules (unchanged): repo D:\Claude\edh-lab; max 3 builder/reviewer agents; models/effort per ORCHESTRATOR §5; builders create `t/<id>` from `origin/main` (fetch first), never reuse old worktrees; a different agent reviews every task (opus/high for sim/rules/stats/workflow/security logic, sonnet/medium otherwise); after CHANGES re-review via SendMessage to the same reviewer; UI tasks: reviewer READS ALL screenshots (avg >= 8, none < 7). Windows: build `MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab pnpm build`; Playwright: start `cd apps/web && MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab ./node_modules/.bin/vite preview --port <P> --strictPort` in background, `PW_PORT=<P> PW_CHANNEL=chrome ./node_modules/.bin/playwright test e2e/<spec>`. Merge reviewed branches in the main checkout (--no-ff); push only when check, test, build ALL pass (chain with &&; `pull --rebase` flattens merge commits, avoid). Run `pnpm exec biome format --write ops docs` before committing. NEVER `gh run watch` (poll `gh run view` in a sleep loop). workflow_dispatch with big inputs: write {ref,inputs} JSON and `gh api repos/{owner}/{repo}/actions/workflows/<f>/dispatches --input file`. Owner chats with the session: answer briefly.
 
@@ -12,7 +12,7 @@ T-121 cards written (TASKS.md). T-121a merged: goldfish pre-filter (core prefilt
 
 ## In flight
 
-Nothing.
+forge-nightly run 47715230944 (dispatched 2026-12-07 00:16 local, real optimise, Edgar Markov weakened vs restored variants made with `optimise-request.mjs --prefilter`, 2,184 games, request in scratch, goldfish deltas under meta.goldfish: restore-all -0.98, half -0.62, rest -0.37). When done, read forge/optimise-*.json.gz on `data`; compare win/score deltas with goldfish deltas; record in docs/optimiser-notes.md. T-116 merged (session 15).
 
 ## Next
 
