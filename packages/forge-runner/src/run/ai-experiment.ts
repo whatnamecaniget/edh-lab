@@ -537,7 +537,8 @@ export function aiReport(input: AiReportInput): string {
     `Planned ${e.design.gamesPerArm} games per arm (${e.design.totalGames} in all; designExperiment with seats ${e.design.seats}).`,
   );
   if (night) {
-    const planned = night.groups.planned * 4 * e.gamesPerPod;
+    // A group is one rotation of a triple (already x4 in planOptimise), so the planned games per arm are groups x gamesPerPod.
+    const planned = night.groups.planned * e.gamesPerPod;
     out.push(
       `Opponent groups played in full: ${night.groups.complete} of ${night.groups.planned}; ${v.gamesPlayed} games per arm judged.`,
     );
