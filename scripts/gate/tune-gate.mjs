@@ -36,16 +36,37 @@ export function checkAI1(notesText) {
   return { status: "PENDING", detail: "docs/forge-ai-notes.md has no Decision section saying STOP" };
 }
 
-/** Why a policy file does not count (empty list = it counts). */
+/**
+ * Why a policy file does not count (empty list = it counts). Mirrors core claimImprovement
+ * (packages/core/src/sim/tune.ts): objective interval below zero, gain (-mean) >= objective.minEffect, key turn
+ * mean <= 0. A disagreement with the file's own improved flag is named, in either direction.
+ */
 export function policyProblems(file, minGames = 1000) {
+  if (file?.unreadable) return ["unreadable: " + file.unreadable];
   const h = file?.heldOut;
   if (!h || !h.before || !h.after || !h.difference || !h.keyTurnDifference) return ["no held-out comparison"];
   const out = [];
-  if (file.improved !== true) out.push("improved is not true");
+  const minEffect = file.objective?.minEffect;
+  const hasMin = typeof minEffect === "number" && Number.isFinite(minEffect);
+  if (!hasMin) out.push("objective.minEffect is missing");
+  const gain = -h.difference.mean;
+  const belowZero = h.difference.hi < 0;
+  const enough = hasMin && gain >= minEffect;
+  const keyOk = h.keyTurnDifference.mean <= 0;
+  if (!belowZero) out.push("the 95% interval of the objective difference includes zero");
+  if (hasMin && !enough) out.push("gain under minEffect (" + gain.toFixed(4) + " < " + minEffect + ")");
+  if (!keyOk) out.push("the key turn is later on average");
   if (!(h.after.objective < h.before.objective)) out.push("after does not beat before on the objective");
-  if (!(h.difference.hi < 0)) out.push("the 95% interval of the objective difference includes zero");
-  if (!(h.keyTurnDifference.mean <= 0)) out.push("the key turn is later on average");
   if (!(h.games >= minGames)) out.push("only " + h.games + " held-out games (need " + minGames + ")");
+  if (hasMin) {
+    const claim = belowZero && enough && keyOk;
+    if (claim && file.improved !== true)
+      out.push("file says improved " + file.improved + " but claimImprovement says true (disagreement)");
+    if (!claim && file.improved === true)
+      out.push("file says improved true but claimImprovement says false (disagreement)");
+  }
+  if (file.improved !== true && !out.some((p) => p.includes("disagreement")))
+    out.push("improved is not true");
   return out;
 }
 
@@ -59,7 +80,7 @@ export function checkAI2(files, { minGames = 1000 } = {}) {
     const h = f.heldOut;
     return (
       "- " +
-      (f.deck?.name ?? "?") +
+      (f.deck?.name ?? (f.unreadable ? "policy file" : "?")) +
       " (" +
       (f.deckKey ?? "?") +
       "): improved " +
@@ -152,6 +173,7 @@ function makeSource(opts) {
 }
 
 export function parseArgv(argv) {
+  let explicitRef = false;
   const o = { ref: "origin/data", notes: join(REPO, "docs", "forge-ai-notes.md"), minGames: 1000 };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
@@ -161,9 +183,11 @@ export function parseArgv(argv) {
       argv[i + 1] !== undefined
     ) {
       const v = argv[++i];
+      if (k === "--ref") explicitRef = true;
       o[k.slice(2).replace(/-(\w)/g, (_, c) => c.toUpperCase())] = k === "--min-games" ? Number(v) : v;
     } else throw new Error("bad argument: " + k);
   }
+  if (o.data && explicitRef) throw new Error("--ref and --data cannot be used together");
   if (!(Number.isFinite(o.minGames) && o.minGames >= 0)) throw new Error("--min-games must be a number >= 0");
   return o;
 }
@@ -187,7 +211,13 @@ function main() {
       .list("policy")
       .filter((p) => POLICY_FILE.test(p))
       .sort()
-      .map((p) => JSON.parse(source.read(p).toString("utf8")));
+      .map((p) => {
+        try {
+          return JSON.parse(source.read(p).toString("utf8"));
+        } catch (e) {
+          return { unreadable: p + " (" + e.message + ")" };
+        }
+      });
   } catch (e) {
     console.error("cannot read policy files: " + e.message);
     process.exit(2);

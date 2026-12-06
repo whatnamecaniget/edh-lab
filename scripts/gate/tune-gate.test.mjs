@@ -13,6 +13,7 @@ const ok = (over = {}, held = {}) => ({
   deckKey: "k1",
   deck: { name: "D" },
   improved: true,
+  objective: { minEffect: 0.02, maxTurns: 10 },
   heldOut: {
     games: 2000,
     before: { objective: 3 },
@@ -69,6 +70,54 @@ test("AI2 does not count a later key turn, too few games, or improved:false", ()
 
 test("AI2 passes when one of several files counts", () => {
   assert.equal(checkAI2([ok({ improved: false }), ok({ deckKey: "k2" })]).status, "PASS");
+});
+
+const small = { difference: { mean: -0.0135, lo: -0.017, hi: -0.01 } };
+
+test("AI2 does not count improved:true when the gain is under minEffect, and flags the disagreement", () => {
+  const r = checkAI2([ok({}, small)]);
+  assert.equal(r.status, "FAIL");
+  assert.match(r.lines[0], /gain under minEffect/);
+  assert.match(r.lines[0], /disagreement/);
+});
+
+test("AI2 Shorikai shape: improved:false, interval below zero, gain 0.0135 names minEffect", () => {
+  const r = checkAI2([ok({ improved: false }, small)]);
+  assert.equal(r.status, "FAIL");
+  assert.match(r.lines[0], /gain under minEffect/);
+  assert.doesNotMatch(r.lines[0], /disagreement/);
+});
+
+test("AI2 flags improved:false when claimImprovement would say true", () => {
+  const r = checkAI2([ok({ improved: false })]);
+  assert.equal(r.status, "FAIL");
+  assert.match(r.lines[0], /disagreement/);
+});
+
+test("AI2 reports a missing objective.minEffect without crashing", () => {
+  const r = checkAI2([ok({ objective: undefined })]);
+  assert.equal(r.status, "FAIL");
+  assert.match(r.lines[0], /minEffect is missing/);
+});
+
+test("AI2 reports an unreadable file and still evaluates the others", () => {
+  const r = checkAI2([{ unreadable: "policy/x.json (bad)" }, ok({ deckKey: "k2" })]);
+  assert.equal(r.status, "PASS");
+  assert.match(r.lines[0], /does not count: unreadable/);
+  assert.match(r.lines[1], /COUNTS/);
+});
+
+test("parseArgv rejects --ref with --data", () =>
+  assert.throws(() => parseArgv(["--ref", "origin/data", "--data", "x"]), /together/));
+
+test("CLI: one broken policy file is reported, --ref with --data exits 2", () => {
+  const notes = notesFile(notesStop);
+  const d = dataDir([ok()]);
+  writeFileSync(join(d, "policy", "broken.json"), "{nope");
+  const r = run(["--data", d, "--notes", notes]);
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /does not count: unreadable/);
+  assert.equal(run(["--data", d, "--ref", "origin/data"]).status, 2);
 });
 
 test("parseArgv rejects unknown options", () => assert.throws(() => parseArgv(["--nope"])));
