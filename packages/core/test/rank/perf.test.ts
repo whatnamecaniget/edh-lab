@@ -91,20 +91,39 @@ function world() {
 /** The 500 ms target; shared CI runners are slower and noisier, so CI allows 1,000 ms. */
 const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
 const LIMIT_MS = env?.CI ? 1000 : 500;
+const TIMED_RUNS = 5;
+
+/**
+ * Regression sensitivity: the assertion is on the median of 5 timed runs (after one warm-up), so a
+ * single slow run caused by other test processes does not fail it. A genuine 2x regression moves the
+ * median from M to 2M; it fails when 2M > LIMIT_MS, i.e. when the baseline median M exceeds LIMIT_MS / 2.
+ * To check locally, temporarily multiply the ranking time (or lower LIMIT_MS) and confirm the test fails.
+ */
+function median(xs: readonly number[]): number {
+  const sorted = [...xs].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)] as number;
+}
 
 describe("rankCommanders performance", () => {
-  it(`ranks 500 commanders for 5,000 owned cards in under ${LIMIT_MS} ms`, () => {
+  it(`ranks 500 commanders for 5,000 owned cards in under ${LIMIT_MS} ms (median of ${TIMED_RUNS})`, () => {
     const w = world();
-    // Warm-up run (JIT), then the measured one.
+    // Warm-up run (JIT), not timed.
     rankCommanders(w.collection, w.cards, w.edhrec, w.combos, w.roles);
-    const start = performance.now();
-    const ranked = rankCommanders(w.collection, w.cards, w.edhrec, w.combos, w.roles);
-    const ms = performance.now() - start;
-    console.log(`rankCommanders: ${ranked.length} commanders in ${ms.toFixed(0)} ms`);
+    const times: number[] = [];
+    let ranked: ReturnType<typeof rankCommanders> = [];
+    for (let i = 0; i < TIMED_RUNS; i++) {
+      const start = performance.now();
+      ranked = rankCommanders(w.collection, w.cards, w.edhrec, w.combos, w.roles);
+      times.push(performance.now() - start);
+    }
+    const med = median(times);
+    console.log(
+      `rankCommanders: ${ranked.length} commanders, runs [${times.map((t) => t.toFixed(0)).join(", ")}] ms, median ${med.toFixed(0)} ms (limit ${LIMIT_MS} ms)`,
+    );
     expect(ranked).toHaveLength(500);
     expect(ranked.some((r) => r.breakdown.combos.completeCount + r.breakdown.combos.nearCount > 0)).toBe(
       true,
     );
-    expect(ms).toBeLessThan(LIMIT_MS);
+    expect(med).toBeLessThan(LIMIT_MS);
   });
 });
