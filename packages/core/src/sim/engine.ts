@@ -99,6 +99,19 @@
  *    was played that turn.
  *  - `createGameState(deck, opts)` reads maxTurns, opponents, firstDraw and the removal turns from `opts`;
  *    `playGame` must get the same options (it reads only `opts.mulligan` itself).
+ *
+ * Play policy (T-113): `createGameState(deck, opts, policy)` takes the decisions above from a `Policy`
+ * (policy.ts); its mulligan fields reach the game through `opts.mulligan` (`withPolicy`). With
+ * `DEFAULT_POLICY` (the default) every game is exactly the one described above. The other settings:
+ *  - `landTapped` / `landColoursFirst` change the order of the land-drop tie-breaks in (a);
+ *  - `rampFirst` 1: every ramp card that can be paid is cast after (c) and (d), before planning (the one
+ *    adding the most mana this turn, first in hand on ties); 2: the same before the commander (c);
+ *  - `drawFirst`: card draw that can be paid (the most cards, first in hand on ties) right after that;
+ *  - `cheapFirst`: the plan (e) prefers lower mana values instead of higher ones;
+ *  - `holdOnceMana`: while a commander is in the command zone, or the deck has combos and none has been
+ *    assembled yet, single-use mana (Treasures, Lotus Petal, ritual mana) pays only for commanders and combo
+ *    pieces, and (g) casts a ritual only when it lets one of those be cast; after that it is spent as usual;
+ *  - `discardLandsAbove`: the cleanup discard drops a land first while more lands than this are in hand.
  */
 import {
   addManaSource,
@@ -111,6 +124,7 @@ import {
   totalMana,
 } from "./mana.ts";
 import { openingHand } from "./mulligan.ts";
+import { DEFAULT_POLICY, type Policy } from "./policy.ts";
 import { type Rng, shuffle } from "./rng.ts";
 import type { CardProfile, CompiledDeck, GameRecord, GoldfishOptions, ManaCost } from "./types.ts";
 import { CARD_TYPE, MANA } from "./types.ts";
@@ -221,6 +235,15 @@ export interface GameState {
   readonly keep: number;
   readonly hasWinCombo: boolean;
 
+  // ----- play policy (T-113), read from `Policy` -----
+  readonly polLandTapped: number;
+  readonly polLandColoursFirst: boolean;
+  readonly polRamp: number;
+  readonly polDraw: boolean;
+  readonly polCheap: boolean;
+  readonly polHold: boolean;
+  readonly polDiscardLands: number;
+
   // ----- zones (reset each game) -----
   /** Library: lib[libTop..libSize) is the library, top first. */
   readonly lib: Uint16Array;
@@ -326,8 +349,15 @@ const KIND_CODE: Readonly<Record<CardProfile["kind"], number>> = {
 
 const clamp8 = (n: number): number => Math.max(0, Math.min(n, MAX_MANA));
 
-/** Builds the per-deck tables and zone buffers for `playGame`. */
-export function createGameState(deck: CompiledDeck, opts: GoldfishOptions): GameState {
+/**
+ * Builds the per-deck tables and zone buffers for `playGame`, playing with `policy` (its mulligan fields
+ * are not read here: they reach `playGame` through `opts.mulligan`, see `withPolicy`).
+ */
+export function createGameState(
+  deck: CompiledDeck,
+  opts: GoldfishOptions,
+  policy: Readonly<Policy> = DEFAULT_POLICY,
+): GameState {
   const profiles = deck.profiles;
   const n = profiles.length;
   const u8 = (): Uint8Array => new Uint8Array(n);
@@ -501,6 +531,13 @@ export function createGameState(deck: CompiledDeck, opts: GoldfishOptions): Game
     identity: deck.identity,
     keep: deck.identity | (hasC ? MANA.C : 0),
     hasWinCombo: deck.combos.some((c) => c.win !== null),
+    polLandTapped: policy.landTapped,
+    polLandColoursFirst: policy.landColoursFirst !== 0,
+    polRamp: policy.rampFirst,
+    polDraw: policy.drawFirst !== 0,
+    polCheap: policy.cheapFirst !== 0,
+    polHold: policy.holdOnceMana !== 0,
+    polDiscardLands: policy.discardLandsAbove,
     lib: new Uint16Array(Math.max(libSize, HAND_SIZE)),
     libSize,
     libTop: 0,
@@ -786,14 +823,16 @@ function heldBack(s: GameState, j: number, tier: number): boolean {
  * Pays `cost` with X = `x` in tiers: non-creature repeatable sources (lands, rocks) first, then mana
  * creatures too (tapping one keeps it from attacking, CR 508.1a), then single-use sources. Returns the mana
  * spent, −1 when it cannot be paid. With `commit`, single-use permanents remember the mana they have left
- * and creatures that tapped for mana are marked tapped for this turn.
+ * and creatures that tapped for mana are marked tapped for this turn. With `holdOnce`, single-use sources
+ * are not spent (the last tier is skipped when the pool has any).
  */
-function payCost(s: GameState, cost: ManaCost, x: number, commit: boolean): number {
+function payCost(s: GameState, cost: ManaCost, x: number, commit: boolean, holdOnce = false): number {
   const pool = s.pool;
   const before = totalMana(pool);
   const count = pool.count;
+  const tiers = holdOnce && s.poolOnceN > 0 ? 2 : 3;
   let ok = false;
-  for (let tier = 0; tier < 3 && !ok; tier++) {
+  for (let tier = 0; tier < tiers && !ok; tier++) {
     // Skip a tier that would hold nothing back beyond the next one.
     if (tier === 0 && s.poolCreatureN === 0) continue;
     if (tier === 1 && s.poolOnceN === 0) continue;
@@ -951,7 +990,9 @@ function planNext(s: GameState): number {
   for (let h = 0; h < s.handN; h++) {
     const p = s.hand[h] as number;
     if (!plannable(s, p) || !canPay(s.pool, s.cost[p] as ManaCost)) continue;
-    pushItem(s, h, s.need[p] as number, s.mv[p] as number, ((s.flags[p] as number) & F_RAMP) !== 0);
+    // Items are ordered by this key, highest first: mana value, or (cheapFirst) the reverse.
+    const order = s.polCheap ? MAX_MANA - (s.mv[p] as number) : (s.mv[p] as number);
+    pushItem(s, h, s.need[p] as number, order, ((s.flags[p] as number) & F_RAMP) !== 0);
   }
   if (s.itemN === 0) return -1;
   sortItems(s);
@@ -1071,13 +1112,15 @@ function chooseLand(s: GameState): number {
     }
     const gain = popcount(colours & s.identity & ~s.fieldColours);
     const nColours = popcount(colours);
-    let better = best < 0 || gain > bestGain;
-    if (!better && gain === bestGain) {
-      if (tapped !== bestTapped) {
+    let better: boolean;
+    if (best < 0) better = true;
+    else if (gain !== bestGain && (s.polLandColoursFirst || tapped === bestTapped)) better = gain > bestGain;
+    else if (tapped !== bestTapped) {
+      if (s.polLandTapped === 0) {
         if (need < 0) need = manaNeeded(s) ? 1 : 0;
         better = need === 1 ? !tapped : tapped;
-      } else better = nColours > bestColours || (nColours === bestColours && amount > bestAmount);
-    }
+      } else better = s.polLandTapped === 1 ? !tapped : tapped;
+    } else better = nColours > bestColours || (nColours === bestColours && amount > bestAmount);
     if (better) {
       best = h;
       bestGain = gain;
@@ -1273,10 +1316,21 @@ function resolve(s: GameState, p: number): void {
   draw(s, s.drawCast[p] as number);
 }
 
+/**
+ * Policy `holdOnceMana`: is single-use mana held now? Only while a commander is in the command zone, or the
+ * deck has combos and none has been assembled yet.
+ */
+function holding(s: GameState): boolean {
+  if (!s.polHold) return false;
+  for (let c = 0; c < s.commandZone.length; c++) if (s.commandZone[c]) return true;
+  return s.deck.combos.length > 0 && s.rec.comboTurn === 0;
+}
+
 /** Casts hand card `h`; false (and the card is skipped until the next cast) when it cannot be paid. */
 function castFromHand(s: GameState, h: number, x: number): boolean {
   const p = s.hand[h] as number;
-  const spent = payCost(s, s.cost[p] as ManaCost, x, true);
+  const hold = ((s.flags[p] as number) & F_PIECE) === 0 && holding(s);
+  const spent = payCost(s, s.cost[p] as ManaCost, x, true, hold);
   if (spent < 0) {
     skipCard(s, p);
     return false;
@@ -1314,6 +1368,48 @@ function castFreeRamp(s: GameState): boolean {
   return false;
 }
 
+/** Policy `rampFirst`: casts the payable ramp card adding the most mana this turn (first in hand on ties). */
+function castRamp(s: GameState): boolean {
+  let pick = -1;
+  let most = -1;
+  for (let h = 0; h < s.handN; h++) {
+    const p = s.hand[h] as number;
+    if (((s.flags[p] as number) & F_RAMP) === 0 || !plannable(s, p)) continue;
+    if ((s.rampNow[p] as number) <= most || !canPay(s.pool, s.cost[p] as ManaCost)) continue;
+    pick = h;
+    most = s.rampNow[p] as number;
+  }
+  if (pick < 0) return false;
+  // A card that cannot be paid after all is skipped (castFromHand): look again without it.
+  return castFromHand(s, pick, 0) || castRamp(s);
+}
+
+/** Policy `drawFirst`: casts the payable card drawing the most on resolution (first in hand on ties). */
+function castDraw(s: GameState): boolean {
+  let pick = -1;
+  let most = 0;
+  for (let h = 0; h < s.handN; h++) {
+    const p = s.hand[h] as number;
+    if ((s.drawCast[p] as number) <= most || !plannable(s, p)) continue;
+    if (!canPay(s.pool, s.cost[p] as ManaCost)) continue;
+    pick = h;
+    most = s.drawCast[p] as number;
+  }
+  if (pick < 0) return false;
+  return castFromHand(s, pick, 0) || castDraw(s);
+}
+
+/**
+ * The casts that come before planning: the commander (c) and self-paying mana sources (d); with the policy,
+ * ramp (before or after the commander) and card draw. True when a card was cast.
+ */
+function castFirst(s: GameState): boolean {
+  if (s.polRamp === 2 && castRamp(s)) return true;
+  if (castCommanders(s) || castFreeRamp(s)) return true;
+  if (s.polRamp === 1 && castRamp(s)) return true;
+  return s.polDraw && castDraw(s);
+}
+
 function castXSpell(s: GameState): boolean {
   for (let h = 0; h < s.handN; h++) {
     const p = s.hand[h] as number;
@@ -1329,10 +1425,14 @@ function castXSpell(s: GameState): boolean {
   return false;
 }
 
-/** Can some spell in hand (not a ritual) or a commander be paid now? */
-function anythingPayable(s: GameState): boolean {
+/**
+ * Can some spell in hand (not a ritual) or a commander be paid now? With `keyOnly` (`holdOnceMana`) only
+ * combo pieces in hand count, besides the commanders.
+ */
+function anythingPayable(s: GameState, keyOnly: boolean): boolean {
   for (let h = 0; h < s.handN; h++) {
     const p = s.hand[h] as number;
+    if (keyOnly && ((s.flags[p] as number) & F_PIECE) === 0) continue;
     if (plannable(s, p) && canPay(s.pool, s.cost[p] as ManaCost)) return true;
   }
   for (let c = 0; c < s.commandZone.length; c++) {
@@ -1353,7 +1453,7 @@ function tryRitual(s: GameState): boolean {
     let enables = false;
     if (payCost(s, s.cost[p] as ManaCost, 0, false) >= 0) {
       addPoolEntry(s, s.manaColours[p] as number, s.manaAmount[p] as number, -1, true);
-      enables = anythingPayable(s);
+      enables = anythingPayable(s, holding(s));
     }
     restoreAmounts(s, s.snapshot, count);
     s.poolOnceN = onceN;
@@ -1439,7 +1539,7 @@ function mainPhase(s: GameState): void {
   for (let action = 0; action < MAX_ACTIONS && !s.decked; action++) {
     playLands(s);
     checkCombos(s);
-    if (castCommanders(s) || castFreeRamp(s)) {
+    if (castFirst(s)) {
       clearSkips(s);
       continue;
     }
@@ -1518,7 +1618,7 @@ function chooseDiscard(s: GameState): number {
       bestMv = s.mv[p] as number;
     }
   }
-  if (lands >= 3) return firstLand;
+  if (lands > s.polDiscardLands) return firstLand;
   if (best >= 0) return best;
   if (firstLand >= 0) return firstLand;
   return 0;
