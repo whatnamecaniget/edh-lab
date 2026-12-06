@@ -870,7 +870,7 @@ acceptance:
 
 ### T-094 Forge-runner: optimise plan, equal-opponent pods and results (nightly path)
 
-phase: P5 · priority: 1 · deps: T-093 · model: opus/high · status: built on t/T-094 (a5b6768), opus review running
+phase: P5 · priority: 1 · deps: T-093 · model: opus/high · status: done (merged 1497273 via t/T-094; opus review CHANGES (same-date experiments wiped totals) then fixed + re-review APPROVE; copy-data.sh now copies optimise files)
 paths: packages/forge-runner/src/run/plan.ts, packages/forge-runner/src/run/pod.ts, packages/forge-runner/src/run/merge.ts, packages/forge-runner/src/run/types.ts (only what is needed), packages/forge-runner/test/run/**, .github/workflows/forge-nightly.yml, docs/forge-notes.md
 goal: A request with `purpose: "optimise"` (schema stays 1, new optional field) plans pods so that the baseline and every variant face the SAME opponent decks in the same number of games and seats (paired by opponent pod, one request deck per pod), writes `forge/optimise-<night>.json.gz` (per deck key: games, wins, per-opponent wins), and the merge accumulates into `forge/optimise-totals.json.gz` keyed by `deckKey` so repeat nights add up. Normal requests behave exactly as before.
 acceptance:
