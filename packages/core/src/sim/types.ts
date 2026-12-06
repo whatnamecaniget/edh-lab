@@ -35,6 +35,21 @@ export type CardKind = "land" | "creature" | "permanent" | "spell";
 
 export type TutorFilter = "any" | "creature" | "artifact" | "enchantment" | "instant" | "sorcery" | "land";
 
+/** Bit set of card types (CR 205.2a); kindred is not tracked. */
+export type CardTypeMask = number;
+
+/** The `CardTypeMask` bit of each card type. */
+export const CARD_TYPE = {
+  artifact: 1,
+  creature: 2,
+  enchantment: 4,
+  instant: 8,
+  land: 16,
+  planeswalker: 32,
+  sorcery: 64,
+  battle: 128,
+} as const;
+
 /** What the simulator knows about one card. Filled by `profileCard` (T-051); declared here. */
 export interface CardProfile {
   oid: string;
@@ -72,13 +87,33 @@ export interface CardProfile {
     /** A basic land card (CR 205.4c). Filled by `compileDeck` (T-055); absent = not basic. */
     basic?: boolean;
   };
-  /** A nonland mana source: rocks, dorks (`sick`), rituals and Treasure makers (`once`). */
-  mana?: { amount: number; colours: ColourMask; sick: boolean; once: boolean };
+  /**
+   * A nonland mana source: rocks, dorks (`sick`), rituals and Treasure makers (`once`). With `treasure`
+   * the card creates `amount` Treasure tokens as it resolves (CR 111.10a): single-use mana of `colours`
+   * that is ready at once and stays on the battlefield across turns until spent; the card itself is then
+   * not a mana source. Absent `treasure`, a spell with `mana` is a ritual (its mana lasts this phase only).
+   */
+  mana?: { amount: number; colours: ColourMask; sick: boolean; once: boolean; treasure?: boolean };
   /** Land ramp: lands put onto the battlefield and into hand; `types` 0 = any basic. */
   rampLands?: { battlefield: number; tapped: boolean; hand: number; types: ColourMask };
   draw?: { onCast: number; perTurn: number };
   extraLandDrops?: number;
-  tutor?: { filter: TutorFilter; to: "hand" | "battlefield" | "top" };
+  /**
+   * A tutor. `filter` reads the profile kind (see engine.ts). `mask` narrows it by card type (CR 205.2a):
+   * the found card must have at least one of the types in `mask`, or every one of them with `maskAll`
+   * ("an artifact creature card" = artifact | creature with `maskAll`). Absent `mask` = no narrowing.
+   */
+  tutor?: {
+    filter: TutorFilter;
+    to: "hand" | "battlefield" | "top";
+    mask?: CardTypeMask;
+    maskAll?: boolean;
+  };
+  /**
+   * Card types of the card (front face), for tutor masks. Absent = read from `kind`: land, creature,
+   * spell = instant or sorcery, permanent = artifact, enchantment, planeswalker or battle.
+   */
+  cardTypes?: CardTypeMask;
   power: number;
   haste: boolean;
   /** Where the behaviour came from: Oracle text patterns, a hand model, or nothing. */
