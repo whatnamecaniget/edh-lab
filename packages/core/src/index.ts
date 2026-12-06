@@ -7,6 +7,7 @@ export * from "./commander.ts";
 export * from "./deck.ts";
 export * from "./gauntlet/index.ts";
 export * from "./matchup/index.ts";
+export * from "./optimise/index.ts";
 export * from "./pod/index.ts";
 export * from "./rank/index.ts";
 export * from "./replay/index.ts";
