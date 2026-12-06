@@ -814,7 +814,7 @@ acceptance:
 
 ### T-090 Goldfish profiles and hand models: identity narrowing, note-only flags, draw models
 
-phase: P3 · priority: 3 · deps: none (feeds T-089 fields; optional fields) · model: sonnet/medium · status: todo
+phase: P3 · priority: 3 · deps: none (feeds T-089 fields; optional fields) · model: sonnet/medium · status: done (merged cf22f19 via t/T-090; opus review CHANGES (text notes) then fixed; env-gated top-300 test fails on Phyrexian Altar also on clean main, predates; optional later: Mishra's Bauble, Coiling Oracle, Mystic Confluence models)
 paths: packages/core/src/sim/profile.ts, packages/core/src/sim/models.ts, packages/core/src/sim/compile.ts, tests under packages/core/src/sim (new test file `models-followups.test.ts`), docs/gate-p3.md (Gaps rows for these items). Do NOT touch engine.ts, mana.ts, types.ts (if a type field is needed, ask via a TODO in the report, do not edit).
 goal: (1) Hand-modelled "any colour" mana is narrowed to the deck's colour identity (CR 903.4), as text profiles already do; (2) a note-only hand model keeps the text-derived flags (so removing a model's numbers does not drop e.g. haste/tutor flags); (3) add hand models for the ~20 most common draw/loot cards among commanders in the data (Rhystic Study-style engines excluded; plain "draw N", "draw N then discard M", cantrips), using the existing model format.
 acceptance:
