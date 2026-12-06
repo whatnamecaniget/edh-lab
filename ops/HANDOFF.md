@@ -12,7 +12,7 @@ Nothing. Gate P5 PASSED (secret added by owner; guide.yml works in Actions, T-09
 
 ## Next
 
-1. Phase 5 and 7 gates done; check docs/PLAN.md roadmap for the next phase, write cards (writing-plans skill) or pick backlog.
+1. Owner asked (2026-12-06) how to improve optimiser gains: see T-121 (a/b/c) in TASKS; write full cards then build, a before c. Also T-116. Phase 5 and 7 gates done; check docs/PLAN.md roadmap for the next phase, write cards (writing-plans skill) or pick backlog.
 2. Backlog: T-116 guide uses policy facts (todo, deps met: policy files exist); T-110 clock-rule threshold nit; T-095 nits; flaky e2e pod.spec 390 light; rank perf test flake; Mishra's Bauble/Coiling Oracle/Mystic Confluence models; T-100 nits; tune.test.mjs does not assert policy `options` field; optimise-gate imports apps/web optimise/model.ts (rename would break it).
 
 ## Needs you (owner)

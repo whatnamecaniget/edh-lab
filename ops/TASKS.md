@@ -1071,3 +1071,13 @@ goal: Goldfish page offers "Use tuned play" when a policy file exists for the de
 acceptance: e2e with mocked policy file: panel shown, toggle changes the labelled results; missing file shows nothing; screenshots 390/768/1440 both themes saved to apps/web/test-results/screens/policy-_.png; reviewer reads ALL, avg >= 8, none < 7; axe clean; default (toggle off) results identical to today.
 commands: pnpm --filter web test && pnpm check && MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab pnpm build
 notes: T-113 output format in docs/goldfish-notes.md and packages/core/src/sim/policy.ts; no policy file exists until policy-tune.yml has been dispatched once (needs a request input like the nightly).
+
+### T-121 Optimiser upgrade: cheaper, sharper tests (owner asked 2026-12-06 how to get better gains)
+
+phase: P8 · priority: 2 · deps: T-099 · model: opus/high · status: todo (cards T-121a..c below are the plan; write full cards before building)
+Evidence: Gate P5 F12 passed thinly: restoring 8 top staples gave +3.8 points (p 0.040) with 992 games per arm; the design detects about 6.6 points. Real upgrade swaps are smaller than that, so most budget upgrades are undetectable with win/loss alone.
+
+- T-121a Cheaper filter first: score every candidate variant with the goldfish engine (thousands of games in seconds: key turn, mana spent, role counts) and send only the top 2-3 to Forge. Reuses T-113 objective. Needs a validity check that goldfish gain predicts Forge gain (calibration data exists, T-075/T-084).
+- T-121b More signal per game: judge on placement or a points score (1st..4th, turns survived, damage) instead of win/loss only; keeps same opponents in same seats. Needs a new statistic in core judge/design and parsing of placements from Forge logs (check parser already reads them).
+- T-121c Smarter candidates: variants are consecutive groups of 5 swaps (candidates.ts), so a verdict cannot say which swap helped. Test the single best swaps one at a time (successive halving, as T-111 designed), then combine winners and confirm on fresh seeds; add sequential stopping to save games. Feed verdicts back into the upgrader's value scores (which roles or categories actually win).
+  Also consider: structural changes (land count, ramp/removal/draw counts) rather than card-for-card swaps; goldfish already shows large effects there.
