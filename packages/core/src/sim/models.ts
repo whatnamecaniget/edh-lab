@@ -109,7 +109,7 @@ export const HAND_MODELS: Readonly<Record<string, CardModel>> = {
   // Fact or Fiction
   "437b2dab-15e0-4b9a-a204-58622d37a3b3": {
     draw: { onCast: 3, perTurn: 0 },
-    note: "Three cards net: assumes the opponent's split leaves a pile of three; the other pile is lost.",
+    note: "Three cards net: optimistic, assumes the opponent's split leaves you a pile of three; the other pile is lost.",
   },
   // Stock Up
   "2251e34e-4ce8-4452-9dc6-d8cce8583996": {
@@ -119,7 +119,7 @@ export const HAND_MODELS: Readonly<Record<string, CardModel>> = {
   // Experimental Augury
   "2ee08dcd-5558-45be-b619-8a550f3865ad": {
     draw: { onCast: 1, perTurn: 0 },
-    note: "One card net: looks at three and keeps one; the later cheaper copy of the effect is ignored.",
+    note: "One card net: looks at three and keeps one; proliferate is ignored.",
   },
   // Expressive Iteration
   "c7aecca5-2f67-4245-ab2d-e723d8b23a67": {
@@ -154,17 +154,17 @@ export const HAND_MODELS: Readonly<Record<string, CardModel>> = {
   // Cut a Deal
   "8b5cffd5-5db3-4151-9275-d91387554412": {
     draw: { onCast: 1, perTurn: 0 },
-    note: "Draws one: assumes one opponent draws a card, giving one draw back.",
+    note: "Draws one: counts one opponent, like the default goldfish (opponents: 1); every opponent draws and you draw one per opponent, so it is pessimistic with 3 opponents.",
   },
   // Flame of Anor
   "ecd49d85-9c8c-4cc9-9a83-072ecd433677": {
     draw: { onCast: 2, perTurn: 0 },
-    note: "Draws two (the first mode); the damage mode is ignored.",
+    note: "Draws two (the first mode); the destroy-artifact mode and the two-mode option for a Wizard are ignored.",
   },
   // Combustible Gearhulk
   "3494a575-f68e-4e78-9f6b-142cd8a0edea": {
     draw: { onCast: 3, perTurn: 0 },
-    note: "Draws three: assumes the opponent lets you draw rather than mill and cast.",
+    note: "Draws three: optimistic, assumes the opponent chooses to let you draw rather than mill and cast.",
   },
   // Kozilek, Butcher of Truth
   "7b8528b0-71eb-4c9e-bed9-aa2d2e84038f": {
@@ -179,7 +179,7 @@ export const HAND_MODELS: Readonly<Record<string, CardModel>> = {
   // Dictate of Kruphix
   "be74a4c1-d569-4203-b28a-3e2ac6a82990": {
     draw: { onCast: 0, perTurn: 1 },
-    note: "One extra card per turn; opponents' extra draws and the revealed top card are ignored.",
+    note: "One extra card per turn; opponents' extra draws and flash are ignored.",
   },
   // Kami of the Crescent Moon
   "38cfe4a0-6ead-435b-9f86-928205c0a52c": {

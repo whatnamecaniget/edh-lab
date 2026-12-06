@@ -107,7 +107,7 @@ Top 10 EDHREC single commanders in the snapshot: see the script's first line (it
 | Combo assembled                            | none: 0 combos reachable for this deck (so the kill figures rest on damage alone, without Y'shtola's triggers) |
 | Kill by turn 10                            | 30.4%, all by damage; median never                                                                             |
 
-Coverage detail: 2 modelled, 50 text-only (profiled from Oracle text and Tagger tags), 34 unmodelled. The unmodelled ones are mostly removal (Swords to Plowshares, Vindicate), draw (Dig Through Time, Frantic Search, Curiosity, Syphon Mind), counterspells, sweepers, recursion, two tutors and two protection cards; the script prints the full list.
+Coverage detail: 2 modelled, 50 text-only (profiled from Oracle text and Tagger tags), 34 unmodelled. The unmodelled ones are mostly removal (Swords to Plowshares, Vindicate), draw (Dig Through Time, Frantic Search, Curiosity, Syphon Mind), counterspells, sweepers, recursion, two tutors and two protection cards; the script prints the full list. Since T-090: Dig Through Time and Cut a Deal are modelled (24 draw hand models in all).
 
 ## Gaps (what is not modelled and visibly skews this deck)
 

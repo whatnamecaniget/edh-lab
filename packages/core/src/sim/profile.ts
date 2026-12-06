@@ -816,8 +816,9 @@ function unmodelledRoles(p: TextProfile, tags: readonly string[], flags: readonl
 }
 
 /**
- * CR 903.4 / CR 106.5: a hand model that taps for "any colour" (all five bits) only makes the colours of the deck
- * identity, like a text profile (`anyColour`). Other masks are left as written. Returns a copy where it changes.
+ * Simulator simplification: a hand model that taps for "any colour" (all five bits) only makes the colours of the
+ * deck identity, like a text profile (`anyColour`). Harmless, because every cost in the deck is within the identity
+ * (CR 903.4). Other masks are left as written. Returns a copy where it changes.
  */
 function narrowAnyColour<T extends Omit<CardProfile, "unmodelled" | "source">>(
   p: T,
