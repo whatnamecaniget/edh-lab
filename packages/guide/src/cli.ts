@@ -135,6 +135,7 @@ export async function main(argv: readonly string[], io: CliIo, deps: CliDeps = d
       model: args.model,
       ...(args.deck ? { deckId: args.deck } : {}),
       goldfishGames: args.goldfishGames,
+      policyDir: data,
     });
     log.info(
       `cost estimate $${writer.costUsd().toFixed(2)} (the SDK's API-price figure; see docs/guide-notes.md)`,
