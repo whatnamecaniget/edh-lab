@@ -13,6 +13,9 @@
  * - `logs/calibration/<pod id>.log.gz`: every calibration pod's stdout (T-075 reads this folder on its own;
  *   only the final attempt of a retried pod is kept, so no game is counted twice).
  * - `decks/d001.dck` …: the decks as played.
+ *
+ * A deck with an AI setting (T-110, `ai: { profile?, mc? }` on a request deck) starts its pods' Forge with `-a` (one
+ * profile per seat, "Default" for the others) and/or `-mc`; those pods' records carry the seats' settings (`ai`).
  */
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -20,6 +23,7 @@ import { gzipSync } from "node:zlib";
 import type { Gauntlet, PodPlan } from "@edh-lab/core";
 import { DEFAULT_CLOCK_SEC, DEFAULT_XMX, OOM_RETRY_XMX } from "../forge.ts";
 import { convertLogToReplayFile } from "../replay/file.ts";
+import { type AiSetting, hasPodAi, type PodAi, parseAi, podAi } from "./ai.ts";
 import { type DeckFile, deckFiles, type Layouts } from "./decks.ts";
 import { forgeJarIn } from "./jar.ts";
 import { DEFAULT_SAMPLE_PODS, pickSample } from "./plan.ts";
@@ -103,6 +107,19 @@ export const CALIBRATION_LOG_DIR = "calibration";
 /** Where a calibration pod's log goes (relative to the shard's outDir). T-075 reads these. */
 export const calibrationLogPath = (podId: string): string => `logs/${CALIBRATION_LOG_DIR}/${podId}.log.gz`;
 
+/**
+ * Each deck's AI setting (T-110: request decks may carry `ai`), checked, by deck id. Throws on a bad one before
+ * anything is played.
+ */
+export function deckAi(decks: Gauntlet): Map<string, AiSetting> {
+  const out = new Map<string, AiSetting>();
+  for (const d of decks.decks) {
+    const ai = (d as { ai?: unknown }).ai;
+    if (ai !== undefined) out.set(d.id, parseAi(ai, `deck ${d.id}`));
+  }
+  return out;
+}
+
 function seatFiles(pod: PodPlan, byId: ReadonlyMap<string, DeckFile>): DeckFile[] {
   return pod.seats.map((id) => {
     const f = byId.get(id);
@@ -128,6 +145,19 @@ export async function runShard(opts: RunShardOptions): Promise<ShardResult> {
   for (const f of files) writeFileSync(join(deckDir, f.file), f.text);
   const byId = new Map(files.map((f) => [f.id, f]));
   const seats = new Map(opts.plan.map((p) => [p.id, seatFiles(p, byId)]));
+  const aiById = deckAi(opts.decks);
+  /** Per pod with an AI setting: Forge's `-a` / `-mc` and the per-seat settings recorded with its games. */
+  const podAis = new Map<string, { forge: PodAi; seats: (AiSetting | null)[] }>();
+  for (const p of opts.plan) {
+    const settings = p.seats.map((id) => aiById.get(id));
+    let forge: PodAi;
+    try {
+      forge = podAi(settings);
+    } catch (e) {
+      throw new Error(`pod ${p.id}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    if (hasPodAi(forge)) podAis.set(p.id, { forge, seats: settings.map((s) => s ?? null) });
+  }
 
   const jar = opts.jar ?? forgeJarIn(opts.forgeDir);
   if (!jar) throw new Error(`no Forge desktop jar in ${opts.forgeDir} (run scripts/forge/install.mjs)`);
@@ -155,6 +185,7 @@ export async function runShard(opts: RunShardOptions): Promise<ShardResult> {
 
   const attempt = async (pod: PodPlan, xmx = opts.xmx): Promise<{ raw: RawRun; out: PodOutcome }> => {
     const run = runOf(pod);
+    const ai = podAis.get(pod.id);
     const raw = await runPod({
       pod,
       files: (seats.get(pod.id) as DeckFile[]).map((f) => f.file),
@@ -163,9 +194,12 @@ export async function runShard(opts: RunShardOptions): Promise<ShardResult> {
       jar,
       ...run,
       ...(xmx ? { xmx } : {}),
+      ...(ai ? { ai: ai.forge } : {}),
       ...(opts.command ? { command: opts.command } : {}),
     });
-    return { raw, out: podOutcome(raw, pod, run.games) };
+    const out = podOutcome(raw, pod, run.games, ai?.forge.profiles);
+    if (ai) out.results = out.results.map((r) => ({ ...r, ai: ai.seats }));
+    return { raw, out };
   };
 
   const writeReplays = async (

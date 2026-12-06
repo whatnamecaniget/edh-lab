@@ -14,7 +14,6 @@
  */
 import {
   createRng,
-  deckKey,
   deriveSeed,
   type Gauntlet,
   type GauntletDeck,
@@ -24,17 +23,23 @@ import {
   planPods,
   type Rng,
 } from "@edh-lab/core";
+import { type AiSetting, armKey, parseAi } from "./ai.ts";
 import { DO_NOTHING_IDS, doNothingDecks } from "./decks.ts";
-import { type NightPlan, type OptimisePlan, PLAN_SCHEMA } from "./types.ts";
+import { type NightPlan, type OptimiseArm, type OptimisePlan, PLAN_SCHEMA } from "./types.ts";
 
 export type Opponents = "archetypes" | "pod" | "both";
 
-/** A request deck: a gauntlet deck that may carry its core `deckKey` (T-094; checked by `parseRequest`). */
-export type RequestDeck = GauntletDeck & { key?: string };
+/**
+ * A request deck: a gauntlet deck that may carry its key (T-094; checked by `parseRequest`) and an AI setting
+ * (T-110: Forge's `-a` profile and `-mc` for this deck's seat). The key is `armKey`: core `deckKey`, plus the AI
+ * tag when the deck has `ai`.
+ */
+export type RequestDeck = GauntletDeck & { key?: string; ai?: AiSetting };
 
 /**
  * The workflow's `request` input (T-078): `{ schema: 1, games, opponents, gauntlet }`, plus since T-094 an optional
- * `purpose: "optimise"` (schema stays 1) and an optional `key` on each deck.
+ * `purpose: "optimise"` (schema stays 1) and an optional `key` on each deck; since T-110 an optional `ai` on each
+ * deck (`{ profile?, mc? }`), which is part of the deck's key.
  */
 export interface ForgeRequest {
   schema: number;
@@ -96,8 +101,8 @@ const isUnmatched = (v: unknown): boolean =>
 
 /**
  * Checks one request deck. With `keyed` (an optimise request) or a `key` on the deck, it also checks `unmatched`
- * (part of the key) and that a given key is core's `deckKey` of the deck exactly as sent, so the app and the
- * runner can never name one list with two keys.
+ * (part of the key) and that a given key is the deck's `armKey` exactly as sent (core `deckKey`, plus the AI tag
+ * when it has `ai`), so the app and the runner can never name one arm with two keys.
  */
 function checkDeck(v: unknown, i: number, keyed: boolean): RequestDeck {
   const bad = (what: string): never => {
@@ -118,13 +123,14 @@ function checkDeck(v: unknown, i: number, keyed: boolean): RequestDeck {
     bad("cards");
   }
   if (v.key !== undefined && typeof v.key !== "string") bad("key");
+  if (v.ai !== undefined) parseAi(v.ai, `request: deck ${i + 1}`);
   const deck = v as unknown as RequestDeck;
   if (!keyed && deck.key === undefined) return deck;
   if (v.unmatched !== undefined && !isUnmatched(v.unmatched)) bad("unmatched");
-  const key = deckKey(deck);
+  const key = armKey(deck);
   if (deck.key !== undefined && deck.key !== key) {
     throw new Error(
-      `request: deck ${i + 1} (${deck.id}) has key ${deck.key}, which does not match its list (${key}): build the request again`,
+      `request: deck ${i + 1} (${deck.id}) has key ${deck.key}, which does not match its list${deck.ai ? " and AI setting" : ""} (${key}): build the request again`,
     );
   }
   return deck.key === undefined ? { ...deck, key } : deck;
@@ -149,11 +155,24 @@ function checkExperiment(decks: readonly RequestDeck[], opponents: Opponents): v
     const first = keys.get(key);
     if (first !== undefined) {
       throw new Error(
-        `request: decks ${first + 1} and ${i + 1} have the same list (key ${key}): every variant must differ from the baseline and from each other`,
+        `request: decks ${first + 1} and ${i + 1} have the same list and AI setting (key ${key}): every variant must differ from the baseline and from each other`,
       );
     }
     keys.set(key, i);
   });
+}
+
+/**
+ * Request decks that may meet in one pod (opponents "pod" or "both") cannot ask for different `-mc` modes: it is one
+ * flag per Forge process.
+ */
+function checkSharedMc(decks: readonly RequestDeck[]): void {
+  const modes = [...new Set(decks.flatMap((d) => (d.ai?.mc ? [d.ai.mc] : [])))];
+  if (modes.length > 1) {
+    throw new Error(
+      `request: decks that can meet in one pod ask for different Monte Carlo modes (${modes.join(", ")}); -mc is one flag per Forge process`,
+    );
+  }
 }
 
 /** Validates the parsed `request` input; throws a plain message naming what is wrong. */
@@ -178,6 +197,7 @@ export function parseRequest(v: unknown): ForgeRequest {
   const decks = g.decks.map((d, i) => checkDeck(d, i, optimise));
   if (decks.length === 0) throw new Error("request: the gauntlet has no decks");
   if (optimise) checkExperiment(decks, v.opponents);
+  else if (v.opponents !== "archetypes") checkSharedMc(decks);
   return {
     schema: 1,
     games,
@@ -355,11 +375,14 @@ export function planOptimise(input: OptimiseInput): { pods: PodPlan[]; optimise:
   return {
     pods,
     optimise: {
-      arms: arms.map((d, i) => ({
-        id: d.id,
-        key: d.key ?? deckKey(d),
-        role: i === 0 ? "baseline" : "variant",
-      })),
+      arms: arms.map(
+        (d, i): OptimiseArm => ({
+          id: d.id,
+          key: d.key ?? armKey(d),
+          role: i === 0 ? "baseline" : "variant",
+          ...(d.ai ? { ai: d.ai } : {}),
+        }),
+      ),
       groups,
       gamesPerArm: triples * SEATS * gamesPerPod,
     },

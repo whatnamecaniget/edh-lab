@@ -1,0 +1,344 @@
+name: forge-ai-experiment
+
+# Forge AI experiment (T-110, docs/forge-ai-notes.md): does any AI profile shipped with the pinned Forge, or -mc on,
+# change one deck's win rate? Manually dispatched; one dispatch produces every number the notes need.
+#
+#   plan     installs Forge, reads its AI profiles (res/ai/*.ai) and what `sim --help` and the bytecode of the sim
+#            entry point say about -a and -mc (the probe), then `cli-ai.ts prepare` makes an optimise request: the
+#            deck under test as a baseline (no setting, what the nightly plays) plus one arm per profile and one per
+#            Monte Carlo mode (default "on"), sized with core designExperiment at 8 seats (4 seats x 2 games a pod).
+#            `plan` gives every arm the same opponent triples, seats and seeds (planOptimise, T-094).
+#   shard    the nightly's shard job: Forge starts with -a <profile per seat> and/or -mc for the arms' pods.
+#   publish  merge into forge/ai-experiment/ on `data` (never copied into the app: copy-data.sh only takes
+#            forge/<file> at the top; never pruned: the nightly's 14-day rule skips ai-experiment/, and this merge
+#            keeps 3,650 days), then `cli-ai.ts report`: per-arm win rate, decided-game win rate, mean turns,
+#            Forge seconds a game and a turn, clock stops and unread results; core judge's verdicts (profiles
+#            against the Default arm, Default and -mc against the baseline); the profiles' differing properties
+#            and the CONTINUE / STOP / PENDING decision. The report is the run's step summary and
+#            forge/ai-experiment/report-<date>.md.
+#
+# Budget (do not exceed the nightly's): at most 2,192 games, and at most what the shards hold (prepare gets the
+# plan's capacity options: 16 x floor(2 x 100 / 1.8) = 1,776), so the plan plays exactly the games per arm the
+# experiment expects. Default 1,728 = 6 arms x 288 games on up to MAX_SHARDS 16 shards of 2 Forge processes, like
+# the nightly. MIN_PER_GAME 1.8 (nightly 1.45) leaves room for
+# slower -mc games: an -mc game cannot outlast Forge's CLOCK_SEC clock, so even if every -mc game ran into it the
+# slowest shard would need about 100 minutes. The plan job refuses to start while forge-nightly is queued or running
+# (forge-nightly starts 04:23 UTC and runs ~2.5 h): both use most of GitHub Free's 20 parallel jobs.
+
+on:
+  workflow_dispatch:
+    inputs:
+      deck:
+        description: "Archetype deck under test (id, name or commander name from archetypes.json)"
+        required: false
+        default: "Edgar Markov"
+      games:
+        description: "Games for the whole experiment (all arms); at most 2192"
+        required: false
+        default: "1728"
+      mc:
+        description: "Monte Carlo modes to try, comma-separated (on, max, off), or none"
+        required: false
+        default: "on"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: forge-ai-experiment
+  cancel-in-progress: false
+
+env:
+  MAX_SHARDS: "16"
+  CONCURRENCY: "2"
+  BUDGET_MIN: "100"
+  MIN_PER_GAME: "1.8"
+  GAMES_PER_POD: "2"
+  CLOCK_SEC: "240"
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: Refuse to start while forge-nightly is queued or running
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          busy=0
+          for status in queued in_progress; do
+            n="$(gh run list --repo "${{ github.repository }}" --workflow forge-nightly.yml --status "$status" --json databaseId --jq length)"
+            busy=$((busy + n))
+          done
+          if [ "$busy" -gt 0 ]; then
+            echo "::error::forge-nightly is queued or running: dispatch the AI experiment after it has finished"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - run: corepack enable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache Forge
+        uses: actions/cache@v4
+        with:
+          path: .forge
+          key: forge-${{ hashFiles('packages/forge-runner/forge-version.json') }}
+
+      - name: Install Forge (no-op when the cache hit)
+        run: node scripts/forge/install.mjs .forge
+
+      - name: Fetch archetypes.json and cards.json.gz from `data`
+        run: |
+          set -uo pipefail
+          mkdir -p "$RUNNER_TEMP/in"
+          if git fetch --depth 1 origin data; then
+            for f in archetypes.json cards.json.gz; do
+              git show "FETCH_HEAD:$f" > "$RUNNER_TEMP/in/$f" || rm -f "$RUNNER_TEMP/in/$f"
+            done
+          fi
+          if [ ! -f "$RUNNER_TEMP/in/archetypes.json" ]; then
+            echo "::error::archetypes.json is not on the data branch: run the data-weekly workflow once"
+            exit 1
+          fi
+
+      # What the pinned Forge ships and how its sim mode reads -a and -mc, read from the install (not from memory).
+      - name: Probe Forge's AI profiles and the -a / -mc options
+        run: |
+          set -uo pipefail
+          ai="$RUNNER_TEMP/plan/ai"
+          mkdir -p "$ai/profiles"
+          jar="$(jq -r .jar packages/forge-runner/forge-version.json)"
+          ls -la .forge/res/ai > "$ai/res-ai.txt" 2>&1 || echo "no res/ai directory" > "$ai/res-ai.txt"
+          cp .forge/res/ai/*.ai "$ai/profiles/" 2>/dev/null || true
+          (cd .forge && timeout 180 java -Djava.awt.headless=true -jar "$jar" sim --help) > "$ai/sim-help.txt" 2>&1 || true
+          # Bytecode (constants included) of the sim entry point, the profile loader and the property names.
+          for name in SimulateMatch AiProfileUtil AiProps; do
+            cls="$(unzip -Z1 ".forge/$jar" | grep -E "(^|/)$name\.class$" | head -1)"
+            if [ -n "$cls" ]; then
+              javap -p -c -constants -classpath ".forge/$jar" "${cls%.class}" > "$ai/$name.javap.txt" 2>&1 || true
+            else
+              echo "class $name not found in $jar" > "$ai/$name.javap.txt"
+            fi
+          done
+          {
+            echo "## res/ai"; cat "$ai/res-ai.txt"
+            echo; echo "## sim --help (lines about -a, -mc)"; grep -n -i -E '(^|\s)-(a|mc)\b|profile|monte' "$ai/sim-help.txt" || true
+            echo; echo "## SimulateMatch: strings and calls about AI profiles and simulation"
+            grep -n -i -E 'ldc.*String (a|mc|on|max|off)$|profile|simulat|monte' "$ai/SimulateMatch.javap.txt" | head -80 || true
+          } > "$ai/probe.txt"
+          ls "$ai/profiles"
+          {
+            echo "### Forge AI probe"; echo; echo '```'; head -c 60000 "$ai/probe.txt"; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Make the experiment and its plan
+        id: plan
+        env:
+          DECK: ${{ inputs.deck }}
+          GAMES: ${{ inputs.games }}
+          MC: ${{ inputs.mc }}
+        run: |
+          set -euo pipefail
+          exp="$RUNNER_TEMP/plan/experiment"
+          pnpm --filter @edh-lab/forge-runner exec tsx src/run/cli-ai.ts prepare \
+            --archetypes "$RUNNER_TEMP/in/archetypes.json" \
+            --profiles-dir "$RUNNER_TEMP/plan/ai/profiles" \
+            --deck "${DECK:-Edgar Markov}" --games "${GAMES:-1728}" --mc "${MC:-on}" \
+            --games-per-pod "$GAMES_PER_POD" --max-shards "$MAX_SHARDS" --concurrency "$CONCURRENCY" \
+            --budget-min "$BUDGET_MIN" --min-per-game "$MIN_PER_GAME" --out "$exp"
+          args=(--out "$RUNNER_TEMP/plan" --night "$(date -u +%Y-%m-%d)" --games "$(jq .games "$exp/request.json")"
+            --request "$exp/request.json" --archetypes "$exp/archetypes.json"
+            --games-per-pod "$GAMES_PER_POD" --clock "$CLOCK_SEC" --max-shards "$MAX_SHARDS"
+            --concurrency "$CONCURRENCY" --budget-min "$BUDGET_MIN" --min-per-game "$MIN_PER_GAME" --sample 0)
+          if [ -f "$RUNNER_TEMP/in/cards.json.gz" ]; then args+=(--cards "$RUNNER_TEMP/in/cards.json.gz"); fi
+          if ! pnpm --filter @edh-lab/forge-runner plan "${args[@]}"; then
+            echo "::error::plan failed (see the message above): nothing was played"
+            exit 1
+          fi
+          {
+            echo "### Experiment"; echo; echo '```json'
+            jq '{deck, profiles, mc, arms: [.arms[] | {id, label, key}], design: .design | {gamesPerArm, totalGames, minDetectableEffect, seats}, warnings}' "$exp/experiment.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "matrix=$(cat "$RUNNER_TEMP/plan/matrix.json")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forge-ai-plan
+          path: ${{ runner.temp }}/plan
+          retention-days: 14
+
+  shard:
+    needs: plan
+    if: needs.plan.outputs.matrix != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - run: corepack enable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache Forge
+        uses: actions/cache@v4
+        with:
+          path: .forge
+          key: forge-${{ hashFiles('packages/forge-runner/forge-version.json') }}
+
+      - name: Install Forge (no-op when the cache hit)
+        run: node scripts/forge/install.mjs .forge
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: forge-ai-plan
+          path: ${{ runner.temp }}/plan
+
+      # No sample pods (--sample 0): only the logs of pods with a clock stop, a crash or a parser warning are kept.
+      - name: Play shard ${{ matrix.shard }}
+        timeout-minutes: 112
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: >-
+          pnpm --filter @edh-lab/forge-runner run-shard
+          --plan "$RUNNER_TEMP/plan/plan.json"
+          --decks "$RUNNER_TEMP/plan/decks.json"
+          --layouts "$RUNNER_TEMP/plan/layouts.json"
+          --forge "$GITHUB_WORKSPACE/.forge"
+          --out "$RUNNER_TEMP/shard"
+          --shard "$SHARD"
+          --concurrency "$CONCURRENCY"
+          --budget-min "$BUDGET_MIN"
+          --keep-logs sample
+
+      - name: Upload shard results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: forge-ai-shard-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/shard/results.jsonl
+            ${{ runner.temp }}/shard/unknown-cards.json
+            ${{ runner.temp }}/shard/shard.json
+            ${{ runner.temp }}/shard/logs/
+          retention-days: 14
+          if-no-files-found: warn
+          overwrite: true
+
+  publish:
+    needs: [plan, shard]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.matrix != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    # Shares a group with the other workflows that force-push `data`.
+    concurrency:
+      group: data-branch-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - run: corepack enable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: forge-ai-plan
+          path: ${{ runner.temp }}/plan
+
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: forge-ai-shard-*
+          path: ${{ runner.temp }}/shards
+
+      - name: Merge, report and publish to forge/ai-experiment/ on `data` (keep every other file)
+        run: |
+          set -euo pipefail
+          night="$(jq -r .night "$RUNNER_TEMP/plan/plan.json")"
+          version="$(jq -r .version packages/forge-runner/forge-version.json)"
+          publish="$(mktemp -d)"
+          cd "$publish"
+          git init -q -b data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          if git fetch --depth 1 origin data; then
+            git checkout -q FETCH_HEAD -- .
+          fi
+          cd "$GITHUB_WORKSPACE"
+          out="$publish/forge/ai-experiment"
+          # Its own folder: optimise-<date>-<experiment>.json.gz (per-arm counts, timeouts, pace incl. unread results,
+          # AI settings), optimise-totals.json.gz (merge always writes it; the report judges one dispatch only) and
+          # results-<date>.json.gz (every game, with the seats' AI settings). --keep-days 3650 here and the nightly's
+          # pruneList skipping ai-experiment/ keep it all; raw logs stay in the shard artifacts (14 days).
+          pnpm --filter @edh-lab/forge-runner merge \
+            --shards "$RUNNER_TEMP/shards" \
+            --plan "$RUNNER_TEMP/plan/plan.json" \
+            --decks "$RUNNER_TEMP/plan/decks.json" \
+            --out "$out" \
+            --keep-days 3650
+          rm -rf "$out/logs" "$out/replays"
+          mkdir -p "$out/forge-$version"
+          cp -r "$RUNNER_TEMP/plan/ai/." "$out/forge-$version/"
+          cp "$RUNNER_TEMP/plan/experiment/experiment.json" "$out/experiment-$night.json"
+          pnpm --filter @edh-lab/forge-runner exec tsx src/run/cli-ai.ts report \
+            --experiment "$RUNNER_TEMP/plan/experiment/experiment.json" \
+            --night-dir "$out" --date "$night" \
+            --profiles-dir "$RUNNER_TEMP/plan/ai/profiles" \
+            --probe "$RUNNER_TEMP/plan/ai/probe.txt" \
+            --forge-version "$version" \
+            --out "$out/report-$night.md"
+          cp "$out/report-$night.md" "$out/report-latest.md"
+          {
+            cat "$out/report-$night.md"
+            echo
+            echo "## Run cost (summary.json)"
+            echo
+            jq -r '"Games \(.games) of \(.plannedGames) planned; Forge \(.msPerGame) ms a game; clock stops \(.timeouts); skipped pods \(.skippedPods); failures \(.failures | length); slowest shard \(.maxShardMinutes) min."' "$out/summary.json"
+          } >> "$GITHUB_STEP_SUMMARY"
+          cd "$publish"
+          git add -A
+          git commit -q -m "data: forge AI experiment $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push --force origin data

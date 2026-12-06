@@ -1,3 +1,5 @@
+export * from "./ai.ts";
+export * from "./ai-experiment.ts";
 export * from "./calibration-plan.ts";
 export * from "./decks.ts";
 export * from "./jar.ts";

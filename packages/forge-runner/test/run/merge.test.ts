@@ -443,6 +443,16 @@ describe("pruneList", () => {
     expect(() => pruneList(files, "soon", 14)).toThrow();
   });
 
+  it("never prunes the AI experiment's folder (T-110): the nightly merges forge/ with 14 days", () => {
+    const ai = [
+      "ai-experiment/results-2026-11-01.json.gz",
+      "ai-experiment/report-2026-11-01.md",
+      "ai-experiment/experiment-2026-11-01.json",
+      "ai-experiment/forge-2.0.16/profiles/Default.ai",
+    ];
+    expect(pruneList([...files, ...ai], "2026-12-05", 14)).toEqual(pruneList(files, "2026-12-05", 14));
+  });
+
   it("never prunes the optimise files (T-094): an experiment adds up across nights", () => {
     const old = ["optimise-2026-10-01-0123456789abcdef.json.gz", "optimise-totals.json.gz"];
     expect(pruneList([...files, ...old], "2026-12-05", 14)).toEqual(pruneList(files, "2026-12-05", 14));

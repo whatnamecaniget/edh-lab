@@ -3,6 +3,7 @@
  * `merge` step publishes to the `data` branch (`forge/`). File formats agreed with T-078 (apps/web/src/lib/forge).
  */
 import type { PodPlan, PodResult } from "@edh-lab/core";
+import type { AiSetting } from "./ai.ts";
 
 export const PLAN_SCHEMA = 1;
 export const RESULTS_SCHEMA = 1;
@@ -47,6 +48,8 @@ export interface OptimiseArm {
   key: string;
   /** The request's first deck is the baseline, the others are variants. */
   role: "baseline" | "variant";
+  /** The deck's AI setting (T-110), when the request gave one; `key` then carries it too (`armKey`). */
+  ai?: AiSetting;
 }
 
 /**
@@ -67,6 +70,11 @@ export interface GameRecord extends PodResult {
   ms: number;
   /** Seat that took turn 1 (Forge picks it at random, seeded), when the log shows it. */
   firstSeat?: number;
+  /**
+   * AI setting per seat (null: Forge's default), only when a seat of the pod had one (T-110): what Forge was
+   * started with (`-a` / `-mc`).
+   */
+  ai?: (AiSetting | null)[];
 }
 
 export interface PodFailure {
