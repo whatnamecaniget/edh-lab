@@ -1049,7 +1049,7 @@ acceptance:
 
 ### T-115 Gate P7 verification
 
-phase: P7 · priority: 1 · deps: T-110..T-114 and real runs · model: sonnet/medium · status: todo (reduced by T-110 STOP: AI1 row is closed by the documented negative result; only AI2 remains: policy files exist from policy-tune run 47610748552, 5 of 6 decks improved on held-out; script is a tiny variant of optimise-gate)
+phase: P7 · priority: 1 · deps: T-110..T-114 and real runs · model: sonnet/medium · status: done (t/T-115 merged; opus review APPROVE x2; AI1 closed by STOP, AI2 PASS on 5 of 6 policy files; docs/gate-p7.md). Phase 7 gate PASSED
 paths: scripts/gate/tune-gate.mjs (new), docs/gate-p7.md (new)
 goal: Reads `data` (tune totals, policy files), runs `judge` on the confirmation round and prints PASS/FAIL per row: AI1 (at least one deck has a tuned AI setting that beats the untuned baseline at adjusted p < 0.05 on fresh games), AI2 (at least one deck has a goldfish policy whose held-out CI beats default). A documented negative result from T-110 (STOP) also closes the phase.
 acceptance: all rows PASS, or the gate records the blocking task; until real runs exist the status is "pending run".
