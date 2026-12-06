@@ -39,7 +39,7 @@ export const HAND_MODELS: Readonly<Record<string, CardModel>> = {
   },
   // Dockside Extortionist
   "697bcfe1-ecbf-42a1-bfc7-0766d48ca56b": {
-    mana: { amount: 3, colours: ANY, sick: false, once: true },
+    mana: { amount: 3, colours: ANY, sick: false, once: true, treasure: true },
     note: "Three Treasures once: assumes opponents control three artifacts and enchantments between them (banned in Commander).",
   },
   // Mystic Remora

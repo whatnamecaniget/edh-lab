@@ -839,7 +839,7 @@ acceptance:
 
 ### T-092 Fill the T-089 engine fields from profiles: tutor mask, cardTypes, Treasure flag
 
-phase: P3 · priority: 3 · deps: T-089, T-090 · model: sonnet/medium · status: done (merged 305e995 via t/T-089; opus review CHANGES (doc conflict, CR titles) then fixed; rampFirst step added beyond card, judged sound; fields unfilled until T-092)
+phase: P3 · priority: 3 · deps: T-089, T-090 · model: sonnet/medium · status: built on t/T-092 (awaiting review): cardTypes, tutor mask, Treasure flag filled from text and the Dockside model
 paths: packages/core/src/sim/profile.ts, packages/core/src/sim/compile.ts, packages/core/src/sim/models.ts, tests under packages/core/test/sim (new `profile-followups.test.ts`), docs/gate-p3.md (Gaps rows only). Do NOT touch engine.ts, mana.ts, types.ts.
 goal: T-089 added optional engine fields (`tutor.mask`/`maskAll`, profile `cardTypes`, `mana.treasure`) that nothing sets yet. Derive them from card data: `cardTypes` from the type line for every profile; `tutor.mask` from tutor text ("search your library for a(n) <type> card", "artifact creature", land/instant/etc.; absent = any card); `mana.treasure` for spells whose text creates Treasure tokens (CR 111.10a) and are currently profiled as rituals.
 acceptance:

@@ -228,7 +228,13 @@ describe("models on the real-card fixture", () => {
     expect(by("Esper Sentinel").draw).toEqual({ onCast: 0, perTurn: 1 });
     expect(by("Mystic Remora").draw).toEqual({ onCast: 0, perTurn: 1 });
     expect(by("Sylvan Library").draw).toEqual({ onCast: 0, perTurn: 1 });
-    expect(by("Dockside Extortionist").mana).toEqual({ amount: 3, colours: WUBRG, sick: false, once: true });
+    expect(by("Dockside Extortionist").mana).toEqual({
+      amount: 3,
+      colours: WUBRG,
+      sick: false,
+      once: true,
+      treasure: true,
+    });
     expect(by("Harrow").rampLands).toEqual({ battlefield: 1, tapped: false, hand: 0, types: 0 });
     expect(by("Temple of the False God").land?.amount).toBe(0);
   });

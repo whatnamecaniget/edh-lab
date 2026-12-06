@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { CardFace, CompactCard } from "../../src/card.ts";
 import { type CardModel, HAND_MODELS } from "../../src/sim/models.ts";
 import { MODELLED_ROLES, OUT_OF_SCOPE, profileCard } from "../../src/sim/profile.ts";
-import { type CardProfile, MANA } from "../../src/sim/types.ts";
+import { CARD_TYPE, type CardProfile, MANA } from "../../src/sim/types.ts";
 import raw from "./fixtures/real-cards.json" with { type: "json" };
 
 /** One fixture record: real Scryfall fields from `cards.json.gz` plus the card's Tagger roles from `roles.json`. */
@@ -477,16 +477,29 @@ describe("profileCard: mana sources", () => {
       colours: R | G,
       sick: false,
       once: true,
+      treasure: true,
     });
   });
 
   it("CR 111.10a: Treasure created alongside a draw counts (Big Score: two Treasures, net one card)", () => {
     const p = prof("Big Score", R);
-    expect(p.mana).toEqual({ amount: 2, colours: R, sick: false, once: true });
+    expect(p.mana).toEqual({ amount: 2, colours: R, sick: false, once: true, treasure: true });
     expect(p.draw).toEqual({ onCast: 1, perTurn: 0 });
-    expect(prof("Pirate's Pillage", R).mana).toEqual({ amount: 2, colours: R, sick: false, once: true });
+    expect(prof("Pirate's Pillage", R).mana).toEqual({
+      amount: 2,
+      colours: R,
+      sick: false,
+      once: true,
+      treasure: true,
+    });
     expect(prof("Unexpected Windfall", R).mana?.amount).toBe(2);
-    expect(prof("Seize the Spoils", R).mana).toEqual({ amount: 1, colours: R, sick: false, once: true });
+    expect(prof("Seize the Spoils", R).mana).toEqual({
+      amount: 1,
+      colours: R,
+      sick: false,
+      once: true,
+      treasure: true,
+    });
   });
 
   it("CR 614.1d: rocks that enter tapped are sick the turn they enter", () => {
@@ -688,12 +701,24 @@ describe("profileCard: tutors", () => {
 
   it("CR 701.23a: Vampiric and Worldly Tutor put the card on top", () => {
     expect(prof("Vampiric Tutor", B).tutor).toEqual({ filter: "any", to: "top" });
-    expect(prof("Worldly Tutor", G).tutor).toEqual({ filter: "creature", to: "top" });
+    expect(prof("Worldly Tutor", G).tutor).toEqual({
+      filter: "creature",
+      mask: CARD_TYPE.creature,
+      to: "top",
+    });
   });
 
-  it("CR 701.23a: two-type tutors keep the first type (conservative)", () => {
-    expect(prof("Enlightened Tutor", W).tutor).toEqual({ filter: "artifact", to: "top" });
-    expect(prof("Mystical Tutor", U).tutor).toEqual({ filter: "instant", to: "top" });
+  it("CR 205.2a: an X-or-Y tutor masks either type", () => {
+    expect(prof("Enlightened Tutor", W).tutor).toEqual({
+      filter: "any",
+      mask: CARD_TYPE.artifact | CARD_TYPE.enchantment,
+      to: "top",
+    });
+    expect(prof("Mystical Tutor", U).tutor).toEqual({
+      filter: "any",
+      mask: CARD_TYPE.instant | CARD_TYPE.sorcery,
+      to: "top",
+    });
   });
 
   it("CR 701.23a: tutors with any qualifier are not modelled and flag tutor", () => {
@@ -798,9 +823,8 @@ describe("profileCard: false positives found by the full-pool survey", () => {
     expect(p.unmodelled).toEqual(["ramp"]);
   });
 
-  it("CR 701.23a: a random discard after the search, or a two-type card (artifact creature), is not a tutor", () => {
+  it("CR 701.23a: a random discard after the search is not a tutor", () => {
     expect(prof("Gamble", R).tutor).toBeUndefined();
-    expect(prof("Sphinx Summoner", U | B).tutor).toBeUndefined();
   });
 
   it("CR 111.10a: Treasure that depends on opponents is not modelled (Visions of Ruin)", () => {

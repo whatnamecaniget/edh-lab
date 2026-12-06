@@ -212,6 +212,7 @@ describe("tutor type mask", () => {
   it("without card types on the target, the mask reads the profile kind", () => {
     // No cardTypes: Rock Four is a noncreature permanent, Beast Three a creature.
     const { state, idx } = play(input(), { maxTurns: 1 }, (profile) => {
+      for (const name of ["Rock Four", "Beast Three"]) delete profile(name).cardTypes;
       const tutor = profile("Demonic Tutor").tutor;
       if (tutor) tutor.mask = CARD_TYPE.creature;
     });
@@ -249,7 +250,11 @@ describe("Treasure-making spells", () => {
   });
 
   it("without the Treasure flag the same spell is still a one-phase ritual", () => {
-    const { state, rec, idx } = play(input(), { maxTurns: 2 });
+    // The text profile now sets the flag (T-092); clear it to get the ritual reading.
+    const { state, rec, idx } = play(input(), { maxTurns: 2 }, (profile) => {
+      const mana = profile("Treasure Maker").mana;
+      if (mana) delete mana.treasure;
+    });
     // A ritual is cast only when it enables a spell: turn 2 gives 2 - 1 + 2 = 3 mana, not enough for Four.
     expect(state.onField[idx("Four")]).toBe(0);
     expect(state.inHand[idx("Treasure Maker")]).toBe(1);
