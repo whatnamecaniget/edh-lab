@@ -121,12 +121,13 @@ export function verdict(result) {
 }
 
 /** The policy file for one deck (what policy/<deckKey>.json holds). */
-export function policyFile(resolved, compiled, result, now) {
+export function policyFile(resolved, compiled, result, now, options = {}) {
   return {
     schema: POLICY_SCHEMA,
     deckKey: resolved.key,
     deck: { id: resolved.id, name: resolved.name, commanders: resolved.facts.commanders },
     generatedAt: now.toISOString(),
+    options: { maxTurns: result.objective.maxTurns, opponents: options.opponents ?? 1 },
     coverage: {
       modelled: compiled.coverage.modelled,
       textOnly: compiled.coverage.textOnly,
@@ -208,7 +209,7 @@ export async function main(argv, io = { out: console.log, err: console.error, no
       const t0 = performance.now();
       const result = tunePolicy(compiled, args.config);
       const seconds = (performance.now() - t0) / 1000;
-      const file = policyFile(resolved, compiled, result, io.now());
+      const file = policyFile(resolved, compiled, result, io.now(), args.config.options);
       writeFileSync(join(dir, `${resolved.key}.json`), `${JSON.stringify(file)}\n`);
       io.out(
         `${resolved.name} (${resolved.key}): ${result.improved ? "improved" : "default kept"}; objective ${ci(result.heldOut.difference, 3)}; key turn ${ci(result.heldOut.keyTurnDifference, 3)}; mana ${ci(result.heldOut.manaDifference, 2)}; kept ${result.changed.length} field(s) [${result.changed.join(", ")}], pruned ${result.search.pruned.length}; ${result.search.tried} policies tried in ${seconds.toFixed(1)} s`,

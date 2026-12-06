@@ -91,6 +91,7 @@ const policyFile = (improved: boolean) => ({
       }
     : {},
   objective: { maxTurns: 10 },
+  options: { maxTurns: 10, opponents: 1 },
   heldOut: {
     games: 10000,
     before: { objective: 6.1, keyTurn: { median: 5, mean: 5.4, byTurn: [] }, manaSpent: 31.2 },
@@ -155,8 +156,11 @@ test("a deck with a policy file shows the tuned panel, and the toggle changes th
   await expect(panel).toContainText("No single setting is proven on its own");
   await expect(panel.getByTestId("tuned-numbers")).toContainText("turn 5");
   await expect(panel.getByTestId("tuned-numbers")).toContainText("turn 4");
+  await expect(panel.getByTestId("tuned-checked")).toContainText("Checked with 1 opponent over 10 turns");
   await expect(panel.getByTestId("tuned-tradeoff")).toContainText("half a turn earlier");
-  await expect(panel.getByTestId("tuned-changes")).toContainText("ramp first: 2 instead of 0");
+  await expect(panel.getByTestId("tuned-changes")).toContainText(
+    "Ramp: first, even before the commander (default: as the spending plan says)",
+  );
   const toggle = page.getByLabel("Use tuned play");
   await expect(toggle).not.toBeChecked();
 
@@ -179,7 +183,9 @@ test("a policy file that kept the default offers no toggle", async ({ page }) =>
   await setup(page, "default");
   await page.goto(`${BASE}/lab/goldfish/`);
   await paste(page);
-  await expect(page.getByTestId("tuned-none")).toContainText("Default play is used");
+  await expect(page.getByTestId("tuned-none")).toHaveText(
+    "A search found no play decisions that beat the default for this deck. Default play is used.",
+  );
   await expect(page.getByLabel("Use tuned play")).toHaveCount(0);
   await run(page);
   await expect(page.getByTestId("played-with")).toHaveCount(0);

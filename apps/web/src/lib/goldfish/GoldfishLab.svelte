@@ -349,6 +349,7 @@ const pctWidth = $derived(progress.total > 0 ? Math.round((progress.games / prog
 			<h2 id="tuned-h">Tuned play</h2>
 			{#if pi.improved}
 				<p class="sub">A search found play decisions that beat the default for this deck. Only the whole set was checked, on {n(pi.games)} games the search never saw. No single setting is proven on its own.</p>
+				<p class="sub" data-testid="tuned-checked">Checked with {pi.opponents === null ? 'the tuner’s settings' : pi.opponents === 1 ? '1 opponent' : `${pi.opponents} opponents`} over {pi.maxTurns} turns, {n(pi.games)} games each way.</p>
 				<div class="tablewrap">
 					<table data-testid="tuned-numbers">
 						<caption>Held-out games of {pi.maxTurns} turns: default play against tuned play</caption>
@@ -363,8 +364,8 @@ const pctWidth = $derived(progress.total > 0 ? Math.round((progress.games / prog
 				<p class="sub diffs" data-testid="tuned-diffs">Tuned minus default, with 95% interval: mean turn {signed(pi.keyTurnDifference.mean)} ({signed(pi.keyTurnDifference.lo)} to {signed(pi.keyTurnDifference.hi)}); mana spent {signed(pi.manaDifference.mean)} ({signed(pi.manaDifference.lo)} to {signed(pi.manaDifference.hi)}).</p>
 				{#if pi.tradeOff}<p class="trade" data-testid="tuned-tradeoff">{pi.tradeOff}</p>{/if}
 				<h3>What it changes</h3>
-				<ul class="plain" data-testid="tuned-changes">
-					{#each pi.changes as c (c.key)}<li>{c.label}: {c.to} instead of {c.from}</li>{/each}
+				<ul class="plain changes" data-testid="tuned-changes">
+					{#each pi.changes as c (c.key)}<li>{c.lead}: {c.value} <span class="was">(default: {c.was})</span></li>{/each}
 				</ul>
 				<details>
 					<summary class="small">All the rules it plays by</summary>
@@ -372,7 +373,7 @@ const pctWidth = $derived(progress.total > 0 ? Math.round((progress.games / prog
 				</details>
 				<Field label="Use tuned play" kind="checkbox" bind:checked={useTuned} hint="Off by default. It applies to the next run and replaces the mulligan rule above with the tuned one." />
 			{:else}
-				<p class="sub" data-testid="tuned-none">{pi.verdict || 'The search found nothing better than the default play for this deck.'} Default play is used.</p>
+				<p class="sub" data-testid="tuned-none">A search found no play decisions that beat the default for this deck. Default play is used.</p>
 			{/if}
 		</Panel>
 	{/if}
@@ -505,6 +506,8 @@ const pctWidth = $derived(progress.total > 0 ? Math.round((progress.games / prog
 	.plain { margin: var(--space-3) 0 0; padding-left: 1.2rem; display: grid; gap: var(--space-2); }
 	.scope { color: var(--muted); }
 	.played { margin: 0; }
+	.changes { list-style: disc; padding-left: 1.1rem; gap: var(--space-1); }
+	.was { color: var(--muted); }
 	.trade { margin: 0; }
 	.tablewrap { overflow-x: auto; }
 	table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }

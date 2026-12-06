@@ -27,19 +27,21 @@ export interface PolicyInterval {
 
 export interface PolicyChange {
   key: PolicyKey;
-  label: string;
-  from: number;
-  to: number;
+  /** The setting in plain words: "<lead>: <value> (default: <was>)", e.g. "Ramp: first, even before the commander". */
+  lead: string;
+  value: string;
+  was: string;
 }
 
 export interface PolicyInfo {
   /** The policy the tuner published: the tuned one when `improved`, else the default. */
   policy: Policy;
   improved: boolean;
-  verdict: string;
   tradeOff: string;
   games: number;
   maxTurns: number;
+  /** Opponents the tuner played against; null when the file does not say. */
+  opponents: number | null;
   before: PolicyStats;
   after: PolicyStats;
   keyTurnDifference: PolicyInterval;
@@ -72,6 +74,57 @@ function interval(v: unknown): PolicyInterval | null {
   return mean === null || lo === null || hi === null ? null : { mean, lo, hi };
 }
 
+const LAND_TAPPED = [
+  "a tapped land when this turn's mana is not needed, else an untapped one",
+  "an untapped land first",
+  "a tapped land first",
+];
+const RAMP = ["as the spending plan says", "first, after the commander", "first, even before the commander"];
+const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+/** One setting in plain words (the same wording as `describePolicy`): a lead and its value. */
+export function settingText(key: PolicyKey, v: number): { lead: string; value: string } {
+  const on = (yes: string, no: string): string => (v ? yes : no);
+  switch (key) {
+    case "mulliganMinLands":
+      return { lead: "Keep a seven only with at least", value: plural(v, "land", "lands") };
+    case "mulliganMaxLands":
+      return { lead: "Keep a seven only with at most", value: plural(v, "land", "lands") };
+    case "mulliganMinPlays":
+      return {
+        lead: "Cheap spells needed to keep a seven (costing at most the lands + 1)",
+        value: v > 0 ? String(v) : "none",
+      };
+    case "mulliganMax":
+      return { lead: "Mulligans allowed (the free one included)", value: String(v) };
+    case "mulliganBottomLandsAbove":
+      return {
+        lead: "When bottoming, a land goes while more than this many lands are in hand",
+        value: String(v),
+      };
+    case "landTapped":
+      return { lead: "Land drop", value: LAND_TAPPED[v] ?? LAND_TAPPED[0] ?? "" };
+    case "landColoursFirst":
+      return { lead: "Land drop, missing colour", value: on("comes first", "does not come first") };
+    case "rampFirst":
+      return { lead: "Ramp", value: RAMP[v] ?? RAMP[0] ?? "" };
+    case "drawFirst":
+      return { lead: "Card draw", value: on("first", "as the spending plan says") };
+    case "cheapFirst":
+      return {
+        lead: "When the mana spent is the same",
+        value: on("cheaper spells first", "more expensive spells first"),
+      };
+    case "holdOnceMana":
+      return {
+        lead: "Treasures, Lotus Petal and rituals",
+        value: on("held for the commander and combo pieces", "spent on any spell"),
+      };
+    case "discardLandsAbove":
+      return { lead: "Cleanup: discard a land while more than this many are in hand", value: String(v) };
+  }
+}
+
 /** Parses a policy file; throws on a file that is not one (the caller shows nothing for it). */
 export function parsePolicyFile(raw: unknown): PolicyInfo {
   const f = rec(raw);
@@ -87,17 +140,17 @@ export function parsePolicyFile(raw: unknown): PolicyInfo {
   }
   const changes = POLICY_PARAMS.filter((p) => policy[p.key] !== DEFAULT_POLICY[p.key]).map((p) => ({
     key: p.key,
-    label: p.label,
-    from: DEFAULT_POLICY[p.key],
-    to: policy[p.key],
+    lead: settingText(p.key, policy[p.key]).lead,
+    value: settingText(p.key, policy[p.key]).value,
+    was: settingText(p.key, DEFAULT_POLICY[p.key]).value,
   }));
   return {
     policy,
     improved: f.improved === true && changes.length > 0,
-    verdict: str(f.verdict),
     tradeOff: str(h.tradeOff),
     games,
     maxTurns: num(rec(f.objective).maxTurns) ?? 10,
+    opponents: num(rec(f.options).opponents),
     before,
     after,
     keyTurnDifference,
