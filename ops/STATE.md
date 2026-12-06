@@ -1,6 +1,6 @@
 # State
 
-Phase 4: T-070..T-088 merged; T-089, T-090, T-091 merged (T-092 next). Gate P4 first verdict FAILED on F10/F11 (same-day rerun leftovers, fixed by T-088); clean nightly run 47586012116 (2026-12-06) in flight, then `node scripts/gate/forge-gate.mjs --strict`. Updated by local orchestrator (session 9). See ops/HANDOFF.md.
+Phase 4: T-070..T-088 merged; T-089, T-090, T-091 merged (T-092 built on t/T-092, awaiting review). Gate P4 first verdict FAILED on F10/F11 (same-day rerun leftovers, fixed by T-088); clean nightly run 47586012116 (2026-12-06) in flight, then `node scripts/gate/forge-gate.mjs --strict`. Updated by local orchestrator (session 9). See ops/HANDOFF.md.
 
 ## Now
 
