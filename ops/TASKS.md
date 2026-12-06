@@ -836,3 +836,16 @@ acceptance:
 - `pnpm check && pnpm test && pnpm build` green; no visual change, so no screenshots needed (UI behaviour only; reviewer confirms).
   commands: pnpm --filter @edh-lab/web test && pnpm --filter @edh-lab/forge-runner test && pnpm check && pnpm build
   notes: e2e mock pod ids may stay as they are.
+
+### T-092 Fill the T-089 engine fields from profiles: tutor mask, cardTypes, Treasure flag
+
+phase: P3 · priority: 3 · deps: T-089, T-090 · model: sonnet/medium · status: todo
+paths: packages/core/src/sim/profile.ts, packages/core/src/sim/compile.ts, packages/core/src/sim/models.ts, tests under packages/core/test/sim (new `profile-followups.test.ts`), docs/gate-p3.md (Gaps rows only). Do NOT touch engine.ts, mana.ts, types.ts.
+goal: T-089 added optional engine fields (`tutor.mask`/`maskAll`, profile `cardTypes`, `mana.treasure`) that nothing sets yet. Derive them from card data: `cardTypes` from the type line for every profile; `tutor.mask` from tutor text ("search your library for a(n) <type> card", "artifact creature", land/instant/etc.; absent = any card); `mana.treasure` for spells whose text creates Treasure tokens (CR 111.10a) and are currently profiled as rituals.
+acceptance:
+
+- Tests: table of real Oracle texts (Demonic Tutor any; Fabricate/Enlightened Tutor-style typed; an artifact-creature tutor; Dockside Extortionist and Smothering Tithe Treasure makers get treasure, a pure ritual like Dark Ritual does not).
+- Bench deck (Y'shtola, `goldfish-bench.mjs`) before/after numbers reported; exact-maths gate unchanged; perf bench no regression > 10%.
+- docs/gate-p3.md rows for tutor mask and Treasure updated from "fixed (T-089)" to "fixed (T-089, data T-092)".
+  commands: pnpm --filter @edh-lab/core test && pnpm check && pnpm build
+  notes: Real card data: git fetch origin data --depth 1.
