@@ -10,11 +10,21 @@ import {
 } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import type { Gauntlet } from "@edh-lab/core";
 import { type CliIo, int, need, parseArgs, pathFrom, readJson, runCli } from "./args.ts";
 import { readPin } from "./jar.ts";
-import { mergeNight, pruneList, type ShardOutput } from "./merge.ts";
+import {
+  type MergeOutput,
+  mergeNight,
+  OPTIMISE_TOTALS_FILE,
+  type OptimiseTotalsFile,
+  parseOptimiseNight,
+  parseOptimiseTotals,
+  pruneList,
+  type ShardOutput,
+  updateOptimiseTotals,
+} from "./merge.ts";
 import { CALIBRATION_LOG_DIR } from "./shard.ts";
 import type { GameRecord, NightPlan } from "./types.ts";
 
@@ -26,6 +36,8 @@ Merges the shard outputs under --shards (every folder holding a shard.json or a 
 published under forge/ on the data branch, written into --out: results-<date>.json.gz, latest.json,
 summary.json, logs/<pod id>.log.gz, replays/<game id>.json.gz and, when calibration pods were played,
 calibration-<date>.json.gz, calibration-summary.json (their cost) and calibration-logs/<pod id>.log.gz.
+When the plan holds an optimise request: optimise-<date>.json.gz and ${OPTIMISE_TOTALS_FILE} (every night
+summed by deck key; a night merged again replaces its earlier counts).
 Then deletes dated files in --out older than --keep-days. With fewer than --min-games regular games it writes
 only the calibration files (latest.json, the last good results, stays); with no game at all it writes nothing
 and exits 3.
@@ -128,6 +140,39 @@ export function removeNightFiles(dir: string, night: string): number {
   return n;
 }
 
+const readGzJson = (path: string): unknown => JSON.parse(gunzipSync(readFileSync(path)).toString("utf8"));
+
+/**
+ * The totals after this night (read before anything is written, so unreadable totals stop the merge with
+ * nothing changed). The night's earlier file, if any, is what a same-night re-run replaces in the totals.
+ */
+function optimiseTotals(out: string, merged: MergeOutput, io: CliIo): OptimiseTotalsFile | null {
+  if (!merged.optimise || !merged.optimiseFile) return null;
+  const totalsPath = join(out, OPTIMISE_TOTALS_FILE);
+  let prev: OptimiseTotalsFile | null = null;
+  if (existsSync(totalsPath)) {
+    let raw: unknown;
+    try {
+      raw = readGzJson(totalsPath);
+    } catch {
+      throw new Error(`${OPTIMISE_TOTALS_FILE} is not gzip JSON: fix or remove it on data`);
+    }
+    prev = parseOptimiseTotals(raw);
+  }
+  const earlierPath = join(out, merged.optimiseFile);
+  let earlier = null;
+  if (existsSync(earlierPath)) {
+    try {
+      earlier = parseOptimiseNight(readGzJson(earlierPath));
+    } catch {
+      earlier = null;
+    }
+  }
+  const { totals, warnings } = updateOptimiseTotals(prev, merged.optimise, earlier);
+  for (const w of warnings) io.err(`warning: ${w}`);
+  return totals;
+}
+
 export function main(argv: readonly string[], io: CliIo): Promise<number> {
   return runCli(io, HELP, () => {
     if (argv.includes("--help") || argv.includes("-h")) {
@@ -153,11 +198,17 @@ export function main(argv: readonly string[], io: CliIo): Promise<number> {
       return 3;
     }
 
+    const totals = regular ? optimiseTotals(out, merged, io) : null;
     mkdirSync(out, { recursive: true });
     if (regular) {
       writeFileSync(join(out, merged.resultsFile), gzipSync(JSON.stringify(merged.results)));
       writeFileSync(join(out, "latest.json"), `${JSON.stringify(merged.latest, null, 1)}\n`);
       writeFileSync(join(out, "summary.json"), `${JSON.stringify(merged.summary, null, 1)}\n`);
+      // The night file replaces a same-night leftover (a re-run); the totals already had its counts swapped.
+      if (totals && merged.optimise && merged.optimiseFile) {
+        writeFileSync(join(out, merged.optimiseFile), gzipSync(JSON.stringify(merged.optimise)));
+        writeFileSync(join(out, OPTIMISE_TOTALS_FILE), gzipSync(JSON.stringify(totals)));
+      }
     } else {
       io.err(`only ${merged.summary.games} regular games: publishing calibration only (latest.json kept)`);
     }
@@ -222,6 +273,14 @@ export function main(argv: readonly string[], io: CliIo): Promise<number> {
         logs,
         replays,
         pruned: stale.length,
+        optimise:
+          totals && merged.optimise
+            ? {
+                arms: merged.optimise.arms.length,
+                gamesPerArm: merged.optimise.counts[0]?.games ?? 0,
+                groups: merged.optimise.groups,
+              }
+            : null,
       }),
     );
     return 0;

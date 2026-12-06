@@ -1,3 +1,4 @@
+import { deckKey, type GauntletDeck } from "@edh-lab/core";
 import { describe, expect, it } from "vitest";
 import {
   buildCalibrationPlan,
@@ -16,6 +17,7 @@ import {
   type NightPlanInput,
   parseRequest,
   pickSample,
+  type RequestDeck,
   shardCapacity,
   shardCount,
   stripeShards,
@@ -212,6 +214,175 @@ describe("buildNightPlan", () => {
     expect(() => buildNightPlan(input({ night: "05/12/2026" }))).toThrow(/YYYY-MM-DD/);
     expect(() => buildNightPlan(input({ games: -1 }))).toThrow(/games/);
     expect(() => buildNightPlan(input({ gamesPerPod: 0 }))).toThrow(/gamesPerPod/);
+  });
+});
+
+describe("optimise requests (T-094)", () => {
+  const base = deck("base");
+  const variant = (id: string, card: string) => deck(id, [{ name: card }]);
+  const arms = [base, variant("v1", "Sol Ring"), variant("v2", "Arcane Signet"), variant("v3", "Mind Stone")];
+  const opt = (decks: GauntletDeck[], over: Partial<ForgeRequest> = {}): ForgeRequest => ({
+    schema: 1,
+    games: 800,
+    opponents: "archetypes",
+    purpose: "optimise",
+    gauntlet: gauntlet(decks),
+    ...over,
+  });
+  const raw = (r: ForgeRequest): Record<string, unknown> => JSON.parse(JSON.stringify(r));
+  /** A pod's seats with the arm's id replaced by "X": what every arm of a group shares. */
+  const shape = (seats: string[], arm: string): string => seats.map((s) => (s === arm ? "X" : s)).join(",");
+
+  describe("parseRequest", () => {
+    it("accepts purpose optimise and fills in every deck's key", () => {
+      const r = parseRequest(raw(opt(arms)));
+      expect(r.purpose).toBe("optimise");
+      expect(r.gauntlet.decks.map((d) => d.key)).toEqual(arms.map((d) => deckKey(d)));
+    });
+
+    it("accepts a deck key that matches the list and rejects one that does not, naming the deck", () => {
+      const keyed = arms.map((d) => ({ ...d, key: deckKey(d) }));
+      expect(parseRequest(raw(opt(keyed))).gauntlet.decks).toEqual(keyed);
+      const bad = [...keyed];
+      bad[2] = { ...(bad[2] as GauntletDeck), key: deckKey(base) };
+      expect(() => parseRequest(raw(opt(bad)))).toThrow(/deck 3 \(v2\).*key.*does not match/);
+      expect(() =>
+        parseRequest({ ...raw(opt(arms)), gauntlet: { ...gauntlet([{ ...base, key: 7 } as GauntletDeck]) } }),
+      ).toThrow(/deck 1 has no valid key/);
+      // A plain request may carry keys too; they are checked the same way.
+      const plain = request(["mine-1"]);
+      const wrongKey: RequestDeck = { ...(plain.gauntlet.decks[0] as GauntletDeck), key: "0000000000000000" };
+      expect(() => parseRequest(raw({ ...plain, gauntlet: gauntlet([wrongKey]) }))).toThrow(/does not match/);
+    });
+
+    it("rejects an optimise request that cannot be a fair experiment, with a plain message", () => {
+      expect(() => parseRequest(raw(opt([base])))).toThrow(/baseline and at least one variant/);
+      expect(() => parseRequest(raw(opt(arms, { opponents: "both" })))).toThrow(/opponents "archetypes"/);
+      expect(() => parseRequest(raw(opt([base, { ...base, id: "copy" }])))).toThrow(
+        /decks 1 and 2 have the same list/,
+      );
+      expect(() => parseRequest(raw(opt([base, { ...arms[1], id: "base" } as GauntletDeck])))).toThrow(
+        /deck id base/,
+      );
+      expect(() => parseRequest({ ...raw(opt(arms)), purpose: "fun" })).toThrow(/purpose/);
+    });
+
+    it("leaves a request without purpose exactly as it was (no purpose, no keys added)", () => {
+      const r = request(["mine-1", "mine-2"]);
+      const parsed = parseRequest(raw(r));
+      expect(parsed).toEqual(r);
+      expect("purpose" in parsed).toBe(false);
+      expect(parsed.gauntlet.decks.some((d) => "key" in d)).toBe(false);
+    });
+  });
+
+  describe("buildNightPlan", () => {
+    const night = (r: ForgeRequest, over: Partial<NightPlanInput> = {}) =>
+      buildNightPlan(
+        input({ games: 2400, gamesPerPod: 2, maxShards: 16, shardCapacity: 137, request: r, ...over }),
+      ).plan;
+
+    it("plans baseline + 3 variants with equal games, the same opponent multiset, seats and seeds", () => {
+      const plan = night(opt(arms));
+      const o = plan.optimise;
+      expect(o?.arms).toEqual([
+        { id: "base", key: deckKey(base), role: "baseline" },
+        ...arms.slice(1).map((d) => ({ id: d.id, key: deckKey(d), role: "variant" })),
+      ]);
+      // 800 games / (2 games a pod x 4 seats x 4 arms) = 25 opponent triples, each in 4 seat rotations.
+      expect(o?.groups).toHaveLength(100);
+      expect(o?.gamesPerArm).toBe(200);
+      const byId = new Map(plan.pods.map((p) => [p.id, p]));
+      const perArm = new Map<string, { opponents: string[]; seats: number[]; pods: number }>();
+      for (const group of o?.groups ?? []) {
+        expect(group).toHaveLength(4);
+        const pods = group.map((id) => byId.get(id));
+        pods.forEach((p, i) => {
+          const arm = arms[i]?.id as string;
+          expect(p?.seats.filter((s) => s === arm)).toHaveLength(1);
+          expect(p?.seats.filter((s) => arms.some((a) => a.id === s))).toHaveLength(1);
+          const rec = perArm.get(arm) ?? { opponents: [], seats: [], pods: 0 };
+          rec.opponents.push(...(p?.seats.filter((s) => s !== arm) ?? []));
+          rec.seats.push(p?.seats.indexOf(arm) ?? -1);
+          rec.pods++;
+          perArm.set(arm, rec);
+        });
+        // Same opponents in the same seats and the same Forge seed for every arm of the group.
+        expect(new Set(pods.map((p, i) => shape(p?.seats ?? [], arms[i]?.id as string))).size).toBe(1);
+        expect(new Set(pods.map((p) => p?.seed)).size).toBe(1);
+      }
+      const recs = [...perArm.values()];
+      expect(recs.map((r) => r.pods * plan.gamesPerPod)).toEqual([200, 200, 200, 200]);
+      const multiset = (r: { opponents: string[] }) => [...r.opponents].sort().join(",");
+      expect(new Set(recs.map(multiset)).size).toBe(1);
+      for (const r of recs) {
+        expect([0, 1, 2, 3].map((s) => r.seats.filter((x) => x === s).length)).toEqual([25, 25, 25, 25]);
+      }
+      // Opponents are archetypes, spread evenly: 75 triple slots over 30 decks.
+      const opp = recs[0]?.opponents ?? [];
+      expect(opp.every((s) => s.startsWith("arch-"))).toBe(true);
+      const counts = [...new Set(opp)].map((d) => opp.filter((x) => x === d).length / 4);
+      expect(new Set(opp).size).toBe(30);
+      expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(1);
+      // Request pods first, then the round robin with the rest of the budget.
+      expect(plan.pods.slice(0, 400).every((p) => p.id.startsWith(`${NIGHT}-r`))).toBe(true);
+      expect(plan.pods.length).toBeGreaterThan(400);
+      expect(plan.games).toBeLessThanOrEqual(2192);
+    });
+
+    it("does not change the opponent pairing when the deck count changes", () => {
+      const groupsOf = (plan: ReturnType<typeof night>, armIds: string[]) => {
+        const byId = new Map(plan.pods.map((p) => [p.id, p]));
+        return (plan.optimise?.groups ?? []).map((g) => {
+          const p = byId.get(g[0] as string);
+          return `${shape(p?.seats ?? [], armIds[0] as string)}@${p?.seed}`;
+        });
+      };
+      // Night budget = request games, so no round robin is planned after the request (faster).
+      const four = night(opt(arms, { games: 800 }), { games: 800 });
+      const two = night(opt(arms.slice(0, 2), { games: 400 }), { games: 400 });
+      expect(two.optimise?.gamesPerArm).toBe(200);
+      expect(groupsOf(two, ["base"])).toEqual(groupsOf(four, ["base"]));
+      // A smaller budget plays a prefix of the same groups.
+      const small = night(opt(arms.slice(0, 2), { games: 160 }), { games: 160 });
+      expect(groupsOf(small, ["base"])).toEqual(groupsOf(four, ["base"]).slice(0, 40));
+    });
+
+    it("spreads every arm over every shard stripe, so no arm rides only on some runners", () => {
+      const plan = night(opt(arms));
+      const stripes = stripeShards(plan.pods, plan.shards);
+      expect(plan.shards).toBe(16);
+      for (const stripe of stripes) {
+        const req = stripe.filter((p) => p.id.startsWith(`${NIGHT}-r`));
+        for (const a of arms) {
+          const n = req.filter((p) => p.seats.includes(a.id)).length;
+          expect(n).toBeGreaterThanOrEqual(2);
+          expect(n).toBeLessThanOrEqual(12);
+        }
+      }
+    });
+
+    it("plays one full block per arm when the games are few, and is cut to the budget with a warning", () => {
+      const tiny = night(opt(arms, { games: 1 }));
+      expect(tiny.optimise?.groups).toHaveLength(4);
+      expect(tiny.optimise?.gamesPerArm).toBe(8);
+      const cut = night(opt(arms, { games: 5000 }));
+      expect(cut.warnings.join(" ")).toMatch(/request: 5000 games asked, 2192 fit the budget/);
+      expect((cut.optimise?.gamesPerArm ?? 0) * 4).toBeLessThanOrEqual(2192);
+      expect(cut.optimise?.gamesPerArm).toBe(544); // floor(2192 / 32) = 68 triples x 8 games
+    });
+
+    it("skips the experiment with a warning when there are fewer than 3 archetype decks", () => {
+      const plan = night(opt(arms), { archetypes: gauntlet([deck("arch-1"), deck("arch-2")]) });
+      expect(plan.optimise).toBeUndefined();
+      expect(plan.pods).toEqual([]);
+      expect(plan.warnings.join(" ")).toMatch(/optimise: needs at least 3 archetype decks/);
+    });
+
+    it("is deterministic, and a plain request plans no optimise block", () => {
+      expect(night(opt(arms))).toEqual(night(opt(arms)));
+      expect(night(request(["m1", "m2"])).optimise).toBeUndefined();
+    });
   });
 });
 

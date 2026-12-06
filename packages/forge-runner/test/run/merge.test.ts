@@ -1,6 +1,15 @@
+import { type ArmCounts, accumulate } from "@edh-lab/core";
 import { describe, expect, it } from "vitest";
 import { doNothingDecks } from "../../src/run/decks.ts";
-import { mergeNight, pruneList, type ShardOutput } from "../../src/run/merge.ts";
+import {
+  mergeNight,
+  type OptimiseNightFile,
+  parseOptimiseNight,
+  parseOptimiseTotals,
+  pruneList,
+  type ShardOutput,
+  updateOptimiseTotals,
+} from "../../src/run/merge.ts";
 import type { GameRecord, NightPlan } from "../../src/run/types.ts";
 import { deck, gauntlet } from "./helpers.ts";
 
@@ -165,6 +174,183 @@ describe("mergeNight", () => {
     expect(empty.latest.summary).toEqual({ games: 0, msPerGame: 0, timeouts: 0, unknownCards: [] });
     expect(empty.summary.seatBias).toBeNull();
     expect(empty.calibrationFile).toBeNull();
+  });
+});
+
+describe("optimise results (T-094)", () => {
+  // Baseline "a" and variant "e" (keys ka, ke) against b, c, d: two groups of one pod per arm, 2 games a pod.
+  const optPlan: NightPlan = {
+    ...plan,
+    gamesPerPod: 2,
+    calibration: [],
+    warnings: [],
+    optimise: {
+      arms: [
+        { id: "a", key: "ka", role: "baseline" },
+        { id: "e", key: "ke", role: "variant" },
+      ],
+      groups: [
+        [`${NIGHT}-r0001`, `${NIGHT}-r0002`],
+        [`${NIGHT}-r0003`, `${NIGHT}-r0004`],
+      ],
+      gamesPerArm: 4,
+    },
+  };
+  const g = (pod: number, n: number, seats: string[], winner: number | null): GameRecord =>
+    game(`${NIGHT}-r000${pod}-g${n}`, seats, winner);
+  const full = [
+    g(1, 1, ["a", "b", "c", "d"], 0),
+    g(1, 2, ["a", "b", "c", "d"], 1),
+    g(2, 1, ["e", "b", "c", "d"], 0),
+    g(2, 2, ["e", "b", "c", "d"], 0),
+    g(3, 1, ["c", "a", "d", "b"], null),
+    g(3, 2, ["c", "a", "d", "b"], 1),
+    g(4, 1, ["c", "e", "d", "b"], 1),
+    g(4, 2, ["c", "e", "d", "b"], 0),
+  ];
+
+  it("counts every arm's games, wins and per-opponent records as core ArmCounts", () => {
+    const m = mergeNight({ plan: optPlan, decks, shards: [shard(full)] });
+    expect(m.optimiseFile).toBe(`optimise-${NIGHT}.json.gz`);
+    expect(m.optimise).toEqual({
+      schema: 1,
+      date: NIGHT,
+      baseline: "ka",
+      arms: [
+        { key: "ka", id: "a", name: "Deck a", role: "baseline" },
+        { key: "ke", id: "e", name: "Deck e", role: "variant" },
+      ],
+      gamesPerPod: 2,
+      groups: { planned: 2, complete: 2 },
+      counts: [
+        {
+          key: "ka",
+          games: 4,
+          wins: 2,
+          nights: 1,
+          opponents: { b: { games: 4, wins: 2 }, c: { games: 4, wins: 2 }, d: { games: 4, wins: 2 } },
+        },
+        {
+          key: "ke",
+          games: 4,
+          wins: 3,
+          nights: 1,
+          opponents: { b: { games: 4, wins: 3 }, c: { games: 4, wins: 3 }, d: { games: 4, wins: 3 } },
+        },
+      ],
+    });
+    // The optimise pods are ordinary games of the night's results too.
+    expect(m.results.pods).toHaveLength(8);
+  });
+
+  it("counts only groups every arm played in full, so the arms keep the same opponents and games", () => {
+    // Pod r0004 lost its second game (crash or skipped): group 2 is dropped for both arms.
+    const m = mergeNight({ plan: optPlan, decks, shards: [shard(full.slice(0, 7))] });
+    expect(m.optimise?.groups).toEqual({ planned: 2, complete: 1 });
+    expect(m.optimise?.counts.map((c) => [c.key, c.games, c.wins])).toEqual([
+      ["ka", 2, 1],
+      ["ke", 2, 2],
+    ]);
+    expect(m.summary.warnings.join(" ")).toMatch(/optimise: 1 of 2 opponent groups incomplete/);
+    // No complete group: nothing to publish for the experiment.
+    const none = mergeNight({ plan: optPlan, decks, shards: [shard(full.slice(0, 3))] });
+    expect(none.optimise).toBeNull();
+    expect(none.optimiseFile).toBeNull();
+  });
+
+  it("writes nothing for a night with no optimise request", () => {
+    const m = mergeNight({ plan, decks, shards: [s0, s1] });
+    expect(m.optimise).toBeNull();
+    expect(m.optimiseFile).toBeNull();
+  });
+
+  const nightFile = (date: string, counts: ArmCounts[]): OptimiseNightFile => ({
+    schema: 1,
+    date,
+    baseline: counts[0]?.key ?? "",
+    arms: counts.map((c, i) => ({
+      key: c.key,
+      id: c.key,
+      name: c.key,
+      role: i === 0 ? "baseline" : "variant",
+    })),
+    gamesPerPod: 2,
+    groups: { planned: 1, complete: 1 },
+    counts,
+  });
+  const arm = (
+    key: string,
+    games: number,
+    wins: number,
+    opp: Record<string, [number, number]>,
+  ): ArmCounts => ({
+    key,
+    games,
+    wins,
+    nights: 1,
+    opponents: Object.fromEntries(Object.entries(opp).map(([o, [n, w]]) => [o, { games: n, wins: w }])),
+  });
+
+  it("sums two nights for the same deck key; a changed list starts a new key", () => {
+    const n1 = nightFile("2026-12-04", [arm("ka", 8, 2, { x: [8, 2] }), arm("k1", 8, 3, { x: [8, 3] })]);
+    const n2 = nightFile("2026-12-05", [
+      arm("ka", 8, 1, { x: [4, 1], y: [4, 0] }),
+      arm("k2", 8, 4, { y: [8, 4] }),
+    ]);
+    const t1 = updateOptimiseTotals(null, n1, null);
+    expect(t1.warnings).toEqual([]);
+    const t2 = updateOptimiseTotals(t1.totals, n2, null);
+    expect(t2.totals).toEqual({
+      schema: 1,
+      updated: "2026-12-05",
+      nights: ["2026-12-04", "2026-12-05"],
+      counts: accumulate([n1.counts, n2.counts]),
+    });
+    const ka = t2.totals.counts.find((c) => c.key === "ka");
+    expect(ka).toEqual({
+      key: "ka",
+      games: 16,
+      wins: 3,
+      nights: 2,
+      opponents: { x: { games: 12, wins: 3 }, y: { games: 4, wins: 0 } },
+    });
+    expect(t2.totals.counts.map((c) => c.key)).toEqual(["k1", "k2", "ka"]);
+  });
+
+  it("replaces an earlier run of the same night instead of counting it twice", () => {
+    const n1 = nightFile("2026-12-04", [arm("ka", 8, 2, { x: [8, 2] }), arm("k1", 8, 3, { x: [8, 3] })]);
+    const first = nightFile("2026-12-05", [arm("ka", 8, 1, { y: [8, 1] }), arm("k2", 8, 4, { y: [8, 4] })]);
+    const rerun = nightFile("2026-12-05", [
+      arm("ka", 16, 5, { z: [16, 5] }),
+      arm("k1", 16, 6, { z: [16, 6] }),
+    ]);
+    const before = updateOptimiseTotals(updateOptimiseTotals(null, n1, null).totals, first, null).totals;
+    const after = updateOptimiseTotals(before, rerun, first);
+    expect(after.totals).toEqual(
+      updateOptimiseTotals(updateOptimiseTotals(null, n1, null).totals, rerun, null).totals,
+    );
+    expect(after.totals.counts.find((c) => c.key === "k2")).toBeUndefined();
+    expect(after.warnings.join(" ")).toMatch(/replaced the earlier run of 2026-12-05/);
+  });
+
+  it("never counts a night twice: totals that already hold it without the earlier file stay as they were", () => {
+    const n = nightFile("2026-12-05", [arm("ka", 8, 1, {}), arm("k1", 8, 2, {})]);
+    const t = updateOptimiseTotals(null, n, null).totals;
+    const again = updateOptimiseTotals(t, n, null);
+    expect(again.totals).toEqual(t);
+    expect(again.warnings.join(" ")).toMatch(/already holds 2026-12-05/);
+  });
+
+  it("reads published files back and refuses malformed totals", () => {
+    const n = nightFile("2026-12-05", [arm("ka", 8, 1, { x: [8, 1] }), arm("k1", 8, 2, {})]);
+    const t = updateOptimiseTotals(null, n, null).totals;
+    expect(parseOptimiseNight(JSON.parse(JSON.stringify(n)))).toEqual(n);
+    expect(parseOptimiseNight({ schema: 1 })).toBeNull();
+    expect(parseOptimiseTotals(JSON.parse(JSON.stringify(t)))).toEqual(t);
+    expect(() => parseOptimiseTotals({ schema: 1, nights: "x" })).toThrow(/optimise-totals/);
+    expect(() =>
+      parseOptimiseTotals({ ...t, counts: [{ key: "ka", games: 1, wins: 2, nights: 1 }] }),
+    ).toThrow(/optimise-totals/);
   });
 });
 

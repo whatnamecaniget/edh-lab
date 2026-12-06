@@ -37,6 +37,28 @@ export interface NightPlan {
   /** Forge's clock for calibration pods (60 s since T-084; T-075 used 300 s). */
   calibrationClockSec: number;
   warnings: string[];
+  /** Present when the request had `purpose: "optimise"` (T-094) and its pods were planned. */
+  optimise?: OptimisePlan;
+}
+
+/** One deck of an optimiser experiment: the request deck's id and its core `deckKey`. */
+export interface OptimiseArm {
+  id: string;
+  key: string;
+  /** The request's first deck is the baseline, the others are variants. */
+  role: "baseline" | "variant";
+}
+
+/**
+ * The optimiser block of a night (T-094). Each group is one opponent arrangement (three archetype decks in fixed
+ * seats, one Forge seed) played once by every arm: `groups[g][i]` is the pod id of `arms[i]`. So every arm meets
+ * the same opponents in the same seats with the same seed, in the same number of games.
+ */
+export interface OptimisePlan {
+  arms: OptimiseArm[];
+  groups: string[][];
+  /** Games each arm plays when every group is played (groups x gamesPerPod). */
+  gamesPerArm: number;
 }
 
 /** One finished (or timed-out) game: core's `PodResult` plus wall time. `podId` is `<pod id>-g<n>`. */

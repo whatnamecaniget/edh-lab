@@ -279,6 +279,42 @@ calibration pods. A calibration run and a nightly run on one date never delete e
 directories, and the ids differ by `a`/`c`); a calibration-only run does not touch `logs/` or `replays/`. Other nights
 are pruned by `--keep-days` only.
 
+## Optimise requests (T-094)
+
+A request with `"purpose": "optimise"` (schema stays 1) is an experiment: `gauntlet.decks[0]` is the baseline, the
+other decks are variants (at least one), `opponents` must be `"archetypes"`. Each deck may carry `key`, core's
+`deckKey` of the deck exactly as sent (`unmatched` included); `parseRequest` recomputes it and refuses a mismatch
+(and fills in a missing key), so the app and the runner never name one list with two keys. Two decks with the same
+list or id are refused. A plain request may carry keys too (checked the same way) and is otherwise unchanged.
+
+Planning (`planOptimise`, seed stream 5): triples = games / (gamesPerPod x 4 x decks), at least 1; triples come
+from back-to-back seeded shuffles of the archetype ids (every archetype used about equally), and each triple is
+played in all 4 seat rotations (deck under test in seat 0..3, opponents in cyclic order after it). One rotation
+is a **group**: every deck plays it once, with the group's Forge seed. So every deck has the same opponents,
+seats, seeds and games. The n-th group depends only on the night and the archetypes, not on the deck count or
+budget (a bigger budget adds groups at the end). Within a group the decks come in a seeded random order, so the
+shard stripes (pod j to shard j mod S) do not tie one deck to some runners: a slow runner hits Forge's clock
+more, and a timeout is a game nobody wins. The plan carries `optimise: { arms: [{ id, key, role }], groups:
+[[pod id per arm]], gamesPerArm }`; pod ids stay `<night>-r0001` ….
+
+Merging: only groups that every deck played in full (each pod with all `gamesPerPod` games; timeouts count as
+games) are counted, so a skipped or crashed pod drops its whole group, with a warning in `summary.json`. The
+games also stay in `results-<date>.json.gz` as ordinary request games. Files (gzip JSON, schema 1):
+
+- `optimise-<date>.json.gz`: `{ schema, date, baseline (key), arms: [{ key, id, name, role }], gamesPerPod,
+  groups: { planned, complete }, counts: ArmCounts[] }`, counts in `arms` order with `nights: 1` and
+  `opponents` (archetype id to `{ games, wins }`). Pruned after `--keep-days` like every dated file.
+- `optimise-totals.json.gz`: `{ schema, updated, nights: [dates], counts: ArmCounts[] }`, core `accumulate` of
+  every night by deck key (sorted by key; `nights` per deck). Undated, never pruned.
+
+A night merged again (a re-run of the publish job, or a second optimise run the same date) replaces that night:
+its earlier `optimise-<date>` counts are subtracted from the totals before the new ones are added. If the totals
+already hold the date but the earlier night file is missing or does not match, the totals stay as they were (a
+warning; no game is counted twice). Unreadable totals stop the merge before anything is written (they hold every
+earlier night). A night without an optimise request writes neither file. The app has to copy
+`forge/optimise-*.json.gz` into its build (`scripts/ci/copy-data.sh` copies only latest, summary, results and
+replays today).
+
 ## Fixtures (`packages/forge-runner/fixtures/real/`)
 
 Captured with `scripts/forge/run-game.mjs` against Forge 2.0.16 (real, not synthetic). See the fixtures
