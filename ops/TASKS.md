@@ -956,7 +956,7 @@ Flaky notes (session 10): (1) CI run 47598117678 (docs-only commit 69974a9) fail
 
 ### T-102 Stale-deploy chunk errors: recover instead of "Failed to fetch dynamically imported module"
 
-phase: P5 · priority: 1 · deps: none · model: sonnet/medium · status: todo
+phase: P5 · priority: 1 · deps: none · model: sonnet/medium · status: done (merged 4ee54ac via t/T-102; sonnet review CHANGES then fixed and re-checked; deploy.yml now ignores ops/** docs/** pushes)
 paths: apps/web/svelte.config.js, apps/web/src/routes/+layout.svelte (or +layout.ts), apps/web/src/lib/** (a small helper such as lib/stale.ts), call sites of dynamic import() and new Worker (grep: GoldfishLab.svelte runner import, Charts.svelte, any other), e2e spec apps/web/e2e/stale-deploy.spec.ts
 goal: GitHub Pages serves page HTML with max-age=600 and we deploy many times a day, so a cached or open page references hashed chunks that now 404 (reported by the owner: "Failed to fetch dynamically imported module .../chunks/Bch9N91A.js" when running a goldfish simulation). Make the app recover: (1) set kit.version.pollInterval (e.g. 60_000) and use the `updated` store so the app reloads on the next navigation / shows a "New version available — Reload" banner; (2) wrap every dynamic import and worker start in a helper that, on a chunk-load failure, reloads the page once (guard with sessionStorage so it cannot loop) or shows a clear banner with a Reload button; never leaves the run in a silent "failed" state; (3) in the goldfish runner, a failed worker start must report "The app was updated. Reload to continue." rather than the raw error.
 acceptance:
