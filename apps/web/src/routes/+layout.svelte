@@ -27,8 +27,6 @@ const isCurrent = (href: string) => path === `${base}${href}` || path === `${bas
 
 <a class="skip-link" href="#main">Skip to content</a>
 
-<UpdateBanner />
-
 <header class="site-header">
 	<a class="brand" href="{base}/" aria-label="EDH Lab home">
 		<span class="brand-mark" aria-hidden="true">
@@ -53,6 +51,7 @@ const isCurrent = (href: string) => path === `${base}${href}` || path === `${bas
 </nav>
 
 <main id="main" class="page" tabindex="-1">
+	<UpdateBanner />
 	<div class="page-inner">
 		{@render children()}
 	</div>

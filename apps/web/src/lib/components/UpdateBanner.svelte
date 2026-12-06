@@ -26,6 +26,7 @@ const show = $derived(updated.current || chunkFailed);
 		background: var(--surface);
 		color: var(--text);
 		border-bottom: 2px solid var(--info);
+		margin-bottom: var(--space-5, 1.25rem);
 		font-size: var(--text-sm);
 	}
 	p {

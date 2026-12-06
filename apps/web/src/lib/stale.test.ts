@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { isChunkError, loadChunk, STALE_MESSAGE, StaleAppError } from "./stale";
+import { isChunkError, loadChunk, onStale, STALE_MESSAGE, StaleAppError } from "./stale";
 
 function deps(initial: Record<string, string> = {}) {
   const store = { ...initial };
@@ -61,6 +61,39 @@ describe("stale chunk recovery", () => {
     expect(err).toBeInstanceOf(StaleAppError);
     expect((err as Error).message).toBe(STALE_MESSAGE);
     expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("skips the reload and throws the stale error when storage throws", async () => {
+    const { reload } = deps();
+    const boom = () => {
+      throw new DOMException("denied", "SecurityError");
+    };
+    const d = { storage: { getItem: boom, setItem: boom }, reload, now: () => 1 };
+    const err = await loadChunk(async () => Promise.reject(chunkErr()), d).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(StaleAppError);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("survives a global sessionStorage whose getter throws", async () => {
+    const heard = vi.fn();
+    const off = onStale(heard);
+    vi.stubGlobal("location", { reload: vi.fn() });
+    Object.defineProperty(globalThis, "sessionStorage", {
+      configurable: true,
+      get() {
+        throw new DOMException("denied", "SecurityError");
+      },
+    });
+    try {
+      const err = await loadChunk(async () => Promise.reject(chunkErr())).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(StaleAppError);
+      expect(heard).toHaveBeenCalledTimes(1);
+      expect((globalThis.location as unknown as { reload: () => void }).reload).not.toHaveBeenCalled();
+    } finally {
+      off();
+      Reflect.deleteProperty(globalThis, "sessionStorage");
+      vi.unstubAllGlobals();
+    }
   });
 
   it("allows a new reload once the guard window has passed", async () => {

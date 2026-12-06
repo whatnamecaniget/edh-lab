@@ -28,7 +28,11 @@ export interface StaleDeps {
 }
 
 const browserDeps = (): StaleDeps => ({
-  storage: sessionStorage,
+  // Lazy: reading the global can itself throw (blocked storage, Safari private mode); reloadOnce catches it.
+  storage: {
+    getItem: (k) => sessionStorage.getItem(k),
+    setItem: (k, v) => sessionStorage.setItem(k, v),
+  },
   reload: () => location.reload(),
   now: () => Date.now(),
 });

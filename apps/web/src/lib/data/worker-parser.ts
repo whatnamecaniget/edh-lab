@@ -1,4 +1,4 @@
-import { loadChunk } from "../stale";
+import { loadChunk, staleMessage } from "../stale";
 import type { Parser } from "./loader";
 import type { Parsed } from "./parse";
 
@@ -13,7 +13,7 @@ export function createWorkerParser(): Parser {
           e.data.ok && e.data.value
             ? resolve(e.data.value)
             : reject(new Error(e.data.error ?? "Worker failed"));
-        worker.onerror = (e) => reject(new Error(e.message || "Worker failed"));
+        worker.onerror = (e) => reject(new Error(staleMessage(e.message)));
         worker.postMessage(files);
       });
     } finally {
