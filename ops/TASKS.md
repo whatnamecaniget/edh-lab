@@ -926,6 +926,10 @@ acceptance:
 - e2e with a mocked guide: sections render, card names link to images, missing-guide state shown; Playwright screenshots 390/768/1440 both themes; visual review average >= 8, none < 7; axe no serious/critical; Lighthouse as CI thresholds.
   commands: pnpm --filter web test && pnpm check && pnpm build
 
+### T-118 Headless optimise request for Gate P5
+
+phase: P5 · priority: 1 · deps: T-093, T-094 · model: sonnet/medium · status: done (merged via t/T-118; sonnet review APPROVE). `scripts/gate/optimise-request.mjs` builds the weakened-baseline request (Edgar Markov, 8 good cards swapped for filler, variants restore all / restore 4). Use `--no-half` (2 arms need 992 games/arm, fits one night) — 3 arms need 1256 = 2 nights. Nit: ai-experiment.ts:540 multiplies groups.planned by 4 again (groups already include rotations) so the AI report warning "plan gave N games per arm" may fire spuriously.
+
 ### T-099 Gate P5 verification
 
 phase: P5 · priority: 1 · deps: T-093..T-098 and a real optimise run · model: sonnet/medium · status: todo
@@ -1048,7 +1052,7 @@ commands: pnpm --filter @edh-lab/guide test && pnpm check && pnpm build
 
 ### T-117 Publish and show tuned goldfish policies
 
-phase: P7 · priority: 3 · deps: T-113 · model: sonnet/medium + visual review · status: done (merged 5a48bb7; opus logic review APPROVE, visual avg 8.1 none < 7). Nits: T-113 perf test (policy.test.ts "keeps at least 95% of throughput") flaked once under parallel pnpm test: run serially or loosen; tune.test.mjs does not assert the new `options` field; no real policy file exists yet so deck-key match is unit-pinned only
+phase: P7 · priority: 3 · deps: T-113 · model: sonnet/medium + visual review · status: done (merged 5a48bb7; opus logic review APPROVE, visual avg 8.1 none < 7). Nits: T-113 perf test (policy.test.ts "keeps at least 95% of throughput") flaked once under parallel pnpm test: run serially or loosen; tune.test.mjs does not assert the new `options` field; policy-tune run 47610748552 published 6 policy files to data (5 improved, 1 kept default; request = 6 archetype decks, see scratch) so AI2 evidence exists, deck-key match to the owner decks is unit-pinned only
 paths: scripts/ci/copy-data.sh (copy policy/_.json keeping the folder), apps/web/src/lib/goldfish/** (load policy/<deckKey>.json and pass it to the runner/worker; show "Tuned play" panel: default vs tuned held-out numbers, changed settings in plain words, trade-off sentence), packages/core only if runBatch needs a policy option, e2e apps/web/e2e/policy.spec.ts
 goal: Goldfish page offers "Use tuned play" when a policy file exists for the deck (default off; results labelled), runBatch/worker accept a policy, copy-data.sh publishes policy/. Never present single settings as proven (only the whole policy is validated on held-out games).
 acceptance: e2e with mocked policy file: panel shown, toggle changes the labelled results; missing file shows nothing; screenshots 390/768/1440 both themes saved to apps/web/test-results/screens/policy-_.png; reviewer reads ALL, avg >= 8, none < 7; axe clean; default (toggle off) results identical to today.
