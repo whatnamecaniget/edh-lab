@@ -7,13 +7,18 @@
  *
  * Request format (agreed with T-074):
  *   { schema: 1, games: number, opponents: "archetypes" | "pod" | "both", gauntlet: Gauntlet }
+ *
+ * An optimiser request (T-094, F12) adds `purpose: "optimise"` and a `key` on every gauntlet deck: core's
+ * `deckKey` of that deck exactly as sent (baseline first, then the variants). See `buildOptimiseRequest`.
  */
 import {
   buildGauntlet,
   type CompactCard,
   type DeckEntry,
+  deckKey,
   estimateBracket,
   type Gauntlet,
+  type GauntletDeck,
   type GauntletSource,
   validateCommanderDeck,
 } from "@edh-lab/core";
@@ -34,6 +39,8 @@ export interface ForgeRequest {
   schema: number;
   games: number;
   opponents: Opponents;
+  /** "optimise": decks[0] is the baseline, the rest are variants (T-094). Absent for a plain request. */
+  purpose?: "optimise";
   gauntlet: Gauntlet;
 }
 
@@ -131,6 +138,78 @@ export function buildRequest(decks: readonly SavedDeck[], opts: RequestOptions &
     message,
     included: sources.map((s) => s.id),
     skipped,
+  };
+}
+
+/** A deck as the optimiser sends it: commanders and cards, no saved-deck wrapper. */
+export interface OptimiseDeck {
+  id: string;
+  name: string;
+  commanders: readonly CompactCard[];
+  cards: readonly DeckEntry[];
+}
+
+export interface OptimiseRequestInput {
+  /** Baseline first, then the variants. */
+  decks: readonly OptimiseDeck[];
+  games: number;
+  now?: Date;
+}
+
+export interface BuiltOptimiseRequest extends BuiltRequest {
+  /** Id and `deckKey` of every deck as sent, baseline first. The same keys the results carry. */
+  keys: { id: string; key: string }[];
+}
+
+function optimiseSource(d: OptimiseDeck): GauntletSource {
+  const validation = validateCommanderDeck({ commanders: [...d.commanders], cards: [...d.cards] });
+  const estimate = estimateBracket({
+    entries: [...d.commanders.map((card) => ({ card, qty: 1 })), ...d.cards],
+  });
+  return {
+    id: d.id,
+    name: d.name,
+    commanders: d.commanders,
+    cards: d.cards,
+    unmatched: [],
+    legal: validation.ok,
+    bracket: estimate.bracket,
+    power: estimate.power,
+  };
+}
+
+/**
+ * The request for an optimiser experiment: `purpose: "optimise"`, opponents "archetypes", the baseline first,
+ * each deck carrying `key` = `deckKey` of the exact gauntlet deck in the request (never of the picks it was
+ * built from), so the runner's check and the results use the same name for every list.
+ */
+export function buildOptimiseRequest(input: OptimiseRequestInput): BuiltOptimiseRequest {
+  const gauntlet = buildGauntlet(input.decks.map(optimiseSource), input.now);
+  const keyed: (GauntletDeck & { key: string })[] = gauntlet.decks.map((d) => ({ ...d, key: deckKey(d) }));
+  const games = Math.min(MAX_GAMES, Math.max(1, Math.floor(input.games)));
+  const request = {
+    schema: REQUEST_SCHEMA,
+    games,
+    opponents: "archetypes" as const,
+    purpose: "optimise" as const,
+    gauntlet: { ...gauntlet, decks: keyed },
+  };
+  const json = JSON.stringify(request);
+  const empty = keyed.length < 2;
+  const over = json.length > REQUEST_MAX_CHARS;
+  const message = empty
+    ? "An experiment needs the baseline and at least one variant."
+    : over
+      ? `The request is ${json.length.toLocaleString("en")} characters; the limit is ${REQUEST_MAX_CHARS.toLocaleString("en")}. Test fewer variants.`
+      : null;
+  return {
+    json,
+    byteLength: utf8Length(json),
+    tooLong: empty || over,
+    message,
+    included: keyed.map((d) => d.id),
+    skipped: [],
+    keys: keyed.map((d) => ({ id: d.id, key: d.key })),
   };
 }
 
