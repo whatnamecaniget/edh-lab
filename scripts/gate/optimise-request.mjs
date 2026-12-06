@@ -20,7 +20,13 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { gunzipSync } from "node:zlib";
-import { designExperiment, PREFILTER_GAMES, prefilterVariants } from "../../packages/core/src/index.ts";
+import {
+  designExperiment,
+  PREFILTER_CANDIDATES,
+  PREFILTER_GAMES,
+  PREFILTER_SEED,
+  prefilterVariants,
+} from "../../packages/core/src/index.ts";
 import { armKey } from "../../packages/forge-runner/src/run/ai.ts";
 import { MAX_AI_EXPERIMENT_GAMES, resolveDeck } from "../../packages/forge-runner/src/run/ai-experiment.ts";
 import { DEFAULT_GAMES_PER_POD, parseRequest } from "../../packages/forge-runner/src/run/plan.ts";
@@ -32,9 +38,6 @@ export const REQUEST_MAX_CHARS = 60_000;
 export const GOOD_ROLES = ["ramp", "mana-rock", "mana-dork", "removal", "draw", "card-advantage"];
 const SEATS = 4;
 const FILLER_MAX_MV = 3;
-/** Most candidates the goldfish scores (the optimiser page asks for the same number). */
-export const PREFILTER_CANDIDATES = 12;
-export const PREFILTER_SEED = 121;
 
 const isLand = (c) => /\bLand\b/.test(c.type);
 const subset = (ci, of) => [...ci].every((x) => of.includes(x));

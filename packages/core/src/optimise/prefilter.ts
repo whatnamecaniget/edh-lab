@@ -29,6 +29,13 @@ import type { CompiledDeck, GoldfishOptions } from "../sim/types.ts";
 
 /** Goldfish games per deck by default (the baseline and each variant play the same seeds). */
 export const PREFILTER_GAMES = 1000;
+/** Candidates the optimiser asks the upgrader for before the filter keeps the best (page and gate script). */
+export const PREFILTER_CANDIDATES = 12;
+/**
+ * Default seed of the optimiser's filter: fixed, so the same deck, budget and collection keep the same
+ * variants (their keys name the Forge results).
+ */
+export const PREFILTER_SEED = 121;
 /** Games played per chunk inside `step`; a step never plays more than its budget. */
 const CHUNK = 250;
 

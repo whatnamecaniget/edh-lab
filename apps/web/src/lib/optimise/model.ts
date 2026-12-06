@@ -12,6 +12,8 @@ import {
   designExperiment,
   type ExperimentDesign,
   judge,
+  PREFILTER_CANDIDATES,
+  PREFILTER_SEED,
   type PrefilterCandidate,
   type ScoredVariant,
   type VariantJudgement,
@@ -204,10 +206,8 @@ export const plural = (n: number, one: string, many = `${one}s`): string => (n =
 
 // --- goldfish pre-filter (T-121a) ---------------------------------------------------------------------
 
-/** Candidates the upgrader is asked for before the goldfish filter keeps the best `MAX_VARIANTS`. */
-export const PREFILTER_CANDIDATES = 12;
-/** Fixed seed: the same deck, budget and collection always keep the same variants (their keys name the results). */
-export const PREFILTER_SEED = 121;
+/** Shared with scripts/gate/optimise-request.mjs: both live in core (prefilter.ts). */
+export { PREFILTER_CANDIDATES, PREFILTER_SEED };
 /** Goldfish games per step between paints; a step takes a few tens of milliseconds. */
 export const PREFILTER_STEP = 200;
 

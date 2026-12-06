@@ -129,6 +129,11 @@ const kept = $derived(filter.status === "done" ? keptVariants(filter.scored, wan
 const variants = $derived<Variant[]>(skipFilter ? candidates : kept.map((s) => s.variant));
 const filtering = $derived(!skipFilter && candidates.length > 0 && filter.status !== "done");
 const scoredCount = $derived(filter.status === "done" ? filter.scored.length : 0);
+const filterAnnouncement = $derived(
+  skipFilter || filter.status !== "done"
+    ? ""
+    : `Goldfish done: kept ${variants.length} of ${scoredCount} ${plural(scoredCount, "candidate")}.`,
+);
 const deckName = $derived(savedDeck?.name || "Untitled deck");
 
 // The request is built first: its keys (core deckKey of each gauntlet deck as sent) name every arm, in the
@@ -336,6 +341,8 @@ const vs = (a: ArmView, id: string): string => {
 {/snippet}
 
 <div class="lab" data-testid="optimise-lab">
+	<!-- Announced once when the goldfish filter finishes; the progress line itself stays quiet. -->
+	<p class="visually-hidden" role="status" data-testid="filter-status">{filterAnnouncement}</p>
 	{#if loadError}
 		<div data-testid="optimise-error">
 			<Banner tone="error" title="Could not load your data">{loadError}</Banner>
@@ -372,7 +379,7 @@ const vs = (a: ArmView, id: string): string => {
 				<Field label="Variants to test" kind="select" bind:value={count} options={countOptions} hint="More variants need more games." />
 				<div class="skip">
 					<Field label="Skip goldfish filter" kind="checkbox" bind:checked={skipFilter} />
-					<p class="hint">Off: the goldfish tries up to {PREFILTER_CANDIDATES} candidates and keeps the fastest. On: the upgrader's top picks go straight to Forge.</p>
+					<p class="hint">Unticked: the goldfish plays up to {PREFILTER_CANDIDATES} candidates and keeps the best. Ticked: the upgrader's top picks go straight to Forge.</p>
 				</div>
 			</div>
 		</Panel>
@@ -386,11 +393,12 @@ const vs = (a: ArmView, id: string): string => {
 		{:else if filtering}
 			{@const done = filter.status === "running" ? filter.done : 0}
 			{@const total = filter.status === "running" ? Math.max(1, filter.total) : 1}
+			{@const pctDone = Math.round((100 * done) / total)}
 			<Panel as="section" aria-labelledby="gf-h" data-testid="goldfish-filter">
 				<h2 id="gf-h">Picking variants to test</h2>
-				<p class="sub">The goldfish plays {candidates.length} {plural(candidates.length, "candidate")} against your deck, {n(PREFILTER_GAMES)} games each, and keeps the {want} fastest for Forge.</p>
-				<progress class="bar" max={total} value={done} aria-label="Goldfish games played"></progress>
-				<p class="meta" role="status">{Math.round((100 * done) / total)}% played</p>
+				<p class="sub">The goldfish plays {candidates.length} {plural(candidates.length, "candidate")} against your deck, {n(PREFILTER_GAMES)} games each, and keeps the {want} with the best goldfish score for Forge.</p>
+				<div class="bar" role="progressbar" aria-label="Goldfish games played" aria-valuemin="0" aria-valuemax="100" aria-valuenow={pctDone} data-testid="goldfish-progress"><span style="width: {pctDone}%"></span></div>
+				<p class="meta" aria-live="off">{pctDone}% played ({n(done)} of {n(total)} games)</p>
 			</Panel>
 		{:else if variants.length === 0}
 			<div data-testid="no-variants">
@@ -400,7 +408,7 @@ const vs = (a: ArmView, id: string): string => {
 			<Panel as="section" aria-labelledby="var-h" data-testid="variants">
 				<h2 id="var-h">Variants</h2>
 				{#if !skipFilter}
-					<p class="sub" data-testid="filter-note">The goldfish played {scoredCount} {plural(scoredCount, "candidate")} against your deck and kept the {variants.length} fastest. Its numbers are estimates without opponents; Forge decides which is better.</p>
+					<p class="sub" data-testid="filter-note">The goldfish played {scoredCount} {plural(scoredCount, "candidate")} against your deck and kept the {variants.length} with the best goldfish score. Its numbers are estimates without opponents; Forge decides which is better.</p>
 				{/if}
 				<ol class="variants">
 					{#each variants as v, i (v.key)}
@@ -563,7 +571,8 @@ const vs = (a: ArmView, id: string): string => {
 	.tag { display: inline-block; min-width: 2.2rem; font-size: var(--text-xs); font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
 	.skip { display: grid; gap: var(--space-1, 0.25rem); align-content: start; }
 	.hint { margin: 0; font-size: var(--text-xs); color: var(--muted); }
-	.bar { width: 100%; height: 0.75rem; accent-color: var(--accent); }
+	.bar { height: 0.6rem; margin-bottom: var(--space-2); border-radius: var(--radius-pill); background: var(--surface-3); border: 1px solid var(--line-strong); overflow: hidden; }
+	.bar span { display: block; height: 100%; background: var(--accent); transition: width 0.2s; }
 	.gf { margin: 0; padding-top: var(--space-3); border-top: 1px dashed var(--line-strong); font-size: var(--text-sm); }
 	.gf-label { display: block; font-size: var(--text-xs); font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
 	.tiles { display: grid; gap: var(--space-4); grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: var(--space-4); }

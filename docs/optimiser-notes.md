@@ -22,6 +22,8 @@ games. It does not decide which variant is better: Forge does.
   goldfish cannot compile or play is dropped with a reason. Nothing throws.
 - "Skip goldfish filter" on the page restores the behaviour before T-121a: the upgrader's top picks, in its
   own order, go to Forge.
+- The switch changes which variants, and so which deck keys, go in the request: results published for one
+  setting do not show under the other. It is not kept in the URL; the page opens with the filter on.
 - `scripts/gate/optimise-request.mjs --prefilter` does the same for the gate's weakened deck: it makes more
   candidates (all cards restored, the best half, the other half, each card alone), scores them with the same
   core function and keeps as many as it would without the filter.

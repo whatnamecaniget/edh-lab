@@ -304,7 +304,7 @@ test("goldfish filter: candidates are played first, each kept variant shows a la
 }) => {
   await noTotals(page);
   await ready(page);
-  await expect(page.getByTestId("filter-note")).toContainText("kept the 2 fastest");
+  await expect(page.getByTestId("filter-note")).toContainText("kept the 2 with the best goldfish score");
   const hints = page.getByTestId("goldfish-hint");
   await expect(hints).toHaveCount(2);
   await expect(hints.first()).toContainText("Goldfish estimate, not a result");
@@ -312,6 +312,33 @@ test("goldfish filter: candidates are played first, each kept variant shows a la
   const decks = req.gauntlet.decks as unknown as { meta?: { goldfish?: { role: string; rank?: number } } }[];
   expect(decks.map((d) => d.meta?.goldfish?.role)).toEqual(["baseline", "variant", "variant"]);
   expect(decks.slice(1).map((d) => d.meta?.goldfish?.rank)).toEqual([1, 2]);
+});
+
+test("goldfish filter: while it plays, a progress bar and its label show", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => localStorage.setItem("edh-theme", "dark"));
+  await noTotals(page);
+  await serve(page);
+  // A fake clock (this test only, no axe here): paused, the filter's first yield never fires, so the
+  // progress state stays on screen; resuming lets it finish.
+  await page.clock.install();
+  await importOwned(page);
+  await saveDeck(page);
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await page.goto(OPEN);
+  const panel = page.getByTestId("goldfish-filter");
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Picking variants to test" })).toBeVisible();
+  const bar = panel.getByRole("progressbar", { name: "Goldfish games played" });
+  await expect(bar).toHaveAttribute("aria-valuenow", "0");
+  await expect(panel).toContainText("best goldfish score");
+  await expect(panel).toContainText("% played");
+  mkdirSync(SHOTS, { recursive: true });
+  await page.screenshot({ path: `${SHOTS}/optimise-filtering-390-dark.png`, fullPage: true });
+  await page.clock.resume();
+  await expect(page.getByTestId("variants")).toBeVisible();
+  await expect(page.getByTestId("goldfish-filter")).toHaveCount(0);
+  await expect(page.getByTestId("filter-status")).toContainText("Goldfish done: kept 2 of");
 });
 
 test("skip goldfish filter: the upgrader's picks go as before, with no estimate", async ({ page }) => {
