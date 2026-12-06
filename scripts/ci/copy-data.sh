@@ -19,8 +19,8 @@ mkdir -p "$dest"
 count=0
 while IFS= read -r path; do
   case "$path" in
-    forge/latest.json | forge/summary.json | forge/results-*.json.gz | forge/replays/*.json.gz)
-      # Forge results (T-074, T-078) and replays (T-080): keep the paths so the app reads <base>/data/forge/...
+    forge/latest.json | forge/summary.json | forge/results-*.json.gz | forge/replays/*.json.gz | forge/optimise-*.json.gz)
+      # Forge results (T-074, T-078), replays (T-080) and optimiser counts (T-094): keep the paths so the app reads <base>/data/forge/...
       mkdir -p "$dest/$(dirname "$path")"
       git show "refs/remotes/origin/data:$path" > "$dest/$path" && count=$((count + 1))
       ;;

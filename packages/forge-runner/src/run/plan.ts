@@ -9,8 +9,12 @@
  *   published files are pruned by that date.
  * - Pods are striped over shards (pod j → shard j mod S), so a shard that runs out of time drops pods from the
  *   end of the plan, not one contiguous block of it.
+ * - An optimise request (`purpose: "optimise"`, T-094) is an experiment instead: its first deck is the baseline,
+ *   the others variants, and every one of them plays the same opponent groups (`planOptimise`).
  */
 import {
+  createRng,
+  deckKey,
   deriveSeed,
   type Gauntlet,
   type GauntletDeck,
@@ -18,18 +22,30 @@ import {
   type PlanInput,
   type PodPlan,
   planPods,
+  type Rng,
 } from "@edh-lab/core";
 import { DO_NOTHING_IDS, doNothingDecks } from "./decks.ts";
-import { type NightPlan, PLAN_SCHEMA } from "./types.ts";
+import { type NightPlan, type OptimisePlan, PLAN_SCHEMA } from "./types.ts";
 
 export type Opponents = "archetypes" | "pod" | "both";
 
-/** The workflow's `request` input (T-078): `{ schema: 1, games, opponents, gauntlet }`. */
+/** A request deck: a gauntlet deck that may carry its core `deckKey` (T-094; checked by `parseRequest`). */
+export type RequestDeck = GauntletDeck & { key?: string };
+
+/**
+ * The workflow's `request` input (T-078): `{ schema: 1, games, opponents, gauntlet }`, plus since T-094 an optional
+ * `purpose: "optimise"` (schema stays 1) and an optional `key` on each deck.
+ */
 export interface ForgeRequest {
   schema: number;
   games: number;
   opponents: Opponents;
-  gauntlet: Gauntlet;
+  /**
+   * "optimise": an optimiser experiment. `gauntlet.decks[0]` is the baseline, the rest are variants; opponents
+   * must be "archetypes"; after `parseRequest` every deck carries its `key`. Absent for a plain request.
+   */
+  purpose?: "optimise";
+  gauntlet: Omit<Gauntlet, "decks"> & { decks: RequestDeck[] };
 }
 
 export const DEFAULT_GAMES = 2400;
@@ -74,7 +90,16 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 const isRef = (v: unknown): boolean => isObj(v) && typeof v.oid === "string" && typeof v.name === "string";
 
-function checkDeck(v: unknown, i: number): GauntletDeck {
+const isUnmatched = (v: unknown): boolean =>
+  Array.isArray(v) &&
+  v.every((u) => isObj(u) && typeof u.name === "string" && Number.isInteger(u.qty) && (u.qty as number) > 0);
+
+/**
+ * Checks one request deck. With `keyed` (an optimise request) or a `key` on the deck, it also checks `unmatched`
+ * (part of the key) and that a given key is core's `deckKey` of the deck exactly as sent, so the app and the
+ * runner can never name one list with two keys.
+ */
+function checkDeck(v: unknown, i: number, keyed: boolean): RequestDeck {
   const bad = (what: string): never => {
     throw new Error(`request: deck ${i + 1} has no valid ${what}`);
   };
@@ -92,7 +117,43 @@ function checkDeck(v: unknown, i: number): GauntletDeck {
   ) {
     bad("cards");
   }
-  return v as unknown as GauntletDeck;
+  if (v.key !== undefined && typeof v.key !== "string") bad("key");
+  const deck = v as unknown as RequestDeck;
+  if (!keyed && deck.key === undefined) return deck;
+  if (v.unmatched !== undefined && !isUnmatched(v.unmatched)) bad("unmatched");
+  const key = deckKey(deck);
+  if (deck.key !== undefined && deck.key !== key) {
+    throw new Error(
+      `request: deck ${i + 1} (${deck.id}) has key ${deck.key}, which does not match its list (${key}): build the request again`,
+    );
+  }
+  return deck.key === undefined ? { ...deck, key } : deck;
+}
+
+/** An optimise request must be a fair experiment: a baseline, 1+ variants, all different, against archetypes. */
+function checkExperiment(decks: readonly RequestDeck[], opponents: Opponents): void {
+  if (decks.length < 2) {
+    throw new Error(
+      `request: an optimise request needs a baseline and at least one variant (got ${decks.length} deck)`,
+    );
+  }
+  if (opponents !== "archetypes") {
+    throw new Error(`request: an optimise request plays against opponents "archetypes" (got "${opponents}")`);
+  }
+  const ids = new Set<string>();
+  const keys = new Map<string, number>();
+  decks.forEach((d, i) => {
+    if (ids.has(d.id)) throw new Error(`request: deck id ${d.id} is used twice`);
+    ids.add(d.id);
+    const key = d.key as string;
+    const first = keys.get(key);
+    if (first !== undefined) {
+      throw new Error(
+        `request: decks ${first + 1} and ${i + 1} have the same list (key ${key}): every variant must differ from the baseline and from each other`,
+      );
+    }
+    keys.set(key, i);
+  });
 }
 
 /** Validates the parsed `request` input; throws a plain message naming what is wrong. */
@@ -106,13 +167,24 @@ export function parseRequest(v: unknown): ForgeRequest {
   if (v.opponents !== "archetypes" && v.opponents !== "pod" && v.opponents !== "both") {
     throw new Error('request: opponents must be "archetypes", "pod" or "both"');
   }
+  if (v.purpose !== undefined && v.purpose !== "optimise") {
+    throw new Error(`request: purpose must be "optimise" or absent, got ${JSON.stringify(v.purpose)}`);
+  }
+  const optimise = v.purpose === "optimise";
   const g = v.gauntlet;
   if (!isObj(g) || g.kind !== "gauntlet" || !Array.isArray(g.decks)) {
     throw new Error("request: gauntlet is missing or not a gauntlet");
   }
-  const decks = g.decks.map(checkDeck);
+  const decks = g.decks.map((d, i) => checkDeck(d, i, optimise));
   if (decks.length === 0) throw new Error("request: the gauntlet has no decks");
-  return { schema: 1, games, opponents: v.opponents, gauntlet: { ...(g as unknown as Gauntlet), decks } };
+  if (optimise) checkExperiment(decks, v.opponents);
+  return {
+    schema: 1,
+    games,
+    opponents: v.opponents,
+    ...(optimise ? { purpose: "optimise" as const } : {}),
+    gauntlet: { ...(g as unknown as Gauntlet), decks },
+  };
 }
 
 /** `games` spread over `shards` matrix jobs of `capacity` games each: 1..maxShards. */
@@ -187,6 +259,113 @@ export interface NightPlanOutput {
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+/**
+ * Seed stream of optimise pods, apart from the nightly's request (1), calibration (2), round robin (3) and
+ * calibration runs (4).
+ */
+const OPTIMISE_STREAM = 5;
+const SEATS = 4;
+
+/** Fisher–Yates shuffle into a new array. */
+function shuffled<T>(items: readonly T[], rng: Rng): T[] {
+  const a = [...items];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = rng.int(i + 1);
+    [a[i], a[j]] = [a[j] as T, a[i] as T];
+  }
+  return a;
+}
+
+/**
+ * `count` triples of distinct opponents, drawn from back-to-back shuffled rounds of `pool` so every deck is used
+ * about equally. The n-th triple depends only on the pool and the rng, never on `count`: a bigger budget plays
+ * more triples, the first ones unchanged.
+ */
+export function opponentTriples(pool: readonly string[], count: number, rng: Rng): string[][] {
+  if (new Set(pool).size < 3) throw new Error("opponentTriples: need at least 3 distinct opponents");
+  const queue: string[] = [];
+  const out: string[][] = [];
+  for (let t = 0; t < count; t++) {
+    const triple: string[] = [];
+    while (triple.length < 3) {
+      if (queue.length < 3) queue.push(...shuffled(pool, rng));
+      // A round boundary can repeat a deck inside a triple: take the next one not in it instead.
+      const at = queue.findIndex((d) => !triple.includes(d));
+      triple.push(queue.splice(at, 1)[0] as string);
+    }
+    out.push(triple);
+  }
+  return out;
+}
+
+export interface OptimiseInput {
+  night: string;
+  /** Night seed (`nightSeed`); the optimise stream is derived from it. */
+  seed: number;
+  /** Request decks after `parseRequest`: baseline first, each with its key. */
+  arms: readonly RequestDeck[];
+  /** Opponent deck ids (the archetypes); at least 3. */
+  pool: readonly string[];
+  /** Games for the experiment (all arms together). */
+  games: number;
+  gamesPerPod: number;
+}
+
+/**
+ * The optimise block (T-094): opponent triples, each played in 4 rotations; the deck under test sits in seat 0..3
+ * in the four rotations, and the opponents keep the same order after it. One rotation of one triple is a group; every arm
+ * plays every group once, with the group's seed, so all arms meet the same opponents in the same seats in the
+ * same number of games. Triples = games / (gamesPerPod x 4 x arms), at least 1. Within a group the arms come in a
+ * seeded random order, so the shard stripes (pod j → shard j mod S) do not tie one arm to some runners (a slow
+ * runner hits Forge's clock more often, and a timeout is a game nobody wins). Pod ids are `<night>-r0001` ….
+ */
+export function planOptimise(input: OptimiseInput): { pods: PodPlan[]; optimise: OptimisePlan } {
+  const { night, arms, pool, gamesPerPod } = input;
+  const stream = deriveSeed(input.seed, OPTIMISE_STREAM);
+  const triples = Math.max(1, Math.floor(input.games / (gamesPerPod * SEATS * arms.length)));
+  const opponents = opponentTriples(pool, triples, createRng(deriveSeed(stream, 0)));
+  const order = createRng(deriveSeed(stream, 1));
+  const total = triples * SEATS * arms.length;
+  const width = Math.max(4, String(total).length);
+  const pods: PodPlan[] = [];
+  const groups: string[][] = [];
+  opponents.forEach((triple, t) => {
+    for (let r = 0; r < SEATS; r++) {
+      const seed = deriveSeed(stream, 2 + t * SEATS + r);
+      const seatsFor = (arm: string): string[] => {
+        const seats = new Array<string>(SEATS);
+        seats[r] = arm;
+        triple.forEach((o, k) => {
+          seats[(r + 1 + k) % SEATS] = o;
+        });
+        return seats;
+      };
+      const group = new Array<string>(arms.length);
+      for (const i of shuffled(
+        arms.map((_, i) => i),
+        order,
+      )) {
+        const id = `${night}-r${String(pods.length + 1).padStart(width, "0")}`;
+        pods.push({ id, seats: seatsFor((arms[i] as RequestDeck).id), seed });
+        group[i] = id;
+      }
+      groups.push(group);
+    }
+  });
+  return {
+    pods,
+    optimise: {
+      arms: arms.map((d, i) => ({
+        id: d.id,
+        key: d.key ?? deckKey(d),
+        role: i === 0 ? "baseline" : "variant",
+      })),
+      groups,
+      gamesPerArm: triples * SEATS * gamesPerPod,
+    },
+  };
+}
+
 function mergeDecks(lists: readonly (readonly GauntletDeck[])[]): GauntletDeck[] {
   const seen = new Map<string, GauntletDeck>();
   for (const list of lists) {
@@ -230,8 +409,29 @@ export function buildNightPlan(input: NightPlanInput): NightPlanOutput {
   const pods: PodPlan[] = [];
   const request = input.request ?? null;
   const requestDecks = request?.gauntlet.decks ?? [];
+  let optimise: OptimisePlan | undefined;
 
-  if (request) {
+  if (request?.purpose === "optimise") {
+    if (archIds.length < 3) {
+      warnings.push(
+        `optimise: needs at least 3 archetype decks as opponents (got ${archIds.length}): request pods skipped`,
+      );
+    } else {
+      const games = Math.min(request.games, left);
+      const smallest = SEATS * requestDecks.length * gpp;
+      if (games < smallest) {
+        warnings.push(
+          `optimise: ${games} games fit, but the smallest experiment is ${smallest} (4 seats x ${requestDecks.length} decks x ${gpp} games a pod): playing ${smallest}`,
+        );
+      }
+      const made = planOptimise({ night, seed, arms: requestDecks, pool: archIds, games, gamesPerPod: gpp });
+      pods.push(...made.pods);
+      optimise = made.optimise;
+      left = Math.max(0, left - made.pods.length * gpp);
+      if (games < request.games)
+        warnings.push(`request: ${request.games} games asked, ${games} fit the budget`);
+    }
+  } else if (request) {
     const subject = requestDecks.map((d) => d.id);
     let opponents = request.opponents;
     if (opponents === "pod" && subject.length < 4) {
@@ -318,6 +518,7 @@ export function buildNightPlan(input: NightPlanInput): NightPlanOutput {
       calibrationGamesPerPod: CALIBRATION_GAMES_PER_POD,
       calibrationClockSec: CALIBRATION_CLOCK_SEC,
       warnings,
+      ...(optimise ? { optimise } : {}),
     },
     decks: {
       app: "edh-lab",

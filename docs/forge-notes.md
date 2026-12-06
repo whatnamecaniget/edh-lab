@@ -279,6 +279,51 @@ calibration pods. A calibration run and a nightly run on one date never delete e
 directories, and the ids differ by `a`/`c`); a calibration-only run does not touch `logs/` or `replays/`. Other nights
 are pruned by `--keep-days` only.
 
+## Optimise requests (T-094)
+
+A request with `"purpose": "optimise"` (schema stays 1) is an experiment: `gauntlet.decks[0]` is the baseline, the
+other decks are variants (at least one), `opponents` must be `"archetypes"`. Each deck may carry `key`, core's
+`deckKey` of the deck exactly as sent (`unmatched` included); `parseRequest` recomputes it and refuses a mismatch
+(and fills in a missing key), so the app and the runner never name one list with two keys. Two decks with the same
+list or id are refused. A plain request may carry keys too (checked the same way) and is otherwise unchanged.
+
+Planning (`planOptimise`, seed stream 5): triples = games / (gamesPerPod x 4 x decks), at least 1 (with a warning
+when that one block is more than the games asked); triples come from back-to-back seeded shuffles of the archetype
+ids (every archetype used about equally), and each triple is played in 4 rotations: the deck under test sits in
+seat 0..3 in the four rotations, the opponents keep the same order after it. One rotation
+is a **group**: every deck plays it once, with the group's Forge seed. So every deck has the same opponents,
+seats, seeds and games. The n-th group depends only on the night and the archetypes, not on the deck count or
+budget (a bigger budget adds groups at the end). Within a group the decks come in a seeded random order, so the
+shard stripes (pod j to shard j mod S) do not tie one deck to some runners: a slow runner hits Forge's clock
+more, and a timeout is a game nobody wins. The plan carries `optimise: { arms: [{ id, key, role }], groups:
+[[pod id per arm]], gamesPerArm }`; pod ids stay `<night>-r0001` ….
+
+Merging: only groups that every deck played in full (each pod with all `gamesPerPod` games; timeouts count as
+games) are counted, so a skipped or crashed pod drops its whole group, with a warning in `summary.json`. The
+games also stay in `results-<date>.json.gz` as ordinary request games. Files (gzip JSON, schema 1):
+
+An experiment is named by `experimentId(baseline key, variant keys)` (core `deckKey` over the baseline as
+"commander" and the variant keys as cards: same id for the same baseline and variant set in any order). A **run**
+is one experiment on one date, `<date>/<experiment>`.
+
+- `optimise-<date>-<experiment>.json.gz`: `{ schema, date, experiment, baseline (key), arms: [{ key, id, name,
+  role }], gamesPerPod, groups: { planned, complete }, counts: ArmCounts[], timeouts: number[], inTotals }`,
+  counts and timeouts in `arms` order; counts with `nights: 1` and `opponents` (archetype id to `{ games, wins }`);
+  timeouts = games stopped by a clock (counted in games, nobody won them).
+- `optimise-totals.json.gz`: `{ schema, updated, nights: ["<date>/<experiment>"], counts: ArmCounts[], timeouts:
+  { <key>: n } }`, core `accumulate` of every run by deck key (sorted by key; `nights` per deck = runs).
+
+Neither is pruned (`pruneList` skips `optimise-*`): they are tiny and an experiment adds up across nights. Two
+different experiments on one date are two runs: both night files stay and both count in the totals. The same run
+merged again (a re-run of the publish job, or the same experiment dispatched twice that date) replaces itself:
+its earlier night file's counts are subtracted from the totals before the new ones are added. That needs the
+earlier file with the same decks and `inTotals` not false; otherwise (totals hold the run but the file is
+missing or does not match) the totals stay as they were and the new night file is written with `inTotals: false`,
+so a later re-run never subtracts what the totals never held. These warnings go to `summary.json` and stderr.
+Unreadable totals stop the merge before anything is written (they hold every earlier run). A night without an
+optimise request writes neither file. `scripts/ci/copy-data.sh` copies `forge/optimise-*.json.gz` into the app
+build (`<base>/data/forge/`).
+
 ## Fixtures (`packages/forge-runner/fixtures/real/`)
 
 Captured with `scripts/forge/run-game.mjs` against Forge 2.0.16 (real, not synthetic). See the fixtures

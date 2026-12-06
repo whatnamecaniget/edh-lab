@@ -1,13 +1,15 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
+import { deckKey } from "@edh-lab/core";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { type CliIo, int, parseArgs, UsageError } from "../../src/run/args.ts";
 import { main as mergeMain } from "../../src/run/cli-merge.ts";
 import { main as planMain } from "../../src/run/cli-plan.ts";
 import { main as shardMain } from "../../src/run/cli-shard.ts";
 import { DO_NOTHING_IDS, doNothingDecks } from "../../src/run/decks.ts";
+import { experimentId } from "../../src/run/merge.ts";
 import type { NightPlan } from "../../src/run/types.ts";
 import { cleanTmp, deck, FAKE, fakeForgeDir, gauntlet, PINNED_JAR, scenario, tmp } from "./helpers.ts";
 
@@ -485,6 +487,121 @@ describe("plan → run-shard → merge (CLIs, fake Forge)", () => {
     const summary = JSON.parse(readFileSync(join(out, "calibration-summary.json"), "utf8"));
     expect(summary).toMatchObject({ games: 4, plannedGames: 4, gamesPerPod: 2, clockSec: 60, shards: 1 });
     expect(JSON.parse(m.stdout[0] as string)).toMatchObject({ calibrationGames: 4 });
+  });
+
+  it("optimise request: plan → run-shard → merge publishes optimise-<night>-<experiment> and totals; a rerun replaces, never doubles", async () => {
+    const root = tmp();
+    const night = "2026-12-05";
+    writeFileSync(
+      join(root, "archetypes.json"),
+      JSON.stringify(gauntlet(Array.from({ length: 6 }, (_, i) => deck(`arch-${i + 1}`)))),
+    );
+    const base = deck("base");
+    const v1 = deck("v1", [{ name: "Sol Ring" }]);
+    // The app sends each deck's key (here only the baseline's; the runner fills in a missing one).
+    const req = {
+      schema: 1,
+      games: 8,
+      opponents: "archetypes",
+      purpose: "optimise",
+      gauntlet: { ...gauntlet([]), decks: [{ ...base, key: deckKey(base) }, v1] },
+    };
+    writeFileSync(join(root, "request.json"), JSON.stringify(req));
+    const planArgs = ["--archetypes", "archetypes.json", "--request", "request.json", "--out", "plan"];
+    const sizing = ["--night", night, "--games", "16", "--games-per-pod", "1", "--max-shards", "2"];
+    const capacity = ["--min-per-game", "10", "--budget-min", "100", "--concurrency", "1"];
+    const p = io(root);
+    expect(await planMain([...planArgs, ...sizing, ...capacity], p)).toBe(0);
+    const plan = JSON.parse(readFileSync(join(root, "plan", "plan.json"), "utf8")) as NightPlan;
+    // 8 games / (1 game a pod x 4 seats x 2 arms) = one opponent triple in 4 seat rotations.
+    expect(plan.optimise?.groups).toHaveLength(4);
+    expect(plan.optimise?.arms.map((a) => [a.id, a.key, a.role])).toEqual([
+      ["base", deckKey(base), "baseline"],
+      ["v1", deckKey(v1), "variant"],
+    ]);
+
+    const forge = fakeForgeDir(root);
+    scenario(root, { stdout: "verbose.stdout.txt" });
+    for (let i = 0; i < plan.shards; i++) {
+      const shardArgs = ["--plan", "plan/plan.json", "--decks", "plan/decks.json", "--forge", forge];
+      const out = ["--out", `shards/forge-shard-${i}`, "--shard", String(i)];
+      expect(await shardMain([...shardArgs, ...out], io(root), FAKE)).toBe(0);
+    }
+
+    const out = join(root, "publish", "forge");
+    mkdirSync(out, { recursive: true });
+    const oldFile = "optimise-2026-11-01-0123456789abcdef.json.gz";
+    writeFileSync(join(out, oldFile), "old");
+    const mergeArgs = ["--shards", "shards", "--plan", "plan/plan.json", "--decks", "plan/decks.json"];
+    const m = io(root);
+    expect(await mergeMain([...mergeArgs, "--out", "publish/forge"], m)).toBe(0);
+    const gz = (f: string) => JSON.parse(gunzipSync(readFileSync(join(out, f))).toString("utf8"));
+    const experiment = experimentId(deckKey(base), [deckKey(v1)]);
+    const fileName = `optimise-${night}-${experiment}.json.gz`;
+    const nightFile = gz(fileName);
+    expect(nightFile).toMatchObject({
+      schema: 1,
+      date: night,
+      experiment,
+      baseline: deckKey(base),
+      groups: { planned: 4 },
+      inTotals: true,
+    });
+    expect(nightFile.timeouts).toHaveLength(2);
+    expect(nightFile.counts.map((c: { key: string; games: number }) => [c.key, c.games])).toEqual([
+      [deckKey(base), 4],
+      [deckKey(v1), 4],
+    ]);
+    const totals = gz("optimise-totals.json.gz");
+    expect(totals).toMatchObject({ schema: 1, updated: night, nights: [`${night}/${experiment}`] });
+    expect(totals.counts).toHaveLength(2);
+    expect(Object.keys(totals.timeouts).sort()).toEqual([deckKey(base), deckKey(v1)].sort());
+    // Optimise files are never pruned (an old one stays; other dated files go after 14 days).
+    expect(readFileSync(join(out, oldFile), "utf8")).toBe("old");
+    expect(JSON.parse(m.stdout[0] as string)).toMatchObject({
+      optimise: { arms: 2, gamesPerArm: 4, inTotals: true },
+    });
+
+    // The publish job run again on the same shards (a re-run): same night file, totals not doubled, and the
+    // replacement is reported in summary.json as well as on stderr.
+    const again = io(root);
+    expect(await mergeMain([...mergeArgs, "--out", "publish/forge"], again)).toBe(0);
+    expect(gz("optimise-totals.json.gz")).toEqual(totals);
+    expect(gz(fileName)).toEqual(nightFile);
+    expect(again.stderr.join("\n")).toMatch(/replaced the earlier run of 2026-12-05\//);
+    const summary = () => JSON.parse(readFileSync(join(out, "summary.json"), "utf8"));
+    expect(summary().warnings.join(" ")).toMatch(/replaced the earlier run of 2026-12-05\//);
+
+    // The night file lost (the totals hold the run but nothing to subtract): totals kept, the new night file says
+    // inTotals: false, and a later re-run does not subtract its numbers either.
+    rmSync(join(out, fileName));
+    expect(await mergeMain([...mergeArgs, "--out", "publish/forge"], io(root))).toBe(0);
+    expect(gz("optimise-totals.json.gz")).toEqual(totals);
+    expect(gz(fileName)).toMatchObject({ inTotals: false });
+    expect(summary().warnings.join(" ")).toMatch(/already holds .*totals kept as they were/);
+    expect(await mergeMain([...mergeArgs, "--out", "publish/forge"], io(root))).toBe(0);
+    expect(gz("optimise-totals.json.gz")).toEqual(totals);
+    expect(gz(fileName)).toMatchObject({ inTotals: false });
+    expect(summary().warnings.join(" ")).toMatch(/never in the totals/);
+
+    // A run without an optimise request leaves both files alone.
+    const plain: NightPlan = { ...plan };
+    delete plain.optimise;
+    writeFileSync(join(root, "plan", "plain.json"), JSON.stringify(plain));
+    const plainArgs = ["--shards", "shards", "--plan", "plan/plain.json", "--decks", "plan/decks.json"];
+    const before = readFileSync(join(out, "optimise-totals.json.gz"));
+    const pm = io(root);
+    expect(await mergeMain([...plainArgs, "--out", "publish/forge"], pm)).toBe(0);
+    expect(readFileSync(join(out, "optimise-totals.json.gz"))).toEqual(before);
+    expect(JSON.parse(pm.stdout[0] as string)).toMatchObject({ optimise: null });
+
+    // Malformed totals are never overwritten: the merge fails before writing anything.
+    writeFileSync(join(out, "optimise-totals.json.gz"), gzipSync('{"schema":1,"nights":"x"}'));
+    writeFileSync(join(out, "latest.json"), "kept");
+    const bad = io(root);
+    expect(await mergeMain([...mergeArgs, "--out", "publish/forge"], bad)).toBe(1);
+    expect(bad.stderr.join("\n")).toMatch(/optimise-totals/);
+    expect(readFileSync(join(out, "latest.json"), "utf8")).toBe("kept");
   });
 
   it("reports bad input with exit code 2 (usage) or 1 (bad data)", async () => {
