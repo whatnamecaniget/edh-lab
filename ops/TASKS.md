@@ -1234,7 +1234,7 @@ notes: rank/perf.test.ts can still exceed 500 ms locally under outside load; if 
 
 ### T-137 Button drops onclick when it has an href
 
-phase: P6 · priority: 2 · deps: T-136 · model: haiku/medium · status: todo
+phase: P6 · priority: 2 · deps: T-136 · model: haiku/medium · status: in_progress
 paths: apps/web/src/lib/components/Button.svelte, apps/web/e2e/onboarding.spec.ts
 goal: The link branch of Button ignores `onclick`, so onboarding's "Pick a commander" step is only ticked once a deck is saved (confirmed in a browser during the T-136 review).
 acceptance:
