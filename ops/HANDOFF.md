@@ -26,6 +26,10 @@ Nothing. Run 47735635229 finished: Pantlaza lands+2 +0.4 points, lands-2 -2.5 po
 2. Optional: Optimiser page uses group variants (T-121c nits: guard in groupSwaps for shared in/out card; 60k request-size test on --groups path; docs sentence on sequential upgrader scoring).
 3. Backlog: nits from T-121 reviews (decidedBy hardcodes alpha 0.05 in model.ts; no screenshot of a score-decided card), T-110 clock-rule threshold nit; T-095 nits; flaky e2e pod.spec 390 light; rank perf test flake; Mishra's Bauble/Coiling Oracle/Mystic Confluence models; T-100 nits; tune.test.mjs does not assert policy options; optimise-gate imports apps/web optimise/model.ts (keep type-only imports there).
 
+## Later (owner idea, not scheduled)
+
+Shared pod table with invite links and assisted rules: see docs/future-pod-table.md. Write cards after T-133.
+
 ## Needs you (owner)
 
 F6 live Cardmarket Wants import; Lutri override source URL; T-029 sample CSVs; (secret CLAUDE_CODE_OAUTH_TOKEN is now set).
