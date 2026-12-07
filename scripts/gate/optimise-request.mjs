@@ -17,11 +17,20 @@
 // variant's `meta` names its group, a label and its swaps with the upgrader's reasons. --collection (a JSON list
 // of { oid, qty }) marks owned cards; without it every card is a buy under --budget EUR (default 25).
 //
+// --structural (T-121d): no weakening either. The variants are core's proposeStructuralVariants for the list: the
+// land count -2/+2 (basics by the spells' coloured mana symbols) and the ramp, removal and draw counts +3/-3 (the
+// weakest spells with no role swapped for the best cards of the role, or the reverse). Ordered by the goldfish as
+// --groups; --keep N sends only the best N, and without it the goldfish's last are left out until the request fits
+// (`notSent`). --only takes a comma list of groups. Each variant's `meta` names its group, a label and its swaps
+// with reasons. --collection marks owned cards (they come in first); --budget caps the buys of each variant.
+//
 // Usage: node --experimental-transform-types --no-warnings scripts/gate/optimise-request.mjs \
 //   --archetypes <archetypes.json> [--deck <id or name>] [--swap 8] [--games N] [--no-half] --out <request.json>
 //   [--cards <cards.json.gz>] [--roles <roles.json>]   (both default to origin/data via git show)
 //   [--prefilter [--prefilter-games 1000] [--seed 121]]
 //   [--groups [--edhrec <edhrec.json.gz>] [--collection <owned.json>] [--budget 25] [--min-gain 0.1] [--keep N]]   (--swap, --no-half unused)
+//   [--structural [--edhrec <edhrec.json.gz>] [--collection <owned.json>] [--budget 25] [--only lands-2,lands+2]
+//     [--keep N]]   (--swap, --no-half unused)
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -39,7 +48,9 @@ import {
   PREFILTER_SEED,
   prefilterVariants,
   proposeGroupVariants,
+  proposeStructuralVariants,
   removeCard,
+  STRUCTURAL_GROUPS,
 } from "../../packages/core/src/index.ts";
 import { armKey } from "../../packages/forge-runner/src/run/ai.ts";
 import { MAX_AI_EXPERIMENT_GAMES, resolveDeck } from "../../packages/forge-runner/src/run/ai-experiment.ts";
@@ -389,6 +400,96 @@ export function buildGroupRequest({
   return { request, design, warning: design.warning ?? null, groupWarning, groups, goldfish: made.summary };
 }
 
+/**
+ * --structural: baseline = the deck as listed, variants = core's structural variants for it
+ * (proposeStructuralVariants: lands -2/+2, ramp/removal/draw +3/-3), ordered by the goldfish against the baseline
+ * on identical seeds; the best `keep` (default all) are sent. Returns the parsed request, the design, the variants
+ * made and the goldfish summary.
+ */
+export function buildStructuralRequest({
+  deck,
+  cardsByOid,
+  roles,
+  edhrec,
+  collection = [],
+  budget = DEFAULT_GROUP_BUDGET,
+  only,
+  keep,
+  games,
+  prefilterGames = PREFILTER_GAMES,
+  seed = PREFILTER_SEED,
+}) {
+  const owned = new Set(collection.filter((c) => c.qty > 0).map((c) => c.oid));
+  const built = builtDeckFromList({ deck, cardsByOid, edhrec, roles, owned });
+  const proposal = proposeStructuralVariants(built, {
+    cards: cardsByOid,
+    edhrec,
+    roles,
+    collection,
+    budgetEur: budget,
+  });
+  const variants = proposal.variants.filter((v) => !only || only.includes(v.group));
+  if (variants.length === 0) {
+    throw new Error(
+      `no structural variant can be made for ${deck.name} (EUR ${budget} budget${only ? `, groups ${only.join(", ")}` : ""})`,
+    );
+  }
+  const original = deck.cards.map((c) => ({ ...c }));
+  const baseline = { id: "t121d-baseline", name: deck.name, cards: original };
+  const candidates = variants.map((v) => ({
+    id: `t121d-${v.group}`,
+    name: `${deck.name}: ${v.label.toLowerCase()}`,
+    cards: v.cards.map((e) => ({ ...ref(e.card), qty: e.qty })),
+    meta: { group: v.group, label: v.label, swaps: v.swaps.map((s) => swapMeta(s, true)) },
+  }));
+  const made = prefilterLists({
+    deck,
+    baseline,
+    candidates,
+    keep: Math.max(1, Math.min(keep ?? candidates.length, candidates.length)),
+    cardsByOid,
+    roles,
+    games: prefilterGames,
+    seed,
+  });
+  // Without --keep: every variant, the goldfish's last left out until the request fits.
+  const build = (lists) => finishRequest({ deck, lists, original, games });
+  const base = { ...baseline, meta: made.baselineMeta };
+  const { request, design, notSent } =
+    keep === undefined
+      ? fitRequest({ baseline: base, kept: made.kept, build })
+      : { ...build([base, ...made.kept]), notSent: [] };
+  const structural = variants.map((v) => ({
+    group: v.group,
+    label: v.label,
+    costEur: v.costEur,
+    swaps: v.swaps.map((s) => `${s.out.name} -> ${s.in.name}${s.owned ? "" : ` (EUR ${s.eur})`}`),
+  }));
+  return {
+    request,
+    design,
+    warning: design.warning ?? null,
+    structural,
+    notSent: notSent.map((l) => l.id),
+    goldfish: made.summary,
+  };
+}
+
+/**
+ * The request for `baseline` and as many of `kept` (best first) as fit in `maxChars`: `build(lists)` is tried with
+ * all of them, then without the last, and so on. Returns build's result and the lists left out (`notSent`).
+ * Throws when even one variant does not fit.
+ */
+export function fitRequest({ baseline, kept, build, maxChars = REQUEST_MAX_CHARS }) {
+  let chars = 0;
+  for (let n = kept.length; n >= 1; n--) {
+    const made = build([baseline, ...kept.slice(0, n)]);
+    chars = JSON.stringify(made.request).length;
+    if (chars <= maxChars) return { ...made, notSent: kept.slice(n) };
+  }
+  throw new Error(`the request is ${chars} characters with one variant, over ${maxChars}`);
+}
+
 const gitShow = (file) => {
   const r = spawnSync("git", ["show", `origin/data:${file}`], { maxBuffer: 1024 * 1024 * 1024 });
   if (r.status !== 0)
@@ -416,6 +517,8 @@ export function main(argv) {
       "prefilter-games": { type: "string", default: String(PREFILTER_GAMES) },
       seed: { type: "string", default: String(PREFILTER_SEED) },
       groups: { type: "boolean", default: false },
+      structural: { type: "boolean", default: false },
+      only: { type: "string" },
       edhrec: { type: "string" },
       collection: { type: "string" },
       budget: { type: "string", default: String(DEFAULT_GROUP_BUDGET) },
@@ -423,6 +526,7 @@ export function main(argv) {
       "min-gain": { type: "string" },
     },
   });
+  if (v.groups && v.structural) throw new Error("use --structural or --groups, not both");
   if (!v.archetypes || !v.out)
     throw new Error("usage: --archetypes <file> --out <file> [--deck x] [--swap 8] [--games N]");
   const swap = Number(v.swap);
@@ -437,6 +541,7 @@ export function main(argv) {
   const cardsByOid = new Map(readData(v.cards, "cards.json.gz").map((c) => [c.oid, c]));
   const roles = readData(v.roles, "roles.json");
   if (v.groups) return mainGroups(v, { deck, cardsByOid, roles, prefilterGames, seed });
+  if (v.structural) return mainStructural(v, { deck, cardsByOid, roles, prefilterGames, seed });
   const made = buildWeakenedRequest({
     deck,
     cardsByOid,
@@ -470,16 +575,57 @@ function writeRequest(request, out, hint = "") {
   return json.length;
 }
 
-function mainGroups(v, { deck, cardsByOid, roles, prefilterGames, seed }) {
+/** --budget, --keep and --collection, shared by --groups and --structural. */
+function variantOptions(v) {
   const budget = Number(v.budget);
   if (!Number.isFinite(budget) || budget < 0) throw new Error("--budget must be a number of EUR >= 0");
   const keep = v.keep === undefined ? undefined : Number(v.keep);
   if (keep !== undefined && (!Number.isInteger(keep) || keep < 1))
     throw new Error("--keep must be a whole number >= 1");
-  const minGain = v["min-gain"] === undefined ? undefined : Number(v["min-gain"]);
-  if (minGain !== undefined && !Number.isFinite(minGain)) throw new Error("--min-gain must be a number");
   const collection = v.collection ? JSON.parse(readFileSync(v.collection, "utf8")) : [];
   if (!Array.isArray(collection)) throw new Error("--collection must be a JSON list of { oid, qty }");
+  return { budget, keep, collection };
+}
+
+function mainStructural(v, { deck, cardsByOid, roles, prefilterGames, seed }) {
+  const { budget, keep, collection } = variantOptions(v);
+  const only = v.only === undefined ? undefined : v.only.split(",").map((g) => g.trim());
+  for (const g of only ?? []) {
+    if (!STRUCTURAL_GROUPS.includes(g))
+      throw new Error(`--only: unknown group ${g} (one of ${STRUCTURAL_GROUPS.join(", ")})`);
+  }
+  const made = buildStructuralRequest({
+    deck,
+    cardsByOid,
+    roles,
+    edhrec: readData(v.edhrec, "edhrec.json.gz"),
+    collection,
+    budget,
+    only,
+    keep,
+    ...(v.games ? { games: Number(v.games) } : {}),
+    prefilterGames,
+    seed,
+  });
+  const chars = writeRequest(made.request, v.out, ": send fewer variants with --keep");
+  return {
+    deck: deck.name,
+    chars,
+    games: made.request.games,
+    gamesPerArm: made.design.gamesPerArm,
+    minDetectableEffect: Math.round(made.design.minDetectableEffect * 1000) / 1000,
+    arms: made.request.gauntlet.decks.map((d) => d.name),
+    structural: made.structural,
+    notSent: made.notSent,
+    warning: made.warning,
+    goldfish: made.goldfish,
+  };
+}
+
+function mainGroups(v, { deck, cardsByOid, roles, prefilterGames, seed }) {
+  const { budget, keep, collection } = variantOptions(v);
+  const minGain = v["min-gain"] === undefined ? undefined : Number(v["min-gain"]);
+  if (minGain !== undefined && !Number.isFinite(minGain)) throw new Error("--min-gain must be a number");
   const made = buildGroupRequest({
     deck,
     cardsByOid,

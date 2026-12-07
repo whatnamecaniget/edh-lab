@@ -3,6 +3,7 @@ export * from "./design.ts";
 export * from "./groups.ts";
 export * from "./judge.ts";
 export * from "./prefilter.ts";
+export * from "./structural.ts";
 export type {
   ArmCounts,
   DeckKeyEntry,
