@@ -4,6 +4,7 @@ import { showcase } from "$lib/cards";
 import Button from "$lib/components/Button.svelte";
 import Card from "$lib/components/Card.svelte";
 import Panel from "$lib/components/Panel.svelte";
+import Onboarding from "$lib/onboarding/Onboarding.svelte";
 
 const steps = [
   {
@@ -53,6 +54,8 @@ const steps = [
 		{/each}
 	</ul>
 </div>
+
+<Onboarding />
 
 <section class="start" aria-labelledby="start-title">
 	<h2 id="start-title" class="start-title">Four steps from binder to table</h2>
