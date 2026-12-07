@@ -35,7 +35,6 @@ test("shell loads offline after one visit", async ({ page, context }) => {
   });
   // The worker claims this page on activate; wait until it controls it so reloads are served by it.
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
-  // Visit a second route online so its client chunks are requested (and cached by the install precache).
   await page.goto(`${BASE}/collection/`);
   await expect(page.getByRole("heading", { name: "Collection", level: 1 })).toBeVisible();
 
@@ -65,6 +64,49 @@ test("cache names are versioned and data is not precached", async ({ page }) => 
     }
     return out;
   });
+  // Positive checks so this fails if precaching breaks, not only if data sneaks in.
+  expect(cached).toEqual(
+    expect.arrayContaining([`${BASE}/favicon.svg`, `${BASE}/manifest.webmanifest`, `${BASE}/404.html`]),
+  );
+  expect(cached.some((p) => p.includes("/_app/immutable/"))).toBe(true);
   expect(cached.some((p) => p.includes("/data/"))).toBe(false);
   expect(cached.some((p) => p.endsWith(".gz"))).toBe(false);
+});
+
+test("data files are network first: a second online visit sees the new version, offline uses the last one", async ({
+  page,
+  context,
+}) => {
+  let version = 1;
+  // context.route also covers requests made by the service worker.
+  await context.route(`**${BASE}/data/meta.json`, (r) =>
+    r.fulfill({ contentType: "application/json", body: JSON.stringify({ builtAt: `v${version}` }) }),
+  );
+  await page.goto(`${BASE}/`);
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  const read = () =>
+    page.evaluate(async (b) => (await (await fetch(`${b}/data/meta.json`)).json()).builtAt, BASE);
+
+  expect(await read()).toBe("v1");
+  version = 2;
+  expect(await read()).toBe("v2");
+
+  await context.setOffline(true);
+  expect(await read()).toBe("v2");
+});
+
+test("replays and other data are never cached", async ({ page, context }) => {
+  await context.route(`**${BASE}/data/forge/replays/x.json`, (r) =>
+    r.fulfill({ contentType: "application/json", body: "{}" }),
+  );
+  await page.goto(`${BASE}/`);
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await page.evaluate((b) => fetch(`${b}/data/forge/replays/x.json`).then((r) => r.text()), BASE);
+  const hit = await page.evaluate(async (b) => {
+    const c = await caches.open("edh-data-v1");
+    return (await c.keys())
+      .map((r) => new URL(r.url).pathname)
+      .filter((p) => p.startsWith(`${b}/data/forge/`));
+  }, BASE);
+  expect(hit).toEqual([]);
 });

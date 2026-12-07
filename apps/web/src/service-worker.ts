@@ -8,7 +8,7 @@ import { base, build, files, prerendered, version } from "$service-worker";
 declare const self: ServiceWorkerGlobalScope;
 
 // Shell cache is versioned per build and deleted on activate. Card data lives in its own
-// cache so a new deploy does not throw away the returning user's data.
+// cache so a new deploy does not throw away the returning user's data (and stays offline-capable).
 const SHELL = `edh-shell-${version}`;
 const DATA = "edh-data-v1";
 const FALLBACK = `${base}/404.html`;
@@ -57,36 +57,50 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-/** Cached copy, answering immediately; refreshed from the network in the background. */
-async function staleWhileRevalidate(request: Request): Promise<Response> {
+/** Only these data files are kept for offline use; replays and anything else stay network-only. */
+const CACHED_DATA = new Set(["meta.json", "cards.json.gz", "prints.json.gz"].map((f) => `${base}/data/${f}`));
+
+/**
+ * Data is network first. The loader keys its IndexedDB copy by the meta builtAt it just fetched, so a
+ * stale answer here would be stored under a new version. The cache is only a fallback when the fetch fails.
+ */
+async function networkFirstData(event: FetchEvent): Promise<Response> {
+  const { request } = event;
   const cache = await caches.open(DATA);
-  const cached = await cache.match(request);
-  const refresh = fetch(request).then((res) => {
-    if (res.ok) void cache.put(request, res.clone());
+  try {
+    const res = await fetch(request);
+    if (res.ok) event.waitUntil(cache.put(request, res.clone()));
     return res;
-  });
-  if (cached) {
-    refresh.catch(() => undefined);
-    return cached;
+  } catch (err) {
+    const hit = await cache.match(request);
+    if (hit) return hit;
+    throw err;
   }
-  return refresh;
 }
 
-/** Pages: network first (fresh deploys), then the precached page, then the SPA fallback. */
+const NAV_TIMEOUT_MS = 4000;
+
+function offlinePage(cache: Cache, request: Request): Promise<Response | undefined> {
+  const path = new URL(request.url).pathname;
+  const bare = path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
+  const keys = [path, bare, `${bare}/index.html`, ...(bare === base ? [`${base}/index.html`] : []), FALLBACK];
+  return keys.reduce<Promise<Response | undefined>>(
+    async (acc, key) => (await acc) ?? cache.match(key),
+    Promise.resolve(undefined),
+  );
+}
+
+/** Pages: network first (fresh deploys); on failure or after 4s, the precached page or the SPA fallback. */
 async function navigate(request: Request): Promise<Response> {
   const cache = await caches.open(SHELL);
+  const network = fetch(request);
+  const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), NAV_TIMEOUT_MS));
   try {
-    return await fetch(request);
+    const first = await Promise.race([network, timeout]);
+    if (first) return first;
+    return (await offlinePage(cache, request)) ?? (await network);
   } catch {
-    const path = new URL(request.url).pathname;
-    const bare = path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
-    const hit =
-      (await cache.match(path)) ??
-      (await cache.match(bare)) ??
-      (await cache.match(`${bare}/index.html`)) ??
-      (bare === base ? await cache.match(`${base}/index.html`) : undefined) ??
-      (await cache.match(FALLBACK));
-    return hit ?? Response.error();
+    return (await offlinePage(cache, request)) ?? Response.error();
   }
 }
 
@@ -99,8 +113,8 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     event.respondWith(navigate(request));
-  } else if (isData(url.pathname)) {
-    event.respondWith(staleWhileRevalidate(request));
+  } else if (CACHED_DATA.has(url.pathname)) {
+    event.respondWith(networkFirstData(event));
   } else {
     event.respondWith(
       (async () => {
