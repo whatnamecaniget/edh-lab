@@ -1,0 +1,78 @@
+name: audit-weekly
+
+on:
+  schedule:
+    - cron: "0 5 * * 1" # Mondays 05:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write # only to update audit.json on the ci-status branch
+
+concurrency:
+  group: audit-weekly
+  cancel-in-progress: false
+
+env:
+  CI_OUT_DIR: ${{ github.workspace }}/apps/web/ci-out
+  CHROME_PATH: /usr/bin/google-chrome
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install
+
+      - name: Build
+        run: pnpm build
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+
+      - name: Audit every route
+        id: audit
+        env:
+          CI_SHA: ${{ github.sha }}
+        # Exit code is non-zero only when a high finding exists; publishing below still runs.
+        run: |
+          mkdir -p "$CI_OUT_DIR"
+          node scripts/ci/audit.mjs
+
+      - name: Publish audit.json to ci-status
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # Unlike ci.yml this keeps the existing files on ci-status (latest.json, screens/) and only
+        # adds or replaces audit.json.
+        run: |
+          [ -f "$CI_OUT_DIR/audit.json" ] || { echo "no audit.json, nothing to publish"; exit 0; }
+          tmp="$(mktemp -d)"
+          cd "$tmp"
+          git init -q -b ci-status
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth 1 origin ci-status && git reset --hard FETCH_HEAD || true
+          cp "$CI_OUT_DIR/audit.json" audit.json
+          git add -A
+          git commit -q -m "audit: ${GITHUB_SHA}" || exit 0
+          git push origin HEAD:ci-status
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: audit-results
+          path: apps/web/ci-out/audit.json
+          if-no-files-found: ignore
