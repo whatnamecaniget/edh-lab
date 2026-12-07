@@ -91,21 +91,17 @@ function world() {
 /** The 500 ms target; shared CI runners are slower and noisier, so CI allows 1,000 ms. */
 const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
 const LIMIT_MS = env?.CI ? 1000 : 500;
-const TIMED_RUNS = 5;
+const TIMED_RUNS = 7;
 
 /**
- * Regression sensitivity: the assertion is on the median of 5 timed runs (after one warm-up), so a
- * single slow run caused by other test processes does not fail it. A genuine 2x regression moves the
- * median from M to 2M; it fails when 2M > LIMIT_MS, i.e. when the baseline median M exceeds LIMIT_MS / 2.
- * To check locally, temporarily multiply the ranking time (or lower LIMIT_MS) and confirm the test fails.
+ * The assertion is on the fastest of TIMED_RUNS timed runs (after one warm-up). Other test processes and
+ * builds can only make a run slower, and can easily slow most of them (which a median does not survive); a
+ * real regression slows every run, the fastest included. To check, temporarily slow rankCommanders down.
  */
-function median(xs: readonly number[]): number {
-  const sorted = [...xs].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)] as number;
-}
-
 describe("rankCommanders performance", () => {
-  it(`ranks 500 commanders for 5,000 owned cards in under ${LIMIT_MS} ms (median of ${TIMED_RUNS})`, () => {
+  // The timeout is for the whole test (building the world and eight rankings), which passed vitest's default
+  // 5 s when test files and packages ran in parallel. It is not the performance limit; that is LIMIT_MS.
+  it(`ranks 500 commanders for 5,000 owned cards in under ${LIMIT_MS} ms (best of ${TIMED_RUNS})`, () => {
     const w = world();
     // Warm-up run (JIT), not timed.
     rankCommanders(w.collection, w.cards, w.edhrec, w.combos, w.roles);
@@ -116,14 +112,14 @@ describe("rankCommanders performance", () => {
       ranked = rankCommanders(w.collection, w.cards, w.edhrec, w.combos, w.roles);
       times.push(performance.now() - start);
     }
-    const med = median(times);
+    const best = Math.min(...times);
     console.log(
-      `rankCommanders: ${ranked.length} commanders, runs [${times.map((t) => t.toFixed(0)).join(", ")}] ms, median ${med.toFixed(0)} ms (limit ${LIMIT_MS} ms)`,
+      `rankCommanders: ${ranked.length} commanders, runs [${times.map((t) => t.toFixed(0)).join(", ")}] ms, best ${best.toFixed(0)} ms (limit ${LIMIT_MS} ms)`,
     );
     expect(ranked).toHaveLength(500);
     expect(ranked.some((r) => r.breakdown.combos.completeCount + r.breakdown.combos.nearCount > 0)).toBe(
       true,
     );
-    expect(med).toBeLessThan(LIMIT_MS);
-  });
+    expect(best).toBeLessThan(LIMIT_MS);
+  }, 60_000);
 });
