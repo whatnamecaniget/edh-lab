@@ -10,10 +10,18 @@
 // prefilterVariants, and only the best go in the request (as many as without the filter). Each deck's goldfish
 // delta is recorded under `meta.goldfish` (the runner ignores `meta`). Forge stays the judge.
 //
+// --groups (T-121c): no weakening. The baseline is the archetype deck exactly as listed; the variants are core's
+// proposeGroupVariants: the budget upgrader's swaps for that list, grouped by the incoming card's role (ramp,
+// removal, draw, other; at most 8 swaps each, owned cards first), plus one variant with every group's swaps. The
+// goldfish (as --prefilter, always on here) orders them; --keep N sends only the best N (default: all). Each
+// variant's `meta` names its group, a label and its swaps with the upgrader's reasons. --collection (a JSON list
+// of { oid, qty }) marks owned cards; without it every card is a buy under --budget EUR (default 25).
+//
 // Usage: node --experimental-transform-types --no-warnings scripts/gate/optimise-request.mjs \
 //   --archetypes <archetypes.json> [--deck <id or name>] [--swap 8] [--games N] [--no-half] --out <request.json>
 //   [--cards <cards.json.gz>] [--roles <roles.json>]   (both default to origin/data via git show)
 //   [--prefilter [--prefilter-games 1000] [--seed 121]]
+//   [--groups [--edhrec <edhrec.json.gz>] [--collection <owned.json>] [--budget 25] [--min-gain 0.1] [--keep N]]   (--swap, --no-half unused)
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -21,11 +29,17 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { gunzipSync } from "node:zlib";
 import {
+  addCard,
+  buildDeck,
+  deckKey,
   designExperiment,
+  isBasicLand,
   PREFILTER_CANDIDATES,
   PREFILTER_GAMES,
   PREFILTER_SEED,
   prefilterVariants,
+  proposeGroupVariants,
+  removeCard,
 } from "../../packages/core/src/index.ts";
 import { armKey } from "../../packages/forge-runner/src/run/ai.ts";
 import { MAX_AI_EXPERIMENT_GAMES, resolveDeck } from "../../packages/forge-runner/src/run/ai-experiment.ts";
@@ -34,6 +48,10 @@ import { DEFAULT_GAMES_PER_POD, parseRequest } from "../../packages/forge-runner
 export const DEFAULT_DECK = "Edgar Markov";
 export const DEFAULT_SWAP = 8;
 export const REQUEST_MAX_CHARS = 60_000;
+/** Fewest swaps in a role group worth a night of Forge games (docs/optimiser-notes.md, role groups). */
+export const MIN_USEFUL_GROUP = 6;
+/** Upgrade budget (EUR) for --groups, as the optimiser page's default. */
+export const DEFAULT_GROUP_BUDGET = 25;
 /** Roles whose cards count as "good": the ones a deck feels missing. */
 export const GOOD_ROLES = ["ramp", "mana-rock", "mana-dork", "removal", "draw", "card-advantage"];
 const SEATS = 4;
@@ -104,6 +122,7 @@ export function prefilterLists({ deck, baseline, candidates, keep, cardsByOid, r
   const kept = ranked.slice(0, keep).map((s) => ({
     ...byId.get(s.id),
     meta: {
+      ...byId.get(s.id).meta,
       goldfish: {
         role: "variant",
         ...common,
@@ -202,6 +221,15 @@ export function buildWeakenedRequest({
     lists = [{ ...baseline, meta: made.baselineMeta }, ...made.kept];
     goldfish = made.summary;
   }
+  const { request, design } = finishRequest({ deck, lists, original, games });
+  return { request, swaps, design, warning: design.warning ?? null, goldfish };
+}
+
+/**
+ * The request for `lists` (baseline first) of `deck`: keys, card-count and singleton checks, the experiment
+ * design for the games budget, and the runner's parseRequest.
+ */
+function finishRequest({ deck, lists, original, games }) {
   const decks = lists.map((l) => {
     const d = {
       id: l.id,
@@ -247,7 +275,118 @@ export function buildWeakenedRequest({
       }),
     ),
   );
-  return { request, swaps, design, warning: design.warning ?? null, goldfish };
+  return { request, design };
+}
+
+/**
+ * The archetype list as a core BuiltDeck (what the upgrader reads), made the way the app restores a saved deck:
+ * an empty-collection build for the commanders, edited to the list with core's addCard and removeCard so
+ * validation, stats and role counts come from the same code. Cards in `owned` count as owned, others as buys.
+ */
+export function builtDeckFromList({ deck, cardsByOid, edhrec, roles, owned }) {
+  const commanders = deck.commanders.map((c) => cardsByOid.get(c.oid));
+  if (commanders.some((c) => !c)) throw new Error("a commander of the deck is not in the card data");
+  const missing = deck.cards.filter((c) => !cardsByOid.has(c.oid)).map((c) => c.name);
+  if (missing.length > 0 || (deck.unmatched ?? []).length > 0) {
+    const names = [...missing, ...(deck.unmatched ?? []).map((u) => u.name)];
+    throw new Error(
+      `${names.length} cards of the deck are not in the card data: ${names.slice(0, 5).join(", ")}`,
+    );
+  }
+  let built = buildDeck(commanders, [], cardsByOid, edhrec, roles, {}, { seed: 1, budgetEur: 0 });
+  for (const p of [...built.picks]) for (let n = 0; n < p.qty; n++) built = removeCard(built, p.card.oid);
+  for (const e of deck.cards) {
+    const card = cardsByOid.get(e.oid);
+    const source = isBasicLand(card) ? "basic" : owned.has(e.oid) ? "owned" : "buy";
+    for (let n = 0; n < e.qty; n++) built = addCard(built, card, roles, { source });
+  }
+  const rebuilt = {
+    commanders: built.commanders,
+    cards: built.picks.map((p) => ({ card: p.card, qty: p.qty })),
+  };
+  if (deckKey(rebuilt) !== deckKey({ commanders: deck.commanders, cards: deck.cards })) {
+    throw new Error("the deck list could not be rebuilt exactly");
+  }
+  return built;
+}
+
+/**
+ * A swap in a variant's `meta`: card names (the oids are in the card list) and the upgrader's reasons (the
+ * price is among them). The "all" variant leaves the reasons out, as its group variants carry them, so a request
+ * with four full groups stays under REQUEST_MAX_CHARS.
+ */
+const swapMeta = (s, withReasons) => ({
+  in: s.in.name,
+  out: s.out.name,
+  owned: s.owned,
+  ...(withReasons ? { reasons: s.reasons } : {}),
+});
+
+/**
+ * --groups: baseline = the deck as listed, variants = core's role-group variants for it (proposeGroupVariants),
+ * ordered by the goldfish against the baseline on identical seeds; the best `keep` (default all) are sent.
+ * Returns the parsed request, the design, the groups made and the goldfish summary.
+ */
+export function buildGroupRequest({
+  deck,
+  cardsByOid,
+  roles,
+  edhrec,
+  collection = [],
+  budget = DEFAULT_GROUP_BUDGET,
+  minGain,
+  keep,
+  games,
+  prefilterGames = PREFILTER_GAMES,
+  seed = PREFILTER_SEED,
+}) {
+  const owned = new Set(collection.filter((c) => c.qty > 0).map((c) => c.oid));
+  const built = builtDeckFromList({ deck, cardsByOid, edhrec, roles, owned });
+  const proposal = proposeGroupVariants(built, {
+    collection,
+    cards: cardsByOid,
+    edhrec,
+    roles,
+    upgrade: { budgetEur: budget, ...(minGain !== undefined ? { minGain } : {}) },
+  });
+  if (proposal.variants.length === 0) {
+    throw new Error(`the upgrader found no swaps for ${deck.name} (EUR ${budget} budget)`);
+  }
+  const original = deck.cards.map((c) => ({ ...c }));
+  const baseline = { id: "t121c-baseline", name: deck.name, cards: original };
+  const candidates = proposal.variants.map((v) => {
+    const swapIn = new Map(v.swaps.map((s) => [s.out.oid, s.in]));
+    return {
+      id: `t121c-${v.group}`,
+      name: `${deck.name} (${v.label.toLowerCase()})`,
+      cards: original.map((c) => (swapIn.has(c.oid) ? { ...ref(swapIn.get(c.oid)), qty: 1 } : c)),
+      meta: { group: v.group, label: v.label, swaps: v.swaps.map((s) => swapMeta(s, v.group !== "all")) },
+    };
+  });
+  const made = prefilterLists({
+    deck,
+    baseline,
+    candidates,
+    keep: Math.max(1, Math.min(keep ?? candidates.length, candidates.length)),
+    cardsByOid,
+    roles,
+    games: prefilterGames,
+    seed,
+  });
+  const lists = [{ ...baseline, meta: made.baselineMeta }, ...made.kept];
+  const { request, design } = finishRequest({ deck, lists, original, games });
+  const groups = proposal.variants.map((v) => ({
+    group: v.group,
+    label: v.label,
+    costEur: v.costEur,
+    swaps: v.swaps.map((s) => `${s.out.name} -> ${s.in.name}${s.owned ? " (owned)" : ` (EUR ${s.eur})`}`),
+  }));
+  const small = proposal.variants.filter((v) => v.group !== "all" && v.swaps.length < MIN_USEFUL_GROUP);
+  const groupWarning =
+    small.length === 0
+      ? null
+      : `${small.map((v) => `${v.group} has ${v.swaps.length}`).join(", ")} ${small.length === 1 && small[0].swaps.length === 1 ? "swap" : "swaps"}: groups under ${MIN_USEFUL_GROUP} swaps are unlikely to show an effect in Forge (docs/optimiser-notes.md)`;
+  return { request, design, warning: design.warning ?? null, groupWarning, groups, goldfish: made.summary };
 }
 
 const gitShow = (file) => {
@@ -276,6 +415,12 @@ export function main(argv) {
       prefilter: { type: "boolean", default: false },
       "prefilter-games": { type: "string", default: String(PREFILTER_GAMES) },
       seed: { type: "string", default: String(PREFILTER_SEED) },
+      groups: { type: "boolean", default: false },
+      edhrec: { type: "string" },
+      collection: { type: "string" },
+      budget: { type: "string", default: String(DEFAULT_GROUP_BUDGET) },
+      keep: { type: "string" },
+      "min-gain": { type: "string" },
     },
   });
   if (!v.archetypes || !v.out)
@@ -291,6 +436,7 @@ export function main(argv) {
   const deck = resolveDeck(archetypes, v.deck);
   const cardsByOid = new Map(readData(v.cards, "cards.json.gz").map((c) => [c.oid, c]));
   const roles = readData(v.roles, "roles.json");
+  if (v.groups) return mainGroups(v, { deck, cardsByOid, roles, prefilterGames, seed });
   const made = buildWeakenedRequest({
     deck,
     cardsByOid,
@@ -302,13 +448,10 @@ export function main(argv) {
     prefilterGames,
     seed,
   });
-  const json = JSON.stringify(made.request);
-  if (json.length > REQUEST_MAX_CHARS)
-    throw new Error(`the request is ${json.length} characters, over ${REQUEST_MAX_CHARS}`);
-  writeFileSync(v.out, json);
+  const chars = writeRequest(made.request, v.out);
   return {
     deck: deck.name,
-    chars: json.length,
+    chars,
     games: made.request.games,
     gamesPerArm: made.design.gamesPerArm,
     minDetectableEffect: Math.round(made.design.minDetectableEffect * 1000) / 1000,
@@ -316,6 +459,52 @@ export function main(argv) {
     swaps: made.swaps.map((s) => `${s.good.name} -> ${s.filler.name}`),
     warning: made.warning,
     ...(made.goldfish ? { goldfish: made.goldfish } : {}),
+  };
+}
+
+function writeRequest(request, out, hint = "") {
+  const json = JSON.stringify(request);
+  if (json.length > REQUEST_MAX_CHARS)
+    throw new Error(`the request is ${json.length} characters, over ${REQUEST_MAX_CHARS}${hint}`);
+  writeFileSync(out, json);
+  return json.length;
+}
+
+function mainGroups(v, { deck, cardsByOid, roles, prefilterGames, seed }) {
+  const budget = Number(v.budget);
+  if (!Number.isFinite(budget) || budget < 0) throw new Error("--budget must be a number of EUR >= 0");
+  const keep = v.keep === undefined ? undefined : Number(v.keep);
+  if (keep !== undefined && (!Number.isInteger(keep) || keep < 1))
+    throw new Error("--keep must be a whole number >= 1");
+  const minGain = v["min-gain"] === undefined ? undefined : Number(v["min-gain"]);
+  if (minGain !== undefined && !Number.isFinite(minGain)) throw new Error("--min-gain must be a number");
+  const collection = v.collection ? JSON.parse(readFileSync(v.collection, "utf8")) : [];
+  if (!Array.isArray(collection)) throw new Error("--collection must be a JSON list of { oid, qty }");
+  const made = buildGroupRequest({
+    deck,
+    cardsByOid,
+    roles,
+    edhrec: readData(v.edhrec, "edhrec.json.gz"),
+    collection,
+    budget,
+    minGain,
+    keep,
+    ...(v.games ? { games: Number(v.games) } : {}),
+    prefilterGames,
+    seed,
+  });
+  const chars = writeRequest(made.request, v.out, ": send fewer variants with --keep");
+  return {
+    deck: deck.name,
+    chars,
+    games: made.request.games,
+    gamesPerArm: made.design.gamesPerArm,
+    minDetectableEffect: Math.round(made.design.minDetectableEffect * 1000) / 1000,
+    arms: made.request.gauntlet.decks.map((d) => d.name),
+    groups: made.groups,
+    warning: made.warning,
+    groupWarning: made.groupWarning,
+    goldfish: made.goldfish,
   };
 }
 
