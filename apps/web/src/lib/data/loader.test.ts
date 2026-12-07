@@ -1,5 +1,5 @@
 import { gzipSync } from "node:zlib";
-import { CARD_SCHEMA_VERSION, type CompactCard, type CompactPrint } from "@edh-lab/core";
+import { CARD_SCHEMA_VERSION, type CompactPrint, encodeLegality, LEGALITY_FORMATS } from "@edh-lab/core";
 import { describe, expect, it } from "vitest";
 import { buildNameIndex } from "./index-builder";
 import {
@@ -12,7 +12,7 @@ import {
   loadPrints,
   type Parser,
 } from "./loader";
-import { parseFile } from "./parse";
+import { parseCardsFile, parseFile } from "./parse";
 
 const gz = (v: unknown): ArrayBuffer => {
   const b = gzipSync(JSON.stringify(v));
@@ -38,7 +38,7 @@ class MemCache implements FileCache {
 const detach = (b: ArrayBuffer) => structuredClone(b, { transfer: [b] });
 const parse: Parser = {
   cards: async (b) => {
-    const cards = await parseFile<CompactCard>(detach(b));
+    const cards = await parseCardsFile(detach(b));
     return { cards, byName: await buildNameIndex(cards) };
   },
   prints: async (b) => ({ prints: await parseFile<CompactPrint>(detach(b)) }),
@@ -407,5 +407,106 @@ describe("parseFile (real parser)", () => {
   it("parses already-decoded input (host served Content-Encoding: gzip)", async () => {
     const r = await parseFile<{ name: string }>(plain(cards));
     expect(r[0]?.name).toBe("Sol Ring");
+  });
+});
+
+describe("compact cards file (cards.v2.json.gz)", () => {
+  const LEG = Object.fromEntries(
+    LEGALITY_FORMATS.map((f) => [f, f === "commander" ? "banned" : "legal"] as const),
+  );
+  const V2 = "cards.v2.json.gz";
+
+  /** A data branch after the change: meta names the compact file; the old file is still published. */
+  function newServer(builtAt: string, cardsFile: string = V2) {
+    const base = server(builtAt);
+    const fetcher = async (url: string) => {
+      const name = url.split("/").pop();
+      if (name === "meta.json") {
+        await base.fetcher(url);
+        return new Response(JSON.stringify({ schemaVersion: CARD_SCHEMA_VERSION, builtAt, cardsFile }));
+      }
+      if (name === V2) {
+        base.requests.push(name);
+        return new Response(gz([{ oid: "a", name: `Card ${builtAt}`, leg: encodeLegality(LEG) }]));
+      }
+      return base.fetcher(url);
+    };
+    return { ...base, fetcher: fetcher as unknown as typeof fetch };
+  }
+
+  it("downloads the file meta.json names, decodes legality and caches it under its own name", async () => {
+    const cache = new MemCache();
+    const s = newServer("t1");
+    const r = await loadCards(opts(s, cache));
+    expect([...s.requests].sort()).toEqual([V2, "meta.json"]);
+    expect(r.cards[0]?.leg).toEqual(LEG);
+    expect([...cache.files.keys()].sort()).toEqual([V2, "meta.json"]);
+  });
+
+  it("reads it back from the cache without downloading again", async () => {
+    const cache = new MemCache();
+    await loadCards(opts(newServer("t1"), cache));
+    const s = newServer("t1");
+    const r = await loadCards(opts(s, cache));
+    expect(s.requests).toEqual(["meta.json"]);
+    expect(r.cards[0]?.leg).toEqual(LEG);
+    s.setDown(true);
+    expect((await loadCards(opts(s, cache))).stale).toBe(true);
+  });
+
+  it("replaces the copy an older app cached, and never writes the new format into its row", async () => {
+    const cache = new MemCache();
+    await loadCards(opts(server("t1"), cache));
+    await loadCards(opts(newServer("t2"), cache));
+    expect([...cache.files.keys()].sort()).toEqual([V2, "meta.json"]);
+  });
+
+  it("keeps the old copy when the new one cannot be saved", async () => {
+    const cache = new MemCache();
+    await loadCards(opts(server("t1"), cache));
+    const put = cache.put.bind(cache);
+    cache.put = async (f) => {
+      if (f.name === V2) throw new Error("quota");
+      await put(f);
+    };
+    await loadCards(opts(newServer("t2"), cache));
+    expect(cache.files.get("cards.json.gz")?.builtAt).toBe("t1");
+  });
+
+  it("uses a copy cached by an older app: current build, or offline", async () => {
+    const cache = new MemCache();
+    await loadCards(opts(server("t1"), cache));
+    const s = newServer("t1");
+    const r = await loadCards(opts(s, cache));
+    expect(s.requests).toEqual(["meta.json"]);
+    expect(r.cards[0]?.name).toBe("Card t1");
+    s.setDown(true);
+    expect((await loadCards(opts(s, cache))).cards[0]?.name).toBe("Card t1");
+  });
+
+  it("goes back to cards.json.gz when meta.json no longer names the compact file", async () => {
+    const cache = new MemCache();
+    await loadCards(opts(newServer("t1"), cache));
+    const s = server("t2");
+    const r = await loadCards(opts(s, cache));
+    expect([...s.requests].sort()).toEqual(["cards.json.gz", "meta.json"]);
+    expect(r.cards[0]?.name).toBe("Card t2");
+    expect([...cache.files.keys()].sort()).toEqual(["cards.json.gz", "meta.json"]);
+  });
+
+  it("ignores a file name it does not know and reads cards.json.gz", async () => {
+    const s = newServer("t1", "cards.v9.json.gz");
+    await loadCards(opts(s, new MemCache()));
+    expect([...s.requests].sort()).toEqual(["cards.json.gz", "meta.json"]);
+  });
+
+  it("drops a damaged compact copy and downloads it again", async () => {
+    const cache = new MemCache();
+    await loadCards(opts(newServer("t1"), cache));
+    cache.files.set(V2, { name: V2, builtAt: "t1", bytes: gz([{ oid: "a", name: "x", leg: "??" }]) });
+    const s = newServer("t1");
+    const r = await loadCards(opts(s, cache));
+    expect([...s.requests].sort()).toEqual([V2, "meta.json"]);
+    expect(r.cards[0]?.leg).toEqual(LEG);
   });
 });

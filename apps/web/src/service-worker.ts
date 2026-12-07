@@ -58,7 +58,9 @@ self.addEventListener("activate", (event) => {
 });
 
 /** Only these data files are kept for offline use; replays and anything else stay network-only. */
-const CACHED_DATA = new Set(["meta.json", "cards.json.gz", "prints.json.gz"].map((f) => `${base}/data/${f}`));
+const CACHED_DATA = new Set(
+  ["meta.json", "cards.json.gz", "cards.v2.json.gz", "prints.json.gz"].map((f) => `${base}/data/${f}`),
+);
 
 /**
  * Data is network first. The loader keys its IndexedDB copy by the meta builtAt it just fetched, so a

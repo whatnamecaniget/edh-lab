@@ -1,3 +1,10 @@
+import { type CompactCard, decodeCards } from "@edh-lab/core";
+
+/** Either card file (cards.json.gz or cards.v2.json.gz). Throws, giving no cards, if any record is unreadable. */
+export async function parseCardsFile(bytes: ArrayBuffer): Promise<CompactCard[]> {
+  return decodeCards(await parseFile<unknown>(bytes));
+}
+
 /**
  * Some hosts serve .gz with `Content-Encoding: gzip`, so fetch hands back already-decoded bytes.
  * Sniff the gzip magic number and only decompress when it is present.

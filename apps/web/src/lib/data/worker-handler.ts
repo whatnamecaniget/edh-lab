@@ -1,7 +1,7 @@
 import type { CompactCard } from "@edh-lab/core";
 import { nameKeys, yieldToMain } from "./index-builder";
 import type { FileCache } from "./loader";
-import { parseFile } from "./parse";
+import { parseCardsFile, parseFile } from "./parse";
 import type { WorkerReply, WorkerRequest } from "./protocol";
 
 export type Post = (msg: WorkerReply, transfer?: Transferable[]) => void;
@@ -30,7 +30,8 @@ export async function handleRequest(req: WorkerRequest, cache: FileCache, post: 
         cancelled.add(req.target);
         return;
       case "parse": {
-        const items = await parseFile<unknown>(req.bytes);
+        const read = req.kind === "cards" ? parseCardsFile : parseFile<unknown>;
+        const items: unknown[] = await read(req.bytes);
         for (let i = 0; i < items.length; i += req.chunk) {
           // Let a cancel request in between chunks; stop sending once the page no longer wants them.
           if (i > 0) await yieldToMain();

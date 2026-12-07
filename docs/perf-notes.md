@@ -102,10 +102,29 @@ service worker had not finished precaching before the page's lazy chunks were re
    with the recovery in `lib/stale.ts` disabled.
 2. Done: `collection-view/pipeline.ts` `joinRows` now indexes only owned cards and printings (empty collection:
    no work). It was a 140-250 ms task right before the collection's LCP.
-3. **Card data size** (packages/data): `leg` (13 formats of legality per card) is 9.4 MB of the 27.9 MB
-   cards JSON. Shrinking it cuts the real first-visit download and the main-thread hand-over (~0.5 s for cards +
-   printings on a throttled CPU). Not needed for the audit score once items 1-2 are done.
+3. Done (T-134): the app downloads `cards.v2.json.gz`, where `leg` is one letter per format. See below.
 4. The service worker precache list (`$service-worker` `build`) does not include `_app/immutable/workers/*`;
    the data worker is now inlined, but the goldfish `sim.worker` still loads over the network.
+
+## Card data size (T-134)
+
+Measured on the `data` branch build of 2026-12-07 (35,129 cards); every decoded card equals its old record.
+
+| cards file                  | JSON        | gzip -9    |
+| --------------------------- | ----------- | ---------- |
+| `cards.json.gz` (old shape) | 27,942,578  | 5,353,371  |
+| `cards.v2.json.gz`          | 19,051,733  | 5,020,616  |
+| saved                       | 8.9 MB, 32% | 333 kB, 6% |
+
+The repeated keys compressed well, so the download shrinks only a little. The gain is after it: in Node on a
+desktop CPU, JSON.parse went 78 -> 50 ms and structured clone of the 1,000-card chunks (the cost of the
+hand-over to the page) 140 -> 84 ms, with 5 ms of decoding in the worker. Cards with equal legality share one
+object (186 distinct). Lighthouse was not re-run for this change.
+
+Compatibility: `cards.json.gz` is still published unchanged, because app builds cached by a service worker
+read it (and would find nothing legal in the new shape), as do the Actions scripts. `meta.json` keeps
+`schemaVersion` 1 and names the new file in `cardsFile`; without that field the new app reads the old file.
+In IndexedDB each file has its own row, so an old tab never reads the new format; once one card file is
+saved the other row is deleted. The `data` branch and the Pages site carry about 5 MB more.
 
 The audit thresholds are unchanged; `audit.mjs` only gained a note on the two measurement facts above.

@@ -157,3 +157,24 @@ test("printings that fail to load leave the collection usable, and card pages un
   await expect(page.getByTestId("data-loading")).toHaveCount(0);
   expect(printsAsked).toBe(0);
 });
+
+// T-134: a data build that names cards.v2.json.gz (legality as one letter per format) is decoded in the worker.
+test("the compact card file is downloaded when meta.json names it, and legality is read", async ({
+  page,
+}) => {
+  const seen: string[] = [];
+  // commander legal, everything else not legal
+  const compact = cards.map((c) => ({ ...c, leg: `l${"n".repeat(12)}` }));
+  await page.route(/\/data\/(meta\.json|cards[^/]*\.json\.gz)$/, async (route) => {
+    const name = route.request().url().split("/").pop() as string;
+    seen.push(name);
+    const meta = { schemaVersion: 1, builtAt: "2026-01-02T00:00:00.000Z", cardsFile: "cards.v2.json.gz" };
+    await route.fulfill(
+      name === "meta.json" ? { json: meta } : { body: gz(compact), contentType: "application/octet-stream" },
+    );
+  });
+  await page.route("https://cards.scryfall.io/**", (r) => r.abort());
+  await page.goto(`${BASE}/pod/`);
+  await expect(page.getByRole("button", { name: "Add to pod" })).toBeVisible({ timeout: 15_000 });
+  expect(seen.sort()).toEqual(["cards.v2.json.gz", "meta.json"]);
+});

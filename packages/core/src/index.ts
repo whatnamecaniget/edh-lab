@@ -1,6 +1,7 @@
 export * from "./build/index.ts";
 export * from "./card.ts";
 export * from "./card-helpers.ts";
+export * from "./card-wire.ts";
 export * from "./collection/index.ts";
 export * from "./colour.ts";
 export * from "./commander.ts";
