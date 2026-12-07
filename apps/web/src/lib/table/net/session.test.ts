@@ -1,0 +1,182 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createMemoryHub } from "./memory";
+import { createSession, type Session } from "./session";
+import type { Transport } from "./transport";
+
+const room = { roomId: "r".repeat(22), secret: "s".repeat(43) };
+const TIMEOUT = 30_000;
+
+function setup() {
+  const hub = createMemoryHub();
+  const make = async (role: "host" | "guest", transport: Transport = hub.transport()) => {
+    const session = createSession({ transport, role, room, timeoutMs: TIMEOUT });
+    await session.start();
+    return session;
+  };
+  return { hub, make };
+}
+const view = (s: Session) => s.view();
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+describe("table session", () => {
+  it("syncs counter and chat between a host and three guests", async () => {
+    const { make } = setup();
+    const host = await make("host");
+    expect(view(host).status).toBe("waiting");
+    const guests = [await make("guest"), await make("guest"), await make("guest")];
+    expect(guests.map((g) => view(g).seat)).toEqual([1, 2, 3]);
+    guests[0]?.count(1);
+    host.count(1);
+    guests[2]?.chat("hello");
+    for (const s of [host, ...guests]) {
+      expect(view(s)).toMatchObject({ status: "connected", players: 4, counter: 2 });
+      expect(view(s).chat).toEqual([{ seat: 3, text: "hello" }]);
+    }
+  });
+
+  it("turns a fifth player away", async () => {
+    const { make } = setup();
+    const host = await make("host");
+    for (let i = 0; i < 3; i++) await make("guest");
+    const late = await make("guest");
+    expect(view(late).status).toBe("full");
+    expect(view(host).players).toBe(4);
+  });
+
+  it("frees the seat when a guest leaves", async () => {
+    const { make } = setup();
+    const host = await make("host");
+    const a = await make("guest");
+    await make("guest");
+    await a.stop();
+    expect(view(host).players).toBe(2);
+    expect(view(await make("guest")).seat).toBe(1);
+  });
+
+  it("keeps the last 20 chat lines and ignores empty or oversized ones", async () => {
+    const { make } = setup();
+    const host = await make("host");
+    for (let i = 0; i < 25; i++) host.chat(`line ${i}`);
+    host.chat("   ");
+    host.chat("x".repeat(201));
+    expect(view(host).chat).toHaveLength(20);
+    expect(view(host).chat[0]?.text).toBe("line 5");
+  });
+
+  it("host ignores junk from a peer", async () => {
+    const { hub, make } = setup();
+    const host = await make("host");
+    const rogue = hub.transport();
+    await rogue.join(room);
+    rogue.send({ v: 1, t: "state", counter: 99, players: 1, you: 1, chat: [] });
+    rogue.send({ v: 1, t: "count", by: 1000 });
+    rogue.send("<img src=x>");
+    expect(view(host).counter).toBe(0);
+  });
+
+  it("a guest only takes state from the host it first heard", async () => {
+    const { hub, make } = setup();
+    await make("host");
+    const guest = await make("guest");
+    const rogue = hub.transport();
+    await rogue.join(room);
+    rogue.send({ v: 1, t: "state", counter: 99, players: 2, you: 1, chat: [] });
+    rogue.send({ v: 1, t: "full" });
+    expect(view(guest)).toMatchObject({ status: "connected", counter: 0 });
+  });
+
+  it("a guest with no host fails after the timeout, and recovers if the host appears", async () => {
+    const { make } = setup();
+    const guest = await make("guest");
+    vi.advanceTimersByTime(TIMEOUT - 1);
+    expect(view(guest).status).toBe("connecting");
+    vi.advanceTimersByTime(1);
+    expect(view(guest).status).toBe("failed");
+    await make("host");
+    expect(view(guest).status).toBe("connected");
+  });
+
+  it("a host nobody reaches is told so after the timeout", async () => {
+    const { make } = setup();
+    const host = await make("host");
+    vi.advanceTimersByTime(TIMEOUT);
+    expect(view(host)).toMatchObject({ status: "waiting", slow: true });
+    await make("guest");
+    expect(view(host)).toMatchObject({ status: "connected", slow: false });
+  });
+
+  it("a guest sees the host leave, then fails after the timeout", async () => {
+    const { make } = setup();
+    const host = await make("host");
+    const guest = await make("guest");
+    await host.stop();
+    expect(view(guest).status).toBe("host-left");
+    vi.advanceTimersByTime(TIMEOUT);
+    expect(view(guest).status).toBe("failed");
+  });
+
+  it("retry leaves and joins again", async () => {
+    const { hub, make } = setup();
+    const transport = hub.transport();
+    const leave = vi.spyOn(transport, "leave");
+    const guest = await make("guest", transport);
+    vi.advanceTimersByTime(TIMEOUT);
+    await guest.retry();
+    expect(leave).toHaveBeenCalled();
+    expect(view(guest).status).toBe("connecting");
+    await make("host");
+    expect(view(guest).status).toBe("connected");
+  });
+
+  it("reports a transport that cannot start", async () => {
+    const { make } = setup();
+    const broken: Transport = {
+      join: () => Promise.reject(new Error("no WebRTC")),
+      leave: () => Promise.resolve(),
+      send: () => {},
+      onMessage: () => () => {},
+      onPeer: () => () => {},
+    };
+    expect(view(await make("guest", broken))).toMatchObject({ status: "failed", problem: "unavailable" });
+  });
+
+  it("leaves again when stopped while the join is still in progress", async () => {
+    let finish = () => {};
+    const left = vi.fn(() => Promise.resolve());
+    const slow: Transport = {
+      join: () => new Promise<void>((resolve) => (finish = resolve)),
+      leave: left,
+      send: () => {},
+      onMessage: () => () => {},
+      onPeer: () => () => {},
+    };
+    const session = createSession({ transport: slow, role: "guest", room });
+    const started = session.start();
+    await session.stop();
+    finish();
+    await started;
+    expect(left).toHaveBeenCalledTimes(2);
+  });
+
+  it("records why the transport says it could not connect", async () => {
+    const { hub, make } = setup();
+    const guest = await make("guest");
+    hub.problem("peer-connect-failed");
+    vi.advanceTimersByTime(TIMEOUT);
+    expect(view(guest)).toMatchObject({ status: "failed", problem: "peer-connect-failed" });
+  });
+
+  it("stops quietly: no timer and no changes after stop", async () => {
+    const { make } = setup();
+    const onChange = vi.fn();
+    const guest = await make("guest");
+    await guest.stop();
+    guest.subscribe(onChange);
+    onChange.mockClear();
+    await make("host");
+    vi.advanceTimersByTime(TIMEOUT);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});

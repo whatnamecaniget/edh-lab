@@ -35,6 +35,7 @@
   "dependencies": {
     "@edh-lab/core": "workspace:*",
     "@observablehq/plot": "^0.6.19",
-    "dexie": "^4.4.7"
+    "dexie": "^4.4.7",
+    "trystero": "0.27.0"
   }
 }
