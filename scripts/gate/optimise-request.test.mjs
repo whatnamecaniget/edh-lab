@@ -370,3 +370,128 @@ test("--groups without a collection buys every card; fails plainly when the upgr
   assert.notEqual(none.status, 0);
   assert.match(none.stderr, /no swaps/);
 });
+
+const runStructural = (paths, extra = []) =>
+  run(paths, ["--structural", "--edhrec", paths.edhrec, "--prefilter-games", "100", ...extra]);
+
+test("--structural: the real list is the baseline; land and role-count variants ordered by the goldfish", () => {
+  const { paths, deck } = fixture();
+  const r = runStructural(paths, ["--collection", paths.collection]);
+  assert.equal(r.status, 0, r.stderr);
+  const req = JSON.parse(readFileSync(paths.out, "utf8"));
+  assert.equal(req.purpose, "optimise");
+  const [base, ...variants] = req.gauntlet.decks;
+  const qty = (d, oid) => d.cards.filter((c) => c.oid === oid).reduce((n, c) => n + c.qty, 0);
+  const oids = (d) => d.cards.map((c) => c.oid);
+  // No weakening: the baseline is the deck as listed.
+  assert.equal(base.id, "t121d-baseline");
+  assert.deepEqual(base.cards, deck.cards);
+  assert.equal(base.meta.goldfish.role, "baseline");
+  // The deck has no removal and one draw spell, so removal-3 and draw-3 cannot be made.
+  assert.deepEqual(variants.map((d) => d.meta.group).sort(), [
+    "draw+3",
+    "lands+2",
+    "lands-2",
+    "ramp+3",
+    "ramp-3",
+    "removal+3",
+  ]);
+  variants.forEach((d, i) => {
+    assert.equal(d.id, `t121d-${d.meta.group}`);
+    assert.equal(d.meta.goldfish.rank, i + 1, "ordered by the goldfish");
+    assert.equal(d.meta.goldfish.games, 100);
+    assert.match(d.meta.label, /^(Lands|Ramp|Removal|Card draw) [+-]\d \(\d+ to \d+\)$/);
+    assert.equal(d.meta.swaps.length, d.meta.group.startsWith("lands") ? 2 : 3);
+    for (const s of d.meta.swaps)
+      assert.ok(Array.isArray(s.reasons) && s.reasons.length > 0, JSON.stringify(s));
+    assert.equal(
+      d.cards.reduce((n, c) => n + c.qty, 0),
+      99,
+      "99 cards + commander = 100",
+    );
+    assert.equal(new Set(oids(d)).size, oids(d).length, "one entry per card");
+    for (const c of d.cards) if (c.oid !== "swamp") assert.equal(c.qty, 1, `singleton: ${c.name}`);
+    assert.deepEqual(d.commanders, deck.commanders, "commanders untouched");
+    assert.ok(!oids(d).some((o) => ["redkill", "vr", "vi"].includes(o)), "colour identity and legality");
+  });
+  const by = Object.fromEntries(variants.map((d) => [d.meta.group, d]));
+  const names = (g, side) => by[g].meta.swaps.map((s) => s[side]).sort();
+  // Land count: two Swamps more or fewer (the only basic; the deck's costs are black).
+  assert.equal(qty(by["lands+2"], "swamp"), 61);
+  assert.equal(qty(by["lands-2"], "swamp"), 57);
+  assert.deepEqual(names("lands+2", "in"), ["Swamp", "Swamp"]);
+  assert.deepEqual(names("lands+2", "out"), ["Other 28", "Other 29"], "the weakest spells with no role");
+  assert.deepEqual(names("lands-2", "in"), ["Beast 0", "Beast 1"], "the best cards with no role");
+  // Role counts: the fixture's roles move by three.
+  assert.deepEqual(names("ramp+3", "in"), ["New Rock 0", "New Rock 1", "New Rock 2"]);
+  assert.deepEqual(names("ramp+3", "out"), ["Other 27", "Other 28", "Other 29"]);
+  assert.deepEqual(names("ramp-3", "out"), ["Good 7", "Good 8", "Good 9"], "the least played rocks");
+  assert.deepEqual(by["ramp-3"].meta.label, "Ramp -3 (10 to 7)");
+  assert.equal(by["removal+3"].meta.swaps[0].in, "Kill 2", "owned cards first");
+  assert.equal(by["removal+3"].meta.swaps[0].owned, true);
+  assert.deepEqual(names("draw+3", "in"), ["Think 0", "Think 1", "Think 2"]);
+  assert.equal(new Set(req.gauntlet.decks.map((d) => d.key)).size, req.gauntlet.decks.length);
+  assert.deepEqual(JSON.parse(parseWithRunner(paths.out).stdout), { purpose: "optimise", n: 7 });
+  const summary = JSON.parse(r.stdout);
+  assert.equal(summary.structural.length, 6);
+  assert.ok(summary.structural.every((g) => g.group && g.label && g.swaps.length > 0));
+  assert.equal(summary.goldfish.candidates, 6);
+});
+
+test("--structural is deterministic and --keep sends only the goldfish's best", () => {
+  const { paths } = fixture();
+  assert.equal(runStructural(paths).status, 0);
+  const first = JSON.parse(readFileSync(paths.out, "utf8")).gauntlet.decks.map((d) => [d.key, d.meta]);
+  assert.equal(runStructural(paths).status, 0);
+  const again = JSON.parse(readFileSync(paths.out, "utf8")).gauntlet.decks.map((d) => [d.key, d.meta]);
+  assert.deepEqual(again, first);
+  const r = runStructural(paths, ["--keep", "3"]);
+  assert.equal(r.status, 0, r.stderr);
+  const decks = JSON.parse(readFileSync(paths.out, "utf8")).gauntlet.decks;
+  assert.equal(decks.length, 4);
+  assert.deepEqual(
+    decks.slice(1).map((d) => d.key),
+    first.slice(1, 4).map(([k]) => k),
+  );
+});
+
+test("--structural and --groups cannot be used together", () => {
+  const { paths } = fixture();
+  const r = runStructural(paths, ["--groups"]);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /--structural or --groups/);
+});
+
+test("--structural --only limits the groups; without --keep it sends as many as fit under the request limit", () => {
+  const { paths } = fixture();
+  const r = runStructural(paths, ["--only", "lands-2,lands+2"]);
+  assert.equal(r.status, 0, r.stderr);
+  const decks = JSON.parse(readFileSync(paths.out, "utf8")).gauntlet.decks;
+  assert.deepEqual(
+    decks
+      .slice(1)
+      .map((d) => d.meta.group)
+      .sort(),
+    ["lands+2", "lands-2"],
+  );
+  assert.deepEqual(JSON.parse(r.stdout).notSent, []);
+  const bad = runStructural(paths, ["--only", "lands+3"]);
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stderr, /--only: unknown group lands\+3/);
+});
+
+test("fitRequest drops the goldfish's last variants until the request fits", () => {
+  // A fake builder: each list adds 100 characters; the limit allows the baseline and two variants.
+  const code = `import { fitRequest } from ${JSON.stringify(new URL("./optimise-request.mjs", import.meta.url).href)};
+const build = (lists) => ({ request: { text: "x".repeat(100 * lists.length) }, design: {} });
+const fit = fitRequest({ baseline: "base", kept: ["a", "b", "c"], build, maxChars: 330 });
+let error = null;
+try { fitRequest({ baseline: "base", kept: ["a"], build, maxChars: 150 }); } catch (e) { error = e.message; }
+console.log(JSON.stringify({ notSent: fit.notSent, chars: fit.request.text.length, error }));`;
+  const r = spawnSync(process.execPath, [...flags, "--input-type=module", "-e", code], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.deepEqual(out.notSent, ["c"]);
+  assert.equal(out.chars, 300);
+  assert.match(out.error, /over 150/);
+});

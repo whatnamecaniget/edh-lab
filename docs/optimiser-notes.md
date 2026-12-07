@@ -297,3 +297,113 @@ only, as its groups carry the reasons) and `goldfish`. `--collection` is a JSON 
 without it every card is a buy under `--budget`. `--min-gain` is the upgrader's smallest quality gain per swap
 (default 0.1). Six decks with four full groups stay under the 60,000-character request limit; over it, the
 script says to send fewer variants.
+
+## Structural variants (T-121d)
+
+Role groups (above) swap cards for better cards of the same job. Structural variants change the deck's shape
+instead: how many lands, how much ramp, removal and card draw. The idea from the first real run was that the
+goldfish sees mana and speed well, so shape changes should show large goldfish effects and be worth Forge's
+games. The numbers below say that holds for some decks, not for most.
+
+### What it makes
+
+- `proposeStructuralVariants(deck, ctx)` (`packages/core/src/optimise/structural.ts`) makes up to eight variants,
+  in this order: `lands-2`, `lands+2`, `ramp+3`, `ramp-3`, `removal+3`, `removal-3`, `draw+3`, `draw-3`.
+- `lands+2`: the two weakest spells with no role out, two basic lands in. Each basic is of the colour whose share
+  of the spells' coloured mana symbols (each colour at least 15%, as the builder) times the new land count is
+  furthest above its land sources. The deck's own basic of that colour is used, else the pool's (plain over snow).
+- `lands-2`: two basics out, of the colours most in surplus for their share of the symbols (a nonbasic land with
+  no role only when no basic is left), the two best spells with no role in.
+- `<role>+3`: the three weakest spells with no role out, the three best cards of the role in. `<role>-3`: the
+  reverse, the three weakest cards of the role out, the three best cards with no role in.
+- "Of the role" means the card has that role and neither of the other two of ramp, removal and draw. "No role"
+  means none of the builder's roles (`DEFAULT_ROLE_TAGS`, so wipes, tutors, protection and win conditions are
+  never cut as filler). So every variant moves exactly one count: lands by 2, or one role by 3. The label says
+  it: `Ramp +3 (8 to 11)`.
+- Weakest and best use the commanders' EDHREC pages first (inclusion + 0.3 × synergy, the upgrader's quality),
+  then popularity (`rank`), then name. Cards come in owned first, then the best. A buy needs a price and must
+  fit `budgetEur` (per variant; the gate's `--budget`, default EUR 25). Cards in are legal, in the commanders'
+  colour identity (CR 903.4), new to the deck by oracle id and name (CR 903.5b), and never on the Game Changers
+  list, so the bracket does not move. Commanders are never touched, and every swap is one card for one, so the
+  deck stays at 100 (CR 903.1). Each variant is checked with `validateCommanderDeck` and dropped if it has more
+  errors than the baseline. A variant that cannot be filled (for example a deck with fewer than three pure
+  removal spells has no `removal-3`) is left out. Deterministic.
+
+### How to read a structural verdict
+
+Forge judges each variant against the unchanged deck with the usual design and judge (Welch/Holm, T-121b).
+
+- **better** for `lands+2`: this deck wins more (or places better) with two more lands than with its two
+  weakest role-less spells. It says the deck is short of lands, not that every deck is.
+- Every variant also swaps the deck's weakest cards for the best cards available, so it mixes a shape change with
+  a quality change. Read the pairs together:
+  - `+3` better, `-3` worse: the count matters. Add that role.
+  - Both better: the quality of the swapped cards is the driver, not the count. Look at the swaps.
+  - Both worse: the deck's own cards of that role are already better than the replacements, and the count is close
+    to right.
+- **inconclusive**: no evidence at this sample. Small shape changes are expected to be small (next section), so
+  this is the usual answer after one night.
+- The goldfish cannot see removal. `removal±3` deltas mostly reflect the bodies and costs of the cards, not
+  removal itself (removal-3 is "better" in the goldfish for 22 of 30 decks).
+
+### Expected effect sizes (goldfish, 30 archetype decks)
+
+`optimise-request.mjs --structural` on all 30 archetype decks on `data` (EUR 25 per variant, no collection,
+1,000 goldfish games per deck, seed 121, 2026-12-07). Every deck got all eight variants. Delta = variant −
+baseline in the T-113 objective (turns until the plan is online, minus mana spent; negative = faster). The
+median standard error of one delta is 0.057 (largest 0.110), so deltas under about 0.1 are within noise.
+
+| Group       | Median delta | Middle half    | Range          | Decks faster / slower |
+| ----------- | ------------ | -------------- | -------------- | --------------------- |
+| `lands-2`   | +0.07        | +0.02 to +0.11 | −0.11 to +0.23 | 5 / 25                |
+| `lands+2`   | −0.09        | −0.15 to −0.02 | −0.50 to +0.12 | 25 / 5                |
+| `ramp+3`    | −0.17        | −0.25 to −0.05 | −0.66 to +0.12 | 26 / 4                |
+| `ramp-3`    | +0.11        | +0.00 to +0.26 | −0.09 to +0.57 | 7 / 23                |
+| `removal+3` | −0.07        | −0.12 to −0.02 | −0.21 to +0.12 | 26 / 4                |
+| `removal-3` | −0.05        | −0.10 to −0.00 | −0.24 to +0.08 | 22 / 8                |
+| `draw+3`    | −0.08        | −0.12 to −0.04 | −0.21 to +0.14 | 25 / 5                |
+| `draw-3`    | −0.00        | −0.09 to +0.04 | −0.16 to +0.16 | 15 / 15               |
+
+Five decks:
+
+| Deck                      | lands-2 | lands+2 | ramp+3 | ramp-3 | removal+3 | removal-3 | draw+3 | draw-3 |
+| ------------------------- | ------- | ------- | ------ | ------ | --------- | --------- | ------ | ------ |
+| Edgar Markov              | +0.20   | −0.32   | −0.46  | +0.52  | −0.08     | −0.10     | −0.07  | +0.06  |
+| The Ur-Dragon             | +0.19   | −0.24   | −0.35  | +0.57  | −0.07     | −0.06     | −0.06  | +0.01  |
+| Urza, Lord High Artificer | +0.09   | −0.08   | −0.28  | +0.18  | −0.16     | −0.05     | −0.12  | +0.01  |
+| Krenko, Mob Boss          | +0.08   | −0.08   | −0.19  | +0.02  | −0.07     | −0.06     | −0.12  | −0.11  |
+| Atraxa, Praetors' Voice   | +0.04   | −0.02   | −0.23  | +0.26  | −0.08     | −0.00     | −0.15  | −0.00  |
+
+How to read this:
+
+- The goldfish agrees with itself in direction: more lands and more ramp are faster for about 25 of 30 decks,
+  fewer slower. Card draw and removal are close to zero, as they should be in a game with no opponent.
+- The sizes are small. The only Forge calibration point is the restore-8 run (above): a goldfish delta of −0.98
+  went with +4.2 points of win rate. If that ratio held, a median `ramp+3` (−0.17) would be worth about 0.7
+  points and the largest structural delta seen (−0.66, Pantlaza `ramp+3`) about 2.8 points. That ratio is
+  one point on one deck, and against opponents lands and ramp may matter more than in the goldfish; treat it as
+  an order of magnitude, not a forecast.
+- So one night (6 to 9 decks per request, 240 to 360 games per deck, minimum detectable effect 11 to 14 points)
+  will almost always be inconclusive. To test one question, send only its pair (`--only lands-2,lands+2`): two
+  variants get 728 games per deck per night (minimum detectable 6.6 points), and the "Games needed" table above applies (a 3-point effect
+  needs about 3,100 games per deck, five nights).
+- Decks where the goldfish delta is large (|delta| ≥ 0.4 for some variant: Pantlaza, The Ur-Dragon, Edgar Markov,
+  Hearthhull, Breya, Zhulodok, Sauron) are the best first candidates.
+
+### Gate request
+
+```
+node --experimental-transform-types --no-warnings scripts/gate/optimise-request.mjs --structural \
+  --archetypes archetypes.json --deck "Edgar Markov" --out request.json \
+  [--collection owned.json] [--budget 25] [--only lands-2,lands+2] [--keep N] [--prefilter-games 1000] [--seed 121]
+```
+
+No weakening: the baseline (`t121d-baseline`) is the deck as listed. The variants (`t121d-<group>`, for example
+`t121d-ramp+3`) are `proposeStructuralVariants` for it, played in the goldfish against the baseline on identical
+seeds and sent in goldfish order (rank 1 first). Eight variants and the baseline are about 80,000 characters on a
+real deck, over the 60,000 limit. Without `--keep`, the goldfish's last variants are left out until the request
+fits; the summary lists them under `notSent`. With `--keep N`, exactly the best N are sent (an error if they do
+not fit). `--only` takes a comma list of groups and filters before the goldfish. Because the goldfish ranks the
+`-` variants last, they are the ones left out by default; use `--only` to test them. Each variant's `meta`
+holds `group`, `label`, `swaps` (`in`, `out` by name, `owned`, reasons) and `goldfish`. `--structural` and
+`--groups` cannot be combined.
