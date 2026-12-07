@@ -75,16 +75,26 @@ export interface Joined {
   unknown: number;
 }
 
-/** Join owned lines with card data. Pure; O(n). */
+/**
+ * Join owned lines with card data. Pure. Only owned cards and printings go into the lookup maps: the
+ * catalogue is ~35k cards and ~110k printings, and indexing all of it held up the page (T-133).
+ */
 export function joinRows(
   owned: readonly OwnedCard[],
   cards: readonly CompactCard[],
   prints: readonly CompactPrint[],
 ): Joined {
+  if (owned.length === 0) return { rows: [], unknown: 0 };
+  const oids = new Set<string>();
+  const printIds = new Set<string>();
+  for (const o of owned) {
+    oids.add(o.oid);
+    if (o.printId) printIds.add(o.printId);
+  }
   const byOid = new Map<string, CompactCard>();
-  for (const c of cards) byOid.set(c.oid, c);
+  for (const c of cards) if (oids.has(c.oid)) byOid.set(c.oid, c);
   const byPrint = new Map<string, CompactPrint>();
-  for (const p of prints) byPrint.set(p.id, p);
+  if (printIds.size > 0) for (const p of prints) if (printIds.has(p.id)) byPrint.set(p.id, p);
   const rows: Row[] = [];
   let unknown = 0;
   for (const o of owned) {

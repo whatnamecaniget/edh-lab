@@ -50,6 +50,7 @@ From the traces of `/collection/`, `/lab/goldfish/` and `/pod/`:
 - meta.json is fetched while the cache is read, and a cached file is parsed straight away; the result is used
   only if meta.json says it is current (or the network is down). Network-first semantics are unchanged.
 - Progress updates to the UI are throttled to one per 100 ms.
+- `collection-view/pipeline.ts` `joinRows` indexes only owned cards and printings, not the catalogue.
 - Card-data pages import their main component dynamically (`routes/LazyPart.svelte`), so the page shell
   hydrates with ~27 scripts instead of 42-48 and the component code loads alongside the data.
 - `/collection/import/`: the form renders at once; Preview waits for the data if needed; a one-line status
@@ -57,32 +58,35 @@ From the traces of `/collection/`, `/lab/goldfish/` and `/pod/`:
 
 ## Before and after (local, median of 3; LCP / TBT)
 
-The last column is an experiment outside this task's paths (see "Left to do", item 1).
+"After" is this branch as committed (including the `joinRows` fix). The last column adds
+`experimentalMinChunkSize: 20_000` in `vite.config.ts`, which is measured but not committed (see "Left to do", item 1).
 
 | Route                 | Before            | Before LCP / TBT | CLS   | After             | After LCP / TBT | CLS   | After + chunk merge |
 | --------------------- | ----------------- | ---------------- | ----- | ----------------- | --------------- | ----- | ------------------- |
-| `/`                   | 99 (99/99/99)     | 0.9 s / 62 ms    | 0.079 | 99 (98/99/99)     | 0.9 s / 57 ms   | 0.079 | 98 (98/98/98)       |
-| `/collection/`        | 44 (40/46/44)     | 8.9 s / 1938 ms  | 0     | 75 (70/75/80)     | 5.8 s / 172 ms  | 0     | 84 (74/84/84)       |
-| `/collection/import/` | 60 (59/60/60)     | 1.1 s / 1172 ms  | 0.306 | 100 (100/100/100) | 0.9 s / 50 ms   | 0.04  | –                   |
-| `/commanders/`        | 49 (49/49/49)     | 7.9 s / 1251 ms  | 0     | 83 (83/83/83)     | 4.6 s / 43 ms   | 0     | 88 (88/88/87)       |
-| `/decks/`             | 50 (49/50/50)     | 7.0 s / 1338 ms  | 0     | 84 (83/84/84)     | 4.6 s / 48 ms   | 0     | 89 (88/89/89)       |
-| `/decks/build/`       | 67 (67/68/67)     | 1.1 s / 1992 ms  | 0     | 88 (88/88/87)     | 1.0 s / 437 ms  | 0     | 89 (89/89/88)       |
-| `/decks/guide/`       | 75 (76/75/74)     | 1.2 s / 1363 ms  | 0     | 100 (100/100/100) | 1.2 s / 56 ms   | 0     | –                   |
-| `/decks/upgrade/`     | 71 (71/72/71)     | 1.2 s / 1427 ms  | 0.003 | 99 (99/99/100)    | 1.1 s / 91 ms   | 0.003 | –                   |
-| `/lab/`               | 100 (100/100/100) | 1.0 s / 22 ms    | 0     | 100 (100/100/100) | 1.3 s / 5 ms    | 0     | –                   |
-| `/lab/bench/`         | 100 (100/100/100) | 1.1 s / 20 ms    | 0     | 100 (100/100/100) | 1.3 s / 10 ms   | 0     | –                   |
-| `/lab/goldfish/`      | 47 (47/47/47)     | 8.0 s / 1401 ms  | 0.003 | 82 (82/82/82)     | 4.7 s / 114 ms  | 0.003 | 87 (87/86/88)       |
-| `/lab/kit/`           | 99 (98/99/99)     | 1.2 s / 132 ms   | 0     | 99 (99/98/99)     | 1.1 s / 117 ms  | 0     | –                   |
-| `/lab/matchups/`      | 47 (48/47/47)     | 8.1 s / 1428 ms  | 0     | 83 (83/82/83)     | 4.7 s / 54 ms   | 0     | 88 (88/88/88)       |
-| `/lab/optimise/`      | 71 (71/71/71)     | 1.1 s / 1364 ms  | 0     | 99 (99/99/99)     | 1.3 s / 74 ms   | 0     | –                   |
-| `/lab/replay/`        | 76 (75/76/76)     | 1.3 s / 1259 ms  | 0     | 100 (100/100/100) | 1.1 s / 59 ms   | 0     | –                   |
-| `/pod/`               | 48 (48/49/48)     | 7.3 s / 1326 ms  | 0     | 83 (83/83/83)     | 4.6 s / 71 ms   | 0     | 88 (88/83/88)       |
+| `/`                   | 99 (99/99/99)     | 0.9 s / 62 ms    | 0.079 | 98 (98/97/98)     | 1.0 s / 85 ms   | 0.079 | 98 (98/98/98)       |
+| `/collection/`        | 44 (40/46/44)     | 8.9 s / 1938 ms  | 0     | 82 (75/82/82)     | 4.7 s / 53 ms   | 0     | 85 (76/85/85)       |
+| `/collection/import/` | 60 (59/60/60)     | 1.1 s / 1172 ms  | 0.306 | 99 (99/99/99)     | 0.9 s / 98 ms   | 0.04  | 100 (100/100/100)   |
+| `/commanders/`        | 49 (49/49/49)     | 7.9 s / 1251 ms  | 0     | 75 (75/82/75)     | 6.6 s / 57 ms   | 0     | 86 (86/86/86)       |
+| `/decks/`             | 50 (49/50/50)     | 7.0 s / 1338 ms  | 0     | 83 (83/84/83)     | 4.6 s / 63 ms   | 0     | 86 (86/85/86)       |
+| `/decks/build/`       | 67 (67/68/67)     | 1.1 s / 1992 ms  | 0     | 88 (88/88/88)     | 1.3 s / 438 ms  | 0     | 88 (89/85/88)       |
+| `/decks/guide/`       | 75 (76/75/74)     | 1.2 s / 1363 ms  | 0     | 100 (100/100/100) | 1.1 s / 64 ms   | 0     | 100 (100/100/100)   |
+| `/decks/upgrade/`     | 71 (71/72/71)     | 1.2 s / 1427 ms  | 0.003 | 99 (97/99/99)     | 1.2 s / 71 ms   | 0.003 | 100 (100/100/100)   |
+| `/lab/`               | 100 (100/100/100) | 1.0 s / 22 ms    | 0     | 100 (100/100/100) | 1.1 s / 8 ms    | 0     | 100 (100/100/100)   |
+| `/lab/bench/`         | 100 (100/100/100) | 1.1 s / 20 ms    | 0     | 100 (100/100/100) | 1.1 s / 8 ms    | 0     | 100 (100/100/100)   |
+| `/lab/goldfish/`      | 47 (47/47/47)     | 8.0 s / 1401 ms  | 0.003 | 82 (82/82/72)     | 4.7 s / 118 ms  | 0.003 | 85 (85/85/82)       |
+| `/lab/kit/`           | 99 (98/99/99)     | 1.2 s / 132 ms   | 0     | 99 (99/99/99)     | 1.1 s / 110 ms  | 0     | 99 (99/99/99)       |
+| `/lab/matchups/`      | 47 (48/47/47)     | 8.1 s / 1428 ms  | 0     | 83 (83/83/79)     | 4.6 s / 56 ms   | 0     | 86 (86/86/85)       |
+| `/lab/optimise/`      | 71 (71/71/71)     | 1.1 s / 1364 ms  | 0     | 99 (99/99/99)     | 1.1 s / 78 ms   | 0     | 100 (99/100/100)    |
+| `/lab/replay/`        | 76 (75/76/76)     | 1.3 s / 1259 ms  | 0     | 100 (100/100/100) | 1.1 s / 42 ms   | 0     | 100 (100/100/100)   |
+| `/pod/`               | 48 (48/49/48)     | 7.3 s / 1326 ms  | 0     | 83 (83/83/82)     | 4.6 s / 77 ms   | 0     | 86 (86/86/86)       |
 
 a11y is 100 on every route before and after; axe on the new loading states has no serious or critical issues.
 
-Margin above 80 after this change: 2-4 points on the LCP-bound routes (commanders, decks, goldfish, matchups,
-pod), none on `/collection/` (75; runs 70/75/80). The LCP-bound routes all sit at LCP ~4.6 s =
-hydration (~3.7 s) + the meta.json round trip (~0.6 s, the service worker does not yet control a cold load)
+Margin above 80 as committed is thin: the LCP-bound routes (collection, commanders, decks, goldfish, matchups,
+pod) sit at 82-83 with LCP ~4.6 s = hydration (~3.7 s) + the meta.json round trip (~0.6 s; the service worker
+does not yet control a cold load) + render. Single runs drop to 72-79 when the service worker has not finished
+precaching before the lazy chunks are requested, and those chunks queue on the throttled network; in this pass
+that put `/commanders/` at a median of 75 (75/82/75). With the chunk merge every route's median is 85 or more.
 
 - render. Runs vary by whether the service worker finished precaching before the lazy chunks are asked for:
   when it has not, those chunks queue on the throttled network (one goldfish run went to LCP 7.9 s).
@@ -90,11 +94,16 @@ hydration (~3.7 s) + the meta.json round trip (~0.6 s, the service worker does n
 ## Left to do (outside this task's paths)
 
 1. **Fewer JS chunks** (`apps/web/vite.config.ts`): `build.rollupOptions.output.experimentalMinChunkSize: 20_000`
-   takes the client from 86 to 42 chunks. Measured with this branch: commanders 83 -> 88, decks 84 -> 89,
-   goldfish 82 -> 87, matchups 83 -> 88, pod 83 -> 88, collection 75 -> 84 (runs 74/84/84), home unchanged
-   (98). This is the change that gives real margin above 80 in the audit. Not tried against the e2e suite.
-2. **`collection-view/pipeline.ts` `joinRows`** builds a map of all 113k printings even when the collection is
-   empty: a 140-250 ms task right before the collection's LCP. Index only the owned printing ids.
+   takes the client from 86 to 41 chunks and every route to 85+ (table above). All service-worker precache
+   entries still cover the chunks. It is not committed because it breaks `e2e/stale-deploy.spec.ts` (3 tests):
+   the merge folds shared code into the goldfish runner chunk, which the goldfish page then imports statically,
+   so "Run simulation" no longer fetches a chunk and the test's injected 404 never happens. The same happens at
+   10 kB, 8 kB and 5 kB; pinning the runner with `manualChunks` pulls its dependencies in and makes it eager
+   too. The app's recovery still works for chunks that are fetched lazily; the test needs a trigger that is
+   still lazy (e.g. 404 the `@observablehq/plot` chunk the charts import, or a page component loaded on
+   client-side navigation). With that test change, the merge can go in as a one-line config.
+2. Done: `collection-view/pipeline.ts` `joinRows` now indexes only owned cards and printings (empty collection:
+   no work). It was a 140-250 ms task right before the collection's LCP.
 3. **Card data size** (packages/data): `leg` (13 formats of legality per card) is 9.4 MB of the 27.9 MB
    cards JSON. Shrinking it cuts the real first-visit download and the main-thread hand-over (~0.5 s for cards +
    printings on a throttled CPU). Not needed for the audit score once items 1-2 are done.
