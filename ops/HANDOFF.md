@@ -14,7 +14,7 @@ T-117/118/099/119/120/115/110 (STOP)/116, T-121a goldfish pre-filter, T-121b pla
 
 ## In flight
 
-Nothing.
+forge-nightly run 47735635229 (dispatched 2026-12-07 02:26Z, ~1h40m): Pantlaza, --structural --only lands-2,lands+2, 2400 games. Goldfish: lands+2 delta -0.45 (rank 1), lands-2 +0.15. Fetch results from `data` branch (forge/optimise-*.json.gz) and add a "Structural run" section to docs/optimiser-notes.md comparing goldfish rank vs Forge rank.
 
 ## Next
 
