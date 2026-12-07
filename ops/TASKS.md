@@ -1180,7 +1180,7 @@ acceptance:
 
 ### T-133 Perf: routes that load card data score 44-73 in the weekly audit
 
-phase: P6 · priority: 1 · deps: T-131 · model: opus/high · status: todo
+phase: P6 · priority: 1 · deps: T-131 · model: opus/high · status: in_progress
 paths: apps/web/src/lib/data/ (loader and any worker), apps/web/src/routes/** only where a page blocks on data, scripts/ci/audit.mjs (thresholds/notes only), apps/web/e2e/perf-data.spec.ts (new)
 goal: Audit run 47756385116 (real data copied into .svelte-kit/output/client/data): Lighthouse mobile perf 44 on /collection/, /lab/goldfish/, /lab/matchups/; 45-48 on /pod/, /commanders/, /decks/, /decks/guide/; 57-73 elsewhere; home, /lab/, /lab/bench/, /lab/kit/ are 98-100. The cold first visit downloads and parses cards.json.gz (5.4 MB) and prints.json.gz (5.9 MB). Find what blocks (TBT/LCP), then fix: parse/decompress off the main thread (worker), show the page shell and skeletons first, load prints lazily (only when images/prices are shown), defer unused routes' data, cache in IndexedDB (already) so only the first visit is slow.
 acceptance:
