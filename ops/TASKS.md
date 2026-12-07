@@ -1193,7 +1193,7 @@ acceptance:
 
 ### T-134 Shrink card data
 
-phase: P6 · priority: 2 · deps: T-133 · model: sonnet/medium (review opus/high) · status: in_progress
+phase: P6 · priority: 2 · deps: T-133 · model: sonnet/medium (review opus/high) · status: done (ffbc829)
 paths: packages/data/, apps/web/src/lib/data/ (decoding only), packages/core (card model and legality readers, only if the shape changes), any other reader of cards.json (forge-runner, guide, scripts), docs/perf-notes.md
 goal: Make a first visit faster and lift the 8 card-data routes (80-83 in audit 47907642128). The legality field is 9.4 MB of the 27.9 MB cards JSON (docs/perf-notes.md); encode it compactly without losing any legality the app reads.
 acceptance:
@@ -1203,3 +1203,83 @@ acceptance:
 - an already-installed old app (service-worker cached JS) does not break when the nightly publishes the new format, and the new app works with the old data file still on the data branch.
 - every reader of cards.json is updated.
   commands: pnpm check && pnpm test && pnpm build
+
+### T-135 Stabilise flaky tests
+
+phase: P6 · priority: 1 · deps: none · model: sonnet/medium · status: in_progress
+paths: packages/core/test/, apps/web/e2e/, vitest/playwright config only if needed
+goal: main must not go red by chance. Fix the throughput-ratio test (CI run 47913912987), the rank perf test, pod.spec 390 light and the app.spec/design.spec click-before-hydration flakes.
+acceptance:
+
+- each fix names the cause; no test is deleted or skipped, and no retry hides a product bug.
+- perf tests still fail on a real slowdown (show it with a temporary slowdown).
+- the touched specs pass 5 times in a row.
+
+commands: pnpm check && pnpm test && pnpm build
+
+## Phase 8 (proposed): shared pod table
+
+Owner idea, see docs/future-pod-table.md. A scope change this size needs the owner's go-ahead (ORCHESTRATOR §9): keep these `blocked` until the owner says yes, then set T-140 to `todo`.
+
+Common rules for every card: peer messages are untrusted input (parse against a typed schema, cap sizes, never render as HTML); the host is authoritative and sends each player only what that player may see (hands and library order stay private); card identity is `oracle_id`; no server of our own and no new accounts.
+
+### T-140 Spike: two browsers share one table over a link
+
+phase: P8 · priority: 1 · deps: none · model: sonnet/medium (review opus/high) · status: blocked
+paths: apps/web/src/routes/lab/table/, apps/web/src/lib/table/net/, apps/web/package.json, pnpm-lock.yaml, apps/web/e2e/table-net.spec.ts, docs/pod-table-spike.md
+goal: Prove the owner's group can connect. A hidden /lab/table page creates a room, shows an invite link, and syncs a shared counter and a chat line between up to 4 peers.
+acceptance:
+
+- a small `Transport` interface (join, leave, send, onMessage, onPeer) with an in-memory fake used by unit tests; the real adapter is the only file that imports the WebRTC library.
+- library: Trystero (MIT, public-relay signalling, no account), version pinned, licence checked at install; docs/pod-table-spike.md records why, and what PeerJS would change.
+- the room id and secret are random, travel only in the URL fragment, and the secret encrypts the signalling.
+- the page says plainly, before joining, that players' IP addresses are visible to each other and to the public relays.
+- a failed connection shows a clear message after a timeout, with a retry; the library loads only on this route.
+- e2e uses the fake transport (CI must not depend on public relays).
+
+commands: pnpm check && pnpm test && pnpm build
+notes: there is no free TURN relay, so some mobile or strict networks will not connect. Owner test (two homes, one phone on mobile data) decides whether to continue; a TURN service would need an account (flag it).
+
+### T-141 Table state model (pure)
+
+phase: P8 · priority: 1 · deps: T-140 · model: opus/high (review opus/high) · status: blocked
+paths: packages/core/src/table/, packages/core/src/index.ts, packages/core/test/table/
+goal: A deterministic `TableState` plus `apply(state, action, actor)` for manual play, and `viewFor(state, player)` that strips hidden information.
+acceptance:
+
+- zones: library, hand, battlefield, graveyard, exile, command, stack as a plain pile; per-card ids, tapped, face down, counters, attachments; tokens.
+- actions: draw, mulligan, shuffle (seeded, `createRng`), move, tap, counter, life, commander damage, commander tax, pass turn, undo.
+- a property test shows `viewFor` never contains another player's hand or any library order.
+- an actor cannot act on another player's cards unless the action is marked as allowed.
+- rules tests cite CR numbers (903.4, 903.7, 903.8, 903.10a).
+
+commands: pnpm --filter @edh-lab/core test && pnpm check && pnpm build
+notes: do not extend the goldfish `GameState` (single player, typed arrays) or the replay types (read-only snapshots). `withTax` in sim/engine.ts is private; write it here.
+
+### T-142 Table screen
+
+phase: P8 · priority: 1 · deps: T-141 · model: sonnet/medium · status: blocked
+paths: apps/web/src/routes/lab/table/, apps/web/src/lib/table/, apps/web/e2e/table.spec.ts, scripts/ci/lib.mjs, apps/web/src/routes/lab/+page.svelte
+goal: Play a manual game on the table, phone first: your zones large, opponents compact, tap and drag or move menus.
+acceptance:
+
+- load a saved deck (`DeckStore`, `fromSavedDeck`) or a pasted list (`fromPastedList`); real card images, unaltered.
+- every action works by tap and keyboard, not only drag.
+- screenshots 390/768/1440 in both themes, visual review and axe per CLAUDE.md.
+
+commands: pnpm check && pnpm test && pnpm build
+notes: reuse the ReplaySeat header layout, `imageIndex`, and Card, Dialog and ManaCost components.
+
+### T-143 Lobby, invite and reconnect
+
+phase: P8 · priority: 2 · deps: T-142 · model: sonnet/medium (review opus/high) · status: blocked
+paths: apps/web/src/lib/table/, apps/web/src/routes/lab/table/, apps/web/e2e/table.spec.ts
+goal: Seats, ready check and legality check (`evaluate` from lib/pod); a player who reloads gets their seat back; the host's reload restores the game from IndexedDB.
+acceptance:
+
+- a seat is reclaimed only with that player's stored token.
+- host loss shows a clear state; no silent host migration.
+- e2e with the fake transport covers join, reload and rejoin.
+
+commands: pnpm check && pnpm test && pnpm build
+notes: the assist layer, targeting parser and per-card scripts get cards after T-143 and a real game with the group.
