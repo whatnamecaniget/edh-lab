@@ -1,5 +1,5 @@
 import type { CompactCard, CompactPrint } from "@edh-lab/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { OwnedCard } from "../collection/store";
 import { applyView, joinRows, noFilters, setsOf, totalsOf, type View } from "./pipeline";
 import { gridLayout, windowRange } from "./virtual";
@@ -173,6 +173,52 @@ describe("collection view pipeline", () => {
 
   it("returns parser warnings for unsupported keys", () => {
     expect(applyView(rows.slice(0, 5), view({ query: "bogus:1" })).warnings.length).toBeGreaterThan(0);
+  });
+});
+
+describe("joinRows indexes only what is owned", () => {
+  const big = gen(10_000);
+  const line = (i: number, over: Partial<OwnedCard> = {}): OwnedCard => ({
+    ...(big.owned[i] as OwnedCard),
+    ...over,
+  });
+
+  it("an empty collection reads neither the cards nor the printings", () => {
+    const untouchable = new Proxy([] as CompactCard[], {
+      get() {
+        throw new Error("read");
+      },
+    });
+    const j = joinRows([], untouchable, untouchable as unknown as CompactPrint[]);
+    expect(j).toEqual({ rows: [], unknown: 0 });
+  });
+
+  it("indexes only the owned cards and printings, not the whole catalogue", () => {
+    const owned = [line(3), line(7, { printId: undefined })];
+    const sets = vi.spyOn(Map.prototype, "set");
+    try {
+      const j = joinRows(owned, big.cards, big.prints);
+      expect(j.rows).toHaveLength(2);
+      // at most one entry per owned card and per owned printing
+      expect(sets.mock.calls.length).toBeLessThanOrEqual(4);
+    } finally {
+      sets.mockRestore();
+    }
+  });
+
+  it("gives the same rows as before: printing price and set when owned, card price otherwise", () => {
+    const p = big.prints[3] as CompactPrint;
+    const dup = { ...p, eur: 99, set: "dup" }; // a repeated printing id: the later one wins, as before
+    const j = joinRows(
+      [line(3), line(3, { key: "k-foil", foil: true }), line(5, { printId: "missing" })],
+      big.cards,
+      [...big.prints, dup],
+    );
+    expect(j.rows.map((r) => [r.price, r.set])).toEqual([
+      [99, "dup"],
+      [dup.eurFoil ?? 99, "dup"],
+      [(big.cards[5] as CompactCard).eur, (big.cards[5] as CompactCard).set],
+    ]);
   });
 });
 
