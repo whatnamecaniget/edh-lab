@@ -81,15 +81,53 @@ function fixture() {
     exportedAt: "2026-01-01T00:00:00.000Z",
     decks: [deck, ...others3],
   };
-  const cards = [commander, ...goods, ...others, swamp, ...vanillas];
-  const roles = { ramp: goods.map((g) => g.oid), removal: [], draw: ["oth0"], "mana-rock": ["swamp"] };
+  // Upgrades for --groups: cards on the commander's EDHREC page that the deck lacks, three per role and two
+  // with no role, plus an off-colour removal spell the upgrader must never suggest.
+  const ups = [
+    ...[0, 1, 2].map((i) =>
+      card(`rock${i}`, `New Rock ${i}`, "Artifact", 2, "{T}: Add {C}.", "", { mc: "{2}" }),
+    ),
+    ...[0, 1, 2].map((i) =>
+      card(`kill${i}`, `Kill ${i}`, "Instant", 2, "Destroy target creature.", "B", { mc: "{1}{B}" }),
+    ),
+    ...[0, 1, 2].map((i) =>
+      card(`think${i}`, `Think ${i}`, "Sorcery", 2, "Draw two cards.", "B", { mc: "{1}{B}" }),
+    ),
+    ...[0, 1].map((i) =>
+      card(`beast${i}`, `Beast ${i}`, "Creature — Beast", 3, "Lifelink", "B", { mc: "{2}{B}" }),
+    ),
+    card("redkill", "Red Kill", "Instant", 1, "Deal 3 damage.", "R", { mc: "{R}" }),
+  ];
+  const edhrec = {
+    commanders: {
+      cmd: { deckCount: 100, themes: [], cards: ups.map((c, i) => [c.oid, 80 - i, 0.2]) },
+    },
+  };
+  const cards = [commander, ...goods, ...others, swamp, ...vanillas, ...ups];
+  const roles = {
+    ramp: [...goods.map((g) => g.oid), "rock0", "rock1", "rock2"],
+    removal: ["kill0", "kill1", "kill2", "redkill"],
+    draw: ["oth0", "think0", "think1", "think2"],
+    "mana-rock": ["swamp"],
+  };
   const dir = mkdtempSync(join(tmpdir(), "t118-"));
   const paths = {
     archetypes: join(dir, "arch.json"),
     cards: join(dir, "cards.json.gz"),
     roles: join(dir, "roles.json"),
+    edhrec: join(dir, "edhrec.json.gz"),
+    collection: join(dir, "collection.json"),
     out: join(dir, "req.json"),
   };
+  writeFileSync(paths.edhrec, gzipSync(JSON.stringify(edhrec)));
+  // Owned: one removal spell and one draw spell (the best value of each is a buy, so owned-first shows).
+  writeFileSync(
+    paths.collection,
+    JSON.stringify([
+      { oid: "kill2", qty: 1 },
+      { oid: "think2", qty: 1 },
+    ]),
+  );
   writeFileSync(paths.archetypes, JSON.stringify(archetypes));
   writeFileSync(paths.cards, gzipSync(JSON.stringify(cards)));
   writeFileSync(paths.roles, JSON.stringify(roles));
@@ -229,4 +267,106 @@ test("without --prefilter the request carries no meta (today's behaviour)", () =
     req.gauntlet.decks.map((d) => d.id),
     ["t118-baseline", "t118-restore-all", "t118-restore-half"],
   );
+});
+
+const runGroups = (paths, extra = []) =>
+  run(paths, [
+    "--groups",
+    "--edhrec",
+    paths.edhrec,
+    "--collection",
+    paths.collection,
+    "--prefilter-games",
+    "100",
+    ...extra,
+  ]);
+
+test("--groups: the real list is the baseline and each role group is one variant, ordered by the goldfish", () => {
+  const { paths, deck } = fixture();
+  const r = runGroups(paths);
+  assert.equal(r.status, 0, r.stderr);
+  const req = JSON.parse(readFileSync(paths.out, "utf8"));
+  assert.equal(req.purpose, "optimise");
+  const [base, ...variants] = req.gauntlet.decks;
+  const oids = (d) => d.cards.map((c) => c.oid);
+  // No weakening: the baseline is the deck as listed.
+  assert.equal(base.id, "t121c-baseline");
+  assert.deepEqual(base.cards, deck.cards);
+  assert.equal(base.meta.goldfish.role, "baseline");
+  assert.deepEqual(
+    variants.map((d) => d.meta.group).sort(),
+    ["all", "draw", "other", "ramp", "removal"],
+    "four role groups and all of them",
+  );
+  variants.forEach((d, i) => {
+    assert.equal(d.id, `t121c-${d.meta.group}`);
+    assert.equal(d.meta.goldfish.rank, i + 1, "ordered by the goldfish");
+    assert.equal(d.meta.goldfish.games, 100);
+    assert.match(d.meta.label, /\d swaps?/);
+    assert.ok(d.meta.swaps.length > 0);
+    for (const s of d.meta.swaps) {
+      assert.ok(typeof s.in === "string" && typeof s.out === "string", JSON.stringify(s));
+      // Reasons ride on the role groups; "all" repeats only the names.
+      if (d.meta.group === "all") assert.equal(s.reasons, undefined);
+      else assert.ok(Array.isArray(s.reasons) && s.reasons.length > 0, JSON.stringify(s));
+    }
+    assert.equal(
+      d.cards.reduce((n, c) => n + c.qty, 0),
+      99,
+    );
+    assert.equal(new Set(oids(d)).size, oids(d).length, "singleton");
+    assert.deepEqual(d.commanders, deck.commanders, "commanders untouched");
+    assert.ok(!oids(d).includes("redkill"), "colour identity");
+    // The list is the baseline with exactly the variant's swaps made.
+    const names = (a, b) => a.cards.filter((c) => !oids(b).includes(c.oid)).map((c) => c.name);
+    assert.deepEqual(names(d, base).sort(), d.meta.swaps.map((s) => s.in).sort());
+    assert.deepEqual(names(base, d).sort(), d.meta.swaps.map((s) => s.out).sort());
+  });
+  const byGroup = Object.fromEntries(variants.map((d) => [d.meta.group, d.meta.swaps]));
+  assert.deepEqual(byGroup.ramp.map((s) => s.in).sort(), ["New Rock 0", "New Rock 1", "New Rock 2"]);
+  assert.deepEqual(byGroup.other.map((s) => s.in).sort(), ["Beast 0", "Beast 1"]);
+  assert.equal(byGroup.removal[0].in, "Kill 2", "owned cards first");
+  assert.equal(byGroup.removal[0].owned, true);
+  assert.ok(byGroup.removal[0].reasons.includes("You own it."));
+  assert.equal(byGroup.draw[0].in, "Think 2");
+  const roleSwaps = ["ramp", "removal", "draw", "other"].flatMap((g) => byGroup[g].map((s) => s.in));
+  assert.equal(new Set(roleSwaps).size, roleSwaps.length, "groups never share a swap");
+  const outs = ["ramp", "removal", "draw", "other"].flatMap((g) => byGroup[g].map((s) => s.out));
+  assert.equal(new Set(outs).size, outs.length, "no card is cut by two groups");
+  assert.deepEqual(byGroup.all.map((s) => s.in).sort(), [...roleSwaps].sort());
+  assert.equal(new Set(req.gauntlet.decks.map((d) => d.key)).size, req.gauntlet.decks.length);
+  assert.deepEqual(JSON.parse(parseWithRunner(paths.out).stdout), { purpose: "optimise", n: 6 });
+  const summary = JSON.parse(r.stdout);
+  assert.equal(summary.groups.length, 5);
+  assert.ok(summary.groups.every((g) => g.group && g.label && g.swaps.length > 0));
+  assert.match(summary.groupWarning, /ramp has 3.*under 6 swaps/);
+});
+
+test("--groups is deterministic and --keep sends only the goldfish's best", () => {
+  const { paths } = fixture();
+  assert.equal(runGroups(paths).status, 0);
+  const first = JSON.parse(readFileSync(paths.out, "utf8")).gauntlet.decks.map((d) => [d.key, d.meta]);
+  assert.equal(runGroups(paths).status, 0);
+  const again = JSON.parse(readFileSync(paths.out, "utf8")).gauntlet.decks.map((d) => [d.key, d.meta]);
+  assert.deepEqual(again, first);
+  const r = runGroups(paths, ["--keep", "2"]);
+  assert.equal(r.status, 0, r.stderr);
+  const decks = JSON.parse(readFileSync(paths.out, "utf8")).gauntlet.decks;
+  assert.equal(decks.length, 3);
+  assert.deepEqual(
+    decks.slice(1).map((d) => d.key),
+    first.slice(1, 3).map(([k]) => k),
+  );
+});
+
+test("--groups without a collection buys every card; fails plainly when the upgrader finds nothing", () => {
+  const { paths } = fixture();
+  const r = run(paths, ["--groups", "--edhrec", paths.edhrec, "--prefilter-games", "50"]);
+  assert.equal(r.status, 0, r.stderr);
+  const decks = JSON.parse(readFileSync(paths.out, "utf8")).gauntlet.decks;
+  assert.ok(decks.slice(1).every((d) => d.meta.swaps.every((s) => !s.owned)));
+  writeFileSync(paths.edhrec, gzipSync(JSON.stringify({ commanders: {} })));
+  const none = run(paths, ["--groups", "--edhrec", paths.edhrec, "--prefilter-games", "50"]);
+  assert.notEqual(none.status, 0);
+  assert.match(none.stderr, /no swaps/);
 });

@@ -214,3 +214,86 @@ What this says about the new parts:
 - Placements are only in the new night file, so the earlier night is judged on wins only when the two are added (placeGames 728 of 1,720).
 
 Consequence for T-121c: with effects of 4 points per 8 good cards, a single swap is worth about half a point, far below anything 728 games per arm can see. Successive halving on single swaps would spend its first rounds on noise. Reasonable next design: judge swap groups (all ramp, all removal, all draw), and use the goldfish only to order groups and to size structural changes (T-121d), where goldfish effects are large.
+
+## Role groups (T-121c)
+
+One upgrader swap is worth about half a point of win rate (8 restored staples = +4.2 points over 1,720 games
+per arm, above). No night can see that. So the optimiser tests groups of swaps that do the same job.
+
+### What it makes
+
+- `proposeGroupVariants(deck, ctx)` (`packages/core/src/optimise/groups.ts`) takes the upgrader's swaps (the
+  same list and filters as `proposeVariants`: colour identity CR 903.4, singleton CR 903.5b, legal, commanders
+  never cut) and groups them by what the **incoming** card does, using the builder's role tags
+  (`DEFAULT_ROLE_TAGS`): `ramp`, `removal`, `draw`, else `other` (wipes, tutors, protection, threats). A
+  card with several roles goes to the first of ramp, removal, draw.
+- Each group takes owned cards first, then the best value score, at most 8 swaps (`MAX_GROUP_SWAPS`); swaps
+  past the cap are left out. Groups never share a swap, so no card is added or cut by two groups.
+- One variant per non-empty group (`group: "ramp" | "removal" | "draw" | "other"`), then `group: "all"` with
+  every group's swaps when there are two or more groups. Each variant has a `label` ("More removal: 6 swaps")
+  and its swaps with the upgrader's reasons. Every variant is validated again (`validateCommanderDeck`) and
+  dropped if it has more errors than the baseline. Deterministic.
+- The upgrader may cut a card that has a role itself (its reasons then say "The deck has too much ramp"), so
+  "more removal" means "these removal cards in, these weakest cards out", not removal added on top.
+
+### How to read a group verdict
+
+Forge judges each group against the unchanged deck with the usual design and judge (Welch/Holm, T-121b).
+
+- **better** for `removal`: these removal swaps, taken together, raise the deck's win rate (or placement
+  score) at the family-wise 5% level. It does not say every card in the group helps, or that a single swap
+  would show.
+- **worse**: the group as a whole costs games. Look at what it cuts before blaming the role.
+- **inconclusive**: no evidence either way at this sample. With small groups this is the expected answer; it
+  is not evidence that the role does nothing.
+- **all better, no group better**: the gain is spread over the roles, each too small alone. Take the whole
+  set, or test again with bigger groups.
+- Every extra variant makes each test stricter (Holm over all of them). Five variants need about 60% more
+  games per deck than one for the same effect (table below).
+
+### Games needed per group size
+
+Win test alone (as the gate designs it): baseline 25%, power 80%, alpha 0.05 split over the variants, blocks of
+8 games. Effect assumed: 0.53 points per swap (4.2 / 8, from the restore-8 runs above). Night = 2,192 games.
+
+| Swaps in the group | Effect (points) | 1 variant: games per deck (nights) | 2 variants  | 5 variants (4 groups + all) |
+| ------------------ | --------------- | ---------------------------------- | ----------- | --------------------------- |
+| 2                  | 1.1             | 21,320 (20)                        | 27,072 (38) | 34,608 (97)                 |
+| 4                  | 2.1             | 5,408 (5)                          | 6,856 (10)  | 8,768 (25)                  |
+| 6                  | 3.1             | 2,432 (3)                          | 3,088 (5)   | 3,952 (11)                  |
+| 8                  | 4.2             | 1,384 (2)                          | 1,760 (3)   | 2,248 (7)                   |
+| 12                 | 6.3             | 632 (1)                            | 800 (2)     | 1,024 (3)                   |
+| 16                 | 8.4             | 368 (1)                            | 464 (1)     | 592 (2)                     |
+
+(Computed with `designExperiment`, `minEffect` = the effect.) Groups under 6 swaps are not worth a night; the
+gate prints a `groupWarning` for them. The 0.53-point figure comes from staples against vanilla filler; an
+upgrader swap on a decent deck is likely worth less, so read the table as a lower bound. The placement score
+(`scoreSd`) doubles the Holm family and asks for more games again (T-121b). Nights add up by deck key, so a
+group can be run over several nights; send fewer variants (`--keep`) to get there sooner.
+
+### Real decks: the archetypes are a poor fit
+
+`optimise-request.mjs --groups` on all 30 archetype decks on `data` (EUR 25, no collection, 2026-12-07): 4
+decks get no swap at all, the largest group has 3 swaps and the largest "all" 6. EUR 100 changes almost nothing;
+`--min-gain 0` lifts the largest group to 5 and the largest "all" to 9 (Ms. Bumbleflower: ramp 1, removal 3,
+other 5). The archetype lists are EDHREC average decks, so they already hold the cards the upgrader would add.
+Decks built from a collection are different: the core test scenarios (sample data, 15% to 50% of the EDHREC
+list owned) get groups of 1 to 8 and an "all" of 11 to 23 swaps. Role groups are meant for those decks.
+
+### Gate request
+
+```
+node --experimental-transform-types --no-warnings scripts/gate/optimise-request.mjs --groups \
+  --archetypes archetypes.json --deck "Edgar Markov" --out request.json \
+  [--collection owned.json] [--budget 25] [--min-gain 0.1] [--keep N] [--prefilter-games 1000] [--seed 121]
+```
+
+No weakening: the baseline (`t121c-baseline`) is the deck as listed. The variants (`t121c-<group>`) are
+`proposeGroupVariants` for it, played in the goldfish against the baseline on identical seeds and sent in
+goldfish order (rank 1 first); `--keep N` sends only the best N. Goldfish cannot see removal, so with `--keep`
+the interaction groups are the first to go: keep them all unless the games do not fit. Each variant's `meta`
+holds `group`, `label`, `swaps` (`in`, `out` by name, `owned`, and the reasons; the "all" variant lists names
+only, as its groups carry the reasons) and `goldfish`. `--collection` is a JSON list of `{ "oid", "qty" }`;
+without it every card is a buy under `--budget`. `--min-gain` is the upgrader's smallest quality gain per swap
+(default 0.1). Six decks with four full groups stay under the 60,000-character request limit; over it, the
+script says to send fewer variants.
