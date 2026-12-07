@@ -14,11 +14,11 @@ T-117/118/099/119/120/115/110 (STOP)/116, T-121a goldfish pre-filter, T-121b pla
 
 ## In flight
 
-forge-nightly run 47735635229 (dispatched 2026-12-07 02:26Z, ~1h40m): Pantlaza, --structural --only lands-2,lands+2, 2400 games. Goldfish: lands+2 delta -0.45 (rank 1), lands-2 +0.15. Fetch results from `data` branch (forge/optimise-*.json.gz) and add a "Structural run" section to docs/optimiser-notes.md comparing goldfish rank vs Forge rank.
+Nothing. Run 47735635229 finished: Pantlaza lands+2 +0.4 points, lands-2 -2.5 points, both inconclusive (docs/optimiser-notes.md "First structural run").
 
 ## Next
 
-1. Real run: forge-nightly with `--structural --only lands-2,lands+2` on a deck other than Edgar Markov (dispatch via JSON file + gh api); record goldfish rank vs Forge rank in docs/optimiser-notes.md. Phase 8 cards are otherwise done; check docs/PLAN.md for P6 polish/hardening gate (weekly audit) next.
+1. Phase 8 (T-121a-d) is done; goldfish rank did not translate into a Forge-detectable gain on Pantlaza. Do not feed goldfish ranks into upgrader scores. Next: check docs/PLAN.md for P6 polish/hardening (PWA, perf, onboarding, backup; weekly audit gate) and write its cards if none exist.
 2. Optional: Optimiser page uses group variants (T-121c nits: guard in groupSwaps for shared in/out card; 60k request-size test on --groups path; docs sentence on sequential upgrader scoring).
 3. Backlog: nits from T-121 reviews (decidedBy hardcodes alpha 0.05 in model.ts; no screenshot of a score-decided card), T-110 clock-rule threshold nit; T-095 nits; flaky e2e pod.spec 390 light; rank perf test flake; Mishra's Bauble/Coiling Oracle/Mystic Confluence models; T-100 nits; tune.test.mjs does not assert policy options; optimise-gate imports apps/web optimise/model.ts (keep type-only imports there).
 

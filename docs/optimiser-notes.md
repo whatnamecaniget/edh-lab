@@ -407,3 +407,14 @@ not fit). `--only` takes a comma list of groups and filters before the goldfish.
 `-` variants last, they are the ones left out by default; use `--only` to test them. Each variant's `meta`
 holds `group`, `label`, `swaps` (`in`, `out` by name, `owned`, reasons) and `goldfish`. `--structural` and
 `--groups` cannot be combined.
+
+## First structural run (forge-nightly 47735635229, 2026-12-07)
+
+Pantlaza, Sun-Favored (archetype deck), `optimise-request.mjs --structural --only lands-2,lands+2`, 1,000-game goldfish filter, 2,400-game budget. Night file `forge/optimise-2026-12-07-1e231969142f9961.json.gz`: 712 games per arm, 356 of 364 groups complete.
+
+| Variant             | Goldfish delta (turns, lower is better) | Forge win rate | Diff vs baseline (31.2%) | z (unadjusted) | Placement score diff |
+| ------------------- | --------------------------------------- | -------------- | ------------------------ | -------------- | -------------------- |
+| lands +2 (37 to 39) | -0.45                                   | 31.6%          | +0.4 points              | 0.17           | -0.002               |
+| lands -2 (37 to 35) | +0.15                                   | 28.7%          | -2.5 points              | -1.04          | -0.016               |
+
+Read: both inconclusive (minimum detectable effect about 6.6 points). The order agrees with the goldfish (more lands >= fewer lands), but with two variants and effects this small that proves nothing. A goldfish gain of 0.45 turns of plan speed did not show up as a win-rate gain in Forge: the Forge AI games are decided by much more than the early mana. Conclusion for the optimiser: structural variants as built here are not a way to find Forge-detectable gains on one night; keep them for the owner's own decks, where the goldfish deltas are bigger, and do not feed goldfish ranks into the upgrader's value scores (no evidence they predict Forge). A rank correlation needs many decks and swaps; at 2,400 games per night that is weeks of Actions time, not worth it now.
