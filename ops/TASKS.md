@@ -1219,7 +1219,7 @@ commands: pnpm check && pnpm test && pnpm build
 
 ### T-136 Fix bugs found by T-134 and T-135
 
-phase: P6 · priority: 2 · deps: T-135 · model: sonnet/medium · status: in_progress
+phase: P6 · priority: 2 · deps: T-135 · model: sonnet/medium · status: done (cc94f20)
 paths: apps/web/src/lib/onboarding/, apps/web/src/lib/pod/, apps/web/src/lib/data/loader.ts and its test, apps/web/e2e/app.spec.ts, apps/web/e2e/pod.spec.ts, packages/forge-runner/test/run/cli.test.ts
 goal: Fix two product bugs, one cheap data fallback and one flaky test.
 acceptance:
@@ -1231,6 +1231,19 @@ acceptance:
 
 commands: pnpm check && pnpm test && pnpm build
 notes: rank/perf.test.ts can still exceed 500 ms locally under outside load; if it recurs, run perf tests outside the parallel package run.
+
+### T-137 Button drops onclick when it has an href
+
+phase: P6 · priority: 2 · deps: T-136 · model: haiku/medium · status: todo
+paths: apps/web/src/lib/components/Button.svelte, apps/web/e2e/onboarding.spec.ts
+goal: The link branch of Button ignores `onclick`, so onboarding's "Pick a commander" step is only ticked once a deck is saved (confirmed in a browser during the T-136 review).
+acceptance:
+
+- a Button with `href` calls its `onclick` and still navigates.
+- e2e: following the commander step's link ticks that step.
+- every other caller that passes both `href` and `onclick` is checked and named in the report.
+
+commands: pnpm check && pnpm test && pnpm build
 
 ## Phase 8: shared pod table
 
