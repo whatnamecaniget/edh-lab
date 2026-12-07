@@ -170,8 +170,10 @@ async function run() {
           if (msg.type() !== "error") return;
           // Failed loads from hosts we block ourselves are not site errors.
           if (isBlockedUrl(msg.location().url)) return;
-          const text = msg.text();
-          m.consoleErrors.push(text.slice(0, 200));
+          // Name the failing resource: "Failed to load resource" alone does not say which one.
+          const url = msg.location().url;
+          const text = url ? `${msg.text()} (${url})` : msg.text();
+          m.consoleErrors.push(text.slice(0, 300));
         });
         page.on("pageerror", (err) => m.consoleErrors.push(String(err.message).slice(0, 200)));
         page.on("response", async (res) => {
