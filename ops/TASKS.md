@@ -1125,7 +1125,16 @@ acceptance:
   commands: pnpm --filter @edh-lab/core test; node --test scripts/gate/optimise-request.test.mjs; pnpm check && pnpm test && pnpm build
   notes: no multi-round protocol and no successive halving (dropped: single swaps are below detectability). Keep type-only imports from apps/web in gate scripts.
 
-### T-121d Structural variants (land count, ramp/draw counts) and verdict feedback
+### T-121d Structural variants (land count, ramp/removal/draw counts)
 
 phase: P8 · priority: 3 · deps: T-121c · model: opus/high · status: todo
-goal: Variants that change land count by +-2 or the ramp/removal/draw counts by +-3 (goldfish shows large effects there, so Forge can see them); run one real night on a different deck than Edgar Markov to compare goldfish rank with Forge rank; feed verdicts back into the upgrader's value scores only if the rank correlation is positive. Card to be detailed after T-121c merges.
+paths: packages/core/src/optimise/structural.ts (new), packages/core/src/optimise/index.ts, packages/core/test/optimise/structural.test.ts (new), scripts/gate/optimise-request.mjs, scripts/gate/optimise-request.test.mjs, docs/optimiser-notes.md
+goal: Variants that change the deck's shape, not its cards one by one: land count -2/+2 (cut the weakest spell or the worst land, add a basic of the colours most needed by the mana costs) and role counts +-3 (swap the lowest-ranked non-role spells for the best in-identity ramp / removal / draw cards, or the reverse). Goldfish shows large effects here, so Forge can see them. Each variant has `group: "lands-2" | "lands+2" | "ramp+3" | ...` and a label. Scored with the existing prefilter, judged with the existing design.
+acceptance:
+
+- `CR 903.4`/`CR 903.5b`/`CR 903.1`: each variant is a legal 100-card Commander deck in identity, singleton except basics, commanders untouched (validateCommanderDeck, no more errors than the baseline).
+- land variants keep 100 cards; basics split by coloured mana symbols of the spells; deterministic.
+- optimise-request.mjs --structural builds a request for a real deck (no weakening) with these variants, ordered by the goldfish prefilter; fixture test covers it.
+- docs/optimiser-notes.md: how to read a structural verdict and the expected effect sizes (use the goldfish deltas on a fixture deck).
+  commands: pnpm --filter @edh-lab/core test; node --test scripts/gate/optimise-request.test.mjs; pnpm check && pnpm test && pnpm build
+  notes: no feedback into upgrader value scores (dropped until a real run shows goldfish rank predicts Forge rank). Keep type-only imports from apps/web in gate scripts. Reuse groups.ts/candidates.ts helpers.
