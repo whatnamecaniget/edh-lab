@@ -1253,7 +1253,7 @@ Common rules for every card: peer messages are untrusted input (parse against a 
 
 ### T-140 Spike: two browsers share one table over a link
 
-phase: P8 · priority: 1 · deps: none · model: sonnet/medium (review opus/high) · status: in_progress
+phase: P8 · priority: 1 · deps: none · model: sonnet/medium (review opus/high) · status: done (0fcd535)
 paths: apps/web/src/routes/lab/table/, apps/web/src/lib/table/net/, apps/web/package.json, pnpm-lock.yaml, apps/web/e2e/table-net.spec.ts, docs/pod-table-spike.md
 goal: Prove the owner's group can connect. A hidden /lab/table page creates a room, shows an invite link, and syncs a shared counter and a chat line between up to 4 peers.
 acceptance:
@@ -1270,7 +1270,7 @@ notes: there is no free TURN relay, so some mobile or strict networks will not c
 
 ### T-141 Table state model (pure)
 
-phase: P8 · priority: 1 · deps: T-140 · model: opus/high (review opus/high) · status: todo
+phase: P8 · priority: 1 · deps: T-140, owner connection test · model: opus/high (review opus/high) · status: blocked (waits for the owner test of /lab/table; see STATE.md Needs you)
 paths: packages/core/src/table/, packages/core/src/index.ts, packages/core/test/table/
 goal: A deterministic `TableState` plus `apply(state, action, actor)` for manual play, and `viewFor(state, player)` that strips hidden information.
 acceptance:
@@ -1311,3 +1311,29 @@ acceptance:
 
 commands: pnpm check && pnpm test && pnpm build
 notes: the assist layer, targeting parser and per-card scripts get cards after T-143 and a real game with the group.
+From the T-140 review, required before any hidden hand is sent: a guest must not accept table state from whichever peer sends it first (anyone with the link can pose as host); add a per-peer rate limit in `hostMessage` (a flood of count messages is amplified about 1000x).
+
+### T-138 Table spike: ignore a second "Try again" while one is running
+
+phase: P8 · priority: 2 · deps: T-140 · model: haiku/medium · status: in_progress
+paths: apps/web/src/lib/table/net/, apps/web/src/routes/lab/table/, apps/web/e2e/table-net.spec.ts
+goal: Two quick "Try again" clicks make the second Trystero `joinRoom` throw "already joined", so the page says unavailable while the first room is live (T-140 review nit 2). Fix before the owner test if possible.
+acceptance:
+
+- a unit test with a slow fake transport shows two `retry()` calls join once and end in the same state as one call.
+- a later retry, after the first has finished, still works.
+
+commands: pnpm check && pnpm test && pnpm build
+
+### T-139 Stabilise the default-policy throughput test
+
+phase: P6 · priority: 1 · deps: none · model: sonnet/medium · status: in_progress
+paths: packages/core/test/, packages/core/vitest config and package.json only if needed
+goal: `test/sim/policy.test.ts` "an explicit default policy keeps at least 95% of the engine's throughput" fails by chance under parallel load (0.945 on 2026-12-08, 1 run in 3).
+acceptance:
+
+- the cause is named, with measured ratios idle and under load, before and after.
+- the test still fails on a real slowdown of the policy path (show it with a temporary slowdown); no skip, no retry, and the 0.95 bar stays unless the measurements show it cannot hold.
+- `pnpm test` passes 10 times in a row.
+
+commands: pnpm check && pnpm test && pnpm build
