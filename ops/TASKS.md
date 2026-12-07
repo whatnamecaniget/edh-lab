@@ -1138,3 +1138,42 @@ acceptance:
 - docs/optimiser-notes.md: how to read a structural verdict and the expected effect sizes (use the goldfish deltas on a fixture deck).
   commands: pnpm --filter @edh-lab/core test; node --test scripts/gate/optimise-request.test.mjs; pnpm check && pnpm test && pnpm build
   notes: no feedback into upgrader value scores (dropped until a real run shows goldfish rank predicts Forge rank). Keep type-only imports from apps/web in gate scripts. Reuse groups.ts/candidates.ts helpers.
+
+### T-130 PWA: manifest, icons, offline shell
+
+phase: P6 · priority: 1 · deps: none · model: sonnet/medium · status: todo
+paths: apps/web/static/ (manifest.webmanifest, icons), apps/web/src/service-worker.ts (new), apps/web/src/app.html, apps/web/e2e/pwa.spec.ts (new), apps/web/svelte.config.js only if needed for the service worker
+goal: The app installs to the home screen and the shell (HTML, JS, CSS, fonts, favicons) loads offline after the first visit. Card data and card images are NOT precached; card data (cards.json.gz from the data branch / site) is cached on first fetch (stale-while-revalidate) so a returning user works offline.
+acceptance:
+
+- manifest has name, short_name, start_url and scope under /edh-lab/, display standalone, theme and background colours matching both themes' base, 192/512 and maskable icons generated from favicon.svg (checked-in PNGs).
+- service worker registers only in production builds; base path /edh-lab respected; versioned cache cleaned on activate.
+- e2e (Playwright): after one load, going offline and reloading / and /collection renders the shell without errors.
+- Lighthouse perf >= 90, a11y >= 95 unchanged; axe no serious/critical.
+  commands: pnpm check && pnpm test && MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab pnpm build; Playwright per CLAUDE.md
+  notes: SvelteKit's $service-worker module gives build and files lists. No new runtime dependency.
+
+### T-131 Weekly audit workflow
+
+phase: P6 · priority: 1 · deps: none · model: sonnet/medium · status: todo
+paths: .github/workflows/audit-weekly.yml (new), scripts/ci/audit.mjs (new), scripts/ci/audit.test.mjs (new), ops/STATE.md only for a line about it
+goal: A weekly (and manual) workflow that builds the site and audits every route (not only home): Lighthouse perf/a11y/best-practices/SEO, axe (serious/critical), JS bundle size per route against a budget, broken internal links, console errors. Writes audit.json to the ci-status branch (same publish pattern as ci.yml) with a severity per finding (high: axe serious/critical, a11y < 90, perf < 80, console error, broken link; medium: perf 80-89, bundle over budget).
+acceptance:
+
+- audit.mjs unit-tested on fixture inputs: severity classification, summary line, exit code non-zero only when a high finding exists.
+- workflow passes actionlint-style review (reviewer reads it); uses the same Playwright/Lighthouse setup as ci.yml, no secrets.
+- docs/PLAN.md P6 gate wording unchanged; STATE.md says where audit.json lands.
+  commands: node --test scripts/ci/audit.test.mjs; pnpm check
+  notes: reuse scripts/ci helpers; routes list from apps/web/src/routes.
+
+### T-132 First-run onboarding
+
+phase: P6 · priority: 2 · deps: none · model: sonnet/medium · status: todo
+paths: apps/web/src/routes/+page.svelte, apps/web/src/lib/onboarding/ (new), apps/web/e2e/onboarding.spec.ts (new)
+goal: A new visitor with an empty collection sees three steps on the home page (1 import your collection, 2 pick a commander, 3 build and check a deck), each linking to the right page, ticked automatically from IndexedDB state; dismissible; hidden once all three are done. Includes the empty-state copy and a sample-collection button that loads a tiny demo collection into a clearly marked demo state that can be cleared.
+acceptance:
+
+- unit tests for the step-state function (empty, partial, done); e2e: empty profile shows steps, loading the demo ticks step 1, clearing removes it.
+- UI definition of done: screenshots at 390/768/1440, both themes, visual review >= 8 average, none < 7; axe clean.
+  commands: pnpm check && pnpm test && MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab pnpm build
+  notes: never touch real collection data when clearing the demo; UI copy short, plain, sentence case.
