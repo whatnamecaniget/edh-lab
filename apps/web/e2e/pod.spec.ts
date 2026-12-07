@@ -78,9 +78,6 @@ const add = async (page: Page, name: string, text: string) => {
   await page.getByLabel("Deck name (optional)").fill(name);
   await page.getByLabel("Paste a decklist").fill(text);
   await page.getByRole("button", { name: "Add to pod" }).click();
-  // PodBoard lists the deck first and clears the form only after the share link is encoded, so the next
-  // fill can be wiped by that late clear, leaving "Add to pod" disabled. Wait for the cleared form.
-  await expect(page.getByLabel("Paste a decklist")).toHaveValue("");
 };
 
 test("empty pod shows the empty state", async ({ page }) => {
@@ -161,6 +158,45 @@ test("the share link restores the pod in a fresh browser context", async ({ page
 test("a damaged share link is ignored", async ({ page }) => {
   await page.goto(`${BASE}/pod/#p=nonsense`);
   await expect(page.getByTestId("pod-empty")).toBeVisible();
+});
+
+/** Fill the form and wait until "Add to pod" can be clicked (hydrated, card data loaded). */
+const readyToAdd = async (page: Page) => {
+  await page.goto(`${BASE}/pod/`);
+  await page.getByLabel("Paste a decklist").fill(legal);
+  await expect(page.getByRole("button", { name: "Add to pod" })).toBeEnabled();
+};
+
+test("a double click on Add to pod adds the deck once", async ({ page }) => {
+  await readyToAdd(page);
+  // Two clicks in one task: the second lands while the first add is still saving.
+  await page.getByRole("button", { name: "Add to pod" }).evaluate((b: HTMLButtonElement) => {
+    b.click();
+    b.click();
+  });
+  await expect(page.getByTestId("pod-count")).toContainText("1 deck");
+  await page.reload();
+  await expect(page.getByTestId("pod-deck")).toHaveCount(1);
+});
+
+test("what is typed while a deck is being added is kept", async ({ page }) => {
+  await readyToAdd(page);
+  // Click and type in one task, so the typing is sure to happen before the add has finished.
+  await page.getByRole("button", { name: "Add to pod" }).evaluate((b: HTMLButtonElement) => {
+    b.click();
+    for (const [selector, value] of [
+      ['input[placeholder="Sam\'s Atraxa"]', "Next deck"],
+      ["textarea", "1 Sol Ring"],
+    ] as const) {
+      const el = document.querySelector(selector) as HTMLInputElement | HTMLTextAreaElement;
+      el.value = value;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  });
+  await expect(page.getByTestId("pod-deck")).toHaveCount(1);
+  await expect.poll(() => page.url()).toContain("#p=");
+  await expect(page.getByLabel("Deck name (optional)")).toHaveValue("Next deck");
+  await expect(page.getByLabel("Paste a decklist")).toHaveValue("1 Sol Ring");
 });
 
 test("export writes the gauntlet JSON", async ({ page }) => {

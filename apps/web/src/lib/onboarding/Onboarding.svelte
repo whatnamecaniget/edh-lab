@@ -19,6 +19,7 @@ import {
   parseMarker,
 } from "./demo";
 import { type OnboardingFacts, onboardingState } from "./steps";
+import { readStored, removeStored, writeStored } from "./storage";
 
 let ready = $state(false);
 let dismissed = $state(false);
@@ -37,7 +38,7 @@ const refresh = async () => {
     const [totals, saved] = await Promise.all([collection.totals(), decks.all()]);
     facts = {
       collectionLines: totals.lines,
-      commandersVisited: localStorage.getItem(COMMANDERS_KEY) === "1",
+      commandersVisited: readStored(COMMANDERS_KEY) === "1",
       decks: saved.length,
     };
   } finally {
@@ -47,19 +48,22 @@ const refresh = async () => {
 };
 
 onMount(() => {
-  dismissed = localStorage.getItem(DISMISS_KEY) === "1";
-  marker = parseMarker(localStorage.getItem(DEMO_MARKER_KEY));
-  void refresh().then(() => {
-    ready = true;
-  });
+  dismissed = readStored(DISMISS_KEY) === "1";
+  marker = parseMarker(readStored(DEMO_MARKER_KEY));
+  // IndexedDB can be blocked along with localStorage; the steps then show as not done.
+  void refresh()
+    .catch(() => undefined)
+    .then(() => {
+      ready = true;
+    });
 });
 
 const dismiss = () => {
-  localStorage.setItem(DISMISS_KEY, "1");
+  writeStored(DISMISS_KEY, "1");
   dismissed = true;
 };
 
-const visitCommanders = () => localStorage.setItem(COMMANDERS_KEY, "1");
+const visitCommanders = () => writeStored(COMMANDERS_KEY, "1");
 
 const useDemo = async () => {
   busy = true;
@@ -71,7 +75,7 @@ const useDemo = async () => {
     const plan = planImport(DEMO_LIST, cardData.index);
     const m = await loadDemo(store, plan.inputs);
     if (m) {
-      localStorage.setItem(DEMO_MARKER_KEY, JSON.stringify(m));
+      writeStored(DEMO_MARKER_KEY, JSON.stringify(m));
       marker = m;
     } else {
       note = "You already have cards, so the demo was not loaded.";
@@ -91,7 +95,7 @@ const clear = async () => {
   const store = new CollectionStore();
   try {
     await clearDemo(store, marker);
-    localStorage.removeItem(DEMO_MARKER_KEY);
+    removeStored(DEMO_MARKER_KEY);
     marker = null;
     await refresh();
   } finally {

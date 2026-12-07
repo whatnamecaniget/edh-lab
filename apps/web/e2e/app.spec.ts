@@ -68,10 +68,13 @@ test("theme toggle works when localStorage throws", async ({ page }) => {
       },
     });
   });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(`${BASE}/`);
-  // Not hydrated(): with storage blocked, Onboarding.svelte reads localStorage unguarded and its error can
-  // abort the mount before SvelteKit renders the announcer. All scripts loaded and run is the signal here.
-  await page.waitForLoadState("networkidle");
+  await hydrated(page);
   await page.getByRole("button", { name: "Switch to light theme" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.getByTestId("onboarding").getByRole("button", { name: "Dismiss" }).click();
+  await expect(page.getByTestId("onboarding")).toHaveCount(0);
+  expect(errors).toEqual([]);
 });

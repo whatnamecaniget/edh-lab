@@ -500,6 +500,54 @@ describe("compact cards file (cards.v2.json.gz)", () => {
     expect([...s.requests].sort()).toEqual(["cards.json.gz", "meta.json"]);
   });
 
+  /** The compact file is missing (404) although meta.json names it. */
+  function without(builtAt: string, ...missing: string[]) {
+    const s = newServer(builtAt);
+    const fetcher = async (url: string) => {
+      const name = url.split("/").pop() as string;
+      if (!missing.includes(name)) return s.fetcher(url);
+      s.requests.push(name);
+      return new Response("nope", { status: 404 });
+    };
+    return { ...s, fetcher: fetcher as unknown as typeof fetch };
+  }
+
+  it("falls back to cards.json.gz on a first visit when the compact file cannot be downloaded", async () => {
+    const cache = new MemCache();
+    const s = without("t1", V2);
+    const r = await loadCards(opts(s, cache));
+    expect([...s.requests].sort()).toEqual(["cards.json.gz", V2, "meta.json"]);
+    expect(r.cards[0]?.name).toBe("Card t1");
+    expect(r.stale).toBe(false);
+    expect([...cache.files.keys()].sort()).toEqual(["cards.json.gz", "meta.json"]);
+    const next = newServer("t1");
+    await loadCards(opts(next, cache));
+    expect(next.requests).toEqual(["meta.json"]);
+  });
+
+  it("falls back to cards.json.gz when the only cached copy is damaged", async () => {
+    const cache = new MemCache();
+    await loadCards(opts(newServer("t1"), cache));
+    cache.files.set(V2, corrupt(V2));
+    const r = await loadCards(opts(without("t1", V2), cache));
+    expect(r.cards[0]?.name).toBe("Card t1");
+    expect(r.stale).toBe(false);
+  });
+
+  it("prefers the cached copy over downloading cards.json.gz when the compact file fails", async () => {
+    const cache = new MemCache();
+    await loadCards(opts(newServer("t1"), cache));
+    const s = without("t2", V2);
+    const r = await loadCards(opts(s, cache));
+    expect(r.stale).toBe(true);
+    expect(s.requests).not.toContain("cards.json.gz");
+  });
+
+  it("fails clearly on a first visit when neither card file can be downloaded", async () => {
+    const p = loadCards(opts(without("t1", V2, "cards.json.gz"), new MemCache()));
+    await expect(p).rejects.toThrow(/Could not download/);
+  });
+
   it("drops a damaged compact copy and downloads it again", async () => {
     const cache = new MemCache();
     await loadCards(opts(newServer("t1"), cache));
