@@ -2,6 +2,9 @@ import { expect, test } from "@playwright/test";
 
 const BASE = process.env.BASE_PATH ?? "/edh-lab";
 
+// The config blocks service workers for every other spec; these tests need the real one.
+test.use({ serviceWorkers: "allow" });
+
 test("manifest is linked and scoped under the base path", async ({ page, request }) => {
   await page.goto(`${BASE}/`);
   const href = await page.locator('link[rel="manifest"]').getAttribute("href");

@@ -12,6 +12,8 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${PORT}`,
     trace: "retain-on-failure",
+    // The service worker (T-130) would answer requests that tests mock with page.route; pwa.spec.ts turns it back on.
+    serviceWorkers: "block",
     // Locally the browser download may be blocked; PW_CHANNEL=chrome uses system Chrome.
     ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}),
     // CHROME_PATH points at a system Chrome binary (same convention as scripts/ci/lib.mjs).
