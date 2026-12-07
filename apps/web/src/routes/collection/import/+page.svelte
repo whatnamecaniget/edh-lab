@@ -1,13 +1,13 @@
 <script lang="ts">
 import type { ImportFormat } from "@edh-lab/core";
 import { onMount } from "svelte";
+import { browser } from "$app/environment";
 import { base } from "$app/paths";
 import { type ImportPlan, planImport } from "$lib/collection/plan";
 import { BackupError, CollectionStore, type CollectionTotals } from "$lib/collection/store";
 import Banner from "$lib/components/Banner.svelte";
 import Button from "$lib/components/Button.svelte";
 import Chip from "$lib/components/Chip.svelte";
-import DataGate from "$lib/components/DataGate.svelte";
 import Dialog from "$lib/components/Dialog.svelte";
 import Field from "$lib/components/Field.svelte";
 import PageHead from "$lib/components/PageHead.svelte";
@@ -16,6 +16,9 @@ import Stat from "$lib/components/Stat.svelte";
 import { cardData } from "$lib/data/cardData.svelte";
 
 const store = new CollectionStore();
+
+// Matching by Scryfall id or set + collector number needs the printings, not just the cards.
+if (browser) void cardData.loadPrints();
 
 const formats: { value: string; label: string }[] = [
   { value: "auto", label: "Detect automatically" },
@@ -51,13 +54,31 @@ onMount(() => {
   return () => store.close();
 });
 
-const preview = () => {
+// The form works before the card data is in (T-133): Preview waits for it if needed.
+let waiting = $state(false);
+const dataNote = $derived(
+  cardData.status === "error"
+    ? ""
+    : !cardData.printsReady
+      ? "Loading card data…"
+      : cardData.stale
+        ? "Offline: using card data from your last visit."
+        : "",
+);
+
+const preview = async () => {
   message = null;
-  const index = cardData.index;
-  if (!index || text.trim() === "") {
+  if (text.trim() === "") {
     plan = null;
     return;
   }
+  if (!cardData.printsReady) {
+    waiting = true;
+    await cardData.loadPrints();
+    waiting = false;
+  }
+  const index = cardData.index;
+  if (!index || !cardData.printsReady) return; // the error banner says why
   plan = planImport(text, index, format === "auto" ? undefined : (format as ImportFormat));
   planText = text;
 };
@@ -65,7 +86,7 @@ const preview = () => {
 const readFile = async (file: File | undefined) => {
   if (!file) return;
   text = await file.text();
-  preview();
+  await preview();
 };
 
 const onDrop = (e: DragEvent) => {
@@ -150,98 +171,105 @@ const restore = async (e: Event) => {
 		</div>
 	</Panel>
 
-	<DataGate>
-		<Panel as="section" aria-labelledby="paste-title">
-			<h2 id="paste-title">Add cards</h2>
-			<div
-				role="group"
-				aria-label="Drop a file here"
-				class="drop"
-				class:dragging
-				ondragover={(e) => { e.preventDefault(); dragging = true; }}
-				ondragleave={() => (dragging = false)}
-				ondrop={onDrop}
-			>
-				<p class="drop-title">Drop a file here</p>
-				<p class="muted">CSV or text from ManaBox, Moxfield, Archidekt, Dragon Shield or Delver Lens.</p>
-				<Button size="sm" onclick={() => fileInput?.click()}>Browse files</Button>
-				<input
-					bind:this={fileInput}
-					type="file"
-					hidden
-					aria-label="Choose a collection file"
-					accept=".csv,.txt,text/csv,text/plain"
-					onchange={(e) => readFile(e.currentTarget.files?.[0])}
-				/>
+	<Panel as="section" aria-labelledby="paste-title">
+		<h2 id="paste-title">Add cards</h2>
+		<div
+			role="group"
+			aria-label="Drop a file here"
+			class="drop"
+			class:dragging
+			ondragover={(e) => { e.preventDefault(); dragging = true; }}
+			ondragleave={() => (dragging = false)}
+			ondrop={onDrop}
+		>
+			<p class="drop-title">Drop a file here</p>
+			<p class="muted">CSV or text from ManaBox, Moxfield, Archidekt, Dragon Shield or Delver Lens.</p>
+			<Button size="sm" onclick={() => fileInput?.click()}>Browse files</Button>
+			<input
+				bind:this={fileInput}
+				type="file"
+				hidden
+				aria-label="Choose a collection file"
+				accept=".csv,.txt,text/csv,text/plain"
+				onchange={(e) => readFile(e.currentTarget.files?.[0])}
+			/>
+		</div>
+		<p class="or">or paste below</p>
+		<div class="fields">
+			<Field label="Paste a list or CSV" kind="textarea" rows={8} bind:value={text} placeholder={"1 Sol Ring\n4 Llanowar Elves"} />
+			<Field label="Format" kind="select" bind:value={format} options={formats} />
+		</div>
+		<div class="actions">
+			<Button variant="primary" onclick={preview} loading={waiting} disabled={text.trim() === ''}>Preview</Button>
+		</div>
+		<!-- Always rendered (one line), so the page does not jump when the card data arrives. -->
+		<p class="muted note" role="status" data-testid="data-note">{dataNote}</p>
+	</Panel>
+
+	{#if cardData.status === 'error'}
+		<div data-testid="data-error">
+			<Banner tone="error" title="Card data did not load">{cardData.error}</Banner>
+			<div class="retry"><Button onclick={() => cardData.reload()}>Try again</Button></div>
+		</div>
+	{/if}
+
+	{#if plan}
+		<Panel as="section" aria-labelledby="preview-title" data-testid="preview">
+			<div class="head">
+				<h2 id="preview-title">Preview</h2>
+				<Chip tone="accent">{plan.format}</Chip>
 			</div>
-			<p class="or">or paste below</p>
-			<div class="fields">
-				<Field label="Paste a list or CSV" kind="textarea" rows={8} bind:value={text} placeholder={"1 Sol Ring\n4 Llanowar Elves"} />
-				<Field label="Format" kind="select" bind:value={format} options={formats} />
+			<div class="stats">
+				<div data-testid="matched-count"><Stat label="Matched" value={String(plan.match.matched.length)} hint="{plan.matchedCopies} copies" /></div>
+				<div data-testid="unmatched-count"><Stat label="Not matched" value={String(plan.match.unmatched.length)} hint="{plan.unmatchedCopies} copies" /></div>
 			</div>
+			{#if stale}
+				<Banner tone="info">The list changed. Press Preview again before adding.</Banner>
+			{/if}
+			{#if plan.warnings.length}
+				<div data-testid="warnings">
+					<Banner tone="warn" title="Warnings">
+						{#each plan.warnings as w, i (i)}<span class="line">{w}</span>{/each}
+					</Banner>
+				</div>
+			{/if}
+			{#if plan.match.unmatched.length}
+				<Banner tone="warn" title="{plan.unmatchedCopies} copies not matched. They will not be added.">
+					Check the spelling, or add them later from the collection page.
+				</Banner>
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<div class="unmatched" role="region" tabindex="0" aria-label="Unmatched rows" data-testid="unmatched-list"><ul>
+					{#each plan.match.unmatched as u, i (i)}
+						<li><span class="qty">{u.row.qty}</span><span class="nm">{u.row.name || "(no name)"}</span><span class="why">{u.reason}</span></li>
+					{/each}
+				</ul></div>
+			{/if}
+
+			<fieldset class="modes">
+				<legend>How to add</legend>
+				<label class="mode" class:on={mode === 'merge'}>
+					<input type="radio" name="mode" value="merge" bind:group={mode} />
+					<span><strong>Merge</strong><small>Add these cards to what you already have.</small></span>
+				</label>
+				<label class="mode danger" class:on={mode === 'replace'}>
+					<input type="radio" name="mode" value="replace" bind:group={mode} />
+					<span><strong>Replace</strong><small>Delete your whole collection first, then add these.</small></span>
+				</label>
+			</fieldset>
+			{#if mode === 'replace'}
+				<Banner tone="warn" title="Replace deletes your current collection">Download a backup first if you might want it back.</Banner>
+			{/if}
 			<div class="actions">
-				<Button variant="primary" onclick={preview} disabled={text.trim() === ''}>Preview</Button>
+				<Button
+					variant={mode === 'replace' ? 'danger' : 'primary'}
+					onclick={requestCommit}
+					disabled={busy || stale || plan.inputs.length === 0}
+				>
+					{mode === 'replace' ? 'Replace collection' : 'Add to collection'}
+				</Button>
 			</div>
 		</Panel>
-
-		{#if plan}
-			<Panel as="section" aria-labelledby="preview-title" data-testid="preview">
-				<div class="head">
-					<h2 id="preview-title">Preview</h2>
-					<Chip tone="accent">{plan.format}</Chip>
-				</div>
-				<div class="stats">
-					<div data-testid="matched-count"><Stat label="Matched" value={String(plan.match.matched.length)} hint="{plan.matchedCopies} copies" /></div>
-					<div data-testid="unmatched-count"><Stat label="Not matched" value={String(plan.match.unmatched.length)} hint="{plan.unmatchedCopies} copies" /></div>
-				</div>
-				{#if stale}
-					<Banner tone="info">The list changed. Press Preview again before adding.</Banner>
-				{/if}
-				{#if plan.warnings.length}
-					<div data-testid="warnings">
-						<Banner tone="warn" title="Warnings">
-							{#each plan.warnings as w, i (i)}<span class="line">{w}</span>{/each}
-						</Banner>
-					</div>
-				{/if}
-				{#if plan.match.unmatched.length}
-					<Banner tone="warn" title="{plan.unmatchedCopies} copies not matched. They will not be added.">
-						Check the spelling, or add them later from the collection page.
-					</Banner>
-					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-					<div class="unmatched" role="region" tabindex="0" aria-label="Unmatched rows" data-testid="unmatched-list"><ul>
-						{#each plan.match.unmatched as u, i (i)}
-							<li><span class="qty">{u.row.qty}</span><span class="nm">{u.row.name || "(no name)"}</span><span class="why">{u.reason}</span></li>
-						{/each}
-					</ul></div>
-				{/if}
-
-				<fieldset class="modes">
-					<legend>How to add</legend>
-					<label class="mode" class:on={mode === 'merge'}>
-						<input type="radio" name="mode" value="merge" bind:group={mode} />
-						<span><strong>Merge</strong><small>Add these cards to what you already have.</small></span>
-					</label>
-					<label class="mode danger" class:on={mode === 'replace'}>
-						<input type="radio" name="mode" value="replace" bind:group={mode} />
-						<span><strong>Replace</strong><small>Delete your whole collection first, then add these.</small></span>
-					</label>
-				</fieldset>
-				{#if mode === 'replace'}
-					<Banner tone="warn" title="Replace deletes your current collection">Download a backup first if you might want it back.</Banner>
-				{/if}
-				<div class="actions">
-					<Button
-						variant={mode === 'replace' ? 'danger' : 'primary'}
-						onclick={requestCommit}
-						disabled={busy || stale || plan.inputs.length === 0}
-					>
-						{mode === 'replace' ? 'Replace collection' : 'Add to collection'}
-					</Button>
-				</div>
-			</Panel>
-		{/if}
-	</DataGate>
+	{/if}
 
 	<Panel as="section" aria-labelledby="backup-title">
 		<h2 id="backup-title">Backup</h2>
@@ -287,6 +315,8 @@ const restore = async (e: Event) => {
 	.or { margin: var(--space-4) 0; text-align: center; color: var(--muted); font-size: var(--text-sm); }
 	.fields { display: grid; gap: var(--space-4); }
 	.actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-4); }
+	.note { min-height: 1.5em; margin-top: var(--space-3); }
+	.retry { margin-top: var(--space-3); }
 	.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--space-4); margin: var(--space-4) 0; }
 	.line { display: block; }
 	.unmatched {

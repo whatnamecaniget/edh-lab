@@ -7,6 +7,12 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+// Reading the perf scores (T-133, see docs/perf-notes.md):
+// - Lighthouse clears the HTTP cache, service workers and Cache Storage before each run, but not IndexedDB.
+//   So only the first card-data route downloads cards.json.gz; later runs read the cached copy. The median
+//   of 3 runs is a cold-network, warm-IndexedDB load.
+// - vite preview speaks HTTP/1.1: with devtools throttling (~560 ms per request, 6 connections) the count
+//   of JS chunks a page needs before it hydrates drives most of its LCP. Production (Pages) is HTTP/2.
 export const THRESHOLDS = {
   perfHigh: 80, // perf below this is high
   perfMedium: 90, // perf below this (and >= perfHigh) is medium
