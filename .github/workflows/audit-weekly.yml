@@ -1,0 +1,84 @@
+name: audit-weekly
+
+on:
+  schedule:
+    - cron: "0 5 * * 1" # Mondays 05:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read # the publish job overrides this with contents: write (ci-status branch)
+
+concurrency:
+  group: audit-weekly
+  cancel-in-progress: false
+
+env:
+  CI_OUT_DIR: ${{ github.workspace }}/apps/web/ci-out
+  CHROME_PATH: /usr/bin/google-chrome
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install
+
+      - name: Build
+        run: pnpm build
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+
+      - name: Audit every route
+        env:
+          CI_SHA: ${{ github.sha }}
+        # Exit 0 = no high finding, 1 = high finding(s), 2 = runner failure. audit.json is still uploaded.
+        run: |
+          mkdir -p "$CI_OUT_DIR"
+          node scripts/ci/audit.mjs
+
+      - name: Upload audit.json
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: audit-results
+          path: apps/web/ci-out/audit.json
+          if-no-files-found: ignore
+
+  # Only this job writes to the repo: it adds audit.json to the ci-status branch.
+  publish:
+    needs: audit
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download audit.json
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: audit-results
+          path: apps/web/ci-out
+
+      - name: Publish to ci-status branch
+        if: steps.download.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/ci/publish-audit.sh
