@@ -1114,6 +1114,7 @@ acceptance:
 
 phase: P8 · priority: 2 · deps: T-121a, T-121b · model: opus/high · status: todo (write detailed paths after a and b merge)
 goal: Test single swaps (top N by goldfish estimate, then upgrader value) in rounds that drop the weakest half, combine winners, confirm on fresh seeds; stop early when a verdict is clear. Verdicts name which swap helped.
+evidence (session 15, run 47715230944, docs/optimiser-notes.md): 8 staples gave +4.2 points over 1,720 games; placement score added no power; so single swaps (about 0.5 point each) are not detectable at 728 games per arm. Rework the card around swap GROUPS and structural variants before building.
 notes: needs a multi-round request protocol (each round is a new dispatch; state in the optimise totals), alpha spending across rounds, and a plan for the owner-facing report. Card to be finished once a/b show real effect sizes.
 
 ### T-121d Structural variants and verdict feedback

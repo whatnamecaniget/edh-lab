@@ -12,11 +12,11 @@ T-121 cards written (TASKS.md). T-121a merged: goldfish pre-filter (core prefilt
 
 ## In flight
 
-forge-nightly run 47715230944 (dispatched 2026-12-07 00:16 local, real optimise, Edgar Markov weakened vs restored variants made with `optimise-request.mjs --prefilter`, 2,184 games, request in scratch, goldfish deltas under meta.goldfish: restore-all -0.98, half -0.62, rest -0.37). When done, read forge/optimise-*.json.gz on `data`; compare win/score deltas with goldfish deltas; record in docs/optimiser-notes.md. T-116 merged (session 15).
+forge-nightly run 47715230944 finished (session 15): results and analysis in docs/optimiser-notes.md (restore-all +4.7 points, inconclusive on one night; with the F12 night +4.2 over 1,720 games, p about 0.006; placement score added no power; goldfish order matched Forge order). T-116 merged. Nothing else in flight.
 
 ## Next
 
-1. Run a real optimise (Actions, e.g. optimise-request.mjs --prefilter, then forge-nightly) to get real effect sizes and check goldfish delta vs Forge delta (meta.goldfish) and the placement score gain. Then finish the T-121c card (single swaps, successive halving, sequential stopping, alpha spending across rounds) and T-121d.
+1. T-121c/d: card needs rework (see T-121c evidence note): test swap groups and structural variants, not single swaps. Next real runs: a different deck, and a structural variant (land count) to check goldfish vs Forge on a larger effect.
 2. T-116 guide uses policy facts (todo). Check docs/PLAN.md roadmap for the next phase.
 3. Backlog: nits from T-121 reviews (decidedBy hardcodes alpha 0.05 in model.ts; no screenshot of a score-decided card), T-110 clock-rule threshold nit; T-095 nits; flaky e2e pod.spec 390 light; rank perf test flake; Mishra's Bauble/Coiling Oracle/Mystic Confluence models; T-100 nits; tune.test.mjs does not assert policy options; optimise-gate imports apps/web optimise/model.ts (keep type-only imports there).
 

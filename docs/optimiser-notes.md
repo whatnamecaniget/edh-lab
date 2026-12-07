@@ -195,3 +195,22 @@ Every deck in an optimise request made with the filter carries `meta.goldfish` (
 
 The baseline has `role: "baseline"` with games, seed and candidates. A later task can line up these goldfish
 deltas with Forge's win-rate differences for the same keys and measure how well the filter predicts Forge.
+
+## First real run with the filter and placements (forge-nightly 47715230944, 2026-12-07)
+
+Request: `optimise-request.mjs --prefilter` for the weakened Edgar Markov (8 staples swapped for vanilla creatures), 11 candidates scored, the top 2 sent (restore all 8, restore the best 4). 728 games per arm, 364 groups, no timeouts reported in the night file. Night file `forge/optimise-2026-12-06-c56a86875069edb3.json.gz` (placements recorded for all 728 games per arm).
+
+| Variant        | Goldfish delta (lower is better) | Forge win rate | Forge diff vs baseline (35.4%) | Placement score diff | Verdict (this night) |
+| -------------- | -------------------------------- | -------------- | ------------------------------ | -------------------- | -------------------- |
+| restore all 8  | -0.98                            | 40.1%          | +4.7 points (adj. p 0.13)      | +0.030 (adj. p 0.27) | inconclusive         |
+| restore best 4 | -0.62                            | 35.0%          | -0.4 points                    | +0.010               | inconclusive         |
+
+Read together with the earlier F12 night (992 games per arm, same baseline and restored decks): 1,720 games each, baseline 618 wins (35.9%), restored 690 (40.1%), +4.2 points, one-sided pooled z about 2.5 (p about 0.006, unadjusted). So the restore-all effect is real but small; one night of 728 games cannot call it, as the design said (minimum detectable 6.6 points).
+
+What this says about the new parts:
+
+- Goldfish order matched Forge order here (all 8 > best 4 > nothing), but both effects are small, so two variants say little about how well the filter predicts. The goldfish delta is 20 to 30 times larger in size than Forge's (one is turns of plan speed, the other is win probability); do not read them on one scale. Only a rank correlation over many decks and swaps can show whether it helps.
+- Placement score added no power on this deck: the score diff is +0.030 on a standard deviation of 0.42 (z about 1.6) against z about 1.8 for the win rate. Place and win are strongly tied here, because seats that do not win are mostly eliminated late or in similar order. The score test also costs a Holm slot (four tests instead of two), which is why the adjusted p of the win test went up. Keep it (it never hurts type I error) but do not count on it to shrink the budget.
+- Placements are only in the new night file, so the earlier night is judged on wins only when the two are added (placeGames 728 of 1,720).
+
+Consequence for T-121c: with effects of 4 points per 8 good cards, a single swap is worth about half a point, far below anything 728 games per arm can see. Successive halving on single swaps would spend its first rounds on noise. Reasonable next design: judge swap groups (all ramp, all removal, all draw), and use the goldfish only to order groups and to size structural changes (T-121d), where goldfish effects are large.
