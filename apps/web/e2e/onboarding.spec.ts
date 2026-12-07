@@ -34,6 +34,16 @@ test("empty profile shows three steps, each linking to its page", async ({ page 
   expect(hrefs).toEqual([`${BASE}/collection/import/`, `${BASE}/commanders/`, `${BASE}/decks/`]);
 });
 
+test("following the commander step's link ticks that step", async ({ page }) => {
+  await page.goto(`${BASE}/`);
+  await expect(done(page, "commander")).toHaveAttribute("data-done", "false");
+  await done(page, "commander").getByRole("link").click();
+  await expect(page).toHaveURL(`${BASE}/commanders/`);
+  await page.goto(`${BASE}/`);
+  await expect(done(page, "commander")).toHaveAttribute("data-done", "true");
+  await expect(page.getByTestId("onboarding-count")).toHaveText("1 of 3 done");
+});
+
 test("demo collection ticks step 1, is marked as demo, and clears", async ({ page }) => {
   await page.goto(`${BASE}/`);
   await page.getByRole("button", { name: "Try a demo collection" }).click();

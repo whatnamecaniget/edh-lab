@@ -25,7 +25,7 @@ let {
 </script>
 
 {#if href && !disabled}
-	<a class="btn {variant} {size}" {href}>{@render children()}</a>
+	<a class="btn {variant} {size}" {href} {onclick}>{@render children()}</a>
 {:else}
 	<button class="btn {variant} {size}" {type} disabled={disabled || loading} aria-busy={loading || undefined} {onclick}>
 		{#if loading}<span class="spin" aria-hidden="true"></span>{/if}
