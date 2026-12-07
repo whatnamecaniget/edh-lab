@@ -3,7 +3,15 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { buildReport, classify, exitCode, routesFromDir, summarise } from "./audit.mjs";
+import {
+  BLOCKED_PATTERNS,
+  buildReport,
+  classify,
+  exitCode,
+  isBlockedUrl,
+  routesFromDir,
+  summarise,
+} from "./audit.mjs";
 
 const clean = {
   route: "/",
@@ -88,4 +96,31 @@ test("routesFromDir lists static page routes", () => {
   mkdirSync(join(d, "x", "[id]"), { recursive: true });
   writeFileSync(join(d, "x", "[id]", "+page.svelte"), "");
   assert.deepEqual(routesFromDir(d), ["/", "/lab/", "/lab/bench/"]);
+});
+
+test("routesFromDir drops (group) segments and accepts +page@ layouts", () => {
+  const d = mkdtempSync(join(tmpdir(), "routes-"));
+  mkdirSync(join(d, "(app)", "pod"), { recursive: true });
+  writeFileSync(join(d, "(app)", "pod", "+page.svelte"), "");
+  mkdirSync(join(d, "wide"), { recursive: true });
+  writeFileSync(join(d, "wide", "+page@.svelte"), "");
+  assert.deepEqual(routesFromDir(d), ["/pod/", "/wide/"]);
+});
+
+test("route that failed to audit is one high audit-error finding", () => {
+  const f = classify({ route: "/lab/", error: "timeout" });
+  assert.deepEqual(
+    f.map((x) => [x.kind, x.severity]),
+    [["audit-error", "high"]],
+  );
+  assert.equal(exitCode(f), 1);
+});
+
+test("blocked host list is shared by console filter and Lighthouse patterns", () => {
+  assert.ok(isBlockedUrl("https://cards.scryfall.io/x.jpg"));
+  assert.ok(isBlockedUrl("https://api.scryfall.com/cards"));
+  assert.ok(isBlockedUrl("https://svgs.scryfall.io/a.svg"));
+  assert.ok(!isBlockedUrl("http://localhost:4176/edh-lab/"));
+  assert.ok(!isBlockedUrl("not a url"));
+  assert.ok(BLOCKED_PATTERNS.includes("*://api.scryfall.com/*"));
 });

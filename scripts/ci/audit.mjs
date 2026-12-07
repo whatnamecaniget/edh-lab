@@ -1,6 +1,7 @@
 // Weekly audit of every route: Lighthouse, axe, JS bundle size, broken internal links, console errors.
 // Pure helpers (classify, summarise, exitCode) are exported and unit-tested; the runner only executes
 // when this file is run directly. Writes <out>/audit.json.
+// Exit codes: 0 = no high finding, 1 = at least one high finding, 2 = runner failure (no usable report).
 import { readdirSync, statSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
@@ -12,6 +13,20 @@ export const THRESHOLDS = {
   a11yHigh: 90, // a11y below this is high
   bundleBudgetKb: 400, // JS transferred on first load, per route (uncompressed bytes / 1024)
 };
+
+// External hosts blocked during the audit (Playwright and Lighthouse both use this one list), so scores
+// measure our own HTML/JS/CSS and failed loads from these hosts are not reported as console errors.
+export const BLOCKED_HOSTS = ["cards.scryfall.io", "svgs.scryfall.io", "api.scryfall.com", "api.scryfall.io"];
+export const BLOCKED_PATTERNS = BLOCKED_HOSTS.map((h) => `*://${h}/*`);
+export function isBlockedUrl(url) {
+  try {
+    return BLOCKED_HOSTS.includes(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+const LH_RUN_TIMEOUT_MS = Number(process.env.AUDIT_LH_TIMEOUT_MS ?? 120_000);
 
 /** @typedef {{severity: "high" | "medium", kind: string, route: string, message: string}} Finding */
 
@@ -25,6 +40,10 @@ const medium = (kind, route, message) => ({ severity: "medium", kind, route, mes
  */
 export function classify(m, t = THRESHOLDS) {
   const out = [];
+  if (m.error) {
+    out.push(high("audit-error", m.route, `audit failed for route: ${m.error}`));
+    return out;
+  }
   for (const v of m.axe ?? []) {
     if (v.impact === "serious" || v.impact === "critical") {
       out.push(high("axe", m.route, `axe ${v.impact}: ${v.id} (${v.help ?? ""})`));
@@ -93,18 +112,29 @@ export function routesFromDir(routesDir) {
     for (const name of readdirSync(dir)) {
       const full = join(dir, name);
       if (statSync(full).isDirectory()) walk(full);
-      else if (name === "+page.svelte") {
-        const rel = relative(routesDir, dir).split(sep).filter(Boolean);
-        if (rel.some((s) => s.includes("[") || s.startsWith("("))) continue;
+      else if (/^\+page(@.*)?\.svelte$/.test(name)) {
+        // Route groups "(name)" are not part of the URL; dynamic "[param]" routes can't be visited.
+        const rel = relative(routesDir, dir)
+          .split(sep)
+          .filter((s) => s && !(s.startsWith("(") && s.endsWith(")")));
+        if (rel.some((s) => s.includes("["))) continue;
         found.push(rel.length ? `/${rel.join("/")}/` : "/");
       }
     }
   };
   walk(routesDir);
-  return found.sort();
+  return [...new Set(found)].sort();
 }
 
 // ---------------------------------------------------------------- runner
+
+function withTimeout(promise, ms) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Lighthouse run timed out after ${ms}ms`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
 
 async function run() {
   const { BASE, launchOptions, outDir, repoRoot, startPreview, webRequire } = await import("./lib.mjs");
@@ -115,7 +145,6 @@ async function run() {
   const { AxeBuilder } = webRequire("@axe-core/playwright");
 
   const routePaths = routesFromDir(resolve(repoRoot, "apps/web/src/routes"));
-  const BLOCKED = ["*://cards.scryfall.io/*", "*://api.scryfall.com/*", "*://svgs.scryfall.io/*"];
   const isExternal = (url, origin) => !url.startsWith(origin);
   await mkdir(outDir, { recursive: true });
 
@@ -134,68 +163,77 @@ async function run() {
 
       // Playwright pass: console errors, JS bytes, axe, internal links.
       const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-      const page = await context.newPage();
-      await page.route(/^https?:\/\/(cards|svgs|api)\.scryfall\.io\//, (r) => r.abort());
-      page.on("console", (msg) => {
-        if (msg.type() !== "error") return;
-        const text = msg.text();
-        // Blocked external hosts are our own doing, not a site error.
-        if (/ERR_FAILED|ERR_BLOCKED|scryfall/i.test(text)) return;
-        m.consoleErrors.push(text.slice(0, 200));
-      });
-      page.on("pageerror", (err) => m.consoleErrors.push(String(err.message).slice(0, 200)));
-      page.on("response", async (res) => {
-        if (!res.url().endsWith(".js") || isExternal(res.url(), origin)) return;
-        const len = Number(res.headers()["content-length"]);
-        m.jsBytes +=
-          Number.isFinite(len) && len > 0 ? len : (await res.body().catch(() => Buffer.alloc(0))).length;
-      });
-      await page.goto(url, { waitUntil: "load" });
-      await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
-      m.axe = (await new AxeBuilder({ page }).analyze()).violations.map((v) => ({
-        id: v.id,
-        impact: v.impact,
-        help: v.help,
-      }));
-      const hrefs = await page.$$eval("a[href]", (as) => as.map((a) => a.getAttribute("href")));
-      const internal = new Set();
-      for (const h of hrefs) {
-        if (!h || h.startsWith("#") || /^(mailto:|tel:|javascript:)/.test(h)) continue;
-        const abs = new URL(h, url);
-        if (abs.origin !== origin) continue;
-        abs.hash = "";
-        internal.add(abs.href);
-      }
-      for (const href of internal) {
-        if (!linkStatus.has(href)) {
-          const res = await fetch(href).catch(() => null);
-          linkStatus.set(href, res?.ok ?? false);
+      try {
+        const page = await context.newPage();
+        await page.route("**/*", (r) => (isBlockedUrl(r.request().url()) ? r.abort() : r.continue()));
+        page.on("console", (msg) => {
+          if (msg.type() !== "error") return;
+          // Failed loads from hosts we block ourselves are not site errors.
+          if (isBlockedUrl(msg.location().url)) return;
+          const text = msg.text();
+          m.consoleErrors.push(text.slice(0, 200));
+        });
+        page.on("pageerror", (err) => m.consoleErrors.push(String(err.message).slice(0, 200)));
+        page.on("response", async (res) => {
+          if (!res.url().endsWith(".js") || isExternal(res.url(), origin)) return;
+          const len = Number(res.headers()["content-length"]);
+          m.jsBytes +=
+            Number.isFinite(len) && len > 0 ? len : (await res.body().catch(() => Buffer.alloc(0))).length;
+        });
+        await page.goto(url, { waitUntil: "load" });
+        await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
+        m.axe = (await new AxeBuilder({ page }).analyze()).violations.map((v) => ({
+          id: v.id,
+          impact: v.impact,
+          help: v.help,
+        }));
+        const hrefs = await page.$$eval("a[href]", (as) => as.map((a) => a.getAttribute("href")));
+        const internal = new Set();
+        for (const h of hrefs) {
+          if (!h || h.startsWith("#") || /^(mailto:|tel:|javascript:)/.test(h)) continue;
+          const abs = new URL(h, url);
+          if (abs.origin !== origin) continue;
+          abs.hash = "";
+          internal.add(abs.href);
         }
-        if (!linkStatus.get(href)) m.brokenLinks.push(href.replace(origin, ""));
-      }
-      await context.close();
+        for (const href of internal) {
+          if (!linkStatus.has(href)) {
+            const res = await fetch(href).catch(() => null);
+            linkStatus.set(href, res?.ok ?? false);
+          }
+          if (!linkStatus.get(href)) m.brokenLinks.push(href.replace(origin, ""));
+        }
 
-      // Lighthouse pass: median of 3 runs to damp runner noise.
-      const runs = [];
-      for (let i = 0; i < 3; i++) {
-        const { lhr } = await lighthouse(url, {
-          port: chrome.port,
-          output: "json",
-          logLevel: "error",
-          onlyCategories: ["performance", "accessibility", "best-practices", "seo"],
-          blockedUrlPatterns: BLOCKED,
-          throttlingMethod: "devtools",
-        });
-        const pct = (c) => (c?.score == null ? null : Math.round(c.score * 100));
-        runs.push({
-          perf: pct(lhr.categories.performance),
-          a11y: pct(lhr.categories.accessibility),
-          bestPractices: pct(lhr.categories["best-practices"]),
-          seo: pct(lhr.categories.seo),
-        });
+        // Lighthouse pass: median of 3 runs to damp runner noise.
+        const runs = [];
+        for (let i = 0; i < 3; i++) {
+          const { lhr } = await withTimeout(
+            lighthouse(url, {
+              port: chrome.port,
+              output: "json",
+              logLevel: "error",
+              onlyCategories: ["performance", "accessibility", "best-practices", "seo"],
+              blockedUrlPatterns: BLOCKED_PATTERNS,
+              throttlingMethod: "devtools",
+            }),
+            LH_RUN_TIMEOUT_MS,
+          );
+          const pct = (c) => (c?.score == null ? null : Math.round(c.score * 100));
+          runs.push({
+            perf: pct(lhr.categories.performance),
+            a11y: pct(lhr.categories.accessibility),
+            bestPractices: pct(lhr.categories["best-practices"]),
+            seo: pct(lhr.categories.seo),
+          });
+        }
+        for (const k of ["perf", "a11y", "bestPractices", "seo"]) m[k] = median(runs.map((r) => r[k]));
+        console.log(`  ${path} perf=${m.perf} a11y=${m.a11y} js=${Math.round(m.jsBytes / 1024)}KB`);
+      } catch (err) {
+        m.error = String(err?.message ?? err).slice(0, 300);
+        console.log(`  ${path} FAILED: ${m.error}`);
+      } finally {
+        await context.close().catch(() => {});
       }
-      for (const k of ["perf", "a11y", "bestPractices", "seo"]) m[k] = median(runs.map((r) => r[k]));
-      console.log(`  ${path} perf=${m.perf} a11y=${m.a11y} js=${Math.round(m.jsBytes / 1024)}KB`);
       measurements.push(m);
     }
   } finally {

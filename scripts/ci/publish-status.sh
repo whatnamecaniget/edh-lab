@@ -10,8 +10,12 @@ cp "$out/latest.json" "$tmp/"
 # The weekly audit (audit-weekly.yml) publishes audit.json to the same branch; keep it across the re-create.
 remote="${CI_STATUS_REMOTE:-https://x-access-token:${GH_TOKEN:?GH_TOKEN is required}@github.com/${GITHUB_REPOSITORY:?}.git}"
 prev="$(mktemp -d)"
-if git clone -q --depth 1 --branch ci-status "$remote" "$prev" 2>/dev/null && [ -f "$prev/audit.json" ]; then
-  cp "$prev/audit.json" "$tmp/audit.json"
+if git clone -q --depth 1 --filter=blob:none --no-checkout --branch ci-status "$remote" "$prev" 2>/dev/null \
+  && git -C "$prev" show HEAD:audit.json > "$tmp/audit.json" 2>/dev/null; then
+  echo "carrying audit.json over from ci-status"
+else
+  rm -f "$tmp/audit.json"
+  echo "no audit.json on ci-status to carry over"
 fi
 [ -d "$out/screens" ] && cp -r "$out/screens" "$tmp/screens"
 

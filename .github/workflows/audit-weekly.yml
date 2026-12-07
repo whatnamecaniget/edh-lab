@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write # only to update audit.json on the ci-status branch
+  contents: read # the publish job overrides this with contents: write (ci-status branch)
 
 concurrency:
   group: audit-weekly
@@ -22,6 +22,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: pnpm/action-setup@v4
 
@@ -41,38 +43,42 @@ jobs:
         working-directory: apps/web
 
       - name: Audit every route
-        id: audit
         env:
           CI_SHA: ${{ github.sha }}
-        # Exit code is non-zero only when a high finding exists; publishing below still runs.
+        # Exit 0 = no high finding, 1 = high finding(s), 2 = runner failure. audit.json is still uploaded.
         run: |
           mkdir -p "$CI_OUT_DIR"
           node scripts/ci/audit.mjs
 
-      - name: Publish audit.json to ci-status
-        if: always()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        # Unlike ci.yml this keeps the existing files on ci-status (latest.json, screens/) and only
-        # adds or replaces audit.json.
-        run: |
-          [ -f "$CI_OUT_DIR/audit.json" ] || { echo "no audit.json, nothing to publish"; exit 0; }
-          tmp="$(mktemp -d)"
-          cd "$tmp"
-          git init -q -b ci-status
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git fetch --depth 1 origin ci-status && git reset --hard FETCH_HEAD || true
-          cp "$CI_OUT_DIR/audit.json" audit.json
-          git add -A
-          git commit -q -m "audit: ${GITHUB_SHA}" || exit 0
-          git push origin HEAD:ci-status
-
-      - name: Upload results
+      - name: Upload audit.json
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: audit-results
           path: apps/web/ci-out/audit.json
           if-no-files-found: ignore
+
+  # Only this job writes to the repo: it adds audit.json to the ci-status branch.
+  publish:
+    needs: audit
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download audit.json
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: audit-results
+          path: apps/web/ci-out
+
+      - name: Publish to ci-status branch
+        if: steps.download.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/ci/publish-audit.sh
