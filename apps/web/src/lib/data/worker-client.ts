@@ -153,8 +153,8 @@ function inThread(): DataBackend {
     },
     parse: {
       cards: async (bytes) => {
-        const [, { parseFile }, { buildNameIndex, yieldToMain }] = await mods();
-        const cards = await parseFile<CompactCard>(bytes);
+        const [, { parseCardsFile }, { buildNameIndex, yieldToMain }] = await mods();
+        const cards = await parseCardsFile(bytes);
         return { cards, byName: await buildNameIndex(cards, yieldToMain) };
       },
       prints: async (bytes) => ({ prints: await (await mods())[1].parseFile<CompactPrint>(bytes) }),

@@ -6,27 +6,16 @@ import { createGunzip, gzipSync } from "node:zlib";
 import {
   CARD_SCHEMA_VERSION,
   type CardFace,
+  COMPACT_CARDS_FILE,
   type CompactCard,
   type CompactPrint,
+  encodeLegality,
+  LEGALITY_FORMATS,
   type Legality,
 } from "@edh-lab/core";
 import type { ScryfallCard, ScryfallFace } from "./types.ts";
 
-export const LEGALITY_FORMATS = [
-  "commander",
-  "brawl",
-  "standardbrawl",
-  "oathbreaker",
-  "duel",
-  "paupercommander",
-  "predh",
-  "vintage",
-  "legacy",
-  "modern",
-  "pioneer",
-  "standard",
-  "pauper",
-] as const;
+export { LEGALITY_FORMATS };
 
 /** Layouts that are not real, deck-buildable cards. */
 export const SKIPPED_LAYOUTS: ReadonlySet<string> = new Set([
@@ -210,9 +199,14 @@ export interface Meta {
   builtAt: string;
   scryfallUpdatedAt: { oracle: string; default: string };
   counts: { cards: number; prints: number };
+  /** The card file the app should download. Older builds have no such field: `cards.json.gz`. */
+  cardsFile: string;
 }
 
-/** Runs the compaction and writes cards.json.gz, prints.json.gz and meta.json into outDir. */
+/**
+ * Runs the compaction and writes cards.json.gz, cards.v2.json.gz, prints.json.gz and meta.json into outDir.
+ * cards.json.gz keeps its shape for installed apps and the scripts; cards.v2.json.gz is the smaller one.
+ */
 export async function writeOutputs(
   input: CompactInput,
   outDir: string,
@@ -224,10 +218,13 @@ export async function writeOutputs(
     builtAt: now().toISOString(),
     scryfallUpdatedAt: input.scryfallUpdatedAt,
     counts: { cards: cards.length, prints: prints.length },
+    cardsFile: COMPACT_CARDS_FILE,
   };
   await mkdir(outDir, { recursive: true });
   const gz = (v: unknown) => gzipSync(JSON.stringify(v), { level: 9 });
   await writeFile(join(outDir, "cards.json.gz"), gz(cards));
+  const wire = cards.map((c) => ({ ...c, leg: encodeLegality(c.leg) }));
+  await writeFile(join(outDir, COMPACT_CARDS_FILE), gz(wire));
   await writeFile(join(outDir, "prints.json.gz"), gz(prints));
   await writeFile(join(outDir, "meta.json"), `${JSON.stringify(meta, null, 2)}\n`);
   return meta;

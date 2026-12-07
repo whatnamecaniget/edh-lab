@@ -1,5 +1,11 @@
 import { gzipSync } from "node:zlib";
-import { buildIndex, type CompactCard, type CompactPrint } from "@edh-lab/core";
+import {
+  buildIndex,
+  type CompactCard,
+  type CompactPrint,
+  encodeLegality,
+  LEGALITY_FORMATS,
+} from "@edh-lab/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CachedFile, FileCache } from "./loader";
 import type { WorkerReply, WorkerRequest } from "./protocol";
@@ -99,6 +105,18 @@ describe("data backend (worker)", () => {
     );
     // three chunks and a done message: no single big message for the page to take in
     expect(FakeWorker.messages).toBe(4);
+  });
+
+  it("hands over decoded legality for the compact format", async () => {
+    vi.stubGlobal("Worker", FakeWorker);
+    const leg = Object.fromEntries(LEGALITY_FORMATS.map((f) => [f, "restricted"] as const));
+    const wire = Array.from({ length: CHUNK.cards + 1 }, (_, i) => ({
+      ...card(i),
+      leg: encodeLegality(leg),
+    }));
+    const r = await createDataBackend().parse.cards(gz(wire));
+    expect(r.cards.every((c) => c.leg.vintage === "restricted")).toBe(true);
+    expect(r.cards.at(-1)?.leg).toEqual(leg);
   });
 
   it("parses printings in chunks, in order", async () => {

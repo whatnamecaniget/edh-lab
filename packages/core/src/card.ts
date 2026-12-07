@@ -1,7 +1,9 @@
 /**
  * Compact card record shared by the data pipeline (writer) and the app/core (readers).
- * One record per Scryfall oracle_id. Produced nightly into `cards.json.gz` on the `data` branch.
- * Changing this shape is a breaking change: bump CARD_SCHEMA_VERSION and update packages/data.
+ * One record per Scryfall oracle_id. Produced nightly into `cards.json.gz` on the `data` branch, and into
+ * `cards.v2.json.gz` with `leg` as a short string (card-wire.ts), which the app downloads.
+ * Installed apps keep reading `cards.json.gz`: a breaking change needs a new file name, and
+ * CARD_SCHEMA_VERSION goes up only when old apps must refuse the data altogether.
  */
 export const CARD_SCHEMA_VERSION = 1;
 

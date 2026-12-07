@@ -58,7 +58,7 @@ jobs:
             git checkout -q FETCH_HEAD -- .
           fi
           # Overwrite only the nightly files.
-          for f in cards.json.gz prints.json.gz meta.json; do
+          for f in cards.json.gz cards.v2.json.gz prints.json.gz meta.json; do
             cp "$GITHUB_WORKSPACE/data-out/$f" "$publish/$f"
           done
           git add -A

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
-import { CARD_SCHEMA_VERSION, type CompactCard, type CompactPrint } from "@edh-lab/core";
+import { CARD_SCHEMA_VERSION, type CompactCard, type CompactPrint, decodeCards } from "@edh-lab/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   colourString,
@@ -224,10 +224,23 @@ describe("writeOutputs", () => {
       builtAt: "2026-01-02T03:04:05.000Z",
       scryfallUpdatedAt: { oracle: "O", default: "D" },
       counts: { cards: 10, prints: 18 },
+      cardsFile: "cards.v2.json.gz",
     });
     const read = async (f: string) => JSON.parse(gunzipSync(await readFile(join(dir, f))).toString());
     expect(await read("cards.json.gz")).toHaveLength(10);
     expect(await read("prints.json.gz")).toHaveLength(18);
     expect(JSON.parse(await readFile(join(dir, "meta.json"), "utf8"))).toEqual(meta);
+  });
+
+  it("cards.v2.json.gz decodes to exactly the old records, legality included, for every card", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "edh-data-"));
+    await writeOutputs(input, dir);
+    const read = async (f: string) => JSON.parse(gunzipSync(await readFile(join(dir, f))).toString());
+    const old = (await read("cards.json.gz")) as CompactCard[];
+    const wire = (await read("cards.v2.json.gz")) as { leg: unknown }[];
+    expect(wire.every((c) => typeof c.leg === "string")).toBe(true);
+    expect(decodeCards(wire)).toEqual(old);
+    // The old file keeps its shape: installed apps and the scripts read it.
+    expect(old.every((c) => Object.keys(c.leg).length === LEGALITY_FORMATS.length)).toBe(true);
   });
 });

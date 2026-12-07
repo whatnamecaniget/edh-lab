@@ -61,6 +61,16 @@ Gzipped JSON array of `CompactCard`, one per Scryfall `oracle_id` from `oracle_c
   vintage, legacy, modern, pioneer, standard, pauper`; values `legal | not_legal | banned | restricted`
   (missing or other values become `not_legal`).
 
+### `cards.v2.json.gz`
+
+The same records, except `leg` is a string of 13 letters in the format order above (`LEGALITY_FORMATS`):
+`l` legal, `n` not_legal, `b` banned, `r` restricted (`packages/core/src/card-wire.ts`). About 9 MB less JSON.
+
+- The app downloads this file when `meta.json` names it in `cardsFile`, and decodes it back to `CompactCard`;
+  without that field (data built before this file) it reads `cards.json.gz`.
+- `cards.json.gz` keeps its shape: app builds still cached by a service worker and the Actions scripts read it.
+- Changing the format list or the letters needs a new file name.
+
 ### `prints.json.gz`
 
 Gzipped JSON array of `CompactPrint` for every game printing in `default_cards` (same skip rules):
@@ -73,7 +83,8 @@ Gzipped JSON array of `CompactPrint` for every game printing in `default_cards` 
   "schemaVersion": 1,
   "builtAt": "ISO time",
   "scryfallUpdatedAt": { "oracle": "…", "default": "…" },
-  "counts": { "cards": 0, "prints": 0 }
+  "counts": { "cards": 0, "prints": 0 },
+  "cardsFile": "cards.v2.json.gz"
 }
 ```
 `schemaVersion` is `CARD_SCHEMA_VERSION`; readers should refuse a newer major than they know.

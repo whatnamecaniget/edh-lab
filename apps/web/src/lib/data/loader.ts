@@ -1,9 +1,11 @@
-import { CARD_SCHEMA_VERSION, type CompactCard, type CompactPrint } from "@edh-lab/core";
+import { CARD_SCHEMA_VERSION, COMPACT_CARDS_FILE, type CompactCard, type CompactPrint } from "@edh-lab/core";
 
 export interface DataMeta {
   schemaVersion: number;
   builtAt: string;
   counts?: { cards: number; prints: number };
+  /** Card file of this build; absent before cards.v2.json.gz existed. */
+  cardsFile?: string;
 }
 
 export interface CachedFile {
@@ -77,6 +79,15 @@ export const META = "meta.json";
 export const CARDS = "cards.json.gz";
 export const PRINTS = "prints.json.gz";
 
+/**
+ * The two card files, newest first. Each is cached under its own name, so an older app still open in another
+ * tab never reads the new format from the row it knows (CARDS).
+ */
+const CARD_FILES = [COMPACT_CARDS_FILE, CARDS];
+
+/** Only names this app can read; anything else (or nothing) means the original file. */
+const cardsFileOf = (meta: DataMeta) => (meta.cardsFile === COMPACT_CARDS_FILE ? COMPACT_CARDS_FILE : CARDS);
+
 const DAMAGED =
   "The saved card data is damaged and the network is unavailable. Reconnect and reload to download it again.";
 const couldNotDownload = (err: unknown) =>
@@ -128,8 +139,13 @@ const dropQuietly = async (cache: FileCache, names: string[]) => {
   for (const name of names) await cache.delete(name).catch(() => undefined);
 };
 
-async function parseCards(opts: LoadOptions, bytes: ArrayBuffer, signal?: AbortSignal): Promise<ParsedCards> {
-  opts.onProgress?.({ file: CARDS, phase: "parse", loaded: bytes.byteLength });
+async function parseCards(
+  opts: LoadOptions,
+  file: string,
+  bytes: ArrayBuffer,
+  signal?: AbortSignal,
+): Promise<ParsedCards> {
+  opts.onProgress?.({ file, phase: "parse", loaded: bytes.byteLength });
   return opts.parse.cards(bytes, signal);
 }
 
@@ -146,14 +162,24 @@ async function parsePrints(
  * Store fresh downloads, in order, stopping at the first failed write: a later file (meta.json) must never
  * describe an earlier one that was not saved. A failed write only costs a re-download next time.
  */
-async function store(opts: LoadOptions, builtAt: string, files: [string, ArrayBuffer][]): Promise<void> {
+async function store(opts: LoadOptions, builtAt: string, files: [string, ArrayBuffer][]): Promise<boolean> {
   for (const [name, bytes] of files) {
     try {
       await opts.cache.put({ name, builtAt, bytes });
     } catch {
-      return;
+      return false;
     }
   }
+  return true;
+}
+
+/** The cached card file, whichever of the two it is. */
+async function cachedCardsFile(cache: FileCache): Promise<CachedFile | undefined> {
+  for (const name of CARD_FILES) {
+    const file = await getQuietly(cache, name);
+    if (file) return file;
+  }
+  return undefined;
 }
 
 /**
@@ -184,7 +210,7 @@ async function reparse<T>(
 }
 
 /**
- * Load the cards (one record per oracle card). Always asks for meta.json; downloads cards.json.gz only
+ * Load the cards (one record per oracle card). Always asks for meta.json; downloads the card file it names only
  * when `builtAt` differs from the cached copy. If the network fails and a cache exists, uses it and marks
  * the result stale. Printings are separate (loadPrints), so pages without prices never download them.
  */
@@ -194,10 +220,11 @@ export async function loadCards(opts: LoadOptions): Promise<CardsResult> {
   metaDownload.catch(() => undefined); // awaited below; this keeps an early failure from being unhandled
   const [cachedMeta, cachedCards] = await Promise.all([
     getQuietly(opts.cache, META),
-    getQuietly(opts.cache, CARDS),
+    cachedCardsFile(opts.cache),
   ]);
+  const cachedName = cachedCards?.name ?? CARDS;
   const cached = cachedMeta && cachedCards ? { meta: cachedMeta, builtAt: cachedCards.builtAt } : undefined;
-  let fromCache = speculate(cached && cachedCards, (b, s) => parseCards(opts, b, s));
+  let fromCache = speculate(cached && cachedCards, (b, s) => parseCards(opts, cachedName, b, s));
   let cancelled = false;
   let meta: DataMeta;
   let metaBytes: ArrayBuffer;
@@ -211,7 +238,7 @@ export async function loadCards(opts: LoadOptions): Promise<CardsResult> {
         return { ...(await fromCache.result), meta, stale: false };
       } catch {
         // Corrupt cache: drop it and download a fresh copy below.
-        await dropQuietly(opts.cache, [CARDS]);
+        await dropQuietly(opts.cache, [cachedName]);
         fromCache = undefined;
       }
     } else if (fromCache) {
@@ -219,7 +246,7 @@ export async function loadCards(opts: LoadOptions): Promise<CardsResult> {
       fromCache.cancel();
       cancelled = true;
     }
-    bytes = await download(opts, CARDS, "download");
+    bytes = await download(opts, cardsFileOf(meta), "download");
   } catch (err) {
     if (err instanceof SchemaError) throw err;
     if (cached && fromCache) {
@@ -227,22 +254,30 @@ export async function loadCards(opts: LoadOptions): Promise<CardsResult> {
       opts.onMeta?.(old);
       try {
         const parsed = cancelled
-          ? await reparse(opts, CARDS, (b) => parseCards(opts, b))
+          ? await reparse(opts, cachedName, (b) => parseCards(opts, cachedName, b))
           : await fromCache.result;
         return { ...parsed, meta: old, stale: true };
       } catch {
-        await dropQuietly(opts.cache, [META, CARDS]);
+        await dropQuietly(opts.cache, [META, cachedName]);
         throw new DataError(DAMAGED);
       }
     }
     throw couldNotDownload(err);
   }
   // Cards before meta: a cached meta always describes a cached cards file.
+  const name = cardsFileOf(meta);
   const storing = store(opts, meta.builtAt, [
-    [CARDS, bytes.slice(0)],
+    [name, bytes.slice(0)],
     [META, metaBytes],
-  ]);
-  const parsed = await parseCards(opts, bytes);
+  ]).then(async (saved) => {
+    // One card file is kept: the other would take space, and be preferred or fallen back to when out of date.
+    if (saved)
+      await dropQuietly(
+        opts.cache,
+        CARD_FILES.filter((f) => f !== name),
+      );
+  });
+  const parsed = await parseCards(opts, name, bytes);
   await storing;
   return { ...parsed, meta, stale: false };
 }
