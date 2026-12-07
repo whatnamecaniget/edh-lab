@@ -45,8 +45,7 @@ export const MANUAL_OVERRIDES: readonly ManualOverride[] = [
     scryfallStatus: "legal",
     since: "2026-02-09",
     reason: "Legal in the deck, banned as a companion in Commander.",
-    // TODO(owner): replace with the official Wizards announcement URL for 2026-02-09 (not verified in the repo).
-    source: "unverified",
+    source: "https://magic.wizards.com/en/news/announcements/commander-banned-and-restricted-february-9-2026",
   },
 ];
 

@@ -9,3 +9,5 @@
 | 2026-12-03 | Moxfield and Cardmarket APIs not used                                                                                                        | Moxfield API not public; Cardmarket API closed to new apps — Wants-list export instead                      |
 | 2026-12-05 | Calibration moves out of the nightly into its own dispatch/weekly workflow, cheaper games, pooled judgement                                  | Owner approved; nightly keeps its 2,000-game target, calibration only needs early-game metrics (T-084)      |
 | 2026-12-06 | Phase 7 "AI tuning": tune Forge AI settings per deck via the optimiser statistics, plus a goldfish play-policy search; T-110 decides go/stop | Owner asked for a self-learning AI; Forge AI cannot learn, so tuning with A/B tests is the feasible version |
+
+- 2026-12-08 · Shared pod table approved by the owner; build it (T-140..T-143) · public-relay signalling, no server of our own.

@@ -16,7 +16,7 @@ T-134 merged (ffbc829), data published, audit 47920048715: 0 high, card-data rou
 
 ## Needs you (owner)
 
-Pod table go-ahead; F6 live Cardmarket Wants import; Lutri override source URL; T-029 sample CSVs.
+F6 live Cardmarket Wants import; T-029 sample CSVs.
 
 ## Auto-handoff
 

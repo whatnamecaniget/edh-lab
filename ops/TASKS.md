@@ -160,7 +160,7 @@ acceptance: `node scripts/ci/lighthouse.mjs` locally shows perf ≥ 90 on three 
 - T-022 Lint: clear the 47 Biome warnings (mostly unused imports) · haiku/medium
 - T-023 Data: handle `reversible_card` layout; front_card skipped, gc:false omitted · status: done (c9bad66)
 - T-024 Core: real Vehicle/Spacecraft commander fixtures; fixtures verified vs data branch · status: done (5ef660d)
-- T-025 Core/Data: Lutri override + weekly stale-override check · status: done (ebfbbc5). Owner: fill override `source` URL
+- T-025 Core/Data: Lutri override + weekly stale-override check · status: done (ebfbbc5). Source URL added and checked 2026-12-08.
 - T-026 Web: import keyrune CSS where set symbols are first used · haiku/low
 - T-027 Data: pick a protection role tag (candidates `protects-creature`, `gives-protection` on scryfall.com/docs/tagger-tags); dropped otags: land-ramp, spot-removal, protection · haiku/medium · status: done in T-033 (protects-creature)
 - T-028 Core: text-list qty heuristics, ; CSV detection, unmatched id/name codes · status: done (fe025b5)
@@ -1219,7 +1219,7 @@ commands: pnpm check && pnpm test && pnpm build
 
 ### T-136 Fix bugs found by T-134 and T-135
 
-phase: P6 · priority: 2 · deps: T-135 · model: sonnet/medium · status: todo
+phase: P6 · priority: 2 · deps: T-135 · model: sonnet/medium · status: in_progress
 paths: apps/web/src/lib/onboarding/, apps/web/src/lib/pod/, apps/web/src/lib/data/loader.ts and its test, apps/web/e2e/app.spec.ts, apps/web/e2e/pod.spec.ts, packages/forge-runner/test/run/cli.test.ts
 goal: Fix two product bugs, one cheap data fallback and one flaky test.
 acceptance:
@@ -1232,15 +1232,15 @@ acceptance:
 commands: pnpm check && pnpm test && pnpm build
 notes: rank/perf.test.ts can still exceed 500 ms locally under outside load; if it recurs, run perf tests outside the parallel package run.
 
-## Phase 8 (proposed): shared pod table
+## Phase 8: shared pod table
 
-Owner idea, see docs/future-pod-table.md. A scope change this size needs the owner's go-ahead (ORCHESTRATOR §9): keep these `blocked` until the owner says yes, then set T-140 to `todo`.
+Owner idea, see docs/future-pod-table.md. The owner gave the go-ahead on 2026-12-08.
 
 Common rules for every card: peer messages are untrusted input (parse against a typed schema, cap sizes, never render as HTML); the host is authoritative and sends each player only what that player may see (hands and library order stay private); card identity is `oracle_id`; no server of our own and no new accounts.
 
 ### T-140 Spike: two browsers share one table over a link
 
-phase: P8 · priority: 1 · deps: none · model: sonnet/medium (review opus/high) · status: blocked
+phase: P8 · priority: 1 · deps: none · model: sonnet/medium (review opus/high) · status: in_progress
 paths: apps/web/src/routes/lab/table/, apps/web/src/lib/table/net/, apps/web/package.json, pnpm-lock.yaml, apps/web/e2e/table-net.spec.ts, docs/pod-table-spike.md
 goal: Prove the owner's group can connect. A hidden /lab/table page creates a room, shows an invite link, and syncs a shared counter and a chat line between up to 4 peers.
 acceptance:
@@ -1257,7 +1257,7 @@ notes: there is no free TURN relay, so some mobile or strict networks will not c
 
 ### T-141 Table state model (pure)
 
-phase: P8 · priority: 1 · deps: T-140 · model: opus/high (review opus/high) · status: blocked
+phase: P8 · priority: 1 · deps: T-140 · model: opus/high (review opus/high) · status: todo
 paths: packages/core/src/table/, packages/core/src/index.ts, packages/core/test/table/
 goal: A deterministic `TableState` plus `apply(state, action, actor)` for manual play, and `viewFor(state, player)` that strips hidden information.
 acceptance:
@@ -1273,7 +1273,7 @@ notes: do not extend the goldfish `GameState` (single player, typed arrays) or t
 
 ### T-142 Table screen
 
-phase: P8 · priority: 1 · deps: T-141 · model: sonnet/medium · status: blocked
+phase: P8 · priority: 1 · deps: T-141 · model: sonnet/medium · status: todo
 paths: apps/web/src/routes/lab/table/, apps/web/src/lib/table/, apps/web/e2e/table.spec.ts, scripts/ci/lib.mjs, apps/web/src/routes/lab/+page.svelte
 goal: Play a manual game on the table, phone first: your zones large, opponents compact, tap and drag or move menus.
 acceptance:
@@ -1287,7 +1287,7 @@ notes: reuse the ReplaySeat header layout, `imageIndex`, and Card, Dialog and Ma
 
 ### T-143 Lobby, invite and reconnect
 
-phase: P8 · priority: 2 · deps: T-142 · model: sonnet/medium (review opus/high) · status: blocked
+phase: P8 · priority: 2 · deps: T-142 · model: sonnet/medium (review opus/high) · status: todo
 paths: apps/web/src/lib/table/, apps/web/src/routes/lab/table/, apps/web/e2e/table.spec.ts
 goal: Seats, ready check and legality check (`evaluate` from lib/pod); a player who reloads gets their seat back; the host's reload restores the game from IndexedDB.
 acceptance:
