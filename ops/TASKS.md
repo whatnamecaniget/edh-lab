@@ -1181,7 +1181,7 @@ acceptance:
 ### T-133 Perf: routes that load card data score 44-73 in the weekly audit
 
 phase: P6 · priority: 1 · deps: T-131 · model: opus/high · status: in_progress
-paths: apps/web/src/lib/data/ (loader and any worker), apps/web/src/routes/** only where a page blocks on data, scripts/ci/audit.mjs (thresholds/notes only), apps/web/e2e/perf-data.spec.ts (new), apps/web/vite.config.ts (chunking only), apps/web/src/lib/collection-view/pipeline.ts (+ its tests), apps/web/e2e/stale-deploy.spec.ts, docs/perf-notes.md
+paths: apps/web/src/lib/data/ (loader and any worker), apps/web/src/routes/** only where a page blocks on data, scripts/ci/audit.mjs (thresholds/notes only), apps/web/e2e/perf-data.spec.ts (new), apps/web/vite.config.ts (chunking only), apps/web/src/lib/collection-view/pipeline.ts (+ its tests), apps/web/e2e/stale-deploy.spec.ts, apps/web/src/lib/components/DataGate.svelte, docs/perf-notes.md
 goal: Audit run 47756385116 (real data copied into .svelte-kit/output/client/data): Lighthouse mobile perf 44 on /collection/, /lab/goldfish/, /lab/matchups/; 45-48 on /pod/, /commanders/, /decks/, /decks/guide/; 57-73 elsewhere; home, /lab/, /lab/bench/, /lab/kit/ are 98-100. The cold first visit downloads and parses cards.json.gz (5.4 MB) and prints.json.gz (5.9 MB). Find what blocks (TBT/LCP), then fix: parse/decompress off the main thread (worker), show the page shell and skeletons first, load prints lazily (only when images/prices are shown), defer unused routes' data, cache in IndexedDB (already) so only the first visit is slow.
 acceptance:
 
@@ -1190,3 +1190,14 @@ acceptance:
 - write findings (what blocked, before/after scores per route) to docs/perf-notes.md.
   commands: pnpm check && pnpm test && MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab pnpm build; Playwright per CLAUDE.md; gh workflow run audit-weekly.yml, then poll gh run view in a sleep loop (about 20 min)
   notes: Lighthouse runs cold with simulated slow 4G, so part of the gap is the 11 MB download itself; if the score cannot reach 80 without shrinking the data, add a card-data size task (drop unused fields, split prints per set) and let the audit's cold-load threshold for data routes be 70 with the reason written in audit.mjs. Decide with evidence, not by lowering the bar first.
+
+### T-134 Shrink card data
+
+phase: P6 · priority: 3 · deps: T-133 · model: sonnet/medium · status: todo
+paths: packages/data/, apps/web/src/lib/data/ (decoding only), packages/core card model if the legality shape changes
+goal: Make a real first visit faster. The legality field is 9.4 MB of the 27.9 MB cards JSON (docs/perf-notes.md); encode it compactly without losing any legality the app reads.
+acceptance:
+
+- cards JSON is at least 6 MB smaller before gzip; a test proves decoded legality equals the old values for every card in a fixture.
+- old cached data in IndexedDB still loads or is refetched, never half-read.
+  commands: pnpm check && pnpm test && pnpm build
