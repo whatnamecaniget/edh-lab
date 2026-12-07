@@ -1,24 +1,18 @@
-# Handoff (local orchestrator, 2026-12-07, session 15 -> 16) — read this first, then ops/STATE.md, ops/TASKS.md
+# Handoff (local orchestrator, 2026-12-07, session 16 -> 17) — read this first, then ops/STATE.md, ops/TASKS.md
 
 Local rules (unchanged): repo D:\Claude\edh-lab; max 3 builder/reviewer agents; models/effort per ORCHESTRATOR §5; builders create `t/<id>` from `origin/main` (fetch first), never reuse old worktrees; a different agent reviews every task (opus/high for sim/rules/stats/workflow/security logic, sonnet/medium otherwise); after CHANGES re-review via SendMessage to the same reviewer; UI tasks: reviewer READS ALL screenshots (avg >= 8, none < 7). Windows: build `MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab pnpm build`; Playwright: start `cd apps/web && MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab ./node_modules/.bin/vite preview --port <P> --strictPort` in background, `PW_PORT=<P> PW_CHANNEL=chrome ./node_modules/.bin/playwright test e2e/<spec>`. Merge reviewed branches in the main checkout (--no-ff); push only when check, test, build ALL pass (chain with &&; `pull --rebase` flattens merge commits, avoid). Run `pnpm exec biome format --write ops docs` before committing. NEVER `gh run watch` (poll `gh run view` in a sleep loop). workflow_dispatch with big inputs: write {ref,inputs} JSON and `gh api repos/{owner}/{repo}/actions/workflows/<f>/dispatches --input file`. Owner chats with the session: answer briefly.
 
-## Done in session 16 (later part)
+## Done in session 16 (all on main, CI green at 5f118f8)
 
-Phase 6: T-130 PWA, T-131 weekly audit (audit-weekly.yml; ci-status:audit.json; data copied into .svelte-kit/output/client/data because vite preview serves that dir), T-132 onboarding merged. T-130 broke 20+ mocked-network e2e specs on CI (service worker answered mocked requests): fixed by serviceWorkers "block" in playwright.config.ts and test.use allow in pwa.spec.ts; CI green at a55ceb9. First honest audit (run 47756385116): 12 routes with perf 44-73 (data-loading routes); T-133 card written (opus/high). Pantlaza lands run (47735635229): inconclusive, see docs/optimiser-notes.md.
-
-## Earlier in session 16
-
-T-121d merged: core structural.ts (lands +-2, ramp/removal/draw +-3), optimise-request.mjs --structural (--only, --keep, size-limit drop into notSent), docs. Goldfish deltas on 30 archetypes are small (median 0.05-0.17 turns; largest -0.66 Pantlaza ramp+3), so one night is mostly inconclusive; send one pair (lands -2/+2) at a time. Nits: docs say "-" variants rank last (not always: removal-3), --only silently ignored without --structural, landsFewer fallback paths untested, plus-variants share the same cut cards.
-
-T-121c reworked (swap groups by role, not single swaps) and merged: core groups.ts (proposeGroupVariants), optimise-request.mjs --groups, docs/optimiser-notes.md "Role groups". Reviewed opus/high, APPROVE. Finding: on the 30 archetype decks groups are only 1-5 swaps (need ~6+ to be worth a night); owner decks with a collection give 1-8 and an all-group of 11-23. Optimiser.svelte still uses proposeVariants (UI not changed).
-
-## Done earlier (sessions 14-15)
-
-T-117/118/099/119/120/115/110 (STOP)/116, T-121a goldfish pre-filter, T-121b placement score; forge-nightly 47715230944 analysis in docs/optimiser-notes.md.
+T-121c role-group variants, T-121d structural variants, T-130 PWA, T-131 weekly audit, T-132 onboarding. Pantlaza lands run 47735635229 inconclusive (docs/optimiser-notes.md). e2e blocks service workers except pwa.spec.ts. audit-weekly copies data into apps/web/.svelte-kit/output/client/data (what vite preview serves). First real audit 47756385116: 12 routes perf 44-73.
 
 ## In flight
 
-Nothing. Run 47735635229 finished: Pantlaza lands+2 +0.4 points, lands-2 -2.5 points, both inconclusive (docs/optimiser-notes.md "First structural run").
+Nothing: no agents, runs or unmerged branches from this session.
+
+## Start here
+
+Owner asked (2026-12-07) for T-133 to be done in this new session. Card in ops/TASKS.md.
 
 ## Next
 
