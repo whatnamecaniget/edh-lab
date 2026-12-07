@@ -18,6 +18,8 @@ export default {
     paths: { base: base === "/" ? "" : base },
     inlineStyleThreshold: 120_000,
     version: { pollInterval: 60_000 },
+    // Production builds only; the worker caches the shell and would mask dev changes.
+    serviceWorker: { register: process.env.NODE_ENV === "production" },
     prerender: { handleHttpError: "warn" },
   },
 };
