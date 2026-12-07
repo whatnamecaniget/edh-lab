@@ -57,6 +57,9 @@ function devDataFixtures(): Plugin {
 
 const config: UserConfig = {
   plugins: [woff2Only(), devDataFixtures(), tailwindcss(), sveltekit()],
+  // Merge chunks under 20 kB into others (86 -> 41 client chunks): pages hydrate after far fewer
+  // requests, which on HTTP/1.1 or a slow link is most of their load time (T-133, docs/perf-notes.md).
+  build: { rollupOptions: { output: { experimentalMinChunkSize: 20_000 } } },
   test: { include: ["src/**/*.test.ts"], environment: "node" },
 };
 

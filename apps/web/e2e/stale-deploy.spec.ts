@@ -36,7 +36,6 @@ const cards = [
   card("Sol Ring", { mc: "{1}", mv: 1 }),
   card("Forest", { type: "Basic Land — Forest", ci: "G" }),
 ];
-const list = ["Commander", "1 Atraxa, Praetors' Voice", "", "Deck", "1 Sol Ring", "40 Forest"].join("\n");
 
 test.beforeEach(async ({ page }) => {
   await page.route(/\/data\/(meta\.json|cards\.json\.gz|prints\.json\.gz)$/, async (route) => {
@@ -59,30 +58,51 @@ test.beforeEach(async ({ page }) => {
   await page.route("https://cards.scryfall.io/**", (r) => r.abort());
 });
 
-async function prepare(page: Page): Promise<void> {
-  await page.goto(`${BASE}/lab/goldfish/`);
-  await page.getByLabel("Paste a decklist").fill(list);
-  await page.getByLabel("Games", { exact: true }).fill("100");
-  await page.evaluate(() => {
-    (window as unknown as { __alive: boolean }).__alive = true;
-  });
-}
-
 const alive = (page: Page) =>
   page.evaluate(() => (window as unknown as { __alive?: boolean }).__alive === true);
 
-test("a missing chunk reloads the page once and never shows the raw error", async ({ page }) => {
-  await prepare(page);
-  let failed = 0;
-  await page.route(/\/_app\/immutable\/.*\.js$/, (route) => {
-    if (failed++ === 0) return route.fulfill({ status: 404, body: "not found" });
-    return route.continue();
+/**
+ * The goldfish lab's own chunk: imported on demand once the page shell is up (routes/LazyPart), so a stale
+ * deploy shows up there as a failed dynamic import. Found by its content, not its hash, so the test breaks
+ * (instead of passing vacuously) if that chunk is ever folded into the page's initial scripts or renamed.
+ */
+const MARKER = "Run simulation";
+
+async function failLabChunk(page: Page, times: number) {
+  const seen = { requested: 0, failed: 0 };
+  await page.route(/\/_app\/immutable\/chunks\/.*\.js$/, async (route) => {
+    const res = await route.fetch();
+    const body = await res.text();
+    if (!body.includes(MARKER)) return route.fulfill({ response: res, body });
+    seen.requested++;
+    if (seen.failed >= times) return route.fulfill({ response: res, body });
+    seen.failed++;
+    return route.fulfill({ status: 404, body: "not found" });
   });
-  const reloaded = page.waitForEvent("load");
-  await page.getByRole("button", { name: "Run simulation" }).click();
-  await reloaded;
+  return seen;
+}
+
+/** Page loads: document requests of the main frame (the first visit plus any reload). */
+const countLoads = (page: Page) => {
+  const n = { loads: 0 };
+  page.on("request", (r) => {
+    if (r.isNavigationRequest() && r.frame() === page.mainFrame()) n.loads++;
+  });
+  return n;
+};
+
+test("a missing chunk reloads the page once and never shows the raw error", async ({ page }) => {
+  const lab = await failLabChunk(page, 1);
+  const n = countLoads(page);
+  await page.goto(`${BASE}/lab/goldfish/`);
+  // The first load fails the lab's chunk; the page reloads once and then the lab works.
+  await expect(page.getByLabel("Paste a decklist")).toBeVisible();
   await expect(page.getByRole("heading", { name: /goldfish/i }).first()).toBeVisible();
-  expect(await alive(page)).toBe(false);
+  await expect.poll(() => n.loads).toBe(2);
+  expect(lab.failed).toBe(1);
+  expect(lab.requested).toBe(2);
+  await page.waitForTimeout(500);
+  expect(n.loads).toBe(2); // exactly one reload
   await expect(page.getByText(RAW)).toHaveCount(0);
   expect(await page.evaluate(() => sessionStorage.getItem("edh-lab:stale-reload"))).not.toBeNull();
 });
@@ -91,17 +111,21 @@ for (const theme of ["dark", "light"] as const) {
   test(`a second failure shows the reload message and does not loop (${theme})`, async ({ page }) => {
     mkdirSync(SHOTS, { recursive: true });
     await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);
-    await prepare(page);
-    await page.evaluate(() => sessionStorage.setItem("edh-lab:stale-reload", String(Date.now())));
-    await page.route(/\/_app\/immutable\/.*\.js$/, (route) =>
-      route.fulfill({ status: 404, body: "not found" }),
-    );
-    await page.getByRole("button", { name: "Run simulation" }).click();
+    // A reload already happened moments ago: the guard must stop a second one.
+    await page.addInitScript(() => sessionStorage.setItem("edh-lab:stale-reload", String(Date.now())));
+    const lab = await failLabChunk(page, Number.POSITIVE_INFINITY);
+    const n = countLoads(page);
+    await page.goto(`${BASE}/lab/goldfish/`);
     await expect(page.getByTestId("update-banner")).toContainText(MESSAGE);
     await expect(page.getByRole("alert").filter({ hasText: MESSAGE })).toBeVisible();
     await expect(page.getByText(RAW)).toHaveCount(0);
+    expect(lab.failed).toBeGreaterThan(0);
+    await page.evaluate(() => {
+      (window as unknown as { __alive: boolean }).__alive = true;
+    });
     await page.waitForTimeout(500);
     expect(await alive(page)).toBe(true); // no reload happened
+    expect(n.loads).toBe(1);
     await expect(page.getByTestId("update-banner").getByRole("button", { name: "Reload" })).toBeVisible();
 
     const axe = await new AxeBuilder({ page }).analyze();
