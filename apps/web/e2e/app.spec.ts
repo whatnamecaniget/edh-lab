@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { hydrated } from "./hydrated";
 
 const BASE = process.env.BASE_PATH ?? "/edh-lab";
 
@@ -33,6 +34,7 @@ test("card images that fail to load degrade to named placeholders", async ({ pag
 for (const r of routes) {
   test(`nav link ${r.name} opens its page`, async ({ page }) => {
     await page.goto(`${BASE}/`);
+    await hydrated(page);
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: r.name }).click();
     await expect(page).toHaveURL(new RegExp(`${BASE}${r.path}$`));
     await expect(page.getByRole("heading", { level: 1, name: r.heading })).toBeVisible();
@@ -45,12 +47,14 @@ for (const r of routes) {
 
 test("theme toggle switches and persists across reloads", async ({ page }) => {
   await page.goto(`${BASE}/`);
+  await hydrated(page);
   const html = page.locator("html");
   await expect(html).toHaveAttribute("data-theme", "dark");
   await page.getByRole("button", { name: "Switch to light theme" }).click();
   await expect(html).toHaveAttribute("data-theme", "light");
   expect(await page.evaluate(() => localStorage.getItem("edh-theme"))).toBe("light");
   await page.reload();
+  await hydrated(page);
   await expect(html).toHaveAttribute("data-theme", "light");
   await page.getByRole("button", { name: "Switch to dark theme" }).click();
   await expect(html).toHaveAttribute("data-theme", "dark");
@@ -65,6 +69,9 @@ test("theme toggle works when localStorage throws", async ({ page }) => {
     });
   });
   await page.goto(`${BASE}/`);
+  // Not hydrated(): with storage blocked, Onboarding.svelte reads localStorage unguarded and its error can
+  // abort the mount before SvelteKit renders the announcer. All scripts loaded and run is the signal here.
+  await page.waitForLoadState("networkidle");
   await page.getByRole("button", { name: "Switch to light theme" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });

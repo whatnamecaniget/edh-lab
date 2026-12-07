@@ -78,6 +78,9 @@ const add = async (page: Page, name: string, text: string) => {
   await page.getByLabel("Deck name (optional)").fill(name);
   await page.getByLabel("Paste a decklist").fill(text);
   await page.getByRole("button", { name: "Add to pod" }).click();
+  // PodBoard lists the deck first and clears the form only after the share link is encoded, so the next
+  // fill can be wiped by that late clear, leaving "Add to pod" disabled. Wait for the cleared form.
+  await expect(page.getByLabel("Paste a decklist")).toHaveValue("");
 };
 
 test("empty pod shows the empty state", async ({ page }) => {

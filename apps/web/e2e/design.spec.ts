@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { hydrated } from "./hydrated";
 
 const BASE = process.env.BASE_PATH ?? "/edh-lab";
 const SHOTS = process.env.SHOT_DIR ?? "test-results/screens";
@@ -64,6 +65,7 @@ test("hero fan: every card title stays fully visible at 1440px", async ({ page }
 
 test("dialog opens and closes", async ({ page }) => {
   await page.goto(`${BASE}/lab/kit/`);
+  await hydrated(page);
   await page.getByRole("button", { name: "Open dialog" }).click();
   await expect(page.getByRole("dialog", { name: "Delete this deck?" })).toBeVisible();
   await page.getByRole("button", { name: "Keep deck" }).click();

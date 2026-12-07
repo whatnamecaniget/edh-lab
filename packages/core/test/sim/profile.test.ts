@@ -958,5 +958,5 @@ describe("performance", () => {
       `profileCard: 30,000 profiles in ${best.toFixed(0)} ms (best of 5; other processes ${otherCores.toFixed(1)} cores; bound ${bound} ms)`,
     );
     expect(best).toBeLessThan(bound);
-  });
+  }, 60_000); // five runs plus warm-up can pass the default 5 s on a loaded machine; the bound is above
 });
