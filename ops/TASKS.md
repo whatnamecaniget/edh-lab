@@ -1110,14 +1110,22 @@ acceptance:
   commands: pnpm --filter @edh-lab/forge-runner test; pnpm --filter @edh-lab/core test; pnpm check && pnpm test && MSYS_NO_PATHCONV=1 BASE_PATH=/edh-lab pnpm build
   notes: same opponents and same seats per arm already (plan.ts), so arms are comparable; pairing by group is optional, keep unpaired Welch for simplicity unless variance is clearly better paired.
 
-### T-121c Single-swap testing, successive halving, sequential stopping
+### T-121c Swap-group variants (by role) for real decks
 
-phase: P8 · priority: 2 · deps: T-121a, T-121b · model: opus/high · status: todo (write detailed paths after a and b merge)
-goal: Test single swaps (top N by goldfish estimate, then upgrader value) in rounds that drop the weakest half, combine winners, confirm on fresh seeds; stop early when a verdict is clear. Verdicts name which swap helped.
-evidence (session 15, run 47715230944, docs/optimiser-notes.md): 8 staples gave +4.2 points over 1,720 games; placement score added no power; so single swaps (about 0.5 point each) are not detectable at 728 games per arm. Rework the card around swap GROUPS and structural variants before building.
-notes: needs a multi-round request protocol (each round is a new dispatch; state in the optimise totals), alpha spending across rounds, and a plan for the owner-facing report. Card to be finished once a/b show real effect sizes.
+phase: P8 · priority: 2 · deps: T-121a, T-121b · model: opus/high · status: todo
+paths: packages/core/src/optimise/groups.ts (new), packages/core/src/optimise/index.ts, packages/core/test/optimise/groups.test.ts (new), scripts/gate/optimise-request.mjs, scripts/gate/optimise-request.test.mjs, apps/web/src/lib/optimise/model.ts (+test) only if the UI lists variants, docs/optimiser-notes.md
+goal: Replace "5 consecutive upgrader swaps" with role groups: partition the upgrader's swaps (proposeVariants' swap list) by the incoming card's role (ramp, removal, draw, other) into one variant per role group (cap 8 swaps each, owned first), plus an "all groups" variant. Each variant says which role it tests, so a verdict reads "more removal helps". Order by goldfish prefilter (T-121a), judge with the existing Welch/Holm design (T-121b).
+evidence: docs/optimiser-notes.md (session 15): 8 good cards = +4.2 points over 1,720 games; one swap is about 0.5 point and cannot be seen at 728 games per arm. Groups of 6 to 8 cards are the smallest unit worth testing.
+acceptance:
 
-### T-121d Structural variants and verdict feedback
+- `CR 903.4`/`CR 903.5b`: every group variant is a legal Commander deck in colour identity, singleton, commanders untouched (same validateCommanderDeck check as proposeVariants).
+- groups never share a swap; every variant has `group: "ramp" | "removal" | "draw" | "other" | "all"` and the swaps' reasons; deterministic.
+- optimise-request.mjs --groups builds a request from a real deck list (no weakening) with these variants, using --prefilter ordering; test covers it with fixture data.
+- docs/optimiser-notes.md: how to read a group verdict, and the minimum games needed per group size.
+  commands: pnpm --filter @edh-lab/core test; node --test scripts/gate/optimise-request.test.mjs; pnpm check && pnpm test && pnpm build
+  notes: no multi-round protocol and no successive halving (dropped: single swaps are below detectability). Keep type-only imports from apps/web in gate scripts.
+
+### T-121d Structural variants (land count, ramp/draw counts) and verdict feedback
 
 phase: P8 · priority: 3 · deps: T-121c · model: opus/high · status: todo
-goal: Variants that change land count or ramp/removal/draw counts (goldfish shows large effects there) and feed verdicts back into the upgrader's value scores.
+goal: Variants that change land count by +-2 or the ramp/removal/draw counts by +-3 (goldfish shows large effects there, so Forge can see them); run one real night on a different deck than Edgar Markov to compare goldfish rank with Forge rank; feed verdicts back into the upgrader's value scores only if the rank correlation is positive. Card to be detailed after T-121c merges.
