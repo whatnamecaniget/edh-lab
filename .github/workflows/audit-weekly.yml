@@ -38,6 +38,10 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # Same data the deployed site has, so routes load real card data (without it every data fetch 404s).
+      - name: Add data files from the data branch (skipped if missing)
+        run: bash scripts/ci/copy-data.sh apps/web/build/data
+
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
         working-directory: apps/web
