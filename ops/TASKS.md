@@ -1206,7 +1206,7 @@ acceptance:
 
 ### T-135 Stabilise flaky tests
 
-phase: P6 · priority: 1 · deps: none · model: sonnet/medium · status: in_progress
+phase: P6 · priority: 1 · deps: none · model: sonnet/medium · status: done (7c1aa36)
 paths: packages/core/test/, apps/web/e2e/, vitest/playwright config only if needed
 goal: main must not go red by chance. Fix the throughput-ratio test (CI run 47913912987), the rank perf test, pod.spec 390 light and the app.spec/design.spec click-before-hydration flakes.
 acceptance:
@@ -1216,6 +1216,21 @@ acceptance:
 - the touched specs pass 5 times in a row.
 
 commands: pnpm check && pnpm test && pnpm build
+
+### T-136 Fix bugs found by T-134 and T-135
+
+phase: P6 · priority: 2 · deps: T-135 · model: sonnet/medium · status: todo
+paths: apps/web/src/lib/onboarding/, apps/web/src/lib/pod/, apps/web/src/lib/data/loader.ts and its test, apps/web/e2e/app.spec.ts, apps/web/e2e/pod.spec.ts, packages/forge-runner/test/run/cli.test.ts
+goal: Fix two product bugs, one cheap data fallback and one flaky test.
+acceptance:
+
+- Onboarding.svelte guards `localStorage`; with storage blocked the home page has no page errors, and the app.spec test uses `hydrated()`.
+- PodBoard.add() keeps what is typed while a deck is being added, and a double click adds it once.
+- a first visit where cards.v2.json.gz fails to download falls back to cards.json.gz (T-134 nit 1).
+- forge-runner cli.test.ts no longer times out under parallel load (EBUSY on cleanup).
+
+commands: pnpm check && pnpm test && pnpm build
+notes: rank/perf.test.ts can still exceed 500 ms locally under outside load; if it recurs, run perf tests outside the parallel package run.
 
 ## Phase 8 (proposed): shared pod table
 
