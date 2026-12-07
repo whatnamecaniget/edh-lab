@@ -46,7 +46,12 @@ describe("argument helpers", () => {
   });
 });
 
-describe("plan → run-shard → merge (CLIs, fake Forge)", () => {
+// These tests start many node processes (the fake Forge, run-game.mjs): under a parallel `pnpm test` that takes
+// far longer than vitest's 5 s. A timed-out test also leaves its processes running inside the temp dir, and
+// `cleanTmp` then fails with EBUSY on Windows.
+const SPAWNS = { timeout: 60_000 };
+
+describe("plan → run-shard → merge (CLIs, fake Forge)", SPAWNS, () => {
   it("plans a night, plays each shard and publishes the merged files", async () => {
     const root = tmp();
     const archetypes = gauntlet(Array.from({ length: 6 }, (_, i) => deck(`arch-${i + 1}`)));
@@ -623,7 +628,7 @@ describe("plan → run-shard → merge (CLIs, fake Forge)", () => {
   });
 });
 
-describe("scripts/forge/run-game.mjs", () => {
+describe("scripts/forge/run-game.mjs", SPAWNS, () => {
   const script = join(import.meta.dirname, "..", "..", "..", "..", "scripts", "forge", "run-game.mjs");
   const run = (args: string[], env: Record<string, string> = {}) =>
     spawnSync(process.execPath, [script, ...args], { encoding: "utf8", env: { ...process.env, ...env } });

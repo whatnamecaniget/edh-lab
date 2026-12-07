@@ -212,7 +212,7 @@ async function reparse<T>(
 /**
  * Load the cards (one record per oracle card). Always asks for meta.json; downloads the card file it names only
  * when `builtAt` differs from the cached copy. If the network fails and a cache exists, uses it and marks
- * the result stale. Printings are separate (loadPrints), so pages without prices never download them.
+ * the result stale; without a cache, a failed compact download falls back to CARDS. Printings are separate (loadPrints), so pages without prices never download them.
  */
 export async function loadCards(opts: LoadOptions): Promise<CardsResult> {
   // Ask the network while the cache is read: the worker behind the cache may still be starting.
@@ -229,6 +229,7 @@ export async function loadCards(opts: LoadOptions): Promise<CardsResult> {
   let meta: DataMeta;
   let metaBytes: ArrayBuffer;
   let bytes: ArrayBuffer;
+  let name: string;
   try {
     metaBytes = await metaDownload;
     meta = parseMeta(metaBytes);
@@ -246,7 +247,15 @@ export async function loadCards(opts: LoadOptions): Promise<CardsResult> {
       fromCache.cancel();
       cancelled = true;
     }
-    bytes = await download(opts, cardsFileOf(meta), "download");
+    name = cardsFileOf(meta);
+    try {
+      bytes = await download(opts, name, "download");
+    } catch (err) {
+      // With no cached copy to fall back on, the original file (still published) is better than an error.
+      if (fromCache || name === CARDS) throw err;
+      name = CARDS;
+      bytes = await download(opts, name, "download");
+    }
   } catch (err) {
     if (err instanceof SchemaError) throw err;
     if (cached && fromCache) {
@@ -265,7 +274,6 @@ export async function loadCards(opts: LoadOptions): Promise<CardsResult> {
     throw couldNotDownload(err);
   }
   // Cards before meta: a cached meta always describes a cached cards file.
-  const name = cardsFileOf(meta);
   const storing = store(opts, meta.builtAt, [
     [name, bytes.slice(0)],
     [META, metaBytes],

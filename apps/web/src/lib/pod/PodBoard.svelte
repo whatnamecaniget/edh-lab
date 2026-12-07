@@ -142,13 +142,15 @@ const add = async (): Promise<void> => {
     addError = "No cards in this list matched the card data. Check the list and try again.";
     return;
   }
-  await persist((s) => s.put(rec));
-  await commit([...records, rec]);
+  // Clear the form before the first await: what is typed while saving is kept, and a second click of a
+  // double click finds an empty list.
   name = "";
   url = "";
   text = "";
   fetchedFrom = null;
   fetchError = "";
+  await persist((s) => s.put(rec));
+  await commit([...records, rec]);
 };
 
 const remove = async (id: string): Promise<void> => {

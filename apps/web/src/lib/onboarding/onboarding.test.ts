@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { CollectionStore } from "../collection/store";
 import { clearDemo, keysToClear, loadDemo, parseMarker } from "./demo";
 import { onboardingState } from "./steps";
+import { readStored, removeStored, writeStored } from "./storage";
 
 const none = { collectionLines: 0, commandersVisited: false, decks: 0 };
 const ticks = (f: Parameters<typeof onboardingState>[0]) => onboardingState(f).steps.map((s) => s.done);
@@ -99,5 +100,33 @@ describe("demo collection", () => {
     expect(parseMarker("{")).toBeNull();
     expect(parseMarker('{"rows":3}')).toBeNull();
     expect(parseMarker('{"rows":[{"key":"k","qty":2},5]}')).toEqual({ rows: [{ key: "k", qty: 2 }] });
+  });
+});
+
+describe("onboarding storage", () => {
+  const refuse = (): never => {
+    throw new Error("blocked");
+  };
+  const blocked = { getItem: refuse, setItem: refuse, removeItem: refuse };
+
+  it("reads, writes and removes values", () => {
+    const m = new Map<string, string>();
+    const s = {
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+      removeItem: (k: string) => void m.delete(k),
+    };
+    writeStored("k", "1", s);
+    expect(readStored("k", s)).toBe("1");
+    removeStored("k", s);
+    expect(readStored("k", s)).toBeNull();
+  });
+
+  it("never throws when storage is blocked or missing", () => {
+    for (const s of [blocked, undefined]) {
+      expect(readStored("k", s)).toBeNull();
+      expect(() => writeStored("k", "1", s)).not.toThrow();
+      expect(() => removeStored("k", s)).not.toThrow();
+    }
   });
 });
