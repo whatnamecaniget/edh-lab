@@ -1079,7 +1079,7 @@ Evidence: Gate P5 F12 passed thinly: restoring 8 top staples gave +3.8 points (p
 
 ### T-121a Goldfish pre-filter for optimiser variants
 
-phase: P8 · priority: 2 · deps: T-099 · model: opus/high · status: todo
+phase: P8 · priority: 2 · deps: T-099 · model: opus/high · status: done
 paths: packages/core/src/optimise/prefilter.ts (new), packages/core/src/optimise/index.ts, packages/core/test/optimise/prefilter.test.ts (new), apps/web/src/lib/optimise/model.ts (+ model.test.ts), apps/web/src/lib/optimise/Optimiser.svelte, scripts/gate/optimise-request.mjs (+ test), docs/optimiser-notes.md (new)
 goal: Over-generate variants (proposeVariants with a large k), score each with the goldfish engine on identical seeds against the baseline deck, and send only the top MAX_VARIANTS to Forge. Forge stays the only judge; goldfish only chooses which variants get tested.
 acceptance:
@@ -1096,7 +1096,7 @@ acceptance:
 
 ### T-121b Placement score instead of win/loss only
 
-phase: P8 · priority: 2 · deps: T-099 · model: opus/high · status: todo
+phase: P8 · priority: 2 · deps: T-099 · model: opus/high · status: done
 paths: packages/forge-runner/src/parse/*, packages/forge-runner/src/run/pod.ts, merge.ts, plan.ts (only as needed), their tests under packages/forge-runner/test, packages/core/src/optimise/types.ts, judge.ts, design.ts, their tests, apps/web/src/lib/forge/results.ts, apps/web/src/lib/optimise/model.ts (+ tests), docs/optimiser-notes.md
 goal: Extract per-game placement (1st..4th by elimination order, game winner is 1st) for the seat under test and judge variants on mean placement score as well as win rate, so each game carries more than one bit.
 acceptance:
@@ -1112,7 +1112,7 @@ acceptance:
 
 ### T-121c Swap-group variants (by role) for real decks
 
-phase: P8 · priority: 2 · deps: T-121a, T-121b · model: opus/high · status: todo
+phase: P8 · priority: 2 · deps: T-121a, T-121b · model: opus/high · status: done
 paths: packages/core/src/optimise/groups.ts (new), packages/core/src/optimise/index.ts, packages/core/test/optimise/groups.test.ts (new), scripts/gate/optimise-request.mjs, scripts/gate/optimise-request.test.mjs, apps/web/src/lib/optimise/model.ts (+test) only if the UI lists variants, docs/optimiser-notes.md
 goal: Replace "5 consecutive upgrader swaps" with role groups: partition the upgrader's swaps (proposeVariants' swap list) by the incoming card's role (ramp, removal, draw, other) into one variant per role group (cap 8 swaps each, owned first), plus an "all groups" variant. Each variant says which role it tests, so a verdict reads "more removal helps". Order by goldfish prefilter (T-121a), judge with the existing Welch/Holm design (T-121b).
 evidence: docs/optimiser-notes.md (session 15): 8 good cards = +4.2 points over 1,720 games; one swap is about 0.5 point and cannot be seen at 728 games per arm. Groups of 6 to 8 cards are the smallest unit worth testing.
@@ -1127,7 +1127,7 @@ acceptance:
 
 ### T-121d Structural variants (land count, ramp/removal/draw counts)
 
-phase: P8 · priority: 3 · deps: T-121c · model: opus/high · status: todo
+phase: P8 · priority: 3 · deps: T-121c · model: opus/high · status: done
 paths: packages/core/src/optimise/structural.ts (new), packages/core/src/optimise/index.ts, packages/core/test/optimise/structural.test.ts (new), scripts/gate/optimise-request.mjs, scripts/gate/optimise-request.test.mjs, docs/optimiser-notes.md
 goal: Variants that change the deck's shape, not its cards one by one: land count -2/+2 (cut the weakest spell or the worst land, add a basic of the colours most needed by the mana costs) and role counts +-3 (swap the lowest-ranked non-role spells for the best in-identity ramp / removal / draw cards, or the reverse). Goldfish shows large effects here, so Forge can see them. Each variant has `group: "lands-2" | "lands+2" | "ramp+3" | ...` and a label. Scored with the existing prefilter, judged with the existing design.
 acceptance:
@@ -1141,7 +1141,7 @@ acceptance:
 
 ### T-130 PWA: manifest, icons, offline shell
 
-phase: P6 · priority: 1 · deps: none · model: sonnet/medium · status: todo
+phase: P6 · priority: 1 · deps: none · model: sonnet/medium · status: done
 paths: apps/web/static/ (manifest.webmanifest, icons), apps/web/src/service-worker.ts (new), apps/web/src/app.html, apps/web/e2e/pwa.spec.ts (new), apps/web/svelte.config.js only if needed for the service worker
 goal: The app installs to the home screen and the shell (HTML, JS, CSS, fonts, favicons) loads offline after the first visit. Card data and card images are NOT precached; card data (cards.json.gz from the data branch / site) is cached on first fetch (stale-while-revalidate) so a returning user works offline.
 acceptance:
@@ -1155,7 +1155,7 @@ acceptance:
 
 ### T-131 Weekly audit workflow
 
-phase: P6 · priority: 1 · deps: none · model: sonnet/medium · status: todo
+phase: P6 · priority: 1 · deps: none · model: sonnet/medium · status: done
 paths: .github/workflows/audit-weekly.yml (new), scripts/ci/audit.mjs (new), scripts/ci/audit.test.mjs (new), ops/STATE.md only for a line about it
 goal: A weekly (and manual) workflow that builds the site and audits every route (not only home): Lighthouse perf/a11y/best-practices/SEO, axe (serious/critical), JS bundle size per route against a budget, broken internal links, console errors. Writes audit.json to the ci-status branch (same publish pattern as ci.yml) with a severity per finding (high: axe serious/critical, a11y < 90, perf < 80, console error, broken link; medium: perf 80-89, bundle over budget).
 acceptance:
@@ -1168,7 +1168,7 @@ acceptance:
 
 ### T-132 First-run onboarding
 
-phase: P6 · priority: 2 · deps: none · model: sonnet/medium · status: todo
+phase: P6 · priority: 2 · deps: none · model: sonnet/medium · status: done
 paths: apps/web/src/routes/+page.svelte, apps/web/src/lib/onboarding/ (new), apps/web/e2e/onboarding.spec.ts (new)
 goal: A new visitor with an empty collection sees three steps on the home page (1 import your collection, 2 pick a commander, 3 build and check a deck), each linking to the right page, ticked automatically from IndexedDB state; dismissible; hidden once all three are done. Includes the empty-state copy and a sample-collection button that loads a tiny demo collection into a clearly marked demo state that can be cleared.
 acceptance:
@@ -1180,7 +1180,7 @@ acceptance:
 
 ### T-133 Perf: routes that load card data score 44-73 in the weekly audit
 
-phase: P6 · priority: 1 · deps: T-131 · model: opus/high · status: in_progress
+phase: P6 · priority: 1 · deps: T-131 · model: opus/high · status: done (merge fd378c4; audit 47907642128: 0 high, 8 routes at 80-83)
 paths: apps/web/src/lib/data/ (loader and any worker), apps/web/src/routes/** only where a page blocks on data, scripts/ci/audit.mjs (thresholds/notes only), apps/web/e2e/perf-data.spec.ts (new), apps/web/vite.config.ts (chunking only), apps/web/src/lib/collection-view/pipeline.ts (+ its tests), apps/web/e2e/stale-deploy.spec.ts, apps/web/src/lib/components/DataGate.svelte, docs/perf-notes.md
 goal: Audit run 47756385116 (real data copied into .svelte-kit/output/client/data): Lighthouse mobile perf 44 on /collection/, /lab/goldfish/, /lab/matchups/; 45-48 on /pod/, /commanders/, /decks/, /decks/guide/; 57-73 elsewhere; home, /lab/, /lab/bench/, /lab/kit/ are 98-100. The cold first visit downloads and parses cards.json.gz (5.4 MB) and prints.json.gz (5.9 MB). Find what blocks (TBT/LCP), then fix: parse/decompress off the main thread (worker), show the page shell and skeletons first, load prints lazily (only when images/prices are shown), defer unused routes' data, cache in IndexedDB (already) so only the first visit is slow.
 acceptance:
@@ -1193,11 +1193,13 @@ acceptance:
 
 ### T-134 Shrink card data
 
-phase: P6 · priority: 3 · deps: T-133 · model: sonnet/medium · status: todo
-paths: packages/data/, apps/web/src/lib/data/ (decoding only), packages/core card model if the legality shape changes
-goal: Make a real first visit faster. The legality field is 9.4 MB of the 27.9 MB cards JSON (docs/perf-notes.md); encode it compactly without losing any legality the app reads.
+phase: P6 · priority: 2 · deps: T-133 · model: sonnet/medium (review opus/high) · status: in_progress
+paths: packages/data/, apps/web/src/lib/data/ (decoding only), packages/core (card model and legality readers, only if the shape changes), any other reader of cards.json (forge-runner, guide, scripts), docs/perf-notes.md
+goal: Make a first visit faster and lift the 8 card-data routes (80-83 in audit 47907642128). The legality field is 9.4 MB of the 27.9 MB cards JSON (docs/perf-notes.md); encode it compactly without losing any legality the app reads.
 acceptance:
 
-- cards JSON is at least 6 MB smaller before gzip; a test proves decoded legality equals the old values for every card in a fixture.
+- cards JSON is at least 6 MB smaller before gzip, measured on the real data branch; a test proves decoded legality equals the old values for every card in a fixture.
 - old cached data in IndexedDB still loads or is refetched, never half-read.
+- an already-installed old app (service-worker cached JS) does not break when the nightly publishes the new format, and the new app works with the old data file still on the data branch.
+- every reader of cards.json is updated.
   commands: pnpm check && pnpm test && pnpm build
