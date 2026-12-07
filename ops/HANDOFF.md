@@ -4,6 +4,8 @@ Local rules (unchanged): repo D:\Claude\edh-lab; max 3 builder/reviewer agents; 
 
 ## Done in session 16
 
+T-121d merged: core structural.ts (lands +-2, ramp/removal/draw +-3), optimise-request.mjs --structural (--only, --keep, size-limit drop into notSent), docs. Goldfish deltas on 30 archetypes are small (median 0.05-0.17 turns; largest -0.66 Pantlaza ramp+3), so one night is mostly inconclusive; send one pair (lands -2/+2) at a time. Nits: docs say "-" variants rank last (not always: removal-3), --only silently ignored without --structural, landsFewer fallback paths untested, plus-variants share the same cut cards.
+
 T-121c reworked (swap groups by role, not single swaps) and merged: core groups.ts (proposeGroupVariants), optimise-request.mjs --groups, docs/optimiser-notes.md "Role groups". Reviewed opus/high, APPROVE. Finding: on the 30 archetype decks groups are only 1-5 swaps (need ~6+ to be worth a night); owner decks with a collection give 1-8 and an all-group of 11-23. Optimiser.svelte still uses proposeVariants (UI not changed).
 
 ## Done earlier (sessions 14-15)
@@ -16,7 +18,7 @@ Nothing.
 
 ## Next
 
-1. T-121d: structural variants (land count +-2, ramp/removal/draw +-3) in core + optimise-request; then a real run on a different deck than Edgar Markov; compare goldfish rank with Forge rank. Card in TASKS.md.
+1. Real run: forge-nightly with `--structural --only lands-2,lands+2` on a deck other than Edgar Markov (dispatch via JSON file + gh api); record goldfish rank vs Forge rank in docs/optimiser-notes.md. Phase 8 cards are otherwise done; check docs/PLAN.md for P6 polish/hardening gate (weekly audit) next.
 2. Optional: Optimiser page uses group variants (T-121c nits: guard in groupSwaps for shared in/out card; 60k request-size test on --groups path; docs sentence on sequential upgrader scoring).
 3. Backlog: nits from T-121 reviews (decidedBy hardcodes alpha 0.05 in model.ts; no screenshot of a score-decided card), T-110 clock-rule threshold nit; T-095 nits; flaky e2e pod.spec 390 light; rank perf test flake; Mishra's Bauble/Coiling Oracle/Mystic Confluence models; T-100 nits; tune.test.mjs does not assert policy options; optimise-gate imports apps/web optimise/model.ts (keep type-only imports there).
 
