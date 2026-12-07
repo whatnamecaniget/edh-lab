@@ -31,8 +31,9 @@ export interface ParsedPrints {
 
 /** Decompress, parse and index one data file. The worker backend may detach (transfer) the bytes. */
 export interface Parser {
-  cards(bytes: ArrayBuffer): Promise<ParsedCards>;
-  prints(bytes: ArrayBuffer): Promise<ParsedPrints>;
+  /** `signal` aborts a parse whose result is no longer wanted (stops the work and its hand-over). */
+  cards(bytes: ArrayBuffer, signal?: AbortSignal): Promise<ParsedCards>;
+  prints(bytes: ArrayBuffer, signal?: AbortSignal): Promise<ParsedPrints>;
 }
 
 export interface Progress {
@@ -127,33 +128,59 @@ const dropQuietly = async (cache: FileCache, names: string[]) => {
   for (const name of names) await cache.delete(name).catch(() => undefined);
 };
 
-async function parseCards(opts: LoadOptions, bytes: ArrayBuffer): Promise<ParsedCards> {
+async function parseCards(opts: LoadOptions, bytes: ArrayBuffer, signal?: AbortSignal): Promise<ParsedCards> {
   opts.onProgress?.({ file: CARDS, phase: "parse", loaded: bytes.byteLength });
-  return opts.parse.cards(bytes);
+  return opts.parse.cards(bytes, signal);
 }
 
-async function parsePrints(opts: LoadOptions, bytes: ArrayBuffer): Promise<ParsedPrints> {
+async function parsePrints(
+  opts: LoadOptions,
+  bytes: ArrayBuffer,
+  signal?: AbortSignal,
+): Promise<ParsedPrints> {
   opts.onProgress?.({ file: PRINTS, phase: "parse", loaded: bytes.byteLength });
-  return opts.parse.prints(bytes);
+  return opts.parse.prints(bytes, signal);
 }
 
-/** Store fresh downloads; a failed write only costs a re-download next time. */
+/**
+ * Store fresh downloads, in order, stopping at the first failed write: a later file (meta.json) must never
+ * describe an earlier one that was not saved. A failed write only costs a re-download next time.
+ */
 async function store(opts: LoadOptions, builtAt: string, files: [string, ArrayBuffer][]): Promise<void> {
   for (const [name, bytes] of files) {
-    await opts.cache.put({ name, builtAt, bytes }).catch(() => undefined);
+    try {
+      await opts.cache.put({ name, builtAt, bytes });
+    } catch {
+      return;
+    }
   }
 }
 
 /**
  * Parse a cached file straight away, before meta.json says whether it is current: the IndexedDB read,
- * parse and hand-over then overlap the meta round trip. The result is only used if the copy turns
- * out to be current (or the network is down); a failure is handled where it is awaited.
+ * parse and hand-over then overlap the meta round trip. `cancel()` stops it once the copy is known to be
+ * out of date. A failure is handled where the result is awaited.
  */
-function speculate<T>(cached: CachedFile | undefined, parse: (bytes: ArrayBuffer) => Promise<T>) {
+function speculate<T>(
+  cached: CachedFile | undefined,
+  parse: (bytes: ArrayBuffer, signal: AbortSignal) => Promise<T>,
+): { result: Promise<T>; cancel(): void } | undefined {
   if (!cached) return undefined;
-  const parsed = parse(cached.bytes);
-  parsed.catch(() => undefined);
-  return parsed;
+  const ctrl = new AbortController();
+  const result = parse(cached.bytes, ctrl.signal);
+  result.catch(() => undefined);
+  return { result, cancel: () => ctrl.abort() };
+}
+
+/** Read and parse the cached copy again (after a speculative parse of it was cancelled). */
+async function reparse<T>(
+  opts: LoadOptions,
+  name: string,
+  parse: (bytes: ArrayBuffer) => Promise<T>,
+): Promise<T> {
+  const file = await getQuietly(opts.cache, name);
+  if (!file) throw new DataError(DAMAGED);
+  return parse(file.bytes);
 }
 
 /**
@@ -170,7 +197,8 @@ export async function loadCards(opts: LoadOptions): Promise<CardsResult> {
     getQuietly(opts.cache, CARDS),
   ]);
   const cached = cachedMeta && cachedCards ? { meta: cachedMeta, builtAt: cachedCards.builtAt } : undefined;
-  let fromCache = speculate(cached && cachedCards, (b) => parseCards(opts, b));
+  let fromCache = speculate(cached && cachedCards, (b, s) => parseCards(opts, b, s));
+  let cancelled = false;
   let meta: DataMeta;
   let metaBytes: ArrayBuffer;
   let bytes: ArrayBuffer;
@@ -180,12 +208,16 @@ export async function loadCards(opts: LoadOptions): Promise<CardsResult> {
     opts.onMeta?.(meta);
     if (fromCache && cached?.builtAt === meta.builtAt) {
       try {
-        return { ...(await fromCache), meta, stale: false };
+        return { ...(await fromCache.result), meta, stale: false };
       } catch {
         // Corrupt cache: drop it and download a fresh copy below.
         await dropQuietly(opts.cache, [CARDS]);
         fromCache = undefined;
       }
+    } else if (fromCache) {
+      // Out of date: stop parsing it and handing it to the page.
+      fromCache.cancel();
+      cancelled = true;
     }
     bytes = await download(opts, CARDS, "download");
   } catch (err) {
@@ -194,7 +226,10 @@ export async function loadCards(opts: LoadOptions): Promise<CardsResult> {
       const old = parseMeta(cached.meta.bytes);
       opts.onMeta?.(old);
       try {
-        return { ...(await fromCache), meta: old, stale: true };
+        const parsed = cancelled
+          ? await reparse(opts, CARDS, (b) => parseCards(opts, b))
+          : await fromCache.result;
+        return { ...parsed, meta: old, stale: true };
       } catch {
         await dropQuietly(opts.cache, [META, CARDS]);
         throw new DataError(DAMAGED);
@@ -223,15 +258,19 @@ export async function loadPrints(
   meta: DataMeta | Promise<DataMeta>,
 ): Promise<PrintsResult> {
   const cached = await getQuietly(opts.cache, PRINTS);
-  let fromCache = speculate(cached, (b) => parsePrints(opts, b));
+  let fromCache = speculate(cached, (b, s) => parsePrints(opts, b, s));
+  let cancelled = false;
   const { builtAt } = await meta;
   if (fromCache && cached?.builtAt === builtAt) {
     try {
-      return { ...(await fromCache), stale: false };
+      return { ...(await fromCache.result), stale: false };
     } catch {
       await dropQuietly(opts.cache, [PRINTS]);
       fromCache = undefined;
     }
+  } else if (fromCache) {
+    fromCache.cancel();
+    cancelled = true;
   }
   let bytes: ArrayBuffer;
   try {
@@ -239,7 +278,10 @@ export async function loadPrints(
   } catch (err) {
     if (fromCache) {
       try {
-        return { ...(await fromCache), stale: true };
+        const parsed = cancelled
+          ? await reparse(opts, PRINTS, (b) => parsePrints(opts, b))
+          : await fromCache.result;
+        return { ...parsed, stale: true };
       } catch {
         await dropQuietly(opts.cache, [PRINTS]);
         throw new DataError(DAMAGED);

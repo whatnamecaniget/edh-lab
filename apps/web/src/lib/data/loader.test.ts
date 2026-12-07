@@ -22,7 +22,9 @@ const gz = (v: unknown): ArrayBuffer => {
 class MemCache implements FileCache {
   files = new Map<string, CachedFile>();
   async get(name: string) {
-    return this.files.get(name);
+    // Like IndexedDB: every read is a fresh copy (the parser may detach what it is given).
+    const f = this.files.get(name);
+    return f && { ...f, bytes: f.bytes.slice(0) };
   }
   async put(f: CachedFile) {
     this.files.set(f.name, f);
@@ -144,6 +146,37 @@ describe("loadCards", () => {
     const r = await loadCards({ fetch: fetcher, base: "", cache, parse: spying });
     expect(order).toEqual(["parse", "meta"]);
     expect(r.stale).toBe(false);
+  });
+
+  it("stops parsing the cached cards once meta.json shows they are out of date", async () => {
+    const cache = new MemCache();
+    await loadCards(opts(server("t1"), cache));
+    const signals: (AbortSignal | undefined)[] = [];
+    const spying: Parser = {
+      ...parse,
+      cards: (b, signal) => {
+        signals.push(signal);
+        return parse.cards(b, signal);
+      },
+    };
+    const r = await loadCards({ ...opts(server("t2"), cache), parse: spying });
+    expect(r.cards[0]?.name).toBe("Card t2");
+    expect(signals).toHaveLength(2); // the speculative parse of the cache, then the download
+    expect(signals[0]?.aborted).toBe(true);
+    expect(signals[1]?.aborted ?? false).toBe(false);
+  });
+
+  it("does not record the new build when the cards could not be saved", async () => {
+    const cache = new MemCache();
+    await loadCards(opts(server("t1"), cache));
+    const put = cache.put.bind(cache);
+    cache.put = async (f) => {
+      if (f.name === "cards.json.gz") throw new Error("quota");
+      return put(f);
+    };
+    await loadCards(opts(server("t2"), cache));
+    expect(cache.files.get("meta.json")?.builtAt).toBe("t1");
+    expect(cache.files.get("cards.json.gz")?.builtAt).toBe("t1");
   });
 
   it("warm load with the same builtAt only requests meta", async () => {
@@ -289,6 +322,22 @@ describe("loadPrints", () => {
     const r = await loadPrints(opts(s, cache), Promise.resolve(meta("t1")));
     expect(s.requests).toEqual([]);
     expect(r.prints[0]?.id).toBe("p-t1");
+  });
+
+  it("stops parsing the cached printings once they are known to be out of date", async () => {
+    const cache = new MemCache();
+    await loadPrints(opts(server("t1"), cache), meta("t1"));
+    const signals: (AbortSignal | undefined)[] = [];
+    const spying: Parser = {
+      ...parse,
+      prints: (b, signal) => {
+        signals.push(signal);
+        return parse.prints(b, signal);
+      },
+    };
+    const r = await loadPrints({ ...opts(server("t2"), cache), parse: spying }, meta("t2"));
+    expect(r.prints[0]?.id).toBe("p-t2");
+    expect(signals[0]?.aborted).toBe(true);
   });
 
   it("refetches when the cards moved to a newer build", async () => {

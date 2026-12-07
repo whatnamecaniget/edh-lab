@@ -8,7 +8,9 @@ export type WorkerRequest =
   | { id: number; op: "get"; name: string }
   | { id: number; op: "put"; file: CachedFile }
   | { id: number; op: "delete"; name: string }
-  | { id: number; op: "parse"; kind: FileKind; bytes: ArrayBuffer; chunk: number };
+  | { id: number; op: "parse"; kind: FileKind; bytes: ArrayBuffer; chunk: number }
+  /** Stop parse `target`: no more chunks are sent for it. */
+  | { id: number; op: "cancel"; target: number };
 
 /**
  * A parse answers with several `chunk` messages and then one `done`. Each message is its own task on

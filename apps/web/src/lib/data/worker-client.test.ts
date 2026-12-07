@@ -6,6 +6,21 @@ import type { WorkerReply, WorkerRequest } from "./protocol";
 import { CHUNK, createDataBackend } from "./worker-client";
 import { handleRequest } from "./worker-handler";
 
+describe("worker handler", () => {
+  it("stops sending chunks of a parse once it is cancelled", async () => {
+    const cards = Array.from({ length: 5000 }, (_, i) => ({ oid: `o${i}`, name: `Card ${i}` }));
+    const b = gzipSync(JSON.stringify(cards));
+    const bytes = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
+    const seen: string[] = [];
+    await handleRequest({ id: 1, op: "parse", kind: "cards", bytes, chunk: 1000 }, new MemCache(), (msg) => {
+      seen.push(msg.kind);
+      // the page cancels as soon as the first chunk arrives
+      if (seen.length === 1) void handleRequest({ id: 2, op: "cancel", target: 1 }, new MemCache(), () => {});
+    });
+    expect(seen).toEqual(["chunk"]);
+  });
+});
+
 class MemCache implements FileCache {
   files = new Map<string, CachedFile>();
   async get(name: string) {
@@ -119,9 +134,20 @@ describe("data backend (worker)", () => {
     ).rejects.toThrow();
   });
 
-  it("a worker script that fails to load rejects with the reload message", async () => {
+  it("a worker that cannot start says so (it is inlined, so this is not a stale deploy)", async () => {
     vi.stubGlobal("Worker", FakeWorker);
     FakeWorker.failLoad = true;
-    await expect(createDataBackend().cache.get("meta.json")).rejects.toThrow(/The app was updated/);
+    const p = createDataBackend().cache.get("meta.json");
+    await expect(p).rejects.toThrow(/could not start/);
+    await expect(p).rejects.not.toThrow(/The app was updated/);
+  });
+
+  it("an aborted parse rejects at once and hands over no more chunks", async () => {
+    vi.stubGlobal("Worker", FakeWorker);
+    const cards = Array.from({ length: CHUNK.cards * 5 }, (_, i) => card(i));
+    const ctrl = new AbortController();
+    const p = createDataBackend().parse.cards(gz(cards), ctrl.signal);
+    ctrl.abort();
+    await expect(p).rejects.toThrow(/cancelled/);
   });
 });

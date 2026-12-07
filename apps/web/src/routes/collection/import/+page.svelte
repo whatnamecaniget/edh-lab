@@ -57,11 +57,11 @@ onMount(() => {
 // The form works before the card data is in (T-133): Preview waits for it if needed.
 let waiting = $state(false);
 const dataNote = $derived(
-  cardData.status === "error"
+  cardData.status === "error" || cardData.printsStatus === "error"
     ? ""
     : !cardData.printsReady
       ? "Loading card data…"
-      : cardData.stale
+      : cardData.stale || cardData.printsStale
         ? "Offline: using card data from your last visit."
         : "",
 );
@@ -206,10 +206,11 @@ const restore = async (e: Event) => {
 		<p class="muted note" role="status" data-testid="data-note">{dataNote}</p>
 	</Panel>
 
-	{#if cardData.status === 'error'}
+	{#if cardData.status === 'error' || cardData.printsStatus === 'error'}
+		<!-- Matching by Scryfall id or set + number needs the printings, so either failure stops Preview. -->
 		<div data-testid="data-error">
-			<Banner tone="error" title="Card data did not load">{cardData.error}</Banner>
-			<div class="retry"><Button onclick={() => cardData.reload()}>Try again</Button></div>
+			<Banner tone="error" title="Card data did not load">{cardData.error ?? cardData.printsError}</Banner>
+			<div class="retry"><Button onclick={() => cardData.loadPrints()}>Try again</Button></div>
 		</div>
 	{/if}
 

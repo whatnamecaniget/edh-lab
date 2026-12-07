@@ -1,5 +1,5 @@
 import type { CompactCard, CompactPrint } from "@edh-lab/core";
-import { loadChunk, staleMessage } from "../stale";
+import { loadChunk } from "../stale";
 // Inlined (a Blob URL at runtime): starting the worker costs no network round trip, which on a cold
 // visit was the slowest step before cached card data could be read (T-133).
 import DataWorker from "./data.worker.ts?worker&inline";
@@ -62,40 +62,65 @@ export function createDataBackend(): DataBackend {
       if (msg.kind === "error") p.reject(new Error(msg.error));
       else p.resolve(p.finish ? p.finish() : msg.value);
     };
-    // An error event without a message means the worker could not start.
-    w.onerror = (e) => failAll(staleMessage(e.message));
+    w.onerror = (e) => failAll(e.message || "The card data worker could not start. Reload to try again.");
     return w;
   };
 
-  const call = <T>(req: Request, transfer: Transferable[] = [], extra: Partial<Pending> = {}): Promise<T> =>
+  const call = <T>(
+    req: Request,
+    transfer: Transferable[] = [],
+    extra: Partial<Pending> = {},
+    signal?: AbortSignal,
+  ): Promise<T> =>
     new Promise<T>((resolve, reject) => {
+      if (signal?.aborted) return reject(new DOMException("Parse cancelled", "AbortError"));
       worker ??= start();
+      const w = worker;
       const id = next++;
       pending.set(id, { resolve: resolve as (v: unknown) => void, reject, ...extra });
-      worker.postMessage({ ...req, id }, transfer);
+      signal?.addEventListener(
+        "abort",
+        () => {
+          if (!pending.delete(id)) return;
+          w.postMessage({ op: "cancel", target: id, id: next++ });
+          reject(new DOMException("Parse cancelled", "AbortError"));
+        },
+        { once: true },
+      );
+      w.postMessage({ ...req, id }, transfer);
     });
 
-  const cards = (bytes: ArrayBuffer): Promise<ParsedCards> => {
+  const cards = (bytes: ArrayBuffer, signal?: AbortSignal): Promise<ParsedCards> => {
     const all: CompactCard[] = [];
     const names = new NameIndexBuilder();
-    return call<ParsedCards>({ op: "parse", kind: "cards", bytes, chunk: CHUNK.cards }, [bytes], {
-      onChunk: (m) => {
-        const items = m.items as CompactCard[];
-        for (const c of items) all.push(c);
-        names.add(items, m.names);
+    return call<ParsedCards>(
+      { op: "parse", kind: "cards", bytes, chunk: CHUNK.cards },
+      [bytes],
+      {
+        onChunk: (m) => {
+          const items = m.items as CompactCard[];
+          for (const c of items) all.push(c);
+          names.add(items, m.names);
+        },
+        finish: () => ({ cards: all, byName: names.finish() }),
       },
-      finish: () => ({ cards: all, byName: names.finish() }),
-    });
+      signal,
+    );
   };
 
-  const prints = (bytes: ArrayBuffer): Promise<ParsedPrints> => {
+  const prints = (bytes: ArrayBuffer, signal?: AbortSignal): Promise<ParsedPrints> => {
     const all: CompactPrint[] = [];
-    return call<ParsedPrints>({ op: "parse", kind: "prints", bytes, chunk: CHUNK.prints }, [bytes], {
-      onChunk: (m) => {
-        for (const p of m.items as CompactPrint[]) all.push(p);
+    return call<ParsedPrints>(
+      { op: "parse", kind: "prints", bytes, chunk: CHUNK.prints },
+      [bytes],
+      {
+        onChunk: (m) => {
+          for (const p of m.items as CompactPrint[]) all.push(p);
+        },
+        finish: () => ({ prints: all }),
       },
-      finish: () => ({ prints: all }),
-    });
+      signal,
+    );
   };
 
   return {

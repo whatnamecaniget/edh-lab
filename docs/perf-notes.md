@@ -50,6 +50,10 @@ From the traces of `/collection/`, `/lab/goldfish/` and `/pod/`:
 - meta.json is fetched while the cache is read, and a cached file is parsed straight away; the result is used
   only if meta.json says it is current (or the network is down). Network-first semantics are unchanged.
 - Progress updates to the UI are throttled to one per 100 ms.
+- Cards and printings have separate status: a failed printings download never blocks a page that only needs
+  cards; the collection then shows card-level prices with a note and a retry. Once meta.json shows a cached
+  copy is out of date, its speculative parse is cancelled in the worker.
+- `DataGate` loading and error states use Panel, a display-font heading and a themed progress bar.
 - `collection-view/pipeline.ts` `joinRows` indexes only owned cards and printings, not the catalogue.
 - Chunks under 20 kB are merged (`vite.config.ts`, `experimentalMinChunkSize`), so pages hydrate after ~30 requests fewer.
 - Card-data pages import their main component dynamically (`routes/LazyPart.svelte`), so the page shell
@@ -63,33 +67,30 @@ From the traces of `/collection/`, `/lab/goldfish/` and `/pod/`:
 
 | Route                 | Before            | Before LCP / TBT | CLS   | After             | After LCP / TBT | CLS   |
 | --------------------- | ----------------- | ---------------- | ----- | ----------------- | --------------- | ----- |
-| `/`                   | 99 (99/99/99)     | 0.9 s / 62 ms    | 0.079 | 98 (98/98/99)     | 0.9 s / 72 ms   | 0.079 |
-| `/collection/`        | 44 (40/46/44)     | 8.9 s / 1938 ms  | 0     | 85 (77/85/85)     | 4.2 s / 47 ms   | 0     |
-| `/collection/import/` | 60 (59/60/60)     | 1.1 s / 1172 ms  | 0.306 | 100 (100/100/100) | 0.8 s / 49 ms   | 0.04  |
-| `/commanders/`        | 49 (49/49/49)     | 7.9 s / 1251 ms  | 0     | 86 (86/85/87)     | 4.1 s / 22 ms   | 0     |
-| `/decks/`             | 50 (49/50/50)     | 7.0 s / 1338 ms  | 0     | 86 (86/86/86)     | 4.1 s / 31 ms   | 0     |
-| `/decks/build/`       | 67 (67/68/67)     | 1.1 s / 1992 ms  | 0     | 89 (90/88/89)     | 1.0 s / 406 ms  | 0     |
-| `/decks/guide/`       | 75 (76/75/74)     | 1.2 s / 1363 ms  | 0     | 100 (100/100/100) | 1.0 s / 21 ms   | 0     |
-| `/decks/upgrade/`     | 71 (71/72/71)     | 1.2 s / 1427 ms  | 0.003 | 100 (100/100/100) | 1.0 s / 33 ms   | 0.003 |
-| `/lab/`               | 100 (100/100/100) | 1.0 s / 22 ms    | 0     | 100 (100/100/100) | 1.3 s / 1 ms    | 0     |
-| `/lab/bench/`         | 100 (100/100/100) | 1.1 s / 20 ms    | 0     | 100 (100/100/98)  | 1.3 s / 18 ms   | 0     |
-| `/lab/goldfish/`      | 47 (47/47/47)     | 8.0 s / 1401 ms  | 0.003 | 85 (85/85/85)     | 4.2 s / 80 ms   | 0.003 |
-| `/lab/kit/`           | 99 (98/99/99)     | 1.2 s / 132 ms   | 0     | 99 (100/99/99)    | 1.1 s / 127 ms  | 0     |
-| `/lab/matchups/`      | 47 (48/47/47)     | 8.1 s / 1428 ms  | 0     | 86 (86/86/85)     | 4.2 s / 23 ms   | 0     |
-| `/lab/optimise/`      | 71 (71/71/71)     | 1.1 s / 1364 ms  | 0     | 100 (100/100/99)  | 1.2 s / 46 ms   | 0     |
-| `/lab/replay/`        | 76 (75/76/76)     | 1.3 s / 1259 ms  | 0     | 100 (100/100/99)  | 1.2 s / 52 ms   | 0     |
-| `/pod/`               | 48 (48/49/48)     | 7.3 s / 1326 ms  | 0     | 85 (85/85/85)     | 4.2 s / 58 ms   | 0     |
+| `/`                   | 99 (99/99/99)     | 0.9 s / 62 ms    | 0.079 | 98 (98/98/98)     | 1.0 s / 90 ms   | 0.079 |
+| `/collection/`        | 44 (40/46/44)     | 8.9 s / 1938 ms  | 0     | 83 (76/83/83)     | 4.6 s / 85 ms   | 0.002 |
+| `/collection/import/` | 60 (59/60/60)     | 1.1 s / 1172 ms  | 0.306 | 99 (99/99/99)     | 0.9 s / 69 ms   | 0.04  |
+| `/commanders/`        | 49 (49/49/49)     | 7.9 s / 1251 ms  | 0     | 86 (86/85/86)     | 4.3 s / 61 ms   | 0.002 |
+| `/decks/`             | 50 (49/50/50)     | 7.0 s / 1338 ms  | 0     | 85 (85/86/85)     | 4.3 s / 66 ms   | 0.002 |
+| `/decks/build/`       | 67 (67/68/67)     | 1.1 s / 1992 ms  | 0     | 89 (89/90/89)     | 1.0 s / 431 ms  | 0.002 |
+| `/decks/guide/`       | 75 (76/75/74)     | 1.2 s / 1363 ms  | 0     | 100 (100/100/100) | 1.0 s / 44 ms   | 0.002 |
+| `/decks/upgrade/`     | 71 (71/72/71)     | 1.2 s / 1427 ms  | 0.003 | 99 (100/99/98)    | 1.3 s / 95 ms   | 0.011 |
+| `/lab/`               | 100 (100/100/100) | 1.0 s / 22 ms    | 0     | 100 (100/100/100) | 1.1 s / 10 ms   | 0     |
+| `/lab/bench/`         | 100 (100/100/100) | 1.1 s / 20 ms    | 0     | 100 (100/100/100) | 1.1 s / 50 ms   | 0     |
+| `/lab/goldfish/`      | 47 (47/47/47)     | 8.0 s / 1401 ms  | 0.003 | 84 (84/83/84)     | 4.4 s / 96 ms   | 0.011 |
+| `/lab/kit/`           | 99 (98/99/99)     | 1.2 s / 132 ms   | 0     | 98 (98/95/99)     | 1.1 s / 141 ms  | 0     |
+| `/lab/matchups/`      | 47 (48/47/47)     | 8.1 s / 1428 ms  | 0     | 85 (85/86/85)     | 4.4 s / 37 ms   | 0.002 |
+| `/lab/optimise/`      | 71 (71/71/71)     | 1.1 s / 1364 ms  | 0     | 100 (100/100/100) | 1.2 s / 65 ms   | 0.002 |
+| `/lab/replay/`        | 76 (75/76/76)     | 1.3 s / 1259 ms  | 0     | 100 (100/100/100) | 1.2 s / 52 ms   | 0     |
+| `/pod/`               | 48 (48/49/48)     | 7.3 s / 1326 ms  | 0     | 85 (85/85/86)     | 4.3 s / 64 ms   | 0.002 |
 
 a11y is 100 on every route before and after; axe on the new loading states has no serious or critical issues.
 
-Margin above 80: every route's median is 85 or more; the lowest single run was 77 (`/collection/`, the
+Margin above 80: every route's median is 83 or more; the lowest single run was 76 (`/collection/`, the
 first card-data route of the pass, so the only one that downloads cards.json.gz). The LCP-bound routes sit at
-LCP ~4.2 s = hydration (~3.1 s with merged chunks) + the meta.json round trip (~0.6 s; the service worker does
+LCP ~4.3 s = hydration (~3.1 s with merged chunks) + the meta.json round trip (~0.6 s; the service worker does
 not yet control a cold load) + render. Without the merge they were 82-83, with single runs down to 72 when the
 service worker had not finished precaching before the page's lazy chunks were requested.
-
-- render. Runs vary by whether the service worker finished precaching before the lazy chunks are asked for:
-  when it has not, those chunks queue on the throttled network (one goldfish run went to LCP 7.9 s).
 
 ## Done and left to do
 
@@ -106,6 +107,5 @@ service worker had not finished precaching before the page's lazy chunks were re
    printings on a throttled CPU). Not needed for the audit score once items 1-2 are done.
 4. The service worker precache list (`$service-worker` `build`) does not include `_app/immutable/workers/*`;
    the data worker is now inlined, but the goldfish `sim.worker` still loads over the network.
-5. `DataGate`'s loading `<section class="panel">` is unstyled (Panel's styles are scoped to Panel).
 
 The audit thresholds are unchanged; `audit.mjs` only gained a note on the two measurement facts above.
