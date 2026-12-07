@@ -209,6 +209,12 @@ export function createSession(options: SessionOptions): Session {
     }
   };
 
+  let restarting: Promise<void> | null = null;
+  const restart = async (): Promise<void> => {
+    await detach();
+    await start();
+  };
+
   return {
     start,
     async stop() {
@@ -216,9 +222,12 @@ export function createSession(options: SessionOptions): Session {
       listeners.clear();
       await detach();
     },
-    async retry() {
-      await detach();
-      await start();
+    retry() {
+      // A second click while a restart runs shares it: a second join would throw "already joined".
+      restarting ??= restart().finally(() => {
+        restarting = null;
+      });
+      return restarting;
     },
     count: (by) => intent({ v: 1, t: "count", by }),
     chat(raw) {
