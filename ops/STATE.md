@@ -13,7 +13,9 @@ Phase 4 done (Gate P4 PASSED 2026-12-06, nightly 47586012116). Phase 3 follow-up
 
 ## Needs you
 
-- Pod table, first result (2026-12-08): joining from a second device on the same wifi works. Still needed: mobile data (phone with wifi off) and a friend in another home.
+- Pod table, first result (2026-12-08): joining from a second device on the same wifi works.
+
+- Pod table, mobile data (2026-12-08): does not connect ("try another network"). Expected without a TURN relay (carrier NAT). Decide: a free TURN account (Metered or Cloudflare), a no-account fallback that sends game data through the public Nostr relays, or Wi-Fi only. The friend-in-another-home test is still open.
 
 - Pod table test (decides whether Phase 8 continues): open https://whatnamecaniget.github.io/edh-lab/lab/table/ , make a table, send the invite link to a friend in another home, and join once more from a phone on mobile data. Check the counter and chat sync for everyone, and note who could not connect. Players see each other's IP addresses.
 
