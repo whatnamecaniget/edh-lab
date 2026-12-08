@@ -7,6 +7,7 @@ import {
   DEFAULT_ROLE_TAGS,
   type EdhrecInput,
   edhrecPagesFor,
+  isPowerCard,
   isSubsetIdentity,
   type PickSource,
   type RolesInput,
@@ -82,8 +83,16 @@ export function suggestSwaps(deck: BuiltDeck, ctx: SwapContext): SwapSuggestion[
   }
   candidates.sort((a, b) => b.s - a.s || a.card.name.localeCompare(b.card.name));
 
+  // Upgrades, combo pieces and power cards are in the deck for strength the EDHREC page does not show.
   const weak = deck.picks
-    .filter((p) => !p.land && p.qty === 1)
+    .filter(
+      (p) =>
+        !p.land &&
+        p.qty === 1 &&
+        p.why !== "upgrade" &&
+        p.why !== "combo" &&
+        !isPowerCard(p.card, p.inclusion),
+    )
     .map((p) => ({ p, s: score(p.inclusion, p.synergy) }))
     .sort((a, b) => a.s - b.s || a.p.card.name.localeCompare(b.p.card.name));
 

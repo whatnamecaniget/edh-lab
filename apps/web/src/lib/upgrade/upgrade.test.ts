@@ -1,6 +1,8 @@
+import { buildDeck, type CompactCard } from "@edh-lab/core";
 import { describe, expect, it } from "vitest";
 import {
   BUDGET_STOPS,
+  bracketsFor,
   budgetAt,
   DEFAULT_PREFS,
   MAX_BUDGET,
@@ -80,5 +82,57 @@ describe("slug", () => {
   it("makes a file-safe name", () => {
     expect(slug("Krenko, Goblin Boss!")).toBe("krenko-goblin-boss");
     expect(slug("***")).toBe("deck");
+  });
+});
+
+describe("T-149: bracket before and after the swaps", () => {
+  const mk = (oid: string, name: string, over: Partial<CompactCard> = {}): CompactCard => ({
+    oid,
+    name,
+    layout: "normal",
+    mc: "{1}",
+    mv: 1,
+    type: "Instant",
+    text: "",
+    ci: "",
+    colors: "",
+    kw: [],
+    leg: { commander: "legal" },
+    eur: 1,
+    img: "",
+    set: "tst",
+    ...over,
+  });
+  const cmd = mk("cmd", "Boss", { type: "Legendary Creature — Human", ci: "U", mv: 3 });
+  const own = Array.from({ length: 62 }, (_, i) => mk(`o${i}`, `Own ${i}`, { ci: "U" }));
+  const island = mk("island", "Island", { type: "Basic Land — Island", ci: "U", mv: 0, mc: "" });
+  const gcs = ["A", "B", "C", "D"].map((x) => mk(`gc${x}`, `Changer ${x}`, { gc: true }));
+  const deck = buildDeck(
+    cmd,
+    own.map((c) => ({ oid: c.oid, qty: 1 })),
+    [cmd, ...own, island],
+    { commanders: {} },
+    {},
+  );
+
+  it("counts the Game Changers the swaps bring in, and the combos they complete", () => {
+    const swaps = gcs.map((card, i) => ({ card, replaces: own[i] as CompactCard }));
+    const combo = {
+      id: "k",
+      cards: [
+        { name: "Boss", oracleId: "cmd" },
+        { name: "Changer A", oracleId: "gcA" },
+      ],
+      produces: ["Win"],
+      identity: "U",
+    };
+    const { before, after } = bracketsFor(deck, swaps, [combo]);
+    expect(before.gameChangers).toBe(0);
+    expect(before.combos).toBe(0);
+    expect(after.gameChangers).toBe(4);
+    expect(after.combos).toBe(1);
+    expect(after.bracket).toBe(4);
+    expect(before.bracket).toBeLessThan(after.bracket);
+    expect(bracketsFor(deck, []).after.combos).toBeUndefined();
   });
 });

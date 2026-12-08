@@ -3,6 +3,7 @@ import {
   type BuildPick,
   type BuiltDeck,
   buildDeck,
+  type ComboInput,
   type CompactCard,
   type EdhrecInput,
   type OwnedCard,
@@ -24,6 +25,8 @@ export interface BuildInputs {
   owned: readonly OwnedCard[];
   edhrec: EdhrecInput;
   roles: RolesInput;
+  /** Spellbook combos: a card that completes one with the commander comes first; none when not loaded. */
+  combos?: readonly ComboInput[];
 }
 
 /** A fresh deck for the commander, or the partner pair (CR 702.124), from the collection plus buys under the budget. */
@@ -39,7 +42,12 @@ export function generate(
     inp.edhrec,
     inp.roles,
     {},
-    { seed: p.seed, variety: p.variety, budgetEur: Math.max(0, p.budgetEur) },
+    {
+      seed: p.seed,
+      variety: p.variety,
+      budgetEur: Math.max(0, p.budgetEur),
+      ...(inp.combos ? { combos: inp.combos } : {}),
+    },
   );
 }
 

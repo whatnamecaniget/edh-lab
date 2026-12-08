@@ -63,6 +63,7 @@ const inputs = $derived.by((): BuildInputs | null =>
         owned: [...owned].map(([oid, qty]) => ({ oid, qty })),
         edhrec: data.edhrec,
         roles: data.roles,
+        combos: data.combos,
       }
     : null,
 );
@@ -457,6 +458,7 @@ const download = (): void => {
 				{owned}
 				edhrec={data?.edhrec ?? { commanders: {} }}
 				roles={data?.roles ?? {}}
+				combos={data?.combos ?? []}
 				budgetEur={budget}
 				{onremove}
 				{onadd}

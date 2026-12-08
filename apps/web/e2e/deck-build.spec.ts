@@ -90,7 +90,32 @@ const partnerB = card({
   img: "https://cards.scryfall.io/normal/front/test/pb.jpg",
 });
 const forest = card({ oid: "basic-G", name: "Forest", type: "Basic Land — Forest", ci: "G", eur: 0.05 });
-const world = [cmdr, partnerA, partnerB, ...reds, tower, ...basics, forest];
+// T-149: two power cards (both Game Changers) that the commander's page does not list.
+const vault = card({
+  oid: "power-vault",
+  name: "Mana Vault",
+  mc: "{1}",
+  mv: 1,
+  type: "Artifact",
+  eur: 61.85,
+  gc: true,
+  rank: 150,
+  img: "https://cards.scryfall.io/normal/front/test/vault.jpg",
+});
+const gamble = card({
+  oid: "power-gamble",
+  name: "Gamble",
+  mc: "{R}",
+  mv: 1,
+  type: "Sorcery",
+  ci: "R",
+  colors: "R",
+  eur: 16.61,
+  gc: true,
+  rank: 400,
+  img: "https://cards.scryfall.io/normal/front/test/gamble.jpg",
+});
+const world = [cmdr, partnerA, partnerB, ...reds, tower, ...basics, forest, vault, gamble];
 
 const roles = {
   ramp: [...reds.slice(0, 14).map((c) => c.oid), tower.oid],
@@ -125,14 +150,21 @@ const SVG = (url: string) => {
 
 interface Opts {
   edhrec?: boolean;
+  /** Spellbook combos to serve (combos.json.gz); none by default. */
+  combos?: unknown[];
 }
 
 async function serve(page: Page, o: Opts = {}) {
   await page.route(
-    /\/data\/(meta\.json|cards\.json\.gz|prints\.json\.gz|edhrec\.json\.gz|roles\.json)$/,
+    /\/data\/(meta\.json|cards\.json\.gz|prints\.json\.gz|edhrec\.json\.gz|roles\.json|combos\.json\.gz)$/,
     async (route) => {
       const name = route.request().url().split("/").pop() as string;
-      if (name === "meta.json") {
+      if (name === "combos.json.gz") {
+        await route.fulfill({
+          body: gzipSync(JSON.stringify(o.combos ?? [])),
+          contentType: "application/octet-stream",
+        });
+      } else if (name === "meta.json") {
         await route.fulfill({
           json: {
             schemaVersion: 1,
@@ -217,6 +249,51 @@ test("generate: a legal 100-card deck with charts, roles and a buy list", async 
   if (await buys.count()) await expect(buys).toContainText("€");
   await expect(page.getByTestId("stat-buys")).toContainText("€");
   await expect(page.getByTestId("pick").first()).toBeVisible();
+});
+
+test("T-149: a big budget lists its upgrades with what each replaces, the price and why; the bracket rises", async ({
+  page,
+}) => {
+  await serve(page);
+  await importOwned(page);
+  await build(page, 0);
+  await expect(page.getByTestId("stat-bracket")).toContainText("Core: 0 Game Changers");
+  await expect(page.getByTestId("upgrades")).toHaveCount(0);
+  await page.getByLabel("Budget for buys (EUR)").fill("2000");
+  await page.getByRole("button", { name: "Build again" }).click();
+  const rows = page.getByTestId("upgrade-row");
+  await expect(rows.first()).toBeVisible();
+  await expect(page.getByTestId("upgrades")).toContainText("Mana Vault");
+  await expect(page.getByTestId("upgrades")).toContainText("Gamble");
+  await expect(rows.filter({ hasText: "Mana Vault" })).toContainText(/replaces Red Card \d\d €61\.85/);
+  await expect(rows.filter({ hasText: "Mana Vault" })).toContainText("On the Game Changers list.");
+  await expect(page.getByTestId("upgrade-stop")).toContainText("clearly better");
+  await expect(page.getByTestId("stat-bracket")).toContainText("3");
+  await expect(page.getByTestId("stat-bracket")).toContainText("Upgraded: 2 Game Changers");
+  await expect(page.getByTestId("validation")).toContainText("Legal Commander deck");
+});
+
+test("T-149: a card that completes a combo with the commander comes first, and says so", async ({ page }) => {
+  const piece = reds[70] as (typeof reds)[number];
+  await serve(page, {
+    combos: [
+      {
+        id: "krenko-piece",
+        cards: [
+          { name: cmdr.name, oracleId: cmdr.oid },
+          { name: piece.name, oracleId: piece.oid },
+        ],
+        produces: ["Infinite tokens"],
+        identity: "R",
+      },
+    ],
+  });
+  await importOwned(page);
+  await build(page, 10);
+  await expect(page.getByTestId("deck-view")).toContainText(
+    "Combo with Krenko Test, Goblin Boss: Infinite tokens.",
+  );
+  await expect(page.getByTestId("stat-bracket")).toContainText("1 combo");
 });
 
 test("edit: removing a card breaks the size rule and adding one back fixes it", async ({ page }) => {
@@ -761,13 +838,17 @@ for (const theme of ["dark", "light"] as const) {
   });
 
   for (const w of [390, 768, 1440] as const) {
-    for (const state of ["empty", "filled"] as const) {
+    for (const state of ["empty", "filled", "upgraded"] as const) {
       test(`screenshot: builder ${state} ${w}px ${theme}`, async ({ page }) => {
         mkdirSync(SHOTS, { recursive: true });
         await serve(page);
         await page.setViewportSize({ width: w, height: 900 });
         await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);
-        if (state === "filled") {
+        if (state === "upgraded") {
+          await importOwned(page);
+          await build(page, 2000);
+          await expect(page.getByTestId("upgrade-row").first()).toBeVisible();
+        } else if (state === "filled") {
           await fill(page);
           await page.getByRole("button", { name: "Pick another commander" }).click();
           await page.getByRole("button", { name: "Open Goblin pile" }).click();
