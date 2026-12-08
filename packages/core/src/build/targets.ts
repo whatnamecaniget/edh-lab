@@ -45,9 +45,9 @@ export const DEFAULT_LANDS = 37;
 /**
  * Tagger's `tutor` tag also covers land searchers (Cultivate, Farseek, Evolving Wilds). A card that is a
  * land or also has `ramp` does not count as a tutor, so those never use up the tutor cap. With `card`
- * (and its oracle text known), `ramp` stays only on cards that make lasting mana (mana.ts) or are fast
- * mana on the power list: altars, Smothering Tithe, Mana Drain and rituals neither fill the ramp minimum
- * nor use up its cap (T-149).
+ * (and its oracle text known), `ramp` leaves only cards known not to make lasting mana (mana.ts) that are
+ * not fast mana on the power list: altars, Smothering Tithe, Mana Drain, rituals and Path to Exile neither
+ * fill the ramp minimum nor use up its cap; a card the goldfish cannot read keeps the tag (T-149).
  */
 export function cleanRoles(roles: readonly BuildRole[], land: boolean, card?: CompactCard): BuildRole[] {
   let out = land || roles.includes("ramp") ? roles.filter((r) => r !== "tutor") : [...roles];
@@ -57,8 +57,8 @@ export function cleanRoles(roles: readonly BuildRole[], land: boolean, card?: Co
   return out;
 }
 
-/** Counts toward the ramp role: lasting mana, or fast mana on the power list. */
-export const rampCounts = (card: CompactCard): boolean => manaKind(card) === "lasting" || isFastMana(card);
+/** Counts toward the ramp role: anything but a card known not to make lasting mana, and fast mana. */
+export const rampCounts = (card: CompactCard): boolean => manaKind(card) !== "burst" || isFastMana(card);
 
 /** How much a fully eased budget (budgetEase 1) raises a role's maximum: fast mana is ramp, tutors are tutors. */
 export const EASED_ROLE_MAX: Readonly<Partial<Record<BuildRole, number>>> = { ramp: 4, tutor: 2 };

@@ -29,7 +29,7 @@
  * gains COMBO_BONUS, and a card in a complete combo is worth COMBO_BONUS more (what cutting it would lose).
  */
 import { COMBO_BONUS, type ComboLink } from "../build/combos.ts";
-import { lastingMana } from "../build/mana.ts";
+import { lastingSource } from "../build/mana.ts";
 import { isPowerCard } from "../build/power.ts";
 import { landColours, manaPips } from "../build/stats.ts";
 import type { BuildPick, BuildRole, BuiltDeck } from "../build/types.ts";
@@ -98,7 +98,7 @@ export interface InCard {
   power?: number;
   /** Power mode: what the power card is, in a few words ("Fast mana", "Tutor", "Game Changer"). */
   phrase?: string;
-  /** Makes lasting mana (build/mana.ts). */
+  /** A lasting mana source (build/mana.ts lastingSource), unread ramp cards included. */
   lasting: boolean;
 }
 
@@ -115,7 +115,7 @@ export interface OutCard {
   mask: number;
   /** Searches your library for a basic land (see searchesForBasic). */
   searches: boolean;
-  /** Makes lasting mana (build/mana.ts): in power mode it leaves only for another lasting source. */
+  /** A lasting mana source (build/mana.ts lastingSource): in power mode it leaves only for another one. */
   lasting: boolean;
 }
 
@@ -385,7 +385,7 @@ function toOut(
     makes,
     mask: colourBits(makes),
     searches: searchesForBasic(p.card),
-    lasting: !land && lastingMana(p.card),
+    lasting: lastingSource(p.card, p.roles),
   };
 }
 

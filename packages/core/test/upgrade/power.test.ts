@@ -112,8 +112,8 @@ describe("T-149: power mode", () => {
 describe("T-149: swaps respect roles (review round 1)", () => {
   // The goldfish profile (build/mana.ts) needs a mana cost to read a card.
   const withCost = (c: CompactCard, mc: string): CompactCard => ({ ...c, mc });
-  const rock = (i: number) =>
-    withCost(mk({ name: `Test Rock ${i}`, ci: "", type: "Artifact", eur: 1, text: "{T}: Add {C}." }), "{2}");
+  const rock = (i: number, text = "{T}: Add {C}.") =>
+    withCost(mk({ name: `Test Rock ${i}`, ci: "", type: "Artifact", eur: 1, text }), "{2}");
   const vault = {
     ...mk({
       name: "Mana Vault",
@@ -141,10 +141,10 @@ describe("T-149: swaps respect roles (review round 1)", () => {
     "{2}",
   );
 
-  /** A mono-black deck with 10 owned rocks (5 % of decks) and 52 owned spells (15 %). */
-  function rockWorld(page: [CompactCard, number][]) {
+  /** A mono-black deck with 10 owned rocks (5 % of decks, `rockText` their text) and 52 owned spells (15 %). */
+  function rockWorld(page: [CompactCard, number][], rockText?: string) {
     const cmd = commander("Rock Boss", "B");
-    const rocks = Array.from({ length: 10 }, (_, i) => rock(i));
+    const rocks = Array.from({ length: 10 }, (_, i) => rock(i, rockText));
     const spells = Array.from({ length: 52 }, (_, i) =>
       card(`Own Spell ${String(i).padStart(2, "0")}`, "B", 1),
     );
@@ -186,6 +186,22 @@ describe("T-149: swaps respect roles (review round 1)", () => {
     expect(v, "Mana Vault comes in").toBeDefined();
     expect(rockOids.has(v?.replaces?.oid ?? "")).toBe(false);
     expect(v?.reasons[0]).toBe("Fast mana.");
+  });
+
+  it("a mana source the goldfish cannot read keeps the ramp role and leaves only for a lasting one", () => {
+    const popular = Array.from({ length: 12 }, (_, i) => card(`Popular ${i}`, "B", 1));
+    // Everflowing Chalice's mana "for each charge counter": the goldfish leaves it out, Tagger tags it ramp.
+    const w = rockWorld(
+      popular.map((c) => [c, 60] as [CompactCard, number]),
+      "{T}: Add {C} for each charge counter on this artifact.",
+    );
+    const rockOids = new Set(w.rocks.map((c) => c.oid));
+    const inDeck = w.deck.picks.filter((p) => rockOids.has(p.card.oid));
+    expect(inDeck.length).toBe(10);
+    for (const p of inDeck) expect(p.roles, p.card.name).toContain("ramp");
+    const r = w.run();
+    expect(r.buys.filter((b) => b.card.name.startsWith("Popular")).length).toBeGreaterThan(0);
+    expect(r.buys.filter((b) => rockOids.has(b.replaces?.oid ?? "")).map((b) => b.card.name)).toEqual([]);
   });
 
   it("cards Tagger tags ramp that make no lasting mana do not count as ramp (altars, rituals, Treasure, Mana Drain)", () => {

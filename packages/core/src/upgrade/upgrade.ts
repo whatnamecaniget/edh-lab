@@ -26,7 +26,7 @@
  */
 
 import { COMBO_MIN_INCLUSION, type ComboLink, comboLinks } from "../build/combos.ts";
-import { lastingMana } from "../build/mana.ts";
+import { lastingSource } from "../build/mana.ts";
 import {
   fitsIdentity,
   isDeckLegal,
@@ -41,7 +41,6 @@ import { BUILD_ROLES, cleanRoles, DEFAULT_ROLE_TAGS } from "../build/targets.ts"
 import type { BuildRole, BuiltDeck } from "../build/types.ts";
 import type { CompactCard } from "../card.ts";
 import { isBasicLand, isLand } from "../card-helpers.ts";
-import { isSubsetIdentity } from "../colour.ts";
 import { type CommanderDeckInput, validateCommanderDeck } from "../deck.ts";
 import { edhrecPagesFor } from "../rank/pair.ts";
 import type { ComboInput, EdhrecInput, OwnedCard, PriceInput, RolesInput } from "../rank/types.ts";
@@ -338,9 +337,10 @@ export function planUpgrades(
     const strong = power && isPowerCard(c, l?.inclusion) && tutorHasTargets(c, deckCards);
     const fits: readonly ComboLink[] | undefined =
       (l?.inclusion ?? 0) >= COMBO_MIN_INCLUSION ? links.get(oid) : undefined;
+    const roles = cleanRoles(roleOf.get(oid) ?? [], land, c);
     const cand: InCard = {
       card: c,
-      roles: cleanRoles(roleOf.get(oid) ?? [], land, c),
+      roles,
       base: quality,
       listed: l,
       land,
@@ -351,7 +351,7 @@ export function planUpgrades(
       tapped: land && alwaysTapped(c),
       searches: searchesForBasic(c),
       need: minGain + (power ? PRICE_CLARITY * price : 0),
-      lasting: !land && lastingMana(c),
+      lasting: lastingSource(c, roles),
     };
     if (strong) {
       const group = powerGroup(c);
