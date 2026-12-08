@@ -1466,7 +1466,7 @@ commands: pnpm check && pnpm test && pnpm build
 
 ### T-153 Fetch what expensive decks play
 
-phase: P2 · priority: 1 · deps: T-149 · model: sonnet/medium (review opus/high) · status: todo
+phase: P2 · priority: 1 · deps: T-149 · model: sonnet/medium (review opus/high) · status: merged 92e6275, waits for the data run
 paths: packages/data/src/edhrec/, packages/data/test/ or the colocated tests, .github/workflows/ data workflows, packages/core/src/rank/types.ts
 goal: Owner feedback 2026-12-08: "it doesnt have to be only faster, there is lots of expensive high value cards. If edhrec or moxfield list any cards that are expensive but make the deck more reliable, faster, higher the chances of winning, then builder should consider if budget allows and its compatible with the deck". Popularity over all decks hides expensive cards because many players cannot afford them. EDHREC has a "Budget: Expensive" view per commander (the most expensive 10% of its decks); store its cards next to the normal list.
 acceptance:
@@ -1478,6 +1478,7 @@ acceptance:
 
 notes: Moxfield has no official public API as far as a search found; do not scrape it without its permission.
 commands: pnpm check && pnpm test && pnpm build
+result: lazy file edhrec-expensive.json.gz, parser parseEdhrecExpensive (core/src/rank/types.ts). Review nits: a run that stops early replaces last week's fuller file; extra commanders and pairs are tried last.
 
 ### T-154 The builder buys expensive cards that make the deck better
 
@@ -1494,3 +1495,4 @@ acceptance:
 - owner, 2026-12-08: "the best way to check is to play the deck and test it. Better decks win faster and more often." Run Forge games in Actions for at least 3 commanders: the 0, 200 and 2000 EUR versions against the same opponents and seeds plan; report win rate and win turn with confidence intervals and the game counts. A bigger-budget deck that does not win more is a finding to explain (the AI may misplay combos and counterspells), not to hide.
 
 commands: pnpm check && pnpm test && pnpm build
+notes: the data is edhrec-expensive.json.gz (T-153), not loaded by the app yet. parseEdhrecExpensive checks only the outer shape, so guard each entry. Samples are small for rarely played commanders and pairs; weigh by deckCount.
