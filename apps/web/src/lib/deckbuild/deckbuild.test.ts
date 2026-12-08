@@ -5,6 +5,7 @@ import { addCard, removeCard } from "@edh-lab/core";
 import { describe, expect, it } from "vitest";
 import { getBuildData, loadBuildData } from "./data";
 import { exportDeck, exportFileName } from "./export";
+import { buildHref, cardCount } from "./library";
 import { groupPicks, mainType } from "./model";
 import { canHavePartner, pairsWith, partnerCandidates } from "./partners";
 import { type BuildInputs, generate, restoreDeck, toSavedPicks } from "./session";
@@ -188,6 +189,29 @@ describe("save and restore", () => {
     expect((await s.all()).map((d) => d.id)).toEqual(["a"]);
     expect(newDeckId()).not.toBe(newDeckId());
     s.close();
+  });
+
+  it("renaming keeps the cards and the place in the list; a blank or unknown name changes nothing", async () => {
+    const s = new DeckStore(`t-${Math.random()}`);
+    const picks = [{ oid: "r1", qty: 2, source: "owned" as const, why: "role", reason: "x", eur: null }];
+    await s.put({ id: "a", name: "Old", commander: "cmd", ...params, picks, savedAt: 1 });
+    await s.put({ id: "b", name: "Newer", commander: "cmd", ...params, picks: [], savedAt: 2 });
+    expect(await s.rename("a", "  Goblins  ")).toBe(true);
+    expect(await s.get("a")).toMatchObject({ name: "Goblins", picks, savedAt: 1 });
+    expect((await s.all()).map((d) => d.id)).toEqual(["b", "a"]);
+    expect(await s.rename("a", "   ")).toBe(false);
+    expect((await s.get("a"))?.name).toBe("Goblins");
+    expect(await s.rename("gone", "x")).toBe(false);
+    expect(await s.get("gone")).toBeUndefined();
+    s.close();
+  });
+
+  it("a saved deck counts its commanders and every copy, and links to the builder", () => {
+    const picks = [{ oid: "r1", qty: 98, source: "basic" as const, why: "land", reason: "", eur: null }];
+    const d: SavedDeck = { id: "a b", name: "n", commander: "cmd", ...params, picks, savedAt: 1 };
+    expect(cardCount(d)).toBe(99);
+    expect(cardCount({ ...d, partner: "p" })).toBe(100);
+    expect(buildHref("/edh-lab", d.id)).toBe("/edh-lab/decks/build/?deck=a%20b");
   });
 });
 

@@ -55,6 +55,13 @@ export class DeckStore {
     await this.db.decks.put(deck);
   }
 
+  /** Changes only the name, so the deck keeps its place in the list. False for a blank name or unknown id. */
+  async rename(id: string, name: string): Promise<boolean> {
+    const next = name.trim();
+    if (!next) return false;
+    return (await this.db.decks.update(id, { name: next })) > 0;
+  }
+
   async remove(id: string): Promise<void> {
     await this.db.decks.delete(id);
   }

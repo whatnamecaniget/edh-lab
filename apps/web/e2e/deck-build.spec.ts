@@ -268,9 +268,10 @@ test("a saved deck survives a reload and its edits are kept", async ({ page }) =
   await expect(page.getByTestId("stat-total")).toContainText("99/100");
   await expect(page.getByTestId("pick").filter({ hasText: name })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Start a new deck" }).click();
+  await page.getByRole("button", { name: "New deck" }).click();
   await expect(page.getByTestId("saved-deck")).toHaveCount(1);
   await page.getByRole("button", { name: "Delete Goblin pile" }).click();
+  await page.getByRole("button", { name: "Delete deck" }).click();
   await expect(page.getByTestId("saved-empty")).toBeVisible();
 });
 
@@ -339,7 +340,7 @@ test("partner pair: pick a partner, get a legal 100-card deck, export both, save
   await expect(page.getByTestId("deck-view")).toBeVisible();
   await expect(page.getByTestId("commander-row")).toContainText("Verdant Partner, Wildcaller");
   await expect(page.getByTestId("stat-total")).toContainText("100/100");
-  await page.getByRole("button", { name: "Start a new deck" }).click();
+  await page.getByRole("button", { name: "New deck" }).click();
   await expect(page.getByTestId("saved-deck")).toContainText(
     "Ruby Partner, Firewright + Verdant Partner, Wildcaller",
   );
@@ -484,6 +485,226 @@ const seriousAxe = async (page: Page) => {
     .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
 };
 
+// --- your decks (T-145) ------------------------------------------------------------------------------
+const rows = (page: Page) => page.getByTestId("saved-deck");
+
+test("decks page: an empty state, above the paste checker", async ({ page }) => {
+  await serve(page);
+  await page.goto(`${BASE}/decks/`);
+  await expect(page.getByRole("heading", { name: "Your decks" })).toBeVisible();
+  await expect(page.getByTestId("saved-empty")).toContainText("No saved decks yet");
+  const yours = await page.getByTestId("saved-decks").boundingBox();
+  const paste = await page.getByLabel("Paste a decklist").boundingBox();
+  expect(yours?.y ?? Number.POSITIVE_INFINITY).toBeLessThan(paste?.y ?? 0);
+});
+
+test("decks page: open a saved deck to see its cards and legality check", async ({ page }) => {
+  await serve(page);
+  await fill(page);
+  await page.goto(`${BASE}/decks/`);
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page)).toContainText("Krenko Test, Goblin Boss");
+  await expect(rows(page)).toContainText("100 cards");
+  await page.getByRole("link", { name: "Open Goblin pile" }).click();
+  await expect(page).toHaveURL(/\/decks\/build\/\?deck=.+/);
+  await expect(page.getByTestId("validation")).toContainText("Legal Commander deck");
+  await expect(page.getByTestId("pick").first()).toBeVisible();
+  await expect(page.getByLabel("Deck name")).toHaveValue("Goblin pile");
+  // The verdict comes first; the build options stay one press away.
+  await expect(page.getByLabel("Budget for buys (EUR)")).toHaveCount(0);
+  await page.getByRole("button", { name: "Build options" }).click();
+  await expect(page.getByLabel("Budget for buys (EUR)")).toHaveValue("10");
+});
+
+test("decks page: rename keeps the new name; delete asks first", async ({ page }) => {
+  await serve(page);
+  await fill(page);
+  await page.goto(`${BASE}/decks/`);
+  await page.getByRole("button", { name: "Rename Goblin pile" }).click();
+  await page.getByLabel("New name").fill("  ");
+  await expect(page.getByRole("button", { name: "Save name" })).toBeDisabled();
+  await page.getByLabel("New name").fill("Goblin horde");
+  await page.getByLabel("New name").press("Enter");
+  await expect(rows(page)).toContainText("Goblin horde");
+  await page.reload();
+  await expect(rows(page)).toContainText("Goblin horde");
+
+  await page.getByRole("button", { name: "Delete Goblin horde" }).click();
+  await expect(page.getByRole("dialog")).toContainText("cannot be undone");
+  await page.getByRole("button", { name: "Keep it" }).click();
+  await expect(rows(page)).toHaveCount(1);
+  await page.getByRole("button", { name: "Delete Goblin horde" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(1);
+  await page.getByRole("button", { name: "Delete Goblin horde" }).click();
+  await page.getByRole("button", { name: "Delete deck" }).click();
+  await expect(page.getByTestId("saved-empty")).toBeVisible();
+});
+
+test("builder: the saved list stays reachable while a deck is open", async ({ page }) => {
+  await serve(page);
+  await fill(page);
+  await page.getByRole("button", { name: "New deck" }).click();
+  await pairDeck(page);
+  await page.getByRole("button", { name: "Save deck" }).click();
+  await expect(rows(page)).toHaveCount(2);
+  await expect(rows(page).first()).toContainText("Open now");
+  await page.getByRole("button", { name: "Open Goblin pile" }).click();
+  await expect(page.getByLabel("Deck name")).toHaveValue("Goblin pile");
+  await page.reload();
+  await expect(page.getByLabel("Deck name")).toHaveValue("Goblin pile");
+
+  // Renaming the open deck from the list survives the automatic save of the next edit.
+  await page.getByRole("button", { name: "Rename Goblin pile" }).click();
+  await page.getByLabel("New name").fill("Goblin horde");
+  await page.getByRole("button", { name: "Save name" }).click();
+  await expect(page.getByLabel("Deck name")).toHaveValue("Goblin horde");
+  const first = page.getByTestId("group-ramp").getByTestId("pick").first();
+  await first.getByRole("button", { name: /^Remove / }).click();
+  await expect(rows(page).filter({ hasText: "Goblin horde" })).toContainText("99 cards");
+
+  await page.getByRole("link", { name: "Your decks (2)" }).click();
+  await expect(page).toHaveURL(new RegExp(`${BASE}/decks/$`));
+  await expect(rows(page)).toHaveCount(2);
+});
+
+test("builder: without ?deck= nothing opens by itself; an unknown id says so", async ({ page }) => {
+  await serve(page);
+  await fill(page);
+  await page.goto(`${BASE}/decks/build/`);
+  await expect(page.getByLabel("Search commanders")).toBeVisible();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(page.getByTestId("deck-view")).toHaveCount(0);
+  await page.goto(`${BASE}/decks/build/?deck=nope`);
+  await expect(page.getByText("That deck is not saved on this device.")).toBeVisible();
+  await expect(rows(page)).toHaveCount(1);
+});
+
+test("builder: an unsaved deck is not thrown away without asking", async ({ page }) => {
+  await serve(page);
+  await fill(page);
+  await page.getByRole("button", { name: "New deck" }).click();
+  await pairDeck(page);
+  const dialog = page.getByRole("dialog");
+  for (const name of ["Open Goblin pile", "New deck", "Pick another commander"]) {
+    await page.getByRole("button", { name }).click();
+    await expect(dialog).toContainText("not saved");
+    await page.getByRole("button", { name: "Keep editing" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId("commander-row")).toContainText("Ruby Partner");
+  }
+  await page.getByRole("button", { name: "Open Goblin pile" }).click();
+  await page.getByRole("button", { name: "Discard deck" }).click();
+  await expect(page.getByLabel("Deck name")).toHaveValue("Goblin pile");
+  // A saved deck has nothing to lose, so nothing is asked.
+  await page.getByRole("button", { name: "New deck" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByLabel("Search commanders")).toBeVisible();
+});
+
+test("builder: a name typed on a saved deck is kept without pressing save", async ({ page }) => {
+  await serve(page);
+  await fill(page);
+  await page.getByLabel("Deck name").fill("Goblin horde");
+  await page.getByRole("link", { name: "Your decks (1)" }).click();
+  await expect(rows(page)).toContainText("Goblin horde");
+  await page.getByRole("link", { name: "Open Goblin horde" }).click();
+  // A blank name is not stored; the field goes back to the saved one.
+  await page.getByLabel("Deck name").fill(" ");
+  await page.getByLabel("Deck name").blur();
+  await expect(page.getByLabel("Deck name")).toHaveValue("Goblin horde");
+});
+
+test("builder: deleting the only saved deck while it is open keeps focus on the deck", async ({ page }) => {
+  await serve(page);
+  await fill(page);
+  await page.getByRole("button", { name: "Delete Goblin pile" }).click();
+  await page.getByRole("button", { name: "Delete deck" }).click();
+  await expect(page.getByRole("heading", { name: "This deck" })).toBeFocused();
+});
+
+test("builder: New deck drops ?commander= and ?partner= from the address", async ({ page }) => {
+  await serve(page);
+  await importOwned(page);
+  for (const name of ["New deck", "Pick another commander"]) {
+    await page.goto(`${BASE}/decks/build/?commander=cmd-pa&partner=cmd-pb`);
+    await expect(page.getByTestId("deck-view")).toBeVisible();
+    await page.getByRole("button", { name }).click();
+    await page.getByRole("button", { name: "Discard deck" }).click();
+    await expect(page).toHaveURL(new RegExp(`${BASE}/decks/build/$`));
+  }
+});
+
+test("decks page: the build links are there when card data fails", async ({ page }) => {
+  await page.route(/\/data\//, (r) => r.fulfill({ status: 500, body: "" }));
+  await page.goto(`${BASE}/decks/`);
+  await expect(page.getByTestId("data-error")).toBeVisible();
+  for (const name of ["Build a deck from your collection", "Upgrade a saved deck", "Play guide"])
+    await expect(page.getByRole("link", { name })).toBeVisible();
+});
+
+const twoDecks = async (page: Page) => {
+  await fill(page);
+  await page.getByRole("button", { name: "New deck" }).click();
+  await pairDeck(page);
+  await page.getByRole("button", { name: "Save deck" }).click();
+  await expect(page.getByTestId("save-state")).toContainText("Saved on this device");
+};
+
+for (const theme of ["dark", "light"] as const) {
+  const themed = async (page: Page) => {
+    await serve(page);
+    await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);
+  };
+
+  test(`axe: your decks list, dialogs, empty state and opened deck (${theme})`, async ({ page }) => {
+    await themed(page);
+    await page.goto(`${BASE}/decks/`);
+    await expect(page.getByTestId("saved-empty")).toBeVisible();
+    expect(await seriousAxe(page)).toEqual([]);
+    await twoDecks(page);
+    await page.goto(`${BASE}/decks/`);
+    await expect(rows(page)).toHaveCount(2);
+    expect(await seriousAxe(page)).toEqual([]);
+    await page.getByRole("button", { name: "Rename Goblin pile" }).click();
+    expect(await seriousAxe(page)).toEqual([]);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Delete Goblin pile" }).click();
+    expect(await seriousAxe(page)).toEqual([]);
+    await page.keyboard.press("Escape");
+    await page.getByRole("link", { name: "Open Goblin pile" }).click();
+    await expect(page.getByTestId("charts").locator("svg")).toHaveCount(2);
+    expect(await seriousAxe(page)).toEqual([]);
+  });
+
+  for (const w of [390, 768, 1440] as const) {
+    test(`screenshot: your decks ${w}px ${theme}`, async ({ page }) => {
+      mkdirSync(SHOTS, { recursive: true });
+      await themed(page);
+      await page.setViewportSize({ width: w, height: 900 });
+      const shot = async (name: string, fullPage = true) => {
+        await page.waitForTimeout(500);
+        await page.screenshot({ path: `${SHOTS}/yours-${name}-${w}-${theme}.png`, fullPage });
+      };
+      await page.goto(`${BASE}/decks/`);
+      await expect(page.getByTestId("saved-empty")).toBeVisible();
+      await shot("empty");
+      await twoDecks(page);
+      await page.goto(`${BASE}/decks/`);
+      await expect(rows(page)).toHaveCount(2);
+      await shot("list");
+      await page.getByRole("button", { name: "Delete Goblin pile" }).click();
+      await shot("confirm", false);
+      await page.keyboard.press("Escape");
+      await page.getByRole("link", { name: "Open Goblin pile" }).click();
+      await expect(page.getByTestId("charts").locator("svg")).toHaveCount(2);
+      await shot("opened-top", false);
+      await shot("opened");
+    });
+  }
+}
+
 for (const theme of ["dark", "light"] as const) {
   for (const w of [390, 768, 1440] as const) {
     test(`screenshot: builder partner pair ${w}px ${theme}`, async ({ page }) => {
@@ -531,7 +752,7 @@ for (const theme of ["dark", "light"] as const) {
     await serve(page);
     await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);
     await fill(page);
-    await page.goto(`${BASE}/decks/build/`);
+    await page.reload(); // ?deck= opens the saved deck
     await expect(page.getByTestId("deck-view")).toBeVisible();
     await expect(page.getByTestId("charts").locator("svg")).toHaveCount(2);
     const { violations } = await new AxeBuilder({ page }).analyze();

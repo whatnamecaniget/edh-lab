@@ -94,7 +94,7 @@ const v = $derived(result?.validation);
 
 <div class="stack">
 	<Panel as="section" aria-labelledby="paste-title">
-		<h2 id="paste-title">Your decklist</h2>
+		<h2 id="paste-title">Check a decklist</h2>
 		<Field
 			label="Paste a decklist"
 			kind="textarea"
