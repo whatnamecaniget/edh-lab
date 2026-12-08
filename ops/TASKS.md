@@ -1327,7 +1327,7 @@ commands: pnpm check && pnpm test && pnpm build
 
 ### T-139 Stabilise the default-policy throughput test
 
-phase: P6 · priority: 1 · deps: none · model: sonnet/medium · status: todo (paused 2026-12-08 at the owner's request, no commit yet)
+phase: P6 · priority: 1 · deps: none · model: sonnet/medium · status: in_progress
 paths: packages/core/test/, packages/core/vitest config and package.json only if needed (also fix test/rank/perf.test.ts, same flake under load)
 goal: `test/sim/policy.test.ts` "an explicit default policy keeps at least 95% of the engine's throughput" fails by chance under parallel load (0.945 on 2026-12-08, 1 run in 3).
 acceptance:
