@@ -1234,7 +1234,7 @@ notes: rank/perf.test.ts can still exceed 500 ms locally under outside load; if 
 
 ### T-144 Play guide page: say the site has to redeploy first
 
-phase: P5 · priority: 1 · deps: none · model: haiku/medium · status: todo
+phase: P5 · priority: 1 · deps: none · model: haiku/medium · status: done (3383902)
 paths: apps/web/src/lib/guide/GuideViewer.svelte, apps/web/e2e/guide.spec.ts
 goal: Owner feedback 2026-12-08: the guide run was green but the page showed no guide. Step 4 says "When the run is green, reload this page", but the site is redeployed by a second workflow that finishes about a minute or two later (run 47983326039, live at 04:04:06Z, run green about 04:03Z).
 acceptance:
@@ -1244,6 +1244,7 @@ acceptance:
 - e2e: the file is missing first, then present; checking again shows the guide.
 
 commands: pnpm check && pnpm test && pnpm build
+review nits: focus the guide heading after a successful check (screen readers hear nothing now); step 4 should say "press Check again"; the error text shows the file path.
 
 ### T-145 Your saved decks, easy to find
 
