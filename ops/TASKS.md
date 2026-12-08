@@ -1287,7 +1287,7 @@ acceptance:
 
 - a short, tested list of power cards (plus Game Changers) is considered when the budget allows, within colour identity and legality (CR numbers cited).
 - the price penalty, the 10% inclusion floor and the ramp and tutor caps ease as the budget grows.
-- combos are added only when they fit the deck; never forced.
+- combos are added only when they fit the deck; never forced. Test case from the owner: Zethi, Arcane Blademaster + Teferi's Protection (a two-card combo with the commander, 33.70 EUR, 22.8% of Zethi decks) is included when the card is owned or affordable.
 - on real data, a 2000 EUR deck is measurably faster in the goldfish than the 0 EUR one (numbers in the report).
 - the result shows its bracket, so a jump in power is visible.
 
