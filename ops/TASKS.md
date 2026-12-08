@@ -1280,7 +1280,7 @@ commands: pnpm check && pnpm test && pnpm build
 
 ### T-149 Big budgets buy speed and consistency
 
-phase: P2 · priority: 1 · deps: T-148 · model: opus/high (review opus/high) · status: todo
+phase: P2 · priority: 1 · deps: T-148 · model: opus/high (review opus/high) · status: done (merged 2191d4b; follow-ups in T-152)
 paths: packages/core/src/build/, packages/core/src/upgrade/, packages/core/test/, apps/web/src/lib/deckbuild/, apps/web/src/lib/upgrade/
 goal: Popularity on the commander's EDHREC page (250 cards) is the only measure of "better", and price is punished hard (build.ts:61-63: a 56 EUR card keeps about 2% of its score). Let money buy fast mana, tutors, free interaction, premium lands and combos that fit, even off the page.
 design (owner, 2026-12-08: "first a good foundation with great synergy, more expensive alternatives if budget allows; aim for good, popular and cheap, unless budget allows for worthy upgrades"):
@@ -1444,5 +1444,22 @@ acceptance:
 
 - such printings never set a card's price (test with fixtures for each kind).
 - after a data-nightly run, Badlands, Tundra and other original duals show plausible prices on the data branch.
+
+commands: pnpm check && pnpm test && pnpm build
+
+### T-152 Big-budget decks: follow-ups from the T-149 review
+
+phase: P2 · priority: 2 · deps: T-149 · model: opus/high (review opus/high) · status: todo
+paths: packages/core/src/build/, packages/core/src/upgrade/, packages/core/test/, apps/web/src/lib/deckbuild/, apps/web/src/lib/upgrade/
+goal: Fix what the T-149 reviewer left as non-blocking.
+acceptance:
+
+- a bigger budget is not slower in the goldfish: Edgar +0.11 and Zethi +0.06 turns at 2000 vs 50 EUR, Meren +0.08 at 2000 vs 200 (Legion's Landing and Carmen keep the ramp tag and take slots two Talismans had).
+- big budgets leave most money unspent (Edgar spends 375 of 2000 EUR; 5000 builds the same deck as 2000): check this is justified.
+- the deck's theme is protected: Atraxa at 2000 runs 5 or 6 tutors and swaps infect cards for generic staples.
+- repeating Treasure makers (Tireless Provisioner, Galazeth Prismari, Bootleggers' Stash) and Basalt Monolith: decide whether they are ramp.
+- Mana Drain and similar never show "Fills a ramp gap" where Tagger's ramp tag survives.
+- a build or budget change probably takes about 1 s on a phone; Lighthouse was not run on the builder or upgrader pages.
+- the card-pool caches are keyed on the array object (stale if it is mutated in place).
 
 commands: pnpm check && pnpm test && pnpm build
