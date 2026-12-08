@@ -1,6 +1,8 @@
 /**
  * T-148: the upgrader uses the budget. Big budgets buy more (no cap of 15, no 200 EUR clamp in core), spare
- * basics make room for spells, lands can be upgraded without losing colour sources, a same-role swap at
+ * basics make room for spells, lands can be upgraded without losing colour sources (once the deck is at its
+ * land target, keeping a floor of basics, never with a tapped land that makes under 3 of the deck's
+ * colours; the real-data sample gets its lands' oracle text from sample-text.json), a same-role swap at
  * the cap is not penalised, a larger budget never gives a worse deck, small budgets are at least as good as
  * the old upgrader (frozen in legacy.ts), and the result says why it stopped.
  */
@@ -20,12 +22,18 @@ import {
   type UpgradeResult,
   type UpgradeSuggestion,
 } from "../../src/upgrade/index.ts";
-import { landMakes } from "../../src/upgrade/swaps.ts";
+import { alwaysTapped, landMakes, searchesForBasic } from "../../src/upgrade/swaps.ts";
 import { basics, commander, loadSample, mk, rng } from "../build/fixtures.ts";
 import { legacySuggestUpgrades } from "./legacy.ts";
+import sampleText from "./sample-text.json" with { type: "json" };
 
 const sample = loadSample();
-const pool = [...sample.cards, ...basics().filter((b) => !sample.byName.has(b.name))];
+// The sample has no oracle text below the commanders; its lands and searching cards get theirs here.
+const texts: Readonly<Record<string, string>> = sampleText.text;
+const pool = [
+  ...sample.cards.map((c) => (texts[c.oid] === undefined ? c : { ...c, text: texts[c.oid] as string })),
+  ...basics().filter((b) => !sample.byName.has(b.name)),
+];
 
 interface Scenario {
   name: string;
@@ -101,7 +109,7 @@ function worth(deck: BuiltDeck, cards: readonly Entry[], edhrec: EdhrecInput, ro
     if (isLand(card)) {
       lands += qty;
       if (isBasicLand(card)) continue;
-      const makes = landColours(card, deck.colourIdentity);
+      const makes = landMakes(card, deck.colourIdentity);
       w += q + (deck.colourIdentity.length >= 2 && makes.length >= 2 ? 0.15 * (makes.length - 1) : 0);
       continue;
     }
@@ -506,6 +514,179 @@ describe("T-148: the upgrader uses the budget", () => {
       expect(r.buys.find((b) => b.card.oid === dual.oid)?.reasons).toContain("Makes B and R.");
       // Without land swaps nothing changes.
       expect(suggestUpgrades(deck, own, world, edhrec, {}, new Map(), { budgetEur: 100 }).buys).toEqual([]);
+    });
+
+    const LAND_BUDGETS = [5, 10, 25, 100, 500, 5000];
+    const basicCount = (cards: readonly Entry[]) =>
+      cards.reduce((n, e) => n + (isBasicLand(e.card) ? e.qty : 0), 0);
+    const searcherCount = (s: Scenario, cards: readonly Entry[]) =>
+      s.deck.commanders.filter(searchesForBasic).length +
+      cards.reduce((n, e) => n + (searchesForBasic(e.card) ? e.qty : 0), 0);
+
+    it("spare basics go to spells first: no land replaces a basic while the deck has more lands than its target (real data)", {
+      timeout: 60_000,
+    }, () => {
+      let over = 0;
+      for (const s of all) {
+        const p = plan(s, { lands: true });
+        const start = landCount(s.deck.picks);
+        const target = s.deck.targets.lands;
+        for (const b of LAND_BUDGETS) {
+          const swaps = swapsOf(p.forBudget(b));
+          const lands = landCount(applySwaps(s.deck, swaps));
+          // The land count only falls (a spare basic leaves for a spell) or stays (a land for a basic): a
+          // land coming in at any point means the deck was at its target then, and it stays there.
+          if (swaps.some((x) => isLand(x.card))) expect(lands, `${s.name} €${b}`).toBeLessThanOrEqual(target);
+          expect(lands, `${s.name} €${b}`).toBeGreaterThanOrEqual(Math.min(start, target));
+        }
+        if (start > target) {
+          over += 1;
+          expect(landCount(applySwaps(s.deck, swapsOf(p.forBudget(5000)))), s.name).toBe(target);
+        }
+      }
+      expect(over).toBeGreaterThan(0);
+    });
+
+    it("keeps a floor of basics: at least 10, or one per card that searches for a basic land (real data)", {
+      timeout: 60_000,
+    }, () => {
+      let bound = 0;
+      for (const s of all) {
+        const p = plan(s, { lands: true });
+        const start = basicCount(s.deck.picks);
+        for (const b of LAND_BUDGETS) {
+          const cards = applySwaps(s.deck, swapsOf(p.forBudget(b)));
+          const left = basicCount(cards);
+          const wanted = Math.max(10, Math.ceil(s.deck.targets.lands / 4), searcherCount(s, cards));
+          // Never more basics than the deck had.
+          expect(left, `${s.name} €${b}`).toBeGreaterThanOrEqual(Math.min(start, wanted));
+          if (left < start && left === wanted) bound += 1;
+        }
+      }
+      expect(bound).toBeGreaterThan(0);
+    });
+
+    it("CR 614.1d: a land that always enters tapped and makes fewer than 3 of the deck's colours never replaces a basic (real data)", {
+      timeout: 60_000,
+    }, () => {
+      let tappedListed = 0;
+      let tappedThree = 0;
+      for (const s of all) {
+        const id = s.deck.colourIdentity;
+        const have = new Set(s.deck.picks.map((x) => x.card.oid));
+        for (const [oid, inclusion] of sample.edhrec.commanders[s.cmd.oid]?.cards ?? []) {
+          const c = pool.find((x) => x.oid === oid);
+          if (
+            c &&
+            !have.has(oid) &&
+            isLand(c) &&
+            alwaysTapped(c) &&
+            landMakes(c, id).length < 3 &&
+            inclusion >= 20
+          )
+            tappedListed += 1;
+        }
+        const p = plan(s, { lands: true });
+        for (const b of LAND_BUDGETS) {
+          for (const x of swapsOf(p.forBudget(b))) {
+            if (!isLand(x.card) || !alwaysTapped(x.card)) continue;
+            expect(landMakes(x.card, id).length, `${s.name} €${b}: ${x.card.name}`).toBeGreaterThanOrEqual(3);
+            tappedThree += 1;
+          }
+        }
+      }
+      // Tapped two-colour lands are on the pages and often played; triomes still come in.
+      expect(tappedListed).toBeGreaterThan(20);
+      expect(tappedThree).toBeGreaterThan(0);
+    });
+
+    it("CR 614.1d / 302.6: which lands always enter tapped", () => {
+      const land = (name: string, text: string, type = "Land") => mk({ name, type, text });
+      const tapped = [
+        land("Test Guildgate", "This land enters tapped.\n{T}: Add {W} or {U}.", "Land — Gate"),
+        land("Test Temple", "This land enters tapped.\nWhen this land enters, scry 1.\n{T}: Add {W} or {B}."),
+        land(
+          "Test Chancery",
+          "This land enters tapped.\nWhen this land enters, return a land you control to its owner's hand.\n{T}: Add {W}{U}.",
+        ),
+        land(
+          "Test Triome",
+          "({T}: Add {G}, {W}, or {U}.)\nThis land enters tapped.\nCycling {3}",
+          "Land — Forest Plains Island",
+        ),
+        land("Old Wording Gate", "Old Wording Gate enters the battlefield tapped.\n{T}: Add {B} or {G}."),
+        land(
+          "Test Wilds",
+          "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+        ),
+        land(
+          "Test Landscape",
+          "This land enters tapped.\n{T}: Add {C}.\n{2}, {T}, Sacrifice this land: Search your library for up to two basic land cards that share a land type, put them onto the battlefield tapped, then shuffle.",
+        ),
+        land("Test Arbor", "", "Land Creature — Forest Dryad"),
+      ];
+      const untapped = [
+        land(
+          "Test Grave",
+          "({T}: Add {U} or {B}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.",
+          "Land — Island Swamp",
+        ),
+        land(
+          "Test Snarl",
+          "As this land enters, you may reveal a Forest or Island card from your hand. If you don't, this land enters tapped.\n{T}: Add {G} or {U}.",
+        ),
+        land(
+          "Test Fortress",
+          "This land enters tapped unless you control a Plains or an Island.\n{T}: Add {W} or {U}.",
+        ),
+        land(
+          "Test Canal",
+          "This land enters tapped unless you control two or fewer other lands.\n{T}: Add {U} or {R}.",
+        ),
+        land(
+          "Test Suite",
+          "This land enters tapped unless you have two or more opponents.\n{T}: Add {B} or {R}.",
+        ),
+        land(
+          "Test Lair",
+          "If you control two or more other lands, this land enters tapped.\n{T}: Add {B} or {R}.",
+        ),
+        land(
+          "Test Passage",
+          "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. Then if you control four or more lands, untap that land.",
+        ),
+        land(
+          "Test Vista",
+          "{T}, Pay 1 life, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield, then shuffle.",
+        ),
+        land(
+          "Test Woodland",
+          "{T}: Add {C}.\n{3}{G}, {T}, Sacrifice this land: Search your library for up to two basic land cards, put them onto the battlefield tapped, then shuffle.",
+        ),
+        land("Test Tower", "{T}: Add one mana of any color in your commander's color identity."),
+        mk({ name: "Test Rock", type: "Artifact", text: "This artifact enters tapped.\n{T}: Add {C}{C}." }),
+      ];
+      for (const c of tapped) expect(alwaysTapped(c), c.name).toBe(true);
+      for (const c of untapped) expect(alwaysTapped(c), c.name).toBe(false);
+    });
+
+    it("CR 701.23: which cards search for a basic land", () => {
+      const yes = [
+        "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.",
+        "Search your library for a Plains, Island, Swamp, or Mountain card, put it onto the battlefield tapped, then shuffle.",
+        "When this creature enters, search your library for a Forest card, put that card onto the battlefield, then shuffle.",
+        "{T}, Pay 1 life, Sacrifice this land: Search your library for a Swamp or Forest card, put it onto the battlefield, then shuffle.",
+        "{T}: Add {C}.\nBasic landcycling {1} ({1}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)",
+      ];
+      const no = [
+        "Exile target creature. Its controller may search their library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+        "Search your library for a card, put that card into your hand, then shuffle. ",
+        "{1}, {T}, Sacrifice this artifact: Search your library for a land card, reveal it, put it into your hand, then shuffle.",
+        "({T}: Add {G}, {W}, or {U}.)\nThis land enters tapped.\nCycling {3} ({3}, Discard this card: Draw a card.)",
+      ];
+      for (const t of yes) expect(searchesForBasic(mk({ name: "Yes", text: t })), t).toBe(true);
+      for (const t of no) expect(searchesForBasic(mk({ name: "No", text: t })), t).toBe(false);
+      expect(searchesForBasic(mk({ name: "Forest", type: "Basic Land — Forest" }))).toBe(false);
     });
   });
 

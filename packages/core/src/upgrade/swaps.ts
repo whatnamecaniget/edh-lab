@@ -7,19 +7,32 @@
  * deck's worth after minus before, where the role part of the worth is, per role with data,
  *   0.25 · min(n, min) − 0.15 · max(0, n − max)
  * so the outgoing card's roles are taken out before the incoming card's are counted: a same-role swap at
- * the cap costs nothing. A basic land is worth 0 (its EDHREC inclusion says nothing). A spare basic land (one beyond the land target, holding a spell's slot) is worth
- * −0.2, so any listed spell beats it.
+ * the cap costs nothing. A basic land is worth 0 (its EDHREC inclusion says nothing). A spare basic land
+ * (one beyond the land target, holding a spell's slot) is worth −0.2, so any listed spell beats it.
  *
- * Lands (opt-in): a nonbasic land in the deck never leaves. Spare basics can leave for spells, and a
- * bought land can replace one copy of a basic land when no colour of the identity drops below its floor
- * (the lower of its sources at the start and the higher of 8 and 85 % of its pip share of the land target;
- * pips of the spells and the commander, each colour at least 15 %), and at most 4 lands make none of a
- * coloured deck's colours. Fetchlands count the colours they can fetch.
+ * Lands (opt-in): a nonbasic land in the deck never leaves. Spare basics can leave for spells. A land can
+ * replace one copy of a basic land only once the deck is at its land target (spare basics go to spells
+ * first), and never when it always enters tapped and makes fewer than 3 of the deck's colours. Every swap
+ * keeps:
+ * - each colour of the identity at or above its floor (the lower of its sources at the start and the
+ *   higher of 8 and 85 % of its pip share of the land target; pips of the spells and the commander, each
+ *   colour at least 15 %);
+ * - a floor of basic lands: the larger of MIN_BASICS (or a quarter of the land target, if more) and the
+ *   number of cards that search for a basic land, never more than the deck had;
+ * - at most 4 lands that make none of a coloured deck's colours.
+ * Fetchlands count the colours they can fetch.
  */
 import { landColours, manaPips } from "../build/stats.ts";
 import type { BuildPick, BuildRole, BuiltDeck } from "../build/types.ts";
 import type { ColourString, CompactCard } from "../card.ts";
-import { cardRulesLines, isBasicLand, isLand } from "../card-helpers.ts";
+import {
+  basicLandTypeColours,
+  cardFaces,
+  cardRulesLines,
+  hasType,
+  isBasicLand,
+  isLand,
+} from "../card-helpers.ts";
 import { COLOUR_ORDER, type Colour, normaliseColours } from "../colour.ts";
 
 export const SYNERGY_WEIGHT = 0.3;
@@ -29,6 +42,9 @@ export const FIXING_BONUS = 0.15;
 /** Worth of a basic land beyond the land target. */
 export const SPARE_BASIC = -0.2;
 export const MAX_COLOURLESS_LANDS = 4;
+/** Fewest basic lands a deck keeps (when it has them): this, or a quarter of the land target if more. */
+export const MIN_BASICS = 10;
+const BASIC_SHARE = 0.25;
 const SOURCE_FLOOR = 0.85;
 /** Fewest sources a colour of the identity keeps, when the deck has that many to start with. */
 const MIN_SOURCES = 8;
@@ -57,6 +73,10 @@ export interface InCard {
   /** EUR for one copy; 0 for an owned card. */
   eur: number;
   owned: boolean;
+  /** A land that always enters tapped (see alwaysTapped). */
+  tapped: boolean;
+  /** Searches your library for a basic land (see searchesForBasic). */
+  searches: boolean;
 }
 
 /** A card that can leave: a spell, or one copy of a basic land. */
@@ -70,6 +90,8 @@ export interface OutCard {
   makes: ColourString;
   /** `makes` as a WUBRG bit mask. */
   mask: number;
+  /** Searches your library for a basic land (see searchesForBasic). */
+  searches: boolean;
 }
 
 export interface Swap {
@@ -95,9 +117,14 @@ export interface Engine {
   /** Pip share per identity colour (each at least 15 %, summing to 1). */
   share: Readonly<Record<Colour, number>>;
   floors: Readonly<Record<Colour, number>>;
+  /** Basic lands in the deck as built. */
+  startBasics: number;
+  /** Fewest basic lands to keep before counting searchers: MIN_BASICS or a quarter of the land target. */
+  minBasics: number;
 }
 
 const SEARCH = /\bsearch your library for ([^,.]*)/i;
+const SEARCH_ANY = /\bsearch your library for ([^.]*)/i;
 const ANY_TYPE = /\bmana of any type\b/i;
 const BASIC_TYPES: readonly [string, Colour][] = [
   ["Plains", "W"],
@@ -127,6 +154,55 @@ export function landMakes(card: CompactCard, identity: ColourString): ColourStri
   return [...normaliseColours(found)].filter((c) => identity.includes(c)).join("");
 }
 
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Sentences of a card's rules text (reminder text removed). */
+const sentences = (card: CompactCard): string[] => cardRulesLines(card).flatMap((l) => l.split(/(?<=\.)\s+/));
+
+/** "Search your library for ... put it onto the battlefield tapped", with no "untap" after (Fabled Passage). */
+const FETCH_TAPPED =
+  /\bsearch your library for [^.]*\bput (?:it|them|that card|those cards) onto the battlefield tapped\b/i;
+const MANA_ABILITY = /^\{T\}[^:]*: Add\b/i;
+
+/**
+ * A land that always enters tapped (CR 614.1d): "This land enters tapped." with no condition (guildgates,
+ * gain lands, temples, bounce lands, triomes); a land creature, which can't tap for mana the turn it enters
+ * (CR 302.6); or a land with no mana ability of its own whose fetch puts its land onto the battlefield
+ * tapped (Evolving Wilds, Terramorphic Expanse). "Enters tapped unless …", shock lands and snarls ("If you
+ * don't, it enters tapped") and Fabled Passage (untaps with four lands) are not always tapped.
+ */
+export function alwaysTapped(card: CompactCard): boolean {
+  if (!isLand(card)) return false;
+  if (hasType(card, "Creature") && !card.kw.includes("Haste")) return true;
+  const self = [card.name, ...cardFaces(card).map((f) => f.name)].map(escapeRe).join("|");
+  const entersTapped = new RegExp(
+    `^(?:this land|this card|it|~|${self}) enters(?: the battlefield)? tapped\\b`,
+    "i",
+  );
+  if (sentences(card).some((s) => entersTapped.test(s) && !/\b(?:unless|if)\b/i.test(s))) return true;
+  const lines = cardRulesLines(card);
+  if (lines.some((l) => MANA_ABILITY.test(l)) || basicLandTypeColours(card) !== "") return false;
+  return lines.some((l) => FETCH_TAPPED.test(l) && !/\buntap\b/i.test(l));
+}
+
+const BASIC_TYPE = /\b(?:basic|Plains|Island|Swamp|Mountain|Forest)\b/;
+const LANDCYCLING = /\b(?:basic land|plains|island|swamp|mountain|forest)cycling\b/i;
+
+/**
+ * A card that searches your library for a basic land (CR 701.23): "a basic land card", or a card with a
+ * basic land type ("a Forest card", fetchlands), or basic landcycling and typecycling. "Its controller may
+ * search their library" (Path to Exile) and "a land card" (Expedition Map) do not count.
+ */
+export function searchesForBasic(card: CompactCard): boolean {
+  if (isBasicLand(card)) return false;
+  for (const line of cardRulesLines(card)) {
+    if (LANDCYCLING.test(line)) return true;
+    const m = SEARCH_ANY.exec(line);
+    if (m && BASIC_TYPE.test(m[1] ?? "")) return true;
+  }
+  return false;
+}
+
 export const baseQuality = (listed: Listed | undefined): number =>
   (listed?.inclusion ?? 0) / 100 + SYNERGY_WEIGHT * (listed?.synergy ?? 0);
 
@@ -149,6 +225,10 @@ export class DeckState {
   colourless: number;
   /** Basic lands left, by oracle id. */
   basics: Map<string, { out: OutCard; qty: number }>;
+  /** Basic lands left in all. */
+  basicCount: number;
+  /** Cards (commanders included) that search your library for a basic land. */
+  searchers: number;
   /** Cards that can still leave (one copy each), by oracle id. */
   outs: Map<string, OutCard>;
   /** Cards brought in. */
@@ -159,6 +239,8 @@ export class DeckState {
     this.sources = { ...(from?.sources ?? zero()) };
     this.landCount = from?.landCount ?? 0;
     this.colourless = from?.colourless ?? 0;
+    this.basicCount = from?.basicCount ?? 0;
+    this.searchers = from?.searchers ?? 0;
     this.basics = new Map([...(from?.basics ?? [])].map(([k, v]) => [k, { ...v }]));
     this.outs = new Map(from?.outs ?? []);
     this.added = new Set(from?.added ?? []);
@@ -185,16 +267,20 @@ export function startState(
   for (const c of deck.commanders) {
     const cardPips = manaPips(c);
     for (const x of COLOUR_ORDER) pips[x] += cardPips[x];
+    if (searchesForBasic(c)) st.searchers += 1;
   }
   for (const p of deck.picks) {
+    if (searchesForBasic(p.card)) st.searchers += p.qty;
     const land = p.land || isLand(p.card);
     if (land) {
       const makes = landMakes(p.card, identity);
       if (identity !== "" && makes === "") st.colourless += p.qty;
       for (const c of makes) st.sources[c as Colour] += p.qty;
       // Only basic lands can leave; a nonbasic land in the deck stays.
-      if (isBasicLand(p.card))
+      if (isBasicLand(p.card)) {
         st.basics.set(p.card.oid, { out: toOut(p, listed, identity, makes), qty: p.qty });
+        st.basicCount += p.qty;
+      }
       continue;
     }
     const cardPips = manaPips(p.card);
@@ -222,6 +308,8 @@ export function startState(
       minGain: opts.minGain,
       share,
       floors,
+      startBasics: st.basicCount,
+      minBasics: Math.max(MIN_BASICS, Math.ceil(BASIC_SHARE * deck.targets.lands)),
     },
     state: st,
   };
@@ -246,6 +334,7 @@ function toOut(
     basic,
     makes,
     mask: colourBits(makes),
+    searches: searchesForBasic(p.card),
   };
 }
 
@@ -300,9 +389,13 @@ function inWorth(c: InCard, out: OutCard | undefined, st: DeckState, eng: Engine
   return q;
 }
 
-/** A land swap keeps every colour at or above its floor (or no lower than now). */
-function coloursSound(st: DeckState, eng: Engine, outMask: number, inMask: number): boolean {
-  const lost = outMask & ~inMask;
+/**
+ * A land swap keeps every colour at or above its floor (or no lower than now). `inMask` undefined: no land
+ * comes in (a spare basic leaves for a spell). A land making none of a coloured deck's colours comes in only
+ * while the deck has fewer than MAX_COLOURLESS_LANDS of them.
+ */
+function coloursSound(st: DeckState, eng: Engine, outMask: number, inMask: number | undefined): boolean {
+  const lost = outMask & ~(inMask ?? 0);
   if (lost !== 0) {
     for (const c of eng.colours) {
       if ((lost & BIT[c]) !== 0 && st.sources[c] - 1 < eng.floors[c]) return false;
@@ -312,13 +405,37 @@ function coloursSound(st: DeckState, eng: Engine, outMask: number, inMask: numbe
   return true;
 }
 
+/**
+ * The deck keeps its floor of basic lands after a swap that takes `basicsOut` basics out and changes the
+ * number of cards searching for a basic by `searchers`: the larger of minBasics and that number, never
+ * more than the deck had. A swap that neither cuts a basic nor adds a searcher always keeps it.
+ */
+function basicsSound(st: DeckState, eng: Engine, basicsOut: number, searchers: number): boolean {
+  if (basicsOut <= 0 && searchers <= 0) return true;
+  const floor = Math.min(eng.startBasics, Math.max(eng.minBasics, st.searchers + searchers));
+  return st.basicCount - basicsOut >= floor;
+}
+
+/** Change in the number of cards searching for a basic land when `c` comes in for `o`. */
+const searchDelta = (c: InCard, o: OutCard): number => Number(c.searches) - Number(o.searches);
+
+/**
+ * A land can replace a basic land only with the deck at or below its land target (spare basics leave for
+ * spells first), and not when it always enters tapped and makes fewer than 3 of the deck's colours.
+ */
+const landMayComeIn = (c: InCard, st: DeckState, eng: Engine): boolean =>
+  eng.lands &&
+  st.landCount <= eng.landTarget &&
+  !(c.tapped && c.makes.length < 3) &&
+  basicsSound(st, eng, 1, 0);
+
 /** The basic land that can best leave as a spare: the colour most over its share, kept above its floor. */
 function spareBasic(st: DeckState, eng: Engine): OutCard | undefined {
-  if (!eng.lands || st.landCount <= eng.landTarget) return undefined;
+  if (!eng.lands || st.landCount <= eng.landTarget || !basicsSound(st, eng, 1, 0)) return undefined;
   let best: OutCard | undefined;
   let bestRoom = Number.NEGATIVE_INFINITY;
   for (const { out, qty } of st.basics.values()) {
-    if (qty <= 0 || !coloursSound(st, eng, out.mask, 0)) continue;
+    if (qty <= 0 || !coloursSound(st, eng, out.mask, undefined)) continue;
     const room =
       out.makes === ""
         ? 0
@@ -368,7 +485,7 @@ export const byName = (a: CompactCard, b: CompactCard): number =>
 
 /** Most `c` can gain this step, whatever leaves (cheap; for skipping cards). */
 function gainUpper(c: InCard, outs: Outs, st: DeckState, eng: Engine): number {
-  if (c.land) return eng.lands ? c.base - outs.basicFloor : Number.NEGATIVE_INFINITY;
+  if (c.land) return landMayComeIn(c, st, eng) ? c.base - outs.basicFloor : Number.NEGATIVE_INFINITY;
   const weakest = outs.spells[0];
   return weakest ? inUpper(c, st, eng) - weakest.worth : Number.NEGATIVE_INFINITY;
 }
@@ -381,12 +498,13 @@ function pairFor(c: InCard, outs: Outs, st: DeckState, eng: Engine): Pair | unde
     for (const o of outs.spells) {
       // Outs are weakest first: once even the best case cannot win, nothing later can.
       if (best && upper - o.worth <= best.gain) break;
+      if (!basicsSound(st, eng, o.out.basic ? 1 : 0, searchDelta(c, o.out))) continue;
       const gain = inWorth(c, o.out, st, eng) - o.worth;
       if (!best || gain > best.gain) best = { out: o.out, gain, spare: o.spare };
     }
     return best;
   }
-  if (!eng.lands) return undefined;
+  if (!landMayComeIn(c, st, eng) || !basicsSound(st, eng, 1, Number(c.searches))) return undefined;
   for (const o of outs.basics) {
     if (!coloursSound(st, eng, o.mask, c.mask)) continue;
     const gain = c.base - o.base;
@@ -526,7 +644,9 @@ export function applySwap(st: DeckState, eng: Engine, s: Swap): void {
   if (o.basic) {
     const b = st.basics.get(o.card.oid);
     if (b) b.qty -= 1;
+    st.basicCount -= 1;
   } else st.outs.delete(o.card.oid);
+  st.searchers += searchDelta(s.in, o);
   if (o.land) {
     for (const c of o.makes) st.sources[c as Colour] -= 1;
     if (eng.identity !== "" && o.makes === "") st.colourless -= 1;

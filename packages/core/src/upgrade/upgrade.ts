@@ -1,9 +1,10 @@
 /**
  * Budget upgrader (F6). Suggests swaps for a built deck: a card the deck lacks comes in, one of its weakest
  * cards goes out. Cards you already own are free swaps, listed apart; buys are limited by a EUR budget.
- * With `lands`, spare basic lands (beyond the land target) make room for spells and bought lands replace
- * basic lands, keeping colour sources sound; a nonbasic land in the deck never leaves (see swaps.ts for
- * the quality model).
+ * With `lands`, spare basic lands (beyond the land target) make room for spells, and once the deck is at its
+ * land target bought lands replace basic lands, keeping colour sources and a floor of basics (never a land
+ * that always enters tapped and makes fewer than 3 of the deck's colours); a nonbasic land in the deck
+ * never leaves (see swaps.ts for the rules and the quality model).
  *
  * How the budget is spent. A swap is worth making when it adds at least minGain to the deck. Answers:
  * - orders: greedy sequences of worthwhile buys, from cheap-first (value per euro at a few price scales,
@@ -26,6 +27,7 @@ import { type CommanderDeckInput, validateCommanderDeck } from "../deck.ts";
 import { edhrecPagesFor } from "../rank/pair.ts";
 import type { EdhrecInput, OwnedCard, PriceInput, RolesInput } from "../rank/types.ts";
 import {
+  alwaysTapped,
   applySwap,
   baseQuality,
   bestSwap,
@@ -40,6 +42,7 @@ import {
   landQuality,
   type OutCard,
   type Swap,
+  searchesForBasic,
   startState,
   worthwhile,
 } from "./swaps.ts";
@@ -64,9 +67,11 @@ export interface UpgradeOptions {
   /** Oracle ids never to suggest. */
   exclude?: readonly string[];
   /**
-   * Also swap lands: spare basic lands make room for spells, and bought lands replace basic lands (one
-   * copy each) without losing colour sources; a nonbasic land in the deck never leaves. Default false (spells only; a swap's `replaces` is then never a
-   * land, which the optimiser's variant builder relies on).
+   * Also swap lands: spare basic lands make room for spells, and lands replace basic lands (one copy each)
+   * once the deck is at its land target, keeping colour sources and a floor of basics; a land that always
+   * enters tapped and makes fewer than 3 of the deck's colours never comes in, and a nonbasic land in the
+   * deck never leaves (see swaps.ts). Default false (spells only; a swap's `replaces` is then never a land,
+   * which the optimiser's variant builder relies on).
    */
   lands?: boolean;
 }
@@ -266,6 +271,8 @@ export function planUpgrades(
       mask: colourBits(makes),
       eur: price,
       owned: isOwned,
+      tapped: land && alwaysTapped(c),
+      searches: searchesForBasic(c),
     });
   }
   candidates.sort((a, b) => byName(a.card, b.card));
