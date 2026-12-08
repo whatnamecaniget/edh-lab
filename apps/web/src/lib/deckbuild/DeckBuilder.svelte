@@ -9,7 +9,6 @@ import Button from "$lib/components/Button.svelte";
 import Card from "$lib/components/Card.svelte";
 import Chip from "$lib/components/Chip.svelte";
 import Dialog from "$lib/components/Dialog.svelte";
-import EmptyState from "$lib/components/EmptyState.svelte";
 import Field from "$lib/components/Field.svelte";
 import ManaCost from "$lib/components/ManaCost.svelte";
 import Panel from "$lib/components/Panel.svelte";
@@ -21,6 +20,7 @@ import { type BuildData, getBuildData } from "./data";
 import { EXPORT_FORMATS, type ExportFormat, exportDeck, exportFileName } from "./export";
 import { eur } from "./model";
 import { canHavePartner, pairsWith } from "./partners";
+import SavedDecks from "./SavedDecks.svelte";
 import { type BuildInputs, generate, restoreDeck, toSavedPicks } from "./session";
 import { DeckStore, newDeckId, type SavedDeck } from "./store";
 import type { SwapSuggestion } from "./swaps";
@@ -45,6 +45,8 @@ let deckId = $state<string | null>(null);
 let deckName = $state("");
 let dirty = $state(false);
 let notice = $state("");
+/** False after opening a saved deck, so its legality and cards come first. */
+let showSetup = $state(true);
 
 let exportOpen = $state(false);
 let format = $state<ExportFormat>("text");
@@ -93,9 +95,14 @@ onMount(() => {
         "This browser would not open its local storage, so decks will not be kept after you leave.";
     }
     const q = new URLSearchParams(location.search);
+    const wantedDeck = q.get("deck");
     const wanted = q.get("commander");
     const target = wanted ? cardMap.get(wanted) : undefined;
-    if (target) {
+    if (wantedDeck) {
+      const s = saved.find((d) => d.id === wantedDeck);
+      if (s) open(s);
+      else notice = "That deck is not saved on this device.";
+    } else if (target) {
       pick(target);
       const wantedPartner = q.get("partner");
       const second = wantedPartner ? cardMap.get(wantedPartner) : undefined;
@@ -106,15 +113,24 @@ onMount(() => {
       const keep = notice;
       build();
       notice = keep;
-    } else if (saved[0]) {
-      open(saved[0]);
     }
     ready = true;
   })();
   return () => store?.close();
 });
 
-const rename = (): void => {
+/** Keeps ?deck= in step with the saved deck on screen, so a reload or a shared link restores it. */
+const syncUrl = (id: string | null): void => {
+  const url = new URL(location.href);
+  if (id) {
+    url.searchParams.delete("commander");
+    url.searchParams.delete("partner");
+    url.searchParams.set("deck", id);
+  } else url.searchParams.delete("deck");
+  history.replaceState(history.state, "", url);
+};
+
+const nameAfterLeaders = (): void => {
   if (commander)
     deckName = `${[commander, partner]
       .filter(Boolean)
@@ -130,13 +146,15 @@ const pick = (c: CompactCard): void => {
   deckId = null;
   dirty = false;
   notice = "";
-  rename();
+  showSetup = true;
+  syncUrl(null);
+  nameAfterLeaders();
 };
 
 const pickPartner = (c: CompactCard | null): void => {
   partner = c;
   choosingPartner = false;
-  rename();
+  nameAfterLeaders();
 };
 
 const build = (): void => {
@@ -161,6 +179,8 @@ const newDeck = (): void => {
   deckId = null;
   dirty = false;
   notice = "";
+  showSetup = true;
+  syncUrl(null);
 };
 
 const open = (s: SavedDeck): void => {
@@ -182,6 +202,14 @@ const open = (s: SavedDeck): void => {
   budget = s.budgetEur;
   dirty = false;
   notice = "";
+  showSetup = false;
+  syncUrl(s.id);
+};
+
+/** Opening from the list below the deck brings the top of the page, where the verdict is, back. */
+const openFromList = (s: SavedDeck): void => {
+  open(s);
+  window.scrollTo(0, 0);
 };
 
 const persist = async (): Promise<void> => {
@@ -200,6 +228,7 @@ const persist = async (): Promise<void> => {
   try {
     await store.put(rec);
     deckId = rec.id;
+    syncUrl(rec.id);
     saved = await store.all();
     dirty = false;
     storeError = "";
@@ -212,9 +241,23 @@ const removeSaved = async (id: string): Promise<void> => {
   try {
     await store?.remove(id);
     saved = await (store?.all() ?? Promise.resolve([]));
-    if (deckId === id) deckId = null;
+    if (deckId === id) {
+      deckId = null;
+      syncUrl(null);
+    }
   } catch {
     storeError = "Could not delete the deck.";
+  }
+};
+
+const renameSaved = async (id: string, name: string): Promise<void> => {
+  try {
+    await store?.rename(id, name);
+    saved = await (store?.all() ?? Promise.resolve([]));
+    // Or the next automatic save of the open deck would put the old name back.
+    if (deckId === id) deckName = name;
+  } catch {
+    storeError = "Could not rename the deck.";
   }
 };
 
@@ -254,9 +297,29 @@ const download = (): void => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
-const fmtDate = (t: number): string =>
-  new Date(t).toLocaleDateString("en-IE", { day: "numeric", month: "short" });
 </script>
+
+{#snippet saveBar()}
+	{#if commander}
+		<Panel as="section" aria-labelledby="save-h">
+			<div class="head">
+				<h2 id="save-h">Your deck</h2>
+				<span data-testid="save-state"><Chip tone={deckId && !dirty ? 'success' : 'neutral'}>{deckId ? (dirty ? 'Saving…' : 'Saved on this device') : 'Not saved yet'}</Chip></span>
+			</div>
+			{#if !showSetup}
+				<p class="leaders">{leaderNames(commander, partner)}</p>
+			{/if}
+			<div class="savebar">
+				<Field label="Deck name" bind:value={deckName} />
+				<div class="actions tight">
+					<Button variant="primary" onclick={persist}>{deckId ? 'Save changes' : 'Save deck'}</Button>
+					<Button onclick={() => { copied = false; exportOpen = true; }}>Export</Button>
+					{#if !showSetup}<Button variant="ghost" onclick={() => (showSetup = true)}>Build options</Button>{/if}
+				</div>
+			</div>
+		</Panel>
+	{/if}
+{/snippet}
 
 <div class="stack">
 	{#if loadError}
@@ -282,80 +345,83 @@ const fmtDate = (t: number): string =>
 		{#if storeError}<Banner tone="warn">{storeError}</Banner>{/if}
 		{#if notice}<Banner tone="warn">{notice}</Banner>{/if}
 
-		<Panel as="section" aria-labelledby="setup-h">
-			<div class="head">
-				<h2 id="setup-h">{commander ? 'Build options' : 'Pick a commander'}</h2>
-				{#if commander}<Button variant="ghost" size="sm" onclick={newDeck}>Pick another commander</Button>{/if}
-			</div>
-			{#if !commander}
-				<CommanderPicker cards={cardData.cards} {owned} onpick={pick} />
-				{#if ownedCount === 0}
-					<div class="gap">
-						<Banner tone="info" title="Your collection is empty">Decks will be mostly basic lands until you import cards or set a buy budget.</Banner>
+		{#if deck}
+			<nav class="decknav" aria-label="Your decks">
+				<Button size="sm" href="{base}/decks/">Your decks ({saved.length})</Button>
+				<Button size="sm" variant="ghost" onclick={newDeck}>New deck</Button>
+			</nav>
+		{/if}
+
+		{#if deck && commander && !showSetup}
+			{@render saveBar()}
+		{/if}
+
+		{#if !deck || showSetup}
+			<Panel as="section" aria-labelledby="setup-h">
+				<div class="head">
+					<h2 id="setup-h">{commander ? 'Build options' : 'Pick a commander'}</h2>
+					{#if commander}<Button variant="ghost" size="sm" onclick={newDeck}>Pick another commander</Button>{/if}
+				</div>
+				{#if !commander}
+					<CommanderPicker cards={cardData.cards} {owned} onpick={pick} />
+					{#if ownedCount === 0}
+						<div class="gap">
+							<Banner tone="info" title="Your collection is empty">Decks will be mostly basic lands until you import cards or set a buy budget.</Banner>
+						</div>
+					{/if}
+				{:else}
+					<div class="cmdr" class:compact={!!deck} class:pair={!!partner} data-testid="selected-commander">
+						<div class="art">
+							{#each leaders as c (c.oid)}
+								<Card name={c.name} type={c.type} colors={pipsOf(c.ci)} src={c.img || undefined} priority />
+							{/each}
+						</div>
+						<div class="info">
+							<p class="cname">{leaderNames(commander, partner)}</p>
+							{#if partner}
+								<p class="muted">Partner pair, shared colour identity</p>
+							{:else}
+								<p class="muted">{commander.type}</p>
+							{/if}
+							<span class="costs">{#each leaders as c, i (c.oid)}{#if i > 0}<span class="muted" aria-hidden="true">+</span>{/if}<ManaCost cost={c.mc} />{/each}</span>
+						</div>
 					</div>
+					{#if !deck && canHavePartner(commander)}
+						<div class="partner" data-testid="partner-section">
+							{#if partner}
+								<Button variant="ghost" size="sm" onclick={() => pickPartner(null)}>Remove partner {partner.name}</Button>
+							{:else if choosingPartner}
+								<h3>Choose a partner</h3>
+								<CommanderPicker cards={cardData.cards} {owned} onpick={pickPartner} lead={commander} />
+								<Button variant="secondary" size="sm" onclick={() => (choosingPartner = false)}>Cancel</Button>
+							{:else}
+								<Button size="sm" onclick={() => (choosingPartner = true)}>Add a partner</Button>
+								<p class="muted">{commander.name} can be paired with a second commander.</p>
+							{/if}
+						</div>
+					{/if}
+					<div class="opts">
+						<Field label="Budget for buys (EUR)" kind="number" bind:value={budget} hint="Set 0 to build from your collection only." />
+						<Field label="Variety" kind="select" bind:value={variety} options={[
+							{ value: '0', label: 'Steady: the most played picks' },
+							{ value: '0.4', label: 'Some: mix in alternatives' },
+							{ value: '0.8', label: 'Wide: take chances' },
+						]} />
+						<Field label="Seed" kind="number" bind:value={seed} hint="Same seed, same deck." />
+					</div>
+					<div class="actions">
+						<Button variant="primary" onclick={build}>{deck ? 'Build again' : 'Build deck'}</Button>
+						{#if deck}<Button onclick={reroll}>Try another seed</Button>{/if}
+					</div>
+					{#if deck}<p class="muted warnline">Building again replaces your edits.</p>{/if}
 				{/if}
-			{:else}
-				<div class="cmdr" class:compact={!!deck} class:pair={!!partner} data-testid="selected-commander">
-					<div class="art">
-						{#each leaders as c (c.oid)}
-							<Card name={c.name} type={c.type} colors={pipsOf(c.ci)} src={c.img || undefined} priority />
-						{/each}
-					</div>
-					<div class="info">
-						<p class="cname">{leaderNames(commander, partner)}</p>
-						{#if partner}
-							<p class="muted">Partner pair, shared colour identity</p>
-						{:else}
-							<p class="muted">{commander.type}</p>
-						{/if}
-						<span class="costs">{#each leaders as c, i (c.oid)}{#if i > 0}<span class="muted" aria-hidden="true">+</span>{/if}<ManaCost cost={c.mc} />{/each}</span>
-					</div>
-				</div>
-				{#if !deck && canHavePartner(commander)}
-					<div class="partner" data-testid="partner-section">
-						{#if partner}
-							<Button variant="ghost" size="sm" onclick={() => pickPartner(null)}>Remove partner {partner.name}</Button>
-						{:else if choosingPartner}
-							<h3>Choose a partner</h3>
-							<CommanderPicker cards={cardData.cards} {owned} onpick={pickPartner} lead={commander} />
-							<Button variant="secondary" size="sm" onclick={() => (choosingPartner = false)}>Cancel</Button>
-						{:else}
-							<Button size="sm" onclick={() => (choosingPartner = true)}>Add a partner</Button>
-							<p class="muted">{commander.name} can be paired with a second commander.</p>
-						{/if}
-					</div>
-				{/if}
-				<div class="opts">
-					<Field label="Budget for buys (EUR)" kind="number" bind:value={budget} hint="Set 0 to build from your collection only." />
-					<Field label="Variety" kind="select" bind:value={variety} options={[
-						{ value: '0', label: 'Steady: the most played picks' },
-						{ value: '0.4', label: 'Some: mix in alternatives' },
-						{ value: '0.8', label: 'Wide: take chances' },
-					]} />
-					<Field label="Seed" kind="number" bind:value={seed} hint="Same seed, same deck." />
-				</div>
-				<div class="actions">
-					<Button variant="primary" onclick={build}>{deck ? 'Build again' : 'Build deck'}</Button>
-					{#if deck}<Button onclick={reroll}>Try another seed</Button>{/if}
-				</div>
-				{#if deck}<p class="muted warnline">Building again replaces your edits.</p>{/if}
-			{/if}
-		</Panel>
+			</Panel>
+		{/if}
 
 		{#if deck && commander}
-			<Panel as="section" aria-labelledby="save-h">
-				<div class="head">
-					<h2 id="save-h">Your deck</h2>
-					<span data-testid="save-state"><Chip tone={deckId && !dirty ? 'success' : 'neutral'}>{deckId ? (dirty ? 'Saving…' : 'Saved on this device') : 'Not saved yet'}</Chip></span>
-				</div>
-				<div class="savebar">
-					<Field label="Deck name" bind:value={deckName} />
-					<div class="actions tight">
-						<Button variant="primary" onclick={persist}>{deckId ? 'Save changes' : 'Save deck'}</Button>
-						<Button onclick={() => { copied = false; exportOpen = true; }}>Export</Button>
-					</div>
-				</div>
-			</Panel>
+			{#if showSetup}
+				{@render saveBar()}
+			{/if}
 
 			<DeckView
 				{deck}
@@ -375,39 +441,11 @@ const fmtDate = (t: number): string =>
 			</Panel>
 		{/if}
 
-		{#if !deck}
+		{#if !deck || saved.length > 0}
 			<Panel as="section" aria-labelledby="saved-h" data-testid="saved-decks">
-				<h2 id="saved-h">Saved decks</h2>
-				{#if saved.length === 0}
-					<div data-testid="saved-empty">
-						<EmptyState
-							title="No saved decks yet"
-							line="Pick a commander, build a deck and save it. It stays on this device."
-							core="planeswalker"
-							soon={false}
-						/>
-					</div>
-				{:else}
-					<ul class="saved">
-						{#each saved as s (s.id)}
-							{@const c = cardMap.get(s.commander)}
-							{@const p = s.partner ? cardMap.get(s.partner) : undefined}
-							<li data-testid="saved-deck">
-								<div>
-									<p class="sname">{s.name}</p>
-									<p class="muted">{c ? leaderNames(c, p) : 'Unknown commander'} · saved {fmtDate(s.savedAt)}{s.budgetEur > 0 ? ` · ${eur(s.budgetEur)} budget` : ''}</p>
-								</div>
-								<div class="actions tight">
-									<Button size="sm" onclick={() => open(s)}><span class="sr">Open {s.name}</span><span aria-hidden="true">Open</span></Button>
-									<Button size="sm" variant="ghost" onclick={() => removeSaved(s.id)}><span class="sr">Delete {s.name}</span><span aria-hidden="true">Delete</span></Button>
-								</div>
-							</li>
-						{/each}
-					</ul>
-				{/if}
+				<h2 id="saved-h">Your decks</h2>
+				<SavedDecks decks={saved} {cardMap} openId={deck ? deckId : null} onopen={openFromList} onrename={renameSaved} ondelete={removeSaved} />
 			</Panel>
-		{:else if saved.length > 0}
-			<p class="muted" data-testid="saved-count">{saved.length} saved {saved.length === 1 ? 'deck' : 'decks'} on this device. <button class="link" type="button" onclick={newDeck}>Start a new deck</button> to see them.</p>
 		{/if}
 	{/if}
 </div>
@@ -451,11 +489,8 @@ const fmtDate = (t: number): string =>
 	.actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-4); }
 	.actions.tight { margin-top: 0; }
 	.savebar { display: grid; gap: var(--space-4); align-items: end; }
-	.saved { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
-	.saved li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--line); }
-	.sname { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
-	.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-	.link { font: inherit; color: var(--accent-strong); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+	.decknav { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+	.leaders { margin: 0 0 var(--space-3); color: var(--muted); overflow-wrap: anywhere; }
 	.export { display: grid; gap: var(--space-3); }
 	.ta { font-size: var(--text-sm); font-weight: 600; color: var(--text); }
 	textarea { width: 100%; font: 0.85rem/1.4 ui-monospace, monospace; color: var(--text); background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--radius-md); padding: 0.6rem 0.8rem; }
