@@ -1265,7 +1265,7 @@ status: dropped. Owner, 2026-12-08: combos need not be forced in when they are w
 
 ### T-148 The upgrader uses the budget
 
-phase: P2 · priority: 1 · deps: none · model: opus/high (review opus/high) · status: doing
+phase: P2 · priority: 1 · deps: none · model: opus/high (review opus/high) · status: done (merged 126407e; nonbasic lands never leave; buy count can dip by a few as the budget rises)
 paths: packages/core/src/upgrade/, packages/core/test/upgrade/, apps/web/src/lib/upgrade/, apps/web/e2e/ upgrade spec
 goal: Owner feedback 2026-12-08: "not proposing any upgrades even when setting a big budget, budget stays unspent". Measured causes (real data, made-up collections): UI budget and per-card cap clamp to 200 EUR (upgrade/model.ts:3,23,30); at most 15 buys, cheap first (upgrade.ts:172,271); basics and lands are never cut (upgrade.ts:135,206); a same-role swap loses 0.15 at the role cap, more than the 0.1 threshold (upgrade.ts:128-129,174); with 2000 EUR runs spent 0 to 486.
 acceptance:
@@ -1296,6 +1296,7 @@ acceptance:
 - combos are added only when they fit the deck; never forced. Test case from the owner: Zethi, Arcane Blademaster + Teferi's Protection (a two-card combo with the commander, 33.70 EUR, 22.8% of Zethi decks) is included when the card is owned or affordable.
 - on real data, a 2000 EUR deck is measurably faster in the goldfish than the 0 EUR one (numbers in the report).
 - the result shows its bracket, so a jump in power is visible.
+- from the T-148 reviews, lands: cap always-tapped lands (a 4-colour deck can reach 10 of 37); The Seedcore counted as a 4-colour land, Valakut in mono-red, Path of Ancestry in 2 colours; expensive duals bought for tiny gains; weak owned nonbasics (guildgates) may be replaced once there is a better measure than inclusion.
 - from the T-148 review: big budgets reach marginal, expensive swaps that cut owned staples (Skithiryx replaces Vampiric Tutor, Contaminant Grafter replaces Mana Drain, Glistening Sphere replaces Smothering Tithe): owned power cards must not be cut for popularity alone; "Nothing else is clearly better" reads as final while a larger budget still buys Cyclonic Rift and Smothering Tithe.
 
 commands: pnpm check && pnpm test && pnpm build

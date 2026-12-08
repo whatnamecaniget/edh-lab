@@ -11,3 +11,4 @@
 | 2026-12-06 | Phase 7 "AI tuning": tune Forge AI settings per deck via the optimiser statistics, plus a goldfish play-policy search; T-110 decides go/stop | Owner asked for a self-learning AI; Forge AI cannot learn, so tuning with A/B tests is the feasible version |
 
 - 2026-12-08 · Shared pod table approved by the owner; build it (T-140..T-143) · public-relay signalling, no server of our own.
+- 2026-12-08 · The upgrader never cuts an owned nonbasic land; bought lands replace basics only, keeping at least 10 basics · inclusion alone advised cutting premium lands.
