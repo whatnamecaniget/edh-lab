@@ -1302,6 +1302,7 @@ acceptance:
 
 - the commander page separates "you have these" from "you would need to buy".
 - a combo needing a commander the user does not own says so.
+- "About X EUR to finish" says what it counts (owner asked, 2026-12-08): the 30 most-played cards on the commander's page not owned (10% inclusion or more) plus an unowned commander (rank.ts scoreCost); it is not what the builder would buy.
 - a combo with an extra requirement or more than one copy is not "Ready"; the requirement is shown.
 
 commands: pnpm check && pnpm test && pnpm build
