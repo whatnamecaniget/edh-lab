@@ -212,6 +212,8 @@ export function createSession(options: SessionOptions): Session {
   let restarting: Promise<void> | null = null;
   const restart = async (): Promise<void> => {
     await detach();
+    // stop() may have run while the leave was in progress; do not rejoin after it.
+    if (state.status === "closed") return;
     await start();
   };
 
