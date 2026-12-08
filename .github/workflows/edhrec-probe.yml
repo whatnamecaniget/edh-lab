@@ -1,0 +1,43 @@
+name: edhrec-probe
+# TEMPORARY (T-153): confirms the address and shape of the expensive view. Publishes nothing. Remove before merge.
+on:
+  push:
+    branches: [t/T-153]
+    paths: [.github/workflows/edhrec-probe.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Probe four pages, one per 2 seconds, stop on blocking
+        run: |
+          cat > probe.mjs <<'EOF'
+          const base = "https://json.edhrec.com/pages/commanders/";
+          const urls = ["atraxa-praetors-voice.json", "atraxa-praetors-voice/expensive.json",
+            "thrasios-triton-hero-tymna-the-weaver/expensive.json", "zzz-no-such-commander/expensive.json"];
+          for (const u of urls) {
+            const res = await fetch(base + u, { headers: { "User-Agent": "EDH-Lab/0.1 (+https://github.com/whatnamecaniget/edh-lab)", Accept: "application/json" } });
+            console.log("=== " + u + " -> " + res.status + " " + res.headers.get("content-type"));
+            const body = await res.text();
+            if (!res.ok) {
+              console.log(body.slice(0, 300));
+              if ([401, 403, 429].includes(res.status)) break;
+            } else {
+              const j = JSON.parse(body);
+              const jd = j.container?.json_dict ?? {};
+              console.log("bytes", body.length, "top", Object.keys(j).join(), "| json_dict", Object.keys(jd).join());
+              console.log("panels", Object.keys(j.panels ?? {}).join());
+              console.log("card", JSON.stringify({ name: jd.card?.name, num_decks: jd.card?.num_decks, rank: jd.card?.rank, keys: Object.keys(jd.card ?? {}) }).slice(0, 600));
+              for (const l of jd.cardlists ?? []) console.log("list", l.tag, l.header, (l.cardviews ?? []).length);
+              console.log("first", JSON.stringify(jd.cardlists?.[1]?.cardviews?.slice(0, 3)));
+              console.log("totals", j.num_decks_avg, j.avg_price, j.header);
+              const hits = [...new Set(body.match(/"[^"]{0,80}(expensive|[Bb]udget)[^"]{0,80}"/g) ?? [])];
+              console.log("mentions", hits.slice(0, 15).join(" "));
+              if (j.panels?.links) console.log("links", JSON.stringify(j.panels.links).slice(0, 900));
+            }
+            await new Promise((r) => setTimeout(r, 2000));
+          }
+          EOF
+          node probe.mjs
