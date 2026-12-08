@@ -30,6 +30,12 @@ let mounted = $state(false);
 let deckId = $state("");
 let load = $state.raw<State>({ status: "idle" });
 let copyState = $state<"idle" | "done" | "failed">("idle");
+type Check =
+  | { status: "idle" }
+  | { status: "checking" }
+  | { status: "missing" }
+  | { status: "error"; message: string };
+let check = $state.raw<Check>({ status: "idle" });
 
 const cardMap = $derived(new Map(cardData.cards.map((c) => [c.oid, c])));
 const images = $derived.by(() => {
@@ -66,17 +72,46 @@ onMount(() => {
 });
 
 let token = 0;
+
+/** The guide is published by a deploy that can land minutes after the run, so every check must reach the network. */
+const freshFetch: typeof fetch = (input, init) => {
+  const url = new URL(String(input), location.href);
+  url.searchParams.set("t", String(Date.now()));
+  return fetch(url, { ...init, cache: "no-store" });
+};
+
+async function probe(k: string): Promise<State> {
+  try {
+    const raw = await fetchJson<unknown>({ fetch: freshFetch, base }, `guide/${k}.json`);
+    return raw === undefined ? { status: "missing" } : { status: "ready", file: parseGuideFile(raw) };
+  } catch (e) {
+    return { status: "error", message: e instanceof Error ? e.message : String(e) };
+  }
+}
+
 async function fetchGuide(k: string): Promise<void> {
   const mine = ++token;
+  check = { status: "idle" };
   load = { status: "loading" };
-  let next: State;
-  try {
-    const raw = await fetchJson<unknown>({ fetch: (i, init) => fetch(i, init), base }, `guide/${k}.json`);
-    next = raw === undefined ? { status: "missing" } : { status: "ready", file: parseGuideFile(raw) };
-  } catch (e) {
-    next = { status: "error", message: e instanceof Error ? e.message : String(e) };
-  }
+  const next = await probe(k);
   if (mine === token) load = next;
+}
+
+/** "Check again" on the missing panel: a found guide replaces the panel, anything else is reported inside it. */
+async function recheck(k: string): Promise<void> {
+  if (check.status === "checking") return;
+  const mine = ++token;
+  check = { status: "checking" };
+  const next = await probe(k);
+  if (mine !== token) return;
+  if (next.status === "ready") {
+    load = next;
+    check = { status: "idle" };
+  } else if (next.status === "error") {
+    check = { status: "error", message: next.message };
+  } else {
+    check = { status: "missing" };
+  }
 }
 
 $effect(() => {
@@ -145,7 +180,7 @@ const when = (iso: string): string => (iso ? iso.slice(0, 10) : "unknown date");
 					<li>Copy the request for this deck.</li>
 					<li>Open the <strong>guide</strong> workflow and choose Run workflow.</li>
 					<li>Paste the request into the request box. Put <code>{deckId}</code> in the deck box, or leave it empty.</li>
-					<li>When the run is green, reload this page.</li>
+					<li>When the run is green, wait about two minutes for the deploy that follows it, then reload this page.</li>
 				</ol>
 				{#if request?.message}<Banner tone="warn">{request.message}</Banner>{/if}
 				<div class="actions">
@@ -158,6 +193,10 @@ const when = (iso: string): string => (iso ? iso.slice(0, 10) : "unknown date");
 				{#if copyState === "done"}<Banner tone="success">Request copied. Paste it into the request box of Run workflow.</Banner>{/if}
 				{#if copyState === "failed"}<Banner tone="warn">This browser blocked copying. Select the request below and copy it by hand.</Banner>
 					<Field label="Request" kind="textarea" rows={5} value={request?.json ?? ""} />{/if}
+			<div class="check">
+					<Button onclick={() => key && recheck(key)}>Check again</Button>
+					<p role="status" data-testid="check-status">{#if check.status === "checking"}Checking for the guide…{:else if check.status === "missing"}Still not there. The deploy may not have finished. Wait a minute, then check again.{:else if check.status === "error"}Could not check: {check.message}. Try again.{/if}</p>
+				</div>
 			</Panel>
 		{:else}
 			{@const f = load.file}
@@ -220,6 +259,8 @@ const when = (iso: string): string => (iso ? iso.slice(0, 10) : "unknown date");
 	.steps li { margin-bottom: var(--space-2); padding-left: var(--space-1); }
 	.steps li::marker { color: var(--accent-strong); font-weight: 650; }
 	.steps code { overflow-wrap: anywhere; }
+	.check { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-top: var(--space-4); }
+	.check p { margin: 0; }
 	.actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-3); }
 	.skel { display: grid; gap: var(--space-3); }
 	.para { margin: 0 0 var(--space-3); line-height: 1.6; max-width: 70ch; }
