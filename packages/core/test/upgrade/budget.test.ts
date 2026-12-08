@@ -20,6 +20,7 @@ import {
   type UpgradeResult,
   type UpgradeSuggestion,
 } from "../../src/upgrade/index.ts";
+import { landMakes } from "../../src/upgrade/swaps.ts";
 import { basics, commander, loadSample, mk, rng } from "../build/fixtures.ts";
 import { legacySuggestUpgrades } from "./legacy.ts";
 
@@ -232,6 +233,60 @@ describe("T-148: the upgrader uses the budget", () => {
     expect(behind / cases).toBeLessThan(0.1);
   });
 
+  it("nothing that fits the money left and beats a card by 0.1 is left unbought (checked apart, spells only)", {
+    timeout: 120_000,
+  }, () => {
+    for (const s of all) {
+      const p = plan(s);
+      const owned = new Set(s.collection.map((c) => c.oid));
+      for (const b of [1, 2, 3, 5, 8, 12, 20, 35]) {
+        const r = p.forBudget(b);
+        const swaps = swapsOf(r);
+        const cards = applySwaps(s.deck, swaps);
+        const w0 = worth(s.deck, cards, sample.edhrec, sample.roles);
+        const left = b - r.totalEur;
+        const added = new Set(swaps.map((x) => x.card.oid));
+        const have = new Set(cards.map((e) => e.card.oid));
+        const names = new Set([...cards.map((e) => e.card.name), s.cmd.name]);
+        const outs = cards.filter((e) => !isLand(e.card) && e.qty === 1 && !added.has(e.card.oid));
+        for (const [oid] of sample.edhrec.commanders[s.cmd.oid]?.cards ?? []) {
+          const c = pool.find((x) => x.oid === oid);
+          if (!c || have.has(oid) || names.has(c.name) || owned.has(oid) || isLand(c)) continue;
+          if (c.eur === null || c.eur > left + 1e-9 || c.leg.commander !== "legal") continue;
+          if (![...c.ci].every((x) => s.deck.colourIdentity.includes(x))) continue;
+          for (const o of outs) {
+            const next: Entry[] = cards.filter((e) => e !== o).concat({ card: c, qty: 1 });
+            const gain: number = worth(s.deck, next, sample.edhrec, sample.roles) - w0;
+            if (gain < 0.1 - 1e-9) continue;
+            const v = validateCommanderDeck({ commanders: s.deck.commanders, cards: next });
+            if (v.errors.length > s.deck.validation.errors.length) continue;
+            expect.fail(
+              `${s.name} €${b}: ${c.name} (€${c.eur}) for ${o.card.name} gains ${gain.toFixed(3)}, €${left.toFixed(2)} left`,
+            );
+          }
+        }
+      }
+    }
+  });
+
+  it("every stop sentence is true: a named next card costs more than what is left", {
+    timeout: 60_000,
+  }, () => {
+    for (const s of all) {
+      for (const lands of [false, true]) {
+        const p = plan(s, { lands });
+        for (const b of [...BUDGETS, 1, 2, 3, 6, 15]) {
+          const r = p.forBudget(b);
+          expect(r.stop.message, `${s.name} €${b}`).not.toMatch(/^Cheaper/);
+          const m = /costs €([\d.]+); €([\d.]+) is left\.$/.exec(r.stop.message);
+          if (m) expect(Number(m[1]), `${s.name} €${b}`).toBeGreaterThan(Number(m[2]));
+          if (r.stop.kind === "budget" && b > 0)
+            expect(m, `${s.name} €${b}: ${r.stop.message}`).not.toBeNull();
+        }
+      }
+    }
+  });
+
   it("a same-role swap is not penalised when the outgoing card frees the slot", () => {
     const cmd = commander("Role Boss", "R");
     const removal = [0, 1, 2].map((i) => mk({ name: `Old Removal ${i}`, ci: "R" }));
@@ -319,6 +374,76 @@ describe("T-148: the upgrader uses the budget", () => {
       const src = sources(w.deck, cards);
       // Pips split evenly between B and R: each keeps at least 85 % of half the land target.
       for (const c of ["B", "R"]) expect(src[c] ?? 0).toBeGreaterThanOrEqual(Math.ceil(0.85 * 0.5 * 37));
+    });
+
+    it("fetchlands count the colours they fetch, and an owned fetchland is never cut for another land", () => {
+      const fetchText = (what: string) =>
+        `{T}, Pay 1 life, Sacrifice this land: Search your library for ${what}, put it onto the battlefield, then shuffle.`;
+      const verdant = mk({
+        name: "Verdant Test Catacombs",
+        type: "Land",
+        text: fetchText("a Swamp or Forest card"),
+      });
+      const wilds = mk({ name: "Evolving Test Wilds", type: "Land", text: fetchText("a basic land card") });
+      const reflecting = mk({
+        name: "Reflecting Test Pool",
+        type: "Land",
+        text: "{T}: Add one mana of any type that a land you control could produce.",
+      });
+      const verge = mk({
+        name: "Krosan Test Verge",
+        type: "Land",
+        text: "{2}, {T}, Sacrifice this land: Search your library for a Forest card and a Plains card, put them onto the battlefield tapped, then shuffle.",
+      });
+      expect(landMakes(verdant, "BG")).toEqual({ makes: "BG", fetch: true });
+      expect(landMakes(verdant, "WUB")).toEqual({ makes: "B", fetch: true });
+      expect(landMakes(wilds, "WUB")).toEqual({ makes: "WUB", fetch: true });
+      expect(landMakes(reflecting, "UG")).toEqual({ makes: "UG", fetch: false });
+      expect(landMakes(verge, "WG")).toEqual({ makes: "WG", fetch: true });
+      expect(landMakes(mk({ name: "Plain Test Land", type: "Land" }), "BG")).toEqual({
+        makes: "",
+        fetch: false,
+      });
+
+      const cmd = commander("Fetch Boss", "BG");
+      const spells = Array.from({ length: 62 }, (_, i) =>
+        mk({ name: `Own Spell ${i}`, ci: i % 2 ? "B" : "G" }),
+      );
+      const duals = Array.from({ length: 40 }, (_, i) =>
+        mk({ name: `Test Dual ${i}`, ci: "BG", type: "Land", eur: 1 }),
+      );
+      const world = [cmd, ...spells, verdant, ...duals, ...basics()];
+      const edhrec = {
+        commanders: { [cmd.oid]: { cards: [[verdant.oid, 1, 0], ...duals.map((c) => [c.oid, 50, 0])] } },
+      } as unknown as EdhrecInput;
+      const own = [...spells, verdant].map((c) => ({ oid: c.oid, qty: 1 }));
+      const deck = buildDeck(cmd, own, world, edhrec, {}, {}, { seed: 1 });
+      expect(deck.picks.some((p) => p.card.oid === verdant.oid)).toBe(true);
+      const r = suggestUpgrades(deck, own, world, edhrec, {}, new Map(), { budgetEur: 5000, lands: true });
+      expect(r.buys.length).toBeGreaterThan(20);
+      expect(r.buys.some((b) => b.replaces?.oid === verdant.oid)).toBe(false);
+    });
+
+    it("a thin three-colour deck keeps at least 8 sources of each commander colour after spare basics leave", () => {
+      const cmd = commander("Three Boss", "WBR");
+      const owned = Array.from({ length: 10 }, (_, i) => mk({ name: `Own Spell ${i}`, ci: "B" }));
+      const page = Array.from({ length: 70 }, (_, i) => mk({ name: `Listed B ${i}`, ci: "B", eur: 1 }));
+      const world = [cmd, ...owned, ...page, ...basics()];
+      const edhrec = {
+        commanders: {
+          [cmd.oid]: {
+            cards: [...owned.map((c) => [c.oid, 10, 0]), ...page.map((c, i) => [c.oid, 60 - i * 0.5, 0])],
+          },
+        },
+      } as unknown as EdhrecInput;
+      const own = owned.map((c) => ({ oid: c.oid, qty: 1 }));
+      const deck = buildDeck(cmd, own, world, edhrec, {}, {}, { seed: 1 });
+      expect(deck.stats.lands).toBeGreaterThan(80);
+      const r = suggestUpgrades(deck, own, world, edhrec, {}, new Map(), { budgetEur: 5000, lands: true });
+      const cards = applySwaps(deck, swapsOf(r));
+      const src = sources(deck, cards);
+      for (const c of ["W", "B", "R"]) expect(src[c] ?? 0, c).toBeGreaterThanOrEqual(8);
+      expect(r.buys.length).toBeGreaterThan(40);
     });
 
     it("a better land replaces a basic and keeps every colour source; at most 4 colourless lands", () => {

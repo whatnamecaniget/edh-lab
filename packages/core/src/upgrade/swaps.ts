@@ -11,14 +11,16 @@
  * −0.2, so any listed spell beats it.
  *
  * Lands (opt-in): spare basics can leave for spells, and a land can replace a land when no colour of the
- * identity drops below its floor (min of its sources now and 85 % of its pip share of the land target,
- * each colour at least 15 %), and at most 4 lands make none of a coloured deck's colours.
+ * identity drops below its floor (the lower of its sources at the start and the higher of 8 and 85 % of
+ * its pip share of the land target; pips of the spells and the commander, each colour at least 15 %), and
+ * at most 4 lands make none of a coloured deck's colours. Fetchlands count the colours they can fetch,
+ * and an owned fetchland never leaves.
  */
 import { landColours, manaPips } from "../build/stats.ts";
 import type { BuildPick, BuildRole, BuiltDeck } from "../build/types.ts";
 import type { ColourString, CompactCard } from "../card.ts";
-import { isBasicLand, isLand } from "../card-helpers.ts";
-import { COLOUR_ORDER, type Colour } from "../colour.ts";
+import { cardRulesLines, isBasicLand, isLand } from "../card-helpers.ts";
+import { COLOUR_ORDER, type Colour, normaliseColours } from "../colour.ts";
 
 export const SYNERGY_WEIGHT = 0.3;
 export const NEED_BONUS = 0.25;
@@ -28,9 +30,9 @@ export const FIXING_BONUS = 0.15;
 export const SPARE_BASIC = -0.2;
 export const MAX_COLOURLESS_LANDS = 4;
 const SOURCE_FLOOR = 0.85;
+/** Fewest sources a colour of the identity keeps, when the deck has that many to start with. */
+const MIN_SOURCES = 8;
 const MIN_COLOUR_SHARE = 0.15;
-/** Weakest outgoing spells each incoming spell is tried against (a same-role card may pair better). */
-const OUTS_TRIED = 8;
 
 export interface Listed {
   inclusion: number;
@@ -95,6 +97,40 @@ export interface Engine {
   floors: Readonly<Record<Colour, number>>;
 }
 
+const SEARCH = /\bsearch your library for ([^,.]*)/i;
+const ANY_TYPE = /\bmana of any type\b/i;
+const BASIC_TYPES: readonly [string, Colour][] = [
+  ["Plains", "W"],
+  ["Island", "U"],
+  ["Swamp", "B"],
+  ["Mountain", "R"],
+  ["Forest", "G"],
+];
+
+/**
+ * Colours of the identity a land makes, counting what a fetchland can fetch (CR 701.23: a "Swamp or Forest
+ * card" by its basic land types, a "basic land card" any colour of the identity) and "mana of any type"
+ * lands (Reflecting Pool) as the whole identity; `fetch`: it searches the library for a land.
+ */
+export function landMakes(
+  card: CompactCard,
+  identity: ColourString,
+): { makes: ColourString; fetch: boolean } {
+  if (!isLand(card)) return { makes: "", fetch: false };
+  const lines = cardRulesLines(card);
+  const search = lines.map((l) => SEARCH.exec(l)).find((m) => m !== null);
+  const made = landColours(card, identity);
+  if (made !== "") return { makes: made, fetch: search !== undefined };
+  if (lines.some((l) => ANY_TYPE.test(l))) return { makes: identity, fetch: false };
+  if (!search) return { makes: "", fetch: false };
+  const what = search[1] ?? "";
+  let found = "";
+  for (const [name, c] of BASIC_TYPES) if (new RegExp(`\\b${name}\\b`).test(what)) found += c;
+  if (found === "" && /\bbasic land\b/i.test(what)) found = identity;
+  const makes = [...normaliseColours(found)].filter((c) => identity.includes(c)).join("");
+  return { makes, fetch: true };
+}
+
 export const baseQuality = (listed: Listed | undefined): number =>
   (listed?.inclusion ?? 0) / 100 + SYNERGY_WEIGHT * (listed?.synergy ?? 0);
 
@@ -147,17 +183,23 @@ export function startState(
   const identity = deck.colourIdentity;
   const st = new DeckState();
   st.counts = { ...deck.stats.roleCounts };
-  st.sources = { ...deck.stats.colourSources };
   st.landCount = deck.stats.lands;
   const pips = zero();
+  // The commander is cast every game: its pips count toward the colour split too.
+  for (const c of deck.commanders) {
+    const cardPips = manaPips(c);
+    for (const x of COLOUR_ORDER) pips[x] += cardPips[x];
+  }
   for (const p of deck.picks) {
     const land = p.land || isLand(p.card);
     if (land) {
-      const makes = landColours(p.card, identity);
+      const { makes, fetch } = landMakes(p.card, identity);
       if (identity !== "" && makes === "") st.colourless += p.qty;
+      for (const c of makes) st.sources[c as Colour] += p.qty;
       const out = toOut(p, listed, identity, makes);
       if (isBasicLand(p.card)) st.basics.set(p.card.oid, { out, qty: p.qty });
-      else if (p.qty === 1 && opts.lands) st.outs.set(p.card.oid, out);
+      // An owned fetchland stays: it fixes better than its colours show.
+      else if (p.qty === 1 && opts.lands && !fetch) st.outs.set(p.card.oid, out);
       continue;
     }
     const cardPips = manaPips(p.card);
@@ -172,7 +214,8 @@ export function startState(
   const floors = zero();
   colours.forEach((c, i) => {
     share[c] = (raw[i] ?? 0) / rawSum;
-    floors[c] = Math.min(st.sources[c], Math.ceil(SOURCE_FLOOR * share[c] * deck.targets.lands));
+    const wanted = Math.max(MIN_SOURCES, Math.ceil(SOURCE_FLOOR * share[c] * deck.targets.lands));
+    floors[c] = Math.min(st.sources[c], wanted);
   });
   return {
     engine: {
@@ -231,6 +274,22 @@ function outWorth(o: OutCard, st: DeckState, eng: Engine): number {
   return q;
 }
 
+/**
+ * Most an incoming spell can be worth after any card leaves: as if the outgoing card shared all its roles
+ * (a role count one lower never makes a role worth less).
+ */
+function inUpper(c: InCard, st: DeckState, eng: Engine): number {
+  let q = c.base;
+  for (const r of c.roles) {
+    const lim = eng.limits.get(r);
+    if (!lim) continue;
+    const n = st.counts[r] - 1;
+    if (n < lim.min) q += NEED_BONUS;
+    else if (n >= lim.max) q -= SURPLUS_PENALTY;
+  }
+  return q;
+}
+
 /** Worth an incoming spell adds once `out` has left (its roles counted on top of what stays). */
 function inWorth(c: InCard, out: OutCard | undefined, st: DeckState, eng: Engine): number {
   let q = c.base;
@@ -283,10 +342,12 @@ interface Pair {
   spare: boolean;
 }
 
-/** Cards that can leave this step, with their worth now: weakest spells first, then lands. */
+/** Cards that can leave this step: spells (and a spare basic) weakest first, then lands. */
 interface Outs {
   spells: { out: OutCard; worth: number; spare: boolean }[];
   lands: OutCard[];
+  /** Lowest base quality of a land that can leave (+Infinity for none). */
+  landFloor: number;
 }
 
 function outsNow(st: DeckState, eng: Engine): Outs {
@@ -296,23 +357,36 @@ function outsNow(st: DeckState, eng: Engine): Outs {
     if (o.land) lands.push(o);
     else spells.push({ out: o, worth: outWorth(o, st, eng), spare: false });
   }
-  spells.sort((a, b) => a.worth - b.worth || byName(a.out.card, b.out.card));
-  const tried = spells.slice(0, OUTS_TRIED);
   const spare = spareBasic(st, eng);
-  if (spare) tried.unshift({ out: spare, worth: SPARE_BASIC, spare: true });
+  if (spare) spells.push({ out: spare, worth: SPARE_BASIC, spare: true });
+  spells.sort(
+    (a, b) => a.worth - b.worth || Number(b.spare) - Number(a.spare) || byName(a.out.card, b.out.card),
+  );
   if (eng.lands) for (const { out, qty } of st.basics.values()) if (qty > 0) lands.push(out);
   lands.sort((a, b) => byName(a.card, b.card));
-  return { spells: tried, lands };
+  let landFloor = Number.POSITIVE_INFINITY;
+  for (const o of lands) landFloor = Math.min(landFloor, o.base);
+  return { spells, lands, landFloor };
 }
 
 export const byName = (a: CompactCard, b: CompactCard): number =>
   a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
 
-/** Best card to leave for `c`, or undefined when nothing can. */
+/** Most `c` can gain this step, whatever leaves (cheap; for skipping cards). */
+function gainUpper(c: InCard, outs: Outs, st: DeckState, eng: Engine): number {
+  if (c.land) return eng.lands ? c.base - outs.landFloor : Number.NEGATIVE_INFINITY;
+  const weakest = outs.spells[0];
+  return weakest ? inUpper(c, st, eng) - weakest.worth : Number.NEGATIVE_INFINITY;
+}
+
+/** Best card to leave for `c` (every card that can leave is weighed), or undefined when nothing can. */
 function pairFor(c: InCard, outs: Outs, st: DeckState, eng: Engine): Pair | undefined {
   let best: Pair | undefined;
   if (!c.land) {
+    const upper = inUpper(c, st, eng);
     for (const o of outs.spells) {
+      // Outs are weakest first: once even the best case cannot win, nothing later can.
+      if (best && upper - o.worth <= best.gain) break;
       const gain = inWorth(c, o.out, st, eng) - o.worth;
       if (!best || gain > best.gain) best = { out: o.out, gain, spare: o.spare };
     }
@@ -345,6 +419,8 @@ export function bestSwap(
     let best: { c: InCard; p: Pair; s: number } | undefined;
     for (const c of cands) {
       if (st.added.has(c.card.oid) || rejected.has(c.card.oid) || !allow(c)) continue;
+      const upper = gainUpper(c, outs, st, eng);
+      if (upper < eng.minGain || (best && score(upper, c.eur) < best.s)) continue;
       const p = pairFor(c, outs, st, eng);
       if (!p || p.gain < eng.minGain) continue;
       const s = score(p.gain, c.eur);
@@ -388,6 +464,8 @@ export function cheapestSwap(
   for (const c of byPrice) {
     if (best && c.eur > best.c.eur) break;
     if (st.added.has(c.card.oid) || !allow(c)) continue;
+    const upper = gainUpper(c, outs, st, eng);
+    if (upper < eng.minGain || (best && upper <= best.p.gain)) continue;
     const p = pairFor(c, outs, st, eng);
     if (!p || p.gain < eng.minGain || (best && p.gain <= best.p.gain)) continue;
     if (!valid(c, p.out)) continue;
@@ -413,7 +491,7 @@ export function worthwhile(
   const outs = outsNow(st, eng);
   const found: { c: InCard; out: OutCard; gain: number }[] = [];
   for (const c of cands) {
-    if (st.added.has(c.card.oid) || !allow(c)) continue;
+    if (st.added.has(c.card.oid) || !allow(c) || gainUpper(c, outs, st, eng) < eng.minGain) continue;
     const p = pairFor(c, outs, st, eng);
     if (p && p.gain >= eng.minGain) found.push({ c, out: p.out, gain: p.gain });
   }

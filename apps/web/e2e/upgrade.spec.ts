@@ -210,6 +210,21 @@ test("a big budget: 5000 is taken, more cards than the old 15, and the page says
   await expect(page.getByText("Takes the slot of a spare Mountain").first()).toBeVisible();
 });
 
+test("the per-card limit applies once typing stops", async ({ page }) => {
+  await ready(page);
+  await page.getByLabel("Budget in euros").fill("20");
+  await expect(page.getByTestId("buy-row").first()).toBeVisible();
+  await page.getByLabel("Most for one card (EUR, optional)").pressSequentially("1", { delay: 30 });
+  await expect
+    .poll(async () =>
+      (await page.getByTestId("buy-row").getByTestId("price").allTextContents()).every(
+        (t) => Number(t.replace(/[^0-9.]/g, "")) <= 1,
+      ),
+    )
+    .toBe(true);
+  await expect(page.getByTestId("buy-row").first()).toBeVisible();
+});
+
 test("the budget slider steps from 0 to 5000", async ({ page }) => {
   await ready(page);
   const slider = page.getByLabel("Budget (EUR)");

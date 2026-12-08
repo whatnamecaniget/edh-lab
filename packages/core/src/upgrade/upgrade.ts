@@ -9,13 +9,13 @@
  *   with and without price tiers) to best-first; every prefix of an order is an answer;
  * - small budgets: every answer the classic value-per-euro greedy (skip a card that does not fit, go on)
  *   gives for a budget up to SMALL_BUDGET_EUR, found by splitting that range wherever a card's fit changes;
- * - each answer then tops up what it leaves with the cheapest worthwhile cards, in a fixed order.
+ * - each answer then tops up what it leaves with the cheapest worthwhile cards, in a fixed order, until
+ *   the next one does not fit: so nothing that fits and is worth buying is ever left out.
  * For a budget, the answer that improves the deck most wins (ties: less spent). No answer depends on the
  * budget except through how far it can top up, which only grows with the budget, so a larger budget never
  * gives a worse deck; planUpgrades reuses the work across budgets. Pure and deterministic (ties on name).
  */
 
-import { landColours } from "../build/stats.ts";
 import { BUILD_ROLES, cleanRoles, DEFAULT_ROLE_TAGS } from "../build/targets.ts";
 import type { BuildRole, BuiltDeck } from "../build/types.ts";
 import type { CompactCard } from "../card.ts";
@@ -35,6 +35,7 @@ import {
   type InCard,
   type Limits,
   type Listed,
+  landMakes,
   landQuality,
   type OutCard,
   type Swap,
@@ -124,8 +125,6 @@ const NO_TIERS = [Number.POSITIVE_INFINITY];
 const SMALL_BUDGET_EUR = 50;
 /** Safety bound on those runs' steps; the enumeration is the same for every budget, so the bound is too. */
 const MAX_SMALL_STEPS = 4000;
-/** Most cheap-first buys added to an answer to spend what it leaves. */
-const TOP_UP = 8;
 
 const round = (x: number, d: number): number => Math.round(x * 10 ** d) / 10 ** d;
 const euro = (x: number): string => `€${x.toFixed(2)}`;
@@ -254,7 +253,7 @@ export function planUpgrades(
     const isOwned = owned.has(oid);
     const price = isOwned ? 0 : priceOf(c);
     if (price === null || !Number.isFinite(price) || price < 0) continue;
-    const makes = land ? landColours(c, deck.colourIdentity) : "";
+    const makes = land ? landMakes(c, deck.colourIdentity).makes : "";
     const l = listed.get(oid);
     candidates.push({
       card: c,
@@ -347,8 +346,18 @@ export function planUpgrades(
     return k;
   };
   // Top-ups: after an answer's own swaps, the cheapest worthwhile cards, one fixed order per answer.
+  // Answers that reach the same deck (the same swaps, in any order) share one top-up.
   const topUps = new Map<string, Run>();
-  const topUp = (key: string, base: () => readonly Swap[]): Run => {
+  const stateKeys = new Map<string, string>();
+  const topUp = (id: string, base: () => readonly Swap[]): Run => {
+    let key = stateKeys.get(id);
+    if (key === undefined) {
+      key = base()
+        .map((s) => `${s.in.card.oid}>${s.out.card.oid}`)
+        .sort()
+        .join(",");
+      stateKeys.set(id, key);
+    }
     let run = topUps.get(key);
     if (!run) {
       const st = afterFree.clone();
@@ -441,7 +450,6 @@ export function planUpgrades(
     const k = steps.length;
     const st = afterFree.clone();
     for (const s of steps) applySwap(st, engine, s);
-    const left = Math.max(0, budgetEur - spentCents / 100);
     const worth = worthwhile(st, engine, candidates, (c) => !c.owned)
       .filter((w) => valid(w.c, w.out))
       .sort((a, b) => a.c.eur - b.c.eur || byName(a.c.card, b.c.card));
@@ -466,16 +474,15 @@ export function planUpgrades(
       };
     }
     if (budgetEur <= 0) return { kind: "budget", message: "Set a budget to see cards to buy." };
-    if (next.c.eur > left) {
+    // Every answer is topped up with the cheapest worthwhile cards, so the next one costs more than is left.
+    const leftCents = Math.max(0, Math.round(budgetEur * 100) - spentCents);
+    if (Math.round(next.c.eur * 100) > leftCents) {
       return {
         kind: "budget",
-        message: `The next card worth buying, ${next.c.card.name}, costs ${euro(next.c.eur)}; ${euro(left)} is left.`,
+        message: `The next card worth buying, ${next.c.card.name}, costs ${euro(next.c.eur)}; ${euro(leftCents / 100)} is left.`,
       };
     }
-    return {
-      kind: "budget",
-      message: `Cheaper cards are left, such as ${next.c.card.name} (${euro(next.c.eur)}), but these buys add more to the deck for ${euro(budgetEur)}.`,
-    };
+    return { kind: "budget", message: `${euro(leftCents / 100)} is left.` };
   };
 
   return {
@@ -493,7 +500,7 @@ export function planUpgrades(
       ): void => {
         if (cents > budgetCents) return;
         const run = topUp(key, base);
-        const k = prefixWithin(run, budgetCents - cents, Math.min(TOP_UP, maxBuys - len));
+        const k = prefixWithin(run, budgetCents - cents, maxBuys - len);
         const total = gain + (run.gains[k] ?? 0);
         const spent = cents + (run.cents[k] ?? 0);
         if (

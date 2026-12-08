@@ -48,6 +48,7 @@ let data = $state.raw<BuildData | null>(null);
 let deckId = $state<string>("");
 let budget = $state(25);
 let capText = $state("");
+const CAP_DELAY_MS = 400;
 let copied = $state(false);
 
 const cardMap = $derived(new Map(cardData.cards.map((c) => [c.oid, c])));
@@ -61,7 +62,16 @@ const deck = $derived.by((): BuiltDeck | null => {
     roles: data.roles,
   });
 });
-const cap = $derived(normaliseCap(capText));
+// Each new card limit rebuilds the plan, so it applies once typing stops.
+let cap = $state<number | null>(null);
+$effect(() => {
+  const next = normaliseCap(capText);
+  if (next === cap) return;
+  const t = setTimeout(() => {
+    cap = next;
+  }, CAP_DELAY_MS);
+  return () => clearTimeout(t);
+});
 // One plan per deck and card limit: moving the budget reuses its work.
 const plan = $derived.by(() => {
   if (!deck || !data) return null;
@@ -116,6 +126,7 @@ onMount(() => {
     }
     budget = prefs.budgetEur;
     capText = prefs.capEur === null ? "" : String(prefs.capEur);
+    cap = prefs.capEur;
     const wanted = new URLSearchParams(location.search).get("deck");
     const pickId = [wanted, prefs.deckId].find((id) => id && saved.some((s) => s.id === id));
     if (wanted && !saved.some((s) => s.id === wanted)) notice = "That deck is not saved on this device.";
