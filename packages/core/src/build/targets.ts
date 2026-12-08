@@ -2,6 +2,9 @@
  * Default deck targets for the builder: roles (as Scryfall Tagger tags, see packages/data roles.ts), land
  * count and mana curve. All soft except the land count, which the builder meets when it can.
  */
+import type { CompactCard } from "../card.ts";
+import { manaKind } from "./mana.ts";
+import { isFastMana } from "./power.ts";
 import type { BuildRole, BuildTargets, ResolvedTargets, RoleTarget } from "./types.ts";
 
 /** Roles in the order the builder fills their minimums. */
@@ -41,14 +44,24 @@ export const DEFAULT_LANDS = 37;
 
 /**
  * Tagger's `tutor` tag also covers land searchers (Cultivate, Farseek, Evolving Wilds). A card that is a
- * land or also has `ramp` does not count as a tutor, so those never use up the tutor cap.
+ * land or also has `ramp` does not count as a tutor, so those never use up the tutor cap. With `card`
+ * (and its oracle text known), `ramp` stays only on cards that make lasting mana (mana.ts) or are fast
+ * mana on the power list: altars, Smothering Tithe, Mana Drain and rituals neither fill the ramp minimum
+ * nor use up its cap (T-149).
  */
-export function cleanRoles(roles: readonly BuildRole[], land: boolean): BuildRole[] {
-  return land || roles.includes("ramp") ? roles.filter((r) => r !== "tutor") : [...roles];
+export function cleanRoles(roles: readonly BuildRole[], land: boolean, card?: CompactCard): BuildRole[] {
+  let out = land || roles.includes("ramp") ? roles.filter((r) => r !== "tutor") : [...roles];
+  if (card && !land && card.text !== "" && out.includes("ramp") && !rampCounts(card)) {
+    out = out.filter((r) => r !== "ramp");
+  }
+  return out;
 }
 
+/** Counts toward the ramp role: lasting mana, or fast mana on the power list. */
+export const rampCounts = (card: CompactCard): boolean => manaKind(card) === "lasting" || isFastMana(card);
+
 /** How much a fully eased budget (budgetEase 1) raises a role's maximum: fast mana is ramp, tutors are tutors. */
-export const EASED_ROLE_MAX: Readonly<Partial<Record<BuildRole, number>>> = { ramp: 4, tutor: 5 };
+export const EASED_ROLE_MAX: Readonly<Partial<Record<BuildRole, number>>> = { ramp: 4, tutor: 2 };
 
 /**
  * Targets with the ramp and tutor maximums raised by `ease` (0..1, see budgetEase): a big budget buys fast

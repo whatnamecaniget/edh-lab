@@ -8,6 +8,7 @@
 import { describe, expect, it } from "vitest";
 import {
   type BuiltDeck,
+  bracketCombos,
   budgetEase,
   buildDeck,
   deckBracket,
@@ -211,7 +212,7 @@ describe("T-149: the budget eases the limits", () => {
     expect(small.targets.roles.ramp.max).toBe(16);
     expect(small.targets.roles.tutor.max).toBe(5);
     expect(big.targets.roles.ramp.max).toBe(20);
-    expect(big.targets.roles.tutor.max).toBe(10);
+    expect(big.targets.roles.tutor.max).toBe(7);
     expect(big.targets.roles.draw).toEqual(small.targets.roles.draw);
     const set = build(2000, { targets: { roles: { ramp: { max: 12 }, tutor: { max: 3 } } } });
     expect(set.targets.roles.ramp.max).toBe(12);
@@ -279,7 +280,7 @@ describe("T-149: lands", () => {
     expect(landColours(tower, "WUBG")).toBe("WUBG");
   });
 
-  const tappedWorld = (ci: string, lands: CompactCard[]) => {
+  const tappedWorld = (ci: string, lands: CompactCard[], owned = true) => {
     const cmd = commander("Tapped Boss", ci);
     const spells = Array.from({ length: 62 }, (_, i) =>
       mk({ name: `Own Spell ${i}`, ci: ci[i % ci.length] as string }),
@@ -294,7 +295,8 @@ describe("T-149: lands", () => {
         },
       },
     };
-    return buildDeck(cmd, own([...spells, ...lands]), w, e, {}, {}, { seed: 1, budgetEur: 0 });
+    const collection = own(owned ? [...spells, ...lands] : spells);
+    return buildDeck(cmd, collection, w, e, {}, {}, { seed: 1, budgetEur: owned ? 0 : 100 });
   };
   const tapped = (deck: BuiltDeck): CompactCard[] =>
     deck.picks.filter((p) => isLand(p.card) && alwaysTapped(p.card)).map((p) => p.card);
@@ -312,14 +314,15 @@ describe("T-149: lands", () => {
     expect(tapped(deck).length).toBe(4);
   });
 
-  it("CR 614.1d: no land that always enters tapped and makes fewer than 3 of the deck's colours (Valakut in mono-red, Path of Ancestry in two colours)", () => {
+  it("CR 614.1d: no bought land that always enters tapped and makes fewer than 3 of the deck's colours (Valakut in mono-red, Path of Ancestry in two colours); owned ones stay, at most 4", () => {
     const valakut = mk({
       name: "Valakut, the Molten Pinnacle",
       ci: "R",
       type: "Land",
       text: "This land enters tapped.\n{T}: Add {R}.",
     });
-    expect(tapped(tappedWorld("R", [valakut]))).toEqual([]);
+    expect(tapped(tappedWorld("R", [valakut], false))).toEqual([]);
+    expect(tapped(tappedWorld("R", [valakut])).map((c) => c.name)).toEqual([valakut.name]);
     const path = mk({
       name: "Path of Ancestry",
       type: "Land",
@@ -333,7 +336,99 @@ describe("T-149: lands", () => {
         text: "This land enters tapped.\n{T}: Add {W} or {B}.",
       }),
     );
-    expect(tapped(tappedWorld("WB", [path, ...gates]))).toEqual([]);
-    expect(tapped(tappedWorld("WUB", [path])).map((c) => c.name)).toEqual(["Path of Ancestry"]);
+    expect(tapped(tappedWorld("WB", [path, ...gates], false))).toEqual([]);
+    expect(tapped(tappedWorld("WUB", [path], false)).map((c) => c.name)).toEqual(["Path of Ancestry"]);
+    // Owned: the small-budget baseline keeps them (guildgates, Golgari Rot Farm), up to the cap of 4.
+    expect(tapped(tappedWorld("WB", [path, ...gates])).length).toBe(4);
+    const more = Array.from({ length: 3 }, (_, i) =>
+      mk({
+        name: `Test Gate ${i + 3}`,
+        ci: "WB",
+        type: "Land — Gate",
+        text: "This land enters tapped.\n{T}: Add {W} or {B}.",
+      }),
+    );
+    expect(tapped(tappedWorld("WB", [path, ...gates, ...more])).length).toBe(4);
+  });
+});
+
+describe("T-149: the bracket counts combo lines, not Spellbook variants (review round 1)", () => {
+  const piece = (n: string) => ({ name: n, oracleId: n });
+  const k = (id: string, names: string[], produces = ["Infinite tokens"]): ComboInput => ({
+    id,
+    cards: names.map(piece),
+    produces,
+    identity: "R",
+  });
+  const cmd = new Set(["Krenko"]);
+  const count = (have: string[], combos: ComboInput[]) =>
+    bracketCombos(new Set(have), "BR", combos, cmd).length;
+
+  it("three-card combos do not count (the official brackets limit two-card combos)", () => {
+    const variants = ["Warchief", "Chieftain", "Fervor", "Mass Hysteria"].map((x, i) =>
+      k(`v${i}`, ["Krenko", "Skirk Prospector", x]),
+    );
+    expect(
+      count(["Krenko", "Skirk Prospector", "Warchief", "Chieftain", "Fervor", "Mass Hysteria"], variants),
+    ).toBe(0);
+  });
+
+  it("variants that share a card other than the commander are one line; the same two cards count once", () => {
+    const crusade = [
+      k("a", ["Cathars' Crusade", "Ashnod's Altar"]),
+      k("b", ["Cathars' Crusade", "Viscera Seer"]),
+    ];
+    expect(count(["Cathars' Crusade", "Ashnod's Altar", "Viscera Seer"], crusade)).toBe(1);
+    expect(count(["Sword", "Heavy"], [k("x", ["Sword", "Heavy"]), k("y", ["Heavy", "Sword"])])).toBe(1);
+  });
+
+  it("two combos with the commander that share nothing else are two lines; a combo with no infinite, win or lock is none", () => {
+    const two = [k("p", ["Krenko", "Piece A"]), k("q", ["Krenko", "Piece B"])];
+    expect(count(["Krenko", "Piece A", "Piece B"], two)).toBe(2);
+    expect(count(["A", "B"], [k("d", ["A", "B"], ["Card draw"])])).toBe(0);
+    expect(count(["A", "B"], [k("w", ["A", "B"], ["Win the game"])])).toBe(1);
+    expect(count(["A", "B"], [k("l", ["A", "B"], ["Lock"])])).toBe(1);
+  });
+});
+
+describe("T-149: bought lands leave basics for the cards that search for them (review round 1)", () => {
+  it("one basic land per card that searches for a basic land stays in the deck", () => {
+    const cmd = commander("Fetch Boss", "WUBG");
+    const searchers = Array.from({ length: 6 }, (_, i) =>
+      mk({
+        name: `Test Search ${i}`,
+        ci: "G",
+        type: "Sorcery",
+        text: "Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+      }),
+    );
+    const spells = Array.from({ length: 56 }, (_, i) =>
+      mk({ name: `Own Spell ${i}`, ci: "WUBG"[i % 4] as string }),
+    );
+    const duals = Array.from({ length: 40 }, (_, i) =>
+      mk({ name: `Test Dual ${i}`, ci: ["WU", "UB", "BG", "GW"][i % 4] as string, type: "Land", eur: 0.5 }),
+    );
+    const w = [cmd, ...searchers, ...spells, ...duals, ...basics()];
+    const e: EdhrecInput = {
+      commanders: {
+        [cmd.oid]: {
+          deckCount: 1,
+          themes: [],
+          cards: [...spells, ...searchers, ...duals].map((c) => [c.oid, 50, 0] as const),
+        },
+      },
+    };
+    const deck = buildDeck(
+      cmd,
+      own([...searchers, ...spells]),
+      w,
+      e,
+      {},
+      {},
+      { seed: 1, budgetEur: 100, upgrades: false },
+    );
+    const basicCount = deck.picks.filter((p) => p.source === "basic").reduce((n, p) => n + p.qty, 0);
+    expect(deck.picks.filter((p) => p.land && p.source === "buy").length).toBeGreaterThan(20);
+    expect(basicCount).toBe(6);
   });
 });

@@ -2,9 +2,9 @@
 import {
   type BracketEstimate,
   type BuiltDeck,
+  bracketCombos,
   type ComboInput,
   type CompactCard,
-  combosInDeck,
   deckBracket,
   estimateBracket,
 } from "@edh-lab/core";
@@ -117,7 +117,17 @@ export function bracketsFor(
   const entries = [...qty.values()].filter((e) => e.qty > 0);
   const oids = new Set(entries.map((e) => e.card.oid));
   const after = estimateBracket(
-    combos ? { entries, comboCount: combosInDeck(oids, deck.colourIdentity, combos).length } : { entries },
+    combos
+      ? {
+          entries,
+          comboCount: bracketCombos(
+            oids,
+            deck.colourIdentity,
+            combos,
+            new Set(deck.commanders.map((c) => c.oid)),
+          ).length,
+        }
+      : { entries },
   );
   return { before: deckBracket(deck, combos), after };
 }

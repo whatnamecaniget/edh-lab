@@ -102,20 +102,19 @@ const vault = card({
   rank: 150,
   img: "https://cards.scryfall.io/normal/front/test/vault.jpg",
 });
-const gamble = card({
-  oid: "power-gamble",
-  name: "Gamble",
-  mc: "{R}",
-  mv: 1,
-  type: "Sorcery",
+const swat = card({
+  oid: "power-swat",
+  name: "Deflecting Swat",
+  mc: "{2}{R}",
+  mv: 3,
+  type: "Instant",
   ci: "R",
   colors: "R",
   eur: 16.61,
-  gc: true,
   rank: 400,
-  img: "https://cards.scryfall.io/normal/front/test/gamble.jpg",
+  img: "https://cards.scryfall.io/normal/front/test/swat.jpg",
 });
-const world = [cmdr, partnerA, partnerB, ...reds, tower, ...basics, forest, vault, gamble];
+const world = [cmdr, partnerA, partnerB, ...reds, tower, ...basics, forest, vault, swat];
 
 const roles = {
   ramp: [...reds.slice(0, 14).map((c) => c.oid), tower.oid],
@@ -257,19 +256,23 @@ test("T-149: a big budget lists its upgrades with what each replaces, the price 
   await serve(page);
   await importOwned(page);
   await build(page, 0);
-  await expect(page.getByTestId("stat-bracket")).toContainText("Core: 0 Game Changers");
+  await expect(page.getByTestId("stat-bracket")).toContainText("2");
+  await expect(page.getByTestId("stat-bracket")).toContainText("0 Game Changers");
   await expect(page.getByTestId("upgrades")).toHaveCount(0);
   await page.getByLabel("Budget for buys (EUR)").fill("2000");
   await page.getByRole("button", { name: "Build again" }).click();
   const rows = page.getByTestId("upgrade-row");
   await expect(rows.first()).toBeVisible();
   await expect(page.getByTestId("upgrades")).toContainText("Mana Vault");
-  await expect(page.getByTestId("upgrades")).toContainText("Gamble");
+  await expect(page.getByTestId("upgrades")).toContainText("Deflecting Swat");
   await expect(rows.filter({ hasText: "Mana Vault" })).toContainText(/replaces Red Card \d\d €61\.85/);
-  await expect(rows.filter({ hasText: "Mana Vault" })).toContainText("On the Game Changers list.");
+  // A power card says what it is in a few words.
+  await expect(rows.filter({ hasText: "Mana Vault" })).toContainText("Fast mana. Game Changer.");
+  await expect(rows.filter({ hasText: "Deflecting Swat" })).toContainText("Cheap interaction.");
+  await expect(page.getByTestId("upgrades")).toContainText("cards above about €300 are left out on purpose");
   await expect(page.getByTestId("upgrade-stop")).toContainText("clearly better");
   await expect(page.getByTestId("stat-bracket")).toContainText("3");
-  await expect(page.getByTestId("stat-bracket")).toContainText("Upgraded: 2 Game Changers");
+  await expect(page.getByTestId("stat-bracket")).toContainText("1 Game Changer");
   await expect(page.getByTestId("validation")).toContainText("Legal Commander deck");
 });
 
@@ -289,7 +292,13 @@ test("T-149: a card that completes a combo with the commander comes first, and s
     ],
   });
   await importOwned(page);
-  await build(page, 10);
+  await page.goto(`${BASE}/decks/build/`);
+  // Combos load after the page is ready; wait for them before building.
+  await expect(page.locator("[data-combos='1']")).toBeAttached();
+  await page.getByLabel("Search commanders").fill("Krenko");
+  await page.getByRole("button", { name: "Build with Krenko Test, Goblin Boss" }).click();
+  await page.getByLabel("Budget for buys (EUR)").fill("10");
+  await page.getByRole("button", { name: "Build deck" }).click();
   await expect(page.getByTestId("deck-view")).toContainText(
     "Combo with Krenko Test, Goblin Boss: Infinite tokens.",
   );

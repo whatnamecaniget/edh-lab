@@ -26,7 +26,17 @@
  */
 
 import { COMBO_MIN_INCLUSION, type ComboLink, comboLinks } from "../build/combos.ts";
-import { fitsIdentity, isDeckLegal, isPowerCard, POWER_QUALITY, powerCardsFor } from "../build/power.ts";
+import { lastingMana } from "../build/mana.ts";
+import {
+  fitsIdentity,
+  isDeckLegal,
+  isPowerCard,
+  POWER_QUALITY,
+  POWER_TEXT,
+  powerCardsFor,
+  powerGroup,
+  tutorHasTargets,
+} from "../build/power.ts";
 import { BUILD_ROLES, cleanRoles, DEFAULT_ROLE_TAGS } from "../build/targets.ts";
 import type { BuildRole, BuiltDeck } from "../build/types.ts";
 import type { CompactCard } from "../card.ts";
@@ -154,6 +164,17 @@ const SMALL_BUDGET_EUR = 50;
 /** Safety bound on those runs' steps; the enumeration is the same for every budget, so the bound is too. */
 const MAX_SMALL_STEPS = 4000;
 
+/** Nonbasic lands legal in Commander, worked out once per card pool. */
+const landsByPool = new WeakMap<object, CompactCard[]>();
+function nonbasicLands(key: CardPool, pool: readonly CompactCard[]): CompactCard[] {
+  let out = landsByPool.get(key);
+  if (!out) {
+    out = pool.filter((c) => isLand(c) && !isBasicLand(c) && isDeckLegal(c));
+    landsByPool.set(key, out);
+  }
+  return out;
+}
+
 const round = (x: number, d: number): number => Math.round(x * 10 ** d) / 10 ** d;
 const euro = (x: number): string => `€${x.toFixed(2)}`;
 const finite = (n: number | undefined): n is number => typeof n === "number" && Number.isFinite(n);
@@ -264,11 +285,19 @@ export function planUpgrades(
   const limits = new Map<BuildRole, Limits>(
     deck.roles.filter((r) => r.status !== "no-data").map((r) => [r.role, { min: r.min, max: r.max }]),
   );
-  const links = comboLinks(
+  // Only combos whose other pieces can be in the deck (in it now, or on the page) can ever count.
+  const reachable = new Set([...deck.commanders, ...deck.picks.map((p) => p.card)].map((c) => c.oid));
+  for (const oid of listed.keys()) reachable.add(oid);
+  const links = new Map<string, ComboLink[]>();
+  for (const [oid, ls] of comboLinks(
     opts.combos ?? [],
     deck.colourIdentity,
     new Set(deck.commanders.map((c) => c.oid)),
-  );
+  )) {
+    if (!reachable.has(oid)) continue;
+    const kept = ls.filter((l) => l.others.every((o) => reachable.has(o)));
+    if (kept.length > 0) links.set(oid, kept);
+  }
   const { engine, state: start } = startState(deck, listed, limits, { lands, minGain, power, links });
   const everyone = [...deck.commanders, ...deck.picks.map((p) => p.card)];
   const inDeck = new Set(everyone.map((c) => c.oid));
@@ -282,20 +311,21 @@ export function planUpgrades(
   if (power) {
     offPage.push(...powerCardsFor(pool, deck.colourIdentity));
     if (lands && deck.colourIdentity.length >= 2) {
-      for (const c of pool) {
-        if (!isLand(c) || isBasicLand(c) || !isDeckLegal(c) || !fitsIdentity(c, deck.colourIdentity))
-          continue;
+      for (const c of nonbasicLands(cards, pool)) {
+        if (!fitsIdentity(c, deck.colourIdentity)) continue;
         if (landMakes(c, deck.colourIdentity).length >= 2 && !alwaysTapped(c)) offPage.push(c);
       }
     }
   }
+  const deckCards = deck.picks.map((p) => p.card);
   const candidates: InCard[] = [];
   const seen = new Set<string>();
   for (const oid of [...listed.keys(), ...offPage.map((c) => c.oid)]) {
     const c = poolByOid.get(oid);
     if (!c || seen.has(oid) || excluded.has(oid) || inDeck.has(oid) || names.has(c.name)) continue;
     seen.add(oid);
-    if (c.leg.commander !== "legal" || !isSubsetIdentity(c.ci, deck.colourIdentity)) continue;
+    // CR 903.4 / 903.5c-d: inside the colour identity, basic land types included.
+    if (c.leg.commander !== "legal" || !fitsIdentity(c, deck.colourIdentity)) continue;
     const land = isLand(c);
     if (land && (!lands || isBasicLand(c))) continue;
     const isOwned = owned.has(oid);
@@ -304,13 +334,14 @@ export function planUpgrades(
     const makes = land ? landMakes(c, deck.colourIdentity) : "";
     const l = listed.get(oid);
     const quality = land ? landQuality(l, makes, deck.colourIdentity) : baseQuality(l);
-    const strong = power && isPowerCard(c, l?.inclusion);
+    // A narrow tutor with little to find is not a power card for this deck.
+    const strong = power && isPowerCard(c, l?.inclusion) && tutorHasTargets(c, deckCards);
     const fits: readonly ComboLink[] | undefined =
       (l?.inclusion ?? 0) >= COMBO_MIN_INCLUSION ? links.get(oid) : undefined;
     const cand: InCard = {
       card: c,
-      roles: cleanRoles(roleOf.get(oid) ?? [], land),
-      base: strong ? Math.max(quality, POWER_QUALITY) : quality,
+      roles: cleanRoles(roleOf.get(oid) ?? [], land, c),
+      base: quality,
       listed: l,
       land,
       makes,
@@ -320,7 +351,13 @@ export function planUpgrades(
       tapped: land && alwaysTapped(c),
       searches: searchesForBasic(c),
       need: minGain + (power ? PRICE_CLARITY * price : 0),
+      lasting: !land && lastingMana(c),
     };
+    if (strong) {
+      const group = powerGroup(c);
+      cand.power = POWER_QUALITY;
+      cand.phrase = group ? POWER_TEXT[group] : "Game Changer";
+    }
     if (fits) cand.links = fits;
     candidates.push(cand);
   }
@@ -331,7 +368,10 @@ export function planUpgrades(
   const baseCodes = new Set(deck.validation.errors.map((e) => e.code));
   const baseErrors = deck.validation.errors.length;
   const validity = new Map<string, boolean>();
+  // Every candidate is legal, new to the deck by name and inside the identity, so a one-for-one swap keeps a
+  // valid deck valid; the full check runs only for a deck that already has errors.
   const valid = (c: InCard, o: OutCard): boolean => {
+    if (baseErrors === 0) return true;
     const known = validity.get(c.card.oid);
     if (known !== undefined) return known;
     const entries: CommanderDeckInput["cards"] = [];
@@ -486,8 +526,7 @@ export function planUpgrades(
 
   const suggestion = (s: Swap): UpgradeSuggestion => {
     const reasons = [...s.reasons];
-    if (power && isPowerCard(s.in.card, s.in.listed?.inclusion) && !s.in.card.gc) reasons.push("Power card.");
-    if (s.in.card.gc) reasons.push("On the Game Changers list.");
+    if (s.in.card.gc && s.in.phrase !== "Game Changer") reasons.push("Game Changer.");
     reasons.push(s.in.owned ? "You own it." : `${euro(s.in.eur)}.`);
     return {
       card: s.in.card,

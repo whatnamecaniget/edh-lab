@@ -6,7 +6,7 @@
  * the cap is not penalised, a larger budget never gives a worse deck, small budgets are at least as good as
  * the old upgrader (frozen in legacy.ts), and the result says why it stopped.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { type BuiltDeck, buildDeck } from "../../src/build/index.ts";
 import { landColours } from "../../src/build/stats.ts";
 import { cleanRoles, DEFAULT_ROLE_TAGS } from "../../src/build/targets.ts";
@@ -26,6 +26,10 @@ import { alwaysTapped, landMakes, searchesForBasic } from "../../src/upgrade/swa
 import { basics, commander, loadSample, mk, rng } from "../build/fixtures.ts";
 import { legacySuggestUpgrades } from "./legacy.ts";
 import sampleText from "./sample-text.json" with { type: "json" };
+
+// These tests are synchronous and run for over a minute on a CI runner. Without a pause the worker never reads
+// vitest's replies, and the run fails with 'Timeout calling "onTaskUpdate"' although every test passed.
+afterEach(() => new Promise<void>((resolve) => setTimeout(resolve, 10)));
 
 const sample = loadSample();
 // The sample has no oracle text below the commanders; its lands and searching cards get theirs here.
@@ -114,7 +118,7 @@ function worth(deck: BuiltDeck, cards: readonly Entry[], edhrec: EdhrecInput, ro
       continue;
     }
     w += q * qty;
-    const rs = picked.get(card.oid) ?? cleanRoles(roleOf.get(card.oid) ?? [], false);
+    const rs = picked.get(card.oid) ?? cleanRoles(roleOf.get(card.oid) ?? [], false, card);
     for (const r of rs) counts.set(r, (counts.get(r) ?? 0) + qty);
   }
   for (const r of deck.roles) {

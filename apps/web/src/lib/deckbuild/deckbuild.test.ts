@@ -3,7 +3,7 @@ import { gzipSync } from "node:zlib";
 import type { BuiltDeck, CompactCard, EdhrecInput, OwnedCard, RolesInput } from "@edh-lab/core";
 import { addCard, removeCard } from "@edh-lab/core";
 import { describe, expect, it } from "vitest";
-import { getBuildData, loadBuildData } from "./data";
+import { getBuildData, loadBuildData, loadCombos } from "./data";
 import { exportDeck, exportFileName } from "./export";
 import { buildHref, cardCount } from "./library";
 import { groupPicks, mainType } from "./model";
@@ -296,9 +296,9 @@ describe("data loader", () => {
     expect(d.hasEdhrec && d.hasRoles).toBe(true);
     expect(d.edhrec.commanders.cmd?.cards.length).toBe(90);
     expect(d.roles.ramp?.length).toBe(12);
-    // The roles object served for combos.json.gz is not a combo list: ignored.
-    expect(d.hasCombos).toBe(false);
-    expect(d.combos).toEqual([]);
+    // Combos load apart (loadCombos): the page does not wait for them.
+    expect("combos" in d).toBe(false);
+    expect(await loadCombos(fetchFn, "/edh-lab")).toBeNull();
   });
 
   it("T-149: reads the gzipped combos file", async () => {
@@ -309,9 +309,9 @@ describe("data loader", () => {
         : url.endsWith("edhrec.json.gz")
           ? ok(new Uint8Array(gzipSync(JSON.stringify(edhrec))))
           : ok(JSON.stringify(roles))) as unknown as typeof fetch;
-    const d = await loadBuildData(fetchFn, "/edh-lab");
-    expect(d.hasCombos).toBe(true);
-    expect(d.combos).toEqual(combos);
+    expect(await loadCombos(fetchFn, "/edh-lab")).toEqual(combos);
+    const missing = (async () => ({ ok: false, status: 404 }) as Response) as unknown as typeof fetch;
+    expect(await loadCombos(missing, "/edh-lab")).toBeNull();
   });
 
   it("a missing file is reported and replaced by an empty one", async () => {
@@ -328,8 +328,8 @@ describe("data loader", () => {
     }) as unknown as typeof fetch;
     await getBuildData(fetchFn, "");
     await getBuildData(fetchFn, "");
-    // Three files (EDHREC, roles, combos), fetched again on the second call.
-    expect(calls).toBe(6);
+    // Two files (EDHREC and roles), fetched again on the second call; combos load apart.
+    expect(calls).toBe(4);
   });
 });
 

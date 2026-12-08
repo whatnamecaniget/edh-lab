@@ -9,7 +9,7 @@
 import type { CompactCard } from "../card.ts";
 import type { ComboInput, EdhrecInput, OwnedCard, PriceInput, RolesInput } from "../rank/types.ts";
 import { suggestUpgrades } from "../upgrade/upgrade.ts";
-import { swapCards } from "./edit.ts";
+import { type AddOptions, swapMany } from "./edit.ts";
 import type { BuildRole, BuiltDeck, DeckUpgrade } from "./types.ts";
 
 export interface UpgradeDeckOptions {
@@ -49,29 +49,29 @@ export function upgradeDeck(
     exclude: opts.exclude ?? [],
     ...(opts.roleTags ? { roleTags: opts.roleTags } : {}),
   });
-  let out = deck;
   const upgrades: DeckUpgrade[] = [];
+  const swaps: { outOid: string; card: CompactCard; opts: AddOptions }[] = [];
   for (const s of r.buys) {
     const replaces = s.replaces;
     if (!replaces) continue;
-    out = swapCards(out, replaces.oid, s.card, roles, {
-      source: "buy",
-      eur: s.eur,
-      ...(opts.roleTags ? { roleTags: opts.roleTags } : {}),
-    });
     const reasons = s.reasons.filter((x) => !x.startsWith("€") && x !== "You own it.");
-    const picks = out.picks.map((p) =>
-      p.card.oid === s.card.oid
-        ? {
-            ...p,
-            why: "upgrade" as const,
-            reason: [`Replaces ${replaces.name}.`, ...reasons, `Buy for ${eurText(s.eur)}.`].join(" "),
-            ...(s.inclusion > 0 ? { inclusion: s.inclusion, synergy: s.synergy } : {}),
-          }
-        : p,
-    );
-    out = { ...out, picks };
+    swaps.push({
+      outOid: replaces.oid,
+      card: s.card,
+      opts: { source: "buy", eur: s.eur, ...(opts.roleTags ? { roleTags: opts.roleTags } : {}) },
+    });
     upgrades.push({ card: s.card, replaces, eur: s.eur, gain: s.gain, reasons });
   }
+  // One revalidation for all of them.
+  const out = swapMany(deck, swaps, roles, (p, i) => {
+    const u = upgrades[i] as DeckUpgrade;
+    const s = r.buys.find((b) => b.card.oid === u.card.oid);
+    return {
+      ...p,
+      why: "upgrade",
+      reason: [`Replaces ${u.replaces.name}.`, ...u.reasons, `Buy for ${eurText(u.eur)}.`].join(" "),
+      ...(s && s.inclusion > 0 ? { inclusion: s.inclusion, synergy: s.synergy } : {}),
+    };
+  });
   return { ...out, upgrades, upgradeStop: r.stop.message };
 }

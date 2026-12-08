@@ -4,8 +4,10 @@
  * the deck counts more; lands that always enter tapped stay at 4 at most; and "nothing else is clearly
  * better" is only said when no budget would buy more. The T-148 properties hold in power mode too.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { type BuiltDeck, buildDeck } from "../../src/build/index.ts";
+import { tutorHasTargets } from "../../src/build/power.ts";
+import { cleanRoles } from "../../src/build/targets.ts";
 import type { CompactCard } from "../../src/card.ts";
 import { isBasicLand, isLand } from "../../src/card-helpers.ts";
 import { validateCommanderDeck } from "../../src/deck.ts";
@@ -14,6 +16,8 @@ import { planUpgrades, suggestUpgrades, type UpgradeOptions } from "../../src/up
 import { alwaysTapped } from "../../src/upgrade/swaps.ts";
 import { basics, commander, loadSample, mk, rng } from "../build/fixtures.ts";
 
+// Synchronous upgrader runs: pause between tests so the worker answers vitest (see budget.test.ts).
+afterEach(() => new Promise<void>((resolve) => setTimeout(resolve, 10)));
 const card = (name: string, ci: string, eur: number, extra: Partial<CompactCard> = {}): CompactCard => ({
   ...mk({ name, ci, eur, type: "Instant" }),
   ...extra,
@@ -65,8 +69,10 @@ describe("T-149: power mode", () => {
     expect(names(r)).toContain("Vampiric Tutor");
     expect(names(r)).not.toContain("Rhystic Study");
     const b = r.buys.find((x) => x.card.name === "Demonic Tutor");
-    expect(b?.reasons[0]).toMatch(/^Not on the commander's EDHREC page/);
-    expect(b?.reasons).toContain("On the Game Changers list.");
+    // It says what it is, not how popular it is.
+    expect(b?.reasons[0]).toBe("Tutor.");
+    expect(b?.reasons).toContain("Game Changer.");
+    expect(b?.reasons.join(" ")).not.toMatch(/EDHREC page|against/);
   });
 
   it("never cuts a power card in the deck for a more popular one", () => {
@@ -100,6 +106,140 @@ describe("T-149: power mode", () => {
     // Both gain 0.15 over a 15 % card: enough for 1 EUR (needs 0.101), not for 150 EUR (needs 0.25).
     expect(names(power)).toContain("Cheap Upgrade");
     expect(names(power)).not.toContain("Dear Upgrade");
+  });
+});
+
+describe("T-149: swaps respect roles (review round 1)", () => {
+  // The goldfish profile (build/mana.ts) needs a mana cost to read a card.
+  const withCost = (c: CompactCard, mc: string): CompactCard => ({ ...c, mc });
+  const rock = (i: number) =>
+    withCost(mk({ name: `Test Rock ${i}`, ci: "", type: "Artifact", eur: 1, text: "{T}: Add {C}." }), "{2}");
+  const vault = {
+    ...mk({
+      name: "Mana Vault",
+      ci: "",
+      type: "Artifact",
+      eur: 61.85,
+      mv: 1,
+      text: "This artifact doesn't untap during your untap step.\nAt the beginning of your upkeep, you may pay {4}. If you do, untap this artifact.\n{T}: Add {C}{C}{C}.",
+    }),
+    gc: true,
+    mc: "{1}",
+  };
+  const altar = withCost(
+    mk({
+      name: "Test Altar",
+      ci: "",
+      type: "Artifact",
+      eur: 2,
+      text: "Sacrifice a creature: Add {C}{C}.",
+    }),
+    "{3}",
+  );
+  const betterRock = withCost(
+    mk({ name: "Better Rock", ci: "", type: "Artifact", eur: 3, text: "{T}: Add {C}{C}." }),
+    "{2}",
+  );
+
+  /** A mono-black deck with 10 owned rocks (5 % of decks) and 52 owned spells (15 %). */
+  function rockWorld(page: [CompactCard, number][]) {
+    const cmd = commander("Rock Boss", "B");
+    const rocks = Array.from({ length: 10 }, (_, i) => rock(i));
+    const spells = Array.from({ length: 52 }, (_, i) =>
+      card(`Own Spell ${String(i).padStart(2, "0")}`, "B", 1),
+    );
+    const world = [cmd, ...rocks, ...spells, vault, ...page.map(([c]) => c), ...basics()];
+    const edhrec = {
+      commanders: {
+        [cmd.oid]: {
+          cards: [
+            ...rocks.map((c) => [c.oid, 5, 0]),
+            ...spells.map((c) => [c.oid, 15, 0]),
+            ...page.map(([c, inc]) => [c.oid, inc, 0]),
+          ],
+        },
+      },
+    } as unknown as EdhrecInput;
+    const roles = { ramp: [...rocks, vault, altar, betterRock].map((c) => c.oid) };
+    const own = [...rocks, ...spells].map((c) => ({ oid: c.oid, qty: 1 }));
+    const deck = buildDeck(cmd, own, world, edhrec, roles, {}, { seed: 1 });
+    const run = () =>
+      suggestUpgrades(deck, own, world, edhrec, roles, new Map(), {
+        budgetEur: 5000,
+        power: true,
+        lands: true,
+      });
+    return { rocks, deck, run };
+  }
+
+  it("a lasting mana source leaves only for a better one; fast mana replaces other cards", () => {
+    const popular = Array.from({ length: 12 }, (_, i) => card(`Popular ${i}`, "B", 1));
+    const w = rockWorld([...popular.map((c) => [c, 60] as [CompactCard, number]), [betterRock, 60]]);
+    expect(w.rocks.every((r) => w.deck.picks.some((p) => p.card.oid === r.oid))).toBe(true);
+    const r = w.run();
+    const rockOids = new Set(w.rocks.map((c) => c.oid));
+    const cutRocks = r.buys.filter((b) => rockOids.has(b.replaces?.oid ?? ""));
+    // Twelve popular spells (60 %) beat the 5 % rocks by far, yet no rock leaves for one of them.
+    expect(r.buys.filter((b) => b.card.name.startsWith("Popular")).length).toBe(12);
+    expect(cutRocks.map((b) => b.card.name)).toEqual(["Better Rock"]);
+    const v = r.buys.find((b) => b.card.name === "Mana Vault");
+    expect(v, "Mana Vault comes in").toBeDefined();
+    expect(rockOids.has(v?.replaces?.oid ?? "")).toBe(false);
+    expect(v?.reasons[0]).toBe("Fast mana.");
+  });
+
+  it("cards Tagger tags ramp that make no lasting mana do not count as ramp (altars, rituals, Treasure, Mana Drain)", () => {
+    const ritual = withCost(
+      mk({ name: "Test Ritual", ci: "B", type: "Instant", text: "Add {B}{B}{B}." }),
+      "{B}",
+    );
+    const tithe = withCost(
+      mk({
+        name: "Test Tithe",
+        ci: "W",
+        type: "Enchantment",
+        text: "Whenever an opponent draws a card, that player may pay {2}. If they don't, you create a Treasure token.",
+      }),
+      "{1}{W}",
+    );
+    for (const c of [altar, ritual, tithe])
+      expect(cleanRoles(["ramp", "draw"], false, c), c.name).toEqual(["draw"]);
+    for (const c of [rock(0), betterRock, vault])
+      expect(cleanRoles(["ramp"], false, c), c.name).toEqual(["ramp"]);
+    const cultivate = withCost(
+      mk({
+        name: "Test Cultivate",
+        ci: "G",
+        type: "Sorcery",
+        text: "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.",
+      }),
+      "{2}{G}",
+    );
+    expect(cleanRoles(["ramp"], false, cultivate)).toEqual(["ramp"]);
+    // With no oracle text there is nothing to check: the tag stands.
+    expect(cleanRoles(["ramp"], false, mk({ name: "No Text" }))).toEqual(["ramp"]);
+    // And the upgrader never explains an altar as a ramp gap filler.
+    const w = rockWorld([[altar, 70]]);
+    const a = w.run().buys.find((b) => b.card.name === "Test Altar");
+    for (const x of a?.reasons ?? []) expect(x).not.toMatch(/ramp/);
+  });
+
+  it("a narrow tutor counts as a power card only with enough to find", () => {
+    const enlightened = { ...card("Enlightened Tutor", "W", 23.84), gc: true };
+    const cmd = commander("Tutor Boss", "W");
+    const spells = Array.from({ length: 62 }, (_, i) => card(`Own Spell ${i}`, "W", 1));
+    const world = [cmd, ...spells, enlightened, ...basics()];
+    const edhrec = {
+      commanders: { [cmd.oid]: { cards: spells.map((c) => [c.oid, 30, 0]) } },
+    } as unknown as EdhrecInput;
+    const own = spells.map((c) => ({ oid: c.oid, qty: 1 }));
+    const deck = buildDeck(cmd, own, world, edhrec, {}, {}, { seed: 1 });
+    const r = suggestUpgrades(deck, own, world, edhrec, {}, new Map(), { budgetEur: 5000, power: true });
+    // Instants only: no artifact or enchantment to find.
+    expect(names(r)).not.toContain("Enlightened Tutor");
+    expect(tutorHasTargets(enlightened, spells)).toBe(false);
+    const arts = Array.from({ length: 12 }, (_, i) => mk({ name: `Art ${i}`, type: "Artifact" }));
+    expect(tutorHasTargets(enlightened, [...spells, ...arts])).toBe(true);
   });
 });
 

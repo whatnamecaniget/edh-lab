@@ -22,12 +22,14 @@
  * - at most 4 lands that make none of a coloured deck's colours.
  * Fetchlands count the colours they can fetch. At most MAX_TAPPED_LANDS lands that always enter tapped.
  *
- * Power mode (T-149, opt-in): power cards (build/power.ts) are worth at least POWER_QUALITY and never leave
- * the deck, and a swap must gain at least minGain + PRICE_CLARITY · its price ("clearly better" grows with
- * the money it costs). Combos (opt-in): a card that completes a Spellbook combo with what is in the deck
+ * Power mode (T-149, opt-in): power cards (build/power.ts) are worth at least POWER_QUALITY while their
+ * roles are under their maximums, and never leave the deck; a lasting mana source leaves only for another
+ * one; a swap must gain at least minGain + PRICE_CLARITY · its price ("clearly better" grows with the money
+ * it costs). Combos (opt-in): a card that completes a Spellbook combo with what is in the deck
  * gains COMBO_BONUS, and a card in a complete combo is worth COMBO_BONUS more (what cutting it would lose).
  */
 import { COMBO_BONUS, type ComboLink } from "../build/combos.ts";
+import { lastingMana } from "../build/mana.ts";
 import { isPowerCard } from "../build/power.ts";
 import { landColours, manaPips } from "../build/stats.ts";
 import type { BuildPick, BuildRole, BuiltDeck } from "../build/types.ts";
@@ -92,6 +94,12 @@ export interface InCard {
   need: number;
   /** Combos it is in (with the deck's combo data), when the page shows they fit. */
   links?: readonly ComboLink[];
+  /** Power mode: the quality a power card is worth at least, while its roles are under their maximums. */
+  power?: number;
+  /** Power mode: what the power card is, in a few words ("Fast mana", "Tutor", "Game Changer"). */
+  phrase?: string;
+  /** Makes lasting mana (build/mana.ts). */
+  lasting: boolean;
 }
 
 /** A card that can leave: a spell, or one copy of a basic land. */
@@ -107,6 +115,8 @@ export interface OutCard {
   mask: number;
   /** Searches your library for a basic land (see searchesForBasic). */
   searches: boolean;
+  /** Makes lasting mana (build/mana.ts): in power mode it leaves only for another lasting source. */
+  lasting: boolean;
 }
 
 export interface Swap {
@@ -136,6 +146,8 @@ export interface Engine {
   startBasics: number;
   /** Fewest basic lands to keep before counting searchers: MIN_BASICS or a quarter of the land target. */
   minBasics: number;
+  /** Power mode (see the top of this file). */
+  power: boolean;
   /** Combos by piece (empty without combo data). */
   links: ReadonlyMap<string, readonly ComboLink[]>;
   /** Commanders and every card in the deck as built, by oracle id. */
@@ -344,6 +356,7 @@ export function startState(
       floors,
       startBasics: st.basicCount,
       minBasics: Math.max(MIN_BASICS, Math.ceil(BASIC_SHARE * deck.targets.lands)),
+      power: opts.power === true,
       links: opts.links ?? new Map(),
       commanders: new Set(deck.commanders.map((c) => c.oid)),
       startIn: new Set(deck.picks.map((p) => p.card.oid)),
@@ -372,6 +385,7 @@ function toOut(
     makes,
     mask: colourBits(makes),
     searches: searchesForBasic(p.card),
+    lasting: !land && lastingMana(p.card),
   };
 }
 
@@ -416,8 +430,24 @@ function outWorth(o: OutCard, st: DeckState, eng: Engine): number {
  * Most an incoming spell can be worth after any card leaves: as if the outgoing card shared all its roles
  * (a role count one lower never makes a role worth less).
  */
+/** Highest base quality an incoming card can have: the power floor, when it has one. */
+const topBase = (c: InCard): number => (c.power !== undefined ? Math.max(c.base, c.power) : c.base);
+
+/**
+ * Base quality of an incoming spell once `out` has left: the power floor applies only while each of its
+ * roles with data is under its maximum (a sixth tutor is not a power card any more).
+ */
+function inBase(c: InCard, out: OutCard | undefined, st: DeckState, eng: Engine): number {
+  if (c.power === undefined) return c.base;
+  for (const r of c.roles) {
+    const lim = eng.limits.get(r);
+    if (lim && st.counts[r] - (out?.roles.includes(r) ? 1 : 0) >= lim.max) return c.base;
+  }
+  return Math.max(c.base, c.power);
+}
+
 function inUpper(c: InCard, st: DeckState, eng: Engine): number {
-  let q = c.base;
+  let q = topBase(c);
   if (comboNow(st, eng, c.links)) q += COMBO_BONUS;
   for (const r of c.roles) {
     const lim = eng.limits.get(r);
@@ -431,7 +461,7 @@ function inUpper(c: InCard, st: DeckState, eng: Engine): number {
 
 /** Worth an incoming spell adds once `out` has left (its roles counted on top of what stays). */
 function inWorth(c: InCard, out: OutCard | undefined, st: DeckState, eng: Engine): number {
-  let q = c.base;
+  let q = inBase(c, out, st, eng);
   if (comboNow(st, eng, c.links, out?.card.oid)) q += COMBO_BONUS;
   for (const r of c.roles) {
     const lim = eng.limits.get(r);
@@ -544,7 +574,8 @@ export const byName = (a: CompactCard, b: CompactCard): number =>
 
 /** Most `c` can gain this step, whatever leaves (cheap; for skipping cards). */
 function gainUpper(c: InCard, outs: Outs, st: DeckState, eng: Engine): number {
-  if (c.land) return landMayComeIn(c, outs, st, eng) ? c.base - outs.basicFloor : Number.NEGATIVE_INFINITY;
+  if (c.land)
+    return landMayComeIn(c, outs, st, eng) ? topBase(c) - outs.basicFloor : Number.NEGATIVE_INFINITY;
   const weakest = outs.spells[0];
   return weakest ? inUpper(c, st, eng) - weakest.worth : Number.NEGATIVE_INFINITY;
 }
@@ -558,6 +589,8 @@ function pairFor(c: InCard, outs: Outs, st: DeckState, eng: Engine): Pair | unde
       // Outs are weakest first: once even the best case cannot win, nothing later can.
       if (best && upper - o.worth <= best.gain) break;
       if (!basicsSound(st, eng, o.out.basic ? 1 : 0, searchDelta(c, o.out))) continue;
+      // Power mode: a lasting mana source leaves only for another one (fast mana adds to ramp).
+      if (eng.power && o.out.lasting && !c.lasting) continue;
       const gain = inWorth(c, o.out, st, eng) - o.worth;
       if (!best || gain > best.gain) best = { out: o.out, gain, spare: o.spare };
     }
@@ -566,7 +599,7 @@ function pairFor(c: InCard, outs: Outs, st: DeckState, eng: Engine): Pair | unde
   if (!landMayComeIn(c, outs, st, eng) || !basicsSound(st, eng, 1, Number(c.searches))) return undefined;
   for (const o of outs.basics) {
     if (!coloursSound(st, eng, o.mask, c.mask)) continue;
-    const gain = c.base - o.base;
+    const gain = topBase(c) - o.base;
     if (!best || gain > best.gain + 1e-12) best = { out: o, gain, spare: false };
   }
   return best;
@@ -679,10 +712,12 @@ function colourList(colours: string): string {
 function reasonsFor(c: InCard, p: Pair, st: DeckState, eng: Engine): string[] {
   const inc = round(c.listed?.inclusion ?? 0, 0);
   const listed = c.listed ? `In ${inc}% of decks` : "Not on the commander's EDHREC page";
+  // A power card says what it is; its popularity is not why it comes in.
+  const lead = c.phrase ? [`${c.phrase}.`, ...(c.listed ? [`In ${inc}% of decks.`] : [])] : undefined;
   const r = p.spare
-    ? [`${listed}.`, `Takes the slot of a spare ${p.out.card.name}.`]
-    : p.out.basic
-      ? [`${listed}.`]
+    ? [...(lead ?? [`${listed}.`]), `Takes the slot of a spare ${p.out.card.name}.`]
+    : p.out.basic || lead
+      ? (lead ?? [`${listed}.`])
       : [`${listed}, against ${round(p.out.listed?.inclusion ?? 0, 0)}% for ${p.out.card.name}.`];
   const combo = comboNow(st, eng, c.links, p.out.card.oid);
   if (combo) r.push(`Completes a combo: ${combo.produces[0] ?? "combo"}.`);

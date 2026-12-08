@@ -1,6 +1,7 @@
 <script lang="ts">
 import {
   type BuiltDeck,
+  type ComboInput,
   type CompactCard,
   planUpgrades,
   toCardmarketWants,
@@ -21,7 +22,7 @@ import ManaCost from "$lib/components/ManaCost.svelte";
 import Panel from "$lib/components/Panel.svelte";
 import Skeleton from "$lib/components/Skeleton.svelte";
 import { cardData } from "$lib/data/cardData.svelte";
-import { type BuildData, getBuildData } from "$lib/deckbuild/data";
+import { type BuildData, getBuildData, getCombos } from "$lib/deckbuild/data";
 import { eur } from "$lib/deckbuild/model";
 import { restoreDeck } from "$lib/deckbuild/session";
 import { DeckStore, type SavedDeck } from "$lib/deckbuild/store";
@@ -45,6 +46,8 @@ let notice = $state("");
 let saved = $state.raw<SavedDeck[]>([]);
 let owned = $state.raw<ReadonlyMap<string, number>>(new Map());
 let data = $state.raw<BuildData | null>(null);
+/** Spellbook combos, loaded after the page is ready; the plan is worked out again when they arrive. */
+let combos = $state.raw<readonly ComboInput[] | null>(null);
 
 let deckId = $state<string>("");
 let budget = $state(25);
@@ -86,7 +89,7 @@ const plan = $derived.by(() => {
     {
       lands: true,
       power: true,
-      combos: data.combos,
+      combos: combos ?? [],
       ...(cap !== null ? { maxCardEur: cap } : {}),
     },
   );
@@ -94,7 +97,7 @@ const plan = $derived.by(() => {
 const result = $derived(plan ? plan.forBudget(budget) : null);
 const brackets = $derived(
   deck && result && data
-    ? bracketsFor(deck, [...result.freeSwaps, ...result.buys], data.hasCombos ? data.combos : undefined)
+    ? bracketsFor(deck, [...result.freeSwaps, ...result.buys], combos ?? undefined)
     : null,
 );
 const lastStop = BUDGET_STOPS.length - 1;
@@ -143,6 +146,9 @@ onMount(() => {
     if (wanted && !saved.some((s) => s.id === wanted)) notice = "That deck is not saved on this device.";
     deckId = pickId ?? saved[0]?.id ?? "";
     ready = true;
+    void getCombos((i, init) => fetch(i, init), base).then((c) => {
+      if (c) combos = c;
+    });
   })();
   return () => store?.close();
 });
@@ -263,6 +269,7 @@ const fileBase = $derived(slug(savedDeck?.name ?? "deck"));
 						{/if}
 					</div>
 					<div class="bar" role="progressbar" aria-label="Budget spent" aria-valuemin="0" aria-valuemax="100" aria-valuenow={spendPct}><span style="width: {spendPct}%"></span></div>
+					<p class="muted" data-testid="price-note">The more a card costs, the clearer its gain must be, so cards above about €300 are left out on purpose.</p>
 				</div>
 			{/if}
 		</Panel>

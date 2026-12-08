@@ -23,8 +23,9 @@
  *    need at least `minBuyInclusion` % inclusion (10 %, easing to 5 % with the budget; power cards need none). A card does not take a role above its maximum, unless
  *    the slot would otherwise go to a basic land: then a second pass lifts the caps (role status "over").
  * 3. Nonbasic lands, up to the land target: those on the EDHREC list or making 2+ identity colours; at most
- *    4 lands that make none of a coloured deck's colours, and at most 4 that always enter tapped, each
- *    making at least 3 of the deck's colours (CR 614.1d). Owned lands first; only fixing lands (2+
+ *    4 lands that make none of a coloured deck's colours, and at most 4 that always enter tapped (CR
+ *    614.1d), a bought one making at least 3 of the deck's colours; bought lands leave one basic land per
+ *    card that searches for one. Owned lands first; only fixing lands (2+
  *    colours) are bought, and only for slots a basic would otherwise take. Role caps do not apply.
  * 4. Basic lands for the remaining land slots and any nonland slots left empty, split between the colours
  *    by the pips of the nonland cards (each colour at least 15 %), net of the nonbasic lands' sources.
@@ -41,7 +42,8 @@ import { combinedColourIdentity } from "../commander.ts";
 import { DECK_SIZE } from "../deck.ts";
 import { edhrecPagesFor } from "../rank/pair.ts";
 import type { ComboInput, EdhrecInput, OwnedCard, RolesInput } from "../rank/types.ts";
-import { alwaysTapped, PRICE_CLARITY } from "../upgrade/swaps.ts";
+import { profileCard } from "../sim/profile.ts";
+import { alwaysTapped, PRICE_CLARITY, searchesForBasic } from "../upgrade/swaps.ts";
 import { COMBO_MIN_INCLUSION, type ComboLink, comboLinks, comboText, completedCombo } from "./combos.ts";
 import { fitsIdentity, isDeckLegal, isPowerCard, POWER_QUALITY } from "./power.ts";
 import { finaliseDeck, landColours, manaPips, roleLabel, rolesWithData } from "./stats.ts";
@@ -266,10 +268,16 @@ function toPick(c: Candidate, why: PickWhy, lead: string): BuildPick {
 const byScore = (a: Candidate, b: Candidate): number =>
   b.score - a.score || a.tie - b.tie || cmp(a.card.oid, b.card.oid);
 
+/** Card maps of card arrays, kept per array: the card pool is the same 30,000 cards for every build. */
+const cardMaps = new WeakMap<readonly CompactCard[], ReadonlyMap<string, CompactCard>>();
+
 function toCardMap(cards: CardPool): ReadonlyMap<string, CompactCard> {
   if (!Array.isArray(cards)) return cards as ReadonlyMap<string, CompactCard>;
+  const known = cardMaps.get(cards as readonly CompactCard[]);
+  if (known) return known;
   const map = new Map<string, CompactCard>();
   for (const c of cards as readonly CompactCard[]) map.set(c.oid, c);
+  cardMaps.set(cards as readonly CompactCard[], map);
   return map;
 }
 
@@ -332,7 +340,7 @@ function collectCandidates(
     const entry = list.get(oid);
     if (!isOwned && (entry === undefined || entry.inclusion <= 0)) continue;
     const land = isLand(card);
-    const roles = cleanRoles(rolesOf.get(oid) ?? [], land);
+    const roles = cleanRoles(rolesOf.get(oid) ?? [], land, card);
     const makes = land ? landColours(card, identity) : "";
     const tie = hashUnit(cfg.seed, oid);
     // A power card counts as a staple in at least half the decks: its price, not its strength, keeps it rare.
@@ -355,7 +363,7 @@ function collectCandidates(
       land,
       bucket: curveBucket(card.mv),
       makes,
-      tapped: land && alwaysTapped(card),
+      tapped: land && entersTapped(card),
       power,
       score,
       tie,
@@ -373,6 +381,17 @@ function collectCandidates(
   return [...byName.values()].sort(byScore);
 }
 
+/**
+ * A land that enters tapped in the first turns: always (alwaysTapped, CR 614.1d), or as the goldfish plays it
+ * (Turbulent Fen's "unless your opponents control eight or more lands"); fetchlands that put their land onto
+ * the battlefield tapped are left to alwaysTapped.
+ */
+function entersTapped(card: CompactCard): boolean {
+  if (alwaysTapped(card)) return true;
+  const land = profileCard(card, 31, []).land;
+  return land?.tapped === "always" && land.fetch === undefined;
+}
+
 /** Smallest edge over a basic land a bought land must have, before its price (as the upgrader's minGain). */
 const LAND_MIN_EDGE = 0.1;
 
@@ -388,27 +407,36 @@ function pickLands(
   lands: readonly Candidate[],
   identity: ColourString,
   picks: BuildPick[],
+  searchers: number,
 ): void {
   let colourless = 0;
   let count = 0;
   let tapped = 0;
+  // Cards that search for a basic land (Cultivate, Farseek, fetchlands) need basics to find: a bought land
+  // never takes the deck below one basic per searcher (owned lands come first, as before).
+  let wanted = searchers;
   // Owned lands first: a bought land only replaces a basic, never an owned land.
   const ordered = [...lands.filter((c) => c.owned), ...lands.filter((c) => !c.owned)];
   for (const c of ordered) {
     if (count >= st.targets.lands) break;
     const fixing = identity.length >= 2 && c.makes.length >= 2;
     if (c.inclusion === undefined && !fixing && !c.power) continue;
-    // CR 614.1d: a land that always enters tapped costs a turn's mana; a few, and only for real fixing.
-    if (c.tapped && (c.makes.length < TAPPED_LAND_MIN_COLOURS || tapped >= MAX_TAPPED_LANDS)) continue;
+    // CR 614.1d: a land that always enters tapped costs a turn's mana: at most a few, and a bought one only
+    // for real fixing (owned ones are free, so the cap alone applies to them).
+    if (c.tapped && tapped >= MAX_TAPPED_LANDS) continue;
+    if (c.tapped && !c.owned && c.makes.length < TAPPED_LAND_MIN_COLOURS) continue;
     // Only fixing lands are worth buying; anything else a free basic land replaces. The more a land costs,
     // the clearer its edge over a basic must be (as for upgrades): no 400 EUR dual for a small gain.
     if (!c.owned && (!fixing || (c.inclusion ?? 0) < st.cfg.minBuyInclusion)) continue;
     if (!c.owned && landEdge(c, identity) < LAND_MIN_EDGE + PRICE_CLARITY * (c.eur ?? 0)) continue;
     const none = identity.length > 0 && c.makes === "";
     if (none && colourless >= MAX_COLOURLESS_LANDS) continue;
+    const searches = searchesForBasic(c.card) ? 1 : 0;
+    if (!c.owned && st.targets.lands - count - 1 < wanted + searches) continue;
     if (!affordable(st, c)) continue;
     take(st, c);
     count += 1;
+    wanted += searches;
     if (none) colourless += 1;
     if (c.tapped) tapped += 1;
     const lead = c.makes.length >= 2 ? `Land that makes ${colourList(c.makes)}.` : "Land.";
@@ -616,7 +644,8 @@ export function buildDeck(
   // Slots still open would go to basic lands: a playable card over a role cap is better.
   const overCaps = pickFill(st, nonlandCands, nonlandSlots, nonlandPicks, true);
   const landPicks: BuildPick[] = [];
-  pickLands(st, landCands, identity, landPicks);
+  const searchers = [...cmds, ...nonlandPicks.map((p) => p.card)].filter(searchesForBasic).length;
+  pickLands(st, landCands, identity, landPicks, searchers);
 
   const basicsByColour = findBasics(cardMap.values());
   const hasBasic =

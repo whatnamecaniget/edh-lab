@@ -162,7 +162,7 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 				<div><Stat label="Lands" value={String(deck.stats.lands)} hint="{deck.stats.nonlands} spells" /></div>
 				<div><Stat label="Average mana value" value={deck.stats.averageMv.toFixed(2)} hint="spells only" /></div>
 				<div data-testid="stat-buys"><Stat label="To buy" value={eur(deck.buys.totalEur)} hint="{deck.buys.count} {deck.buys.count === 1 ? 'card' : 'cards'}" /></div>
-				<div data-testid="stat-bracket"><Stat label="Bracket" value={String(bracket.bracket)} hint="{bracket.name}: {bracketHint}" /></div>
+				<div data-testid="stat-bracket"><Stat label="Bracket (1 to 5)" value={String(bracket.bracket)} hint={bracketHint} /></div>
 				<div>
 					<Stat label="Colour identity" value={deck.colourIdentity || 'Colourless'} />
 					<ManaCost cost={pips(deck.colourIdentity)} size="md" />
@@ -222,7 +222,7 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 			{#if upgrades.length}
 				<Panel as="section" aria-labelledby="up-h" data-testid="upgrades">
 					<h2 id="up-h">Upgrades</h2>
-					<p class="sub">The foundation comes first: synergy, popularity and cheap cards. What the budget left went on these swaps, each clearly better than the card it replaces.</p>
+					<p class="sub">The foundation comes first: synergy, popularity and cheap cards. What the budget left went on these swaps, each clearly better than the card it replaces. The more a card costs, the clearer its gain must be, so cards above about €300 are left out on purpose.</p>
 					<ul class="swaplist">
 						{#each upgrades as u (u.card.oid)}
 							<li class="uprow" data-testid="upgrade-row">

@@ -5,8 +5,19 @@
  * two or more of its pieces at once.
  */
 import type { ColourString } from "../card.ts";
-import { isSubsetIdentity } from "../colour.ts";
 import type { ComboInput } from "../rank/types.ts";
+import { colourMask } from "../search/values.ts";
+
+/** Colour mask of a combo's identity, worked out once per combo (there are 10,000). */
+const masks = new WeakMap<ComboInput, number>();
+const maskOf = (k: ComboInput): number => {
+  let m = masks.get(k);
+  if (m === undefined) {
+    m = colourMask(k.identity);
+    masks.set(k, m);
+  }
+  return m;
+};
 
 /** Quality a card gains for completing a combo with what is in the deck. */
 export const COMBO_BONUS = 0.3;
@@ -30,8 +41,9 @@ export function comboLinks(
   commanders: ReadonlySet<string>,
 ): Map<string, ComboLink[]> {
   const out = new Map<string, ComboLink[]>();
+  const mask = colourMask(identity);
   for (const k of combos) {
-    if (!isSubsetIdentity(k.identity, identity) || k.cards.length < 2) continue;
+    if ((maskOf(k) & ~mask) !== 0 || k.cards.length < 2) continue;
     if (k.cards.some((p) => p.commander === true && !commanders.has(p.oracleId ?? ""))) continue;
     const oids = k.cards.map((p) => p.oracleId ?? "");
     if (oids.some((o) => o === "") || new Set(oids).size !== oids.length) continue;
@@ -63,10 +75,50 @@ export function combosInDeck(
   return combos.filter(
     (k) =>
       k.cards.length >= 1 &&
-      isSubsetIdentity(k.identity, identity) &&
+      (maskOf(k) & ~colourMask(identity)) === 0 &&
       k.cards.every((p) => typeof p.oracleId === "string" && oids.has(p.oracleId)),
   );
 }
 
 /** One short phrase for what a combo does: its first result. */
 export const comboText = (produces: readonly string[]): string => produces[0] ?? "a combo";
+
+/** What a combo must produce to count for the bracket: an infinite loop, a win or a lock. */
+const BRACKET_RESULT = /\binfinite\b|\bwin the game\b|\block\b|\bloses the game\b/i;
+
+/**
+ * Combo lines the bracket counts, as the official Commander Brackets limit them (two-card infinite combos):
+ * complete in the deck, inside its identity, exactly two cards (a commander counts as one), producing an
+ * infinite loop, a win or a lock. Spellbook lists a line once per variant: combos that share a card other
+ * than a commander are one line (Cathars' Crusade with Ashnod's Altar or with Viscera Seer). One combo is
+ * returned per line.
+ */
+export function bracketCombos(
+  oids: ReadonlySet<string>,
+  identity: ColourString,
+  combos: readonly ComboInput[],
+  commanders: ReadonlySet<string> = new Set(),
+): ComboInput[] {
+  const two = combosInDeck(oids, identity, combos).filter(
+    (k) => k.cards.length === 2 && k.produces.some((p) => BRACKET_RESULT.test(p)),
+  );
+  // Union-find over the combos, joined by the non-commander cards they share.
+  const parent = two.map((_, i) => i);
+  const root = (i: number): number => {
+    let r = i;
+    while (parent[r] !== r) r = parent[r] as number;
+    parent[i] = r;
+    return r;
+  };
+  const owner = new Map<string, number>();
+  two.forEach((k, i) => {
+    for (const p of k.cards) {
+      const oid = p.oracleId ?? "";
+      if (commanders.has(oid)) continue;
+      const j = owner.get(oid);
+      if (j === undefined) owner.set(oid, i);
+      else parent[root(i)] = root(j);
+    }
+  });
+  return two.filter((_, i) => root(i) === i);
+}

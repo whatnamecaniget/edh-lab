@@ -224,6 +224,10 @@ test("a big budget: 5000 is taken, more cards than the old 15, and the page says
   await expect(page.getByTestId("buy-row").filter({ hasText: "Mana Vault" })).toContainText("€61.85");
   await expect(page.getByTestId("bracket")).toContainText("Bracket 2 (Core)");
   await expect(page.getByTestId("bracket")).toContainText("3 (Upgraded), 1 Game Changer");
+  await expect(page.getByTestId("buy-row").filter({ hasText: "Mana Vault" })).toContainText("Fast mana");
+  await expect(page.getByTestId("price-note")).toContainText(
+    "cards above about €300 are left out on purpose",
+  );
   await page.getByLabel("Budget in euros").fill("4");
   await expect(page.getByTestId("bracket")).toContainText("the same after these swaps");
 });
@@ -310,7 +314,7 @@ for (const theme of ["dark", "light"] as const) {
       await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);
       await ready(page);
       // A budget that buys the power card, so the bracket line shows a jump (T-149).
-      await page.getByLabel("Budget in euros").fill("120");
+      await page.getByLabel("Budget in euros").fill("200");
       await expect(page.getByTestId("buy-row").first()).toBeVisible();
       await page.evaluate(async () => {
         for (let y = 0; y < document.body.scrollHeight; y += 700) {

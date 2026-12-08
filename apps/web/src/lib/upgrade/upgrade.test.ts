@@ -123,7 +123,7 @@ describe("T-149: bracket before and after the swaps", () => {
         { name: "Boss", oracleId: "cmd" },
         { name: "Changer A", oracleId: "gcA" },
       ],
-      produces: ["Win"],
+      produces: ["Win the game"],
       identity: "U",
     };
     const { before, after } = bracketsFor(deck, swaps, [combo]);
