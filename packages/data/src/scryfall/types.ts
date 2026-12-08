@@ -48,4 +48,9 @@ export interface ScryfallCard {
   edhrec_rank?: number;
   image_uris?: ScryfallImageUris;
   prices?: ScryfallPrices;
+  set_type?: string;
+  border_color?: string;
+  oversized?: boolean;
+  digital?: boolean;
+  games?: string[];
 }

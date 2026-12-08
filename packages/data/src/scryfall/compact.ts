@@ -44,6 +44,25 @@ export function isGameCard(c: ScryfallCard): boolean {
 }
 
 /**
+ * Sets whose printings never set a card's price. `sum` (Summer Magic) is tournament legal but a rare
+ * misprint run with meaningless EUR prices (Badlands 0.02, Grizzly Bears 1100). The others are
+ * not tournament legal; they are listed in case their `set_type` ever stops saying so.
+ */
+const UNPRICED_SETS: ReadonlySet<string> = new Set(["sum", "ced", "cei", "30a", "ptc"]);
+
+/**
+ * True if this printing may set the card's price: a normal paper card you can play with.
+ * Excludes digital, oversized, gold-bordered and memorabilia printings (World Championship decks,
+ * Collectors' Editions, 30th Anniversary). Art series are already dropped by `isGameCard`.
+ */
+export function setsPrice(c: ScryfallCard): boolean {
+  if (c.digital === true || c.oversized === true) return false;
+  if (c.games !== undefined && !c.games.includes("paper")) return false;
+  if (c.border_color === "gold" || c.set_type === "memorabilia") return false;
+  return !UNPRICED_SETS.has(c.set);
+}
+
+/**
  * Streams the cards of a Scryfall bulk file one at a time (constant memory).
  * Format is JSON Lines, one card per line; a `.gz` path is gunzipped while streaming.
  */
@@ -169,7 +188,7 @@ export async function compact(input: CompactInput): Promise<CompactResult> {
       continue;
     }
     prints.push(p);
-    if (p.eur !== null) {
+    if (p.eur !== null && setsPrice(raw)) {
       const prev = cheapest.get(p.oid);
       if (prev === undefined || p.eur < prev) cheapest.set(p.oid, p.eur);
     }
