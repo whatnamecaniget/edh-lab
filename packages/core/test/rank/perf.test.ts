@@ -1,6 +1,7 @@
 /**
  * Performance: 5,000 owned cards x 500 commanders (250-card EDHREC lists, 10,000 combos, Tagger roles),
- * the size of the real cache, must rank in under 500 ms. Synthetic, seeded data.
+ * the size of the real cache, must rank in under 500 ms. Synthetic, seeded data. The package's test script runs
+ * the `*perf.test.ts` files after the other tests, one at a time, so they do not compete with it.
  */
 import { describe, expect, it } from "vitest";
 import type { CompactCard } from "../../src/card.ts";

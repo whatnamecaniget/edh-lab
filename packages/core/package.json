@@ -8,7 +8,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p .",
-    "test": "vitest run"
+    "test": "vitest run --exclude \"**/*perf.test.ts\" && vitest run perf.test --no-file-parallelism"
   },
   "devDependencies": {
     "vitest": "^3.2.0",
