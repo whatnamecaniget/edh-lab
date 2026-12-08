@@ -1232,6 +1232,19 @@ acceptance:
 commands: pnpm check && pnpm test && pnpm build
 notes: rank/perf.test.ts can still exceed 500 ms locally under outside load; if it recurs, run perf tests outside the parallel package run.
 
+### T-144 Play guide page: say the site has to redeploy first
+
+phase: P5 · priority: 1 · deps: none · model: haiku/medium · status: todo
+paths: apps/web/src/lib/guide/GuideViewer.svelte, apps/web/e2e/guide.spec.ts
+goal: Owner feedback 2026-12-08: the guide run was green but the page showed no guide. Step 4 says "When the run is green, reload this page", but the site is redeployed by a second workflow that finishes about a minute or two later (run 47983326039, live at 04:04:06Z, run green about 04:03Z).
+acceptance:
+
+- the step says to wait for the deploy that follows the guide run (a couple of minutes), then reload.
+- the "Not generated yet" panel has a way to check again without reloading.
+- e2e: the file is missing first, then present; checking again shows the guide.
+
+commands: pnpm check && pnpm test && pnpm build
+
 ### T-137 Button drops onclick when it has an href
 
 phase: P6 · priority: 2 · deps: T-136 · model: haiku/medium · status: done (f179a7c)
