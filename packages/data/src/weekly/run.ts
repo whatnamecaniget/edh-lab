@@ -53,7 +53,13 @@ export interface WeeklyMeta {
   builtAt: string;
   counts: Partial<
     Record<
-      "combos" | "roles" | "gameChangers" | "staleOverrides" | "edhrecCommanders" | "edhrecSkipped",
+      | "combos"
+      | "roles"
+      | "gameChangers"
+      | "staleOverrides"
+      | "edhrecCommanders"
+      | "edhrecSkipped"
+      | "edhrecExpensive",
       number
     >
   >;
@@ -106,7 +112,10 @@ export async function runWeekly(o: WeeklyOptions): Promise<WeeklyMeta> {
   return meta;
 }
 
-/** Optional step: any failure (missing cards file, EDHREC outage) is logged and skips only edhrec.json.gz. */
+/**
+ * Optional step: any failure (missing cards file, EDHREC outage) is logged and skips only the EDHREC files.
+ * edhrec-expensive.json.gz is written only when at least one expensive view was fetched.
+ */
 async function runEdhrecStep(o: WeeklyOptions, meta: WeeklyMeta, log: (m: string) => void): Promise<void> {
   try {
     if (!o.cardsPath) throw new Error("no cards.json.gz path (--cards) to map names to oracle ids");
@@ -117,6 +126,7 @@ async function runEdhrecStep(o: WeeklyOptions, meta: WeeklyMeta, log: (m: string
       http: o.http.edhrec,
       index: buildNameIndex(cards),
       pairCards: cards,
+      expensive: true,
       extra: o.edhrecExtra,
       top: o.edhrecTop,
       now: o.now,
@@ -126,6 +136,10 @@ async function runEdhrecStep(o: WeeklyOptions, meta: WeeklyMeta, log: (m: string
     });
     if (r.stats.written === 0) throw new Error(`no commanders written (${JSON.stringify(r.stats)})`);
     await writeFile(join(o.out, "edhrec.json.gz"), r.gz);
+    if (r.expensive) {
+      await writeFile(join(o.out, "edhrec-expensive.json.gz"), r.expensive.gz);
+      meta.counts.edhrecExpensive = r.stats.expensiveWritten;
+    }
     meta.counts.edhrecCommanders = r.stats.written;
     meta.counts.edhrecSkipped = r.stats.skippedUnmapped + r.stats.failed;
     log(`edhrec: ${JSON.stringify(r.stats)}`);

@@ -50,6 +50,21 @@ export interface EdhrecFile {
   commanders: Record<string, EdhrecCommander>;
 }
 
+/** One commander (or pair) in edhrec-expensive.json.gz: EDHREC's "Expensive" view of its decks. */
+export interface EdhrecExpensiveCommander {
+  /** Decks in the expensive view (about a tenth of all decks of the commander). */
+  deckCount: number;
+  /** [oracle_id, inclusion percent among those decks, synergy], by inclusion desc. */
+  cards: [string, number, number][];
+}
+
+/** edhrec-expensive.json.gz, keyed like edhrec.json.gz. Separate so the app loads it only when needed. */
+export interface EdhrecExpensiveFile {
+  schemaVersion: typeof EDHREC_SCHEMA_VERSION;
+  builtAt: string;
+  commanders: Record<string, EdhrecExpensiveCommander>;
+}
+
 interface RawCardView {
   name?: string;
   slug?: string;
@@ -169,8 +184,12 @@ export interface FetchEdhrecOptions {
   now?: () => Date;
   /** Clock in ms for the deadline (injectable for tests). */
   clockMs?: () => number;
-  /** Wall-clock budget for the whole step (default 30 minutes). */
+  /** Wall-clock budget for the commander and pair pages (default 30 minutes). */
   deadlineMs?: number;
+  /** Also fetch the expensive view of every commander and pair written (one request each). Default false. */
+  expensive?: boolean;
+  /** Wall-clock budget for the expensive views, counted from their first request (default 25 minutes). */
+  expensiveDeadlineMs?: number;
   /** Abort after this many consecutive failed commanders (default 8). */
   maxConsecutiveFailures?: number;
   log?: (msg: string) => void;
@@ -178,6 +197,7 @@ export interface FetchEdhrecOptions {
 
 export const EDHREC_DEADLINE_MS = 30 * 60 * 1000;
 export const EDHREC_MAX_CONSECUTIVE_FAILURES = 8;
+export const EDHREC_EXPENSIVE_DEADLINE_MS = 25 * 60 * 1000;
 
 export interface EdhrecStats {
   /** Set when the loop stopped early; partial results were kept. */
@@ -194,17 +214,27 @@ export interface EdhrecStats {
   pairsFromListing: number;
   pairsWritten: number;
   pairsMissing: number;
+  /** Expensive views requested, written, and not found / unparseable / empty. */
+  expensiveRequested: number;
+  expensiveWritten: number;
+  expensiveMissing: number;
   /** Cards in commander lists that are not in cards.json.gz (or the commander itself). */
   droppedCards: number;
   gzBytes: number;
+  expensiveGzBytes: number;
 }
 
 /** Thrown to stop the whole step (blocked, rate limited for good, outage, out of time). */
 export class EdhrecAbort extends Error {}
 
-/** A block (401/403) or a 429 that survived all retries means: stop, do not keep hammering. */
+/**
+ * A block (401/403) or a 429 that survived all retries means: stop, do not keep hammering. One exception:
+ * json.edhrec.com is a bucket that answers a page which does not exist with 403 `<Code>AccessDenied</Code>`
+ * (not 404), so that answer is a miss; the consecutive-miss limits still stop a site that denies everything.
+ */
 async function getJson(http: Requester, url: string): Promise<unknown | null> {
   const res = await http.get(url);
+  if (res.status === 403 && (await res.clone().text()).includes("<Code>AccessDenied</Code>")) return null;
   if (res.status === 401 || res.status === 403 || res.status === 429)
     throw new EdhrecAbort(`HTTP ${res.status}`);
   if (!res.ok) return null;
@@ -217,7 +247,7 @@ async function getJson(http: Requester, url: string): Promise<unknown | null> {
 
 /** Gzips the file; if over the cap, trims every commander's card list until it fits. */
 export function packWithCap(
-  file: EdhrecFile,
+  file: { commanders: Record<string, { cards: [string, number, number][] }> },
   maxBytes = MAX_GZ_BYTES,
 ): { gz: Buffer; trimmedTo: number | null } {
   let gz = gzipSync(JSON.stringify(file), { level: 9 });
@@ -230,6 +260,27 @@ export function packWithCap(
     trimmedTo = cap;
   }
   return { gz, trimmedTo };
+}
+
+/** Maps a page's cards to oracle ids; unknown cards and the commander(s) themselves are dropped. */
+function mapCards(
+  page: CommanderPage,
+  own: ReadonlySet<string>,
+  index: NameIndex,
+  maxCards: number,
+): { cards: [string, number, number][]; dropped: number } {
+  const cards: [string, number, number][] = [];
+  let dropped = 0;
+  for (const c of page.cards) {
+    const oid = index.byName(c.name);
+    if (!oid || own.has(oid)) {
+      dropped++;
+      continue;
+    }
+    cards.push([oid, c.inclusion, c.synergy]);
+    if (cards.length >= maxCards) break;
+  }
+  return { cards, dropped };
 }
 
 interface QueueItem {
@@ -271,15 +322,17 @@ function resolveListedPair(
  * Pair pages (fallback for pairs the listing did not carry). A miss is normal and never aborts the run, but
  * `maxConsecutiveFailures` (default EDHREC_MAX_CONSECUTIVE_FAILURES, 8) misses in a row stop the pair phase;
  * a block (EdhrecAbort) or the deadline stops it too. Singles already fetched are always kept.
+ * Returns true when it stopped on a block, so no further requests may follow.
  */
 async function fetchPairs(
   o: FetchEdhrecOptions,
   commanders: Record<string, EdhrecCommander>,
+  slugs: Map<string, string>,
   deadline: number,
   clock: () => number,
   stats: EdhrecStats,
   log: (msg: string) => void,
-): Promise<void> {
+): Promise<boolean> {
   const maxCards = o.maxCards ?? MAX_CARDS_PER_COMMANDER;
   const pairs = selectPairs(
     o.pairCards ?? [],
@@ -292,7 +345,7 @@ async function fetchPairs(
   for (const p of pairs) {
     if (clock() > deadline) {
       log("edhrec pairs: deadline reached, stopping");
-      return;
+      return false;
     }
     stats.pairsRequested++;
     let page: CommanderPage | null = null;
@@ -301,7 +354,7 @@ async function fetchPairs(
     } catch (e) {
       if (e instanceof EdhrecAbort) {
         log(`EDHREC pairs ABORTED: ${e.message} (singles kept)`);
-        return;
+        return true;
       }
       log(`edhrec pair ${p.slug}: ${(e as Error).message}`);
     }
@@ -309,22 +362,14 @@ async function fetchPairs(
       stats.pairsMissing++;
       if (++consecutive >= (o.maxConsecutiveFailures ?? EDHREC_MAX_CONSECUTIVE_FAILURES)) {
         log(`edhrec pairs: ${consecutive} misses in a row, stopping`);
-        return;
+        return false;
       }
       continue;
     }
     consecutive = 0;
     const own = new Set(p.cards.map((c) => c.oid));
-    const cards: [string, number, number][] = [];
-    for (const c of page.cards) {
-      const coid = o.index.byName(c.name);
-      if (!coid || own.has(coid)) {
-        stats.droppedCards++;
-        continue;
-      }
-      cards.push([coid, c.inclusion, c.synergy]);
-      if (cards.length >= maxCards) break;
-    }
+    const { cards, dropped } = mapCards(page, own, o.index, maxCards);
+    stats.droppedCards += dropped;
     if (cards.length === 0) {
       stats.pairsMissing++;
       log(`edhrec pair ${p.slug}: no usable cards`);
@@ -336,13 +381,70 @@ async function fetchPairs(
       themes: page.themes,
       cards,
     };
+    slugs.set(p.key, p.slug);
     stats.pairsWritten++;
   }
+  return false;
 }
 
-export async function fetchEdhrec(
+/**
+ * The "Expensive" view, `commanders/<slug>/expensive.json` (same shape as the commander page; confirmed by
+ * probe, T-153), for every commander and pair written. A missing page is normal; a block, the consecutive-miss
+ * limit or the deadline stops the phase and keeps what was fetched.
+ */
+async function fetchExpensive(
   o: FetchEdhrecOptions,
-): Promise<{ file: EdhrecFile; gz: Buffer; stats: EdhrecStats }> {
+  slugs: ReadonlyMap<string, string>,
+  clock: () => number,
+  stats: EdhrecStats,
+  log: (msg: string) => void,
+): Promise<Record<string, EdhrecExpensiveCommander>> {
+  const out: Record<string, EdhrecExpensiveCommander> = {};
+  const deadline = clock() + (o.expensiveDeadlineMs ?? EDHREC_EXPENSIVE_DEADLINE_MS);
+  const maxCards = o.maxCards ?? MAX_CARDS_PER_COMMANDER;
+  let consecutive = 0;
+  log(`edhrec: ${slugs.size} expensive views to try`);
+  for (const [key, slug] of slugs) {
+    if (clock() > deadline) {
+      log("edhrec expensive: deadline reached, stopping");
+      break;
+    }
+    stats.expensiveRequested++;
+    let page: CommanderPage | null = null;
+    try {
+      page = parseCommanderPage(await getJson(o.http, `${EDHREC_BASE}/commanders/${slug}/expensive.json`));
+    } catch (e) {
+      if (e instanceof EdhrecAbort) {
+        log(`EDHREC expensive ABORTED: ${e.message}`);
+        break;
+      }
+      log(`edhrec expensive ${slug}: ${(e as Error).message}`);
+    }
+    const cards = page ? mapCards(page, new Set(key.split("+")), o.index, maxCards).cards : [];
+    if (!page || cards.length === 0) {
+      stats.expensiveMissing++;
+      if (++consecutive >= (o.maxConsecutiveFailures ?? EDHREC_MAX_CONSECUTIVE_FAILURES)) {
+        log(`edhrec expensive: ${consecutive} misses in a row, stopping`);
+        break;
+      }
+      continue;
+    }
+    consecutive = 0;
+    out[key] = { deckCount: page.numDecks, cards };
+    stats.expensiveWritten++;
+  }
+  return out;
+}
+
+export interface FetchEdhrecResult {
+  file: EdhrecFile;
+  gz: Buffer;
+  /** null when not asked for, or when no expensive view could be fetched. */
+  expensive: { file: EdhrecExpensiveFile; gz: Buffer } | null;
+  stats: EdhrecStats;
+}
+
+export async function fetchEdhrec(o: FetchEdhrecOptions): Promise<FetchEdhrecResult> {
   const log = o.log ?? (() => {});
   const top = o.top ?? DEFAULT_COMMANDERS;
   const maxCards = o.maxCards ?? MAX_CARDS_PER_COMMANDER;
@@ -355,8 +457,12 @@ export async function fetchEdhrec(
     pairsFromListing: 0,
     pairsWritten: 0,
     pairsMissing: 0,
+    expensiveRequested: 0,
+    expensiveWritten: 0,
+    expensiveMissing: 0,
     droppedCards: 0,
     gzBytes: 0,
+    expensiveGzBytes: 0,
   };
 
   const pairLookup = new Map((o.pairCards ?? []).map((c) => [c.oid, c]));
@@ -386,6 +492,8 @@ export async function fetchEdhrec(
 
   // 2. One page per commander. Single failures are counted, never fatal.
   const commanders: Record<string, EdhrecCommander> = {};
+  // Key -> the slug that gave its page, for the expensive view.
+  const slugs = new Map<string, string>();
   const deadline = start + (o.deadlineMs ?? EDHREC_DEADLINE_MS);
   const maxFails = o.maxConsecutiveFailures ?? EDHREC_MAX_CONSECUTIVE_FAILURES;
   let consecutive = 0;
@@ -425,17 +533,9 @@ export async function fetchEdhrec(
       log(`edhrec ${page.name}: not in cards.json.gz, skipped`);
       continue;
     }
-    const own = new Set(pair?.oids ?? [oid]);
-    const cards: [string, number, number][] = [];
-    for (const c of page.cards) {
-      const coid = o.index.byName(c.name);
-      if (!coid || own.has(coid)) {
-        stats.droppedCards++;
-        continue;
-      }
-      cards.push([coid, c.inclusion, c.synergy]);
-      if (cards.length >= maxCards) break;
-    }
+    const { cards, dropped } = mapCards(page, new Set(pair?.oids ?? [oid]), o.index, maxCards);
+    stats.droppedCards += dropped;
+    slugs.set(oid, q.slug);
     if (pair) stats.pairsFromListing++;
     const rank = q.rank ?? page.rank;
     commanders[oid] = {
@@ -447,21 +547,31 @@ export async function fetchEdhrec(
     stats.written++;
   }
 
+  let blocked = false;
   if (!stats.aborted && o.pairCards) {
-    await fetchPairs(o, commanders, deadline, clock, stats, log);
+    blocked = await fetchPairs(o, commanders, slugs, deadline, clock, stats, log);
   }
 
   if (stats.aborted) {
     log(`EDHREC ABORTED: ${stats.aborted} after ${stats.written} commanders`);
     if (stats.written === 0) throw new Error(`EDHREC aborted: ${stats.aborted}`);
   }
-  const file: EdhrecFile = {
-    schemaVersion: EDHREC_SCHEMA_VERSION,
-    builtAt: (o.now?.() ?? new Date()).toISOString(),
-    commanders,
-  };
+  const views = o.expensive && !stats.aborted && !blocked;
+  const byKey = views ? await fetchExpensive(o, slugs, clock, stats, log) : {};
+
+  const builtAt = (o.now?.() ?? new Date()).toISOString();
+  const file: EdhrecFile = { schemaVersion: EDHREC_SCHEMA_VERSION, builtAt, commanders };
   const { gz, trimmedTo } = packWithCap(file);
   if (trimmedTo !== null) log(`edhrec: over size cap, trimmed card lists to ${trimmedTo}`);
   stats.gzBytes = gz.length;
-  return { file, gz, stats };
+  let expensive: FetchEdhrecResult["expensive"] = null;
+  if (Object.keys(byKey).length > 0) {
+    const f: EdhrecExpensiveFile = { schemaVersion: EDHREC_SCHEMA_VERSION, builtAt, commanders: byKey };
+    const packed = packWithCap(f);
+    if (packed.trimmedTo !== null)
+      log(`edhrec expensive: over size cap, trimmed card lists to ${packed.trimmedTo}`);
+    stats.expensiveGzBytes = packed.gz.length;
+    expensive = { file: f, gz: packed.gz };
+  }
+  return { file, gz, expensive, stats };
 }
