@@ -1247,7 +1247,7 @@ commands: pnpm check && pnpm test && pnpm build
 
 ### T-145 Your saved decks, easy to find
 
-phase: P2 · priority: 1 · deps: none · model: sonnet/medium · status: doing
+phase: P2 · priority: 1 · deps: none · model: sonnet/medium · status: done (merged 44ce07a)
 paths: apps/web/src/routes/decks/+page.svelte, apps/web/src/lib/deckbuild/ (UI and a new list component), apps/web/src/lib/deckcheck/, apps/web/e2e/ deck specs
 goal: Owner feedback 2026-12-08: "I can't really check a saved deck, there's no tab for that." Today the only list is at the bottom of /decks/build and it is hidden once a deck is open, which happens automatically (DeckBuilder.svelte:109-110, :378).
 acceptance:
@@ -1420,3 +1420,16 @@ acceptance:
 - no artificial CPU load: this PC is the owner's.
 
 commands: pnpm check && pnpm test && pnpm build
+
+### T-150 Ask before leaving an unsaved deck
+
+phase: P2 · priority: 3 · deps: T-145 · model: sonnet/medium · status: todo
+paths: apps/web/src/lib/deckbuild/, apps/web/e2e/deck-build.spec.ts
+goal: Leaving the builder through a link (navigation, "Your decks (n)", "Goldfish this deck") or closing the tab drops an unsaved deck without asking (older than T-145).
+acceptance:
+
+- in-app navigation and tab close ask first when an unsaved deck has changes.
+- deleting the open deck, then switching, asks too.
+
+commands: pnpm check && pnpm test && pnpm build
+notes: nit from T-145 review: syncUrl and newDeck call native history.replaceState; use replaceState from $app/navigation.
