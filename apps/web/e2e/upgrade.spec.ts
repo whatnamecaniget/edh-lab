@@ -188,7 +188,39 @@ test("budget: buys stay under the budget; rows have images, prices and the cavea
   await page.getByLabel("Budget in euros").fill("40");
   await expect.poll(() => spentOf(page)).toBeGreaterThanOrEqual(spent);
   await page.getByLabel("Budget in euros").fill("0");
-  await expect(page.getByTestId("buys-empty")).toBeVisible();
+  await expect(page.getByTestId("buys-empty")).toHaveText("Set a budget to see cards to buy.");
+});
+
+test("a big budget: 5000 is taken, more cards than the old 15, and the page says why it stops", async ({
+  page,
+}) => {
+  await ready(page);
+  await page.getByLabel("Budget in euros").fill("4");
+  await expect(page.getByTestId("stop-reason")).toContainText("€");
+  const small = await spentOf(page);
+  await page.getByLabel("Budget in euros").fill("5000");
+  await expect(page.getByTestId("total")).not.toHaveText(/€4\.00|€[0-3]\./);
+  await expect(page.getByLabel("Budget in euros")).toHaveValue("5000");
+  await expect(page.getByTestId("stop-reason")).toHaveText(
+    "Nothing else on the commander's EDHREC page is clearly better than a card in the deck.",
+  );
+  expect(await spentOf(page)).toBeGreaterThan(small);
+  expect(await page.getByTestId("buy-row").count()).toBeGreaterThan(15);
+  // Two spare Mountains (39 lands for a 37 land target) made room for spells.
+  await expect(page.getByText("Takes the slot of a spare Mountain").first()).toBeVisible();
+});
+
+test("the budget slider steps from 0 to 5000", async ({ page }) => {
+  await ready(page);
+  const slider = page.getByLabel("Budget (EUR)");
+  await slider.focus();
+  await page.keyboard.press("End");
+  await expect(page.getByLabel("Budget in euros")).toHaveValue("5000");
+  await expect(slider).toHaveAttribute("aria-valuetext", "€5,000.00");
+  await page.keyboard.press("Home");
+  await expect(page.getByLabel("Budget in euros")).toHaveValue("0");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByLabel("Budget in euros")).toHaveValue("1");
 });
 
 test("wants: copy and downloads", async ({ page, context }) => {

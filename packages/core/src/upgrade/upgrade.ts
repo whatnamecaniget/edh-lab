@@ -1,16 +1,46 @@
 /**
  * Budget upgrader (F6). Suggests swaps for a built deck: a card the deck lacks comes in, one of its weakest
- * cards goes out. Buys are limited by a EUR budget; cards you already own are free swaps, listed apart.
- * Pure and deterministic: same inputs, same list (ties break on name).
+ * cards goes out. Cards you already own are free swaps, listed apart; buys are limited by a EUR budget.
+ * With `lands`, spare basic lands (beyond the land target) make room for spells and better lands replace
+ * basics or weaker lands, keeping colour sources sound (see swaps.ts for the quality model).
+ *
+ * How the budget is spent. A swap is worth making when it adds at least minGain to the deck. Answers:
+ * - orders: greedy sequences of worthwhile buys, from cheap-first (value per euro at a few price scales,
+ *   with and without price tiers) to best-first; every prefix of an order is an answer;
+ * - small budgets: every answer the classic value-per-euro greedy (skip a card that does not fit, go on)
+ *   gives for a budget up to SMALL_BUDGET_EUR, found by splitting that range wherever a card's fit changes;
+ * - each answer then tops up what it leaves with the cheapest worthwhile cards, in a fixed order.
+ * For a budget, the answer that improves the deck most wins (ties: less spent). No answer depends on the
+ * budget except through how far it can top up, which only grows with the budget, so a larger budget never
+ * gives a worse deck; planUpgrades reuses the work across budgets. Pure and deterministic (ties on name).
  */
-import { BUILD_ROLES, DEFAULT_ROLE_TAGS } from "../build/targets.ts";
-import type { BuildPick, BuildRole, BuiltDeck } from "../build/types.ts";
+
+import { landColours } from "../build/stats.ts";
+import { BUILD_ROLES, cleanRoles, DEFAULT_ROLE_TAGS } from "../build/targets.ts";
+import type { BuildRole, BuiltDeck } from "../build/types.ts";
 import type { CompactCard } from "../card.ts";
 import { isBasicLand, isLand } from "../card-helpers.ts";
 import { isSubsetIdentity } from "../colour.ts";
 import { type CommanderDeckInput, validateCommanderDeck } from "../deck.ts";
 import { edhrecPagesFor } from "../rank/pair.ts";
 import type { EdhrecInput, OwnedCard, PriceInput, RolesInput } from "../rank/types.ts";
+import {
+  applySwap,
+  baseQuality,
+  bestSwap,
+  byName,
+  cheapestSwap,
+  colourBits,
+  type DeckState,
+  type InCard,
+  type Limits,
+  type Listed,
+  landQuality,
+  type OutCard,
+  type Swap,
+  startState,
+  worthwhile,
+} from "./swaps.ts";
 
 type CardPool = ReadonlyMap<string, CompactCard> | readonly CompactCard[];
 
@@ -19,7 +49,7 @@ export interface UpgradeOptions {
   budgetEur?: number;
   /** Most EUR for any one bought card. Default: no limit (the budget still applies). */
   maxCardEur?: number;
-  /** Most bought swaps. Default 15. */
+  /** Most bought swaps. Default: no limit (the budget and the deck's slots still apply). */
   maxBuys?: number;
   /** Most free swaps (cards you own). Default 15. */
   maxFreeSwaps?: number;
@@ -31,15 +61,23 @@ export interface UpgradeOptions {
   roleTags?: Partial<Record<BuildRole, readonly string[]>>;
   /** Oracle ids never to suggest. */
   exclude?: readonly string[];
+  /**
+   * Also swap lands: spare basic lands make room for spells, and better lands replace basics or weaker
+   * lands without losing colour sources. Default false (spells only; a swap's `replaces` is then never a
+   * land, which the optimiser's variant builder relies on).
+   */
+  lands?: boolean;
 }
 
 export interface UpgradeSuggestion {
   /** The card to add. */
   card: CompactCard;
-  /** The card to cut for it. */
+  /** The card to cut for it (one copy, for a basic land). */
   replaces?: CompactCard;
   /** Quality gain per price: gain * 100 / (1 + eur / priceScaleEur). Higher is better. */
   valueScore: number;
+  /** Quality the swap adds to the deck (see swaps.ts). */
+  gain: number;
   /** Short sentences for the UI. */
   reasons: string[];
   /** EUR for one copy; 0 for cards you own. */
@@ -49,6 +87,15 @@ export interface UpgradeSuggestion {
   synergy: number;
 }
 
+/** Why the buys end where they do. */
+export type UpgradeStopKind = "budget" | "card-cap" | "max-buys" | "no-better";
+
+export interface UpgradeStop {
+  kind: UpgradeStopKind;
+  /** One plain sentence for the UI. */
+  message: string;
+}
+
 export interface UpgradeResult {
   /** Cards to buy, best value first. */
   buys: UpgradeSuggestion[];
@@ -56,22 +103,33 @@ export interface UpgradeResult {
   freeSwaps: UpgradeSuggestion[];
   totalEur: number;
   budgetEur: number;
+  stop: UpgradeStop;
 }
 
-const SYNERGY_WEIGHT = 0.3;
-const NEED_BONUS = 0.25;
-const SURPLUS_PENALTY = 0.15;
+/** Upgrades of one deck for any budget; the work done for one budget is reused for the next. */
+export interface UpgradePlan {
+  forBudget(budgetEur: number): UpgradeResult;
+}
+
+const DEFAULT_BUDGET = 25;
+/** Price scales of the cheap-first orders, as multiples of priceScaleEur; Infinity = best gain first. */
+const ORDER_SCALES = [1, 1 / 8, 1 / 2, 4, Number.POSITIVE_INFINITY];
+/** EUR tiers: an order with tiers buys every worthwhile card up to a tier before it looks at the next. */
+const TIERS = [2, 10, 50, Number.POSITIVE_INFINITY];
+const NO_TIERS = [Number.POSITIVE_INFINITY];
+/**
+ * Budgets up to this get every answer of the classic value-per-euro greedy (skip a card that does not fit,
+ * go on): the budget range is split wherever a card's fit changes, so each split is one exact run.
+ */
+const SMALL_BUDGET_EUR = 50;
+/** Safety bound on those runs' steps; the enumeration is the same for every budget, so the bound is too. */
+const MAX_SMALL_STEPS = 4000;
+/** Most cheap-first buys added to an answer to spend what it leaves. */
+const TOP_UP = 8;
+
 const round = (x: number, d: number): number => Math.round(x * 10 ** d) / 10 ** d;
-
-interface Listed {
-  inclusion: number;
-  synergy: number;
-}
-
-interface Limits {
-  min: number;
-  max: number;
-}
+const euro = (x: number): string => `€${x.toFixed(2)}`;
+const finite = (n: number | undefined): n is number => typeof n === "number" && Number.isFinite(n);
 
 function mergeList(commanders: readonly CompactCard[], edhrec: EdhrecInput): Map<string, Listed> {
   const out = new Map<string, Listed>();
@@ -104,56 +162,46 @@ function roleIndex(
   return out;
 }
 
-const byName = (a: CompactCard, b: CompactCard): number => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+/** One answer of the value-per-euro greedy: what it buys for any budget from `lo` cents up. */
+interface Leaf {
+  lo: number;
+  cents: number;
+  gain: number;
+  steps: Swap[];
+}
+
+/** A greedy sequence of swaps from a start state, built lazily as far as a budget needs. */
+interface Run {
+  score: (gain: number, eur: number) => number;
+  tiers: readonly number[];
+  tier: number;
+  state: DeckState;
+  steps: Swap[];
+  /** Spend and gain after the first k steps (index k). */
+  cents: number[];
+  gains: number[];
+  done: boolean;
+}
+
+/** The best answer so far for a budget: its swaps (built only for the winner), spend and gain. */
+interface Answer {
+  steps: () => Swap[];
+  cents: number;
+  gain: number;
+}
+
+const ratio =
+  (scale: number) =>
+  (gain: number, eur: number): number =>
+    scale === Number.POSITIVE_INFINITY ? gain : gain / (1 + eur / scale);
 
 /**
- * Quality of a card for this deck: inclusion, synergy, and what its roles do for the role targets. A card
- * leaving counts its roles as they are now; a card joining counts them as one more.
+ * A plan for upgrading `deck`: `forBudget(b)` gives the same result as suggestUpgrades with budgetEur b
+ * (opts.budgetEur is ignored here). Each card is legal and new to the deck (colour identity CR 903.4,
+ * singleton CR 903.5b, not banned); each swap is checked with validateCommanderDeck. `prices` (EUR per
+ * oracle_id) overrides `CompactCard.eur`; a card with no price is never suggested as a buy.
  */
-function quality(
-  listed: Listed | undefined,
-  roles: readonly BuildRole[],
-  counts: Readonly<Record<BuildRole, number>>,
-  limits: ReadonlyMap<BuildRole, Limits>,
-  leaving: boolean,
-): number {
-  let q = (listed?.inclusion ?? 0) / 100 + SYNERGY_WEIGHT * (listed?.synergy ?? 0);
-  for (const role of roles) {
-    const lim = limits.get(role);
-    if (!lim) continue;
-    const n = counts[role];
-    if (leaving) {
-      if (n <= lim.min) q += NEED_BONUS;
-      else if (n > lim.max) q -= SURPLUS_PENALTY;
-    } else if (n < lim.min) q += NEED_BONUS;
-    else if (n >= lim.max) q -= SURPLUS_PENALTY;
-  }
-  return q;
-}
-
-/** Cards a deck can lose: nonland, not a basic, one copy. */
-const cuttable = (p: BuildPick): boolean => !p.land && !isLand(p.card) && !isBasicLand(p.card) && p.qty === 1;
-
-interface Out {
-  p: BuildPick;
-  roles: BuildRole[];
-  q: number;
-}
-
-interface Best {
-  c: CompactCard;
-  o: Out;
-  value: number;
-  eur: number;
-}
-
-/**
- * Ranked swaps for `deck`. Each swap brings in a legal card the deck lacks (colour identity CR 903.4,
- * singleton CR 903.5b, not banned) for one of the deck's weakest nonland cards, keeps the land count, and
- * is checked with validateCommanderDeck. `prices` (EUR per oracle_id) overrides `CompactCard.eur`; a card
- * with no price is never suggested as a buy. Total spend never exceeds the budget.
- */
-export function suggestUpgrades(
+export function planUpgrades(
   deck: BuiltDeck,
   collection: readonly OwnedCard[],
   cards: CardPool,
@@ -161,18 +209,19 @@ export function suggestUpgrades(
   roles: RolesInput,
   prices: PriceInput = new Map(),
   opts: UpgradeOptions = {},
-): UpgradeResult {
-  const finite = (n: number | undefined): n is number => typeof n === "number" && Number.isFinite(n);
+): UpgradePlan {
   // A NaN or infinite option would poison every comparison below, so it falls back to the default.
-  const budgetEur = Math.max(0, finite(opts.budgetEur) ? opts.budgetEur : 25);
-  const budgetCents = Math.round(budgetEur * 100);
   const capCents = finite(opts.maxCardEur)
     ? Math.round(Math.max(0, opts.maxCardEur) * 100)
     : Number.POSITIVE_INFINITY;
-  const maxBuys = opts.maxBuys ?? 15;
-  const maxFree = opts.maxFreeSwaps ?? 15;
-  const minGain = opts.minGain ?? 0.1;
-  const scale = opts.priceScaleEur ?? 10;
+  const maxBuys =
+    finite(opts.maxBuys) || opts.maxBuys === Number.POSITIVE_INFINITY
+      ? Math.max(0, Math.floor(opts.maxBuys as number))
+      : Number.POSITIVE_INFINITY;
+  const maxFree = finite(opts.maxFreeSwaps) ? Math.max(0, Math.floor(opts.maxFreeSwaps)) : 15;
+  const minGain = finite(opts.minGain) ? Math.max(0, opts.minGain) : 0.1;
+  const scale = finite(opts.priceScaleEur) && opts.priceScaleEur > 0 ? opts.priceScaleEur : 10;
+  const lands = opts.lands === true;
   const tags: Record<BuildRole, readonly string[]> = { ...DEFAULT_ROLE_TAGS, ...opts.roleTags };
   const roleOf = roleIndex(roles, tags);
   const listed = mergeList(deck.commanders, edhrec);
@@ -187,132 +236,315 @@ export function suggestUpgrades(
   const limits = new Map<BuildRole, Limits>(
     deck.roles.filter((r) => r.status !== "no-data").map((r) => [r.role, { min: r.min, max: r.max }]),
   );
-
-  const counts: Record<BuildRole, number> = { ...deck.stats.roleCounts };
+  const { engine, state: start } = startState(deck, listed, limits, { lands, minGain });
   const everyone = [...deck.commanders, ...deck.picks.map((p) => p.card)];
   const inDeck = new Set(everyone.map((c) => c.oid));
   const names = new Set(everyone.map((c) => c.name));
-  const picks = new Map(deck.picks.map((p) => [p.card.oid, p]));
-  const baseCodes = new Set(deck.validation.errors.map((e) => e.code));
-  const baseErrors = deck.validation.errors.length;
-
-  // Candidates: on the commander's EDHREC page, legal for this deck, not in it.
-  const candidates = [...listed.keys()]
-    .map((oid) => poolByOid.get(oid))
-    .filter((c): c is CompactCard => c !== undefined)
-    .filter(
-      (c) =>
-        !excluded.has(c.oid) &&
-        !isLand(c) &&
-        c.leg.commander === "legal" &&
-        isSubsetIdentity(c.ci, deck.colourIdentity) &&
-        !inDeck.has(c.oid) &&
-        !names.has(c.name),
-    )
-    .sort(byName);
-
   const priceOf = (c: CompactCard): number | null =>
     prices.has(c.oid) ? (prices.get(c.oid) ?? null) : c.eur;
-  const used = new Set<string>();
-  const buys: UpgradeSuggestion[] = [];
-  const freeSwaps: UpgradeSuggestion[] = [];
-  let spentCents = 0;
 
-  const validAfter = (inCard: CompactCard, outOid: string): boolean => {
+  // Candidates: on the commander's EDHREC page, legal for this deck, not in it; lands only with `lands`.
+  const candidates: InCard[] = [];
+  for (const oid of listed.keys()) {
+    const c = poolByOid.get(oid);
+    if (!c || excluded.has(oid) || inDeck.has(oid) || names.has(c.name)) continue;
+    if (c.leg.commander !== "legal" || !isSubsetIdentity(c.ci, deck.colourIdentity)) continue;
+    const land = isLand(c);
+    if (land && (!lands || isBasicLand(c))) continue;
+    const isOwned = owned.has(oid);
+    const price = isOwned ? 0 : priceOf(c);
+    if (price === null || !Number.isFinite(price) || price < 0) continue;
+    const makes = land ? landColours(c, deck.colourIdentity) : "";
+    const l = listed.get(oid);
+    candidates.push({
+      card: c,
+      roles: cleanRoles(roleOf.get(oid) ?? [], land),
+      base: land ? landQuality(l, makes, deck.colourIdentity) : baseQuality(l),
+      listed: l,
+      land,
+      makes,
+      mask: colourBits(makes),
+      eur: price,
+      owned: isOwned,
+    });
+  }
+  candidates.sort((a, b) => byName(a.card, b.card));
+  const byPrice = [...candidates].sort((a, b) => a.eur - b.eur || byName(a.card, b.card));
+
+  // A swap that would break the deck is never suggested; checked once per card, against the deck as built.
+  const baseCodes = new Set(deck.validation.errors.map((e) => e.code));
+  const baseErrors = deck.validation.errors.length;
+  const validity = new Map<string, boolean>();
+  const valid = (c: InCard, o: OutCard): boolean => {
+    const known = validity.get(c.card.oid);
+    if (known !== undefined) return known;
     const entries: CommanderDeckInput["cards"] = [];
-    for (const p of picks.values()) if (p.card.oid !== outOid) entries.push({ card: p.card, qty: p.qty });
-    entries.push({ card: inCard, qty: 1 });
+    let cut = false;
+    for (const p of deck.picks) {
+      if (!cut && p.card.oid === o.card.oid) {
+        cut = true;
+        if (p.qty > 1) entries.push({ card: p.card, qty: p.qty - 1 });
+      } else entries.push({ card: p.card, qty: p.qty });
+    }
+    entries.push({ card: c.card, qty: 1 });
     const v = validateCommanderDeck({ commanders: deck.commanders, cards: entries });
-    return v.errors.length <= baseErrors && v.errors.every((e) => baseCodes.has(e.code));
+    const ok = v.errors.length <= baseErrors && v.errors.every((e) => baseCodes.has(e.code));
+    validity.set(c.card.oid, ok);
+    return ok;
   };
 
-  const reasons = (b: Best): string[] => {
-    const l = listed.get(b.c.oid);
-    const cRoles = roleOf.get(b.c.oid) ?? [];
-    const r = [
-      `In ${round(l?.inclusion ?? 0, 0)}% of decks, against ${round(listed.get(b.o.p.card.oid)?.inclusion ?? 0, 0)}% for ${b.o.p.card.name}.`,
-    ];
-    if ((l?.synergy ?? 0) >= 0.2) r.push(`Strong synergy (+${round(l?.synergy ?? 0, 2)}).`);
-    for (const role of cRoles) {
-      const lim = limits.get(role);
-      if (lim && counts[role] < lim.min) r.push(`Fills a ${role} gap.`);
-    }
-    for (const role of b.o.roles) {
-      const lim = limits.get(role);
-      if (lim && counts[role] > lim.max) r.push(`The deck has too much ${role}.`);
-    }
-    if (b.c.gc) r.push("On the Game Changers list.");
-    r.push(b.eur === 0 ? "You own it." : `€${b.eur.toFixed(2)}.`);
-    return r;
-  };
+  // Free swaps first, best gain first; they do not depend on the budget.
+  const afterFree = start.clone();
+  const free: Swap[] = [];
+  while (free.length < maxFree) {
+    const s = bestSwap(afterFree, engine, candidates, (c) => c.owned, ratio(Number.POSITIVE_INFINITY), valid);
+    if (!s) break;
+    applySwap(afterFree, engine, s);
+    free.push(s);
+  }
 
-  const pass = (free: boolean, limit: number): void => {
-    const result = free ? freeSwaps : buys;
-    while (result.length < limit) {
-      const outs: Out[] = [...picks.values()]
-        .filter((p) => cuttable(p) && !used.has(p.card.oid))
-        .map((p) => {
-          const rs = roleOf.get(p.card.oid) ?? p.roles;
-          return { p, roles: rs, q: quality(listed.get(p.card.oid), rs, counts, limits, true) };
-        })
-        .sort((a, b) => a.q - b.q || byName(a.p.card, b.p.card));
-      const o = outs[0];
-      if (!o) return;
-      let best: Best | undefined;
-      for (const c of candidates) {
-        if (used.has(c.oid) || inDeck.has(c.oid) || owned.has(c.oid) !== free) continue;
-        const price = free ? 0 : priceOf(c);
-        if (price === null || !Number.isFinite(price) || price < 0) continue;
-        const cents = Math.round(price * 100);
-        if (!free && (cents > capCents || spentCents + cents > budgetCents)) continue;
-        const qIn = quality(listed.get(c.oid), roleOf.get(c.oid) ?? [], counts, limits, false);
-        const gain = qIn - o.q;
-        if (gain < minGain) continue;
-        const value = (gain * 100) / (1 + price / scale);
-        if (!best || value > best.value) best = { c, o, value, eur: price };
-      }
-      if (!best) return;
-      // A swap that would break the deck is dropped and the next best is tried.
-      if (!validAfter(best.c, o.p.card.oid)) {
-        used.add(best.c.oid);
+  const buyable = (c: InCard): boolean => !c.owned && Math.round(c.eur * 100) <= capCents;
+  const newRun = (score: Run["score"], tiers: readonly number[], state: DeckState): Run => ({
+    score,
+    tiers,
+    tier: 0,
+    state,
+    steps: [],
+    cents: [0],
+    gains: [0],
+    done: false,
+  });
+  const cheapFirst = (_gain: number, eur: number): number => -eur;
+  const orders: Run[] = [];
+  for (const tiers of [NO_TIERS, TIERS]) {
+    for (const k of ORDER_SCALES) orders.push(newRun(ratio(k * scale), tiers, afterFree.clone()));
+  }
+  /** Extends a run while it has spent no more than `budgetCents` and has fewer than `maxLen` steps. */
+  const extend = (o: Run, budgetCents: number, maxLen: number): void => {
+    while (!o.done && o.steps.length < maxLen && (o.cents[o.steps.length] ?? 0) <= budgetCents) {
+      const limit = o.tiers[o.tier] ?? Number.POSITIVE_INFINITY;
+      const s =
+        o.score === cheapFirst
+          ? cheapestSwap(o.state, engine, byPrice, buyable, valid)
+          : bestSwap(o.state, engine, candidates, (c) => buyable(c) && c.eur <= limit, o.score, valid);
+      if (!s) {
+        if (o.tier < o.tiers.length - 1) o.tier += 1;
+        else o.done = true;
         continue;
       }
-      const l = listed.get(best.c.oid);
-      result.push({
-        card: best.c,
-        replaces: o.p.card,
-        valueScore: round(best.value, 3),
-        reasons: reasons(best),
-        eur: best.eur,
-        inclusion: l?.inclusion ?? 0,
-        synergy: l?.synergy ?? 0,
-      });
-      const cRoles = roleOf.get(best.c.oid) ?? [];
-      spentCents += Math.round(best.eur * 100);
-      used.add(best.c.oid);
-      used.add(o.p.card.oid);
-      picks.delete(o.p.card.oid);
-      inDeck.delete(o.p.card.oid);
-      inDeck.add(best.c.oid);
-      for (const r of o.roles) counts[r] -= 1;
-      for (const r of cRoles) counts[r] += 1;
-      picks.set(best.c.oid, {
-        card: best.c,
-        qty: 1,
-        source: free ? "owned" : "buy",
-        why: "manual",
-        reason: "",
-        roles: cRoles,
-        eur: best.eur,
-        land: false,
-      });
+      applySwap(o.state, engine, s);
+      o.steps.push(s);
+      const n = o.steps.length;
+      o.cents[n] = (o.cents[n - 1] ?? 0) + Math.round(s.in.eur * 100);
+      o.gains[n] = (o.gains[n - 1] ?? 0) + s.gain;
     }
   };
-  pass(true, maxFree);
-  pass(false, maxBuys);
+  /** Longest prefix of `o` within `budgetCents` and `maxLen` steps. */
+  const prefixWithin = (o: Run, budgetCents: number, maxLen: number): number => {
+    extend(o, budgetCents, maxLen);
+    let k = Math.min(o.steps.length, maxLen);
+    while (k > 0 && (o.cents[k] ?? 0) > budgetCents) k -= 1;
+    return k;
+  };
+  // Top-ups: after an answer's own swaps, the cheapest worthwhile cards, one fixed order per answer.
+  const topUps = new Map<string, Run>();
+  const topUp = (key: string, base: () => readonly Swap[]): Run => {
+    let run = topUps.get(key);
+    if (!run) {
+      const st = afterFree.clone();
+      for (const s of base()) applySwap(st, engine, s);
+      run = newRun(cheapFirst, NO_TIERS, st);
+      topUps.set(key, run);
+    }
+    return run;
+  };
+
+  // Every answer of the value-per-euro greedy for budgets 0..SMALL_BUDGET_EUR, computed once.
+  let leaves: Leaf[] | undefined;
+  const smallAnswers = (): Leaf[] => {
+    if (leaves) return leaves;
+    const found: Leaf[] = [];
+    let work = 0;
+    const byValue = ratio(scale);
+    const visit = (
+      st: DeckState,
+      skipped: ReadonlySet<string>,
+      steps: Swap[],
+      cents: number,
+      gain: number,
+      lo: number,
+      hi: number,
+    ): void => {
+      for (;;) {
+        work += 1;
+        const s =
+          steps.length >= maxBuys || work > MAX_SMALL_STEPS
+            ? undefined
+            : bestSwap(
+                st,
+                engine,
+                candidates,
+                (c) => buyable(c) && !skipped.has(c.card.oid) && cents + Math.round(c.eur * 100) <= hi,
+                byValue,
+                valid,
+              );
+        if (!s) {
+          found.push({ lo, cents, gain, steps });
+          return;
+        }
+        const need = cents + Math.round(s.in.eur * 100);
+        if (need > lo) {
+          // Budgets below `need`: this card never fits (spending only grows), so it is skipped for good.
+          visit(st.clone(), new Set([...skipped, s.in.card.oid]), [...steps], cents, gain, lo, need - 1);
+          lo = need;
+        }
+        applySwap(st, engine, s);
+        steps.push(s);
+        cents = need;
+        gain += s.gain;
+      }
+    };
+    visit(afterFree.clone(), new Set(), [], 0, 0, 0, SMALL_BUDGET_EUR * 100);
+    // Only answers better than every one available at a lower budget can win.
+    found.sort((a, b) => a.lo - b.lo);
+    leaves = [];
+    let top = Number.NEGATIVE_INFINITY;
+    for (const leaf of found) {
+      if (leaf.gain > top + 1e-9) {
+        leaves.push(leaf);
+        top = leaf.gain;
+      }
+    }
+    return leaves;
+  };
+
+  const suggestion = (s: Swap): UpgradeSuggestion => {
+    const reasons = [...s.reasons];
+    if (s.in.card.gc) reasons.push("On the Game Changers list.");
+    reasons.push(s.in.owned ? "You own it." : `${euro(s.in.eur)}.`);
+    return {
+      card: s.in.card,
+      replaces: s.out.card,
+      valueScore: round((s.gain * 100) / (1 + s.in.eur / scale), 3),
+      gain: round(s.gain, 6),
+      reasons,
+      eur: s.in.eur,
+      inclusion: s.in.listed?.inclusion ?? 0,
+      synergy: s.in.listed?.synergy ?? 0,
+    };
+  };
   const rank = (a: UpgradeSuggestion, b: UpgradeSuggestion): number =>
     b.valueScore - a.valueScore || byName(a.card, b.card);
-  buys.sort(rank);
-  freeSwaps.sort(rank);
-  return { buys, freeSwaps, totalEur: round(spentCents / 100, 2), budgetEur };
+  const freeSwaps = free.map(suggestion).sort(rank);
+
+  const stopFor = (steps: readonly Swap[], budgetEur: number, spentCents: number): UpgradeStop => {
+    const k = steps.length;
+    const st = afterFree.clone();
+    for (const s of steps) applySwap(st, engine, s);
+    const left = Math.max(0, budgetEur - spentCents / 100);
+    const worth = worthwhile(st, engine, candidates, (c) => !c.owned)
+      .filter((w) => valid(w.c, w.out))
+      .sort((a, b) => a.c.eur - b.c.eur || byName(a.c.card, b.c.card));
+    const inCap = worth.filter((w) => buyable(w.c));
+    if (k >= maxBuys && inCap.length > 0) {
+      return {
+        kind: "max-buys",
+        message: `Stopped at ${k} ${k === 1 ? "buy" : "buys"}, the most asked for.`,
+      };
+    }
+    if (worth.length === 0) {
+      return {
+        kind: "no-better",
+        message: "Nothing else on the commander's EDHREC page is clearly better than a card in the deck.",
+      };
+    }
+    const next = inCap[0];
+    if (!next) {
+      return {
+        kind: "card-cap",
+        message: `The cards still worth buying cost more than your ${euro(capCents / 100)} limit per card.`,
+      };
+    }
+    if (budgetEur <= 0) return { kind: "budget", message: "Set a budget to see cards to buy." };
+    if (next.c.eur > left) {
+      return {
+        kind: "budget",
+        message: `The next card worth buying, ${next.c.card.name}, costs ${euro(next.c.eur)}; ${euro(left)} is left.`,
+      };
+    }
+    return {
+      kind: "budget",
+      message: `Cheaper cards are left, such as ${next.c.card.name} (${euro(next.c.eur)}), but these buys add more to the deck for ${euro(budgetEur)}.`,
+    };
+  };
+
+  return {
+    forBudget(budget: number): UpgradeResult {
+      const budgetEur = Math.max(0, finite(budget) ? budget : DEFAULT_BUDGET);
+      const budgetCents = Math.round(budgetEur * 100);
+      let best: Answer | undefined;
+      // An answer: `len` swaps from `base()` costing `cents`, then the top-up that fits.
+      const consider = (
+        key: string,
+        len: number,
+        base: () => readonly Swap[],
+        cents: number,
+        gain: number,
+      ): void => {
+        if (cents > budgetCents) return;
+        const run = topUp(key, base);
+        const k = prefixWithin(run, budgetCents - cents, Math.min(TOP_UP, maxBuys - len));
+        const total = gain + (run.gains[k] ?? 0);
+        const spent = cents + (run.cents[k] ?? 0);
+        if (
+          !best ||
+          total > best.gain + 1e-9 ||
+          (Math.abs(total - best.gain) <= 1e-9 && spent < best.cents)
+        ) {
+          best = { steps: () => [...base(), ...run.steps.slice(0, k)], cents: spent, gain: total };
+        }
+      };
+      consider("root", 0, () => [], 0, 0);
+      orders.forEach((o, i) => {
+        const k = prefixWithin(o, budgetCents, maxBuys);
+        for (let j = 1; j <= k; j++) {
+          consider(`o${i}:${j}`, j, () => o.steps.slice(0, j), o.cents[j] ?? 0, o.gains[j] ?? 0);
+        }
+      });
+      // Leaves only from a positive budget: the family still only grows with the budget.
+      const small = Math.min(budgetCents, SMALL_BUDGET_EUR * 100);
+      if (budgetCents > 0) {
+        smallAnswers().forEach((leaf, i) => {
+          if (leaf.lo <= small) consider(`l${i}`, leaf.steps.length, () => leaf.steps, leaf.cents, leaf.gain);
+        });
+      }
+      const chosen = best as Answer;
+      const steps = chosen.steps();
+      return {
+        buys: steps.map(suggestion).sort(rank),
+        freeSwaps: freeSwaps.map((s) => ({ ...s, reasons: [...s.reasons] })),
+        totalEur: round(chosen.cents / 100, 2),
+        budgetEur,
+        stop: stopFor(steps, budgetEur, chosen.cents),
+      };
+    },
+  };
+}
+
+/**
+ * Ranked swaps for `deck` at `opts.budgetEur` (default 25 EUR); see planUpgrades. Total spend never
+ * exceeds the budget.
+ */
+export function suggestUpgrades(
+  deck: BuiltDeck,
+  collection: readonly OwnedCard[],
+  cards: CardPool,
+  edhrec: EdhrecInput,
+  roles: RolesInput,
+  prices: PriceInput = new Map(),
+  opts: UpgradeOptions = {},
+): UpgradeResult {
+  return planUpgrades(deck, collection, cards, edhrec, roles, prices, opts).forBudget(
+    opts.budgetEur ?? DEFAULT_BUDGET,
+  );
 }
