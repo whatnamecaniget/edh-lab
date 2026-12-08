@@ -131,7 +131,7 @@ async function seedDeck(page: Page): Promise<void> {
   );
 }
 
-const GUIDE_URL = /\/data\/guide\/[^/]+\.json$/;
+const GUIDE_URL = /\/data\/guide\/[^/?]+\.json(\?.*)?$/;
 const open = (page: Page) => page.goto(`${BASE}/decks/guide/?deck=${SUBJECT}`);
 async function serveGuide(page: Page, file: unknown = GUIDE): Promise<string[]> {
   const asked: string[] = [];
@@ -166,7 +166,7 @@ test("a guide renders every section and asks for the deck's key", async ({ page 
   // [[...]] markers are never shown.
   await expect(page.getByTestId("guide-viewer")).not.toContainText("[[");
   expect(asked.length).toBeGreaterThan(0);
-  expect(asked[0]).toMatch(/\/data\/guide\/[0-9a-f]{16}\.json$/);
+  expect(asked[0]).toMatch(/\/data\/guide\/[0-9a-f]{16}\.json\?/);
 });
 
 test("the check status says all card names were verified", async ({ page }) => {
@@ -231,6 +231,33 @@ test("a missing guide explains how to generate it", async ({ page }) => {
   const parsed = JSON.parse(copied);
   expect(parsed.schema).toBe(1);
   expect(parsed.gauntlet.decks[0].id).toBe(SUBJECT);
+});
+
+test("checking again shows a guide published after the first look", async ({ page }) => {
+  await seedDeck(page);
+  // The file is missing, then the deploy lands: first a server error, then the guide itself.
+  let mode: "missing" | "error" | "ready" = "missing";
+  const asked: string[] = [];
+  await page.route(GUIDE_URL, (r) => {
+    asked.push(r.request().url());
+    if (mode === "ready") return r.fulfill({ json: GUIDE });
+    if (mode === "error") return r.fulfill({ status: 500, body: "boom" });
+    return r.fulfill({ status: 404, body: "no", contentType: "text/plain" });
+  });
+  await open(page);
+  await expect(page.getByTestId("guide-missing")).toBeVisible();
+  const again = page.getByRole("button", { name: "Check again" });
+  await again.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("check-status")).toContainText("Still not there");
+  mode = "error";
+  await again.click();
+  await expect(page.getByTestId("check-status")).toContainText("Could not check");
+  mode = "ready";
+  await again.click();
+  await expect(page.getByTestId("guide")).toBeVisible();
+  await expect(page.getByTestId("guide-missing")).toHaveCount(0);
+  expect(asked.length).toBeGreaterThanOrEqual(4);
 });
 
 test("a broken guide file shows the error state with a retry", async ({ page }) => {
