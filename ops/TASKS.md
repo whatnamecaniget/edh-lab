@@ -1491,5 +1491,6 @@ acceptance:
 - a large budget gets used while worthy cards remain; what is left over is explained.
 - small budgets keep today's behaviour; lasting mana sources are not traded for one-shot cards; the deck's theme is kept (see T-152).
 - report real-data decks at 200, 2000 and 5000 EUR with every upgrade listed, for 5 commanders, for the owner to judge.
+- owner, 2026-12-08: "the best way to check is to play the deck and test it. Better decks win faster and more often." Run Forge games in Actions for at least 3 commanders: the 0, 200 and 2000 EUR versions against the same opponents and seeds plan; report win rate and win turn with confidence intervals and the game counts. A bigger-budget deck that does not win more is a finding to explain (the AI may misplay combos and counterspells), not to hide.
 
 commands: pnpm check && pnpm test && pnpm build
