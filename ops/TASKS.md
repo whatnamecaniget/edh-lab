@@ -1315,7 +1315,7 @@ From the T-140 review, required before any hidden hand is sent: a guest must not
 
 ### T-138 Table spike: ignore a second "Try again" while one is running
 
-phase: P8 · priority: 2 · deps: T-140 · model: haiku/medium · status: in_progress
+phase: P8 · priority: 2 · deps: T-140 · model: haiku/medium · status: done (2f33b44)
 paths: apps/web/src/lib/table/net/, apps/web/src/routes/lab/table/, apps/web/e2e/table-net.spec.ts
 goal: Two quick "Try again" clicks make the second Trystero `joinRoom` throw "already joined", so the page says unavailable while the first room is live (T-140 review nit 2). Fix before the owner test if possible.
 acceptance:
@@ -1328,7 +1328,7 @@ commands: pnpm check && pnpm test && pnpm build
 ### T-139 Stabilise the default-policy throughput test
 
 phase: P6 · priority: 1 · deps: none · model: sonnet/medium · status: in_progress
-paths: packages/core/test/, packages/core/vitest config and package.json only if needed
+paths: packages/core/test/, packages/core/vitest config and package.json only if needed (also fix test/rank/perf.test.ts, same flake under load)
 goal: `test/sim/policy.test.ts` "an explicit default policy keeps at least 95% of the engine's throughput" fails by chance under parallel load (0.945 on 2026-12-08, 1 run in 3).
 acceptance:
 
