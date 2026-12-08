@@ -1283,6 +1283,12 @@ commands: pnpm check && pnpm test && pnpm build
 phase: P2 · priority: 1 · deps: T-148 · model: opus/high (review opus/high) · status: todo
 paths: packages/core/src/build/, packages/core/src/upgrade/, packages/core/test/, apps/web/src/lib/deckbuild/, apps/web/src/lib/upgrade/
 goal: Popularity on the commander's EDHREC page (250 cards) is the only measure of "better", and price is punished hard (build.ts:61-63: a 56 EUR card keeps about 2% of its score). Let money buy fast mana, tutors, free interaction, premium lands and combos that fit, even off the page.
+design (owner, 2026-12-08: "first a good foundation with great synergy, more expensive alternatives if budget allows; aim for good, popular and cheap, unless budget allows for worthy upgrades"):
+
+1. Foundation: synergy first, then popularity, preferring cheap cards. Today's small-budget behaviour is the baseline to keep.
+2. Upgrades: spend what is left only on swaps that are clearly better, judged without a price penalty (price only limits what fits). Unspent money is fine when nothing is worth it; say so.
+3. Each upgrade shows what it replaces, the price and why.
+
 acceptance:
 
 - a short, tested list of power cards (plus Game Changers) is considered when the budget allows, within colour identity and legality (CR numbers cited).
