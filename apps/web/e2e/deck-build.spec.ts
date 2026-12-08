@@ -581,6 +581,69 @@ test("builder: without ?deck= nothing opens by itself; an unknown id says so", a
   await expect(rows(page)).toHaveCount(1);
 });
 
+test("builder: an unsaved deck is not thrown away without asking", async ({ page }) => {
+  await serve(page);
+  await fill(page);
+  await page.getByRole("button", { name: "New deck" }).click();
+  await pairDeck(page);
+  const dialog = page.getByRole("dialog");
+  for (const name of ["Open Goblin pile", "New deck", "Pick another commander"]) {
+    await page.getByRole("button", { name }).click();
+    await expect(dialog).toContainText("not saved");
+    await page.getByRole("button", { name: "Keep editing" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId("commander-row")).toContainText("Ruby Partner");
+  }
+  await page.getByRole("button", { name: "Open Goblin pile" }).click();
+  await page.getByRole("button", { name: "Discard deck" }).click();
+  await expect(page.getByLabel("Deck name")).toHaveValue("Goblin pile");
+  // A saved deck has nothing to lose, so nothing is asked.
+  await page.getByRole("button", { name: "New deck" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByLabel("Search commanders")).toBeVisible();
+});
+
+test("builder: a name typed on a saved deck is kept without pressing save", async ({ page }) => {
+  await serve(page);
+  await fill(page);
+  await page.getByLabel("Deck name").fill("Goblin horde");
+  await page.getByRole("link", { name: "Your decks (1)" }).click();
+  await expect(rows(page)).toContainText("Goblin horde");
+  await page.getByRole("link", { name: "Open Goblin horde" }).click();
+  // A blank name is not stored; the field goes back to the saved one.
+  await page.getByLabel("Deck name").fill(" ");
+  await page.getByLabel("Deck name").blur();
+  await expect(page.getByLabel("Deck name")).toHaveValue("Goblin horde");
+});
+
+test("builder: deleting the only saved deck while it is open keeps focus on the deck", async ({ page }) => {
+  await serve(page);
+  await fill(page);
+  await page.getByRole("button", { name: "Delete Goblin pile" }).click();
+  await page.getByRole("button", { name: "Delete deck" }).click();
+  await expect(page.getByRole("heading", { name: "This deck" })).toBeFocused();
+});
+
+test("builder: New deck drops ?commander= and ?partner= from the address", async ({ page }) => {
+  await serve(page);
+  await importOwned(page);
+  for (const name of ["New deck", "Pick another commander"]) {
+    await page.goto(`${BASE}/decks/build/?commander=cmd-pa&partner=cmd-pb`);
+    await expect(page.getByTestId("deck-view")).toBeVisible();
+    await page.getByRole("button", { name }).click();
+    await page.getByRole("button", { name: "Discard deck" }).click();
+    await expect(page).toHaveURL(new RegExp(`${BASE}/decks/build/$`));
+  }
+});
+
+test("decks page: the build links are there when card data fails", async ({ page }) => {
+  await page.route(/\/data\//, (r) => r.fulfill({ status: 500, body: "" }));
+  await page.goto(`${BASE}/decks/`);
+  await expect(page.getByTestId("data-error")).toBeVisible();
+  for (const name of ["Build a deck from your collection", "Upgrade a saved deck", "Play guide"])
+    await expect(page.getByRole("link", { name })).toBeVisible();
+});
+
 const twoDecks = async (page: Page) => {
   await fill(page);
   await page.getByRole("button", { name: "New deck" }).click();

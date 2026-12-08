@@ -1,6 +1,6 @@
 <script lang="ts">
 import { addCard, type BuiltDeck, type CompactCard, removeCard, swapCards } from "@edh-lab/core";
-import { onMount } from "svelte";
+import { onMount, tick } from "svelte";
 import { base } from "$app/paths";
 import { CollectionStore } from "$lib/collection/store";
 import { pipsOf } from "$lib/collection-view/pipeline";
@@ -47,6 +47,9 @@ let dirty = $state(false);
 let notice = $state("");
 /** False after opening a saved deck, so its legality and cards come first. */
 let showSetup = $state(true);
+/** What to do once the user agrees to lose the unsaved deck on screen. */
+let pendingLeave = $state.raw<(() => void) | null>(null);
+let deckHeading = $state<HTMLElement>();
 
 let exportOpen = $state(false);
 let format = $state<ExportFormat>("text");
@@ -171,6 +174,17 @@ const reroll = (): void => {
   build();
 };
 
+/** Runs `leave`, which replaces the deck on screen, asking first if that would lose work. */
+const guard = (leave: () => void): void => {
+  if (deck && dirty) pendingLeave = leave;
+  else leave();
+};
+const discard = (): void => {
+  const leave = pendingLeave;
+  pendingLeave = null;
+  leave?.();
+};
+
 const newDeck = (): void => {
   commander = null;
   partner = null;
@@ -180,7 +194,7 @@ const newDeck = (): void => {
   dirty = false;
   notice = "";
   showSetup = true;
-  syncUrl(null);
+  history.replaceState(history.state, "", location.pathname);
 };
 
 const open = (s: SavedDeck): void => {
@@ -207,9 +221,17 @@ const open = (s: SavedDeck): void => {
 };
 
 /** Opening from the list below the deck brings the top of the page, where the verdict is, back. */
-const openFromList = (s: SavedDeck): void => {
-  open(s);
-  window.scrollTo(0, 0);
+const openFromList = (s: SavedDeck): void =>
+  guard(() => {
+    open(s);
+    window.scrollTo(0, 0);
+  });
+
+/** A saved deck keeps a typed name without a press of Save; a blank one is put back. */
+const commitName = (): void => {
+  if (!deckId) return;
+  const name = deckName.trim() || saved.find((d) => d.id === deckId)?.name;
+  if (name) void renameSaved(deckId, name);
 };
 
 const persist = async (): Promise<void> => {
@@ -244,6 +266,11 @@ const removeSaved = async (id: string): Promise<void> => {
     if (deckId === id) {
       deckId = null;
       syncUrl(null);
+    }
+    // With nothing left the list under the deck goes away, and focus would fall to the page.
+    if (deck && saved.length === 0) {
+      await tick();
+      deckHeading?.focus();
     }
   } catch {
     storeError = "Could not delete the deck.";
@@ -303,18 +330,18 @@ const download = (): void => {
 	{#if commander}
 		<Panel as="section" aria-labelledby="save-h">
 			<div class="head">
-				<h2 id="save-h">Your deck</h2>
+				<h2 id="save-h" tabindex="-1" bind:this={deckHeading}>This deck</h2>
 				<span data-testid="save-state"><Chip tone={deckId && !dirty ? 'success' : 'neutral'}>{deckId ? (dirty ? 'Saving…' : 'Saved on this device') : 'Not saved yet'}</Chip></span>
 			</div>
 			{#if !showSetup}
 				<p class="leaders">{leaderNames(commander, partner)}</p>
 			{/if}
 			<div class="savebar">
-				<Field label="Deck name" bind:value={deckName} />
+				<div onchange={commitName}><Field label="Deck name" bind:value={deckName} /></div>
 				<div class="actions tight">
 					<Button variant="primary" onclick={persist}>{deckId ? 'Save changes' : 'Save deck'}</Button>
 					<Button onclick={() => { copied = false; exportOpen = true; }}>Export</Button>
-					{#if !showSetup}<Button variant="ghost" onclick={() => (showSetup = true)}>Build options</Button>{/if}
+					{#if !showSetup}<Button onclick={() => (showSetup = true)}>Build options</Button>{/if}
 				</div>
 			</div>
 		</Panel>
@@ -348,7 +375,7 @@ const download = (): void => {
 		{#if deck}
 			<nav class="decknav" aria-label="Your decks">
 				<Button size="sm" href="{base}/decks/">Your decks ({saved.length})</Button>
-				<Button size="sm" variant="ghost" onclick={newDeck}>New deck</Button>
+				<Button size="sm" variant="ghost" onclick={() => guard(newDeck)}>New deck</Button>
 			</nav>
 		{/if}
 
@@ -360,7 +387,7 @@ const download = (): void => {
 			<Panel as="section" aria-labelledby="setup-h">
 				<div class="head">
 					<h2 id="setup-h">{commander ? 'Build options' : 'Pick a commander'}</h2>
-					{#if commander}<Button variant="ghost" size="sm" onclick={newDeck}>Pick another commander</Button>{/if}
+					{#if commander}<Button variant="ghost" size="sm" onclick={() => guard(newDeck)}>Pick another commander</Button>{/if}
 				</div>
 				{#if !commander}
 					<CommanderPicker cards={cardData.cards} {owned} onpick={pick} />
@@ -450,6 +477,14 @@ const download = (): void => {
 	{/if}
 </div>
 
+<Dialog bind:open={() => pendingLeave !== null, (v) => { if (!v) pendingLeave = null; }} title="Discard this deck?">
+	<p class="discard">This deck is not saved. Leaving it loses the cards and your changes.</p>
+	{#snippet actions()}
+		<Button variant="ghost" onclick={() => (pendingLeave = null)}>Keep editing</Button>
+		<Button variant="danger" onclick={discard}>Discard deck</Button>
+	{/snippet}
+</Dialog>
+
 <Dialog bind:open={exportOpen} title="Export deck">
 	<div class="export">
 		<Field label="Format" kind="select" bind:value={format} options={EXPORT_FORMATS.map((f) => ({ value: f.id, label: f.label }))} hint={formatHint} />
@@ -491,6 +526,7 @@ const download = (): void => {
 	.savebar { display: grid; gap: var(--space-4); align-items: end; }
 	.decknav { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 	.leaders { margin: 0 0 var(--space-3); color: var(--muted); overflow-wrap: anywhere; }
+	.discard { margin: 0; }
 	.export { display: grid; gap: var(--space-3); }
 	.ta { font-size: var(--text-sm); font-weight: 600; color: var(--text); }
 	textarea { width: 100%; font: 0.85rem/1.4 ui-monospace, monospace; color: var(--text); background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--radius-md); padding: 0.6rem 0.8rem; }
