@@ -427,9 +427,15 @@ describe("editing", () => {
     expect(d.validation.errors.map((e) => e.code)).toContain("SINGLETON");
   });
 
-  it("does not buy lands that only replace a free basic", () => {
+  it("the foundation does not buy lands that only replace a free basic; an upgrade may, and says so", () => {
+    const f = build(own(reds.slice(60, 80)), { budgetEur: 100, upgrades: false });
+    expect(f.picks.some((p) => p.land && p.source === "buy")).toBe(false);
+    // T-149: with money left, a land the page plays far more than a basic is an upgrade.
     const d = build(own(reds.slice(60, 80)), { budgetEur: 100 });
-    expect(d.picks.some((p) => p.land && p.source === "buy")).toBe(false);
+    for (const p of d.picks.filter((x) => x.land && x.source === "buy")) {
+      expect(p.why).toBe("upgrade");
+      expect(p.reason).toMatch(/^Replaces Mountain\./);
+    }
   });
 
   it("CR 903.5b: basic lands stack and unstack by quantity", () => {

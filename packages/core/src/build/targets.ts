@@ -47,6 +47,24 @@ export function cleanRoles(roles: readonly BuildRole[], land: boolean): BuildRol
   return land || roles.includes("ramp") ? roles.filter((r) => r !== "tutor") : [...roles];
 }
 
+/** How much a fully eased budget (budgetEase 1) raises a role's maximum: fast mana is ramp, tutors are tutors. */
+export const EASED_ROLE_MAX: Readonly<Partial<Record<BuildRole, number>>> = { ramp: 4, tutor: 5 };
+
+/**
+ * Targets with the ramp and tutor maximums raised by `ease` (0..1, see budgetEase): a big budget buys fast
+ * mana and tutors without running into the caps. A maximum the caller set is kept.
+ */
+export function easeTargets(t: ResolvedTargets, given: BuildTargets, ease: number): ResolvedTargets {
+  if (!(ease > 0)) return t;
+  const roles = { ...t.roles };
+  for (const role of BUILD_ROLES) {
+    const extra = EASED_ROLE_MAX[role];
+    if (!extra || given.roles?.[role]?.max !== undefined) continue;
+    roles[role] = { ...roles[role], max: roles[role].max + Math.round(extra * Math.min(1, ease)) };
+  }
+  return { ...t, roles };
+}
+
 /** Share of nonland cards at MV 0..6 and 7+. */
 export const DEFAULT_CURVE: readonly number[] = [0.02, 0.1, 0.24, 0.22, 0.17, 0.11, 0.08, 0.06];
 

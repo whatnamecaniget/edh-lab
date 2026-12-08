@@ -10,32 +10,40 @@
  *   on the EDHREC list:  0.1 + i + 0.5·max(0, s)
  *   off the list:        0.01 + 0.04·popularity (from CompactCard.rank) + 0.03·min(2, roles)
  *   × (1 + variety·(u − ½)), u a seeded hash of the oracle id;
- *   a buy × 0.7 / (1 + eur / 2): value per euro, so the budget goes on cheap cards first.
+ *   a buy × 0.7 / (1 + eur / scale): value per euro, so the budget goes on cheap cards first; the scale is
+ *   2 EUR up to 100 EUR of budget and grows to 50 EUR at 2000 EUR (budgetEase).
+ * A power card (power.ts) scores as if at least 50 % of decks played it.
  * Lands get + 0.15 per extra identity colour they make (multicolour decks only).
  * Roles come from Tagger tags (cleanRoles: land searchers tagged `tutor` count as ramp, not tutors).
  *
  * Steps, each greedy and deterministic (ties: seeded hash, then oracle id):
+ * 0. Combos with the commander (combos.ts): a card on the page that completes one, owned or affordable.
  * 1. Role minimums, in BUILD_ROLES order: the best nonland card with the role, until the minimum is met.
  * 2. The other nonland slots (99 − land target): the best card, × 0.6 if its curve bucket is full. Buys here
- *    need at least `minBuyInclusion` % inclusion. A card does not take a role above its maximum, unless
+ *    need at least `minBuyInclusion` % inclusion (10 %, easing to 5 % with the budget; power cards need none). A card does not take a role above its maximum, unless
  *    the slot would otherwise go to a basic land: then a second pass lifts the caps (role status "over").
  * 3. Nonbasic lands, up to the land target: those on the EDHREC list or making 2+ identity colours; at most
- *    4 lands that make none of a coloured deck's colours. Owned lands first; only fixing lands (2+
+ *    4 lands that make none of a coloured deck's colours, and at most 4 that always enter tapped, each
+ *    making at least 3 of the deck's colours (CR 614.1d). Owned lands first; only fixing lands (2+
  *    colours) are bought, and only for slots a basic would otherwise take. Role caps do not apply.
  * 4. Basic lands for the remaining land slots and any nonland slots left empty, split between the colours
  *    by the pips of the nonland cards (each colour at least 15 %), net of the nonbasic lands' sources.
  *    Without a basic land for the identity (no Wastes in the pool), owned lands and then any remaining
  *    owned card fill in; what still cannot be filled is reported as a shortfall.
  * Every pick carries a reason; shortfalls are reported, never patched with illegal cards.
+ * 5. With budget left: upgrades (upgrades.ts), swaps judged by how much better they make the deck.
+ * Ramp and tutor caps ease with the budget (easeTargets).
  */
 import type { ColourString, CompactCard } from "../card.ts";
 import { basicLandTypeColours, isBasicLand, isLand, parseTypeLine } from "../card-helpers.ts";
 import { COLOUR_ORDER, type Colour } from "../colour.ts";
 import { combinedColourIdentity } from "../commander.ts";
-import { BANNED_AS_COMPANION, DECK_SIZE } from "../deck.ts";
+import { DECK_SIZE } from "../deck.ts";
 import { edhrecPagesFor } from "../rank/pair.ts";
-import type { EdhrecInput, OwnedCard, RolesInput } from "../rank/types.ts";
-import { colourMask } from "../search/values.ts";
+import type { ComboInput, EdhrecInput, OwnedCard, RolesInput } from "../rank/types.ts";
+import { alwaysTapped, PRICE_CLARITY } from "../upgrade/swaps.ts";
+import { COMBO_MIN_INCLUSION, type ComboLink, comboLinks, comboText, completedCombo } from "./combos.ts";
+import { fitsIdentity, isDeckLegal, isPowerCard, POWER_QUALITY } from "./power.ts";
 import { finaliseDeck, landColours, manaPips, roleLabel, rolesWithData } from "./stats.ts";
 import {
   BUILD_ROLES,
@@ -43,6 +51,7 @@ import {
   cleanRoles,
   curveBucket,
   DEFAULT_ROLE_TAGS,
+  easeTargets,
   resolveTargets,
 } from "./targets.ts";
 import type {
@@ -55,12 +64,34 @@ import type {
   ResolvedTargets,
   Shortfall,
 } from "./types.ts";
+import { upgradeDeck } from "./upgrades.ts";
 
 type CardPool = ReadonlyMap<string, CompactCard> | readonly CompactCard[];
 
 const BUY_FACTOR = 0.7;
-/** EUR at which a buy's score halves (on top of BUY_FACTOR). */
+/** EUR at which a buy's score halves (on top of BUY_FACTOR), at budgets up to EASE_FROM_EUR. */
 const BUY_PRICE_SCALE = 2;
+/** The price scale at budgets from EASE_TO_EUR: a 56 EUR card keeps about 30 % of its score, not 2 %. */
+const BUY_PRICE_SCALE_MAX = 50;
+/** The inclusion floor for buys at budgets from EASE_TO_EUR (10 % up to EASE_FROM_EUR). */
+const MIN_BUY_INCLUSION_EASED = 5;
+const MIN_BUY_INCLUSION = 10;
+/** Most lands that always enter tapped (CR 614.1d), and the fewest of the deck's colours such a land makes. */
+export const MAX_TAPPED_LANDS = 4;
+export const TAPPED_LAND_MIN_COLOURS = 3;
+/** Budgets up to this build as before; from EASE_TO_EUR the limits are fully eased (see budgetEase). */
+export const EASE_FROM_EUR = 100;
+export const EASE_TO_EUR = 2000;
+
+/**
+ * How far a budget eases the builder's limits: 0 up to EASE_FROM_EUR, 1 from EASE_TO_EUR, on a log scale
+ * in between (200 EUR ≈ 0.23, 500 ≈ 0.54, 1000 ≈ 0.77). It eases the price penalty on buys, the inclusion
+ * floor for buys and the ramp and tutor caps.
+ */
+export function budgetEase(budgetEur: number): number {
+  if (!Number.isFinite(budgetEur) || budgetEur <= EASE_FROM_EUR) return 0;
+  return Math.min(1, Math.log(budgetEur / EASE_FROM_EUR) / Math.log(EASE_TO_EUR / EASE_FROM_EUR));
+}
 const FULL_BUCKET_FACTOR = 0.6;
 const FIXING_BONUS = 0.15;
 const MAX_COLOURLESS_LANDS = 4;
@@ -73,7 +104,10 @@ interface Config {
   budgetEur: number;
   maxCardEur: number;
   minBuyInclusion: number;
+  /** EUR at which a buy's score halves, eased by the budget. */
+  priceScale: number;
   prices: ReadonlyMap<string, number | null> | undefined;
+  combos: readonly ComboInput[];
   exclude: ReadonlySet<string>;
   roleTags: Record<BuildRole, readonly string[]>;
 }
@@ -87,13 +121,22 @@ function resolveOptions(opts: BuildOptions): Config {
     const tags = opts.roleTags?.[role];
     if (tags) roleTags[role] = tags;
   }
+  const budgetEur = finiteAtLeast(opts.budgetEur, 0, 0);
+  const ease = budgetEase(budgetEur);
   return {
     seed: Math.floor(finiteAtLeast(opts.seed, 1, Number.NEGATIVE_INFINITY)),
     variety: Math.min(1, finiteAtLeast(opts.variety, 0, 0)),
-    budgetEur: finiteAtLeast(opts.budgetEur, 0, 0),
+    budgetEur,
     maxCardEur: finiteAtLeast(opts.maxCardEur, Number.POSITIVE_INFINITY, 0),
-    minBuyInclusion: finiteAtLeast(opts.minBuyInclusion, 10, 0),
+    minBuyInclusion: finiteAtLeast(
+      opts.minBuyInclusion,
+      MIN_BUY_INCLUSION - (MIN_BUY_INCLUSION - MIN_BUY_INCLUSION_EASED) * ease,
+      0,
+    ),
+    // Geometric: 2 EUR, about 4 at 200 EUR, 11 at 500, 24 at 1000, 50 from 2000.
+    priceScale: BUY_PRICE_SCALE * (BUY_PRICE_SCALE_MAX / BUY_PRICE_SCALE) ** ease,
     prices: opts.prices,
+    combos: opts.combos ?? [],
     exclude: new Set(opts.exclude ?? []),
     roleTags,
   };
@@ -124,6 +167,12 @@ interface Candidate {
   bucket: number;
   /** Land: identity colours it makes. */
   makes: ColourString;
+  /** Land: always enters tapped (CR 614.1d). */
+  tapped: boolean;
+  /** On the power list, or a Game Changer the page plays (see power.ts). */
+  power: boolean;
+  /** A combo it completes with the commanders alone, when the page shows it fits. */
+  combo?: ComboLink;
   score: number;
   tie: number;
 }
@@ -163,18 +212,6 @@ function roleIndex(
   return out;
 }
 
-/** Legal in Commander; Lutri-style "banned as a companion" cards are legal in the deck. */
-const isDeckLegal = (card: CompactCard): boolean =>
-  card.leg.commander === "legal" || (card.leg.commander === "banned" && BANNED_AS_COMPANION.has(card.name));
-
-/** CR 903.5c and 903.5d: colour identity and basic land types inside the commanders' identity. */
-function fitsIdentity(card: CompactCard, identityMask: number): boolean {
-  return (
-    (colourMask(card.ci) & ~identityMask) === 0 &&
-    (colourMask(basicLandTypeColours(card)) & ~identityMask) === 0
-  );
-}
-
 /** The basic land per colour ("C" = Wastes): plain over snow, then by name. */
 function findBasics(pool: Iterable<CompactCard>): Map<Colour | "C", CompactCard> {
   const best = new Map<Colour | "C", { card: CompactCard; snow: boolean }>();
@@ -208,7 +245,7 @@ function colourList(colours: string): string {
 }
 
 function toPick(c: Candidate, why: PickWhy, lead: string): BuildPick {
-  const parts = [lead, listText(c)];
+  const parts = [lead, listText(c), c.power && !c.land ? "Power card." : ""];
   if (!c.owned) parts.push(c.eur === null ? "Buy." : `Buy for ${eurText(c.eur)}.`);
   const pick: BuildPick = {
     card: c.card,
@@ -280,16 +317,16 @@ function collectCandidates(
   rolesOf: ReadonlyMap<string, BuildRole[]>,
   cfg: Config,
 ): Candidate[] {
-  const identityMask = colourMask(identity);
   const commanderOids = new Set(commanders.map((c) => c.oid));
   const commanderNames = new Set(commanders.map((c) => c.name));
+  const links = comboLinks(cfg.combos, identity, commanderOids);
   const oids = new Set(owned);
   if (cfg.budgetEur > 0) for (const oid of list.keys()) oids.add(oid);
   const byName = new Map<string, Candidate>();
   for (const oid of [...oids].sort(cmp)) {
     const card = cardMap.get(oid);
     if (!card || commanderOids.has(oid) || commanderNames.has(card.name) || cfg.exclude.has(oid)) continue;
-    if (!isDeckLegal(card) || !fitsIdentity(card, identityMask) || isBasicLand(card)) continue;
+    if (!isDeckLegal(card) || !fitsIdentity(card, identity) || isBasicLand(card)) continue;
     const isOwned = owned.has(oid);
     const eur = cfg.prices?.has(oid) ? (cfg.prices.get(oid) ?? null) : card.eur;
     const entry = list.get(oid);
@@ -298,14 +335,18 @@ function collectCandidates(
     const roles = cleanRoles(rolesOf.get(oid) ?? [], land);
     const makes = land ? landColours(card, identity) : "";
     const tie = hashUnit(cfg.seed, oid);
-    let score = entry
-      ? 0.1 + entry.inclusion / 100 + 0.5 * Math.max(0, entry.synergy)
-      : 0.01 +
-        (card.rank ? 0.04 * (1 - Math.min(1, card.rank / 30000)) : 0) +
-        0.03 * Math.min(2, roles.length);
+    // A power card counts as a staple in at least half the decks: its price, not its strength, keeps it rare.
+    const power = isPowerCard(card, entry?.inclusion);
+    const inclusion = power ? Math.max(entry?.inclusion ?? 0, POWER_QUALITY * 100) : entry?.inclusion;
+    let score =
+      inclusion !== undefined
+        ? 0.1 + inclusion / 100 + 0.5 * Math.max(0, entry?.synergy ?? 0)
+        : 0.01 +
+          (card.rank ? 0.04 * (1 - Math.min(1, card.rank / 30000)) : 0) +
+          0.03 * Math.min(2, roles.length);
     if (land && identity.length >= 2 && makes.length >= 2) score += FIXING_BONUS * (makes.length - 1);
     score *= 1 + cfg.variety * (hashUnit(cfg.seed ^ 0x5bd1e995, oid) - 0.5);
-    if (!isOwned) score *= BUY_FACTOR / (1 + (eur ?? 0) / BUY_PRICE_SCALE);
+    if (!isOwned) score *= BUY_FACTOR / (1 + (eur ?? 0) / cfg.priceScale);
     const c: Candidate = {
       card,
       owned: isOwned,
@@ -314,9 +355,14 @@ function collectCandidates(
       land,
       bucket: curveBucket(card.mv),
       makes,
+      tapped: land && alwaysTapped(card),
+      power,
       score,
       tie,
     };
+    // A combo with the commander fits when the page plays the piece (never forced in from off the page).
+    const combo = land ? undefined : completedCombo(links, oid, (o) => commanderOids.has(o));
+    if (combo && (entry?.inclusion ?? 0) >= COMBO_MIN_INCLUSION) c.combo = combo;
     if (entry) {
       c.inclusion = entry.inclusion;
       c.synergy = entry.synergy;
@@ -327,6 +373,15 @@ function collectCandidates(
   return [...byName.values()].sort(byScore);
 }
 
+/** Smallest edge over a basic land a bought land must have, before its price (as the upgrader's minGain). */
+const LAND_MIN_EDGE = 0.1;
+
+/** A land's edge over a basic: its listed quality plus the fixing bonus, as the upgrader weighs it. */
+const landEdge = (c: Candidate, identity: ColourString): number =>
+  (c.inclusion ?? 0) / 100 +
+  0.3 * (c.synergy ?? 0) +
+  (identity.length >= 2 && c.makes.length >= 2 ? FIXING_BONUS * (c.makes.length - 1) : 0);
+
 /** Step 3: nonbasic lands. Role caps do not apply: a land never displaces a spell, only a basic. */
 function pickLands(
   st: BuildState,
@@ -336,22 +391,49 @@ function pickLands(
 ): void {
   let colourless = 0;
   let count = 0;
+  let tapped = 0;
   // Owned lands first: a bought land only replaces a basic, never an owned land.
   const ordered = [...lands.filter((c) => c.owned), ...lands.filter((c) => !c.owned)];
   for (const c of ordered) {
     if (count >= st.targets.lands) break;
     const fixing = identity.length >= 2 && c.makes.length >= 2;
-    if (c.inclusion === undefined && !fixing) continue;
-    // Only fixing lands are worth buying; anything else a free basic land replaces.
+    if (c.inclusion === undefined && !fixing && !c.power) continue;
+    // CR 614.1d: a land that always enters tapped costs a turn's mana; a few, and only for real fixing.
+    if (c.tapped && (c.makes.length < TAPPED_LAND_MIN_COLOURS || tapped >= MAX_TAPPED_LANDS)) continue;
+    // Only fixing lands are worth buying; anything else a free basic land replaces. The more a land costs,
+    // the clearer its edge over a basic must be (as for upgrades): no 400 EUR dual for a small gain.
     if (!c.owned && (!fixing || (c.inclusion ?? 0) < st.cfg.minBuyInclusion)) continue;
+    if (!c.owned && landEdge(c, identity) < LAND_MIN_EDGE + PRICE_CLARITY * (c.eur ?? 0)) continue;
     const none = identity.length > 0 && c.makes === "";
     if (none && colourless >= MAX_COLOURLESS_LANDS) continue;
     if (!affordable(st, c)) continue;
     take(st, c);
     count += 1;
     if (none) colourless += 1;
+    if (c.tapped) tapped += 1;
     const lead = c.makes.length >= 2 ? `Land that makes ${colourList(c.makes)}.` : "Land.";
     picks.push(toPick(c, "land", lead));
+  }
+}
+
+/**
+ * Step 0: cards that complete a combo with the commanders (on the page with at least COMBO_MIN_INCLUSION
+ * %), owned or bought whatever the price penalty, when the budget can pay for them.
+ */
+function pickCombos(
+  st: BuildState,
+  nonlands: readonly Candidate[],
+  slots: number,
+  commanders: readonly CompactCard[],
+  picks: BuildPick[],
+): void {
+  const names = commanders.map((c) => c.name);
+  for (const c of nonlands) {
+    if (picks.length >= slots) return;
+    if (!c.combo || st.taken.has(c.card.oid) || !affordable(st, c)) continue;
+    take(st, c);
+    const what = comboText(c.combo.produces);
+    picks.push(toPick(c, "combo", `Combo with ${names.join(" and ")}: ${what}.`));
   }
 }
 
@@ -390,7 +472,7 @@ function pickFill(
       // Sorted by score: once the raw score cannot beat the best adjusted one, stop.
       if (c.score < bestScore || (c.score === bestScore && best !== undefined)) break;
       if (st.taken.has(c.card.oid)) continue;
-      if (!c.owned && (c.inclusion ?? 0) < st.cfg.minBuyInclusion) continue;
+      if (!c.owned && !c.power && (c.inclusion ?? 0) < st.cfg.minBuyInclusion) continue;
       if (!affordable(st, c) || (!liftCaps && !underRoleMax(st, c))) continue;
       const full = (st.curve[c.bucket] ?? 0) >= (st.targets.curve[c.bucket] ?? 0);
       const s = full ? c.score * FULL_BUCKET_FACTOR : c.score;
@@ -502,7 +584,7 @@ export function buildDeck(
   const cfg = resolveOptions(opts);
   const identity = combinedColourIdentity(cmds);
   const slots = Math.max(0, DECK_SIZE - cmds.length);
-  const t = resolveTargets(targets, slots);
+  const t = easeTargets(resolveTargets(targets, slots), targets, budgetEase(cfg.budgetEur));
   const cardMap = toCardMap(cards);
   const hasData = rolesWithData(roles, cfg.roleTags);
   const candidates = collectCandidates(
@@ -528,6 +610,7 @@ export function buildDeck(
 
   const nonlandSlots = slots - t.lands;
   const nonlandPicks: BuildPick[] = [];
+  pickCombos(st, nonlandCands, nonlandSlots, cmds, nonlandPicks);
   pickRoles(st, nonlandCands, nonlandSlots, nonlandPicks);
   pickFill(st, nonlandCands, nonlandSlots, nonlandPicks);
   // Slots still open would go to basic lands: a playable card over a role cap is better.
@@ -570,9 +653,19 @@ export function buildDeck(
       message: `Only ${lands} of ${t.lands} lands: no basic land for this colour identity in the card data.`,
     });
   }
-  return finaliseDeck(
+  const foundation = finaliseDeck(
     { commanders: cmds, colourIdentity: identity, picks, targets: t, seed: cfg.seed },
     hasData,
     extra,
   );
+  // Stage 2: what the foundation left goes on swaps that are clearly better (see upgrades.ts).
+  if (opts.upgrades === false) return foundation;
+  return upgradeDeck(foundation, collection, cardMap, edhrec, roles, {
+    budgetEur: cfg.budgetEur - foundation.buys.totalEur,
+    maxCardEur: cfg.maxCardEur,
+    prices: cfg.prices,
+    exclude: [...cfg.exclude],
+    roleTags: cfg.roleTags,
+    combos: cfg.combos,
+  });
 }

@@ -30,7 +30,7 @@ function rebuild(deck: BuiltDeck, picks: BuildPick[]): BuiltDeck {
     BuildRole,
     boolean
   >;
-  return finaliseDeck(
+  const next = finaliseDeck(
     {
       commanders: deck.commanders,
       colourIdentity: deck.colourIdentity,
@@ -40,6 +40,13 @@ function rebuild(deck: BuiltDeck, picks: BuildPick[]): BuiltDeck {
     },
     hasData,
   );
+  // The builder's upgrades (T-149) stay listed while the card is still in the deck.
+  if (deck.upgrades) {
+    const inDeck = new Set(picks.map((p) => p.card.oid));
+    next.upgrades = deck.upgrades.filter((u) => inDeck.has(u.card.oid));
+  }
+  if (deck.upgradeStop !== undefined) next.upgradeStop = deck.upgradeStop;
+  return next;
 }
 
 /** Adds one copy of `card`. A basic land already in the deck gets one more copy (CR 903.5b). */
