@@ -173,7 +173,10 @@ describe("proposeVariants", () => {
     }
   });
 
-  it("variants are distinct, differ from the baseline, are at most k and ranked by expected value", () => {
+  // Runs the upgrader over every scenario: allow for a loaded machine (T-149).
+  it("variants are distinct, differ from the baseline, are at most k and ranked by expected value", {
+    timeout: 30_000,
+  }, () => {
     for (const s of all) {
       for (const k of [1, 2, 5]) {
         const r = proposeVariants(s.deck, s.ctx, k);

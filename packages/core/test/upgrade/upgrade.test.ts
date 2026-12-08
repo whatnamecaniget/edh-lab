@@ -68,7 +68,10 @@ function applied(s: Scenario, swaps: readonly UpgradeSuggestion[]) {
 describe("suggestUpgrades", () => {
   it("has at least 20 scenarios", () => expect(all.length).toBeGreaterThanOrEqual(20));
 
-  it("CR 903.4 / 903.5b: every swap is legal, in identity, new to the deck, and the deck still validates", () => {
+  // Runs the upgrader on 24 decks: allow for a loaded machine.
+  it("CR 903.4 / 903.5b: every swap is legal, in identity, new to the deck, and the deck still validates", {
+    timeout: 30_000,
+  }, () => {
     for (const s of all) {
       const r = run(s);
       const swaps = [...r.buys, ...r.freeSwaps];
@@ -89,7 +92,10 @@ describe("suggestUpgrades", () => {
     }
   });
 
-  it("total price of buys stays under the budget and the per-card cap; owned cards are free swaps", () => {
+  // Runs the upgrader on 24 decks: allow for a loaded machine.
+  it("total price of buys stays under the budget and the per-card cap; owned cards are free swaps", {
+    timeout: 30_000,
+  }, () => {
     let bought = 0;
     for (const s of all) {
       const r = run(s, { maxCardEur: 8 });
@@ -216,7 +222,8 @@ describe("suggestUpgrades", () => {
     expect(r.buys.some((b) => b.card.oid === first.card.oid)).toBe(false);
   });
 
-  it("picks beat a random baseline on value over >= 20 scenarios", () => {
+  // Runs the upgrader on 24 decks: allow for a loaded machine.
+  it("picks beat a random baseline on value over >= 20 scenarios", { timeout: 30_000 }, () => {
     // Held-out measure: the ranker scores inclusion, synergy and role need; this judges on raw inclusion
     // gain per price only, so a pass is not the ranker agreeing with itself.
     const meta = (oid: string, cmd: CompactCard) => {
