@@ -376,7 +376,39 @@ describe("T-148: the upgrader uses the budget", () => {
       for (const c of ["B", "R"]) expect(src[c] ?? 0).toBeGreaterThanOrEqual(Math.ceil(0.85 * 0.5 * 37));
     });
 
-    it("fetchlands count the colours they fetch, and an owned fetchland is never cut for another land", () => {
+    it("a nonbasic land in the deck never leaves: bought lands replace basic lands only", () => {
+      for (const s of all) {
+        const p = plan(s, { lands: true });
+        for (const b of [5, 20, 100, 500, 5000]) {
+          for (const x of swapsOf(p.forBudget(b))) {
+            const out = x.replaces as CompactCard;
+            expect(isLand(out) && !isBasicLand(out), `${s.name} €${b}: ${x.card.name} <- ${out.name}`).toBe(
+              false,
+            );
+          }
+        }
+      }
+      const cmd = commander("Cradle Boss", "BG");
+      const spells = Array.from({ length: 62 }, (_, i) =>
+        mk({ name: `Own Spell ${i}`, ci: i % 2 ? "B" : "G" }),
+      );
+      const cradle = mk({ name: "Test Cradle", ci: "G", type: "Legendary Land" });
+      const duals = Array.from({ length: 40 }, (_, i) =>
+        mk({ name: `Test Dual ${i}`, ci: "BG", type: "Land", eur: 1 }),
+      );
+      const world = [cmd, ...spells, cradle, ...duals, ...basics()];
+      const edhrec = {
+        commanders: { [cmd.oid]: { cards: [[cradle.oid, 1, 0], ...duals.map((c) => [c.oid, 50, 0])] } },
+      } as unknown as EdhrecInput;
+      const own = [...spells, cradle].map((c) => ({ oid: c.oid, qty: 1 }));
+      const deck = buildDeck(cmd, own, world, edhrec, {}, {}, { seed: 1 });
+      expect(deck.picks.some((x) => x.card.oid === cradle.oid)).toBe(true);
+      const r = suggestUpgrades(deck, own, world, edhrec, {}, new Map(), { budgetEur: 5000, lands: true });
+      expect(r.buys.length).toBeGreaterThan(20);
+      for (const x of swapsOf(r)) expect(isBasicLand(x.replaces as CompactCard), x.replaces?.name).toBe(true);
+    });
+
+    it("fetchlands count the colours they fetch, and an owned fetchland is never cut", () => {
       const fetchText = (what: string) =>
         `{T}, Pay 1 life, Sacrifice this land: Search your library for ${what}, put it onto the battlefield, then shuffle.`;
       const verdant = mk({
@@ -395,15 +427,12 @@ describe("T-148: the upgrader uses the budget", () => {
         type: "Land",
         text: "{2}, {T}, Sacrifice this land: Search your library for a Forest card and a Plains card, put them onto the battlefield tapped, then shuffle.",
       });
-      expect(landMakes(verdant, "BG")).toEqual({ makes: "BG", fetch: true });
-      expect(landMakes(verdant, "WUB")).toEqual({ makes: "B", fetch: true });
-      expect(landMakes(wilds, "WUB")).toEqual({ makes: "WUB", fetch: true });
-      expect(landMakes(reflecting, "UG")).toEqual({ makes: "UG", fetch: false });
-      expect(landMakes(verge, "WG")).toEqual({ makes: "WG", fetch: true });
-      expect(landMakes(mk({ name: "Plain Test Land", type: "Land" }), "BG")).toEqual({
-        makes: "",
-        fetch: false,
-      });
+      expect(landMakes(verdant, "BG")).toBe("BG");
+      expect(landMakes(verdant, "WUB")).toBe("B");
+      expect(landMakes(wilds, "WUB")).toBe("WUB");
+      expect(landMakes(reflecting, "UG")).toBe("UG");
+      expect(landMakes(verge, "WG")).toBe("WG");
+      expect(landMakes(mk({ name: "Plain Test Land", type: "Land" }), "BG")).toBe("");
 
       const cmd = commander("Fetch Boss", "BG");
       const spells = Array.from({ length: 62 }, (_, i) =>

@@ -7,14 +7,14 @@
  * deck's worth after minus before, where the role part of the worth is, per role with data,
  *   0.25 · min(n, min) − 0.15 · max(0, n − max)
  * so the outgoing card's roles are taken out before the incoming card's are counted: a same-role swap at
- * the cap costs nothing. A spare basic land (one beyond the land target, holding a spell's slot) is worth
+ * the cap costs nothing. A basic land is worth 0 (its EDHREC inclusion says nothing). A spare basic land (one beyond the land target, holding a spell's slot) is worth
  * −0.2, so any listed spell beats it.
  *
- * Lands (opt-in): spare basics can leave for spells, and a land can replace a land when no colour of the
- * identity drops below its floor (the lower of its sources at the start and the higher of 8 and 85 % of
- * its pip share of the land target; pips of the spells and the commander, each colour at least 15 %), and
- * at most 4 lands make none of a coloured deck's colours. Fetchlands count the colours they can fetch,
- * and an owned fetchland never leaves.
+ * Lands (opt-in): a nonbasic land in the deck never leaves. Spare basics can leave for spells, and a
+ * bought land can replace one copy of a basic land when no colour of the identity drops below its floor
+ * (the lower of its sources at the start and the higher of 8 and 85 % of its pip share of the land target;
+ * pips of the spells and the commander, each colour at least 15 %), and at most 4 lands make none of a
+ * coloured deck's colours. Fetchlands count the colours they can fetch.
  */
 import { landColours, manaPips } from "../build/stats.ts";
 import type { BuildPick, BuildRole, BuiltDeck } from "../build/types.ts";
@@ -59,7 +59,7 @@ export interface InCard {
   owned: boolean;
 }
 
-/** A card that can leave: a spell, a nonbasic land, or one copy of a basic land. */
+/** A card that can leave: a spell, or one copy of a basic land. */
 export interface OutCard {
   card: CompactCard;
   roles: BuildRole[];
@@ -110,25 +110,21 @@ const BASIC_TYPES: readonly [string, Colour][] = [
 /**
  * Colours of the identity a land makes, counting what a fetchland can fetch (CR 701.23: a "Swamp or Forest
  * card" by its basic land types, a "basic land card" any colour of the identity) and "mana of any type"
- * lands (Reflecting Pool) as the whole identity; `fetch`: it searches the library for a land.
+ * lands (Reflecting Pool) as the whole identity.
  */
-export function landMakes(
-  card: CompactCard,
-  identity: ColourString,
-): { makes: ColourString; fetch: boolean } {
-  if (!isLand(card)) return { makes: "", fetch: false };
-  const lines = cardRulesLines(card);
-  const search = lines.map((l) => SEARCH.exec(l)).find((m) => m !== null);
+export function landMakes(card: CompactCard, identity: ColourString): ColourString {
+  if (!isLand(card)) return "";
   const made = landColours(card, identity);
-  if (made !== "") return { makes: made, fetch: search !== undefined };
-  if (lines.some((l) => ANY_TYPE.test(l))) return { makes: identity, fetch: false };
-  if (!search) return { makes: "", fetch: false };
+  if (made !== "") return made;
+  const lines = cardRulesLines(card);
+  if (lines.some((l) => ANY_TYPE.test(l))) return identity;
+  const search = lines.map((l) => SEARCH.exec(l)).find((m) => m !== null);
+  if (!search) return "";
   const what = search[1] ?? "";
   let found = "";
   for (const [name, c] of BASIC_TYPES) if (new RegExp(`\\b${name}\\b`).test(what)) found += c;
   if (found === "" && /\bbasic land\b/i.test(what)) found = identity;
-  const makes = [...normaliseColours(found)].filter((c) => identity.includes(c)).join("");
-  return { makes, fetch: true };
+  return [...normaliseColours(found)].filter((c) => identity.includes(c)).join("");
 }
 
 export const baseQuality = (listed: Listed | undefined): number =>
@@ -193,13 +189,12 @@ export function startState(
   for (const p of deck.picks) {
     const land = p.land || isLand(p.card);
     if (land) {
-      const { makes, fetch } = landMakes(p.card, identity);
+      const makes = landMakes(p.card, identity);
       if (identity !== "" && makes === "") st.colourless += p.qty;
       for (const c of makes) st.sources[c as Colour] += p.qty;
-      const out = toOut(p, listed, identity, makes);
-      if (isBasicLand(p.card)) st.basics.set(p.card.oid, { out, qty: p.qty });
-      // An owned fetchland stays: it fixes better than its colours show.
-      else if (p.qty === 1 && opts.lands && !fetch) st.outs.set(p.card.oid, out);
+      // Only basic lands can leave; a nonbasic land in the deck stays.
+      if (isBasicLand(p.card))
+        st.basics.set(p.card.oid, { out: toOut(p, listed, identity, makes), qty: p.qty });
       continue;
     }
     const cardPips = manaPips(p.card);
@@ -238,7 +233,9 @@ function toOut(
   identity: ColourString,
   makes: ColourString,
 ): OutCard {
-  const l = listed.get(p.card.oid);
+  // A basic land is worth nothing beyond its mana: its EDHREC inclusion only says decks run basics.
+  const basic = isBasicLand(p.card);
+  const l = basic ? undefined : listed.get(p.card.oid);
   const land = p.land || isLand(p.card);
   return {
     card: p.card,
@@ -246,7 +243,7 @@ function toOut(
     base: land ? landQuality(l, makes, identity) : baseQuality(l),
     listed: l,
     land,
-    basic: isBasicLand(p.card),
+    basic,
     makes,
     mask: colourBits(makes),
   };
@@ -342,31 +339,28 @@ interface Pair {
   spare: boolean;
 }
 
-/** Cards that can leave this step: spells (and a spare basic) weakest first, then lands. */
+/** Cards that can leave this step: spells (and a spare basic) weakest first; basics for a bought land. */
 interface Outs {
   spells: { out: OutCard; worth: number; spare: boolean }[];
-  lands: OutCard[];
-  /** Lowest base quality of a land that can leave (+Infinity for none). */
-  landFloor: number;
+  basics: OutCard[];
+  /** Lowest base quality of a basic land that can leave (+Infinity for none). */
+  basicFloor: number;
 }
 
 function outsNow(st: DeckState, eng: Engine): Outs {
   const spells: { out: OutCard; worth: number; spare: boolean }[] = [];
-  const lands: OutCard[] = [];
-  for (const o of st.outs.values()) {
-    if (o.land) lands.push(o);
-    else spells.push({ out: o, worth: outWorth(o, st, eng), spare: false });
-  }
+  const basics: OutCard[] = [];
+  for (const o of st.outs.values()) spells.push({ out: o, worth: outWorth(o, st, eng), spare: false });
   const spare = spareBasic(st, eng);
   if (spare) spells.push({ out: spare, worth: SPARE_BASIC, spare: true });
   spells.sort(
     (a, b) => a.worth - b.worth || Number(b.spare) - Number(a.spare) || byName(a.out.card, b.out.card),
   );
-  if (eng.lands) for (const { out, qty } of st.basics.values()) if (qty > 0) lands.push(out);
-  lands.sort((a, b) => byName(a.card, b.card));
-  let landFloor = Number.POSITIVE_INFINITY;
-  for (const o of lands) landFloor = Math.min(landFloor, o.base);
-  return { spells, lands, landFloor };
+  if (eng.lands) for (const { out, qty } of st.basics.values()) if (qty > 0) basics.push(out);
+  basics.sort((a, b) => byName(a.card, b.card));
+  let basicFloor = Number.POSITIVE_INFINITY;
+  for (const o of basics) basicFloor = Math.min(basicFloor, o.base);
+  return { spells, basics, basicFloor };
 }
 
 export const byName = (a: CompactCard, b: CompactCard): number =>
@@ -374,7 +368,7 @@ export const byName = (a: CompactCard, b: CompactCard): number =>
 
 /** Most `c` can gain this step, whatever leaves (cheap; for skipping cards). */
 function gainUpper(c: InCard, outs: Outs, st: DeckState, eng: Engine): number {
-  if (c.land) return eng.lands ? c.base - outs.landFloor : Number.NEGATIVE_INFINITY;
+  if (c.land) return eng.lands ? c.base - outs.basicFloor : Number.NEGATIVE_INFINITY;
   const weakest = outs.spells[0];
   return weakest ? inUpper(c, st, eng) - weakest.worth : Number.NEGATIVE_INFINITY;
 }
@@ -393,7 +387,7 @@ function pairFor(c: InCard, outs: Outs, st: DeckState, eng: Engine): Pair | unde
     return best;
   }
   if (!eng.lands) return undefined;
-  for (const o of outs.lands) {
+  for (const o of outs.basics) {
     if (!coloursSound(st, eng, o.mask, c.mask)) continue;
     const gain = c.base - o.base;
     if (!best || gain > best.gain + 1e-12) best = { out: o, gain, spare: false };
@@ -509,7 +503,9 @@ function reasonsFor(c: InCard, p: Pair, st: DeckState, eng: Engine): string[] {
   const inc = round(c.listed?.inclusion ?? 0, 0);
   const r = p.spare
     ? [`In ${inc}% of decks.`, `Takes the slot of a spare ${p.out.card.name}.`]
-    : [`In ${inc}% of decks, against ${round(p.out.listed?.inclusion ?? 0, 0)}% for ${p.out.card.name}.`];
+    : p.out.basic
+      ? [`In ${inc}% of decks.`]
+      : [`In ${inc}% of decks, against ${round(p.out.listed?.inclusion ?? 0, 0)}% for ${p.out.card.name}.`];
   if ((c.listed?.synergy ?? 0) >= 0.2) r.push(`Strong synergy (+${round(c.listed?.synergy ?? 0, 2)}).`);
   if (c.land && c.makes.length >= 2) r.push(`Makes ${colourList(c.makes)}.`);
   for (const role of c.roles) {

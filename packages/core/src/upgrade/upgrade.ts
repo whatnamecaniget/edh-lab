@@ -1,8 +1,9 @@
 /**
  * Budget upgrader (F6). Suggests swaps for a built deck: a card the deck lacks comes in, one of its weakest
  * cards goes out. Cards you already own are free swaps, listed apart; buys are limited by a EUR budget.
- * With `lands`, spare basic lands (beyond the land target) make room for spells and better lands replace
- * basics or weaker lands, keeping colour sources sound (see swaps.ts for the quality model).
+ * With `lands`, spare basic lands (beyond the land target) make room for spells and bought lands replace
+ * basic lands, keeping colour sources sound; a nonbasic land in the deck never leaves (see swaps.ts for
+ * the quality model).
  *
  * How the budget is spent. A swap is worth making when it adds at least minGain to the deck. Answers:
  * - orders: greedy sequences of worthwhile buys, from cheap-first (value per euro at a few price scales,
@@ -63,8 +64,8 @@ export interface UpgradeOptions {
   /** Oracle ids never to suggest. */
   exclude?: readonly string[];
   /**
-   * Also swap lands: spare basic lands make room for spells, and better lands replace basics or weaker
-   * lands without losing colour sources. Default false (spells only; a swap's `replaces` is then never a
+   * Also swap lands: spare basic lands make room for spells, and bought lands replace basic lands (one
+   * copy each) without losing colour sources; a nonbasic land in the deck never leaves. Default false (spells only; a swap's `replaces` is then never a
    * land, which the optimiser's variant builder relies on).
    */
   lands?: boolean;
@@ -253,7 +254,7 @@ export function planUpgrades(
     const isOwned = owned.has(oid);
     const price = isOwned ? 0 : priceOf(c);
     if (price === null || !Number.isFinite(price) || price < 0) continue;
-    const makes = land ? landMakes(c, deck.colourIdentity).makes : "";
+    const makes = land ? landMakes(c, deck.colourIdentity) : "";
     const l = listed.get(oid);
     candidates.push({
       card: c,
