@@ -130,6 +130,134 @@ describe("table session", () => {
     expect(view(guest).status).toBe("connected");
   });
 
+  // Two quick "Try again" clicks used to join twice; Trystero throws "already joined" on the second join.
+  it("two retries while one is running join once and end like one retry", async () => {
+    const { hub, make } = setup();
+    const inner = hub.transport();
+    let joins = 0;
+    let open = false;
+    let gated = false;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const slow: Transport = {
+      async join(given) {
+        if (open) throw new Error("already joined");
+        open = true;
+        joins++;
+        if (gated) await gate;
+        return inner.join(given);
+      },
+      async leave() {
+        open = false;
+        return inner.leave();
+      },
+      send: (message, to) => inner.send(message, to),
+      onMessage: (handler) => inner.onMessage(handler),
+      onPeer: (handler) => inner.onPeer(handler),
+    };
+    const guest = createSession({ transport: slow, role: "guest", room, timeoutMs: TIMEOUT });
+    await guest.start();
+    expect(joins).toBe(1);
+    gated = true;
+    joins = 0;
+    const first = guest.retry();
+    const second = guest.retry();
+    release();
+    await Promise.all([first, second]);
+    expect(joins).toBe(1);
+    expect(view(guest)).toMatchObject({ status: "connecting", problem: null });
+    await make("host");
+    expect(view(guest)).toMatchObject({ status: "connected" });
+  });
+
+  it("a retry after an earlier retry has finished still joins", async () => {
+    const { hub, make } = setup();
+    const inner = hub.transport();
+    let joins = 0;
+    const counting: Transport = {
+      join: (given) => {
+        joins++;
+        return inner.join(given);
+      },
+      leave: () => inner.leave(),
+      send: (message, to) => inner.send(message, to),
+      onMessage: (handler) => inner.onMessage(handler),
+      onPeer: (handler) => inner.onPeer(handler),
+    };
+    const guest = createSession({ transport: counting, role: "guest", room, timeoutMs: TIMEOUT });
+    await guest.start();
+    await guest.retry();
+    await guest.retry();
+    expect(joins).toBe(3);
+    await make("host");
+    expect(view(guest)).toMatchObject({ status: "connected" });
+  });
+
+  it("stop during a retry's leave keeps the session closed and does not join", async () => {
+    const { hub, make } = setup();
+    const inner = hub.transport();
+    let joins = 0;
+    let gated = false;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const slow: Transport = {
+      join(given) {
+        joins++;
+        return inner.join(given);
+      },
+      async leave() {
+        if (gated) await gate;
+        return inner.leave();
+      },
+      send: (message, to) => inner.send(message, to),
+      onMessage: (handler) => inner.onMessage(handler),
+      onPeer: (handler) => inner.onPeer(handler),
+    };
+    const guest = createSession({ transport: slow, role: "guest", room, timeoutMs: TIMEOUT });
+    await guest.start();
+    expect(joins).toBe(1);
+    gated = true;
+    const retrying = guest.retry();
+    const stopping = guest.stop();
+    release();
+    await Promise.all([retrying, stopping]);
+    expect(joins).toBe(1);
+    expect(view(guest)).toMatchObject({ status: "closed" });
+    await make("host");
+    expect(view(guest)).toMatchObject({ status: "closed" });
+  });
+
+  it("a retry whose leave fails clears the in-flight marker so the next retry runs", async () => {
+    const { hub, make } = setup();
+    const inner = hub.transport();
+    let joins = 0;
+    let failNextLeave = false;
+    const flaky: Transport = {
+      join(given) {
+        joins++;
+        return inner.join(given);
+      },
+      async leave() {
+        if (failNextLeave) {
+          failNextLeave = false;
+          throw new Error("leave broke");
+        }
+        return inner.leave();
+      },
+      send: (message, to) => inner.send(message, to),
+      onMessage: (handler) => inner.onMessage(handler),
+      onPeer: (handler) => inner.onPeer(handler),
+    };
+    const guest = createSession({ transport: flaky, role: "guest", room, timeoutMs: TIMEOUT });
+    await guest.start();
+    failNextLeave = true;
+    await expect(guest.retry()).rejects.toThrow("leave broke");
+    await guest.retry();
+    expect(joins).toBe(2);
+    await make("host");
+    expect(view(guest)).toMatchObject({ status: "connected" });
+  });
+
   it("reports a transport that cannot start", async () => {
     const { make } = setup();
     const broken: Transport = {
