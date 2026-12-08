@@ -1259,27 +1259,48 @@ acceptance:
 
 commands: pnpm check && pnpm test && pnpm build
 
-### T-146 "Build this deck" keeps the combos the commander page showed
+### T-146 (replaced by T-148 and T-149)
 
-phase: P2 · priority: 1 · deps: T-145 · model: opus/high (review opus/high) · status: todo
-paths: packages/core/src/build/, packages/core/test/build/, apps/web/src/lib/deckbuild/, apps/web/src/lib/commanders/ (view.ts, Breakdown.svelte), apps/web/e2e/ deck and commander specs
-goal: Owner feedback 2026-12-08: the commander page shows combos, the built deck does not have those cards. The builder knows nothing about combos (no combo reference in core/build or lib/deckbuild); owned pieces only compete on score.
+status: dropped. Owner, 2026-12-08: combos need not be forced in when they are weak or do not fit; what matters is optimal decks and a budget that gets used.
+
+### T-148 The upgrader uses the budget
+
+phase: P2 · priority: 1 · deps: none · model: opus/high (review opus/high) · status: todo
+paths: packages/core/src/upgrade/, packages/core/test/upgrade/, apps/web/src/lib/upgrade/, apps/web/e2e/ upgrade spec
+goal: Owner feedback 2026-12-08: "not proposing any upgrades even when setting a big budget, budget stays unspent". Measured causes (real data, made-up collections): UI budget and per-card cap clamp to 200 EUR (upgrade/model.ts:3,23,30); at most 15 buys, cheap first (upgrade.ts:172,271); basics and lands are never cut (upgrade.ts:135,206); a same-role swap loses 0.15 at the role cap, more than the 0.1 threshold (upgrade.ts:128-129,174); with 2000 EUR runs spent 0 to 486.
 acceptance:
 
-- owned pieces of complete, colour-legal combos are included in the built deck, within the deck rules and without breaking land and role minimums; the deck view names which combos are in.
-- missing pieces are added only when the budget and per-card cap allow them.
-- the commander page separates "you have these" from "you would need to buy".
-- rules tests cite CR numbers.
+- budget and per-card cap accept at least 5000 EUR; the number of buys grows with the budget.
+- surplus basics can be replaced and lands can be upgraded, keeping colour sources sound.
+- a same-role swap is not penalised when the outgoing card frees the slot.
+- a larger budget never gives a worse deck (tests over several budgets); small budgets stay as good as now.
+- when it stops, the page says why in plain words.
+
+commands: pnpm check && pnpm test && pnpm build
+
+### T-149 Big budgets buy speed and consistency
+
+phase: P2 · priority: 1 · deps: T-148 · model: opus/high (review opus/high) · status: todo
+paths: packages/core/src/build/, packages/core/src/upgrade/, packages/core/test/, apps/web/src/lib/deckbuild/, apps/web/src/lib/upgrade/
+goal: Popularity on the commander's EDHREC page (250 cards) is the only measure of "better", and price is punished hard (build.ts:61-63: a 56 EUR card keeps about 2% of its score). Let money buy fast mana, tutors, free interaction, premium lands and combos that fit, even off the page.
+acceptance:
+
+- a short, tested list of power cards (plus Game Changers) is considered when the budget allows, within colour identity and legality (CR numbers cited).
+- the price penalty, the 10% inclusion floor and the ramp and tutor caps ease as the budget grows.
+- combos are added only when they fit the deck; never forced.
+- on real data, a 2000 EUR deck is measurably faster in the goldfish than the 0 EUR one (numbers in the report).
+- the result shows its bracket, so a jump in power is visible.
 
 commands: pnpm check && pnpm test && pnpm build
 
 ### T-147 A combo marked "Ready to play" really is
 
-phase: P2 · priority: 2 · deps: T-146 · model: opus/high (review opus/high) · status: todo
+phase: P2 · priority: 2 · deps: T-149 · model: opus/high (review opus/high) · status: todo
 paths: packages/data/src/spellbook/, packages/core/src/rank/, packages/core/test/rank/, apps/web/src/lib/commanders/Breakdown.svelte
 goal: Two possible false "Ready" labels: an unowned commander is removed from the missing list (rank.ts:556), and parseVariant reads only `uses`, dropping extra requirements and quantities (spellbook/combos.ts:86-100; check the live API shape in Actions before relying on it).
 acceptance:
 
+- the commander page separates "you have these" from "you would need to buy".
 - a combo needing a commander the user does not own says so.
 - a combo with an extra requirement or more than one copy is not "Ready"; the requirement is shown.
 
