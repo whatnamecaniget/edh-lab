@@ -53,7 +53,7 @@ export interface CompactCard {
   gc?: boolean;
   /** EDHREC popularity rank (lower = more played) */
   rank?: number;
-  /** Cheapest non-foil EUR price across printings (Cardmarket trend via Scryfall), null if unknown */
+  /** Cheapest non-foil EUR price across playable paper printings (Cardmarket trend via Scryfall), null if unknown */
   eur: number | null;
   /** Image URL (Scryfall "normal") of the default printing's front face */
   img: string;

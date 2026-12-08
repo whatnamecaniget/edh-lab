@@ -54,7 +54,7 @@ Gzipped JSON array of `CompactCard`, one per Scryfall `oracle_id` from `oracle_c
 - `pow`, `tou`, `loy`: top-level, else front face; omitted if absent.
 - `gc`: `true` only when Scryfall's `game_changer` is true; omitted otherwise (missing means false).
 - `rank`: `edhrec_rank`, omitted if absent.
-- `eur`: cheapest non-foil EUR across all printings in `default_cards`; `null` if none has one.
+- `eur`: cheapest non-foil EUR across the playable paper printings in `default_cards` (`setsPrice` in `compact.ts`); `null` if none has one.
 - `img`: `image_uris.normal`, else `card_faces[0].image_uris.normal`, else `""`.
 - `set`: set code of the `oracle_cards` printing (Scryfall's default printing).
 - `leg`: always exactly `commander, brawl, standardbrawl, oathbreaker, duel, paupercommander, predh,
