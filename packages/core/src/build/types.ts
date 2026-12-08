@@ -5,7 +5,7 @@
 import type { ColourString, CompactCard } from "../card.ts";
 import type { Colour } from "../colour.ts";
 import type { DeckValidation } from "../deck.ts";
-import type { PriceInput } from "../rank/types.ts";
+import type { ComboInput, PriceInput } from "../rank/types.ts";
 
 /** Deck roles the builder fills. Each maps to one or more Scryfall Tagger tags (see DEFAULT_ROLE_TAGS). */
 export type BuildRole = "ramp" | "draw" | "removal" | "wipe" | "tutor" | "protection" | "wincon";
@@ -45,7 +45,7 @@ export interface BuildOptions {
   budgetEur?: number;
   /** Most EUR for any one bought card. Default: no limit (the budget still applies). */
   maxCardEur?: number;
-  /** Lowest EDHREC inclusion % for a card to be bought outside a role need. Default 10. */
+  /** Lowest EDHREC inclusion % for a card to be bought outside a role need. Default 10, easing to 5 with the budget. */
   minBuyInclusion?: number;
   /** EUR per oracle_id; overrides `CompactCard.eur`. */
   prices?: PriceInput;
@@ -53,10 +53,36 @@ export interface BuildOptions {
   exclude?: readonly string[];
   /** Tagger tags per role; roles left out keep DEFAULT_ROLE_TAGS. */
   roleTags?: Partial<Record<BuildRole, readonly string[]>>;
+  /** Commander Spellbook combos (`combos.json.gz`): cards that complete one with the commander come first. */
+  combos?: readonly ComboInput[];
+  /** Spend what the foundation leaves on upgrades (stage 2). Default true; false builds the foundation only. */
+  upgrades?: boolean;
 }
 
-/** Why a card is in the deck. */
-export type PickWhy = "role" | "staple" | "synergy" | "filler" | "land" | "basic" | "manual";
+/** Why a card is in the deck. "combo": completes a combo with the commander; "upgrade": bought in stage 2. */
+export type PickWhy =
+  | "role"
+  | "staple"
+  | "synergy"
+  | "filler"
+  | "land"
+  | "basic"
+  | "manual"
+  | "combo"
+  | "upgrade";
+
+/** A swap the builder made with the budget the foundation left (stage 2). */
+export interface DeckUpgrade {
+  card: CompactCard;
+  /** The card it replaced (one copy, for a basic land). */
+  replaces: CompactCard;
+  /** EUR for one copy. */
+  eur: number;
+  /** Quality the swap added (see upgrade/swaps.ts). */
+  gain: number;
+  /** Short sentences for the UI. */
+  reasons: string[];
+}
 
 /** Where the card comes from: your collection, a buy, or a basic land (free, any number). */
 export type PickSource = "owned" | "buy" | "basic";
@@ -137,4 +163,8 @@ export interface BuiltDeck {
   roles: RoleReport[];
   shortfalls: Shortfall[];
   buys: { count: number; totalEur: number; unpriced: number };
+  /** Swaps bought with what the foundation left of the budget; set by buildDeck, dropped by edits. */
+  upgrades?: DeckUpgrade[];
+  /** Why the upgrades end where they do, in one sentence; set by buildDeck when it had money left. */
+  upgradeStop?: string;
 }

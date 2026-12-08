@@ -1,7 +1,9 @@
 <script lang="ts">
 import {
   type BuiltDeck,
+  type ComboInput,
   type CompactCard,
+  deckBracket,
   type EdhrecInput,
   edhrecPagesFor,
   type RolesInput,
@@ -28,6 +30,7 @@ let {
   owned,
   edhrec,
   roles,
+  combos = [],
   budgetEur,
   onremove,
   onadd,
@@ -39,6 +42,8 @@ let {
   owned: ReadonlyMap<string, number>;
   edhrec: EdhrecInput;
   roles: RolesInput;
+  /** Spellbook combos, for the bracket's combo count. */
+  combos?: readonly ComboInput[];
   budgetEur: number;
   onremove: (oid: string) => void;
   onadd: (card: CompactCard) => void;
@@ -59,6 +64,17 @@ onMount(() => {
 });
 
 const noEdhrec = $derived(edhrecPagesFor(deck.commanders, edhrec).length === 0);
+const bracket = $derived(deckBracket(deck, combos.length > 0 ? combos : undefined));
+const bracketHint = $derived(
+  [
+    `${bracket.gameChangers} Game ${bracket.gameChangers === 1 ? "Changer" : "Changers"}`,
+    ...(bracket.combos !== undefined
+      ? [`${bracket.combos} ${bracket.combos === 1 ? "combo" : "combos"}`]
+      : []),
+  ].join(", "),
+);
+const upgrades = $derived(deck.upgrades ?? []);
+const left = $derived(Math.max(0, budgetEur - deck.buys.totalEur));
 
 const groups = $derived(groupPicks(deck, groupBy));
 const count = $derived(deck.picks.reduce((n, p) => n + p.qty, 0) + deck.commanders.length);
@@ -108,6 +124,10 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
         : "No role data";
 </script>
 
+{#snippet stopLine(msg: string)}
+	<p class="stop" data-testid="upgrade-stop">{msg}{#if left >= 0.01 && !/is left\.$/.test(msg)}{' '}{eur(left)} of the budget is not spent.{/if}</p>
+{/snippet}
+
 <div class="view" data-testid="deck-view">
 	<section class="summary" aria-label="Deck summary">
 		<div data-testid="validation">
@@ -142,6 +162,7 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 				<div><Stat label="Lands" value={String(deck.stats.lands)} hint="{deck.stats.nonlands} spells" /></div>
 				<div><Stat label="Average mana value" value={deck.stats.averageMv.toFixed(2)} hint="spells only" /></div>
 				<div data-testid="stat-buys"><Stat label="To buy" value={eur(deck.buys.totalEur)} hint="{deck.buys.count} {deck.buys.count === 1 ? 'card' : 'cards'}" /></div>
+				<div data-testid="stat-bracket"><Stat label="Bracket (1 to 5)" value={String(bracket.bracket)} hint={bracketHint} /></div>
 				<div>
 					<Stat label="Colour identity" value={deck.colourIdentity || 'Colourless'} />
 					<ManaCost cost={pips(deck.colourIdentity)} size="md" />
@@ -194,9 +215,28 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 						{/each}
 					</ul>
 				{/if}
+				{#if !upgrades.length && deck.upgradeStop}{@render stopLine(deck.upgradeStop)}{/if}
 			</Panel>
 		</aside>
 		<div class="main">
+			{#if upgrades.length}
+				<Panel as="section" aria-labelledby="up-h" data-testid="upgrades">
+					<h2 id="up-h">Upgrades</h2>
+					<p class="sub">The foundation comes first: synergy, popularity and cheap cards. What the budget left went on these swaps, each clearly better than the card it replaces. The more a card costs, the clearer its gain must be, so cards above about €300 are left out on purpose.</p>
+					<ul class="swaplist">
+						{#each upgrades as u (u.card.oid)}
+							<li class="uprow" data-testid="upgrade-row">
+								<div class="swaptext">
+									<p class="swapline"><strong>{u.card.name}</strong> <span class="muted">replaces</span> {u.replaces.name} <Chip tone="warn">{eur(u.eur)}</Chip></p>
+									<p class="muted">{u.reasons.join(' ')}</p>
+								</div>
+							</li>
+						{/each}
+					</ul>
+					{#if deck.upgradeStop}{@render stopLine(deck.upgradeStop)}{/if}
+				</Panel>
+			{/if}
+
 			{#if swaps.length}
 				<Panel as="section" aria-labelledby="swaps-h" data-testid="swaps">
 					<h2 id="swaps-h">Swap suggestions</h2>
@@ -320,6 +360,8 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 	.swaplist { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
 	.swaplist li { display: grid; grid-template-columns: 1fr auto; gap: var(--space-3); align-items: center; padding-top: var(--space-3); border-top: 1px solid var(--line); }
 	.swapline { margin: 0 0 0.2rem; display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; overflow-wrap: anywhere; }
+	.swaplist li.uprow { grid-template-columns: 1fr; }
+	.stop { margin: var(--space-4) 0 0; font-size: var(--text-sm); padding-left: var(--space-3); border-left: 3px solid var(--accent); overflow-wrap: anywhere; }
 	.listhead { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--space-3); margin-bottom: var(--space-3); }
 	.listhead h2 { margin: 0; }
 	.seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); overflow: hidden; }

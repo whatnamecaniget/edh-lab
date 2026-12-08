@@ -30,7 +30,7 @@ function rebuild(deck: BuiltDeck, picks: BuildPick[]): BuiltDeck {
     BuildRole,
     boolean
   >;
-  return finaliseDeck(
+  const next = finaliseDeck(
     {
       commanders: deck.commanders,
       colourIdentity: deck.colourIdentity,
@@ -40,6 +40,13 @@ function rebuild(deck: BuiltDeck, picks: BuildPick[]): BuiltDeck {
     },
     hasData,
   );
+  // The builder's upgrades (T-149) stay listed while the card is still in the deck.
+  if (deck.upgrades) {
+    const inDeck = new Set(picks.map((p) => p.card.oid));
+    next.upgrades = deck.upgrades.filter((u) => inDeck.has(u.card.oid));
+  }
+  if (deck.upgradeStop !== undefined) next.upgradeStop = deck.upgradeStop;
+  return next;
 }
 
 /** Adds one copy of `card`. A basic land already in the deck gets one more copy (CR 903.5b). */
@@ -57,9 +64,15 @@ export function addCard(
     picks[at] = { ...existing, qty: existing.qty + 1 };
     return rebuild(deck, picks);
   }
+  return rebuild(deck, [...deck.picks, newPick(card, roles, opts)]);
+}
+
+/** A new pick for `card`, as added by hand. */
+function newPick(card: CompactCard, roles: RolesInput, opts: AddOptions): BuildPick {
+  const basic = isBasicLand(card);
   const source = opts.source ?? (basic ? "basic" : "owned");
   const eur = opts.eur !== undefined ? opts.eur : basic ? 0 : card.eur;
-  const pick: BuildPick = {
+  return {
     card,
     qty: 1,
     source,
@@ -68,11 +81,10 @@ export function addCard(
       source === "buy"
         ? `Added by you. Buy${eur === null ? "" : ` for €${eur.toFixed(2)}`}.`
         : "Added by you.",
-    roles: cleanRoles(rolesOf(card.oid, roles, opts.roleTags), isLand(card)),
+    roles: cleanRoles(rolesOf(card.oid, roles, opts.roleTags), isLand(card), card),
     eur,
     land: isLand(card),
   };
-  return rebuild(deck, [...deck.picks, pick]);
 }
 
 /** Removes one copy of the card with this oracle id (a basic land loses one copy). Unknown ids: no change. */
@@ -83,6 +95,33 @@ export function removeCard(deck: BuiltDeck, oid: string): BuiltDeck {
   const picks = [...deck.picks];
   if (existing.qty > 1) picks[at] = { ...existing, qty: existing.qty - 1 };
   else picks.splice(at, 1);
+  return rebuild(deck, picks);
+}
+
+/**
+ * Several swaps at once, with one revalidation: each removes one copy of `outOid` and adds `card` (one
+ * copy of a basic land more when it is already in the deck). Each new pick is passed to `decorate`.
+ */
+export function swapMany(
+  deck: BuiltDeck,
+  swaps: readonly { outOid: string; card: CompactCard; opts?: AddOptions }[],
+  roles: RolesInput,
+  decorate: (pick: BuildPick, i: number) => BuildPick = (p) => p,
+): BuiltDeck {
+  const picks = [...deck.picks];
+  swaps.forEach((s, i) => {
+    const at = picks.findIndex((p) => p.card.oid === s.outOid);
+    const out = picks[at];
+    if (out) {
+      if (out.qty > 1) picks[at] = { ...out, qty: out.qty - 1 };
+      else picks.splice(at, 1);
+    }
+    const basic = isBasicLand(s.card);
+    const have = basic ? picks.findIndex((p) => p.card.oid === s.card.oid) : -1;
+    const existing = picks[have];
+    if (existing) picks[have] = { ...existing, qty: existing.qty + 1 };
+    else picks.push(decorate(newPick(s.card, roles, s.opts ?? {}), i));
+  });
   return rebuild(deck, picks);
 }
 

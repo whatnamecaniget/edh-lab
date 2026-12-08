@@ -1,6 +1,7 @@
 <script lang="ts">
 import {
   type BuiltDeck,
+  type ComboInput,
   type CompactCard,
   planUpgrades,
   toCardmarketWants,
@@ -21,12 +22,13 @@ import ManaCost from "$lib/components/ManaCost.svelte";
 import Panel from "$lib/components/Panel.svelte";
 import Skeleton from "$lib/components/Skeleton.svelte";
 import { cardData } from "$lib/data/cardData.svelte";
-import { type BuildData, getBuildData } from "$lib/deckbuild/data";
+import { type BuildData, getBuildData, getCombos } from "$lib/deckbuild/data";
 import { eur } from "$lib/deckbuild/model";
 import { restoreDeck } from "$lib/deckbuild/session";
 import { DeckStore, type SavedDeck } from "$lib/deckbuild/store";
 import {
   BUDGET_STOPS,
+  bracketsFor,
   budgetAt,
   MAX_BUDGET,
   normaliseBudget,
@@ -44,6 +46,8 @@ let notice = $state("");
 let saved = $state.raw<SavedDeck[]>([]);
 let owned = $state.raw<ReadonlyMap<string, number>>(new Map());
 let data = $state.raw<BuildData | null>(null);
+/** Spellbook combos, loaded after the page is ready; the plan is worked out again when they arrive. */
+let combos = $state.raw<readonly ComboInput[] | null>(null);
 
 let deckId = $state<string>("");
 let budget = $state(25);
@@ -82,10 +86,20 @@ const plan = $derived.by(() => {
     data.edhrec,
     data.roles,
     new Map(),
-    { lands: true, ...(cap !== null ? { maxCardEur: cap } : {}) },
+    {
+      lands: true,
+      power: true,
+      combos: combos ?? [],
+      ...(cap !== null ? { maxCardEur: cap } : {}),
+    },
   );
 });
 const result = $derived(plan ? plan.forBudget(budget) : null);
+const brackets = $derived(
+  deck && result && data
+    ? bracketsFor(deck, [...result.freeSwaps, ...result.buys], combos ?? undefined)
+    : null,
+);
 const lastStop = BUDGET_STOPS.length - 1;
 const sliderAt = $derived(stopIndex(budget));
 const wants = $derived(result ? toCardmarketWants(result.buys) : "");
@@ -132,6 +146,9 @@ onMount(() => {
     if (wanted && !saved.some((s) => s.id === wanted)) notice = "That deck is not saved on this device.";
     deckId = pickId ?? saved[0]?.id ?? "";
     ready = true;
+    void getCombos((i, init) => fetch(i, init), base).then((c) => {
+      if (c) combos = c;
+    });
   })();
   return () => store?.close();
 });
@@ -190,7 +207,7 @@ const fileBase = $derived(slug(savedDeck?.name ?? "deck"));
 			<ManaCost cost={s.card.mc} />
 			{#if s.replaces}<p class="repl">Replaces <strong>{s.replaces.name}</strong></p>{/if}
 			<ul class="chips" aria-label="Reasons">
-				<li><Chip tone="accent">{Math.round(s.inclusion)}% of decks</Chip></li>
+				{#if s.inclusion > 0}<li><Chip tone="accent">{Math.round(s.inclusion)}% of decks</Chip></li>{/if}
 				{#each detail(s) as r (r)}<li><Chip>{r}</Chip></li>{/each}
 			</ul>
 		</div>
@@ -245,8 +262,14 @@ const fileBase = $derived(slug(savedDeck?.name ?? "deck"));
 						<p class="big"><span data-testid="total">{eur(result.totalEur)}</span> <span class="muted">of {eur(result.budgetEur)}</span></p>
 						<p class="muted">{result.buys.length} {result.buys.length === 1 ? 'card' : 'cards'} to buy · {eur(Math.max(0, result.budgetEur - result.totalEur))} left</p>
 						{#if result.buys.length > 0}<p class="why" data-testid="stop-reason">{result.stop.message}</p>{/if}
+						{#if brackets}
+							<p class="bracket" data-testid="bracket">
+								Bracket {brackets.before.bracket} ({brackets.before.name}){#if brackets.after.bracket !== brackets.before.bracket}{' '}<span aria-hidden="true">→</span><span class="sr">after these swaps:</span>{' '}<strong>{brackets.after.bracket} ({brackets.after.name})</strong>{:else}<span class="muted">, the same after these swaps</span>{/if}<span class="muted">, {brackets.after.gameChangers} Game {brackets.after.gameChangers === 1 ? 'Changer' : 'Changers'}</span>
+							</p>
+						{/if}
 					</div>
 					<div class="bar" role="progressbar" aria-label="Budget spent" aria-valuemin="0" aria-valuemax="100" aria-valuenow={spendPct}><span style="width: {spendPct}%"></span></div>
+					<p class="muted" data-testid="price-note">The more a card costs, the clearer its gain must be, so cards above about €300 are left out on purpose.</p>
 				</div>
 			{/if}
 		</Panel>
@@ -321,6 +344,9 @@ const fileBase = $derived(slug(savedDeck?.name ?? "deck"));
 	.big { margin: 0; font-family: var(--font-display); font-size: var(--text-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
 	.big .muted { font-family: var(--font-body, inherit); font-weight: 500; }
 	.why { margin: 0; font-size: var(--text-sm); color: var(--text); overflow-wrap: anywhere; }
+	.bracket { margin: 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
+	.bracket strong { color: var(--accent-strong); font-weight: 650; }
+	.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 	.bar { height: 0.6rem; border-radius: var(--radius-pill); background: var(--surface-3); overflow: hidden; }
 	.bar span { display: block; height: 100%; background: var(--accent); border-radius: var(--radius-pill); transition: width 0.2s ease; }
 	.cols { display: grid; gap: var(--space-5); grid-template-columns: minmax(0, 1fr); align-items: start; }

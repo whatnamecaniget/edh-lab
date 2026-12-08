@@ -3,7 +3,7 @@ import { gzipSync } from "node:zlib";
 import type { BuiltDeck, CompactCard, EdhrecInput, OwnedCard, RolesInput } from "@edh-lab/core";
 import { addCard, removeCard } from "@edh-lab/core";
 import { describe, expect, it } from "vitest";
-import { getBuildData, loadBuildData } from "./data";
+import { getBuildData, loadBuildData, loadCombos } from "./data";
 import { exportDeck, exportFileName } from "./export";
 import { buildHref, cardCount } from "./library";
 import { groupPicks, mainType } from "./model";
@@ -140,6 +140,69 @@ describe("swap suggestions", () => {
     const deck = generate(cmdr, params, inputs);
     expect(suggestSwaps(deck, { ...ctx(deck, 5), edhrec: { commanders: {} } })).toEqual([]);
   });
+
+  it("T-149: never suggests cutting an upgrade, a combo piece or a power card", () => {
+    const base = generate(cmdr, params, inputs);
+    const ring = card({
+      oid: "one-ring",
+      name: "The One Ring",
+      type: "Legendary Artifact",
+      ci: "",
+      eur: 100,
+    });
+    let deck = removeCard(base, base.picks.find((p) => !p.land)?.card.oid as string);
+    deck = addCard(deck, ring, roles, { source: "buy", eur: 100 });
+    const [first, second] = deck.picks.filter((p) => !p.land && p.card.oid !== ring.oid);
+    const picks = deck.picks.map((p) =>
+      p === first ? { ...p, why: "upgrade" as const } : p === second ? { ...p, why: "combo" as const } : p,
+    );
+    deck = { ...deck, picks };
+    const s = suggestSwaps(deck, {
+      ...ctx(deck, 50),
+      owned: new Map(reds.map((c) => [c.oid, 1])),
+      limit: 99,
+    });
+    expect(s.length).toBeGreaterThan(0);
+    const outs = s.map((x) => x.out.card.oid);
+    expect(outs).not.toContain(ring.oid);
+    expect(outs).not.toContain(first?.card.oid);
+    expect(outs).not.toContain(second?.card.oid);
+  });
+});
+
+describe("T-149: combos", () => {
+  it("generate passes the combos on: a card that completes one with the commander comes first", () => {
+    const piece = reds[80] as CompactCard;
+    const combos = [
+      {
+        id: "k",
+        cards: [
+          { name: cmdr.name, oracleId: cmdr.oid },
+          { name: piece.name, oracleId: piece.oid },
+        ],
+        produces: ["Infinite damage"],
+        identity: "R",
+      },
+    ];
+    const e: EdhrecInput = {
+      commanders: {
+        cmd: {
+          ...(edhrec.commanders.cmd as EdhrecInput["commanders"][string]),
+          cards: reds.map((c, i) => [c.oid, i === 80 ? 20 : 80 - i * 0.8, 0] as const),
+        },
+      },
+    };
+    const plain = generate(cmdr, params, { ...inputs, edhrec: e, owned: [] });
+    expect(plain.picks.some((p) => p.card.oid === piece.oid)).toBe(false);
+    const withCombos = generate(
+      cmdr,
+      { ...params, budgetEur: 10 },
+      { ...inputs, edhrec: e, owned: [], combos },
+    );
+    const pick = withCombos.picks.find((p) => p.card.oid === piece.oid);
+    expect(pick?.why).toBe("combo");
+    expect(pick?.reason).toMatch(/^Combo with Alpha, the Test: Infinite damage\./);
+  });
 });
 
 describe("save and restore", () => {
@@ -233,6 +296,22 @@ describe("data loader", () => {
     expect(d.hasEdhrec && d.hasRoles).toBe(true);
     expect(d.edhrec.commanders.cmd?.cards.length).toBe(90);
     expect(d.roles.ramp?.length).toBe(12);
+    // Combos load apart (loadCombos): the page does not wait for them.
+    expect("combos" in d).toBe(false);
+    expect(await loadCombos(fetchFn, "/edh-lab")).toBeNull();
+  });
+
+  it("T-149: reads the gzipped combos file", async () => {
+    const combos = [{ id: "k", cards: [], produces: ["Win"], identity: "R" }];
+    const fetchFn = (async (url: string) =>
+      url.endsWith("combos.json.gz")
+        ? ok(new Uint8Array(gzipSync(JSON.stringify(combos))))
+        : url.endsWith("edhrec.json.gz")
+          ? ok(new Uint8Array(gzipSync(JSON.stringify(edhrec))))
+          : ok(JSON.stringify(roles))) as unknown as typeof fetch;
+    expect(await loadCombos(fetchFn, "/edh-lab")).toEqual(combos);
+    const missing = (async () => ({ ok: false, status: 404 }) as Response) as unknown as typeof fetch;
+    expect(await loadCombos(missing, "/edh-lab")).toBeNull();
   });
 
   it("a missing file is reported and replaced by an empty one", async () => {
@@ -249,6 +328,7 @@ describe("data loader", () => {
     }) as unknown as typeof fetch;
     await getBuildData(fetchFn, "");
     await getBuildData(fetchFn, "");
+    // Two files (EDHREC and roles), fetched again on the second call; combos load apart.
     expect(calls).toBe(4);
   });
 });

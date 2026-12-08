@@ -118,7 +118,7 @@ function worth(deck: BuiltDeck, cards: readonly Entry[], edhrec: EdhrecInput, ro
       continue;
     }
     w += q * qty;
-    const rs = picked.get(card.oid) ?? cleanRoles(roleOf.get(card.oid) ?? [], false);
+    const rs = picked.get(card.oid) ?? cleanRoles(roleOf.get(card.oid) ?? [], false, card);
     for (const r of rs) counts.set(r, (counts.get(r) ?? 0) + qty);
   }
   for (const r of deck.roles) {

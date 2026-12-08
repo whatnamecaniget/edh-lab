@@ -1,4 +1,4 @@
-import type { EdhrecInput, RolesInput } from "@edh-lab/core";
+import type { ComboInput, EdhrecInput, RolesInput } from "@edh-lab/core";
 import { fetchJson, sharedMemo } from "$lib/commanders/feeds";
 
 /** The two data-branch files the deck builder needs beyond cards.json.gz. Both are optional. */
@@ -47,4 +47,33 @@ export function getBuildData(fetchFn: typeof fetch, base: string): Promise<Build
     return d;
   });
   return cached;
+}
+
+/**
+ * Commander Spellbook combos (`combos.json.gz`, about 2 MB): cards that complete one with the commander come
+ * first, and the bracket counts them. Loaded apart, after the page is ready, so it never holds the page up;
+ * a missing or broken file gives no combos.
+ */
+export async function loadCombos(
+  fetchFn: typeof fetch,
+  base: string,
+  memo?: Map<string, Promise<unknown>>,
+): Promise<ComboInput[] | null> {
+  try {
+    const v = await fetchJson<unknown>({ fetch: fetchFn, base, memo }, "combos.json.gz");
+    return Array.isArray(v) ? (v as ComboInput[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+let combosCached: Promise<ComboInput[] | null> | null = null;
+
+/** In-memory cache for the page session; a failure is not cached. */
+export function getCombos(fetchFn: typeof fetch, base: string): Promise<ComboInput[] | null> {
+  combosCached ??= loadCombos(fetchFn, base, sharedMemo).then((c) => {
+    if (c === null) combosCached = null;
+    return c;
+  });
+  return combosCached;
 }

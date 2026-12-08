@@ -1,5 +1,12 @@
 <script lang="ts">
-import { addCard, type BuiltDeck, type CompactCard, removeCard, swapCards } from "@edh-lab/core";
+import {
+  addCard,
+  type BuiltDeck,
+  type ComboInput,
+  type CompactCard,
+  removeCard,
+  swapCards,
+} from "@edh-lab/core";
 import { onMount, tick } from "svelte";
 import { base } from "$app/paths";
 import { CollectionStore } from "$lib/collection/store";
@@ -16,7 +23,7 @@ import Skeleton from "$lib/components/Skeleton.svelte";
 import { cardData } from "$lib/data/cardData.svelte";
 import CommanderPicker from "./CommanderPicker.svelte";
 import DeckView from "./DeckView.svelte";
-import { type BuildData, getBuildData } from "./data";
+import { type BuildData, getBuildData, getCombos } from "./data";
 import { EXPORT_FORMATS, type ExportFormat, exportDeck, exportFileName } from "./export";
 import { eur } from "./model";
 import { canHavePartner, pairsWith } from "./partners";
@@ -30,6 +37,8 @@ let loadError = $state("");
 let storeError = $state("");
 let owned = $state.raw<ReadonlyMap<string, number>>(new Map());
 let data = $state.raw<BuildData | null>(null);
+/** Spellbook combos, loaded after the page is ready; until then decks are built without them. */
+let combos = $state.raw<readonly ComboInput[]>([]);
 let saved = $state.raw<SavedDeck[]>([]);
 let store: DeckStore | null = null;
 
@@ -63,6 +72,7 @@ const inputs = $derived.by((): BuildInputs | null =>
         owned: [...owned].map(([oid, qty]) => ({ oid, qty })),
         edhrec: data.edhrec,
         roles: data.roles,
+        combos,
       }
     : null,
 );
@@ -118,6 +128,9 @@ onMount(() => {
       notice = keep;
     }
     ready = true;
+    void getCombos((i, init) => fetch(i, init), base).then((c) => {
+      if (c) combos = c;
+    });
   })();
   return () => store?.close();
 });
@@ -348,7 +361,7 @@ const download = (): void => {
 	{/if}
 {/snippet}
 
-<div class="stack">
+<div class="stack" data-combos={combos.length}>
 	{#if loadError}
 		<div data-testid="build-error">
 			<Banner tone="error" title="Could not load your data">{loadError}</Banner>
@@ -457,6 +470,7 @@ const download = (): void => {
 				{owned}
 				edhrec={data?.edhrec ?? { commanders: {} }}
 				roles={data?.roles ?? {}}
+				{combos}
 				budgetEur={budget}
 				{onremove}
 				{onadd}

@@ -1,4 +1,13 @@
-/** Pure helpers for the upgrader page: budget input handling and the remembered settings. */
+/** Pure helpers for the upgrader page: budget input handling, the remembered settings and the bracket. */
+import {
+  type BracketEstimate,
+  type BuiltDeck,
+  bracketCombos,
+  type ComboInput,
+  type CompactCard,
+  deckBracket,
+  estimateBracket,
+} from "@edh-lab/core";
 
 export const MAX_BUDGET = 5000;
 export const DEFAULT_BUDGET = 25;
@@ -80,3 +89,45 @@ export const slug = (s: string): string =>
     .normalize("NFKD")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "") || "deck";
+
+/** A swap as the upgrader lists it: the card in and the one it replaces (one copy, for a basic land). */
+export interface SwapLike {
+  card: CompactCard;
+  replaces?: CompactCard;
+}
+
+/**
+ * The deck's bracket now and after the swaps (T-149), so a jump in power shows. Combos are counted when
+ * `combos` is given.
+ */
+export function bracketsFor(
+  deck: BuiltDeck,
+  swaps: readonly SwapLike[],
+  combos?: readonly ComboInput[],
+): { before: BracketEstimate; after: BracketEstimate } {
+  const qty = new Map<string, { card: CompactCard; qty: number }>();
+  for (const c of deck.commanders) qty.set(c.oid, { card: c, qty: 1 });
+  for (const p of deck.picks)
+    qty.set(p.card.oid, { card: p.card, qty: (qty.get(p.card.oid)?.qty ?? 0) + p.qty });
+  for (const s of swaps) {
+    const out = s.replaces ? qty.get(s.replaces.oid) : undefined;
+    if (out) out.qty -= 1;
+    qty.set(s.card.oid, { card: s.card, qty: (qty.get(s.card.oid)?.qty ?? 0) + 1 });
+  }
+  const entries = [...qty.values()].filter((e) => e.qty > 0);
+  const oids = new Set(entries.map((e) => e.card.oid));
+  const after = estimateBracket(
+    combos
+      ? {
+          entries,
+          comboCount: bracketCombos(
+            oids,
+            deck.colourIdentity,
+            combos,
+            new Set(deck.commanders.map((c) => c.oid)),
+          ).length,
+        }
+      : { entries },
+  );
+  return { before: deckBracket(deck, combos), after };
+}
