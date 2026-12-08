@@ -1247,7 +1247,7 @@ commands: pnpm check && pnpm test && pnpm build
 
 ### T-145 Your saved decks, easy to find
 
-phase: P2 · priority: 1 · deps: none · model: sonnet/medium · status: todo
+phase: P2 · priority: 1 · deps: none · model: sonnet/medium · status: doing
 paths: apps/web/src/routes/decks/+page.svelte, apps/web/src/lib/deckbuild/ (UI and a new list component), apps/web/src/lib/deckcheck/, apps/web/e2e/ deck specs
 goal: Owner feedback 2026-12-08: "I can't really check a saved deck, there's no tab for that." Today the only list is at the bottom of /decks/build and it is hidden once a deck is open, which happens automatically (DeckBuilder.svelte:109-110, :378).
 acceptance:
@@ -1265,7 +1265,7 @@ status: dropped. Owner, 2026-12-08: combos need not be forced in when they are w
 
 ### T-148 The upgrader uses the budget
 
-phase: P2 · priority: 1 · deps: none · model: opus/high (review opus/high) · status: todo
+phase: P2 · priority: 1 · deps: none · model: opus/high (review opus/high) · status: doing
 paths: packages/core/src/upgrade/, packages/core/test/upgrade/, apps/web/src/lib/upgrade/, apps/web/e2e/ upgrade spec
 goal: Owner feedback 2026-12-08: "not proposing any upgrades even when setting a big budget, budget stays unspent". Measured causes (real data, made-up collections): UI budget and per-card cap clamp to 200 EUR (upgrade/model.ts:3,23,30); at most 15 buys, cheap first (upgrade.ts:172,271); basics and lands are never cut (upgrade.ts:135,206); a same-role swap loses 0.15 at the role cap, more than the 0.1 threshold (upgrade.ts:128-129,174); with 2000 EUR runs spent 0 to 486.
 acceptance:
