@@ -12,3 +12,4 @@
 
 - 2026-12-08 · Shared pod table approved by the owner; build it (T-140..T-143) · public-relay signalling, no server of our own.
 - 2026-12-08 · The upgrader never cuts an owned nonbasic land; bought lands replace basics only, keeping at least 10 basics · inclusion alone advised cutting premium lands.
+- 2026-12-08 · Upgrades also draw on EDHREC's expensive-decks view; no Moxfield scraping without its permission · owner wants high-value cards considered when the budget allows.

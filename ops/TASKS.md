@@ -1463,3 +1463,33 @@ acceptance:
 - the card-pool caches are keyed on the array object (stale if it is mutated in place).
 
 commands: pnpm check && pnpm test && pnpm build
+
+### T-153 Fetch what expensive decks play
+
+phase: P2 · priority: 1 · deps: T-149 · model: sonnet/medium (review opus/high) · status: todo
+paths: packages/data/src/edhrec/, packages/data/test/ or the colocated tests, .github/workflows/ data workflows, packages/core/src/rank/types.ts
+goal: Owner feedback 2026-12-08: "it doesnt have to be only faster, there is lots of expensive high value cards. If edhrec or moxfield list any cards that are expensive but make the deck more reliable, faster, higher the chances of winning, then builder should consider if budget allows and its compatible with the deck". Popularity over all decks hides expensive cards because many players cannot afford them. EDHREC has a "Budget: Expensive" view per commander (the most expensive 10% of its decks); store its cards next to the normal list.
+acceptance:
+
+- first confirm the JSON address and shape of the expensive view in Actions (sessions cannot reach EDHREC; the address is not verified).
+- for each fetched commander and pair: inclusion and synergy from the expensive view, in the data file the app already loads or a lazy one; missing pages are fine; size stays within the existing ceiling.
+- same politeness as now (1 request per second, weekly, stop on blocking). This adds about one request per commander.
+- a data run publishes it and a spot check shows cards for 3 commanders.
+
+notes: Moxfield has no official public API as far as a search found; do not scrape it without its permission.
+commands: pnpm check && pnpm test && pnpm build
+
+### T-154 The builder buys expensive cards that make the deck better
+
+phase: P2 · priority: 1 · deps: T-153 · model: opus/high (review opus/high) · status: todo
+paths: packages/core/src/build/, packages/core/src/upgrade/, packages/core/test/, apps/web/src/lib/deckbuild/, apps/web/src/lib/upgrade/
+goal: Same feedback. "Better" is more reliable, faster or more likely to win, not only faster in the goldfish (which cannot see interaction, protection or card quality).
+acceptance:
+
+- cards that expensive decks of this commander play are candidates when affordable, in colour identity, legal and fitting the deck.
+- price only limits what fits the budget. Remove the T-149 rule "a swap must gain 0.1 plus 0.1 per 100 EUR": it leaves out every card above about 300 EUR and contradicts T-149's own design ("judged without a price penalty"). Remove its UI sentence too.
+- a large budget gets used while worthy cards remain; what is left over is explained.
+- small budgets keep today's behaviour; lasting mana sources are not traded for one-shot cards; the deck's theme is kept (see T-152).
+- report real-data decks at 200, 2000 and 5000 EUR with every upgrade listed, for 5 commanders, for the owner to judge.
+
+commands: pnpm check && pnpm test && pnpm build

@@ -7,7 +7,7 @@ Done: T-149 merged 2191d4b (follow-ups: T-152). Old agent worktrees removed (own
 Next:
 
 1. Check CI on main in ci-status:latest.json (T-149 changes the builder and upgrader; Lighthouse and screenshots).
-2. T-144 (guide wording, small), then T-147. T-152 and T-150 after.
+2. NEW owner feedback (expensive high-value cards): T-153 (data), then T-154 (builder). While T-153's data run is going, T-144 (small). Then T-147, T-152, T-150.
 3. T-141..T-143 stay blocked. The owner's mobile data test failed (no TURN relay). They asked what a relay account is and have not chosen: free relay account (recommended), send game data over the public Nostr relays (no account), or Wi-Fi only. A friend in another home is also untested.
 
 Gotchas:
