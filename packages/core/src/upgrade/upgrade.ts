@@ -2,7 +2,8 @@
  * Budget upgrader (F6). Suggests swaps for a built deck: a card the deck lacks comes in, one of its weakest
  * cards goes out. Cards you already own are free swaps, listed apart; buys are limited by a EUR budget.
  * With `lands`, spare basic lands (beyond the land target) make room for spells, and once the deck is at its
- * land target bought lands replace basic lands, keeping colour sources and a floor of basics (never a land
+ * land target (or no spare basic can leave) bought lands replace basic lands, keeping colour sources and a
+ * floor of basics (never a land
  * that always enters tapped and makes fewer than 3 of the deck's colours); a nonbasic land in the deck
  * never leaves (see swaps.ts for the rules and the quality model).
  *
@@ -68,7 +69,8 @@ export interface UpgradeOptions {
   exclude?: readonly string[];
   /**
    * Also swap lands: spare basic lands make room for spells, and lands replace basic lands (one copy each)
-   * once the deck is at its land target, keeping colour sources and a floor of basics; a land that always
+   * once the deck is at its land target or no spare basic can leave, keeping colour sources and a floor of
+   * basics; a land that always
    * enters tapped and makes fewer than 3 of the deck's colours never comes in, and a nonbasic land in the
    * deck never leaves (see swaps.ts). Default false (spells only; a swap's `replaces` is then never a land,
    * which the optimiser's variant builder relies on).

@@ -1,7 +1,7 @@
 /**
  * T-148: the upgrader uses the budget. Big budgets buy more (no cap of 15, no 200 EUR clamp in core), spare
  * basics make room for spells, lands can be upgraded without losing colour sources (once the deck is at its
- * land target, keeping a floor of basics, never with a tapped land that makes under 3 of the deck's
+ * land target or no spare basic can leave, keeping a floor of basics, never with a tapped land that makes under 3 of the deck's
  * colours; the real-data sample gets its lands' oracle text from sample-text.json), a same-role swap at
  * the cap is not penalised, a larger budget never gives a worse deck, small budgets are at least as good as
  * the old upgrader (frozen in legacy.ts), and the result says why it stopped.
@@ -384,6 +384,39 @@ describe("T-148: the upgrader uses the budget", () => {
       for (const c of ["B", "R"]) expect(src[c] ?? 0).toBeGreaterThanOrEqual(Math.ceil(0.85 * 0.5 * 37));
     });
 
+    it("a thin five-colour deck held above its land target by the colour floors buys lands, then ends at the target", () => {
+      // 5 colours × 8 sources need 40 basics: spare basics alone stop at 40 lands for a 37 target.
+      const spells = Array.from({ length: 10 }, (_, i) =>
+        mk({ name: `Own Spell ${i}`, ci: "WUBRG"[i % 5] as string }),
+      );
+      const tower = mk({
+        name: "Test Tower",
+        type: "Land",
+        text: "{T}: Add one mana of any color in your commander's color identity.",
+        eur: 1,
+      });
+      const duals = ["WU", "UB", "BR", "RG", "GW"].map((ci) =>
+        mk({ name: `Test Dual ${ci}`, ci, type: "Land", eur: 2 }),
+      );
+      const w = thin("WUBRG", spells, [tower, ...duals]);
+      expect(w.deck.stats.lands).toBeGreaterThan(80);
+      const r = suggestUpgrades(w.deck, w.own, w.world, w.edhrec, {}, new Map(), {
+        budgetEur: 5000,
+        lands: true,
+      });
+      const cards = applySwaps(w.deck, swapsOf(r));
+      expect(landCount(cards)).toBe(37);
+      const bought = swapsOf(r)
+        .filter((x) => isLand(x.card))
+        .map((x) => x.card.name)
+        .sort();
+      expect(bought).toEqual([tower, ...duals].map((c) => c.name).sort());
+      // "Nothing else is clearly better" is true: every better land is in.
+      expect(r.stop.kind).toBe("no-better");
+      const src = sources(w.deck, cards);
+      for (const c of "WUBRG") expect(src[c] ?? 0, c).toBeGreaterThanOrEqual(8);
+    });
+
     it("a nonbasic land in the deck never leaves: bought lands replace basic lands only", () => {
       for (const s of all) {
         const p = plan(s, { lands: true });
@@ -523,7 +556,7 @@ describe("T-148: the upgrader uses the budget", () => {
       s.deck.commanders.filter(searchesForBasic).length +
       cards.reduce((n, e) => n + (searchesForBasic(e.card) ? e.qty : 0), 0);
 
-    it("spare basics go to spells first: no land replaces a basic while the deck has more lands than its target (real data)", {
+    it("spare basics go to spells first: no land replaces a basic above the land target while a spare basic can leave (real data)", {
       timeout: 60_000,
     }, () => {
       let over = 0;
@@ -534,8 +567,9 @@ describe("T-148: the upgrader uses the budget", () => {
         for (const b of LAND_BUDGETS) {
           const swaps = swapsOf(p.forBudget(b));
           const lands = landCount(applySwaps(s.deck, swaps));
-          // The land count only falls (a spare basic leaves for a spell) or stays (a land for a basic): a
-          // land coming in at any point means the deck was at its target then, and it stays there.
+          // The land count only falls (a spare basic leaves for a spell) or stays (a land for a basic). In
+          // these decks the floors never hold spare basics above the target, so a land comes in only once
+          // the deck is at its target, and it stays there (the five-colour case above is the exception).
           if (swaps.some((x) => isLand(x.card))) expect(lands, `${s.name} €${b}`).toBeLessThanOrEqual(target);
           expect(lands, `${s.name} €${b}`).toBeGreaterThanOrEqual(Math.min(start, target));
         }

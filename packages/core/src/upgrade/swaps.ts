@@ -11,9 +11,9 @@
  * (one beyond the land target, holding a spell's slot) is worth −0.2, so any listed spell beats it.
  *
  * Lands (opt-in): a nonbasic land in the deck never leaves. Spare basics can leave for spells. A land can
- * replace one copy of a basic land only once the deck is at its land target (spare basics go to spells
- * first), and never when it always enters tapped and makes fewer than 3 of the deck's colours. Every swap
- * keeps:
+ * replace one copy of a basic land only once the deck is at its land target, or while no spare basic can
+ * leave (spare basics go to spells first), and never when it always enters tapped and makes fewer than 3
+ * of the deck's colours. Every swap keeps:
  * - each colour of the identity at or above its floor (the lower of its sources at the start and the
  *   higher of 8 and 85 % of its pip share of the land target; pips of the spells and the commander, each
  *   colour at least 15 %);
@@ -421,11 +421,13 @@ const searchDelta = (c: InCard, o: OutCard): number => Number(c.searches) - Numb
 
 /**
  * A land can replace a basic land only with the deck at or below its land target (spare basics leave for
- * spells first), and not when it always enters tapped and makes fewer than 3 of the deck's colours.
+ * spells first), or above it when no spare basic can leave (the colour or basic floors hold them: a thin
+ * five-colour deck needs 40 basics for 8 sources a colour, so only a better land lets spells in), and not
+ * when it always enters tapped and makes fewer than 3 of the deck's colours.
  */
-const landMayComeIn = (c: InCard, st: DeckState, eng: Engine): boolean =>
+const landMayComeIn = (c: InCard, outs: Outs, st: DeckState, eng: Engine): boolean =>
   eng.lands &&
-  st.landCount <= eng.landTarget &&
+  (st.landCount <= eng.landTarget || !outs.spareOpen) &&
   !(c.tapped && c.makes.length < 3) &&
   basicsSound(st, eng, 1, 0);
 
@@ -462,6 +464,8 @@ interface Outs {
   basics: OutCard[];
   /** Lowest base quality of a basic land that can leave (+Infinity for none). */
   basicFloor: number;
+  /** A spare basic land can leave for a spell now. */
+  spareOpen: boolean;
 }
 
 function outsNow(st: DeckState, eng: Engine): Outs {
@@ -477,7 +481,7 @@ function outsNow(st: DeckState, eng: Engine): Outs {
   basics.sort((a, b) => byName(a.card, b.card));
   let basicFloor = Number.POSITIVE_INFINITY;
   for (const o of basics) basicFloor = Math.min(basicFloor, o.base);
-  return { spells, basics, basicFloor };
+  return { spells, basics, basicFloor, spareOpen: spare !== undefined };
 }
 
 export const byName = (a: CompactCard, b: CompactCard): number =>
@@ -485,7 +489,7 @@ export const byName = (a: CompactCard, b: CompactCard): number =>
 
 /** Most `c` can gain this step, whatever leaves (cheap; for skipping cards). */
 function gainUpper(c: InCard, outs: Outs, st: DeckState, eng: Engine): number {
-  if (c.land) return landMayComeIn(c, st, eng) ? c.base - outs.basicFloor : Number.NEGATIVE_INFINITY;
+  if (c.land) return landMayComeIn(c, outs, st, eng) ? c.base - outs.basicFloor : Number.NEGATIVE_INFINITY;
   const weakest = outs.spells[0];
   return weakest ? inUpper(c, st, eng) - weakest.worth : Number.NEGATIVE_INFINITY;
 }
@@ -504,7 +508,7 @@ function pairFor(c: InCard, outs: Outs, st: DeckState, eng: Engine): Pair | unde
     }
     return best;
   }
-  if (!landMayComeIn(c, st, eng) || !basicsSound(st, eng, 1, Number(c.searches))) return undefined;
+  if (!landMayComeIn(c, outs, st, eng) || !basicsSound(st, eng, 1, Number(c.searches))) return undefined;
   for (const o of outs.basics) {
     if (!coloursSound(st, eng, o.mask, c.mask)) continue;
     const gain = c.base - o.base;
