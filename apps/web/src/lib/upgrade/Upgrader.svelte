@@ -2,7 +2,7 @@
 import {
   type BuiltDeck,
   type CompactCard,
-  suggestUpgrades,
+  planUpgrades,
   toCardmarketWants,
   toCsv,
   type UpgradeSuggestion,
@@ -26,6 +26,8 @@ import { eur } from "$lib/deckbuild/model";
 import { restoreDeck } from "$lib/deckbuild/session";
 import { DeckStore, type SavedDeck } from "$lib/deckbuild/store";
 import {
+  BUDGET_STOPS,
+  budgetAt,
   MAX_BUDGET,
   normaliseBudget,
   normaliseCap,
@@ -33,6 +35,7 @@ import {
   parsePrefs,
   serialisePrefs,
   slug,
+  stopIndex,
 } from "./model";
 
 let ready = $state(false);
@@ -45,6 +48,7 @@ let data = $state.raw<BuildData | null>(null);
 let deckId = $state<string>("");
 let budget = $state(25);
 let capText = $state("");
+const CAP_DELAY_MS = 400;
 let copied = $state(false);
 
 const cardMap = $derived(new Map(cardData.cards.map((c) => [c.oid, c])));
@@ -58,19 +62,32 @@ const deck = $derived.by((): BuiltDeck | null => {
     roles: data.roles,
   });
 });
-const cap = $derived(normaliseCap(capText));
-const result = $derived.by(() => {
+// Each new card limit rebuilds the plan, so it applies once typing stops.
+let cap = $state<number | null>(null);
+$effect(() => {
+  const next = normaliseCap(capText);
+  if (next === cap) return;
+  const t = setTimeout(() => {
+    cap = next;
+  }, CAP_DELAY_MS);
+  return () => clearTimeout(t);
+});
+// One plan per deck and card limit: moving the budget reuses its work.
+const plan = $derived.by(() => {
   if (!deck || !data) return null;
-  return suggestUpgrades(
+  return planUpgrades(
     deck,
     [...owned].map(([oid, qty]) => ({ oid, qty })),
     cardMap,
     data.edhrec,
     data.roles,
     new Map(),
-    { budgetEur: budget, ...(cap !== null ? { maxCardEur: cap } : {}) },
+    { lands: true, ...(cap !== null ? { maxCardEur: cap } : {}) },
   );
 });
+const result = $derived(plan ? plan.forBudget(budget) : null);
+const lastStop = BUDGET_STOPS.length - 1;
+const sliderAt = $derived(stopIndex(budget));
 const wants = $derived(result ? toCardmarketWants(result.buys) : "");
 const spendPct = $derived(
   result && budget > 0 ? Math.min(100, Math.round((result.totalEur / budget) * 100)) : 0,
@@ -109,6 +126,7 @@ onMount(() => {
     }
     budget = prefs.budgetEur;
     capText = prefs.capEur === null ? "" : String(prefs.capEur);
+    cap = prefs.capEur;
     const wanted = new URLSearchParams(location.search).get("deck");
     const pickId = [wanted, prefs.deckId].find((id) => id && saved.some((s) => s.id === id));
     if (wanted && !saved.some((s) => s.id === wanted)) notice = "That deck is not saved on this device.";
@@ -215,7 +233,7 @@ const fileBase = $derived(slug(savedDeck?.name ?? "deck"));
 				<div class="budget">
 					<label for="budget-range">Budget (EUR)</label>
 					<div class="bline">
-						<input id="budget-range" class="range" type="range" min="0" max={MAX_BUDGET} step="1" value={budget} oninput={(e) => setBudget(e.currentTarget.value)} style="--pct: {(budget / MAX_BUDGET) * 100}%" />
+						<input id="budget-range" class="range" type="range" min="0" max={lastStop} step="1" value={sliderAt} aria-valuetext={eur(budget)} oninput={(e) => { budget = budgetAt(Number(e.currentTarget.value)); }} style="--pct: {(sliderAt / lastStop) * 100}%" />
 						<input class="num" type="number" min="0" max={MAX_BUDGET} step="0.5" inputmode="decimal" aria-label="Budget in euros" value={budget} oninput={(e) => setBudget(e.currentTarget.value)} onchange={(e) => { e.currentTarget.value = String(budget); }} />
 					</div>
 				</div>
@@ -226,6 +244,7 @@ const fileBase = $derived(slug(savedDeck?.name ?? "deck"));
 					<div class="spendtext">
 						<p class="big"><span data-testid="total">{eur(result.totalEur)}</span> <span class="muted">of {eur(result.budgetEur)}</span></p>
 						<p class="muted">{result.buys.length} {result.buys.length === 1 ? 'card' : 'cards'} to buy · {eur(Math.max(0, result.budgetEur - result.totalEur))} left</p>
+						{#if result.buys.length > 0}<p class="why" data-testid="stop-reason">{result.stop.message}</p>{/if}
 					</div>
 					<div class="bar" role="progressbar" aria-label="Budget spent" aria-valuemin="0" aria-valuemax="100" aria-valuenow={spendPct}><span style="width: {spendPct}%"></span></div>
 				</div>
@@ -239,7 +258,7 @@ const fileBase = $derived(slug(savedDeck?.name ?? "deck"));
 				<Panel as="section" aria-labelledby="buy-h" class="area-buys" data-testid="buys">
 					<h2 id="buy-h">Worth buying</h2>
 					{#if result.buys.length === 0}
-						<p class="muted" data-testid="buys-empty">Nothing to buy at this budget. Raise it, or lift the per-card limit.</p>
+						<p class="muted" data-testid="buys-empty">{result.stop.message}</p>
 					{:else}
 						<ol class="list">
 							{#each result.buys as s (s.card.oid)}{@render row(s, 'buy')}{/each}
@@ -301,6 +320,7 @@ const fileBase = $derived(slug(savedDeck?.name ?? "deck"));
 	.spend { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--line); display: grid; gap: var(--space-3); }
 	.big { margin: 0; font-family: var(--font-display); font-size: var(--text-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
 	.big .muted { font-family: var(--font-body, inherit); font-weight: 500; }
+	.why { margin: 0; font-size: var(--text-sm); color: var(--text); overflow-wrap: anywhere; }
 	.bar { height: 0.6rem; border-radius: var(--radius-pill); background: var(--surface-3); overflow: hidden; }
 	.bar span { display: block; height: 100%; background: var(--accent); border-radius: var(--radius-pill); transition: width 0.2s ease; }
 	.cols { display: grid; gap: var(--space-5); grid-template-columns: minmax(0, 1fr); align-items: start; }

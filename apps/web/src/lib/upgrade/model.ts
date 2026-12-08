@@ -1,8 +1,34 @@
 /** Pure helpers for the upgrader page: budget input handling and the remembered settings. */
 
-export const MAX_BUDGET = 200;
+export const MAX_BUDGET = 5000;
 export const DEFAULT_BUDGET = 25;
 export const PREFS_KEY = "edh-upgrade-prefs";
+
+/** Budgets the slider can land on: 1 euro steps up to 30, then coarser up to MAX_BUDGET. */
+export const BUDGET_STOPS: readonly number[] = (() => {
+  const out: number[] = [];
+  const run = (from: number, to: number, step: number): void => {
+    for (let b = from; b <= to; b += step) out.push(b);
+  };
+  run(0, 30, 1);
+  run(35, 100, 5);
+  run(110, 300, 10);
+  run(325, 1000, 25);
+  run(1050, 2000, 50);
+  run(2100, MAX_BUDGET, 100);
+  return out;
+})();
+
+/** The budget at a slider position (clamped to the stops). */
+export const budgetAt = (index: number): number =>
+  BUDGET_STOPS[Math.min(BUDGET_STOPS.length - 1, Math.max(0, Math.round(index)))] ?? 0;
+
+/** The slider position for a budget: the highest stop at or below it. */
+export function stopIndex(budget: number): number {
+  let i = 0;
+  while (i + 1 < BUDGET_STOPS.length && (BUDGET_STOPS[i + 1] ?? Number.POSITIVE_INFINITY) <= budget) i += 1;
+  return i;
+}
 
 export interface UpgradePrefs {
   deckId: string | null;

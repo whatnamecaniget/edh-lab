@@ -283,12 +283,13 @@ describe("exports", () => {
       card: sol,
       replaces: mk({ name: "Filler" }),
       valueScore: 12.5,
+      gain: 0.5,
       reasons: [],
       eur: 1.5,
       inclusion: 90,
       synergy: 0.1,
     },
-    { card: dfc, valueScore: 3, reasons: [], eur: 2, inclusion: 40, synergy: 0 },
+    { card: dfc, valueScore: 3, gain: 0.1, reasons: [], eur: 2, inclusion: 40, synergy: 0 },
   ];
 
   it("Cardmarket Wants: one '<qty> <name>' line per card, full double-faced name", () => {
