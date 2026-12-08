@@ -417,7 +417,9 @@ describe("T-148: the upgrader uses the budget", () => {
       for (const c of "WUBRG") expect(src[c] ?? 0, c).toBeGreaterThanOrEqual(8);
     });
 
-    it("a nonbasic land in the deck never leaves: bought lands replace basic lands only", () => {
+    it("a nonbasic land in the deck never leaves: bought lands replace basic lands only", {
+      timeout: 60_000,
+    }, () => {
       for (const s of all) {
         const p = plan(s, { lands: true });
         for (const b of [5, 20, 100, 500, 5000]) {

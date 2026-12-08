@@ -21,14 +21,18 @@ const zeroColours = (): Record<Colour, number> => ({ W: 0, U: 0, B: 0, R: 0, G: 
 
 const ANY_COLOUR = /\bmana of any (?:one )?colou?r\b|\bany colou?r of mana\b/i;
 
+/** CR 106.6: mana that can be spent only on some spells ("Spend this mana only to cast ..."). */
+const RESTRICTED = /\bspend this mana only\b/i;
+
 /**
  * Colours of the deck's identity that a land makes: its colour identity and basic land types (CR 305.6),
- * plus the whole identity for "mana of any color" lands (Command Tower). Fetch lands and other lands whose
- * colours are not in their identity count as colourless.
+ * plus the whole identity for "mana of any color" lands (Command Tower), unless that mana can only be spent
+ * on some spells (CR 106.6: The Seedcore). Fetch lands and other lands whose colours are not in their
+ * identity count as colourless.
  */
 export function landColours(card: CompactCard, identity: ColourString): ColourString {
   if (!isLand(card)) return "";
-  const any = cardRulesLines(card).some((l) => ANY_COLOUR.test(l));
+  const any = cardRulesLines(card).some((l) => ANY_COLOUR.test(l) && !RESTRICTED.test(l));
   const made = normaliseColours(card.ci + basicLandTypeColours(card) + (any ? identity : ""));
   return [...made].filter((c) => identity.includes(c)).join("");
 }

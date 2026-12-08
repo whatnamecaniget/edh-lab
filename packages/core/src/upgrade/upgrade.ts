@@ -17,8 +17,16 @@
  * For a budget, the answer that improves the deck most wins (ties: less spent). No answer depends on the
  * budget except through how far it can top up, which only grows with the budget, so a larger budget never
  * gives a worse deck; planUpgrades reuses the work across budgets. Pure and deterministic (ties on name).
+ *
+ * Power mode (T-149, `power`): the cards on the power list (build/power.ts) are offered even when the
+ * commander's page does not list them, and with `lands` so are lands off the page that make 2 or more of
+ * the deck's colours and do not always enter tapped; power cards are worth at least POWER_QUALITY and never
+ * leave; a swap must gain 0.1 more per 100 EUR it costs. With `combos`, a card on the page (at least
+ * COMBO_MIN_INCLUSION %) that completes a combo with what is in the deck gains COMBO_BONUS.
  */
 
+import { COMBO_MIN_INCLUSION, type ComboLink, comboLinks } from "../build/combos.ts";
+import { fitsIdentity, isDeckLegal, isPowerCard, POWER_QUALITY, powerCardsFor } from "../build/power.ts";
 import { BUILD_ROLES, cleanRoles, DEFAULT_ROLE_TAGS } from "../build/targets.ts";
 import type { BuildRole, BuiltDeck } from "../build/types.ts";
 import type { CompactCard } from "../card.ts";
@@ -26,7 +34,7 @@ import { isBasicLand, isLand } from "../card-helpers.ts";
 import { isSubsetIdentity } from "../colour.ts";
 import { type CommanderDeckInput, validateCommanderDeck } from "../deck.ts";
 import { edhrecPagesFor } from "../rank/pair.ts";
-import type { EdhrecInput, OwnedCard, PriceInput, RolesInput } from "../rank/types.ts";
+import type { ComboInput, EdhrecInput, OwnedCard, PriceInput, RolesInput } from "../rank/types.ts";
 import {
   alwaysTapped,
   applySwap,
@@ -42,6 +50,7 @@ import {
   landMakes,
   landQuality,
   type OutCard,
+  PRICE_CLARITY,
   type Swap,
   searchesForBasic,
   startState,
@@ -76,6 +85,14 @@ export interface UpgradeOptions {
    * which the optimiser's variant builder relies on).
    */
   lands?: boolean;
+  /**
+   * Power mode (T-149): power cards (build/power.ts) count as strong and are offered off the EDHREC page
+   * (with `lands`, so are untapped lands making 2+ of the deck's colours); a power card in the deck never
+   * leaves; a swap must gain 0.1 more per 100 EUR it costs. Default false.
+   */
+  power?: boolean;
+  /** Commander Spellbook combos: a listed card that completes one with what is in the deck counts more. */
+  combos?: readonly ComboInput[];
 }
 
 export interface UpgradeSuggestion {
@@ -96,8 +113,11 @@ export interface UpgradeSuggestion {
   synergy: number;
 }
 
-/** Why the buys end where they do. */
-export type UpgradeStopKind = "budget" | "card-cap" | "max-buys" | "no-better";
+/**
+ * Why the buys end where they do. "more": nothing else that fits this budget is clearly better, but a larger
+ * budget makes other swaps that add more.
+ */
+export type UpgradeStopKind = "budget" | "card-cap" | "max-buys" | "no-better" | "more";
 
 export interface UpgradeStop {
   kind: UpgradeStopKind;
@@ -229,6 +249,7 @@ export function planUpgrades(
   const minGain = finite(opts.minGain) ? Math.max(0, opts.minGain) : 0.1;
   const scale = finite(opts.priceScaleEur) && opts.priceScaleEur > 0 ? opts.priceScaleEur : 10;
   const lands = opts.lands === true;
+  const power = opts.power === true;
   const tags: Record<BuildRole, readonly string[]> = { ...DEFAULT_ROLE_TAGS, ...opts.roleTags };
   const roleOf = roleIndex(roles, tags);
   const listed = mergeList(deck.commanders, edhrec);
@@ -243,7 +264,12 @@ export function planUpgrades(
   const limits = new Map<BuildRole, Limits>(
     deck.roles.filter((r) => r.status !== "no-data").map((r) => [r.role, { min: r.min, max: r.max }]),
   );
-  const { engine, state: start } = startState(deck, listed, limits, { lands, minGain });
+  const links = comboLinks(
+    opts.combos ?? [],
+    deck.colourIdentity,
+    new Set(deck.commanders.map((c) => c.oid)),
+  );
+  const { engine, state: start } = startState(deck, listed, limits, { lands, minGain, power, links });
   const everyone = [...deck.commanders, ...deck.picks.map((p) => p.card)];
   const inDeck = new Set(everyone.map((c) => c.oid));
   const names = new Set(everyone.map((c) => c.name));
@@ -251,10 +277,24 @@ export function planUpgrades(
     prices.has(c.oid) ? (prices.get(c.oid) ?? null) : c.eur;
 
   // Candidates: on the commander's EDHREC page, legal for this deck, not in it; lands only with `lands`.
+  // Power mode adds the power cards and the untapped fixing lands the page does not list.
+  const offPage: CompactCard[] = [];
+  if (power) {
+    offPage.push(...powerCardsFor(pool, deck.colourIdentity));
+    if (lands && deck.colourIdentity.length >= 2) {
+      for (const c of pool) {
+        if (!isLand(c) || isBasicLand(c) || !isDeckLegal(c) || !fitsIdentity(c, deck.colourIdentity))
+          continue;
+        if (landMakes(c, deck.colourIdentity).length >= 2 && !alwaysTapped(c)) offPage.push(c);
+      }
+    }
+  }
   const candidates: InCard[] = [];
-  for (const oid of listed.keys()) {
+  const seen = new Set<string>();
+  for (const oid of [...listed.keys(), ...offPage.map((c) => c.oid)]) {
     const c = poolByOid.get(oid);
-    if (!c || excluded.has(oid) || inDeck.has(oid) || names.has(c.name)) continue;
+    if (!c || seen.has(oid) || excluded.has(oid) || inDeck.has(oid) || names.has(c.name)) continue;
+    seen.add(oid);
     if (c.leg.commander !== "legal" || !isSubsetIdentity(c.ci, deck.colourIdentity)) continue;
     const land = isLand(c);
     if (land && (!lands || isBasicLand(c))) continue;
@@ -263,10 +303,14 @@ export function planUpgrades(
     if (price === null || !Number.isFinite(price) || price < 0) continue;
     const makes = land ? landMakes(c, deck.colourIdentity) : "";
     const l = listed.get(oid);
-    candidates.push({
+    const quality = land ? landQuality(l, makes, deck.colourIdentity) : baseQuality(l);
+    const strong = power && isPowerCard(c, l?.inclusion);
+    const fits: readonly ComboLink[] | undefined =
+      (l?.inclusion ?? 0) >= COMBO_MIN_INCLUSION ? links.get(oid) : undefined;
+    const cand: InCard = {
       card: c,
       roles: cleanRoles(roleOf.get(oid) ?? [], land),
-      base: land ? landQuality(l, makes, deck.colourIdentity) : baseQuality(l),
+      base: strong ? Math.max(quality, POWER_QUALITY) : quality,
       listed: l,
       land,
       makes,
@@ -275,7 +319,10 @@ export function planUpgrades(
       owned: isOwned,
       tapped: land && alwaysTapped(c),
       searches: searchesForBasic(c),
-    });
+      need: minGain + (power ? PRICE_CLARITY * price : 0),
+    };
+    if (fits) cand.links = fits;
+    candidates.push(cand);
   }
   candidates.sort((a, b) => byName(a.card, b.card));
   const byPrice = [...candidates].sort((a, b) => a.eur - b.eur || byName(a.card, b.card));
@@ -439,6 +486,7 @@ export function planUpgrades(
 
   const suggestion = (s: Swap): UpgradeSuggestion => {
     const reasons = [...s.reasons];
+    if (power && isPowerCard(s.in.card, s.in.listed?.inclusion) && !s.in.card.gc) reasons.push("Power card.");
     if (s.in.card.gc) reasons.push("On the Game Changers list.");
     reasons.push(s.in.owned ? "You own it." : `${euro(s.in.eur)}.`);
     return {
@@ -456,7 +504,18 @@ export function planUpgrades(
     b.valueScore - a.valueScore || byName(a.card, b.card);
   const freeSwaps = free.map(suggestion).sort(rank);
 
-  const stopFor = (steps: readonly Swap[], budgetEur: number, spentCents: number): UpgradeStop => {
+  // The answer at an unlimited budget (built once, only when a stop sentence needs it).
+  let unlimited: { steps: Swap[]; cents: number; gain: number } | undefined;
+  const noLimit = (): { steps: Swap[]; cents: number; gain: number } => {
+    unlimited ??= solve(Number.MAX_SAFE_INTEGER);
+    return unlimited;
+  };
+  const stopFor = (
+    steps: readonly Swap[],
+    budgetEur: number,
+    spentCents: number,
+    gain: number,
+  ): UpgradeStop => {
     const k = steps.length;
     const st = afterFree.clone();
     for (const s of steps) applySwap(st, engine, s);
@@ -471,9 +530,25 @@ export function planUpgrades(
       };
     }
     if (worth.length === 0) {
+      // Nothing more fits these swaps; a larger budget may still swap differently and add more.
+      const more = budgetEur > 0 && maxBuys === Number.POSITIVE_INFINITY ? noLimit() : undefined;
+      if (more && more.gain > gain + 1e-9) {
+        const have = new Set(steps.map((s) => s.in.card.oid));
+        const extra = more.steps
+          .filter((s) => !have.has(s.in.card.oid))
+          .sort((a, b) => b.gain - a.gain || byName(a.in.card, b.in.card))
+          .slice(0, 3)
+          .map((s) => `${s.in.card.name} (${euro(s.in.eur)})`);
+        return {
+          kind: "more",
+          message: `Nothing else this budget can buy is clearly better. With more money, other swaps add more, such as ${extra.join(", ")}.`,
+        };
+      }
       return {
         kind: "no-better",
-        message: "Nothing else on the commander's EDHREC page is clearly better than a card in the deck.",
+        message: power
+          ? "Nothing else is clearly better than a card in the deck, at any price."
+          : "Nothing else on the commander's EDHREC page is clearly better than a card in the deck.",
       };
     }
     const next = inCap[0];
@@ -495,54 +570,55 @@ export function planUpgrades(
     return { kind: "budget", message: `${euro(leftCents / 100)} is left.` };
   };
 
+  /** The best answer for a budget in cents: its swaps, spend and gain. */
+  const solve = (budgetCents: number): { steps: Swap[]; cents: number; gain: number } => {
+    let best: Answer | undefined;
+    // An answer: `len` swaps from `base()` costing `cents`, then the top-up that fits.
+    const consider = (
+      key: string,
+      len: number,
+      base: () => readonly Swap[],
+      cents: number,
+      gain: number,
+    ): void => {
+      if (cents > budgetCents) return;
+      const run = topUp(key, base);
+      const k = prefixWithin(run, budgetCents - cents, maxBuys - len);
+      const total = gain + (run.gains[k] ?? 0);
+      const spent = cents + (run.cents[k] ?? 0);
+      if (!best || total > best.gain + 1e-9 || (Math.abs(total - best.gain) <= 1e-9 && spent < best.cents)) {
+        best = { steps: () => [...base(), ...run.steps.slice(0, k)], cents: spent, gain: total };
+      }
+    };
+    consider("root", 0, () => [], 0, 0);
+    orders.forEach((o, i) => {
+      const k = prefixWithin(o, budgetCents, maxBuys);
+      for (let j = 1; j <= k; j++) {
+        consider(`o${i}:${j}`, j, () => o.steps.slice(0, j), o.cents[j] ?? 0, o.gains[j] ?? 0);
+      }
+    });
+    // Leaves only from a positive budget: the family still only grows with the budget.
+    const small = Math.min(budgetCents, SMALL_BUDGET_EUR * 100);
+    if (budgetCents > 0) {
+      smallAnswers().forEach((leaf, i) => {
+        if (leaf.lo <= small) consider(`l${i}`, leaf.steps.length, () => leaf.steps, leaf.cents, leaf.gain);
+      });
+    }
+    const chosen = best as Answer;
+    return { steps: chosen.steps(), cents: chosen.cents, gain: chosen.gain };
+  };
+
   return {
     forBudget(budget: number): UpgradeResult {
       const budgetEur = Math.max(0, finite(budget) ? budget : DEFAULT_BUDGET);
-      const budgetCents = Math.round(budgetEur * 100);
-      let best: Answer | undefined;
-      // An answer: `len` swaps from `base()` costing `cents`, then the top-up that fits.
-      const consider = (
-        key: string,
-        len: number,
-        base: () => readonly Swap[],
-        cents: number,
-        gain: number,
-      ): void => {
-        if (cents > budgetCents) return;
-        const run = topUp(key, base);
-        const k = prefixWithin(run, budgetCents - cents, maxBuys - len);
-        const total = gain + (run.gains[k] ?? 0);
-        const spent = cents + (run.cents[k] ?? 0);
-        if (
-          !best ||
-          total > best.gain + 1e-9 ||
-          (Math.abs(total - best.gain) <= 1e-9 && spent < best.cents)
-        ) {
-          best = { steps: () => [...base(), ...run.steps.slice(0, k)], cents: spent, gain: total };
-        }
-      };
-      consider("root", 0, () => [], 0, 0);
-      orders.forEach((o, i) => {
-        const k = prefixWithin(o, budgetCents, maxBuys);
-        for (let j = 1; j <= k; j++) {
-          consider(`o${i}:${j}`, j, () => o.steps.slice(0, j), o.cents[j] ?? 0, o.gains[j] ?? 0);
-        }
-      });
-      // Leaves only from a positive budget: the family still only grows with the budget.
-      const small = Math.min(budgetCents, SMALL_BUDGET_EUR * 100);
-      if (budgetCents > 0) {
-        smallAnswers().forEach((leaf, i) => {
-          if (leaf.lo <= small) consider(`l${i}`, leaf.steps.length, () => leaf.steps, leaf.cents, leaf.gain);
-        });
-      }
-      const chosen = best as Answer;
-      const steps = chosen.steps();
+      const chosen = solve(Math.round(budgetEur * 100));
+      const steps = chosen.steps;
       return {
         buys: steps.map(suggestion).sort(rank),
         freeSwaps: freeSwaps.map((s) => ({ ...s, reasons: [...s.reasons] })),
         totalEur: round(chosen.cents / 100, 2),
         budgetEur,
-        stop: stopFor(steps, budgetEur, chosen.cents),
+        stop: stopFor(steps, budgetEur, chosen.cents, chosen.gain),
       };
     },
   };
