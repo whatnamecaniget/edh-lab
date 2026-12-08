@@ -1296,6 +1296,7 @@ acceptance:
 - combos are added only when they fit the deck; never forced. Test case from the owner: Zethi, Arcane Blademaster + Teferi's Protection (a two-card combo with the commander, 33.70 EUR, 22.8% of Zethi decks) is included when the card is owned or affordable.
 - on real data, a 2000 EUR deck is measurably faster in the goldfish than the 0 EUR one (numbers in the report).
 - the result shows its bracket, so a jump in power is visible.
+- from the T-148 review: big budgets reach marginal, expensive swaps that cut owned staples (Skithiryx replaces Vampiric Tutor, Contaminant Grafter replaces Mana Drain, Glistening Sphere replaces Smothering Tithe): owned power cards must not be cut for popularity alone; "Nothing else is clearly better" reads as final while a larger budget still buys Cyclonic Rift and Smothering Tithe.
 
 commands: pnpm check && pnpm test && pnpm build
 
