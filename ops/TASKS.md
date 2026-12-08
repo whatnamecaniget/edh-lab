@@ -1467,7 +1467,7 @@ commands: pnpm check && pnpm test && pnpm build
 
 ### T-153 Fetch what expensive decks play
 
-phase: P2 · priority: 1 · deps: T-149 · model: sonnet/medium (review opus/high) · status: merged 92e6275, waits for the data run
+phase: P2 · priority: 1 · deps: T-149 · model: sonnet/medium (review opus/high) · status: done (92e6275)
 paths: packages/data/src/edhrec/, packages/data/test/ or the colocated tests, .github/workflows/ data workflows, packages/core/src/rank/types.ts
 goal: Owner feedback 2026-12-08: "it doesnt have to be only faster, there is lots of expensive high value cards. If edhrec or moxfield list any cards that are expensive but make the deck more reliable, faster, higher the chances of winning, then builder should consider if budget allows and its compatible with the deck". Popularity over all decks hides expensive cards because many players cannot afford them. EDHREC has a "Budget: Expensive" view per commander (the most expensive 10% of its decks); store its cards next to the normal list.
 acceptance:
@@ -1480,6 +1480,7 @@ acceptance:
 notes: Moxfield has no official public API as far as a search found; do not scrape it without its permission.
 commands: pnpm check && pnpm test && pnpm build
 result: lazy file edhrec-expensive.json.gz, parser parseEdhrecExpensive (core/src/rank/types.ts). Review nits: a run that stops early replaces last week's fuller file; extra commanders and pairs are tried last.
+data run 48173121363 (2026-12-08): 500 of 500 expensive views written, 0 missing, 2.39 MB. Spot check: Atraxa 4705 decks, Edgar Markov 5356, Thrasios + Tymna 1164, dual lands and tutors on top.
 
 ### T-154 The builder buys expensive cards that make the deck better
 
