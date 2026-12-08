@@ -16,7 +16,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
 
@@ -37,7 +37,7 @@ jobs:
           git fetch --depth 1 origin data
           git show FETCH_HEAD:cards.json.gz > "$RUNNER_TEMP/cards.json.gz"
 
-      # ~500 commanders at >= 1 s each is about 9-10 minutes. Optional extra commanders (oracle ids,
+      # ~500 commanders and their expensive views at >= 1 s each is about 25-30 minutes. Optional extra commanders (oracle ids,
       # names or EDHREC slugs) come from commanders-extra.json at the repo root, if present.
       - name: Build weekly data
         run: pnpm --filter @edh-lab/data build:data -- --only combos,roles,overrides,rules,edhrec,gauntlet --cards "$RUNNER_TEMP/cards.json.gz" --edhrec-extra "$GITHUB_WORKSPACE/commanders-extra.json" --out "$GITHUB_WORKSPACE/data-weekly"
@@ -62,6 +62,10 @@ jobs:
           # edhrec.json.gz is optional: when the step was skipped, keep last week's file on `data`.
           if [ -f "$GITHUB_WORKSPACE/data-weekly/edhrec.json.gz" ]; then
             cp "$GITHUB_WORKSPACE/data-weekly/edhrec.json.gz" "$publish/edhrec.json.gz"
+          fi
+          # Same for the expensive views (T-153).
+          if [ -f "$GITHUB_WORKSPACE/data-weekly/edhrec-expensive.json.gz" ]; then
+            cp "$GITHUB_WORKSPACE/data-weekly/edhrec-expensive.json.gz" "$publish/edhrec-expensive.json.gz"
           fi
           # archetypes*.json (gauntlet) are optional too: kept from last week when skipped.
           for f in archetypes.json archetypes-meta.json; do

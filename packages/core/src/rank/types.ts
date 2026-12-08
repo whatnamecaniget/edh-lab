@@ -30,6 +30,27 @@ export interface EdhrecInput {
   commanders: Readonly<Record<string, EdhrecCommanderInput>>;
 }
 
+/** One commander (or pair) in `edhrec-expensive.json.gz`: what the most expensive decks play. */
+export interface EdhrecExpensiveCommanderInput {
+  /** Decks in EDHREC's "Expensive" view, about a tenth of the commander's decks. */
+  deckCount: number;
+  /** Inclusion is the percent of those expensive decks. By inclusion, descending. */
+  cards: readonly EdhrecCardEntry[];
+}
+
+/** `edhrec-expensive.json.gz`, keyed like `edhrec.json.gz`. Loaded only when needed; a key may be missing. */
+export interface EdhrecExpensiveInput {
+  commanders: Readonly<Record<string, EdhrecExpensiveCommanderInput>>;
+}
+
+/** Reads the parsed file; a missing (older data) or unreadable one gives no commanders. */
+export function parseEdhrecExpensive(value: unknown): EdhrecExpensiveInput {
+  const commanders = (value as { commanders?: unknown } | null | undefined)?.commanders;
+  if (typeof commanders !== "object" || commanders === null || Array.isArray(commanders))
+    return { commanders: {} };
+  return value as EdhrecExpensiveInput;
+}
+
 /** One piece of a Commander Spellbook combo. */
 export interface ComboPieceInput {
   name: string;
