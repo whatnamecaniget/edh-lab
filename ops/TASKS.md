@@ -1245,6 +1245,46 @@ acceptance:
 
 commands: pnpm check && pnpm test && pnpm build
 
+### T-145 Your saved decks, easy to find
+
+phase: P2 · priority: 1 · deps: none · model: sonnet/medium · status: todo
+paths: apps/web/src/routes/decks/+page.svelte, apps/web/src/lib/deckbuild/ (UI and a new list component), apps/web/src/lib/deckcheck/, apps/web/e2e/ deck specs
+goal: Owner feedback 2026-12-08: "I can't really check a saved deck, there's no tab for that." Today the only list is at the bottom of /decks/build and it is hidden once a deck is open, which happens automatically (DeckBuilder.svelte:109-110, :378).
+acceptance:
+
+- /decks shows "Your decks" first: open, rename, delete (with a confirm), and an empty state.
+- opening one shows its card list and its legality check; /decks/build/?deck=<id> opens that deck.
+- the saved list stays reachable while a deck is open in the builder.
+- screenshots 390/768/1440 both themes, visual review and axe per CLAUDE.md.
+
+commands: pnpm check && pnpm test && pnpm build
+
+### T-146 "Build this deck" keeps the combos the commander page showed
+
+phase: P2 · priority: 1 · deps: T-145 · model: opus/high (review opus/high) · status: todo
+paths: packages/core/src/build/, packages/core/test/build/, apps/web/src/lib/deckbuild/, apps/web/src/lib/commanders/ (view.ts, Breakdown.svelte), apps/web/e2e/ deck and commander specs
+goal: Owner feedback 2026-12-08: the commander page shows combos, the built deck does not have those cards. The builder knows nothing about combos (no combo reference in core/build or lib/deckbuild); owned pieces only compete on score.
+acceptance:
+
+- owned pieces of complete, colour-legal combos are included in the built deck, within the deck rules and without breaking land and role minimums; the deck view names which combos are in.
+- missing pieces are added only when the budget and per-card cap allow them.
+- the commander page separates "you have these" from "you would need to buy".
+- rules tests cite CR numbers.
+
+commands: pnpm check && pnpm test && pnpm build
+
+### T-147 A combo marked "Ready to play" really is
+
+phase: P2 · priority: 2 · deps: T-146 · model: opus/high (review opus/high) · status: todo
+paths: packages/data/src/spellbook/, packages/core/src/rank/, packages/core/test/rank/, apps/web/src/lib/commanders/Breakdown.svelte
+goal: Two possible false "Ready" labels: an unowned commander is removed from the missing list (rank.ts:556), and parseVariant reads only `uses`, dropping extra requirements and quantities (spellbook/combos.ts:86-100; check the live API shape in Actions before relying on it).
+acceptance:
+
+- a combo needing a commander the user does not own says so.
+- a combo with an extra requirement or more than one copy is not "Ready"; the requirement is shown.
+
+commands: pnpm check && pnpm test && pnpm build
+
 ### T-137 Button drops onclick when it has an href
 
 phase: P6 · priority: 2 · deps: T-136 · model: haiku/medium · status: done (f179a7c)
