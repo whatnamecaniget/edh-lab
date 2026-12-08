@@ -1433,3 +1433,15 @@ acceptance:
 
 commands: pnpm check && pnpm test && pnpm build
 notes: nit from T-145 review: syncUrl and newDeck call native history.replaceState; use replaceState from $app/navigation.
+
+### T-151 Cheapest price ignores cards you cannot play
+
+phase: P2 · priority: 1 · deps: none · model: sonnet/medium (review opus/high) · status: doing
+paths: packages/data/src/, packages/data/test/
+goal: Seen during T-148 on the data branch: Tundra 0.25 EUR, Badlands 0.02 EUR (Underground Sea 280 EUR). The cheapest price probably comes from printings that are not tournament legal or not real cards (gold border, Collectors' Edition, 30th Anniversary, oversized, art series, digital), so the upgrader would suggest buys at a false price. Find the cause first.
+acceptance:
+
+- such printings never set a card's price (test with fixtures for each kind).
+- after a data-nightly run, Badlands, Tundra and other original duals show plausible prices on the data branch.
+
+commands: pnpm check && pnpm test && pnpm build
