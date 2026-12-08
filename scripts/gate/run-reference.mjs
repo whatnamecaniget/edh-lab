@@ -22,5 +22,7 @@ writeFileSync(cardsPath, gunzipSync(show.stdout));
 
 const env = { ...process.env, EDH_CARDS_JSON: cardsPath };
 if (process.argv[2]) env.EDH_REPORT = process.argv[2];
-const res = run("pnpm", ["--filter", "@edh-lab/core", "test", "test/search/reference"], { env });
+const res = run("pnpm", ["--filter", "@edh-lab/core", "exec", "vitest", "run", "test/search/reference"], {
+  env,
+});
 process.exit(res.status ?? 1);
