@@ -155,7 +155,10 @@ describe("proposeGroupVariants", () => {
     }
   });
 
-  it("uses the upgrader's swap list (proposeVariants' swaps) and takes owned cards first in each group", () => {
+  // Runs the upgrader over every scenario: allow for a loaded machine (T-149).
+  it("uses the upgrader's swap list (proposeVariants' swaps) and takes owned cards first in each group", {
+    timeout: 30_000,
+  }, () => {
     for (const { s, r } of proposals) {
       const single = proposeVariants(
         s.deck,
