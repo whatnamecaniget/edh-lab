@@ -190,7 +190,7 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
   let hovered = -1;
   let selected = -1;
   const focus = new Focus(g, ctx);
-  const COLS = 12;
+  const COLS = 9;
   const recompute = (f: CollectionFilter) => {
     const q = f.q.trim().toLowerCase();
     const allowed = new Set(f.colors.map((c) => c.toUpperCase()));
@@ -226,7 +226,7 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
       slotMv[i] = mvCount[colOf(i)]++;
     });
     matches = idx.length;
-    stackStep = Math.min(0.075, 6.2 / Math.max(1, ...mvCount));
+    stackStep = Math.min(0.06, 3.6 / Math.max(1, ...mvCount));
     if (f.mode !== mode) {
       mode = f.mode;
       scroll = scrollTarget = 0;
@@ -242,15 +242,15 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
     if (changed) ctx.sfx("crackle");
     return matches;
   };
-  const maxScroll = () => (mode === "wall" ? Math.max(0, Math.ceil(matches / COLS) * 1.08 - 6.5) : 0);
+  const maxScroll = () => (mode === "wall" ? Math.max(0, Math.ceil(matches / COLS) * 1.0 - 3.5) : 0);
   const tp = new THREE.Vector3();
   const te = new THREE.Euler();
   const tq = new THREE.Quaternion();
   const dummy = new THREE.Object3D();
   const groupPose = {
-    vortex: { p: new THREE.Vector3(0, 4.2, 0), rx: -0.35 },
-    wall: { p: new THREE.Vector3(0, 4.4, 7.5), rx: 0 },
-    curve: { p: new THREE.Vector3(0, 4.4, 6.5), rx: -0.08 },
+    vortex: { p: new THREE.Vector3(0, 4.0, 4.5), rx: -0.3 },
+    wall: { p: new THREE.Vector3(0, 3.9, 8.4), rx: 0 },
+    curve: { p: new THREE.Vector3(0, 5.0, 6.6), rx: -0.08 },
   };
   const target = (i: number, t: number): number => {
     const j = jitter[i];
@@ -284,19 +284,21 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
       const n = slotAll[i];
       const col = n % COLS;
       const row = Math.floor(n / COLS);
-      tp.set((col - (COLS - 1) / 2) * 0.76, 1.6 - row * 1.08 + scroll, Math.sin(t * 0.8 + j[3] * 9) * 0.03);
+      tp.set((col - (COLS - 1) / 2) * 0.74, 1.15 - row * 1.0 + scroll, Math.sin(t * 0.8 + j[3] * 9) * 0.03);
       te.set(0, 0, 0);
-      const vis = 1 - THREE.MathUtils.smoothstep(Math.abs(tp.y + 1.2), 3.2, 4.1);
+      const vis = 1 - THREE.MathUtils.smoothstep(Math.abs(tp.y + 0.55), 2.0, 2.7);
       scale = 0.62 * Math.max(0.0001, vis);
     } else {
       const c = colOf(i);
       const k = slotMv[i];
-      tp.set((c - 4) * 1.22, -3.0 + k * stackStep, -k * 0.012);
+      tp.set((c - 4) * 0.98, -2.1 + k * stackStep, -k * 0.012);
       te.set(-0.12, 0, (j[0] * 0.05));
     }
     tq.setFromEuler(te);
     return scale;
   };
+  const camLocal = new THREE.Vector3();
+  const toCam = new THREE.Vector3();
   const layout = (dt: number, t: number) => {
     spin += dt * spinVel;
     spinVel += (0.035 - spinVel) * Math.min(1, dt * 0.8);
@@ -305,6 +307,9 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
     vortex.position.lerp(pose.p, Math.min(1, dt * 3));
     vortex.rotation.x += (pose.rx - vortex.rotation.x) * Math.min(1, dt * 3);
     const k = Math.min(1, dt * 4.5);
+    vortex.updateMatrixWorld();
+    camLocal.copy(ctx.camera.position);
+    vortex.worldToLocal(camLocal);
     for (let i = 0; i < N; i++) {
       const c = cur[i];
       if (match[i] || swarm.diss[i] < 0.02) {
@@ -317,9 +322,13 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
       }
       const h = swarm.hover[i];
       dummy.position.copy(c.p);
-      dummy.position.z += h * 0.4;
       dummy.quaternion.copy(c.q);
-      dummy.scale.setScalar((i === selected ? 0.0001 : c.s) * (1 + h * 0.25));
+      if (h > 0.001) {
+        toCam.subVectors(camLocal, c.p).normalize();
+        dummy.position.addScaledVector(toCam, h * 0.75);
+        dummy.quaternion.slerp(tq.setFromEuler(te.set(0, 0, 0)), h * 0.6);
+      }
+      dummy.scale.setScalar((i === selected ? 0.0001 : c.s) * (1 + h * 0.18));
       dummy.updateMatrix();
       swarm.mesh.setMatrixAt(i, dummy.matrix);
     }
@@ -348,7 +357,7 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
     id: "collection",
     name: "Collection",
     group: g,
-    view: { pos: new THREE.Vector3(0, 6.6, 19.5).add(origin), target: new THREE.Vector3(0, 3.8, 0).add(origin) },
+    view: { pos: new THREE.Vector3(0, 5.2, 15.5).add(origin), target: new THREE.Vector3(0, 3.9, 0).add(origin) },
     enter() {},
     exit() {
       focus.close(true);
@@ -407,7 +416,7 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
     },
     anchors() {
       if (mode !== "curve") return [];
-      return MV_LABELS.map((l, c) => ({ pos: vortex.localToWorld(new THREE.Vector3((c - 4) * 1.22, -3.75, 0)), text: `${l}`, sub: `${mvCount[c]}` }));
+      return MV_LABELS.map((l, c) => ({ pos: vortex.localToWorld(new THREE.Vector3((c - 4) * 0.98, -2.62, 0.3)), text: `${l}`, sub: `${mvCount[c]}` }));
     },
   };
 }
