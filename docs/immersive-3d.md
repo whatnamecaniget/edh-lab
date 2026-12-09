@@ -83,9 +83,9 @@ The cards are the only saturated thing on screen.
 
 | Use | Image | Note |
 | --- | --- | --- |
-| Hall | D2-1 (more chaotic) or D2-2 (calmer) | elemental orbs at many depths: red fire, green vines, white light, blue water, black smoke, plus crystal polyhedra, broken light rings, obsidian shards |
+| Hall | E3-1 | one dense tangled mass of magical chaos above the circle: orbs, crystals, tiny gyroscopes, rune stones, keys and shards bound up with fire, vines, water, white light and black smoke, tied together by crackling energy. Nothing floats on its own. The floor circle stays gold like the mark scene, not blue |
 | Entrance mark | C1-3, with the carved, cracked circle texture of B2-1 / C1-2 | rings from B2-2, floats above a glowing circle, energy runs along the pentagon and into sockets in the rings, orbs in W U B R G order clockwise from the top |
-| Wordmark | C4-2 (rest state) and D1-2 (lit state) | hammered gold in a carved stone outline, gyroscope O with engraved runes, rivets and a glowing core. On entry the "EDH" tablet lights up like the alchemy circle, then dims to rest. Built properly in Blender (blender-mcp) from an open-licence display font, reshaped, exported as glTF |
+| Wordmark | C4-2 (rest state) and E1-2 (lit state) |
 | Commanders arc | C7-2 | glowing outline on the selected card; the fan arcs downward like a hand of cards (D4 failed to show it; the 3D layout does it); the selected card tilts toward the mouse |
 | Deck vault | C6-2 look, but floating | the boxes float on a carousel arc with no shelf (D3 failed to drop the shelf; the 3D layout does it) |
 | Collection vortex | B5-1 | a spiral of cards in rings, which echoes the mark's rings |
