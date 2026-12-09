@@ -1513,7 +1513,7 @@ acceptance:
 - price only limits what fits the budget. Remove the T-149 rule "a swap must gain 0.1 plus 0.1 per 100 EUR": it leaves out every card above about 300 EUR and contradicts T-149's own design ("judged without a price penalty"). Remove its UI sentence too.
 - a large budget gets used while worthy cards remain; what is left over is explained. Owner, 2026-12-09: unspent money is fine; never force spending that brings no real benefit.
 - small budgets keep today's behaviour; lasting mana sources are not traded for one-shot cards; the deck's theme is kept (see T-152).
-- report real-data decks at 200, 500, 1000 and 2000 EUR with every upgrade listed, for 5 commanders, for the owner to judge (owner, 2026-12-09: no need to check 5000).
+- report real-data decks at 50, 200, 500, 1000, 2000 and 5000 EUR with every upgrade listed, for 5 commanders (at least one costly one, such as The Ur-Dragon or Vivi Ornitier), for the owner to judge. Games stay at 0 to 2000.
 - owner, 2026-12-08: "the best way to check is to play the deck and test it. Better decks win faster and more often." Run Forge games in Actions for at least 3 commanders: the 0, 200, 500, 1000 and 2000 EUR versions against the same opponents and seeds plan; report win rate and win turn with confidence intervals and the game counts. A bigger-budget deck that does not win more is a finding to explain (the AI may misplay combos and counterspells), not to hide.
 
 Owner's logic, 2026-12-09 (agreed, with refinements): super expensive cards are extras on top of a working deck.
