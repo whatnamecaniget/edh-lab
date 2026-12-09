@@ -1,14 +1,23 @@
-# Handoff (local orchestrator, session 22 -> 23, 2026-12-08)
+# Handoff (local orchestrator, session 23 -> 24, 2026-12-09) — provisional until T-154 closes
 
 Local rules: as in the session 18 handoff (git show 65db881:ops/HANDOFF.md). The PC is the owner's: no artificial load, one heavy agent at a time.
 
-Done: T-153 merged 92e6275 and data published (run 48173121363). T-144 done. CI green on 09ecf7d (perf 98, a11y 100, axe 0). No agents running.
+Owner, 2026-12-09: context is big, hand off right after the current task (T-154). Start nothing else in session 23.
 
-Next:
+Done: T-155 (pod table relay) merged bc8d685, live; the owner connected both ways over mobile data.
 
-1. T-154 (opus/high builder, opus/high review): the builder buys expensive cards that make the deck better. Large: card in TASKS.md, includes Forge games in Actions. Start with it alone.
+In flight: T-154 builder (opus/high), branch t/T-154, worktree .claude/worktrees/agent-aa890f4c9b3f26365.
+If the session ended before it reported: check that worktree and the branch, finish with a new builder, do not start over.
+Then: opus/high review, merge, and give the owner the report (docs/upgrade-budget-report.md on the branch).
+The card holds the owner's points. Also asked of the builder: the report describes the made-up 0 EUR collection.
+
+Next after T-154:
+
+1. T-141, T-142 (also fixes the relay button wording), T-143.
 2. Then T-147, T-152 (T-154 may cover part of it), T-150.
-3. T-141..T-143 stay blocked. The owner's mobile data test failed (no TURN relay). They asked what a relay account is and have not chosen: free relay account (recommended), send game data over the public Nostr relays (no account), or Wi-Fi only. A friend in another home is also untested.
+3. Assist layer, targeting, card scripts (docs/future-pod-table.md; the owner confirmed the list is complete): cards after T-143 and a real game.
+
+Open question to the owner, unanswered: a "Keep this relay" button so a friend who joined can host (would go in T-143).
 
 Gotchas:
 
