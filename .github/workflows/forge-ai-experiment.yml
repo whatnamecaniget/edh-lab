@@ -311,8 +311,10 @@ jobs:
           out="$publish/forge/ai-experiment"
           # Its own folder: optimise-<date>-<experiment>.json.gz (per-arm counts, timeouts, pace incl. unread results,
           # AI settings), optimise-totals.json.gz (merge always writes it; the report judges one dispatch only) and
-          # results-<date>.json.gz (every game, with the seats' AI settings). --keep-days 3650 here and the nightly's
-          # pruneList skipping ai-experiment/ keep it all; raw logs stay in the shard artifacts (14 days).
+          # optimise-<date>-<experiment>.summary.json (the run's cost and warnings). An optimise run writes no
+          # results-<date>.json.gz, latest.json or summary.json (T-156); the report needs none of them. --keep-days 3650
+          # here and the nightly's pruneList skipping ai-experiment/ keep it all; raw logs stay in the shard artifacts
+          # (14 days).
           pnpm --filter @edh-lab/forge-runner merge \
             --shards "$RUNNER_TEMP/shards" \
             --plan "$RUNNER_TEMP/plan/plan.json" \
@@ -334,9 +336,9 @@ jobs:
           {
             cat "$out/report-$night.md"
             echo
-            echo "## Run cost (summary.json)"
+            echo "## Run cost (optimise-$night-*.summary.json)"
             echo
-            jq -r '"Games \(.games) of \(.plannedGames) planned; Forge \(.msPerGame) ms a game; clock stops \(.timeouts); skipped pods \(.skippedPods); failures \(.failures | length); slowest shard \(.maxShardMinutes) min."' "$out/summary.json"
+            jq -r '"Games \(.games) of \(.plannedGames) planned; Forge \(.msPerGame) ms a game; clock stops \(.timeouts); skipped pods \(.skippedPods); failures \(.failures | length); slowest shard \(.maxShardMinutes) min."' "$(ls -t "$out"/optimise-"$night"-*.summary.json | head -1)"
           } >> "$GITHUB_STEP_SUMMARY"
           cd "$publish"
           git add -A

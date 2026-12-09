@@ -537,6 +537,8 @@ describe("plan → run-shard → merge (CLIs, fake Forge)", SPAWNS, () => {
     mkdirSync(out, { recursive: true });
     const oldFile = "optimise-2026-11-01-0123456789abcdef.json.gz";
     writeFileSync(join(out, oldFile), "old");
+    const oldSummary = "optimise-2026-11-01-0123456789abcdef.summary.json";
+    writeFileSync(join(out, oldSummary), "old summary");
     // The night's round robin is already published on the same date: an experiment run must leave all of it alone.
     mkdirSync(join(out, "logs"), { recursive: true });
     mkdirSync(join(out, "replays"), { recursive: true });
@@ -580,21 +582,30 @@ describe("plan → run-shard → merge (CLIs, fake Forge)", SPAWNS, () => {
     const totals = gz("optimise-totals.json.gz");
     expect(totals).toMatchObject({ schema: 1, updated: night, nights: [`${night}/${experiment}`] });
     expect(totals.counts).toHaveLength(2);
+    // The run's own summary (cost, warnings) is on data too; it is not a night file (.json.gz) and never pruned.
+    const summaryName = `optimise-${night}-${experiment}.summary.json`;
+    const runSummary = JSON.parse(readFileSync(join(out, summaryName), "utf8"));
+    expect(runSummary).toMatchObject({ date: night, games: expect.any(Number), warnings: [] });
+    expect(runSummary.games).toBeGreaterThan(0);
     expect(Object.keys(totals.timeouts).sort()).toEqual([deckKey(base), deckKey(v1)].sort());
     // Optimise files are never pruned (an old one stays; other dated files go after 14 days).
     expect(readFileSync(join(out, oldFile), "utf8")).toBe("old");
+    expect(readFileSync(join(out, oldSummary), "utf8")).toBe("old summary");
     expect(JSON.parse(m.stdout[0] as string)).toMatchObject({
       optimise: { arms: 2, gamesPerArm: 4, inTotals: true },
     });
 
     // The publish job run again on the same shards (a re-run): same night file, totals not doubled, and the
-    // replacement is reported in summary.json as well as on stderr.
+    // replacement is reported in the run's summary file as well as on stderr.
     const again = io(root);
     expect(await mergeMain([...mergeArgs, "--out", "publish/forge"], again)).toBe(0);
     expect(gz("optimise-totals.json.gz")).toEqual(totals);
     expect(gz(fileName)).toEqual(nightFile);
     expect(again.stderr.join("\n")).toMatch(/replaced the earlier run of 2026-12-05\//);
-    // An experiment run does not write summary.json (the night's), so the warnings are on stderr only.
+    // The warnings are in the run's own summary file as well (summary.json stays the night's).
+    expect(JSON.parse(readFileSync(join(out, summaryName), "utf8")).warnings).toEqual([
+      expect.stringMatching(/replaced the earlier run of 2026-12-05\//),
+    ]);
     for (const [f, text] of Object.entries(nightsFiles))
       expect(readFileSync(join(out, f), "utf8")).toBe(text);
 

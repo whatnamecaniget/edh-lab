@@ -30,6 +30,10 @@ import type { GameRecord, NightPlan } from "./types.ts";
 
 export const DEFAULT_KEEP_DAYS = 14;
 
+/** `optimise-<date>-<experiment>.json.gz` -> `optimise-<date>-<experiment>.summary.json`. */
+export const optimiseSummaryFileName = (optimiseFile: string): string =>
+  optimiseFile.replace(/\.json\.gz$/, ".summary.json");
+
 export const HELP = `Usage: pnpm --filter @edh-lab/forge-runner merge --shards <dir> --plan plan.json --decks decks.json --out <dir> [options]
 
 Merges the shard outputs under --shards (every folder holding a shard.json or a results.jsonl) into the files
@@ -38,8 +42,8 @@ summary.json, logs/<pod id>.log.gz, replays/<game id>.json.gz and, when calibrat
 calibration-<date>.json.gz, calibration-summary.json (their cost) and calibration-logs/<pod id>.log.gz.
 When the plan holds an optimise request: optimise-<date>-<experiment>.json.gz and ${OPTIMISE_TOTALS_FILE}
 (every run summed by deck key; the same experiment merged again on its date replaces its earlier counts).
-An optimise run is an experiment, not a night (T-156): it writes only those two files (and calibration files,
-if any) and leaves results-<date>.json.gz, latest.json, summary.json, logs/ and replays/ as they were, so an
+An optimise run is an experiment, not a night (T-156): it writes only those two files, its own summary
+optimise-<date>-<experiment>.summary.json (cost and warnings; never pruned) and calibration files, if any, and leaves results-<date>.json.gz, latest.json, summary.json, logs/ and replays/ as they were, so an
 experiment dispatched on the night's date never replaces the round robin the Forge page and the guide read.
 Then deletes dated files in --out older than --keep-days (never the optimise files). With fewer than --min-games regular games it writes
 only the calibration files (latest.json, the last good results, stays); with no game at all it writes nothing
@@ -223,8 +227,14 @@ export function main(argv: readonly string[], io: CliIo): Promise<number> {
       }
     }
     if (experiment && regular) {
+      // The run's cost and warnings (the totals' too) go into a file of its own, so they are on `data` and not only
+      // in the Actions log. Its name starts with optimise- (never pruned) and does not end in .json.gz (not a night file).
+      if (merged.optimiseFile) {
+        const summaryFile = optimiseSummaryFileName(merged.optimiseFile);
+        writeFileSync(join(out, summaryFile), `${JSON.stringify(merged.summary, null, 1)}\n`);
+      }
       io.err(
-        `optimise run: ${merged.resultsFile}, latest.json, summary.json, logs/ and replays/ left as they were (only the optimise files are written)`,
+        `optimise run: ${merged.resultsFile}, latest.json, summary.json, logs/ and replays/ left as they were (only the optimise files and their summary are written)`,
       );
     } else if (!regular) {
       io.err(`only ${merged.summary.games} regular games: publishing calibration only (latest.json kept)`);

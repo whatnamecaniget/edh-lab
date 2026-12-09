@@ -10,13 +10,15 @@ name: forge-nightly
 #            (packages/forge-runner/forge-version.json, cached) and stops starting pods after BUDGET_MIN.
 #   publish  merges the shards (core mergeResults) and pushes forge/results-<date>.json.gz, latest.json,
 #            summary.json, the sampled game logs (forge/logs/) and their replays (forge/replays/, T-080) to
-#            `data`. Dated files older than 14 days are deleted.
+#            `data`. Dated files older than 14 days are deleted. A dispatch with an optimise request (below) is
+#            an experiment, not a night (T-156): it publishes only the optimise files and leaves all of those alone.
 #
 # Optimiser (T-094): a request with "purpose": "optimise" (baseline deck first, then its variants; opponents
 # "archetypes") plans pods in which every deck meets the same archetype opponents in the same seats with the same
 # seeds, out of the same games budget. publish then also pushes forge/optimise-<date>-<experiment>.json.gz (that
 # run's games, wins, timeouts and per-opponent records per deck key) and forge/optimise-totals.json.gz (all runs
-# summed by deck key, for the app's /lab/optimise). The merge writes both into the `data` checkout below, so
+# summed by deck key, for the app's /lab/optimise) and forge/optimise-<date>-<experiment>.summary.json (the run's
+# cost and warnings, since summary.json stays the night's). The merge writes them into the `data` checkout below, so
 # `git add -A` publishes them; --keep-days never prunes optimise files. Two different experiments on one date both
 # count; the same experiment merged again on its date (a re-run) replaces its own counts instead of adding them.
 #
