@@ -14,6 +14,7 @@ import {
   EXPENSIVE_PRIOR_DECKS,
   expensivePagesFor,
   liftedInclusion,
+  restateStop,
   suggestUpgrades,
   type UpgradeOptions,
 } from "../../src/upgrade/index.ts";
@@ -501,6 +502,66 @@ describe("T-154: premium cards are extras on top of a working deck (owner, 2026-
 });
 
 describe("T-154: the builder", () => {
+  it("names the money the deck leaves unspent once, from the deck's own buys (review of 82ee7b7)", () => {
+    // The foundation buys 12 cheap cards (15 %); upgrades from the expensive view replace some of them, which
+    // frees their price: the stop names what the deck as built leaves, not what the upgrade stage had.
+    const cmd = commander("Refund Boss", "B");
+    const own = Array.from({ length: 50 }, (_, i) =>
+      spell(`Own Spell ${String(i).padStart(2, "0")}`, "B", 1),
+    );
+    const cheap = Array.from({ length: 12 }, (_, i) =>
+      spell(`Cheap Buy ${String(i).padStart(2, "0")}`, "B", 2),
+    );
+    const dear = Array.from({ length: 5 }, (_, i) => spell(`Dear Card ${i}`, "B", 300 + i));
+    const pool = [cmd, ...own, ...cheap, ...dear, ...basics()];
+    const edhrec = {
+      commanders: {
+        [cmd.oid]: {
+          deckCount: 5000,
+          themes: [],
+          cards: [...own.map((c) => [c.oid, 15, 0]), ...cheap.map((c) => [c.oid, 15, 0])],
+        },
+      },
+    } as unknown as EdhrecInput;
+    const expensive: EdhrecExpensiveInput = {
+      commanders: { [cmd.oid]: { deckCount: 5000, cards: dear.map((c) => [c.oid, 80, 0.3]) } },
+    };
+    const deck = buildDeck(
+      cmd,
+      own.map((c) => ({ oid: c.oid, qty: 1 })),
+      pool,
+      edhrec,
+      {},
+      {},
+      { seed: 1, budgetEur: 5000, expensive },
+    );
+    expect(deck.upgrades?.some((u) => u.replaces.name.startsWith("Cheap Buy"))).toBe(true);
+    const left = 5000 - deck.buys.totalEur;
+    const money = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" }).format(left);
+    expect(deck.upgradeStop).toBe(
+      `Nothing else is clearly better than a card in the deck, at any price, so ${money} stays unspent.`,
+    );
+    expect(money).toMatch(/^€\d,\d{3}\.\d\d$/);
+  });
+
+  it("a stop that names no money gets the amount the deck leaves, once", () => {
+    const stop = { kind: "more" as const, message: "Nothing else this budget can buy is clearly better." };
+    expect(restateStop(stop, 1234.5).message).toBe(
+      "Nothing else this budget can buy is clearly better. €1,234.50 of the budget is not spent.",
+    );
+    expect(restateStop(stop, 0).message).toBe(stop.message);
+    const budget = {
+      kind: "budget" as const,
+      message: "",
+      money: { leftEur: 3, next: { name: "Dear Card", eur: 5 } },
+    };
+    expect(restateStop(budget, 3.5).message).toBe(
+      "The next card worth buying, Dear Card, costs €5.00; €3.50 is left.",
+    );
+    // Freed money can make the next card fit: then the sentence does not claim it costs more than is left.
+    expect(restateStop(budget, 6).message).toBe("€6.00 is left.");
+  });
+
   const dearCards = Array.from({ length: 20 }, (_, i) =>
     spell(`Dear Card ${String(i).padStart(2, "0")}`, "B", 150 + i * 10),
   );

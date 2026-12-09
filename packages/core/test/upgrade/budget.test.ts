@@ -760,7 +760,7 @@ describe("T-148: the upgrader uses the budget", () => {
       expect(r.buys.length).toBe(30);
       expect(r.stop.kind).toBe("no-better");
       expect(r.stop.message).toBe(
-        `Nothing else on the commander's EDHREC page is clearly better than a card in the deck, so €${(5000 - r.totalEur).toFixed(2)} stays unspent.`,
+        `Nothing else on the commander's EDHREC page is clearly better than a card in the deck, so ${new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" }).format(5000 - r.totalEur)} stays unspent.`,
       );
     });
     it("the per-card limit", () => {

@@ -74,7 +74,6 @@ const bracketHint = $derived(
   ].join(", "),
 );
 const upgrades = $derived(deck.upgrades ?? []);
-const left = $derived(Math.max(0, budgetEur - deck.buys.totalEur));
 
 const groups = $derived(groupPicks(deck, groupBy));
 const count = $derived(deck.picks.reduce((n, p) => n + p.qty, 0) + deck.commanders.length);
@@ -125,7 +124,7 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 </script>
 
 {#snippet stopLine(msg: string)}
-	<p class="stop" data-testid="upgrade-stop">{msg}{#if left >= 0.01 && !/is left\.$/.test(msg)}{' '}{eur(left)} of the budget is not spent.{/if}</p>
+	<p class="stop" data-testid="upgrade-stop">{msg}</p>
 {/snippet}
 
 <div class="view" data-testid="deck-view">

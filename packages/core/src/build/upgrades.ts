@@ -16,7 +16,7 @@ import type {
   PriceInput,
   RolesInput,
 } from "../rank/types.ts";
-import { suggestUpgrades } from "../upgrade/upgrade.ts";
+import { restateStop, suggestUpgrades } from "../upgrade/upgrade.ts";
 import { type AddOptions, swapMany } from "./edit.ts";
 import type { BuildRole, BuiltDeck, DeckUpgrade } from "./types.ts";
 
@@ -85,5 +85,7 @@ export function upgradeDeck(
       ...(s && s.inclusion > 0 ? { inclusion: s.inclusion, synergy: s.synergy } : {}),
     };
   });
-  return { ...out, upgrades, upgradeStop: r.stop.message };
+  // One amount, from the deck as built: an upgrade that replaced a card the foundation bought freed its price.
+  const left = budget - (out.buys.totalEur - deck.buys.totalEur);
+  return { ...out, upgrades, upgradeStop: restateStop(r.stop, left).message };
 }

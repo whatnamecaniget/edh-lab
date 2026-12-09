@@ -14,7 +14,9 @@ branch t/T-154. Forge 2.0.16 in GitHub Actions (forge-nightly with optimiser req
   decks play become candidates. Every page and entry of the file is checked; broken ones are skipped.
 - **No price penalty on swaps.** The T-149 rule "a swap must gain 0.1 plus 0.1 per 100 EUR" is gone, and so is
   its UI sentence ("cards above about €300 are left out on purpose"). Price only decides what fits the budget.
-  The foundation still buys lands for value (its own rule); dear lands compete in the upgrade stage on their gain.
+  The first stage (the foundation) still applies the 0.1 per 100 EUR rule to the lands it buys (a bought land
+  must beat a basic by 0.1 plus 0.1 per 100 EUR it costs), so it buys lands for value; dearer lands are not left
+  out, they compete in the upgrade stage on their gain alone.
 - **Premium cards are extras on top of a working deck** (owner's logic, 2026-12-09), for buys of 20 EUR or more:
   1. a role gap (ramp, draw, removal... below its minimum) is filled first, by the cheapest card that fills it;
      a premium card comes in earlier only if it fills a gap no cheaper buy fills, or completes a combo;
@@ -117,16 +119,20 @@ Paired gains between budgets (win share points, 95% CI):
 
 ### What the games say
 
-- **Money helped every commander against the 0 EUR deck**, by +12 to +18 win-share points at its best budget,
-  with intervals clear of zero. Krenko and Edgar also won sooner (Krenko's winning round 9.7 at 0 EUR, 8.2 at
+- **Money helped every commander against the 0 EUR deck**: at each commander's best of the four budgets
+  tested (200, 500, 1000, 2000), by +12 to +18 win-share points (Krenko +12.2 at 2000, Edgar +17.2 and Atraxa +17.8
+  at 500), with intervals clear of zero. Not every budget beat the 0 EUR deck clearly: Edgar at 200 (+3.3 [-3.0,
+9.7]) and Atraxa at 1000 (+4.2 [-1.7, 10.0]) did not. Krenko and Edgar also won sooner (Krenko's winning round 9.7 at 0 EUR, 8.2 at
   2000; Edgar's 10.7 at 0, 9.1 to 9.4 from 500 up). Atraxa's winning round barely moved (10.4 to 11.0).
 - **Krenko: more money, more wins, steadily**: 5.8 % at 0, 12.8 % at 200, 13.1 % at 500, 15.8 % at 1000, 18.1 % at
   2000 (2000 beats 500 by +5.0 [0.1, 9.9]). Krenko still loses most games against these opponents: a mono-red
   goblin deck the AI plays in a 4-player pod.
-- **Edgar and Atraxa: the 500 EUR deck won most, and 1000 EUR won clearly less than 500.** Edgar 42.2 % at 500,
-  32.5 % at 1000 (paired -9.7 [-16.5, -2.9]), 36.4 % at 2000; Atraxa 40.0 % at 500, 26.4 % at 1000 (paired -13.6
-  [-19.8, -7.4]), 31.4 % at 2000 (2000 against 500: -8.6 [-15.4, -1.8]). A bigger budget did not win more here.
-  This is a finding, not noise: both commanders show it, with intervals clear of zero.
+- **Edgar and Atraxa: the 500 EUR deck won most; above it, more money did not win more.** Atraxa: 40.0 % at
+  500, 26.4 % at 1000 (paired -13.6 [-19.8, -7.4]), 31.4 % at 2000 (against 500: -8.6 [-15.4, -1.8]); that drop is
+  solid. Edgar: 42.2 % at 500, 32.5 % at 1000 (paired -9.7 [-16.5, -2.9]), 36.4 % at 2000 (against 500: -5.8
+  [-12.9, 1.3]). Edgar's drop is borderline: the table holds 18 paired comparisons, so one or two 95 % intervals
+  can miss zero by chance alone, and Edgar's 500 against 1000 is close to that line. Read it as "500 EUR was at
+  least as good as 1000 and 2000 for Edgar", not as a proven loss.
 - **What changes from 500 to 1000 EUR.** The expensive view's weight rises from 0.54 to 0.77, and the buys turn
   from proactive cards to the staples expensive decks share: Edgar swaps Legion's Landing, Forerunner of the
   Legion, Vengeful Bloodwitch and Crossway Troublemakers for Phyrexian Altar, Vampiric Tutor, Esper Sentinel and
@@ -146,6 +152,41 @@ Paired gains between budgets (win share points, 95% CI):
   weight near its 500 EUR level, or keep engine and tax Game Changers out unless the page itself plays them), or
   to judge these decks by your own play. Zethi and The Ur-Dragon have upgrade lists but no Forge games.
 
+### Against main: what changed at small budgets, and where the goldfish got slower
+
+"Small budgets build as before" holds for the expensive view (its weight is 0 up to 100 EUR, tested), but not
+for the whole builder: the owner's premium logic, the comparison by gain beyond "clearly better" and the land
+fix apply at every budget, and they change small-budget decks against main.
+
+- **50 EUR, Edgar: 6 upgrades on main, 3 now.** Main made six small swaps (Path to Exile, Anguished Unmaking,
+  Ruthless Lawbringer, Bartolomé del Presidio, Stensia Masquerade, Marauding Blight-Priest; gains 0.10 to 0.28).
+  Now one real swap, Welcoming Vampire (€2.96, gain 0.80, for Sorin, Vengeful Bloodlord), comes first and two
+  small ones follow; answers are compared by the gain beyond 0.1 per swap, so six marginal swaps no longer add up
+  to beat it. The goldfish is unchanged (-1.33 on main, -1.35 now).
+- **50 EUR, Zethi: 10 upgrades on main, 4 now.** Eight of main's ten were lands bought for a basic Island:
+  Shimmering Grotto, Terminal Moraine, Unknown Shores, Captivating Cave, Unexplored Territory, Aether Hub, Cave of
+  Temptation, Surveillance Room. They "make" every colour only through a {1} filter, energy or a condition, so the
+  land fix no longer offers them. Now: Curate, Stenn, Dramatic Reversal and one real dual (Cloudcrest Lake). The
+  goldfish improved (+0.17 slower than 0 EUR on main, -0.02 now).
+- **Edgar at 500 EUR is slower in the goldfish than on main** (-1.77 on main, -1.56 now, against the 0 EUR deck).
+  Main bought Mana Vault, Esper Sentinel, Teferi's Protection and Deadly Rollick. Now Mana Vault comes in only from 2000 EUR (the premium rules make it compete with the cheaper ramp that does its job, and the money goes first to lands the expensive decks play
+  (Bloodstained Mire, Marsh Flats, Arid Mesa, Savai Triome, Reflecting Pool, Cavern of Souls, Phyrexian Tower)
+  replacing weak nonbasic lands (Rakdos Carnarium, Shineshadow Snarl, Reliquary Tower, ...), and to Legion's
+  Landing, Crossway Troublemakers, Dark Ritual and Boros Charm). Fetchlands add no speed in the goldfish and Savai
+  Triome enters tapped; fast mana is what the goldfish rewards most. Forge rated this 500 EUR deck the best Edgar
+  deck (42 %).
+- **The Ur-Dragon at 500 and 1000 EUR is slower in the goldfish than on main** (500: -0.10 on main, +0.06 now;
+  1000: -0.22 on main, -0.02 now). Main's decks held the filter lands the fix removes, plus Necropotence, Sylvan
+  Library and Worldly Tutor (500) or Kodama's Reach, Skyshroud Claim and Orb of Dragonkind (1000). Now the money
+  goes to fetchlands and triomes the expensive decks play (Windswept Heath, Wooded Foothills, Bloodstained Mire,
+  Flooded Strand, Ketria and Savai Triome, Forbidden Orchard) and to threats (Twinflame Tyrant, Scion of Draco,
+  The Great Henge, Selvala). The goldfish counts fetchlands as no faster than basics, tapped triomes as slower, and
+  values the ramp and draw that left; it cannot see what the threats and Cyclonic Rift do. No Forge games were
+  played for The Ur-Dragon, so which deck wins more is not known.
+- **Zethi is slower at 200 than at 50 EUR in the goldfish** (-0.02 at 50, +0.08 at 200, against the 0 EUR deck).
+  The 200 EUR money goes to interaction and protection (Flawless Maneuver, Mystical and Enlightened Tutor, Grand Arbiter Augustin IV, Farewell, Isochron Scepter, Nexus of Fate) and lands (Flooded Strand, Fabled Passage, Turbulent Shore, Reliquary Tower) for Islands, which the goldfish does not value, in place of cheap spells
+  that help Zethi's plan come online.
+
 ### Caveats
 
 - Forge's AI is the judge here, with its known weaknesses (combos, counterspells, holding protection). The
@@ -154,6 +195,9 @@ Paired gains between budgets (win share points, 95% CI):
 - The three runs published to `data` as optimiser runs do. The last one (Atraxa, 09:52 UTC) replaced
   `forge/results-2026-12-09.json.gz` and `latest.json`, so the app's Forge page shows these 1,800 games
   instead of the night's archetype round robin (run 48239932838) until the next nightly.
+- On the pages, the expensive view (2.4 MB) is fetched only once a budget goes above 100 EUR. A build at such a
+  budget waits for it, so a seed always gives the same deck; if the file cannot be loaded, the deck is built
+  without it and the page says so. The upgrader makes its plan without it until it arrives, then again with it.
 - The decks were built from this branch at the time of the runs; the deck keys are in the optimise files. The
   Edgar and Krenko lists did not change with the later land fix (checked by deck key).
 

@@ -239,9 +239,12 @@ test("a big budget: 5000 is taken, more cards than the old 15, and the page says
   await page.getByLabel("Budget in euros").fill("5000");
   await expect(page.getByTestId("total")).not.toHaveText(/€4\.00|€[0-3]\./);
   await expect(page.getByLabel("Budget in euros")).toHaveValue("5000");
-  // T-154: unspent money is fine when nothing is clearly better; the page says how much stays unspent.
+  // T-154: unspent money is fine when nothing is clearly better; the page says how much, as the total counts it.
+  const left = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" }).format(
+    5000 - (await spentOf(page)),
+  );
   await expect(page.getByTestId("stop-reason")).toHaveText(
-    /^Nothing else is clearly better than a card in the deck, at any price, so €\d+\.\d\d stays unspent\.$/,
+    `Nothing else is clearly better than a card in the deck, at any price, so ${left} stays unspent.`,
   );
   expect(await spentOf(page)).toBeGreaterThan(small);
   expect(await page.getByTestId("buy-row").count()).toBeGreaterThan(15);
@@ -345,6 +348,27 @@ for (const theme of ["dark", "light"] as const) {
     const bad = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
     expect(bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
   });
+
+  for (const w of [390, 1440] as const) {
+    test(`screenshot: upgrader 5000 EUR ${w}px ${theme}`, async ({ page }) => {
+      mkdirSync(SHOTS, { recursive: true });
+      await page.setViewportSize({ width: w, height: 900 });
+      await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);
+      await ready(page, { expensive: true });
+      await page.getByLabel("Budget in euros").fill("5000");
+      await expect(page.getByTestId("buy-row").filter({ hasText: "Wheel Test" })).toBeVisible();
+      await page.evaluate(async () => {
+        for (let y = 0; y < document.body.scrollHeight; y += 700) {
+          window.scrollTo(0, y);
+          await new Promise((r) => setTimeout(r, 40));
+        }
+        window.scrollTo(0, 0);
+      });
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: `${SHOTS}/upgrade-5000-${w}-${theme}.png`, fullPage: true });
+      await page.screenshot({ path: `${SHOTS}/upgrade-5000-${w}-${theme}-top.png`, fullPage: false });
+    });
+  }
 
   for (const w of [390, 768, 1440] as const) {
     test(`screenshot: upgrader ${w}px ${theme}`, async ({ page }) => {

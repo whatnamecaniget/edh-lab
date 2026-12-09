@@ -159,6 +159,46 @@ export interface UpgradeStop {
   kind: UpgradeStopKind;
   /** One plain sentence for the UI. */
   message: string;
+  /** When the sentence names the money left: what it needs to be said again for another amount (restateStop). */
+  money?: StopMoney;
+}
+
+/** The parts of a stop sentence that names money left. */
+export interface StopMoney {
+  leftEur: number;
+  /** The next card worth buying, when it costs more than is left. */
+  next?: { name: string; eur: number };
+  /** "no-better": the sentence before ", so €X stays unspent." */
+  lead?: string;
+}
+
+/** EUR as the app shows it: "€1,918.34" (en-IE). */
+const euro = (x: number): string =>
+  new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" }).format(x);
+
+function moneyText(m: StopMoney): string {
+  const left = Math.max(0, Math.round(m.leftEur * 100) / 100);
+  if (m.lead !== undefined) return `${m.lead}${left > 0 ? `, so ${euro(left)} stays unspent` : ""}.`;
+  if (m.next && Math.round(m.next.eur * 100) > Math.round(left * 100)) {
+    return `The next card worth buying, ${m.next.name}, costs ${euro(m.next.eur)}; ${euro(left)} is left.`;
+  }
+  return `${euro(left)} is left.`;
+}
+
+/**
+ * The stop with its money said for `leftEur` instead (the builder names what the deck as built leaves: an
+ * upgrade that replaces a card the foundation bought frees that card's price). A stop that names no money
+ * gets "€X of the budget is not spent." when money is left, so every stop names the amount once.
+ */
+export function restateStop(stop: UpgradeStop, leftEur: number): UpgradeStop {
+  if (!stop.money) {
+    const left = Math.round(Math.max(0, leftEur) * 100) / 100;
+    return left > 0
+      ? { ...stop, message: `${stop.message} ${euro(left)} of the budget is not spent.` }
+      : stop;
+  }
+  const money = { ...stop.money, leftEur };
+  return { ...stop, money, message: moneyText(money) };
 }
 
 export interface UpgradeResult {
@@ -204,7 +244,6 @@ function nonbasicLands(key: CardPool, pool: readonly CompactCard[]): CompactCard
 const round = (x: number, d: number): number => Math.round(x * 10 ** d) / 10 ** d;
 /** A candidate's quality with its power floor (as swaps.ts weighs it at best). */
 const topQuality = (c: InCard): number => (c.power !== undefined ? Math.max(c.base, c.power) : c.base);
-const euro = (x: number): string => `€${x.toFixed(2)}`;
 const finite = (n: number | undefined): n is number => typeof n === "number" && Number.isFinite(n);
 
 /**
@@ -674,14 +713,13 @@ export function planUpgrades(
         };
       }
       // Unspent money is fine when nothing is worth it (owner, 2026-12-09): say how much and why.
-      const unspent = Math.max(0, Math.round(budgetEur * 100) - spentCents);
-      const rest = unspent > 0 ? `, so ${euro(unspent / 100)} stays unspent` : "";
-      return {
-        kind: "no-better",
-        message: power
-          ? `Nothing else is clearly better than a card in the deck, at any price${rest}.`
-          : `Nothing else on the commander's EDHREC page is clearly better than a card in the deck${rest}.`,
+      const money: StopMoney = {
+        leftEur: Math.max(0, Math.round(budgetEur * 100) - spentCents) / 100,
+        lead: power
+          ? "Nothing else is clearly better than a card in the deck, at any price"
+          : "Nothing else on the commander's EDHREC page is clearly better than a card in the deck",
       };
+      return { kind: "no-better", message: moneyText(money), money };
     }
     const next = inCap[0];
     if (!next) {
@@ -692,14 +730,11 @@ export function planUpgrades(
     }
     if (budgetEur <= 0) return { kind: "budget", message: "Set a budget to see cards to buy." };
     // Every answer is topped up with the cheapest worthwhile cards, so the next one costs more than is left.
-    const leftCents = Math.max(0, Math.round(budgetEur * 100) - spentCents);
-    if (Math.round(next.c.eur * 100) > leftCents) {
-      return {
-        kind: "budget",
-        message: `The next card worth buying, ${next.c.card.name}, costs ${euro(next.c.eur)}; ${euro(leftCents / 100)} is left.`,
-      };
-    }
-    return { kind: "budget", message: `${euro(leftCents / 100)} is left.` };
+    const money: StopMoney = {
+      leftEur: Math.max(0, Math.round(budgetEur * 100) - spentCents) / 100,
+      next: { name: next.c.card.name, eur: next.c.eur },
+    };
+    return { kind: "budget", message: moneyText(money), money };
   };
 
   /** The best answer for a budget in cents: its swaps, spend and gain. */

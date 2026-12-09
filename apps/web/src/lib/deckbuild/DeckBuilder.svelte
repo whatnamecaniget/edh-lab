@@ -4,6 +4,7 @@ import {
   type BuiltDeck,
   type ComboInput,
   type CompactCard,
+  EASE_FROM_EUR,
   type EdhrecExpensiveInput,
   removeCard,
   swapCards,
@@ -40,8 +41,26 @@ let owned = $state.raw<ReadonlyMap<string, number>>(new Map());
 let data = $state.raw<BuildData | null>(null);
 /** Spellbook combos, loaded after the page is ready; until then decks are built without them. */
 let combos = $state.raw<readonly ComboInput[]>([]);
-/** What the most expensive decks play (T-154), loaded after the page is ready like the combos. */
+/**
+ * What the most expensive decks play (T-154, about 2.4 MB). Loaded only once a budget above EASE_FROM_EUR asks
+ * for it (below that it changes nothing); a build at such a budget waits for it, so a seed always gives the same
+ * deck. If it cannot be loaded, the deck is built without it and the page says so.
+ */
 let expensive = $state.raw<EdhrecExpensiveInput | null>(null);
+let expensiveLoad: Promise<void> | null = null;
+const needsExpensive = (b: number): boolean => Number(b) > EASE_FROM_EUR;
+const loadExpensiveData = (): Promise<void> => {
+  expensiveLoad ??= getExpensive((i, init) => fetch(i, init), base).then((x) => {
+    if (x) expensive = x;
+    else expensiveLoad = null;
+  });
+  return expensiveLoad;
+};
+$effect(() => {
+  if (ready && needsExpensive(budget)) void loadExpensiveData();
+});
+/** Only the last build started puts its deck on screen. */
+let buildToken = 0;
 let saved = $state.raw<SavedDeck[]>([]);
 let store: DeckStore | null = null;
 
@@ -128,15 +147,12 @@ onMount(() => {
         notice =
           "That partner cannot be paired with this commander, so the deck is built with one commander.";
       const keep = notice;
-      build();
+      void build();
       notice = keep;
     }
     ready = true;
     void getCombos((i, init) => fetch(i, init), base).then((c) => {
       if (c) combos = c;
-    });
-    void getExpensive((i, init) => fetch(i, init), base).then((x) => {
-      if (x) expensive = x;
     });
   })();
   return () => store?.close();
@@ -180,18 +196,27 @@ const pickPartner = (c: CompactCard | null): void => {
   nameAfterLeaders();
 };
 
-const build = (): void => {
+const build = async (): Promise<void> => {
   if (!commander || !inputs) return;
+  const token = ++buildToken;
+  const big = needsExpensive(budget);
+  if (big && !expensive) {
+    await loadExpensiveData();
+    if (token !== buildToken || !commander || !inputs) return;
+  }
   deck = generate(leaders, { seed, variety: Number(variety), budgetEur: budget }, inputs);
   dirty = true;
-  notice = "";
+  notice =
+    big && !expensive
+      ? "Built without what the most expensive decks play: that file could not be loaded. Build again to retry."
+      : "";
   if (deckId) void persist();
 };
 
 const reroll = (): void => {
   seed += 1;
   if (Number(variety) === 0) variety = "0.4";
-  build();
+  void build();
 };
 
 /** Runs `leave`, which replaces the deck on screen, asking first if that would lose work. */
