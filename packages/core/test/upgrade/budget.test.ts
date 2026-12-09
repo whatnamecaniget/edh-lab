@@ -755,12 +755,12 @@ describe("T-148: the upgrader uses the budget", () => {
       expect(r.stop.kind).toBe("budget");
       expect(r.stop.message).toBe("Set a budget to see cards to buy.");
     });
-    it("everything worth buying is bought", () => {
+    it("everything worth buying is bought, and the money left is named (T-154)", () => {
       const r = run({ budgetEur: 5000 });
       expect(r.buys.length).toBe(30);
       expect(r.stop.kind).toBe("no-better");
       expect(r.stop.message).toBe(
-        "Nothing else on the commander's EDHREC page is clearly better than a card in the deck.",
+        `Nothing else on the commander's EDHREC page is clearly better than a card in the deck, so €${(5000 - r.totalEur).toFixed(2)} stays unspent.`,
       );
     });
     it("the per-card limit", () => {

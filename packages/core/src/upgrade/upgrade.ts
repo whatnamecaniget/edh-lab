@@ -5,7 +5,10 @@
  * land target (or no spare basic can leave) bought lands replace basic lands, keeping colour sources and a
  * floor of basics (never a land
  * that always enters tapped and makes fewer than 3 of the deck's colours); a nonbasic land in the deck
- * never leaves (see swaps.ts for the rules and the quality model).
+ * leaves only in power mode, for a better land the expensive view lifts (see swaps.ts for the rules and the
+ * quality model). Power mode also keeps premium cards (PREMIUM_EUR and more) as extras on top of a working
+ * deck: role gaps are filled first, each is judged against the cheaper buy that does its job, and answers are
+ * compared by the gain beyond minGain of their swaps, so marginal swaps do not add up to beat a real one.
  *
  * How the budget is spent. A swap is worth making when it adds at least minGain to the deck. Answers:
  * - orders: greedy sequences of worthwhile buys, from cheap-first (value per euro at a few price scales,
@@ -21,8 +24,11 @@
  * Power mode (T-149, `power`): the cards on the power list (build/power.ts) are offered even when the
  * commander's page does not list them, and with `lands` so are lands off the page that make 2 or more of
  * the deck's colours and do not always enter tapped; power cards are worth at least POWER_QUALITY and never
- * leave; a swap must gain 0.1 more per 100 EUR it costs. With `combos`, a card on the page (at least
- * COMBO_MIN_INCLUSION %) that completes a combo with what is in the deck gains COMBO_BONUS.
+ * leave. A swap needs the same gain at any price: price only limits what fits (T-154). With `expensive`
+ * (T-154), what the most expensive decks of the commander play lifts each card's inclusion
+ * (upgrade/expensive.ts, weighed by `expensiveWeight`), and the cards only they play are candidates too.
+ * With `combos`, a card on the page (at least COMBO_MIN_INCLUSION %) that completes a combo with what is in
+ * the deck gains COMBO_BONUS.
  */
 
 import { COMBO_MIN_INCLUSION, type ComboLink, comboLinks } from "../build/combos.ts";
@@ -43,7 +49,15 @@ import type { CompactCard } from "../card.ts";
 import { isBasicLand, isLand } from "../card-helpers.ts";
 import { type CommanderDeckInput, validateCommanderDeck } from "../deck.ts";
 import { edhrecPagesFor } from "../rank/pair.ts";
-import type { ComboInput, EdhrecInput, OwnedCard, PriceInput, RolesInput } from "../rank/types.ts";
+import type {
+  ComboInput,
+  EdhrecExpensiveInput,
+  EdhrecInput,
+  OwnedCard,
+  PriceInput,
+  RolesInput,
+} from "../rank/types.ts";
+import { expensivePagesFor, liftedInclusion } from "./expensive.ts";
 import {
   alwaysTapped,
   applySwap,
@@ -53,14 +67,18 @@ import {
   cheapestSwap,
   colourBits,
   type DeckState,
+  effectiveInclusion,
   type InCard,
+  isTheme,
   type Limits,
   type Listed,
   landMakes,
   landQuality,
   type OutCard,
-  PRICE_CLARITY,
+  PREMIUM_EUR,
+  pageInclusion,
   type Swap,
+  sameJob,
   searchesForBasic,
   startState,
   worthwhile,
@@ -90,16 +108,24 @@ export interface UpgradeOptions {
    * once the deck is at its land target or no spare basic can leave, keeping colour sources and a floor of
    * basics; a land that always
    * enters tapped and makes fewer than 3 of the deck's colours never comes in, and a nonbasic land in the
-   * deck never leaves (see swaps.ts). Default false (spells only; a swap's `replaces` is then never a land,
+   * deck leaves only in power mode, for a land the expensive view lifts (see swaps.ts). Default false (spells only; a swap's `replaces` is then never a land,
    * which the optimiser's variant builder relies on).
    */
   lands?: boolean;
   /**
    * Power mode (T-149): power cards (build/power.ts) count as strong and are offered off the EDHREC page
    * (with `lands`, so are untapped lands making 2+ of the deck's colours); a power card in the deck never
-   * leaves; a swap must gain 0.1 more per 100 EUR it costs. Default false.
+   * leaves. Default false.
    */
   power?: boolean;
+  /**
+   * Power mode only (T-154): EDHREC's expensive view (`edhrec-expensive.json.gz`). Cards the most expensive
+   * decks play more often are lifted toward their inclusion there, and cards only they play become
+   * candidates. Default: none.
+   */
+  expensive?: EdhrecExpensiveInput;
+  /** How much the expensive view counts, 0..1 (the builder passes budgetEase of its budget). Default 1. */
+  expensiveWeight?: number;
   /** Commander Spellbook combos: a listed card that completes one with what is in the deck counts more. */
   combos?: readonly ComboInput[];
 }
@@ -175,10 +201,21 @@ function nonbasicLands(key: CardPool, pool: readonly CompactCard[]): CompactCard
 }
 
 const round = (x: number, d: number): number => Math.round(x * 10 ** d) / 10 ** d;
+/** A candidate's quality with its power floor (as swaps.ts weighs it at best). */
+const topQuality = (c: InCard): number => (c.power !== undefined ? Math.max(c.base, c.power) : c.base);
 const euro = (x: number): string => `€${x.toFixed(2)}`;
 const finite = (n: number | undefined): n is number => typeof n === "number" && Number.isFinite(n);
 
-function mergeList(commanders: readonly CompactCard[], edhrec: EdhrecInput): Map<string, Listed> {
+/**
+ * Best inclusion and synergy per card over the commanders' pages; with `expensive` and a weight above 0,
+ * each card's lift from the expensive view (the largest over its pages) and the cards only it lists.
+ */
+function mergeList(
+  commanders: readonly CompactCard[],
+  edhrec: EdhrecInput,
+  expensive: EdhrecExpensiveInput | undefined,
+  weight: number,
+): Map<string, Listed> {
   const out = new Map<string, Listed>();
   for (const page of edhrecPagesFor(commanders, edhrec)) {
     for (const [oid, inclusion, synergy] of page.cards) {
@@ -187,6 +224,19 @@ function mergeList(commanders: readonly CompactCard[], edhrec: EdhrecInput): Map
         inclusion: Math.max(prev?.inclusion ?? 0, inclusion),
         synergy: Math.max(prev?.synergy ?? Number.NEGATIVE_INFINITY, synergy),
       });
+    }
+  }
+  if (!expensive || !(weight > 0)) return out;
+  for (const page of expensivePagesFor(commanders, expensive)) {
+    for (const [oid, inc] of page.cards) {
+      const prev = out.get(oid);
+      const normal = prev && !prev.offPage ? prev.inclusion : 0;
+      const lift = liftedInclusion(normal, inc, page.deckCount, weight) - normal;
+      if (lift <= 0) continue;
+      if (prev) {
+        prev.lift = Math.max(prev.lift ?? 0, lift);
+        prev.expensive = Math.max(prev.expensive ?? 0, inc);
+      } else out.set(oid, { inclusion: 0, synergy: 0, lift, expensive: inc, offPage: true });
     }
   }
   return out;
@@ -272,7 +322,12 @@ export function planUpgrades(
   const power = opts.power === true;
   const tags: Record<BuildRole, readonly string[]> = { ...DEFAULT_ROLE_TAGS, ...opts.roleTags };
   const roleOf = roleIndex(roles, tags);
-  const listed = mergeList(deck.commanders, edhrec);
+  const listed = mergeList(
+    deck.commanders,
+    edhrec,
+    power ? opts.expensive : undefined,
+    finite(opts.expensiveWeight) ? opts.expensiveWeight : 1,
+  );
   const pool: readonly CompactCard[] = Array.isArray(cards)
     ? (cards as readonly CompactCard[])
     : [...(cards as ReadonlyMap<string, CompactCard>).values()];
@@ -334,9 +389,11 @@ export function planUpgrades(
     const l = listed.get(oid);
     const quality = land ? landQuality(l, makes, deck.colourIdentity) : baseQuality(l);
     // A narrow tutor with little to find is not a power card for this deck.
-    const strong = power && isPowerCard(c, l?.inclusion) && tutorHasTargets(c, deckCards);
+    // A Game Changer is a power card when the commander's own page plays it; what only expensive decks play
+    // counts through its lifted inclusion instead (T-154: their decks are the evidence for it).
+    const strong = power && isPowerCard(c, pageInclusion(l)) && tutorHasTargets(c, deckCards);
     const fits: readonly ComboLink[] | undefined =
-      (l?.inclusion ?? 0) >= COMBO_MIN_INCLUSION ? links.get(oid) : undefined;
+      effectiveInclusion(l) >= COMBO_MIN_INCLUSION ? links.get(oid) : undefined;
     const roles = cleanRoles(roleOf.get(oid) ?? [], land, c);
     const cand: InCard = {
       card: c,
@@ -350,8 +407,9 @@ export function planUpgrades(
       owned: isOwned,
       tapped: land && alwaysTapped(c),
       searches: searchesForBasic(c),
-      need: minGain + (power ? PRICE_CLARITY * price : 0),
+      need: minGain,
       lasting: lastingSource(c, roles),
+      theme: isTheme(l, land),
     };
     if (strong) {
       const group = powerGroup(c);
@@ -363,6 +421,26 @@ export function planUpgrades(
   }
   candidates.sort((a, b) => byName(a.card, b.card));
   const byPrice = [...candidates].sort((a, b) => a.eur - b.eur || byName(a.card, b.card));
+  if (power) {
+    // Premium cards (owner, 2026-12-09): each is judged against the cheaper buys that do its job, and a role
+    // gap goes to the cheapest buy that fills it first (swaps.ts premiumAllowed).
+    const buys = byPrice.filter((c) => !c.owned && Math.round(c.eur * 100) <= capCents);
+    for (const c of buys) {
+      if (c.eur < PREMIUM_EUR) continue;
+      const cheaper = buys.filter((a) => a.eur < c.eur && sameJob(c, a));
+      if (cheaper.length > 0)
+        c.cheaper = cheaper.sort((a, b) => topQuality(b) - topQuality(a) || a.eur - b.eur);
+    }
+    const roleBuys = new Map<BuildRole, InCard[]>();
+    for (const c of buys) {
+      for (const r of c.roles) {
+        const list = roleBuys.get(r);
+        if (list) list.push(c);
+        else roleBuys.set(r, [c]);
+      }
+    }
+    engine.roleBuys = roleBuys;
+  }
 
   // A swap that would break the deck is never suggested; checked once per card, against the deck as built.
   const baseCodes = new Set(deck.validation.errors.map((e) => e.code));
@@ -400,6 +478,11 @@ export function planUpgrades(
   }
 
   const buyable = (c: InCard): boolean => !c.owned && Math.round(c.eur * 100) <= capCents;
+  /**
+   * What a swap counts for when answers are compared. Power mode: only its gain beyond minGain (owner,
+   * 2026-12-09: marginal swaps must not add up to look better than a real one); else its whole gain.
+   */
+  const counted = (s: Swap): number => (power ? s.gain - minGain : s.gain);
   const newRun = (score: Run["score"], tiers: readonly number[], state: DeckState): Run => ({
     score,
     tiers,
@@ -432,7 +515,7 @@ export function planUpgrades(
       o.steps.push(s);
       const n = o.steps.length;
       o.cents[n] = (o.cents[n - 1] ?? 0) + Math.round(s.in.eur * 100);
-      o.gains[n] = (o.gains[n - 1] ?? 0) + s.gain;
+      o.gains[n] = (o.gains[n - 1] ?? 0) + counted(s);
     }
   };
   /** Longest prefix of `o` within `budgetCents` and `maxLen` steps. */
@@ -507,7 +590,7 @@ export function planUpgrades(
         applySwap(st, engine, s);
         steps.push(s);
         cents = need;
-        gain += s.gain;
+        gain += counted(s);
       }
     };
     visit(afterFree.clone(), new Set(), [], 0, 0, 0, SMALL_BUDGET_EUR * 100);
@@ -583,11 +666,14 @@ export function planUpgrades(
           message: `Nothing else this budget can buy is clearly better. With more money, other swaps add more, such as ${extra.join(", ")}.`,
         };
       }
+      // Unspent money is fine when nothing is worth it (owner, 2026-12-09): say how much and why.
+      const unspent = Math.max(0, Math.round(budgetEur * 100) - spentCents);
+      const rest = unspent > 0 ? `, so ${euro(unspent / 100)} stays unspent` : "";
       return {
         kind: "no-better",
         message: power
-          ? "Nothing else is clearly better than a card in the deck, at any price."
-          : "Nothing else on the commander's EDHREC page is clearly better than a card in the deck.",
+          ? `Nothing else is clearly better than a card in the deck, at any price${rest}.`
+          : `Nothing else on the commander's EDHREC page is clearly better than a card in the deck${rest}.`,
       };
     }
     const next = inCap[0];

@@ -4,6 +4,7 @@ import {
   type BuiltDeck,
   type ComboInput,
   type CompactCard,
+  type EdhrecExpensiveInput,
   removeCard,
   swapCards,
 } from "@edh-lab/core";
@@ -23,7 +24,7 @@ import Skeleton from "$lib/components/Skeleton.svelte";
 import { cardData } from "$lib/data/cardData.svelte";
 import CommanderPicker from "./CommanderPicker.svelte";
 import DeckView from "./DeckView.svelte";
-import { type BuildData, getBuildData, getCombos } from "./data";
+import { type BuildData, getBuildData, getCombos, getExpensive } from "./data";
 import { EXPORT_FORMATS, type ExportFormat, exportDeck, exportFileName } from "./export";
 import { eur } from "./model";
 import { canHavePartner, pairsWith } from "./partners";
@@ -39,6 +40,8 @@ let owned = $state.raw<ReadonlyMap<string, number>>(new Map());
 let data = $state.raw<BuildData | null>(null);
 /** Spellbook combos, loaded after the page is ready; until then decks are built without them. */
 let combos = $state.raw<readonly ComboInput[]>([]);
+/** What the most expensive decks play (T-154), loaded after the page is ready like the combos. */
+let expensive = $state.raw<EdhrecExpensiveInput | null>(null);
 let saved = $state.raw<SavedDeck[]>([]);
 let store: DeckStore | null = null;
 
@@ -73,6 +76,7 @@ const inputs = $derived.by((): BuildInputs | null =>
         edhrec: data.edhrec,
         roles: data.roles,
         combos,
+        ...(expensive ? { expensive } : {}),
       }
     : null,
 );
@@ -130,6 +134,9 @@ onMount(() => {
     ready = true;
     void getCombos((i, init) => fetch(i, init), base).then((c) => {
       if (c) combos = c;
+    });
+    void getExpensive((i, init) => fetch(i, init), base).then((x) => {
+      if (x) expensive = x;
     });
   })();
   return () => store?.close();

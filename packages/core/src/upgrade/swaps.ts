@@ -10,7 +10,8 @@
  * the cap costs nothing. A basic land is worth 0 (its EDHREC inclusion says nothing). A spare basic land
  * (one beyond the land target, holding a spell's slot) is worth −0.2, so any listed spell beats it.
  *
- * Lands (opt-in): a nonbasic land in the deck never leaves. Spare basics can leave for spells. A land can
+ * Lands (opt-in): a nonbasic land in the deck leaves only in power mode, for a better land the expensive
+ * view lifts (T-154, landMayReplaceLand). Spare basics can leave for spells. A land can
  * replace one copy of a basic land only once the deck is at its land target, or while no spare basic can
  * leave (spare basics go to spells first), and never when it always enters tapped and makes fewer than 3
  * of the deck's colours. Every swap keeps:
@@ -24,8 +25,10 @@
  *
  * Power mode (T-149, opt-in): power cards (build/power.ts) are worth at least POWER_QUALITY while their
  * roles are under their maximums, and never leave the deck; a lasting mana source leaves only for another
- * one; a swap must gain at least minGain + PRICE_CLARITY · its price ("clearly better" grows with the money
- * it costs). Combos (opt-in): a card that completes a Spellbook combo with what is in the deck
+ * one. A swap needs the same gain (minGain) at any price: price only limits what fits the budget (T-154).
+ * With the expensive view (T-154, upgrade/expensive.ts), a card's inclusion is lifted toward what the most
+ * expensive decks of the commander play (`Listed.lift`), for the cards in the deck as for those coming in.
+ * Combos (opt-in): a card that completes a Spellbook combo with what is in the deck
  * gains COMBO_BONUS, and a card in a complete combo is worth COMBO_BONUS more (what cutting it would lose).
  */
 import { COMBO_BONUS, type ComboLink } from "../build/combos.ts";
@@ -53,8 +56,26 @@ export const SPARE_BASIC = -0.2;
 export const MAX_COLOURLESS_LANDS = 4;
 /** Most lands that always enter tapped (CR 614.1d) a land swap leaves in the deck. */
 export const MAX_TAPPED_LANDS = 4;
-/** Power mode: extra gain a swap needs per EUR it costs (0.1 per 100 EUR). */
-export const PRICE_CLARITY = 0.001;
+/**
+ * Power mode (T-154, the T-152 theme concern): a nonland card with at least this synergy on the commander's
+ * own page is a theme card. Theme cards leave for cards that are not only while the deck keeps THEME_KEEP of
+ * the theme cards it had, so money buys staples around the theme, not instead of it.
+ */
+export const THEME_SYNERGY = 0.05;
+export const THEME_KEEP = 0.8;
+
+/** A theme card: a nonland card with THEME_SYNERGY or more on the commander's own page. */
+export const isTheme = (listed: Listed | undefined, land: boolean): boolean =>
+  !land && listed !== undefined && !listed.offPage && listed.synergy >= THEME_SYNERGY;
+
+/**
+ * Power mode (T-154, owner 2026-12-09: premium cards are extras on top of a working deck). A buy costing at
+ * least this much is a premium card: it comes in only once the deck has no role gap (a role with data below
+ * its minimum), unless it fills a gap no cheaper buy fills or completes a combo; and only when it is clearly
+ * better (minGain) than the best cheaper buy that does the same job and is not in the deck yet.
+ */
+export const PREMIUM_EUR = 20;
+
 /** Fewest basic lands a deck keeps (when it has them): this, or a quarter of the land target if more. */
 export const MIN_BASICS = 10;
 const BASIC_SHARE = 0.25;
@@ -64,9 +85,23 @@ const MIN_SOURCES = 8;
 const MIN_COLOUR_SHARE = 0.15;
 
 export interface Listed {
+  /** Inclusion % on the commander's EDHREC page (0 for a card only the expensive view lists). */
   inclusion: number;
   synergy: number;
+  /** Inclusion % in the expensive view, when it lists the card (T-154). */
+  expensive?: number;
+  /** Points of inclusion the expensive view adds (liftedInclusion − inclusion), at least 0. */
+  lift?: number;
+  /** Listed by the expensive view only, not on the commander's page. */
+  offPage?: boolean;
 }
+
+/** Inclusion % on the commander's own page; undefined for a card it does not list. */
+export const pageInclusion = (l: Listed | undefined): number | undefined =>
+  l && !l.offPage ? l.inclusion : undefined;
+
+/** Inclusion % a card counts with: its page's, lifted by the expensive view (T-154). */
+export const effectiveInclusion = (l: Listed | undefined): number => (l?.inclusion ?? 0) + (l?.lift ?? 0);
 
 export interface Limits {
   min: number;
@@ -90,7 +125,7 @@ export interface InCard {
   tapped: boolean;
   /** Searches your library for a basic land (see searchesForBasic). */
   searches: boolean;
-  /** Smallest gain a swap bringing it in must give (minGain, plus PRICE_CLARITY · eur in power mode). */
+  /** Smallest gain a swap bringing it in must give (minGain, whatever the price). */
   need: number;
   /** Combos it is in (with the deck's combo data), when the page shows they fit. */
   links?: readonly ComboLink[];
@@ -100,6 +135,10 @@ export interface InCard {
   phrase?: string;
   /** A lasting mana source (build/mana.ts lastingSource), unread ramp cards included. */
   lasting: boolean;
+  /** A theme card (isTheme). */
+  theme: boolean;
+  /** Power mode, premium buys: cheaper buys that do the same job (sameJob), best quality first. */
+  cheaper?: readonly InCard[];
 }
 
 /** A card that can leave: a spell, or one copy of a basic land. */
@@ -117,6 +156,10 @@ export interface OutCard {
   searches: boolean;
   /** A lasting mana source (build/mana.ts lastingSource): in power mode it leaves only for another one. */
   lasting: boolean;
+  /** A land that always enters tapped (see alwaysTapped). */
+  tapped: boolean;
+  /** A theme card (isTheme). */
+  theme: boolean;
 }
 
 export interface Swap {
@@ -148,6 +191,10 @@ export interface Engine {
   minBasics: number;
   /** Power mode (see the top of this file). */
   power: boolean;
+  /** Power mode: fewest theme cards the deck keeps (THEME_KEEP of those it had, rounded up); 0 otherwise. */
+  themeFloor: number;
+  /** Power mode: buys (not owned cards) per role, cheapest first, for the premium rule (premiumAllowed). */
+  roleBuys?: ReadonlyMap<BuildRole, readonly InCard[]>;
   /** Combos by piece (empty without combo data). */
   links: ReadonlyMap<string, readonly ComboLink[]>;
   /** Commanders and every card in the deck as built, by oracle id. */
@@ -236,7 +283,7 @@ export function searchesForBasic(card: CompactCard): boolean {
 }
 
 export const baseQuality = (listed: Listed | undefined): number =>
-  (listed?.inclusion ?? 0) / 100 + SYNERGY_WEIGHT * (listed?.synergy ?? 0);
+  effectiveInclusion(listed) / 100 + SYNERGY_WEIGHT * (listed?.synergy ?? 0);
 
 /** Base quality of a land: listed quality plus the fixing bonus in multicolour decks. */
 export const landQuality = (
@@ -257,6 +304,8 @@ export class DeckState {
   colourless: number;
   /** Basic lands left, by oracle id. */
   basics: Map<string, { out: OutCard; qty: number }>;
+  /** Power mode with lands: nonbasic lands that can leave for a better land (one copy each), by oracle id. */
+  lands: Map<string, OutCard>;
   /** Basic lands left in all. */
   basicCount: number;
   /** Cards (commanders included) that search your library for a basic land. */
@@ -269,6 +318,8 @@ export class DeckState {
   removed: Set<string>;
   /** Lands that always enter tapped. */
   tapped: number;
+  /** Theme cards in the deck (isTheme). */
+  theme: number;
 
   constructor(from?: DeckState) {
     this.counts = { ...(from?.counts ?? ({} as Record<BuildRole, number>)) };
@@ -278,10 +329,12 @@ export class DeckState {
     this.basicCount = from?.basicCount ?? 0;
     this.searchers = from?.searchers ?? 0;
     this.basics = new Map([...(from?.basics ?? [])].map(([k, v]) => [k, { ...v }]));
+    this.lands = new Map(from?.lands ?? []);
     this.outs = new Map(from?.outs ?? []);
     this.added = new Set(from?.added ?? []);
     this.removed = new Set(from?.removed ?? []);
     this.tapped = from?.tapped ?? 0;
+    this.theme = from?.theme ?? 0;
   }
 
   clone(): DeckState {
@@ -320,17 +373,25 @@ export function startState(
       const makes = landMakes(p.card, identity);
       if (identity !== "" && makes === "") st.colourless += p.qty;
       for (const c of makes) st.sources[c as Colour] += p.qty;
-      // Only basic lands can leave; a nonbasic land in the deck stays.
       if (isBasicLand(p.card)) {
         st.basics.set(p.card.oid, { out: toOut(p, listed, identity, makes), qty: p.qty });
         st.basicCount += p.qty;
+      } else if (
+        opts.power &&
+        opts.lands &&
+        p.qty === 1 &&
+        !isPowerCard(p.card, pageInclusion(listed.get(p.card.oid)))
+      ) {
+        // Power mode (T-154): a nonbasic land can leave, only for a better land; elsewhere it stays.
+        st.lands.set(p.card.oid, toOut(p, listed, identity, makes));
       }
       continue;
     }
     const cardPips = manaPips(p.card);
     for (const c of COLOUR_ORDER) pips[c] += cardPips[c] * p.qty;
+    if (isTheme(listed.get(p.card.oid), false)) st.theme += p.qty;
     // Power mode: a power card in the deck stays (it is not cut for a more popular card).
-    if (opts.power && isPowerCard(p.card, listed.get(p.card.oid)?.inclusion)) continue;
+    if (opts.power && isPowerCard(p.card, pageInclusion(listed.get(p.card.oid)))) continue;
     if (p.qty === 1) st.outs.set(p.card.oid, toOut(p, listed, identity, ""));
   }
   const colours = COLOUR_ORDER.filter((c) => identity.includes(c));
@@ -357,6 +418,7 @@ export function startState(
       startBasics: st.basicCount,
       minBasics: Math.max(MIN_BASICS, Math.ceil(BASIC_SHARE * deck.targets.lands)),
       power: opts.power === true,
+      themeFloor: opts.power === true ? Math.ceil(THEME_KEEP * st.theme - 1e-9) : 0,
       links: opts.links ?? new Map(),
       commanders: new Set(deck.commanders.map((c) => c.oid)),
       startIn: new Set(deck.picks.map((p) => p.card.oid)),
@@ -386,6 +448,8 @@ function toOut(
     mask: colourBits(makes),
     searches: searchesForBasic(p.card),
     lasting: lastingSource(p.card, p.roles),
+    tapped: land && alwaysTapped(p.card),
+    theme: isTheme(l, land),
   };
 }
 
@@ -516,6 +580,16 @@ const landMayComeIn = (c: InCard, outs: Outs, st: DeckState, eng: Engine): boole
   !(c.tapped && (c.makes.length < 3 || st.tapped >= MAX_TAPPED_LANDS)) &&
   basicsSound(st, eng, 1, 0);
 
+/**
+ * Power mode (T-154): a land may replace a nonbasic land of the deck (one for one, so the land count stays)
+ * only when the expensive view lifts it (the most expensive decks of the commander play it more): that is the
+ * evidence it is the better land. A land judged by its colours alone (off both lists) never does: a filter
+ * or pain land "making" four colours is not better than a dual the page plays. And never a land that always
+ * enters tapped and makes fewer than 3 of the deck's colours (as for a basic land).
+ */
+const landMayReplaceLand = (c: InCard): boolean =>
+  (c.listed?.lift ?? 0) > 0 && !(c.tapped && c.makes.length < 3);
+
 /** The basic land that can best leave as a spare: the colour most over its share, kept above its floor. */
 function spareBasic(st: DeckState, eng: Engine): OutCard | undefined {
   if (!eng.lands || st.landCount <= eng.landTarget || !basicsSound(st, eng, 1, 0)) return undefined;
@@ -549,6 +623,10 @@ interface Outs {
   basics: OutCard[];
   /** Lowest base quality of a basic land that can leave (+Infinity for none). */
   basicFloor: number;
+  /** Power mode: nonbasic lands that can leave for a better land, with their worth now, weakest first. */
+  lands: { out: OutCard; worth: number }[];
+  /** Lowest worth of those (+Infinity for none). */
+  landFloor: number;
   /** A spare basic land can leave for a spell now. */
   spareOpen: boolean;
 }
@@ -566,7 +644,11 @@ function outsNow(st: DeckState, eng: Engine): Outs {
   basics.sort((a, b) => byName(a.card, b.card));
   let basicFloor = Number.POSITIVE_INFINITY;
   for (const o of basics) basicFloor = Math.min(basicFloor, o.base);
-  return { spells, basics, basicFloor, spareOpen: spare !== undefined };
+  const lands: { out: OutCard; worth: number }[] = [];
+  if (eng.lands) for (const o of st.lands.values()) lands.push({ out: o, worth: outWorth(o, st, eng) });
+  lands.sort((a, b) => a.worth - b.worth || byName(a.out.card, b.out.card));
+  const landFloor = lands[0]?.worth ?? Number.POSITIVE_INFINITY;
+  return { spells, basics, basicFloor, lands, landFloor, spareOpen: spare !== undefined };
 }
 
 export const byName = (a: CompactCard, b: CompactCard): number =>
@@ -574,8 +656,13 @@ export const byName = (a: CompactCard, b: CompactCard): number =>
 
 /** Most `c` can gain this step, whatever leaves (cheap; for skipping cards). */
 function gainUpper(c: InCard, outs: Outs, st: DeckState, eng: Engine): number {
-  if (c.land)
-    return landMayComeIn(c, outs, st, eng) ? topBase(c) - outs.basicFloor : Number.NEGATIVE_INFINITY;
+  if (c.land) {
+    const forBasic = landMayComeIn(c, outs, st, eng)
+      ? topBase(c) - outs.basicFloor
+      : Number.NEGATIVE_INFINITY;
+    const forLand = landMayReplaceLand(c) ? topBase(c) - outs.landFloor : Number.NEGATIVE_INFINITY;
+    return Math.max(forBasic, forLand);
+  }
   const weakest = outs.spells[0];
   return weakest ? inUpper(c, st, eng) - weakest.worth : Number.NEGATIVE_INFINITY;
 }
@@ -591,16 +678,28 @@ function pairFor(c: InCard, outs: Outs, st: DeckState, eng: Engine): Pair | unde
       if (!basicsSound(st, eng, o.out.basic ? 1 : 0, searchDelta(c, o.out))) continue;
       // Power mode: a lasting mana source leaves only for another one (fast mana adds to ramp).
       if (eng.power && o.out.lasting && !c.lasting) continue;
+      // Power mode: a theme card leaves for a card off the theme only above the theme floor.
+      if (o.out.theme && !c.theme && st.theme - 1 < eng.themeFloor) continue;
       const gain = inWorth(c, o.out, st, eng) - o.worth;
       if (!best || gain > best.gain) best = { out: o.out, gain, spare: o.spare };
     }
     return best;
   }
-  if (!landMayComeIn(c, outs, st, eng) || !basicsSound(st, eng, 1, Number(c.searches))) return undefined;
-  for (const o of outs.basics) {
-    if (!coloursSound(st, eng, o.mask, c.mask)) continue;
-    const gain = topBase(c) - o.base;
-    if (!best || gain > best.gain + 1e-12) best = { out: o, gain, spare: false };
+  if (landMayComeIn(c, outs, st, eng) && basicsSound(st, eng, 1, Number(c.searches))) {
+    for (const o of outs.basics) {
+      if (!coloursSound(st, eng, o.mask, c.mask)) continue;
+      const gain = topBase(c) - o.base;
+      if (!best || gain > best.gain + 1e-12) best = { out: o, gain, spare: false };
+    }
+  }
+  if (!landMayReplaceLand(c)) return best;
+  for (const o of outs.lands) {
+    // Weakest first: once even the best case cannot win, nothing later can.
+    if (best && topBase(c) - o.worth <= best.gain + 1e-12) break;
+    if (!coloursSound(st, eng, o.out.mask, c.mask)) continue;
+    if (c.tapped && !o.out.tapped && st.tapped >= MAX_TAPPED_LANDS) continue;
+    if (!basicsSound(st, eng, 0, searchDelta(c, o.out))) continue;
+    best = { out: o.out, gain: topBase(c) - o.worth, spare: false };
   }
   return best;
 }
@@ -625,6 +724,7 @@ export function bestSwap(
       if (st.added.has(c.card.oid) || rejected.has(c.card.oid) || !allow(c)) continue;
       const upper = gainUpper(c, outs, st, eng);
       if (upper < c.need || (best && score(upper, c.eur) < best.s)) continue;
+      if (!premiumAllowed(c, st, eng)) continue;
       const p = pairFor(c, outs, st, eng);
       if (!p || p.gain < c.need) continue;
       const s = score(p.gain, c.eur);
@@ -670,6 +770,7 @@ export function cheapestSwap(
     if (st.added.has(c.card.oid) || !allow(c)) continue;
     const upper = gainUpper(c, outs, st, eng);
     if (upper < c.need || (best && upper <= best.p.gain)) continue;
+    if (!premiumAllowed(c, st, eng)) continue;
     const p = pairFor(c, outs, st, eng);
     if (!p || p.gain < c.need || (best && p.gain <= best.p.gain)) continue;
     if (!valid(c, p.out)) continue;
@@ -685,6 +786,47 @@ export function cheapestSwap(
   };
 }
 
+/**
+ * Two cards do the same job: lands when the cheaper one makes every colour the other makes and enters
+ * untapped unless the other does not; spells when the cheaper one has every role of the other (at least one)
+ * and makes lasting mana if the other does. A spell with no role has no stand-in.
+ */
+export function sameJob(premium: InCard, cheaper: InCard): boolean {
+  if (premium.land !== cheaper.land) return false;
+  if (premium.land) {
+    return (premium.mask & ~cheaper.mask) === 0 && (!cheaper.tapped || premium.tapped);
+  }
+  return (
+    premium.roles.length > 0 &&
+    premium.roles.every((r) => cheaper.roles.includes(r)) &&
+    (!premium.lasting || cheaper.lasting)
+  );
+}
+
+/**
+ * Power mode: a premium buy (PREMIUM_EUR or more) may come in now. A role gap must be filled first, unless
+ * this card fills one that no cheaper buy outside the deck fills, or it completes a combo; and it must be
+ * clearly better (minGain) than the best cheaper buy of the same job not in the deck yet (InCard.cheaper).
+ */
+export function premiumAllowed(c: InCard, st: DeckState, eng: Engine): boolean {
+  if (!eng.power || c.owned || c.eur < PREMIUM_EUR) return true;
+  if (comboNow(st, eng, c.links)) return true;
+  let gap = false;
+  let fills = false;
+  for (const [role, lim] of eng.limits) {
+    if (st.counts[role] >= lim.min) continue;
+    gap = true;
+    if (!c.roles.includes(role)) continue;
+    const cheaper = (eng.roleBuys?.get(role) ?? []).some(
+      (a) => a.eur < c.eur && a !== c && !st.added.has(a.card.oid),
+    );
+    if (!cheaper) fills = true;
+  }
+  if (gap && !fills) return false;
+  const alt = c.cheaper?.find((a) => !st.added.has(a.card.oid));
+  return !alt || topBase(c) - topBase(alt) >= eng.minGain - 1e-9;
+}
+
 /** Every card `allow` lets in that has a swap worth making now, with its gain. */
 export function worthwhile(
   st: DeckState,
@@ -696,6 +838,7 @@ export function worthwhile(
   const found: { c: InCard; out: OutCard; gain: number }[] = [];
   for (const c of cands) {
     if (st.added.has(c.card.oid) || !allow(c) || gainUpper(c, outs, st, eng) < c.need) continue;
+    if (!premiumAllowed(c, st, eng)) continue;
     const p = pairFor(c, outs, st, eng);
     if (p && p.gain >= c.need) found.push({ c, out: p.out, gain: p.gain });
   }
@@ -709,11 +852,23 @@ function colourList(colours: string): string {
   return cs.length <= 1 ? cs.join("") : `${cs.slice(0, -1).join(", ")} and ${cs[cs.length - 1]}`;
 }
 
+/** Smallest lift (inclusion points) worth naming in a reason. */
+const LIFT_SHOWN = 1;
+
+/** "In 16% of decks", with what expensive decks play when it lifted the card (T-154). */
+function listedText(l: Listed): string {
+  const exp = round(l.expensive ?? 0, 0);
+  if (l.offPage) return `In ${exp}% of expensive decks`;
+  const inc = round(l.inclusion, 0);
+  return (l.lift ?? 0) >= LIFT_SHOWN
+    ? `In ${inc}% of decks, ${exp}% of expensive ones`
+    : `In ${inc}% of decks`;
+}
+
 function reasonsFor(c: InCard, p: Pair, st: DeckState, eng: Engine): string[] {
-  const inc = round(c.listed?.inclusion ?? 0, 0);
-  const listed = c.listed ? `In ${inc}% of decks` : "Not on the commander's EDHREC page";
+  const listed = c.listed ? listedText(c.listed) : "Not on the commander's EDHREC page";
   // A power card says what it is; its popularity is not why it comes in.
-  const lead = c.phrase ? [`${c.phrase}.`, ...(c.listed ? [`In ${inc}% of decks.`] : [])] : undefined;
+  const lead = c.phrase ? [`${c.phrase}.`, ...(c.listed ? [`${listed}.`] : [])] : undefined;
   const r = p.spare
     ? [...(lead ?? [`${listed}.`]), `Takes the slot of a spare ${p.out.card.name}.`]
     : p.out.basic || lead
@@ -744,9 +899,12 @@ export function applySwap(st: DeckState, eng: Engine, s: Swap): void {
     st.basicCount -= 1;
   } else {
     st.outs.delete(o.card.oid);
+    st.lands.delete(o.card.oid);
     st.removed.add(o.card.oid);
   }
+  if (o.tapped) st.tapped -= 1;
   st.searchers += searchDelta(s.in, o);
+  st.theme += Number(s.in.theme) - Number(o.theme);
   if (o.land) {
     for (const c of o.makes) st.sources[c as Colour] -= 1;
     if (eng.identity !== "" && o.makes === "") st.colourless -= 1;

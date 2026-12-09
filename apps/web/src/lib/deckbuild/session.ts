@@ -5,6 +5,7 @@ import {
   buildDeck,
   type ComboInput,
   type CompactCard,
+  type EdhrecExpensiveInput,
   type EdhrecInput,
   type OwnedCard,
   type PickWhy,
@@ -27,6 +28,8 @@ export interface BuildInputs {
   roles: RolesInput;
   /** Spellbook combos: a card that completes one with the commander comes first; none when not loaded. */
   combos?: readonly ComboInput[];
+  /** What the most expensive decks play (T-154): counts with budgets over 100 EUR; none when not loaded. */
+  expensive?: EdhrecExpensiveInput;
 }
 
 /** A fresh deck for the commander, or the partner pair (CR 702.124), from the collection plus buys under the budget. */
@@ -47,6 +50,7 @@ export function generate(
       variety: p.variety,
       budgetEur: Math.max(0, p.budgetEur),
       ...(inp.combos ? { combos: inp.combos } : {}),
+      ...(inp.expensive ? { expensive: inp.expensive } : {}),
     },
   );
 }

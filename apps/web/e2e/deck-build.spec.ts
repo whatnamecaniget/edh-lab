@@ -269,7 +269,8 @@ test("T-149: a big budget lists its upgrades with what each replaces, the price 
   // A power card says what it is in a few words.
   await expect(rows.filter({ hasText: "Mana Vault" })).toContainText("Fast mana. Game Changer.");
   await expect(rows.filter({ hasText: "Deflecting Swat" })).toContainText("Cheap interaction.");
-  await expect(page.getByTestId("upgrades")).toContainText("cards above about €300 are left out on purpose");
+  await expect(page.getByTestId("upgrades")).toContainText("Price only decides what fits the budget.");
+  await expect(page.getByTestId("upgrades")).not.toContainText("left out on purpose");
   await expect(page.getByTestId("upgrade-stop")).toContainText("clearly better");
   await expect(page.getByTestId("stat-bracket")).toContainText("3");
   await expect(page.getByTestId("stat-bracket")).toContainText("1 Game Changer");

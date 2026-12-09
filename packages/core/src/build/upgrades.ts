@@ -1,13 +1,21 @@
 /**
  * Stage 2 of the builder (T-149): with budget left after the foundation, the deck takes the upgrader's
  * swaps in power mode (upgrade/upgrade.ts with `power` and `lands`): judged by how much better they make
- * the deck, not by value per euro, so price only limits what fits; power cards off the EDHREC page and
- * combos with cards in the deck count, and the more a card costs, the clearer its gain must be. Owned cards
+ * the deck, not by value per euro, so price only limits what fits (the same gain is needed at any price,
+ * T-154); power cards off the EDHREC page, combos with cards in the deck and, with the expensive view, what
+ * the most expensive decks of the commander play count. Owned cards
  * stay as the foundation picked them (no free swaps). Each upgrade says what it replaces, its price and why;
  * unspent money is fine when nothing is worth it, and `upgradeStop` says so.
  */
 import type { CompactCard } from "../card.ts";
-import type { ComboInput, EdhrecInput, OwnedCard, PriceInput, RolesInput } from "../rank/types.ts";
+import type {
+  ComboInput,
+  EdhrecExpensiveInput,
+  EdhrecInput,
+  OwnedCard,
+  PriceInput,
+  RolesInput,
+} from "../rank/types.ts";
 import { suggestUpgrades } from "../upgrade/upgrade.ts";
 import { type AddOptions, swapMany } from "./edit.ts";
 import type { BuildRole, BuiltDeck, DeckUpgrade } from "./types.ts";
@@ -20,6 +28,9 @@ export interface UpgradeDeckOptions {
   exclude?: readonly string[];
   roleTags?: Partial<Record<BuildRole, readonly string[]>>;
   combos?: readonly ComboInput[];
+  /** EDHREC's expensive view and how much it counts (0..1), as in UpgradeOptions (T-154). */
+  expensive?: EdhrecExpensiveInput;
+  expensiveWeight?: number;
 }
 
 type CardPool = ReadonlyMap<string, CompactCard> | readonly CompactCard[];
@@ -48,6 +59,7 @@ export function upgradeDeck(
     combos: opts.combos ?? [],
     exclude: opts.exclude ?? [],
     ...(opts.roleTags ? { roleTags: opts.roleTags } : {}),
+    ...(opts.expensive ? { expensive: opts.expensive, expensiveWeight: opts.expensiveWeight ?? 1 } : {}),
   });
   const upgrades: DeckUpgrade[] = [];
   const swaps: { outOid: string; card: CompactCard; opts: AddOptions }[] = [];

@@ -1,6 +1,6 @@
 /**
  * T-149: the upgrader's power mode and combos. Power cards (build/power.ts) are offered off the EDHREC page
- * and are never cut; a swap must gain more the more it costs; a card that completes a combo with what is in
+ * and are never cut; a swap needs the same gain at any price (T-154); a card that completes a combo with what is in
  * the deck counts more; lands that always enter tapped stay at 4 at most; and "nothing else is clearly
  * better" is only said when no budget would buy more. The T-148 properties hold in power mode too.
  */
@@ -91,7 +91,7 @@ describe("T-149: power mode", () => {
     expect(w.deck.picks.some((p) => p.card.name === "Vampiric Tutor")).toBe(false);
   });
 
-  it("the more a card costs, the clearer its gain must be: 0.1 more per 100 EUR", () => {
+  it("T-154: price only limits what fits: a 150 EUR card needs the same gain as a 1 EUR card", () => {
     const cheap = card("Cheap Upgrade", "B", 1);
     const dear = card("Dear Upgrade", "B", 150);
     const w = blackWorld({
@@ -103,9 +103,10 @@ describe("T-149: power mode", () => {
     const plain = w.run({ budgetEur: 5000 });
     expect(names(plain)).toEqual(expect.arrayContaining(["Cheap Upgrade", "Dear Upgrade"]));
     const power = w.run({ budgetEur: 5000, power: true });
-    // Both gain 0.15 over a 15 % card: enough for 1 EUR (needs 0.101), not for 150 EUR (needs 0.25).
-    expect(names(power)).toContain("Cheap Upgrade");
-    expect(names(power)).not.toContain("Dear Upgrade");
+    // Both gain 0.15 over a 15 % card, more than the 0.1 a swap needs at any price (T-149 asked 0.25 at 150 EUR).
+    expect(names(power)).toEqual(expect.arrayContaining(["Cheap Upgrade", "Dear Upgrade"]));
+    // The budget still limits what fits.
+    expect(names(w.run({ budgetEur: 100, power: true }))).not.toContain("Dear Upgrade");
   });
 });
 
@@ -335,7 +336,7 @@ describe("T-149: lands", () => {
     expect(r.buys.filter((b) => isLand(b.card) && alwaysTapped(b.card))).toEqual([]);
   });
 
-  it("power mode with lands buys an untapped fixing land off the page, never a 2-colour one for 400 EUR", () => {
+  it("power mode with lands buys untapped fixing lands off the page, at any price the budget allows (T-154)", () => {
     const cmd = commander("Dual Boss", "UB");
     const spells = Array.from({ length: 62 }, (_, i) => card(`Own Spell ${i}`, i % 2 ? "U" : "B", 1));
     const shock = mk({ name: "Test Shock", ci: "UB", type: "Land — Island Swamp", eur: 10 });
@@ -352,7 +353,14 @@ describe("T-149: lands", () => {
       power: true,
     });
     expect(names(r)).toContain("Test Shock");
-    expect(names(r)).not.toContain("Test Dual");
+    expect(names(r)).toContain("Test Dual");
+    const poor = suggestUpgrades(deck, own, world, edhrec, {}, new Map(), {
+      budgetEur: 300,
+      lands: true,
+      power: true,
+    });
+    expect(names(poor)).toContain("Test Shock");
+    expect(names(poor)).not.toContain("Test Dual");
   });
 });
 
@@ -387,7 +395,7 @@ describe("T-149: power mode on real data (sample commanders, made-up collections
       combos: sample.combos,
     });
 
-  it("CR 903.4 / 903.5b: a larger budget never gives less; every deck validates; nonbasic lands and power cards stay", {
+  it("CR 903.4 / 903.5b: a larger budget never gives less; every deck validates; nonbasic lands leave only for lands; power cards stay", {
     timeout: 120_000,
   }, () => {
     for (const s of scenarios) {
@@ -403,7 +411,8 @@ describe("T-149: power mode on real data (sample commanders, made-up collections
         const outs = new Map<string, number>();
         for (const x of swaps) {
           const o = x.replaces as CompactCard;
-          expect(isLand(o) && !isBasicLand(o), `${s.name}: ${o.name}`).toBe(false);
+          // T-154: in power mode a nonbasic land can leave, but only for a better land (the land count stays).
+          if (isLand(o) && !isBasicLand(o)) expect(isLand(x.card), `${s.name}: ${o.name}`).toBe(true);
           expect(gcNames.has(o.name), `${s.name}: ${o.name}`).toBe(false);
           outs.set(o.oid, (outs.get(o.oid) ?? 0) + 1);
         }

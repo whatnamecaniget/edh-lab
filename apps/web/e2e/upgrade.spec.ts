@@ -63,7 +63,24 @@ const vault = card({
   gc: true,
   rank: 150,
 });
-const world = [cmdr, ...reds, ...basics, vault];
+// T-154: a dear card only the commander's expensive decks play (edhrec-expensive.json.gz, served on request).
+const wheel = card({
+  oid: "dear-wheel",
+  name: "Wheel Test",
+  mc: "{2}{R}",
+  mv: 3,
+  type: "Sorcery",
+  ci: "R",
+  colors: "R",
+  eur: 267.87,
+  rank: 160,
+});
+const world = [cmdr, ...reds, ...basics, vault, wheel];
+const expensiveView = {
+  schemaVersion: 1,
+  builtAt: "2026-01-01T00:00:00.000Z",
+  commanders: { [cmdr.oid]: { deckCount: 4000, cards: [[wheel.oid, 60, 0.3]] } },
+};
 
 const roles = {
   ramp: reds.slice(0, 14).map((c) => c.oid),
@@ -91,15 +108,24 @@ const SVG = (url: string) => {
 
 interface Opts {
   edhrec?: boolean;
+  /** Serve edhrec-expensive.json.gz (T-154); a 404 otherwise. */
+  expensive?: boolean;
 }
 
 async function serve(page: Page, o: Opts = {}) {
   await page.route(
-    /\/data\/(meta\.json|cards\.json\.gz|prints\.json\.gz|edhrec\.json\.gz|roles\.json|combos\.json\.gz)$/,
+    /\/data\/(meta\.json|cards\.json\.gz|prints\.json\.gz|edhrec\.json\.gz|edhrec-expensive\.json\.gz|roles\.json|combos\.json\.gz)$/,
     async (route) => {
       const name = route.request().url().split("/").pop() as string;
       if (name === "combos.json.gz") {
         await route.fulfill({ body: gzipSync("[]"), contentType: "application/octet-stream" });
+      } else if (name === "edhrec-expensive.json.gz") {
+        if (!o.expensive) await route.fulfill({ status: 404, body: "" });
+        else
+          await route.fulfill({
+            body: gzipSync(JSON.stringify(expensiveView)),
+            contentType: "application/octet-stream",
+          });
       } else if (name === "meta.json") {
         await route.fulfill({
           json: {
@@ -159,8 +185,8 @@ async function saveDeck(page: Page) {
   await expect(page.getByTestId("save-state")).toContainText("Saved on this device");
 }
 
-async function ready(page: Page) {
-  await serve(page);
+async function ready(page: Page, o: Opts = {}) {
+  await serve(page, o);
   await importOwned(page);
   await saveDeck(page);
   await page.goto(`${BASE}/decks/upgrade/`);
@@ -213,8 +239,9 @@ test("a big budget: 5000 is taken, more cards than the old 15, and the page says
   await page.getByLabel("Budget in euros").fill("5000");
   await expect(page.getByTestId("total")).not.toHaveText(/€4\.00|€[0-3]\./);
   await expect(page.getByLabel("Budget in euros")).toHaveValue("5000");
+  // T-154: unspent money is fine when nothing is clearly better; the page says how much stays unspent.
   await expect(page.getByTestId("stop-reason")).toHaveText(
-    "Nothing else is clearly better than a card in the deck, at any price.",
+    /^Nothing else is clearly better than a card in the deck, at any price, so €\d+\.\d\d stays unspent\.$/,
   );
   expect(await spentOf(page)).toBeGreaterThan(small);
   expect(await page.getByTestId("buy-row").count()).toBeGreaterThan(15);
@@ -225,11 +252,23 @@ test("a big budget: 5000 is taken, more cards than the old 15, and the page says
   await expect(page.getByTestId("bracket")).toContainText("Bracket 2 (Core)");
   await expect(page.getByTestId("bracket")).toContainText("3 (Upgraded), 1 Game Changer");
   await expect(page.getByTestId("buy-row").filter({ hasText: "Mana Vault" })).toContainText("Fast mana");
-  await expect(page.getByTestId("price-note")).toContainText(
-    "cards above about €300 are left out on purpose",
-  );
+  // T-154: no card is left out for its price alone.
+  await expect(page.getByTestId("price-note")).toHaveCount(0);
   await page.getByLabel("Budget in euros").fill("4");
   await expect(page.getByTestId("bracket")).toContainText("the same after these swaps");
+});
+
+test("T-154: a big budget buys what the expensive decks play, and says so; a small one does not", async ({
+  page,
+}) => {
+  await ready(page, { expensive: true });
+  await page.getByLabel("Budget in euros").fill("5000");
+  const row = page.getByTestId("buy-row").filter({ hasText: "Wheel Test" });
+  await expect(row).toContainText("In 60% of expensive decks");
+  await expect(row).toContainText("€267.87");
+  await page.getByLabel("Budget in euros").fill("90");
+  await expect(page.getByTestId("buy-row").first()).toBeVisible();
+  await expect(page.getByTestId("buy-row").filter({ hasText: "Wheel Test" })).toHaveCount(0);
 });
 
 test("the per-card limit applies once typing stops", async ({ page }) => {

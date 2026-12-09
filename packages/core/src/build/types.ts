@@ -5,7 +5,7 @@
 import type { ColourString, CompactCard } from "../card.ts";
 import type { Colour } from "../colour.ts";
 import type { DeckValidation } from "../deck.ts";
-import type { ComboInput, PriceInput } from "../rank/types.ts";
+import type { ComboInput, EdhrecExpensiveInput, PriceInput } from "../rank/types.ts";
 
 /** Deck roles the builder fills. Each maps to one or more Scryfall Tagger tags (see DEFAULT_ROLE_TAGS). */
 export type BuildRole = "ramp" | "draw" | "removal" | "wipe" | "tutor" | "protection" | "wincon";
@@ -57,6 +57,11 @@ export interface BuildOptions {
   combos?: readonly ComboInput[];
   /** Spend what the foundation leaves on upgrades (stage 2). Default true; false builds the foundation only. */
   upgrades?: boolean;
+  /**
+   * EDHREC's expensive view (`edhrec-expensive.json.gz`, T-154): in the upgrade stage, cards the most
+   * expensive decks of the commander play count more, as far as the budget eases the limits (budgetEase).
+   */
+  expensive?: EdhrecExpensiveInput;
 }
 
 /** Why a card is in the deck. "combo": completes a combo with the commander; "upgrade": bought in stage 2. */
