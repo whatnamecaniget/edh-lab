@@ -4,10 +4,11 @@ Local rules: as in the session 18 handoff (git show 65db881:ops/HANDOFF.md). The
 
 Done in session 23: T-155 (pod table relay) merged bc8d685; the owner connected both ways over mobile data through their Metered relay. T-154 (builder buys expensive cards) merged 2c9cee8, CI green (perf 98, a11y 100, axe 0). No agents running.
 
-The owner has NOT yet read the T-154 report (docs/upgrade-budget-report.md; Forge: Edgar 25/28/42/33/36 %, Atraxa 22/33/40/26/31 %, Krenko 6/13/13/16/18 % at 0/200/500/1000/2000 EUR; 1000 does worse than 500 for Edgar and Atraxa). Summarise it for them first and ask whether the expensive-data weight should stay near its 500 EUR level.
+The owner has read the summary of the T-154 report (docs/upgrade-budget-report.md; Forge: Edgar 25/28/42/33/36 %, Atraxa 22/33/40/26/31 %, Krenko 6/13/13/16/18 % at 0/200/500/1000/2000 EUR; 1000 does worse than 500 for Edgar and Atraxa). They decided: keep the weight near 500 EUR (T-157).
 
 Next:
 
+0. T-157 first (owner chose to hold the expensive weight near its 500 EUR level; it also tests fast mana in Forge; needs T-156 first or its own result files). Owner asked why fast mana does not raise win rate: answered, the T-154 decks have almost none below 2000 EUR.
 1. T-141 (opus/high builder, opus/high review), then T-142 (also fixes the relay button wording: the Metered dashboard has "Copy configuration snippet", not an "ICE" button), then T-143 (includes the relay data limit and the host-impersonation guard).
 2. T-156 (small: experiment runs overwrote the night's Forge results; check the Forge page after the 04:23 UTC nightly).
 3. T-147, T-152 (re-read it against the T-154 report: some points may be covered), T-150.

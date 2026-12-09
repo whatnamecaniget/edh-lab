@@ -1456,6 +1456,19 @@ acceptance:
 
 commands: pnpm check && pnpm test && pnpm build
 
+### T-157 Hold the expensive-deck weight near its 500 EUR level, and test fast mana
+
+phase: P2 · priority: 1 · deps: T-154 · model: opus/high (review opus/high) · status: todo
+paths: packages/core/src/upgrade/expensive.ts, packages/core/src/build/, packages/core/src/upgrade/, packages/core/test/, docs/upgrade-budget-report.md, the Forge workflow inputs (reuse the T-154 optimiser-request runs)
+goal: Owner, 2026-12-09: keep the expensive view's weight near its 500 EUR level (0.54), instead of rising to 1 at 2000 EUR. Owner's doubt: fast mana (Moxen, Mana Vault, Chrome Mox, Ancient Tomb, Grim Monolith) should make decks win earlier, yet 1000 EUR won less than 500 for Edgar and Atraxa. The T-154 decks hold almost no fast mana below 2000 EUR (Mana Crypt and Jeweled Lotus are banned in Commander), so the drop is tutors and tax engines replacing creatures and removal, not fast mana.
+acceptance:
+
+- the weight never exceeds its 500 EUR value above 500 EUR; budgets up to 500 build as before (tested). Check that capping does not remove fast mana the page itself plays heavily (Ancient Tomb 47 % of Edgar's expensive decks); say what changed at 1000 and 2000 for the five commanders.
+- Forge A/B, 360 games per deck, same opponents, seats and seeds, Edgar and Atraxa and one more: the 500 EUR deck against the same deck plus a fast mana package (every legal fast mana that fits: Mox Diamond, Chrome Mox, Mox Opal, Mox Amber, Mana Vault, Lotus Petal, Ancient Tomb, Grim Monolith, each replacing the weakest ramp or filler card), and the 2000 EUR deck with and without the cap. Report win rate and winning turn with intervals. A package that does not win more is a finding (the AI may misuse Mana Vault's drawbacks and Chrome Mox's imprint), not to hide.
+- optimiser-request runs must not overwrite the night's results (T-156 first, or write to their own files).
+
+commands: pnpm check && pnpm test && pnpm build
+
 ### T-150 Ask before leaving an unsaved deck
 
 phase: P2 · priority: 3 · deps: T-145 · model: sonnet/medium · status: todo

@@ -15,3 +15,4 @@
 - 2026-12-08 · Upgrades also draw on EDHREC's expensive-decks view; no Moxfield scraping without its permission · owner wants high-value cards considered when the budget allows.
 - 2026-12-09 · Pod table uses a free TURN relay account (owner's choice); Metered, with the login pasted into the app and carried in the invite link · nothing secret in the public repo; Cloudflare would need a server.
 - 2026-12-09 · Pod table continues: T-141..T-143 right after T-154, before T-147/T-152/T-150 · owner's mobile data test passed with the relay.
+- 2026-12-09 · Hold the expensive-deck weight near its 500 EUR level (T-157), then test fast mana packages in Forge · 500 EUR beat 1000 EUR for Edgar and Atraxa; the owner expects fast mana to help and wants it measured.
