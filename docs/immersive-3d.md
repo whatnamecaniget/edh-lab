@@ -92,7 +92,7 @@ The cards are the only saturated thing on screen.
 | Dissolve | A8-2 | ember edge eating the card |
 | Tab sigils | A9-4 | engraved brass coins |
 | Lab (simulations) | F1-2 | floating standing stones around the circle; each simulated game is a spark that burns out; results rise as columns of light (a glowing bar chart) |
-| Card close-up + panel | F3-2 panel, F3-1 card glow | the card floats large with a magic outline and foil sheen; side panel in carved stone with brass edges and rivets, gold serif title, mana gems, icon + stat lines, EUR price, brass-edged buttons. Real content is Magic data (mana cost, type, roles, price), not the placeholder stats in the image |
+| Card close-up + info | G1-1 layout, G1-2 mana gems | the card floats large with a magic outline and foil sheen; no framed panel: the right third falls into soft shadow and the info floats on it (gold serif title, faceted mana gems with the mana-font symbol inside, small engraved icons with stat lines, EUR price); the buttons are two large floating carved stone tablets with glowing gold words. Real content is Magic data (mana cost, type, roles, price), not the placeholder stats in the image |
 | Textures | F4-1 hammered gold, F4-2 slate, F4-3 brass, F4-4 obsidian | for Blender materials; check tiling before use |
 | Pod table | F2-2 | carved round table, four seats, a pillar of light per deck in its colours, energy arcs clash over the table (brighter = stronger matchup), card shards orbit each pillar |
 
