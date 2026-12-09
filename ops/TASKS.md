@@ -1552,3 +1552,26 @@ Owner's logic, 2026-12-09 (agreed, with refinements): super expensive cards are 
 
 commands: pnpm check && pnpm test && pnpm build
 notes: the data is edhrec-expensive.json.gz (T-153), not loaded by the app yet. parseEdhrecExpensive checks only the outer shape, so guard each entry. Samples are small for rarely played commanders and pairs; weigh by deckCount.
+
+## Phase 9: the lab as a 3D world (owner request 2026-12-09)
+
+Research and stack: docs/immersive-3d.md. Reference art brief: docs/higgsfield-brief.md (the owner runs it by hand).
+Decided: press space (or tap/click/Enter) to enter; sound and ambience on every action; non-commercial, so
+ElevenLabs free plan sounds are allowed with a credit line. Open: full 3D or flat UI on phones.
+
+### T-158 3D spike: persistent stage, nucleus gate, collection vortex
+
+phase: P9 · priority: 2 · deps: none · model: opus/high (review sonnet/medium + visual review) · status: todo
+paths: apps/web/src/lib/stage/ (new), apps/web/src/routes/+layout.svelte, apps/web/src/routes/collection/+page.svelte, apps/web/package.json, pnpm-lock.yaml, apps/web/e2e/stage.spec.ts (new), docs/immersive-3d.md (results section only)
+goal: Prove the docs/immersive-3d.md architecture before any art: one persistent Threlte 8 canvas (three r187 pinned, WebGLRenderer) behind the layout, loaded by dynamic import after first paint. A "Press space to enter" gate shows a rough nucleus (five mana-colour discs orbiting a core, placeholder shader) that opens on space/tap/click/Enter. On /collection the owned cards float in a vortex grouped by colour identity: one InstancedMesh, Scryfall small images in an atlas built in a worker. Click a card: it flies forward, spins, enlarges to the normal image, and the existing Detail panel opens beside it; Escape returns it. Foil cards use holospot (MIT). Filtered-out cards dissolve (noise threshold plus embers). Three quality tiers (full / lite / flat), with flat forced by prefers-reduced-motion, no WebGL2, or a toggle. Flat = today's UI. Placeholder sounds (Kenney CC0) for enter, select and dissolve through Howler, muted until the gate, with a mute toggle.
+acceptance:
+
+- flat mode: every existing e2e spec passes unchanged.
+- /collection with 2,000 real cards (data branch fixtures): 60 fps desktop Chrome, at least 30 fps on a mid phone (Playwright CPU/GPU throttle or a real device; say which), measured and written in docs/immersive-3d.md.
+- Lighthouse on /collection: perf >= 90, a11y >= 95; axe: no serious/critical; three.js is not in the first-load JS.
+- keyboard only: space/Enter enters, Tab reaches every card action via the DOM layer, Escape closes the focused card.
+- deterministic screenshots: ?still=<seconds> freezes animation time; Playwright screenshots at 390/768/1440 px, both themes.
+- the stage never unmounts between routes (test: canvas element identity survives navigation).
+
+commands: pnpm check && pnpm test && pnpm build && pnpm --filter web e2e
+notes: Use the frontend-design skill. Read only docs/immersive-3d.md §2-3 and §6. Card images are Scryfall CDN, unaltered (CORS is open). pokemon-cards-css is GPL-3.0: do not copy it. Escalate to Fable if the nucleus or dissolve shader fails review twice.
