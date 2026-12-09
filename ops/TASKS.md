@@ -1354,7 +1354,7 @@ notes: there is no free TURN relay, so some mobile or strict networks will not c
 
 ### T-155 Relay for the pod table (owner's choice, 2026-12-09)
 
-phase: P8 · priority: 1 · deps: T-140 · model: sonnet/medium (review opus/high) · status: done (bc8d685; not yet tried with a real relay)
+phase: P8 · priority: 1 · deps: T-140 · model: sonnet/medium (review opus/high) · status: done (bc8d685; not yet tried with a real relay. Follow-up: owner's dashboard, 2026-12-09, has no "ICE" button, only "Copy configuration snippet" and "Copy all"; fix the wording in RelayPanel.svelte and docs/pod-table-spike.md)
 paths: apps/web/src/lib/table/net/, apps/web/src/routes/lab/table/, apps/web/e2e/table-net.spec.ts, docs/pod-table-spike.md
 goal: Players on mobile data or strict networks connect through the owner's free TURN relay (Metered), with no relay login in the repo, the build or a GitHub secret.
 acceptance:
