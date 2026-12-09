@@ -1354,7 +1354,7 @@ notes: there is no free TURN relay, so some mobile or strict networks will not c
 
 ### T-155 Relay for the pod table (owner's choice, 2026-12-09)
 
-phase: P8 · priority: 1 · deps: T-140 · model: sonnet/medium (review opus/high) · status: in progress
+phase: P8 · priority: 1 · deps: T-140 · model: sonnet/medium (review opus/high) · status: done (bc8d685; not yet tried with a real relay)
 paths: apps/web/src/lib/table/net/, apps/web/src/routes/lab/table/, apps/web/e2e/table-net.spec.ts, docs/pod-table-spike.md
 goal: Players on mobile data or strict networks connect through the owner's free TURN relay (Metered), with no relay login in the repo, the build or a GitHub secret.
 acceptance:
@@ -1502,7 +1502,7 @@ data run 48173121363 (2026-12-08): 500 of 500 expensive views written, 0 missing
 
 ### T-154 The builder buys expensive cards that make the deck better
 
-phase: P2 · priority: 1 · deps: T-153 · model: opus/high (review opus/high) · status: todo
+phase: P2 · priority: 1 · deps: T-153 · model: opus/high (review opus/high) · status: in progress
 paths: packages/core/src/build/, packages/core/src/upgrade/, packages/core/test/, apps/web/src/lib/deckbuild/, apps/web/src/lib/upgrade/
 goal: Same feedback. "Better" is more reliable, faster or more likely to win, not only faster in the goldfish (which cannot see interaction, protection or card quality).
 acceptance:
