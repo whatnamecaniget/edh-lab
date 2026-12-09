@@ -211,9 +211,13 @@ export class World {
 
   private circleBoost = 0;
 
+  domHover = -1;
+  hoverOrb(i: number) {
+    this.domHover = i;
+  }
   private hoverOrbs() {
     const hits = this.raycaster.intersectObjects(this.mark.orbs, false);
-    const i = hits.length ? (hits[0].object.userData.index as number) : -1;
+    const i = hits.length ? (hits[0].object.userData.index as number) : this.domHover;
     if (i !== this.mark.hovered && i >= 0) this.sound.play("tick");
     this.mark.hovered = i;
     this.canvas.style.cursor = i >= 0 ? "pointer" : "default";

@@ -38,6 +38,13 @@ function clearAll() {
   apply();
 }
 let error = $state("");
+const NAV_STYLES = [["glass", "Glass"], ["line", "Line"], ["ring", "Ring"], ["dock", "Dock"], ["hud", "HUD"]] as const;
+type NavStyle = (typeof NAV_STYLES)[number][0];
+let nav = $state<NavStyle>("glass");
+let vw = $state(1440);
+let vh = $state(860);
+const dockX = (i: number) => vw / 2 + (i - 2) * Math.min(170, vw / 5.4);
+const dockY = () => vh - 58;
 
 onMount(() => {
   let alive = true;
@@ -57,6 +64,15 @@ onMount(() => {
       error = String(e);
     }
   });
+  const n = new URLSearchParams(location.search).get("nav");
+  if (n && NAV_STYLES.some(([k]) => k === n)) nav = n as NavStyle;
+  const size = () => {
+    vw = window.innerWidth;
+    vh = window.innerHeight;
+  };
+  size();
+  window.addEventListener("resize", size);
+  (window as unknown as { __hud: () => Hud }).__hud = () => hud;
   const onKey = (e: KeyboardEvent) => {
     const tag = (e.target as HTMLElement)?.tagName;
     if (tag === "INPUT") {
@@ -133,25 +149,74 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 	{/if}
 
 	{#if hud.phase === "hall"}
-		<svg class="callouts" aria-hidden="true">
+		<div class="nav-{nav}">
+		{#if nav === "glass" || nav === "line" || nav === "hud"}
+			<svg class="callouts" aria-hidden="true">
+				{#each hud.callouts as c (c.i)}
+					{#if nav === "hud"}
+						<polyline points="{c.x + c.side * 20},{c.y} {c.x + c.side * 40},{c.ly - 0} {c.lx + c.side * 46},{c.ly}" class:hover={c.hover} />
+					{:else}
+						<polyline points="{c.x + c.side * 18},{c.y} {c.lx},{c.ly} {c.lx + c.side * 46},{c.ly}" class:hover={c.hover} />
+					{/if}
+					{#if nav === "line"}<circle cx={c.x + c.side * 18} cy={c.y} r="2" class="dot" class:hover={c.hover} />{/if}
+				{/each}
+			</svg>
 			{#each hud.callouts as c (c.i)}
-				<polyline points="{c.x + c.side * 18},{c.y} {c.lx},{c.ly} {c.lx + c.side * 46},{c.ly}" class:hover={c.hover} style="--c:{c.color}" />
+				<button
+					class="label"
+					class:left={c.side < 0}
+					class:hover={c.hover}
+					style="left:{c.lx + c.side * 52}px; top:{c.ly}px"
+					onclick={() => world?.go(c.i)}
+					onpointerenter={() => world?.hoverOrb(c.i)}
+					onpointerleave={() => world?.hoverOrb(-1)}
+				>
+					{#if nav === "hud"}<span class="br tl"></span><span class="br tr"></span><span class="br bl"></span><span class="br br2"></span>{/if}
+					<span class="idx">0{c.i + 1}</span>
+					<span class="name">{TABS[c.i].name}</span>
+					<span class="sub">{TABS[c.i].sub}</span>
+				</button>
 			{/each}
-		</svg>
-		{#each hud.callouts as c (c.i)}
-			<button
-				class="label"
-				class:left={c.side < 0}
-				class:hover={c.hover}
-				style="left:{c.lx + c.side * 52}px; top:{c.ly}px; --c:{c.color}"
-				onclick={() => world?.go(c.i)}
-			>
-				<span class="idx">0{c.i + 1}</span>
-				<span class="name">{TABS[c.i].name}</span>
-				<span class="sub">{TABS[c.i].sub}</span>
-			</button>
-		{/each}
-		<p class="hint">Click an orb or press 1 to 5</p>
+		{:else if nav === "ring"}
+			<svg class="callouts rings">
+				{#each hud.callouts as c (c.i)}
+					{@const r = vw < 700 ? 30 : 46}
+					<g class="ring-g" class:hover={c.hover} role="button" tabindex="0" aria-label={TABS[c.i].name}
+						onclick={() => world?.go(c.i)} onkeydown={(e) => e.key === "Enter" && world?.go(c.i)}
+						onpointerenter={() => world?.hoverOrb(c.i)} onpointerleave={() => world?.hoverOrb(-1)}>
+						<circle cx={c.x} cy={c.y} r={r} class="hit" />
+						<circle cx={c.x} cy={c.y} r={r - 8} class="orbit" style="transform-origin:{c.x}px {c.y}px" />
+						<path id="arc{c.i}" d="M {c.x - r},{c.y} A {r},{r} 0 0 1 {c.x + r},{c.y}" fill="none" />
+						<text class="arc-text"><textPath href="#arc{c.i}" startOffset="50%" text-anchor="middle">{TABS[c.i].name}</textPath></text>
+						<text x={c.x} y={c.y + r + 14} class="ring-idx" text-anchor="middle">0{c.i + 1}</text>
+						{#if c.hover}<text x={c.x} y={c.y + r + 30} class="ring-sub" text-anchor="middle">{TABS[c.i].sub}</text>{/if}
+					</g>
+				{/each}
+			</svg>
+		{:else if nav === "dock"}
+			<svg class="callouts" aria-hidden="true">
+				{#each hud.callouts as c (c.i)}
+					{#if c.hover}<path d="M {dockX(c.i)},{dockY() - 26} C {dockX(c.i)},{(dockY() + c.y) / 2} {c.x},{(dockY() + c.y) / 2} {c.x},{c.y + 22}" class="hover link" />{/if}
+					<text x={c.x} y={c.y - 30} class="orb-idx" class:hover={c.hover} text-anchor="middle">0{c.i + 1}</text>
+				{/each}
+			</svg>
+			<div class="dock" role="tablist" aria-label="Areas">
+				{#each TABS as t, i}
+					{@const c = hud.callouts[i]}
+					<button class="dock-item" class:hover={c?.hover} onclick={() => world?.go(i)} onpointerenter={() => world?.hoverOrb(i)} onpointerleave={() => world?.hoverOrb(-1)}>
+						<span class="dot" style="background:{ORB_COLORS[i]}"></span>
+						<span class="idx">0{i + 1}</span>
+						<span class="name">{t.name}</span>
+					</button>
+				{/each}
+			</div>
+		{/if}
+		</div>
+		{#if nav !== "dock"}<p class="hint">Click an orb or press 1 to 5</p>{/if}
+		<div class="nav-switch" role="group" aria-label="Nav style (draft)">
+			<span>Nav style</span>
+			{#each NAV_STYLES as [k, l]}<button class:on={nav === k} onclick={() => (nav = k)}>{l}</button>{/each}
+		</div>
 	{/if}
 
 	{#if hud.phase === "station" && hud.station === 0}
@@ -431,6 +496,210 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 	.label:hover .sub {
 		display: block;
 		margin-top: 0.2rem;
+	}
+	/* nav variants */
+	.nav-line .label,
+	.nav-hud .label {
+		background: none;
+		backdrop-filter: none;
+		border: 0;
+		text-shadow: 0 0 10px #000, 0 0 18px #000, 0 1px 2px #000;
+	}
+	.nav-line .label .name {
+		font-weight: 500;
+		font-size: 1.05rem;
+	}
+	.nav-line .label::after {
+		content: "";
+		grid-column: 1 / -1;
+		height: 1px;
+		background: #e8b56a;
+		transform: scaleX(0);
+		transition: transform 0.25s;
+		transform-origin: left;
+	}
+	.nav-line .label.left::after {
+		transform-origin: right;
+	}
+	.nav-line .label.hover::after,
+	.nav-line .label:hover::after {
+		transform: scaleX(1);
+	}
+	.callouts .dot {
+		fill: rgba(255, 255, 255, 0.6);
+	}
+	.callouts .dot.hover {
+		fill: #e8b56a;
+	}
+	.nav-hud .label {
+		padding: 0.55rem 0.9rem;
+		font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+	}
+	.nav-hud .label .name {
+		font-family: "Inter Variable", system-ui, sans-serif;
+	}
+	.nav-hud .br {
+		position: absolute;
+		width: 9px;
+		height: 9px;
+		border-color: rgba(255, 255, 255, 0.55);
+		border-style: solid;
+		border-width: 0;
+		transition: all 0.2s;
+	}
+	.nav-hud .tl { left: 0; top: 0; border-left-width: 1px; border-top-width: 1px; }
+	.nav-hud .tr { right: 0; top: 0; border-right-width: 1px; border-top-width: 1px; }
+	.nav-hud .bl { left: 0; bottom: 0; border-left-width: 1px; border-bottom-width: 1px; }
+	.nav-hud .br2 { right: 0; bottom: 0; border-right-width: 1px; border-bottom-width: 1px; }
+	.nav-hud .label.hover .br,
+	.nav-hud .label:hover .br {
+		border-color: #e8b56a;
+		width: 14px;
+		height: 14px;
+	}
+	.nav-hud .label.hover .tl, .nav-hud .label:hover .tl { left: -4px; top: -4px; }
+	.nav-hud .label.hover .tr, .nav-hud .label:hover .tr { right: -4px; top: -4px; }
+	.nav-hud .label.hover .bl, .nav-hud .label:hover .bl { left: -4px; bottom: -4px; }
+	.nav-hud .label.hover .br2, .nav-hud .label:hover .br2 { right: -4px; bottom: -4px; }
+	.rings {
+		pointer-events: auto;
+	}
+	.ring-g {
+		cursor: pointer;
+	}
+	.ring-g .hit {
+		fill: transparent;
+	}
+	.ring-g .orbit {
+		fill: none;
+		stroke: rgba(255, 255, 255, 0.28);
+		stroke-dasharray: 2 6;
+		animation: spin 18s linear infinite;
+	}
+	.ring-g.hover .orbit {
+		stroke: #e8b56a;
+		stroke-dasharray: 14 6;
+		animation-duration: 4s;
+	}
+	@keyframes spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+	.arc-text {
+		fill: #ece6da;
+		font-size: 11px;
+		letter-spacing: 0.32em;
+		text-transform: uppercase;
+		paint-order: stroke;
+		stroke: rgba(0, 0, 0, 0.85);
+		stroke-width: 3px;
+	}
+	.ring-g.hover .arc-text {
+		fill: #f6d7a0;
+	}
+	.ring-idx,
+	.orb-idx {
+		fill: #e8b56a;
+		font-size: 10px;
+		letter-spacing: 0.15em;
+		paint-order: stroke;
+		stroke: rgba(0, 0, 0, 0.85);
+		stroke-width: 3px;
+	}
+	.ring-sub {
+		fill: rgba(236, 230, 218, 0.8);
+		font-size: 11px;
+		paint-order: stroke;
+		stroke: rgba(0, 0, 0, 0.9);
+		stroke-width: 3px;
+	}
+	.callouts .link {
+		fill: none;
+		stroke: #e8b56a;
+		stroke-width: 1;
+		stroke-dasharray: 3 4;
+	}
+	.dock {
+		position: absolute;
+		bottom: 1.4rem;
+		left: 50%;
+		transform: translateX(-50%);
+		display: flex;
+		gap: 0.25rem;
+		background: rgba(14, 12, 20, 0.6);
+		backdrop-filter: blur(14px);
+		border: 1px solid rgba(255, 255, 255, 0.1);
+		border-radius: 999px;
+		padding: 0.35rem;
+	}
+	.dock-item {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		background: none;
+		border: 0;
+		border-radius: 999px;
+		padding: 0.6rem 1.1rem;
+		cursor: pointer;
+		min-width: min(150px, 17vw);
+		justify-content: center;
+	}
+	.dock-item .dot {
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		box-shadow: 0 0 8px currentColor;
+	}
+	.dock-item .idx {
+		font-size: 0.62rem;
+		color: #e8b56a;
+	}
+	.dock-item .name {
+		font-size: 0.78rem;
+		letter-spacing: 0.18em;
+		text-transform: uppercase;
+	}
+	.dock-item.hover,
+	.dock-item:hover {
+		background: rgba(232, 181, 106, 0.14);
+	}
+	.dock-item.hover .name,
+	.dock-item:hover .name {
+		color: #f6d7a0;
+	}
+	.nav-switch {
+		position: absolute;
+		left: 1.2rem;
+		bottom: 1.2rem;
+		display: flex;
+		gap: 0.3rem;
+		align-items: center;
+		font-size: 0.62rem;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		background: rgba(14, 12, 20, 0.6);
+		border: 1px dashed rgba(255, 255, 255, 0.2);
+		border-radius: 8px;
+		padding: 0.3rem 0.4rem;
+	}
+	.nav-switch span {
+		opacity: 0.5;
+		margin-right: 0.2rem;
+	}
+	.nav-switch button {
+		background: none;
+		border: 1px solid transparent;
+		border-radius: 5px;
+		padding: 0.2rem 0.45rem;
+		cursor: pointer;
+		font-size: 0.62rem;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+	}
+	.nav-switch button.on {
+		border-color: #e8b56a;
+		color: #f6d7a0;
 	}
 	.hint {
 		position: absolute;
