@@ -14,3 +14,4 @@
 - 2026-12-08 · The upgrader never cuts an owned nonbasic land; bought lands replace basics only, keeping at least 10 basics · inclusion alone advised cutting premium lands.
 - 2026-12-08 · Upgrades also draw on EDHREC's expensive-decks view; no Moxfield scraping without its permission · owner wants high-value cards considered when the budget allows.
 - 2026-12-09 · Pod table uses a free TURN relay account (owner's choice); Metered, with the login pasted into the app and carried in the invite link · nothing secret in the public repo; Cloudflare would need a server.
+- 2026-12-09 · Pod table continues: T-141..T-143 right after T-154, before T-147/T-152/T-150 · owner's mobile data test passed with the relay.

@@ -1372,7 +1372,7 @@ commands: pnpm check && pnpm test && pnpm build
 
 ### T-141 Table state model (pure)
 
-phase: P8 · priority: 1 · deps: T-140, T-155, owner connection test · model: opus/high (review opus/high) · status: blocked (waits for the owner mobile data test with the relay; see STATE.md Needs you)
+phase: P8 · priority: 1 · deps: T-140, T-155, owner connection test · model: opus/high (review opus/high) · status: todo (owner test passed 2026-12-09: both ways on mobile data through the relay; start after T-154)
 paths: packages/core/src/table/, packages/core/src/index.ts, packages/core/test/table/
 goal: A deterministic `TableState` plus `apply(state, action, actor)` for manual play, and `viewFor(state, player)` that strips hidden information.
 acceptance:
@@ -1399,6 +1399,7 @@ acceptance:
 
 commands: pnpm check && pnpm test && pnpm build
 notes: reuse the ReplaySeat header layout, `imageIndex`, and Card, Dialog and ManaCost components.
+Also fix the relay setup wording (see T-155 follow-up); docs/pod-table-spike.md is in scope for that.
 
 ### T-143 Lobby, invite and reconnect
 
