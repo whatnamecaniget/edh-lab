@@ -1443,6 +1443,19 @@ acceptance:
 
 commands: pnpm check && pnpm test && pnpm build
 
+### T-156 Optimiser runs must not overwrite the night's Forge results
+
+phase: P2 · priority: 2 · deps: none · model: sonnet/medium (review opus/high) · status: todo
+paths: the merge tool of T-094 (find it with git grep "latest.json" in packages/forge-runner and .github/workflows), its tests
+goal: Found in the T-154 review: an optimiser-request run (the Atraxa experiment) replaced forge/results-DATE.json.gz and forge/latest.json on the data branch, so the Forge page showed 1,800 experiment games instead of the night's round robin (run 48239932838 lost). The guide's matchup reader also reads latest.json.
+acceptance:
+
+- an optimiser-request or experiment run never replaces latest.json or the night's results file; it writes its own file only.
+- a test with a night's results present shows both survive an experiment run.
+- the next nightly (04:23 UTC) restores the Forge page; check after it.
+
+commands: pnpm check && pnpm test && pnpm build
+
 ### T-150 Ask before leaving an unsaved deck
 
 phase: P2 · priority: 3 · deps: T-145 · model: sonnet/medium · status: todo
