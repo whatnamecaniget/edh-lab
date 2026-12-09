@@ -1,8 +1,11 @@
 <script lang="ts">
 import {
   type BuiltDeck,
+  budgetEase,
   type ComboInput,
   type CompactCard,
+  EASE_FROM_EUR,
+  type EdhrecExpensiveInput,
   planUpgrades,
   toCardmarketWants,
   toCsv,
@@ -22,7 +25,7 @@ import ManaCost from "$lib/components/ManaCost.svelte";
 import Panel from "$lib/components/Panel.svelte";
 import Skeleton from "$lib/components/Skeleton.svelte";
 import { cardData } from "$lib/data/cardData.svelte";
-import { type BuildData, getBuildData, getCombos } from "$lib/deckbuild/data";
+import { type BuildData, getBuildData, getCombos, getExpensive } from "$lib/deckbuild/data";
 import { eur } from "$lib/deckbuild/model";
 import { restoreDeck } from "$lib/deckbuild/session";
 import { DeckStore, type SavedDeck } from "$lib/deckbuild/store";
@@ -48,6 +51,12 @@ let owned = $state.raw<ReadonlyMap<string, number>>(new Map());
 let data = $state.raw<BuildData | null>(null);
 /** Spellbook combos, loaded after the page is ready; the plan is worked out again when they arrive. */
 let combos = $state.raw<readonly ComboInput[] | null>(null);
+/**
+ * What the most expensive decks play (T-154, about 2.4 MB), loaded once the budget goes above EASE_FROM_EUR
+ * (below that it changes nothing). Until it arrives the plan is made without it, then made again.
+ */
+let expensive = $state.raw<EdhrecExpensiveInput | null>(null);
+let expensiveLoad: Promise<void> | null = null;
 
 let deckId = $state<string>("");
 let budget = $state(25);
@@ -76,7 +85,29 @@ $effect(() => {
   }, CAP_DELAY_MS);
   return () => clearTimeout(t);
 });
-// One plan per deck and card limit: moving the budget reuses its work.
+/**
+ * How much the expensive view counts: as the builder weighs it (budgetEase), in steps of 0.05. Each new weight
+ * makes a new plan, so it applies once the slider rests (like the per-card limit); until then the last plan
+ * answers for the new budget.
+ */
+const wantedWeight = $derived(expensive ? Math.round(budgetEase(budget) * 20) / 20 : 0);
+let expensiveWeight = $state(0);
+$effect(() => {
+  const next = wantedWeight;
+  if (next === expensiveWeight) return;
+  const t = setTimeout(() => {
+    expensiveWeight = next;
+  }, CAP_DELAY_MS);
+  return () => clearTimeout(t);
+});
+$effect(() => {
+  if (!ready || budget <= EASE_FROM_EUR || expensiveLoad) return;
+  expensiveLoad = getExpensive((i, init) => fetch(i, init), base).then((x) => {
+    if (x) expensive = x;
+    else expensiveLoad = null;
+  });
+});
+// One plan per deck, card limit and expensive weight: moving the budget reuses its work.
 const plan = $derived.by(() => {
   if (!deck || !data) return null;
   return planUpgrades(
@@ -90,6 +121,7 @@ const plan = $derived.by(() => {
       lands: true,
       power: true,
       combos: combos ?? [],
+      ...(expensive && expensiveWeight > 0 ? { expensive, expensiveWeight } : {}),
       ...(cap !== null ? { maxCardEur: cap } : {}),
     },
   );
@@ -269,7 +301,6 @@ const fileBase = $derived(slug(savedDeck?.name ?? "deck"));
 						{/if}
 					</div>
 					<div class="bar" role="progressbar" aria-label="Budget spent" aria-valuemin="0" aria-valuemax="100" aria-valuenow={spendPct}><span style="width: {spendPct}%"></span></div>
-					<p class="muted" data-testid="price-note">The more a card costs, the clearer its gain must be, so cards above about €300 are left out on purpose.</p>
 				</div>
 			{/if}
 		</Panel>

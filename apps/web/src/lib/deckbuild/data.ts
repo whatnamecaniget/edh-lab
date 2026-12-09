@@ -1,4 +1,10 @@
-import type { ComboInput, EdhrecInput, RolesInput } from "@edh-lab/core";
+import {
+  type ComboInput,
+  type EdhrecExpensiveInput,
+  type EdhrecInput,
+  parseEdhrecExpensive,
+  type RolesInput,
+} from "@edh-lab/core";
 import { fetchJson, sharedMemo } from "$lib/commanders/feeds";
 
 /** The two data-branch files the deck builder needs beyond cards.json.gz. Both are optional. */
@@ -76,4 +82,35 @@ export function getCombos(fetchFn: typeof fetch, base: string): Promise<ComboInp
     return c;
   });
   return combosCached;
+}
+
+/**
+ * What the most expensive decks of each commander play (`edhrec-expensive.json.gz`, about 2.4 MB, T-153). With
+ * a budget over 100 EUR the builder and the upgrader lift the cards those decks play (T-154). Loaded apart,
+ * after the page is ready, like the combos; a missing or broken file gives null (built without it).
+ */
+export async function loadExpensive(
+  fetchFn: typeof fetch,
+  base: string,
+  memo?: Map<string, Promise<unknown>>,
+): Promise<EdhrecExpensiveInput | null> {
+  try {
+    const v = parseEdhrecExpensive(
+      await fetchJson<unknown>({ fetch: fetchFn, base, memo }, "edhrec-expensive.json.gz"),
+    );
+    return Object.keys(v.commanders).length > 0 ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+let expensiveCached: Promise<EdhrecExpensiveInput | null> | null = null;
+
+/** In-memory cache for the page session; a failure is not cached. */
+export function getExpensive(fetchFn: typeof fetch, base: string): Promise<EdhrecExpensiveInput | null> {
+  expensiveCached ??= loadExpensive(fetchFn, base, sharedMemo).then((x) => {
+    if (x === null) expensiveCached = null;
+    return x;
+  });
+  return expensiveCached;
 }

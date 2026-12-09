@@ -3,7 +3,7 @@ import { gzipSync } from "node:zlib";
 import type { BuiltDeck, CompactCard, EdhrecInput, OwnedCard, RolesInput } from "@edh-lab/core";
 import { addCard, removeCard } from "@edh-lab/core";
 import { describe, expect, it } from "vitest";
-import { getBuildData, loadBuildData, loadCombos } from "./data";
+import { getBuildData, loadBuildData, loadCombos, loadExpensive } from "./data";
 import { exportDeck, exportFileName } from "./export";
 import { buildHref, cardCount } from "./library";
 import { groupPicks, mainType } from "./model";
@@ -205,6 +205,19 @@ describe("T-149: combos", () => {
   });
 });
 
+describe("T-154: what expensive decks play", () => {
+  it("a big budget buys a card only the expensive decks play; a budget up to 100 EUR builds as without them", () => {
+    const dear = { ...(reds[0] as CompactCard), oid: "dear-1", name: "Dear Test", eur: 300 };
+    const pool = new Map([...inputs.cards, [dear.oid, dear]]);
+    const expensive = { commanders: { cmd: { deckCount: 900, cards: [[dear.oid, 80, 0.3] as const] } } };
+    const big = generate(cmdr, { ...params, budgetEur: 2000 }, { ...inputs, cards: pool, expensive });
+    expect(big.upgrades?.some((u) => u.card.oid === dear.oid)).toBe(true);
+    const small = generate(cmdr, { ...params, budgetEur: 100 }, { ...inputs, cards: pool, expensive });
+    const plain = generate(cmdr, { ...params, budgetEur: 100 }, { ...inputs, cards: pool });
+    expect(small.picks.map((p) => p.card.oid)).toEqual(plain.picks.map((p) => p.card.oid));
+  });
+});
+
 describe("save and restore", () => {
   it("a saved deck comes back with the same cards, reasons and a valid check, after edits", () => {
     let deck = generate(cmdr, { ...params, budgetEur: 10 }, inputs);
@@ -312,6 +325,20 @@ describe("data loader", () => {
     expect(await loadCombos(fetchFn, "/edh-lab")).toEqual(combos);
     const missing = (async () => ({ ok: false, status: 404 }) as Response) as unknown as typeof fetch;
     expect(await loadCombos(missing, "/edh-lab")).toBeNull();
+  });
+
+  it("T-154: reads the gzipped expensive view; a missing or broken one gives null", async () => {
+    const view = { schemaVersion: 1, commanders: { cmd: { deckCount: 900, cards: [["red-1", 60, 0.2]] } } };
+    const serveBody = (body: unknown) =>
+      (async (url: string) =>
+        url.endsWith("edhrec-expensive.json.gz")
+          ? ok(new Uint8Array(gzipSync(JSON.stringify(body))))
+          : ({ ok: false, status: 404 } as Response)) as unknown as typeof fetch;
+    expect(await loadExpensive(serveBody(view), "/edh-lab")).toEqual(view);
+    expect(await loadExpensive(serveBody({ commanders: [] }), "/edh-lab")).toBeNull();
+    expect(await loadExpensive(serveBody("junk"), "/edh-lab")).toBeNull();
+    const missing = (async () => ({ ok: false, status: 404 }) as Response) as unknown as typeof fetch;
+    expect(await loadExpensive(missing, "/edh-lab")).toBeNull();
   });
 
   it("a missing file is reported and replaced by an empty one", async () => {

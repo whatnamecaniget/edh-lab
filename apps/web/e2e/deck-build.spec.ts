@@ -142,6 +142,13 @@ const edhrec = {
   },
 };
 
+// T-154: what the most expensive Krenko decks play (served on request): Red Card 80 is in 5 % of decks, 75 % of these.
+const expensiveView = {
+  schemaVersion: 1,
+  builtAt: "2026-01-01T00:00:00.000Z",
+  commanders: { [cmdr.oid]: { deckCount: 4000, cards: [[`red-80`, 75, 0.3]] } },
+};
+
 const SVG = (url: string) => {
   const h = [...url].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 360, 7);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680"><rect width="488" height="680" fill="hsl(${h} 45% 38%)"/><rect x="24" y="24" width="440" height="632" rx="18" fill="none" stroke="#e6c068" stroke-width="6"/></svg>`;
@@ -151,11 +158,13 @@ interface Opts {
   edhrec?: boolean;
   /** Spellbook combos to serve (combos.json.gz); none by default. */
   combos?: unknown[];
+  /** Serve edhrec-expensive.json.gz (T-154); a 404 otherwise. */
+  expensive?: boolean;
 }
 
 async function serve(page: Page, o: Opts = {}) {
   await page.route(
-    /\/data\/(meta\.json|cards\.json\.gz|prints\.json\.gz|edhrec\.json\.gz|roles\.json|combos\.json\.gz)$/,
+    /\/data\/(meta\.json|cards\.json\.gz|prints\.json\.gz|edhrec\.json\.gz|edhrec-expensive\.json\.gz|roles\.json|combos\.json\.gz)$/,
     async (route) => {
       const name = route.request().url().split("/").pop() as string;
       if (name === "combos.json.gz") {
@@ -163,6 +172,13 @@ async function serve(page: Page, o: Opts = {}) {
           body: gzipSync(JSON.stringify(o.combos ?? [])),
           contentType: "application/octet-stream",
         });
+      } else if (name === "edhrec-expensive.json.gz") {
+        if (!o.expensive) await route.fulfill({ status: 404, body: "" });
+        else
+          await route.fulfill({
+            body: gzipSync(JSON.stringify(expensiveView)),
+            contentType: "application/octet-stream",
+          });
       } else if (name === "meta.json") {
         await route.fulfill({
           json: {
@@ -269,7 +285,8 @@ test("T-149: a big budget lists its upgrades with what each replaces, the price 
   // A power card says what it is in a few words.
   await expect(rows.filter({ hasText: "Mana Vault" })).toContainText("Fast mana. Game Changer.");
   await expect(rows.filter({ hasText: "Deflecting Swat" })).toContainText("Cheap interaction.");
-  await expect(page.getByTestId("upgrades")).toContainText("cards above about €300 are left out on purpose");
+  await expect(page.getByTestId("upgrades")).toContainText("Price only decides what fits the budget.");
+  await expect(page.getByTestId("upgrades")).not.toContainText("left out on purpose");
   await expect(page.getByTestId("upgrade-stop")).toContainText("clearly better");
   await expect(page.getByTestId("stat-bracket")).toContainText("3");
   await expect(page.getByTestId("stat-bracket")).toContainText("1 Game Changer");
@@ -850,13 +867,16 @@ for (const theme of ["dark", "light"] as const) {
     for (const state of ["empty", "filled", "upgraded"] as const) {
       test(`screenshot: builder ${state} ${w}px ${theme}`, async ({ page }) => {
         mkdirSync(SHOTS, { recursive: true });
-        await serve(page);
+        // The upgraded deck also gets what the expensive decks play (T-154), so a reason names them.
+        await serve(page, { expensive: state === "upgraded" });
         await page.setViewportSize({ width: w, height: 900 });
         await page.addInitScript((t) => localStorage.setItem("edh-theme", t), theme);
         if (state === "upgraded") {
           await importOwned(page);
           await build(page, 2000);
-          await expect(page.getByTestId("upgrade-row").first()).toBeVisible();
+          await expect(page.getByTestId("upgrade-row").filter({ hasText: "of expensive ones" })).toHaveCount(
+            1,
+          );
         } else if (state === "filled") {
           await fill(page);
           await page.getByRole("button", { name: "Pick another commander" }).click();
@@ -881,3 +901,33 @@ for (const theme of ["dark", "light"] as const) {
     }
   }
 }
+
+test("T-154: a big budget names the money left once, as the buy list counts it", async ({ page }) => {
+  await serve(page, { expensive: true });
+  await importOwned(page);
+  await build(page, 2000);
+  const row = page.getByTestId("upgrade-row").filter({ hasText: "Red Card 80" });
+  await expect(row).toContainText("In 5% of decks, 75% of expensive ones");
+  const total = Number(
+    ((await page.getByTestId("buys-total").textContent()) ?? "").split(" ")[0]?.replace(/[^0-9.]/g, ""),
+  );
+  const left = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" }).format(2000 - total);
+  await expect(page.getByTestId("upgrade-stop")).toHaveText(
+    `Nothing else is clearly better than a card in the deck, at any price, so ${left} stays unspent.`,
+  );
+});
+
+test("T-154: the expensive view is fetched only for a budget above 100 EUR", async ({ page }) => {
+  await serve(page, { expensive: true });
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("edhrec-expensive.json.gz")) asked.push(r.url());
+  });
+  await build(page, 100);
+  await expect(page.getByTestId("upgrade-row")).toHaveCount(0);
+  expect(asked).toEqual([]);
+  await page.getByLabel("Budget for buys (EUR)").fill("2000");
+  await page.getByRole("button", { name: "Build again" }).click();
+  await expect(page.getByTestId("upgrade-row").filter({ hasText: "Red Card 80" })).toHaveCount(1);
+  expect(asked.length).toBe(1);
+});

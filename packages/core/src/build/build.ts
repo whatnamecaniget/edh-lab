@@ -32,7 +32,8 @@
  *    Without a basic land for the identity (no Wastes in the pool), owned lands and then any remaining
  *    owned card fill in; what still cannot be filled is reported as a shortfall.
  * Every pick carries a reason; shortfalls are reported, never patched with illegal cards.
- * 5. With budget left: upgrades (upgrades.ts), swaps judged by how much better they make the deck.
+ * 5. With budget left: upgrades (upgrades.ts), swaps judged by how much better they make the deck, at any
+ *    price; with `expensive`, what the most expensive decks of the commander play counts as the budget eases.
  * Ramp and tutor caps ease with the budget (easeTargets).
  */
 import type { ColourString, CompactCard } from "../card.ts";
@@ -43,7 +44,7 @@ import { DECK_SIZE } from "../deck.ts";
 import { edhrecPagesFor } from "../rank/pair.ts";
 import type { ComboInput, EdhrecInput, OwnedCard, RolesInput } from "../rank/types.ts";
 import { profileCard } from "../sim/profile.ts";
-import { alwaysTapped, PRICE_CLARITY, searchesForBasic } from "../upgrade/swaps.ts";
+import { alwaysTapped, searchesForBasic } from "../upgrade/swaps.ts";
 import { COMBO_MIN_INCLUSION, type ComboLink, comboLinks, comboText, completedCombo } from "./combos.ts";
 import { fitsIdentity, isDeckLegal, isPowerCard, POWER_QUALITY } from "./power.ts";
 import { finaliseDeck, landColours, manaPips, roleLabel, rolesWithData } from "./stats.ts";
@@ -394,6 +395,12 @@ function entersTapped(card: CompactCard): boolean {
 
 /** Smallest edge over a basic land a bought land must have, before its price (as the upgrader's minGain). */
 const LAND_MIN_EDGE = 0.1;
+/**
+ * The foundation buys lands for value: per EUR a bought land costs, its edge over a basic must be this much
+ * larger (0.1 per 100 EUR). Dearer lands are not left out: the upgrade stage weighs them against every other
+ * swap on their gain alone (T-154), so the foundation does not spend the budget on lands first.
+ */
+const FOUNDATION_LAND_EDGE_PER_EUR = 0.001;
 
 /** A land's edge over a basic: its listed quality plus the fixing bonus, as the upgrader weighs it. */
 const landEdge = (c: Candidate, identity: ColourString): number =>
@@ -425,10 +432,11 @@ function pickLands(
     // for real fixing (owned ones are free, so the cap alone applies to them).
     if (c.tapped && tapped >= MAX_TAPPED_LANDS) continue;
     if (c.tapped && !c.owned && c.makes.length < TAPPED_LAND_MIN_COLOURS) continue;
-    // Only fixing lands are worth buying; anything else a free basic land replaces. The more a land costs,
-    // the clearer its edge over a basic must be (as for upgrades): no 400 EUR dual for a small gain.
+    // Only fixing lands are worth buying; anything else a free basic land replaces. The foundation buys them
+    // for value (the dearer, the clearer the edge); the upgrade stage judges dear ones on their gain alone.
     if (!c.owned && (!fixing || (c.inclusion ?? 0) < st.cfg.minBuyInclusion)) continue;
-    if (!c.owned && landEdge(c, identity) < LAND_MIN_EDGE + PRICE_CLARITY * (c.eur ?? 0)) continue;
+    if (!c.owned && landEdge(c, identity) < LAND_MIN_EDGE + FOUNDATION_LAND_EDGE_PER_EUR * (c.eur ?? 0))
+      continue;
     const none = identity.length > 0 && c.makes === "";
     if (none && colourless >= MAX_COLOURLESS_LANDS) continue;
     const searches = searchesForBasic(c.card) ? 1 : 0;
@@ -696,5 +704,8 @@ export function buildDeck(
     exclude: [...cfg.exclude],
     roleTags: cfg.roleTags,
     combos: cfg.combos,
+    // What expensive decks play counts as far as the whole budget eases the limits: not at all up to
+    // EASE_FROM_EUR, so small budgets build as before.
+    ...(opts.expensive ? { expensive: opts.expensive, expensiveWeight: budgetEase(cfg.budgetEur) } : {}),
   });
 }

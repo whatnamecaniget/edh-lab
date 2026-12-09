@@ -74,7 +74,6 @@ const bracketHint = $derived(
   ].join(", "),
 );
 const upgrades = $derived(deck.upgrades ?? []);
-const left = $derived(Math.max(0, budgetEur - deck.buys.totalEur));
 
 const groups = $derived(groupPicks(deck, groupBy));
 const count = $derived(deck.picks.reduce((n, p) => n + p.qty, 0) + deck.commanders.length);
@@ -125,7 +124,7 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 </script>
 
 {#snippet stopLine(msg: string)}
-	<p class="stop" data-testid="upgrade-stop">{msg}{#if left >= 0.01 && !/is left\.$/.test(msg)}{' '}{eur(left)} of the budget is not spent.{/if}</p>
+	<p class="stop" data-testid="upgrade-stop">{msg}</p>
 {/snippet}
 
 <div class="view" data-testid="deck-view">
@@ -222,7 +221,7 @@ const statusText = (r: BuiltDeck["roles"][number]): string =>
 			{#if upgrades.length}
 				<Panel as="section" aria-labelledby="up-h" data-testid="upgrades">
 					<h2 id="up-h">Upgrades</h2>
-					<p class="sub">The foundation comes first: synergy, popularity and cheap cards. What the budget left went on these swaps, each clearly better than the card it replaces. The more a card costs, the clearer its gain must be, so cards above about €300 are left out on purpose.</p>
+					<p class="sub">The foundation comes first: synergy, popularity and cheap cards. What the budget left went on these swaps, each clearly better than the card it replaces. Price only decides what fits the budget.</p>
 					<ul class="swaplist">
 						{#each upgrades as u (u.card.oid)}
 							<li class="uprow" data-testid="upgrade-row">

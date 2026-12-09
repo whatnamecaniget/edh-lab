@@ -1,0 +1,1250 @@
+# T-154: what a bigger budget buys, and does it win more?
+
+Real data (data branch, 2026-12-08: cards, EDHREC normal and "Expensive" views, Spellbook combos, Tagger roles),
+branch t/T-154. Forge 2.0.16 in GitHub Actions (forge-nightly with optimiser requests).
+
+## What changed in the builder and the upgrader
+
+- **What expensive decks play** (EDHREC "Expensive" view, `edhrec-expensive.json.gz`, now loaded by the builder
+  and the upgrader after the page is ready). A card the most expensive decks of the commander play more often
+  than the average deck gets its inclusion lifted toward theirs: lift = weight x n / (n + 100) x (expensive % -
+  normal %), never lowered. n is the view's deck count (623 to 5,356 decks for the 500 commanders; a small view
+  counts less). The weight is how far the budget eases the builder's limits: 0 up to 100 EUR (small budgets
+  build exactly as before), about 0.23 at 200, 0.54 at 500, 0.77 at 1000, 1 from 2000. Cards only the expensive
+  decks play become candidates. Every page and entry of the file is checked; broken ones are skipped.
+- **No price penalty on swaps.** The T-149 rule "a swap must gain 0.1 plus 0.1 per 100 EUR" is gone, and so is
+  its UI sentence ("cards above about €300 are left out on purpose"). Price only decides what fits the budget.
+  The first stage (the foundation) still applies the 0.1 per 100 EUR rule to the lands it buys (a bought land
+  must beat a basic by 0.1 plus 0.1 per 100 EUR it costs), so it buys lands for value; dearer lands are not left
+  out, they compete in the upgrade stage on their gain alone.
+- **Premium cards are extras on top of a working deck** (owner's logic, 2026-12-09), for buys of 20 EUR or more:
+  1. a role gap (ramp, draw, removal... below its minimum) is filled first, by the cheapest card that fills it;
+     a premium card comes in earlier only if it fills a gap no cheaper buy fills, or completes a combo;
+  2. a premium card must be clearly better (0.1) than the best cheaper buy that does the same job and is not in
+     the deck yet (lands: makes the same colours, untapped; spells: has the same roles, lasting mana if it is);
+  3. one expensive card against several cheap ones: answers are compared by the gain beyond "clearly better" of
+     each swap, so marginal swaps cannot add up to beat a real one;
+  4. unspent money is fine: the page says how much stays unspent and why ("Nothing else is clearly better than
+     a card in the deck, at any price, so €3253.93 stays unspent.").
+- **Lands.** In power mode a better land may now replace a weak nonbasic land (before, only basics could
+  leave), but only a land the expensive view lifts (the evidence it is better). Off-list lands are offered as
+  fixing only when tapping them alone makes the colours they name (no {1} filters, energy or conditional "any
+  color" lands, which made The Ur-Dragon's 50 EUR deck 1.5 turns slower in the goldfish before this fix).
+- **Theme.** Theme cards (synergy 0.05 or more on the commander's page) leave for off-theme cards only while the
+  deck keeps 80 % of the theme cards it had. A Game Changer counts as a power card only when the commander's own
+  page plays it; what only expensive decks play counts through its lifted inclusion.
+- Kept: lasting mana sources leave only for other lasting sources; tapped-land and colour-source rules; role
+  caps as T-149 eased them.
+
+Where the owner's logic was followed and where the data would not support it:
+
+- Followed: foundation first (the builder's stage 1 is unchanged; premium cards wait for role gaps); premium
+  judged against the cheaper card doing the same job; total improvement compared by clear gain; unspent money
+  explained.
+- Partly: "the same job" is read from Tagger roles and land colours. Cards with no role (engines such as Esper
+  Sentinel, Phyrexian Altar, The One Ring) have no stand-in, so they are judged alone. "Win condition" is
+  informational (Tagger's tag lists only alternate-win cards), so a missing win condition is not a gap.
+- Not supported: the foundation does not know which theme the owner wants when a commander has several (Atraxa:
+  infect, counters, superfriends); theme is protected only as "positive synergy on the page".
+
+## The 0 EUR decks (stand-in collections, never the owner's)
+
+Each commander's 0 EUR deck is built from a made-up collection: a seeded random half of the cards on that
+commander's EDHREC page that cost under 3 EUR (seed 1540 + the commander's place in the list), one copy each,
+plus free basic lands. So the 0 EUR deck is a cheap, on-theme deck with gaps where the collection lacks cards.
+Every budget below starts from the same collection; "spent" is on top of it.
+
+| Commander                 | Stand-in collection | Value     | EDHREC page | of which under 3 EUR |
+| ------------------------- | ------------------- | --------- | ----------- | -------------------- |
+| Edgar Markov              | 91 cards            | about €64 | 250 cards   | 164                  |
+| Atraxa, Praetors' Voice   | 72 cards            | about €59 | 250 cards   | 143                  |
+| Zethi, Arcane Blademaster | 93 cards            | about €64 | 240 cards   | 167                  |
+| The Ur-Dragon             | 59 cards            | about €53 | 244 cards   | 125                  |
+| Krenko, Mob Boss          | 69 cards            | about €54 | 223 cards   | 150                  |
+
+## Forge: do the bigger-budget decks win more and faster?
+
+Method. Each deck (the 0 EUR deck and the 200, 500, 1000 and 2000 EUR decks, built as listed below) played
+360 four-player games in Forge 2.0.16 (AI against AI) against the 30 archetype decks on the data branch: 45
+opponent triples, each in 4 seat rotations, 2 games a pod. Every deck met exactly the same opponents in the same
+seats with the same seeds (the optimiser's plan, T-094; three workflow runs on the same night date, and all 180
+opponent groups were checked to match). 5,400 games in all. A win is a game the deck won; a game stopped by
+Forge's 240-second clock counts as not won. "Round" is Forge's turn counter (every player's turn) divided by 4.
+"Paired gain" is the mean, over the 180 groups, of the deck's win share minus the other deck's in the same group,
+with a 95% interval: it uses the shared opponents and seeds, so it is tighter than comparing the two win rates.
+
+Runs: 48220729041 (Edgar and Krenko at 0, 200, 2000), 48232921827 (Edgar and Krenko at 500, 1000),
+48245462361 (Atraxa at 0 to 2000). Each published its optimise file on `data` (forge/optimise-2026-12-09-*.json.gz).
+
+| Commander               | Budget | Spent | Games | Wins | Win rate [95% CI]  | Paired gain vs 0 EUR [95% CI] | Mean winning round [95% CI] | Mean place | Clock stops |
+| ----------------------- | ------ | ----- | ----- | ---- | ------------------ | ----------------------------- | --------------------------- | ---------- | ----------- |
+| Edgar Markov            | 0      | €0    | 360   | 90   | 25.0% [20.8, 29.7] | –                             | 10.65 [10.22, 11.08]        | 2.59       | 21          |
+| Edgar Markov            | 200    | €197  | 360   | 102  | 28.3% [23.9, 33.2] | +3.3 [-3.0, 9.7]              | 9.65 [9.26, 10.04]          | 2.55       | 13          |
+| Edgar Markov            | 500    | €470  | 360   | 152  | 42.2% [37.2, 47.4] | +17.2 [10.6, 23.8]            | 9.11 [8.73, 9.49]           | 2.32       | 13          |
+| Edgar Markov            | 1000   | €593  | 360   | 117  | 32.5% [27.9, 37.5] | +7.5 [1.2, 13.8]              | 9.26 [8.84, 9.68]           | 2.54       | 15          |
+| Edgar Markov            | 2000   | €1735 | 360   | 131  | 36.4% [31.6, 41.5] | +11.4 [4.8, 18.0]             | 9.39 [9.01, 9.78]           | 2.39       | 15          |
+| Krenko, Mob Boss        | 0      | €0    | 360   | 21   | 5.8% [3.8, 8.8]    | –                             | 9.69 [8.81, 10.58]          | 2.95       | 34          |
+| Krenko, Mob Boss        | 200    | €197  | 360   | 46   | 12.8% [9.7, 16.6]  | +6.9 [2.5, 11.4]              | 8.84 [8.24, 9.44]           | 2.97       | 30          |
+| Krenko, Mob Boss        | 500    | €497  | 360   | 47   | 13.1% [10.0, 16.9] | +7.2 [3.1, 11.3]              | 8.60 [8.11, 9.08]           | 2.94       | 30          |
+| Krenko, Mob Boss        | 1000   | €818  | 360   | 57   | 15.8% [12.4, 20.0] | +10.0 [5.3, 14.7]             | 8.62 [8.20, 9.05]           | 2.89       | 33          |
+| Krenko, Mob Boss        | 2000   | €1260 | 360   | 65   | 18.1% [14.4, 22.4] | +12.2 [7.4, 17.0]             | 8.20 [7.84, 8.57]           | 2.89       | 25          |
+| Atraxa, Praetors' Voice | 0      | €0    | 360   | 80   | 22.2% [18.2, 26.8] | –                             | 11.04 [10.42, 11.65]        | 2.30       | 10          |
+| Atraxa, Praetors' Voice | 200    | €200  | 360   | 118  | 32.8% [28.1, 37.8] | +10.6 [4.2, 16.9]             | 10.36 [9.95, 10.76]         | 2.19       | 23          |
+| Atraxa, Praetors' Voice | 500    | €482  | 360   | 144  | 40.0% [35.1, 45.1] | +17.8 [11.7, 23.8]            | 10.81 [10.36, 11.26]        | 2.05       | 8           |
+| Atraxa, Praetors' Voice | 1000   | €877  | 360   | 95   | 26.4% [22.1, 31.2] | +4.2 [-1.7, 10.0]             | 10.39 [9.88, 10.91]         | 2.37       | 18          |
+| Atraxa, Praetors' Voice | 2000   | €1725 | 360   | 113  | 31.4% [26.8, 36.4] | +9.2 [2.8, 15.5]              | 10.47 [9.98, 10.96]         | 2.31       | 15          |
+
+Paired gains between budgets (win share points, 95% CI):
+
+| Commander               | Comparison       | Paired gain         |
+| ----------------------- | ---------------- | ------------------- |
+| Edgar Markov            | 200 vs 0 EUR     | +3.3 [-3.0, 9.7]    |
+| Edgar Markov            | 500 vs 200 EUR   | +13.9 [7.2, 20.6]   |
+| Edgar Markov            | 1000 vs 500 EUR  | -9.7 [-16.5, -2.9]  |
+| Edgar Markov            | 2000 vs 1000 EUR | +3.9 [-3.0, 10.8]   |
+| Edgar Markov            | 2000 vs 500 EUR  | -5.8 [-12.9, 1.3]   |
+| Edgar Markov            | 2000 vs 200 EUR  | +8.1 [2.0, 14.1]    |
+| Krenko, Mob Boss        | 200 vs 0 EUR     | +6.9 [2.5, 11.4]    |
+| Krenko, Mob Boss        | 500 vs 200 EUR   | +0.3 [-4.6, 5.2]    |
+| Krenko, Mob Boss        | 1000 vs 500 EUR  | +2.8 [-2.4, 8.0]    |
+| Krenko, Mob Boss        | 2000 vs 1000 EUR | +2.2 [-3.4, 7.8]    |
+| Krenko, Mob Boss        | 2000 vs 500 EUR  | +5.0 [0.1, 9.9]     |
+| Krenko, Mob Boss        | 2000 vs 200 EUR  | +5.3 [0.7, 9.8]     |
+| Atraxa, Praetors' Voice | 200 vs 0 EUR     | +10.6 [4.2, 16.9]   |
+| Atraxa, Praetors' Voice | 500 vs 200 EUR   | +7.2 [0.8, 13.6]    |
+| Atraxa, Praetors' Voice | 1000 vs 500 EUR  | -13.6 [-19.8, -7.4] |
+| Atraxa, Praetors' Voice | 2000 vs 1000 EUR | +5.0 [-0.9, 10.9]   |
+| Atraxa, Praetors' Voice | 2000 vs 500 EUR  | -8.6 [-15.4, -1.8]  |
+| Atraxa, Praetors' Voice | 2000 vs 200 EUR  | -1.4 [-8.5, 5.7]    |
+
+### What the games say
+
+- **Money helped every commander against the 0 EUR deck**: at each commander's best of the four budgets
+  tested (200, 500, 1000, 2000), by +12 to +18 win-share points (Krenko +12.2 at 2000, Edgar +17.2 and Atraxa +17.8
+  at 500), with intervals clear of zero. Not every budget beat the 0 EUR deck clearly: Edgar at 200 (+3.3 [-3.0,
+9.7]) and Atraxa at 1000 (+4.2 [-1.7, 10.0]) did not. Krenko and Edgar also won sooner (Krenko's winning round 9.7 at 0 EUR, 8.2 at
+  2000; Edgar's 10.7 at 0, 9.1 to 9.4 from 500 up). Atraxa's winning round barely moved (10.4 to 11.0).
+- **Krenko: more money, more wins, steadily**: 5.8 % at 0, 12.8 % at 200, 13.1 % at 500, 15.8 % at 1000, 18.1 % at
+  2000 (2000 beats 500 by +5.0 [0.1, 9.9]). Krenko still loses most games against these opponents: a mono-red
+  goblin deck the AI plays in a 4-player pod.
+- **Edgar and Atraxa: the 500 EUR deck won most; above it, more money did not win more.** Atraxa: 40.0 % at
+  500, 26.4 % at 1000 (paired -13.6 [-19.8, -7.4]), 31.4 % at 2000 (against 500: -8.6 [-15.4, -1.8]); that drop is
+  solid. Edgar: 42.2 % at 500, 32.5 % at 1000 (paired -9.7 [-16.5, -2.9]), 36.4 % at 2000 (against 500: -5.8
+  [-12.9, 1.3]). Edgar's drop is borderline: the table holds 18 paired comparisons, so one or two 95 % intervals
+  can miss zero by chance alone, and Edgar's 500 against 1000 is close to that line. Read it as "500 EUR was at
+  least as good as 1000 and 2000 for Edgar", not as a proven loss.
+- **What changes from 500 to 1000 EUR.** The expensive view's weight rises from 0.54 to 0.77, and the buys turn
+  from proactive cards to the staples expensive decks share: Edgar swaps Legion's Landing, Forerunner of the
+  Legion, Vengeful Bloodwitch and Crossway Troublemakers for Phyrexian Altar, Vampiric Tutor, Esper Sentinel and
+  Oathsworn Vampire; Atraxa swaps infect creatures (Blightbelly Rat, Ixhel), removal (Assassin's Trophy, Drown in
+  Ichor), Teferi planeswalkers and Kodama's Reach for Rhystic Study, Smothering Tithe, Necropotence, Sylvan
+  Library, Demonic and Vampiric Tutor, Teferi's Protection, Deadly Rollick, Doubling Season and others. Likely
+  reasons, which these games cannot separate: (a) Forge's AI gets little from tutors, tax engines (Rhystic Study,
+  Smothering Tithe, Esper Sentinel), Necropotence and protection held for the right moment, cards whose value
+  depends on the pilot; (b) in a 4-player game against mid-power decks, a creature or a removal spell on the
+  table does more than card advantage that arrives later; (c) the most expensive decks lean toward cEDH play
+  patterns that do not transfer to this pod. From 1000 to 2000, Edgar and Atraxa mostly add dual lands and fast
+  mana, and win a little more again.
+- **The goldfish disagreed with Forge.** The goldfish rates Edgar's and Atraxa's 1000 and 2000 EUR decks as faster
+  than the 500 EUR one (Edgar -1.71 and -1.87 turns against -1.56; Atraxa -1.61 and -1.66 against -1.58); Forge
+  says they win less. Speed to the plan is not winning, as earlier optimiser runs also found.
+- **For the owner to decide** (not changed in T-154): whether to trust Forge here (then hold the expensive view's
+  weight near its 500 EUR level, or keep engine and tax Game Changers out unless the page itself plays them), or
+  to judge these decks by your own play. Zethi and The Ur-Dragon have upgrade lists but no Forge games.
+
+### Against main: what changed at small budgets, and where the goldfish got slower
+
+"Small budgets build as before" holds for the expensive view (its weight is 0 up to 100 EUR, tested), but not
+for the whole builder: the owner's premium logic, the comparison by gain beyond "clearly better" and the land
+fix apply at every budget, and they change small-budget decks against main.
+
+- **50 EUR, Edgar: 6 upgrades on main, 3 now.** Main made six small swaps (Path to Exile, Anguished Unmaking,
+  Ruthless Lawbringer, Bartolomé del Presidio, Stensia Masquerade, Marauding Blight-Priest; gains 0.10 to 0.28).
+  Now one real swap, Welcoming Vampire (€2.96, gain 0.80, for Sorin, Vengeful Bloodlord), comes first and two
+  small ones follow; answers are compared by the gain beyond 0.1 per swap, so six marginal swaps no longer add up
+  to beat it. The goldfish is unchanged (-1.33 on main, -1.35 now).
+- **50 EUR, Zethi: 10 upgrades on main, 4 now.** Eight of main's ten were lands bought for a basic Island:
+  Shimmering Grotto, Terminal Moraine, Unknown Shores, Captivating Cave, Unexplored Territory, Aether Hub, Cave of
+  Temptation, Surveillance Room. They "make" every colour only through a {1} filter, energy or a condition, so the
+  land fix no longer offers them. Now: Curate, Stenn, Dramatic Reversal and one real dual (Cloudcrest Lake). The
+  goldfish improved (+0.17 slower than 0 EUR on main, -0.02 now).
+- **Edgar at 500 EUR is slower in the goldfish than on main** (-1.77 on main, -1.56 now, against the 0 EUR deck).
+  Main bought Mana Vault, Esper Sentinel, Teferi's Protection and Deadly Rollick. Now Mana Vault comes in only from 2000 EUR (the premium rules make it compete with the cheaper ramp that does its job, and the money goes first to lands the expensive decks play
+  (Bloodstained Mire, Marsh Flats, Arid Mesa, Savai Triome, Reflecting Pool, Cavern of Souls, Phyrexian Tower)
+  replacing weak nonbasic lands (Rakdos Carnarium, Shineshadow Snarl, Reliquary Tower, ...), and to Legion's
+  Landing, Crossway Troublemakers, Dark Ritual and Boros Charm). Fetchlands add no speed in the goldfish and Savai
+  Triome enters tapped; fast mana is what the goldfish rewards most. Forge rated this 500 EUR deck the best Edgar
+  deck (42 %).
+- **The Ur-Dragon at 500 and 1000 EUR is slower in the goldfish than on main** (500: -0.10 on main, +0.06 now;
+  1000: -0.22 on main, -0.02 now). Main's decks held the filter lands the fix removes, plus Necropotence, Sylvan
+  Library and Worldly Tutor (500) or Kodama's Reach, Skyshroud Claim and Orb of Dragonkind (1000). Now the money
+  goes to fetchlands and triomes the expensive decks play (Windswept Heath, Wooded Foothills, Bloodstained Mire,
+  Flooded Strand, Ketria and Savai Triome, Forbidden Orchard) and to threats (Twinflame Tyrant, Scion of Draco,
+  The Great Henge, Selvala). The goldfish counts fetchlands as no faster than basics, tapped triomes as slower, and
+  values the ramp and draw that left; it cannot see what the threats and Cyclonic Rift do. No Forge games were
+  played for The Ur-Dragon, so which deck wins more is not known.
+- **Zethi is slower at 200 than at 50 EUR in the goldfish** (-0.02 at 50, +0.08 at 200, against the 0 EUR deck).
+  The 200 EUR money goes to interaction and protection (Flawless Maneuver, Mystical and Enlightened Tutor, Grand Arbiter Augustin IV, Farewell, Isochron Scepter, Nexus of Fate) and lands (Flooded Strand, Fabled Passage, Turbulent Shore, Reliquary Tower) for Islands, which the goldfish does not value, in place of cheap spells
+  that help Zethi's plan come online.
+
+### Caveats
+
+- Forge's AI is the judge here, with its known weaknesses (combos, counterspells, holding protection). The
+  archetype opponents are EDHREC average decks of 30 popular commanders, mostly bracket 2 to 3.
+- 360 games per deck: a single win rate is known to about +-5 points; the paired gains are tighter.
+- The three runs published to `data` as optimiser runs do. The last one (Atraxa, 09:52 UTC) replaced
+  `forge/results-2026-12-09.json.gz` and `latest.json`, so the app's Forge page shows these 1,800 games
+  instead of the night's archetype round robin (run 48239932838) until the next nightly.
+- On the pages, the expensive view (2.4 MB) is fetched only once a budget goes above 100 EUR. A build at such a
+  budget waits for it, so a seed always gives the same deck; if the file cannot be loaded, the deck is built
+  without it and the page says so. The upgrader makes its plan without it until it arrives, then again with it.
+- The decks were built from this branch at the time of the runs; the deck keys are in the optimise files. The
+  Edgar and Krenko lists did not change with the later land fix (checked by deck key).
+
+## Upgrade lists, every commander and budget
+
+Below, per commander: the stand-in collection, then per budget what was bought in the foundation (stage 1) and
+every upgrade (stage 2) with what it replaces, its price, its gain in the builder's quality model and its reasons,
+and why buying stopped. The Ur-Dragon is the costly commander: compare its 2000 and 5000 EUR lists.
+
+## All budgets: spend, bracket and goldfish speed (50 to 5000 EUR)
+
+Goldfish column: mean turns to have the deck's plan online, minus the 0 EUR deck's, on the same 2,000 shuffles (negative = faster), with a 95% interval. The goldfish cannot see interaction, protection or card quality.
+
+| Commander                 | Budget | Before T-154 (main): spent / upgrades / goldfish | T-154: spent / upgrades / goldfish   | Bracket | Build ms |
+| ------------------------- | ------ | ------------------------------------------------ | ------------------------------------ | ------- | -------- |
+| Edgar Markov              | 50     | €49.43 / 6 / -1.33 [-1.46, -1.21]                | €50.00 / 3 / -1.35 [-1.47, -1.23]    | 2       | 118      |
+| Edgar Markov              | 200    | €196.16 / 14 / -1.40 [-1.53, -1.26]              | €197.04 / 11 / -1.33 [-1.46, -1.20]  | 3       | 106      |
+| Edgar Markov              | 500    | €489.12 / 17 / -1.77 [-1.90, -1.64]              | €469.88 / 21 / -1.56 [-1.69, -1.42]  | 3       | 180      |
+| Edgar Markov              | 1000   | €472.32 / 16 / -1.65 [-1.78, -1.53]              | €593.04 / 22 / -1.71 [-1.83, -1.58]  | 4       | 124      |
+| Edgar Markov              | 2000   | €490.67 / 11 / -1.72 [-1.84, -1.59]              | €1734.75 / 25 / -1.87 [-2.00, -1.74] | 4       | 83       |
+| Edgar Markov              | 5000   | €490.67 / 11 / -1.72 [-1.84, -1.59]              | €1734.75 / 25 / -1.87 [-2.00, -1.74] | 4       | 86       |
+| Atraxa, Praetors' Voice   | 50     | €50.00 / 9 / -0.00 [-0.14, 0.14]                 | €49.99 / 7 / -0.82 [-0.94, -0.69]    | 3       | 145      |
+| Atraxa, Praetors' Voice   | 200    | €199.93 / 13 / -1.13 [-1.26, -1.01]              | €199.59 / 11 / -1.14 [-1.26, -1.02]  | 3       | 98       |
+| Atraxa, Praetors' Voice   | 500    | €493.44 / 20 / -1.25 [-1.37, -1.13]              | €482.22 / 26 / -1.58 [-1.70, -1.46]  | 4       | 139      |
+| Atraxa, Praetors' Voice   | 1000   | €885.91 / 23 / -1.34 [-1.46, -1.22]              | €876.96 / 36 / -1.61 [-1.74, -1.49]  | 4       | 256      |
+| Atraxa, Praetors' Voice   | 2000   | €1013.30 / 20 / -1.23 [-1.35, -1.10]             | €1725.29 / 38 / -1.66 [-1.79, -1.53] | 4       | 253      |
+| Atraxa, Praetors' Voice   | 5000   | €1013.30 / 20 / -1.23 [-1.35, -1.10]             | €3709.52 / 35 / -1.98 [-2.10, -1.87] | 4       | 318      |
+| Zethi, Arcane Blademaster | 50     | €49.96 / 10 / +0.17 [0.11, 0.24]                 | €49.99 / 4 / -0.02 [-0.07, 0.04]     | 3       | 37       |
+| Zethi, Arcane Blademaster | 200    | €181.83 / 16 / +0.05 [-0.01, 0.11]               | €191.83 / 17 / +0.08 [0.02, 0.14]    | 4       | 93       |
+| Zethi, Arcane Blademaster | 500    | €458.26 / 16 / +0.02 [-0.04, 0.08]               | €470.52 / 20 / +0.01 [-0.04, 0.07]   | 4       | 91       |
+| Zethi, Arcane Blademaster | 1000   | €564.63 / 15 / -0.02 [-0.08, 0.04]               | €982.99 / 19 / +0.01 [-0.05, 0.07]   | 4       | 103      |
+| Zethi, Arcane Blademaster | 2000   | €564.63 / 14 / -0.03 [-0.09, 0.03]               | €1012.29 / 19 / -0.04 [-0.11, 0.02]  | 4       | 107      |
+| Zethi, Arcane Blademaster | 5000   | €564.63 / 14 / -0.03 [-0.09, 0.03]               | €1012.29 / 19 / -0.04 [-0.11, 0.02]  | 4       | 104      |
+| The Ur-Dragon             | 50     | €49.54 / 21 / +1.50 [1.38, 1.63]                 | €49.80 / 19 / +0.28 [0.16, 0.41]     | 2       | 106      |
+| The Ur-Dragon             | 200    | €197.08 / 14 / +0.25 [0.12, 0.38]                | €199.24 / 11 / +0.03 [-0.10, 0.16]   | 3       | 104      |
+| The Ur-Dragon             | 500    | €484.18 / 22 / -0.10 [-0.24, 0.04]               | €491.44 / 17 / +0.06 [-0.07, 0.19]   | 3       | 159      |
+| The Ur-Dragon             | 1000   | €713.51 / 19 / -0.22 [-0.36, -0.08]              | €947.99 / 29 / -0.02 [-0.15, 0.12]   | 4       | 237      |
+| The Ur-Dragon             | 2000   | €737.33 / 18 / +0.13 [-0.01, 0.27]               | €1824.43 / 32 / -0.44 [-0.58, -0.30] | 4       | 243      |
+| The Ur-Dragon             | 5000   | €737.33 / 18 / +0.13 [-0.01, 0.27]               | €4857.74 / 38 / -0.54 [-0.68, -0.40] | 4       | 309      |
+| Krenko, Mob Boss          | 50     | €49.42 / 17 / +0.03 [-0.04, 0.10]                | €48.62 / 13 / +0.00 [-0.07, 0.07]    | 3       | 56       |
+| Krenko, Mob Boss          | 200    | €195.88 / 22 / +0.13 [0.06, 0.21]                | €196.84 / 21 / +0.07 [-0.01, 0.15]   | 3       | 90       |
+| Krenko, Mob Boss          | 500    | €409.12 / 19 / +0.12 [0.04, 0.19]                | €497.17 / 25 / +0.10 [0.03, 0.17]    | 3       | 107      |
+| Krenko, Mob Boss          | 1000   | €417.01 / 19 / +0.12 [0.04, 0.19]                | €817.74 / 28 / +0.02 [-0.05, 0.09]   | 4       | 127      |
+| Krenko, Mob Boss          | 2000   | €514.13 / 20 / +0.07 [-0.01, 0.14]               | €1260.43 / 32 / -0.00 [-0.08, 0.07]  | 4       | 130      |
+| Krenko, Mob Boss          | 5000   | €514.13 / 20 / +0.07 [-0.01, 0.14]               | €1260.43 / 32 / -0.00 [-0.08, 0.07]  | 4       | 130      |
+
+### Edgar Markov
+
+The 0 EUR deck is built from a stand-in collection of 91 cards worth about €64 (a seeded random half of the 164 cards on the commander's EDHREC page that cost under 3 EUR; the page lists 250), plus basic lands. Bracket 2.
+
+#### 50 EUR: spent €50.00, 31 cards bought, bracket 2
+
+Why it stops: The next card worth buying, Ruthless Lawbringer, costs €0.21; €0.00 is left.
+
+Foundation buys (28, €46.72): Arcane Signet €0.36, Sol Ring €0.79, Talisman of Hierarchy €0.27, Talisman of Indulgence €0.51, Commander's Sphere €0.10, Olivia's Wrath €1.17, Swords to Plowshares €1.19, Village Rites €0.27, Etchings of the Chosen €0.30, Swiftfoot Boots €0.96, Forerunner of the Legion €1.03, Cordial Vampire €1.82, Crossway Troublemakers €0.29, Vampire of the Dire Moon €0.44, Blood Artist €2.23, Twilight Prophet €2.26, Vampire Nighthawk €0.13, Bloodline Keeper // Lord of Lineage €4.96, Malakir Bloodwitch €3.54, Command Tower €0.09, Isolated Chapel €0.30, Tainted Field €0.44, Haunted Ridge €1.01, Fetid Heath €0.30, Foreboding Ruins €0.16, Godless Shrine €7.22, Blood Crypt €7.41, Sacred Foundry €7.17
+
+Upgrades (3, €3.28):
+
+| Buy                     | Replaces                  | Price | Gain | Why                                                                               |
+| ----------------------- | ------------------------- | ----- | ---- | --------------------------------------------------------------------------------- |
+| Welcoming Vampire       | Sorin, Vengeful Bloodlord | €2.96 | 0.80 | In 73% of decks, against 9% for Sorin, Vengeful Bloodlord. Strong synergy (+0.6). |
+| Marauding Blight-Priest | Blasphemous Act           | €0.12 | 0.21 | In 28% of decks, against 17% for Blasphemous Act. Strong synergy (+0.24).         |
+| Stensia Masquerade      | Bloodline Necromancer     | €0.20 | 0.14 | In 24% of decks, against 13% for Bloodline Necromancer. Strong synergy (+0.2).    |
+
+#### 200 EUR: spent €197.04, 49 cards bought, bracket 3
+
+Why it stops: The next card worth buying, Farewell, costs €4.03; €2.96 is left.
+
+Foundation buys (38, €141.23): Sol Ring €0.79, Arcane Signet €0.36, Talisman of Hierarchy €0.27, Talisman of Indulgence €0.51, Patchwork Banner €1.92, Olivia's Wrath €1.17, Swords to Plowshares €1.19, Path to Exile €0.95, Welcoming Vampire €2.96, Village Rites €0.27, Etchings of the Chosen €0.30, Flawless Maneuver €7.55, Forerunner of the Legion €1.03, Cordial Vampire €1.82, Blood Artist €2.23, Bloodline Keeper // Lord of Lineage €4.96, Twilight Prophet €2.26, Crossway Troublemakers €0.29, Malakir Bloodwitch €3.54, Edgar, Charmed Groom // Edgar Markov's Coffin €4.08, Vampire of the Dire Moon €0.44, Sanguine Bond €3.81, Command Tower €0.09, Isolated Chapel €0.30, Tainted Field €0.44, Haunted Ridge €1.01, Fetid Heath €0.30, Foreboding Ruins €0.16, Godless Shrine €7.22, Blood Crypt €7.41, Sacred Foundry €7.17, Vault of Champions €6.76, Spectator Seating €5.76, Luxury Suite €8.86, City of Brass €9.28, Blazemire Verge €8.30, Bleachbone Verge €9.54, Mana Confluence €25.93
+
+Upgrades (11, €55.81):
+
+| Buy                          | Replaces                                    | Price  | Gain | Why                                                                                                                                                 |
+| ---------------------------- | ------------------------------------------- | ------ | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vito, Thorn of the Dusk Rose | Blasphemous Act                             | €9.12  | 1.00 | In 65% of decks, 79% of expensive ones, against 17% for Blasphemous Act. Completes a combo: Target opponent loses the game. Strong synergy (+0.55). |
+| Master of Dark Rites         | Bloodline Necromancer                       | €4.70  | 0.64 | In 61% of decks, 74% of expensive ones, against 13% for Bloodline Necromancer. Strong synergy (+0.53).                                              |
+| Skullclamp                   | Ruinous Ultimatum                           | €4.29  | 0.56 | In 62% of decks, 79% of expensive ones, against 24% for Ruinous Ultimatum. Strong synergy (+0.32).                                                  |
+| Bartolomé del Presidio       | Mortify                                     | €0.17  | 0.33 | In 24% of decks, against 24% for Mortify. Completes a combo: Infinite +1/+1 counters on most creatures you control.                                 |
+| Elenda, the Dusk Rose        | Door of Destinies                           | €6.50  | 0.53 | In 58% of decks, against 17% for Door of Destinies. Strong synergy (+0.49).                                                                         |
+| Sorin, Imperious Bloodlord   | Falkenrath Noble                            | €5.46  | 0.37 | In 47% of decks, against 18% for Falkenrath Noble. Strong synergy (+0.41).                                                                          |
+| Anguished Unmaking           | Preacher of the Schism                      | €1.06  | 0.22 | In 42% of decks, 51% of expensive ones, against 20% for Preacher of the Schism.                                                                     |
+| Cathars' Crusade             | Dusk Legion Zealot                          | €4.96  | 0.29 | In 20% of decks, against 20% for Dusk Legion Zealot. Completes a combo: Infinite +1/+1 counters on most creatures you control.                      |
+| Bloodstained Mire            | Westvale Abbey // Ormendahl, Profane Prince | €17.87 | 0.54 | In 36% of decks, 85% of expensive ones, against 8% for Westvale Abbey // Ormendahl, Profane Prince. Makes B and R.                                  |
+| Vampire Nighthawk            | Falkenrath Pit Fighter                      | €0.13  | 0.14 | In 33% of decks, against 20% for Falkenrath Pit Fighter. Strong synergy (+0.28).                                                                    |
+| Shared Animosity             | Butcher of Malakir                          | €1.55  | 0.14 | In 36% of decks, against 25% for Butcher of Malakir. Strong synergy (+0.29).                                                                        |
+
+#### 500 EUR: spent €469.88, 58 cards bought, bracket 3
+
+Why it stops: The next card worth buying, Esper Sentinel, costs €41.45; €19.82 is left.
+
+Foundation buys (37, €145.75): Sol Ring €0.79, Arcane Signet €0.36, Talisman of Hierarchy €0.27, Patchwork Banner €1.92, Talisman of Indulgence €0.51, Olivia's Wrath €1.17, Swords to Plowshares €1.19, Path to Exile €0.95, Welcoming Vampire €2.96, Skullclamp €4.29, Twilight Prophet €2.26, Village Rites €0.27, Flawless Maneuver €7.55, Forerunner of the Legion €1.03, Cordial Vampire €1.82, Blood Artist €2.23, Bloodline Keeper // Lord of Lineage €4.96, Edgar, Charmed Groom // Edgar Markov's Coffin €4.08, Malakir Bloodwitch €3.54, Elenda, the Dusk Rose €6.50, Sanguine Bond €3.81, Crossway Troublemakers €0.29, Farewell €4.03, Vampire of the Dire Moon €0.44, Command Tower €0.09, Isolated Chapel €0.30, Haunted Ridge €1.01, Godless Shrine €7.22, Tainted Field €0.44, Blood Crypt €7.41, Sacred Foundry €7.17, Vault of Champions €6.76, Spectator Seating €5.76, Luxury Suite €8.86, City of Brass €9.28, Blazemire Verge €8.30, Mana Confluence €25.93
+
+Upgrades (21, €324.13):
+
+| Buy                          | Replaces                                    | Price  | Gain | Why                                                                                                                                                        |
+| ---------------------------- | ------------------------------------------- | ------ | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vito, Thorn of the Dusk Rose | Ruinous Ultimatum                           | €9.12  | 0.99 | In 65% of decks, 79% of expensive ones, against 24% for Ruinous Ultimatum. Completes a combo: Target opponent loses the game. Strong synergy (+0.55).      |
+| Master of Dark Rites         | Door of Destinies                           | €4.70  | 0.63 | In 61% of decks, 74% of expensive ones, against 17% for Door of Destinies. Strong synergy (+0.53).                                                         |
+| Marauding Blight-Priest      | Falkenrath Pit Fighter                      | €0.12  | 0.36 | In 28% of decks, against 20% for Falkenrath Pit Fighter. Completes a combo: Infinite lifegain triggers. Strong synergy (+0.24).                            |
+| Anguished Unmaking           | Falkenrath Noble                            | €1.06  | 0.27 | In 42% of decks, 51% of expensive ones, against 18% for Falkenrath Noble.                                                                                  |
+| Bloodstained Mire            | Westvale Abbey // Ormendahl, Profane Prince | €17.87 | 0.68 | In 36% of decks, 85% of expensive ones, against 8% for Westvale Abbey // Ormendahl, Profane Prince. Makes B and R.                                         |
+| Sorin, Imperious Bloodlord   | Dusk Legion Zealot                          | €5.46  | 0.35 | In 47% of decks, against 20% for Dusk Legion Zealot. Strong synergy (+0.41).                                                                               |
+| Bloodthirsty Conqueror       | Mortify                                     | €28.61 | 0.78 | In 50% of decks, 71% of expensive ones, against 24% for Mortify. Completes a combo: Infinite lifegain triggers. Strong synergy (+0.43).                    |
+| Savai Triome                 | Rakdos Carnarium                            | €15.02 | 0.47 | In 36% of decks, 59% of expensive ones, against 14% for Rakdos Carnarium. Makes W, B and R.                                                                |
+| Reflecting Pool              | Reliquary Tower                             | €4.73  | 0.27 | In 21% of expensive decks, against 14% for Reliquary Tower. Makes W, B and R.                                                                              |
+| Exquisite Blood              | Butcher of Malakir                          | €30.74 | 0.68 | In 51% of decks, 61% of expensive ones, against 25% for Butcher of Malakir. Completes a combo: Infinite lifegain triggers. Strong synergy (+0.43).         |
+| Bloodletter of Aclazotz      | Olivia Voldaren                             | €27.64 | 0.61 | In 42% of decks, 61% of expensive ones, against 25% for Olivia Voldaren. Completes a combo: Infinite lifeloss for target opponent. Strong synergy (+0.34). |
+| Bartolomé del Presidio       | New Blood                                   | €0.17  | 0.16 | In 24% of decks, against 34% for New Blood. Completes a combo: Infinite +1/+1 counters on most creatures you control.                                      |
+| Boros Charm                  | Damn                                        | €4.52  | 0.21 | In 28% of decks, against 29% for Damn. Fills a removal gap. Fills a protection gap.                                                                        |
+| Marsh Flats                  | Foreboding Ruins                            | €25.84 | 0.48 | In 33% of decks, 84% of expensive ones, against 12% for Foreboding Ruins. Makes W and B.                                                                   |
+| Charismatic Conqueror        | Rakish Heir                                 | €25.28 | 0.45 | In 57% of decks, 79% of expensive ones, against 30% for Rakish Heir. Strong synergy (+0.46).                                                               |
+| Bolas's Citadel              | Pact of the Serpent                         | €6.93  | 0.20 | Game Changer. In 20% of decks, 33% of expensive ones. Fills a draw gap.                                                                                    |
+| Arid Mesa                    | Fetid Heath                                 | €27.84 | 0.43 | In 30% of decks, 82% of expensive ones, against 16% for Fetid Heath. Makes W and R.                                                                        |
+| Cathars' Crusade             | Etchings of the Chosen                      | €4.96  | 0.12 | In 20% of decks, against 14% for Etchings of the Chosen. Completes a combo: Infinite +1/+1 counters on most creatures you control.                         |
+| Phyrexian Tower              | Shineshadow Snarl                           | €18.82 | 0.23 | In 28% of decks, 65% of expensive ones, against 13% for Shineshadow Snarl.                                                                                 |
+| Cavern of Souls              | Bleachbone Verge                            | €37.90 | 0.34 | In 34% of decks, 80% of expensive ones, against 12% for Bleachbone Verge. Strong synergy (+0.24).                                                          |
+| Necropotence                 | Baron Bertram Graywater                     | €26.80 | 0.18 | Card engine. In 11% of decks, 30% of expensive ones. Fills a draw gap. Game Changer.                                                                       |
+
+#### 1000 EUR: spent €593.04, 60 cards bought, bracket 4
+
+Why it stops: Nothing else this budget can buy is clearly better. With more money, other swaps add more, such as Scrubland (€279.97), Badlands (€338.27), Plateau (€270.33).
+
+Foundation buys (38, €165.60): Sol Ring €0.79, Arcane Signet €0.36, Talisman of Hierarchy €0.27, Patchwork Banner €1.92, Talisman of Indulgence €0.51, Olivia's Wrath €1.17, Swords to Plowshares €1.19, Sorin, Imperious Bloodlord €5.46, Path to Exile €0.95, Welcoming Vampire €2.96, Skullclamp €4.29, Twilight Prophet €2.26, Village Rites €0.27, Flawless Maneuver €7.55, Boros Charm €4.52, Cordial Vampire €1.82, Blood Artist €2.23, Bloodline Keeper // Lord of Lineage €4.96, Edgar, Charmed Groom // Edgar Markov's Coffin €4.08, Malakir Bloodwitch €3.54, Elenda, the Dusk Rose €6.50, Sanguine Bond €3.81, Bolas's Citadel €6.93, Farewell €4.03, Master of Dark Rites €4.70, Command Tower €0.09, Isolated Chapel €0.30, Godless Shrine €7.22, Blood Crypt €7.41, Sacred Foundry €7.17, Haunted Ridge €1.01, Vault of Champions €6.76, Tainted Field €0.44, Luxury Suite €8.86, Spectator Seating €5.76, City of Brass €9.28, Blazemire Verge €8.30, Mana Confluence €25.93
+
+Upgrades (22, €427.44):
+
+| Buy                          | Replaces                                    | Price  | Gain | Why                                                                                                                                                                           |
+| ---------------------------- | ------------------------------------------- | ------ | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vito, Thorn of the Dusk Rose | Ruinous Ultimatum                           | €9.12  | 1.02 | In 65% of decks, 79% of expensive ones, against 24% for Ruinous Ultimatum. Completes a combo: Target opponent loses the game. Strong synergy (+0.55).                         |
+| Vampire of the Dire Moon     | Door of Destinies                           | €0.44  | 0.45 | In 46% of decks, 56% of expensive ones, against 17% for Door of Destinies. Strong synergy (+0.4).                                                                             |
+| Marauding Blight-Priest      | Falkenrath Pit Fighter                      | €0.12  | 0.34 | In 28% of decks, against 20% for Falkenrath Pit Fighter. Completes a combo: Infinite lifegain triggers. Strong synergy (+0.24).                                               |
+| Bloodstained Mire            | Westvale Abbey // Ormendahl, Profane Prince | €17.87 | 0.79 | In 36% of decks, 85% of expensive ones, against 8% for Westvale Abbey // Ormendahl, Profane Prince. Makes B and R.                                                            |
+| Anguished Unmaking           | Falkenrath Noble                            | €1.06  | 0.29 | In 42% of decks, 51% of expensive ones, against 18% for Falkenrath Noble.                                                                                                     |
+| Savai Triome                 | Rakdos Carnarium                            | €15.02 | 0.53 | In 36% of decks, 59% of expensive ones, against 14% for Rakdos Carnarium. Makes W, B and R.                                                                                   |
+| Reflecting Pool              | Reliquary Tower                             | €4.73  | 0.31 | In 21% of expensive decks, against 14% for Reliquary Tower. Makes W, B and R.                                                                                                 |
+| Oathsworn Vampire            | Vengeful Bloodwitch                         | €0.05  | 0.21 | In 21% of decks, 35% of expensive ones, against 35% for Vengeful Bloodwitch. Completes a combo: Infinite creature ETB.                                                        |
+| Bloodthirsty Conqueror       | Pact of the Serpent                         | €28.61 | 0.79 | In 50% of decks, 71% of expensive ones, against 24% for Pact of the Serpent. Completes a combo: Infinite lifegain triggers. Strong synergy (+0.43).                           |
+| Bloodletter of Aclazotz      | Butcher of Malakir                          | €27.64 | 0.65 | In 42% of decks, 61% of expensive ones, against 25% for Butcher of Malakir. Completes a combo: Infinite lifeloss for target opponent. Strong synergy (+0.34).                 |
+| Exquisite Blood              | Olivia Voldaren                             | €30.74 | 0.70 | In 51% of decks, 61% of expensive ones, against 25% for Olivia Voldaren. Completes a combo: Infinite lifegain triggers. Strong synergy (+0.43).                               |
+| Marsh Flats                  | Foreboding Ruins                            | €25.84 | 0.60 | In 33% of decks, 84% of expensive ones, against 12% for Foreboding Ruins. Makes W and B.                                                                                      |
+| Bartolomé del Presidio       | New Blood                                   | €0.17  | 0.16 | In 24% of decks, against 34% for New Blood. Completes a combo: Infinite +1/+1 counters on most creatures you control.                                                         |
+| Charismatic Conqueror        | Damn                                        | €25.28 | 0.55 | In 57% of decks, 79% of expensive ones, against 29% for Damn. Strong synergy (+0.46).                                                                                         |
+| Arid Mesa                    | Fetid Heath                                 | €27.84 | 0.55 | In 30% of decks, 82% of expensive ones, against 16% for Fetid Heath. Makes W and R.                                                                                           |
+| Cathars' Crusade             | Rakish Heir                                 | €4.96  | 0.17 | In 20% of decks, against 30% for Rakish Heir. Completes a combo: Infinite +1/+1 counters on most creatures you control.                                                       |
+| Phyrexian Tower              | Shineshadow Snarl                           | €18.82 | 0.32 | In 28% of decks, 65% of expensive ones, against 13% for Shineshadow Snarl.                                                                                                    |
+| Cavern of Souls              | Bleachbone Verge                            | €37.90 | 0.43 | In 34% of decks, 80% of expensive ones, against 12% for Bleachbone Verge. Strong synergy (+0.24).                                                                             |
+| Phyrexian Altar              | Legion's Landing // Adanto, the First Fort  | €42.41 | 0.34 | In 20% of decks, 54% of expensive ones, against 17% for Legion's Landing // Adanto, the First Fort. Completes a combo: Infinite +1/+1 counters on most creatures you control. |
+| Necropotence                 | Baron Bertram Graywater                     | €26.80 | 0.18 | Card engine. In 11% of decks, 30% of expensive ones. Fills a draw gap. Game Changer.                                                                                          |
+| Vampiric Tutor               | Forerunner of the Legion                    | €40.57 | 0.20 | Tutor. In 29% of decks, 69% of expensive ones. Fills a tutor gap. Game Changer.                                                                                               |
+| Esper Sentinel               | Crossway Troublemakers                      | €41.45 | 0.14 | Card engine. In 28% of expensive decks. Fills a draw gap.                                                                                                                     |
+
+#### 2000 EUR: spent €1734.75, 67 cards bought, bracket 4
+
+Why it stops: Nothing else is clearly better than a card in the deck, at any price, so €253.93 stays unspent.
+
+Foundation buys (42, €288.53): Sol Ring €0.79, Arcane Signet €0.36, Talisman of Hierarchy €0.27, Patchwork Banner €1.92, Talisman of Indulgence €0.51, Olivia's Wrath €1.17, Swords to Plowshares €1.19, Sorin, Imperious Bloodlord €5.46, Path to Exile €0.95, Welcoming Vampire €2.96, Skullclamp €4.29, Twilight Prophet €2.26, Bolas's Citadel €6.93, Village Rites €0.27, Flawless Maneuver €7.55, Teferi's Protection €33.70, Cordial Vampire €1.82, Blood Artist €2.23, Bloodline Keeper // Lord of Lineage €4.96, Edgar, Charmed Groom // Edgar Markov's Coffin €4.08, Elenda, the Dusk Rose €6.50, Malakir Bloodwitch €3.54, Sanguine Bond €3.81, Charismatic Conqueror €25.28, Farewell €4.03, Master of Dark Rites €4.70, Bloodthirsty Conqueror €28.61, Vito, Thorn of the Dusk Rose €9.12, Exquisite Blood €30.74, Command Tower €0.09, Isolated Chapel €0.30, Godless Shrine €7.22, Blood Crypt €7.41, Sacred Foundry €7.17, Vault of Champions €6.76, Haunted Ridge €1.01, Luxury Suite €8.86, Tainted Field €0.44, City of Brass €9.28, Spectator Seating €5.76, Blazemire Verge €8.30, Mana Confluence €25.93
+
+Upgrades (25, €1446.22):
+
+| Buy                      | Replaces                                    | Price   | Gain | Why                                                                                                                                                          |
+| ------------------------ | ------------------------------------------- | ------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Vampire of the Dire Moon | Falkenrath Noble                            | €0.44   | 0.46 | In 46% of decks, 56% of expensive ones, against 18% for Falkenrath Noble. Strong synergy (+0.4).                                                             |
+| Marauding Blight-Priest  | Pact of the Serpent                         | €0.12   | 0.35 | In 28% of decks, against 24% for Pact of the Serpent. Completes a combo: Infinite lifegain triggers. Strong synergy (+0.24).                                 |
+| Bloodstained Mire        | Westvale Abbey // Ormendahl, Profane Prince | €17.87  | 0.90 | In 36% of decks, 85% of expensive ones, against 8% for Westvale Abbey // Ormendahl, Profane Prince. Makes B and R.                                           |
+| Marsh Flats              | Reliquary Tower                             | €25.84  | 0.84 | In 33% of decks, 84% of expensive ones, against 14% for Reliquary Tower. Makes W and B.                                                                      |
+| Savai Triome             | Rakdos Carnarium                            | €15.02  | 0.58 | In 36% of decks, 59% of expensive ones, against 14% for Rakdos Carnarium. Makes W, B and R.                                                                  |
+| Bloodletter of Aclazotz  | Ruinous Ultimatum                           | €27.64  | 0.82 | In 42% of decks, 61% of expensive ones, against 24% for Ruinous Ultimatum. Completes a combo: Infinite lifeloss for target opponent. Strong synergy (+0.34). |
+| Anguished Unmaking       | Butcher of Malakir                          | €1.06   | 0.22 | In 42% of decks, 51% of expensive ones, against 25% for Butcher of Malakir.                                                                                  |
+| Oathsworn Vampire        | Blood Tribute                               | €0.05   | 0.19 | In 21% of decks, 35% of expensive ones, against 17% for Blood Tribute. Completes a combo: Infinite creature ETB.                                             |
+| Arid Mesa                | Foreboding Ruins                            | €27.84  | 0.68 | In 30% of decks, 82% of expensive ones, against 12% for Foreboding Ruins. Makes W and R.                                                                     |
+| Phyrexian Tower          | Shineshadow Snarl                           | €18.82  | 0.40 | In 28% of decks, 65% of expensive ones, against 13% for Shineshadow Snarl.                                                                                   |
+| Cavern of Souls          | Fetid Heath                                 | €37.90  | 0.57 | In 34% of decks, 80% of expensive ones, against 16% for Fetid Heath. Strong synergy (+0.24).                                                                 |
+| Reflecting Pool          | Temple of Silence                           | €4.73   | 0.17 | In 21% of expensive decks, against 18% for Temple of Silence. Makes W, B and R.                                                                              |
+| Vampiric Tutor           | Olivia Voldaren                             | €40.57  | 0.41 | Tutor. In 29% of decks, 69% of expensive ones. Game Changer.                                                                                                 |
+| Phyrexian Altar          | Vengeful Bloodwitch                         | €42.41  | 0.40 | In 20% of decks, 54% of expensive ones, against 35% for Vengeful Bloodwitch. Completes a combo: Infinite +1/+1 counters on most creatures you control.       |
+| Cathars' Crusade         | Forerunner of the Legion                    | €4.96   | 0.11 | In 20% of decks, against 35% for Forerunner of the Legion. Completes a combo: Infinite +1/+1 counters on most creatures you control.                         |
+| Demonic Tutor            | New Blood                                   | €43.20  | 0.31 | Tutor. In 29% of decks, 72% of expensive ones. Game Changer.                                                                                                 |
+| Black Market Connections | Baron Bertram Graywater                     | €11.38  | 0.11 | In 25% of decks, 40% of expensive ones, against 25% for Baron Bertram Graywater. Fills a draw gap.                                                           |
+| Deadly Rollick           | Damn                                        | €25.07  | 0.18 | Cheap interaction. In 15% of expensive decks. Fills a removal gap.                                                                                           |
+| Urborg, Tomb of Yawgmoth | Secluded Courtyard                          | €35.16  | 0.22 | In 27% of decks, 70% of expensive ones, against 42% for Secluded Courtyard.                                                                                  |
+| Mana Vault               | Legion's Landing // Adanto, the First Fort  | €61.85  | 0.29 | Fast mana. In 22% of expensive decks. Fills a ramp gap. Game Changer.                                                                                        |
+| Necropotence             | Crossway Troublemakers                      | €26.80  | 0.14 | Card engine. In 11% of decks, 30% of expensive ones. Fills a draw gap. Game Changer.                                                                         |
+| Scrubland                | Bleachbone Verge                            | €279.97 | 0.71 | In 12% of decks, 91% of expensive ones, against 12% for Bleachbone Verge. Makes W and B.                                                                     |
+| Plateau                  | Scoured Barrens                             | €270.33 | 0.67 | In 87% of expensive decks, against 16% for Scoured Barrens. Makes W and R.                                                                                   |
+| Badlands                 | Clifftop Retreat                            | €338.27 | 0.69 | In 12% of decks, 91% of expensive ones, against 28% for Clifftop Retreat. Makes B and R.                                                                     |
+| Chrome Mox               | Talisman of Conviction                      | €88.92  | 0.19 | In 30% of expensive decks, against 17% for Talisman of Conviction. Fills a ramp gap. Game Changer.                                                           |
+
+#### 5000 EUR: spent €1734.75, 67 cards bought, bracket 4
+
+Why it stops: Nothing else is clearly better than a card in the deck, at any price, so €3253.93 stays unspent.
+
+Foundation buys (42, €288.53): Sol Ring €0.79, Arcane Signet €0.36, Talisman of Hierarchy €0.27, Patchwork Banner €1.92, Talisman of Indulgence €0.51, Olivia's Wrath €1.17, Swords to Plowshares €1.19, Sorin, Imperious Bloodlord €5.46, Path to Exile €0.95, Welcoming Vampire €2.96, Skullclamp €4.29, Twilight Prophet €2.26, Bolas's Citadel €6.93, Village Rites €0.27, Flawless Maneuver €7.55, Teferi's Protection €33.70, Cordial Vampire €1.82, Blood Artist €2.23, Bloodline Keeper // Lord of Lineage €4.96, Edgar, Charmed Groom // Edgar Markov's Coffin €4.08, Elenda, the Dusk Rose €6.50, Malakir Bloodwitch €3.54, Sanguine Bond €3.81, Charismatic Conqueror €25.28, Farewell €4.03, Master of Dark Rites €4.70, Bloodthirsty Conqueror €28.61, Vito, Thorn of the Dusk Rose €9.12, Exquisite Blood €30.74, Command Tower €0.09, Isolated Chapel €0.30, Godless Shrine €7.22, Blood Crypt €7.41, Sacred Foundry €7.17, Vault of Champions €6.76, Haunted Ridge €1.01, Luxury Suite €8.86, Tainted Field €0.44, City of Brass €9.28, Spectator Seating €5.76, Blazemire Verge €8.30, Mana Confluence €25.93
+
+Upgrades (25, €1446.22):
+
+| Buy                      | Replaces                                    | Price   | Gain | Why                                                                                                                                                          |
+| ------------------------ | ------------------------------------------- | ------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Vampire of the Dire Moon | Falkenrath Noble                            | €0.44   | 0.46 | In 46% of decks, 56% of expensive ones, against 18% for Falkenrath Noble. Strong synergy (+0.4).                                                             |
+| Marauding Blight-Priest  | Pact of the Serpent                         | €0.12   | 0.35 | In 28% of decks, against 24% for Pact of the Serpent. Completes a combo: Infinite lifegain triggers. Strong synergy (+0.24).                                 |
+| Bloodstained Mire        | Westvale Abbey // Ormendahl, Profane Prince | €17.87  | 0.90 | In 36% of decks, 85% of expensive ones, against 8% for Westvale Abbey // Ormendahl, Profane Prince. Makes B and R.                                           |
+| Marsh Flats              | Reliquary Tower                             | €25.84  | 0.84 | In 33% of decks, 84% of expensive ones, against 14% for Reliquary Tower. Makes W and B.                                                                      |
+| Savai Triome             | Rakdos Carnarium                            | €15.02  | 0.58 | In 36% of decks, 59% of expensive ones, against 14% for Rakdos Carnarium. Makes W, B and R.                                                                  |
+| Bloodletter of Aclazotz  | Ruinous Ultimatum                           | €27.64  | 0.82 | In 42% of decks, 61% of expensive ones, against 24% for Ruinous Ultimatum. Completes a combo: Infinite lifeloss for target opponent. Strong synergy (+0.34). |
+| Anguished Unmaking       | Butcher of Malakir                          | €1.06   | 0.22 | In 42% of decks, 51% of expensive ones, against 25% for Butcher of Malakir.                                                                                  |
+| Oathsworn Vampire        | Blood Tribute                               | €0.05   | 0.19 | In 21% of decks, 35% of expensive ones, against 17% for Blood Tribute. Completes a combo: Infinite creature ETB.                                             |
+| Arid Mesa                | Foreboding Ruins                            | €27.84  | 0.68 | In 30% of decks, 82% of expensive ones, against 12% for Foreboding Ruins. Makes W and R.                                                                     |
+| Phyrexian Tower          | Shineshadow Snarl                           | €18.82  | 0.40 | In 28% of decks, 65% of expensive ones, against 13% for Shineshadow Snarl.                                                                                   |
+| Cavern of Souls          | Fetid Heath                                 | €37.90  | 0.57 | In 34% of decks, 80% of expensive ones, against 16% for Fetid Heath. Strong synergy (+0.24).                                                                 |
+| Reflecting Pool          | Temple of Silence                           | €4.73   | 0.17 | In 21% of expensive decks, against 18% for Temple of Silence. Makes W, B and R.                                                                              |
+| Vampiric Tutor           | Olivia Voldaren                             | €40.57  | 0.41 | Tutor. In 29% of decks, 69% of expensive ones. Game Changer.                                                                                                 |
+| Phyrexian Altar          | Vengeful Bloodwitch                         | €42.41  | 0.40 | In 20% of decks, 54% of expensive ones, against 35% for Vengeful Bloodwitch. Completes a combo: Infinite +1/+1 counters on most creatures you control.       |
+| Cathars' Crusade         | Forerunner of the Legion                    | €4.96   | 0.11 | In 20% of decks, against 35% for Forerunner of the Legion. Completes a combo: Infinite +1/+1 counters on most creatures you control.                         |
+| Demonic Tutor            | New Blood                                   | €43.20  | 0.31 | Tutor. In 29% of decks, 72% of expensive ones. Game Changer.                                                                                                 |
+| Black Market Connections | Baron Bertram Graywater                     | €11.38  | 0.11 | In 25% of decks, 40% of expensive ones, against 25% for Baron Bertram Graywater. Fills a draw gap.                                                           |
+| Deadly Rollick           | Damn                                        | €25.07  | 0.18 | Cheap interaction. In 15% of expensive decks. Fills a removal gap.                                                                                           |
+| Urborg, Tomb of Yawgmoth | Secluded Courtyard                          | €35.16  | 0.22 | In 27% of decks, 70% of expensive ones, against 42% for Secluded Courtyard.                                                                                  |
+| Mana Vault               | Legion's Landing // Adanto, the First Fort  | €61.85  | 0.29 | Fast mana. In 22% of expensive decks. Fills a ramp gap. Game Changer.                                                                                        |
+| Necropotence             | Crossway Troublemakers                      | €26.80  | 0.14 | Card engine. In 11% of decks, 30% of expensive ones. Fills a draw gap. Game Changer.                                                                         |
+| Scrubland                | Bleachbone Verge                            | €279.97 | 0.71 | In 12% of decks, 91% of expensive ones, against 12% for Bleachbone Verge. Makes W and B.                                                                     |
+| Plateau                  | Scoured Barrens                             | €270.33 | 0.67 | In 87% of expensive decks, against 16% for Scoured Barrens. Makes W and R.                                                                                   |
+| Badlands                 | Clifftop Retreat                            | €338.27 | 0.69 | In 12% of decks, 91% of expensive ones, against 28% for Clifftop Retreat. Makes B and R.                                                                     |
+| Chrome Mox               | Talisman of Conviction                      | €88.92  | 0.19 | In 30% of expensive decks, against 17% for Talisman of Conviction. Fills a ramp gap. Game Changer.                                                           |
+
+### Atraxa, Praetors' Voice
+
+The 0 EUR deck is built from a stand-in collection of 72 cards worth about €59 (a seeded random half of the 143 cards on the commander's EDHREC page that cost under 3 EUR; the page lists 250), plus basic lands. Bracket 3.
+
+#### 50 EUR: spent €49.99, 33 cards bought, bracket 3
+
+Why it stops: The next card worth buying, Tranquil Garden, costs €0.14; €0.01 is left.
+
+Foundation buys (26, €48.13): Arcane Signet €0.36, Sol Ring €0.79, Astral Cornucopia €0.19, Everflowing Chalice €0.18, Vraska's Fall €0.26, Infectious Bite €0.46, Ezuri, Stalker of Spheres €0.38, Narset, Parter of Veils €0.70, Experimental Augury €0.25, Inexorable Tide €1.26, Thrummingbird €0.13, Evolution Sage €2.14, Path to Exile €0.95, Counterspell €0.02, Ixhel, Scion of Atraxa €1.24, Vishgraz, the Doomhive €0.61, Fathom Mage €0.31, Command Tower €0.09, Exotic Orchard €0.17, Sandsteppe Citadel €0.15, Temple Garden €5.62, Overgrown Tomb €6.60, Rejuvenating Springs €4.05, Hallowed Fountain €6.79, Breeding Pool €7.21, Godless Shrine €7.22
+
+Upgrades (7, €1.86):
+
+| Buy                   | Replaces                | Price | Gain | Why                                                      |
+| --------------------- | ----------------------- | ----- | ---- | -------------------------------------------------------- |
+| Dromar's Cavern       | Forest                  | €0.18 | 0.30 | Not on the commander's EDHREC page. Makes W, U and B.    |
+| Treva's Ruins         | Forest                  | €0.19 | 0.30 | Not on the commander's EDHREC page. Makes W, U and G.    |
+| Unnatural Restoration | Eerie Ultimatum         | €0.99 | 0.26 | In 31% of decks, against 9% for Eerie Ultimatum.         |
+| Voidwing Hybrid       | Tamiyo, Compleated Sage | €0.17 | 0.20 | In 25% of decks, against 7% for Tamiyo, Compleated Sage. |
+| Cloudcrest Lake       | Forest                  | €0.09 | 0.15 | Not on the commander's EDHREC page. Makes W and U.       |
+| Vineglimmer Snarl     | Forest                  | €0.13 | 0.15 | Not on the commander's EDHREC page. Makes U and G.       |
+| Interplanar Beacon    | Forest                  | €0.11 | 0.11 | In 10% of decks.                                         |
+
+#### 200 EUR: spent €199.59, 49 cards bought, bracket 3
+
+Why it stops: The next card worth buying, Dreamtide Whale, costs €3.52; €0.41 is left.
+
+Foundation buys (38, €141.65): Arcane Signet €0.36, Sol Ring €0.79, Astral Cornucopia €0.19, Everflowing Chalice €0.18, Vraska's Fall €0.26, Infectious Bite €0.46, Path to Exile €0.95, Ezuri, Stalker of Spheres €0.38, Narset, Parter of Veils €0.70, Experimental Augury €0.25, Unnatural Restoration €0.99, Farewell €4.03, Inexorable Tide €1.26, Evolution Sage €2.14, Thrummingbird €0.13, Ichor Rats €1.33, Vraska, Betrayal's Sting €4.56, Ixhel, Scion of Atraxa €1.24, Counterspell €0.02, Vishgraz, the Doomhive €0.61, Command Tower €0.09, Exotic Orchard €0.17, Sandsteppe Citadel €0.15, Temple Garden €5.62, Overgrown Tomb €6.60, Hallowed Fountain €6.79, Breeding Pool €7.21, Godless Shrine €7.22, Rejuvenating Springs €4.05, Watery Grave €7.77, City of Brass €9.28, Undergrowth Stadium €5.22, Bountiful Promenade €5.81, Gavony Township €3.50, Vault of Champions €6.76, Sea of Clouds €9.49, Morphic Pool €9.16, Mana Confluence €25.93
+
+Upgrades (11, €57.94):
+
+| Buy                    | Replaces                | Price  | Gain | Why                                                                                                                                |
+| ---------------------- | ----------------------- | ------ | ---- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Reflecting Pool        | Nesting Grounds         | €4.73  | 0.61 | In 23% of decks, 40% of expensive ones, against 11% for Nesting Grounds. Makes W, U, B and G.                                      |
+| Gemstone Mine          | The Seedcore            | €2.27  | 0.32 | In 7% of expensive decks, against 13% for The Seedcore. Makes W, U, B and G.                                                       |
+| Innkeeper's Talent     | Tamiyo, Compleated Sage | €7.67  | 0.45 | In 20% of decks, 25% of expensive ones, against 7% for Tamiyo, Compleated Sage. Completes a combo: Target opponent loses the game. |
+| Teferi, Master of Time | Eerie Ultimatum         | €7.69  | 0.42 | In 17% of decks, 28% of expensive ones, against 9% for Eerie Ultimatum. Completes a combo: Infinite turns.                         |
+| Flawless Maneuver      | Necrogen Communion      | €7.55  | 0.39 | Cheap interaction. Fills a protection gap.                                                                                         |
+| Bloated Contaminator   | Tainted Strike          | €2.54  | 0.24 | In 35% of decks, against 13% for Tainted Strike.                                                                                   |
+| Mystical Tutor         | Loyal Tutor             | €10.89 | 0.40 | Tutor. In 7% of decks, 21% of expensive ones. Fills a tutor gap. Game Changer.                                                     |
+| Windswept Heath        | Dreadship Reef          | €10.31 | 0.34 | In 36% of decks, 79% of expensive ones, against 7% for Dreadship Reef. Makes W and G.                                              |
+| Blighted Agent         | Forgotten Ancient       | €1.33  | 0.18 | In 30% of decks, against 14% for Forgotten Ancient.                                                                                |
+| Skrelv, Defector Mite  | Anguished Unmaking      | €2.79  | 0.18 | In 30% of decks, against 15% for Anguished Unmaking.                                                                               |
+| Voidwing Hybrid        | Hardened Scales         | €0.17  | 0.14 | In 25% of decks, against 14% for Hardened Scales.                                                                                  |
+
+#### 500 EUR: spent €482.22, 64 cards bought, bracket 4
+
+Why it stops: The next card worth buying, Glistening Sphere, costs €10.95; €10.44 is left.
+
+Foundation buys (38, €142.87): Sol Ring €0.79, Arcane Signet €0.36, Astral Cornucopia €0.19, Everflowing Chalice €0.18, Vraska, Betrayal's Sting €4.56, Vraska's Fall €0.26, Farewell €4.03, Path to Exile €0.95, Infectious Bite €0.46, Ezuri, Stalker of Spheres €0.38, Narset, Parter of Veils €0.70, Experimental Augury €0.25, Skrelv, Defector Mite €2.79, Thrummingbird €0.13, Evolution Sage €2.14, Inexorable Tide €1.26, Counterspell €0.02, Ichor Rats €1.33, Bloated Contaminator €2.54, Ixhel, Scion of Atraxa €1.24, Unnatural Restoration €0.99, Command Tower €0.09, Exotic Orchard €0.17, Sandsteppe Citadel €0.15, Temple Garden €5.62, Overgrown Tomb €6.60, Breeding Pool €7.21, Hallowed Fountain €6.79, Godless Shrine €7.22, Watery Grave €7.77, City of Brass €9.28, Rejuvenating Springs €4.05, Undergrowth Stadium €5.22, Bountiful Promenade €5.81, Vault of Champions €6.76, Sea of Clouds €9.49, Morphic Pool €9.16, Mana Confluence €25.93
+
+Upgrades (26, €339.35):
+
+| Buy                          | Replaces                | Price  | Gain | Why                                                                                                                                         |
+| ---------------------------- | ----------------------- | ------ | ---- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reflecting Pool              | Nesting Grounds         | €4.73  | 0.66 | In 23% of decks, 40% of expensive ones, against 11% for Nesting Grounds. Makes W, U, B and G.                                               |
+| Carth the Lion               | Shalai, Voice of Plenty | €0.26  | 0.29 | In 14% of decks, 21% of expensive ones, against 18% for Shalai, Voice of Plenty. Completes a combo: Infinite card draw.                     |
+| Windswept Heath              | The Seedcore            | €10.31 | 0.56 | In 36% of decks, 79% of expensive ones, against 13% for The Seedcore. Makes W and G.                                                        |
+| Innkeeper's Talent           | Eerie Ultimatum         | €7.67  | 0.45 | In 20% of decks, 25% of expensive ones, against 9% for Eerie Ultimatum. Completes a combo: Target opponent loses the game.                  |
+| Teferi, Master of Time       | Tainted Strike          | €7.69  | 0.40 | In 17% of decks, 28% of expensive ones, against 13% for Tainted Strike. Completes a combo: Infinite turns.                                  |
+| Oath of Teferi               | Thirsting Roots         | €6.01  | 0.36 | In 19% of decks, 29% of expensive ones, against 19% for Thirsting Roots. Completes a combo: Infinite turns.                                 |
+| Flawless Maneuver            | Forgotten Ancient       | €7.55  | 0.35 | Cheap interaction.                                                                                                                          |
+| Birds of Paradise            | Expand the Sphere       | €6.99  | 0.32 | In 33% of decks, 60% of expensive ones, against 10% for Expand the Sphere.                                                                  |
+| Flooded Strand               | Dreadship Reef          | €15.54 | 0.47 | In 35% of decks, 80% of expensive ones, against 7% for Dreadship Reef. Makes W and U.                                                       |
+| Vorinclex, Monstrous Raider  | Tamiyo, Compleated Sage | €36.76 | 0.81 | In 42% of decks, 65% of expensive ones, against 7% for Tamiyo, Compleated Sage. Completes a combo: Target opponent loses the game.          |
+| Mystic Remora                | Anguished Unmaking      | €9.71  | 0.34 | Card engine. In 11% of decks, 30% of expensive ones.                                                                                        |
+| Gemstone Mine                | Prairie Stream          | €2.27  | 0.20 | In 7% of expensive decks, against 13% for Prairie Stream. Makes W, U, B and G.                                                              |
+| Polluted Delta               | Reliquary Tower         | €19.07 | 0.46 | In 34% of decks, 80% of expensive ones, against 24% for Reliquary Tower. Makes U and B.                                                     |
+| Mystical Tutor               | Necrogen Rotpriest      | €10.89 | 0.32 | Tutor. In 7% of decks, 21% of expensive ones. Game Changer.                                                                                 |
+| Three Visits                 | Crystalline Crawler     | €4.79  | 0.21 | In 25% of decks, 41% of expensive ones, against 11% for Crystalline Crawler.                                                                |
+| Teferi, Who Slows the Sunset | Ajani, Sleeper Agent    | €3.42  | 0.19 | In 9% of decks, 15% of expensive ones, against 22% for Ajani, Sleeper Agent. Completes a combo: Infinite activations of most planeswalkers. |
+| The Chain Veil               | Swiftfoot Boots         | €13.74 | 0.31 | In 14% of decks, 23% of expensive ones, against 18% for Swiftfoot Boots. Completes a combo: Infinite card draw.                             |
+| Plaza of Heroes              | Hinterland Harbor       | €3.89  | 0.18 | In 7% of expensive decks, against 15% for Hinterland Harbor. Makes W, U, B and G.                                                           |
+| Ichormoon Gauntlet           | Grateful Apparition     | €21.62 | 0.40 | In 21% of decks, 33% of expensive ones, against 18% for Grateful Apparition. Completes a combo: Infinite turns.                             |
+| Misty Rainforest             | Gavony Township         | €26.87 | 0.46 | In 35% of decks, 82% of expensive ones, against 9% for Gavony Township. Makes U and G.                                                      |
+| Verdant Catacombs            | Woodland Cemetery       | €24.63 | 0.41 | In 34% of decks, 79% of expensive ones, against 13% for Woodland Cemetery. Makes B and G.                                                   |
+| Marsh Flats                  | Yavimaya Coast          | €25.84 | 0.39 | In 32% of decks, 78% of expensive ones, against 13% for Yavimaya Coast. Makes W and B.                                                      |
+| Worldly Tutor                | Phyrexian Swarmlord     | €17.92 | 0.28 | Tutor. In 19% of expensive decks. Game Changer.                                                                                             |
+| Cyclonic Rift                | Vishgraz, the Doomhive  | €23.82 | 0.28 | Cheap interaction. In 25% of decks, 58% of expensive ones. Game Changer.                                                                    |
+| Enlightened Tutor            | Tainted Observer        | €23.84 | 0.26 | Tutor. In 11% of decks, 34% of expensive ones. Game Changer.                                                                                |
+| Dreamtide Whale              | Contentious Plan        | €3.52  | 0.10 | In 31% of decks, 33% of expensive ones, against 23% for Contentious Plan.                                                                   |
+
+#### 1000 EUR: spent €876.96, 73 cards bought, bracket 4
+
+Why it stops: The next card worth buying, Savannah, costs €265.46; €86.67 is left.
+
+Foundation buys (37, €167.58): Sol Ring €0.79, Arcane Signet €0.36, Astral Cornucopia €0.19, Everflowing Chalice €0.18, Vraska, Betrayal's Sting €4.56, Farewell €4.03, Vraska's Fall €0.26, Path to Exile €0.95, Ezuri, Stalker of Spheres €0.38, Narset, Parter of Veils €0.70, Experimental Augury €0.25, Skrelv, Defector Mite €2.79, Mystical Tutor €10.89, Evolution Sage €2.14, Thrummingbird €0.13, Inexorable Tide €1.26, Counterspell €0.02, Bloated Contaminator €2.54, Ichor Rats €1.33, Mystic Remora €9.71, Dreamtide Whale €3.52, Contaminant Grafter €10.19, Command Tower €0.09, Exotic Orchard €0.17, Temple Garden €5.62, Overgrown Tomb €6.60, Breeding Pool €7.21, Hallowed Fountain €6.79, Godless Shrine €7.22, Watery Grave €7.77, City of Brass €9.28, Rejuvenating Springs €4.05, Undergrowth Stadium €5.22, Bountiful Promenade €5.81, Mana Confluence €25.93, Sea of Clouds €9.49, Morphic Pool €9.16
+
+Upgrades (36, €709.38):
+
+| Buy                          | Replaces                     | Price  | Gain | Why                                                                                                                                        |
+| ---------------------------- | ---------------------------- | ------ | ---- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Reflecting Pool              | Nesting Grounds              | €4.73  | 0.69 | In 23% of decks, 40% of expensive ones, against 11% for Nesting Grounds. Makes W, U, B and G.                                              |
+| Windswept Heath              | The Seedcore                 | €10.31 | 0.66 | In 36% of decks, 79% of expensive ones, against 13% for The Seedcore. Makes W and G.                                                       |
+| Carth the Lion               | Shalai, Voice of Plenty      | €0.26  | 0.31 | In 14% of decks, 21% of expensive ones, against 18% for Shalai, Voice of Plenty. Completes a combo: Infinite card draw.                    |
+| Innkeeper's Talent           | Forgotten Ancient            | €7.67  | 0.41 | In 20% of decks, 25% of expensive ones, against 14% for Forgotten Ancient. Completes a combo: Target opponent loses the game.              |
+| Birds of Paradise            | Expand the Sphere            | €6.99  | 0.38 | In 33% of decks, 60% of expensive ones, against 10% for Expand the Sphere.                                                                 |
+| Flooded Strand               | Dreadship Reef               | €15.54 | 0.57 | In 35% of decks, 80% of expensive ones, against 7% for Dreadship Reef. Makes W and U.                                                      |
+| Polluted Delta               | Reliquary Tower              | €19.07 | 0.57 | In 34% of decks, 80% of expensive ones, against 24% for Reliquary Tower. Makes U and B.                                                    |
+| Flawless Maneuver            | Necrogen Rotpriest           | €7.55  | 0.32 | Cheap interaction.                                                                                                                         |
+| Teferi, Who Slows the Sunset | Grateful Apparition          | €3.42  | 0.24 | In 9% of decks, 15% of expensive ones, against 18% for Grateful Apparition. Completes a combo: Infinite activations of most planeswalkers. |
+| Vorinclex, Monstrous Raider  | Eerie Ultimatum              | €36.76 | 0.84 | In 42% of decks, 65% of expensive ones, against 9% for Eerie Ultimatum. Completes a combo: Target opponent loses the game.                 |
+| Gemstone Mine                | Prairie Stream               | €2.27  | 0.22 | In 7% of expensive decks, against 13% for Prairie Stream. Makes W, U, B and G.                                                             |
+| Three Visits                 | Crystalline Crawler          | €4.79  | 0.25 | In 25% of decks, 41% of expensive ones, against 11% for Crystalline Crawler.                                                               |
+| Misty Rainforest             | Gavony Township              | €26.87 | 0.56 | In 35% of decks, 82% of expensive ones, against 9% for Gavony Township. Makes U and G.                                                     |
+| Verdant Catacombs            | Woodland Cemetery            | €24.63 | 0.51 | In 34% of decks, 79% of expensive ones, against 13% for Woodland Cemetery. Makes B and G.                                                  |
+| The Chain Veil               | Swiftfoot Boots              | €13.74 | 0.34 | In 14% of decks, 23% of expensive ones, against 18% for Swiftfoot Boots. Completes a combo: Infinite card draw.                            |
+| Plaza of Heroes              | Hinterland Harbor            | €3.89  | 0.20 | In 7% of expensive decks, against 15% for Hinterland Harbor. Makes W, U, B and G.                                                          |
+| Marsh Flats                  | Yavimaya Coast               | €25.84 | 0.50 | In 32% of decks, 78% of expensive ones, against 13% for Yavimaya Coast. Makes W and B.                                                     |
+| Worldly Tutor                | Norn's Choirmaster           | €17.92 | 0.29 | Tutor. In 19% of expensive decks. Game Changer.                                                                                            |
+| Doubling Season              | Phyrexian Swarmlord          | €20.26 | 0.28 | In 32% of decks, 50% of expensive ones, against 19% for Phyrexian Swarmlord.                                                               |
+| Bloom Tender                 | Kodama's Reach               | €13.50 | 0.21 | In 22% of decks, 48% of expensive ones, against 19% for Kodama's Reach.                                                                    |
+| Cyclonic Rift                | Vishgraz, the Doomhive       | €23.82 | 0.28 | Cheap interaction. In 25% of decks, 58% of expensive ones. Game Changer.                                                                   |
+| Sylvan Library               | Ajani, Sleeper Agent         | €22.78 | 0.26 | Card engine. In 9% of decks, 27% of expensive ones.                                                                                        |
+| Enlightened Tutor            | Tainted Observer             | €23.84 | 0.26 | Tutor. In 11% of decks, 34% of expensive ones. Game Changer.                                                                               |
+| Zagoth Triome                | Arcane Sanctum               | €17.89 | 0.21 | In 37% of decks, 51% of expensive ones, against 27% for Arcane Sanctum. Makes U, B and G.                                                  |
+| Deadly Rollick               | Contentious Plan             | €25.07 | 0.25 | Cheap interaction. In 16% of expensive decks.                                                                                              |
+| Necropotence                 | Blightbelly Rat              | €26.80 | 0.23 | Card engine. Game Changer.                                                                                                                 |
+| Indatha Triome               | Opulent Palace               | €15.95 | 0.16 | In 38% of decks, 49% of expensive ones, against 30% for Opulent Palace. Makes W, B and G.                                                  |
+| Spara's Headquarters         | Sandsteppe Citadel           | €12.50 | 0.12 | In 36% of decks, 47% of expensive ones, against 31% for Sandsteppe Citadel. Makes W, U and G.                                              |
+| Teferi's Protection          | Skithiryx, the Blight Dragon | €33.70 | 0.22 | Protects your board. In 23% of decks, 50% of expensive ones. Game Changer.                                                                 |
+| Glistening Sphere            | Replicating Ring             | €10.95 | 0.10 | In 26% of decks, against 17% for Replicating Ring.                                                                                         |
+| Prismatic Vista              | Canopy Vista                 | €30.71 | 0.18 | In 9% of expensive decks, against 18% for Canopy Vista. Makes W, U, B and G.                                                               |
+| Rhystic Study                | Ixhel, Scion of Atraxa       | €37.32 | 0.21 | Card engine. In 28% of decks, 65% of expensive ones. Game Changer.                                                                         |
+| Smothering Tithe             | Drown in Ichor               | €38.75 | 0.21 | Card engine. In 22% of decks, 49% of expensive ones. Game Changer.                                                                         |
+| Gemstone Caverns             | Vault of Champions           | €39.52 | 0.18 | In 14% of expensive decks, against 17% for Vault of Champions. Makes W, U, B and G.                                                        |
+| Vampiric Tutor               | Contagion Engine             | €40.57 | 0.18 | Tutor. In 15% of decks, 48% of expensive ones. Game Changer.                                                                               |
+| Demonic Tutor                | Infectious Bite              | €43.20 | 0.17 | Tutor. In 23% of decks, 61% of expensive ones. Game Changer.                                                                               |
+
+#### 2000 EUR: spent €1725.29, 74 cards bought, bracket 4
+
+Why it stops: The next card worth buying, Tundra, costs €403.53; €217.71 is left.
+
+Foundation buys (36, €263.94): Sol Ring €0.79, Arcane Signet €0.36, Astral Cornucopia €0.19, Everflowing Chalice €0.18, Vraska, Betrayal's Sting €4.56, Farewell €4.03, Vraska's Fall €0.26, Path to Exile €0.95, Ezuri, Stalker of Spheres €0.38, Narset, Parter of Veils €0.70, Mystic Remora €9.71, Cyclonic Rift €23.82, Mystical Tutor €10.89, Evolution Sage €2.14, Thrummingbird €0.13, Inexorable Tide €1.26, Counterspell €0.02, Bloated Contaminator €2.54, Ichor Rats €1.33, Dreamtide Whale €3.52, Doubling Season €20.26, Vorinclex, Monstrous Raider €36.76, Smothering Tithe €38.75, Contaminant Grafter €10.19, Command Tower €0.09, Exotic Orchard €0.17, Temple Garden €5.62, Breeding Pool €7.21, Overgrown Tomb €6.60, Hallowed Fountain €6.79, City of Brass €9.28, Godless Shrine €7.22, Watery Grave €7.77, Mana Confluence €25.93, Rejuvenating Springs €4.05, Sea of Clouds €9.49
+
+Upgrades (38, €1461.35):
+
+| Buy                          | Replaces                     | Price   | Gain | Why                                                                                                                                           |
+| ---------------------------- | ---------------------------- | ------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reflecting Pool              | Nesting Grounds              | €4.73   | 0.73 | In 23% of decks, 40% of expensive ones, against 11% for Nesting Grounds. Makes W, U, B and G.                                                 |
+| Windswept Heath              | The Seedcore                 | €10.31  | 0.75 | In 36% of decks, 79% of expensive ones, against 13% for The Seedcore. Makes W and G.                                                          |
+| Carth the Lion               | Norn's Choirmaster           | €0.26   | 0.31 | In 14% of decks, 21% of expensive ones, against 19% for Norn's Choirmaster. Completes a combo: Infinite card draw.                            |
+| Flooded Strand               | Dreadship Reef               | €15.54  | 0.68 | In 35% of decks, 80% of expensive ones, against 7% for Dreadship Reef. Makes W and U.                                                         |
+| Birds of Paradise            | Expand the Sphere            | €6.99   | 0.44 | In 33% of decks, 60% of expensive ones, against 10% for Expand the Sphere.                                                                    |
+| Innkeeper's Talent           | Forgotten Ancient            | €7.67   | 0.42 | In 20% of decks, 25% of expensive ones, against 14% for Forgotten Ancient. Completes a combo: Target opponent loses the game.                 |
+| Polluted Delta               | Reliquary Tower              | €19.07  | 0.67 | In 34% of decks, 80% of expensive ones, against 24% for Reliquary Tower. Makes U and B.                                                       |
+| Oath of Teferi               | Skithiryx, the Blight Dragon | €6.01   | 0.33 | In 19% of decks, 29% of expensive ones, against 25% for Skithiryx, the Blight Dragon. Completes a combo: Infinite turns.                      |
+| Three Visits                 | Crystalline Crawler          | €4.79   | 0.29 | In 25% of decks, 41% of expensive ones, against 11% for Crystalline Crawler.                                                                  |
+| Gemstone Mine                | Prairie Stream               | €2.27   | 0.23 | In 7% of expensive decks, against 13% for Prairie Stream. Makes W, U, B and G.                                                                |
+| Teferi, Master of Time       | Blightbelly Rat              | €7.69   | 0.33 | In 17% of decks, 28% of expensive ones, against 24% for Blightbelly Rat. Completes a combo: Infinite turns.                                   |
+| Misty Rainforest             | Gavony Township              | €26.87  | 0.67 | In 35% of decks, 82% of expensive ones, against 9% for Gavony Township. Makes U and G.                                                        |
+| Teferi, Who Slows the Sunset | Vishgraz, the Doomhive       | €3.42   | 0.24 | In 9% of decks, 15% of expensive ones, against 20% for Vishgraz, the Doomhive. Completes a combo: Infinite activations of most planeswalkers. |
+| Verdant Catacombs            | Woodland Cemetery            | €24.63  | 0.62 | In 34% of decks, 79% of expensive ones, against 13% for Woodland Cemetery. Makes B and G.                                                     |
+| Flawless Maneuver            | Swiftfoot Boots              | €7.55   | 0.31 | Cheap interaction. Fills a protection gap.                                                                                                    |
+| Marsh Flats                  | Yavimaya Coast               | €25.84  | 0.60 | In 32% of decks, 78% of expensive ones, against 13% for Yavimaya Coast. Makes W and B.                                                        |
+| The Chain Veil               | Necrogen Rotpriest           | €13.74  | 0.37 | In 14% of decks, 23% of expensive ones, against 16% for Necrogen Rotpriest. Completes a combo: Infinite card draw.                            |
+| Plaza of Heroes              | Hinterland Harbor            | €3.89   | 0.21 | In 7% of expensive decks, against 15% for Hinterland Harbor. Makes W, U, B and G.                                                             |
+| Bloom Tender                 | Kodama's Reach               | €13.50  | 0.27 | In 22% of decks, 48% of expensive ones, against 19% for Kodama's Reach.                                                                       |
+| Worldly Tutor                | Tainted Observer             | €17.92  | 0.26 | Tutor. In 19% of expensive decks. Game Changer.                                                                                               |
+| Zagoth Triome                | Arcane Sanctum               | €17.89  | 0.24 | In 37% of decks, 51% of expensive ones, against 27% for Arcane Sanctum. Makes U, B and G.                                                     |
+| Rhystic Study                | Ajani, Sleeper Agent         | €37.32  | 0.37 | Card engine. In 28% of decks, 65% of expensive ones. Game Changer.                                                                            |
+| Spara's Headquarters         | Sandsteppe Citadel           | €12.50  | 0.14 | In 36% of decks, 47% of expensive ones, against 31% for Sandsteppe Citadel. Makes W, U and G.                                                 |
+| Enlightened Tutor            | Drown in Ichor               | €23.84  | 0.21 | Tutor. In 11% of decks, 34% of expensive ones. Game Changer.                                                                                  |
+| Noble Hierarch               | Replicating Ring             | €8.56   | 0.11 | In 14% of decks, 35% of expensive ones, against 17% for Replicating Ring.                                                                     |
+| Sylvan Library               | Ixhel, Scion of Atraxa       | €22.78  | 0.18 | Card engine. In 9% of decks, 27% of expensive ones.                                                                                           |
+| Deadly Rollick               | Contagion Engine             | €25.07  | 0.18 | Cheap interaction. In 16% of expensive decks.                                                                                                 |
+| Prismatic Vista              | Canopy Vista                 | €30.71  | 0.20 | In 9% of expensive decks, against 18% for Canopy Vista. Makes W, U, B and G.                                                                  |
+| Raffine's Tower              | Opulent Palace               | €12.41  | 0.11 | In 32% of decks, 42% of expensive ones, against 30% for Opulent Palace. Makes W, U and B.                                                     |
+| Demonic Tutor                | Skrelv, Defector Mite        | €43.20  | 0.23 | Tutor. In 23% of decks, 61% of expensive ones. Game Changer.                                                                                  |
+| Teferi's Protection          | Infectious Bite              | €33.70  | 0.18 | Protects your board. In 23% of decks, 50% of expensive ones. Game Changer.                                                                    |
+| Gemstone Caverns             | Vault of Champions           | €39.52  | 0.20 | In 14% of expensive decks, against 17% for Vault of Champions. Makes W, U, B and G.                                                           |
+| Necropotence                 | Experimental Augury          | €26.80  | 0.12 | Card engine. Game Changer.                                                                                                                    |
+| Vampiric Tutor               | Metastatic Evangel           | €40.57  | 0.17 | Tutor. In 15% of decks, 48% of expensive ones. Game Changer.                                                                                  |
+| Ichormoon Gauntlet           | Contentious Plan             | €21.62  | 0.10 | In 21% of decks, 33% of expensive ones, against 23% for Contentious Plan.                                                                     |
+| Savannah                     | Undergrowth Stadium          | €265.46 | 0.62 | In 14% of decks, 96% of expensive ones, against 22% for Undergrowth Stadium. Makes W and G.                                                   |
+| Scrubland                    | Morphic Pool                 | €279.97 | 0.59 | In 14% of decks, 94% of expensive ones, against 18% for Morphic Pool. Makes W and B.                                                          |
+| Bayou                        | Bountiful Promenade          | €296.74 | 0.61 | In 14% of decks, 96% of expensive ones, against 22% for Bountiful Promenade. Makes B and G.                                                   |
+
+#### 5000 EUR: spent €3709.52, 74 cards bought, bracket 4
+
+Why it stops: Nothing else is clearly better than a card in the deck, at any price, so €1242.33 stays unspent.
+
+Foundation buys (39, €272.79): Sol Ring €0.79, Arcane Signet €0.36, Astral Cornucopia €0.19, Everflowing Chalice €0.18, Vraska, Betrayal's Sting €4.56, Farewell €4.03, Vraska's Fall €0.26, Path to Exile €0.95, Ezuri, Stalker of Spheres €0.38, Narset, Parter of Veils €0.70, Mystic Remora €9.71, Cyclonic Rift €23.82, Skrelv, Defector Mite €2.79, Mystical Tutor €10.89, Evolution Sage €2.14, Thrummingbird €0.13, Inexorable Tide €1.26, Counterspell €0.02, Bloated Contaminator €2.54, Ichor Rats €1.33, Dreamtide Whale €3.52, Doubling Season €20.26, Vorinclex, Monstrous Raider €36.76, Smothering Tithe €38.75, Contaminant Grafter €10.19, Experimental Augury €0.25, Command Tower €0.09, Exotic Orchard €0.17, Temple Garden €5.62, Breeding Pool €7.21, Overgrown Tomb €6.60, Hallowed Fountain €6.79, City of Brass €9.28, Godless Shrine €7.22, Watery Grave €7.77, Mana Confluence €25.93, Rejuvenating Springs €4.05, Bountiful Promenade €5.81, Sea of Clouds €9.49
+
+Upgrades (35, €3436.73):
+
+| Buy                  | Replaces                     | Price   | Gain | Why                                                                                                                            |
+| -------------------- | ---------------------------- | ------- | ---- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Reflecting Pool      | Canopy Vista                 | €4.73   | 0.52 | In 23% of decks, 40% of expensive ones, against 18% for Canopy Vista. Makes W, U, B and G.                                     |
+| Carth the Lion       | Vishgraz, the Doomhive       | €0.26   | 0.30 | In 14% of decks, 21% of expensive ones, against 20% for Vishgraz, the Doomhive. Completes a combo: Infinite card draw.         |
+| Windswept Heath      | Hinterland Harbor            | €10.31  | 0.59 | In 36% of decks, 79% of expensive ones, against 15% for Hinterland Harbor. Makes W and G.                                      |
+| Birds of Paradise    | Expand the Sphere            | €6.99   | 0.44 | In 33% of decks, 60% of expensive ones, against 10% for Expand the Sphere.                                                     |
+| Flooded Strand       | Yavimaya Coast               | €15.54  | 0.62 | In 35% of decks, 80% of expensive ones, against 13% for Yavimaya Coast. Makes W and U.                                         |
+| Innkeeper's Talent   | Necrogen Rotpriest           | €7.67   | 0.39 | In 20% of decks, 25% of expensive ones, against 16% for Necrogen Rotpriest. Completes a combo: Target opponent loses the game. |
+| Polluted Delta       | Prairie Stream               | €19.07  | 0.62 | In 34% of decks, 80% of expensive ones, against 13% for Prairie Stream. Makes U and B.                                         |
+| Flawless Maneuver    | Swiftfoot Boots              | €7.55   | 0.31 | Cheap interaction. Fills a protection gap.                                                                                     |
+| Three Visits         | Kodama's Reach               | €4.79   | 0.22 | In 25% of decks, 41% of expensive ones, against 19% for Kodama's Reach.                                                        |
+| Misty Rainforest     | Vault of Champions           | €26.87  | 0.54 | In 35% of decks, 82% of expensive ones, against 17% for Vault of Champions. Makes U and G.                                     |
+| Bloom Tender         | Crystalline Crawler          | €13.50  | 0.34 | In 22% of decks, 48% of expensive ones, against 11% for Crystalline Crawler.                                                   |
+| The Chain Veil       | Norn's Choirmaster           | €13.74  | 0.34 | In 14% of decks, 23% of expensive ones, against 19% for Norn's Choirmaster. Completes a combo: Infinite card draw.             |
+| Verdant Catacombs    | Undergrowth Stadium          | €24.63  | 0.46 | In 34% of decks, 79% of expensive ones, against 22% for Undergrowth Stadium. Makes B and G.                                    |
+| Marsh Flats          | Morphic Pool                 | €25.84  | 0.43 | In 32% of decks, 78% of expensive ones, against 18% for Morphic Pool. Makes W and B.                                           |
+| Rhystic Study        | Forgotten Ancient            | €37.32  | 0.47 | Card engine. In 28% of decks, 65% of expensive ones. Game Changer.                                                             |
+| Zagoth Triome        | Arcane Sanctum               | €17.89  | 0.24 | In 37% of decks, 51% of expensive ones, against 27% for Arcane Sanctum. Makes U, B and G.                                      |
+| Deadly Rollick       | Ajani, Sleeper Agent         | €25.07  | 0.26 | Cheap interaction. In 16% of expensive decks.                                                                                  |
+| Indatha Triome       | Opulent Palace               | €15.95  | 0.18 | In 38% of decks, 49% of expensive ones, against 30% for Opulent Palace. Makes W, B and G.                                      |
+| Spara's Headquarters | Sandsteppe Citadel           | €12.50  | 0.14 | In 36% of decks, 47% of expensive ones, against 31% for Sandsteppe Citadel. Makes W, U and G.                                  |
+| Teferi's Protection  | Tainted Observer             | €33.70  | 0.26 | Protects your board. In 23% of decks, 50% of expensive ones. Game Changer.                                                     |
+| Sylvan Library       | Infectious Bite              | €22.78  | 0.17 | Card engine. In 9% of decks, 27% of expensive ones.                                                                            |
+| Glistening Sphere    | Replicating Ring             | €10.95  | 0.10 | In 26% of decks, against 17% for Replicating Ring.                                                                             |
+| Necropotence         | Metastatic Evangel           | €26.80  | 0.17 | Card engine. Game Changer.                                                                                                     |
+| Force of Negation    | Blightbelly Rat              | €49.94  | 0.23 | Cheap interaction. In 20% of expensive decks.                                                                                  |
+| Mana Drain           | Drown in Ichor               | €44.70  | 0.21 | Cheap interaction. In 16% of decks, 49% of expensive ones.                                                                     |
+| Fierce Guardianship  | Contentious Plan             | €56.17  | 0.25 | Cheap interaction. In 14% of decks, 46% of expensive ones. Game Changer.                                                       |
+| Force of Will        | Skithiryx, the Blight Dragon | €49.13  | 0.21 | Cheap interaction. In 26% of expensive decks. Game Changer.                                                                    |
+| Savannah             | Reliquary Tower              | €265.46 | 0.82 | In 14% of decks, 96% of expensive ones, against 24% for Reliquary Tower. Makes W and G.                                        |
+| Bayou                | Dreadship Reef               | €296.74 | 0.83 | In 14% of decks, 96% of expensive ones, against 7% for Dreadship Reef. Makes B and G.                                          |
+| Scrubland            | Woodland Cemetery            | €279.97 | 0.76 | In 14% of decks, 94% of expensive ones, against 13% for Woodland Cemetery. Makes W and B.                                      |
+| Mana Vault           | Contagion Engine             | €61.85  | 0.18 | Fast mana. In 19% of expensive decks. Game Changer.                                                                            |
+| Tropical Island      | The Seedcore                 | €406.91 | 0.92 | In 14% of decks, 97% of expensive ones, against 13% for The Seedcore. Makes U and G.                                           |
+| Tundra               | Gavony Township              | €403.53 | 0.81 | In 14% of decks, 96% of expensive ones, against 9% for Gavony Township. Makes W and U.                                         |
+| Underground Sea      | Nesting Grounds              | €786.30 | 0.95 | In 14% of decks, 97% of expensive ones, against 11% for Nesting Grounds. Makes U and B.                                        |
+| Grim Monolith        | Ixhel, Scion of Atraxa       | €351.58 | 0.18 | Fast mana. Game Changer.                                                                                                       |
+
+### Zethi, Arcane Blademaster
+
+The 0 EUR deck is built from a stand-in collection of 93 cards worth about €64 (a seeded random half of the 167 cards on the commander's EDHREC page that cost under 3 EUR; the page lists 240), plus basic lands. Bracket 2.
+
+#### 50 EUR: spent €49.99, 25 cards bought, bracket 3
+
+Why it stops: The next card worth buying, Thalakos Lowlands, costs €0.15; €0.01 is left.
+
+Foundation buys (21, €49.17): Teferi's Protection €33.70, Arcane Signet €0.36, You Come to a River €0.12, Frantic Search €0.45, Consider €0.49, Talrand, Sky Summoner €0.26, Show of Confidence €0.13, Niblis of Frost €0.28, Lyse Hext €0.33, Case of the Ransacked Lab €0.40, Stirring Hopesinger €0.13, Leonin Lightscribe €0.40, Disenchant €0.05, Faithful Mending €0.23, Path to Exile €0.95, Shadow Rift €1.41, Command Tower €0.09, Deserted Beach €1.56, Exotic Orchard €0.17, Seachrome Coast €0.87, Hallowed Fountain €6.79
+
+Upgrades (4, €0.82):
+
+| Buy                      | Replaces                 | Price | Gain | Why                                                                                |
+| ------------------------ | ------------------------ | ----- | ---- | ---------------------------------------------------------------------------------- |
+| Curate                   | Wizards of Thay          | €0.09 | 0.29 | In 34% of decks, against 12% for Wizards of Thay. Strong synergy (+0.33).          |
+| Stenn, Paranoid Partisan | Swarm Intelligence       | €0.18 | 0.25 | In 33% of decks, against 13% for Swarm Intelligence. Strong synergy (+0.31).       |
+| Dramatic Reversal        | Deekah, Fractal Theorist | €0.46 | 0.24 | In 34% of decks, against 14% for Deekah, Fractal Theorist. Strong synergy (+0.27). |
+| Cloudcrest Lake          | Island                   | €0.09 | 0.15 | Not on the commander's EDHREC page. Makes W and U.                                 |
+
+#### 200 EUR: spent €191.83, 44 cards bought, bracket 4
+
+Why it stops: The next card worth buying, Cyclonic Rift, costs €23.82; €8.17 is left.
+
+Foundation buys (27, €81.82): Teferi's Protection €33.70, Arcane Signet €0.36, Thought Vessel €1.37, Path to Exile €0.95, You Come to a River €0.12, Frantic Search €0.45, Consider €0.49, Talrand, Sky Summoner €0.26, Show of Confidence €0.13, Niblis of Frost €0.28, Case of the Ransacked Lab €0.40, Lyse Hext €0.33, Shadow Rift €1.41, Leonin Lightscribe €0.40, Stirring Hopesinger €0.13, Faithful Mending €0.23, Disenchant €0.05, Snap €3.08, Command Tower €0.09, Deserted Beach €1.56, Exotic Orchard €0.17, Seachrome Coast €0.87, Hallowed Fountain €6.79, Nimbus Maze €5.13, Sea of Clouds €9.49, Hengegate Pathway // Mistgate Pathway €5.48, Floodfarm Verge €8.10
+
+Upgrades (17, €110.01):
+
+| Buy                        | Replaces                       | Price  | Gain | Why                                                                                                                                           |
+| -------------------------- | ------------------------------ | ------ | ---- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dramatic Reversal          | Astral Steel                   | €0.46  | 0.47 | In 34% of decks, 43% of expensive ones, against 21% for Astral Steel. Completes a combo: Infinite magecraft triggers. Strong synergy (+0.27). |
+| Reliquary Tower            | Island                         | €1.53  | 0.50 | In 50% of decks.                                                                                                                              |
+| Hullbreaker Horror         | Swarm Intelligence             | €5.34  | 0.53 | In 32% of decks, against 13% for Swarm Intelligence. Completes a combo: Infinite colorless mana. Strong synergy (+0.24).                      |
+| Baral, Chief of Compliance | Deekah, Fractal Theorist       | €2.32  | 0.35 | In 41% of decks, against 14% for Deekah, Fractal Theorist. Strong synergy (+0.38).                                                            |
+| Fabled Passage             | Island                         | €0.70  | 0.29 | In 12% of decks, 18% of expensive ones. Makes W and U.                                                                                        |
+| Archmage of Runes          | Silundi Vision // Silundi Isle | €3.58  | 0.34 | In 40% of decks, against 14% for Silundi Vision // Silundi Isle. Strong synergy (+0.38).                                                      |
+| Flooded Strand             | Island                         | €15.54 | 0.60 | In 35% of decks, 81% of expensive ones. Makes W and U.                                                                                        |
+| Turbulent Shore            | Island                         | €2.48  | 0.28 | In 13% of decks. Makes W and U.                                                                                                               |
+| Nexus of Fate              | Turnabout                      | €4.68  | 0.33 | In 17% of decks, 34% of expensive ones, against 17% for Turnabout. Completes a combo: Infinite turns.                                         |
+| Command Beacon             | Federation Outpost             | €3.53  | 0.22 | In 18% of decks, 26% of expensive ones, against 2% for Federation Outpost.                                                                    |
+| Mystical Tutor             | Geralf, the Fleshwright        | €10.89 | 0.34 | Tutor. In 41% of decks, 72% of expensive ones. Strong synergy (+0.28). Game Changer.                                                          |
+| Isochron Scepter           | Mindsplice Apparatus           | €5.41  | 0.23 | In 13% of decks, 30% of expensive ones, against 19% for Mindsplice Apparatus. Completes a combo: Infinite turns.                              |
+| Farewell                   | Single Combat                  | €4.03  | 0.18 | Game Changer. In 10% of decks, 16% of expensive ones. Fills a wipe gap.                                                                       |
+| Sanctum of Eternity        | Ni'Var Science Academy         | €6.63  | 0.20 | In 18% of decks, against 3% for Ni'Var Science Academy.                                                                                       |
+| Grand Arbiter Augustin IV  | Jace's Sanctum                 | €11.50 | 0.22 | Game Changer. In 24% of decks, 40% of expensive ones.                                                                                         |
+| Flawless Maneuver          | Kykar, Zephyr Awakener         | €7.55  | 0.12 | Cheap interaction. In 31% of decks, 51% of expensive ones. Strong synergy (+0.24).                                                            |
+| Enlightened Tutor          | Solve the Equation             | €23.84 | 0.20 | Tutor. In 16% of decks, 48% of expensive ones. Game Changer.                                                                                  |
+
+#### 500 EUR: spent €470.52, 48 cards bought, bracket 4
+
+Why it stops: The next card worth buying, Tundra, costs €403.53; €29.35 is left.
+
+Foundation buys (28, €89.30): Teferi's Protection €33.70, Arcane Signet €0.36, Thought Vessel €1.37, Snap €3.08, Path to Exile €0.95, You Come to a River €0.12, Frantic Search €0.45, Consider €0.49, Shadow Rift €1.41, Talrand, Sky Summoner €0.26, Show of Confidence €0.13, Niblis of Frost €0.28, Case of the Ransacked Lab €0.40, Lyse Hext €0.33, Archmage of Runes €3.58, Leonin Lightscribe €0.40, Faithful Mending €0.23, Disenchant €0.05, Farewell €4.03, Command Tower €0.09, Deserted Beach €1.56, Hallowed Fountain €6.79, Exotic Orchard €0.17, Nimbus Maze €5.13, Sea of Clouds €9.49, Seachrome Coast €0.87, Hengegate Pathway // Mistgate Pathway €5.48, Floodfarm Verge €8.10
+
+Upgrades (20, €381.22):
+
+| Buy                        | Replaces                       | Price   | Gain | Why                                                                                                                                           |
+| -------------------------- | ------------------------------ | ------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dramatic Reversal          | Astral Steel                   | €0.46   | 0.49 | In 34% of decks, 43% of expensive ones, against 21% for Astral Steel. Completes a combo: Infinite magecraft triggers. Strong synergy (+0.27). |
+| Reliquary Tower            | Island                         | €1.53   | 0.50 | In 50% of decks.                                                                                                                              |
+| Fabled Passage             | Island                         | €0.70   | 0.30 | In 12% of decks, 18% of expensive ones. Makes W and U.                                                                                        |
+| Flooded Strand             | Island                         | €15.54  | 0.72 | In 35% of decks, 81% of expensive ones. Makes W and U.                                                                                        |
+| Nexus of Fate              | Geralf, the Fleshwright        | €4.68   | 0.38 | In 17% of decks, 34% of expensive ones, against 17% for Geralf, the Fleshwright. Completes a combo: Infinite turns.                           |
+| Baral, Chief of Compliance | Turnabout                      | €2.32   | 0.32 | In 41% of decks, against 17% for Turnabout. Strong synergy (+0.38).                                                                           |
+| Hullbreaker Horror         | Single Combat                  | €5.34   | 0.38 | In 32% of decks, against 25% for Single Combat. Completes a combo: Infinite colorless mana. Strong synergy (+0.24).                           |
+| Turbulent Shore            | Island                         | €2.48   | 0.28 | In 13% of decks. Makes W and U.                                                                                                               |
+| Mystical Tutor             | Silundi Vision // Silundi Isle | €10.89  | 0.46 | Tutor. In 41% of decks, 72% of expensive ones. Strong synergy (+0.28). Game Changer.                                                          |
+| Isochron Scepter           | Mindsplice Apparatus           | €5.41   | 0.28 | In 13% of decks, 30% of expensive ones, against 19% for Mindsplice Apparatus. Completes a combo: Infinite turns.                              |
+| Command Beacon             | Ni'Var Science Academy         | €3.53   | 0.23 | In 18% of decks, 26% of expensive ones, against 3% for Ni'Var Science Academy.                                                                |
+| Otawara, Soaring City      | Federation Outpost             | €25.00  | 0.37 | In 21% of decks, 59% of expensive ones, against 2% for Federation Outpost.                                                                    |
+| Grand Arbiter Augustin IV  | Jace's Sanctum                 | €11.50  | 0.22 | Game Changer. In 24% of decks, 40% of expensive ones.                                                                                         |
+| Flawless Maneuver          | Kykar, Zephyr Awakener         | €7.55   | 0.12 | Cheap interaction. In 31% of decks, 51% of expensive ones. Strong synergy (+0.24).                                                            |
+| Cyclonic Rift              | Run Away Together              | €23.82  | 0.20 | Cheap interaction. In 35% of decks, 71% of expensive ones. Game Changer.                                                                      |
+| Enlightened Tutor          | Solve the Equation             | €23.84  | 0.19 | Tutor. In 16% of decks, 48% of expensive ones. Game Changer.                                                                                  |
+| Smothering Tithe           | Stirring Hopesinger            | €38.75  | 0.17 | Card engine. In 21% of decks, 57% of expensive ones. Game Changer.                                                                            |
+| Ancient Tomb               | Path of Ancestry               | €104.05 | 0.30 | Fast mana. In 26% of expensive decks. Game Changer.                                                                                           |
+| Mana Drain                 | Thunderclap Drake              | €44.70  | 0.13 | Cheap interaction. In 15% of decks, 56% of expensive ones.                                                                                    |
+| Force of Will              | Pongify                        | €49.13  | 0.10 | Cheap interaction. In 39% of expensive decks. Game Changer.                                                                                   |
+
+#### 1000 EUR: spent €982.99, 49 cards bought, bracket 4
+
+Why it stops: Nothing else is clearly better than a card in the deck, at any price, so €16.88 stays unspent.
+
+Foundation buys (30, €106.14): Teferi's Protection €33.70, Arcane Signet €0.36, Thought Vessel €1.37, Snap €3.08, Path to Exile €0.95, You Come to a River €0.12, Frantic Search €0.45, Consider €0.49, Shadow Rift €1.41, Talrand, Sky Summoner €0.26, Show of Confidence €0.13, Case of the Ransacked Lab €0.40, Niblis of Frost €0.28, Lyse Hext €0.33, Archmage of Runes €3.58, Leonin Lightscribe €0.40, Farewell €4.03, Faithful Mending €0.23, Grand Arbiter Augustin IV €11.50, Disenchant €0.05, Hullbreaker Horror €5.34, Command Tower €0.09, Deserted Beach €1.56, Hallowed Fountain €6.79, Sea of Clouds €9.49, Nimbus Maze €5.13, Exotic Orchard €0.17, Seachrome Coast €0.87, Hengegate Pathway // Mistgate Pathway €5.48, Floodfarm Verge €8.10
+
+Upgrades (19, €876.85):
+
+| Buy                        | Replaces                | Price   | Gain | Why                                                                                                                                             |
+| -------------------------- | ----------------------- | ------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dramatic Reversal          | Jace's Sanctum          | €0.46   | 0.50 | In 34% of decks, 43% of expensive ones, against 22% for Jace's Sanctum. Completes a combo: Infinite magecraft triggers. Strong synergy (+0.27). |
+| Reliquary Tower            | Island                  | €1.53   | 0.50 | In 50% of decks.                                                                                                                                |
+| Flooded Strand             | Island                  | €15.54  | 0.82 | In 35% of decks, 81% of expensive ones. Makes W and U.                                                                                          |
+| Fabled Passage             | Ni'Var Science Academy  | €0.70   | 0.28 | In 12% of decks, 18% of expensive ones, against 3% for Ni'Var Science Academy. Makes W and U.                                                   |
+| Nexus of Fate              | Mindsplice Apparatus    | €4.68   | 0.38 | In 17% of decks, 34% of expensive ones, against 19% for Mindsplice Apparatus. Completes a combo: Infinite turns.                                |
+| Mystical Tutor             | Turnabout               | €10.89  | 0.48 | Tutor. In 41% of decks, 72% of expensive ones. Strong synergy (+0.28). Game Changer.                                                            |
+| Isochron Scepter           | Astral Steel            | €5.41   | 0.30 | In 13% of decks, 30% of expensive ones, against 21% for Astral Steel. Completes a combo: Infinite turns.                                        |
+| Baral, Chief of Compliance | Solve the Equation      | €2.32   | 0.23 | In 41% of decks, 43% of expensive ones, against 24% for Solve the Equation. Strong synergy (+0.38).                                             |
+| Otawara, Soaring City      | Island                  | €25.00  | 0.47 | In 21% of decks, 59% of expensive ones.                                                                                                         |
+| Cyclonic Rift              | Single Combat           | €23.82  | 0.31 | Cheap interaction. In 35% of decks, 71% of expensive ones. Game Changer.                                                                        |
+| Mana Vault                 | Geralf, the Fleshwright | €61.85  | 0.59 | Fast mana. In 17% of expensive decks. Completes a combo: Infinite colorless mana. Game Changer.                                                 |
+| Akroma's Will              | Kykar, Zephyr Awakener  | €16.56  | 0.14 | In 36% of decks, 47% of expensive ones, against 30% for Kykar, Zephyr Awakener. Strong synergy (+0.3).                                          |
+| Enlightened Tutor          | Stirring Hopesinger     | €23.84  | 0.17 | Tutor. In 16% of decks, 48% of expensive ones. Game Changer.                                                                                    |
+| Prismatic Vista            | Path of Ancestry        | €30.71  | 0.18 | In 7% of decks, 32% of expensive ones, against 7% for Path of Ancestry. Makes W and U.                                                          |
+| Ancient Tomb               | Federation Outpost      | €104.05 | 0.48 | Fast mana. In 26% of expensive decks. Game Changer.                                                                                             |
+| Mox Amber                  | Bender's Waterskin      | €62.51  | 0.28 | In 19% of expensive decks, against 13% for Bender's Waterskin. Completes a combo: Infinite creature ETB.                                        |
+| Smothering Tithe           | Thunderclap Drake       | €38.75  | 0.13 | Card engine. In 21% of decks, 57% of expensive ones. Game Changer.                                                                              |
+| Mana Drain                 | Pongify                 | €44.70  | 0.10 | Cheap interaction. In 15% of decks, 56% of expensive ones.                                                                                      |
+| Tundra                     | Island                  | €403.53 | 0.79 | In 14% of decks, 89% of expensive ones. Makes W and U.                                                                                          |
+
+#### 2000 EUR: spent €1012.29, 50 cards bought, bracket 4
+
+Why it stops: Nothing else is clearly better than a card in the deck, at any price, so €987.58 stays unspent.
+
+Foundation buys (31, €113.69): Teferi's Protection €33.70, Arcane Signet €0.36, Thought Vessel €1.37, Snap €3.08, Path to Exile €0.95, You Come to a River €0.12, Frantic Search €0.45, Consider €0.49, Shadow Rift €1.41, Talrand, Sky Summoner €0.26, Show of Confidence €0.13, Leonin Lightscribe €0.40, Case of the Ransacked Lab €0.40, Niblis of Frost €0.28, Lyse Hext €0.33, Archmage of Runes €3.58, Flawless Maneuver €7.55, Farewell €4.03, Grand Arbiter Augustin IV €11.50, Hullbreaker Horror €5.34, Faithful Mending €0.23, Disenchant €0.05, Command Tower €0.09, Deserted Beach €1.56, Hallowed Fountain €6.79, Sea of Clouds €9.49, Nimbus Maze €5.13, Exotic Orchard €0.17, Floodfarm Verge €8.10, Hengegate Pathway // Mistgate Pathway €5.48, Seachrome Coast €0.87
+
+Upgrades (19, €898.60):
+
+| Buy                        | Replaces                | Price   | Gain | Why                                                                                                                                             |
+| -------------------------- | ----------------------- | ------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dramatic Reversal          | Jace's Sanctum          | €0.46   | 0.52 | In 34% of decks, 43% of expensive ones, against 22% for Jace's Sanctum. Completes a combo: Infinite magecraft triggers. Strong synergy (+0.27). |
+| Reliquary Tower            | Island                  | €1.53   | 0.50 | In 50% of decks.                                                                                                                                |
+| Flooded Strand             | Island                  | €15.54  | 0.91 | In 35% of decks, 81% of expensive ones. Makes W and U.                                                                                          |
+| Nexus of Fate              | Mindsplice Apparatus    | €4.68   | 0.42 | In 17% of decks, 34% of expensive ones, against 19% for Mindsplice Apparatus. Completes a combo: Infinite turns.                                |
+| Mystical Tutor             | Turnabout               | €10.89  | 0.54 | Tutor. In 41% of decks, 72% of expensive ones. Strong synergy (+0.28). Game Changer.                                                            |
+| Isochron Scepter           | Astral Steel            | €5.41   | 0.33 | In 13% of decks, 30% of expensive ones, against 21% for Astral Steel. Completes a combo: Infinite turns.                                        |
+| Baral, Chief of Compliance | Solve the Equation      | €2.32   | 0.22 | In 41% of decks, 43% of expensive ones, against 24% for Solve the Equation. Strong synergy (+0.38).                                             |
+| Otawara, Soaring City      | Island                  | €25.00  | 0.54 | In 21% of decks, 59% of expensive ones.                                                                                                         |
+| Cyclonic Rift              | Single Combat           | €23.82  | 0.39 | Cheap interaction. In 35% of decks, 71% of expensive ones. Game Changer.                                                                        |
+| Prismatic Vista            | Federation Outpost      | €30.71  | 0.42 | In 7% of decks, 32% of expensive ones, against 2% for Federation Outpost. Makes W and U.                                                        |
+| Mana Vault                 | Geralf, the Fleshwright | €61.85  | 0.59 | Fast mana. In 17% of expensive decks. Completes a combo: Infinite colorless mana. Game Changer.                                                 |
+| Akroma's Will              | Kykar, Zephyr Awakener  | €16.56  | 0.16 | In 36% of decks, 47% of expensive ones, against 30% for Kykar, Zephyr Awakener. Strong synergy (+0.3).                                          |
+| Polluted Delta             | Path of Ancestry        | €19.07  | 0.14 | In 7% of decks, 38% of expensive ones, against 7% for Path of Ancestry.                                                                         |
+| Aetherflux Reservoir       | Pongify                 | €15.75  | 0.12 | In 32% of decks, 45% of expensive ones, against 33% for Pongify. Strong synergy (+0.26).                                                        |
+| Mox Amber                  | Bender's Waterskin      | €62.51  | 0.32 | In 19% of expensive decks, against 13% for Bender's Waterskin. Completes a combo: Infinite creature ETB.                                        |
+| Ancient Tomb               | Ni'Var Science Academy  | €104.05 | 0.47 | Fast mana. In 26% of expensive decks. Game Changer.                                                                                             |
+| Smothering Tithe           | Thunderclap Drake       | €38.75  | 0.15 | Card engine. In 21% of decks, 57% of expensive ones. Game Changer.                                                                              |
+| Fierce Guardianship        | Stirring Hopesinger     | €56.17  | 0.20 | Cheap interaction. In 16% of decks, 58% of expensive ones. Game Changer.                                                                        |
+| Tundra                     | Island                  | €403.53 | 0.94 | In 14% of decks, 89% of expensive ones. Makes W and U.                                                                                          |
+
+#### 5000 EUR: spent €1012.29, 50 cards bought, bracket 4
+
+Why it stops: Nothing else is clearly better than a card in the deck, at any price, so €3987.58 stays unspent.
+
+Foundation buys (31, €113.69): Teferi's Protection €33.70, Arcane Signet €0.36, Thought Vessel €1.37, Snap €3.08, Path to Exile €0.95, You Come to a River €0.12, Frantic Search €0.45, Consider €0.49, Shadow Rift €1.41, Talrand, Sky Summoner €0.26, Show of Confidence €0.13, Leonin Lightscribe €0.40, Case of the Ransacked Lab €0.40, Niblis of Frost €0.28, Lyse Hext €0.33, Archmage of Runes €3.58, Flawless Maneuver €7.55, Farewell €4.03, Grand Arbiter Augustin IV €11.50, Hullbreaker Horror €5.34, Faithful Mending €0.23, Disenchant €0.05, Command Tower €0.09, Deserted Beach €1.56, Hallowed Fountain €6.79, Sea of Clouds €9.49, Nimbus Maze €5.13, Exotic Orchard €0.17, Floodfarm Verge €8.10, Hengegate Pathway // Mistgate Pathway €5.48, Seachrome Coast €0.87
+
+Upgrades (19, €898.60):
+
+| Buy                        | Replaces                | Price   | Gain | Why                                                                                                                                             |
+| -------------------------- | ----------------------- | ------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dramatic Reversal          | Jace's Sanctum          | €0.46   | 0.52 | In 34% of decks, 43% of expensive ones, against 22% for Jace's Sanctum. Completes a combo: Infinite magecraft triggers. Strong synergy (+0.27). |
+| Reliquary Tower            | Island                  | €1.53   | 0.50 | In 50% of decks.                                                                                                                                |
+| Flooded Strand             | Island                  | €15.54  | 0.91 | In 35% of decks, 81% of expensive ones. Makes W and U.                                                                                          |
+| Nexus of Fate              | Mindsplice Apparatus    | €4.68   | 0.42 | In 17% of decks, 34% of expensive ones, against 19% for Mindsplice Apparatus. Completes a combo: Infinite turns.                                |
+| Mystical Tutor             | Turnabout               | €10.89  | 0.54 | Tutor. In 41% of decks, 72% of expensive ones. Strong synergy (+0.28). Game Changer.                                                            |
+| Isochron Scepter           | Astral Steel            | €5.41   | 0.33 | In 13% of decks, 30% of expensive ones, against 21% for Astral Steel. Completes a combo: Infinite turns.                                        |
+| Baral, Chief of Compliance | Solve the Equation      | €2.32   | 0.22 | In 41% of decks, 43% of expensive ones, against 24% for Solve the Equation. Strong synergy (+0.38).                                             |
+| Otawara, Soaring City      | Island                  | €25.00  | 0.54 | In 21% of decks, 59% of expensive ones.                                                                                                         |
+| Cyclonic Rift              | Single Combat           | €23.82  | 0.39 | Cheap interaction. In 35% of decks, 71% of expensive ones. Game Changer.                                                                        |
+| Prismatic Vista            | Federation Outpost      | €30.71  | 0.42 | In 7% of decks, 32% of expensive ones, against 2% for Federation Outpost. Makes W and U.                                                        |
+| Mana Vault                 | Geralf, the Fleshwright | €61.85  | 0.59 | Fast mana. In 17% of expensive decks. Completes a combo: Infinite colorless mana. Game Changer.                                                 |
+| Akroma's Will              | Kykar, Zephyr Awakener  | €16.56  | 0.16 | In 36% of decks, 47% of expensive ones, against 30% for Kykar, Zephyr Awakener. Strong synergy (+0.3).                                          |
+| Polluted Delta             | Path of Ancestry        | €19.07  | 0.14 | In 7% of decks, 38% of expensive ones, against 7% for Path of Ancestry.                                                                         |
+| Aetherflux Reservoir       | Pongify                 | €15.75  | 0.12 | In 32% of decks, 45% of expensive ones, against 33% for Pongify. Strong synergy (+0.26).                                                        |
+| Mox Amber                  | Bender's Waterskin      | €62.51  | 0.32 | In 19% of expensive decks, against 13% for Bender's Waterskin. Completes a combo: Infinite creature ETB.                                        |
+| Ancient Tomb               | Ni'Var Science Academy  | €104.05 | 0.47 | Fast mana. In 26% of expensive decks. Game Changer.                                                                                             |
+| Smothering Tithe           | Thunderclap Drake       | €38.75  | 0.15 | Card engine. In 21% of decks, 57% of expensive ones. Game Changer.                                                                              |
+| Fierce Guardianship        | Stirring Hopesinger     | €56.17  | 0.20 | Cheap interaction. In 16% of decks, 58% of expensive ones. Game Changer.                                                                        |
+| Tundra                     | Island                  | €403.53 | 0.94 | In 14% of decks, 89% of expensive ones. Makes W and U.                                                                                          |
+
+### The Ur-Dragon
+
+The 0 EUR deck is built from a stand-in collection of 59 cards worth about €53 (a seeded random half of the 125 cards on the commander's EDHREC page that cost under 3 EUR; the page lists 244), plus basic lands. Bracket 2.
+
+#### 50 EUR: spent €49.80, 50 cards bought, bracket 2
+
+Why it stops: The next card worth buying, Dromoka, the Eternal, costs €0.22; €0.20 is left.
+
+Foundation buys (31, €45.81): Arcane Signet €0.36, Dragon's Hoard €0.35, Farseek €0.63, Chromatic Lantern €0.44, Dragon Tempest €1.95, Scourge of Valkas €1.92, Korlessa, Scale Singer €0.21, Temur Ascendancy €2.65, Commander's Sphere €0.10, Call the Spirit Dragons €1.32, Lightning Greaves €2.90, Lathliss, Dragon Queen €0.37, Atarka, World Render €0.56, Dragonlord's Servant €0.19, Sarkhan, Soul Aflame €0.99, Cultivate €0.33, Dragonstorm Globe €0.09, Fellwar Stone €0.76, Dragonlord Dromoka €2.46, Thrakkus the Butcher €0.26, Desolation of Smaug €0.42, Miirym, Sentinel Wyrm €5.02, Scalelord Reckoner €1.20, Hellkite Courser €4.40, Assassin's Trophy €1.39, Dracogenesis €4.24, Ojutai, Soul of Winter €0.30, Morophon, the Boundless €4.03, Command Tower €0.09, Exotic Orchard €0.17, Stomping Ground €5.71
+
+Upgrades (19, €3.99):
+
+| Buy                 | Replaces            | Price | Gain | Why                                                                          |
+| ------------------- | ------------------- | ----- | ---- | ---------------------------------------------------------------------------- |
+| Unclaimed Territory | Forest              | €0.27 | 0.32 | In 28% of decks.                                                             |
+| Darigaaz's Caldera  | Forest              | €0.18 | 0.30 | Not on the commander's EDHREC page. Makes B, R and G.                        |
+| Dromar's Cavern     | Forest              | €0.18 | 0.30 | Not on the commander's EDHREC page. Makes W, U and B.                        |
+| Treva's Ruins       | Forest              | €0.19 | 0.30 | Not on the commander's EDHREC page. Makes W, U and G.                        |
+| Rith's Grove        | Forest              | €0.21 | 0.30 | Not on the commander's EDHREC page. Makes W, R and G.                        |
+| Crosis's Catacombs  | Island              | €0.25 | 0.30 | Not on the commander's EDHREC page. Makes U, B and R.                        |
+| Savage Ventmaw      | Broodcaller Scourge | €0.40 | 0.25 | In 34% of decks, against 14% for Broodcaller Scourge. Strong synergy (+0.3). |
+| Cloudcrest Lake     | Island              | €0.09 | 0.15 | Not on the commander's EDHREC page. Makes W and U.                           |
+| Pinecrest Ridge     | Island              | €0.10 | 0.15 | Not on the commander's EDHREC page. Makes R and G.                           |
+| Canopy Vista        | Mountain            | €0.11 | 0.15 | Not on the commander's EDHREC page. Makes W and G.                           |
+| Vineglimmer Snarl   | Mountain            | €0.13 | 0.15 | Not on the commander's EDHREC page. Makes U and G.                           |
+| Kodama's Reach      | Firdoch Core        | €0.80 | 0.16 | In 31% of decks, against 15% for Firdoch Core.                               |
+| Tranquil Garden     | Mountain            | €0.14 | 0.15 | Not on the commander's EDHREC page. Makes W and G.                           |
+| Prairie Stream      | Mountain            | €0.15 | 0.15 | Not on the commander's EDHREC page. Makes W and U.                           |
+| Thalakos Lowlands   | Mountain            | €0.15 | 0.15 | Not on the commander's EDHREC page. Makes W and U.                           |
+| Waterveil Cavern    | Mountain            | €0.15 | 0.15 | Not on the commander's EDHREC page. Makes U and B.                           |
+| Foreboding Ruins    | Mountain            | €0.16 | 0.15 | Not on the commander's EDHREC page. Makes B and R.                           |
+| Fortified Village   | Mountain            | €0.16 | 0.15 | Not on the commander's EDHREC page. Makes W and G.                           |
+| Port Town           | Mountain            | €0.17 | 0.15 | Not on the commander's EDHREC page. Makes W and U.                           |
+
+#### 200 EUR: spent €199.24, 55 cards bought, bracket 3
+
+Why it stops: The next card worth buying, Kodama's Reach, costs €0.80; €0.34 is left.
+
+Foundation buys (44, €147.27): Arcane Signet €0.36, Dragon's Hoard €0.35, Farseek €0.63, Chromatic Lantern €0.44, Savage Ventmaw €0.40, Dragon Tempest €1.95, Scourge of Valkas €1.92, Scalelord Reckoner €1.20, Temur Ascendancy €2.65, Korlessa, Scale Singer €0.21, Zurgo and Ojutai €0.70, Commander's Sphere €0.10, Call the Spirit Dragons €1.32, Scion of Draco €3.80, Lathliss, Dragon Queen €0.37, Atarka, World Render €0.56, Dragonlord's Servant €0.19, Sarkhan, Soul Aflame €0.99, Dragonlord Dromoka €2.46, Cultivate €0.33, Dragonstorm Globe €0.09, Fellwar Stone €0.76, Scaled Nurturer €0.25, Miirym, Sentinel Wyrm €5.02, Lightning Greaves €2.90, Hellkite Courser €4.40, Dracogenesis €4.24, Morophon, the Boundless €4.03, Thrakkus the Butcher €0.26, Roiling Dragonstorm €0.06, Command Tower €0.09, Exotic Orchard €0.17, Stomping Ground €5.71, City of Brass €9.28, Temple Garden €5.62, Overgrown Tomb €6.60, Steam Vents €7.36, Breeding Pool €7.21, Blood Crypt €7.41, Sacred Foundry €7.17, Hallowed Fountain €6.79, Watery Grave €7.77, Godless Shrine €7.22, Mana Confluence €25.93
+
+Upgrades (11, €51.97):
+
+| Buy                 | Replaces            | Price  | Gain | Why                                                                                              |
+| ------------------- | ------------------- | ------ | ---- | ------------------------------------------------------------------------------------------------ |
+| Reflecting Pool     | Forest              | €4.73  | 0.97 | In 31% of decks, 42% of expensive ones. Makes W, U, B, R and G.                                  |
+| Forbidden Orchard   | Island              | €5.83  | 0.64 | In 20% of expensive decks. Makes W, U, B, R and G.                                               |
+| Utvara Hellkite     | Dragon's Fire       | €5.49  | 0.59 | In 51% of decks, against 5% for Dragon's Fire. Strong synergy (+0.46).                           |
+| Rhythm of the Wild  | Maskwood Nexus      | €3.57  | 0.45 | In 41% of decks, 54% of expensive ones, against 8% for Maskwood Nexus. Strong synergy (+0.31).   |
+| Goldspan Dragon     | Frostcliff Siege    | €9.56  | 0.63 | In 54% of decks, 78% of expensive ones, against 9% for Frostcliff Siege. Strong synergy (+0.49). |
+| Unclaimed Territory | Forest              | €0.27  | 0.32 | In 28% of decks.                                                                                 |
+| Darigaaz's Caldera  | Mountain            | €0.18  | 0.30 | Not on the commander's EDHREC page. Makes B, R and G.                                            |
+| Dromar's Cavern     | Mountain            | €0.18  | 0.30 | Not on the commander's EDHREC page. Makes W, U and B.                                            |
+| Treva's Ruins       | Mountain            | €0.19  | 0.30 | Not on the commander's EDHREC page. Makes W, U and G.                                            |
+| Tiamat              | Steel Hellkite      | €17.94 | 0.72 | In 68% of decks, 80% of expensive ones, against 13% for Steel Hellkite. Strong synergy (+0.62).  |
+| Farewell            | Desolation of Smaug | €4.03  | 0.35 | Game Changer. In 6% of decks.                                                                    |
+
+#### 500 EUR: spent €491.44, 66 cards bought, bracket 3
+
+Why it stops: The next card worth buying, Flawless Maneuver, costs €7.55; €7.26 is left.
+
+Foundation buys (49, €200.20): Arcane Signet €0.36, Dragon's Hoard €0.35, Farseek €0.63, Chromatic Lantern €0.44, Savage Ventmaw €0.40, Dragon Tempest €1.95, Scourge of Valkas €1.92, Scalelord Reckoner €1.20, Temur Ascendancy €2.65, Korlessa, Scale Singer €0.21, Zurgo and Ojutai €0.70, Mystic Remora €9.71, Call the Spirit Dragons €1.32, Scion of Draco €3.80, Lathliss, Dragon Queen €0.37, Atarka, World Render €0.56, Miirym, Sentinel Wyrm €5.02, Dragonlord's Servant €0.19, Sarkhan, Soul Aflame €0.99, Dracogenesis €4.24, Cultivate €0.33, Rhythm of the Wild €3.57, Dragonlord Dromoka €2.46, Kodama's Reach €0.80, Dragonstorm Globe €0.09, Fellwar Stone €0.76, Mox Jasper €7.92, Hellkite Courser €4.40, Three Visits €4.79, Morophon, the Boundless €4.03, Lightning Greaves €2.90, Utvara Hellkite €5.49, Heroic Intervention €7.73, Goldspan Dragon €9.56, Farewell €4.03, Command Tower €0.09, Exotic Orchard €0.17, Stomping Ground €5.71, City of Brass €9.28, Temple Garden €5.62, Steam Vents €7.36, Overgrown Tomb €6.60, Breeding Pool €7.21, Blood Crypt €7.41, Sacred Foundry €7.17, Hallowed Fountain €6.79, Watery Grave €7.77, Godless Shrine €7.22, Mana Confluence €25.93
+
+Upgrades (17, €291.24):
+
+| Buy                       | Replaces                        | Price  | Gain | Why                                                                                                                                        |
+| ------------------------- | ------------------------------- | ------ | ---- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Reflecting Pool           | Forest                          | €4.73  | 1.01 | In 31% of decks, 42% of expensive ones. Makes W, U, B, R and G.                                                                            |
+| Forbidden Orchard         | Forest                          | €5.83  | 0.70 | In 20% of expensive decks. Makes W, U, B, R and G.                                                                                         |
+| Windswept Heath           | Forest                          | €10.31 | 0.73 | In 36% of decks, 75% of expensive ones. Makes W and G.                                                                                     |
+| Terror of the Peaks       | Maskwood Nexus                  | €25.46 | 1.11 | In 60% of decks, 86% of expensive ones, against 8% for Maskwood Nexus. Completes a combo: Infinite creature LTB. Strong synergy (+0.54).   |
+| Wooded Foothills          | Island                          | €16.92 | 0.79 | In 40% of decks, 79% of expensive ones. Makes R and G.                                                                                     |
+| Bloodstained Mire         | Mountain                        | €17.87 | 0.76 | In 35% of decks, 76% of expensive ones. Makes B and R.                                                                                     |
+| Flooded Strand            | Mountain                        | €15.54 | 0.68 | In 30% of decks, 71% of expensive ones. Makes W and U.                                                                                     |
+| Tiamat                    | Karrthus, Tyrant of Jund        | €17.94 | 0.74 | In 68% of decks, 80% of expensive ones, against 15% for Karrthus, Tyrant of Jund. Strong synergy (+0.62).                                  |
+| Klauth, Unrivaled Ancient | Firdoch Core                    | €13.49 | 0.45 | In 41% of decks, 62% of expensive ones, against 15% for Firdoch Core. Strong synergy (+0.37).                                              |
+| Birds of Paradise         | Skyshroud Claim                 | €6.99  | 0.31 | In 38% of decks, 67% of expensive ones, against 19% for Skyshroud Claim.                                                                   |
+| Old Gnawbone              | Fist of Suns                    | €45.25 | 0.99 | In 57% of decks, 89% of expensive ones, against 16% for Fist of Suns. Completes a combo: Infinite artifact ETB. Strong synergy (+0.5).     |
+| Ancient Gold Dragon       | Crucible of Fire                | €27.40 | 0.66 | In 37% of decks, 58% of expensive ones, against 17% for Crucible of Fire. Completes a combo: Near-infinite damage. Strong synergy (+0.33). |
+| Ureni of the Unwritten    | Scavenger Regent // Exude Toxin | €17.19 | 0.48 | In 48% of decks, 66% of expensive ones, against 18% for Scavenger Regent // Exude Toxin. Strong synergy (+0.43).                           |
+| Urza's Incubator          | Scourge of the Throne           | €16.18 | 0.38 | In 47% of decks, 59% of expensive ones, against 19% for Scourge of the Throne. Strong synergy (+0.32).                                     |
+| Twinflame Tyrant          | Smaug, Wicked Worm              | €18.43 | 0.34 | In 38% of decks, 58% of expensive ones, against 18% for Smaug, Wicked Worm. Strong synergy (+0.34).                                        |
+| Arid Mesa                 | Secluded Courtyard              | €27.84 | 0.45 | In 34% of decks, 77% of expensive ones, against 28% for Secluded Courtyard. Makes W and R.                                                 |
+| Ganax, Astral Hunter      | Counterspell                    | €3.87  | 0.10 | In 28% of decks, against 25% for Counterspell. Strong synergy (+0.25).                                                                     |
+
+#### 1000 EUR: spent €947.99, 74 cards bought, bracket 4
+
+Why it stops: The next card worth buying, Taiga, costs €258.52; €20.13 is left.
+
+Foundation buys (45, €252.71): Arcane Signet €0.36, Dragon's Hoard €0.35, Farseek €0.63, Chromatic Lantern €0.44, Savage Ventmaw €0.40, Dragon Tempest €1.95, Scourge of Valkas €1.92, Farewell €4.03, Temur Ascendancy €2.65, Ureni of the Unwritten €17.19, Mystic Remora €9.71, Call the Spirit Dragons €1.32, Atarka, World Render €0.56, Dragonlord's Servant €0.19, Sarkhan, Soul Aflame €0.99, Goldspan Dragon €9.56, Miirym, Sentinel Wyrm €5.02, Lathliss, Dragon Queen €0.37, Rhythm of the Wild €3.57, Dragonlord Dromoka €2.46, Cultivate €0.33, Mox Jasper €7.92, Hellkite Courser €4.40, Dracogenesis €4.24, Three Visits €4.79, Fellwar Stone €0.76, Urza's Incubator €16.18, Morophon, the Boundless €4.03, Heroic Intervention €7.73, Birds of Paradise €6.99, Utvara Hellkite €5.49, Tiamat €17.94, Worldly Tutor €17.92, Command Tower €0.09, Exotic Orchard €0.17, City of Brass €9.28, Stomping Ground €5.71, Steam Vents €7.36, Overgrown Tomb €6.60, Temple Garden €5.62, Breeding Pool €7.21, Blood Crypt €7.41, Sacred Foundry €7.17, Mana Confluence €25.93, Watery Grave €7.77
+
+Upgrades (29, €695.28):
+
+| Buy                         | Replaces                        | Price   | Gain | Why                                                                                                                                            |
+| --------------------------- | ------------------------------- | ------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reflecting Pool             | Forest                          | €4.73   | 1.03 | In 31% of decks, 42% of expensive ones. Makes W, U, B, R and G.                                                                                |
+| Forbidden Orchard           | Forest                          | €5.83   | 0.75 | In 20% of expensive decks. Makes W, U, B, R and G.                                                                                             |
+| Windswept Heath             | Forest                          | €10.31  | 0.82 | In 36% of decks, 75% of expensive ones. Makes W and G.                                                                                         |
+| Wooded Foothills            | Forest                          | €16.92  | 0.88 | In 40% of decks, 79% of expensive ones. Makes R and G.                                                                                         |
+| Unclaimed Territory         | Island                          | €0.27   | 0.32 | In 28% of decks.                                                                                                                               |
+| Bloodstained Mire           | Mountain                        | €17.87  | 0.85 | In 35% of decks, 76% of expensive ones. Makes B and R.                                                                                         |
+| Terror of the Peaks         | Fist of Suns                    | €25.46  | 1.06 | In 60% of decks, 86% of expensive ones, against 16% for Fist of Suns. Completes a combo: Infinite creature LTB. Strong synergy (+0.54).        |
+| Klauth, Unrivaled Ancient   | Firdoch Core                    | €13.49  | 0.49 | In 41% of decks, 62% of expensive ones, against 15% for Firdoch Core. Strong synergy (+0.37).                                                  |
+| Ancient Gold Dragon         | Crucible of Fire                | €27.40  | 0.71 | In 37% of decks, 58% of expensive ones, against 17% for Crucible of Fire. Completes a combo: Near-infinite damage. Strong synergy (+0.33).     |
+| Ganax, Astral Hunter        | Scion of the Ur-Dragon          | €3.87   | 0.26 | In 28% of decks, against 32% for Scion of the Ur-Dragon. Completes a combo: Infinite artifact ETB. Strong synergy (+0.25).                     |
+| Flooded Strand              | Secluded Courtyard              | €15.54  | 0.47 | In 30% of decks, 71% of expensive ones, against 28% for Secluded Courtyard. Makes W and U.                                                     |
+| Flawless Maneuver           | Scavenger Regent // Exude Toxin | €7.55   | 0.28 | Cheap interaction.                                                                                                                             |
+| Selvala, Heart of the Wilds | Orb of Dragonkind               | €4.68   | 0.21 | In 24% of expensive decks, against 21% for Orb of Dragonkind. Completes a combo: Infinite colored mana. Fills a draw gap.                      |
+| Ketria Triome               | Jungle Shrine                   | €12.60  | 0.31 | In 40% of decks, 44% of expensive ones, against 17% for Jungle Shrine. Makes U, R and G.                                                       |
+| Bloom Tender                | Scaled Nurturer                 | €13.50  | 0.31 | In 30% of decks, 59% of expensive ones, against 18% for Scaled Nurturer.                                                                       |
+| Twinflame Tyrant            | Counterspell                    | €18.43  | 0.38 | In 38% of decks, 58% of expensive ones, against 25% for Counterspell. Strong synergy (+0.34).                                                  |
+| Old Gnawbone                | Path to Exile                   | €45.25  | 0.70 | In 57% of decks, 89% of expensive ones, against 27% for Path to Exile. Strong synergy (+0.5).                                                  |
+| Polluted Delta              | Godless Shrine                  | €19.07  | 0.35 | In 29% of decks, 72% of expensive ones, against 28% for Godless Shrine. Makes U and B.                                                         |
+| Verdant Catacombs           | Hallowed Fountain               | €24.63  | 0.38 | In 33% of decks, 76% of expensive ones, against 29% for Hallowed Fountain. Makes B and G.                                                      |
+| Ancient Silver Dragon       | Up the Beanstalk                | €44.35  | 0.47 | In 43% of decks, 70% of expensive ones, against 17% for Up the Beanstalk. Strong synergy (+0.39). Fills a draw gap.                            |
+| Aggravated Assault          | Lightning Greaves               | €15.54  | 0.20 | In 12% of decks, 23% of expensive ones, against 29% for Lightning Greaves. Completes a combo: Infinite artifact ETB.                           |
+| Ancient Copper Dragon       | Scion of Draco                  | €106.06 | 0.80 | In 51% of decks, 85% of expensive ones, against 30% for Scion of Draco. Completes a combo: Near-infinite colored mana. Strong synergy (+0.45). |
+| Sylvan Library              | Korlessa, Scale Singer          | €22.78  | 0.20 | Card engine. In 9% of decks, 21% of expensive ones. Fills a draw gap.                                                                          |
+| Balefire Dragon             | Scalelord Reckoner              | €13.51  | 0.13 | In 36% of decks, 43% of expensive ones, against 30% for Scalelord Reckoner. Strong synergy (+0.33). Fills a removal gap.                       |
+| Cyclonic Rift               | Silumgar, the Drifting Death    | €23.82  | 0.17 | Cheap interaction. In 29% of decks, 60% of expensive ones. Fills a removal gap. Game Changer.                                                  |
+| Savai Triome                | Opulent Palace                  | €15.02  | 0.11 | In 24% of decks, 26% of expensive ones, against 17% for Opulent Palace. Makes W, B and R.                                                      |
+| Necropotence                | Two-Headed Hellkite             | €26.80  | 0.13 | Card engine. Fills a draw gap. Game Changer.                                                                                                   |
+| The Great Henge             | Skyshroud Claim                 | €51.08  | 0.13 | In 22% of decks, 40% of expensive ones, against 19% for Skyshroud Claim.                                                                       |
+| Chrome Mox                  | Kodama's Reach                  | €88.92  | 0.15 | Game Changer. In 7% of decks, 29% of expensive ones.                                                                                           |
+
+#### 2000 EUR: spent €1824.43, 78 cards bought, bracket 4
+
+Why it stops: The next card worth buying, Scrubland, costs €279.97; €139.07 is left.
+
+Foundation buys (46, €294.22): Arcane Signet €0.36, Dragon's Hoard €0.35, Farseek €0.63, Chromatic Lantern €0.44, Mox Jasper €7.92, Savage Ventmaw €0.40, Dragon Tempest €1.95, Scourge of Valkas €1.92, Terror of the Peaks €25.46, Farewell €4.03, Temur Ascendancy €2.65, Ureni of the Unwritten €17.19, Mystic Remora €9.71, Call the Spirit Dragons €1.32, Tiamat €17.94, Atarka, World Render €0.56, Dragonlord's Servant €0.19, Sarkhan, Soul Aflame €0.99, Miirym, Sentinel Wyrm €5.02, Rhythm of the Wild €3.57, Lathliss, Dragon Queen €0.37, Dragonlord Dromoka €2.46, Urza's Incubator €16.18, Cultivate €0.33, Hellkite Courser €4.40, Three Visits €4.79, Dracogenesis €4.24, Heroic Intervention €7.73, Birds of Paradise €6.99, Worldly Tutor €17.92, Cyclonic Rift €23.82, Morophon, the Boundless €4.03, Utvara Hellkite €5.49, Goldspan Dragon €9.56, Fellwar Stone €0.76, Command Tower €0.09, Exotic Orchard €0.17, City of Brass €9.28, Stomping Ground €5.71, Steam Vents €7.36, Mana Confluence €25.93, Overgrown Tomb €6.60, Blood Crypt €7.41, Breeding Pool €7.21, Temple Garden €5.62, Sacred Foundry €7.17
+
+Upgrades (32, €1530.21):
+
+| Buy                                   | Replaces                        | Price   | Gain | Why                                                                                                                                                                   |
+| ------------------------------------- | ------------------------------- | ------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reflecting Pool                       | Forest                          | €4.73   | 1.06 | In 31% of decks, 42% of expensive ones. Makes W, U, B, R and G.                                                                                                       |
+| Forbidden Orchard                     | Forest                          | €5.83   | 0.79 | In 20% of expensive decks. Makes W, U, B, R and G.                                                                                                                    |
+| Windswept Heath                       | Forest                          | €10.31  | 0.91 | In 36% of decks, 75% of expensive ones. Makes W and G.                                                                                                                |
+| Wooded Foothills                      | Forest                          | €16.92  | 0.97 | In 40% of decks, 79% of expensive ones. Makes R and G.                                                                                                                |
+| Bloodstained Mire                     | Island                          | €17.87  | 0.94 | In 35% of decks, 76% of expensive ones. Makes B and R.                                                                                                                |
+| Flooded Strand                        | Mountain                        | €15.54  | 0.87 | In 30% of decks, 71% of expensive ones. Makes W and U.                                                                                                                |
+| Klauth, Unrivaled Ancient             | Fist of Suns                    | €13.49  | 0.54 | In 41% of decks, 62% of expensive ones, against 16% for Fist of Suns. Strong synergy (+0.37).                                                                         |
+| Ancient Gold Dragon                   | Crucible of Fire                | €27.40  | 0.76 | In 37% of decks, 58% of expensive ones, against 17% for Crucible of Fire. Completes a combo: Near-infinite damage. Strong synergy (+0.33).                            |
+| Ganax, Astral Hunter                  | Silumgar, the Drifting Death    | €3.87   | 0.26 | In 28% of decks, against 32% for Silumgar, the Drifting Death. Completes a combo: Infinite artifact ETB. Strong synergy (+0.25).                                      |
+| Selvala, Heart of the Wilds           | Orb of Dragonkind               | €4.68   | 0.27 | In 24% of expensive decks, against 21% for Orb of Dragonkind. Completes a combo: Infinite colored mana. Fills a draw gap.                                             |
+| Bloom Tender                          | Firdoch Core                    | €13.50  | 0.41 | In 30% of decks, 59% of expensive ones, against 15% for Firdoch Core.                                                                                                 |
+| Marang River Regent // Coil and Catch | Scavenger Regent // Exude Toxin | €1.32   | 0.19 | In 12% of expensive decks, against 18% for Scavenger Regent // Exude Toxin. Completes a combo: Return all nonland permanents opponents control to their owner's hand. |
+| Polluted Delta                        | Godless Shrine                  | €19.07  | 0.45 | In 29% of decks, 72% of expensive ones, against 28% for Godless Shrine. Makes U and B.                                                                                |
+| Twinflame Tyrant                      | Counterspell                    | €18.43  | 0.42 | In 38% of decks, 58% of expensive ones, against 25% for Counterspell. Strong synergy (+0.34).                                                                         |
+| Ketria Triome                         | Jungle Shrine                   | €12.60  | 0.32 | In 40% of decks, 44% of expensive ones, against 17% for Jungle Shrine. Makes U, R and G.                                                                              |
+| Old Gnawbone                          | Path to Exile                   | €45.25  | 0.78 | In 57% of decks, 89% of expensive ones, against 27% for Path to Exile. Strong synergy (+0.5).                                                                         |
+| Verdant Catacombs                     | Hallowed Fountain               | €24.63  | 0.47 | In 33% of decks, 76% of expensive ones, against 29% for Hallowed Fountain. Makes B and G.                                                                             |
+| Flawless Maneuver                     | Korlessa, Scale Singer          | €7.55   | 0.20 | Cheap interaction.                                                                                                                                                    |
+| Ancient Silver Dragon                 | Up the Beanstalk                | €44.35  | 0.51 | In 43% of decks, 70% of expensive ones, against 17% for Up the Beanstalk. Strong synergy (+0.39). Fills a draw gap.                                                   |
+| Ancient Copper Dragon                 | Scion of the Ur-Dragon          | €106.06 | 0.88 | In 51% of decks, 85% of expensive ones, against 32% for Scion of the Ur-Dragon. Completes a combo: Near-infinite colored mana. Strong synergy (+0.45).                |
+| Aggravated Assault                    | Scalelord Reckoner              | €15.54  | 0.17 | In 12% of decks, 23% of expensive ones, against 30% for Scalelord Reckoner. Completes a combo: Infinite artifact ETB.                                                 |
+| Balefire Dragon                       | Scion of Draco                  | €13.51  | 0.11 | In 36% of decks, 43% of expensive ones, against 30% for Scion of Draco. Strong synergy (+0.33).                                                                       |
+| Savai Triome                          | Opulent Palace                  | €15.02  | 0.12 | In 24% of decks, 26% of expensive ones, against 17% for Opulent Palace. Makes W, B and R.                                                                             |
+| Sylvan Library                        | Two-Headed Hellkite             | €22.78  | 0.13 | Card engine. In 9% of decks, 21% of expensive ones. Fills a draw gap.                                                                                                 |
+| Taiga                                 | Secluded Courtyard              | €258.52 | 0.81 | In 98% of expensive decks, against 28% for Secluded Courtyard. Makes R and G.                                                                                         |
+| Teferi's Protection                   | Swords to Plowshares            | €33.70  | 0.12 | Protects your board. In 28% of decks, 58% of expensive ones. Game Changer.                                                                                            |
+| The Great Henge                       | Skyshroud Claim                 | €51.08  | 0.16 | In 22% of decks, 40% of expensive ones, against 19% for Skyshroud Claim.                                                                                              |
+| Smothering Tithe                      | Herald's Horn                   | €38.75  | 0.13 | Card engine. In 32% of decks, 59% of expensive ones. Game Changer.                                                                                                    |
+| Demonic Tutor                         | Rith, Liberated Primeval        | €43.20  | 0.13 | Tutor. In 25% of decks, 62% of expensive ones. Game Changer.                                                                                                          |
+| Savannah                              | Watery Grave                    | €265.46 | 0.64 | In 96% of expensive decks, against 29% for Watery Grave. Makes W and G.                                                                                               |
+| Plateau                               | Mystic Monastery                | €270.33 | 0.61 | In 96% of expensive decks, against 17% for Mystic Monastery. Makes W and R.                                                                                           |
+| Chrome Mox                            | Kodama's Reach                  | €88.92  | 0.15 | Game Changer. In 7% of decks, 29% of expensive ones.                                                                                                                  |
+
+#### 5000 EUR: spent €4857.74, 77 cards bought, bracket 4
+
+Why it stops: The next card worth buying, Chrome Mox, costs €88.92; €56.66 is left.
+
+Foundation buys (39, €245.12): Arcane Signet €0.36, Dragon's Hoard €0.35, Farseek €0.63, Chromatic Lantern €0.44, Mox Jasper €7.92, Savage Ventmaw €0.40, Dragon Tempest €1.95, Scourge of Valkas €1.92, Terror of the Peaks €25.46, Farewell €4.03, Temur Ascendancy €2.65, Ureni of the Unwritten €17.19, Mystic Remora €9.71, Call the Spirit Dragons €1.32, Tiamat €17.94, Atarka, World Render €0.56, Dragonlord's Servant €0.19, Sarkhan, Soul Aflame €0.99, Miirym, Sentinel Wyrm €5.02, Rhythm of the Wild €3.57, Lathliss, Dragon Queen €0.37, Dragonlord Dromoka €2.46, Urza's Incubator €16.18, Cultivate €0.33, Hellkite Courser €4.40, Three Visits €4.79, Dracogenesis €4.24, Birds of Paradise €6.99, Worldly Tutor €17.92, Cyclonic Rift €23.82, Morophon, the Boundless €4.03, Utvara Hellkite €5.49, Goldspan Dragon €9.56, Fellwar Stone €0.76, Command Tower €0.09, Exotic Orchard €0.17, City of Brass €9.28, Stomping Ground €5.71, Mana Confluence €25.93
+
+Upgrades (38, €4612.62):
+
+| Buy                                   | Replaces                        | Price   | Gain | Why                                                                                                                                                          |
+| ------------------------------------- | ------------------------------- | ------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Reflecting Pool                       | Forest                          | €4.73   | 1.06 | In 31% of decks, 42% of expensive ones. Makes W, U, B, R and G.                                                                                              |
+| Klauth, Unrivaled Ancient             | Firdoch Core                    | €13.49  | 0.54 | In 41% of decks, 62% of expensive ones, against 15% for Firdoch Core. Strong synergy (+0.37).                                                                |
+| Ancient Gold Dragon                   | Scavenger Regent // Exude Toxin | €27.40  | 0.75 | In 37% of decks, 58% of expensive ones, against 18% for Scavenger Regent // Exude Toxin. Completes a combo: Near-infinite damage. Strong synergy (+0.33).    |
+| Ganax, Astral Hunter                  | Scion of the Ur-Dragon          | €3.87   | 0.26 | In 28% of decks, against 32% for Scion of the Ur-Dragon. Completes a combo: Infinite artifact ETB. Strong synergy (+0.25).                                   |
+| Wooded Foothills                      | Opulent Palace                  | €16.92  | 0.49 | In 40% of decks, 79% of expensive ones, against 17% for Opulent Palace. Makes R and G.                                                                       |
+| Selvala, Heart of the Wilds           | Orb of Dragonkind               | €4.68   | 0.27 | In 24% of expensive decks, against 21% for Orb of Dragonkind. Completes a combo: Infinite colored mana. Fills a draw gap.                                    |
+| Windswept Heath                       | Blood Crypt                     | €10.31  | 0.33 | In 36% of decks, 75% of expensive ones, against 38% for Blood Crypt. Makes W and G.                                                                          |
+| Old Gnawbone                          | Fist of Suns                    | €45.25  | 0.84 | In 57% of decks, 89% of expensive ones, against 16% for Fist of Suns. Strong synergy (+0.5).                                                                 |
+| Forbidden Orchard                     | Temple Garden                   | €5.83   | 0.24 | In 20% of expensive decks, against 38% for Temple Garden. Makes W, U, B, R and G.                                                                            |
+| Twinflame Tyrant                      | Path to Exile                   | €18.43  | 0.42 | In 38% of decks, 58% of expensive ones, against 27% for Path to Exile. Strong synergy (+0.34).                                                               |
+| Bloom Tender                          | Skyshroud Claim                 | €13.50  | 0.33 | In 30% of decks, 59% of expensive ones, against 19% for Skyshroud Claim.                                                                                     |
+| Bloodstained Mire                     | Steam Vents                     | €17.87  | 0.34 | In 35% of decks, 76% of expensive ones, against 41% for Steam Vents. Makes B and R.                                                                          |
+| Scalding Tarn                         | Mystic Monastery                | €28.11  | 0.47 | In 33% of decks, 78% of expensive ones, against 17% for Mystic Monastery. Makes U and R.                                                                     |
+| Flawless Maneuver                     | Up the Beanstalk                | €7.55   | 0.19 | Cheap interaction.                                                                                                                                           |
+| Flooded Strand                        | Breeding Pool                   | €15.54  | 0.28 | In 30% of decks, 71% of expensive ones, against 41% for Breeding Pool. Makes W and U.                                                                        |
+| Arid Mesa                             | Sacred Foundry                  | €27.84  | 0.40 | In 34% of decks, 77% of expensive ones, against 37% for Sacred Foundry. Makes W and R.                                                                       |
+| Ancient Silver Dragon                 | Counterspell                    | €44.35  | 0.56 | In 43% of decks, 70% of expensive ones, against 25% for Counterspell. Strong synergy (+0.39).                                                                |
+| Marang River Regent // Coil and Catch | Korlessa, Scale Singer          | €1.32   | 0.11 | In 12% of expensive decks, against 24% for Korlessa, Scale Singer. Completes a combo: Return all nonland permanents opponents control to their owner's hand. |
+| Ketria Triome                         | Overgrown Tomb                  | €12.60  | 0.21 | In 40% of decks, 44% of expensive ones, against 40% for Overgrown Tomb. Makes U, R and G.                                                                    |
+| Ancient Copper Dragon                 | Crucible of Fire                | €106.06 | 0.77 | In 51% of decks, 85% of expensive ones, against 17% for Crucible of Fire. Strong synergy (+0.45).                                                            |
+| Balefire Dragon                       | Scalelord Reckoner              | €13.51  | 0.14 | In 36% of decks, 43% of expensive ones, against 30% for Scalelord Reckoner. Strong synergy (+0.33).                                                          |
+| Aggravated Assault                    | Silumgar, the Drifting Death    | €15.54  | 0.16 | In 12% of decks, 23% of expensive ones, against 32% for Silumgar, the Drifting Death. Completes a combo: Near-infinite colored mana.                         |
+| Teferi's Protection                   | Scion of Draco                  | €33.70  | 0.20 | Protects your board. In 28% of decks, 58% of expensive ones. Game Changer.                                                                                   |
+| Taiga                                 | Forest                          | €258.52 | 1.11 | In 98% of expensive decks. Makes R and G.                                                                                                                    |
+| Sylvan Library                        | Two-Headed Hellkite             | €22.78  | 0.13 | Card engine. In 9% of decks, 21% of expensive ones. Fills a draw gap.                                                                                        |
+| Bayou                                 | Mountain                        | €296.74 | 1.10 | In 97% of expensive decks. Makes B and G.                                                                                                                    |
+| Badlands                              | Forest                          | €338.27 | 1.11 | In 97% of expensive decks. Makes B and R.                                                                                                                    |
+| Smothering Tithe                      | Swords to Plowshares            | €38.75  | 0.14 | Card engine. In 32% of decks, 59% of expensive ones. Game Changer.                                                                                           |
+| Tropical Island                       | Island                          | €406.91 | 1.11 | In 97% of expensive decks. Makes U and G.                                                                                                                    |
+| Roaming Throne                        | Rith, Liberated Primeval        | €39.93  | 0.12 | In 31% of decks, 57% of expensive ones, against 40% for Rith, Liberated Primeval. Strong synergy (+0.21).                                                    |
+| Plateau                               | Godless Shrine                  | €270.33 | 0.66 | In 96% of expensive decks, against 28% for Godless Shrine. Makes W and R.                                                                                    |
+| Savannah                              | Hallowed Fountain               | €265.46 | 0.65 | In 96% of expensive decks, against 29% for Hallowed Fountain. Makes W and G.                                                                                 |
+| Scrubland                             | Jungle Shrine                   | €279.97 | 0.59 | In 93% of expensive decks, against 17% for Jungle Shrine. Makes W and B.                                                                                     |
+| Demonic Tutor                         | Heroic Intervention             | €43.20  | 0.10 | Tutor. In 25% of decks, 62% of expensive ones. Game Changer.                                                                                                 |
+| Volcanic Island                       | Forest                          | €622.45 | 1.11 | In 98% of expensive decks. Makes U and R.                                                                                                                    |
+| The Great Henge                       | Kodama's Reach                  | €51.08  | 0.10 | In 22% of decks, 40% of expensive ones, against 31% for Kodama's Reach.                                                                                      |
+| Tundra                                | Watery Grave                    | €403.53 | 0.63 | In 95% of expensive decks, against 29% for Watery Grave. Makes W and U.                                                                                      |
+| Underground Sea                       | Secluded Courtyard              | €786.30 | 0.79 | In 96% of expensive decks, against 28% for Secluded Courtyard. Makes U and B.                                                                                |
+
+### Krenko, Mob Boss
+
+The 0 EUR deck is built from a stand-in collection of 69 cards worth about €54 (a seeded random half of the 150 cards on the commander's EDHREC page that cost under 3 EUR; the page lists 223), plus basic lands. Bracket 2.
+
+#### 50 EUR: spent €48.62, 31 cards bought, bracket 3
+
+Why it stops: The next card worth buying, Reliquary Tower, costs €1.53; €1.27 is left.
+
+Foundation buys (18, €10.20): Arcane Signet €0.36, Howlsquad Heavy €1.65, Mind Stone €0.18, Siege-Gang Commander €0.21, Grenzo, Havoc Raiser €0.21, Swiftfoot Boots €0.96, Krenko's Command €0.13, Dragon Fodder €0.07, Skirk Prospector €0.16, Hordeling Outburst €0.16, Goblin Instigator €0.30, Empty the Warrens €0.13, Goblin War Strike €0.70, Impact Tremors €1.98, Battle Cry Goblin €0.12, Legion Warboss €0.49, Mogg War Marshal €0.17, Goblin Bombardment €2.22
+
+Upgrades (13, €38.42):
+
+| Buy                       | Replaces               | Price | Gain | Why                                                                                                                      |
+| ------------------------- | ---------------------- | ----- | ---- | ------------------------------------------------------------------------------------------------------------------------ |
+| Goblin Chieftain          | Burn at the Stake      | €3.55 | 1.15 | In 78% of decks, against 10% for Burn at the Stake. Completes a combo: Infinite commander casts. Strong synergy (+0.65). |
+| Castle Embereth           | Mountain               | €0.28 | 0.47 | In 40% of decks. Strong synergy (+0.24).                                                                                 |
+| Conspicuous Snoop         | Dawn-Blessed Pennant   | €4.15 | 0.61 | In 62% of decks, against 13% for Dawn-Blessed Pennant. Strong synergy (+0.52). Fills a draw gap.                         |
+| Skullclamp                | Foundry Street Denizen | €4.29 | 0.52 | In 62% of decks, against 19% for Foundry Street Denizen. Strong synergy (+0.45).                                         |
+| Hobgoblin Bandit Lord     | Outnumber              | €4.96 | 0.54 | In 62% of decks, against 19% for Outnumber. Strong synergy (+0.53).                                                      |
+| Goblin Recruiter          | Goblin Rabblemaster    | €3.95 | 0.49 | In 58% of decks, against 20% for Goblin Rabblemaster. Strong synergy (+0.49).                                            |
+| Goblin Trashmaster        | Battle Squadron        | €5.97 | 0.52 | In 61% of decks, against 20% for Battle Squadron. Strong synergy (+0.52).                                                |
+| Den of the Bugbear        | Mountain               | €1.77 | 0.35 | In 29% of decks. Strong synergy (+0.22).                                                                                 |
+| Kiki-Jiki, Mirror Breaker | Goblin War Drums       | €7.20 | 0.51 | In 37% of decks, against 20% for Goblin War Drums. Completes a combo: Infinite creature ETB. Strong synergy (+0.28).     |
+| Mass Hysteria             | Thrill of Possibility  | €1.28 | 0.24 | In 18% of decks, against 29% for Thrill of Possibility. Completes a combo: Infinite commander casts.                     |
+| Chaos Warp                | Volley Veteran         | €0.41 | 0.18 | In 52% of decks, against 25% for Volley Veteran.                                                                         |
+| Hammer of Purphoros       | Goblin Lookout         | €0.29 | 0.17 | In 10% of decks, against 20% for Goblin Lookout. Completes a combo: Infinite creature LTB.                               |
+| Massive Raid              | Mob Justice            | €0.32 | 0.16 | In 35% of decks, against 22% for Mob Justice. Strong synergy (+0.3).                                                     |
+
+#### 200 EUR: spent €196.84, 42 cards bought, bracket 3
+
+Why it stops: The next card worth buying, Patriar's Seal, costs €4.70; €2.92 is left.
+
+Foundation buys (21, €25.66): Arcane Signet €0.36, Howlsquad Heavy €1.65, Mind Stone €0.18, Patchwork Banner €1.92, Siege-Gang Commander €0.21, Goblin War Strike €0.70, Goblin Bombardment €2.22, Grenzo, Havoc Raiser €0.21, Conspicuous Snoop €4.15, Swiftfoot Boots €0.96, Krenko's Command €0.13, Impact Tremors €1.98, Skirk Prospector €0.16, Hordeling Outburst €0.16, Dragon Fodder €0.07, Goblin Instigator €0.30, Goblin Trashmaster €5.97, Goblin Chieftain €3.55, Legion Warboss €0.49, Battle Cry Goblin €0.12, Mogg War Marshal €0.17
+
+Upgrades (21, €171.18):
+
+| Buy                            | Replaces                      | Price  | Gain | Why                                                                                                                                                 |
+| ------------------------------ | ----------------------------- | ------ | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Skullclamp                     | Burn at the Stake             | €4.29  | 0.68 | In 62% of decks, 85% of expensive ones, against 10% for Burn at the Stake. Strong synergy (+0.45).                                                  |
+| Castle Embereth                | Mountain                      | €0.28  | 0.47 | In 40% of decks. Strong synergy (+0.24).                                                                                                            |
+| Goblin Recruiter               | Foundry Street Denizen        | €3.95  | 0.56 | In 58% of decks, 89% of expensive ones, against 19% for Foundry Street Denizen. Strong synergy (+0.49).                                             |
+| Hobgoblin Bandit Lord          | Goblin War Drums              | €4.96  | 0.53 | In 62% of decks, against 20% for Goblin War Drums. Strong synergy (+0.53).                                                                          |
+| Kiki-Jiki, Mirror Breaker      | Battle Squadron               | €7.20  | 0.59 | In 37% of decks, 72% of expensive ones, against 20% for Battle Squadron. Completes a combo: Infinite creature ETB. Strong synergy (+0.28).          |
+| Den of the Bugbear             | Mountain                      | €1.77  | 0.36 | In 29% of decks. Strong synergy (+0.22).                                                                                                            |
+| Torch Courier                  | Moria Marauder                | €0.11  | 0.30 | In 22% of decks, 30% of expensive ones, against 23% for Moria Marauder. Completes a combo: Infinite death triggers.                                 |
+| Thornbite Staff                | Mob Justice                   | €7.01  | 0.44 | In 27% of decks, 63% of expensive ones, against 22% for Mob Justice. Completes a combo: Infinite creature tokens. Strong synergy (+0.23).           |
+| Thousand-Year Elixir           | Goblin Lookout                | €15.35 | 0.54 | In 33% of decks, 66% of expensive ones, against 20% for Goblin Lookout. Completes a combo: Infinite creature LTB. Strong synergy (+0.28).           |
+| Umbral Mantle                  | Goblin Surprise               | €5.52  | 0.33 | In 20% of decks, 52% of expensive ones, against 24% for Goblin Surprise. Completes a combo: Infinite creature tokens.                               |
+| Staff of Domination            | Thrill of Possibility         | €11.10 | 0.43 | In 27% of decks, 58% of expensive ones, against 29% for Thrill of Possibility. Completes a combo: Infinite creature tokens. Strong synergy (+0.23). |
+| Lightning Greaves              | Faithless Looting             | €2.90  | 0.25 | In 50% of decks, 74% of expensive ones, against 35% for Faithless Looting.                                                                          |
+| Arena of Glory                 | Mountain                      | €9.27  | 0.36 | In 27% of decks, 61% of expensive ones.                                                                                                             |
+| Ashnod's Altar                 | Volley Veteran                | €10.17 | 0.34 | In 23% of decks, 57% of expensive ones, against 25% for Volley Veteran. Completes a combo: Infinite colorless mana.                                 |
+| Mass Hysteria                  | Empty the Warrens             | €1.28  | 0.18 | In 18% of decks, 38% of expensive ones, against 32% for Empty the Warrens. Completes a combo: Infinite commander casts.                             |
+| Three Tree City                | Mountain                      | €19.36 | 0.44 | In 29% of decks, 64% of expensive ones. Strong synergy (+0.23).                                                                                     |
+| Muxus, Goblin Grandee          | Goblin Motivator              | €11.21 | 0.31 | In 50% of decks, 59% of expensive ones, against 27% for Goblin Motivator. Strong synergy (+0.43).                                                   |
+| Mana Echoes                    | Fellwar Stone                 | €27.22 | 0.54 | In 17% of decks, 54% of expensive ones, against 8% for Fellwar Stone. Completes a combo: Infinite colorless mana. Fills a ramp gap.                 |
+| Chaos Warp                     | Abrade                        | €0.41  | 0.14 | In 52% of decks, 64% of expensive ones, against 40% for Abrade.                                                                                     |
+| General Kreat, the Boltbringer | Boggart Shenanigans           | €7.31  | 0.22 | In 46% of decks, 64% of expensive ones, against 31% for Boggart Shenanigans. Strong synergy (+0.36).                                                |
+| Goblin Sharpshooter            | Goro-Goro, Disciple of Ryusei | €20.51 | 0.33 | In 25% of decks, 62% of expensive ones, against 28% for Goro-Goro, Disciple of Ryusei. Completes a combo: Infinite damage. Strong synergy (+0.2).   |
+
+#### 500 EUR: spent €497.17, 50 cards bought, bracket 3
+
+Why it stops: The next card worth buying, Wooded Foothills, costs €16.92; €0.05 is left.
+
+Foundation buys (25, €61.68): Howlsquad Heavy €1.65, Arcane Signet €0.36, Patriar's Seal €4.70, Patchwork Banner €1.92, Mind Stone €0.18, Siege-Gang Commander €0.21, Goblin Bombardment €2.22, Goblin War Strike €0.70, Conspicuous Snoop €4.15, Skullclamp €4.29, Grenzo, Havoc Raiser €0.21, Swiftfoot Boots €0.96, Impact Tremors €1.98, Krenko's Command €0.13, Goblin Chieftain €3.55, Skirk Prospector €0.16, Goblin Trashmaster €5.97, Dragon Fodder €0.07, Goblin Instigator €0.30, Hordeling Outburst €0.16, Goblin Recruiter €3.95, Muxus, Goblin Grandee €11.21, Hobgoblin Bandit Lord €4.96, Legion Warboss €0.49, Kiki-Jiki, Mirror Breaker €7.20
+
+Upgrades (25, €435.49):
+
+| Buy                            | Replaces                      | Price  | Gain | Why                                                                                                                                                 |
+| ------------------------------ | ----------------------------- | ------ | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Castle Embereth                | Mountain                      | €0.28  | 0.47 | In 40% of decks. Strong synergy (+0.24).                                                                                                            |
+| Den of the Bugbear             | Mountain                      | €1.77  | 0.37 | In 29% of decks, 32% of expensive ones. Strong synergy (+0.22).                                                                                     |
+| Thornbite Staff                | Volley Veteran                | €7.01  | 0.51 | In 27% of decks, 63% of expensive ones, against 25% for Volley Veteran. Completes a combo: Infinite creature tokens. Strong synergy (+0.23).        |
+| Umbral Mantle                  | Moria Marauder                | €5.52  | 0.43 | In 20% of decks, 52% of expensive ones, against 23% for Moria Marauder. Completes a combo: Infinite creature tokens.                                |
+| Lightning Greaves              | Siege-Gang Lieutenant         | €2.90  | 0.35 | In 50% of decks, 74% of expensive ones, against 27% for Siege-Gang Lieutenant.                                                                      |
+| Thousand-Year Elixir           | Battle Squadron               | €15.35 | 0.64 | In 33% of decks, 66% of expensive ones, against 20% for Battle Squadron. Completes a combo: Infinite creature LTB. Strong synergy (+0.28).          |
+| Staff of Domination            | Thrill of Possibility         | €11.10 | 0.52 | In 27% of decks, 58% of expensive ones, against 29% for Thrill of Possibility. Completes a combo: Infinite creature tokens. Strong synergy (+0.23). |
+| Arena of Glory                 | Mountain                      | €9.27  | 0.46 | In 27% of decks, 61% of expensive ones.                                                                                                             |
+| Torch Courier                  | Abrade                        | €0.11  | 0.23 | In 22% of decks, 30% of expensive ones, against 40% for Abrade. Completes a combo: Infinite death triggers.                                         |
+| Mass Hysteria                  | Goro-Goro, Disciple of Ryusei | €1.28  | 0.26 | In 18% of decks, 38% of expensive ones, against 28% for Goro-Goro, Disciple of Ryusei. Completes a combo: Infinite commander casts.                 |
+| Ashnod's Altar                 | Goblin Surprise               | €10.17 | 0.46 | In 23% of decks, 57% of expensive ones, against 24% for Goblin Surprise. Completes a combo: Infinite colorless mana.                                |
+| Three Tree City                | Mountain                      | €19.36 | 0.55 | In 29% of decks, 64% of expensive ones. Strong synergy (+0.23).                                                                                     |
+| Mana Echoes                    | Fellwar Stone                 | €27.22 | 0.64 | In 17% of decks, 54% of expensive ones, against 8% for Fellwar Stone. Completes a combo: Infinite colorless mana. Fills a ramp gap.                 |
+| General Kreat, the Boltbringer | Boggart Shenanigans           | €7.31  | 0.28 | In 46% of decks, 64% of expensive ones, against 31% for Boggart Shenanigans. Strong synergy (+0.36).                                                |
+| Goblin Sharpshooter            | Goblin Motivator              | €20.51 | 0.46 | In 25% of decks, 62% of expensive ones, against 27% for Goblin Motivator. Completes a combo: Infinite damage. Strong synergy (+0.2).                |
+| Chaos Warp                     | Mogg War Marshal              | €0.41  | 0.12 | In 52% of decks, 64% of expensive ones, against 36% for Mogg War Marshal.                                                                           |
+| Goblin Lackey                  | Empty the Warrens             | €14.85 | 0.26 | In 42% of decks, 66% of expensive ones, against 32% for Empty the Warrens. Strong synergy (+0.35).                                                  |
+| Cavern of Souls                | Temple of the False God       | €37.90 | 0.49 | In 22% of decks, 76% of expensive ones, against 6% for Temple of the False God.                                                                     |
+| Ruby Medallion                 | Goblin Grenade                | €11.33 | 0.21 | In 50% of decks, 77% of expensive ones, against 33% for Goblin Grenade.                                                                             |
+| Nykthos, Shrine to Nyx         | Hall of Echoes                | €38.92 | 0.38 | In 20% of decks, 67% of expensive ones, against 5% for Hall of Echoes.                                                                              |
+| Purphoros, God of the Forge    | Sword of the Paruns           | €22.34 | 0.23 | In 42% of decks, 71% of expensive ones, against 10% for Sword of the Paruns. Strong synergy (+0.3).                                                 |
+| Phyrexian Altar                | Beetleback Chief              | €42.41 | 0.28 | In 15% of decks, 61% of expensive ones, against 36% for Beetleback Chief. Completes a combo: Infinite colored mana.                                 |
+| Hexing Squelcher               | Battle Cry Goblin             | €21.38 | 0.15 | In 42% of decks, 67% of expensive ones, against 37% for Battle Cry Goblin. Strong synergy (+0.21).                                                  |
+| Bloodstained Mire              | Mountain                      | €17.87 | 0.13 | In 25% of expensive decks.                                                                                                                          |
+| Chrome Mox                     | Fire Diamond                  | €88.92 | 0.34 | Game Changer. In 6% of decks, 51% of expensive ones. Fills a ramp gap.                                                                              |
+
+#### 1000 EUR: spent €817.74, 53 cards bought, bracket 4
+
+Why it stops: Nothing else is clearly better than a card in the deck, at any price, so €179.48 stays unspent.
+
+Foundation buys (25, €64.37): Howlsquad Heavy €1.65, Arcane Signet €0.36, Patriar's Seal €4.70, Patchwork Banner €1.92, Mind Stone €0.18, Goblin Bombardment €2.22, Siege-Gang Commander €0.21, Goblin War Strike €0.70, Hobgoblin Bandit Lord €4.96, Goblin Trashmaster €5.97, Conspicuous Snoop €4.15, Skullclamp €4.29, Muxus, Goblin Grandee €11.21, Swiftfoot Boots €0.96, Impact Tremors €1.98, Goblin Chieftain €3.55, Krenko's Command €0.13, Dragon Fodder €0.07, Goblin Recruiter €3.95, Skirk Prospector €0.16, Kiki-Jiki, Mirror Breaker €7.20, Goblin Instigator €0.30, Hordeling Outburst €0.16, Legion Warboss €0.49, Lightning Greaves €2.90
+
+Upgrades (28, €753.37):
+
+| Buy                            | Replaces                      | Price   | Gain | Why                                                                                                                                                                   |
+| ------------------------------ | ----------------------------- | ------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Castle Embereth                | Mountain                      | €0.28   | 0.47 | In 40% of decks. Strong synergy (+0.24).                                                                                                                              |
+| Thornbite Staff                | Volley Veteran                | €7.01   | 0.59 | In 27% of decks, 63% of expensive ones, against 25% for Volley Veteran. Completes a combo: Infinite creature tokens. Strong synergy (+0.23).                          |
+| Den of the Bugbear             | Mountain                      | €1.77   | 0.38 | In 29% of decks, 32% of expensive ones. Strong synergy (+0.22).                                                                                                       |
+| Thousand-Year Elixir           | Battle Squadron               | €15.35  | 0.71 | In 33% of decks, 66% of expensive ones, against 20% for Battle Squadron. Completes a combo: Infinite creature LTB. Strong synergy (+0.28).                            |
+| Staff of Domination            | Thrill of Possibility         | €11.10  | 0.59 | In 27% of decks, 58% of expensive ones, against 29% for Thrill of Possibility. Completes a combo: Infinite creature tokens. Strong synergy (+0.23). Fills a draw gap. |
+| Arena of Glory                 | Mountain                      | €9.27   | 0.54 | In 27% of decks, 61% of expensive ones.                                                                                                                               |
+| Umbral Mantle                  | Goro-Goro, Disciple of Ryusei | €5.52   | 0.41 | In 20% of decks, 52% of expensive ones, against 28% for Goro-Goro, Disciple of Ryusei. Completes a combo: Infinite creature tokens.                                   |
+| Ashnod's Altar                 | Goblin Surprise               | €10.17  | 0.53 | In 23% of decks, 57% of expensive ones, against 24% for Goblin Surprise. Completes a combo: Infinite colorless mana.                                                  |
+| Three Tree City                | Mountain                      | €19.36  | 0.62 | In 29% of decks, 64% of expensive ones. Strong synergy (+0.23).                                                                                                       |
+| Mass Hysteria                  | Beetleback Chief              | €1.28   | 0.23 | In 18% of decks, 38% of expensive ones, against 36% for Beetleback Chief. Completes a combo: Infinite commander casts.                                                |
+| Mana Echoes                    | Fellwar Stone                 | €27.22  | 0.72 | In 17% of decks, 54% of expensive ones, against 8% for Fellwar Stone. Completes a combo: Infinite colorless mana. Fills a ramp gap.                                   |
+| Goblin Sharpshooter            | Siege-Gang Lieutenant         | €20.51  | 0.56 | In 25% of decks, 62% of expensive ones, against 27% for Siege-Gang Lieutenant. Completes a combo: Infinite damage. Strong synergy (+0.2).                             |
+| General Kreat, the Boltbringer | Empty the Warrens             | €7.31   | 0.32 | In 46% of decks, 64% of expensive ones, against 32% for Empty the Warrens. Strong synergy (+0.36).                                                                    |
+| Torch Courier                  | Battle Cry Goblin             | €0.11   | 0.17 | In 22% of decks, 30% of expensive ones, against 37% for Battle Cry Goblin. Completes a combo: Infinite death triggers.                                                |
+| Goblin Lackey                  | Abrade                        | €14.85  | 0.32 | In 42% of decks, 66% of expensive ones, against 40% for Abrade. Strong synergy (+0.35).                                                                               |
+| Cavern of Souls                | Temple of the False God       | €37.90  | 0.61 | In 22% of decks, 76% of expensive ones, against 6% for Temple of the False God.                                                                                       |
+| Ruby Medallion                 | Goblin Grenade                | €11.33  | 0.27 | In 50% of decks, 77% of expensive ones, against 33% for Goblin Grenade.                                                                                               |
+| Purphoros, God of the Forge    | Boggart Shenanigans           | €22.34  | 0.35 | In 42% of decks, 71% of expensive ones, against 31% for Boggart Shenanigans. Strong synergy (+0.3).                                                                   |
+| Nykthos, Shrine to Nyx         | Hall of Echoes                | €38.92  | 0.48 | In 20% of decks, 67% of expensive ones, against 5% for Hall of Echoes.                                                                                                |
+| Phyrexian Altar                | Goblin Motivator              | €42.41  | 0.49 | In 15% of decks, 61% of expensive ones, against 27% for Goblin Motivator. Completes a combo: Infinite colored mana.                                                   |
+| Jeska's Will                   | Moria Marauder                | €33.65  | 0.34 | Game Changer. In 26% of decks, 79% of expensive ones. Fills a draw gap.                                                                                               |
+| Hexing Squelcher               | Sword of the Paruns           | €21.38  | 0.24 | In 42% of decks, 67% of expensive ones, against 10% for Sword of the Paruns. Strong synergy (+0.21).                                                                  |
+| Bloodstained Mire              | Mountain                      | €17.87  | 0.19 | In 25% of expensive decks.                                                                                                                                            |
+| Wooded Foothills               | Mountain                      | €16.92  | 0.18 | In 23% of expensive decks.                                                                                                                                            |
+| Chrome Mox                     | Fire Diamond                  | €88.92  | 0.34 | Game Changer. In 6% of decks, 51% of expensive ones. Fills a ramp gap.                                                                                                |
+| Deflecting Swat                | Mogg War Marshal              | €64.10  | 0.20 | Cheap interaction. In 23% of decks, 80% of expensive ones.                                                                                                            |
+| Ancient Tomb                   | War Room                      | €104.05 | 0.28 | Fast mana. In 11% of decks, 67% of expensive ones. Game Changer.                                                                                                      |
+| The One Ring                   | Faithless Looting             | €102.47 | 0.14 | Card engine. In 9% of decks, 49% of expensive ones. Fills a draw gap. Game Changer.                                                                                   |
+
+#### 2000 EUR: spent €1260.43, 59 cards bought, bracket 4
+
+Why it stops: Nothing else is clearly better than a card in the deck, at any price, so €725.98 stays unspent.
+
+Foundation buys (27, €153.95): Howlsquad Heavy €1.65, Arcane Signet €0.36, Patriar's Seal €4.70, Mind Stone €0.18, Mana Vault €61.85, Goblin Bombardment €2.22, Siege-Gang Commander €0.21, Hobgoblin Bandit Lord €4.96, Goblin Trashmaster €5.97, Goblin War Strike €0.70, Conspicuous Snoop €4.15, Skullclamp €4.29, Muxus, Goblin Grandee €11.21, Swiftfoot Boots €0.96, Impact Tremors €1.98, Goblin Chieftain €3.55, Krenko's Command €0.13, Goblin Recruiter €3.95, Dragon Fodder €0.07, Skirk Prospector €0.16, Goblin Instigator €0.30, Kiki-Jiki, Mirror Breaker €7.20, Purphoros, God of the Forge €22.34, Hordeling Outburst €0.16, Legion Warboss €0.49, General Kreat, the Boltbringer €7.31, Lightning Greaves €2.90
+
+Upgrades (32, €1106.48):
+
+| Buy                            | Replaces                      | Price   | Gain | Why                                                                                                                                                                   |
+| ------------------------------ | ----------------------------- | ------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Castle Embereth                | Mountain                      | €0.28   | 0.47 | In 40% of decks. Strong synergy (+0.24).                                                                                                                              |
+| Thornbite Staff                | Volley Veteran                | €7.01   | 0.68 | In 27% of decks, 63% of expensive ones, against 25% for Volley Veteran. Completes a combo: Infinite creature tokens. Strong synergy (+0.23).                          |
+| Umbral Mantle                  | Coat of Arms                  | €5.52   | 0.52 | In 20% of decks, 52% of expensive ones, against 27% for Coat of Arms. Completes a combo: Infinite creature tokens.                                                    |
+| Den of the Bugbear             | Mountain                      | €1.77   | 0.38 | In 29% of decks, 32% of expensive ones. Strong synergy (+0.22).                                                                                                       |
+| Arena of Glory                 | Mountain                      | €9.27   | 0.62 | In 27% of decks, 61% of expensive ones.                                                                                                                               |
+| Staff of Domination            | Thrill of Possibility         | €11.10  | 0.67 | In 27% of decks, 58% of expensive ones, against 29% for Thrill of Possibility. Completes a combo: Infinite creature tokens. Strong synergy (+0.23). Fills a draw gap. |
+| Thousand-Year Elixir           | Battle Squadron               | €15.35  | 0.79 | In 33% of decks, 66% of expensive ones, against 20% for Battle Squadron. Completes a combo: Infinite creature LTB. Strong synergy (+0.28).                            |
+| Ashnod's Altar                 | Goblin Motivator              | €10.17  | 0.57 | In 23% of decks, 57% of expensive ones, against 27% for Goblin Motivator. Completes a combo: Infinite colorless mana.                                                 |
+| Mass Hysteria                  | Goblin Grenade                | €1.28   | 0.30 | In 18% of decks, 38% of expensive ones, against 33% for Goblin Grenade. Completes a combo: Infinite commander casts.                                                  |
+| Three Tree City                | Mountain                      | €19.36  | 0.70 | In 29% of decks, 64% of expensive ones. Strong synergy (+0.23).                                                                                                       |
+| Goblin Sharpshooter            | Siege-Gang Lieutenant         | €20.51  | 0.64 | In 25% of decks, 62% of expensive ones, against 27% for Siege-Gang Lieutenant. Completes a combo: Infinite damage. Strong synergy (+0.2).                             |
+| Mana Echoes                    | Fire Diamond                  | €27.22  | 0.72 | In 17% of decks, 54% of expensive ones, against 17% for Fire Diamond. Completes a combo: Infinite colorless mana. Fills a ramp gap.                                   |
+| Torch Courier                  | Battle Cry Goblin             | €0.11   | 0.19 | In 22% of decks, 30% of expensive ones, against 37% for Battle Cry Goblin. Completes a combo: Infinite death triggers.                                                |
+| Ruby Medallion                 | Abrade                        | €11.33  | 0.36 | In 50% of decks, 77% of expensive ones, against 40% for Abrade.                                                                                                       |
+| Cavern of Souls                | Temple of the False God       | €37.90  | 0.73 | In 22% of decks, 76% of expensive ones, against 6% for Temple of the False God.                                                                                       |
+| Goblin Lackey                  | Goro-Goro, Disciple of Ryusei | €14.85  | 0.38 | In 42% of decks, 66% of expensive ones, against 28% for Goro-Goro, Disciple of Ryusei. Strong synergy (+0.35).                                                        |
+| Phyrexian Altar                | Goblin Surprise               | €42.41  | 0.63 | In 15% of decks, 61% of expensive ones, against 24% for Goblin Surprise. Completes a combo: Infinite colored mana.                                                    |
+| Nykthos, Shrine to Nyx         | Hall of Echoes                | €38.92  | 0.58 | In 20% of decks, 67% of expensive ones, against 5% for Hall of Echoes.                                                                                                |
+| Hexing Squelcher               | Empty the Warrens             | €21.38  | 0.34 | In 42% of decks, 67% of expensive ones, against 32% for Empty the Warrens. Strong synergy (+0.21).                                                                    |
+| Jeska's Will                   | Moria Marauder                | €33.65  | 0.46 | Game Changer. In 26% of decks, 79% of expensive ones. Fills a draw gap.                                                                                               |
+| Bloodstained Mire              | Mountain                      | €17.87  | 0.25 | In 25% of expensive decks.                                                                                                                                            |
+| Wooded Foothills               | Mountain                      | €16.92  | 0.23 | In 23% of expensive decks.                                                                                                                                            |
+| Gamble                         | Beetleback Chief              | €16.61  | 0.22 | Game Changer. In 24% of decks, 66% of expensive ones.                                                                                                                 |
+| Sokenzan, Crucible of Defiance | Mountain                      | €2.81   | 0.10 | In 11% of expensive decks.                                                                                                                                            |
+| Gemstone Caverns               | Mountain                      | €39.52  | 0.32 | In 32% of expensive decks.                                                                                                                                            |
+| Arid Mesa                      | Mountain                      | €27.84  | 0.23 | In 24% of expensive decks.                                                                                                                                            |
+| Scalding Tarn                  | Mountain                      | €28.11  | 0.22 | In 22% of expensive decks.                                                                                                                                            |
+| Deflecting Swat                | Boggart Shenanigans           | €64.10  | 0.38 | Cheap interaction. In 23% of decks, 80% of expensive ones.                                                                                                            |
+| Ancient Tomb                   | War Room                      | €104.05 | 0.39 | Fast mana. In 11% of decks, 67% of expensive ones. Game Changer.                                                                                                      |
+| Chrome Mox                     | Patchwork Banner              | €88.92  | 0.26 | Game Changer. In 6% of decks, 51% of expensive ones. Fills a ramp gap.                                                                                                |
+| The One Ring                   | Faithless Looting             | €102.47 | 0.14 | Card engine. In 9% of decks, 49% of expensive ones. Fills a draw gap. Game Changer.                                                                                   |
+| Wheel of Fortune               | Gempalm Incinerator           | €267.87 | 0.14 | In 8% of decks, 60% of expensive ones, against 36% for Gempalm Incinerator. Fills a draw gap.                                                                         |
+
+#### 5000 EUR: spent €1260.43, 59 cards bought, bracket 4
+
+Why it stops: Nothing else is clearly better than a card in the deck, at any price, so €3725.98 stays unspent.
+
+Foundation buys (27, €153.95): Howlsquad Heavy €1.65, Arcane Signet €0.36, Patriar's Seal €4.70, Mind Stone €0.18, Mana Vault €61.85, Goblin Bombardment €2.22, Siege-Gang Commander €0.21, Hobgoblin Bandit Lord €4.96, Goblin Trashmaster €5.97, Goblin War Strike €0.70, Conspicuous Snoop €4.15, Skullclamp €4.29, Muxus, Goblin Grandee €11.21, Swiftfoot Boots €0.96, Impact Tremors €1.98, Goblin Chieftain €3.55, Krenko's Command €0.13, Goblin Recruiter €3.95, Dragon Fodder €0.07, Skirk Prospector €0.16, Goblin Instigator €0.30, Kiki-Jiki, Mirror Breaker €7.20, Purphoros, God of the Forge €22.34, Hordeling Outburst €0.16, Legion Warboss €0.49, General Kreat, the Boltbringer €7.31, Lightning Greaves €2.90
+
+Upgrades (32, €1106.48):
+
+| Buy                            | Replaces                      | Price   | Gain | Why                                                                                                                                                                   |
+| ------------------------------ | ----------------------------- | ------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Castle Embereth                | Mountain                      | €0.28   | 0.47 | In 40% of decks. Strong synergy (+0.24).                                                                                                                              |
+| Thornbite Staff                | Volley Veteran                | €7.01   | 0.68 | In 27% of decks, 63% of expensive ones, against 25% for Volley Veteran. Completes a combo: Infinite creature tokens. Strong synergy (+0.23).                          |
+| Umbral Mantle                  | Coat of Arms                  | €5.52   | 0.52 | In 20% of decks, 52% of expensive ones, against 27% for Coat of Arms. Completes a combo: Infinite creature tokens.                                                    |
+| Den of the Bugbear             | Mountain                      | €1.77   | 0.38 | In 29% of decks, 32% of expensive ones. Strong synergy (+0.22).                                                                                                       |
+| Arena of Glory                 | Mountain                      | €9.27   | 0.62 | In 27% of decks, 61% of expensive ones.                                                                                                                               |
+| Staff of Domination            | Thrill of Possibility         | €11.10  | 0.67 | In 27% of decks, 58% of expensive ones, against 29% for Thrill of Possibility. Completes a combo: Infinite creature tokens. Strong synergy (+0.23). Fills a draw gap. |
+| Thousand-Year Elixir           | Battle Squadron               | €15.35  | 0.79 | In 33% of decks, 66% of expensive ones, against 20% for Battle Squadron. Completes a combo: Infinite creature LTB. Strong synergy (+0.28).                            |
+| Ashnod's Altar                 | Goblin Motivator              | €10.17  | 0.57 | In 23% of decks, 57% of expensive ones, against 27% for Goblin Motivator. Completes a combo: Infinite colorless mana.                                                 |
+| Mass Hysteria                  | Goblin Grenade                | €1.28   | 0.30 | In 18% of decks, 38% of expensive ones, against 33% for Goblin Grenade. Completes a combo: Infinite commander casts.                                                  |
+| Three Tree City                | Mountain                      | €19.36  | 0.70 | In 29% of decks, 64% of expensive ones. Strong synergy (+0.23).                                                                                                       |
+| Goblin Sharpshooter            | Siege-Gang Lieutenant         | €20.51  | 0.64 | In 25% of decks, 62% of expensive ones, against 27% for Siege-Gang Lieutenant. Completes a combo: Infinite damage. Strong synergy (+0.2).                             |
+| Mana Echoes                    | Fire Diamond                  | €27.22  | 0.72 | In 17% of decks, 54% of expensive ones, against 17% for Fire Diamond. Completes a combo: Infinite colorless mana. Fills a ramp gap.                                   |
+| Torch Courier                  | Battle Cry Goblin             | €0.11   | 0.19 | In 22% of decks, 30% of expensive ones, against 37% for Battle Cry Goblin. Completes a combo: Infinite death triggers.                                                |
+| Ruby Medallion                 | Abrade                        | €11.33  | 0.36 | In 50% of decks, 77% of expensive ones, against 40% for Abrade.                                                                                                       |
+| Cavern of Souls                | Temple of the False God       | €37.90  | 0.73 | In 22% of decks, 76% of expensive ones, against 6% for Temple of the False God.                                                                                       |
+| Goblin Lackey                  | Goro-Goro, Disciple of Ryusei | €14.85  | 0.38 | In 42% of decks, 66% of expensive ones, against 28% for Goro-Goro, Disciple of Ryusei. Strong synergy (+0.35).                                                        |
+| Phyrexian Altar                | Goblin Surprise               | €42.41  | 0.63 | In 15% of decks, 61% of expensive ones, against 24% for Goblin Surprise. Completes a combo: Infinite colored mana.                                                    |
+| Nykthos, Shrine to Nyx         | Hall of Echoes                | €38.92  | 0.58 | In 20% of decks, 67% of expensive ones, against 5% for Hall of Echoes.                                                                                                |
+| Hexing Squelcher               | Empty the Warrens             | €21.38  | 0.34 | In 42% of decks, 67% of expensive ones, against 32% for Empty the Warrens. Strong synergy (+0.21).                                                                    |
+| Jeska's Will                   | Moria Marauder                | €33.65  | 0.46 | Game Changer. In 26% of decks, 79% of expensive ones. Fills a draw gap.                                                                                               |
+| Bloodstained Mire              | Mountain                      | €17.87  | 0.25 | In 25% of expensive decks.                                                                                                                                            |
+| Wooded Foothills               | Mountain                      | €16.92  | 0.23 | In 23% of expensive decks.                                                                                                                                            |
+| Gamble                         | Beetleback Chief              | €16.61  | 0.22 | Game Changer. In 24% of decks, 66% of expensive ones.                                                                                                                 |
+| Sokenzan, Crucible of Defiance | Mountain                      | €2.81   | 0.10 | In 11% of expensive decks.                                                                                                                                            |
+| Gemstone Caverns               | Mountain                      | €39.52  | 0.32 | In 32% of expensive decks.                                                                                                                                            |
+| Arid Mesa                      | Mountain                      | €27.84  | 0.23 | In 24% of expensive decks.                                                                                                                                            |
+| Scalding Tarn                  | Mountain                      | €28.11  | 0.22 | In 22% of expensive decks.                                                                                                                                            |
+| Deflecting Swat                | Boggart Shenanigans           | €64.10  | 0.38 | Cheap interaction. In 23% of decks, 80% of expensive ones.                                                                                                            |
+| Ancient Tomb                   | War Room                      | €104.05 | 0.39 | Fast mana. In 11% of decks, 67% of expensive ones. Game Changer.                                                                                                      |
+| Chrome Mox                     | Patchwork Banner              | €88.92  | 0.26 | Game Changer. In 6% of decks, 51% of expensive ones. Fills a ramp gap.                                                                                                |
+| The One Ring                   | Faithless Looting             | €102.47 | 0.14 | Card engine. In 9% of decks, 49% of expensive ones. Fills a draw gap. Game Changer.                                                                                   |
+| Wheel of Fortune               | Gempalm Incinerator           | €267.87 | 0.14 | In 8% of decks, 60% of expensive ones, against 36% for Gempalm Incinerator. Fills a draw gap.                                                                         |
