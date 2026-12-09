@@ -40,7 +40,7 @@ function clearAll() {
 let error = $state("");
 const NAV_STYLES = [["glass", "Glass"], ["line", "Line"], ["ring", "Ring"], ["dock", "Dock"], ["hud", "HUD"]] as const;
 type NavStyle = (typeof NAV_STYLES)[number][0];
-let nav = $state<NavStyle>("glass");
+let nav = $state<NavStyle>("line");
 let vw = $state(1440);
 let vh = $state(860);
 const dockX = (i: number) => vw / 2 + (i - 2) * Math.min(170, vw / 5.4);
@@ -158,7 +158,7 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 					{:else}
 						<polyline points="{c.x + c.side * 18},{c.y} {c.lx},{c.ly} {c.lx + c.side * 46},{c.ly}" class:hover={c.hover} />
 					{/if}
-					{#if nav === "line"}<circle cx={c.x + c.side * 18} cy={c.y} r="2" class="dot" class:hover={c.hover} />{/if}
+					{#if nav === "line"}<circle cx={c.x + c.side * 18} cy={c.y} r="2.6" class="dot" class:hover={c.hover} />{/if}
 				{/each}
 			</svg>
 			{#each hud.callouts as c (c.i)}
@@ -505,9 +505,62 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 		border: 0;
 		text-shadow: 0 0 10px #000, 0 0 18px #000, 0 1px 2px #000;
 	}
+	.nav-line .label {
+		text-shadow: 0 0 6px #000, 0 0 14px #000, 0 0 28px rgba(0, 0, 0, 0.9), 0 1px 2px #000;
+		padding: 0.35rem 0.4rem;
+	}
 	.nav-line .label .name {
-		font-weight: 500;
-		font-size: 1.05rem;
+		font-weight: 600;
+		font-size: 1.2rem;
+		letter-spacing: 0.26em;
+		color: #fffaf0;
+	}
+	.nav-line .label .idx {
+		font-size: 0.72rem;
+		font-weight: 600;
+		color: #f0c98a;
+	}
+	.nav-line .label .sub {
+		display: block;
+		font-size: 0.78rem;
+		letter-spacing: 0.08em;
+		color: rgba(246, 230, 205, 0.92);
+		max-height: 0;
+		opacity: 0;
+		margin-top: 0;
+		transform: translateY(-6px);
+		clip-path: inset(0 100% 0 0);
+		transition:
+			max-height 0.3s ease,
+			margin-top 0.3s ease,
+			opacity 0.25s ease 0.05s,
+			transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) 0.05s,
+			clip-path 0.55s cubic-bezier(0.6, 0, 0.2, 1) 0.08s;
+	}
+	.nav-line .label.left .sub {
+		clip-path: inset(0 0 0 100%);
+	}
+	.nav-line .label {
+		justify-content: start;
+	}
+	.nav-line .label.left {
+		justify-content: end;
+	}
+	.nav-line .label.hover .sub,
+	.nav-line .label:hover .sub {
+		max-height: 1.6em;
+		margin-top: 0.3rem;
+		opacity: 1;
+		transform: none;
+		clip-path: inset(0 0 0 0);
+	}
+	.nav-line .label.hover .name,
+	.nav-line .label:hover .name {
+		color: #f6d7a0;
+	}
+	.nav-line :global(.callouts polyline) {
+		stroke: rgba(255, 246, 228, 0.6);
+		stroke-width: 1.2;
 	}
 	.nav-line .label::after {
 		content: "";
@@ -526,7 +579,7 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 		transform: scaleX(1);
 	}
 	.callouts .dot {
-		fill: rgba(255, 255, 255, 0.6);
+		fill: rgba(255, 246, 228, 0.85);
 	}
 	.callouts .dot.hover {
 		fill: #e8b56a;
