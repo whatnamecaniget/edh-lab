@@ -7,7 +7,8 @@
  * stays.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { buildDeck } from "../../src/build/index.ts";
+import { budgetEase, buildDeck, EXPENSIVE_CAP_EUR, expensiveWeightFor } from "../../src/build/index.ts";
+import { upgradeDeck } from "../../src/build/upgrades.ts";
 import type { CompactCard } from "../../src/card.ts";
 import type { EdhrecExpensiveInput, EdhrecInput, OwnedCard, RolesInput } from "../../src/rank/types.ts";
 import {
@@ -593,5 +594,78 @@ describe("T-154: the builder", () => {
     expect(d2000.upgradeStop).toMatch(
       /^The next card worth buying, Dear Card \d+, costs €\d+\.00; €[\d.]+ is left\.$/,
     );
+  });
+});
+
+describe("T-157: the expensive view's weight holds at its 500 EUR level (owner, 2026-12-09)", () => {
+  it("expensiveWeightFor is budgetEase up to 500 EUR and never more than its 500 EUR value above", () => {
+    const at500 = budgetEase(EXPENSIVE_CAP_EUR);
+    expect(EXPENSIVE_CAP_EUR).toBe(500);
+    expect(at500).toBeCloseTo(0.537, 3);
+    for (const b of [0, 50, 100, 150, 200, 350, 499, 500])
+      expect(expensiveWeightFor(b), `${b} EUR`).toBe(budgetEase(b));
+    for (const b of [501, 750, 1000, 2000, 5000, Number.POSITIVE_INFINITY]) {
+      expect(expensiveWeightFor(b), `${b} EUR`).toBe(at500);
+    }
+    expect(expensiveWeightFor(Number.NaN)).toBe(0);
+    expect(expensiveWeightFor(-5)).toBe(0);
+  });
+
+  it("a card only a weight above the 500 EUR one would buy is not bought at 1000, 2000 or 5000 EUR", () => {
+    // Page 16 %, expensive decks 30 %: lifted to about 23 % at the 500 EUR weight (no clear gain over 15 %),
+    // to about 30 % at full weight (a clear gain).
+    const tithe = spell("Dear Tithe", "B", 40);
+    const w = world({ page: [[tithe, 16]], dear: [[tithe, 30]] });
+    expect(names(w.run({ budgetEur: 5000, expensive: w.expensive, expensiveWeight: 1 }))).toEqual([
+      "Dear Tithe",
+    ]);
+    expect(
+      names(
+        w.run({ budgetEur: 5000, expensive: w.expensive, expensiveWeight: budgetEase(EXPENSIVE_CAP_EUR) }),
+      ),
+    ).toEqual([]);
+    for (const b of [500, 1000, 2000, 5000]) {
+      expect(
+        w.build(b).picks.some((p) => p.card.oid === tithe.oid),
+        `${b} EUR`,
+      ).toBe(false);
+    }
+  });
+
+  it("a card the 500 EUR weight buys is still bought above 500 EUR", () => {
+    const tithe = spell("Dear Tithe", "B", 40);
+    const w = world({ page: [[tithe, 16]], dear: [[tithe, 60]] });
+    for (const b of [500, 1000, 2000, 5000]) {
+      expect(
+        w.build(b).picks.some((p) => p.card.oid === tithe.oid),
+        `${b} EUR`,
+      ).toBe(true);
+    }
+  });
+
+  it("budgets up to 500 EUR build as before: the builder passes budgetEase of the budget", () => {
+    const tithe = spell("Dear Tithe", "B", 40);
+    const w = world({ page: [[tithe, 16]], dear: [[tithe, 60]], pool: [] });
+    for (const b of [150, 200, 350, 500]) {
+      const built = w.build(b);
+      const base = buildDeck(
+        w.cmd,
+        w.own,
+        w.pool,
+        w.edhrec,
+        w.roles,
+        {},
+        { seed: 1, budgetEur: b, upgrades: false },
+      );
+      const asBefore = upgradeDeck(base, w.own, w.pool, w.edhrec, w.roles, {
+        budgetEur: b - base.buys.totalEur,
+        expensive: w.expensive,
+        expensiveWeight: budgetEase(b),
+      });
+      expect(
+        built.picks.map((p) => [p.card.oid, p.qty]),
+        `${b} EUR`,
+      ).toEqual(asBefore.picks.map((p) => [p.card.oid, p.qty]));
+    }
   });
 });

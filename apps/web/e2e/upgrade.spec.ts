@@ -64,6 +64,7 @@ const vault = card({
   rank: 150,
 });
 // T-154: a dear card only the commander's expensive decks play (edhrec-expensive.json.gz, served on request).
+// T-157: from 500 EUR the view counts at its 500 EUR weight (about 0.54), so the card is in 95 % of those decks.
 const wheel = card({
   oid: "dear-wheel",
   name: "Wheel Test",
@@ -79,7 +80,7 @@ const world = [cmdr, ...reds, ...basics, vault, wheel];
 const expensiveView = {
   schemaVersion: 1,
   builtAt: "2026-01-01T00:00:00.000Z",
-  commanders: { [cmdr.oid]: { deckCount: 4000, cards: [[wheel.oid, 60, 0.3]] } },
+  commanders: { [cmdr.oid]: { deckCount: 4000, cards: [[wheel.oid, 95, 0.3]] } },
 };
 
 const roles = {
@@ -267,7 +268,7 @@ test("T-154: a big budget buys what the expensive decks play, and says so; a sma
   await ready(page, { expensive: true });
   await page.getByLabel("Budget in euros").fill("5000");
   const row = page.getByTestId("buy-row").filter({ hasText: "Wheel Test" });
-  await expect(row).toContainText("In 60% of expensive decks");
+  await expect(row).toContainText("In 95% of expensive decks");
   await expect(row).toContainText("€267.87");
   await page.getByLabel("Budget in euros").fill("90");
   await expect(page.getByTestId("buy-row").first()).toBeVisible();

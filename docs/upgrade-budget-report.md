@@ -10,7 +10,8 @@ branch t/T-154. Forge 2.0.16 in GitHub Actions (forge-nightly with optimiser req
   than the average deck gets its inclusion lifted toward theirs: lift = weight x n / (n + 100) x (expensive % -
   normal %), never lowered. n is the view's deck count (623 to 5,356 decks for the 500 commanders; a small view
   counts less). The weight is how far the budget eases the builder's limits: 0 up to 100 EUR (small budgets
-  build exactly as before), about 0.23 at 200, 0.54 at 500, 0.77 at 1000, 1 from 2000. Cards only the expensive
+  build exactly as before), about 0.23 at 200, 0.54 at 500, 0.77 at 1000, 1 from 2000. (T-157, owner 2026-12-09:
+  now held at 0.54 from 500 EUR up; see "T-157" below.) Cards only the expensive
   decks play become candidates. Every page and entry of the file is checked; broken ones are skipped.
 - **No price penalty on swaps.** The T-149 rule "a swap must gain 0.1 plus 0.1 per 100 EUR" is gone, and so is
   its UI sentence ("cards above about €300 are left out on purpose"). Price only decides what fits the budget.
@@ -200,6 +201,191 @@ fix apply at every budget, and they change small-budget decks against main.
   without it and the page says so. The upgrader makes its plan without it until it arrives, then again with it.
 - The decks were built from this branch at the time of the runs; the deck keys are in the optimise files. The
   Edgar and Krenko lists did not change with the later land fix (checked by deck key).
+
+## T-157: the expensive weight held at its 500 EUR level
+
+Owner, 2026-12-09: keep the expensive view's weight near its 500 EUR level instead of letting it rise to 1 at
+2000 EUR, and check whether fast mana makes decks win more. Branch t/T-157. Same data snapshot as T-154 (data
+branch 2026-12-08) and the same stand-in collections, so the decks without the cap are exactly T-154's.
+
+### What changed
+
+- The weight is now `expensiveWeightFor(budget)` = budgetEase(min(budget, 500)): 0 up to 100 EUR, about 0.23 at
+  200, 0.54 from 500 EUR up (before: 0.77 at 1000, 1 from 2000). Only this weight is held; the other limits still
+  ease up to 2000 EUR (the price penalty on buys, the inclusion floor, the ramp and tutor caps). The builder
+  (`packages/core/src/build/build.ts`) and the upgrader page (`Upgrader.svelte`) use the same function. No UI text
+  mentioned the weight, so no copy changed.
+- Tests (`packages/core/test/upgrade/expensive.test.ts`, "T-157"): the weight equals budgetEase up to 500 EUR and
+  stays at its 500 EUR value above; a card only a higher weight would buy is not bought at 1000, 2000 or 5000 EUR;
+  a card the 500 EUR weight buys still is; builds up to 500 EUR equal the builder with budgetEase as before. Two
+  page tests whose made-up "expensive" card relied on the full weight at 2000 and 5000 EUR now give it a higher
+  share of the expensive decks (deckbuild.test.ts, e2e/upgrade.spec.ts; all 88 builder and upgrader e2e tests pass).
+- Budgets up to 500 EUR build as before on real data too: the five commanders' 500 EUR decks are identical with
+  and without the cap, and the Edgar, Atraxa and Krenko 500 EUR decks have the deck keys T-154 played in Forge.
+
+### Rebuilt with and without the cap
+
+| Commander                 | Budget | Spent, no cap | Spent, cap | Bought, no cap / cap | Game Changers, no cap / cap | Bracket, no cap / cap |
+| ------------------------- | ------ | ------------- | ---------- | -------------------- | --------------------------- | --------------------- |
+| Edgar Markov              | 500    | €469.88       | €469.88    | 58 / 58              | 3 / 3                       | 3 / 3                 |
+| Edgar Markov              | 1000   | €593.04       | €852.83    | 60 / 62              | 4 / 3                       | 4 / 3                 |
+| Edgar Markov              | 2000   | €1734.75      | €1553.27   | 67 / 63              | 8 / 5                       | 4 / 4                 |
+| Atraxa, Praetors' Voice   | 500    | €482.22       | €482.22    | 64 / 64              | 6 / 6                       | 4 / 4                 |
+| Atraxa, Praetors' Voice   | 1000   | €876.96       | €831.85    | 73 / 73              | 12 / 12                     | 4 / 4                 |
+| Atraxa, Praetors' Voice   | 2000   | €1725.29      | €1697.58   | 74 / 74              | 12 / 12                     | 4 / 4                 |
+| Zethi, Arcane Blademaster | 500    | €470.52       | €470.52    | 48 / 48              | 9 / 9                       | 4 / 4                 |
+| Zethi, Arcane Blademaster | 1000   | €982.99       | €889.33    | 49 / 47              | 9 / 9                       | 4 / 4                 |
+| Zethi, Arcane Blademaster | 2000   | €1012.29      | €884.60    | 50 / 48              | 9 / 9                       | 4 / 4                 |
+| The Ur-Dragon             | 500    | €491.44       | €491.44    | 66 / 66              | 1 / 1                       | 3 / 3                 |
+| The Ur-Dragon             | 1000   | €947.99       | €947.58    | 74 / 73              | 5 / 5                       | 4 / 4                 |
+| The Ur-Dragon             | 2000   | €1824.43      | €939.68    | 78 / 73              | 7 / 6                       | 4 / 4                 |
+| Krenko, Mob Boss          | 500    | €497.17       | €497.17    | 50 / 50              | 1 / 1                       | 3 / 3                 |
+| Krenko, Mob Boss          | 1000   | €817.74       | €815.61    | 53 / 54              | 4 / 5                       | 4 / 4                 |
+| Krenko, Mob Boss          | 2000   | €1260.43      | €1165.68   | 59 / 55              | 6 / 6                       | 4 / 4                 |
+
+What the cap changes, by card (basic lands with their count when it changed):
+
+| Commander                 | Budget | Only with the cap                                                                                                                                                                         | Only without the cap                                                                                                                                                     |
+| ------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Edgar Markov              | 1000   | Forerunner of the Legion, Three Tree City, Scrubland                                                                                                                                      | Secluded Courtyard, Temple of Silence, Vampiric Tutor                                                                                                                    |
+| Edgar Markov              | 2000   | Talisman of Conviction, Forerunner of the Legion, Blood Tribute, Secluded Courtyard, Clifftop Retreat, Esper Sentinel                                                                     | Reflecting Pool, Vampiric Tutor, Demonic Tutor, Black Market Connections, Urborg, Tomb of Yawgmoth, Chrome Mox                                                           |
+| Atraxa, Praetors' Voice   | 1000   | Sandsteppe Citadel, Vault of Champions                                                                                                                                                    | Spara's Headquarters, Gemstone Caverns                                                                                                                                   |
+| Atraxa, Praetors' Voice   | 2000   | Skrelv, Defector Mite, Experimental Augury, Sandsteppe Citadel, Bountiful Promenade, Indatha Triome, Glistening Sphere, Mana Drain                                                        | Oath of Teferi, Teferi, Master of Time, Spara's Headquarters, Noble Hierarch, Raffine's Tower, Gemstone Caverns, Ichormoon Gauntlet                                      |
+| Zethi, Arcane Blademaster | 1000   | Bender's Waterskin, Path of Ancestry, Fierce Guardianship, Force of Negation                                                                                                              | Mana Vault, Prismatic Vista, Mox Amber, Mana Drain                                                                                                                       |
+| Zethi, Arcane Blademaster | 2000   | Bender's Waterskin, Path of Ancestry, Fabled Passage, Enlightened Tutor, Mana Drain, Force of Will                                                                                        | Prismatic Vista, Mana Vault, Polluted Delta, Aetherflux Reservoir, Mox Amber, Fierce Guardianship                                                                        |
+| The Ur-Dragon             | 1000   | Orb of Dragonkind, Hallowed Fountain, Smothering Tithe, Roaming Throne                                                                                                                    | Heroic Intervention, Unclaimed Territory, Necropotence, The Great Henge                                                                                                  |
+| The Ur-Dragon             | 2000   | Silumgar, the Drifting Death, Swords to Plowshares, Herald's Horn, Rith, Liberated Primeval, Mystic Monastery, Watery Grave, Hallowed Fountain, Arid Mesa, Misty Rainforest, Necropotence | Marang River Regent // Coil and Catch, Polluted Delta, Verdant Catacombs, Balefire Dragon, Taiga, Teferi's Protection, The Great Henge, Demonic Tutor, Savannah, Plateau |
+| Krenko, Mob Boss          | 1000   | Battle Cry Goblin, Mana Vault                                                                                                                                                             | Treasure Nabber, Deflecting Swat                                                                                                                                         |
+| Krenko, Mob Boss          | 2000   | Gempalm Incinerator, Battle Cry Goblin, Mountain x22, Chaos Warp, Grim Monolith                                                                                                           | Treasure Nabber, Mountain x18, Gamble, Sokenzan, Crucible of Defiance, Gemstone Caverns, Arid Mesa, Scalding Tarn, Deflecting Swat, Wheel of Fortune                     |
+
+- **At 1000 EUR the cap changes two to four cards per commander.** The swaps the T-154 report blamed for
+  1000 EUR winning less than 500 stay: with the cap, Edgar's 1000 EUR deck still buys Phyrexian Altar, Esper
+  Sentinel and Oathsworn Vampire for Legion's Landing, Vengeful Bloodwitch and Crossway Troublemakers (it drops
+  Vampiric Tutor, so it falls to bracket 3, and puts that money into Scrubland, Three Tree City and Forerunner of
+  the Legion: €853 spent instead of €593); Atraxa's still buys Rhystic Study, Smothering Tithe, Necropotence, Sylvan Library, Demonic and
+  Vampiric Tutor, Teferi's Protection and Doubling Season for infect creatures and removal. Those cards already
+  carry their lift at 500 EUR (the weight there is the same 0.54); the 500 EUR decks lack them because the money
+  runs out (Edgar at 500: "The next card worth buying, Esper Sentinel, costs €41.45; €30.12 is left") and because
+  the price penalty is still steeper at 500. So the cap alone will not make the 1000 EUR decks play like the 500
+  EUR ones. If Forge still says 500 beats 1000 and 2000 with the cap, the next lever is the price penalty or the
+  engine and tax cards themselves (the owner's other option in the T-154 report), not the weight.
+- **At 2000 EUR the cap changes more and spends less.** Edgar drops Vampiric and Demonic Tutor, Black Market
+  Connections, Chrome Mox, Reflecting Pool and Urborg for Forerunner of the Legion, Esper Sentinel, Blood Tribute,
+  a Talisman and two lands (€1,553 instead of €1,735). The Ur-Dragon spends €940 instead of €1,824: Taiga, Savannah,
+  Plateau, Demonic Tutor, Teferi's Protection and The Great Henge leave; dragons and Swords to Plowshares come in.
+  Unspent at 2000 with the cap: Edgar €447, Atraxa €302, Zethi €1,115, The Ur-Dragon €1,060, Krenko €834.
+
+### Fast mana: does the cap take it out?
+
+Page % and Expensive % are the share of the commander's decks on EDHREC (all decks, and the most expensive
+tenth) that play the card; "yes" means the deck holds it. Mox Diamond, Mox Opal and Lotus Petal are in no deck at
+any budget, with or without the cap; Mana Crypt and Jeweled Lotus are banned and never offered.
+
+| Commander (expensive decks)     | Card             | Page % | Expensive % | 500 | 1000 no cap | 1000 cap | 2000 no cap | 2000 cap |
+| ------------------------------- | ---------------- | ------ | ----------- | --- | ----------- | -------- | ----------- | -------- |
+| Edgar Markov (5356)             | Ancient Tomb     | 9.7    | 47.2        | –   | –           | –        | –           | –        |
+| Edgar Markov (5356)             | Mana Vault       | –      | 22.4        | –   | –           | –        | yes         | yes      |
+| Edgar Markov (5356)             | Chrome Mox       | –      | 30          | –   | –           | –        | yes         | –        |
+| Atraxa, Praetors' Voice (4705)  | Gemstone Caverns | –      | 14.1        | –   | yes         | –        | yes         | –        |
+| Zethi, Arcane Blademaster (691) | Ancient Tomb     | –      | 26.2        | yes | yes         | yes      | yes         | yes      |
+| Zethi, Arcane Blademaster (691) | Mana Vault       | –      | 16.5        | –   | yes         | –        | yes         | –        |
+| Zethi, Arcane Blademaster (691) | Mox Amber        | –      | 18.5        | –   | yes         | –        | yes         | –        |
+| The Ur-Dragon (5236)            | Chrome Mox       | 6.5    | 28.7        | –   | yes         | yes      | yes         | yes      |
+| Krenko, Mob Boss (4571)         | Ancient Tomb     | 10.5   | 67.3        | –   | yes         | yes      | yes         | yes      |
+| Krenko, Mob Boss (4571)         | Grim Monolith    | –      | 13.4        | –   | –           | –        | –           | yes      |
+| Krenko, Mob Boss (4571)         | Mana Vault       | 5.5    | 44.2        | –   | –           | yes      | yes         | yes      |
+| Krenko, Mob Boss (4571)         | Chrome Mox       | 6.2    | 50.6        | yes | yes         | yes      | yes         | yes      |
+| Krenko, Mob Boss (4571)         | Gemstone Caverns | –      | 32.2        | –   | –           | –        | yes         | –        |
+
+- **The cap removes no fast mana the page itself plays heavily.** Ancient Tomb (47 % of Edgar's expensive decks,
+  9.7 % of all) is in none of Edgar's decks at any budget, with or without the cap. The reason is not the weight:
+  Edgar's lands already hold four the builder counts as making none of the deck's colours (Voldaren Estate,
+  Unclaimed Territory, Secluded Courtyard, Cavern of Souls, whose coloured mana only casts creatures of one type),
+  and a deck takes at most four such lands (MAX_COLOURLESS_LANDS), so Ancient Tomb has no room. That limit treats
+  type-restricted lands as colourless; in a typal deck they do make its colours. A follow-up card could count them
+  as coloured for a commander whose page plays them (not changed here). Krenko keeps Ancient Tomb (67 % of its
+  expensive decks) at 1000 and 2000, and Zethi at every budget.
+- The cap removes fast mana only the expensive decks play, not the page: Chrome Mox from Edgar at 2000, Mana Vault
+  and Mox Amber from Zethi at 1000 and 2000, Gemstone Caverns from Atraxa and Krenko. It adds Mana Vault to Krenko at
+  1000 and Grim Monolith at 2000 (money the cap leaves on lands goes there).
+- Below 2000 EUR the decks hold almost no fast mana either way (Sol Ring is in every deck), as the T-157 card says.
+
+### Forge A/B: prepared, not played yet
+
+Forge runs only in GitHub Actions. Three optimiser requests are ready, one per commander, built as T-154's (same
+stand-in collections, seed 1, `purpose: "optimise"`, archetype opponents), 360 games per deck:
+
+| Deck id            | What it is                                                                                |
+| ------------------ | ----------------------------------------------------------------------------------------- |
+| t157-<c>-500       | the 500 EUR deck (baseline; the same deck T-154 played)                                   |
+| t157-<c>-500fm     | the 500 EUR deck plus every legal fast mana card it lacks, each for its weakest ramp card |
+| t157-<c>-2000nocap | the 2000 EUR deck without the cap (the same deck T-154 played)                            |
+| t157-<c>-2000cap   | the 2000 EUR deck with the cap                                                            |
+
+The fast mana package: Mox Diamond, Chrome Mox, Mox Opal, Mox Amber, Mana Vault, Lotus Petal, Ancient Tomb and Grim
+Monolith, all legal in Commander (checked against the card data). Each replaces the deck's weakest card whose only
+role is ramp (lowest EDHREC inclusion + 0.3 x synergy; Sol Ring stays), then, had ramp run out, its weakest card
+with no role. Ancient Tomb counts as ramp here, so those decks have 38 lands.
+
+| Commander    | In                                                | Out                                                                                                                                                    |
+| ------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Edgar Markov | all eight                                         | Talisman of Conviction, Fellwar Stone, Talisman of Indulgence, Legion's Landing, Rakdos Signet, Patchwork Banner, Talisman of Hierarchy, Orzhov Signet |
+| Atraxa       | all eight                                         | Kodama's Reach, Replicating Ring, Three Visits, Fellwar Stone, Birds of Paradise, Nature's Lore, Cultivate, Everflowing Chalice                        |
+| Krenko       | seven (Chrome Mox is already in the 500 EUR deck) | Mana Echoes, Patchwork Banner, Heraldic Banner, Patriar's Seal, Treasure Nabber, Arcane Signet, Howlsquad Heavy                                        |
+
+The package adds about €1,660 of cards (Mox Diamond alone €809). Things to keep in mind when reading the games:
+Edgar's package removes all its Talismans and Signets, so its colours come from lands alone; Atraxa's removes its
+land ramp and Birds of Paradise; Krenko's removes two goblins (Treasure Nabber, Howlsquad Heavy). Mox Opal needs
+three artifacts (these decks have few), Mox Amber a legendary creature or planeswalker on the battlefield, Mox
+Diamond a land to discard, Chrome Mox a card to imprint, and Mana Vault does not untap by itself and deals damage:
+Forge's AI may misuse them. A package that does not win more is a finding, to report as such.
+
+Files (committed): `docs/t157-forge/make-requests.mjs` (builds the decks and the inputs files),
+`docs/t157-forge/{edgar,atraxa,krenko}.inputs.json` (the workflow inputs: games 1440 and the request as a string),
+`docs/t157-forge/analyse.mjs` (reads the runs). Deck keys:
+
+| Commander | 500              | 500fm            | 2000nocap        | 2000cap          |
+| --------- | ---------------- | ---------------- | ---------------- | ---------------- |
+| Edgar     | 92d2a0230bc0c930 | 94726f92cf01ce15 | 8540155813b11314 | 969f49893b7628e8 |
+| Atraxa    | a27f910be348712f | 4a7601f71dda0c73 | b8b57905935782fb | 4cf4e23fe2f2d1fa |
+| Krenko    | eabf1f663eebe064 | 1ee4193c207845fe | ab59b684b414df61 | 9a62e0a8a70d4753 |
+
+Checked locally with the runner's own planner (`pnpm --filter @edh-lab/forge-runner plan`, archetypes.json from
+`data`, night 2026-12-09): each request plans 720 pods, 1,440 games, 180 opponent groups (45 triples x 4 seats),
+no round-robin pods. The three requests' groups are identical to each other and to T-154's runs of 2026-12-09
+(same night, same 45 triples), so runs planned on 2026-12-09 UTC replay T-154's pods for the 500 and 2000nocap
+decks (same keys, same seeds): a check of run-to-run noise for free.
+
+**Dispatch** (from the repo root, after T-156 is on main; it is, 50a0676). The workflow's concurrency group holds
+one running and one pending run; a newer dispatch (or the 04:23 UTC nightly) cancels a pending one. So:
+
+```sh
+gh workflow run forge-nightly.yml --json < docs/t157-forge/edgar.inputs.json
+gh run list --workflow forge-nightly.yml --limit 3     # wait until that run is in_progress
+gh workflow run forge-nightly.yml --json < docs/t157-forge/atraxa.inputs.json
+# when the Edgar run has completed and the Atraxa run is in_progress:
+gh workflow run forge-nightly.yml --json < docs/t157-forge/krenko.inputs.json
+```
+
+Each run takes about 1 h 35 min (T-154's four-deck run 48232921827: 1 h 35 min), so about 5 hours for all three;
+keep them clear of 04:23 UTC. Planning all three on one UTC date is not required (each commander's decks are in one
+run) but lets the analysis pair across runs. Each run publishes only `forge/optimise-<date>-<experiment>.json.gz`,
+its `.summary.json` and the optimise totals on `data` (T-156); the night's results, latest.json and summary.json
+are left alone.
+
+**Reading the results**: the optimise files hold wins per deck but no winning turns, so read the run artifacts
+(forge-plan is kept 3 days, the shards 14):
+
+```sh
+for id in <edgar run id> <atraxa run id> <krenko run id>; do gh run download "$id" -D "runs/$id"; done
+node docs/t157-forge/analyse.mjs runs/<edgar run id> runs/<atraxa run id> runs/<krenko run id>
+```
+
+It prints, per deck, games, wins, win rate with a 95 % interval, clock stops, mean winning round (turn / 4) with
+a 95 % interval and mean place, then the paired gain for each pair of one commander's decks (later minus earlier in
+budget order, mean over the 180 groups with a 95 % interval). The rows to report: 500fm vs 500 (fast mana),
+2000cap vs 2000nocap (the cap), 2000cap vs 500. With T-154's run folders added (same date), t157-_-500 vs
+t154-_-500 shows how far two runs of the same deck on the same seeds differ.
 
 ## Upgrade lists, every commander and budget
 
