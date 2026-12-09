@@ -83,15 +83,18 @@ The cards are the only saturated thing on screen.
 
 | Use | Image | Note |
 | --- | --- | --- |
-| Hall | E3-1 | one dense tangled mass of magical chaos above the circle: orbs, crystals, tiny gyroscopes, rune stones, keys and shards bound up with fire, vines, water, white light and black smoke, tied together by crackling energy. Nothing floats on its own. The floor circle stays gold like the mark scene, not blue |
+| Hall | E3-1 (final, no more images) | built in real 3D: hundreds of instanced pieces (orbs, crystals, tiny gyroscopes, rune stones, keys, shards) drifting and rotating on a slow curl-noise flow, tangled with fire, vine, water and smoke particles and tied together by flickering energy arcs. The floor circle is gold, not blue |
 | Entrance mark | C1-3, with the carved, cracked circle texture of B2-1 / C1-2 | rings from B2-2, floats above a glowing circle, energy runs along the pentagon and into sockets in the rings, orbs in W U B R G order clockwise from the top |
-| Wordmark | C4-2 (rest state) and E1-2 (lit state) |
+| Wordmark | C4-2 (rest state) and D1-2 (lit state; owner prefers it to E1-2) |
 | Commanders arc | C7-2 | glowing outline on the selected card; the fan arcs downward like a hand of cards (D4 failed to show it; the 3D layout does it); the selected card tilts toward the mouse |
 | Deck vault | C6-2 look, but floating | the boxes float on a carousel arc with no shelf (D3 failed to drop the shelf; the 3D layout does it) |
 | Collection vortex | B5-1 | a spiral of cards in rings, which echoes the mark's rings |
 | Dissolve | A8-2 | ember edge eating the card |
 | Tab sigils | A9-4 | engraved brass coins |
-| Pod table | A5-1 | pillars of light around a round table |
+| Lab (simulations) | F1-2 | floating standing stones around the circle; each simulated game is a spark that burns out; results rise as columns of light (a glowing bar chart) |
+| Card close-up + panel | F3-2 panel, F3-1 card glow | the card floats large with a magic outline and foil sheen; side panel in carved stone with brass edges and rivets, gold serif title, mana gems, icon + stat lines, EUR price, brass-edged buttons. Real content is Magic data (mana cost, type, roles, price), not the placeholder stats in the image |
+| Textures | F4-1 hammered gold, F4-2 slate, F4-3 brass, F4-4 obsidian | for Blender materials; check tiling before use |
+| Pod table | F2-2 | carved round table, four seats, a pillar of light per deck in its colours, energy arcs clash over the table (brighter = stronger matchup), card shards orbit each pillar |
 
 ## 5. Plan
 
