@@ -507,11 +507,27 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 		background: none;
 		backdrop-filter: none;
 		border: 0;
+	}
+	.nav-hud .label {
 		text-shadow: 0 0 10px #000, 0 0 18px #000, 0 1px 2px #000;
 	}
 	.nav-line .label {
-		text-shadow: 0 0 6px #000, 0 0 14px #000, 0 0 28px rgba(0, 0, 0, 0.9), 0 1px 2px #000;
+		text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
 		padding: 0.35rem 0.4rem;
+		isolation: isolate;
+	}
+	.nav-line .label::before {
+		content: "";
+		position: absolute;
+		inset: -26px -48px;
+		z-index: -1;
+		background: radial-gradient(closest-side, rgba(5, 4, 9, 0.62), rgba(5, 4, 9, 0.35) 55%, transparent);
+		transition: opacity 0.3s;
+		pointer-events: none;
+	}
+	.nav-line .label.hover::before,
+	.nav-line .label:hover::before {
+		background: radial-gradient(closest-side, rgba(5, 4, 9, 0.72), rgba(5, 4, 9, 0.42) 55%, transparent);
 	}
 	.nav-line .label .name {
 		font-weight: 600;
