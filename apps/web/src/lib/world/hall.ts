@@ -327,11 +327,14 @@ export class Mark {
         }`,
       transparent: true,
       depthWrite: false,
+      depthTest: false,
+      fog: false,
     });
     const img = tex.wmRest.image as { width: number; height: number };
-    const w = 4.6;
+    const w = 6.2;
     this.wordmark = new THREE.Mesh(new THREE.PlaneGeometry(w, (w * img.height) / img.width), wm);
-    this.wordmark.position.set(0, -2.75, 1.9);
+    this.wordmark.position.set(0, 4.75, 1.2);
+    this.wordmark.renderOrder = 10;
     this.group.add(this.wordmark);
     this.group.position.set(0, 3.3, 0);
   }

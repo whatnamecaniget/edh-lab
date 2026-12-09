@@ -105,10 +105,12 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 
 	{#if hud.phase === "hall" || hud.phase === "station"}
 		<header class="top">
-			<button class="brand" onclick={() => world?.home()} disabled={hud.phase !== "station"}>
-				<span class="mark-dot"></span>EDH Playground
-				{#if hud.phase === "station"}<span class="crumb">/ 0{hud.station + 1} {TABS[hud.station].name}</span>{/if}
-			</button>
+			{#if hud.phase === "station"}
+				<button class="brand" onclick={() => world?.home()}>
+					<span class="mark-dot"></span>EDH Playground
+					<span class="crumb">/ 0{hud.station + 1} {TABS[hud.station].name}</span>
+				</button>
+			{:else}<span></span>{/if}
 			<div class="top-right">
 				{#if hud.phase === "station"}<button class="ghost" onclick={() => world?.home()}><kbd>Esc</kbd> Hall</button>{/if}
 				<button class="ghost" onclick={toggleSound} aria-pressed={!muted}>{muted ? "Sound off" : "Sound on"}</button>

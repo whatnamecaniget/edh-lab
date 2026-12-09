@@ -66,7 +66,7 @@ export class World {
   private raf = 0;
   private last = performance.now();
   private time = 0;
-  private readonly hallView = { pos: new THREE.Vector3(0, 3.5, 13.2), target: new THREE.Vector3(0, 2.95, 0) };
+  private readonly hallView = { pos: new THREE.Vector3(0, 4.1, 14.6), target: new THREE.Vector3(0, 4.0, 0) };
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly base: string, private readonly onHud: (h: Hud) => void) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
