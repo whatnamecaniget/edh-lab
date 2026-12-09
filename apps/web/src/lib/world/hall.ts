@@ -108,13 +108,13 @@ export class Gyro {
     }
     this.core = new THREE.Mesh(
       new THREE.SphereGeometry(0.34, 32, 16),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.1, 1.5) }),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.55, 1.1) }),
     );
     this.group.add(this.core);
     this.halo = new THREE.Sprite(
       new THREE.SpriteMaterial({ map: tex.glow, color: new THREE.Color(0.9, 0.65, 0.4), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }),
     );
-    this.halo.scale.setScalar(3.2);
+    this.halo.scale.setScalar(2.4);
     this.group.add(this.halo);
     this.light = new THREE.PointLight(0xffc88a, 22, 14, 1.6);
     this.group.add(this.light);
@@ -128,7 +128,7 @@ export class Gyro {
     c.rotation.y += dt * 0.8 * this.spin;
     c.rotation.z += dt * 0.25 * this.spin;
     const pulse = 1 + Math.sin(t * 2.3) * 0.06 + Math.sin(t * 7.1) * 0.02;
-    this.halo.scale.setScalar(3.2 * pulse * this.group.scale.x > 0 ? 3.2 * pulse : 0);
+    this.halo.scale.setScalar(2.4 * pulse);
   }
 }
 
@@ -186,22 +186,22 @@ export class Chaos {
       this.sets.push({ mesh, pieces });
     };
     const motes = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    mk(new THREE.SphereGeometry(1, 12, 8), motes, 90, [0.05, 0.14], () => palette[Math.floor(rnd() * palette.length)].clone().multiplyScalar(1.1 + rnd() * 1.1));
+    mk(new THREE.SphereGeometry(1, 12, 8), motes, 35, [0.05, 0.12], () => palette[Math.floor(rnd() * palette.length)].clone().multiplyScalar(1.1 + rnd() * 1.1));
     const crystal = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.1, roughness: 0.08, flatShading: true, emissive: 0x1a1426 });
-    mk(new THREE.IcosahedronGeometry(1, 0), crystal, 130, [0.08, 0.3], () => palette[Math.floor(rnd() * palette.length)].clone().lerp(new THREE.Color(1, 1, 1), 0.35));
+    mk(new THREE.IcosahedronGeometry(1, 0), crystal, 55, [0.08, 0.26], () => palette[Math.floor(rnd() * palette.length)].clone().lerp(new THREE.Color(1, 1, 1), 0.35));
     const gold = new THREE.MeshStandardMaterial({ color: 0xe0a650, metalness: 1, roughness: 0.25, flatShading: true });
-    mk(new THREE.OctahedronGeometry(1, 0), gold, 80, [0.07, 0.22]);
+    mk(new THREE.OctahedronGeometry(1, 0), gold, 35, [0.07, 0.2]);
     const brass = new THREE.MeshStandardMaterial({ color: 0xc89350, metalness: 1, roughness: 0.3 });
-    mk(new THREE.TorusGeometry(1, 0.12, 8, 32), brass, 60, [0.12, 0.38]);
+    mk(new THREE.TorusGeometry(1, 0.12, 8, 32), brass, 22, [0.12, 0.34]);
     const obsidian = new THREE.MeshStandardMaterial({ color: 0x0b0910, metalness: 0.4, roughness: 0.08, flatShading: true });
     const shard = new THREE.TetrahedronGeometry(1, 0);
     shard.scale(0.5, 1.6, 0.5);
-    mk(shard, obsidian, 120, [0.08, 0.3]);
+    mk(shard, obsidian, 50, [0.08, 0.28]);
     const stone = new THREE.MeshStandardMaterial({ color: 0x55505e, roughness: 0.9, flatShading: true });
-    mk(new THREE.DodecahedronGeometry(1, 0), stone, 40, [0.1, 0.24]);
+    mk(new THREE.DodecahedronGeometry(1, 0), stone, 18, [0.1, 0.22]);
 
     this.streams = makeParticles({
-      count: 5000,
+      count: 2000,
       colors: [MANA.r.clone().multiplyScalar(0.9), new THREE.Color(0.9, 0.35, 0.08), MANA.g.clone().multiplyScalar(0.7), MANA.u.clone().multiplyScalar(0.8), MANA.w.clone().multiplyScalar(0.7), GOLD.clone().multiplyScalar(0.8), MANA.b.clone().multiplyScalar(0.9)],
       mode: "stream",
       size: 4,
@@ -211,7 +211,7 @@ export class Chaos {
     this.smoke = makeParticles({ count: 500, colors: [new THREE.Color(0.02, 0.015, 0.03)], mode: "smoke", size: 60, seed: 8 });
     this.group.add(this.smoke);
     const boltCols = [MANA.w, MANA.u, MANA.r, MANA.g, GOLD, MANA.b];
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 3; i++) {
       const b = new Bolt(boltCols[i % boltCols.length], 1.6, 18, 3.5);
       this.bolts.push(b);
       this.group.add(b.line);
@@ -333,7 +333,7 @@ export class Mark {
     const img = tex.wmRest.image as { width: number; height: number };
     const w = 6.2;
     this.wordmark = new THREE.Mesh(new THREE.PlaneGeometry(w, (w * img.height) / img.width), wm);
-    this.wordmark.position.set(0, 4.75, 1.2);
+    this.wordmark.position.set(0, 4.25, 1.2);
     this.wordmark.renderOrder = 10;
     this.group.add(this.wordmark);
     this.group.position.set(0, 3.3, 0);
@@ -356,7 +356,7 @@ export class Mark {
       o.position.z += h * 0.35;
       o.scale.setScalar(Math.max(0.0001, this.orbOut) * (1 + h * 0.35));
       o.rotation.y += dt * 0.6;
-      this.orbGlows[i].scale.setScalar(1.4 + h * 1.2 + Math.sin(t * 3 + i) * 0.1);
+      this.orbGlows[i].scale.setScalar(1.1 + h * 0.6 + Math.sin(t * 3 + i) * 0.08);
       this.orbLights[i].intensity = (4 + h * 8) * this.orbOut;
     }
     for (let i = 0; i < 5; i++) {

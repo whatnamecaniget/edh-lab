@@ -379,20 +379,23 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 		transition: stroke 0.2s;
 	}
 	.callouts polyline.hover {
-		stroke: var(--c);
+		stroke: #e8b56a;
 	}
 	.label {
 		position: absolute;
 		transform: translateY(-50%);
-		background: none;
-		border: 0;
+		background: rgba(8, 6, 12, 0.62);
+		backdrop-filter: blur(8px);
+		border: 1px solid rgba(255, 255, 255, 0.08);
+		border-radius: 10px;
+		text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
 		text-align: left;
 		cursor: pointer;
 		display: grid;
 		grid-template-columns: auto auto;
 		column-gap: 0.5rem;
 		align-items: baseline;
-		padding: 0.4rem;
+		padding: 0.45rem 0.8rem;
 	}
 	.label.left {
 		transform: translate(-100%, -50%);
@@ -413,20 +416,20 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 		grid-column: 1 / -1;
 		font-size: 0.7rem;
 		letter-spacing: 0.06em;
-		opacity: 0;
-		max-height: 0;
-		transition: opacity 0.2s;
+		display: none;
 		color: rgba(236, 230, 218, 0.7);
+	}
+	.label.hover,
+	.label:hover {
+		border-color: rgba(232, 181, 106, 0.55);
 	}
 	.label.hover .name,
 	.label:hover .name {
-		color: var(--c);
-		text-shadow: 0 0 14px var(--c);
+		color: #f6d7a0;
 	}
 	.label.hover .sub,
 	.label:hover .sub {
-		opacity: 1;
-		max-height: 2em;
+		display: block;
 		margin-top: 0.2rem;
 	}
 	.hint {
