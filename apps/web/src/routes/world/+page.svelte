@@ -1,0 +1,596 @@
+<script lang="ts">
+import { onMount } from "svelte";
+import { base } from "$app/paths";
+import ManaCost from "$lib/components/ManaCost.svelte";
+import type { Hud, World } from "$lib/world/world";
+
+const TABS = [
+  { name: "Collection", sub: "Every card you own" },
+  { name: "Commanders", sub: "Who your cards want to follow" },
+  { name: "Decks", sub: "Your decks, built and saved" },
+  { name: "Pod", sub: "Your table and its matchups" },
+  { name: "Lab", sub: "Simulate, test, improve" },
+];
+const ORB_COLORS = ["#fff3d1", "#4c8cff", "#8c4dd9", "#ff4a26", "#45e05c"];
+const ANGLES = [90, 18, -54, -126, 162].map((d) => (d * Math.PI) / 180);
+
+let canvas: HTMLCanvasElement;
+let world: World | null = null;
+let hud = $state<Hud>({ phase: "loading", station: -1, callouts: [], panel: null, flash: null, progress: 0, wordmark: false });
+let muted = $state(false);
+let query = $state("");
+let shown = $state(560);
+let error = $state("");
+
+onMount(() => {
+  let alive = true;
+  import("$lib/world/world").then(async ({ World }) => {
+    if (!alive) return;
+    try {
+      world = new World(canvas, base, (h) => (hud = h));
+      await world.init();
+      const p = new URLSearchParams(location.search);
+      if (p.has("auto")) await world.enter();
+      const st = p.get("station");
+      if (st) {
+        await new Promise((r) => setTimeout(r, 300));
+        await world.go(Number(st) - 1);
+      }
+    } catch (e) {
+      error = String(e);
+    }
+  });
+  const onKey = (e: KeyboardEvent) => {
+    const tag = (e.target as HTMLElement)?.tagName;
+    if (tag === "INPUT") {
+      if (e.key === "Escape") (e.target as HTMLInputElement).blur();
+      return;
+    }
+    if (world?.key(e)) e.preventDefault();
+  };
+  window.addEventListener("keydown", onKey);
+  document.body.classList.add("world-mode");
+  return () => {
+    document.body.classList.remove("world-mode");
+    alive = false;
+    window.removeEventListener("keydown", onKey);
+    world?.dispose();
+  };
+});
+
+function move(e: PointerEvent) {
+  const r = canvas.getBoundingClientRect();
+  world?.setPointer(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+}
+function onFilter() {
+  if (world) shown = world.filter(query);
+}
+function toggleSound() {
+  muted = !muted;
+  world?.setMuted(muted);
+}
+const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"]);
+</script>
+
+<svelte:head><title>EDH Playground (3D draft)</title></svelte:head>
+
+<div class="world" class:station={hud.phase === "station"}>
+	<canvas bind:this={canvas} onpointermove={move} onclick={() => world?.click()}></canvas>
+
+	{#if hud.phase === "loading"}
+		<div class="loading"><div class="bar" style="width:{hud.progress * 100}%"></div></div>
+	{/if}
+
+	{#if hud.phase === "gate"}
+		<button class="gate" onclick={() => world?.enter()}>
+			<span class="eyebrow">EDH Playground</span>
+			<span class="press"><kbd>Space</kbd> to enter</span>
+			<span class="small">Sound on. Tap anywhere on a phone.</span>
+		</button>
+	{/if}
+
+	{#if hud.phase === "hall" || hud.phase === "station"}
+		<header class="top">
+			<button class="brand" onclick={() => world?.home()} disabled={hud.phase !== "station"}>
+				<span class="mark-dot"></span>EDH Playground
+				{#if hud.phase === "station"}<span class="crumb">/ 0{hud.station + 1} {TABS[hud.station].name}</span>{/if}
+			</button>
+			<div class="top-right">
+				{#if hud.phase === "station"}<button class="ghost" onclick={() => world?.home()}><kbd>Esc</kbd> Hall</button>{/if}
+				<button class="ghost" onclick={toggleSound} aria-pressed={!muted}>{muted ? "Sound off" : "Sound on"}</button>
+			</div>
+		</header>
+
+		<nav class="minimap" aria-label="Areas">
+			<svg viewBox="-60 -60 120 120" width="112" height="112">
+				<polygon points={ANGLES.map((a) => `${Math.cos(a) * 42},${-Math.sin(a) * 42}`).join(" ")} class="pent" />
+				<polygon points={[0, 2, 4, 1, 3].map((i) => `${Math.cos(ANGLES[i]) * 42},${-Math.sin(ANGLES[i]) * 42}`).join(" ")} class="star" />
+				{#each ANGLES as a, i}
+					<g class="node" class:on={hud.station === i} onclick={() => world?.go(i)} role="button" tabindex="0" aria-label={TABS[i].name} onkeydown={(e) => e.key === "Enter" && world?.go(i)}>
+						<circle cx={Math.cos(a) * 42} cy={-Math.sin(a) * 42} r={hud.station === i ? 7 : 4.5} fill={ORB_COLORS[i]} />
+						{#if hud.station === i}<circle cx={Math.cos(a) * 42} cy={-Math.sin(a) * 42} r="11" class="ring" />{/if}
+					</g>
+				{/each}
+				<circle r="5" class="core" class:on={hud.phase === "hall"} onclick={() => world?.home()} role="button" tabindex="0" aria-label="Hall" onkeydown={(e) => e.key === "Enter" && world?.home()} />
+			</svg>
+		</nav>
+	{/if}
+
+	{#if hud.phase === "hall"}
+		<svg class="callouts" aria-hidden="true">
+			{#each hud.callouts as c (c.i)}
+				<polyline points="{c.x + c.side * 18},{c.y} {c.lx},{c.ly} {c.lx + c.side * 46},{c.ly}" class:hover={c.hover} style="--c:{c.color}" />
+			{/each}
+		</svg>
+		{#each hud.callouts as c (c.i)}
+			<button
+				class="label"
+				class:left={c.side < 0}
+				class:hover={c.hover}
+				style="left:{c.lx + c.side * 52}px; top:{c.ly}px; --c:{c.color}"
+				onclick={() => world?.go(c.i)}
+			>
+				<span class="idx">0{c.i + 1}</span>
+				<span class="name">{TABS[c.i].name}</span>
+				<span class="sub">{TABS[c.i].sub}</span>
+			</button>
+		{/each}
+		<p class="hint">Click an orb or press 1 to 5</p>
+	{/if}
+
+	{#if hud.phase === "station" && hud.station === 0}
+		<div class="search">
+			<input bind:value={query} oninput={onFilter} placeholder="Search your collection" aria-label="Search your collection" />
+			<span class="count">{shown} cards</span>
+		</div>
+	{/if}
+
+	{#if hud.panel}
+		{@const p = hud.panel}
+		<aside class="panel">
+			<h2>{p.title}</h2>
+			{#if p.mc}<div class="cost"><ManaCost cost={p.mc} size="lg" /></div>{/if}
+			<div class="gems" aria-label="Colour identity">
+				{#each pips(p.ci) as k}<span class="gem gem-{k}"><i class="ms ms-{k}"></i></span>{/each}
+			</div>
+			<dl>
+				{#each p.rows as [k, v]}<div><dt>{k}</dt><dd>{v}</dd></div>{/each}
+			</dl>
+			{#if p.text}<p class="text">{p.text}</p>{/if}
+			<div class="actions">
+				{#each p.actions as a, i}<button class:primary={i === 0} onclick={() => world?.panelAction(a)}>{a}</button>{/each}
+			</div>
+			{#if p.note}<p class="note">{p.note}</p>{/if}
+		</aside>
+	{/if}
+
+	<div class="flash" class:on={!!hud.flash} style="--f:{hud.flash ?? 'transparent'}"></div>
+	{#if error}<p class="error">{error}</p>{/if}
+</div>
+
+<style>
+	:global(body.world-mode .site-header),
+	:global(body.world-mode .site-nav),
+	:global(body.world-mode .skip-link) {
+		display: none !important;
+	}
+	.world {
+		position: fixed;
+		inset: 0;
+		z-index: 1000;
+		background: #06050a;
+		color: #ece6da;
+		font-family: "Inter Variable", system-ui, sans-serif;
+		overflow: hidden;
+		user-select: none;
+	}
+	canvas {
+		width: 100%;
+		height: 100%;
+		display: block;
+		touch-action: none;
+	}
+	button {
+		font: inherit;
+		color: inherit;
+	}
+	kbd {
+		font: inherit;
+		font-size: 0.7rem;
+		letter-spacing: 0.08em;
+		border: 1px solid rgba(255, 255, 255, 0.35);
+		border-radius: 4px;
+		padding: 0.1rem 0.4rem;
+	}
+	.loading {
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		width: 220px;
+		height: 1px;
+		transform: translateX(-50%);
+		background: rgba(255, 255, 255, 0.12);
+	}
+	.bar {
+		height: 1px;
+		background: #e8b56a;
+		box-shadow: 0 0 8px #e8b56a;
+		transition: width 0.4s;
+	}
+	.gate {
+		position: absolute;
+		inset: 0;
+		background: none;
+		border: 0;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: flex-end;
+		padding-bottom: 12vh;
+		gap: 0.8rem;
+		cursor: pointer;
+	}
+	.eyebrow {
+		font-size: 0.75rem;
+		letter-spacing: 0.4em;
+		text-transform: uppercase;
+		color: #e8b56a;
+	}
+	.press {
+		font-size: 1.05rem;
+		letter-spacing: 0.25em;
+		text-transform: uppercase;
+		animation: pulse 2.4s ease-in-out infinite;
+	}
+	.small {
+		font-size: 0.72rem;
+		opacity: 0.45;
+		letter-spacing: 0.05em;
+	}
+	@keyframes pulse {
+		50% {
+			opacity: 0.45;
+		}
+	}
+	.top {
+		position: absolute;
+		top: 0;
+		left: 0;
+		right: 0;
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		padding: 1.2rem 1.6rem;
+		pointer-events: none;
+	}
+	.top > * {
+		pointer-events: auto;
+	}
+	.brand {
+		background: none;
+		border: 0;
+		font-size: 0.72rem;
+		letter-spacing: 0.32em;
+		text-transform: uppercase;
+		display: flex;
+		align-items: center;
+		gap: 0.7rem;
+		cursor: pointer;
+	}
+	.brand:disabled {
+		cursor: default;
+	}
+	.mark-dot {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: #ffd79a;
+		box-shadow: 0 0 10px #ffb653;
+	}
+	.crumb {
+		color: #e8b56a;
+	}
+	.top-right {
+		display: flex;
+		gap: 0.6rem;
+	}
+	.ghost {
+		background: rgba(18, 16, 26, 0.45);
+		backdrop-filter: blur(10px);
+		border: 1px solid rgba(255, 255, 255, 0.12);
+		border-radius: 999px;
+		padding: 0.45rem 0.9rem;
+		font-size: 0.72rem;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		cursor: pointer;
+		display: flex;
+		gap: 0.5rem;
+		align-items: center;
+	}
+	.ghost:hover {
+		border-color: rgba(232, 181, 106, 0.6);
+	}
+	.callouts {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		pointer-events: none;
+	}
+	.callouts polyline {
+		fill: none;
+		stroke: rgba(255, 255, 255, 0.35);
+		stroke-width: 1;
+		transition: stroke 0.2s;
+	}
+	.callouts polyline.hover {
+		stroke: var(--c);
+	}
+	.label {
+		position: absolute;
+		transform: translateY(-50%);
+		background: none;
+		border: 0;
+		text-align: left;
+		cursor: pointer;
+		display: grid;
+		grid-template-columns: auto auto;
+		column-gap: 0.5rem;
+		align-items: baseline;
+		padding: 0.4rem;
+	}
+	.label.left {
+		transform: translate(-100%, -50%);
+		text-align: right;
+	}
+	.label .idx {
+		font-size: 0.62rem;
+		color: #e8b56a;
+		letter-spacing: 0.1em;
+	}
+	.label .name {
+		font-size: 1rem;
+		letter-spacing: 0.28em;
+		text-transform: uppercase;
+		font-weight: 450;
+	}
+	.label .sub {
+		grid-column: 1 / -1;
+		font-size: 0.7rem;
+		letter-spacing: 0.06em;
+		opacity: 0;
+		max-height: 0;
+		transition: opacity 0.2s;
+		color: rgba(236, 230, 218, 0.7);
+	}
+	.label.hover .name,
+	.label:hover .name {
+		color: var(--c);
+		text-shadow: 0 0 14px var(--c);
+	}
+	.label.hover .sub,
+	.label:hover .sub {
+		opacity: 1;
+		max-height: 2em;
+		margin-top: 0.2rem;
+	}
+	.hint {
+		position: absolute;
+		bottom: 1.6rem;
+		left: 50%;
+		transform: translateX(-50%);
+		font-size: 0.7rem;
+		letter-spacing: 0.3em;
+		text-transform: uppercase;
+		color: rgba(232, 181, 106, 0.8);
+		margin: 0;
+	}
+	.minimap {
+		position: absolute;
+		right: 1.2rem;
+		bottom: 1.2rem;
+	}
+	.pent {
+		fill: none;
+		stroke: rgba(232, 181, 106, 0.45);
+	}
+	.star {
+		fill: none;
+		stroke: rgba(232, 181, 106, 0.18);
+	}
+	.node {
+		cursor: pointer;
+	}
+	.ring {
+		fill: none;
+		stroke: rgba(255, 255, 255, 0.7);
+	}
+	.core {
+		fill: #2a2230;
+		stroke: #e8b56a;
+		cursor: pointer;
+	}
+	.core.on {
+		fill: #ffd79a;
+	}
+	.search {
+		position: absolute;
+		top: 4.2rem;
+		left: 50%;
+		transform: translateX(-50%);
+		display: flex;
+		align-items: center;
+		gap: 0.8rem;
+		background: rgba(18, 16, 26, 0.5);
+		backdrop-filter: blur(12px);
+		border: 1px solid rgba(255, 255, 255, 0.12);
+		border-radius: 999px;
+		padding: 0.35rem 0.5rem 0.35rem 1.1rem;
+	}
+	.search input {
+		background: none;
+		border: 0;
+		outline: none;
+		color: inherit;
+		font: inherit;
+		width: min(46vw, 320px);
+		font-size: 0.9rem;
+	}
+	.count {
+		font-size: 0.68rem;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		color: #e8b56a;
+		padding-right: 0.6rem;
+	}
+	.panel {
+		position: absolute;
+		right: 2rem;
+		top: 50%;
+		transform: translateY(-50%);
+		width: min(380px, 86vw);
+		background: linear-gradient(160deg, rgba(36, 32, 46, 0.72), rgba(16, 14, 22, 0.82));
+		backdrop-filter: blur(18px);
+		border: 1px solid rgba(255, 255, 255, 0.1);
+		border-radius: 18px;
+		padding: 1.8rem 1.7rem 1.5rem;
+		box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+		animation: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+	@keyframes rise {
+		from {
+			opacity: 0;
+			transform: translate(24px, -50%);
+		}
+	}
+	.panel h2 {
+		margin: 0;
+		font-family: inherit;
+		font-size: 1.45rem;
+		font-weight: 500;
+		letter-spacing: 0.02em;
+		line-height: 1.2;
+	}
+	.cost {
+		margin-top: 0.6rem;
+	}
+	.gems {
+		display: flex;
+		gap: 0.5rem;
+		margin: 1rem 0 1.1rem;
+	}
+	.gem {
+		width: 30px;
+		height: 30px;
+		display: grid;
+		place-items: center;
+		clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+		background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.9), var(--g) 45%, color-mix(in srgb, var(--g) 40%, black));
+		font-size: 0.85rem;
+		color: rgba(0, 0, 0, 0.65);
+	}
+	.gem-w { --g: #f3e6c4; }
+	.gem-u { --g: #3d7fe8; }
+	.gem-b { --g: #6f4a96; color: rgba(255, 255, 255, 0.75); }
+	.gem-r { --g: #e2452c; }
+	.gem-g { --g: #2fa04a; }
+	.gem-c { --g: #a9a3a0; }
+	dl {
+		margin: 0;
+		border-top: 1px solid rgba(255, 255, 255, 0.08);
+	}
+	dl div {
+		display: flex;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 0.62rem 0;
+		border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+	}
+	dt {
+		font-size: 0.66rem;
+		letter-spacing: 0.18em;
+		text-transform: uppercase;
+		color: rgba(236, 230, 218, 0.55);
+		align-self: center;
+	}
+	dd {
+		margin: 0;
+		font-size: 0.88rem;
+		color: #f0c98a;
+		text-align: right;
+	}
+	.text {
+		font-size: 0.8rem;
+		line-height: 1.5;
+		color: rgba(236, 230, 218, 0.72);
+		margin: 1rem 0 0;
+		white-space: pre-line;
+		max-height: 7.5em;
+		overflow: hidden;
+	}
+	.actions {
+		display: flex;
+		gap: 0.6rem;
+		margin-top: 1.3rem;
+	}
+	.actions button {
+		flex: 1;
+		border-radius: 999px;
+		padding: 0.7rem 1rem;
+		font-size: 0.72rem;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		cursor: pointer;
+		background: transparent;
+		border: 1px solid rgba(232, 181, 106, 0.55);
+	}
+	.actions button.primary {
+		background: linear-gradient(180deg, #f1cd8c, #c8914a);
+		color: #1a1208;
+		border-color: transparent;
+		font-weight: 600;
+	}
+	.note {
+		margin: 0.9rem 0 0;
+		font-size: 0.7rem;
+		color: rgba(236, 230, 218, 0.45);
+	}
+	.flash {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		background: radial-gradient(circle at 50% 50%, white, var(--f) 35%, black 90%);
+		opacity: 0;
+		transition: opacity 0.3s ease;
+	}
+	.flash.on {
+		opacity: 1;
+	}
+	.error {
+		position: absolute;
+		bottom: 1rem;
+		left: 1rem;
+		color: #ff8a7a;
+		font-size: 0.8rem;
+	}
+	@media (max-width: 700px) {
+		.panel {
+			right: 50%;
+			top: auto;
+			bottom: 1rem;
+			transform: translateX(50%);
+			padding: 1.2rem;
+		}
+		.text {
+			display: none;
+		}
+		.label .name {
+			font-size: 0.78rem;
+			letter-spacing: 0.18em;
+		}
+		.minimap {
+			display: none;
+		}
+	}
+</style>

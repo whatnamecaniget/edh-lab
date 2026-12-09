@@ -20,6 +20,7 @@
     "@sveltejs/kit": "^2.20.0",
     "@sveltejs/vite-plugin-svelte": "^5.0.0",
     "@tailwindcss/vite": "^4.1.0",
+    "@types/three": "0.187.0",
     "chrome-launcher": "^1.1.0",
     "fake-indexeddb": "^6.2.8",
     "keyrune": "^3.18.0",
@@ -36,6 +37,7 @@
     "@edh-lab/core": "workspace:*",
     "@observablehq/plot": "^0.6.19",
     "dexie": "^4.4.7",
+    "three": "0.187.0",
     "trystero": "0.27.0"
   }
 }
