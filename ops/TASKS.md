@@ -1411,6 +1411,7 @@ acceptance:
 - a seat is reclaimed only with that player's stored token.
 - host loss shows a clear state; no silent host migration.
 - e2e with the fake transport covers join, reload and rejoin.
+- relay data is limited (free plan, 500 MB a month): send only what changed after a move, never the whole state each time (full state only on join or rejoin); a test counts the bytes of a scripted 4-player game (500 actions) and keeps them under 5 MB sent by the host.
 
 commands: pnpm check && pnpm test && pnpm build
 notes: the assist layer, targeting parser and per-card scripts get cards after T-143 and a real game with the group.
