@@ -83,11 +83,12 @@ The cards are the only saturated thing on screen.
 
 | Use | Image | Note |
 | --- | --- | --- |
-| Hall | B1-1 (B1-2 for more colour in the orbs) | tomb chamber, floor circle, floating matter orbs |
-| Entrance mark + title | B2-1, with B2-2's glowing floor circle | gyroscope artifact, pentagon of orbs in front, title below; fix the orb order to W U B R G clockwise |
-| Commanders arc | B4-3 | selected card clearly nearest and largest |
-| Deck vault | B3-3 (B3-1 for the carousel layout) | |
-| Collection vortex | B5-2 | a disc of cards around a core; works as a real 3D disc we can orbit |
+| Hall | C5-2 | tomb chamber, glowing floor circle, abstract floating elements (polyhedra, light rings, spheres with matter inside, obsidian shards) |
+| Entrance mark | C1-3, with the carved, cracked circle texture of B2-1 / C1-2 | rings from B2-2, floats above a glowing circle, energy runs along the pentagon and into sockets in the rings, orbs in W U B R G order clockwise from the top |
+| Wordmark | C4-2 (direction only) | hammered gold letters in a carved stone outline, a slight arch, the O replaced by the gyroscope mark, "EDH" on a stone tablet. The final wordmark has to be redrawn as vector lettering (owner: B2 text was far too basic) before it is extruded in three.js |
+| Commanders arc | B4-2 + the glowing magic outline of B4-1 / C7-2 | softer light; the selected card tilts toward the mouse (live in 3D) |
+| Deck vault | C6-2 | symmetric arch, upright and front-facing, centre deck lit, nearer and larger |
+| Collection vortex | B5-1 | a spiral of cards in rings, which echoes the mark's rings |
 | Dissolve | A8-2 | ember edge eating the card |
 | Tab sigils | A9-4 | engraved brass coins |
 | Pod table | A5-1 | pillars of light around a round table |
