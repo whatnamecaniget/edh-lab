@@ -4,52 +4,123 @@
 // Prints, per deck (request id): games, wins, win rate with a 95 % Wilson interval, games stopped by the clock,
 // mean winning round (Forge's turn counter / 4) with a 95 % interval, mean place; and per pair of decks of one
 // commander, the paired gain: the mean over opponent groups (same opponents, seats and seed) of the first deck's
-// win share minus the second's (the later deck in budget order minus the earlier), with a 95 % interval. Groups of different runs are paired only when their
-// opponents, seats and seeds match (runs planned on the same UTC date with the same number of groups).
+// win share minus the second's (the later deck in budget order minus the earlier), with a 95 % interval.
+// Groups are keyed by their signature (the opponents in their seats, the deck's seat as "*", and the seed), not by
+// their place in the plan, so two decks of one run always pair, and decks of different runs pair only on groups
+// with the same opponents, seats and seed (runs planned on the same UTC date; other runs share no group).
+// Self-check (synthetic runs, no files):  node docs/t157-forge/analyse.mjs --self-check
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const dirs = process.argv.slice(2);
-if (dirs.length === 0) throw new Error("usage: node analyse.mjs <run dir> [<run dir>...]");
 const isArm = (seat) => /^t15[47]-/.test(seat);
 const commanderOf = (arm) => arm.split("-")[1];
 
-const records = [];
-/** Per group index: arm -> win share in that group's pod; and the group's signature per run. */
-const perGroup = new Map();
-const signatures = new Map();
-const mismatched = new Set();
-for (const dir of dirs) {
-  const byPod = new Map();
-  for (const d of readdirSync(dir)) {
-    const f = join(dir, d, "results.jsonl");
-    if (!existsSync(f)) continue;
-    for (const line of readFileSync(f, "utf8").split("\n")) {
-      if (!line.trim()) continue;
-      const r = JSON.parse(line);
-      records.push(r);
+/**
+ * Win share per deck per opponent group, keyed by the group's signature.
+ * runs: [{ plan, results }], plan as forge-plan/plan.json, results the games' records of that run.
+ * Returns Map<signature, Map<deck, [sum of win shares, runs]>>; a group whose pods have not all their games is
+ * left out for that deck. A repeated signature within one run gets a suffix so it stays a group of its own.
+ */
+function groupShares(runs) {
+  const perGroup = new Map();
+  for (const { plan, results } of runs) {
+    const byPod = new Map();
+    for (const r of results) {
       const pod = r.podId.replace(/-g\d+$/, "");
       byPod.set(pod, [...(byPod.get(pod) ?? []), r]);
     }
-  }
-  const plan = JSON.parse(readFileSync(join(dir, "forge-plan", "plan.json"), "utf8"));
-  const pods = new Map(plan.pods.map((p) => [p.id, p]));
-  plan.optimise.groups.forEach((group, gi) => {
-    const first = pods.get(group[0]);
-    const sig = JSON.stringify([first.seats.map((s) => (isArm(s) ? "*" : s)), first.seed]);
-    const prev = signatures.get(gi);
-    if (prev !== undefined && prev !== sig) mismatched.add(gi);
-    signatures.set(gi, sig);
-    const m = perGroup.get(gi) ?? new Map();
-    perGroup.set(gi, m);
-    for (const id of group) {
-      const rs = byPod.get(id) ?? [];
-      if (rs.length < plan.gamesPerPod) continue;
-      const arm = pods.get(id).seats.find(isArm);
-      m.set(arm, rs.filter((r) => r.winner !== null && r.seats[r.winner] === arm).length / rs.length);
+    const pods = new Map(plan.pods.map((p) => [p.id, p]));
+    const seen = new Map();
+    for (const group of plan.optimise.groups) {
+      const first = pods.get(group[0]);
+      const base = JSON.stringify([first.seats.map((s) => (isArm(s) ? "*" : s)), first.seed]);
+      const k = seen.get(base) ?? 0;
+      seen.set(base, k + 1);
+      const sig = k ? `${base}#${k}` : base;
+      const m = perGroup.get(sig) ?? new Map();
+      perGroup.set(sig, m);
+      for (const id of group) {
+        const rs = byPod.get(id) ?? [];
+        if (rs.length < plan.gamesPerPod) continue;
+        const arm = pods.get(id).seats.find(isArm);
+        const share = rs.filter((r) => r.winner !== null && r.seats[r.winner] === arm).length / rs.length;
+        const [sum, n] = m.get(arm) ?? [0, 0];
+        m.set(arm, [sum + share, n + 1]);
+      }
     }
-  });
+  }
+  return perGroup;
 }
+
+/** Per group both decks played: deck a's mean win share minus deck b's. */
+function pairedDiffs(perGroup, a, b) {
+  const d = [];
+  for (const m of perGroup.values()) {
+    if (!m.has(a) || !m.has(b)) continue;
+    const [sa, na] = m.get(a);
+    const [sb, nb] = m.get(b);
+    d.push(sa / na - sb / nb);
+  }
+  return d;
+}
+
+/** Synthetic runs: two decks of one run pair even when another run was planned on another date. */
+function selfCheck() {
+  const opp = ["o1", "o2", "o3"];
+  const run = (date, seeds, arms, wins) => {
+    const pods = [];
+    const groups = [];
+    const results = [];
+    seeds.forEach((seed, gi) => {
+      const ids = arms.map((arm, ai) => {
+        const id = `${date}-r${gi}${ai}`;
+        const seats = [arm, ...opp];
+        pods.push({ id, seats, seed });
+        for (let g = 0; g < 2; g++)
+          results.push({ podId: `${id}-g${g}`, seats, winner: g < wins[ai] ? 0 : 1 });
+        return id;
+      });
+      groups.push(ids);
+    });
+    return { plan: { gamesPerPod: 2, pods, optimise: { groups } }, results };
+  };
+  const a = run("2026-12-09", [11, 12], ["t157-x-500", "t157-x-2000cap"], [1, 2]);
+  const b = run("2026-12-10", [21, 22, 23], ["t157-y-500"], [0]);
+  const c = run("2026-12-09", [11, 12], ["t154-x-500"], [2]);
+  const g = groupShares([a, b, c]);
+  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  const checks = [
+    [
+      "one run's decks pair beside a run of another date",
+      pairedDiffs(g, "t157-x-2000cap", "t157-x-500"),
+      [0.5, 0.5],
+    ],
+    ["runs of the same date pair on the same groups", pairedDiffs(g, "t154-x-500", "t157-x-500"), [0.5, 0.5]],
+    ["runs of different dates share no group", pairedDiffs(g, "t157-y-500", "t157-x-500"), []],
+  ];
+  for (const [what, got, want] of checks) {
+    if (!same(got, want)) throw new Error(`self-check failed: ${what}: got ${JSON.stringify(got)}`);
+    console.log(`ok: ${what}`);
+  }
+}
+
+if (process.argv[2] === "--self-check") {
+  selfCheck();
+  process.exit(0);
+}
+const dirs = process.argv.slice(2);
+if (dirs.length === 0) throw new Error("usage: node analyse.mjs <run dir> [<run dir>...] | --self-check");
+const runs = dirs.map((dir) => {
+  const results = [];
+  for (const d of readdirSync(dir)) {
+    const f = join(dir, d, "results.jsonl");
+    if (!existsSync(f)) continue;
+    for (const line of readFileSync(f, "utf8").split("\n")) if (line.trim()) results.push(JSON.parse(line));
+  }
+  return { plan: JSON.parse(readFileSync(join(dir, "forge-plan", "plan.json"), "utf8")), results };
+});
+const records = runs.flatMap((r) => r.results);
+const perGroup = groupShares(runs);
 
 const wilson = (k, n) => {
   if (!n) return [0, 0, 1];
@@ -98,12 +169,8 @@ lines.push("", "| Comparison | Groups | Paired gain, win share points [95% CI] |
 for (const [i, a] of arms.entries()) {
   for (const b of arms.slice(0, i)) {
     if (commanderOf(a) !== commanderOf(b)) continue;
-    const d = [];
-    for (const [gi, m] of perGroup)
-      if (!mismatched.has(gi) && m.has(a) && m.has(b)) d.push(m.get(a) - m.get(b));
+    const d = pairedDiffs(perGroup, a, b);
     if (d.length) lines.push(`| ${a} vs ${b} | ${d.length} | ${pts(meanCi(d))} |`);
   }
 }
-if (mismatched.size)
-  lines.push("", `${mismatched.size} group(s) differ between runs: left out of the paired gains.`);
 console.log(lines.join("\n"));

@@ -206,15 +206,21 @@ fix apply at every budget, and they change small-budget decks against main.
 
 Owner, 2026-12-09: keep the expensive view's weight near its 500 EUR level instead of letting it rise to 1 at
 2000 EUR, and check whether fast mana makes decks win more. Branch t/T-157. Same data snapshot as T-154 (data
-branch 2026-12-08) and the same stand-in collections, so the decks without the cap are exactly T-154's.
+branch commit f05351601ac4130cf5e613e62e3e129fb1c2dcfc, the weekly build of 2026-12-08 22:29 UTC, card data built
+2026-12-08 06:27 UTC; cards.json.gz blob 016d2d0f) and the same stand-in collections, so the decks without the cap
+are exactly T-154's. The `data` branch is replaced on every publish, so that commit is not on it any more: the
+nightly of 2026-12-09 03:30 UTC changed cards.json.gz (blob c399c51d), and today's data builds different
+decks (other deck keys for 9 of the 12 Forge decks). The EDHREC, expensive-view, combo and role files are the same
+blobs in both.
 
 ### What changed
 
 - The weight is now `expensiveWeightFor(budget)` = budgetEase(min(budget, 500)): 0 up to 100 EUR, about 0.23 at
-  200, 0.54 from 500 EUR up (before: 0.77 at 1000, 1 from 2000). Only this weight is held; the other limits still
-  ease up to 2000 EUR (the price penalty on buys, the inclusion floor, the ramp and tutor caps). The builder
-  (`packages/core/src/build/build.ts`) and the upgrader page (`Upgrader.svelte`) use the same function. No UI text
-  mentioned the weight, so no copy changed.
+  200, 0.54 from 500 EUR up (before: 0.77 at 1000, 1 from 2000). The upgrader page rounds the weight to steps of
+  0.05, so from 500 EUR up it uses 0.55, the same value as at 500: the cap holds there too. Only this weight is
+  held; the other limits still ease up to 2000 EUR (the price penalty on buys, the inclusion floor, the ramp and
+  tutor caps). The builder (`packages/core/src/build/build.ts`) and the upgrader page (`Upgrader.svelte`) use the
+  same function. No UI text mentioned the weight, so no copy changed.
 - Tests (`packages/core/test/upgrade/expensive.test.ts`, "T-157"): the weight equals budgetEase up to 500 EUR and
   stays at its 500 EUR value above; a card only a higher weight would buy is not bought at 1000, 2000 or 5000 EUR;
   a card the 500 EUR weight buys still is; builds up to 500 EUR equal the builder with budgetEase as before. Two
@@ -334,7 +340,8 @@ with no role. Ancient Tomb counts as ramp here, so those decks have 38 lands.
 | Krenko       | seven (Chrome Mox is already in the 500 EUR deck) | Mana Echoes, Patchwork Banner, Heraldic Banner, Patriar's Seal, Treasure Nabber, Arcane Signet, Howlsquad Heavy                                        |
 
 The package adds about €1,660 of cards (Mox Diamond alone €809). Things to keep in mind when reading the games:
-Edgar's package removes all its Talismans and Signets, so its colours come from lands alone; Atraxa's removes its
+Edgar's package removes its three Talismans, both guild Signets, Fellwar Stone and Patchwork Banner (it keeps Sol
+Ring and Arcane Signet), so beyond those two rocks its colours come from lands alone; Atraxa's removes its
 land ramp and Birds of Paradise; Krenko's removes two goblins (Treasure Nabber, Howlsquad Heavy). Mox Opal needs
 three artifacts (these decks have few), Mox Amber a legendary creature or planeswalker on the battlefield, Mox
 Diamond a land to discard, Chrome Mox a card to imprint, and Mana Vault does not untap by itself and deals damage:
@@ -368,10 +375,11 @@ gh workflow run forge-nightly.yml --json < docs/t157-forge/krenko.inputs.json
 ```
 
 Each run takes about 1 h 35 min (T-154's four-deck run 48232921827: 1 h 35 min), so about 5 hours for all three;
-keep them clear of 04:23 UTC. Planning all three on one UTC date is not required (each commander's decks are in one
-run) but lets the analysis pair across runs. Each run publishes only `forge/optimise-<date>-<experiment>.json.gz`,
-its `.summary.json` and the optimise totals on `data` (T-156); the night's results, latest.json and summary.json
-are left alone.
+keep them clear of 04:23 UTC. The runs need not be planned on one UTC date: each commander's four decks are in one
+run and always pair. The analysis keys opponent groups by their opponents, seats and seed, and the seeds follow the
+plan's UTC date, so decks of different runs pair only when those runs were planned on the same date. Each run
+publishes only `forge/optimise-<date>-<experiment>.json.gz`, its `.summary.json` and the optimise totals on `data`
+(T-156); the night's results, latest.json and summary.json are left alone.
 
 **Reading the results**: the optimise files hold wins per deck but no winning turns, so read the run artifacts
 (forge-plan is kept 3 days, the shards 14):

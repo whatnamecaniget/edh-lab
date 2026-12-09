@@ -10,6 +10,12 @@
 // One request per commander (4 decks x 360 games = 1440), so each commander's decks meet the same opponents in
 // the same seats with the same seeds.
 //
+// Data: the committed inputs files were built from the data branch commit f05351601ac4130cf5e613e62e3e129fb1c2dcfc
+// (weekly build 2026-12-08 22:29 UTC, the snapshot T-154 used; blobs: cards.json.gz 016d2d0f, edhrec.json.gz
+// 719304b6, edhrec-expensive.json.gz 9b6242d5, combos.json.gz e2eaf1e9, roles.json 175a0455). The data branch is
+// replaced on every publish, so that commit is no longer on it; today's data (nightly 2026-12-09 03:30 UTC on, new
+// cards.json.gz) builds different decks, with other deck keys. Rebuild only from those files to get the same decks.
+//
 // Usage (from the repo root; the uncapped builder is main before T-157, e.g. 50a0676):
 //   git archive 50a0676 packages/core | tar -x -C <nocapDir>
 //   node --experimental-transform-types --no-warnings docs/t157-forge/make-requests.mjs \
