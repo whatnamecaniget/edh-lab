@@ -1,4 +1,5 @@
 /** How the pod table talks to other browsers. The WebRTC adapter and the test fake both implement this. */
+import type { TurnServer } from "./turn";
 
 export const MAX_PLAYERS = 4;
 /** Largest message either side accepts: a full chat history with every character escaped still fits. */
@@ -15,6 +16,8 @@ export interface RoomKey {
 export type TransportProblem = "peer-connect-failed" | "relay-failed" | "secret-mismatch" | "room-full";
 
 export interface JoinOptions extends RoomKey {
+  /** TURN relay for networks that block direct connections. */
+  turn?: TurnServer[];
   onProblem?: (problem: TransportProblem) => void;
 }
 

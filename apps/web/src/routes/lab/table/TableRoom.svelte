@@ -9,24 +9,42 @@ import { MAX_PLAYERS } from "$lib/table/net/transport";
 type Props = {
   view: TableView;
   link: string;
+  /** A TURN relay is in use. */
+  relayed: boolean;
+  /** This browser refuses the relay that was set. */
+  rejected: boolean;
+  /** The invite link carries a relay login. */
+  shared: boolean;
   oncount: (by: 1 | -1) => void;
   onchat: (text: string) => void;
   onretry: () => void;
   onleave: () => void;
 };
-let { view, link, oncount, onchat, onretry, onleave }: Props = $props();
+let { view, link, relayed, rejected, shared, oncount, onchat, onretry, onleave }: Props = $props();
 
 const FAILURES: Record<Problem | "timeout", string> = {
   timeout:
     "Check the host still has the table open. Some mobile and office networks block direct connections, so try another network too.",
   "peer-connect-failed":
     "The other player was found, but your two networks would not connect directly. Try another network, for example home Wi-Fi.",
-  "relay-failed": "The public relays could not be reached. Check your internet connection.",
+  "relay-failed":
+    "The public servers that introduce players could not be reached. Check your internet connection.",
   "secret-mismatch": "This link does not match the table. Ask the host for a fresh invite.",
   "room-full": `This table may already have ${MAX_PLAYERS} players.`,
   unavailable:
     "Could not start the connection in this browser. Try an up-to-date browser, then reload the page.",
 };
+
+/** Only for failures a relay can fix. */
+const relayHint = $derived(
+  relayed || (view.problem !== null && view.problem !== "peer-connect-failed")
+    ? ""
+    : rejected
+      ? " This browser refuses the relay, so it was not used."
+      : view.role === "host"
+        ? " No relay is set. Leave the table, add one and send the new link."
+        : " No relay is set. Ask the host to add one and send a new link, or leave and add your own.",
+);
 
 let draft = $state("");
 let copied = $state(false);
@@ -82,12 +100,12 @@ async function copy(): Promise<void> {
 
 	{#if view.status === "failed"}
 		<div class="problem">
-			<Banner tone="error" title="Could not connect">{FAILURES[view.problem ?? "timeout"]}</Banner>
+			<Banner tone="error" title="Could not connect">{FAILURES[view.problem ?? "timeout"]}{relayHint}</Banner>
 			<Button variant="primary" onclick={onretry}>Try again</Button>
 		</div>
 	{:else if view.slow}
 		<div class="problem">
-			<Banner tone="warn" title="Nobody has connected yet">Check your friends opened the link and pressed Join. {view.problem ? FAILURES[view.problem] : ""}</Banner>
+			<Banner tone="warn" title="Nobody has connected yet">Check your friends opened the link and pressed Join. {view.problem ? FAILURES[view.problem] : ""}{relayHint}</Banner>
 			<Button onclick={onretry}>Try again</Button>
 		</div>
 	{/if}
@@ -100,7 +118,7 @@ async function copy(): Promise<void> {
 				<input id="invite-link" bind:this={field} readonly value={link} onfocus={(e) => e.currentTarget.select()} />
 				<Button onclick={() => void copy()}>{copied ? "Copied" : "Copy"}</Button>
 			</div>
-			<p class="hint">Anyone with this link can join. Everyone at the table can see your IP address.</p>
+			<p class="hint">Anyone with this link can join. Everyone at the table can see your IP address.{shared ? " The link also lets them use the relay's quota." : ""}</p>
 		</Panel>
 
 		<div class="play">

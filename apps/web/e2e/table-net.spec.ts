@@ -22,7 +22,9 @@ function fakeTransport(): void {
         for (const handler of peers) handler(peer, change);
       };
       return {
-        async join({ roomId, secret }: { roomId: string; secret: string }) {
+        async join({ roomId, secret, turn }: { roomId: string; secret: string; turn?: unknown }) {
+          // What the page asked the transport to use as a relay.
+          Object.assign(window, { __podTableTurn: turn });
           channel = new BroadcastChannel(`${roomId}.${secret}`);
           channel.onmessage = ({ data }) => {
             if (data.to && data.to !== id) return;
@@ -74,6 +76,43 @@ async function guest(context: BrowserContext, link: string): Promise<Page> {
   const page = await open(context, link);
   await page.getByRole("button", { name: "Join table" }).click();
   return page;
+}
+
+// Made-up relay and login, shaped like what the dashboard copies. No real login belongs in the repo.
+const paste = (host: string, user = "test-user") => `iceServers: [
+      { urls: "stun:stun.${host}:80" },
+      { urls: "turn:${host}:80", username: "${user}", credential: "test-pass" },
+      { urls: "turns:${host}:443?transport=tcp", username: "${user}", credential: "test-pass" },
+  ],`;
+const relay = (host: string, user = "test-user") => [
+  { urls: [`turn:${host}:80`, `turns:${host}:443?transport=tcp`], username: user, credential: "test-pass" },
+];
+const joinedWith = (page: Page) =>
+  page.evaluate(() => (window as Window & { __podTableTurn?: unknown }).__podTableTurn);
+const relayState = (page: Page) => page.getByTestId("relay-state");
+const stored = (page: Page) => page.evaluate(() => localStorage.getItem("pod-table-turn"));
+
+async function saveRelay(page: Page, text = paste("relay.example.test")): Promise<void> {
+  await page.getByText(/^(Add your relay|Replace the relay)$/).click();
+  await page.getByLabel("Relay ICE servers").fill(text);
+  await page.getByRole("button", { name: "Save relay" }).click();
+}
+
+/** Stands in for the browser's connection during "Check relay", so no test talks to a relay. */
+function fakeGathering(types: string[]): void {
+  window.RTCPeerConnection = class {
+    onicecandidate: ((event: unknown) => void) | null = null;
+    createDataChannel() {}
+    async createOffer() {
+      return {};
+    }
+    async setLocalDescription() {
+      for (const type of types)
+        this.onicecandidate?.({ candidate: { candidate: `candidate:1 typ ${type}` } });
+      this.onicecandidate?.({ candidate: null });
+    }
+    close() {}
+  } as unknown as typeof RTCPeerConnection;
 }
 
 const status = (page: Page) => page.getByTestId("table-status");
@@ -144,6 +183,152 @@ test("a connection that never happens says so and offers a retry", async ({ cont
   await expect(status(page)).toContainText("Connecting");
 });
 
+test("a saved relay stays in this browser, travels in the invite link and can be removed", async ({
+  context,
+  browser,
+}) => {
+  const page = await open(context);
+  await expect(relayState(page)).toContainText("No relay set");
+  await saveRelay(page, "not a relay");
+  await expect(page.getByRole("alert")).toContainText("Could not read that");
+  await page.getByLabel("Relay ICE servers").fill(paste("relay.example.test"));
+  await page.getByRole("button", { name: "Save relay" }).click();
+  await expect(relayState(page)).toContainText("Relay set: relay.example.test");
+  expect(await page.content()).not.toContain("test-pass");
+  await page.reload();
+  await hydrated(page);
+  await expect(relayState(page)).toContainText("Relay set");
+  await expect(page.getByText(/may pass through the relay provider/)).toBeVisible();
+  await expect(page.getByText(/use the relay's quota/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Create a table" }).click();
+  const link = await page.getByLabel("Invite link").inputValue();
+  expect(new URL(link).search).toBe("");
+  expect(new URL(link).hash).toMatch(/^#r=[\w-]{22}&k=[\w-]{43}&t=[\w-]+$/);
+  expect(await joinedWith(page)).toEqual(relay("relay.example.test"));
+
+  // A friend on another machine: nothing saved, nothing to set up.
+  const away = await browser.newContext();
+  await away.addInitScript(fakeTransport);
+  const friend = await open(away, link);
+  await expect(relayState(friend)).toContainText("This invite brings the host's relay");
+  await expect(friend.getByText(/may pass through the relay provider/)).toBeVisible();
+  await friend.getByRole("button", { name: "Join table" }).click();
+  expect(await joinedWith(friend)).toEqual(relay("relay.example.test"));
+  expect(await stored(friend)).toBeNull();
+  await away.close();
+
+  await page.getByRole("button", { name: "Leave table" }).click();
+  await page.getByRole("button", { name: "Remove relay" }).click();
+  await expect(relayState(page)).toContainText("No relay set");
+  expect(await stored(page)).toBeNull();
+  await page.getByRole("button", { name: "Reopen your table" }).click();
+  await expect(page.getByLabel("Invite link")).toHaveValue(link.split("&t=")[0] ?? "");
+  expect(await joinedWith(page)).toBeUndefined();
+});
+
+test("a guest's own relay is neither overwritten nor shared", async ({ context, browser }) => {
+  const away = await browser.newContext();
+  await away.addInitScript(fakeTransport);
+  const owner = await open(away);
+  await saveRelay(owner, paste("host.example.test", "host-user"));
+  await owner.getByRole("button", { name: "Create a table" }).click();
+  const link = await owner.getByLabel("Invite link").inputValue();
+  await away.close();
+
+  const own = await open(context);
+  await saveRelay(own, paste("mine.example.test", "my-user"));
+  const before = await stored(own);
+
+  // A link with the host's relay: use it, keep ours.
+  await own.goto(link);
+  await hydrated(own);
+  await own.getByRole("button", { name: "Join table" }).click();
+  await expect(status(own)).toContainText("Connecting");
+  expect(await joinedWith(own)).toEqual(relay("host.example.test", "host-user"));
+  expect(await stored(own)).toBe(before);
+
+  // A link without one: ours helps us connect, and stays out of the link.
+  const plain = link.split("&t=")[0] ?? "";
+  const hostPage = await open(context, plain);
+  await hostPage.evaluate(() => localStorage.removeItem("pod-table-turn"));
+  await hostPage.evaluate((value) => localStorage.setItem("pod-table-turn", value ?? ""), before);
+  await hostPage.getByRole("button", { name: "Join table" }).click();
+  expect(await joinedWith(hostPage)).toEqual(relay("mine.example.test", "my-user"));
+  expect(hostPage.url()).toBe(plain);
+});
+
+test("a damaged relay part is ignored and the table still joins", async ({ context }) => {
+  const a = await host(context);
+  for (const extra of ["&t=%%%", `&t=${"A".repeat(20_000)}`]) {
+    const b = await open(context, `${a.link}${extra}`);
+    await expect(relayState(b)).toContainText("No relay set");
+    await b.getByRole("button", { name: "Join table" }).click();
+    await expect(status(b)).toContainText("Connected");
+    expect(await joinedWith(b)).toBeUndefined();
+    await b.close();
+  }
+});
+
+test("check relay says in plain words whether the relay answered", async ({ context }) => {
+  for (const [types, words] of [
+    [["relay"], "The relay works"],
+    [["host", "srflx"], "gave no relay address"],
+  ] as const) {
+    const page = await context.newPage();
+    await page.addInitScript(fakeGathering, [...types]);
+    await page.goto(TABLE);
+    await hydrated(page);
+    await page.evaluate(() => localStorage.removeItem("pod-table-turn"));
+    await page.reload();
+    await hydrated(page);
+    await expect(page.getByRole("button", { name: "Check relay" })).toHaveCount(0);
+    await saveRelay(page);
+    await page.getByRole("button", { name: "Check relay" }).click();
+    await expect(page.getByTestId("relay-check")).toContainText(words);
+    await page.close();
+  }
+});
+
+test("a relay the browser refuses is shown as not used", async ({ context }) => {
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    window.RTCPeerConnection = class {
+      constructor() {
+        throw new SyntaxError("bad ICE server");
+      }
+    } as unknown as typeof RTCPeerConnection;
+  });
+  await page.clock.install();
+  await page.goto(`${TABLE}#r=${"a".repeat(22)}&k=${"b".repeat(43)}`);
+  await hydrated(page);
+  await saveRelay(page);
+  await expect(relayState(page)).toContainText("is not used");
+  await expect(relayState(page)).not.toContainText("Relay set");
+  await expect(page.getByRole("button", { name: "Check relay" })).toHaveCount(0);
+  await expect(page.getByText(/may pass through the relay provider/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Join table" }).click();
+  expect(await joinedWith(page)).toBeUndefined();
+  await page.clock.fastForward(31_000);
+  await expect(page.getByRole("alert")).toContainText("refuses the relay");
+});
+
+test("a failed connection suggests a relay only when none is set", async ({ context }) => {
+  const page = await context.newPage();
+  await page.clock.install();
+  await page.goto(`${TABLE}#r=${"a".repeat(22)}&k=${"b".repeat(43)}`);
+  await hydrated(page);
+  await page.getByRole("button", { name: "Join table" }).click();
+  await page.clock.fastForward(31_000);
+  await expect(page.getByRole("alert")).toContainText("No relay is set");
+  await page.getByRole("button", { name: "Leave table" }).click();
+  await saveRelay(page);
+  await page.getByRole("button", { name: "Join table" }).click();
+  await page.clock.fastForward(31_000);
+  await expect(page.getByRole("alert")).toContainText("Could not connect");
+  await expect(page.getByRole("alert")).not.toContainText("No relay is set");
+});
+
 test("an incomplete invite link is reported", async ({ context }) => {
   const page = await open(context, `${TABLE}#r=abc`);
   await expect(page.getByRole("alert")).toContainText("incomplete");
@@ -181,6 +366,11 @@ for (const theme of ["dark", "light"] as const) {
       const { violations } = await new AxeBuilder({ page }).analyze();
       const bad = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
       expect(bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+      // A scrolled page would put the sticky header in the middle of a full-page shot.
+      await page.evaluate(() => {
+        (document.activeElement as HTMLElement | null)?.blur();
+        scrollTo(0, 0);
+      });
       for (const width of [390, 768, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         await page.screenshot({ path: `${SHOTS}/table-${name}-${width}-${theme}.png`, fullPage: true });
@@ -200,6 +390,22 @@ for (const theme of ["dark", "light"] as const) {
 
     const lobby = await open(context);
     await check(lobby, "lobby");
+    await lobby.getByText("Add your relay").click();
+    await lobby.getByLabel("Relay ICE servers").fill("hello");
+    await lobby.getByRole("button", { name: "Save relay" }).click();
+    await check(lobby, "relay-bad-paste");
+    await lobby.getByLabel("Relay ICE servers").fill(paste("global.relay.example.test"));
+    await lobby.getByRole("button", { name: "Save relay" }).click();
+    await expect(relayState(lobby)).toContainText("Relay set");
+    await check(lobby, "relay-set");
+    await lobby.getByRole("button", { name: "Create a table" }).click();
+    const withRelay = await lobby.getByLabel("Invite link").inputValue();
+    await check(lobby, "relay-waiting");
+    await lobby.getByRole("button", { name: "Leave table" }).click();
+    await lobby.getByRole("button", { name: "Remove relay" }).click();
+    const invited = await open(context, withRelay);
+    await check(invited, "relay-invited");
+    await invited.close();
     const a = await host(context);
     await check(a.page, "waiting");
     const b = await guest(context, a.link);

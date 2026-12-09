@@ -41,8 +41,38 @@ the handshake.
 
 Only the adapter file would change.
 
+## TURN relay (T-155, owner's choice 2026-12-09)
+
+Metered's free plan: 500 MB a month, no card. Cloudflare's TURN was not chosen because it needs a server of ours to
+mint short-lived logins.
+
+Setup, once, by the host:
+
+1. In the Metered dashboard open "TURN Server & SFU", then "Credentials".
+2. Press "Create Credential", then copy the server array. Depending on the dashboard layout that is the "ICE" button,
+   or "Get credential" and then "Show ICE Servers Array". The whole `new RTCPeerConnection({ iceServers: ... })`
+   snippet from Metered's docs can be pasted too.
+3. On `/edh-lab/lab/table/` open "Add your relay", paste, press "Save relay", then "Check relay".
+
+How it is handled:
+
+- The login is never in the repo, the build or a GitHub secret. It is saved in the host's browser (localStorage) and
+  can be removed there.
+- The invite link carries it in the URL fragment (`&t=`, base64url, not encrypted), so guests set nothing up. Anyone
+  holding a link can use the relay's quota, and keeps being able to until the credential is deleted in the dashboard.
+  Removing it from the browser does not revoke old links.
+- Because it is part of the address, the login also stays in the browser history of the host and of every guest (and in
+  synced history, if they use it).
+- A guest uses the link's relay and does not save it. A guest's own saved relay is used only when the link has none,
+  and never goes into a link they share.
+- Pasted text is read by a small data-only parser (`literal.ts`), never evaluated. Only `turn:` and `turns:` addresses
+  with a username and credential are kept: at most 8 addresses and 2 logins.
+- Trystero gets it as `turnConfig`, which is added to its default STUN servers.
+
 ## What others can see
 
+- With a relay, table traffic may pass through the relay provider (still encrypted by WebRTC), and the provider sees the
+  IP addresses of those who use it.
 - Players in a room see each other's IP address.
 - The public relays see each player's IP address, the web address of the site the page came from, timing, and hashed
   topic names. The app id is the neutral `pod-table-v1`; no names or card data are sent.
@@ -58,8 +88,7 @@ This does **not** test the hard part: all peers were on one machine, so no NAT o
 
 ## Limits
 
-- No free TURN relay: some mobile (carrier NAT) and strict office networks will not connect. A TURN service would need
-  an account, so it is a decision for the owner.
+- Without a TURN relay (above) some mobile (carrier NAT) and strict office networks will not connect.
 - After 30 s the page says it could not connect, with "Try again". It keeps listening, so a late connection still works.
 - A guest trusts the first peer that sends table state as the host. Anyone holding the invite link could pose as host.
   T-143 (seat tokens) should close this before hidden hands travel over it.
@@ -68,5 +97,6 @@ This does **not** test the hard part: all peers were on one machine, so no NAT o
 
 ## Owner test (decides whether to continue)
 
-Two homes plus one phone on mobile data (Wi-Fi off). Host creates the table, sends the link, everyone presses Join.
+Add the relay first (above). Two homes plus one phone on mobile data (Wi-Fi off). Host creates the table, sends the
+link, everyone presses Join.
 Note for each device: did it connect, how long, and what message appeared if not.
