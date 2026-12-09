@@ -1445,7 +1445,7 @@ commands: pnpm check && pnpm test && pnpm build
 
 ### T-156 Optimiser runs must not overwrite the night's Forge results
 
-phase: P2 · priority: 2 · deps: none · model: sonnet/medium (review opus/high) · status: todo
+phase: P2 · priority: 2 · deps: none · model: sonnet/medium (review opus/high) · status: done (50a0676; optimise runs write optimise-DATE-EXPERIMENT.json.gz plus optimise-DATE-EXPERIMENT.summary.json only; still to check after the 04:23 UTC nightly that forge/latest.json is the night's round robin; follow-up: plan.ts still plays a wasted round robin on optimise dispatches)
 paths: the merge tool of T-094 (find it with git grep "latest.json" in packages/forge-runner and .github/workflows), its tests
 goal: Found in the T-154 review: an optimiser-request run (the Atraxa experiment) replaced forge/results-DATE.json.gz and forge/latest.json on the data branch, so the Forge page showed 1,800 experiment games instead of the night's round robin (run 48239932838 lost). The guide's matchup reader also reads latest.json.
 acceptance:
@@ -1458,7 +1458,7 @@ commands: pnpm check && pnpm test && pnpm build
 
 ### T-157 Hold the expensive-deck weight near its 500 EUR level, and test fast mana
 
-phase: P2 · priority: 1 · deps: T-154 · model: opus/high (review opus/high) · status: todo
+phase: P2 · priority: 1 · deps: T-154 · model: opus/high (review opus/high) · status: in progress (cap merged 207a2cf; Forge A/B runs dispatched 2026-12-09 from docs/t157-forge/*.inputs.json: Edgar 48335123683, Atraxa 48335214515, Krenko to dispatch when Edgar completes; then gh run download, node docs/t157-forge/analyse.mjs, write the results section in docs/upgrade-budget-report.md)
 paths: packages/core/src/upgrade/expensive.ts, packages/core/src/build/, packages/core/src/upgrade/, packages/core/test/, docs/upgrade-budget-report.md, the Forge workflow inputs (reuse the T-154 optimiser-request runs)
 goal: Owner, 2026-12-09: keep the expensive view's weight near its 500 EUR level (0.54), instead of rising to 1 at 2000 EUR. Owner's doubt: fast mana (Moxen, Mana Vault, Chrome Mox, Ancient Tomb, Grim Monolith) should make decks win earlier, yet 1000 EUR won less than 500 for Edgar and Atraxa. The T-154 decks hold almost no fast mana below 2000 EUR (Mana Crypt and Jeweled Lotus are banned in Commander), so the drop is tutors and tax engines replacing creatures and removal, not fast mana.
 acceptance:
