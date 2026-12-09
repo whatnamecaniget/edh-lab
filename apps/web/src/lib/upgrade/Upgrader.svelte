@@ -1,11 +1,11 @@
 <script lang="ts">
 import {
   type BuiltDeck,
-  budgetEase,
   type ComboInput,
   type CompactCard,
   EASE_FROM_EUR,
   type EdhrecExpensiveInput,
+  expensiveWeightFor,
   planUpgrades,
   toCardmarketWants,
   toCsv,
@@ -86,11 +86,12 @@ $effect(() => {
   return () => clearTimeout(t);
 });
 /**
- * How much the expensive view counts: as the builder weighs it (budgetEase), in steps of 0.05. Each new weight
- * makes a new plan, so it applies once the slider rests (like the per-card limit); until then the last plan
- * answers for the new budget.
+ * How much the expensive view counts: as the builder weighs it (expensiveWeightFor: it rises up to 500 EUR, then
+ * holds), in steps of 0.05. Each new weight makes a new plan, so it applies once the slider rests (like the
+ * per-card limit); until then the last plan answers for the new budget.
+ * Rounded so, the weight from 500 EUR up is 0.55 (the builder's 0.54): the same at 500 and above, so the cap holds.
  */
-const wantedWeight = $derived(expensive ? Math.round(budgetEase(budget) * 20) / 20 : 0);
+const wantedWeight = $derived(expensive ? Math.round(expensiveWeightFor(budget) * 20) / 20 : 0);
 let expensiveWeight = $state(0);
 $effect(() => {
   const next = wantedWeight;

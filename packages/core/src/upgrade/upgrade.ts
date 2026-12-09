@@ -125,7 +125,7 @@ export interface UpgradeOptions {
    * candidates. Default: none.
    */
   expensive?: EdhrecExpensiveInput;
-  /** How much the expensive view counts, 0..1 (the builder passes budgetEase of its budget). Default 1. */
+  /** How much the expensive view counts, 0..1 (the builder passes expensiveWeightFor of its budget). Default 1. */
   expensiveWeight?: number;
   /** Commander Spellbook combos: a listed card that completes one with what is in the deck counts more. */
   combos?: readonly ComboInput[];

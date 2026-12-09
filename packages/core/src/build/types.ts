@@ -59,7 +59,8 @@ export interface BuildOptions {
   upgrades?: boolean;
   /**
    * EDHREC's expensive view (`edhrec-expensive.json.gz`, T-154): in the upgrade stage, cards the most
-   * expensive decks of the commander play count more, as far as the budget eases the limits (budgetEase).
+   * expensive decks of the commander play count more, as far as the budget eases the limits, up to its 500 EUR
+   * level (expensiveWeightFor, T-157).
    */
   expensive?: EdhrecExpensiveInput;
 }

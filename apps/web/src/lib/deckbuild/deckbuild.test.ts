@@ -209,7 +209,8 @@ describe("T-154: what expensive decks play", () => {
   it("a big budget buys a card only the expensive decks play; a budget up to 100 EUR builds as without them", () => {
     const dear = { ...(reds[0] as CompactCard), oid: "dear-1", name: "Dear Test", eur: 300 };
     const pool = new Map([...inputs.cards, [dear.oid, dear]]);
-    const expensive = { commanders: { cmd: { deckCount: 900, cards: [[dear.oid, 80, 0.3] as const] } } };
+    // T-157: from 500 EUR the expensive view counts at its 500 EUR weight (about 0.54), so the card needs a strong lift.
+    const expensive = { commanders: { cmd: { deckCount: 5000, cards: [[dear.oid, 100, 0.3] as const] } } };
     const big = generate(cmdr, { ...params, budgetEur: 2000 }, { ...inputs, cards: pool, expensive });
     expect(big.upgrades?.some((u) => u.card.oid === dear.oid)).toBe(true);
     const small = generate(cmdr, { ...params, budgetEur: 100 }, { ...inputs, cards: pool, expensive });

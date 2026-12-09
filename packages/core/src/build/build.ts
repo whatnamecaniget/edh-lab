@@ -33,7 +33,8 @@
  *    owned card fill in; what still cannot be filled is reported as a shortfall.
  * Every pick carries a reason; shortfalls are reported, never patched with illegal cards.
  * 5. With budget left: upgrades (upgrades.ts), swaps judged by how much better they make the deck, at any
- *    price; with `expensive`, what the most expensive decks of the commander play counts as the budget eases.
+ *    price; with `expensive`, what the most expensive decks of the commander play counts as the budget eases,
+ *    up to its 500 EUR level (expensiveWeightFor, T-157).
  * Ramp and tutor caps ease with the budget (easeTargets).
  */
 import type { ColourString, CompactCard } from "../card.ts";
@@ -94,6 +95,19 @@ export const EASE_TO_EUR = 2000;
 export function budgetEase(budgetEur: number): number {
   if (!Number.isFinite(budgetEur) || budgetEur <= EASE_FROM_EUR) return 0;
   return Math.min(1, Math.log(budgetEur / EASE_FROM_EUR) / Math.log(EASE_TO_EUR / EASE_FROM_EUR));
+}
+
+/** The budget above which what expensive decks play counts no more (owner, T-157). */
+export const EXPENSIVE_CAP_EUR = 500;
+
+/**
+ * How much what the most expensive decks play counts at a budget (T-157): budgetEase up to EXPENSIVE_CAP_EUR,
+ * then held at its value there (about 0.54). In Forge (T-154), Edgar's and Atraxa's 500 EUR decks won more
+ * than their 1000 EUR ones, whose higher weight traded creatures and removal for tutors and tax engines. The
+ * other limits (price penalty, inclusion floor, ramp and tutor caps) still ease up to EASE_TO_EUR.
+ */
+export function expensiveWeightFor(budgetEur: number): number {
+  return budgetEase(Math.min(budgetEur, EXPENSIVE_CAP_EUR));
 }
 const FULL_BUCKET_FACTOR = 0.6;
 const FIXING_BONUS = 0.15;
@@ -704,8 +718,10 @@ export function buildDeck(
     exclude: [...cfg.exclude],
     roleTags: cfg.roleTags,
     combos: cfg.combos,
-    // What expensive decks play counts as far as the whole budget eases the limits: not at all up to
-    // EASE_FROM_EUR, so small budgets build as before.
-    ...(opts.expensive ? { expensive: opts.expensive, expensiveWeight: budgetEase(cfg.budgetEur) } : {}),
+    // What expensive decks play counts as far as the whole budget eases the limits, held at its
+    // EXPENSIVE_CAP_EUR level above it (T-157): not at all up to EASE_FROM_EUR, so small budgets build as before.
+    ...(opts.expensive
+      ? { expensive: opts.expensive, expensiveWeight: expensiveWeightFor(cfg.budgetEur) }
+      : {}),
   });
 }
