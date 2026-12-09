@@ -172,8 +172,7 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 					onpointerleave={() => world?.hoverOrb(-1)}
 				>
 					{#if nav === "hud"}<span class="br tl"></span><span class="br tr"></span><span class="br bl"></span><span class="br br2"></span>{/if}
-					<span class="idx">0{c.i + 1}</span>
-					<span class="name">{TABS[c.i].name}</span>
+					<span class="head"><span class="idx">0{c.i + 1}</span><span class="name">{TABS[c.i].name}</span></span>
 					<span class="sub">{TABS[c.i].sub}</span>
 				</button>
 			{/each}
@@ -456,15 +455,20 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 		text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
 		text-align: left;
 		cursor: pointer;
-		display: grid;
-		grid-template-columns: auto auto;
-		column-gap: 0.5rem;
-		align-items: baseline;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
 		padding: 0.45rem 0.8rem;
 	}
 	.label.left {
 		transform: translate(-100%, -50%);
 		text-align: right;
+		align-items: flex-end;
+	}
+	.label .head {
+		display: flex;
+		gap: 0.5rem;
+		align-items: baseline;
 	}
 	.label .idx {
 		font-size: 0.62rem;
@@ -564,7 +568,7 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 	}
 	.nav-line .label::after {
 		content: "";
-		grid-column: 1 / -1;
+		align-self: stretch;
 		height: 1px;
 		background: #e8b56a;
 		transform: scaleX(0);
