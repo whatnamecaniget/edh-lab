@@ -49,22 +49,27 @@ middle, a backlight behind the cards, sparks drifting). Make the world itself qu
 light coming mostly from the cards, the nucleus and the mana colours, with a vignette and shallow depth of field.
 The cards are the only saturated thing on screen.
 
-1. **Entrance: the nucleus.** An original mark: five discs in the W U B R G mana colours orbiting a bright core,
-   with sparks and arcs between them. Space, click or tap starts it. The discs split apart and the camera passes
-   through the core. Your top-value cards orbit, then five sigils appear: Collection, Commanders, Decks, Pod, Lab.
-   *Not a modified Magic logo.* Wizards' Fan Content Policy allows its logos only unaltered and never in a way that
-   suggests endorsement, so a "twist on the MTG logo" is the one thing in the brief we should not do.
-   The five-colour pentagon plus mana-font symbols reads as Magic without using the trademark.
+1. **Entrance: the hall and the mark.** (Owner direction, 2026-12-09.) The lab is not literal: it is an ancient
+   tomb, a round carved-stone chamber with a glowing alchemy circle on the floor. Instead of vials and benches,
+   orbs and jewels of physical matter float around the room (geode, molten metal, water, mossy stone, obsidian),
+   each wrapped in magic particles. On entry (space) the camera moves into the hall and closes up on the circle.
+   In its centre floats **the mark**: an artifact like a gyroscope sphere (nested gimbal rings, polished brass and
+   steel, spinning on different axes; reference `edh-lab-art/ref/gyroscope.jpg`) with an energy core. In front of
+   it five crystal orbs levitate and spin, forming a pentagon in colour-pie order (W top, then U, B, R, G
+   clockwise), connected to each other and to the core by arcs of energy. Below it, bevelled 3D gold title
+   lettering with dark enamel reads **"EDH Playground"**. We use our own display font, extruded in three.js, not
+   a game's lettering. The mark then opens up: rings spread, cards orbit out, and the five tab sigils appear.
+   *Not a modified Magic logo* (Wizards' Fan Content Policy allows its logos only unaltered).
 2. **Collection: the archive vortex.** Every owned card floats in a slow galaxy, grouped by colour identity into
    five nebulae, a multicolour core and a colourless ring. Filters reshape the galaxy. Cards that don't match
    dissolve into dust and reform when the filter clears. Sort becomes position (price = height, CMC = radius).
    Click a card: it flies to the camera, spins, enlarges to readable size with holo if it's foil, and a DOM side
    panel shows stats, prices and roles as text and icons. Escape sends it back.
-3. **Commanders: the summoning arc.** The ranked commanders on a fanned arc like the reference image. The top
-   suggestion sits in the middle, larger, backlit in its colour identity. Arrow keys turn the arc, Enter picks.
+3. **Commanders: the summoning arc.** The ranked commanders on an arc that bends toward the viewer (B4-3): the side
+   cards angle away into the dark, and the selected one sits in the middle, much nearer the camera and larger, backlit in its colour identity. Arrow keys turn the arc, Enter picks.
    The breakdown appears in the side panel.
-4. **Decks: the deck vault.** Saved decks as 3D deck boxes on a tilted carousel (the arcmarumo idea), each box
-   showing its commander's art. Enter opens the box: the 99 fan out into a mana-curve "city" (stacks of cards by
+4. **Decks: the deck vault.** Saved decks as floating ornate decks on a tilted curved carousel (the arcmarumo idea,
+   look of A6-4 / B3-3), the selected one lit, nearer and larger, each showing its commander's art. Enter opens the box: the 99 fan out into a mana-curve "city" (stacks of cards by
    CMC). Building a deck shows cards flying from the archive into the box. Upgrades show bought cards arriving
    with a price tag and cut cards dissolving.
 5. **Lab: the alchemy bench.** Goldfish runs as cards dealt onto a table turn by turn (replay), with the
@@ -73,6 +78,19 @@ The cards are the only saturated thing on screen.
    a DOM panel or as a texture.
 6. **Pod: the round table.** Four seats, each deck a pillar of light in its colours, matchup edges as beams whose
    brightness is the win share. The shared table (T-141..T-143) later puts other players' seats here.
+
+### Reference art picked (in D:\Claude\edh-lab-art, outside the repo)
+
+| Use | Image | Note |
+| --- | --- | --- |
+| Hall | B1-1 (B1-2 for more colour in the orbs) | tomb chamber, floor circle, floating matter orbs |
+| Entrance mark + title | B2-1, with B2-2's glowing floor circle | gyroscope artifact, pentagon of orbs in front, title below; fix the orb order to W U B R G clockwise |
+| Commanders arc | B4-3 | selected card clearly nearest and largest |
+| Deck vault | B3-3 (B3-1 for the carousel layout) | |
+| Collection vortex | B5-2 | a disc of cards around a core; works as a real 3D disc we can orbit |
+| Dissolve | A8-2 | ember edge eating the card |
+| Tab sigils | A9-4 | engraved brass coins |
+| Pod table | A5-1 | pillars of light around a round table |
 
 ## 5. Plan
 
