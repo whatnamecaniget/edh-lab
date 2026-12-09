@@ -77,6 +77,7 @@ import {
   type OutCard,
   PREMIUM_EUR,
   pageInclusion,
+  plainFixer,
   type Swap,
   sameJob,
   searchesForBasic,
@@ -367,7 +368,13 @@ export function planUpgrades(
     if (lands && deck.colourIdentity.length >= 2) {
       for (const c of nonbasicLands(cards, pool)) {
         if (!fitsIdentity(c, deck.colourIdentity)) continue;
-        if (landMakes(c, deck.colourIdentity).length >= 2 && !alwaysTapped(c)) offPage.push(c);
+        // Only lands that tap alone for the colours they name (CR 605.1a): no {1} filters, energy or "any color".
+        if (
+          landMakes(c, deck.colourIdentity).length >= 2 &&
+          !alwaysTapped(c) &&
+          plainFixer(c, deck.colourIdentity)
+        )
+          offPage.push(c);
       }
     }
   }

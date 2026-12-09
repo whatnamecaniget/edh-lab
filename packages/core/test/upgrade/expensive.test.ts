@@ -289,6 +289,59 @@ describe("T-154: power cards and lands", () => {
     ]);
   });
 
+  it("CR 605.1a, 305.6: a land off both lists counts as fixing only when tapping it alone makes its colours", () => {
+    const cmd = commander("Five Boss", "WUBRG");
+    const spells = Array.from({ length: 62 }, (_, i) =>
+      spell(`Own Spell ${String(i).padStart(2, "0")}`, "WUBRG"[i % 5] as string, 1),
+    );
+    const grotto = mk({
+      name: "Filter Grotto",
+      type: "Land",
+      eur: 0.1,
+      text: "{T}: Add {C}.\n{1}, {T}: Add one mana of any color.",
+    });
+    const hub = mk({
+      name: "Energy Hub",
+      type: "Land",
+      eur: 0.1,
+      text: "{T}: Add {C}.\n{T}, Pay {E}: Add one mana of any color.",
+    });
+    const brass = mk({
+      name: "Brass Test",
+      ci: "WU",
+      type: "Land",
+      eur: 9,
+      text: "{T}: Add {C}.\n{T}: Add {W} or {U}. This land deals 1 damage to you.",
+    });
+    const anyColour = mk({
+      name: "Any Test",
+      type: "Land",
+      eur: 0.5,
+      text: "{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a legendary spell.",
+    });
+    const vista = mk({
+      name: "Vista Test",
+      type: "Land",
+      eur: 30,
+      text: "{T}, Pay 1 life, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield, then shuffle.",
+    });
+    const pool = [cmd, ...spells, grotto, hub, brass, anyColour, vista, ...basics()];
+    const edhrec = {
+      commanders: { [cmd.oid]: { deckCount: 5000, themes: [], cards: spells.map((c) => [c.oid, 40, 0]) } },
+    } as unknown as EdhrecInput;
+    const own = spells.map((c) => ({ oid: c.oid, qty: 1 }));
+    const deck = buildDeck(cmd, own, pool, edhrec, {}, {}, { seed: 1 });
+    const r = suggestUpgrades(deck, own, pool, edhrec, {}, new Map(), {
+      budgetEur: 5000,
+      power: true,
+      lands: true,
+    });
+    expect(names(r)).toEqual(expect.arrayContaining(["Brass Test", "Vista Test"]));
+    expect(names(r)).not.toContain("Filter Grotto");
+    expect(names(r)).not.toContain("Energy Hub");
+    expect(names(r)).not.toContain("Any Test");
+  });
+
   it("CR 614.1d: a land that always enters tapped and makes under 3 of the deck's colours never replaces a nonbasic land", () => {
     const tapped = mk({
       name: "Dear Tri",

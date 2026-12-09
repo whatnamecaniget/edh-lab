@@ -46,6 +46,7 @@ import {
   isLand,
 } from "../card-helpers.ts";
 import { COLOUR_ORDER, type Colour, normaliseColours } from "../colour.ts";
+import { profileCard } from "../sim/profile.ts";
 
 export const SYNERGY_WEIGHT = 0.3;
 export const NEED_BONUS = 0.25;
@@ -263,6 +264,41 @@ export function alwaysTapped(card: CompactCard): boolean {
   if (lines.some((l) => MANA_ABILITY.test(l)) || basicLandTypeColours(card) !== "") return false;
   return lines.some((l) => FETCH_TAPPED.test(l) && !/\buntap\b/i.test(l));
 }
+
+/**
+ * A mana or fetch ability that costs nothing but the tap (and maybe life or sacrificing the land): "{T}: Add
+ * ...", "{T}, Pay 1 life: Add ...", "{T}, Pay 1 life, Sacrifice this land: Search ...". Not "{1}, {T}: Add one
+ * mana of any color" (filter lands) or "{T}, Pay {E}: ...". The effect must be more than colourless mana.
+ */
+const FREE_FIX =
+  /^\{T\}(?:,\s*(?:Pay (?:\d+|one|two) life|Sacrifice [^,:]+))*:\s*(?:Add\b(?!\s*(?:\{C\})+\.?$)|Search your library\b)/i;
+
+/**
+ * CR 605.1a: a land whose colours come from tapping it alone (no mana or energy paid on top). Lands off both
+ * EDHREC lists count as fixing only then: a land that "makes" five colours through a {1} filter is no fixer.
+ */
+export const freeFixer = (card: CompactCard): boolean =>
+  // CR 305.6: a land with basic land types taps for those colours.
+  basicLandTypeColours(card) !== "" || cardRulesLines(card).some((l) => FREE_FIX.test(l.trim()));
+
+/**
+ * A land off both EDHREC lists that power mode may offer as fixing: it taps alone for its colours (freeFixer)
+ * and names them, rather than "mana of any color" (most such lands limit what the mana is for, or what it
+ * needs: legendary spells, a Goat, an artifact). City of Brass and Command Tower come from the lists instead.
+ */
+export const plainFixer = (card: CompactCard, identity: ColourString): boolean => {
+  if (!freeFixer(card) || cardRulesLines(card).some((l) => /\bany (?:colou?r|type)\b/i.test(l))) return false;
+  // As the goldfish plays it: untapped, and 2+ of the deck's colours (made or fetched).
+  const land = profileCard(card, 31, []).land;
+  if (!land || land.tapped === "always") return false;
+  // A fetchland the profile cannot read ("a basic land card") counts the colours it can fetch.
+  const fetched = searchesForBasic(card) ? colourBits(landMakes(card, identity)) : 0;
+  if (land.amount < 1 && !land.fetch && !fetched) return false;
+  const made = (land.colours | (land.fetch ?? 0) | fetched) & colourBits(identity);
+  let n = 0;
+  for (let m = made; m > 0; m >>= 1) n += m & 1;
+  return n >= 2;
+};
 
 const BASIC_TYPE = /\b(?:basic|Plains|Island|Swamp|Mountain|Forest)\b/;
 const LANDCYCLING = /\b(?:basic land|plains|island|swamp|mountain|forest)cycling\b/i;
