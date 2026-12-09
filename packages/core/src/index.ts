@@ -15,4 +15,5 @@ export * from "./rank/index.ts";
 export * from "./replay/index.ts";
 export * from "./search/index.ts";
 export * from "./sim/index.ts";
+export * from "./table/index.ts";
 export * from "./upgrade/index.ts";

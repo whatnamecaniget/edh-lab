@@ -1,0 +1,478 @@
+import { hasLost, mulliganBottomCount, OPENING_HAND, seededShuffle, UNDO_LIMIT } from "./state.ts";
+import type {
+  ApplyResult,
+  Destination,
+  PlayerZone,
+  TableAction,
+  TableCard,
+  TableFace,
+  TableLook,
+  TablePlayer,
+  TableSnapshot,
+  TableState,
+  TableZone,
+} from "./types.ts";
+import { PLAYER_ZONES } from "./types.ts";
+
+/** Upper bounds that keep a hostile or mistyped action from blowing up the state. */
+const MAX_DELTA = 1_000_000;
+const MAX_BATCH = 200;
+const MAX_TEXT = 200;
+const MAX_COUNTER_KIND = 30;
+
+/** A refused action; `apply` turns it into `{ ok: false }`. */
+class Refusal extends Error {}
+
+function refuse(message: string): never {
+  throw new Refusal(message);
+}
+
+interface MutPlayer extends Omit<TablePlayer, "zones" | "commanderCasts" | "commanderDamage" | "counters"> {
+  life: number;
+  mulligans: number;
+  drewFromEmpty: boolean;
+  commanderCasts: number[];
+  commanderDamage: number[][];
+  counters: Record<string, number>;
+  zones: Record<PlayerZone, TableCard[]>;
+}
+
+interface Draft {
+  v: 1;
+  seed: number;
+  shuffles: number;
+  nextId: number;
+  turn: number;
+  active: number;
+  firstPlayer: number;
+  players: MutPlayer[];
+  stack: TableCard[];
+  looks: TableLook[];
+}
+
+/** A copy whose arrays and records may be changed; card objects are shared and replaced, never mutated. */
+function draft(s: TableState): Draft {
+  return {
+    v: 1,
+    seed: s.seed,
+    shuffles: s.shuffles,
+    nextId: s.nextId,
+    turn: s.turn,
+    active: s.active,
+    firstPlayer: s.firstPlayer,
+    players: s.players.map((p) => ({
+      ...p,
+      commanderCasts: p.commanderCasts.slice(),
+      commanderDamage: p.commanderDamage.map((row) => row.slice()),
+      counters: { ...p.counters },
+      zones: {
+        library: p.zones.library.slice(),
+        hand: p.zones.hand.slice(),
+        battlefield: p.zones.battlefield.slice(),
+        graveyard: p.zones.graveyard.slice(),
+        exile: p.zones.exile.slice(),
+        command: p.zones.command.slice(),
+      },
+    })),
+    stack: s.stack.slice(),
+    looks: s.looks.slice(),
+  };
+}
+
+const isInt = (x: unknown, min: number, max: number): x is number =>
+  typeof x === "number" && Number.isInteger(x) && x >= min && x <= max;
+
+const isId = (x: unknown): x is number => isInt(x, 1, Number.MAX_SAFE_INTEGER);
+
+const isSeat = (d: Draft, x: unknown): x is number => isInt(x, 0, d.players.length - 1);
+
+const isZone = (x: unknown): x is TableZone =>
+  x === "stack" || (typeof x === "string" && (PLAYER_ZONES as readonly string[]).includes(x));
+
+/** Permanents and spells belong to their controller, cards elsewhere to their owner. */
+const sideOf = (card: TableCard, zone: TableZone): number =>
+  zone === "battlefield" || zone === "stack" ? card.controller : card.owner;
+
+interface Ctx {
+  d: Draft;
+  actor: number;
+  allowed: boolean;
+}
+
+function seat(ctx: Ctx, raw: unknown): number {
+  const p = raw ?? ctx.actor;
+  return isSeat(ctx.d, p) ? p : refuse("No such player");
+}
+
+/** The player whose life, library or counters the action touches: the actor, unless allowed. */
+function ownSeat(ctx: Ctx, raw: unknown): MutPlayer {
+  const p = seat(ctx, raw);
+  if (p !== ctx.actor && !ctx.allowed) refuse("That belongs to another player");
+  return ctx.d.players[p] as MutPlayer;
+}
+
+function pile(d: Draft, zone: TableZone, side: number): TableCard[] {
+  return zone === "stack" ? d.stack : (d.players[side] as MutPlayer).zones[zone];
+}
+
+interface Found {
+  card: TableCard;
+  zone: TableZone;
+  /** Player whose pile holds it (-1 for the stack). */
+  side: number;
+}
+
+function locate(d: Draft, id: number): Found | null {
+  const onStack = d.stack.find((c) => c.id === id);
+  if (onStack) return { card: onStack, zone: "stack", side: -1 };
+  for (const p of d.players) {
+    for (const zone of PLAYER_ZONES) {
+      const card = p.zones[zone].find((c) => c.id === id);
+      if (card) return { card, zone, side: p.seat };
+    }
+  }
+  return null;
+}
+
+const isLookedAt = (d: Draft, viewer: number, f: Found): boolean =>
+  d.looks.some((l) => l.viewer === viewer && l.library === f.side && l.ids.includes(f.card.id));
+
+/** The card `id`, checked: in one of `zones`, the actor's (or allowed), and seen if it is in a library. */
+function touch(ctx: Ctx, id: unknown, zones?: readonly TableZone[]): Found {
+  const f = isId(id) ? locate(ctx.d, id) : null;
+  if (!f) return refuse("No such card");
+  if (zones && !zones.includes(f.zone)) refuse(`That card is not in ${zones.join(" or ")}`);
+  if (sideOf(f.card, f.zone) !== ctx.actor && !ctx.allowed) refuse("That card belongs to another player");
+  if (f.zone === "library" && !ctx.allowed && !isLookedAt(ctx.d, ctx.actor, f))
+    refuse("Look at the library first");
+  return f;
+}
+
+function replace(d: Draft, f: Found, next: TableCard): void {
+  const cards = pile(d, f.zone, f.side);
+  cards[cards.indexOf(f.card)] = next;
+}
+
+function idList(raw: unknown): unknown[] {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_BATCH) return refuse("Pick 1 to 200 cards");
+  if (new Set(raw).size !== raw.length) refuse("A card is listed twice");
+  return raw;
+}
+
+const isText = (x: unknown): x is string => typeof x === "string" && x.length > 0 && x.length <= MAX_TEXT;
+
+function checkFace(raw: unknown): TableFace {
+  const f = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  if (!isText(f.oracleId) || !isText(f.name)) return refuse("A token needs a name");
+  if (f.printingId !== undefined && !isText(f.printingId)) refuse("Bad printing id");
+  return {
+    oracleId: f.oracleId,
+    name: f.name,
+    ...(isText(f.printingId) && { printingId: f.printingId }),
+  };
+}
+
+const delta = (raw: unknown): number =>
+  isInt(raw, -MAX_DELTA, MAX_DELTA) ? raw : refuse("Use a whole number");
+
+const clampTotal = (n: number): number => Math.max(-MAX_DELTA, Math.min(MAX_DELTA, n));
+
+function bump(counters: Record<string, number>, kind: string, by: number): void {
+  const next = Math.min(MAX_DELTA, Math.max(0, (counters[kind] ?? 0) + by));
+  if (next === 0) delete counters[kind];
+  else counters[kind] = next;
+}
+
+const isControl = (ch: string): boolean => {
+  const code = ch.charCodeAt(0);
+  return code < 32 || code === 127;
+};
+
+function counterKind(raw: unknown): string {
+  const kind = typeof raw === "string" ? raw.trim() : "";
+  if (!kind || kind.length > MAX_COUNTER_KIND || [...kind].some(isControl)) refuse("Bad counter name");
+  return kind;
+}
+
+/** Moves the top card of `p`'s library to their hand; false when the library is empty. */
+function drawOne(d: Draft, p: MutPlayer): boolean {
+  const top = p.zones.library.shift();
+  if (!top) return false;
+  p.zones.hand.push({ ...top, id: d.nextId++ });
+  return true;
+}
+
+function doShuffle(d: Draft, p: MutPlayer): void {
+  p.zones.library = seededShuffle(p.zones.library, d.seed, d.shuffles++);
+  d.looks = d.looks.filter((l) => l.library !== p.seat);
+}
+
+const FACE_DOWN_ZONES: readonly TableZone[] = ["battlefield", "exile", "stack"];
+
+/** The cards a move takes, in order. */
+function moveSources(ctx: Ctx, cards: unknown): Found[] {
+  if (Array.isArray(cards)) return idList(cards).map((id) => touch(ctx, id));
+  const top = (typeof cards === "object" && cards !== null ? cards : {}) as Record<string, unknown>;
+  const p = ownSeat(ctx, top.library ?? -1);
+  if (!isInt(top.count, 1, MAX_BATCH)) refuse("Pick 1 to 200 cards");
+  return p.zones.library
+    .slice(0, top.count as number)
+    .map((card) => ({ card, zone: "library" as const, side: p.seat }));
+}
+
+/** Clears attachments to `id` on every battlefield (the host left), except on cards moving with it. */
+function detachFrom(d: Draft, id: number, moving: ReadonlySet<number>): void {
+  for (const p of d.players) {
+    p.zones.battlefield = p.zones.battlefield.map((c) =>
+      c.attachedTo === id && !moving.has(c.id) ? { ...c, attachedTo: null } : c,
+    );
+  }
+}
+
+function move(ctx: Ctx, cards: unknown, to: Destination, faceDown: unknown): boolean {
+  const { d } = ctx;
+  if (typeof to !== "object" || to === null || !isZone(to.zone)) refuse("No such zone");
+  if (to.player !== undefined && !isSeat(d, to.player)) refuse("No such player");
+  if (to.at !== undefined && to.at !== "last" && !isInt(to.at, 0, Number.MAX_SAFE_INTEGER))
+    refuse("Bad position");
+  if (faceDown !== undefined && typeof faceDown !== "boolean") refuse("Bad face-down flag");
+  const sources = moveSources(ctx, cards);
+  const dest = to.zone;
+  const controlled = dest === "battlefield" || dest === "stack";
+  // Take every card out first, so a position in the destination counts only cards that stay.
+  for (const f of sources) {
+    const from = pile(d, f.zone, f.side);
+    from.splice(from.indexOf(f.card), 1);
+  }
+  const moving = new Set(sources.map((f) => f.card.id));
+  const cursor = new Map<TableCard[], number | "last">();
+  for (const f of sources) {
+    const old = f.card;
+    const controller = controlled ? (to.player ?? (f.zone === dest ? old.controller : old.owner)) : old.owner;
+    const target = pile(d, dest, controller);
+    const changesZone = f.zone !== dest;
+    const down =
+      FACE_DOWN_ZONES.includes(dest) && ((faceDown as boolean | undefined) ?? (!changesZone && old.faceDown));
+    let next: TableCard;
+    if (!changesZone) {
+      next = { ...old, controller, faceDown: down };
+    } else {
+      if (f.zone === "battlefield") detachFrom(d, old.id, moving);
+      // CR 111.7, 704.5d: a token that leaves the battlefield ceases to exist.
+      if (old.token && dest !== "battlefield") continue;
+      // CR 400.7: a card that changes zones is a new object, with no memory of its past.
+      next = {
+        ...old,
+        id: d.nextId++,
+        controller,
+        tapped: false,
+        faceDown: down,
+        counters: {},
+        attachedTo: null,
+      };
+      // CR 903.8: casting a commander from the command zone raises its tax.
+      if (old.commander !== null && f.zone === "command" && dest === "stack") {
+        const casts = (d.players[old.owner] as MutPlayer).commanderCasts;
+        casts[old.commander] = (casts[old.commander] ?? 0) + 1;
+      }
+    }
+    const start = cursor.get(target) ?? to.at ?? (dest === "library" ? 0 : "last");
+    const at = start === "last" ? target.length : Math.min(start, target.length);
+    target.splice(at, 0, next);
+    cursor.set(target, start === "last" ? "last" : at + 1);
+  }
+  return sources.some((f) => f.zone === "library");
+}
+
+function attach(ctx: Ctx, card: unknown, to: unknown): void {
+  const f = touch(ctx, card, ["battlefield"]);
+  if (to !== null) {
+    const host = isId(to) ? locate(ctx.d, to) : null;
+    if (host?.zone !== "battlefield") refuse("Attach it to a permanent");
+    // No loops: the host may not be attached, directly or through others, to this card.
+    for (let at: TableCard | undefined = host.card; at; ) {
+      if (at.id === f.card.id) refuse("That would attach a card to itself");
+      at = at.attachedTo === null ? undefined : locate(ctx.d, at.attachedTo)?.card;
+    }
+  }
+  replace(ctx.d, f, { ...f.card, attachedTo: to as number | null });
+}
+
+function nextSeat(d: Draft): number {
+  const n = d.players.length;
+  for (let i = 1; i <= n; i++) {
+    const s = (d.active + i) % n;
+    if (!hasLost(d.players[s] as TablePlayer)) return s;
+  }
+  return d.active;
+}
+
+/** Runs one action on the draft; returns whether it showed hidden cards (see `UndoEntry.reveals`). */
+function run(ctx: Ctx, a: TableAction): boolean {
+  const { d } = ctx;
+  switch (a.type) {
+    case "draw": {
+      const p = ownSeat(ctx, a.player);
+      const count = a.count ?? 1;
+      if (!isInt(count, 1, MAX_BATCH)) refuse("Draw 1 to 200 cards");
+      for (let i = 0; i < count; i++) {
+        // CR 704.5b: a player who tried to draw from an empty library loses.
+        if (!drawOne(d, p)) p.drewFromEmpty = true;
+      }
+      return true;
+    }
+    case "mulligan": {
+      const p = ownSeat(ctx, a.player);
+      if (d.turn !== 0) refuse("Mulligans happen before the first turn");
+      if (mulliganBottomCount(p.mulligans + 1) > OPENING_HAND) refuse("No cards would be left");
+      // CR 103.5: shuffle the hand into the library, then draw seven again.
+      p.zones.library.push(...p.zones.hand.map((c) => ({ ...c, id: d.nextId++ })));
+      p.zones.hand = [];
+      doShuffle(d, p);
+      for (let i = 0; i < OPENING_HAND; i++) drawOne(d, p);
+      p.mulligans += 1;
+      return true;
+    }
+    case "shuffle":
+      doShuffle(d, ownSeat(ctx, a.player));
+      return true;
+    case "look": {
+      const p = ownSeat(ctx, a.player);
+      const lib = p.zones.library;
+      const count = a.count === "all" ? lib.length : a.count;
+      if (!isInt(count, 0, Number.MAX_SAFE_INTEGER)) refuse("Look at a number of cards");
+      d.looks = d.looks.filter((l) => !(l.viewer === ctx.actor && l.library === p.seat));
+      if (count > 0)
+        d.looks.push({ viewer: ctx.actor, library: p.seat, ids: lib.slice(0, count).map((c) => c.id) });
+      return count > 0;
+    }
+    case "move":
+      return move(ctx, a.cards, a.to, a.faceDown);
+    case "tap": {
+      if (typeof a.tapped !== "boolean") refuse("Bad flag");
+      for (const f of idList(a.cards).map((id) => touch(ctx, id, ["battlefield"]))) {
+        replace(d, f, { ...f.card, tapped: a.tapped });
+      }
+      return false;
+    }
+    case "face": {
+      if (typeof a.faceDown !== "boolean") refuse("Bad flag");
+      for (const f of idList(a.cards).map((id) => touch(ctx, id, FACE_DOWN_ZONES))) {
+        replace(d, f, { ...f.card, faceDown: a.faceDown });
+      }
+      return false;
+    }
+    case "attach":
+      attach(ctx, a.card, a.to);
+      return false;
+    case "counter": {
+      const kind = counterKind(a.kind);
+      const by = delta(a.delta);
+      const t = (typeof a.target === "object" && a.target !== null ? a.target : {}) as Record<
+        string,
+        unknown
+      >;
+      if (t.card !== undefined) {
+        const f = touch(ctx, t.card, ["battlefield", "graveyard", "exile", "command", "stack"]);
+        const counters = { ...f.card.counters };
+        bump(counters, kind, by);
+        replace(d, f, { ...f.card, counters });
+      } else {
+        bump(ownSeat(ctx, t.player ?? -1).counters, kind, by);
+      }
+      return false;
+    }
+    case "token": {
+      const p = ownSeat(ctx, a.player);
+      const face = checkFace(a.face);
+      const count = a.count ?? 1;
+      if (!isInt(count, 1, MAX_BATCH)) refuse("Make 1 to 200 tokens");
+      if (a.tapped !== undefined && typeof a.tapped !== "boolean") refuse("Bad flag");
+      for (let i = 0; i < count; i++) {
+        // CR 111.2: a token's owner is the player under whose control it was created.
+        p.zones.battlefield.push({
+          id: d.nextId++,
+          owner: p.seat,
+          controller: p.seat,
+          face,
+          token: true,
+          commander: null,
+          tapped: a.tapped ?? false,
+          faceDown: false,
+          counters: {},
+          attachedTo: null,
+        });
+      }
+      return false;
+    }
+    case "life": {
+      const p = ownSeat(ctx, a.player);
+      p.life = clampTotal(p.life + delta(a.delta));
+      return false;
+    }
+    case "commanderDamage": {
+      const p = ownSeat(ctx, a.player);
+      const row = p.commanderDamage[seat(ctx, a.from)] as number[];
+      if (!isInt(a.commander, 0, row.length - 1)) refuse("No such commander");
+      const before = row[a.commander] as number;
+      const after = Math.min(MAX_DELTA, Math.max(0, before + delta(a.delta)));
+      row[a.commander] = after;
+      // Commander damage is damage, so the life total moves with it (CR 120.3a).
+      p.life = clampTotal(p.life - (after - before));
+      return false;
+    }
+    case "tax": {
+      const p = ownSeat(ctx, a.player);
+      if (!isInt(a.commander, 0, p.commanderCasts.length - 1)) refuse("No such commander");
+      const casts = p.commanderCasts[a.commander] as number;
+      p.commanderCasts[a.commander] = Math.min(MAX_DELTA, Math.max(0, casts + delta(a.delta)));
+      return false;
+    }
+    case "passTurn": {
+      if (ctx.actor !== d.active && !ctx.allowed) refuse("It is not your turn");
+      // Turn 0 is the mulligan stage: passing it starts turn 1 for the first player.
+      if (d.turn > 0) d.active = nextSeat(d);
+      d.turn += 1;
+      d.looks = [];
+      return false;
+    }
+    default:
+      return refuse("Unknown action");
+  }
+}
+
+/**
+ * Applies `action` by `actor` (a seat). Pure and deterministic: the input state is not changed, and the
+ * same state, action and actor always give the same result. A refused action changes nothing.
+ *
+ * Players act on their own things: cards they control on the battlefield or the stack, cards they own
+ * elsewhere, their own life, counters and library. Anything else needs `action.allowed`. Library cards can be
+ * moved by id only while the actor is looking at them (`look`). `undo` takes back the last action, if the
+ * actor did it; one that showed hidden cards (a draw, say) needs `allowed`.
+ */
+export function apply(state: TableState, action: TableAction, actor: number): ApplyResult {
+  if (!isInt(actor, 0, state.players.length - 1)) return { ok: false, error: "Only seated players can act" };
+  if (typeof action !== "object" || action === null) return { ok: false, error: "Unknown action" };
+  const allowed = action.allowed === true;
+  if (action.type === "undo") {
+    const last = state.undo[state.undo.length - 1];
+    if (!last) return { ok: false, error: "Nothing to undo" };
+    if (last.actor !== actor && !allowed)
+      return { ok: false, error: "Only the player who did it can undo it" };
+    if (last.reveals && !allowed)
+      return { ok: false, error: "Ask the table: this would hide cards already seen" };
+    return { ok: true, state: { ...last.before, undo: state.undo.slice(0, -1) } };
+  }
+  const ctx: Ctx = { d: draft(state), actor, allowed };
+  let reveals: boolean;
+  try {
+    reveals = run(ctx, action);
+  } catch (e) {
+    if (e instanceof Refusal) return { ok: false, error: e.message };
+    throw e;
+  }
+  const { undo, ...before } = state;
+  const snapshot: TableSnapshot = before;
+  const entry = { actor, type: action.type, reveals, before: snapshot };
+  return { ok: true, state: { ...ctx.d, undo: [...undo, entry].slice(-UNDO_LIMIT) } };
+}
