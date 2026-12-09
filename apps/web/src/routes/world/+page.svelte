@@ -16,10 +16,27 @@ const ANGLES = [90, 18, -54, -126, 162].map((d) => (d * Math.PI) / 180);
 
 let canvas: HTMLCanvasElement;
 let world: World | null = null;
-let hud = $state<Hud>({ phase: "loading", station: -1, callouts: [], panel: null, flash: null, progress: 0, wordmark: false });
+let hud = $state<Hud>({ phase: "loading", station: -1, callouts: [], panel: null, flash: null, progress: 0, wordmark: false, anchors: [] });
 let muted = $state(false);
-let query = $state("");
 let shown = $state(560);
+type Mode = "vortex" | "wall" | "curve";
+let f = $state({ q: "", colors: [] as string[], types: [] as string[], mv: [] as number[], maxPrice: null as number | null, sort: "rank" as "rank" | "price" | "mv" | "name", mode: "vortex" as Mode });
+const TYPES = ["Creature", "Instant", "Sorcery", "Artifact", "Enchantment", "Planeswalker", "Land"];
+const MVS = ["0", "1", "2", "3", "4", "5", "6", "7+"];
+const PRICES: [string, number | null][] = [["Any price", null], ["Up to 1 EUR", 1], ["Up to 5 EUR", 5], ["Up to 20 EUR", 20]];
+const toggle = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
+function apply() {
+  if (world) shown = world.filter($state.snapshot(f));
+}
+const active = $derived(f.q !== "" || f.colors.length + f.types.length + f.mv.length > 0 || f.maxPrice != null);
+function clearAll() {
+  f.q = "";
+  f.colors = [];
+  f.types = [];
+  f.mv = [];
+  f.maxPrice = null;
+  apply();
+}
 let error = $state("");
 
 onMount(() => {
@@ -62,9 +79,6 @@ function move(e: PointerEvent) {
   const r = canvas.getBoundingClientRect();
   world?.setPointer(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
 }
-function onFilter() {
-  if (world) shown = world.filter(query);
-}
 function toggleSound() {
   muted = !muted;
   world?.setMuted(muted);
@@ -75,7 +89,7 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 <svelte:head><title>EDH Playground (3D draft)</title></svelte:head>
 
 <div class="world" class:station={hud.phase === "station"}>
-	<canvas bind:this={canvas} onpointermove={move} onclick={() => world?.click()}></canvas>
+	<canvas bind:this={canvas} onpointermove={move} onclick={() => world?.click()} onwheel={(e) => world?.wheel(e.deltaY)}></canvas>
 
 	{#if hud.phase === "loading"}
 		<div class="loading"><div class="bar" style="width:{hud.progress * 100}%"></div></div>
@@ -139,10 +153,48 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 	{/if}
 
 	{#if hud.phase === "station" && hud.station === 0}
-		<div class="search">
-			<input bind:value={query} oninput={onFilter} placeholder="Search your collection" aria-label="Search your collection" />
-			<span class="count">{shown} cards</span>
+		<div class="filters">
+			<div class="row">
+				<input class="q" bind:value={f.q} oninput={apply} placeholder="Search name or type" aria-label="Search your collection" />
+				<span class="count">{shown} of 560</span>
+				{#if active}<button class="clear" onclick={clearAll}>Clear</button>{/if}
+				<div class="seg" role="group" aria-label="View">
+					{#each [["vortex", "Vortex"], ["wall", "Wall"], ["curve", "Curve"]] as [m, label]}
+						<button class:on={f.mode === m} onclick={() => { f.mode = m as Mode; apply(); }}>{label}</button>
+					{/each}
+				</div>
+			</div>
+			<div class="row chips">
+				<span class="lbl">Fits</span>
+				{#each ["w", "u", "b", "r", "g"] as k}
+					<button class="gem gem-{k} pick" class:on={f.colors.includes(k)} aria-pressed={f.colors.includes(k)} aria-label={"Colour " + k} onclick={() => { f.colors = toggle(f.colors, k); apply(); }}><i class="ms ms-{k}"></i></button>
+				{/each}
+				<span class="sep"></span>
+				{#each TYPES as t}
+					<button class="chip" class:on={f.types.includes(t)} onclick={() => { f.types = toggle(f.types, t); apply(); }}>{t}</button>
+				{/each}
+			</div>
+			<div class="row chips">
+				<span class="lbl">Mana value</span>
+				{#each MVS as m, i}
+					<button class="chip num" class:on={f.mv.includes(i)} onclick={() => { f.mv = toggle(f.mv, i); apply(); }}>{m}</button>
+				{/each}
+				<span class="sep"></span>
+				<select bind:value={f.maxPrice} onchange={apply} aria-label="Price">
+					{#each PRICES as [l, v]}<option value={v}>{l}</option>{/each}
+				</select>
+				<select bind:value={f.sort} onchange={apply} aria-label="Sort">
+					<option value="rank">Most played</option>
+					<option value="price">Price, high first</option>
+					<option value="mv">Mana value</option>
+					<option value="name">Name</option>
+				</select>
+			</div>
 		</div>
+		{#if f.mode === "wall"}<p class="hint">Scroll to move through the wall</p>{/if}
+		{#each hud.anchors as a}
+			<div class="anchor" style="left:{a.x}px; top:{a.y}px"><span>{a.text}</span>{#if a.sub}<small>{a.sub}</small>{/if}</div>
+		{/each}
 	{/if}
 
 	{#if hud.panel}
@@ -413,6 +465,151 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 	}
 	.core.on {
 		fill: #ffd79a;
+	}
+	.filters {
+		position: absolute;
+		top: 4rem;
+		left: 50%;
+		transform: translateX(-50%);
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+		align-items: center;
+		width: min(920px, 94vw);
+	}
+	.filters .row {
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
+		flex-wrap: wrap;
+		justify-content: center;
+		background: rgba(18, 16, 26, 0.5);
+		backdrop-filter: blur(12px);
+		border: 1px solid rgba(255, 255, 255, 0.1);
+		border-radius: 999px;
+		padding: 0.35rem 0.5rem 0.35rem 1rem;
+	}
+	.filters .chips {
+		padding: 0.3rem 0.6rem;
+	}
+	.q {
+		background: none;
+		border: 0;
+		outline: none;
+		color: inherit;
+		font: inherit;
+		width: min(34vw, 300px);
+		font-size: 0.9rem;
+	}
+	.lbl {
+		font-size: 0.6rem;
+		letter-spacing: 0.18em;
+		text-transform: uppercase;
+		color: rgba(236, 230, 218, 0.5);
+		margin-right: 0.2rem;
+	}
+	.sep {
+		width: 1px;
+		height: 18px;
+		background: rgba(255, 255, 255, 0.12);
+		margin: 0 0.2rem;
+	}
+	.chip {
+		background: transparent;
+		border: 1px solid rgba(255, 255, 255, 0.12);
+		border-radius: 999px;
+		padding: 0.25rem 0.65rem;
+		font-size: 0.72rem;
+		cursor: pointer;
+		color: rgba(236, 230, 218, 0.8);
+	}
+	.chip.num {
+		min-width: 2rem;
+	}
+	.chip:hover {
+		border-color: rgba(232, 181, 106, 0.5);
+	}
+	.chip.on {
+		background: rgba(232, 181, 106, 0.18);
+		border-color: #e8b56a;
+		color: #f6dcaa;
+	}
+	.gem.pick {
+		border: 0;
+		cursor: pointer;
+		opacity: 0.4;
+		transform: scale(0.85);
+		transition: opacity 0.15s, transform 0.15s;
+		width: 26px;
+		height: 26px;
+		padding: 0;
+	}
+	.gem.pick.on,
+	.gem.pick:hover {
+		opacity: 1;
+		transform: scale(1);
+	}
+	.seg {
+		display: flex;
+		border: 1px solid rgba(255, 255, 255, 0.12);
+		border-radius: 999px;
+		overflow: hidden;
+		margin-left: 0.3rem;
+	}
+	.seg button {
+		background: transparent;
+		border: 0;
+		padding: 0.35rem 0.8rem;
+		font-size: 0.68rem;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		cursor: pointer;
+		color: rgba(236, 230, 218, 0.7);
+	}
+	.seg button.on {
+		background: linear-gradient(180deg, #f1cd8c, #c8914a);
+		color: #1a1208;
+		font-weight: 600;
+	}
+	select {
+		background: transparent;
+		color: inherit;
+		border: 1px solid rgba(255, 255, 255, 0.12);
+		border-radius: 999px;
+		padding: 0.25rem 0.6rem;
+		font: inherit;
+		font-size: 0.72rem;
+	}
+	select option {
+		background: #16131e;
+	}
+	.clear {
+		background: none;
+		border: 0;
+		font-size: 0.68rem;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		color: #e8b56a;
+		cursor: pointer;
+	}
+	.anchor {
+		position: absolute;
+		transform: translate(-50%, 0);
+		text-align: center;
+		pointer-events: none;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+	}
+	.anchor span {
+		font-size: 0.95rem;
+		letter-spacing: 0.1em;
+		color: #f0c98a;
+	}
+	.anchor small {
+		font-size: 0.62rem;
+		letter-spacing: 0.14em;
+		color: rgba(236, 230, 218, 0.55);
 	}
 	.search {
 		position: absolute;

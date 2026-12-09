@@ -9,7 +9,7 @@ import type { ProtoData } from "./cards";
 import { MANA, Tweens, ease, makeParticles, setLineResolution } from "./fx";
 import { Chaos, Mark, ORB_KEYS, type Textures, floorWithCircle, loadTextures, makeRoom } from "./hall";
 import { Sound } from "./sound";
-import { type Panel, type Station, type StationCtx, collectionStation, commandersStation, decksStation, labStation, podStation } from "./stations";
+import { type CollectionFilter, type Panel, type Station, type StationCtx, collectionStation, commandersStation, decksStation, labStation, podStation } from "./stations";
 
 export const TABS = [
   { id: "collection", name: "Collection", sub: "Every card you own" },
@@ -37,6 +37,7 @@ export interface Hud {
   flash: string | null;
   progress: number;
   wordmark: boolean;
+  anchors: { x: number; y: number; text: string; sub?: string }[];
 }
 
 const css = (c: THREE.Color) => `rgb(${Math.min(255, c.r * 255) | 0},${Math.min(255, c.g * 255) | 0},${Math.min(255, c.b * 255) | 0})`;
@@ -60,7 +61,7 @@ export class World {
   private circle!: THREE.Mesh;
   private embers!: ReturnType<typeof makeParticles>;
   private stations: Station[] = [];
-  private hud: Hud = { phase: "loading", station: -1, callouts: [], panel: null, flash: null, progress: 0, wordmark: false };
+  private hud: Hud = { phase: "loading", station: -1, callouts: [], panel: null, flash: null, progress: 0, wordmark: false, anchors: [] };
   private busy = false;
   private raf = 0;
   private last = performance.now();
@@ -192,6 +193,16 @@ export class World {
     if (st && this.hud.phase === "station") {
       st.update(dt, t);
       if (!this.busy) st.hover?.();
+      const an = st.anchors?.() ?? [];
+      if (an.length || this.hud.anchors.length) {
+        const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+        const anchors = an.map((a) => {
+          const v = a.pos.clone().project(this.camera);
+          return { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, text: a.text, sub: a.sub };
+        });
+        this.hud = { ...this.hud, anchors };
+        this.onHud(this.hud);
+      }
     }
     if (this.hud.phase === "hall") this.emitCallouts();
     (this.composer.passes[2] as ShaderPass).uniforms.uTime.value = t;
@@ -324,7 +335,7 @@ export class World {
     const st = this.stations[i];
     this.camPos.copy(st.view.pos).add(new THREE.Vector3(0, 2.5, 9));
     this.camTarget.copy(st.view.target);
-    this.emit({ phase: "station", station: i, callouts: [] });
+    this.emit({ phase: "station", station: i, callouts: [], anchors: [] });
     this.flash(null);
     st.enter();
     this.sound.play("chime");
@@ -343,7 +354,7 @@ export class World {
     await this.tw.wait(0.3);
     this.camPos.copy(this.hallView.pos).add(new THREE.Vector3(0, 0, -6));
     this.camTarget.copy(this.hallView.target);
-    this.emit({ phase: "hall", station: -1, panel: null });
+    this.emit({ phase: "hall", station: -1, panel: null, anchors: [] });
     this.flash(null);
     await this.fly(this.hallView.pos, this.hallView.target, 1.3, ease.out);
     this.busy = false;
@@ -374,8 +385,12 @@ export class World {
     return false;
   }
 
-  filter(q: string): number {
-    return this.stations[0].filter?.(q) ?? 0;
+  filter(f: CollectionFilter): number {
+    return this.stations[0].filter?.(f) ?? 0;
+  }
+
+  wheel(dy: number) {
+    if (this.hud.phase === "station") this.stations[this.hud.station]?.scroll?.(dy);
   }
 
   panelAction(a: string) {

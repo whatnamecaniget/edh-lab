@@ -34,7 +34,9 @@ export interface Station {
   hover?(): void;
   click?(): boolean;
   key?(e: KeyboardEvent): boolean;
-  filter?(q: string): number;
+  filter?(f: CollectionFilter): number;
+  scroll?(dy: number): void;
+  anchors?(): { pos: THREE.Vector3; text: string; sub?: string }[];
   back?(): boolean;
 }
 
@@ -125,6 +127,27 @@ class Focus {
   }
 }
 
+export interface CollectionFilter {
+  q: string;
+  colors: string[];
+  types: string[];
+  mv: number[];
+  maxPrice: number | null;
+  sort: "rank" | "price" | "mv" | "name";
+  mode: "vortex" | "wall" | "curve";
+}
+
+const mvOf = (mc: string) => {
+  let n = 0;
+  for (const m of mc.split(" // ")[0].matchAll(/\{([^}]+)\}/g)) {
+    const s = m[1];
+    if (/^\d+$/.test(s)) n += Number(s);
+    else if (s !== "X" && s !== "Y") n += 1;
+  }
+  return n;
+};
+export const TYPE_NAMES = ["Creature", "Instant", "Sorcery", "Artifact", "Enchantment", "Planeswalker", "Land"];
+
 export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCtx, origin: THREE.Vector3): Station {
   const g = stageBase(tex, origin);
   const swarm = new CardSwarm(data.cards);
@@ -140,24 +163,101 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
   motes.material.uniforms.uCenter.value.set(0, 4.2, 0);
   motes.material.uniforms.uSpread.value = 5.5;
   g.add(motes);
-  const cards = data.cards.slice(0, swarm.count);
+  const N = swarm.count;
+  const cards = data.cards.slice(0, N);
+  const mv = cards.map((c) => mvOf(c.mc));
   const group = (c: ProtoCard) => (c.ci.length === 0 ? 6 : c.ci.length > 1 ? 5 : "WUBRG".indexOf(c.ci));
-  const perGroup: number[] = [0, 0, 0, 0, 0, 0, 0];
-  const slot = cards.map((c) => perGroup[group(c)]++);
   const rnd = mulberry32(5);
   const jitter = cards.map(() => [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5, rnd()]);
-  const dummy = new THREE.Object3D();
   const foilish = cards.map(() => rnd() < 0.12);
+  // current transform per card, eased toward a per-mode target each frame
+  const cur = cards.map(() => ({ p: new THREE.Vector3((rnd() - 0.5) * 30, (rnd() - 0.5) * 20, -10), q: new THREE.Quaternion(), s: 0.62 }));
+  const match: boolean[] = cards.map(() => true);
+  let slotGroup: number[] = cards.map(() => 0); // index within colour group among matches
+  let slotAll: number[] = cards.map((_, i) => i); // index among matches in sort order
+  let slotMv: number[] = cards.map(() => 0); // index within its mana value column
+  let groupCount = [0, 0, 0, 0, 0, 0, 0];
+  let mvCount = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  let matches = N;
+  const isLand = cards.map((c) => /\bLand\b/.test(c.t.split(" // ")[0]) && !/Creature/.test(c.t));
+  const colOf = (i: number) => (isLand[i] ? 0 : 1 + Math.min(7, mv[i]));
+  let stackStep = 0.075;
+  let mode: CollectionFilter["mode"] = "vortex";
+  let scroll = 0;
+  let scrollTarget = 0;
   let spin = 0;
+  let spinVel = 0.035;
   let hovered = -1;
   let selected = -1;
   const focus = new Focus(g, ctx);
-  const layout = (dt: number, t: number) => {
-    spin += dt * 0.035;
-    for (let i = 0; i < swarm.count; i++) {
+  const COLS = 12;
+  const recompute = (f: CollectionFilter) => {
+    const q = f.q.trim().toLowerCase();
+    const allowed = new Set(f.colors.map((c) => c.toUpperCase()));
+    for (let i = 0; i < N; i++) {
+      const c = cards[i];
+      let ok = !q || c.n.toLowerCase().includes(q) || c.t.toLowerCase().includes(q);
+      if (ok && allowed.size) ok = [...c.ci].every((x) => allowed.has(x));
+      if (ok && f.types.length) ok = f.types.some((t) => c.t.includes(t));
+      if (ok && f.mv.length) ok = f.mv.includes(Math.min(7, mv[i]));
+      if (ok && f.maxPrice != null) ok = c.e != null && c.e <= f.maxPrice;
+      match[i] = ok;
+    }
+    const idx = cards.map((_, i) => i).filter((i) => match[i]);
+    const key: Record<CollectionFilter["sort"], (i: number) => number | string> = {
+      rank: (i) => cards[i].r,
+      price: (i) => -(cards[i].e ?? 0),
+      mv: (i) => mv[i] * 100000 + cards[i].r,
+      name: (i) => cards[i].n,
+    };
+    const k = key[f.sort];
+    idx.sort((a, b) => {
+      const x = k(a), y = k(b);
+      return typeof x === "string" ? x.localeCompare(y as string) : (x as number) - (y as number);
+    });
+    groupCount = [0, 0, 0, 0, 0, 0, 0];
+    mvCount = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    slotGroup = cards.map(() => 0);
+    slotAll = cards.map(() => 0);
+    slotMv = cards.map(() => 0);
+    idx.forEach((i, n) => {
+      slotAll[i] = n;
+      slotGroup[i] = groupCount[group(cards[i])]++;
+      slotMv[i] = mvCount[colOf(i)]++;
+    });
+    matches = idx.length;
+    stackStep = Math.min(0.075, 6.2 / Math.max(1, ...mvCount));
+    if (f.mode !== mode) {
+      mode = f.mode;
+      scroll = scrollTarget = 0;
+      ctx.sfx("whoosh");
+    }
+    scrollTarget = Math.min(scrollTarget, maxScroll());
+    let changed = 0;
+    for (let i = 0; i < N; i++) {
+      const tgt = match[i] ? 0 : 1;
+      if (swarm.dissTarget[i] !== tgt) changed++;
+      swarm.dissTarget[i] = tgt;
+    }
+    if (changed) ctx.sfx("crackle");
+    return matches;
+  };
+  const maxScroll = () => (mode === "wall" ? Math.max(0, Math.ceil(matches / COLS) * 1.08 - 6.5) : 0);
+  const tp = new THREE.Vector3();
+  const te = new THREE.Euler();
+  const tq = new THREE.Quaternion();
+  const dummy = new THREE.Object3D();
+  const groupPose = {
+    vortex: { p: new THREE.Vector3(0, 4.2, 0), rx: -0.35 },
+    wall: { p: new THREE.Vector3(0, 4.4, 7.5), rx: 0 },
+    curve: { p: new THREE.Vector3(0, 4.4, 6.5), rx: -0.08 },
+  };
+  const target = (i: number, t: number): number => {
+    const j = jitter[i];
+    let scale = 0.62;
+    if (mode === "vortex") {
       const gi = group(cards[i]);
-      const k = slot[i];
-      const j = jitter[i];
+      const k = slotGroup[i];
       let x: number, y: number, z: number;
       if (gi < 5) {
         const r = 1.7 + Math.sqrt(k) * 0.72;
@@ -167,27 +267,65 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
         z = j[1] * 0.9 + Math.sin(t * 0.6 + j[3] * 20) * 0.08;
       } else if (gi === 5) {
         const a = k * 2.399 + spin * 2;
-        const r = 0.45 + Math.sqrt(k / perGroup[5]) * 1.25;
+        const r = 0.45 + Math.sqrt(k / Math.max(1, groupCount[5])) * 1.25;
         x = Math.cos(a) * r;
         y = Math.sin(a) * r;
         z = j[2] * 1.4;
       } else {
-        const a = (k / perGroup[6]) * Math.PI * 2 - spin * 0.6;
+        const a = (k / Math.max(1, groupCount[6])) * Math.PI * 2 - spin * 0.6;
         const r = 9.2 + j[0] * 0.8;
         x = Math.cos(a) * r;
         y = Math.sin(a) * r;
         z = j[1] * 0.6 - 0.6;
       }
-      dummy.position.set(x, y, z);
-      const face = Math.atan2(y, x);
-      dummy.rotation.set(0.35 + j[2] * 0.25, j[0] * 0.5, face - Math.PI / 2 + j[1] * 0.4);
+      tp.set(x, y, z);
+      te.set(0.35 + j[2] * 0.25, j[0] * 0.5, Math.atan2(y, x) - Math.PI / 2 + j[1] * 0.4);
+    } else if (mode === "wall") {
+      const n = slotAll[i];
+      const col = n % COLS;
+      const row = Math.floor(n / COLS);
+      tp.set((col - (COLS - 1) / 2) * 0.76, 1.6 - row * 1.08 + scroll, Math.sin(t * 0.8 + j[3] * 9) * 0.03);
+      te.set(0, 0, 0);
+      const vis = 1 - THREE.MathUtils.smoothstep(Math.abs(tp.y + 1.2), 3.2, 4.1);
+      scale = 0.62 * Math.max(0.0001, vis);
+    } else {
+      const c = colOf(i);
+      const k = slotMv[i];
+      tp.set((c - 4) * 1.22, -3.0 + k * stackStep, -k * 0.012);
+      te.set(-0.12, 0, (j[0] * 0.05));
+    }
+    tq.setFromEuler(te);
+    return scale;
+  };
+  const layout = (dt: number, t: number) => {
+    spin += dt * spinVel;
+    spinVel += (0.035 - spinVel) * Math.min(1, dt * 0.8);
+    scroll += (scrollTarget - scroll) * Math.min(1, dt * 8);
+    const pose = groupPose[mode];
+    vortex.position.lerp(pose.p, Math.min(1, dt * 3));
+    vortex.rotation.x += (pose.rx - vortex.rotation.x) * Math.min(1, dt * 3);
+    const k = Math.min(1, dt * 4.5);
+    for (let i = 0; i < N; i++) {
+      const c = cur[i];
+      if (match[i] || swarm.diss[i] < 0.02) {
+        const s = target(i, t);
+        if (match[i]) {
+          c.p.lerp(tp, k);
+          c.q.slerp(tq, k);
+          c.s += (s - c.s) * k;
+        }
+      }
       const h = swarm.hover[i];
-      dummy.scale.setScalar((i === selected ? 0.0001 : 0.62) * (1 + h * 0.25));
+      dummy.position.copy(c.p);
       dummy.position.z += h * 0.4;
+      dummy.quaternion.copy(c.q);
+      dummy.scale.setScalar((i === selected ? 0.0001 : c.s) * (1 + h * 0.25));
       dummy.updateMatrix();
       swarm.mesh.setMatrixAt(i, dummy.matrix);
     }
     swarm.mesh.instanceMatrix.needsUpdate = true;
+    core.group.visible = mode === "vortex";
+    motes.visible = mode === "vortex";
   };
   const showPanel = (c: ProtoCard, foil: boolean) =>
     ctx.panel({
@@ -204,6 +342,8 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
       text: c.x,
       actions: ["Add to deck", "Close"],
     });
+  const MV_LABELS = ["Lands", "0", "1", "2", "3", "4", "5", "6", "7+"];
+  recompute({ q: "", colors: [], types: [], mv: [], maxPrice: null, sort: "rank", mode: "vortex" });
   return {
     id: "collection",
     name: "Collection",
@@ -219,7 +359,7 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
       tickEmbers(g, t);
       core.update(dt, t);
       motes.material.uniforms.uTime.value = t;
-      for (let i = 0; i < swarm.count; i++) swarm.hover[i] += ((i === hovered ? 1 : 0) - swarm.hover[i]) * Math.min(1, dt * 10);
+      for (let i = 0; i < N; i++) swarm.hover[i] += ((i === hovered ? 1 : 0) - swarm.hover[i]) * Math.min(1, dt * 10);
       swarm.update(t, dt);
       layout(dt, t);
       if (focus.update(dt, t)) selected = -1;
@@ -260,20 +400,14 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
       ctx.sfx("whoosh");
       return true;
     },
-    filter(q) {
-      const s = q.trim().toLowerCase();
-      let n = 0;
-      let changed = 0;
-      for (let i = 0; i < swarm.count; i++) {
-        const c = cards[i];
-        const hit = !s || c.n.toLowerCase().includes(s) || c.t.toLowerCase().includes(s);
-        const tgt = hit ? 0 : 1;
-        if (swarm.dissTarget[i] !== tgt) changed++;
-        swarm.dissTarget[i] = tgt;
-        if (hit) n++;
-      }
-      if (changed) ctx.sfx("crackle");
-      return n;
+    filter: recompute,
+    scroll(dy) {
+      if (mode === "wall") scrollTarget = Math.max(0, Math.min(maxScroll(), scrollTarget + dy * 0.004));
+      else if (mode === "vortex") spinVel += dy * 0.0004;
+    },
+    anchors() {
+      if (mode !== "curve") return [];
+      return MV_LABELS.map((l, c) => ({ pos: vortex.localToWorld(new THREE.Vector3((c - 4) * 1.22, -3.75, 0)), text: `${l}`, sub: `${mvCount[c]}` }));
     },
   };
 }
