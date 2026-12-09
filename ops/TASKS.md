@@ -1352,9 +1352,27 @@ acceptance:
 commands: pnpm check && pnpm test && pnpm build
 notes: there is no free TURN relay, so some mobile or strict networks will not connect. Owner test (two homes, one phone on mobile data) decides whether to continue; a TURN service would need an account (flag it).
 
+### T-155 Relay for the pod table (owner's choice, 2026-12-09)
+
+phase: P8 · priority: 1 · deps: T-140 · model: sonnet/medium (review opus/high) · status: in progress
+paths: apps/web/src/lib/table/net/, apps/web/src/routes/lab/table/, apps/web/e2e/table-net.spec.ts, docs/pod-table-spike.md
+goal: Players on mobile data or strict networks connect through the owner's free TURN relay (Metered), with no relay login in the repo, the build or a GitHub secret.
+acceptance:
+
+- the host pastes the relay's ICE servers array on /lab/table once; it is saved in that browser only, can be removed, and the page says whether a relay is set.
+- the paste parser accepts what Metered's dashboard copies (a JavaScript literal with unquoted keys and trailing commas, with or without an `iceServers:` wrapper, urls as string or list) and plain JSON; it never evaluates the text; only turn:/turns: entries with a username and credential are kept; count and lengths are capped; bad input gets a plain message.
+- the invite link carries the relay in the URL fragment, so guests need no setup. Links without it still work. A guest's own saved relay is not overwritten. A malformed or oversized relay part is ignored and the table still joins.
+- the transport passes it to Trystero as `turnConfig` (default STUN servers stay); without a relay the options are as today.
+- a "Check relay" button reports in plain words whether the relay actually gave a relay candidate (RTCPeerConnection, relay-only, with a timeout).
+- before joining, the page says traffic may pass through the relay provider, and that anyone with the invite link can use the relay's quota. A failed connection with no relay set suggests adding one.
+- unit tests cover parser, link round trip and transport options; e2e uses the fake transport; screenshots 390/768/1440 in both themes, axe clean.
+- docs/pod-table-spike.md records the choice (Metered free: 500 MB a month, no card; Cloudflare needs a server to mint logins) and the setup steps: dashboard, "TURN Server & SFU" then "Credentials", "Create Credential", the "ICE" button copies the array.
+
+commands: pnpm check && pnpm test && pnpm build
+
 ### T-141 Table state model (pure)
 
-phase: P8 · priority: 1 · deps: T-140, owner connection test · model: opus/high (review opus/high) · status: blocked (waits for the owner test of /lab/table; see STATE.md Needs you)
+phase: P8 · priority: 1 · deps: T-140, T-155, owner connection test · model: opus/high (review opus/high) · status: blocked (waits for the owner mobile data test with the relay; see STATE.md Needs you)
 paths: packages/core/src/table/, packages/core/src/index.ts, packages/core/test/table/
 goal: A deterministic `TableState` plus `apply(state, action, actor)` for manual play, and `viewFor(state, player)` that strips hidden information.
 acceptance:

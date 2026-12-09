@@ -13,6 +13,8 @@ Phase 4 done (Gate P4 PASSED 2026-12-06, nightly 47586012116). Phase 3 follow-up
 
 ## Needs you
 
+- Relay (2026-12-09, you chose the account): sign up at metered.ca (free, no card), open "TURN Server & SFU" > "Credentials", "Create Credential". Keep it for the table page (T-155); do not put it in the repo or a chat. Then repeat the mobile data test.
+
 - Pod table, first result (2026-12-08): joining from a second device on the same wifi works.
 
 - Pod table, mobile data (2026-12-08): does not connect ("try another network"). Expected without a TURN relay (carrier NAT). Decide: a free TURN account (Metered or Cloudflare), a no-account fallback that sends game data through the public Nostr relays, or Wi-Fi only. The friend-in-another-home test is still open.
