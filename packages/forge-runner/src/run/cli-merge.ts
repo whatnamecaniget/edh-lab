@@ -38,6 +38,9 @@ summary.json, logs/<pod id>.log.gz, replays/<game id>.json.gz and, when calibrat
 calibration-<date>.json.gz, calibration-summary.json (their cost) and calibration-logs/<pod id>.log.gz.
 When the plan holds an optimise request: optimise-<date>-<experiment>.json.gz and ${OPTIMISE_TOTALS_FILE}
 (every run summed by deck key; the same experiment merged again on its date replaces its earlier counts).
+An optimise run is an experiment, not a night (T-156): it writes only those two files (and calibration files,
+if any) and leaves results-<date>.json.gz, latest.json, summary.json, logs/ and replays/ as they were, so an
+experiment dispatched on the night's date never replaces the round robin the Forge page and the guide read.
 Then deletes dated files in --out older than --keep-days (never the optimise files). With fewer than --min-games regular games it writes
 only the calibration files (latest.json, the last good results, stays); with no game at all it writes nothing
 and exits 3.
@@ -201,19 +204,29 @@ export function main(argv: readonly string[], io: CliIo): Promise<number> {
       return 3;
     }
 
+    // An optimise run is an experiment: it owns its optimise files only, never the night's published files.
+    const experiment = plan.optimise !== undefined;
+    const night = regular && !experiment;
     const totals = regular ? optimiseTotals(out, merged) : null;
     mkdirSync(out, { recursive: true });
-    if (regular) {
+    if (night) {
       writeFileSync(join(out, merged.resultsFile), gzipSync(JSON.stringify(merged.results)));
       writeFileSync(join(out, "latest.json"), `${JSON.stringify(merged.latest, null, 1)}\n`);
       writeFileSync(join(out, "summary.json"), `${JSON.stringify(merged.summary, null, 1)}\n`);
+    }
+    if (regular) {
       // The night file replaces its own earlier copy (a re-run of the same experiment that date), whose counts the
       // totals already swapped; with inTotals: false when the totals could not take it.
       if (totals && merged.optimise && merged.optimiseFile) {
         writeFileSync(join(out, merged.optimiseFile), gzipSync(JSON.stringify(merged.optimise)));
         writeFileSync(join(out, OPTIMISE_TOTALS_FILE), gzipSync(JSON.stringify(totals)));
       }
-    } else {
+    }
+    if (experiment && regular) {
+      io.err(
+        `optimise run: ${merged.resultsFile}, latest.json, summary.json, logs/ and replays/ left as they were (only the optimise files are written)`,
+      );
+    } else if (!regular) {
       io.err(`only ${merged.summary.games} regular games: publishing calibration only (latest.json kept)`);
     }
     if (merged.calibrationFile) {
@@ -227,7 +240,7 @@ export function main(argv: readonly string[], io: CliIo): Promise<number> {
     // calibration-logs/ (T-075's results directory), the rest to logs/ (T-080's replay sample).
     // Same-night leftovers go first. A regular run owns logs/ and replays/ (pod ids <night>-aNNNN), a run with
     // calibration pods owns calibration-logs/ (<night>-cNNNN); neither touches the other's directories.
-    if (regular) {
+    if (night) {
       removeNightFiles(join(out, "logs"), plan.night);
       removeNightFiles(join(out, "replays"), plan.night);
     }
@@ -236,7 +249,7 @@ export function main(argv: readonly string[], io: CliIo): Promise<number> {
     for (const dir of dirs) {
       for (const rel of listFiles(join(dir, "logs"))) {
         const isCal = rel.startsWith(`${CALIBRATION_LOG_DIR}/`);
-        if (!isCal && !regular) continue;
+        if (!isCal && !night) continue;
         const to = isCal
           ? join(out, "calibration-logs", rel.slice(CALIBRATION_LOG_DIR.length + 1))
           : join(out, "logs", rel);
@@ -248,7 +261,7 @@ export function main(argv: readonly string[], io: CliIo): Promise<number> {
     // Replays of the regular games (a sample, so no calibration ones): replays/<game id>.json.gz. The game id
     // starts with the night's date, so the 14-day rule below prunes them like the other dated files.
     let replays = 0;
-    if (regular) {
+    if (night) {
       for (const dir of dirs) {
         for (const rel of listFiles(join(dir, "replays"))) {
           const to = join(out, "replays", rel);

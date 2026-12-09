@@ -537,9 +537,29 @@ describe("plan → run-shard → merge (CLIs, fake Forge)", SPAWNS, () => {
     mkdirSync(out, { recursive: true });
     const oldFile = "optimise-2026-11-01-0123456789abcdef.json.gz";
     writeFileSync(join(out, oldFile), "old");
+    // The night's round robin is already published on the same date: an experiment run must leave all of it alone.
+    mkdirSync(join(out, "logs"), { recursive: true });
+    mkdirSync(join(out, "replays"), { recursive: true });
+    const nightsFiles: Record<string, string> = {
+      [`results-${night}.json.gz`]: "night results",
+      "latest.json": "night latest",
+      "summary.json": "night summary",
+      [`logs/${night}-a0001.log.gz`]: "night log",
+      [`replays/${night}-a0001-g1.json.gz`]: "night replay",
+    };
+    for (const [f, text] of Object.entries(nightsFiles)) writeFileSync(join(out, f), text);
     const mergeArgs = ["--shards", "shards", "--plan", "plan/plan.json", "--decks", "plan/decks.json"];
     const m = io(root);
     expect(await mergeMain([...mergeArgs, "--out", "publish/forge"], m)).toBe(0);
+    // T-156: both the night's results file and latest.json (and summary, logs, replays) survive the experiment.
+    for (const [f, text] of Object.entries(nightsFiles))
+      expect(readFileSync(join(out, f), "utf8")).toBe(text);
+    expect(m.stderr.join("\n")).toMatch(/optimise run: .*left as they were/);
+    expect(JSON.parse(m.stdout[0] as string)).toMatchObject({
+      games: expect.any(Number),
+      logs: 0,
+      replays: 0,
+    });
     const gz = (f: string) => JSON.parse(gunzipSync(readFileSync(join(out, f))).toString("utf8"));
     const experiment = experimentId(deckKey(base), [deckKey(v1)]);
     const fileName = `optimise-${night}-${experiment}.json.gz`;
@@ -574,20 +594,23 @@ describe("plan → run-shard → merge (CLIs, fake Forge)", SPAWNS, () => {
     expect(gz("optimise-totals.json.gz")).toEqual(totals);
     expect(gz(fileName)).toEqual(nightFile);
     expect(again.stderr.join("\n")).toMatch(/replaced the earlier run of 2026-12-05\//);
-    const summary = () => JSON.parse(readFileSync(join(out, "summary.json"), "utf8"));
-    expect(summary().warnings.join(" ")).toMatch(/replaced the earlier run of 2026-12-05\//);
+    // An experiment run does not write summary.json (the night's), so the warnings are on stderr only.
+    for (const [f, text] of Object.entries(nightsFiles))
+      expect(readFileSync(join(out, f), "utf8")).toBe(text);
 
     // The night file lost (the totals hold the run but nothing to subtract): totals kept, the new night file says
     // inTotals: false, and a later re-run does not subtract its numbers either.
     rmSync(join(out, fileName));
-    expect(await mergeMain([...mergeArgs, "--out", "publish/forge"], io(root))).toBe(0);
+    const lost = io(root);
+    expect(await mergeMain([...mergeArgs, "--out", "publish/forge"], lost)).toBe(0);
     expect(gz("optimise-totals.json.gz")).toEqual(totals);
     expect(gz(fileName)).toMatchObject({ inTotals: false });
-    expect(summary().warnings.join(" ")).toMatch(/already holds .*totals kept as they were/);
-    expect(await mergeMain([...mergeArgs, "--out", "publish/forge"], io(root))).toBe(0);
+    expect(lost.stderr.join("\n")).toMatch(/already holds .*totals kept as they were/);
+    const lostAgain = io(root);
+    expect(await mergeMain([...mergeArgs, "--out", "publish/forge"], lostAgain)).toBe(0);
     expect(gz("optimise-totals.json.gz")).toEqual(totals);
     expect(gz(fileName)).toMatchObject({ inTotals: false });
-    expect(summary().warnings.join(" ")).toMatch(/never in the totals/);
+    expect(lostAgain.stderr.join("\n")).toMatch(/never in the totals/);
 
     // A run without an optimise request leaves both files alone.
     const plain: NightPlan = { ...plan };
