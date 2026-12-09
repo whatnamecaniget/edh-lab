@@ -258,6 +258,17 @@ describe("table session", () => {
     expect(view(guest)).toMatchObject({ status: "connected" });
   });
 
+  it("hands the relay to the transport on every join", async () => {
+    const { hub } = setup();
+    const inner = hub.transport();
+    const join = vi.spyOn(inner, "join");
+    const turn = [{ urls: ["turn:relay.example.test:80"], username: "u", credential: "c" }];
+    const guest = createSession({ transport: inner, role: "guest", room, turn });
+    await guest.start();
+    await guest.retry();
+    expect(join.mock.calls.map(([given]) => given.turn)).toEqual([turn, turn]);
+  });
+
   it("reports a transport that cannot start", async () => {
     const { make } = setup();
     const broken: Transport = {

@@ -10,6 +10,7 @@ import {
   type Transport,
   type TransportProblem,
 } from "./transport";
+import type { TurnServer } from "./turn";
 
 /** Sent to the relays (hashed with the room id). Deliberately says nothing about the app or its owner. */
 const APP_ID = "pod-table-v1";
@@ -33,7 +34,7 @@ export function createTrysteroTransport(): Transport {
   };
 
   return {
-    async join({ roomId, secret, onProblem }) {
+    async join({ roomId, secret, turn, onProblem }) {
       await leaving;
       if (typeof RTCPeerConnection === "undefined") throw new Error("WebRTC is not available");
       // Trystero keeps one peer id per page. Others still hold state for the old one, which made leaving and
@@ -48,7 +49,10 @@ export function createTrysteroTransport(): Transport {
           identity: "none",
           maxUsers: MAX_PLAYERS,
           maxReceiveBytes: MAX_MESSAGE_BYTES,
+          // The Nostr relays of the handshake, not the TURN relay.
           relayConfig: { warnOnRelayFailure: false },
+          // Added to Trystero's default STUN servers.
+          ...(turn?.length && browserAccepts(turn) ? { turnConfig: turn } : {}),
         },
         roomId,
       );
@@ -89,6 +93,16 @@ export function createTrysteroTransport(): Transport {
       return () => peerHandlers.delete(handler);
     },
   };
+}
+
+/** The library would fail later, out of reach, on a server list the browser refuses; join without it instead. */
+function browserAccepts(turn: TurnServer[]): boolean {
+  try {
+    new RTCPeerConnection({ iceServers: turn }).close();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Messages travel as JSON text; anything else, oversized or unparsable is dropped. */

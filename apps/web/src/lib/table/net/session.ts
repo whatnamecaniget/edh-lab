@@ -13,6 +13,7 @@ import {
   parseHostMessage,
 } from "./protocol";
 import { MAX_PLAYERS, type PeerId, type RoomKey, type Transport, type TransportProblem } from "./transport";
+import type { TurnServer } from "./turn";
 
 export const CONNECT_TIMEOUT_MS = 30_000;
 
@@ -47,11 +48,12 @@ export interface SessionOptions {
   transport: Transport;
   role: Role;
   room: RoomKey;
+  turn?: TurnServer[];
   timeoutMs?: number;
 }
 
 export function createSession(options: SessionOptions): Session {
-  const { transport, role, room, timeoutMs = CONNECT_TIMEOUT_MS } = options;
+  const { transport, role, room, turn, timeoutMs = CONNECT_TIMEOUT_MS } = options;
   const isHost = role === "host";
   const listeners = new Set<(view: TableView) => void>();
   const seats = new Map<PeerId, number>();
@@ -200,7 +202,7 @@ export function createSession(options: SessionOptions): Session {
     });
     armTimeout();
     try {
-      await transport.join({ ...room, onProblem: (problem) => update({ problem }) });
+      await transport.join({ ...room, turn, onProblem: (problem) => update({ problem }) });
       // stop() may have run while the library was still joining.
       if (state.status === "closed") await transport.leave();
     } catch {
