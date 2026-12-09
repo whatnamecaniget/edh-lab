@@ -9,13 +9,16 @@ type Props = {
   saved: TurnServer[];
   /** The relay an invite link brought; it is used, never saved. */
   invited: TurnServer[];
+  /** This browser refuses the relay that would be used. */
+  rejected: boolean;
   onchange: (saved: TurnServer[]) => void;
 };
-let { saved, invited, onchange }: Props = $props();
+let { saved, invited, rejected, onchange }: Props = $props();
 
 const RESULTS: Record<TurnCheck, string> = {
   works: "The relay works: it gave this browser a relay address.",
   refused: "The relay refused the login. Copy the array from the dashboard again.",
+  "turned-away": "The relay turned this login away. Check the quota in the relay's dashboard.",
   "no-relay": "The relay gave no relay address. Check the login, or this network may block the relay.",
   timeout: "No answer from the relay in 10 seconds. This network may block it.",
   unavailable: "This browser could not run the check.",
@@ -66,8 +69,10 @@ async function check(): Promise<void> {
 
 <Panel as="section" class="relay" aria-labelledby="relay-h">
 	<h2 id="relay-h">Relay</h2>
-	<p class="state" class:on={inUse.length > 0} data-testid="relay-state">
-		{#if invited.length}
+	<p class="state" class:on={inUse.length > 0 && !rejected} data-testid="relay-state">
+		{#if rejected}
+			This browser refuses the relay at {turnHosts(inUse)}, so it is not used. {invited.length ? "Ask the host to check it." : "Copy the array from the dashboard again."}
+		{:else if invited.length}
 			This invite brings the host's relay: {turnHosts(invited)}. {saved.length ? "Your own saved relay is kept, and not used here." : "You have nothing to set up."}
 		{:else if saved.length}
 			Relay set: {turnHosts(saved)}. {unsaved ? "This browser would not save it, so it lasts until you close the page." : "Saved in this browser only."}
@@ -78,7 +83,7 @@ async function check(): Promise<void> {
 
 	{#if inUse.length || saved.length}
 		<div class="actions">
-			{#if inUse.length}<Button size="sm" loading={checking} onclick={() => void check()}>Check relay</Button>{/if}
+			{#if inUse.length && !rejected}<Button size="sm" loading={checking} onclick={() => void check()}>Check relay</Button>{/if}
 			{#if saved.length}<Button size="sm" variant="danger" onclick={remove}>Remove relay</Button>{/if}
 		</div>
 	{/if}
@@ -90,7 +95,7 @@ async function check(): Promise<void> {
 			<form onsubmit={save}>
 				<ol>
 					<li>In your Metered dashboard (the free plan will do), open "TURN Server &amp; SFU", then "Credentials".</li>
-					<li>Press "Create Credential", then the "ICE" button to copy the array.</li>
+					<li>Press "Create Credential". Copy the array with the "ICE" button, or with "Get credential" and then "Show ICE Servers Array".</li>
 					<li>Paste it here. Only the host needs to do this; the invite link carries it to the others.</li>
 				</ol>
 				<label for="relay-paste">Relay ICE servers</label>
@@ -105,7 +110,7 @@ async function check(): Promise<void> {
 					aria-describedby={error ? "relay-error" : undefined}
 				></textarea>
 				{#if error}<p class="error" id="relay-error" role="alert">{error}</p>{/if}
-				<Button type="submit">Save relay</Button>
+				<Button type="submit" variant="primary">Save relay</Button>
 			</form>
 		</details>
 	{/if}

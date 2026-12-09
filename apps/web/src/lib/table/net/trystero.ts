@@ -10,7 +10,7 @@ import {
   type Transport,
   type TransportProblem,
 } from "./transport";
-import type { TurnServer } from "./turn";
+import { browserAccepts } from "./turn";
 
 /** Sent to the relays (hashed with the room id). Deliberately says nothing about the app or its owner. */
 const APP_ID = "pod-table-v1";
@@ -51,7 +51,8 @@ export function createTrysteroTransport(): Transport {
           maxReceiveBytes: MAX_MESSAGE_BYTES,
           // The Nostr relays of the handshake, not the TURN relay.
           relayConfig: { warnOnRelayFailure: false },
-          // Added to Trystero's default STUN servers.
+          // Added to Trystero's default STUN servers. A list the browser refuses is left out: the library would fail on
+          // it later, out of reach.
           ...(turn?.length && browserAccepts(turn) ? { turnConfig: turn } : {}),
         },
         roomId,
@@ -93,16 +94,6 @@ export function createTrysteroTransport(): Transport {
       return () => peerHandlers.delete(handler);
     },
   };
-}
-
-/** The library would fail later, out of reach, on a server list the browser refuses; join without it instead. */
-function browserAccepts(turn: TurnServer[]): boolean {
-  try {
-    new RTCPeerConnection({ iceServers: turn }).close();
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /** Messages travel as JSON text; anything else, oversized or unparsable is dropped. */

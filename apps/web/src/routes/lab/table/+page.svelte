@@ -8,7 +8,7 @@ import Panel from "$lib/components/Panel.svelte";
 import { createRoom, inviteHash, parseInviteHash, parseInviteTurn } from "$lib/table/net/room";
 import { createSession, type Session, type TableView } from "$lib/table/net/session";
 import type { RoomKey, Transport } from "$lib/table/net/transport";
-import { loadTurn, type TurnServer } from "$lib/table/net/turn";
+import { browserAccepts, loadTurn, type TurnServer } from "$lib/table/net/turn";
 import RelayPanel from "./RelayPanel.svelte";
 import TableRoom from "./TableRoom.svelte";
 
@@ -28,6 +28,8 @@ const guest = $derived(invite !== null && !hosting);
 const invitedTurn = $derived(guest ? linkTurn : []);
 const turn = $derived(invitedTurn.length ? invitedTurn : savedTurn);
 const sharedTurn = $derived(guest ? linkTurn : savedTurn);
+const turnRejected = $derived(turn.length > 0 && !browserAccepts(turn));
+const usedTurn = $derived(turnRejected ? [] : turn);
 let session: Session | null = null;
 
 /** Remembers, for this tab only, which room it created, so a reload reopens it as host. */
@@ -73,7 +75,7 @@ async function enter(): Promise<void> {
       transport,
       role: hosting ? "host" : "guest",
       room,
-      turn: turn.length ? turn : undefined,
+      turn: usedTurn.length ? usedTurn : undefined,
     });
     session.subscribe((next) => {
       view = next;
@@ -115,7 +117,8 @@ const action = $derived(!invite ? "Create a table" : hosting ? "Reopen your tabl
 	<TableRoom
 		{view}
 		{link}
-		relayed={turn.length > 0}
+		relayed={usedTurn.length > 0}
+		rejected={turnRejected}
 		shared={sharedTurn.length > 0}
 		oncount={(by) => session?.count(by)}
 		onchat={(text) => session?.chat(text)}
@@ -137,7 +140,7 @@ const action = $derived(!invite ? "Create a table" : hosting ? "Reopen your tabl
 				see your IP address, and so can the public servers (including Google and Cloudflare) that introduce you.
 				Share the invite link only with people you trust.
 			</p>
-			{#if turn.length}
+			{#if usedTurn.length || sharedTurn.length}
 				<p class="warning">
 					<strong>With a relay:</strong> table traffic may pass through the relay provider, which also sees your IP address.
 					Anyone with the invite link can use the relay's quota.
@@ -146,7 +149,7 @@ const action = $derived(!invite ? "Create a table" : hosting ? "Reopen your tabl
 			<Button variant="primary" disabled={!ready} loading={entering} onclick={() => void enter()}>{action}</Button>
 		</Panel>
 		{#if ready}
-			<RelayPanel saved={savedTurn} invited={invitedTurn} onchange={(next) => (savedTurn = next)} />
+			<RelayPanel saved={savedTurn} invited={invitedTurn} rejected={turnRejected} onchange={(next) => (savedTurn = next)} />
 		{/if}
 	</div>
 {/if}

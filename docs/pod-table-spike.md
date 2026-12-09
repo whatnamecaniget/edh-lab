@@ -49,7 +49,9 @@ mint short-lived logins.
 Setup, once, by the host:
 
 1. In the Metered dashboard open "TURN Server & SFU", then "Credentials".
-2. Press "Create Credential", then the "ICE" button, which copies the server array.
+2. Press "Create Credential", then copy the server array. Depending on the dashboard layout that is the "ICE" button,
+   or "Get credential" and then "Show ICE Servers Array". The whole `new RTCPeerConnection({ iceServers: ... })`
+   snippet from Metered's docs can be pasted too.
 3. On `/edh-lab/lab/table/` open "Add your relay", paste, press "Save relay", then "Check relay".
 
 How it is handled:
@@ -59,6 +61,8 @@ How it is handled:
 - The invite link carries it in the URL fragment (`&t=`, base64url, not encrypted), so guests set nothing up. Anyone
   holding a link can use the relay's quota, and keeps being able to until the credential is deleted in the dashboard.
   Removing it from the browser does not revoke old links.
+- Because it is part of the address, the login also stays in the browser history of the host and of every guest (and in
+  synced history, if they use it).
 - A guest uses the link's relay and does not save it. A guest's own saved relay is used only when the link has none,
   and never goes into a link they share.
 - Pasted text is read by a small data-only parser (`literal.ts`), never evaluated. Only `turn:` and `turns:` addresses

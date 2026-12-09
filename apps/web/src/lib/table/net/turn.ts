@@ -156,6 +156,20 @@ export function removeTurn(storage: TurnStorage | undefined = browserStorage()):
   }
 }
 
+/**
+ * Whether this browser takes the list; one it refuses must not be used. Without WebRTC there is nothing to ask, and the
+ * connection reports that itself.
+ */
+export function browserAccepts(servers: TurnServer[]): boolean {
+  if (typeof RTCPeerConnection === "undefined") return true;
+  try {
+    new RTCPeerConnection({ iceServers: servers }).close();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Host names for showing which relay is set; never the login. */
 export const turnHosts = (servers: readonly TurnServer[]): string =>
   [

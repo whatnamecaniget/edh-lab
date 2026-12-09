@@ -3,7 +3,10 @@ import type { TurnServer } from "./turn";
 
 export const CHECK_TIMEOUT_MS = 10_000;
 
-export type TurnCheck = "works" | "refused" | "no-relay" | "timeout" | "unavailable";
+export type TurnCheck = "works" | "refused" | "turned-away" | "no-relay" | "timeout" | "unavailable";
+
+/** TURN error codes: 401 is a wrong login; these turn a login away (forbidden, over its quota, out of capacity). */
+const TURNED_AWAY = [403, 486, 508];
 
 /** The part of RTCPeerConnection the check uses. */
 export interface PeerProbe {
@@ -24,8 +27,9 @@ export function checkTurn(
 ): Promise<TurnCheck> {
   return new Promise((resolve) => {
     let peer: PeerProbe | null = null;
-    let refused = false;
-    const timer = setTimeout(() => finish(refused ? "refused" : "timeout"), timeoutMs);
+    // Only final if no other address of the relay answers.
+    let denial: "refused" | "turned-away" | null = null;
+    const timer = setTimeout(() => finish(denial ?? "timeout"), timeoutMs);
     const finish = (result: TurnCheck): void => {
       clearTimeout(timer);
       peer?.close();
@@ -36,11 +40,11 @@ export function checkTurn(
       const probe = createPeer({ iceServers: servers, iceTransportPolicy: "relay" });
       peer = probe;
       probe.onicecandidateerror = ({ errorCode }) => {
-        // Only final if no other address of the relay answers.
-        if (errorCode === 401) refused = true;
+        if (TURNED_AWAY.includes(errorCode)) denial = "turned-away";
+        else if (errorCode === 401) denial ??= "refused";
       };
       probe.onicecandidate = ({ candidate }) => {
-        if (!candidate) finish(refused ? "refused" : "no-relay");
+        if (!candidate) finish(denial ?? "no-relay");
         else if (/ typ relay\b/.test(candidate.candidate)) finish("works");
       };
       probe.createDataChannel("check");

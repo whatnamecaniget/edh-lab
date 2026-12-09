@@ -11,6 +11,8 @@ type Props = {
   link: string;
   /** A TURN relay is in use. */
   relayed: boolean;
+  /** This browser refuses the relay that was set. */
+  rejected: boolean;
   /** The invite link carries a relay login. */
   shared: boolean;
   oncount: (by: 1 | -1) => void;
@@ -18,7 +20,7 @@ type Props = {
   onretry: () => void;
   onleave: () => void;
 };
-let { view, link, relayed, shared, oncount, onchat, onretry, onleave }: Props = $props();
+let { view, link, relayed, rejected, shared, oncount, onchat, onretry, onleave }: Props = $props();
 
 const FAILURES: Record<Problem | "timeout", string> = {
   timeout:
@@ -37,9 +39,11 @@ const FAILURES: Record<Problem | "timeout", string> = {
 const relayHint = $derived(
   relayed || (view.problem !== null && view.problem !== "peer-connect-failed")
     ? ""
-    : view.role === "host"
-      ? " No relay is set. Leave the table, add one and send the new link."
-      : " No relay is set. Ask the host to add one and send a new link, or leave and add your own.",
+    : rejected
+      ? " This browser refuses the relay, so it was not used."
+      : view.role === "host"
+        ? " No relay is set. Leave the table, add one and send the new link."
+        : " No relay is set. Ask the host to add one and send a new link, or leave and add your own.",
 );
 
 let draft = $state("");

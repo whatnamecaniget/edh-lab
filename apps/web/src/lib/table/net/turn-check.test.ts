@@ -53,6 +53,14 @@ describe("relay check", () => {
     expect(await checkTurn(SERVERS, create)).toBe("refused");
   });
 
+  it.each([403, 486, 508])("says the relay turned the login away on error %i", async (errorCode) => {
+    const { create } = fake((p) => {
+      p.onicecandidateerror?.({ errorCode });
+      p.onicecandidate?.({ candidate: null });
+    });
+    expect(await checkTurn(SERVERS, create)).toBe("turned-away");
+  });
+
   it("gives up after the timeout", async () => {
     const { seen, create } = fake();
     const result = checkTurn(SERVERS, create, 10_000);

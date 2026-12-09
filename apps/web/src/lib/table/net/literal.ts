@@ -14,29 +14,29 @@ const WORDS = new Map<string, boolean | null>([
   ["null", null],
 ]);
 
-function tokenize(text: string): string[] {
-  const tokens: string[] = [];
-  const pattern = new RegExp(TOKEN);
-  while (pattern.lastIndex < text.length) {
-    const match = pattern.exec(text);
-    if (!match) throw new SyntaxError("unexpected text");
-    if (match[1] !== undefined) tokens.push(match[1]);
-  }
-  return tokens;
-}
-
 const isString = (token: string): boolean => token.startsWith('"') || token.startsWith("'");
 /** Relay logins and addresses need no escape beyond a quoted quote, slash or backslash. */
 const unquote = (token: string): string => token.slice(1, -1).replace(/\\(.)/g, "$1");
 
-/** The value of a snippet such as `[...]`, `iceServers: [...],` or `const iceServers = [...];`. */
-export function readLiteral(text: string): Literal {
-  const tokens = tokenize(text);
-  let at = 0;
-  const peek = (): string => tokens[at] ?? "";
+/** Reads one value starting at `from`, and only as far as that value goes unless `whole` is asked for. */
+function readAt(text: string, from: number, whole: boolean): Literal {
+  const pattern = new RegExp(TOKEN);
+  pattern.lastIndex = from;
+  let ahead: string | null = null;
+  /** The next token without taking it; empty at the end of the text. */
+  const peek = (): string => {
+    while (ahead === null) {
+      if (pattern.lastIndex >= text.length) return "";
+      const match = pattern.exec(text);
+      if (!match) throw new SyntaxError("unexpected text");
+      ahead = match[1] ?? null;
+    }
+    return ahead;
+  };
   const next = (): string => {
-    const token = tokens[at++];
-    if (token === undefined) throw new SyntaxError("ends too soon");
+    const token = peek();
+    if (!token) throw new SyntaxError("ends too soon");
+    ahead = null;
     return token;
   };
   const expect = (wanted: string): void => {
@@ -49,7 +49,7 @@ export function readLiteral(text: string): Literal {
       item();
       if (peek() !== close) expect(",");
     }
-    at++;
+    next();
   };
 
   const value = (depth: number): Literal => {
@@ -77,13 +77,31 @@ export function readLiteral(text: string): Literal {
     return word;
   };
 
-  if (["const", "let", "var"].includes(peek())) at++;
-  if (peek() === "iceServers") {
-    at++;
-    if (next() !== ":" && tokens[at - 1] !== "=") throw new SyntaxError("expected : or =");
-  }
   const result = value(0);
-  while (peek() === "," || peek() === ";") at++;
-  if (at < tokens.length) throw new SyntaxError("text after the value");
+  if (whole) {
+    while (peek() === "," || peek() === ";") next();
+    if (peek()) throw new SyntaxError("text after the value");
+  }
   return result;
+}
+
+/** Where a snippet names its server list: `iceServers:` or `iceServers =`, the key quoted or not. */
+const NAMED = /\biceServers["']?\s*[:=]/g;
+
+/**
+ * The value of a pasted snippet. When it names `iceServers`, the one value after that name is read and the code around
+ * it (such as `new RTCPeerConnection({ ... })`) is ignored; otherwise the whole text must be one value.
+ */
+export function readLiteral(text: string): Literal {
+  let failure: unknown;
+  for (const match of text.matchAll(NAMED)) {
+    try {
+      return readAt(text, match.index + match[0].length, false);
+    } catch (error) {
+      // The name may sit in a comment; a later one can still be the real list.
+      failure = error;
+    }
+  }
+  if (failure) throw failure;
+  return readAt(text, 0, true);
 }

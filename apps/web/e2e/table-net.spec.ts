@@ -290,6 +290,29 @@ test("check relay says in plain words whether the relay answered", async ({ cont
   }
 });
 
+test("a relay the browser refuses is shown as not used", async ({ context }) => {
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    window.RTCPeerConnection = class {
+      constructor() {
+        throw new SyntaxError("bad ICE server");
+      }
+    } as unknown as typeof RTCPeerConnection;
+  });
+  await page.clock.install();
+  await page.goto(`${TABLE}#r=${"a".repeat(22)}&k=${"b".repeat(43)}`);
+  await hydrated(page);
+  await saveRelay(page);
+  await expect(relayState(page)).toContainText("is not used");
+  await expect(relayState(page)).not.toContainText("Relay set");
+  await expect(page.getByRole("button", { name: "Check relay" })).toHaveCount(0);
+  await expect(page.getByText(/may pass through the relay provider/)).toHaveCount(0);
+  await page.getByRole("button", { name: "Join table" }).click();
+  expect(await joinedWith(page)).toBeUndefined();
+  await page.clock.fastForward(31_000);
+  await expect(page.getByRole("alert")).toContainText("refuses the relay");
+});
+
 test("a failed connection suggests a relay only when none is set", async ({ context }) => {
   const page = await context.newPage();
   await page.clock.install();

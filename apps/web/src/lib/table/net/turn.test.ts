@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  browserAccepts,
   decodeTurn,
   encodeTurn,
   loadTurn,
@@ -48,6 +49,24 @@ describe("relay paste", () => {
     ["a declaration", `const iceServers = ${DASHBOARD};`],
     ["comments and single quotes", `// my relay\n${DASHBOARD.replaceAll('"', "'")} /* end */`],
   ])("reads %s", (_, text) => expect(servers(text)).toEqual(SERVERS));
+
+  it.each([
+    [
+      "the documented RTCPeerConnection snippet",
+      `var myPeerConnection = new RTCPeerConnection({\n  iceServers: ${DASHBOARD},\n});`,
+    ],
+    [
+      "a snippet whose comment mentions iceServers:",
+      `// iceServers: below\nrtc({ iceServers: ${DASHBOARD} })`,
+    ],
+  ])("reads %s", (_, text) => expect(servers(text)).toEqual(SERVERS));
+
+  it("reads one value after iceServers and nothing else, without evaluating", () => {
+    const globals = globalThis as { __pwned?: boolean };
+    expect(servers(`f(globalThis.__pwned = true); x({ iceServers: ${DASHBOARD} }); \``)).toEqual(SERVERS);
+    expect(servers("new RTCPeerConnection({ iceServers: servers() })")).toMatch(/Could not read that/);
+    expect(globals.__pwned).toBeUndefined();
+  });
 
   it("reads plain JSON with urls as a list", () => {
     const json = JSON.stringify({
@@ -199,5 +218,32 @@ describe("saved relay", () => {
 
   it("names the relay's host without the login", () => {
     expect(turnHosts(SERVERS)).toBe("relay.example.test");
+  });
+});
+
+describe("relay the browser refuses", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is told apart by trying it", () => {
+    let closed = 0;
+    vi.stubGlobal(
+      "RTCPeerConnection",
+      class {
+        constructor(config: RTCConfiguration) {
+          if (config.iceServers?.[0]?.username === "bad") throw new SyntaxError("bad ICE server");
+        }
+        close() {
+          closed++;
+        }
+      },
+    );
+    expect(browserAccepts(SERVERS)).toBe(true);
+    expect(closed).toBe(1);
+    expect(browserAccepts([{ urls: ["turn:a.test"], username: "bad", credential: "c" }])).toBe(false);
+  });
+
+  it("is not claimed where there is no WebRTC at all", () => {
+    vi.stubGlobal("RTCPeerConnection", undefined);
+    expect(browserAccepts(SERVERS)).toBe(true);
   });
 });
