@@ -83,11 +83,11 @@ The cards are the only saturated thing on screen.
 
 | Use | Image | Note |
 | --- | --- | --- |
-| Hall | C5-2 | tomb chamber, glowing floor circle, abstract floating elements (polyhedra, light rings, spheres with matter inside, obsidian shards) |
+| Hall | D2-1 (more chaotic) or D2-2 (calmer) | elemental orbs at many depths: red fire, green vines, white light, blue water, black smoke, plus crystal polyhedra, broken light rings, obsidian shards |
 | Entrance mark | C1-3, with the carved, cracked circle texture of B2-1 / C1-2 | rings from B2-2, floats above a glowing circle, energy runs along the pentagon and into sockets in the rings, orbs in W U B R G order clockwise from the top |
-| Wordmark | C4-2 (direction only) | hammered gold letters in a carved stone outline, a slight arch, the O replaced by the gyroscope mark, "EDH" on a stone tablet. The final wordmark has to be redrawn as vector lettering (owner: B2 text was far too basic) before it is extruded in three.js |
-| Commanders arc | B4-2 + the glowing magic outline of B4-1 / C7-2 | softer light; the selected card tilts toward the mouse (live in 3D) |
-| Deck vault | C6-2 | symmetric arch, upright and front-facing, centre deck lit, nearer and larger |
+| Wordmark | C4-2 (rest state) and D1-2 (lit state) | hammered gold in a carved stone outline, gyroscope O with engraved runes, rivets and a glowing core. On entry the "EDH" tablet lights up like the alchemy circle, then dims to rest. Built properly in Blender (blender-mcp) from an open-licence display font, reshaped, exported as glTF |
+| Commanders arc | C7-2 | glowing outline on the selected card; the fan arcs downward like a hand of cards (D4 failed to show it; the 3D layout does it); the selected card tilts toward the mouse |
+| Deck vault | C6-2 look, but floating | the boxes float on a carousel arc with no shelf (D3 failed to drop the shelf; the 3D layout does it) |
 | Collection vortex | B5-1 | a spiral of cards in rings, which echoes the mark's rings |
 | Dissolve | A8-2 | ember edge eating the card |
 | Tab sigils | A9-4 | engraved brass coins |
