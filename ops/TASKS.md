@@ -1516,5 +1516,13 @@ acceptance:
 - report real-data decks at 200, 2000 and 5000 EUR with every upgrade listed, for 5 commanders, for the owner to judge.
 - owner, 2026-12-08: "the best way to check is to play the deck and test it. Better decks win faster and more often." Run Forge games in Actions for at least 3 commanders: the 0, 200 and 2000 EUR versions against the same opponents and seeds plan; report win rate and win turn with confidence intervals and the game counts. A bigger-budget deck that does not win more is a finding to explain (the AI may misplay combos and counterspells), not to hide.
 
+Owner's logic, 2026-12-09 (agreed, with refinements): super expensive cards are extras on top of a working deck.
+
+1. Foundation first: lands and colours, ramp, draw, removal, win condition and combo pieces, theme.
+2. A premium card competes once the foundation is complete, or earlier if it is itself an engine or combo piece, or nothing cheaper does that job.
+3. Judge an expensive card by what it adds over the best cheaper card that does the same job, not by its quality alone.
+4. One expensive card against several cheaper ones: compare total improvement; marginal swaps must not add up to look better than a real one. Unspent money is fine.
+   Tests should show a case each way (a 500 EUR budget with a gap-filled and a gappy deck).
+
 commands: pnpm check && pnpm test && pnpm build
 notes: the data is edhrec-expensive.json.gz (T-153), not loaded by the app yet. parseEdhrecExpensive checks only the outer shape, so guard each entry. Samples are small for rarely played commanders and pairs; weigh by deckCount.
