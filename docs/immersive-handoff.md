@@ -46,6 +46,34 @@ Start here in a new session. Plan and art direction: docs/immersive-3d.md. Higgs
 - Meshopt from Blender was 4x bigger than Draco and the KTX2 option didn't apply; gltf-transform via npx was not allowed.
 - Still to do: the frame blooms into a bright hoop (lighting pass: bloom, fog, environment); a lighter copy for phones.
 
+## Wordmark (in progress, owner wants C4-2 recreated 1:1 in 3D)
+
+- Owner chose the letter shapes of C4-2 exactly (not a font). Letters are constructed as clean vector glyphs: corners and
+  side types (line/curve) are given by hand, then each side is measured against the picture's bevel-to-stone edge and
+  fitted (lines, intersections, cubic Béziers). Tools and data in `edh-lab-art/blender/wordmark/`: glyphs.json (paths
+  in C4-2 full-res pixel coords, y down; keys P L A Y G R U N D and edh_E edh_D edh_H), wm*.py (grid crops, overlay,
+  fitter; exec them in order inside Blender), traced.json (old auto-trace, only used to snap guide corners).
+- Pixel to metres: s = 6.07 / ((2360 - 290) * 2752/2576); centre (1325, 790) * 2752/2576; y flips.
+- EDH = Cinzel Bold (static, from the NDISCOVER/Cinzel repo), condensed per letter to the measured width.
+- The O follows D1-2: runes on the rings, vivid light; the O core is a real light that lights the R and U.
+- Layering to build: hammered gold face, wide polished orange-gold bevel (about a seventh of the stroke), thin dark seam,
+  extruded sides, dark slate slab with chiselled edges; tablet with recessed panel, carved EDH, rune columns each side.
+- Rejected on the way: New Rocker reshaped (version A) and pixel tracing (version B); both still in wordmark.blend
+  (collections A_font, B_traced, excluded from the view layer).
+- State 2026-12-10 01:00: in wordmark.blend, scene "wordmark", collection C_final under empty root_C (rotated upright):
+  - gold letters gl_P..gl_D: build_letters.py (sides 3.5 cm, bevel 10 px wide x 1.8 cm, 2.5 mm seam, hammered face);
+  - slab: build_slab.py (outline traced from C4-2's stone, glyphs.json "slab"; 12 cm deep, 3.5 cm chisel chamfer);
+  - tablet: build_tablet.py (body, raised frame with 3 panels, panel floors boolean-carved, EDH and rune wells);
+  - camera/lights: cam_setup.py (camera wm_cam, near-frontal from slightly below, 85 mm).
+  Shared helpers: wm_helpers.py (curve_from_paths closes paths that end with Z; px-to-metre mapping m()).
+- Next, in order: (1) gyroscope O in the O slot (centre px 1663,778 approx; ring radius ~128*2752/2576 px), D1-2 look,
+  strong warm point light in the core lighting the R and U; (2) materials: gold face warm yellow with a top-to-bottom
+  darkening (vertex colour), dimples must read as dents (normal map currently reads as bumps), bevel bright orange,
+  dark seam, slate slab darker and bluish with pale chisel highlights, tablet warm grey, EDH wells dark;
+  (3) lighting and an orange outer glow to match C4-2; render side by side with C4-2 and iterate;
+  (4) export (Draco + WebP) to the draft's static/proto, replace the wordmark image plane in hall.ts (Mark), lit/rest
+  states via emissive intensity.
+
 ## Next steps
 
 1. Check the Blender connection (get_addon_status, get_scene_info).
