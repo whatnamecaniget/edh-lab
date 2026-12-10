@@ -1,6 +1,64 @@
 # Immersive 3D lab: handoff (2026-12-10)
 
+Next session: read "Wordmark export handoff" just below first.
+
 Start here in a new session. Plan and art direction: docs/immersive-3d.md. Higgsfield brief: docs/higgsfield-brief.md.
+
+## Wordmark export handoff (START HERE for the next session; written 2026-12-10 end of session 4)
+
+State: the 3D wordmark is DONE as a Blender scene and the owner is happy with it ("worked like a charm"). What is left
+is the export for the site and the swap in the hall. Do not re-tune the look; ask the owner before changing it.
+
+Where it is:
+- Scene: edh-lab-art/blender/wordmark2.blend, scene "wm2" (edh-lab-art is NOT a git repo: nothing there is backed up).
+- Approved look: blender/wordmark2-full-v12-compare.png (C4-2 top, ours bottom), wordmark2-full-v12.png,
+  wordmark2-full-v12-34.png.
+- Rebuild from scratch, in Blender, in this order (about 40 s): exec wordmark/build_wm2.py, build_atom.py, scene_wm2.py,
+  paint_pass.py. The materials are rebuilt by the first three, so paint_pass.py must always run last.
+  Inputs they read: layers_<letter>.json (contours_letter.py <letter>), slab_all.json (slab_all.py), plate_all.json
+  (plate_all.py), tex/plate_shade.png, tex/runes_*.png (rune_strips.py), C/C4-2.png. System Python for the .py
+  generators: C:/Users/kamil/AppData/Local/Python/bin/python3.exe.
+- Compare helpers (system Python): wordmark/sbs_full.py <render> <out>, cmp_zoom.py <render> x0,y0,x1,y1 <zoom> <out>,
+  stats_vs_c42.py <render>.
+- Objects: L2_P..L2_D (letters), d2_slab, d2_plate, d2_halo_slab (glow mesh), atom_hoop, atom_orbit_0..2,
+  atom_finial_0..3, wm2_core, wm2_coreglow, wm2_corehalo; cameras wm2_cam (registered to C4-2), wm2_cam34, wm2_camside.
+- How the look is made: real geometry + C4-2 projected through wm2_cam into UV map "paint" on letters, slab and plate,
+  mixed in as EMISSION on viewer-facing faces (factors in paint_pass.py). The gyro is not painted.
+- Render limits: Cycles on CPU, a full frame takes about 2 min; an MCP call times out near 3 min, so start the render
+  and poll for the output file (keep samples at 110 or below per call).
+
+Export task (not started):
+1. Size: about 2.6 M faces now (letters about 1.1 M, slab 0.6 M, plate 0.45 M, gyro small). Target for the site: under
+   about 150k tris and a few MB, like gyroscope.glb (981 KB, Draco + WebP).
+2. Suggested route: per object, make a low-poly copy (Decimate, or rebuild with coarse settings: face point grid 3 mm ->
+   12 mm in contours_letter.py, slab/plate grid 5 / 2.5 mm -> 15 mm), unwrap it with its own atlas UV, and bake from
+   the high-poly: (a) the painted colour = an Emit bake of the paint layer (what the camera sees), (b) a normal map for
+   dents, chisel edges, cracks and carving. In three.js use the painted colour as emissive/unlit base with the normal
+   map and a little metalness response on the gold so the hall's lights still move across it.
+3. Side faces and anything hidden behind a letter have no paint (projection is front-only): bake the procedural
+   material there, or the Emit bake will show stretched paint from oblique angles.
+4. Gyro: export atom_* as separate nodes (hoop fixed, three orbit rings as children so they can spin), core as an
+   emissive sphere; glow sprites (wm2_coreglow, wm2_corehalo, d2_halo_slab) are better rebuilt in three.js as additive
+   sprites / bloom than exported.
+5. Format: glTF binary with Draco + WebP textures (Blender's exporter; Meshopt was 4x bigger, see Gyroscope section),
+   into the draft's static/proto/, then replace the wordmark image plane in hall.ts (class Mark) on branch
+   t/T-158-proto (worktree D:/Claude/edh-lab-proto). Lit/rest states via emissive intensity.
+6. Check in the running draft at 390 / 768 / 1440 px before showing the owner.
+
+Known gaps the owner has seen and accepted for now (fix only if asked):
+- From a strong side angle the unpainted side faces look plainer.
+- EDH carving and the painted EDH letters do not line up exactly (faint double edge up close).
+- The ring cage stands further off the slab than in views/sheet2.png (closer would need a dish carved in the slab).
+- The gyro uses our own materials, so it looks a little cleaner than the painted parts.
+
+Reference assets made this session (blender/views): cross-section-D.png (approved layer stack), map_shading.png and
+map_normal.png (clay and normal maps of C4-2, pixel-aligned: use for structure), map_plate_shading.png, closeGyro.png,
+close_plateFront.png, close_plateCorner.png; closeJoint.png / close_joint*.png overstate the plate/slab step, do not
+trust them for depth. Higgsfield: CLI `higgsfield`, about 65.7 credits left, C4-2 upload id
+41ed6520-8e55-419b-9454-b1d391bacc52.
+
+Owner preferences learned this session: show comparisons against C4-2 side by side and open them on screen; say plainly
+what is still off; he reviews in short rounds and corrects by eye, so check zoomed crops before claiming a match.
 
 ## Where things are
 
