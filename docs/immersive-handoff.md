@@ -112,7 +112,10 @@ what is still off; he reviews in short rounds and corrects by eye, so check zoom
 - In hall.ts: the model loads once in `loadTextures`; `Gyro` clones it. The whole mark sways gently (about 8 degrees) while
   the rings spin. Core light lowered to 7 and halo to 1.5 so the gold inner ring doesn't wash out.
 - Meshopt from Blender was 4x bigger than Draco and the KTX2 option didn't apply; gltf-transform via npx was not allowed.
-- Still to do: the frame blooms into a bright hoop (lighting pass: bloom, fog, environment); a lighter copy for phones.
+- Frame bloom FIXED 2026-12-10: the core light made the metal bright enough to bloom. Glow is now gathered in its own
+  render with the gyro metals drawn black (`unlitForBloom` in world.ts), so only emitters glow. That is a second scene
+  render per frame: check its cost on a phone.
+- Still to do: a lighter copy for phones.
 
 ## Wordmark (in progress, owner wants C4-2 recreated 1:1 in 3D)
 
