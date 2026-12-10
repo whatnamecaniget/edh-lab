@@ -10,7 +10,9 @@ State: the 3D wordmark is DONE as a Blender scene and the owner is happy with it
 is the export for the site and the swap in the hall. Do not re-tune the look; ask the owner before changing it.
 
 Where it is:
-- Scene: edh-lab-art/blender/wordmark2.blend, scene "wm2" (edh-lab-art is NOT a git repo: nothing there is backed up).
+- Scene: edh-lab-art/blender/wordmark2.blend, scene "wm2". Since 2026-12-10 D:/Claude/edh-lab-art is its own git repo,
+  pushed to the PRIVATE GitHub repo edh-lab-art (same account as edh-lab): commit and push there after Blender work.
+  Not tracked there: *.blend1, c42.npy, *.pkl. A copy of the scripts only is also in ops/wordmark-build/ in this repo.
 - Approved look: blender/wordmark2-full-v12-compare.png (C4-2 top, ours bottom), wordmark2-full-v12.png,
   wordmark2-full-v12-34.png.
 - Rebuild from scratch, in Blender, in this order (about 40 s): exec wordmark/build_wm2.py, build_atom.py, scene_wm2.py,
