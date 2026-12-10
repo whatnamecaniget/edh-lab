@@ -332,6 +332,20 @@ lost the gl_* letters after a failed build_letters4 run (not saved). Revert the 
   and inner faces), radii 0.935 / 0.89 / 0.845 of the hoop's inner radius (nearly equal, almost filling the hoop; they
   sit 0.31 m in front of the slab so perspective enlarges them), each tipped 60 degrees with its LOWER half towards
   the viewer, turned 0, 56 clockwise and 46 anticlockwise as read from C4-2.
+- v5 (2026-12-10, owner feedback round 3; wordmark2-full-v5-compare.png, -v5-gyro-compare.png, -v5-plate-compare.png):
+  - Higgsfield CLI works from this machine (`higgsfield generate create nano_banana_pro --prompt ... --image-references
+    <C4-2 upload id> --wait --json`, 2 credits per 2k image; 79.69 left). New references in blender/views:
+    closeJoint.png (plate resting on the slab, seen from above-left) and closeGyro.png (front close-up of the O).
+    closeGyro confirms chunky band rings and a sun core with a thin flame fringe; closeJoint invents a paler plate.
+  - Plate and slab are on the SAME level now (ZF 0 for both, no perspective scaling): the plate's bottom ridge follows
+    the slab's top ridge (points copied from slab_ridge_all.json, 10 px higher), so the two chisel edges meet in a
+    groove. block_part.py takes CHIP_P, JIT, SEGL, ROUGH per block: plate 0.34 / 2.9 / 19 / 1.7 (rougher, more chipped),
+    slab 0.16 / 1.9 / 30 / 1.0. Plate halo comes from a plain rectangle and sits 12 mm behind the slab halo (coplanar
+    halos gave streaks). Plate front edgek 0.5, carved floors (0.022,0.015,0.018) at full strength.
+  - Gyro: rings are rounded bars 0.165 x 0.05 of the hoop's inner radius, radii 0.925/0.89/0.855, brass darker and
+    more matte (roughness 0.66-0.85), rune glow 0.9. Core: sun-textured ball 0.165 R (emission 1.9), flame-fringe
+    sprite behind it (0.40 R), plus a soft orange-brown halo card on the stone behind the rings (0.74 R, wm2_corehalo).
+  Open: core centre could be whiter; plate still calmer than C4-2 (no pale rims on the frame panel); export.
 
 ## Next steps
 
