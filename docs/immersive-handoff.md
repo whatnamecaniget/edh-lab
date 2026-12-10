@@ -6,8 +6,8 @@ Start here in a new session. Plan and art direction: docs/immersive-3d.md. Higgs
 
 ## Wordmark export handoff (START HERE for the next session; written 2026-12-10 end of session 4)
 
-State: the 3D wordmark is DONE as a Blender scene and the owner is happy with it ("worked like a charm"). What is left
-is the export for the site and the swap in the hall. Do not re-tune the look; ask the owner before changing it.
+State: DONE and exported into the draft (session 5). The 3D wordmark has replaced the image plane in the hall on
+`t/T-158-proto`. The owner has not seen it in the site yet: next step is his review. Do not re-tune the look without asking.
 
 Where it is:
 - Scene: edh-lab-art/blender/wordmark2.blend, scene "wm2". Since 2026-12-10 D:/Claude/edh-lab-art is its own git repo,
@@ -29,23 +29,18 @@ Where it is:
 - Render limits: Cycles on CPU, a full frame takes about 2 min; an MCP call times out near 3 min, so start the render
   and poll for the output file (keep samples at 110 or below per call).
 
-Export task (not started):
-1. Size: about 2.6 M faces now (letters about 1.1 M, slab 0.6 M, plate 0.45 M, gyro small). Target for the site: under
-   about 150k tris and a few MB, like gyroscope.glb (981 KB, Draco + WebP).
-2. Suggested route: per object, make a low-poly copy (Decimate, or rebuild with coarse settings: face point grid 3 mm ->
-   12 mm in contours_letter.py, slab/plate grid 5 / 2.5 mm -> 15 mm), unwrap it with its own atlas UV, and bake from
-   the high-poly: (a) the painted colour = an Emit bake of the paint layer (what the camera sees), (b) a normal map for
-   dents, chisel edges, cracks and carving. In three.js use the painted colour as emissive/unlit base with the normal
-   map and a little metalness response on the gold so the hall's lights still move across it.
-3. Side faces and anything hidden behind a letter have no paint (projection is front-only): bake the procedural
-   material there, or the Emit bake will show stretched paint from oblique angles.
-4. Gyro: export atom_* as separate nodes (hoop fixed, three orbit rings as children so they can spin), core as an
-   emissive sphere; glow sprites (wm2_coreglow, wm2_corehalo, d2_halo_slab) are better rebuilt in three.js as additive
-   sprites / bloom than exported.
-5. Format: glTF binary with Draco + WebP textures (Blender's exporter; Meshopt was 4x bigger, see Gyroscope section),
-   into the draft's static/proto/, then replace the wordmark image plane in hall.ts (class Mark) on branch
-   t/T-158-proto (worktree D:/Claude/edh-lab-proto). Lit/rest states via emissive intensity.
-6. Check in the running draft at 390 / 768 / 1440 px before showing the owner.
+Export (done 2026-12-10):
+- Run: from `blender/wordmark`, `blender -b ../wordmark2.blend --python export_web.py` (headless, about 3 min on the RTX 5070
+  with OptiX, never saves the .blend), then system Python `to_webp.py D:/Claude/edh-lab-proto/apps/web/static/proto`.
+- Output: `wordmark.glb` (Draco, about 146k tris), `wordmark.json`, `wm-*.webp`; about 3 MB in all. Textures are 2048
+  atlases for letters and stone, baked as seen from wm2_cam (Combined + tangent normal), 1024 for the gyro.
+- In the draft: `lib/world/wordmark.ts` (class Wordmark). It renders in its own pass over the finished frame, so the
+  hall's tone mapping, bloom, vignette and fog leave the approved colours alone; it therefore always draws on top.
+- Motion: orbit rings rock (a full spin carried the baked highlights round), slight turn with the pointer, hovered
+  orb colour spills onto the gold. Fade and entry flare are driven from world.ts as before.
+- Checked at 390 / 768 / 1440 px, no console errors; comparison in `blender/wordmark2-web-compare.png`.
+- Not carried over from the old lit image: the magic circle behind EDH and the sparks above the plate.
+- Not tested: frame rate on a phone (240 fps on the owner's desktop GPU).
 
 Known gaps the owner has seen and accepted for now (fix only if asked):
 - From a strong side angle the unpainted side faces look plainer.
