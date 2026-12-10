@@ -251,6 +251,17 @@ lost the gl_* letters after a failed build_letters4 run (not saved). Revert the 
   letters yellower, and any sideways tilt of the sky does the same, so tilt is 0 and the key is weak (520 W).
   Still open: P L A Y are a little yellower / less cloudy than U N D; slab under P..N is the placeholder (wrong
   bottom edge, no chisel facets, cracks or halo); O (gyroscope) and the EDH plate are not in wm2 yet.
+- Owner on letters v1: the N's V cuts were too rounded, and the face / lip / bevel blended together. Both analysed on
+  3-8x zooms and fixed for all letters (wordmark2-letters-v2.png, wordmark2-N-v2-compare.png):
+  - Cause 1: distance-field offsets wrap every inward corner of the outline in an arc. contours_letter.py now MITRES
+    them: at each outline vertex that turns more than 25 degrees and cuts into the letter, the field in that corner's
+    zone becomes max(distance to side A's line, distance to side B's line), capped at 4.2 x the offset, so bevel and
+    face edge run straight to a point like C4-2 (about 40 px past the notch tip on the N). The field band had to grow
+    from 20 to 52 px for this.
+  - Cause 2: lip and bevel were the same glossy orange and nothing separated them. Now: bevel roll ends at 27 mm, a
+    dark seam groove 27.7-29.5 mm (2.5 mm deep, material wm2_seam, slot 4), lip 29.75-36.5 mm in pale cream gold,
+    rougher, with a little emission so it stays pale on shadow sides; face roughness raised (0.40-0.64) so it is
+    more matte than the bevel. The groove is a small addition to the approved cross-section.
 
 ## Next steps
 
