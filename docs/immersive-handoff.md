@@ -85,6 +85,9 @@ what is still off; he reviews in short rounds and corrects by eye, so check zoom
   that reads like the elements. The primitive shapes in `Chaos` (hall.ts) are placeholders to replace.
   Owner's examples: tiny specks of earth, small rocks, fire sparks and particles, water droplets, metal pieces, leaves,
   plant pieces, dark particles, light particles, "etc." (so the list is open).
+- Approved by the owner (2026-12-10): each kind drifts toward its own orb as it gets close, so the chaos sorts into the
+  five colours: light to W, water to U, dark particles to B, sparks to R, leaves and plants to G. Earth, rock and metal
+  stay mixed through the swirl.
 - Collection: Vortex / Wall / Curve views, filters (fits colours, types, mana value, price, sort), cards close to the camera, hover lifts a card toward you.
 - Sound on every action plus ambience; ElevenLabs free plan is fine (non-commercial, credit elevenlabs.io).
 - Spend little on Higgsfield. Credits left: 142.69. CLI: `higgsfield` (workspace already set). No more reference images needed.
