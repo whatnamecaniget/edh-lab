@@ -51,8 +51,9 @@ The cards are the only saturated thing on screen.
 
 1. **Entrance: the hall and the mark.** (Owner direction, 2026-12-09.) The lab is not literal: it is an ancient
    tomb, a round carved-stone chamber with a glowing alchemy circle on the floor. Instead of vials and benches,
-   orbs and jewels of physical matter float around the room (geode, molten metal, water, mossy stone, obsidian),
-   each wrapped in magic particles. On entry (space) the camera moves into the hall and closes up on the circle.
+   the elements swirl around the room as chaotic magic particles: deconstructed matter that reads as geode crystal,
+   molten metal, water, moss and stone, or obsidian, never as literal objects or big single pieces (owner,
+   2026-12-10). On entry (space) the camera moves into the hall and closes up on the circle.
    In its centre floats **the mark**: an artifact like a gyroscope sphere (nested gimbal rings, polished brass and
    steel, spinning on different axes; reference `edh-lab-art/ref/gyroscope.jpg`) with an energy core. In front of
    it five crystal orbs levitate and spin, forming a pentagon in colour-pie order (W top, then U, B, R, G
