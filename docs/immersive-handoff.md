@@ -83,6 +83,8 @@ what is still off; he reviews in short rounds and corrects by eye, so check zoom
 - Hall chaos was reduced; keep it calm behind the mark. Avoid heavy drop shadows.
 - The floating elements are NOT literal objects (owner, 2026-12-10): chaotic magical particles, deconstructed matter
   that reads like the elements. The primitive shapes in `Chaos` (hall.ts) are placeholders to replace.
+  Owner's examples: tiny specks of earth, small rocks, fire sparks and particles, water droplets, metal pieces, leaves,
+  plant pieces, dark particles, light particles, "etc." (so the list is open).
 - Collection: Vortex / Wall / Curve views, filters (fits colours, types, mana value, price, sort), cards close to the camera, hover lifts a card toward you.
 - Sound on every action plus ambience; ElevenLabs free plan is fine (non-commercial, credit elevenlabs.io).
 - Spend little on Higgsfield. Credits left: 142.69. CLI: `higgsfield` (workspace already set). No more reference images needed.
