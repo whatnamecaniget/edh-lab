@@ -108,7 +108,15 @@ what is still off; he reviews in short rounds and corrects by eye, so check zoom
   that reads like the elements. The primitive shapes in `Chaos` (hall.ts) are placeholders to replace.
   Owner's examples: tiny specks of earth, small rocks, fire sparks and particles, water droplets, metal pieces, leaves,
   plant pieces, dark particles, light particles, "etc." (so the list is open).
-- Built 2026-12-10 (session 6, not yet seen by the owner): `lib/world/chaos.ts` replaces the placeholder shapes and the
+- REJECTED by the owner 2026-12-10 (the sprite build described in the next point): "not what I had in mind at all",
+  "incredibly repetitive and not high quality". It must be high fidelity. What he wants, in his words: a congestion /
+  vortex / magical chaos cloud of many elements gathering around the gyro and core. One bigger core/vortex comes
+  first; it breaks into the main middle core and five coloured magical gems; at the same moment the gems send out
+  magical particles, ribbons, streams and flashes, which cycle around, go from orb to orb and around the mark, and
+  keep floating around and behind the mark. References (Higgsfield, 12 credits, 53.69 left) with their prompts:
+  `edh-lab-art/chaos-ref/` (1 one core, 2 the break, 3 to 6 the settled state). The owner has not picked yet: get
+  his pick before building, and do not build it from repeated point sprites again.
+- Built 2026-12-10 (session 6): `lib/world/chaos.ts` replaces the placeholder shapes and the
   coloured stream dots. One shader draws light motes, water beads, dark blots, sparks (streaks along their motion),
   leaves and plant pieces, and earth crumbs as sprites sized in metres; rock lumps and metal slivers are small solid
   pieces. Sorting is in the vertex shader (`uNear`, `uFar`, `Chaos.sort`): the pull grows as a particle nears its orb.
