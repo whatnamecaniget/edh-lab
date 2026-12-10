@@ -7,7 +7,7 @@ Start here in a new session. Plan and art direction: docs/immersive-3d.md. Higgs
 ## Wordmark export handoff (START HERE for the next session; written 2026-12-10 end of session 4)
 
 State: DONE and exported into the draft (session 5). The 3D wordmark has replaced the image plane in the hall on
-`t/T-158-proto`. The owner has not seen it in the site yet: next step is his review. Do not re-tune the look without asking.
+`t/T-158-proto`. The owner has not seen it in the site yet: next step is their review. Do not re-tune the look without asking.
 
 Where it is:
 - Scene: edh-lab-art/blender/wordmark2.blend, scene "wm2". Since 2026-12-10 D:/Claude/edh-lab-art is its own git repo,
