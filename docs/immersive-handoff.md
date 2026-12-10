@@ -70,6 +70,14 @@ Start here in a new session. Plan and art direction: docs/immersive-3d.md. Higgs
   core_light 90 W), materials pass 1 (hammer normal flipped, vertex-colour "shade" gradient on gold faces, slab chamfer
   faces get wm_stone_edge), view transform set to Standard (AgX washed the gold out). Side-by-side:
   edh-lab-art/blender/wordmark-C-v1.png. Shapes, layout, tablet and O placement match; surfaces do not yet.
+- Owner review 2026-12-10 (fix FIRST, before surfaces): (1) feet of A, Y, R do not sit on one baseline (A right
+  foot was snapped to the old trace at y~930 vs left foot 953; R's three foot bottoms placed independently; Y foot
+  curves too rough). Add constraints: per letter, fit all foot-bottom edges as one shared line (the arch baseline) and
+  all top edges as one cap line, then intersect. Re-check every letter's bottom and top at 2x zoom. (2) Slab outline is
+  still a simplified mask trace and looks wonky: construct it like the letters (hand-placed facet corners, each facet
+  measured against the stone-to-background edge with luminance, straight lines fitted, corners by intersection).
+  (3) Tablet lacks C4-2's chips, notches and cracks along the frame and edges: read them from a zoomed grid of the
+  tablet and model them as real geometry (notch cuts in frame and body, crack grooves).
 - Remaining gaps vs C4-2, do these next: (a) camera: switch wm_cam to ORTHO with ortho_scale = 2752*SM, centred on
   m(1376, 768), so renders overlay C4-2 pixel for pixel; (b) slab darker navy-grey (about 0.10, 0.11, 0.14) with bright
   chisel edges; (c) tablet light beige (about 0.62, 0.55, 0.45), EDH wells wider (w 0.012) and deeper (0.02) so EDH reads
