@@ -111,6 +111,26 @@ Start here in a new session. Plan and art direction: docs/immersive-3d.md. Higgs
   lights are strong, so stone tints are low). Render vs C4-2: edh-lab-art/blender/wordmark-C-v3-svg.png.
   Still to do: plates (slab outline bottom edge, chisel rim, cracks; EDH plate chips/notches, deeper wells),
   gold colour/glow/lighting pass (C4-2 face is brighter yellow with top-light and an orange rim glow).
+- Session 3, owner feedback round 2 (2026-12-10): "EDH plate not carved, looks like paper"; "hammered gold doesn't
+  match"; layering = hammered face LIFTED above the bevel (a little darker/rougher), bevel one level below and running
+  deep down to the stone; "ring looks cut off". Done:
+  - build_letters3.py: bevel ring from the outline (z -0.004, in the stone) up to inner10 (z 0.032), face plateau on
+    top (z 0.039) with its own short wall; no vertical side walls. Gold tuned by measurement (wmcolor.py compares
+    C4-2 and render face/bevel means, std, top/bottom): face mean now within 0.02-0.04 of C4-2. shade_pass.py =
+    top-to-bottom colour (bottom 0.36/0.27/0.19), world_pass.py = warm reflection dome (camera rays stay black),
+    gold albedo softened (gold1_soft_tile = 30% texture + 70% blurred, dents come from the height map).
+  - Gyroscope: the C_final slot is o_slot.001 (o_slot belongs to the excluded A_font set; earlier edits hit it by
+    mistake). Now at (1656.3, 773.9) px, radius 125.1 px, z 0.22 in front of the slab (was half inside it = "cut off").
+  - EDH plate: build_tablet2.py, no booleans any more (they failed silently: the body's front was 2 cm too far
+    forward and coplanar with the cutter). Frame and floors are curve fills with their openings; EDH carved with
+    5.5 px chisel walls to a dark floor 2.5 cm deep, runes 1.6 px / 1.2 cm. SVG outlines had end points 0.02 px off
+    their start (H, D hole...), which made Blender's fill fail: closures are snapped now.
+    Tablet colour matched to C4-2 by measurement (stone mean equal, carved mean equal).
+  - Renders: edh-lab-art/blender/wordmark-C-v4.png (+ -EDH, -O, -LAYG).
+  Open: dents still read as pits (C4-2: soft cloudy hammering); bevel should glow more evenly; ortho front view hides
+  vertical steps, so the tablet frame, chips and notches must be sloped chamfers to read; slab outline bottom,
+  chisel rim and cracks; core sphere blows out white (needs bloom/glare, smaller hot centre); ask owner whether the O
+  should copy C4-2's all-gold atom mark (rivets, finials) or keep the approved gyroscope materials.
 - Found on the way, owner to decide: C4-2 shows thick side walls (6-12 px) on letter sides that face the image
   centre and under every foot; the 3D letters are only 3.5 cm deep and the camera is near-orthographic, so the
   walls barely show. Outlines now follow the bevel edge (walls excluded). To match C4-2 the walls likely need an
