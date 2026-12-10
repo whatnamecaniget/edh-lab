@@ -11,7 +11,8 @@
       "!.claude/skills",
       "!.claude/worktrees",
       "!**/test/fixtures/**/*.json",
-      "!ops/LOCK.json"
+      "!ops/LOCK.json",
+      "!ops/wordmark-build"
     ]
   },
   "formatter": {
