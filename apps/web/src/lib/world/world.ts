@@ -7,7 +7,8 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { ProtoData } from "./cards";
 import { MANA, Tweens, ease, makeParticles, setLineResolution } from "./fx";
-import { Chaos, Mark, ORB_KEYS, type Textures, floorWithCircle, loadTextures, makeRoom } from "./hall";
+import { Chaos } from "./chaos";
+import { Mark, ORB_KEYS, type Textures, floorWithCircle, loadTextures, makeRoom } from "./hall";
 import { Sound } from "./sound";
 import { type CollectionFilter, type Panel, type Station, type StationCtx, collectionStation, commandersStation, decksStation, labStation, podStation } from "./stations";
 
@@ -194,7 +195,7 @@ export class World {
     s.add(rim);
     this.mark = new Mark(tex);
     s.add(this.mark.group);
-    this.chaos = new Chaos();
+    this.chaos = new Chaos(this.opts.lite ? 0.6 : 1);
     this.chaos.center.set(0, 3.3, 0);
     this.chaos.radius = 2.6;
     s.add(this.chaos.group);
@@ -290,6 +291,8 @@ export class World {
     const inHall = this.hud.phase !== "station";
     if (inHall || this.busy) {
       this.mark.update(dt, t);
+      for (let i = 0; i < 5; i++) this.mark.orbWorld(i, this.chaos.orbs[i]);
+      this.chaos.sort = this.mark.orbOut;
       this.chaos.update(dt);
       this.embers.material.uniforms.uTime.value = t;
       this.circles.forEach((c, i) => {
