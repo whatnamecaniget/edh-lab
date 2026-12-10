@@ -8,7 +8,7 @@ import * as THREE from "three";
 export interface WordmarkAssets {
   model: THREE.Object3D;
   meta: WordmarkMeta;
-  maps: Record<"letters" | "lettersNormal" | "stone" | "stoneNormal" | "gyro" | "coreGlow" | "coreHalo" | "halo", THREE.Texture>;
+  maps: Record<"letters" | "lettersNormal" | "stone" | "stoneNormal" | "gyro" | "coreGlow" | "coreHalo" | "halo" | "carve" | "carveSoft", THREE.Texture>;
 }
 
 interface Placed {
@@ -23,22 +23,38 @@ export interface WordmarkMeta {
 
 /** World width of that frame: the same space the earlier flat picture took. */
 const FRAME_WIDTH = 6.2;
-/** The orbit rings rock about their own axis: runes move, the baked light stays about where it was painted. */
-const ORBIT_SPEEDS = [0.42, -0.33, 0.51];
-const ORBIT_SWING = 0.4;
+/**
+ * Each orbit ring turns, slows and comes back the other way: across the view (swing) and along its own band
+ * (spin, which moves its runes). Kept to a swing so the baked light stays believable.
+ */
+const ORBITS = [
+  { rate: 0.52, swing: 0.6, spin: 1.7, phase: 0 },
+  { rate: 0.38, swing: -0.5, spin: -1.5, phase: 2.1 },
+  { rate: 0.63, swing: 0.45, spin: 1.9, phase: 4.2 },
+];
+/** The paint camera of the Blender scene (scene_wm2.py): distance and drop, in metres. */
+const PAINT_CAMERA = { dist: 6.9, drop: 0.55 };
+
+const Z_AXIS = new THREE.Vector3(0, 0, 1);
 
 export class Wordmark {
   /** Fade, 0 to 1. */
   alpha = 0;
   /** 1 while the word flares on entry; rests low afterwards. */
   flare = 0;
+  /** Light filling the carved EDH and the side runes, 0 to 1. */
+  charge = 0;
+  /** The small runes in the EDH path, 0 until the first charge. */
+  awake = 0;
   /** Colour of the orb under the pointer; it spills onto the gold. */
   tint: THREE.Color | null = null;
   private readonly scene = new THREE.Scene();
   private readonly root = new THREE.Group();
   private readonly surfaces: THREE.MeshStandardMaterial[] = [];
   private readonly orbits: THREE.Object3D[] = [];
-  private readonly swung = [0, 0, 0];
+  private readonly resting: THREE.Quaternion[] = [];
+  private readonly swing = new THREE.Quaternion();
+  private readonly carve = { uCharge: { value: 0 }, uAwake: { value: 0 }, uTime: { value: 0 } };
   private readonly coreGlow: THREE.Mesh;
   private readonly halo: THREE.MeshBasicMaterial;
   private readonly glint = new THREE.DirectionalLight(0xffe6c0, 0.5);
@@ -71,6 +87,7 @@ export class Wordmark {
     };
     const letters = surface(maps.letters, maps.lettersNormal);
     const stone = surface(maps.stone, maps.stoneNormal);
+    this.addCarveLight(stone, maps.carve, maps.carveSoft, meta.frameWidth);
     const gyro = surface(maps.gyro, null);
 
     const model = assets.model.clone(true);
@@ -84,7 +101,11 @@ export class Wordmark {
     mesh("wm_letters", letters);
     mesh("wm_stone", stone);
     mesh("hoop", gyro);
-    for (let i = 0; i < 3; i++) this.orbits.push(mesh(`orbit_${i}`, gyro));
+    for (let i = 0; i < 3; i++) {
+      const orbit = mesh(`orbit_${i}`, gyro);
+      this.orbits.push(orbit);
+      this.resting.push(orbit.quaternion.clone());
+    }
 
     const glow = (g: WordmarkMeta["glows"]["d2_halo_slab"], map: THREE.Texture) => {
       const m = new THREE.MeshBasicMaterial({
@@ -146,12 +167,53 @@ export class Wordmark {
     this.quad.frustumCulled = false;
   }
 
+  /**
+   * Lights the carvings of the plate. The masks are cut from the painting, so each point of the stone is looked
+   * up where the paint camera saw it.
+   */
+  private addCarveLight(material: THREE.MeshStandardMaterial, carve: THREE.Texture, soft: THREE.Texture, frameWidth: number): void {
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, this.carve, { tCarve: { value: carve }, tSoft: { value: soft } });
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vModel;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvModel = position;");
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vModel;\nuniform sampler2D tCarve, tSoft;\nuniform float uCharge, uAwake, uTime;")
+        .replace(
+          "#include <emissivemap_fragment>",
+          /* glsl */ `#include <emissivemap_fragment>
+          {
+            const float DIST = ${PAINT_CAMERA.dist.toFixed(3)}, DROP = ${PAINT_CAMERA.drop.toFixed(3)};
+            vec2 ref = vec2(vModel.x, vModel.y + DROP) * (DIST / (DIST - vModel.z)) - vec2(0.0, DROP);
+            // position in the 2752 x 1536 painting, then in the masked region of it (carve_masks.py)
+            vec2 px = vec2(1376.0, 768.0) + vec2(ref.x, -ref.y) * (2752.0 / ${frameWidth.toFixed(5)});
+            vec2 cuv = vec2((px.x - 990.0) / 770.0, 1.0 - (px.y - 320.0) / 300.0);
+            if (cuv.x > 0.0 && cuv.x < 1.0 && cuv.y > 0.0 && cuv.y < 1.0) {
+              vec3 mask = texture2D(tCarve, cuv).rgb;
+              vec3 glow = texture2D(tSoft, cuv).rgb;
+              float flick = 0.62 + 0.24 * sin(uTime * 1.9 + glow.b * 41.0) + 0.14 * sin(uTime * 6.7 + glow.b * 97.0);
+              vec3 fire = vec3(1.2, 0.66, 0.13);
+              totalEmissiveRadiance = mix(totalEmissiveRadiance, fire * (0.72 + 0.34 * max(glow.r, glow.g)), max(mask.r, mask.g) * uCharge);
+              totalEmissiveRadiance += fire * (glow.r + glow.g) * uCharge * 0.24;
+              vec3 rune = mix(vec3(0.95, 0.47, 0.08) * flick, vec3(2.4, 2.0, 1.2), uCharge);
+              totalEmissiveRadiance = mix(totalEmissiveRadiance, rune, mask.b * uAwake);
+              totalEmissiveRadiance += vec3(1.0, 0.48, 0.07) * texture2D(tCarve, cuv, 2.5).b * flick * uAwake * 0.4;
+            }
+          }`,
+        );
+    };
+  }
+
   update(dt: number, t: number, pointer: THREE.Vector2): void {
-    // local Y is each ring's axis; these are the nodes' only turn about it
+    this.carve.uCharge.value = this.charge;
+    this.carve.uAwake.value = this.awake;
+    this.carve.uTime.value = t;
     this.orbits.forEach((o, i) => {
-      const angle = Math.sin(t * ORBIT_SPEEDS[i]) * ORBIT_SWING;
-      o.rotateY(angle - this.swung[i]);
-      this.swung[i] = angle;
+      const r = ORBITS[i];
+      const turn = Math.sin(t * r.rate + r.phase);
+      this.swing.setFromAxisAngle(Z_AXIS, turn * r.swing);
+      o.quaternion.copy(this.resting[i]).premultiply(this.swing);
+      o.rotateY(turn * r.spin); // local Y is the ring's own axis
     });
     // a slight turn is enough to read as solid; larger angles show the plain sides
     this.root.rotation.y = pointer.x * 0.045 + Math.sin(t * 0.31) * 0.012;

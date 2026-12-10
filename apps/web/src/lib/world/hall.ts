@@ -11,6 +11,8 @@ export interface Textures {
   wordmark: WordmarkAssets;
   glow: THREE.Texture;
   circle: THREE.Texture;
+  /** The same circle in the three parts that turn on the hall floor: runes, star, centre. */
+  circleLayers: THREE.Texture[];
   /** Gyroscope model: frame, ring_outer > ring_mid > ring_inner > socket_0..4. */
   gyro: THREE.Object3D;
 }
@@ -31,14 +33,16 @@ export function floorWithCircle(tex: Textures, radius = 26, circleSize = 13): TH
   );
   floor.rotation.x = -Math.PI / 2;
   g.add(floor);
-  const circle = new THREE.Mesh(
-    new THREE.PlaneGeometry(circleSize, circleSize),
-    new THREE.MeshBasicMaterial({ map: tex.circle, color: GOLD.clone().multiplyScalar(0.95), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
-  );
-  circle.rotation.x = -Math.PI / 2;
-  circle.position.y = 0.02;
-  circle.name = "circle";
-  g.add(circle);
+  tex.circleLayers.forEach((map, i) => {
+    const circle = new THREE.Mesh(
+      new THREE.PlaneGeometry(circleSize, circleSize),
+      new THREE.MeshBasicMaterial({ map, color: GOLD.clone().multiplyScalar(0.95), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    circle.rotation.x = -Math.PI / 2;
+    circle.position.y = 0.02 + i * 0.001;
+    circle.name = `circle-${i}`;
+    g.add(circle);
+  });
   return g;
 }
 
@@ -373,7 +377,8 @@ async function loadWordmark(base: string): Promise<WordmarkAssets> {
     map("corehalo", true, false),
     map("halo", true, false),
   ]);
-  return { model, meta, maps: { letters, lettersNormal, stone, stoneNormal, gyro, coreGlow, coreHalo, halo } };
+  const [carve, carveSoft] = await Promise.all([loadTex(`${dir}/wm-carve.webp`, false), loadTex(`${dir}/wm-carve-soft.webp`, false)]);
+  return { model, meta, maps: { letters, lettersNormal, stone, stoneNormal, gyro, coreGlow, coreHalo, halo, carve, carveSoft } };
 }
 
 export async function loadTextures(base: string): Promise<Textures> {
@@ -386,5 +391,5 @@ export async function loadTextures(base: string): Promise<Textures> {
     const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
     if (m?.name === "socket") m.emissiveIntensity = 5;
   });
-  return { slate, gold, brass, wordmark, glow: glowTexture(), circle: circleTexture(), gyro };
+  return { slate, gold, brass, wordmark, glow: glowTexture(), circle: circleTexture(), circleLayers: (["runes", "star", "core"] as const).map((l) => circleTexture(2048, 3, l)), gyro };
 }

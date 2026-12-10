@@ -38,8 +38,11 @@ export function glowTexture(): THREE.Texture {
   return t;
 }
 
+/** The parts of the floor circle that turn separately: the outer rune ring, the pentagram, the centre. */
+export type CircleLayer = "runes" | "star" | "core";
+
 /** A procedural alchemy circle: rings, a ring of runes, a pentagram, small circles. White on transparent. */
-export function circleTexture(size = 2048, seed = 3): THREE.CanvasTexture {
+export function circleTexture(size = 2048, seed = 3, layer?: CircleLayer): THREE.CanvasTexture {
   const rnd = mulberry32(seed);
   const c = document.createElement("canvas");
   c.width = c.height = size;
@@ -51,24 +54,29 @@ export function circleTexture(size = 2048, seed = 3): THREE.CanvasTexture {
     g.filter = blur ? `blur(${blur}px)` : "none";
     g.strokeStyle = `rgba(255,255,255,${alpha})`;
     g.lineCap = "round";
+    const has = (l: CircleLayer) => !layer || layer === l;
     const ring = (r: number, w: number) => {
       g.lineWidth = w * lw;
       g.beginPath();
       g.arc(0, 0, r * R, 0, Math.PI * 2);
       g.stroke();
     };
-    ring(0.97, 5);
-    ring(0.93, 2.5);
-    ring(0.79, 4);
-    ring(0.76, 2);
-    ring(0.44, 3);
-    ring(0.41, 1.5);
-    ring(0.16, 3);
+    if (has("runes")) {
+      ring(0.97, 5);
+      ring(0.93, 2.5);
+      ring(0.79, 4);
+    }
+    if (has("star")) ring(0.76, 2);
+    if (has("core")) {
+      ring(0.44, 3);
+      ring(0.41, 1.5);
+      ring(0.16, 3);
+    }
     // runes between 0.80 and 0.92
     const runeRnd = mulberry32(seed + 11);
     const n = 56;
     g.lineWidth = 3 * lw;
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; has("runes") && i < n; i++) {
       g.save();
       g.rotate((i / n) * Math.PI * 2);
       g.translate(0, -0.855 * R);
@@ -85,40 +93,42 @@ export function circleTexture(size = 2048, seed = 3): THREE.CanvasTexture {
       g.stroke();
       g.restore();
     }
-    // pentagram + pentagon on r=0.76
+    // pentagram + pentagon; their small circles stay inside the 0.76 ring, clear of the turning runes
     const pts: [number, number][] = [];
     for (let i = 0; i < 5; i++) {
       const a = -Math.PI / 2 + (i / 5) * Math.PI * 2;
-      pts.push([Math.cos(a) * 0.76 * R, Math.sin(a) * 0.76 * R]);
+      pts.push([Math.cos(a) * 0.685 * R, Math.sin(a) * 0.685 * R]);
     }
-    g.lineWidth = 3.5 * lw;
-    g.beginPath();
-    for (let i = 0; i <= 5; i++) {
-      const p = pts[(i * 2) % 5];
-      if (i === 0) g.moveTo(p[0], p[1]);
-      else g.lineTo(p[0], p[1]);
-    }
-    g.stroke();
-    g.lineWidth = 2 * lw;
-    g.beginPath();
-    for (let i = 0; i <= 5; i++) {
-      const p = pts[i % 5];
-      if (i === 0) g.moveTo(p[0], p[1]);
-      else g.lineTo(p[0], p[1]);
-    }
-    g.stroke();
-    for (const p of pts) {
-      g.lineWidth = 2.5 * lw;
+    if (has("star")) {
+      g.lineWidth = 3.5 * lw;
       g.beginPath();
-      g.arc(p[0], p[1], 0.075 * R, 0, Math.PI * 2);
+      for (let i = 0; i <= 5; i++) {
+        const p = pts[(i * 2) % 5];
+        if (i === 0) g.moveTo(p[0], p[1]);
+        else g.lineTo(p[0], p[1]);
+      }
       g.stroke();
+      g.lineWidth = 2 * lw;
       g.beginPath();
-      g.arc(p[0], p[1], 0.05 * R, 0, Math.PI * 2);
+      for (let i = 0; i <= 5; i++) {
+        const p = pts[i % 5];
+        if (i === 0) g.moveTo(p[0], p[1]);
+        else g.lineTo(p[0], p[1]);
+      }
       g.stroke();
+      for (const p of pts) {
+        g.lineWidth = 2.5 * lw;
+        g.beginPath();
+        g.arc(p[0], p[1], 0.075 * R, 0, Math.PI * 2);
+        g.stroke();
+        g.beginPath();
+        g.arc(p[0], p[1], 0.05 * R, 0, Math.PI * 2);
+        g.stroke();
+      }
     }
     // spokes
     g.lineWidth = 1.5 * lw;
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; has("core") && i < 10; i++) {
       const a = (i / 10) * Math.PI * 2 + rnd() * 0.01;
       g.beginPath();
       g.moveTo(Math.cos(a) * 0.16 * R, Math.sin(a) * 0.16 * R);

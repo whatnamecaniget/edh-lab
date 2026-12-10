@@ -19,6 +19,9 @@ export const TABS = [
   { id: "lab", name: "Lab", sub: "Simulate, test, improve" },
 ] as const;
 
+/** Radians per second: outer runes, pentagram, centre. */
+const CIRCLE_SPEEDS = [0.05, -0.085, -0.15];
+
 export interface Callout {
   i: number;
   x: number;
@@ -58,7 +61,7 @@ export class World {
   private parallax = 0.35;
   private mark!: Mark;
   private chaos!: Chaos;
-  private circle!: THREE.Mesh;
+  private circles: THREE.Mesh[] = [];
   private embers!: ReturnType<typeof makeParticles>;
   private stations: Station[] = [];
   private hud: Hud = { phase: "loading", station: -1, callouts: [], panel: null, flash: null, progress: 0, wordmark: false, anchors: [] };
@@ -103,7 +106,7 @@ export class World {
     const s = this.scene;
     s.add(makeRoom(tex));
     const floor = floorWithCircle(tex, 24, 13);
-    this.circle = floor.getObjectByName("circle") as THREE.Mesh;
+    this.circles = [0, 1, 2].map((i) => floor.getObjectByName(`circle-${i}`) as THREE.Mesh);
     s.add(floor);
     s.add(new THREE.HemisphereLight(0x50486a, 0x08060c, 0.5));
     const rim = new THREE.DirectionalLight(0x7f86ff, 0.6);
@@ -186,7 +189,11 @@ export class World {
       this.mark.update(dt, t);
       this.chaos.update(dt);
       this.embers.material.uniforms.uTime.value = t;
-      (this.circle.material as THREE.MeshBasicMaterial).opacity = 0.5 + Math.sin(t * 1.2) * 0.08 + this.circleBoost;
+      this.circles.forEach((c, i) => {
+        // the rune ring turns one way, everything inside it the other; the entry surge speeds all of them up
+        c.rotation.z += dt * CIRCLE_SPEEDS[i] * (1 + this.circleBoost * 8);
+        (c.material as THREE.MeshBasicMaterial).opacity = 0.5 + Math.sin(t * 1.2) * 0.08 + this.circleBoost;
+      });
     }
     if (this.hud.phase === "hall" && !this.busy) this.hoverOrbs();
     const st = this.stations[this.hud.station];
@@ -303,6 +310,16 @@ export class World {
     this.tw.tween(2.2, (k) => {
       wm.flare = 1 - k * 0.88;
     }, ease.inOut, 3.2);
+    // the carved EDH and the side runes light together, hold, then die down; the runes in the EDH path stay awake
+    this.tw.tween(0.6, (k) => {
+      wm.charge = k;
+    }, ease.out, 2.2);
+    this.tw.tween(0.8, (k) => {
+      wm.awake = k;
+    }, ease.inOut, 2.4);
+    this.tw.tween(2.6, (k) => {
+      wm.charge = 1 - k;
+    }, ease.inOut, 3.9);
     await this.tw.wait(1.4);
     this.sound.play("chime");
     await this.tw.wait(0.6);
