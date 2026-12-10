@@ -6,8 +6,9 @@ Start here in a new session. Plan and art direction: docs/immersive-3d.md. Higgs
 
 ## Wordmark export handoff (START HERE for the next session; written 2026-12-10 end of session 4)
 
-State: DONE and exported into the draft (session 5). The 3D wordmark has replaced the image plane in the hall on
-`t/T-158-proto`. The owner has not seen it in the site yet: next step is their review. Do not re-tune the look without asking.
+State: the 3D wordmark is in the draft hall on `t/T-158-proto`, with the owner's first round of feedback built in
+(session 5). Next step: the owner's review of the plate lighting, ring motion and floor circle. Do not re-tune the look
+without asking.
 
 Where it is:
 - Scene: edh-lab-art/blender/wordmark2.blend, scene "wm2". Since 2026-12-10 D:/Claude/edh-lab-art is its own git repo,
@@ -36,10 +37,15 @@ Export (done 2026-12-10):
   atlases for letters and stone, baked as seen from wm2_cam (Combined + tangent normal), 1024 for the gyro.
 - In the draft: `lib/world/wordmark.ts` (class Wordmark). It renders in its own pass over the finished frame, so the
   hall's tone mapping, bloom, vignette and fog leave the approved colours alone; it therefore always draws on top.
-- Motion: orbit rings rock (a full spin carried the baked highlights round), slight turn with the pointer, hovered
-  orb colour spills onto the gold. Fade and entry flare are driven from world.ts as before.
-- Checked at 390 / 768 / 1440 px, no console errors; comparison in `blender/wordmark2-web-compare.png`.
-- Not carried over from the old lit image: the magic circle behind EDH and the sparks above the plate.
+- Plate light (owner, 2026-12-10): on entry the carved EDH paths and the side runes light up together, then die down;
+  side runes go dark, and small runes stay glowing and flickering inside the dark EDH path. No magic circle on the plate.
+  Masks come from the painting: `blender/wordmark/carve_masks.py <static/proto>` writes `wm-carve*.webp`; the shader
+  is `addCarveLight` in wordmark.ts; timing is in `World.enter`.
+- Motion (owner): the logo may move slightly. Gyro rings turn, slow and go back the other way. The floor circle is
+  three layers: rune ring one way, pentagram and centre the other, each at its own speed (`CIRCLE_SPEEDS`, world.ts).
+- It is real 3D geometry with front-projected paint and no backs: fine for small turns, not for walking round.
+- Checked at 390 / 768 / 1440 px, no console errors. Pictures in `blender/`: `wordmark2-web-compare.png`,
+  `wordmark2-web-edh-light.png`, `wordmark2-web-turned.png`.
 - Not tested: frame rate on a phone (240 fps on the owner's desktop GPU).
 
 Known gaps the owner has seen and accepted for now (fix only if asked):
