@@ -326,6 +326,12 @@ lost the gl_* letters after a failed build_letters4 run (not saved). Revert the 
     used on both edge materials; plate has a small warm point light "wm2_plateglow" linked to it.
   Still to judge with the owner: plate colours ("painted nicer" in C4-2: more grey-brown with warm centre), gyro
   brass is brighter and shinier than C4-2's antique brass, the corona is noise-based, not flame-shaped.
+- Correction (owner, 2026-12-10): the orbit rings are NOT flat. The generated side view (views/sheet2.png, right
+  panel) shows curved band hoops forming a ball-shaped cage; my flat-washer reading of C4-2 was wrong. v4
+  (wordmark2-full-v4-compare.png, wordmark2-v4-gyro-compare.png): bands again (40 mm wide, 9 mm thick, runes on outer
+  and inner faces), radii 0.935 / 0.89 / 0.845 of the hoop's inner radius (nearly equal, almost filling the hoop; they
+  sit 0.31 m in front of the slab so perspective enlarges them), each tipped 60 degrees with its LOWER half towards
+  the viewer, turned 0, 56 clockwise and 46 anticlockwise as read from C4-2.
 
 ## Next steps
 
