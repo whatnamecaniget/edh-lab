@@ -4,19 +4,28 @@ Next session: for phone layout read "Phone layout" below; for the logo read "Wor
 
 Start here in a new session. Plan and art direction: docs/immersive-3d.md. Higgsfield brief: docs/higgsfield-brief.md.
 
-## Phone layout (next task; the owner runs it in a separate session)
+## Phone layout (done 2026-12-10, session 6; not yet seen by the owner)
 
-Work in the draft: branch `t/T-158-proto`, worktree `D:/Claude/edh-lab-proto`, route `/world/`. How to run and screenshot
-it is under "Where things are". Pull first. If port 5199 already answers, a server from another session is serving the
-same worktree: use it.
+On `t/T-158-proto`. Checked in Chrome at 390x844, 768x1024, 844x390 (phone on its side) and 1440x900 (unchanged):
+no element off the screen, no console errors. Pictures: `edh-lab-art/blender/phone-layout/`.
 
-- Orb labels run off the screen: both sides at 390 px ("COLLE…"), the right side at 768 px ("COMM…").
-- The bottom hint ("click an orb or press 1 to 5") sits under the nav-style switcher at 390 and 768 px. The switcher is
-  draft-only and the owner wants it removed. On a phone the hint should say tap, not click or press.
-- The five section views and their panels have not been checked at 390 or 768 px.
-- Frame rate on a real phone is unmeasured. The glow now costs a second scene render per frame, and `gyroscope.glb`
-  is about 270k triangles; a lighter copy for phones may be needed.
-- Keep the approved look of the logo, plate lighting and gyroscope.
+- Hall: below 900 px wide and upright, the names sit under their orbs (the top one stays beside its orb), no leader
+  lines. A phone on its side keeps the side labels. Hint says "Tap an orb" on touch screens. Nav-style switcher
+  removed (`?nav=` still picks a style).
+- Touch (`+page.svelte` down/move/up, `World.tap`, `World.step`): tap an orb, label or card; drag up or down to
+  move the wall or spin the vortex; swipe sideways for the next commander or deck. Touch has no hover and no parallax.
+- Sections: top bar shortened; filter chips sit behind a "Filters" button; the wall has 5 columns and the curve
+  stands further back when upright; the panel is a sheet along the bottom and the scene is drawn higher while it is
+  open (`World.applyLift`). "Upright" is one test, `World.upright`: under 900 px wide and taller than wide.
+- Cost: touch devices load `gyroscope-lite.glb` (67k triangles instead of 270k, same textures and node names; made
+  by `edh-lab-art/blender/gyro_lite.py` from the shipped .glb, run headless). On those devices the picture also steps
+  down by itself when it stays under 26 frames a second (`QUALITY` in world.ts: pixel ratio 1.75, then 1.25, then 1
+  with less anti-aliasing). Desktop never steps down.
+- NOT done: frame rate on a real phone. Nothing here could measure it. Open `/world/?fps=1` on the phone: the top-left
+  line shows frames a second, the quality step and the drawn size. `?q=0|1|2` holds one step, `?gyro=full|lite`
+  picks the model. Step 2 looks coarse on a sharp phone screen; if phones land there, the next thing to cut is the
+  second scene render for the glow.
+- The draft still fails `pnpm check` on formatting (it did before this work); type check, tests and build pass.
 
 ## Wordmark export handoff (START HERE for the next session; written 2026-12-10 end of session 4)
 
@@ -84,7 +93,7 @@ what is still off; he reviews in short rounds and corrects by eye, so check zoom
   cards.ts card shaders and atlas, fx.ts particles/lightning, sound.ts procedural sound) and `apps/web/src/routes/world/+page.svelte` (HUD).
   Assets: `apps/web/static/proto/` (560 top-ranked cards as a stand-in collection, wordmark images, textures).
 - Run it: `cd D:/Claude/edh-lab-proto/apps/web && pnpm exec vite dev --port 5199`, open http://localhost:5199/world/
-  (`?auto=1` skips the gate, `?station=1..5` jumps to an area, `?nav=line|glass|ring|dock|hud`).
+  (`?auto=1` skips the gate, `?station=1..5` jumps to an area, `?nav=line|glass|ring|dock|hud`, `?fps=1` shows the frame rate).
 - Screenshots for checking: Playwright with `channel: 'chrome'` and `--use-angle=d3d11` renders WebGL on the real GPU;
   `window.__hud()` gives orb/label screen positions.
 - Reference art: `D:/Claude/edh-lab-art/` (outside the repo), picks in its PICKS.md; references H1-1 (card panel) and H2-2 (nav).
@@ -129,7 +138,7 @@ what is still off; he reviews in short rounds and corrects by eye, so check zoom
 - Frame bloom FIXED 2026-12-10: the core light made the metal bright enough to bloom. Glow is now gathered in its own
   render with the gyro metals drawn black (`unlitForBloom` in world.ts), so only emitters glow. That is a second scene
   render per frame: check its cost on a phone.
-- Still to do: a lighter copy for phones.
+- Lighter copy for phones: done, see "Phone layout".
 
 ## Wordmark (in progress, owner wants C4-2 recreated 1:1 in 3D)
 
