@@ -192,12 +192,12 @@ export class Wordmark {
               vec3 mask = texture2D(tCarve, cuv).rgb;
               vec3 glow = texture2D(tSoft, cuv).rgb;
               float flick = 0.62 + 0.24 * sin(uTime * 1.9 + glow.b * 41.0) + 0.14 * sin(uTime * 6.7 + glow.b * 97.0);
-              vec3 fire = vec3(1.2, 0.66, 0.13);
+              vec3 fire = vec3(1.12, 0.34, 0.012); // amber
               totalEmissiveRadiance = mix(totalEmissiveRadiance, fire * (0.72 + 0.34 * max(glow.r, glow.g)), max(mask.r, mask.g) * uCharge);
               totalEmissiveRadiance += fire * (glow.r + glow.g) * uCharge * 0.24;
-              vec3 rune = mix(vec3(0.95, 0.47, 0.08) * flick, vec3(2.4, 2.0, 1.2), uCharge);
+              vec3 rune = mix(vec3(0.95, 0.31, 0.01) * flick, vec3(1.6, 0.74, 0.14), uCharge);
               totalEmissiveRadiance = mix(totalEmissiveRadiance, rune, mask.b * uAwake);
-              totalEmissiveRadiance += vec3(1.0, 0.48, 0.07) * texture2D(tCarve, cuv, 2.5).b * flick * uAwake * 0.4;
+              totalEmissiveRadiance += vec3(1.0, 0.31, 0.01) * texture2D(tCarve, cuv, 2.5).b * flick * uAwake * 0.4;
             }
           }`,
         );
