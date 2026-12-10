@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { Bolt, GOLD, MANA, circleTexture, glowTexture, makeParticles, mulberry32 } from "./fx";
 
 export interface Textures {
@@ -9,6 +11,8 @@ export interface Textures {
   wmRest: THREE.Texture;
   glow: THREE.Texture;
   circle: THREE.Texture;
+  /** Gyroscope model: frame, ring_outer > ring_mid > ring_inner > socket_0..4. */
+  gyro: THREE.Object3D;
 }
 
 export const ORB_KEYS = ["w", "u", "b", "r", "g"] as const;
@@ -63,48 +67,31 @@ export function makeRoom(tex: Textures): THREE.Group {
   return g;
 }
 
-/** Nested gimbal rings around a blazing core. */
+/** The gyroscope mark (modelled in Blender: edh-lab-art/blender/gyroscope.blend) around a blazing core. */
 export class Gyro {
   readonly group = new THREE.Group();
+  /** Gimbal pivots, outer to inner; each one's pins sit on the axis it turns about. */
   readonly rings: THREE.Object3D[] = [];
+  /** Five glowing inlets on the inner ring where the energy enters. */
+  readonly sockets: THREE.Object3D[] = [];
   readonly core: THREE.Mesh;
   readonly halo: THREE.Sprite;
   readonly light: THREE.PointLight;
   spin = 1;
-  private readonly sockets: THREE.Vector3[] = [];
+  /** Frame and rings together; sways gently so the mount never looks frozen. */
+  private readonly model: THREE.Object3D;
   constructor(tex: Textures, scale = 1) {
-    const goldMap = tex.gold.clone();
-    goldMap.wrapS = goldMap.wrapT = THREE.RepeatWrapping;
-    goldMap.repeat.set(6, 1);
-    goldMap.needsUpdate = true;
-    const gold = new THREE.MeshStandardMaterial({ color: 0xd9a55a, metalness: 1, roughness: 0.32, map: goldMap, roughnessMap: goldMap });
-    const steel = new THREE.MeshStandardMaterial({ color: 0xc8c3bd, metalness: 1, roughness: 0.22 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x15121c, metalness: 0.6, roughness: 0.5 });
-    const frame = new THREE.Mesh(new THREE.TorusGeometry(1.95, 0.05, 16, 160), gold);
-    this.group.add(frame);
-    const specs = [
-      { r: 1.62, tube: 0.11, mat: gold },
-      { r: 1.3, tube: 0.1, mat: steel },
-      { r: 1.0, tube: 0.085, mat: gold },
-    ];
-    let parent: THREE.Object3D = this.group;
-    for (const s of specs) {
-      const pivot = new THREE.Object3D();
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(s.r, s.tube, 20, 160), s.mat);
-      // band ridge
-      const ridge = new THREE.Mesh(new THREE.TorusGeometry(s.r, s.tube * 0.45, 8, 160), dark);
-      ridge.scale.set(1, 1, 1.9);
-      ring.add(ridge);
-      for (const a of [0, Math.PI]) {
-        const sock = new THREE.Mesh(new THREE.CylinderGeometry(s.tube * 0.9, s.tube * 0.9, s.tube * 2.6, 16), dark);
-        sock.position.set(Math.cos(a) * s.r, Math.sin(a) * s.r, 0);
-        sock.rotation.z = a + Math.PI / 2;
-        ring.add(sock);
-      }
-      pivot.add(ring);
-      parent.add(pivot);
-      this.rings.push(pivot);
-      parent = pivot;
+    const model = tex.gyro.clone(true);
+    this.model = model;
+    this.group.add(model);
+    for (const name of ["ring_outer", "ring_mid", "ring_inner"]) {
+      const ring = model.getObjectByName(name);
+      if (!ring) throw new Error(`gyroscope.glb has no ${name}`);
+      this.rings.push(ring);
+    }
+    for (let i = 0; i < 5; i++) {
+      const s = model.getObjectByName(`socket_${i}`);
+      if (s) this.sockets.push(s);
     }
     this.core = new THREE.Mesh(
       new THREE.SphereGeometry(0.34, 32, 16),
@@ -114,21 +101,22 @@ export class Gyro {
     this.halo = new THREE.Sprite(
       new THREE.SpriteMaterial({ map: tex.glow, color: new THREE.Color(0.9, 0.65, 0.4), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }),
     );
-    this.halo.scale.setScalar(2.4);
+    this.halo.scale.setScalar(1.5);
     this.group.add(this.halo);
-    this.light = new THREE.PointLight(0xffc88a, 22, 14, 1.6);
+    this.light = new THREE.PointLight(0xffc88a, 7, 14, 1.6);
     this.group.add(this.light);
     this.group.scale.setScalar(scale);
-    this.sockets.push(new THREE.Vector3());
   }
   update(dt: number, t: number): void {
     const [a, b, c] = this.rings;
     a.rotation.y += dt * 0.35 * this.spin;
     b.rotation.x += dt * 0.55 * this.spin;
     c.rotation.y += dt * 0.8 * this.spin;
-    c.rotation.z += dt * 0.25 * this.spin;
+    this.model.rotation.y = Math.sin(t * 0.31) * 0.14;
+    this.model.rotation.x = Math.sin(t * 0.23 + 1.3) * 0.05;
+    this.model.rotation.z = Math.sin(t * 0.19 + 2.1) * 0.03;
     const pulse = 1 + Math.sin(t * 2.3) * 0.06 + Math.sin(t * 7.1) * 0.02;
-    this.halo.scale.setScalar(2.4 * pulse);
+    this.halo.scale.setScalar(1.5 * pulse);
   }
 }
 
@@ -380,9 +368,22 @@ export function loadTex(url: string, srgb = true): Promise<THREE.Texture> {
   );
 }
 
+/** Loads a Draco-compressed .glb exported from Blender. */
+export async function loadModel(url: string, base: string): Promise<THREE.Object3D> {
+  const draco = new DRACOLoader().setDecoderPath(`${base}/proto/draco/`);
+  const gltf = await new GLTFLoader().setDRACOLoader(draco).loadAsync(url);
+  draco.dispose();
+  return gltf.scene;
+}
+
 export async function loadTextures(base: string): Promise<Textures> {
-  const [slate, gold, brass, wmLit, wmRest] = await Promise.all(
-    ["slate", "gold", "brass", "wm-lit", "wm-rest"].map((n) => loadTex(`${base}/proto/${n}.jpg`)),
-  );
-  return { slate, gold, brass, wmLit, wmRest, glow: glowTexture(), circle: circleTexture() };
+  const [[slate, gold, brass, wmLit, wmRest], gyro] = await Promise.all([
+    Promise.all(["slate", "gold", "brass", "wm-lit", "wm-rest"].map((n) => loadTex(`${base}/proto/${n}.jpg`))),
+    loadModel(`${base}/proto/gyroscope.glb`, base),
+  ]);
+  gyro.traverse((o) => {
+    const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+    if (m?.name === "socket") m.emissiveIntensity = 5;
+  });
+  return { slate, gold, brass, wmLit, wmRest, glow: glowTexture(), circle: circleTexture(), gyro };
 }
