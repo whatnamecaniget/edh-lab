@@ -19,6 +19,8 @@ export const TABS = [
   { id: "lab", name: "Lab", sub: "Simulate, test, improve" },
 ] as const;
 
+/** Material names in gyroscope.glb; its gem sockets do give off light. */
+const GYRO_METALS = new Set(["gold", "steel", "enamel"]);
 /** Radians per second: outer runes, pentagram, centre. */
 const CIRCLE_SPEEDS = [0.05, -0.085, -0.15];
 
@@ -50,7 +52,12 @@ export class World {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(42, 1, 0.05, 400);
   private composer!: EffectComposer;
+  private bloomComposer!: EffectComposer;
   private bloom!: UnrealBloomPass;
+  private grade!: ShaderPass;
+  /** Metal that reflects light but gives none off: drawn black while the glow is gathered. */
+  private readonly unlitForBloom: { mesh: THREE.Mesh; material: THREE.Material | THREE.Material[] }[] = [];
+  private readonly black = new THREE.MeshBasicMaterial({ color: 0x000000 });
   private readonly tw = new Tweens();
   private readonly sound = new Sound();
   private readonly pointer = new THREE.Vector2(0, 0);
@@ -139,6 +146,11 @@ export class World {
       labStation(tex, ctx, origin(4)),
     ];
     for (const st of this.stations) s.add(st.group);
+    s.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      const material = mesh.material as THREE.Material | undefined;
+      if (material && GYRO_METALS.has(material.name)) this.unlitForBloom.push({ mesh, material });
+    });
   }
 
   private resize = () => {
@@ -150,21 +162,33 @@ export class World {
     this.camera.updateProjectionMatrix();
     const pr = this.renderer.getPixelRatio();
     if (!this.composer) {
+      // The glow is gathered in its own render, then added to the picture.
+      this.bloomComposer = new EffectComposer(this.renderer);
+      this.bloomComposer.renderToScreen = false;
+      this.bloomComposer.addPass(new RenderPass(this.scene, this.camera));
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.55, 0.45, 0.92);
+      this.bloomComposer.addPass(this.bloom);
       const rt = new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: 4 });
       this.composer = new EffectComposer(this.renderer, rt);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.55, 0.45, 0.92);
-      this.composer.addPass(this.bloom);
-      this.composer.addPass(
-        new ShaderPass({
+      const addGlow = new ShaderPass({
+        uniforms: { tDiffuse: { value: null }, tGlow: { value: null } },
+        vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+        fragmentShader: "uniform sampler2D tDiffuse, tGlow; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tDiffuse, vUv) + vec4(texture2D(tGlow, vUv).rgb, 0.0); }",
+      });
+      // the pass keeps the finished glow, on its own, in its first horizontal target
+      addGlow.uniforms.tGlow.value = this.bloom.renderTargetsHorizontal[0].texture;
+      this.composer.addPass(addGlow);
+      this.grade = new ShaderPass({
           uniforms: { tDiffuse: { value: null }, uTime: { value: 0 } },
           vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
           fragmentShader:
             "uniform sampler2D tDiffuse; uniform float uTime; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); float v = smoothstep(0.95, 0.25, length(vUv - 0.5)); float n = fract(sin(dot(vUv * 1000.0 + uTime, vec2(12.9898, 78.233))) * 43758.5453); c.rgb *= mix(0.35, 1.0, v); c.rgb += (n - 0.5) * 0.025; gl_FragColor = c; }",
-        }),
-      );
+      });
+      this.composer.addPass(this.grade);
       this.composer.addPass(new OutputPass());
     }
+    this.bloomComposer.setSize(w, h);
     this.composer.setSize(w, h);
     setLineResolution(w * pr, h * pr);
   };
@@ -212,7 +236,10 @@ export class World {
       }
     }
     if (this.hud.phase === "hall") this.emitCallouts();
-    (this.composer.passes[2] as ShaderPass).uniforms.uTime.value = t;
+    this.grade.uniforms.uTime.value = t;
+    for (const m of this.unlitForBloom) m.mesh.material = this.black;
+    this.bloomComposer.render(dt);
+    for (const m of this.unlitForBloom) m.mesh.material = m.material;
     this.composer.render(dt);
     if (inHall || this.busy) {
       const wm = this.mark.wordmark;
