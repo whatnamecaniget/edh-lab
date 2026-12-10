@@ -297,7 +297,7 @@ export class Mark {
       const light = new THREE.PointLight(col, 4, 5, 2);
       orb.add(light);
       this.orbLights.push(light);
-      const e = new Bolt(col.clone().lerp(MANA[ORB_KEYS[(i + 1) % 5]], 0.5), 2.2, 26, 3);
+      const e = new Bolt(col.clone().lerp(MANA[ORB_KEYS[(i + 1) % 5]], 0.5), 1.6, 26, 2.5);
       this.edges.push(e);
       this.group.add(e.line);
       const s = new Bolt(col, 1.6, 20, 3);
@@ -332,7 +332,7 @@ export class Mark {
       const a = this.orbs[i].position;
       const b = this.orbs[(i + 1) % 5].position;
       if (Math.random() < 0.5) this.edges[i].update(a, b, 0.22);
-      this.edges[i].opacity = this.energy * (0.75 + Math.random() * 0.25);
+      this.edges[i].opacity = this.energy * (0.55 + Math.random() * 0.2);
       if (Math.random() < 0.5) this.spokes[i].update(a, core, 0.3);
       this.spokes[i].opacity = this.energy * (0.5 + this.hoverAmt[i] * 0.5) * (0.6 + Math.random() * 0.4);
     }
