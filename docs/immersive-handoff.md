@@ -403,6 +403,18 @@ lost the gl_* letters after a failed build_letters4 run (not saved). Revert the 
   Owner asked whether textures/materials are final: NO. Ours are procedural + physically lit; C4-2 is hand-painted.
   Proposed next step: the same painted-map approach for slab and gold (Higgsfield de-lit colour + painted-light maps
   aligned to C4-2, projected through object coordinates), then bake everything to textures for the site export.
+- v12 (2026-12-10): PAINTED PASS (owner agreed). wordmark/paint_pass.py projects C4-2 itself through the registered
+  camera into a real UV map "paint" on every letter and stone mesh (numpy, via cam.data.view_frame, so lens shift is
+  included) and mixes each material towards that painting as emission on viewer-facing faces: slab 0.8, slab edge
+  0.75, plate 0.93, plate edge 0.85, gold face 0.7, bevel/lip 0.55, wall 0.4, sides 0.45. The gyro is NOT painted, and
+  the slab paint is masked inside 1.1-1.24 x the O radius so C4-2's own gyro does not ghost behind ours. Geometry,
+  depth, parallax and the gyro stay real 3D; colour, grain and painted light come from the picture. Build order now:
+  build_wm2.py, build_atom.py, scene_wm2.py, paint_pass.py. Renders: wordmark2-full-v12-compare.png, -v12-34.png,
+  -v12-plate-compare.png, -v12-slab-compare.png.
+  Limits: the projection is from the front, so from a strong side angle side faces keep the procedural materials and
+  areas hidden behind letters carry stretched paint; where our geometry differs from C4-2 (EDH letter shapes, plate
+  outline) the paint and the relief do not line up exactly. For the site, bake "paint" + remaining shading to
+  texture atlases on a decimated mesh.
 
 ## Next steps
 
