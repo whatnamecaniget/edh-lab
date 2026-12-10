@@ -242,6 +242,15 @@ lost the gl_* letters after a failed build_letters4 run (not saved). Revert the 
   1.9 x width, floors darkened through a "cav" attribute; the decal cracks are gone. Halo rings are outward level
   sets of the ridge polygon (no folds). Still open on the slate: front is smooth and plain next to C4-2's painted
   grain, chisel strokes are fainter, halo shows faint radial streaks.
+- Owner on v3: start the other letters, refine the slab later. Done: all nine letters P L A Y G R U N D built with the
+  D recipe (wordmark/contours_letter.py <letter> writes layers_<letter>.json; build_wm2.py builds L2_<letter> objects,
+  the D's slab piece + halo, and a flat PLACEHOLDER slab d2_slab_rest from the old glyphs.json "slab" trace cut at
+  x=2130; scene_wm2.py = full-word camera/lights). Render vs C4-2: blender/wordmark2-letters-v1.png (71 s on CPU,
+  about 1.1 M faces). Ring topology was stable for every letter (same loop count at all 16 levels).
+  Lighting lesson: the gold faces are lit almost only by the reflection sky; the key light's specular made the left
+  letters yellower, and any sideways tilt of the sky does the same, so tilt is 0 and the key is weak (520 W).
+  Still open: P L A Y are a little yellower / less cloudy than U N D; slab under P..N is the placeholder (wrong
+  bottom edge, no chisel facets, cracks or halo); O (gyroscope) and the EDH plate are not in wm2 yet.
 
 ## Next steps
 
