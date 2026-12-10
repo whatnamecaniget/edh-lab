@@ -30,11 +30,26 @@ Start here in a new session. Plan and art direction: docs/immersive-3d.md. Higgs
   MCP server "blender" registered in this project's local Claude config with DISABLE_TELEMETRY=true. Blender tools load at session start.
 - Keep Blender work and exports in `D:/Claude/edh-lab-art/blender/`; copy final compressed .glb files into the draft's `static/proto/`.
 
+## Gyroscope (done 2026-12-10, owner approved)
+
+- Source: `edh-lab-art/blender/gyroscope.blend`, built by a Python script (revolved profiles, so every part is parametric);
+  finish textures in `edh-lab-art/blender/tex/`. Export: `gyroscope.glb` (Draco + WebP, 981 KB, ~270k tris) copied to
+  the draft's `static/proto/`; Draco decoder in `static/proto/draco/`.
+- Structure: `frame` (fixed mount) and `ring_outer > ring_mid > ring_inner > socket_0..4`. Pins sit on each ring's turning
+  axis: outer turns about Y, mid about X, inner about Y. Don't add an in-plane spin to the inner ring, it pulls it off its pins.
+- Metals: gold, steel, gold (outer to inner) on a glossy dark enamel band; brushed and lightly hammered finish.
+- Runes are real Elder Futhark, raised relief, spelling "EDH PLAYGROUND" (outer), "WHITE BLUE BLACK RED GREEN" (mid),
+  "COMMANDER" (inner), with two-dot word dividers. C/Y/V use the nearest rune.
+- Five faceted glowing gems on the inner ring; `Gyro.sockets` exposes their nodes as targets for the energy arcs.
+- In hall.ts: the model loads once in `loadTextures`; `Gyro` clones it. The whole mark sways gently (about 8 degrees) while
+  the rings spin. Core light lowered to 7 and halo to 1.5 so the gold inner ring doesn't wash out.
+- Meshopt from Blender was 4x bigger than Draco and the KTX2 option didn't apply; gltf-transform via npx was not allowed.
+- Still to do: the frame blooms into a bright hoop (lighting pass: bloom, fog, environment); a lighter copy for phones.
+
 ## Next steps
 
 1. Check the Blender connection (get_addon_status, get_scene_info).
-2. Model the gyroscope mark: three nested bevelled gimbal rings (gold, steel, gold) with engraved bands, rivets and sockets
-   where the energy enters, an outer frame ring; references C1-3, B2-2, edh-lab-art/ref/gyroscope.jpg. Export glTF (Meshopt/KTX2), swap it into hall.ts `Gyro`.
+2. ~~Model the gyroscope mark~~ Done 2026-12-10, see "Gyroscope" below.
 3. Build the 3D wordmark from an open-licence display font reshaped toward C4-2 / D1-2: hammered gold faces, carved stone outline,
    gyroscope as the O, "EDH" on a stone tablet with a separate emissive map for the glow. Replace the image plane in hall.ts.
 4. Then: tomb hall architecture, materials/lighting pass, real collection data, phone version.
