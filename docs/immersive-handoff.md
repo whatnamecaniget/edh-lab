@@ -375,6 +375,17 @@ lost the gl_* letters after a failed build_letters4 run (not saved). Revert the 
   (block_part.py), halo strength 0.105.
   Cause of the pale "second plane" band under the slab: the Bevel-node edge highlight (edge colour mix) fired on every small
   chisel facet of the side/underside. slate() edgek is now 0.10 for the side material and 0.45 for the chisel edge.
+- v9 (2026-12-10). Two Higgsfield maps of C4-2 (4 credits, about 67.7 left), pixel-aligned with it, in blender/views:
+  map_shading.png (grey clay render: form, light and shadow only) and map_normal.png (tangent-space normal map). USE
+  THESE for structure questions before guessing. They show: plate front flush with the slab front; plate edge is a
+  thin clean chamfer; the plate's bottom runs nearly straight along the slab top (y about 598) and dips once into the
+  V between the G arc and the O arc (tip about 1530,647); letters have crisp chisel walls and flat floors.
+  Built from that: plate bottom ridge is that simple line (no longer following every slab arc), chamfer 7 px bottom /
+  9 px elsewhere, block_part.py SMOOTH_Y keeps the resting edge free of jitter and chips; plate cuts re-traced from
+  4x crops (wedge above the H at 1543,346, two slashes in the H, notch at 1203,347, bite left of the E).
+  Slab underside: orange rim light from behind and below (emission on down-facing faces, strongest at the back edge,
+  slate() "under" x depth ramp), replacing the flat brown band.
+  Long renders: a full frame at 110+ samples can exceed the MCP call limit; the script polls for the output file.
 
 ## Next steps
 
