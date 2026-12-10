@@ -357,6 +357,14 @@ lost the gl_* letters after a failed build_letters4 run (not saved). Revert the 
   (emission + transparent) so the plate's and the slab's add up. Core: emission 3.4 with paler sun texture.
   Open: joint shadow is thinner than in close_jointFront; plate frame lacks painted pale rims and its colour is
   more even than C4-2's; ring crossings intersect instead of weaving; export for the site.
+- v7 (2026-12-10, after a PC crash; nothing lost, scripts and blend were saved). wordmark2-full-v7-compare.png,
+  -v7-plate-compare.png, -v7-gyro-compare.png. Plate 115 mm proud of the slab, bottom ridge = slab top ridge minus
+  32 px, bottom chamfer 17 px; slate() got overlo/overhi (pale highlight on gently up-facing slopes: plate front
+  0.10-0.42, strength 0.55 = the painted rims of frame and letters) and aod/aomin (contact shadow: slab edge 0.26 / 0.12
+  so the joint under the plate is dark and deep; plate front 0.05 / 0.35). Rings nested without intersecting: radii
+  0.935 / 0.875 / 0.815. Plate glow light 15 W. Scratchpad files are session-only: the compare helpers live in
+  wordmark/ (sbs_full.py, cmp_zoom.py, stats_vs_c42.py).
+  Open: plate tone is a little yellower than C4-2's grey-brown; export for the site.
 
 ## Next steps
 
