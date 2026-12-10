@@ -108,6 +108,12 @@ what is still off; he reviews in short rounds and corrects by eye, so check zoom
   that reads like the elements. The primitive shapes in `Chaos` (hall.ts) are placeholders to replace.
   Owner's examples: tiny specks of earth, small rocks, fire sparks and particles, water droplets, metal pieces, leaves,
   plant pieces, dark particles, light particles, "etc." (so the list is open).
+- Built 2026-12-10 (session 6, not yet seen by the owner): `lib/world/chaos.ts` replaces the placeholder shapes and the
+  coloured stream dots. One shader draws light motes, water beads, dark blots, sparks (streaks along their motion),
+  leaves and plant pieces, and earth crumbs as sprites sized in metres; rock lumps and metal slivers are small solid
+  pieces. Sorting is in the vertex shader (`uNear`, `uFar`, `Chaos.sort`): the pull grows as a particle nears its orb.
+  Counts are in `KINDS`; phones draw 60%. Pictures: `edh-lab-art/blender/particles/`.
+  Still weak: earth, rock and metal are hard to pick out in the dark behind the mark.
 - Approved by the owner (2026-12-10): each kind drifts toward its own orb as it gets close, so the chaos sorts into the
   five colours: light to W, water to U, dark particles to B, sparks to R, leaves and plants to G. Earth, rock and metal
   stay mixed through the swirl.
