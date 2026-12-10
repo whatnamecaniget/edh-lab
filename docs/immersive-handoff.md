@@ -386,6 +386,13 @@ lost the gl_* letters after a failed build_letters4 run (not saved). Revert the 
   Slab underside: orange rim light from behind and below (emission on down-facing faces, strongest at the back edge,
   slate() "under" x depth ramp), replacing the flat brown band.
   Long renders: a full frame at 110+ samples can exceed the MCP call limit; the script polls for the output file.
+- v10 (2026-12-10). Side-view check against views/sheet2.png (right panel): our hoop floated at letter height and the
+  ring cage 0.31 m out. Now the hoop RESTS on the slab (HY -0.022) and the cage centre is at -0.268, where 60-degree
+  rings just touch the stone; closer is not possible without clipping the back arcs seen in the front view (camera
+  wm2_camside renders this view; wordmark2-v10-gyro-side-compare.png). Plate: bottom chisel is a wide band (ridge
+  19 px above the slab line, chamfer 21 px = about 58 mm deep), plate glow light 75 W at the plate centre, 0.85 m
+  out, colour (1,0.80,0.46) = lighter, yellower middle. Renders: wordmark2-full-v10-compare.png, -v10-plate-compare.png.
+  Open: the cage still stands further out than in the generated side view; plate rims/painting; export.
 
 ## Next steps
 
