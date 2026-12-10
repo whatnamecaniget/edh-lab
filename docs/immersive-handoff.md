@@ -373,6 +373,8 @@ lost the gl_* letters after a failed build_letters4 run (not saved). Revert the 
   repainted: front (0.020,0.027,0.058), chisel edge (0.10,0.12,0.19) with blue-grey up-highlight, stone sun tinted
   cool (0.88,0.94,1.0); chisel faces that look down are moved to the dark side material with orange rim light
   (block_part.py), halo strength 0.105.
+  Cause of the pale "second plane" band under the slab: the Bevel-node edge highlight (edge colour mix) fired on every small
+  chisel facet of the side/underside. slate() edgek is now 0.10 for the side material and 0.45 for the chisel edge.
 
 ## Next steps
 
