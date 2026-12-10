@@ -365,6 +365,14 @@ lost the gl_* letters after a failed build_letters4 run (not saved). Revert the 
   0.935 / 0.875 / 0.815. Plate glow light 15 W. Scratchpad files are session-only: the compare helpers live in
   wordmark/ (sbs_full.py, cmp_zoom.py, stats_vs_c42.py).
   Open: plate tone is a little yellower than C4-2's grey-brown; export for the site.
+- v8 (2026-12-10, owner: "plate does not sit in front of the slab", white outlines under the plate runes wrong, slab
+  back edge / glow looked like a second plane, slab colours). Plate front is FLUSH with the slab front again (ZF 0),
+  bottom ridge = slab top ridge minus 20 px, chamfer 12 px: the close_joint* Higgsfield views over-stated the step, do
+  not trust them for depth. Plate front has no "over" highlight any more (that made the rune outlines). The plate's
+  own halo is deleted (d2_halo_plate): two halo meshes at different depths read as a plane behind the slab. Slab
+  repainted: front (0.020,0.027,0.058), chisel edge (0.10,0.12,0.19) with blue-grey up-highlight, stone sun tinted
+  cool (0.88,0.94,1.0); chisel faces that look down are moved to the dark side material with orange rim light
+  (block_part.py), halo strength 0.105.
 
 ## Next steps
 
