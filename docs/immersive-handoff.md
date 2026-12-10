@@ -346,6 +346,17 @@ lost the gl_* letters after a failed build_letters4 run (not saved). Revert the 
     more matte (roughness 0.66-0.85), rune glow 0.9. Core: sun-textured ball 0.165 R (emission 1.9), flame-fringe
     sprite behind it (0.40 R), plus a soft orange-brown halo card on the stone behind the rings (0.74 R, wm2_corehalo).
   Open: core centre could be whiter; plate still calmer than C4-2 (no pale rims on the frame panel); export.
+- v6 (2026-12-10, round 4; wordmark2-full-v6-compare.png, -v6-plate-compare.png, -v6-gyro-compare.png). Four more
+  Higgsfield close-ups (8 credits, about 71.7 left) in blender/views: close_jointFront.png, close_jointLow.png,
+  close_plateFront.png, close_plateCorner.png (made from 4x crops of C4-2 plus the C4-2 upload as references).
+  What they show: the plate stands ON the slab and is PROUD of it (in front of the slab front), with a chunky
+  chiselled lower edge that bends in and out and overhangs the slab's top chamfer, throwing a dark shadow into the
+  joint; the slab's pale chisel edge stays visible below it. So "same level" = resting on the slab, not coplanar fronts.
+  Built: plate ZF +0.075, bottom ridge = slab top ridge minus 27 px (clear of the slab's 8 px chamfer), chamfer 15 px
+  bottom / 13 px elsewhere, pillow frame 22 mm, chips 0.22 / jitter 3 / segments 22 / roughness 1.3; halos are additive
+  (emission + transparent) so the plate's and the slab's add up. Core: emission 3.4 with paler sun texture.
+  Open: joint shadow is thinner than in close_jointFront; plate frame lacks painted pale rims and its colour is
+  more even than C4-2's; ring crossings intersect instead of weaving; export for the site.
 
 ## Next steps
 
