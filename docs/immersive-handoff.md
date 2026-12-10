@@ -66,7 +66,16 @@ Start here in a new session. Plan and art direction: docs/immersive-3d.md. Higgs
   - tablet: build_tablet.py (body, raised frame with 3 panels, panel floors boolean-carved, EDH and rune wells);
   - camera/lights: cam_setup.py (camera wm_cam, near-frontal from slightly below, 85 mm).
   Shared helpers: wm_helpers.py (curve_from_paths closes paths that end with Z; px-to-metre mapping m()).
-- Next, in order: (1) gyroscope O in the O slot (centre px 1663,778 approx; ring radius ~128*2752/2576 px), D1-2 look,
+- Done since: gyroscope O placed (build_o.py: instance of collection gyro_asset, core sphere wm_core, point light
+  core_light 90 W), materials pass 1 (hammer normal flipped, vertex-colour "shade" gradient on gold faces, slab chamfer
+  faces get wm_stone_edge), view transform set to Standard (AgX washed the gold out). Side-by-side:
+  edh-lab-art/blender/wordmark-C-v1.png. Shapes, layout, tablet and O placement match; surfaces do not yet.
+- Remaining gaps vs C4-2, do these next: (a) camera: switch wm_cam to ORTHO with ortho_scale = 2752*SM, centred on
+  m(1376, 768), so renders overlay C4-2 pixel for pixel; (b) slab darker navy-grey (about 0.10, 0.11, 0.14) with bright
+  chisel edges; (c) tablet light beige (about 0.62, 0.55, 0.45), EDH wells wider (w 0.012) and deeper (0.02) so EDH reads
+  bold; (d) gold bevel brighter/glossier orange, maybe 12 px wide; (e) orange outer glow around the whole wordmark and a
+  big core glow (compositor glare for renders; bloom plus a backing glow sprite in three.js); then export and hall.ts.
+- Old notes (kept for reference): (1) gyroscope O in the O slot (centre px 1663,778 approx; ring radius ~128*2752/2576 px), D1-2 look,
   strong warm point light in the core lighting the R and U; (2) materials: gold face warm yellow with a top-to-bottom
   darkening (vertex colour), dimples must read as dents (normal map currently reads as bumps), bevel bright orange,
   dark seam, slate slab darker and bluish with pale chisel highlights, tablet warm grey, EDH wells dark;
