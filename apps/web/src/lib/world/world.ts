@@ -207,6 +207,13 @@ export class World {
     if (this.hud.phase === "hall") this.emitCallouts();
     (this.composer.passes[2] as ShaderPass).uniforms.uTime.value = t;
     this.composer.render(dt);
+    if (inHall || this.busy) {
+      const wm = this.mark.wordmark;
+      const orb = this.hud.phase === "hall" ? this.mark.hovered : -1;
+      wm.tint = orb >= 0 ? MANA[ORB_KEYS[orb]] : null;
+      wm.update(dt, t, this.smoothPointer);
+      wm.render(this.renderer, this.camera);
+    }
   };
 
   private circleBoost = 0;
@@ -288,13 +295,13 @@ export class World {
     this.tw.tween(1.0, (k) => {
       m.energy = k;
     }, ease.out, 1.1);
-    const wm = m.wordmark.material.uniforms;
+    const wm = m.wordmark;
     this.tw.tween(0.9, (k) => {
-      wm.uA.value = k;
-      wm.uK.value = k;
+      wm.alpha = k;
+      wm.flare = k;
     }, ease.out, 1.3);
     this.tw.tween(2.2, (k) => {
-      wm.uK.value = 1 - k * 0.88;
+      wm.flare = 1 - k * 0.88;
     }, ease.inOut, 3.2);
     await this.tw.wait(1.4);
     this.sound.play("chime");

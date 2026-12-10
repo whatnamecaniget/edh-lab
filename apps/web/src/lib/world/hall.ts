@@ -1,14 +1,14 @@
 import * as THREE from "three";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { Wordmark, type WordmarkAssets } from "./wordmark";
 import { Bolt, GOLD, MANA, circleTexture, glowTexture, makeParticles, mulberry32 } from "./fx";
 
 export interface Textures {
   slate: THREE.Texture;
   gold: THREE.Texture;
   brass: THREE.Texture;
-  wmLit: THREE.Texture;
-  wmRest: THREE.Texture;
+  wordmark: WordmarkAssets;
   glow: THREE.Texture;
   circle: THREE.Texture;
   /** Gyroscope model: frame, ring_outer > ring_mid > ring_inner > socket_0..4. */
@@ -260,7 +260,7 @@ export class Mark {
   readonly orbHome: THREE.Vector3[] = [];
   readonly edges: Bolt[] = [];
   readonly spokes: Bolt[] = [];
-  readonly wordmark: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  readonly wordmark: Wordmark;
   appear = 0;
   orbOut = 0;
   energy = 0;
@@ -300,30 +300,7 @@ export class Mark {
       this.spokes.push(s);
       this.group.add(s.line);
     });
-    const wm = new THREE.ShaderMaterial({
-      uniforms: { uLit: { value: tex.wmLit }, uRest: { value: tex.wmRest }, uK: { value: 0 }, uA: { value: 0 } },
-      vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: /* glsl */ `
-        uniform sampler2D uLit, uRest; uniform float uK, uA; varying vec2 vUv;
-        void main(){
-          vec3 a = texture2D(uRest, vUv).rgb; vec3 b = texture2D(uLit, vUv).rgb;
-          vec3 c = mix(a, b * (1.0 + uK * 0.6), uK);
-          float m = max(max(max(a.r, a.g), a.b), max(max(b.r, b.g), b.b) * uK);
-          float alpha = smoothstep(0.035, 0.14, m) * uA;
-          gl_FragColor = vec4(c, alpha);
-          #include <colorspace_fragment>
-        }`,
-      transparent: true,
-      depthWrite: false,
-      depthTest: false,
-      fog: false,
-    });
-    const img = tex.wmRest.image as { width: number; height: number };
-    const w = 6.2;
-    this.wordmark = new THREE.Mesh(new THREE.PlaneGeometry(w, (w * img.height) / img.width), wm);
-    this.wordmark.position.set(0, 4.25, 1.2);
-    this.wordmark.renderOrder = 10;
-    this.group.add(this.wordmark);
+    this.wordmark = new Wordmark(tex.wordmark, new THREE.Vector3(0, 3.3 + 4.25, 1.2));
     this.group.position.set(0, 3.3, 0);
   }
   orbWorld(i: number, out = new THREE.Vector3()): THREE.Vector3 {
@@ -376,14 +353,38 @@ export async function loadModel(url: string, base: string): Promise<THREE.Object
   return gltf.scene;
 }
 
+async function loadWordmark(base: string): Promise<WordmarkAssets> {
+  const dir = `${base}/proto`;
+  const map = async (name: string, srgb = true, gltfUv = true) => {
+    const t = await loadTex(`${dir}/wm-${name}.webp`, srgb);
+    // glTF UVs start at the top; the glow planes use three's own UVs
+    t.flipY = !gltfUv;
+    return t;
+  };
+  const [model, meta, letters, lettersNormal, stone, stoneNormal, gyro, coreGlow, coreHalo, halo] = await Promise.all([
+    loadModel(`${dir}/wordmark.glb`, base),
+    fetch(`${dir}/wordmark.json`).then((r) => r.json() as Promise<WordmarkAssets["meta"]>),
+    map("letters"),
+    map("letters-n", false),
+    map("stone"),
+    map("stone-n", false),
+    map("gyro"),
+    map("coreglow", true, false),
+    map("corehalo", true, false),
+    map("halo", true, false),
+  ]);
+  return { model, meta, maps: { letters, lettersNormal, stone, stoneNormal, gyro, coreGlow, coreHalo, halo } };
+}
+
 export async function loadTextures(base: string): Promise<Textures> {
-  const [[slate, gold, brass, wmLit, wmRest], gyro] = await Promise.all([
-    Promise.all(["slate", "gold", "brass", "wm-lit", "wm-rest"].map((n) => loadTex(`${base}/proto/${n}.jpg`))),
+  const [[slate, gold, brass], gyro, wordmark] = await Promise.all([
+    Promise.all(["slate", "gold", "brass"].map((n) => loadTex(`${base}/proto/${n}.jpg`))),
     loadModel(`${base}/proto/gyroscope.glb`, base),
+    loadWordmark(base),
   ]);
   gyro.traverse((o) => {
     const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
     if (m?.name === "socket") m.emissiveIntensity = 5;
   });
-  return { slate, gold, brass, wmLit, wmRest, glow: glowTexture(), circle: circleTexture(), gyro };
+  return { slate, gold, brass, wordmark, glow: glowTexture(), circle: circleTexture(), gyro };
 }
