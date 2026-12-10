@@ -276,6 +276,27 @@ lost the gl_* letters after a failed build_letters4 run (not saved). Revert the 
     gets top-left shading and crisp carving without extra sheen on the gold. stats.py (session scratchpad) compares
     mean colours of fixed boxes in C4-2 and the render; slab, plate, glow and background are within about 0.05.
   - build order in Blender: build_wm2.py, build_atom.py, scene_wm2.py (about 25 s), full render about 90 s on CPU.
+- Night run result (2026-12-10, about 06:50): whole mark built and lit. Renders: blender/wordmark2-full-v1-compare.png
+  (C4-2 top, ours bottom), wordmark2-full-v1.png (ours alone, 2752x1536, 160 samples), wordmark2-full-v1-34.png.
+  What changed late in the run:
+  - Gold: face roughness 0.24-0.40 and a bright band in the reflection sky (elevation band at ramp 0.22-0.30) give the
+    hammering real highlights; dents are blurred 6 mm, pits are bowl-shaped 26-46 mm, darkened by "cav"; the painted
+    top-to-bottom tone is (0.96,0.93,0.86) at the cap line down to (0.17,0.075,0.055) at the feet; bevel has a little
+    orange emission (0.22).
+  - Stone: slab base (0.026,0.030,0.052) with strong slate2 texture and bump, chisel edge (0.15,0.16,0.20); edges
+    that face down get a 20 px chamfer (slab_ridge_all.json cw) and an orange "under" emission, which stands in for
+    C4-2's thick glowing underside. A lower camera (DROP 1.15) was tried for that and rejected: it shifts what the
+    gold reflects and washes the faces out; DROP stays 0.55.
+  - Gyro: brass darkened, core sphere 0.105 x R with 50 W light and a 1.3 glow sprite (front-facing only).
+  - stats (C4-2 vs ours, mean sRGB): slab 0.16-0.17 vs 0.19-0.21, plate field 0.48/0.41/0.35 vs 0.44/0.37/0.30,
+    face D top 0.86/0.71/0.40 vs 0.86/0.67/0.38, mid 0.62/0.42/0.24 vs 0.68/0.47/0.24, bottom 0.37/0.22/0.17 vs
+    0.44/0.24/0.11, glow under G 0.20/0.15/0.09 vs 0.22/0.15/0.07.
+  Known gaps, in order of how much they show: (1) hammer facets are more angular than C4-2's round dents and the
+  pits read as beads in places; (2) chisel edge is an even band, C4-2's is chipped and irregular; (3) plate is
+  softer and lower-contrast than C4-2's (letter floors lighter); (4) slab cracks outside the D are placed by eye;
+  (5) gyro proportions: hoop is wider than C4-2's to carry the runes, core has no fiery corona; (6) P L A Y read
+  slightly brighter than C4-2's; (7) glow sprite is a flat disc, wrong from the side. Not started: export for the
+  site (about 2.6 M faces now: needs normal-map bake to low-poly) and the hall.ts swap.
 
 ## Next steps
 
