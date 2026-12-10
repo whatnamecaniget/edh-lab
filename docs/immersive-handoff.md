@@ -150,6 +150,44 @@ Start here in a new session. Plan and art direction: docs/immersive-3d.md. Higgs
   (4) export (Draco + WebP) to the draft's static/proto, replace the wordmark image plane in hall.ts (Mark), lit/rest
   states via emissive intensity.
 
+## Wordmark restart (read this first; session 3 ended here, 2026-12-10)
+
+Owner verdict on sessions 1-3: still flat, letter shapes look cut, materials don't match, too many mistakes. The
+owner will redo the wordmark in a new session on Fable. Don't continue tuning the current build; restart with the
+method below (also in memory: feedback-wordmark-structure-first).
+
+Method:
+1. First agree the layer cross-section with the owner (draw it: heights and angles), using the views below.
+2. Build ONE letter (the D) plus its piece of slab to final quality, judged in a PERSPECTIVE render lit like C4-2
+   (key from top-left front, orange glow, shadows). Never judge in the orthographic camera; it hides all depth.
+   The ortho camera (wm_cam_ortho) is only for checking outlines against C4-2.
+3. Only then repeat for the other letters, the EDH plate, the O.
+4. After every scene edit, check it hit the intended object (C_final's O slot is o_slot.001, not o_slot).
+5. Also offer the 2.5D option (C4-2 itself + depth/normal maps, gyroscope in 3D in the O) if 1:1 matters most.
+
+Consistent reference views (Nano Banana Pro, C4-2 + sheet as references; edh-lab-art/blender/views/):
+- sheet2.png: front, three-quarter from below-left, true side profile. Use this one. sheet1.png: its "side" view is a
+  skewed three-quarter, ignore that panel. closeD.png: layer stack at the D. closeEDH.png: the plate.
+- Ignore invented details: beaded rim on the D face and green patina (closeD), pinkish plate colour (closeEDH).
+- Upload ids on Higgsfield: C4-2 = 41ed6520-8e55-419b-9454-b1d391bacc52. Credits left 120.69.
+  Image-to-3D costs 9 (Tripo H3.1) to 11 (Hunyuan3D v3) credits per try; not tried yet.
+
+Layer reading from the views (to confirm with the owner):
+- Slab: dark blue-grey slate BLOCK, deep (about a quarter of the letter height, roughly 0.2-0.3 m at our scale; ours
+  is 0.12), front edge chiselled into irregular facets, rough broken sides.
+- Letter, back to front: thick bronze/copper SIDE WALL rising out of the slab (deep, roughly a third to half of the
+  stroke width), lit orange by the glow; polished orange BEVEL band (rounded, about 1/7 of the stroke wide);
+  hammered gold FACE as its own plate lifted a little above the bevel with a small edge, a bit darker and rougher.
+  The face continues into serifs and tips (the bevel narrows there; it does not swallow them).
+- EDH plate: thick beige block on top of the slab, chipped irregular edges, two rune columns separated from the
+  centre panel by vertical grooves, letters carved with lit chisel walls and darker floors.
+
+Assets that stay useful: owner's SVG pipeline (wmsvg.py, fit to C4-2 px x*0.99541+308.37, y*0.99541+386.61), adaptive
+distance-field inner line (wmoffset.py offset_contours(..., adaptive=0.45)), Higgsfield textures in
+blender/matgen, measurement tools (wmcolor.py), build scripts build_letters2/3/4.py and build_tablet2.py (no booleans).
+Known state of wordmark.blend: last save has the session-3 letters (build_letters3) and carved plate; the open Blender
+lost the gl_* letters after a failed build_letters4 run (not saved). Revert the file before using it.
+
 ## Next steps
 
 1. Check the Blender connection (get_addon_status, get_scene_info).
