@@ -227,6 +227,12 @@ lost the gl_* letters after a failed build_letters4 run (not saved). Revert the 
   highlights are weak; glow is an oval card, not a halo hugging the silhouette; gold face is a bit too even and orange
   compared with C4-2's cloudy pale-to-brown; hammer dents are deeper (3-6 mm) than the approved 2 mm because 2 mm
   did not read; slab ridge line is hand-placed for this piece only.
+- Owner said the D's structure "looks about right" (v1). Surface pass v2 (wordmark2-D-v2-front.png, -34.png): glow is now
+  a halo mesh that follows the slab outline (d2_halo, "glow" attribute), slate has the matgen slate2 texture, crack
+  decals (assets2/decal_cracks.png, front faces only) and contact darkening, gold face has brown cloud patches over
+  pale gold with matching roughness, more varied blows and more pits. Still open: slate reads brown-grey, C4-2 is
+  bluer with brighter chisel strokes; halo mesh folds at the concave corner on the left (visible from the side);
+  mid-face a little duller than C4-2.
 
 ## Next steps
 
