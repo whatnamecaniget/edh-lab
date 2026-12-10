@@ -204,6 +204,30 @@ blender/matgen, measurement tools (wmcolor.py), build scripts build_letters2/3/4
 Known state of wordmark.blend: last save has the session-3 letters (build_letters3) and carved plate; the open Blender
 lost the gl_* letters after a failed build_letters4 run (not saved). Revert the file before using it.
 
+### Restart, session 4 (2026-12-10, Fable): cross-section approved, first D built
+
+- Owner APPROVED the layer cross-section (edh-lab-art/blender/views/cross-section-D.png, made by
+  wordmark/cross_section_D.py). Heights above the slab front, wordmark 6.07 m wide: side wall 0-70 mm (dark bronze,
+  vertical, set 4 mm into the stone), polished bevel roll 70-108 mm over 30 mm width, face plate lip 6 mm, hammered
+  face at 120 mm; stone margin about 85 mm, chisel edge 40 mm at about 45 degrees, slab 240 mm deep. Walls are
+  straight; they show in C4-2 through perspective only.
+- New file edh-lab-art/blender/wordmark2.blend, scene "wm2" (old wordmark.blend untouched). Only the D and its piece
+  of slab exist. Pipeline (all in blender/wordmark/):
+  1. contours_D.py + contours_D_tojson.py (system Python, C:/Users/kamil/AppData/Local/Python/bin/python3.exe; they
+     write to the session scratchpad, change the paths): distance-field rings of the SVG outline at each profile
+     depth, plus the hammered face as a REAL height field (soft overlapping blows 3-6 mm, sparse round punches) sampled
+     on a 3 mm point grid -> D_layers.json (also holds the hand-placed slab ridge line around the D).
+  2. build_D.py (exec in Blender): zips the rings into one mesh (d2_letter: face, bevel, lip, wall slots; "cav"
+     attribute darkens pits), face cap by constrained Delaunay; d2_slab from the ridge line with jittered chamfer facets.
+  3. mats_D.py (Cycles, procedural) and scene_D.py: camera wm2_cam is PERSPECTIVE and still registers to C4-2 pixels
+     (6.9 m away, 0.55 m below centre, lens shift), key light top-left, orange glow lights, reflection-only sky,
+     halo card. Render border = C4-2 box (2090,470)-(2630,1250). Cycles on CPU takes about 10-30 s.
+- Renders for the owner: blender/wordmark2-D-v1-front.png (C4-2 left, render right), wordmark2-D-v1-34.png.
+- Known gaps in this D, to do after the owner's verdict: slate has no cracks or painted texture and its ridge
+  highlights are weak; glow is an oval card, not a halo hugging the silhouette; gold face is a bit too even and orange
+  compared with C4-2's cloudy pale-to-brown; hammer dents are deeper (3-6 mm) than the approved 2 mm because 2 mm
+  did not read; slab ridge line is hand-placed for this piece only.
+
 ## Next steps
 
 1. Check the Blender connection (get_addon_status, get_scene_info).
