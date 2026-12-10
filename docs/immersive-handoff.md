@@ -262,6 +262,20 @@ lost the gl_* letters after a failed build_letters4 run (not saved). Revert the 
     dark seam groove 27.7-29.5 mm (2.5 mm deep, material wm2_seam, slot 4), lip 29.75-36.5 mm in pale cream gold,
     rougher, with a little emission so it stays pale on shadow sides; face roughness raised (0.40-0.64) so it is
     more matte than the bevel. The groove is a small addition to the approved cross-section.
+- Night run (owner asleep; brief: "continue until it's perfect and match the lighting in the picture"). State so far:
+  - Whole slab: ridge traced by hand from 3-5x grid crops (wordmark/slab_ridge_all.json, 209 points with chamfer width
+    each); slab_all.py makes dense front points, carved cracks (D_cracks.json, 27 cracks, only the D's are traced, the
+    rest are placed by eye) and halo rings; block_part.py builds any stone block (slab, plate) from such a json.
+  - EDH plate: plate_all.py (ridge by hand, three pillowed fields, two grooves, EDH carved 38 mm with sloped walls from
+    glyphs.json edh_*, runes as V-cuts) -> plate_all.json; front 50 mm behind the slab front.
+  - The O: owner wants the gyro SHAPE of C4-2 / the generated views (flat hoop + three interlocking orbit bands), with
+    runes on the rings and D1-2's stronger light. build_atom.py makes it (revolved bands, rune strips from
+    rune_strips.py in blender/tex, core sphere + point light 85 W + additive glow sprite). The old gimbal gyroscope is
+    NOT used in the wordmark any more (I first misread "the one with runes" as the gimbal one).
+  - Lighting: gold is lit by the reflection sky; a SUN "wm2_stonekey" is light-linked to slab + plate only, so stone
+    gets top-left shading and crisp carving without extra sheen on the gold. stats.py (session scratchpad) compares
+    mean colours of fixed boxes in C4-2 and the render; slab, plate, glow and background are within about 0.05.
+  - build order in Blender: build_wm2.py, build_atom.py, scene_wm2.py (about 25 s), full render about 90 s on CPU.
 
 ## Next steps
 
