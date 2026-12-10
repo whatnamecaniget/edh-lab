@@ -306,6 +306,26 @@ lost the gl_* letters after a failed build_letters4 run (not saved). Revert the 
   Remaining gaps: chisel edge still more regular than C4-2's; plate is cleaner and a little warmer; gyro hoop wider
   than C4-2's and the core has no fiery corona; cracks outside the D placed by eye; P L A Y slightly brighter at
   the top. Export for the site not started.
+- Owner review of v2 (2026-12-10 morning) and the fixes in v3 (wordmark2-full-v3-compare.png, -v3-plate-compare.png,
+  -v3-gyro-compare.png, wordmark2-full-v3.png):
+  - "rings rotated differently / look different": C4-2's orbit rings are FLAT ribbons (washers), not cylinder bands.
+    build_atom.py now revolves flat profiles (radial width 0.125 x inner hoop radius, 12 mm thick), three radii so
+    they never intersect, tilt about 61 degrees, turned 2 / -56 / +50 degrees; hoop thinned to 0.095 R.
+  - "core smaller": core sphere 0.165 R with a facing-based sun gradient, fiery additive sprite (noise-modulated);
+    the core point light (95 W) is light-linked to the gold letters and the gyro only, so the stone behind stays dark.
+  - "EDH smaller/thinner, too smooth and calm, no cuts": the plate sits behind the registration plane, so it is now
+    scaled 1.019 about the camera's principal point (replaces the 13 px lift); carve walls 3 px (wider dark floors),
+    40 mm deep; letter edges get random wobble and bites; 9 cracks/cuts (PCR list in plate_all.py); 260 small
+    undulations; grooves wider and darkened; pillow edges 15 mm.
+  - "gap under H": plate ridge bottom extended from y 606 to 690 (hidden behind the slab except in the V notch).
+  - "white outline on slab cracks": it was the Bevel-node edge highlight on the crack rims; slate() has edgek, set
+    0.22 for the slab front and 0.2 for the plate front.
+  - "white highlights at the top and around the rings, orange with brown/purple undertone at the bottom, highlights
+    on the top edges of slab and plate": gold tone ramp now (1,1,0.97) at the cap line to (0.21,0.085,0.085) at the
+    feet; slate() has "over" (pale emission on faces that look up) next to "under" (orange on faces that look down),
+    used on both edge materials; plate has a small warm point light "wm2_plateglow" linked to it.
+  Still to judge with the owner: plate colours ("painted nicer" in C4-2: more grey-brown with warm centre), gyro
+  brass is brighter and shinier than C4-2's antique brass, the corona is noise-based, not flame-shaped.
 
 ## Next steps
 
