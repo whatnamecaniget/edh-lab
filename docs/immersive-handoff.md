@@ -98,6 +98,19 @@ Start here in a new session. Plan and art direction: docs/immersive-3d.md. Higgs
     and rerun build_slab.py. Tablet samples above y 597 between x 990-1760 must stay excluded (beige tablet
     reads as stone).
   - (3) not started.
+- Session 3 (2026-12-10): owner supplied D:/Claude/edh-lab-art/wordmark-type.svg = the bevel FRONT-FACE outline of
+  PLAYGROUND + EDH (O is a placeholder: only its centre/size is used). It now replaces the traced letters.
+  SVG to C4-2 px: x*0.99541 + 308.37, y*0.99541 + 386.61 (wordmark/wmsvg.py parses it; glyphs.json keys P..D and
+  edh_E/D/H are SVG now, old traced ones kept as v2_*; O_svg kept). Gyroscope recentred to (1656.3, 773.9), outer
+  ring radius 125.1 px. Hammered face = distance-field inner line 10 px inside the outline (wmoffset.py; glyphs.json
+  inner10/inner11), so no miter spikes; build_letters2.py makes walls, sloped bevel ring, 1.2 px dark seam, face.
+  When the owner traces the real face line, put it in glyphs.json inner10 and rerun build_letters2.py.
+  Materials from Higgsfield (Nano Banana Pro, C4-2 crops as references; 14 credits): edh-lab-art/blender/matgen
+  (gold1 + gold1_height, slate2, tablet1; *_tile = made seamless, *_normal = derived). mat_pass2.py rebuilds
+  wm_gold_face, wm_stone, wm_stone_edge, wm_tablet, wm_tablet_well from them (stone specular cut to 0.08; the
+  lights are strong, so stone tints are low). Render vs C4-2: edh-lab-art/blender/wordmark-C-v3-svg.png.
+  Still to do: plates (slab outline bottom edge, chisel rim, cracks; EDH plate chips/notches, deeper wells),
+  gold colour/glow/lighting pass (C4-2 face is brighter yellow with top-light and an orange rim glow).
 - Found on the way, owner to decide: C4-2 shows thick side walls (6-12 px) on letter sides that face the image
   centre and under every foot; the 3D letters are only 3.5 cm deep and the camera is near-orthographic, so the
   walls barely show. Outlines now follow the bevel edge (walls excluded). To match C4-2 the walls likely need an
