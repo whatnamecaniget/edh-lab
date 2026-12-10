@@ -393,6 +393,16 @@ lost the gl_* letters after a failed build_letters4 run (not saved). Revert the 
   19 px above the slab line, chamfer 21 px = about 58 mm deep), plate glow light 75 W at the plate centre, 0.85 m
   out, colour (1,0.80,0.46) = lighter, yellower middle. Renders: wordmark2-full-v10-compare.png, -v10-plate-compare.png.
   Open: the cage still stands further out than in the generated side view; plate rims/painting; export.
+- v11 (2026-12-10). Plate-only painted-light map from Higgsfield (2 credits, about 65.7 left): views/map_plate_shading.png.
+  It came back re-framed, so it is aligned to C4-2 by a bbox fit plus a small search (correlation 0.73 with C4-2's
+  luminance on the plate) and saved as tex/plate_shade.png (box 910,310-1830,700 in C4-2 px, values x1.6). slate() got
+  shade=(path, box, scale): the map multiplies the base colour through object coordinates (px = x/SM + CX), used on
+  all three plate materials = bright centre, darker ends, dark floors, pale rims as painted. slate() also got
+  downdark (down-facing faces to 0.10 on the plate edge) and the orange glow light is light-linked away from the
+  plate, so the plate's bottom chisel is a shadow band. Plate glow 48 W.
+  Owner asked whether textures/materials are final: NO. Ours are procedural + physically lit; C4-2 is hand-painted.
+  Proposed next step: the same painted-map approach for slab and gold (Higgsfield de-lit colour + painted-light maps
+  aligned to C4-2, projected through object coordinates), then bake everything to textures for the site export.
 
 ## Next steps
 
