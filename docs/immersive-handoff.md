@@ -38,7 +38,7 @@ Export (done 2026-12-10):
 - In the draft: `lib/world/wordmark.ts` (class Wordmark). It renders in its own pass over the finished frame, so the
   hall's tone mapping, bloom, vignette and fog leave the approved colours alone; it therefore always draws on top.
 - Plate light (owner, 2026-12-10): on entry the carved EDH paths and the side runes light up together, then die down;
-  side runes go dark, and small runes stay glowing and flickering inside the dark EDH path. No magic circle on the plate.
+  side runes go dark (colour: amber, not gold), and small runes stay glowing and flickering inside the dark EDH path. No magic circle on the plate.
   Masks come from the painting: `blender/wordmark/carve_masks.py <static/proto>` writes `wm-carve*.webp`; the shader
   is `addCarveLight` in wordmark.ts; timing is in `World.enter`.
 - Motion (owner): the logo may move slightly. Gyro rings turn, slow and go back the other way. The floor circle is
