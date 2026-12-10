@@ -233,6 +233,15 @@ lost the gl_* letters after a failed build_letters4 run (not saved). Revert the 
   pale gold with matching roughness, more varied blows and more pits. Still open: slate reads brown-grey, C4-2 is
   bluer with brighter chisel strokes; halo mesh folds at the concave corner on the left (visible from the side);
   mid-face a little duller than C4-2.
+- Owner on v2: gold is good; slate needs more work, cracks looked painted, and the slab at the D's top-left corner ran
+  too far left with a cut corner. v3 (wordmark2-D-v3-front.png, -34.png): slab ridge retraced from 4-5x grid crops with
+  a chamfer width per point (wordmark/D_slab_ridge.json; side walls of the D block get a narrow chamfer, corners are
+  mitred, not cut); the left wall of the D block is the slanted line (2176,516)-(2210,608), what looks like extra
+  slab left of it in C4-2 is that wall seen in perspective. Slab front is now a dense mesh with slight undulation
+  and CARVED cracks traced from C4-2 (D_cracks.json: polylines in C4-2 px, width, open end), groove depth about
+  1.9 x width, floors darkened through a "cav" attribute; the decal cracks are gone. Halo rings are outward level
+  sets of the ridge polygon (no folds). Still open on the slate: front is smooth and plain next to C4-2's painted
+  grain, chisel strokes are fainter, halo shows faint radial streaks.
 
 ## Next steps
 
