@@ -43,6 +43,20 @@ type NavStyle = (typeof NAV_STYLES)[number][0];
 let nav = $state<NavStyle>("line");
 let vw = $state(1440);
 let vh = $state(860);
+/** Touch screens: no hover, no keyboard, so the copy and the gestures change. */
+let coarse = $state(false);
+let filtersOpen = $state(false);
+let labelW = $state<number[]>([0, 0, 0, 0, 0]);
+let stats = $state<World["stats"] | null>(null);
+const picked = $derived(f.colors.length + f.types.length + f.mv.length + (f.maxPrice != null ? 1 : 0));
+const touchCopy = (s: string) => (coarse ? s.replace("Use the arrow keys or click", "Swipe or tap") : s);
+/** Left edge of a label, kept on the screen. */
+function labelLeft(c: Hud["callouts"][number]): number {
+  const w = labelW[c.i] || 120;
+  if (c.below) return Math.max(w / 2 + 8, Math.min(vw - w / 2 - 8, c.lx));
+  const x = c.lx + c.side * (c.tail + 6);
+  return c.side > 0 ? Math.min(x, vw - w - 8) : Math.max(x, w + 8);
+}
 const dockX = (i: number) => vw / 2 + (i - 2) * Math.min(170, vw / 5.4);
 const dockY = () => vh - 58;
 
@@ -51,9 +65,13 @@ onMount(() => {
   import("$lib/world/world").then(async ({ World }) => {
     if (!alive) return;
     try {
-      world = new World(canvas, base, (h) => (hud = h));
-      await world.init();
       const p = new URLSearchParams(location.search);
+      // phones and tablets get the lighter gyroscope; `?gyro=full|lite` and `?q=0..2` force a choice for testing
+      const lite = p.has("gyro") ? p.get("gyro") === "lite" : window.matchMedia("(pointer: coarse)").matches;
+      world = new World(canvas, base, (h) => (hud = h), { quality: p.has("q") ? Number(p.get("q")) : undefined, lite });
+      if (window.matchMedia("(pointer: coarse)").matches) world.setPointer(0, 0, true);
+      await world.init();
+      if (p.has("fps")) statsTimer = setInterval(() => (stats = world?.stats ?? null), 500);
       if (p.has("auto")) await world.enter();
       const st = p.get("station");
       if (st) {
@@ -72,7 +90,9 @@ onMount(() => {
   };
   size();
   window.addEventListener("resize", size);
-  (window as unknown as { __hud: () => Hud }).__hud = () => hud;
+  coarse = window.matchMedia("(pointer: coarse)").matches;
+  (window as unknown as { __hud: () => Hud; __world: () => World | null }).__hud = () => hud;
+  (window as unknown as { __world: () => World | null }).__world = () => world;
   const onKey = (e: KeyboardEvent) => {
     const tag = (e.target as HTMLElement)?.tagName;
     if (tag === "INPUT") {
@@ -86,14 +106,48 @@ onMount(() => {
   return () => {
     document.body.classList.remove("world-mode");
     alive = false;
+    clearInterval(statsTimer);
+    window.removeEventListener("resize", size);
     window.removeEventListener("keydown", onKey);
     world?.dispose();
   };
 });
 
-function move(e: PointerEvent) {
+let statsTimer: ReturnType<typeof setInterval> | undefined;
+const ndc = (e: PointerEvent): [number, number] => {
   const r = canvas.getBoundingClientRect();
-  world?.setPointer(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  return [((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1];
+};
+/** One finger: a tap acts, a vertical drag scrolls or spins, a sideways swipe steps. */
+let drag: { id: number; x0: number; y0: number; y: number; axis: "" | "x" | "y" } | null = null;
+let lastTouch = 0;
+function move(e: PointerEvent) {
+  if (e.pointerType !== "touch") return void world?.setPointer(...ndc(e));
+  if (!drag || drag.id !== e.pointerId) return;
+  const dx = Math.abs(e.clientX - drag.x0);
+  const dy = Math.abs(e.clientY - drag.y0);
+  if (!drag.axis && Math.hypot(dx, dy) > 10) drag.axis = dx > dy ? "x" : "y";
+  if (drag.axis === "y") world?.wheel((drag.y - e.clientY) * 2.8);
+  drag.y = e.clientY;
+}
+function down(e: PointerEvent) {
+  if (e.pointerType !== "touch") return;
+  if (drag) return void (drag.axis ||= "y"); // a second finger: no tap, and the first finger keeps the drag
+  drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, y: e.clientY, axis: "" };
+  world?.setPointer(...ndc(e), true);
+}
+function up(e: PointerEvent) {
+  if (e.pointerType !== "touch" || !drag || drag.id !== e.pointerId) return;
+  const dx = e.clientX - drag.x0;
+  const dy = e.clientY - drag.y0;
+  lastTouch = performance.now();
+  if (!drag.axis) world?.tap(...ndc(e));
+  else if (drag.axis === "x" && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) world?.step(dx < 0 ? 1 : -1);
+  drag = null;
+}
+/** The browser also sends a click after a touch; the tap has already handled it. */
+function click() {
+  if (performance.now() - lastTouch > 700) world?.click();
 }
 function toggleSound() {
   muted = !muted;
@@ -105,7 +159,7 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 <svelte:head><title>EDH Playground (3D draft)</title></svelte:head>
 
 <div class="world" class:station={hud.phase === "station"}>
-	<canvas bind:this={canvas} onpointermove={move} onclick={() => world?.click()} onwheel={(e) => world?.wheel(e.deltaY)}></canvas>
+	<canvas bind:this={canvas} onpointermove={move} onpointerdown={down} onpointerup={up} onpointercancel={() => (drag = null)} onclick={click} onwheel={(e) => world?.wheel(e.deltaY)}></canvas>
 
 	{#if hud.phase === "loading"}
 		<div class="loading"><div class="bar" style="width:{hud.progress * 100}%"></div></div>
@@ -114,8 +168,13 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 	{#if hud.phase === "gate"}
 		<button class="gate" onclick={() => world?.enter()}>
 			<span class="eyebrow">EDH Playground</span>
-			<span class="press"><kbd>Space</kbd> to enter</span>
-			<span class="small">Sound on. Tap anywhere on a phone.</span>
+			{#if coarse}
+				<span class="press">Tap to enter</span>
+				<span class="small">Sound on.</span>
+			{:else}
+				<span class="press"><kbd>Space</kbd> to enter</span>
+				<span class="small">Sound on. Tap anywhere on a phone.</span>
+			{/if}
 		</button>
 	{/if}
 
@@ -123,12 +182,12 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 		<header class="top">
 			{#if hud.phase === "station"}
 				<button class="brand" onclick={() => world?.home()}>
-					<span class="mark-dot"></span>EDH Playground
-					<span class="crumb">/ 0{hud.station + 1} {TABS[hud.station].name}</span>
+					<span class="mark-dot"></span><span class="brand-name">EDH Playground /</span>
+					<span class="crumb">0{hud.station + 1} {TABS[hud.station].name}</span>
 				</button>
 			{:else}<span></span>{/if}
 			<div class="top-right">
-				{#if hud.phase === "station"}<button class="ghost" onclick={() => world?.home()}><kbd>Esc</kbd> Hall</button>{/if}
+				{#if hud.phase === "station"}<button class="ghost" onclick={() => world?.home()}>{#if !coarse}<kbd>Esc</kbd>{/if} Hall</button>{/if}
 				<button class="ghost" onclick={toggleSound} aria-pressed={!muted}>{muted ? "Sound off" : "Sound on"}</button>
 			</div>
 		</header>
@@ -155,18 +214,20 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 				{#each hud.callouts as c (c.i)}
 					{#if nav === "hud"}
 						<polyline points="{c.x + c.side * 20},{c.y} {c.x + c.side * 40},{c.ly - 0} {c.lx + c.side * 46},{c.ly}" class:hover={c.hover} />
-					{:else}
-						<polyline points="{c.x + c.side * 18},{c.y} {c.lx},{c.ly} {c.lx + c.side * 46},{c.ly}" class:hover={c.hover} />
+					{:else if !c.below}
+						<polyline points="{c.x + c.side * 18},{c.y} {c.lx},{c.ly} {c.lx + c.side * c.tail},{c.ly}" class:hover={c.hover} />
 					{/if}
-					{#if nav === "line"}<circle cx={c.x + c.side * 18} cy={c.y} r="2.6" class="dot" class:hover={c.hover} />{/if}
+					{#if nav === "line" && !c.below}<circle cx={c.x + c.side * 18} cy={c.y} r="2.6" class="dot" class:hover={c.hover} />{/if}
 				{/each}
 			</svg>
 			{#each hud.callouts as c (c.i)}
 				<button
 					class="label"
-					class:left={c.side < 0}
+					class:left={c.side < 0 && !c.below}
+					class:below={c.below}
 					class:hover={c.hover}
-					style="left:{c.lx + c.side * 52}px; top:{c.ly}px"
+					bind:clientWidth={labelW[c.i]}
+					style="left:{labelLeft(c)}px; top:{c.ly}px"
 					onclick={() => world?.go(c.i)}
 					onpointerenter={() => world?.hoverOrb(c.i)}
 					onpointerleave={() => world?.hoverOrb(-1)}
@@ -211,15 +272,11 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 			</div>
 		{/if}
 		</div>
-		{#if nav !== "dock"}<p class="hint">Click an orb or press 1 to 5</p>{/if}
-		<div class="nav-switch" role="group" aria-label="Nav style (draft)">
-			<span>Nav style</span>
-			{#each NAV_STYLES as [k, l]}<button class:on={nav === k} onclick={() => (nav = k)}>{l}</button>{/each}
-		</div>
+		{#if nav !== "dock"}<p class="hint">{coarse ? "Tap an orb" : "Click an orb or press 1 to 5"}</p>{/if}
 	{/if}
 
 	{#if hud.phase === "station" && hud.station === 0}
-		<div class="filters">
+		<div class="filters" class:open={filtersOpen} class:covered={!!hud.panel}>
 			<div class="row">
 				<input class="q" bind:value={f.q} oninput={apply} placeholder="Search name or type" aria-label="Search your collection" />
 				<span class="count">{shown} of 560</span>
@@ -229,6 +286,7 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 						<button class:on={f.mode === m} onclick={() => { f.mode = m as Mode; apply(); }}>{label}</button>
 					{/each}
 				</div>
+				<button class="chip more" class:on={picked > 0} aria-expanded={filtersOpen} onclick={() => (filtersOpen = !filtersOpen)}>Filters{picked ? ` (${picked})` : ""}</button>
 			</div>
 			<div class="row chips">
 				<span class="lbl">Fits</span>
@@ -257,7 +315,7 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 				</select>
 			</div>
 		</div>
-		{#if f.mode === "wall"}<p class="hint">Scroll to move through the wall</p>{/if}
+		{#if f.mode === "wall" && !hud.panel}<p class="hint">{coarse ? "Drag to move through the wall" : "Scroll to move through the wall"}</p>{/if}
 		{#each hud.anchors as a}
 			<div class="anchor" style="left:{a.x}px; top:{a.y}px"><span>{a.text}</span>{#if a.sub}<small>{a.sub}</small>{/if}</div>
 		{/each}
@@ -278,11 +336,12 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 			<div class="actions">
 				{#each p.actions as a, i}<button class:primary={i === 0} onclick={() => world?.panelAction(a)}>{a}</button>{/each}
 			</div>
-			{#if p.note}<p class="note">{p.note}</p>{/if}
+			{#if p.note}<p class="note">{touchCopy(p.note)}</p>{/if}
 		</aside>
 	{/if}
 
 	<div class="flash" class:on={!!hud.flash} style="--f:{hud.flash ?? 'transparent'}"></div>
+	{#if stats}<p class="stats">{stats.fps} fps · quality {stats.quality} · {stats.width}×{stats.height}</p>{/if}
 	{#if error}<p class="error">{error}</p>{/if}
 </div>
 
@@ -741,39 +800,6 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 	.dock-item:hover .name {
 		color: #f6d7a0;
 	}
-	.nav-switch {
-		position: absolute;
-		left: 1.2rem;
-		bottom: 1.2rem;
-		display: flex;
-		gap: 0.3rem;
-		align-items: center;
-		font-size: 0.62rem;
-		letter-spacing: 0.12em;
-		text-transform: uppercase;
-		background: rgba(14, 12, 20, 0.6);
-		border: 1px dashed rgba(255, 255, 255, 0.2);
-		border-radius: 8px;
-		padding: 0.3rem 0.4rem;
-	}
-	.nav-switch span {
-		opacity: 0.5;
-		margin-right: 0.2rem;
-	}
-	.nav-switch button {
-		background: none;
-		border: 1px solid transparent;
-		border-radius: 5px;
-		padding: 0.2rem 0.45rem;
-		cursor: pointer;
-		font-size: 0.62rem;
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
-	}
-	.nav-switch button.on {
-		border-color: #e8b56a;
-		color: #f6d7a0;
-	}
 	.hint {
 		position: absolute;
 		bottom: 1.6rem;
@@ -1118,23 +1144,234 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 		color: #ff8a7a;
 		font-size: 0.8rem;
 	}
-	@media (max-width: 700px) {
+	.chip.more {
+		display: none;
+	}
+	.stats {
+		position: absolute;
+		left: 0.6rem;
+		top: 0.4rem;
+		margin: 0;
+		font: 0.68rem ui-monospace, monospace;
+		color: #9fe89f;
+		background: rgba(0, 0, 0, 0.6);
+		padding: 0.15rem 0.4rem;
+		border-radius: 4px;
+		pointer-events: none;
+	}
+	.label.below {
+		transform: translate(-50%, 0);
+		align-items: center;
+		text-align: center;
+	}
+	.hint {
+		white-space: nowrap;
+	}
+	.ghost,
+	.brand {
+		white-space: nowrap;
+	}
+	/* narrow: names under the orbs, smaller type, tighter shade */
+	@media (max-width: 899px) {
+		.nav-line .label .name {
+			font-size: 1rem;
+			letter-spacing: 0.22em;
+			margin-right: -0.22em;
+		}
+		.nav-line .label::before {
+			inset: -16px -30px;
+		}
+		.nav-line .label.below .sub,
+		.nav-line .label.below::after {
+			display: none;
+		}
+		.nav-line .label.below .head {
+			flex-direction: column;
+			align-items: center;
+			gap: 0.1rem;
+		}
+	}
+	@media (max-width: 699px) {
+		.nav-line .label {
+			padding: 0.25rem 0.3rem;
+		}
+		.nav-line .label .name {
+			font-size: 0.8rem;
+			letter-spacing: 0.18em;
+			margin-right: -0.18em;
+		}
+		.nav-line .label .idx {
+			font-size: 0.62rem;
+		}
+		.nav-line .label:not(.below) .sub,
+		.nav-line .label:not(.below)::after {
+			display: none;
+		}
+		.nav-line .label::before {
+			inset: -10px -18px;
+		}
+		.brand-name {
+			display: none;
+		}
+		.filters .row {
+			width: 100%;
+			box-sizing: border-box;
+		}
+		.q {
+			flex: 1 1 8rem;
+			width: auto;
+			min-width: 0;
+		}
+	}
+	@media (max-height: 500px) {
+		.hint {
+			display: none;
+		}
+		.panel {
+			right: 0.8rem;
+			top: calc(50% + 1.5rem);
+			width: min(340px, 44vw);
+			max-height: calc(100dvh - 4.2rem);
+			overflow-y: auto;
+			box-sizing: border-box;
+		}
+	}
+	/* upright and not wide: the panel is a sheet along the bottom, and the scene is drawn higher (World.applyLift) */
+	@media (max-width: 899px) and (orientation: portrait) {
 		.panel {
 			right: 50%;
 			top: auto;
-			bottom: 1rem;
+			bottom: max(0.6rem, env(safe-area-inset-bottom));
 			transform: translateX(50%);
-			padding: 1.2rem;
+			width: min(500px, 94vw);
+			box-sizing: border-box;
+			animation-name: rise-up;
+		}
+		.text {
+			max-height: 4.5em;
+		}
+		.filters.covered {
+			display: none;
+		}
+	}
+	/* small screens either way up: compact bars, chips behind one button, compact panel */
+	@media (max-width: 699px), (max-height: 500px) {
+		.hint {
+			font-size: 0.64rem;
+			letter-spacing: 0.24em;
+			bottom: max(1.4rem, env(safe-area-inset-bottom));
+		}
+		.minimap {
+			display: none;
+		}
+		.top {
+			padding: 0.8rem 0.9rem;
+		}
+		.brand {
+			letter-spacing: 0.22em;
+			padding: 0.45rem 0;
+			text-shadow: 0 1px 3px #000;
+		}
+		.ghost {
+			padding: 0.45rem 0.75rem;
+			font-size: 0.66rem;
+		}
+		.filters {
+			top: 3.4rem;
+			gap: 0.4rem;
+		}
+		.filters .row {
+			border-radius: 18px;
+			padding: 0.4rem 0.6rem;
+		}
+		.filters .row.chips {
+			display: none;
+			background: rgba(14, 12, 20, 0.82);
+		}
+		.filters.open .row.chips {
+			display: flex;
+		}
+		.chip.more {
+			display: block;
+		}
+		.q {
+			font-size: 1rem;
+			padding-left: 0.3rem;
+		}
+		.seg {
+			margin-left: 0;
+		}
+		.chip,
+		select {
+			padding: 0.4rem 0.75rem;
+		}
+		.gem.pick {
+			width: 32px;
+			height: 32px;
+		}
+		.anchor span {
+			font-size: 0.7rem;
+			letter-spacing: 0;
+		}
+		.anchor small {
+			font-size: 0.55rem;
+			letter-spacing: 0;
+		}
+		.panel {
+			padding: 1rem 1.1rem 0.9rem;
+			border-radius: 16px;
+			display: grid;
+			grid-template-columns: 1fr auto;
+			align-items: center;
+			column-gap: 0.6rem;
+		}
+		.panel > * {
+			grid-column: 1 / -1;
+		}
+		.panel h2 {
+			font-size: 1.15rem;
+			grid-column: 1;
+		}
+		.panel .cost {
+			grid-column: 2;
+			grid-row: 1;
+			margin: 0;
+		}
+		.gems {
+			margin: 0.5rem 0 0.6rem;
+			gap: 0.35rem;
+		}
+		.gem:not(.pick) {
+			width: 22px;
+			height: 22px;
+			font-size: 0.65rem;
+		}
+		dl div {
+			padding: 0.42rem 0;
+		}
+		dd {
+			font-size: 0.82rem;
+		}
+		.actions {
+			margin-top: 0.8rem;
+		}
+		.actions button {
+			padding: 0.7rem 0.6rem;
+			font-size: 0.68rem;
+			letter-spacing: 0.1em;
 		}
 		.text {
 			display: none;
 		}
-		.label .name {
-			font-size: 0.78rem;
-			letter-spacing: 0.18em;
+		.note {
+			margin-top: 0.6rem;
+			font-size: 0.66rem;
 		}
-		.minimap {
-			display: none;
+	}
+	@keyframes rise-up {
+		from {
+			opacity: 0;
+			transform: translate(50%, 24px);
 		}
 	}
 </style>

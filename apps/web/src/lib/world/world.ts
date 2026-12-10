@@ -31,6 +31,10 @@ export interface Callout {
   lx: number;
   ly: number;
   side: 1 | -1;
+  /** Length of the level end of the leader line. */
+  tail: number;
+  /** Narrow screens: the label sits centred under the orb, with no leader line. */
+  below: boolean;
   hover: boolean;
   color: string;
 }
@@ -44,6 +48,14 @@ export interface Hud {
   wordmark: boolean;
   anchors: { x: number; y: number; text: string; sub?: string }[];
 }
+
+/** Render cost steps, best first. The loop steps down when the frame rate stays low, and never back up. */
+const QUALITY = [
+  { maxRatio: 1.75, samples: 4 },
+  { maxRatio: 1.25, samples: 4 },
+  { maxRatio: 1, samples: 2 },
+];
+const ZERO = new THREE.Vector2(0, 0);
 
 const css = (c: THREE.Color) => `rgb(${Math.min(255, c.r * 255) | 0},${Math.min(255, c.g * 255) | 0},${Math.min(255, c.b * 255) | 0})`;
 
@@ -77,10 +89,23 @@ export class World {
   private last = performance.now();
   private time = 0;
   private readonly hallView = { pos: new THREE.Vector3(0, 4.1, 14.6), target: new THREE.Vector3(0, 4.0, 0) };
+  /** Touch has no resting pointer: no hover, no parallax, and a tap is aimed where it lands. */
+  private touch = false;
+  /** Share of the screen height the picture is raised by, to clear a bottom panel on a phone. */
+  private lift = 0;
+  private quality = 0;
+  private fpsFrames = 0;
+  private fpsTime = 0;
+  private slowWindows = 0;
+  private fps = 0;
 
-  constructor(private readonly canvas: HTMLCanvasElement, private readonly base: string, private readonly onHud: (h: Hud) => void) {
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly base: string, private readonly onHud: (h: Hud) => void, private readonly opts: { quality?: number; lite?: boolean } = {}) {
+    const quality = Number.isFinite(opts.quality) ? (opts.quality as number) : -1;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+    // only the phone and tablet build steps down by itself; a desktop keeps the full picture
+    this.adaptive = quality < 0 && !!opts.lite;
+    this.quality = Math.max(0, Math.min(QUALITY.length - 1, quality));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, QUALITY[this.quality].maxRatio));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.scene.background = new THREE.Color(0x06050a);
@@ -88,6 +113,54 @@ export class World {
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.35;
+  }
+
+  private readonly adaptive: boolean;
+
+  /** For the on-screen readout (`?fps=1`): measure on the real device. */
+  get stats() {
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    return { fps: Math.round(this.fps), quality: this.quality, width: size.x, height: size.y };
+  }
+
+  private setQuality(q: number) {
+    this.quality = q;
+    const { maxRatio, samples } = QUALITY[q];
+    const pr = Math.min(window.devicePixelRatio, maxRatio);
+    this.renderer.setPixelRatio(pr);
+    this.composer.setPixelRatio(pr);
+    this.bloomComposer.setPixelRatio(pr);
+    for (const rt of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+      if (rt.samples !== samples) {
+        rt.samples = samples;
+        rt.dispose();
+      }
+    }
+    this.resize();
+  }
+
+  /** Frame rate over 1.5 s windows; two slow windows in a row cost one quality step. */
+  private watchFrameRate(rawDt: number) {
+    if (rawDt > 0.25 || this.busy) {
+      // tab was hidden, or a flight between areas: start the count again
+      this.fpsFrames = 0;
+      this.fpsTime = 0;
+      this.slowWindows = 0;
+      return;
+    }
+    this.fpsFrames++;
+    this.fpsTime += rawDt;
+    if (this.fpsTime < 1.5) return;
+    this.fps = this.fpsFrames / this.fpsTime;
+    this.fpsFrames = 0;
+    this.fpsTime = 0;
+    if (!this.adaptive || this.hud.phase === "loading" || this.quality >= QUALITY.length - 1) return;
+    // below 26, so a phone held to 30 frames a second by power saving is not counted as slow
+    this.slowWindows = this.fps < 26 ? this.slowWindows + 1 : 0;
+    if (this.slowWindows >= 2) {
+      this.slowWindows = 0;
+      this.setQuality(this.quality + 1);
+    }
   }
 
   private emit(patch: Partial<Hud>) {
@@ -98,7 +171,7 @@ export class World {
   async init(): Promise<void> {
     this.emit({ progress: 0.1 });
     const [tex, data] = await Promise.all([
-      loadTextures(this.base),
+      loadTextures(this.base, this.opts.lite),
       fetch(`${this.base}/proto/cards.json`).then((r) => r.json() as Promise<ProtoData>),
     ]);
     this.emit({ progress: 0.6 });
@@ -131,6 +204,7 @@ export class World {
       camera: this.camera,
       pointer: this.smoothPointer,
       raycaster: this.raycaster,
+      upright: this.upright,
       panel: (p) => this.emit({ panel: p }),
       sfx: (n) => this.sound.play(n),
       setCursor: (c) => {
@@ -168,7 +242,7 @@ export class World {
       this.bloomComposer.addPass(new RenderPass(this.scene, this.camera));
       this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.55, 0.45, 0.92);
       this.bloomComposer.addPass(this.bloom);
-      const rt = new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: 4 });
+      const rt = new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: QUALITY[this.quality].samples });
       this.composer = new EffectComposer(this.renderer, rt);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
       const addGlow = new ShaderPass({
@@ -196,17 +270,22 @@ export class World {
   private loop = () => {
     this.raf = requestAnimationFrame(this.loop);
     const now = performance.now();
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    const rawDt = (now - this.last) / 1000;
+    const dt = Math.min(0.05, rawDt);
     this.last = now;
+    this.watchFrameRate(rawDt);
     this.time += dt;
     const t = this.time;
     this.tw.update(t);
-    this.smoothPointer.lerp(this.pointer, Math.min(1, dt * 5));
+    this.smoothPointer.lerp(this.touch ? ZERO : this.pointer, Math.min(1, dt * 5));
     // camera with gentle parallax
     const right = new THREE.Vector3().subVectors(this.camTarget, this.camPos).cross(new THREE.Vector3(0, 1, 0)).normalize();
     this.camera.position.copy(this.camPos).addScaledVector(right, this.smoothPointer.x * this.parallax).add(new THREE.Vector3(0, this.smoothPointer.y * this.parallax * 0.6, 0));
     this.camera.lookAt(this.camTarget);
     this.camera.updateMatrixWorld();
+    this.applyLift(dt);
+    // a finger leaves nothing to hover: a ray of no length hits nothing, so any highlight clears; tap() aims for itself
+    this.raycaster.far = this.touch ? 0 : Number.POSITIVE_INFINITY;
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const inHall = this.hud.phase !== "station";
     if (inHall || this.busy) {
@@ -252,6 +331,22 @@ export class World {
 
   private circleBoost = 0;
 
+  /** Upright and not wide: the panel is a sheet along the bottom (same test as the page's media query). */
+  private upright = (): boolean => {
+    const w = this.canvas.clientWidth;
+    return w < 900 && this.canvas.clientHeight > w;
+  };
+
+  /** On a narrow screen the panel covers the lower part, so the scene is drawn higher while a panel is open. */
+  private applyLift(dt: number) {
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    const want = this.hud.phase === "station" && this.hud.panel && this.upright() ? (w < 700 ? 0.17 : 0.12) : 0;
+    this.lift += (want - this.lift) * Math.min(1, dt * 5);
+    if (this.lift > 0.001) this.camera.setViewOffset(w, h, 0, this.lift * h, w, h);
+    else if (this.camera.view?.enabled) this.camera.clearViewOffset();
+  }
+
   domHover = -1;
   hoverOrb(i: number) {
     this.domHover = i;
@@ -276,17 +371,41 @@ export class World {
       const x = (v.x * 0.5 + 0.5) * w;
       const y = (-v.y * 0.5 + 0.5) * h;
       const side: 1 | -1 = i === 0 ? 1 : x >= cx ? 1 : -1;
+      // no room beside the mark on a narrow screen: names go under their orbs, the top one stays beside its orb
+      const narrow = w < 900 && h > w * 0.75;
+      const below = narrow && i !== 0;
       const dy = i === 0 ? -8 : (y - cy) * 0.18;
-      const lx = x + side * (w < 700 ? 34 : 70);
-      const ly = y + dy;
-      return { i, x, y, lx, ly, side, hover: this.mark.hovered === i, color: css(MANA[k]) };
+      // the two side orbs push their names outward, clear of the rings
+      const out = i === 1 || i === 4 ? side * w * 0.06 : 0;
+      const lx = below ? x + out : x + side * (narrow ? 30 : 70);
+      const ly = below ? y + (w < 700 ? 24 : 32) : y + dy;
+      return { i, x, y, lx, ly, side, tail: narrow ? 10 : 46, below, hover: this.mark.hovered === i, color: css(MANA[k]) };
     });
     this.hud = { ...this.hud, callouts };
     this.onHud(this.hud);
   }
 
-  setPointer(x: number, y: number) {
+  setPointer(x: number, y: number, touch = false) {
     this.pointer.set(x, y);
+    this.touch = touch;
+  }
+
+  /** A touch tap: aim at the spot, then act as a click there. */
+  tap(x: number, y: number) {
+    this.setPointer(x, y, true);
+    if (this.busy) return;
+    this.raycaster.far = Number.POSITIVE_INFINITY;
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    if (this.hud.phase === "hall") {
+      this.domHover = -1;
+      this.hoverOrbs();
+    } else if (this.hud.phase === "station") this.stations[this.hud.station]?.hover?.();
+    this.click();
+  }
+
+  /** A sideways swipe: next or previous item where the area has a row of them. */
+  step(d: 1 | -1) {
+    if (this.hud.phase === "station" && !this.busy) this.stations[this.hud.station]?.step?.(d);
   }
 
   async enter() {

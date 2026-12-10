@@ -381,10 +381,11 @@ async function loadWordmark(base: string): Promise<WordmarkAssets> {
   return { model, meta, maps: { letters, lettersNormal, stone, stoneNormal, gyro, coreGlow, coreHalo, halo, carve, carveSoft } };
 }
 
-export async function loadTextures(base: string): Promise<Textures> {
+/** `lite`: the gyroscope copy with a quarter of the triangles, for phones and tablets. */
+export async function loadTextures(base: string, lite = false): Promise<Textures> {
   const [[slate, gold, brass], gyro, wordmark] = await Promise.all([
     Promise.all(["slate", "gold", "brass"].map((n) => loadTex(`${base}/proto/${n}.jpg`))),
-    loadModel(`${base}/proto/gyroscope.glb`, base),
+    loadModel(`${base}/proto/${lite ? "gyroscope-lite" : "gyroscope"}.glb`, base),
     loadWordmark(base),
   ]);
   gyro.traverse((o) => {

@@ -18,6 +18,8 @@ export interface StationCtx {
   camera: THREE.PerspectiveCamera;
   pointer: THREE.Vector2;
   raycaster: THREE.Raycaster;
+  /** Upright and not wide: the panel sits below the scene instead of beside it. */
+  upright: () => boolean;
   panel: (p: Panel | null) => void;
   sfx: (name: "tick" | "whoosh" | "chime" | "crackle" | "select") => void;
   setCursor: (c: string) => void;
@@ -34,6 +36,7 @@ export interface Station {
   hover?(): void;
   click?(): boolean;
   key?(e: KeyboardEvent): boolean;
+  step?(d: 1 | -1): void;
   filter?(f: CollectionFilter): number;
   scroll?(dy: number): void;
   anchors?(): { pos: THREE.Vector3; text: string; sub?: string }[];
@@ -100,7 +103,8 @@ class Focus {
     this.k = Math.min(1, Math.max(0, this.k + dt * this.dir * 1.6));
     const e = this.k < 0.5 ? 4 * this.k ** 3 : 1 - (-2 * this.k + 2) ** 3 / 2;
     const cam = this.ctx.camera;
-    const target = new THREE.Vector3(-0.5, -0.02, -3.6).applyMatrix4(cam.matrixWorld);
+    // upright screens: centred and closer, since the panel sits below instead of beside
+    const target = (this.ctx.upright() ? new THREE.Vector3(0, 0, -3.6) : new THREE.Vector3(-0.5, -0.02, -3.6)).applyMatrix4(cam.matrixWorld);
     const p0 = new THREE.Vector3(), q0 = new THREE.Quaternion(), s0 = new THREE.Vector3();
     this.from.decompose(p0, q0, s0);
     const inv = new THREE.Matrix4().copy(this.root.matrixWorld).invert();
@@ -190,7 +194,9 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
   let hovered = -1;
   let selected = -1;
   const focus = new Focus(g, ctx);
-  const COLS = 9;
+  /** An upright screen is too narrow for the full wall or curve at their usual distance. */
+  const upright = ctx.upright;
+  const cols = () => (upright() ? 5 : 9);
   const recompute = (f: CollectionFilter) => {
     const q = f.q.trim().toLowerCase();
     const allowed = new Set(f.colors.map((c) => c.toUpperCase()));
@@ -242,7 +248,7 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
     if (changed) ctx.sfx("crackle");
     return matches;
   };
-  const maxScroll = () => (mode === "wall" ? Math.max(0, Math.ceil(matches / COLS) * 1.0 - 3.5) : 0);
+  const maxScroll = () => (mode === "wall" ? Math.max(0, Math.ceil(matches / cols()) * 1.0 - 3.5) : 0);
   const tp = new THREE.Vector3();
   const te = new THREE.Euler();
   const tq = new THREE.Quaternion();
@@ -251,6 +257,11 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
     vortex: { p: new THREE.Vector3(0, 4.0, 4.5), rx: -0.3 },
     wall: { p: new THREE.Vector3(0, 3.9, 8.4), rx: 0 },
     curve: { p: new THREE.Vector3(0, 5.0, 6.6), rx: -0.08 },
+  };
+  const uprightPose = {
+    vortex: { p: new THREE.Vector3(0, 4.0, 1.5), rx: -0.3 },
+    wall: { p: new THREE.Vector3(0, 4.7, 7.6), rx: 0 },
+    curve: { p: new THREE.Vector3(0, 4.6, -3.5), rx: -0.08 },
   };
   const target = (i: number, t: number): number => {
     const j = jitter[i];
@@ -282,9 +293,9 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
       te.set(0.35 + j[2] * 0.25, j[0] * 0.5, Math.atan2(y, x) - Math.PI / 2 + j[1] * 0.4);
     } else if (mode === "wall") {
       const n = slotAll[i];
-      const col = n % COLS;
-      const row = Math.floor(n / COLS);
-      tp.set((col - (COLS - 1) / 2) * 0.74, 1.15 - row * 1.0 + scroll, Math.sin(t * 0.8 + j[3] * 9) * 0.03);
+      const col = n % cols();
+      const row = Math.floor(n / cols());
+      tp.set((col - (cols() - 1) / 2) * 0.74, 1.15 - row * 1.0 + scroll, Math.sin(t * 0.8 + j[3] * 9) * 0.03);
       te.set(0, 0, 0);
       const vis = 1 - THREE.MathUtils.smoothstep(Math.abs(tp.y + 0.55), 2.0, 2.7);
       scale = 0.62 * Math.max(0.0001, vis);
@@ -302,8 +313,9 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
   const layout = (dt: number, t: number) => {
     spin += dt * spinVel;
     spinVel += (0.035 - spinVel) * Math.min(1, dt * 0.8);
+    scrollTarget = Math.min(scrollTarget, maxScroll()); // the wall has fewer rows after a turn to landscape
     scroll += (scrollTarget - scroll) * Math.min(1, dt * 8);
-    const pose = groupPose[mode];
+    const pose = (upright() ? uprightPose : groupPose)[mode];
     vortex.position.lerp(pose.p, Math.min(1, dt * 3));
     vortex.rotation.x += (pose.rx - vortex.rotation.x) * Math.min(1, dt * 3);
     const k = Math.min(1, dt * 4.5);
@@ -547,6 +559,9 @@ function fanStation(opts: {
       }
       select(hovered);
       return true;
+    },
+    step(d) {
+      select(sel + d);
     },
     key(e) {
       if (e.key === "ArrowRight") select(sel + 1);
