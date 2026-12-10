@@ -297,6 +297,15 @@ lost the gl_* letters after a failed build_letters4 run (not saved). Revert the 
   (5) gyro proportions: hoop is wider than C4-2's to carry the runes, core has no fiery corona; (6) P L A Y read
   slightly brighter than C4-2's; (7) glow sprite is a flat disc, wrong from the side. Not started: export for the
   site (about 2.6 M faces now: needs normal-map bake to low-poly) and the hall.ts swap.
+- Night run, last pass (about 07:05): renders wordmark2-full-v2-compare.png, wordmark2-full-v2.png, wordmark2-full-v2-34.png
+  replace the v1 set. Changes after v1: pits shallower (2.4-4 mm) and only lightly darkened, so they stop reading as
+  beads; chisel edge gets random chipped bites and more jitter (block_part.py); plate uses matgen/tablet1_tile, its
+  own raking SUN "wm2_platekey" (light-linked to d2_plate; the slab keeps "wm2_stonekey"), crisper panel edges, and is
+  lifted 13 px to line up with C4-2 through the perspective camera. A full render over about 170 s exceeds the MCP call
+  limit: keep samples at 160 or below per call (the render still finishes in Blender if it times out).
+  Remaining gaps: chisel edge still more regular than C4-2's; plate is cleaner and a little warmer; gyro hoop wider
+  than C4-2's and the core has no fiery corona; cracks outside the D placed by eye; P L A Y slightly brighter at
+  the top. Export for the site not started.
 
 ## Next steps
 
