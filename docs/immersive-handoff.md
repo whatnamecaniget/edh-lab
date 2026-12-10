@@ -1,8 +1,22 @@
 # Immersive 3D lab: handoff (2026-12-10)
 
-Next session: read "Wordmark export handoff" just below first.
+Next session: for phone layout read "Phone layout" below; for the logo read "Wordmark export handoff".
 
 Start here in a new session. Plan and art direction: docs/immersive-3d.md. Higgsfield brief: docs/higgsfield-brief.md.
+
+## Phone layout (next task; the owner runs it in a separate session)
+
+Work in the draft: branch `t/T-158-proto`, worktree `D:/Claude/edh-lab-proto`, route `/world/`. How to run and screenshot
+it is under "Where things are". Pull first. If port 5199 already answers, a server from another session is serving the
+same worktree: use it.
+
+- Orb labels run off the screen: both sides at 390 px ("COLLE…"), the right side at 768 px ("COMM…").
+- The bottom hint ("click an orb or press 1 to 5") sits under the nav-style switcher at 390 and 768 px. The switcher is
+  draft-only and the owner wants it removed. On a phone the hint should say tap, not click or press.
+- The five section views and their panels have not been checked at 390 or 768 px.
+- Frame rate on a real phone is unmeasured. The glow now costs a second scene render per frame, and `gyroscope.glb`
+  is about 270k triangles; a lighter copy for phones may be needed.
+- Keep the approved look of the logo, plate lighting and gyroscope.
 
 ## Wordmark export handoff (START HERE for the next session; written 2026-12-10 end of session 4)
 
