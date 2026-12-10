@@ -172,6 +172,22 @@ Consistent reference views (Nano Banana Pro, C4-2 + sheet as references; edh-lab
 - Upload ids on Higgsfield: C4-2 = 41ed6520-8e55-419b-9454-b1d391bacc52. Credits left 120.69.
   Image-to-3D costs 9 (Tripo H3.1) to 11 (Hunyuan3D v3) credits per try; not tried yet.
 
+More Higgsfield assets (2026-12-10, 37 credits, left 83.69), all in edh-lab-art/blender/assets2/:
+- albedo.png / depth.png: C4-2 de-lit and as a depth map, 5504x3072, framing identical to C4-2 (gold-mask overlap
+  best at zero shift). albedo is a clean flat-colour ID map (gold / slate / plate / carved), not a texture; depth is
+  plausible (faces brightest, slab mid, carved EDH darker): use for relative heights and the 2.5D option.
+- sw_face + h_face (hammered face with cloudy brown patches, closest so far), sw_bevel (polished orange), sw_side
+  (dark bronze, looks a bit like wood), sw_slate + h_slate (a chiselled block face WITH borders, not tileable: use for
+  the slab front/edges by projection), sw_plate + h_plate (grey-beige, good), decal_cracks (white on black),
+  decal_chips (edge chip height strips).
+- tripo_c42.glb: Tripo H3.1 image-to-3D of C4-2 (1.45M faces, 46 MB, front faces +X, 1.0 wide). Surprisingly good
+  structure (slab block, letters standing off it, bevels, carved plate), but soft wobbly letters, wrong EDH/H and
+  ring, plastic shading. Use as the depth/proportion reference, not as the asset. Raycast depth grids saved as
+  tripo_front_depth.npy / tripo_back_depth.npy. Its layers, scaled to a 6.07 m wide wordmark: letter faces 0.845,
+  bevel tops ~0.83, slab front 0.72, EDH plate front ~0.67 (behind the slab front), back 0 => letters stand ~0.12 m
+  off the slab, face lifted ~0.015 m over the bevel; slab very deep (~0.7 m, probably overstated by the model).
+  The open Blender has a scene "tripo_test" with it (not saved).
+
 Layer reading from the views (to confirm with the owner):
 - Slab: dark blue-grey slate BLOCK, deep (about a quarter of the letter height, roughly 0.2-0.3 m at our scale; ours
   is 0.12), front edge chiselled into irregular facets, rough broken sides.
