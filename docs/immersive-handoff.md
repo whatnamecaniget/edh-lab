@@ -70,14 +70,40 @@ Start here in a new session. Plan and art direction: docs/immersive-3d.md. Higgs
   core_light 90 W), materials pass 1 (hammer normal flipped, vertex-colour "shade" gradient on gold faces, slab chamfer
   faces get wm_stone_edge), view transform set to Standard (AgX washed the gold out). Side-by-side:
   edh-lab-art/blender/wordmark-C-v1.png. Shapes, layout, tablet and O placement match; surfaces do not yet.
-- Owner review 2026-12-10 (fix FIRST, before surfaces): (1) feet of A, Y, R do not sit on one baseline (A right
-  foot was snapped to the old trace at y~930 vs left foot 953; R's three foot bottoms placed independently; Y foot
-  curves too rough). Add constraints: per letter, fit all foot-bottom edges as one shared line (the arch baseline) and
-  all top edges as one cap line, then intersect. Re-check every letter's bottom and top at 2x zoom. (2) Slab outline is
-  still a simplified mask trace and looks wonky: construct it like the letters (hand-placed facet corners, each facet
-  measured against the stone-to-background edge with luminance, straight lines fitted, corners by intersection).
-  (3) Tablet lacks C4-2's chips, notches and cracks along the frame and edges: read them from a zoomed grid of the
-  tablet and model them as real geometry (notch cuts in frame and body, crack grooves).
+- Owner review 2026-12-10 (fix FIRST, before surfaces): (1) feet on one baseline, (2) slab outline built like the
+  letters, (3) tablet chips, notches and cracks as real geometry.
+  - (1) DONE (session 2). Fitter got shared-line groups (wordmark/wmconstr.py): per letter all foot bottoms are one
+    line (A, R, N) and all tops one cap line (Y, U, N); singles are grouped too so curve ends project onto them.
+    Group lines use the steepest gold-to-dark step, i.e. the bevel's own edge. The old outermost-step rule had put some
+    feet on the bottom of C4-2's dark side band (P foot about 5 px low, Y about 5 px low). Checked at 2-8x against
+    C4-2: feet now P 1104.5, L 976.5, A 951.4 (both feet one line), Y 917.2, R 897.7/898.7 (matches C4-2's bevel bottoms).
+    The re-check found real shape errors, now fixed: Y stem was 10 px thin on the left (guide outside the search
+    window), Y arm outer sides and A legs are concave (were straight lines), Y and A have serif brackets at the
+    arm tops, A right foot was missing its inner serif (old trace snap), A counter was 25 px too narrow on the
+    left, L stem was 10 px too fat on the left and has flares at top and bottom. Letters rebuilt in wordmark.blend.
+    Side-by-side: edh-lab-art/blender/wordmark-C-v2-AY.png (C4-2 top, render bottom); full ortho render
+    wordmark-C-v2-ortho.png.
+  - New camera wm_cam_ortho (ORTHO, ortho_scale 2752*SM, centred on m(1376, 768)) is the scene camera now; at
+    100% it overlays C4-2 pixel for pixel (render_v2 vs c42). wm_cam (perspective) is kept.
+  - (2) IN PROGRESS. The old slab trace is up to 50 px outside the stone on the left (the mask took in the glow).
+    Stone vs background separates cleanly by saturation (stone sat < 0.12, glow 0.4-0.6): wmslab*.py walk rays
+    inward from outside the old outline, take the first grey-stone pixel (stop at gold), drop outliers,
+    Douglas-Peucker (tol 5 px) for facet corners, fit one line per facet, corners by intersection. Result
+    wordmark/slab_v3_corners.npy (104 corners, C4-2 px; samples in slab_v3_samples.pkl): top, left, right and
+    the D/P ends are good (median residual 0.5 px). NOT good yet: the bottom edge under P L A Y G R O U N
+    (x 450-2200). There the slab's lower chamfer is lit orange by the glow (saturated, lum 0.3-0.5), so the grey
+    rule stops 40-60 px too high; measured lip bottoms: x=800 ~1025, x=1200 ~971, x=1600 ~977. A first "lip rule"
+    (wmslab4.py, USE_LIP) is too noisy. Next: hand-place the bottom facet corners from zoomed grid crops
+    (gridcrop/ov2 at 2x, x 450-2200, y 880-1060), keep v3 for the rest, then replace G['slab'] in glyphs.json
+    and rerun build_slab.py. Tablet samples above y 597 between x 990-1760 must stay excluded (beige tablet
+    reads as stone).
+  - (3) not started.
+- Found on the way, owner to decide: C4-2 shows thick side walls (6-12 px) on letter sides that face the image
+  centre and under every foot; the 3D letters are only 3.5 cm deep and the camera is near-orthographic, so the
+  walls barely show. Outlines now follow the bevel edge (walls excluded). To match C4-2 the walls likely need an
+  oblique extrusion (sheared outward from the wordmark centre and downward) rather than a deeper extrusion.
+  Also visible in the ortho render: thin dark lines across some letter faces (A, R, Y), likely sliver faces or
+  shading seams from the inset/triangulation in letter_mesh; check before the surfaces pass.
 - Remaining gaps vs C4-2, do these next: (a) camera: switch wm_cam to ORTHO with ortho_scale = 2752*SM, centred on
   m(1376, 768), so renders overlay C4-2 pixel for pixel; (b) slab darker navy-grey (about 0.10, 0.11, 0.14) with bright
   chisel edges; (c) tablet light beige (about 0.62, 0.55, 0.45), EDH wells wider (w 0.012) and deeper (0.02) so EDH reads
