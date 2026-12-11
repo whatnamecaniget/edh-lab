@@ -145,3 +145,19 @@ Moving at high speed through open air: a natural smooth rush of wind passing the
 ### crackle (1.4 s)
 
 Paper burning quickly to ashes and crumbling away: soft dry fire crackle, a brief hiss, fine ash and embers disintegrating and scattering, short and gentle. No music, no voice.
+
+## round 7
+
+crackle: first 0.5 s cut off with ffmpeg (owner disliked the harsh start).
+
+### spiral (2.5 s)
+
+A fast spinning energy rotor: rapid rhythmic rotating whooshes, whoosh-whoosh-whoosh, very fast at the start and slowing down steadily to a stop within two seconds, airy and dry with a soft low hum, then silence. No liquid, no gurgle, no sucking, no long tail. No music, no voice.
+
+### select (0.6 s)
+
+A single playing card gently picked up from a felt table: a very soft, low, muted paper slide and tiny flick, quiet and understated. No snap, no sharp attack, no high pitch, no magic. No music, no voice.
+
+### press (0.5 s)
+
+A very soft, low, muted button press: a small dull thock like pressing a smooth stone key set in wood, quiet, short, round. No click, no leather creak, no metal, no magic. No music, no voice.

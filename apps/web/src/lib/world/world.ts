@@ -460,7 +460,9 @@ export class World {
   async enter() {
     if (this.hud.phase !== "gate") return;
     this.sound.start();
-    this.sound.play("rise");
+    // sound cues are placed by where each recording is loudest (measured), so its peak lands on the picture:
+    // the strain swells into the explosion with no gap
+    this.tw.tween(0.01, () => {}, (x) => x, 0.5).then(() => this.sound.play("rise"));
     this.emit({ phase: "intro" });
     const m = this.mark;
     const c = this.chaos;
@@ -486,11 +488,13 @@ export class World {
     c.shockwave();
     this.shell.burst();
     this.room.flash = 1;
-    this.tw.tween(0.01, () => {}, (x) => x, 0.3).then(() => {
+    // the rings stop 0.8 s after the break; the brake recording is half a second long
+    this.tw.tween(0.01, () => {}, (x) => x, 0.4).then(() => {
       this.sound.play("brake");
       this.shake = Math.max(this.shake, 0.18);
     });
-    this.tw.tween(0.01, () => {}, (x) => x, 0.9).then(() => this.sound.playFaded("spiral", 2.8, 3.6));
+    // the gems give in at 0.95 s and have all but stopped turning by 3.1 s; the recording carries 2 s of sound
+    this.tw.tween(0.01, () => {}, (x) => x, 0.95).then(() => this.sound.playFaded("spiral", 1.5, 2.15));
     this.bloom.strength = 1.6;
     this.tw.tween(1.6, (k) => {
       this.bloom.strength = 1.6 * (1 - k) + 0.55 * k;
@@ -547,10 +551,11 @@ export class World {
     this.tw.tween(2.6, (k) => {
       wm.charge = 1 - k;
     }, ease.inOut, 3.9);
-    await this.tw.wait(GEM_INTRO - 0.6);
+    // the floor lines and their runes light at GEM_INTRO - 0.9: the rune flicker goes with them
+    await this.tw.wait(GEM_INTRO - 0.9);
     this.sound.play("chime");
     this.sound.hall();
-    await this.tw.wait(0.7);
+    await this.tw.wait(1.0);
     this.emit({ phase: "hall", station: -1, wordmark: true });
   }
 
