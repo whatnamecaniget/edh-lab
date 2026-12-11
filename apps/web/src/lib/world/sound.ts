@@ -1,6 +1,7 @@
 /** Recorded effects (static/proto/sfx, made with ElevenLabs; credit elevenlabs.io), and how loud each plays. */
-const SAMPLES = { rise: 0.6, boom: 0.9, brake: 0.55, spiral: 0.6, chime: 0.5, tick: 0.16, runes: 0.45, select: 0.4, whoosh: 0.5, crackle: 0.4, hall: 0.32, depth: 0.4 } as const;
-export type SoundName = Exclude<keyof typeof SAMPLES, "hall" | "depth">;
+const SAMPLES = { rise: 0.6, boom: 0.9, brake: 0.55, spiral: 0.6, chime: 0.5, tick: 0.16, tick1: 0.2, tick2: 0.2, tick3: 0.2, tick4: 0.2, tick5: 0.2, runes: 0.45, select: 0.4, whoosh: 0.5, crackle: 0.4, hall: 0.32, depth: 0.4 } as const;
+export type SoundName = Exclude<keyof typeof SAMPLES, "hall" | "depth" | "tick1" | "tick2" | "tick3" | "tick4" | "tick5">;
+const TICKS = ["tick1", "tick2", "tick3", "tick4", "tick5"];
 
 /**
  * Sound: recorded effects where they have loaded, with the old synthesised ones as a fallback, and two recorded
@@ -35,11 +36,13 @@ export class Sound {
       }),
     );
   }
-  private sample(name: string, loop = false): AudioBufferSourceNode | null {
+  private lastTick = -1;
+  private sample(name: string, loop = false, rate = 1): AudioBufferSourceNode | null {
     const buffer = this.buffers.get(name);
     if (!buffer || !this.ctx || !this.master) return null;
     const s = this.ctx.createBufferSource();
     s.buffer = buffer;
+    s.playbackRate.value = rate;
     s.loop = loop;
     const g = this.ctx.createGain();
     g.gain.value = SAMPLES[name as keyof typeof SAMPLES];
@@ -97,6 +100,17 @@ export class Sound {
     if (!this.ctx || !this.ready) return;
     // wait for decoding (a fraction of a second, once), then use the recording if there is one
     void this.ready.then(() => {
+      if (name === "tick") {
+        // the gems are glass: a different tone each time, at a slightly different pitch
+        const have = TICKS.filter((n) => this.buffers.has(n));
+        if (have.length) {
+          let i = Math.floor(Math.random() * have.length);
+          if (have.length > 1 && i === this.lastTick) i = (i + 1) % have.length;
+          this.lastTick = i;
+          this.sample(have[i], false, 0.88 + Math.random() * 0.26);
+          return;
+        }
+      }
       if (!this.sample(name)) this.synth(name);
     });
   }

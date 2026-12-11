@@ -326,15 +326,15 @@ export class Room {
     ORB_KEYS.forEach((k, i) => {
       const a = ORB_ANGLES[i] - 0.65;
       const sprite = new THREE.Sprite(soft());
-      sprite.position.set(centre.x + Math.cos(a) * 7.5, Math.max(2.2, centre.y + Math.sin(a) * 5.5), -6.5);
-      sprite.scale.set(17, 13, 1);
+      sprite.position.set(centre.x + Math.cos(a) * 7.5, Math.max(4.9, centre.y + Math.sin(a) * 5.5), -6.5);
+      sprite.scale.set(15, 9.4, 1);
       sprite.renderOrder = -2;
       this.group.add(sprite);
       this.hazes.push({ sprite, base: MANA[k].clone(), k: 0.5 });
     });
     const warm = new THREE.Sprite(soft());
-    warm.position.set(0, 3.6, -4);
-    warm.scale.set(20, 15, 1);
+    warm.position.set(0, 4.3, -4);
+    warm.scale.set(18, 8.2, 1);
     warm.renderOrder = -2;
     this.group.add(warm);
     this.hazes.push({ sprite: warm, base: new THREE.Color(1, 0.72, 0.4), k: 0.55 });
@@ -362,6 +362,14 @@ export class Room {
       g.closePath();
       g.fill();
     }
+    // the shafts stop short of the floor: the plane they are on passes through it
+    g.filter = "none";
+    g.globalCompositeOperation = "destination-in";
+    const keep = g.createLinearGradient(0, 30, 0, 122);
+    keep.addColorStop(0, "rgba(0,0,0,1)");
+    keep.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = keep;
+    g.fillRect(-512, -512, 1024, 1024);
     const rayTex = new THREE.CanvasTexture(c);
     rayTex.colorSpace = THREE.SRGBColorSpace;
     this.rays = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), new THREE.MeshBasicMaterial({ map: rayTex, color: new THREE.Color(1, 0.82, 0.55), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
@@ -372,9 +380,11 @@ export class Room {
     const fogGeo = new THREE.PlaneGeometry(1, 1);
     // [x, y, z, width, height, colour index (5: warm gold), strength]
     const banks: number[][] = [
-      [-8, 3.2, -9, 22, 11, 4, 1.0], [8, 3.4, -9, 22, 11, 1, 1.0], [0, 7.5, -11, 30, 9, 0, 0.6],
-      [-6, 1.6, -5, 18, 5, 3, 1.0], [6, 1.6, -5, 18, 5, 2, 1.0], [0, 3.5, -6.5, 20, 12, 5, 0.4],
-      [-9, 1.0, 3.5, 16, 3.2, 3, 0.55], [9, 1.0, 3.5, 16, 3.2, 1, 0.55], [0, 0.7, 6, 22, 2.6, 5, 0.45],
+      // every bank stands wholly above the floor and clear of the pillars: where one cut through stone it showed
+      // as a hard line (the owner saw them as glitches)
+      [-7, 5.6, -7.5, 18, 11, 4, 1.0], [7, 5.6, -7.5, 18, 11, 1, 1.0], [0, 8.2, -11.8, 26, 9, 0, 0.6],
+      [-5.5, 2.7, -5.4, 15, 5.2, 3, 1.0], [5.5, 2.7, -5.4, 15, 5.2, 2, 1.0], [0, 6.2, -6.6, 18, 12, 5, 0.4],
+      [-6.5, 1.75, 5.6, 11, 3.3, 3, 0.5], [6.5, 1.75, 5.6, 11, 3.3, 1, 0.5], [0, 1.45, 7.2, 14, 2.7, 5, 0.4],
     ];
     const fogCols = [...ORB_KEYS.map((k) => MANA[k]), new THREE.Color(1, 0.74, 0.42)];
     banks.slice(0, density < 1 ? 6 : 9).forEach(([x, y, z, w, h, ci, strength], i) => {
@@ -393,7 +403,7 @@ export class Room {
             float n = fbm(p + vec2(uTime * 0.035, uTime * 0.012)) * fbm(p * 1.7 - vec2(uTime * 0.022, 0.0) + 5.0);
             float d = smoothstep(0.08, 0.42, n);
             vec2 e = vUv * 2.0 - 1.0;
-            float edge = (1.0 - smoothstep(0.35, 1.0, abs(e.x))) * (1.0 - smoothstep(0.25, 1.0, abs(e.y)));
+            float edge = (1.0 - smoothstep(0.3, 0.96, abs(e.x))) * (1.0 - smoothstep(0.2, 0.96, abs(e.y)));
             gl_FragColor = vec4(uColor * d * edge * uOpacity, 1.0);
           }`,
         transparent: true,
@@ -413,7 +423,7 @@ export class Room {
     for (let i = 0; i < 7; i++) {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.glow, color: 0x6a6478, depthWrite: false, transparent: true, opacity: 0.05, fog: false }));
       s.userData = { a: (i / 7) * Math.PI * 2, r: 5 + rnd() * 7, sp: 0.02 + rnd() * 0.03 };
-      s.scale.set(16, 3.2, 1);
+      s.scale.set(13, 3.2, 1);
       s.renderOrder = -1;
       this.mist.push(s);
       this.group.add(s);
@@ -506,7 +516,6 @@ export class Room {
       m.color.copy(h.base);
       m.opacity = 0.12 * on * h.k * (0.85 + 0.15 * Math.sin(t * 0.4 + i * 1.3));
     });
-    this.rays.rotation.z = t * 0.02;
     this.rays.material.opacity = 0.3 * on * (0.8 + 0.2 * Math.sin(t * 0.53));
     for (let i = 0; i < 6; i++) {
       const lead = this.hover < 0 || i > 4 ? 1 : this.hover === i ? 1.6 : 0.45;
@@ -520,7 +529,7 @@ export class Room {
     for (const s of this.mist) {
       const u = s.userData as { a: number; r: number; sp: number };
       const a = u.a + t * u.sp;
-      s.position.set(Math.cos(a) * u.r, 0.55 + Math.sin(t * 0.2 + u.a) * 0.15, Math.sin(a) * u.r - 2);
+      s.position.set(Math.cos(a) * u.r * 0.8, 1.85 + Math.sin(t * 0.2 + u.a) * 0.12, Math.sin(a) * u.r * 0.6 - 1);
       s.material.opacity = 0.035 + 0.03 * on;
     }
     this.motes.material.uniforms.uTime.value = t;

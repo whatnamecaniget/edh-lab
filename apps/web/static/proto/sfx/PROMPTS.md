@@ -51,3 +51,45 @@ A very soft, low, warm magical breath of sound for hovering over a glowing gem: 
 ### runes (3 s)
 
 Ancient carved runes igniting one after another and flickering: small magical sizzles and crackles, soft electric flickers, tiny glassy tings and a low glowing hum swelling then fading away. Polished fantasy card game sound design. No music, no voice.
+
+## round 4: entry regenerated from the owner's description of his references; five hover tones
+
+### rise (3 s)
+
+A magic core spinning up: a deep whirling arcane vortex spinning faster and faster, pulsing whooshes speeding up, rising energy hum, crackles of power, winding to a tight peak and cutting off. Polished layered arcane sound design for a premium fantasy game, deep low end, sparkling highs. No music, no voice.
+
+### boom (4 s)
+
+A huge arcane explosion: a sharp magical crack, a massive deep sub-bass boom, a bright burst of shattering crystal energy, a wide shockwave rushing past, then glittering debris and a long shimmering tail. Polished layered arcane sound design for a premium fantasy game, deep low end, sparkling highs. No music, no voice.
+
+### spiral (6 s)
+
+Magic energy swooshing and spinning fast around the listener: repeated powerful whooshes of arcane energy orbiting, trailing fire and shimmer, intense at first, slowing and softening into a calm glowing hum. Polished layered arcane sound design for a premium fantasy game, deep low end, sparkling highs. No music, no voice.
+
+### runes (3 s)
+
+Ancient runes flickering alight one after another: small magical sizzles, soft electric flickers, glassy tings and a low glowing hum swelling then fading. Polished layered arcane sound design for a premium fantasy game, deep low end, sparkling highs. No music, no voice.
+
+### chime (3.5 s)
+
+A second, softer arcane burst as magic gems lock into place: a deep soft boom, a warm resonant crystal chord blooming, golden shimmer, long gentle sparkling tail. Polished layered arcane sound design for a premium fantasy game, deep low end, sparkling highs. No music, no voice.
+
+### tick1 (0.8 s)
+
+A soft low note from a crystal singing bowl with a faint sparkle, for hovering over a magical glass gem. Soft, round, quiet, glassy and magical, gentle attack, short airy shimmer tail, no harsh ping, no click. No music, no voice.
+
+### tick2 (0.8 s)
+
+A gentle fingertip tap on a thick glass orb with a warm resonant hum, for hovering over a magical glass gem. Soft, round, quiet, glassy and magical, gentle attack, short airy shimmer tail, no harsh ping, no click. No music, no voice.
+
+### tick3 (0.8 s)
+
+A delicate glass harmonica tone with a tiny magical glimmer, for hovering over a magical glass gem. Soft, round, quiet, glassy and magical, gentle attack, short airy shimmer tail, no harsh ping, no click. No music, no voice.
+
+### tick4 (0.8 s)
+
+A soft rub on a wet crystal glass rim with a faint twinkle, for hovering over a magical glass gem. Soft, round, quiet, glassy and magical, gentle attack, short airy shimmer tail, no harsh ping, no click. No music, no voice.
+
+### tick5 (0.8 s)
+
+A muffled glass marble touch with a hollow warm ring and soft glitter, for hovering over a magical glass gem. Soft, round, quiet, glassy and magical, gentle attack, short airy shimmer tail, no harsh ping, no click. No music, no voice.

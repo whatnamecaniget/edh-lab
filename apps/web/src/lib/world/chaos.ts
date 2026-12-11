@@ -520,7 +520,7 @@ export class Chaos {
 
     const lightCols = [0xfff0d0, 0x3fa8ff, 0x9a40ff, 0xff6a1a, 0x58e060];
     for (const col of lightCols) {
-      const l = new THREE.PointLight(col, 0, 30, 1.25);
+      const l = new THREE.PointLight(col, 0, 0, 1.5);
       this.lights.push(l);
       this.group.add(l);
     }
@@ -606,7 +606,7 @@ export class Chaos {
       // the gem under the pointer takes the hall; the others step back
       const lead = this.hover < 0 ? 1 : this.hover === i ? 2.6 : 0.35;
       this.lead[i] += (lead - this.lead[i]) * Math.min(1, dt * 4);
-      l.intensity = [18, 24, 22, 26, 20][i] * (this.calm * flick * this.lead[i] + (1 - this.ringT) ** 2 * 1.1 * (this.ringT < 1 ? 1 : 0));
+      l.intensity = [30, 40, 36, 44, 34][i] * (this.calm * flick * this.lead[i] + (1 - this.ringT) ** 2 * 1.1 * (this.ringT < 1 ? 1 : 0));
     });
     if (this.ringT < 1) {
       this.ringT = Math.min(1, this.ringT + dt / 0.9);
