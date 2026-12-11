@@ -155,7 +155,10 @@ what is still off; he reviews in short rounds and corrects by eye, so check zoom
     tone from the first key press, elemental loop once the gems are home).
   - Hall: three lit-hall references in `edh-lab-art/hall-ref/` (6 credits, 11.69 left): 1 torch-lit tomb,
     2 moonlit vault, 3 sanctum lit by the magic. Owner has not picked. Nothing built for the hall yet.
-  - Owner asked whether Blender could model and animate the sequence: answered yes (see chat); not started.
+  - Blender simulations for the elements: ruled out by the owner (2026-12-11), the shading would not be painterly
+    enough. The look to keep is the painted one of reference 4. Plan for true motion: animate our own painted
+    streams with Higgsfield image-to-video once his credits reset (about 120 to 150 credits; prices in chat:
+    5 to 7.5 per clip on Seedance 2.0 Mini / Kling 3.0 Turbo / Wan 3.0).
 - Built 2026-12-10 (session 6): `lib/world/chaos.ts` replaces the placeholder shapes and the
   coloured stream dots. One shader draws light motes, water beads, dark blots, sparks (streaks along their motion),
   leaves and plant pieces, and earth crumbs as sprites sized in metres; rock lumps and metal slivers are small solid
