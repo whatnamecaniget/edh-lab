@@ -177,3 +177,15 @@ Soft continuous sizzle of something disintegrating into fine ash and embers: a g
 ### crackle candidate C
 
 A gentle whoosh of flame catching paper followed by a soft steady crumble of ash falling apart, low and smooth, fading out. No clicks, no pops, no snaps, no sharp transients. No music, no voice.
+
+## round 9
+
+crackle: ember sparkles / paper scraps burning up (owner's wording); softened with ffmpeg. In use: candidate 1.
+
+### embers 1
+
+Many tiny glowing fire embers and sparks flaring up and burning out quickly: a dense soft shower of small fiery sparkles, like a handful of small paper pieces catching fire and burning up in a second, a soft fizzing rush that fades away. Soft and warm, no loud pops, no sharp clicks. No music, no voice.
+
+### embers 2
+
+A swarm of small amber sparks burning up fast: a quick soft fiery fizz and flutter of many tiny paper scraps igniting at once and turning to ash, short, warm, fading out. No loud pops, no sharp clicks, no high-pitched ticks. No music, no voice.
