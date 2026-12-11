@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { Wordmark, type WordmarkAssets } from "./wordmark";
-import { Bolt, GOLD, MANA, circleTexture, glowTexture, makeParticles, mulberry32 } from "./fx";
+import type { ChaosTextures } from "./chaos";
+import { Bolt, GOLD, MANA, circleTexture, glowTexture } from "./fx";
 
 export interface Textures {
   slate: THREE.Texture;
@@ -15,6 +16,74 @@ export interface Textures {
   circleLayers: THREE.Texture[];
   /** Gyroscope model: frame, ring_outer > ring_mid > ring_inner > socket_0..4. */
   gyro: THREE.Object3D;
+  /** Painted element sheets and discs for the chaos around the mark. */
+  chaos: ChaosTextures;
+}
+
+/** Seconds from the core breaking to the gems resting in their places. */
+export const GEM_INTRO = 4.6;
+const GEM_HELD = 0.85;
+const GEM_FAR = 6.4;
+
+/**
+ * A cut gem that carries its own light: each flat facet is shaded by how it faces the viewer and three small
+ * lights that circle it, so facets flash one after another as the gem turns, whatever the hall lighting is.
+ */
+function gemMaterial(body: THREE.Color, seed: number): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { uBody: { value: body }, uTime: { value: 0 }, uSeed: { value: seed }, uHover: { value: 0 } },
+    vertexShader: "varying vec3 vView; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vView = mv.xyz; gl_Position = projectionMatrix * mv; }",
+    fragmentShader: /* glsl */ `
+      uniform vec3 uBody; uniform float uTime, uSeed, uHover;
+      varying vec3 vView;
+      void main(){
+        vec3 n = normalize(cross(dFdx(vView), dFdy(vView)));
+        vec3 v = normalize(-vView);
+        float facing = max(dot(n, v), 0.0);
+        // deep colour at the rim, lit from inside toward the middle
+        vec3 c = uBody * (0.16 + 0.5 * pow(facing, 1.6)) + uBody * 1.1 * pow(facing, 9.0);
+        float flash = 0.0;
+        for (int i = 0; i < 3; i++) {
+          float a = uTime * (0.5 + float(i) * 0.23) + uSeed * 2.1 + float(i) * 2.094;
+          vec3 l = normalize(vec3(cos(a) * 0.8, sin(a * 1.3) * 0.7 + 0.4, 0.75));
+          flash += pow(max(dot(reflect(-l, n), v), 0.0), 26.0);
+        }
+        c += mix(uBody, vec3(1.0), 0.75) * flash * 1.5;
+        c += uBody * pow(1.0 - facing, 2.5) * 0.7;
+        gl_FragColor = vec4(c * (1.0 + uHover * 0.5), 1.0);
+      }`,
+  });
+}
+
+/** A four-pointed glint for the gems. */
+function starTexture(): THREE.Texture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d") as CanvasRenderingContext2D;
+  g.translate(128, 128);
+  const glow = g.createRadialGradient(0, 0, 0, 0, 0, 60);
+  glow.addColorStop(0, "rgba(255,255,255,0.9)");
+  glow.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = glow;
+  g.fillRect(-128, -128, 256, 256);
+  for (const [len, wide, rot] of [[124, 5, 0], [124, 5, Math.PI / 2], [64, 3.5, Math.PI / 4], [64, 3.5, -Math.PI / 4]]) {
+    g.save();
+    g.rotate(rot);
+    const ray = g.createLinearGradient(-len, 0, len, 0);
+    ray.addColorStop(0, "rgba(255,255,255,0)");
+    ray.addColorStop(0.5, "rgba(255,255,255,1)");
+    ray.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = ray;
+    g.beginPath();
+    g.moveTo(-len, 0);
+    g.quadraticCurveTo(0, -wide, len, 0);
+    g.quadraticCurveTo(0, wide, -len, 0);
+    g.fill();
+    g.restore();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
 
 export const ORB_KEYS = ["w", "u", "b", "r", "g"] as const;
@@ -130,6 +199,12 @@ export class Mark {
   readonly gyro: Gyro;
   readonly orbs: THREE.Mesh[] = [];
   readonly orbGlows: THREE.Sprite[] = [];
+  private readonly orbStars: THREE.Sprite[] = [];
+  /**
+   * Seconds since the big core broke. The gems are thrown straight out, caught, pulled back in while they wheel
+   * round the mark, then slow into their places. Infinity: at rest.
+   */
+  introT = Number.POSITIVE_INFINITY;
   readonly orbLights: THREE.PointLight[] = [];
   readonly orbHome: THREE.Vector3[] = [];
   readonly edges: Bolt[] = [];
@@ -143,17 +218,16 @@ export class Mark {
   constructor(tex: Textures) {
     this.gyro = new Gyro(tex);
     this.group.add(this.gyro.group);
+    const stars = starTexture();
     ORB_KEYS.forEach((k, i) => {
       const col = MANA[k];
-      const mat = new THREE.MeshPhysicalMaterial({
-        color: k === "b" ? 0x120a1c : col,
-        emissive: col.clone().multiplyScalar(k === "b" ? 0.35 : 0.55),
-        roughness: 0.12,
-        metalness: 0.0,
-        clearcoat: 1,
-        clearcoatRoughness: 0.05,
-      });
-      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.3, 48, 24), mat);
+      // a round cut gem: flat facets that catch the light as it turns, lit from inside
+      const mat = gemMaterial(new THREE.Color([0xfff0d2, 0x1458ff, 0x6a1fd0, 0xff2206, 0x10c236][i]), i);
+      const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 1), mat);
+      const star = new THREE.Sprite(new THREE.SpriteMaterial({ map: stars, color: col.clone().lerp(new THREE.Color(1, 1, 1), 0.6).multiplyScalar(1.3), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+      star.renderOrder = 12;
+      orb.add(star);
+      this.orbStars.push(star);
       orb.userData.index = i;
       const a = ORB_ANGLES[i];
       const home = new THREE.Vector3(Math.cos(a) * 2.45, Math.sin(a) * 2.45, 1.15);
@@ -161,7 +235,8 @@ export class Mark {
       this.group.add(orb);
       this.orbs.push(orb);
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.glow, color: col.clone().multiplyScalar(0.7), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-      glow.scale.setScalar(1.4);
+      glow.scale.setScalar(1.2);
+      glow.renderOrder = 12;
       orb.add(glow);
       this.orbGlows.push(glow);
       const light = new THREE.PointLight(col, 4, 5, 2);
@@ -180,6 +255,31 @@ export class Mark {
   orbWorld(i: number, out = new THREE.Vector3()): THREE.Vector3 {
     return this.orbs[i].getWorldPosition(out);
   }
+  /** Where gem i is, relative to the mark, at this moment of the entry. */
+  private pose(i: number, out: THREE.Vector3): THREE.Vector3 {
+    const T = this.introT;
+    const home = this.orbHome[i];
+    if (T >= GEM_INTRO) return out.copy(home);
+    const rest = Math.hypot(home.x, home.y);
+    let r: number;
+    let k = 0;
+    if (T < 0.4) r = GEM_FAR * (1 - (1 - T / 0.4) ** 3);
+    else if (T < GEM_HELD) {
+      // caught by something unseen: it strains and trembles where it stopped
+      const u = (T - 0.4) / (GEM_HELD - 0.4);
+      r = GEM_FAR + Math.sin(T * 70 + i) * 0.06 * (1 - u) - u * u * 0.25;
+    } else {
+      k = (T - GEM_HELD) / (GEM_INTRO - GEM_HELD);
+      const pull = Math.min(1, k / 0.5);
+      const inward = rest * 0.72;
+      r = k < 0.5 ? GEM_FAR - 0.25 + (inward - GEM_FAR + 0.25) * (pull * pull * (3 - 2 * pull)) : inward + (rest - inward) * (1 - (1 - (k - 0.5) / 0.5) ** 3);
+    }
+    // two full turns clockwise, starting from rest, fastest early, long slowing; ends exactly at home
+    const turned = 1 - (1 - k ** 1.5) ** 3;
+    const a = ORB_ANGLES[i] + Math.PI * 4 * (1 - turned);
+    const lift = k * k * (3 - 2 * k);
+    return out.set(Math.cos(a) * r, Math.sin(a) * r, 0.25 + (home.z - 0.25) * lift);
+  }
   update(dt: number, t: number): void {
     this.gyro.update(dt, t);
     const s = Math.max(0.0001, this.appear);
@@ -189,12 +289,17 @@ export class Mark {
       this.hoverAmt[i] += ((this.hovered === i ? 1 : 0) - this.hoverAmt[i]) * Math.min(1, dt * 8);
       const h = this.hoverAmt[i];
       const o = this.orbs[i];
-      const home = this.orbHome[i];
-      o.position.copy(home).multiplyScalar(this.orbOut);
-      o.position.y += Math.sin(t * 1.3 + i * 1.7) * 0.06 * this.orbOut;
+      this.pose(i, o.position);
+      if (this.introT >= GEM_INTRO) o.position.y += Math.sin(t * 1.3 + i * 1.7) * 0.06;
       o.position.z += h * 0.35;
       o.scale.setScalar(Math.max(0.0001, this.orbOut) * (1 + h * 0.35));
       o.rotation.y += dt * 0.6;
+      o.rotation.x += dt * 0.23;
+      const gem = (o.material as THREE.ShaderMaterial).uniforms;
+      gem.uTime.value = t;
+      gem.uHover.value = h;
+      this.orbStars[i].scale.setScalar(0.9 + h * 0.5 + Math.sin(t * 2.1 + i * 2.3) * 0.25);
+      (this.orbStars[i].material as THREE.SpriteMaterial).rotation = t * 0.15 + i;
       this.orbGlows[i].scale.setScalar(1.1 + h * 0.6 + Math.sin(t * 3 + i) * 0.08);
       this.orbLights[i].intensity = (4 + h * 8) * this.orbOut;
     }
@@ -262,5 +367,8 @@ export async function loadTextures(base: string, lite = false): Promise<Textures
     const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
     if (m?.name === "socket") m.emissiveIntensity = 5;
   });
-  return { slate, gold, brass, wordmark, glow: glowTexture(), circle: circleTexture(), circleLayers: (["runes", "star", "core"] as const).map((l) => circleTexture(2048, 3, l)), gyro };
+  const glow = glowTexture();
+  const fx = await Promise.all(["light", "water", "shadow", "fire", "growth", "dust", "core"].map((n) => loadTex(`${base}/proto/fx-${n}.webp`)));
+  const chaos: ChaosTextures = { elements: fx.slice(0, 5), dust: fx[5], core: fx[6], glow };
+  return { slate, gold, brass, wordmark, chaos, glow, circle: circleTexture(), circleLayers: (["runes", "star", "core"] as const).map((l) => circleTexture(2048, 3, l)), gyro };
 }

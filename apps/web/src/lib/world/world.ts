@@ -8,7 +8,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import type { ProtoData } from "./cards";
 import { MANA, Tweens, ease, makeParticles, setLineResolution } from "./fx";
 import { Chaos } from "./chaos";
-import { Mark, ORB_KEYS, type Textures, floorWithCircle, loadTextures, makeRoom } from "./hall";
+import { GEM_INTRO, Mark, ORB_KEYS, type Textures, floorWithCircle, loadTextures, makeRoom } from "./hall";
 import { Sound } from "./sound";
 import { type CollectionFilter, type Panel, type Station, type StationCtx, collectionStation, commandersStation, decksStation, labStation, podStation } from "./stations";
 
@@ -195,9 +195,7 @@ export class World {
     s.add(rim);
     this.mark = new Mark(tex);
     s.add(this.mark.group);
-    this.chaos = new Chaos(this.opts.lite ? 0.6 : 1);
-    this.chaos.center.set(0, 3.3, 0);
-    this.chaos.radius = 2.6;
+    this.chaos = new Chaos(tex.chaos, this.opts.lite ? 0.6 : 1);
     s.add(this.chaos.group);
     this.embers = makeParticles({ count: 900, colors: [new THREE.Color(1.5, 0.6, 0.15), new THREE.Color(1.3, 0.85, 0.35)], mode: "ember", size: 3, seed: 3, area: new THREE.Vector3(30, 12, 30) });
     s.add(this.embers);
@@ -291,8 +289,8 @@ export class World {
     const inHall = this.hud.phase !== "station";
     if (inHall || this.busy) {
       this.mark.update(dt, t);
+      this.mark.group.updateMatrixWorld();
       for (let i = 0; i < 5; i++) this.mark.orbWorld(i, this.chaos.orbs[i]);
-      this.chaos.sort = this.mark.orbOut;
       this.chaos.update(dt);
       this.embers.material.uniforms.uTime.value = t;
       this.circles.forEach((c, i) => {
@@ -424,11 +422,13 @@ export class World {
       this.camPos.lerpVectors(fromPos, this.hallView.pos, k);
       this.camTarget.lerpVectors(fromT, this.hallView.target, k);
     }, ease.inOut);
+    // the one big core winds up, is crushed inward, and breaks
     await this.tw.tween(2.1, (k) => {
-      c.swirl = 1 + k * 4;
+      c.swirl = 1 + k * 2.2;
     }, ease.in);
     await this.tw.tween(0.7, (k) => {
-      c.radius = 2.6 * (1 - k) + 0.15 * k;
+      c.squeeze = 1 - k * 0.55;
+      c.swirl = 3.2 + k * 1.8;
       this.circleBoost = k * 0.8;
     }, ease.in);
     this.sound.play("boom");
@@ -436,21 +436,35 @@ export class World {
     this.tw.tween(1.6, (k) => {
       this.bloom.strength = 1.6 * (1 - k) + 0.55 * k;
     }, ease.out);
-    this.tw.tween(1.8, (k) => {
-      c.radius = 0.15 + k * 4.3;
-      c.center.set(0, 3.3 + k * 1.6, -k * 6.2);
-      c.swirl = 5 - k * 4.4;
+    c.squeeze = 1;
+    this.tw.tween(0.9, (k) => {
+      c.burst = k;
+    }, ease.out);
+    // gems: thrown out, caught, pulled back wheeling round the mark, then into their places (Mark.pose)
+    m.introT = 0;
+    this.tw.tween(GEM_INTRO, (k) => {
+      m.introT = k >= 1 ? Number.POSITIVE_INFINITY : k * GEM_INTRO;
+    }, (x) => x);
+    this.tw.tween(0.25, (k) => {
+      m.orbOut = k;
+    }, ease.out);
+    // while they wheel, their elements are let loose and trail off wide; then the current gathers them in again
+    this.tw.tween(0.5, (k) => {
+      c.fling = k;
+    }, ease.out, 0.85);
+    this.tw.tween(1.6, (k) => {
+      c.fling = 1 - k;
+    }, ease.inOut, 2.5);
+    this.tw.tween(GEM_INTRO, (k) => {
+      c.swirl = 5 - k * 4;
       this.circleBoost = 0.8 * (1 - k) + 0.25 * k;
     }, ease.out);
     this.tw.tween(1.4, (k) => {
       m.appear = k;
     }, ease.outBack, 0.1);
-    this.tw.tween(1.5, (k) => {
-      m.orbOut = k;
-    }, ease.outBack, 0.45);
     this.tw.tween(1.0, (k) => {
       m.energy = k;
-    }, ease.out, 1.1);
+    }, ease.out, GEM_INTRO - 0.9);
     const wm = m.wordmark;
     this.tw.tween(0.9, (k) => {
       wm.alpha = k;
@@ -469,9 +483,9 @@ export class World {
     this.tw.tween(2.6, (k) => {
       wm.charge = 1 - k;
     }, ease.inOut, 3.9);
-    await this.tw.wait(1.4);
+    await this.tw.wait(GEM_INTRO - 0.6);
     this.sound.play("chime");
-    await this.tw.wait(0.6);
+    await this.tw.wait(0.7);
     this.emit({ phase: "hall", station: -1, wordmark: true });
   }
 

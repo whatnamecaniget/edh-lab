@@ -1,152 +1,311 @@
 import * as THREE from "three";
-import { Bolt, GOLD, MANA, makeParticles, mulberry32 } from "./fx";
+import { Bolt, GOLD, MANA, mulberry32 } from "./fx";
 
 /**
- * The magical chaos behind the mark: deconstructed matter, not objects. Light, water, dark, sparks and leaves each
- * drift to their own orb (W U B R G) when they pass near it; earth, rock and metal stay mixed through the swirl.
+ * The magical chaos around the mark. Before entry it is one big core: every element wound into a tight vortex.
+ * When the core breaks, each of the five gems becomes the source of its own element, and the elements run from gem
+ * to gem in a wheel around the mark, thickest behind it, with rock and gold turning in a dust disc at the back.
+ *
+ * The detail is painted (sheets of 16 different pieces per element, see edh-lab-art/chaos-tex); the motion is a
+ * small particle simulation that carries those pieces, turned to face the way they travel.
  */
 
-/** Sprite kinds, in orb order first: 0 light, 1 water, 2 dark, 3 spark, 4 leaf; then 5 earth, which has no orb. */
-const KINDS: { count: number; size: [number, number] }[] = [
-  { count: 240, size: [0.08, 0.22] },
-  { count: 380, size: [0.09, 0.22] },
-  { count: 240, size: [0.2, 0.5] },
-  { count: 300, size: [0.16, 0.4] },
-  { count: 300, size: [0.16, 0.38] },
-  { count: 700, size: [0.035, 0.1] },
+export interface ChaosTextures {
+  /** In orb order W U B R G: light, water, shadow, fire, growth. 4 x 4 sheets, each piece heading right. */
+  elements: THREE.Texture[];
+  dust: THREE.Texture;
+  core: THREE.Texture;
+  glow: THREE.Texture;
+}
+
+interface Kind {
+  /** Painted pieces alive at once, and loose specks of the same colour. */
+  pieces: number;
+  specks: number;
+  cells: number;
+  size: [number, number];
+  /** 0 adds light to what is behind, 1 covers it. */
+  cover: number;
+  gain: number;
+  /** How far a piece may be turned off its direction of travel (radians), and how fast it keeps turning. */
+  jitter: number;
+  spin: number;
+  speck: THREE.Color;
+}
+const KINDS: Kind[] = [
+  { pieces: 52, specks: 70, cells: 16, size: [0.8, 1.5], cover: 0.45, gain: 0.5, jitter: 0.25, spin: 0, speck: new THREE.Color(1.3, 1.15, 0.85) },
+  { pieces: 46, specks: 70, cells: 16, size: [0.8, 1.5], cover: 0.7, gain: 0.62, jitter: 0.3, spin: 0, speck: new THREE.Color(0.4, 0.85, 1.4) },
+  { pieces: 44, specks: 40, cells: 15, size: [0.9, 1.6], cover: 0.85, gain: 0.6, jitter: 0.25, spin: 0, speck: new THREE.Color(0.8, 0.3, 1.3) },
+  { pieces: 46, specks: 90, cells: 16, size: [0.8, 1.5], cover: 0.6, gain: 0.8, jitter: 0.25, spin: 0, speck: new THREE.Color(1.6, 0.6, 0.12) },
+  { pieces: 44, specks: 50, cells: 16, size: [0.8, 1.4], cover: 0.9, gain: 0.62, jitter: 0.5, spin: 0, speck: new THREE.Color(0.5, 1.1, 0.25) },
 ];
 
 const VERT = /* glsl */ `
-  attribute float aSeed, aKind, aSize;
-  uniform float uTime, uRadius, uSort, uHalfH, uNear, uFar;
-  uniform vec3 uCenter;
-  uniform vec3 uOrb[5];
-  varying vec3 vColor;
-  varying float vKind, vRand, vTwinkle, vSpin, vSquash, vPull;
-  varying vec2 vDir;
-  float h1(float n){ return fract(sin(n) * 43758.5453); }
-  /** Where this particle is at time tt: its own tilted orbit, some turbulence, then the pull of its orb. w = pull. */
-  vec3 place(float tt, out float w){
-    float s = aSeed * 1000.0;
-    vec3 n = normalize(vec3(h1(s + 1.0), h1(s + 2.0), h1(s + 3.0)) * 2.0 - 1.0);
-    vec3 u = normalize(cross(n, abs(n.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
-    vec3 v = cross(n, u);
-    float speed = (0.25 + h1(s + 4.0) * 0.6) * (h1(s + 5.0) < 0.5 ? 1.0 : -1.0);
-    float a = h1(s + 6.0) * 6.2832 + tt * speed;
-    float rr = (0.35 + pow(h1(s + 7.0), 0.7) * 0.65) * uRadius * (1.0 + sin(tt * 0.7 + h1(s + 8.0) * 10.0) * 0.12);
-    vec3 p = (u * cos(a) + v * sin(a)) * rr;
-    p += 0.1 * uRadius * vec3(sin(tt * 1.3 + h1(s + 9.0) * 20.0 + p.y * 2.0), sin(tt * 1.1 + h1(s + 10.0) * 17.0 + p.z * 2.0), sin(tt * 0.9 + h1(s + 11.0) * 13.0 + p.x * 2.0));
-    p.y *= 0.8;
-    p += uCenter;
-    w = 0.0;
-    if (aKind < 4.5) {
-      vec3 o = uOrb[int(aKind + 0.5)];
-      // depth counts for less, so what looks near an orb from the front is drawn to it
-      float d = length((p - o) * vec3(1.0, 1.0, 0.35));
-      w = uSort * smoothstep(uFar, uNear, d);
-      float a2 = h1(s + 12.0) * 6.2832 + tt * (0.5 + h1(s + 13.0) * 0.9);
-      float r2 = 0.4 + pow(h1(s + 14.0), 1.5) * 1.0;
-      vec3 q = o + (u * cos(a2) + v * sin(a2)) * r2;
-      p = mix(p, q, w * w * (3.0 - 2.0 * w));
-    }
-    return p;
-  }
+  attribute vec3 iPos, iVel;
+  attribute vec4 iData; // size, age as a share of life, sheet cell (-1: a speck), seed
+  uniform float uTime, uJitter, uSpin;
+  varying vec2 vUv;
+  varying float vAlpha, vCell, vSeed;
   void main(){
-    float s = aSeed * 1000.0;
-    float w, w1;
-    vec3 p = place(uTime, w);
-    vec3 p1 = place(uTime - 0.07, w1);
-    vec4 mv = modelViewMatrix * vec4(p, 1.0);
-    vec4 mv1 = modelViewMatrix * vec4(p1, 1.0);
-    vec2 d = mv.xy - mv1.xy;
-    vDir = length(d) > 1e-5 ? normalize(d) : vec2(0.0, 1.0);
+    float size = iData.x, k = iData.y, seed = iData.w;
+    vec4 mv = modelViewMatrix * vec4(iPos, 1.0);
+    vec2 d = (modelViewMatrix * vec4(iVel, 0.0)).xy;
+    float sp = length(d);
+    vec2 dir = sp > 1e-4 ? d / sp : vec2(1.0, 0.0);
+    float a = (fract(seed * 7.31) - 0.5) * uJitter + uSpin * uTime * (fract(seed * 3.7) - 0.5);
+    dir = mat2(cos(a), sin(a), -sin(a), cos(a)) * dir;
+    vec2 side = vec2(-dir.y, dir.x) * (fract(seed * 5.1) < 0.5 ? 1.0 : -1.0);
+    float s = size * mix(0.55, 1.0, smoothstep(0.0, 0.1, k));
+    // pieces are drawn long, head to tail along the current, so one runs into the next
+    float stretch = iData.z < 0.0 ? 1.0 : 1.55 + min(sp * 0.04, 0.7);
+    mv.xy += dir * position.x * s * stretch + side * position.y * s;
     gl_Position = projectionMatrix * mv;
-    float grow = min(1.0, 0.45 + uRadius * 0.25);
-    gl_PointSize = clamp(aSize * grow * projectionMatrix[1][1] * uHalfH / -mv.z, 1.5, 110.0);
-    float h = h1(s + 20.0);
-    vRand = h;
-    vKind = aKind;
-    vPull = w;
-    vTwinkle = 0.75 + 0.25 * sin(uTime * (2.0 + h * 6.0) + h * 40.0);
-    vSpin = h * 6.2832 + uTime * (h1(s + 21.0) - 0.5) * 3.0;
-    vSquash = 0.3 + 0.7 * abs(cos(uTime * (0.6 + h1(s + 22.0) * 1.6) + h * 9.0));
-    if (aKind < 0.5) vColor = mix(vec3(1.0, 0.86, 0.62), vec3(1.0, 0.97, 0.9), h) * (0.5 + h * 0.5);
-    else if (aKind < 1.5) vColor = mix(vec3(0.1, 0.38, 1.0), vec3(0.4, 0.78, 1.0), h);
-    else if (aKind < 2.5) vColor = mix(vec3(0.4, 0.16, 0.8), vec3(0.68, 0.32, 1.0), h);
-    else if (aKind < 3.5) vColor = mix(vec3(1.0, 0.2, 0.04), vec3(1.0, 0.55, 0.1), h);
-    else if (aKind < 4.5) vColor = mix(vec3(0.05, 0.26, 0.06), vec3(0.3, 0.52, 0.08), h);
-    else vColor = mix(vec3(0.26, 0.17, 0.1), vec3(0.6, 0.45, 0.3), h);
+    vUv = position.xy + 0.5;
+    vAlpha = smoothstep(0.0, 0.07, k) * (1.0 - smoothstep(0.4, 1.0, k));
+    vCell = iData.z;
+    vSeed = seed;
   }`;
 
-/** Output is premultiplied: alpha 0 adds light (glow, sparks), alpha 1 covers what is behind (leaf, earth, dark). */
+/** Premultiplied output: alpha 0 adds light, alpha 1 covers. */
 const FRAG = /* glsl */ `
-  varying vec3 vColor;
-  varying float vKind, vRand, vTwinkle, vSpin, vSquash, vPull;
-  varying vec2 vDir;
+  uniform sampler2D uMap;
+  uniform float uTime, uCover, uGain;
+  uniform vec3 uSpeck;
+  varying vec2 vUv;
+  varying float vAlpha, vCell, vSeed;
   void main(){
-    vec2 pc = vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y) * 2.0 - 1.0;
-    float r = length(pc);
-    vec3 rgb = vec3(0.0);
-    float alpha = 0.0;
-    if (vKind < 0.5) {
-      // light: a soft mote with a hot centre
-      float g = exp(-r * r * 9.0) * 0.6 + exp(-r * r * 70.0) * 1.6;
-      rgb = vColor * g * vTwinkle * smoothstep(1.0, 0.6, r);
-    } else if (vKind < 1.5) {
-      // water: a clear bead, dark blue inside, bright at the rim and one glint
-      float m = smoothstep(0.82, 0.74, r);
-      float rim = pow(r / 0.8, 4.0);
-      float low = smoothstep(0.1, -0.7, pc.y) * rim;
-      float glint = exp(-dot(pc - vec2(-0.28, 0.34), pc - vec2(-0.28, 0.34)) * 38.0);
-      alpha = m * 0.42;
-      rgb = (vColor * 0.16 * alpha + vColor * (rim * 0.45 + low * 1.1) + vec3(1.0) * glint * 1.3) * m;
-    } else if (vKind < 2.5) {
-      // dark: a hole in the light with a violet edge
-      // dark: a soft blot that puts out what is behind it, with a faint violet haze so it shows against the hall
-      alpha = 0.88 * exp(-r * r * 9.0);
-      rgb = vColor * exp(-r * r * 3.2) * 0.16 * vTwinkle * smoothstep(1.0, 0.7, r);
-    } else if (vKind < 3.5) {
-      // spark: a streak along the way it is moving, white-hot at the head
-      float along = dot(pc, vDir);
-      float across = dot(pc, vec2(-vDir.y, vDir.x));
-      float tail = exp(-across * across * 90.0) * smoothstep(-0.95, 0.45, along) * smoothstep(0.7, 0.45, along);
-      vec2 hd = pc - vDir * 0.45;
-      float head = exp(-dot(hd, hd) * 40.0);
-      float i = (tail * 0.9 + head * 1.3) * vTwinkle;
-      rgb = mix(vColor, vec3(1.0, 0.72, 0.3), clamp(head * 0.9, 0.0, 1.0)) * i * 1.7;
-    } else if (vKind < 4.5) {
-      // leaf or plant piece: two arcs, a midrib, turning so it thins and widens
-      float c = cos(vSpin), s = sin(vSpin);
-      vec2 q = vec2(c * pc.x + s * pc.y, (-s * pc.x + c * pc.y) / vSquash);
-      float off = vRand > 0.7 ? 1.25 : 0.62;
-      float rad = sqrt(0.83 + off * off);
-      float dist = max(length(q - vec2(0.0, off)), length(q + vec2(0.0, off))) - rad;
-      float m = smoothstep(0.03, -0.03, dist);
-      float rib = 1.0 + 0.5 * smoothstep(0.06, 0.0, abs(q.y)) - 0.18 * step(0.0, q.y);
-      alpha = m * 0.96;
-      rgb = vColor * rib * (0.5 + 0.5 * vSquash) * alpha;
-    } else {
-      // earth: a small rough crumb, lit from above
-      float ang = atan(pc.y, pc.x);
-      float rad = 0.62 + 0.2 * sin(ang * 3.0 + vRand * 40.0) + 0.1 * sin(ang * 7.0 + vRand * 90.0);
-      alpha = smoothstep(rad, rad - 0.12, r);
-      rgb = vColor * (0.65 + 0.35 * pc.y) * alpha;
+    if (vCell < 0.0) {
+      float r = length(vUv - 0.5) * 2.0;
+      float g = exp(-r * r * 6.0) * 0.5 + exp(-r * r * 45.0) * 1.6;
+      float tw = 0.7 + 0.3 * sin(uTime * (3.0 + vSeed * 7.0) + vSeed * 50.0);
+      gl_FragColor = vec4(uSpeck * g * vAlpha * tw * smoothstep(1.0, 0.7, r), 0.0);
+      return;
     }
-    rgb *= 1.0 + vPull * 0.35;
-    if (alpha + rgb.r + rgb.g + rgb.b < 0.004) discard;
-    gl_FragColor = vec4(rgb, alpha);
+    // a slow wobble inside each piece, so the paint itself seems to flow
+    vec2 uv = vUv + 0.014 * vec2(sin(uTime * 2.6 + vSeed * 40.0 + vUv.y * 9.0), cos(uTime * 2.2 + vSeed * 30.0 + vUv.x * 9.0));
+    uv = clamp(uv, 0.015, 0.985);
+    vec4 t = texture2D(uMap, (vec2(mod(vCell, 4.0), 3.0 - floor(vCell / 4.0)) + uv) / 4.0);
+    float a = t.a * vAlpha;
+    float flick = 0.88 + 0.12 * sin(uTime * (5.0 + vSeed * 6.0) + vSeed * 80.0);
+    gl_FragColor = vec4(t.rgb * a * uGain * flick, a * uCover);
   }`;
 
-interface Piece {
-  u: THREE.Vector3;
-  v: THREE.Vector3;
-  r: number;
+const DISC_FRAG = /* glsl */ `
+  uniform sampler2D uMap;
+  uniform float uOpacity, uCover, uGain, uTwist, uTime;
+  varying vec2 vUv;
+  void main(){
+    // the inside turns faster than the rim, so the painted arms keep winding
+    vec2 p = vUv - 0.5;
+    float r = length(p) * 2.0;
+    float a = uTwist * (1.0 - r) + 0.05 * sin(uTime * 0.7 + r * 9.0);
+    p = mat2(cos(a), sin(a), -sin(a), cos(a)) * p;
+    vec4 t = texture2D(uMap, p + 0.5);
+    float al = t.a * uOpacity;
+    gl_FragColor = vec4(t.rgb * al * uGain, al * uCover);
+  }`;
+const DISC_VERT = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
+
+const premultiplied = {
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.CustomBlending,
+  blendSrc: THREE.OneFactor,
+  blendDst: THREE.OneMinusSrcAlphaFactor,
+} as const;
+
+function disc(map: THREE.Texture, size: number, cover: number, gain: number): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
+  return new THREE.Mesh(
+    new THREE.PlaneGeometry(size, size),
+    new THREE.ShaderMaterial({
+      uniforms: { uMap: { value: map }, uOpacity: { value: 1 }, uCover: { value: cover }, uGain: { value: gain }, uTwist: { value: 0 }, uTime: { value: 0 } },
+      vertexShader: DISC_VERT,
+      fragmentShader: DISC_FRAG,
+      side: THREE.DoubleSide,
+      ...premultiplied,
+    }),
+  );
+}
+
+/** One element: a pool of painted pieces and specks, born at its source and carried by the shared current. */
+class Stream {
+  readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  readonly n: number;
+  readonly pos: Float32Array;
+  readonly vel: Float32Array;
+  private readonly data: Float32Array;
+  private readonly age: Float32Array;
+  private readonly life: Float32Array;
+  /** Each one's own lane in the wheel: ring radius and depth it settles toward. */
+  readonly lane: Float32Array;
+  private cursorPiece = 0;
+  private cursorSpeck = 0;
+  private owed = 0;
+  private owedSpecks = 0;
+  readonly source = new THREE.Vector3();
+  readonly sourceVel = new THREE.Vector3();
+  private readonly prev = new THREE.Vector3();
+  private started = false;
+
+  constructor(private readonly kind: Kind, map: THREE.Texture, density: number, private readonly rnd: () => number) {
+    this.pieces = Math.round(kind.pieces * density);
+    this.n = this.pieces + Math.round(kind.specks * density);
+    const n = this.n;
+    this.pos = new Float32Array(n * 3);
+    this.vel = new Float32Array(n * 3);
+    this.data = new Float32Array(n * 4);
+    this.age = new Float32Array(n).fill(1);
+    this.life = new Float32Array(n).fill(1);
+    this.lane = new Float32Array(n * 2);
+    const geo = new THREE.InstancedBufferGeometry();
+    const quad = new THREE.PlaneGeometry(1, 1);
+    geo.index = quad.index;
+    geo.setAttribute("position", quad.attributes.position);
+    for (const [name, arr, size] of [["iPos", this.pos, 3], ["iVel", this.vel, 3], ["iData", this.data, 4]] as const) {
+      const attr = new THREE.InstancedBufferAttribute(arr, size);
+      attr.setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute(name, attr);
+    }
+    geo.instanceCount = n;
+    this.mesh = new THREE.Mesh(
+      geo,
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uMap: { value: map },
+          uTime: { value: 0 },
+          uCover: { value: kind.cover },
+          uGain: { value: kind.gain },
+          uJitter: { value: kind.jitter },
+          uSpin: { value: kind.spin },
+          uSpeck: { value: kind.speck },
+        },
+        vertexShader: VERT,
+        fragmentShader: FRAG,
+        ...premultiplied,
+      }),
+    );
+    this.mesh.frustumCulled = false;
+  }
+  private readonly pieces: number;
+
+  /** Move the source; its speed is what throws a trail behind a flying gem. */
+  aim(p: THREE.Vector3, dt: number) {
+    this.prev.copy(this.source);
+    this.source.copy(p);
+    if (this.started && dt > 0) this.sourceVel.subVectors(this.source, this.prev).divideScalar(dt);
+    this.started = true;
+  }
+
+  private spawn(i: number, speck: boolean, carry: number, wide: number) {
+    const r = this.rnd;
+    const k = this.kind;
+    const spread = speck ? 0.3 : 0.12;
+    for (let c = 0; c < 3; c++) {
+      this.pos[i * 3 + c] = this.source.getComponent(c) + (r() - 0.5) * spread;
+      this.vel[i * 3 + c] = this.sourceVel.getComponent(c) * carry + (r() - 0.5) * (speck ? 1.6 : 0.25);
+    }
+    this.age[i] = 0;
+    this.life[i] = speck ? 1.2 + r() * 2.2 : 3.0 + r() * 2.2;
+    // lanes: most follow the wheel through the gems, some cut inside through the rings, some drift wide behind
+    const pick = r();
+    let ring = 2.5 + (r() - 0.5) * 0.4;
+    let depth = 0.7 - r() * 0.9;
+    if (pick < 0.16) {
+      ring = 1.2 + r() * 0.5;
+      depth = -0.7 - r() * 0.6;
+    } else if (pick < 0.42) {
+      ring = 3.1 + r() * 0.7 * wide;
+      depth = -1.2 - r() * 1.2;
+    }
+    if (speck) ring += (r() - 0.5) * 0.8;
+    this.lane[i * 2] = ring;
+    this.lane[i * 2 + 1] = depth;
+    this.data[i * 4] = speck ? 0.05 + r() ** 2 * 0.12 : k.size[0] + r() ** 1.6 * (k.size[1] - k.size[0]);
+    this.data[i * 4 + 2] = speck ? -1 : Math.floor(r() * k.cells);
+    this.data[i * 4 + 3] = r();
+  }
+
+  step(dt: number, t: number, flow: Flow) {
+    // births
+    const lifeAvg = 4.1;
+    // steady births, plus one for every stretch the source travels, so a flying gem leaves an unbroken trail
+    this.owed += (this.pieces / lifeAvg) * dt + (this.sourceVel.length() * dt) / 0.45 * flow.trail;
+    this.owedSpecks += ((this.n - this.pieces) / 2.3) * dt;
+    this.owed = Math.min(this.owed, 6);
+    while (this.owed >= 1) {
+      this.owed -= 1;
+      this.spawn(this.cursorPiece, false, flow.carry, flow.scale);
+      this.cursorPiece = (this.cursorPiece + 1) % this.pieces;
+    }
+    while (this.owedSpecks >= 1 && this.n > this.pieces) {
+      this.owedSpecks -= 1;
+      this.spawn(this.pieces + this.cursorSpeck, true, flow.carry, flow.scale);
+      this.cursorSpeck = (this.cursorSpeck + 1) % (this.n - this.pieces);
+    }
+    const { pos, vel, age, life, lane, data } = this;
+    const c = flow.center;
+    const drag = Math.min(1, flow.drag * dt);
+    for (let i = 0; i < this.n; i++) {
+      if (age[i] >= life[i]) {
+        data[i * 4 + 1] = 1;
+        continue;
+      }
+      age[i] += dt;
+      const x = pos[i * 3] - c.x, y = pos[i * 3 + 1] - c.y, z = pos[i * 3 + 2] - c.z;
+      const r = Math.hypot(x, y) || 1e-3;
+      const seed = data[i * 4 + 3];
+      const speck = data[i * 4 + 2] < 0;
+      // the current: round the wheel clockwise, eased onto its own lane, with a slow churn
+      const ring = lane[i * 2] * flow.scale;
+      const depth = lane[i * 2 + 1] * flow.scale;
+      const along = flow.speed * (0.75 + seed * 0.5) * (speck ? 1.25 : 1);
+      const churn = flow.churn * (speck ? 1.8 : 1);
+      const fx = (y / r) * along - (x / r) * ((r - ring) * flow.hold - flow.out) + Math.sin(t * 0.9 + seed * 31 + y * 1.3) * churn;
+      const fy = (-x / r) * along - (y / r) * ((r - ring) * flow.hold - flow.out) + Math.cos(t * 0.8 + seed * 17 + x * 1.3) * churn;
+      const fz = -(z - depth) * flow.hold + Math.sin(t * 0.7 + seed * 23 + (x + y) * 0.9) * churn * 0.7;
+      vel[i * 3] += (fx - vel[i * 3]) * drag;
+      vel[i * 3 + 1] += (fy - vel[i * 3 + 1]) * drag;
+      vel[i * 3 + 2] += (fz - vel[i * 3 + 2]) * drag;
+      pos[i * 3] += vel[i * 3] * dt;
+      pos[i * 3 + 1] += vel[i * 3 + 1] * dt;
+      pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
+      data[i * 4 + 1] = Math.min(1, age[i] / life[i]);
+    }
+    const g = this.mesh.geometry;
+    (g.attributes.iPos as THREE.InstancedBufferAttribute).needsUpdate = true;
+    (g.attributes.iVel as THREE.InstancedBufferAttribute).needsUpdate = true;
+    (g.attributes.iData as THREE.InstancedBufferAttribute).needsUpdate = true;
+    this.mesh.material.uniforms.uTime.value = t;
+  }
+}
+
+/** The shared current all elements ride. */
+interface Flow {
+  center: THREE.Vector3;
+  /** Size of the whole wheel: small while it is one core. */
+  scale: number;
+  speed: number;
+  /** How firmly a piece is held to its lane; 0 lets it fly free. */
+  hold: number;
+  drag: number;
+  churn: number;
+  /** Share of the source's own speed a newborn piece keeps. */
+  carry: number;
+  /** 1: a moving source lays a trail; 0: it does not (the sources circling inside the one core). */
+  trail: number;
+  /** Outward drift, for trails thrown wide. */
+  out: number;
+}
+
+interface Lump {
+  radius: number;
+  depth: number;
   phase: number;
   speed: number;
-  wob: number;
   rotAxis: THREE.Vector3;
   rotSpeed: number;
   scale: number;
+  wob: number;
 }
 
 /** A rough lump: every corner of the solid pushed in or out a little, faces left flat. */
@@ -165,156 +324,197 @@ function lump(geo: THREE.BufferGeometry, rnd: () => number, amount: number, squa
 
 export class Chaos {
   readonly group = new THREE.Group();
-  center = new THREE.Vector3(0, 3.2, 0);
-  radius = 1;
-  swirl = 1;
-  /** World positions of the five orbs, W U B R G; the owner of the orbs keeps them current. */
+  /** Centre of the mark, which everything turns about. */
+  readonly center = new THREE.Vector3(0, 3.3, 0);
+  /** World positions of the five gems, W U B R G; whoever owns the gems keeps them current. */
   readonly orbs = [0, 1, 2, 3, 4].map(() => new THREE.Vector3());
-  /** 0: nothing is drawn to the orbs. 1: each kind gathers at its own. */
-  sort = 0;
-  private readonly sprites: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  private readonly sets: { mesh: THREE.InstancedMesh; pieces: Piece[] }[] = [];
-  private readonly smoke: ReturnType<typeof makeParticles>;
+  /** 0: one big core, all elements wound together. 1: broken, each gem feeds its own element into the wheel. */
+  burst = 0;
+  /** Below 1 the core is being crushed inward, just before it breaks. */
+  squeeze = 1;
+  /** 0 to 1: the gems are spinning in, so the elements are let off their lanes and thrown wide. */
+  fling = 0;
+  /** Speeds the whole current up. */
+  swirl = 1;
+  private readonly streams: Stream[];
+  private readonly dust: ReturnType<typeof disc>;
+  private readonly dustTilt = new THREE.Group();
+  private readonly cores: ReturnType<typeof disc>[];
+  private readonly sets: { mesh: THREE.InstancedMesh; lumps: Lump[] }[] = [];
   private readonly bolts: Bolt[] = [];
+  private readonly flashes: { sprite: THREE.Sprite; t: number }[] = [];
   private readonly dummy = new THREE.Object3D();
-  private time = 0;
   private readonly rnd = mulberry32(21);
+  private time = 0;
+  private nextFlash = 1;
+  private readonly flow: Flow = { center: this.center, scale: 1, speed: 1.6, hold: 2.2, drag: 1.6, churn: 0.5, carry: 0.12, trail: 0, out: 0 };
 
-  /** `density`: share of the full particle count, lower on phones. */
-  constructor(density = 1) {
+  /** `density`: share of the full piece count, lower on phones. */
+  constructor(tex: ChaosTextures, density = 1) {
     const rnd = this.rnd;
-    const total = KINDS.reduce((n, k) => n + Math.round(k.count * density), 0);
-    const seed = new Float32Array(total);
-    const kind = new Float32Array(total);
-    const size = new Float32Array(total);
-    let n = 0;
-    KINDS.forEach((k, ki) => {
-      for (let i = 0; i < Math.round(k.count * density); i++, n++) {
-        seed[n] = rnd();
-        kind[n] = ki;
-        size[n] = k.size[0] + rnd() ** 2 * (k.size[1] - k.size[0]);
-      }
-    });
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(total * 3), 3));
-    geo.setAttribute("aSeed", new THREE.BufferAttribute(seed, 1));
-    geo.setAttribute("aKind", new THREE.BufferAttribute(kind, 1));
-    geo.setAttribute("aSize", new THREE.BufferAttribute(size, 1));
-    const mat = new THREE.ShaderMaterial({
-      uniforms: {
-        uTime: { value: 0 },
-        uRadius: { value: 1 },
-        uSort: { value: 0 },
-        uHalfH: { value: 450 },
-        uNear: { value: 1.4 },
-        uFar: { value: 6.5 },
-        uCenter: { value: new THREE.Vector3() },
-        uOrb: { value: this.orbs },
-      },
-      vertexShader: VERT,
-      fragmentShader: FRAG,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.CustomBlending,
-      blendSrc: THREE.OneFactor,
-      blendDst: THREE.OneMinusSrcAlphaFactor,
-    });
-    this.sprites = new THREE.Points(geo, mat);
-    this.sprites.frustumCulled = false;
-    const buffer = new THREE.Vector2();
-    // sprite sizes are in metres: the shader needs the height of whatever is being drawn into
-    this.sprites.onBeforeRender = (renderer) => {
-      const target = renderer.getRenderTarget();
-      mat.uniforms.uHalfH.value = (target ? target.height : renderer.getDrawingBufferSize(buffer).y) / 2;
-    };
-    this.group.add(this.sprites);
+    // back to front: dust disc, rock and gold, shadow, growth, water, fire, light, the core's own whirl, flashes
+    this.dust = disc(tex.dust, 8.6, 0.85, 0.6);
+    this.dust.renderOrder = 1;
+    this.dustTilt.add(this.dust);
+    this.dustTilt.rotation.x = -0.3;
+    this.group.add(this.dustTilt);
 
-    // rock and metal are solid: small lumps and slivers that catch the light as they tumble
     const mk = (g: THREE.BufferGeometry, m: THREE.Material, count: number, scale: [number, number], tint: () => THREE.Color) => {
       const mesh = new THREE.InstancedMesh(g, m, count);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
-      const pieces: Piece[] = [];
+      const lumps: Lump[] = [];
       for (let i = 0; i < count; i++) {
-        const axis = new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize();
-        const u = new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).cross(axis).normalize();
-        pieces.push({
-          u,
-          v: new THREE.Vector3().crossVectors(axis, u),
-          r: 0.35 + rnd() ** 0.7 * 0.65,
+        const radius = 1.3 + rnd() ** 0.8 * 2.6;
+        lumps.push({
+          radius,
+          depth: (rnd() - 0.5) * 0.9,
           phase: rnd() * Math.PI * 2,
-          speed: (0.25 + rnd() * 0.6) * (rnd() < 0.5 ? 1 : -1),
-          wob: rnd() * 10,
+          speed: (0.5 + rnd() * 0.3) / Math.sqrt(radius),
           rotAxis: new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize(),
-          rotSpeed: (rnd() - 0.5) * 3,
-          scale: scale[0] + rnd() ** 2 * (scale[1] - scale[0]),
+          rotSpeed: (rnd() - 0.5) * 2.2,
+          scale: scale[0] + rnd() ** 2.2 * (scale[1] - scale[0]),
+          wob: rnd() * 10,
         });
         mesh.setColorAt(i, tint());
       }
-      this.group.add(mesh);
-      this.sets.push({ mesh, pieces });
+      this.dustTilt.add(mesh);
+      this.sets.push({ mesh, lumps });
     };
-    const stone = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, flatShading: true });
-    const stoneTints = [new THREE.Color(0x5a5560), new THREE.Color(0x4a4038), new THREE.Color(0x6e6862), new THREE.Color(0x3a3340)];
-    mk(lump(new THREE.IcosahedronGeometry(1, 0), rnd, 0.5), stone, Math.round(60 * density), [0.05, 0.15], () => stoneTints[Math.floor(rnd() * stoneTints.length)]);
-    mk(lump(new THREE.DodecahedronGeometry(1, 0), rnd, 0.6, new THREE.Vector3(1, 0.7, 0.85)), stone, Math.round(40 * density), [0.04, 0.12], () => stoneTints[Math.floor(rnd() * stoneTints.length)]);
-    const metal = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.28, flatShading: true });
-    const metalTints = [new THREE.Color(0xe0a650), new THREE.Color(0xc9ccd4), new THREE.Color(0xc27a4a), new THREE.Color(0xe8c070)];
-    mk(lump(new THREE.OctahedronGeometry(1, 0), rnd, 0.7, new THREE.Vector3(1, 0.16, 0.55)), metal, Math.round(70 * density), [0.05, 0.15], () => metalTints[Math.floor(rnd() * metalTints.length)]);
-    mk(lump(new THREE.TetrahedronGeometry(1, 0), rnd, 0.6, new THREE.Vector3(0.35, 1.3, 0.2)), metal, Math.round(40 * density), [0.05, 0.13], () => metalTints[Math.floor(rnd() * metalTints.length)]);
+    const stone = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
+    const stoneTints = [new THREE.Color(0x8a8078), new THREE.Color(0x6e5c4c), new THREE.Color(0x9a9088), new THREE.Color(0x5a5058)];
+    mk(lump(new THREE.IcosahedronGeometry(1, 1), rnd, 0.55), stone, Math.round(55 * density), [0.07, 0.3], () => stoneTints[Math.floor(rnd() * stoneTints.length)]);
+    mk(lump(new THREE.DodecahedronGeometry(1, 0), rnd, 0.6, new THREE.Vector3(1, 0.7, 0.85)), stone, Math.round(40 * density), [0.06, 0.22], () => stoneTints[Math.floor(rnd() * stoneTints.length)]);
+    const metal = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.3, flatShading: true });
+    const metalTints = [new THREE.Color(0xe8b050), new THREE.Color(0xf0c870), new THREE.Color(0xd09040)];
+    mk(lump(new THREE.OctahedronGeometry(1, 0), rnd, 0.7, new THREE.Vector3(1, 0.3, 0.6)), metal, Math.round(45 * density), [0.07, 0.24], () => metalTints[Math.floor(rnd() * metalTints.length)]);
+    mk(lump(new THREE.TetrahedronGeometry(1, 0), rnd, 0.6, new THREE.Vector3(0.45, 1.2, 0.3)), metal, Math.round(30 * density), [0.06, 0.2], () => metalTints[Math.floor(rnd() * metalTints.length)]);
 
-    this.smoke = makeParticles({ count: 500, colors: [new THREE.Color(0.02, 0.015, 0.03)], mode: "smoke", size: 60, seed: 8 });
-    this.group.add(this.smoke);
+    const order = [2, 4, 1, 3, 0];
+    this.streams = KINDS.map((k, i) => new Stream(k, tex.elements[i], density, mulberry32(100 + i)));
+    order.forEach((i, n) => {
+      this.streams[i].mesh.renderOrder = 2 + n;
+      this.group.add(this.streams[i].mesh);
+    });
+
+    this.cores = [disc(tex.core, 6.4, 0.75, 0.62), disc(tex.core, 4.0, 0.4, 0.4)];
+    this.cores.forEach((c, i) => {
+      c.renderOrder = 8 + i;
+      this.group.add(c);
+    });
+
     const boltCols = [MANA.w, MANA.u, MANA.r, MANA.g, GOLD, MANA.b];
-    for (let i = 0; i < 3; i++) {
-      const b = new Bolt(boltCols[i % boltCols.length], 1.6, 18, 3.5);
+    for (let i = 0; i < 4; i++) {
+      const b = new Bolt(boltCols[i % boltCols.length], 1.6, 18, 3.2);
+      b.opacity = 0;
       this.bolts.push(b);
       this.group.add(b.line);
+    }
+    for (let i = 0; i < 6; i++) {
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.glow, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
+      sprite.renderOrder = 11;
+      this.flashes.push({ sprite, t: 1 });
+      this.group.add(sprite);
     }
   }
 
   update(dt: number): void {
     this.time += dt * this.swirl;
     const t = this.time;
-    const R = this.radius;
-    const u = this.sprites.material.uniforms;
-    u.uTime.value = t;
-    u.uRadius.value = R;
-    u.uSort.value = Math.max(0, Math.min(1, this.sort));
-    u.uCenter.value.copy(this.center);
-    const pos = new THREE.Vector3();
+    const b = Math.max(0, Math.min(1, this.burst));
+    const sdt = dt * (0.6 + 0.4 * this.swirl);
+    // one core: a tight, fast ball. Broken: the wide slow wheel.
+    const scale = (0.42 + 0.58 * b) * this.squeeze;
+    const f = this.flow;
+    f.scale = scale;
+    f.speed = (2.6 - 1.3 * b) * (0.7 + 0.3 * this.swirl);
+    f.hold = 2.2 * (1 - this.fling * 0.92);
+    f.drag = 1.6 * (1 - this.fling * 0.8);
+    f.churn = 0.35 + this.fling * 0.25;
+    f.trail = b;
+    f.out = this.fling * 2.6;
+    const src = new THREE.Vector3();
+    this.streams.forEach((s, i) => {
+      // while it is one core the five sources circle close inside it
+      const a = t * 2.4 + (i / 5) * Math.PI * 2;
+      src.set(Math.cos(a) * 0.55 * scale, Math.sin(a) * 0.55 * scale, Math.sin(a * 1.3) * 0.3).add(this.center).lerp(this.orbs[i], b);
+      s.aim(src, dt);
+      s.step(sdt, t, f);
+    });
+
+    // rock and gold in the dust disc: tucked inside the core at first, spread out behind the mark afterwards
+    const back = -2.1 * b;
+    this.dustTilt.position.copy(this.center);
+    this.dustTilt.position.z += back;
+    this.dust.rotation.z -= dt * 0.16 * this.swirl;
+    this.dust.scale.setScalar(scale);
+    this.dust.material.uniforms.uTime.value = t;
+    this.dust.material.uniforms.uTwist.value = Math.sin(t * 0.2) * 0.35;
+    const some: THREE.Vector3[] = [];
     const q = new THREE.Quaternion();
-    const someWorld: THREE.Vector3[] = [];
-    for (const { mesh, pieces } of this.sets) {
-      for (let i = 0; i < pieces.length; i++) {
-        const p = pieces[i];
-        const a = p.phase + t * p.speed;
-        const rr = p.r * R * (1 + Math.sin(t * 0.7 + p.wob) * 0.12);
-        pos.copy(p.u).multiplyScalar(Math.cos(a) * rr).addScaledVector(p.v, Math.sin(a) * rr);
-        pos.y *= 0.8;
-        pos.add(this.center);
-        q.setFromAxisAngle(p.rotAxis, t * p.rotSpeed + p.wob);
-        this.dummy.position.copy(pos);
+    for (const { mesh, lumps } of this.sets) {
+      for (let i = 0; i < lumps.length; i++) {
+        const l = lumps[i];
+        const a = l.phase - t * l.speed;
+        const r = l.radius * scale * (1 + Math.sin(t * 0.5 + l.wob) * 0.06);
+        this.dummy.position.set(Math.cos(a) * r, Math.sin(a) * r, l.depth * (0.5 + 0.5 * b));
+        q.setFromAxisAngle(l.rotAxis, t * l.rotSpeed + l.wob);
         this.dummy.quaternion.copy(q);
-        this.dummy.scale.setScalar(p.scale * Math.min(1, 0.45 + R * 0.25));
+        this.dummy.scale.setScalar(l.scale * (0.55 + 0.45 * b));
         this.dummy.updateMatrix();
         mesh.setMatrixAt(i, this.dummy.matrix);
-        if (i % 17 === 0) someWorld.push(pos.clone());
+        if (i % 13 === 0) some.push(this.dummy.position.clone().applyMatrix4(this.dustTilt.matrixWorld));
       }
       mesh.instanceMatrix.needsUpdate = true;
     }
-    this.smoke.material.uniforms.uTime.value = t;
-    this.smoke.material.uniforms.uCenter.value.copy(this.center);
-    this.smoke.material.uniforms.uSpread.value = R * 1.05;
-    for (const b of this.bolts) {
-      if (this.rnd() < 0.18) {
-        const a = someWorld[Math.floor(this.rnd() * someWorld.length)];
-        const c = someWorld[Math.floor(this.rnd() * someWorld.length)];
-        if (a && c && a.distanceTo(c) < R * 1.4) {
-          b.update(a, c, 0.6);
-          b.opacity = 1;
+
+    // the core's own painted whirl: two layers turning at different rates; it flares and is gone when the core breaks
+    this.cores.forEach((c, i) => {
+      c.position.copy(this.center);
+      c.position.z += 0.2 + i * 0.25;
+      c.rotation.z -= dt * (i ? -0.5 : 0.75) * this.swirl;
+      c.scale.setScalar((0.55 + 0.45 * this.squeeze) * (1 + b * 1.6));
+      c.visible = b < 0.99;
+      c.material.uniforms.uOpacity.value = (1 - b) ** 2;
+      c.material.uniforms.uTwist.value = (i ? -1 : 1) * (0.6 + Math.sin(t * 0.6 + i) * 0.5);
+      c.material.uniforms.uTime.value = t;
+    });
+
+    // arcs between pieces of the current, and flashes at the gems where one element runs into the next
+    for (const bolt of this.bolts) {
+      if (this.rnd() < 0.1) {
+        const s1 = this.streams[Math.floor(this.rnd() * 5)];
+        const s2 = this.streams[Math.floor(this.rnd() * 5)];
+        const i1 = Math.floor(this.rnd() * s1.n) * 3;
+        const i2 = Math.floor(this.rnd() * s2.n) * 3;
+        const p1 = new THREE.Vector3(s1.pos[i1], s1.pos[i1 + 1], s1.pos[i1 + 2]);
+        const p2 = new THREE.Vector3(s2.pos[i2], s2.pos[i2 + 1], s2.pos[i2 + 2]);
+        const d = p1.distanceTo(p2);
+        if (d > 0.4 && d < 2.6 * scale + 0.6 && p1.lengthSq() > 0.01 && p2.lengthSq() > 0.01) {
+          bolt.update(p1, p2, 0.6);
+          bolt.opacity = 0.9;
         }
-      } else b.opacity = Math.max(0, b.mat.opacity - dt * 4);
+      } else bolt.opacity = Math.max(0, bolt.mat.opacity - dt * 5);
+    }
+    this.nextFlash -= dt;
+    if (this.nextFlash <= 0) {
+      this.nextFlash = 0.25 + this.rnd() * 0.9;
+      const fl = this.flashes.find((x) => x.t >= 1);
+      if (fl) {
+        const i = Math.floor(this.rnd() * 5);
+        fl.t = 0;
+        fl.sprite.position.copy(b > 0.5 ? this.orbs[i] : (some[Math.floor(this.rnd() * some.length)] ?? this.center));
+        fl.sprite.position.x += (this.rnd() - 0.5) * 0.5;
+        fl.sprite.position.y += (this.rnd() - 0.5) * 0.5;
+        (fl.sprite.material as THREE.SpriteMaterial).color.copy(KINDS[i].speck).lerp(new THREE.Color(1.5, 1.4, 1.2), 0.5);
+        fl.sprite.userData.size = 0.7 + this.rnd() * 1.1;
+      }
+    }
+    for (const fl of this.flashes) {
+      if (fl.t >= 1) continue;
+      fl.t = Math.min(1, fl.t + dt * 4.5);
+      fl.sprite.material.opacity = Math.sin(Math.PI * fl.t) ** 2 * 0.9;
+      fl.sprite.scale.setScalar((fl.sprite.userData.size as number) * (0.5 + fl.t));
     }
   }
 }
