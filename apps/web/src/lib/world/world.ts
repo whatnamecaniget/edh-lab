@@ -2,13 +2,13 @@ import * as THREE from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { type ProtoData, cardShared, warmCard } from "./cards";
 import { MANA, Tweens, ease, makeParticles, setLineResolution } from "./fx";
 import { Chaos } from "./chaos";
 import { GEM_INTRO, GEM_REST, Mark, ORB_KEYS, type Textures, circleLayers, floorWithCircle, loadTextures, polishFloor, turnCircles } from "./hall";
+import { DepthBlurPass, FinishPass } from "./post";
 import { Room } from "./room";
 import { Shell } from "./shell";
 import { Sound } from "./sound";
@@ -44,7 +44,8 @@ export interface Hud {
   station: number;
   callouts: Callout[];
   panel: Panel | null;
-  flash: string | null;
+  /** A gem is between the eye and the view: the interface steps aside. */
+  passing: boolean;
   progress: number;
   wordmark: boolean;
   anchors: { x: number; y: number; text: string; sub?: string }[];
@@ -67,7 +68,9 @@ export class World {
   private composer!: EffectComposer;
   private bloomComposer!: EffectComposer;
   private bloom!: UnrealBloomPass;
-  private grade!: ShaderPass;
+  private finish!: FinishPass;
+  /** Where in the world the gem being passed through stands; null for the middle of the picture. */
+  private passAt: THREE.Vector3 | null = null;
   /** Metal that reflects light but gives none off: drawn black while the glow is gathered. */
   private readonly unlitForBloom: { mesh: THREE.Mesh; material: THREE.Material | THREE.Material[] }[] = [];
   private readonly black = new THREE.MeshBasicMaterial({ color: 0x000000 });
@@ -87,7 +90,7 @@ export class World {
   private circles: THREE.Mesh[] = [];
   private embers!: ReturnType<typeof makeParticles>;
   private stations: Station[] = [];
-  private hud: Hud = { phase: "loading", station: -1, callouts: [], panel: null, flash: null, progress: 0, wordmark: false, anchors: [] };
+  private hud: Hud = { phase: "loading", station: -1, callouts: [], panel: null, passing: false, progress: 0, wordmark: false, anchors: [] };
   private busy = false;
   private raf = 0;
   private last = performance.now();
@@ -281,23 +284,17 @@ export class World {
       this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.55, 0.45, 0.92);
       this.bloomComposer.addPass(this.bloom);
       const rt = new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: QUALITY[this.quality].samples });
+      // depth of field needs the frame's depth; phones and tablets go without both
+      const dof = !this.opts.lite;
+      if (dof) rt.depthTexture = new THREE.DepthTexture(w * pr, h * pr);
       this.composer = new EffectComposer(this.renderer, rt);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
-      const addGlow = new ShaderPass({
-        uniforms: { tDiffuse: { value: null }, tGlow: { value: null } },
-        vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-        fragmentShader: "uniform sampler2D tDiffuse, tGlow; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tDiffuse, vUv) + vec4(texture2D(tGlow, vUv).rgb, 0.0); }",
-      });
-      // the pass keeps the finished glow, on its own, in its first horizontal target
-      addGlow.uniforms.tGlow.value = this.bloom.renderTargetsHorizontal[0].texture;
-      this.composer.addPass(addGlow);
-      this.grade = new ShaderPass({
-          uniforms: { tDiffuse: { value: null }, uTime: { value: 0 } },
-          vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-          fragmentShader:
-            "uniform sampler2D tDiffuse; uniform float uTime; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); float v = smoothstep(0.95, 0.25, length(vUv - 0.5)); float n = fract(sin(dot(vUv * 1000.0 + uTime, vec2(12.9898, 78.233))) * 43758.5453); c.rgb *= mix(0.35, 1.0, v); c.rgb += (n - 0.5) * 0.025; gl_FragColor = c; }",
-      });
-      this.composer.addPass(this.grade);
+      // the bloom pass keeps the finished glow, on its own, in its first horizontal target
+      this.finish = new FinishPass(this.bloom.renderTargetsHorizontal[0].texture, { dof, lite: !!this.opts.lite });
+      this.finish.focus.uNear.value = this.camera.near;
+      this.finish.focus.uFar.value = this.camera.far;
+      if (dof) this.composer.addPass(new DepthBlurPass(this.finish));
+      this.composer.addPass(this.finish);
       this.composer.addPass(new OutputPass());
     }
     this.bloomComposer.setSize(w, h);
@@ -368,7 +365,7 @@ export class World {
     }
     // the labels exist, unseen, from the gate on (see the page), so they are kept in step all along
     if (this.hud.phase === "hall" || this.hud.phase === "gate" || this.hud.phase === "intro") this.emitCallouts();
-    this.grade.uniforms.uTime.value = t;
+    this.aimFinish(t);
     for (const m of this.unlitForBloom) m.mesh.material = this.black;
     // cards give off no glow of their own while it is gathered
     cardShared.uGlowPass.value = 1;
@@ -382,9 +379,40 @@ export class World {
       const orb = this.hud.phase === "hall" ? this.mark.hovered : -1;
       wm.tint = orb >= 0 ? MANA[ORB_KEYS[orb]] : null;
       wm.update(dt, t, this.smoothPointer);
+      // it is drawn over the finished frame, so it has to give way to a gem itself
+      const alpha = wm.alpha;
+      wm.alpha = alpha * (1 - THREE.MathUtils.smoothstep(this.finish.uniforms.uCover.value, 0, 0.45));
       wm.render(this.renderer, this.camera);
+      wm.alpha = alpha;
     }
   };
+
+  /** What the last pass needs for this frame: where the subject is, how far off, and where the gem stands. */
+  private aimFinish(t: number) {
+    const u = this.finish.uniforms;
+    const f = this.finish.focus;
+    u.uTime.value = t;
+    u.uAspect.value = this.camera.aspect;
+    f.uFocus.value = this.camera.position.distanceTo(this.camTarget);
+    const st = this.hud.phase === "station" ? this.stations[this.hud.station] : null;
+    const v = this.projected;
+    v.copy(st ? st.view.target : this.mark.group.position);
+    if (!st) v.y = 3.3;
+    const away = v.distanceTo(this.camera.position);
+    const radius = st ? 4.2 : 5;
+    const ry = radius / (2 * Math.max(1, away) * Math.tan((this.camera.fov * Math.PI) / 360));
+    v.project(this.camera);
+    // in a section the softness starts further back: cards stand well behind the middle and must stay sharp
+    f.uRange.value.set(st ? 8 : 6, st ? 16 : 13);
+    f.uSubject.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5, ry / this.camera.aspect, ry);
+    if (this.passAt) {
+      v.copy(this.passAt).project(this.camera);
+      u.uCentre.value.set(THREE.MathUtils.clamp(v.x * 0.5 + 0.5, 0.2, 0.8), THREE.MathUtils.clamp(v.y * 0.5 + 0.5, 0.2, 0.8));
+    } else u.uCentre.value.set(0.5, 0.5);
+    const passing = u.uCover.value > 0.3;
+    if (passing !== this.hud.passing) this.emit({ passing });
+  }
+  private readonly projected = new THREE.Vector3();
 
   private circleBoost = 0;
   /** Camera jolt, in metres; dies away by itself. */
@@ -512,9 +540,10 @@ export class World {
     });
     // the gems give in at 0.95 s and have all but stopped turning by 3.1 s; the recording carries 2 s of sound
     this.tw.tween(0.01, () => {}, (x) => x, 0.95).then(() => this.sound.playFaded("spiral", 1.9, 2.6));
-    this.bloom.strength = 1.6;
+    // enough to flare, not so much that the ring of the break whitens the whole picture
+    this.bloom.strength = 1.0;
     this.tw.tween(1.6, (k) => {
-      this.bloom.strength = 1.6 * (1 - k) + 0.55 * k;
+      this.bloom.strength = 1.0 * (1 - k) + 0.55 * k;
     }, ease.out);
     c.squeeze = 1;
     this.tw.tween(0.9, (k) => {
@@ -576,10 +605,6 @@ export class World {
     this.emit({ phase: "hall", station: -1, wordmark: true });
   }
 
-  private flash(color: string | null) {
-    this.emit({ flash: color });
-  }
-
   private async fly(pos: THREE.Vector3, target: THREE.Vector3, dur: number, e = ease.inOut) {
     const p0 = this.camPos.clone();
     const t0 = this.camTarget.clone();
@@ -589,36 +614,65 @@ export class World {
     }, e);
   }
 
+  /** The gem of section i fills the picture: `at` is where it stands, or null for the middle. */
+  private async enterGem(i: number, at: THREE.Vector3 | null, delay: number) {
+    const u = this.finish.uniforms;
+    await this.tw.wait(delay);
+    this.passAt = at;
+    this.finish.setStone(i);
+    u.uSwap.value = 1;
+    u.uExit.value = 0;
+    // short: it is passed through many times a day
+    await this.tw.tween(0.28, (k) => {
+      u.uCover.value = k * k * (2 - k);
+      u.uThrough.value = k * k * 0.8;
+      // close to the gem the live view is a flat glow: the faces turn to the frame held from further out
+      u.uSwap.value = 1 - THREE.MathUtils.smoothstep(k, 0.62, 0.98);
+    }, (x) => x);
+  }
+
+  /** Out the far side: the faces open from the middle and fly past. */
+  private leaveGem(dur = 0.33) {
+    const u = this.finish.uniforms;
+    this.passAt = null;
+    u.uExit.value = 1;
+    u.uSwap.value = 0;
+    // the faces keep rushing past while the view behind them opens
+    return this.tw.tween(dur, (k) => {
+      u.uCover.value = 1 - k * k * (3 - 2 * k);
+      u.uThrough.value = 0.8 + k * 0.8;
+      u.uSwap.value = Math.min(1, k / 0.45);
+    }, (x) => x);
+  }
+
   async go(i: number) {
     if (this.busy || this.hud.phase === "gate" || this.hud.phase === "intro" || this.hud.phase === "loading") return;
     if (i === this.hud.station && this.hud.phase === "station") return;
     this.busy = true;
     this.sound.play("whoosh");
-    const col = css(MANA[ORB_KEYS[i]]);
     if (this.hud.phase === "hall") {
       const orb = this.mark.orbWorld(i, new THREE.Vector3());
       const toward = new THREE.Vector3().subVectors(this.camPos, orb).normalize().multiplyScalar(0.35);
       this.emit({ callouts: [] });
       this.fly(orb.clone().add(toward), orb, 1.0, ease.in);
-      await this.tw.wait(0.75);
+      await this.enterGem(i, orb, 0.74);
     } else {
       const cur = this.stations[this.hud.station];
       cur?.exit();
-      const back = this.camPos.clone().add(new THREE.Vector3(0, 1.5, 5));
-      this.fly(back, this.camTarget.clone(), 0.7, ease.in);
-      await this.tw.wait(0.45);
+      // forward, never back: behind a section's usual view stand the pillars the eye came in between
+      this.fly(this.camPos.clone().lerp(this.camTarget, 0.22), this.camTarget.clone(), 0.75, ease.in);
+      await this.enterGem(i, this.camTarget.clone(), 0.45);
     }
-    this.flash(col);
-    await this.tw.wait(0.3);
     const st = this.stations[i];
-    this.camPos.copy(st.view.pos).add(new THREE.Vector3(0, 2.5, 9));
+    // arrive a little inside the usual view and settle back into it: from further out two near pillars fill the frame
+    this.camPos.copy(st.view.pos).lerp(st.view.target, 0.12);
+    this.camPos.y += 0.35;
     this.camTarget.copy(st.view.target);
     this.stations.forEach((s, j) => s.show(j === i));
     this.emit({ phase: "station", station: i, callouts: [], anchors: [] });
-    this.flash(null);
     st.enter();
     this.sound.play("chime");
-    await this.fly(st.view.pos, st.view.target, 1.4, ease.out);
+    await Promise.all([this.leaveGem(), this.fly(st.view.pos, st.view.target, 1.4, ease.out)]);
     this.busy = false;
   }
 
@@ -626,17 +680,15 @@ export class World {
     if (this.busy || this.hud.phase !== "station") return;
     this.busy = true;
     this.sound.play("whoosh");
-    this.stations[this.hud.station]?.exit();
-    this.fly(this.camPos.clone().add(new THREE.Vector3(0, 1.5, 6)), this.camTarget.clone(), 0.6, ease.in);
-    await this.tw.wait(0.45);
-    this.flash("rgb(255,214,150)");
-    await this.tw.wait(0.3);
+    const from = this.hud.station;
+    this.stations[from]?.exit();
+    this.fly(this.camPos.clone().lerp(this.camTarget, 0.22), this.camTarget.clone(), 0.75, ease.in);
+    await this.enterGem(from, this.camTarget.clone(), 0.45);
     this.camPos.copy(this.hallView.pos).add(new THREE.Vector3(0, 0, -6));
     this.camTarget.copy(this.hallView.target);
     for (const s of this.stations) s.show(false);
     this.emit({ phase: "hall", station: -1, panel: null, anchors: [] });
-    this.flash(null);
-    await this.fly(this.hallView.pos, this.hallView.target, 1.3, ease.out);
+    await Promise.all([this.leaveGem(), this.fly(this.hallView.pos, this.hallView.target, 1.3, ease.out)]);
     this.busy = false;
   }
 
@@ -685,6 +737,9 @@ export class World {
   dispose() {
     cancelAnimationFrame(this.raf);
     window.removeEventListener("resize", this.resize);
+    // the composer does not dispose its passes: the blur and finishing passes hold targets of their own
+    for (const pass of this.composer?.passes ?? []) pass.dispose();
+    this.composer?.dispose();
     this.renderer.dispose();
   }
 }

@@ -424,6 +424,35 @@ function lump(geo: THREE.BufferGeometry, rnd: () => number, amount: number, squa
   return geo;
 }
 
+/**
+ * The shockwave's cross-section: a narrow crest with a feathered front and a longer, fainter wake behind it, its
+ * strength wandering round the circle so it never reads as one flat hoop.
+ */
+function shockTexture(): THREE.Texture {
+  const n = 512;
+  const c = document.createElement("canvas");
+  c.width = c.height = n;
+  const g = c.getContext("2d") as CanvasRenderingContext2D;
+  const img = g.createImageData(n, n);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const px = (x + 0.5) / (n / 2) - 1, py = (y + 0.5) / (n / 2) - 1;
+      const a = Math.atan2(py, px);
+      const d = Math.hypot(px, py) - (0.95 + 0.004 * Math.sin(a * 7 + 1) + 0.003 * Math.sin(a * 13));
+      const crest = Math.exp(-((d / (d > 0 ? 0.011 : 0.016)) ** 2));
+      const wake = d < 0 ? 0.13 * Math.exp(-((d / 0.05) ** 2)) : 0;
+      const vary = 0.74 + 0.16 * Math.sin(a * 3 + 2) + 0.1 * Math.sin(a * 11 + 4 * Math.sin(a * 2));
+      const i = (y * n + x) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
+      img.data[i + 3] = Math.round(255 * Math.min(1, (crest * 0.85 + wake) * vary));
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 export class Chaos {
   readonly group = new THREE.Group();
   /** Centre of the mark, which everything turns about. */
@@ -443,7 +472,7 @@ export class Chaos {
   private readonly strips: Strip[][];
   /** One coloured light part-way along each stream, so the gold, the rock and the floor pick up its colour. */
   private readonly lights: THREE.PointLight[] = [];
-  private readonly ring: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  private readonly ring: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private ringT = 1;
   /** Index of the gem under the pointer, or -1. */
   hover = -1;
@@ -529,10 +558,10 @@ export class Chaos {
       this.lights.push(l);
       this.group.add(l);
     }
-    // the shockwave when the core breaks: a thin bright ring racing outward
+    // the shockwave when the core breaks: a thin ring of light racing outward, soft on both sides
     this.ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.93, 1, 96),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.8, 1.3), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.MeshBasicMaterial({ map: shockTexture(), color: new THREE.Color(1.35, 1.05, 0.7), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, side: THREE.DoubleSide }),
     );
     this.ring.renderOrder = 10;
     this.group.add(this.ring);

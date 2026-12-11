@@ -16,7 +16,7 @@ const ANGLES = [90, 18, -54, -126, 162].map((d) => (d * Math.PI) / 180);
 
 let canvas: HTMLCanvasElement;
 let world: World | null = null;
-let hud = $state<Hud>({ phase: "loading", station: -1, callouts: [], panel: null, flash: null, progress: 0, wordmark: false, anchors: [] });
+let hud = $state<Hud>({ phase: "loading", station: -1, callouts: [], panel: null, passing: false, progress: 0, wordmark: false, anchors: [] });
 let muted = $state(false);
 let shown = $state(560);
 type Mode = "vortex" | "wall" | "curve";
@@ -159,7 +159,7 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 
 <svelte:head><title>EDH Playground (3D draft)</title></svelte:head>
 
-<div class="world" class:station={hud.phase === "station"}>
+<div class="world" class:station={hud.phase === "station"} class:passing={hud.passing}>
 	<canvas bind:this={canvas} onpointermove={move} onpointerdown={down} onpointerup={up} onpointercancel={() => (drag = null)} onclick={click} onwheel={(e) => world?.wheel(e.deltaY)}></canvas>
 
 	{#if hud.phase === "loading"}
@@ -348,7 +348,6 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 		</aside>
 	{/if}
 
-	<div class="flash" class:on={!!hud.flash} style="--f:{hud.flash ?? 'transparent'}"></div>
 	{#if stats}<p class="stats">{stats.fps} fps · quality {stats.quality} · {stats.width}×{stats.height}</p>{/if}
 	{#if error}<p class="error">{error}</p>{/if}
 </div>
@@ -1134,16 +1133,11 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 		font-size: 0.7rem;
 		color: rgba(236, 230, 218, 0.45);
 	}
-	.flash {
-		position: absolute;
-		inset: 0;
+	/* a gem is between the eye and the view: the interface steps aside (not to 0, so it is painted while unseen) */
+	.world.passing > :global(:not(canvas):not(.stats):not(.error)) {
+		opacity: 0.004;
 		pointer-events: none;
-		background: radial-gradient(circle at 50% 50%, white, var(--f) 35%, black 90%);
-		opacity: 0;
-		transition: opacity 0.3s ease;
-	}
-	.flash.on {
-		opacity: 1;
+		transition: opacity 0.2s ease;
 	}
 	.error {
 		position: absolute;
