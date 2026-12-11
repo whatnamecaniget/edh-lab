@@ -178,6 +178,25 @@ five element tablets and carved walls for the hall; animated element streams. Co
 
 (newest first; one entry per run)
 
+### 2026-12-11, handoff: Runs 1 to 6 done, only Run 7 left
+
+The orchestrating session stopped here because its context was large. To continue, start a new session and tell it to
+carry out Run 7 from this brief. Draft and art repos are committed and pushed. The dev server may need starting.
+
+### 2026-12-11, Run 6: interface
+
+- Interface rebuilt (+page.svelte): sentence-case type, one gold loading line, quiet hall numbers, one Collection bar
+  with a Filters sheet and empty state, panels that keep the card clear, a compass in place of the minimap, an About
+  popover (keys, elevenlabs.io and Scryfall credits, fan-content line), browser Back, keyboard focus and labels, 44 px
+  touch targets, reduced motion for the interface. The four dead nav styles are gone.
+- svelte-check 0 errors, build passes, axe clean; first card click 66 to about 20 ms; entry re-measured three times:
+  median 4.2 ms, only the key-press frame over 40 ms (43 to 51 ms).
+- Pictures: `edh-lab-art/visual-runs/run6/`.
+- Still weak: "sample" placeholder values in the Commanders and Decks panels; the gate buttons look like a standard web
+  app; compass spheres do not match the faceted gems; no real phone or screen reader test; Lighthouse not run.
+- Owner may decide: gate line "Your Commander collection, as a place."; the fan-content wording in About; compass
+  position (bottom-left); filters closed by default on desktop.
+
 ### 2026-12-11, Run 5: whole-picture polish
 
 - Depth of field softens the far hall (off on touch); a subtle grade; the break flash no longer clips (peak mean
