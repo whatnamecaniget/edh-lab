@@ -178,6 +178,21 @@ five element tablets and carved walls for the hall; animated element streams. Co
 
 (newest first; one entry per run)
 
+### 2026-12-11, Run 2: cards
+
+- Changed (cards.ts, stations.ts, world.ts): cards are thin rounded solids with a lit paper edge and our own back
+  (gold frame, runes, five stones); a highlight sweeps with tilt; foil follows the art's brightness and holds back
+  over rules text (Three Visits reads again); face-on cards keep their image colours and no longer bloom; soft
+  shadows; sharper images on hover and focus; touch devices get a gentle sway and simpler corners and shadows.
+- Fixed on the way: a filter change no longer whites the screen out orange; Wall and Curve no longer hide a light
+  (that rebuilt materials); first-card stutter down from about 93 ms to one 63 ms frame (the panel's first paint,
+  for Run 6).
+- Frames, uncapped on the desktop: vortex 1.0 to 1.1 ms, wall 1.3 to 1.4 ms; entry unchanged.
+- Pictures: `edh-lab-art/visual-runs/run2/`.
+- Still weak: shadows barely show against black; the highlight is faint on white cards; foil is subtler than before;
+  Curve piles read as dark blocks; phone frame rate unmeasured.
+- Owner may decide: keep our card back or use the real Magic back; whether the card thickness (exaggerated) is right.
+
 ### 2026-12-11, Run 1: holospot foil kit tried and removed
 
 - Verdict: the kit looked clearly better in stills (a real rainbow band that moves with tilt, richer art, readable
