@@ -163,7 +163,16 @@ function plaqueTexture(name: string): THREE.CanvasTexture {
   g.fillStyle = shade;
   g.fillRect(0, 0, 512, 108);
   let runes = runesFor(name);
-  if (runes.length > 11) runes = runes.slice(0, runes.indexOf(-1) > 2 ? runes.indexOf(-1) : 11);
+  if (runes.length > 11) {
+    // whole words only: a first word of three runes or more stands alone, a short one ("The") takes the next words that
+    // fit, and a single word that is too long is kept whole (it is set smaller below)
+    const first = runes.indexOf(-1);
+    let end = first > 2 ? first : 0;
+    if (!end && first > 0)
+      for (let i = first + 1; i <= Math.min(11, runes.length); i++)
+        if (i === runes.length || runes[i] === -1) end = i;
+    runes = runes.slice(0, end || (first < 0 ? runes.length : first));
+  }
   const step = Math.min(46, 440 / runes.length);
   g.lineCap = g.lineJoin = "round";
   // each stroke twice: a pale lip low and to the right of the dark cut
