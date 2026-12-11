@@ -178,6 +178,12 @@ five element tablets and carved walls for the hall; animated element streams. Co
 
 (newest first; one entry per run)
 
+### 2026-12-11, Run 1b in progress (owner's request)
+
+Owner: the kit's foil is better, so retry it with background loading after the gate; and use the real Magic card back.
+A builder is working on both in the draft worktree (uncommitted until reviewed). If this session ends first, check
+`git status` in `D:/Claude/edh-lab-proto`, have it reviewed, then commit.
+
 ### 2026-12-11, handoff: Runs 1 to 6 done, only Run 7 left
 
 The orchestrating session stopped here because its context was large. To continue, start a new session and tell it to
