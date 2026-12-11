@@ -213,6 +213,8 @@ export class World {
     this.chaos = new Chaos(tex.chaos, this.opts.lite ? 0.6 : 1);
     s.add(this.chaos.group);
     this.embers = makeParticles({ count: 260, colors: [new THREE.Color(1.5, 0.6, 0.15), new THREE.Color(1.3, 0.85, 0.35)], mode: "ember", size: 3, seed: 3, area: new THREE.Vector3(30, 12, 30) });
+    // the old ember dots read as hot pixels; the hall's sparkles (Room) replace them
+    this.embers.visible = false;
     s.add(this.embers);
     const ctx: StationCtx = {
       camera: this.camera,

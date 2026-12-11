@@ -272,7 +272,7 @@ export class Room {
     const R = PILLAR_R * 1.05;
     const len = 0.44 * R;
     this.runeFlow = new THREE.ShaderMaterial({
-      uniforms: { uMap: { value: runeStripTexture() }, uTime: { value: 0 }, uOpacity: { value: 0 }, uColor: { value: GOLD.clone() }, uRepeat: { value: (len / 0.55) / 32 } },
+      uniforms: { uMap: { value: runeStripTexture() }, uTime: { value: 0 }, uOpacity: { value: 0 }, uColor: { value: GOLD.clone().multiplyScalar(0.95) }, uRepeat: { value: (len / 0.55) / 32 } },
       vertexShader: "attribute float aPhase; varying vec2 vUv; varying float vPhase; void main(){ vUv = uv; vPhase = aPhase; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
       fragmentShader: /* glsl */ `
         uniform sampler2D uMap; uniform float uTime, uOpacity, uRepeat; uniform vec3 uColor;
@@ -314,6 +314,8 @@ export class Room {
   private rays!: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private motes!: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly mist: THREE.Sprite[] = [];
+  private readonly fog: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = [];
+  private readonly fogLead = [1, 1, 1, 1, 1, 1];
   /** Index of the gem under the pointer, or -1: its haze swells, the others thin. */
   hover = -1;
 
@@ -367,6 +369,47 @@ export class Room {
     this.rays.renderOrder = -1;
     this.group.add(this.rays);
 
+    const fogGeo = new THREE.PlaneGeometry(1, 1);
+    // [x, y, z, width, height, colour index (5: warm gold), strength]
+    const banks: number[][] = [
+      [-8, 3.2, -9, 22, 11, 4, 1.0], [8, 3.4, -9, 22, 11, 1, 1.0], [0, 7.5, -11, 30, 9, 0, 0.6],
+      [-6, 1.6, -5, 18, 5, 3, 1.0], [6, 1.6, -5, 18, 5, 2, 1.0], [0, 3.5, -6.5, 20, 12, 5, 0.4],
+      [-9, 1.0, 3.5, 16, 3.2, 3, 0.55], [9, 1.0, 3.5, 16, 3.2, 1, 0.55], [0, 0.7, 6, 22, 2.6, 5, 0.45],
+    ];
+    const fogCols = [...ORB_KEYS.map((k) => MANA[k]), new THREE.Color(1, 0.74, 0.42)];
+    banks.slice(0, density < 1 ? 6 : 9).forEach(([x, y, z, w, h, ci, strength], i) => {
+      const m = new THREE.ShaderMaterial({
+        uniforms: { uTime: { value: 0 }, uSeed: { value: i * 7.3 }, uColor: { value: fogCols[ci].clone() }, uOpacity: { value: 0 } },
+        vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+        fragmentShader: /* glsl */ `
+          uniform float uTime, uSeed, uOpacity; uniform vec3 uColor; varying vec2 vUv;
+          float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
+          float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++){ s += a * noise(p); p = p * 2.03 + 11.0; a *= 0.5; } return s; }
+          void main(){
+            vec2 p = vUv * vec2(3.2, 2.0) + uSeed;
+            // two layers sliding past each other, so the mist rolls instead of scrolling
+            float n = fbm(p + vec2(uTime * 0.035, uTime * 0.012)) * fbm(p * 1.7 - vec2(uTime * 0.022, 0.0) + 5.0);
+            float d = smoothstep(0.08, 0.42, n);
+            vec2 e = vUv * 2.0 - 1.0;
+            float edge = (1.0 - smoothstep(0.35, 1.0, abs(e.x))) * (1.0 - smoothstep(0.25, 1.0, abs(e.y)));
+            gl_FragColor = vec4(uColor * d * edge * uOpacity, 1.0);
+          }`,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        fog: false,
+      });
+      const mesh = new THREE.Mesh(fogGeo, m);
+      mesh.position.set(x, y, z);
+      mesh.scale.set(w, h, 1);
+      mesh.renderOrder = z > 0 ? 13 : -1.5;
+      mesh.userData = { ci, strength };
+      this.fog.push(mesh);
+      this.group.add(mesh);
+    });
+
     for (let i = 0; i < 7; i++) {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.glow, color: 0x6a6478, depthWrite: false, transparent: true, opacity: 0.05, fog: false }));
       s.userData = { a: (i / 7) * Math.PI * 2, r: 5 + rnd() * 7, sp: 0.02 + rnd() * 0.03 };
@@ -377,12 +420,12 @@ export class Room {
     }
 
     // sparkles: fine dust that catches the light, a few large soft ones close to the eye, each twinkling in its own time
-    const n = Math.round(520 * density);
+    const n = Math.round(150 * density);
     const pos = new Float32Array(n * 3), data = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
       const a = rnd() * Math.PI * 2, r = 1.5 + Math.sqrt(rnd()) * 15;
       pos.set([Math.cos(a) * r, 0.3 + rnd() ** 1.3 * 11, Math.sin(a) * r], i * 3);
-      data.set([rnd(), rnd() < 0.035 ? 3.5 + rnd() * 2.5 : 0.5 + rnd() ** 2 * 1.6, Math.floor(rnd() * 6)], i * 3);
+      data.set([rnd(), rnd() < 0.1 ? 3.2 + rnd() * 2 : 0.8 + rnd() ** 2 * 1.4, Math.floor(rnd() * 6)], i * 3);
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
@@ -394,7 +437,7 @@ export class Room {
         vertexShader: /* glsl */ `
           attribute vec3 aData;
           uniform float uTime, uHalfH;
-          varying float vBig, vTw; varying vec3 vCol;
+          varying float vBig, vTw, vSpin; varying vec3 vCol;
           void main(){
             float s = aData.x;
             vec3 p = position;
@@ -404,10 +447,13 @@ export class Room {
             p.z += cos(uTime * 0.17 + s * 31.0) * 0.5;
             vec4 mv = modelViewMatrix * vec4(p, 1.0);
             gl_Position = projectionMatrix * mv;
-            gl_PointSize = clamp(0.045 * aData.y * projectionMatrix[1][1] * uHalfH / -mv.z, 1.5, 90.0);
+            float px = 0.2 * aData.y * projectionMatrix[1][1] * uHalfH / -mv.z;
+            gl_PointSize = clamp(px, 7.0, 120.0);
             vBig = step(3.0, aData.y);
-            float tw = sin(uTime * (0.6 + s * 2.2) + s * 90.0);
-            vTw = 0.25 + 0.75 * pow(max(tw, 0.0), 3.0);
+            // mostly a faint mote; now and then it turns to the light and flares, slowly
+            float tw = sin(uTime * (0.35 + s * 0.9) + s * 90.0);
+            vTw = pow(max(tw, 0.0), 6.0);
+            vSpin = s * 6.2832 + uTime * (s - 0.5) * 0.6;
             vec3 gold = vec3(1.0, 0.8, 0.5);
             float k = aData.z;
             vCol = k < 0.5 ? vec3(1.0, 0.96, 0.86) : k < 1.5 ? vec3(0.45, 0.7, 1.0) : k < 2.5 ? vec3(0.75, 0.45, 1.0) : k < 3.5 ? vec3(1.0, 0.5, 0.25) : k < 4.5 ? vec3(0.5, 1.0, 0.55) : gold;
@@ -417,16 +463,25 @@ export class Room {
           }`,
         fragmentShader: /* glsl */ `
           uniform float uLit;
-          varying float vBig, vTw; varying vec3 vCol;
+          varying float vBig, vTw, vSpin; varying vec3 vCol;
           void main(){
             vec2 p = gl_PointCoord * 2.0 - 1.0;
+            float c = cos(vSpin), s = sin(vSpin);
+            p = vec2(c * p.x + s * p.y, -s * p.x + c * p.y);
             float r = length(p);
-            // close ones are soft discs out of focus; the rest are a hot point with a four-pointed glint when they catch
-            float disc = smoothstep(1.0, 0.35, r) * 0.045;
-            float core = exp(-r * r * 9.0);
-            float glint = (exp(-abs(p.x) * 26.0) + exp(-abs(p.y) * 26.0)) * exp(-r * 2.6) * vTw;
-            float a = mix(core * (0.35 + 0.65 * vTw) + glint * 0.9, disc * (0.6 + 0.4 * vTw), vBig);
-            gl_FragColor = vec4(vCol * a * (0.35 + 0.65 * uLit), 1.0);
+            // a soft mote of dust, always there but faint
+            float mote = exp(-r * r * 14.0) * 0.22;
+            // when it catches the light: a small hot heart, a soft halo, and a long thin four-pointed star
+            float heart = exp(-r * r * 90.0);
+            float halo = exp(-r * r * 5.0) * 0.18;
+            float star = exp(-abs(p.x) * 34.0) * exp(-abs(p.y) * 3.2) + exp(-abs(p.y) * 34.0) * exp(-abs(p.x) * 3.2);
+            vec2 q = vec2(p.x + p.y, p.x - p.y) * 0.7071;
+            float star2 = (exp(-abs(q.x) * 40.0) * exp(-abs(q.y) * 6.0) + exp(-abs(q.y) * 40.0) * exp(-abs(q.x) * 6.0)) * 0.45;
+            float lit = mote + vTw * (heart * 1.3 + halo + (star + star2) * 0.9);
+            // the few close ones are only a wide soft out-of-focus disc
+            float disc = smoothstep(1.0, 0.2, r) * (0.035 + 0.05 * vTw);
+            float a = mix(lit, disc, vBig) * smoothstep(1.0, 0.8, r);
+            gl_FragColor = vec4(vCol * a * (0.3 + 0.7 * uLit), 1.0);
           }`,
         transparent: true,
         depthWrite: false,
@@ -449,10 +504,19 @@ export class Room {
       h.k += (lead - h.k) * Math.min(1, dt * 3);
       const m = h.sprite.material;
       m.color.copy(h.base);
-      m.opacity = 0.085 * on * h.k * (0.85 + 0.15 * Math.sin(t * 0.4 + i * 1.3));
+      m.opacity = 0.12 * on * h.k * (0.85 + 0.15 * Math.sin(t * 0.4 + i * 1.3));
     });
     this.rays.rotation.z = t * 0.02;
-    this.rays.material.opacity = 0.16 * on * (0.8 + 0.2 * Math.sin(t * 0.53));
+    this.rays.material.opacity = 0.3 * on * (0.8 + 0.2 * Math.sin(t * 0.53));
+    for (let i = 0; i < 6; i++) {
+      const lead = this.hover < 0 || i > 4 ? 1 : this.hover === i ? 1.6 : 0.45;
+      this.fogLead[i] += (lead - this.fogLead[i]) * Math.min(1, dt * 3);
+    }
+    for (const f of this.fog) {
+      const u = f.userData as { ci: number; strength: number };
+      f.material.uniforms.uTime.value = t;
+      f.material.uniforms.uOpacity.value = 0.21 * on * u.strength * this.fogLead[u.ci];
+    }
     for (const s of this.mist) {
       const u = s.userData as { a: number; r: number; sp: number };
       const a = u.a + t * u.sp;
@@ -478,12 +542,14 @@ export class Room {
     this.air(dt, t, lit);
     this.runeFlow.uniforms.uTime.value = t;
     this.runeFlow.uniforms.uOpacity.value = Math.min(1.6, lit * 1.1);
-    (this.runeFlow.uniforms.uColor.value as THREE.Color).copy(GOLD).multiply(this.lean);
+    // the floor lines and their runes are part of the floor circle: always its gold, whatever is hovered
     this.glows.forEach((m, i) => {
       // each emblem breathes at its own pace; the floor lines (last) run steadier
       const own = i === this.glows.length - 1 ? 1 : 0.6 + 0.4 * Math.sin(t * 0.5 + i * 1.9);
-      m.opacity = Math.min(1, lit * 0.34 * own);
-      m.color.copy(GOLD).multiply(this.lean);
+      const floor = i === this.glows.length - 1;
+      m.opacity = Math.min(1, lit * (floor ? 0.5 : 0.34) * own);
+      if (floor) m.color.copy(GOLD).multiplyScalar(0.95);
+      else m.color.copy(GOLD).multiply(this.lean);
     });
   }
 }
