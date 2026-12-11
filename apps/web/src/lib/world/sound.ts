@@ -1,5 +1,5 @@
 /** Recorded effects (static/proto/sfx, made with ElevenLabs; credit elevenlabs.io), and how loud each plays. */
-const SAMPLES = { rise: 0.6, boom: 0.9, brake: 0.55, spiral: 0.55, chime: 0.15, press: 0.4, tick: 0.16, tick1: 0.2, tick2: 0.2, tick3: 0.2, tick4: 0.2, tick5: 0.2, rustle: 0.2, rustle1: 0.2, rustle2: 0.2, rustle3: 0.2, runes: 0.16, select: 0.4, whoosh: 0.3, crackle: 0.35, hall: 0.32 } as const;
+const SAMPLES = { rise: 0.6, boom: 0.9, brake: 0.55, spiral: 0.55, chime: 0.15, press: 0.4, tick: 0.16, tick1: 0.2, tick2: 0.2, tick3: 0.2, tick4: 0.2, tick5: 0.2, rustle: 0.2, rustle1: 0.2, rustle2: 0.2, rustle3: 0.2, runes: 0.05, select: 0.4, whoosh: 0.3, crackle: 0.35, hall: 0.32 } as const;
 export type SoundName = Exclude<keyof typeof SAMPLES, "hall" | "tick1" | "tick2" | "tick3" | "tick4" | "tick5" | "rustle1" | "rustle2" | "rustle3">;
 /** Sounds that come in several takes: one is picked each time, never the same twice running. */
 const TAKES: Partial<Record<SoundName, string[]>> = { tick: ["tick1", "tick2", "tick3", "tick4", "tick5"], rustle: ["rustle1", "rustle2", "rustle3"] };
