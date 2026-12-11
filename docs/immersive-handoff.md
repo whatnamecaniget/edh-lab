@@ -211,6 +211,11 @@ what is still off; he reviews in short rounds and corrects by eye, so check zoom
     matching the gems' turning), logo runes 2.2, floor-rune flicker GEM_INTRO - 0.9. When a sound is regenerated,
     measure it again before placing it. Owner still dislikes the spinning sound's character; I cannot hear his
     reference, so this needs his description or a file.
+  - Sound rounds 8 to 12 (2026-12-11): the spinning sound is the OWNER'S OWN file (he made four and picked take 2).
+    Filter change: candidate C cut to 0.9 s. Card hover: three paper rustle takes (`rustle`), separate from the
+    gems' glass tones. Rune flicker and the last sound turned well down; last sound cut to 1.2 s. Listening page
+    for auditioning sounds is rebuilt per session in the scratchpad (not in the repo). Owner now thinks sound banks
+    (recorded libraries, e.g. BOOM Library, Sonniss) would serve better than generating; nothing bought yet.
   - CORE DECISION (owner, 2026-12-11): the procedural shell in shell.ts is a stand-in. After the Higgsfield reset,
     build the core the way the wordmark was built: generate concept art and shading / light maps, model it in
     Blender, project the paint, export. Then animate it like his reference video
