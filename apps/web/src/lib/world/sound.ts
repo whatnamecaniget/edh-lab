@@ -15,7 +15,8 @@ export class Sound {
   /** Fetch the files early; they can only be decoded once a tap or key has allowed sound. */
   preload(base: string): void {
     this.files = Promise.all(
-      Object.keys(SAMPLES).map(async (n) => {
+      // a sound that comes in takes has no file of its own
+      Object.keys(SAMPLES).filter((n) => !(n in TAKES)).map(async (n) => {
         try {
           const r = await fetch(`${base}/proto/sfx/${n}.mp3`);
           return r.ok ? ([n, await r.arrayBuffer()] as const) : null;
