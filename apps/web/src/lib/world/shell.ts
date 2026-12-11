@@ -15,12 +15,16 @@ const TOP = CIRCUM * 0.78;
 const THICK = 0.24;
 
 function plateGeometry(): THREE.BufferGeometry {
-  const ring = (r: number, z: number) => [0, 1, 2, 3, 4].map((k) => {
-    const a = ((36 + 72 * k) * Math.PI) / 180;
-    return new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, z);
-  });
-  const base = ring(BASE, 0), top = ring(TOP, THICK), under = ring(BASE * 0.9, -0.05);
-  const pos: number[] = [], uv: number[] = [];
+  const ring = (r: number, z: number) =>
+    [0, 1, 2, 3, 4].map((k) => {
+      const a = ((36 + 72 * k) * Math.PI) / 180;
+      return new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, z);
+    });
+  const base = ring(BASE, 0),
+    top = ring(TOP, THICK),
+    under = ring(BASE * 0.9, -0.05);
+  const pos: number[] = [],
+    uv: number[] = [];
   const tri = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, face: boolean) => {
     for (const p of [a, b, c]) {
       pos.push(p.x, p.y, p.z);
@@ -29,7 +33,8 @@ function plateGeometry(): THREE.BufferGeometry {
       else uv.push(0.01, 0.01);
     }
   };
-  const centreTop = new THREE.Vector3(0, 0, THICK), centreUnder = new THREE.Vector3(0, 0, -0.05);
+  const centreTop = new THREE.Vector3(0, 0, THICK),
+    centreUnder = new THREE.Vector3(0, 0, -0.05);
   for (let k = 0; k < 5; k++) {
     const n = (k + 1) % 5;
     tri(centreTop, top[k], top[n], true);
@@ -56,7 +61,10 @@ function carving(rune: number): THREE.CanvasTexture {
   g.translate(128, 128);
   g.lineCap = "round";
   g.lineJoin = "round";
-  for (const [blur, lw, alpha] of [[7, 2.6, 0.7], [0, 1, 1]]) {
+  for (const [blur, lw, alpha] of [
+    [7, 2.6, 0.7],
+    [0, 1, 1],
+  ]) {
     g.filter = blur ? `blur(${blur}px)` : "none";
     g.strokeStyle = `rgba(255,255,255,${alpha})`;
     g.lineWidth = 3 * lw;
@@ -64,7 +72,8 @@ function carving(rune: number): THREE.CanvasTexture {
       g.beginPath();
       for (let k = 0; k <= 5; k++) {
         const a = ((36 + 72 * k) * Math.PI) / 180;
-        const x = Math.cos(a) * r, y = -Math.sin(a) * r;
+        const x = Math.cos(a) * r,
+          y = -Math.sin(a) * r;
         if (k === 0) g.moveTo(x, y);
         else g.lineTo(x, y);
       }
@@ -102,7 +111,13 @@ export class Shell {
     const geo = plateGeometry();
     const phi = (1 + Math.sqrt(5)) / 2;
     const normals: THREE.Vector3[] = [];
-    for (const a of [-1, 1]) for (const b of [-1, 1]) normals.push(new THREE.Vector3(0, a, b * phi), new THREE.Vector3(a, b * phi, 0), new THREE.Vector3(a * phi, 0, b));
+    for (const a of [-1, 1])
+      for (const b of [-1, 1])
+        normals.push(
+          new THREE.Vector3(0, a, b * phi),
+          new THREE.Vector3(a, b * phi, 0),
+          new THREE.Vector3(a * phi, 0, b),
+        );
     for (const n of normals) n.normalize();
     const cols = [MANA.w, MANA.u, MANA.b, MANA.r, MANA.g, GOLD];
     normals.forEach((n, i) => {
@@ -110,14 +125,24 @@ export class Shell {
       const near = normals.find((m) => m !== n && m.dot(n) > 0.3) as THREE.Vector3;
       const u = near.clone().addScaledVector(n, -near.dot(n)).normalize();
       const v = new THREE.Vector3().crossVectors(n, u);
-      const mat = new THREE.MeshStandardMaterial({ color: 0x2c2832, metalness: 0.8, roughness: 0.36, emissive: cols[i % 6].clone(), emissiveMap: carving(Math.floor(rnd() * 24)), emissiveIntensity: 1.5 });
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0x2c2832,
+        metalness: 0.8,
+        roughness: 0.36,
+        emissive: cols[i % 6].clone(),
+        emissiveMap: carving(Math.floor(rnd() * 24)),
+        emissiveIntensity: 1.5,
+      });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(u, v, n));
       this.group.add(mesh);
       this.plates.push({
         mesh,
         normal: n,
-        vel: n.clone().multiplyScalar(11 + rnd() * 10).add(new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(5)),
+        vel: n
+          .clone()
+          .multiplyScalar(11 + rnd() * 10)
+          .add(new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(5)),
         axis: new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize(),
         turn: 3 + rnd() * 7,
         seed: rnd() * 100,
@@ -146,7 +171,9 @@ export class Shell {
       this.group.rotation.y += dt * (0.12 + s * 1.6);
       for (const p of this.plates) {
         // breathing at rest; under strain each plate lifts and chatters against its neighbours
-        const lift = 0.035 * (0.5 + 0.5 * Math.sin(t * 1.1 + p.seed)) + s * s * 0.34 * (0.6 + 0.4 * Math.sin(t * 9 + p.seed));
+        const lift =
+          0.035 * (0.5 + 0.5 * Math.sin(t * 1.1 + p.seed)) +
+          s * s * 0.34 * (0.6 + 0.4 * Math.sin(t * 9 + p.seed));
         const shake = s * 0.035;
         p.mesh.position.copy(p.normal).multiplyScalar(INRADIUS + lift);
         p.mesh.position.x += (Math.random() - 0.5) * shake;

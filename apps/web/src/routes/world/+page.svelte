@@ -14,23 +14,62 @@ const TABS = [
 ];
 const ORB_COLORS = ["#fff3d1", "#4c8cff", "#8c4dd9", "#ff4a26", "#45e05c"];
 const ANGLES = [90, 18, -54, -126, 162].map((d) => (d * Math.PI) / 180);
-const COLOR_NAMES: Record<string, string> = { w: "White", u: "Blue", b: "Black", r: "Red", g: "Green", c: "Colourless" };
+const COLOR_NAMES: Record<string, string> = {
+  w: "White",
+  u: "Blue",
+  b: "Black",
+  r: "Red",
+  g: "Green",
+  c: "Colourless",
+};
 const TOTAL = 560;
 
 let canvas: HTMLCanvasElement;
 let world: World | null = null;
-let hud = $state<Hud>({ phase: "loading", station: -1, callouts: [], panel: null, passing: false, progress: 0, anchors: [] });
+let hud = $state<Hud>({
+  phase: "loading",
+  station: -1,
+  callouts: [],
+  panel: null,
+  passing: false,
+  progress: 0,
+  anchors: [],
+});
 let muted = $state(false);
 let shown = $state(TOTAL);
 type Mode = "vortex" | "wall" | "curve";
 type Sort = "rank" | "price" | "mv" | "name";
-let f = $state({ q: "", colors: [] as string[], types: [] as string[], mv: [] as number[], maxPrice: null as number | null, sort: "rank" as Sort, mode: "vortex" as Mode });
+let f = $state({
+  q: "",
+  colors: [] as string[],
+  types: [] as string[],
+  mv: [] as number[],
+  maxPrice: null as number | null,
+  sort: "rank" as Sort,
+  mode: "vortex" as Mode,
+});
 const TYPES = ["Creature", "Instant", "Sorcery", "Artifact", "Enchantment", "Planeswalker", "Land"];
 const MVS = ["0", "1", "2", "3", "4", "5", "6", "7+"];
-const PRICES: [string, number | null][] = [["Any", null], ["Up to 1 EUR", 1], ["Up to 5 EUR", 5], ["Up to 20 EUR", 20]];
-const SORTS: [Sort, string][] = [["rank", "Most played"], ["price", "Price, high first"], ["mv", "Mana value"], ["name", "Name"]];
-const MODES: [Mode, string][] = [["vortex", "Vortex"], ["wall", "Wall"], ["curve", "Curve"]];
-const toggle = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
+const PRICES: [string, number | null][] = [
+  ["Any", null],
+  ["Up to 1 EUR", 1],
+  ["Up to 5 EUR", 5],
+  ["Up to 20 EUR", 20],
+];
+const SORTS: [Sort, string][] = [
+  ["rank", "Most played"],
+  ["price", "Price, high first"],
+  ["mv", "Mana value"],
+  ["name", "Name"],
+];
+const MODES: [Mode, string][] = [
+  ["vortex", "Vortex"],
+  ["wall", "Wall"],
+  ["curve", "Curve"],
+];
+function toggle<T>(arr: T[], v: T): T[] {
+  return arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v];
+}
 function apply() {
   if (world) shown = world.filter($state.snapshot(f));
 }
@@ -67,7 +106,20 @@ function labelLeft(c: Hud["callouts"][number]): number {
 
 type PanelData = NonNullable<Hud["panel"]>;
 /** Stands in until the first real panel, so the sheet, its type and its symbols are painted before they are needed. */
-const WARM_PANEL: PanelData = { kind: "card", title: "Card", mc: "{2}{W}", ci: "w", rows: [["Type", "Land"], ["Price", "0.00 EUR"], ["EDHREC rank", "#1"], ["Finish", "Foil"]], text: "Rules text", actions: ["Add to deck", "Close"] };
+const WARM_PANEL: PanelData = {
+  kind: "card",
+  title: "Card",
+  mc: "{2}{W}",
+  ci: "w",
+  rows: [
+    ["Type", "Land"],
+    ["Price", "0.00 EUR"],
+    ["EDHREC rank", "#1"],
+    ["Finish", "Foil"],
+  ],
+  text: "Rules text",
+  actions: ["Add to deck", "Close"],
+};
 let lastPanel = $state<PanelData>(WARM_PANEL);
 let hadPanel = false;
 $effect(() => {
@@ -99,7 +151,8 @@ $effect(() => {
     const a = document.activeElement;
     if (a && a !== document.body && a.isConnected) return;
     if (ph === "station") whereEl?.focus({ preventScroll: true });
-    else if (from >= 0) document.querySelectorAll<HTMLElement>(".world .label")[from]?.focus({ preventScroll: true });
+    else if (from >= 0)
+      document.querySelectorAll<HTMLElement>(".world .label")[from]?.focus({ preventScroll: true });
   });
 });
 const grab = (node: HTMLElement) => node.focus({ preventScroll: true });
@@ -144,7 +197,11 @@ onMount(() => {
       // phones and tablets get the lighter gyroscope; `?gyro=full|lite` and `?q=0..2` force a choice for testing;
       // `?vortex=storm` shows the Collection vortex as a spiral storm, to compare with the usual one
       const lite = p.has("gyro") ? p.get("gyro") === "lite" : window.matchMedia("(pointer: coarse)").matches;
-      world = new World(canvas, base, (h) => (hud = h), { quality: p.has("q") ? Number(p.get("q")) : undefined, lite, storm: p.get("vortex") === "storm" });
+      world = new World(canvas, base, (h) => (hud = h), {
+        quality: p.has("q") ? Number(p.get("q")) : undefined,
+        lite,
+        storm: p.get("vortex") === "storm",
+      });
       if (window.matchMedia("(pointer: coarse)").matches) world.setPointer(0, 0, true);
       await world.init();
       if (!alive) return;
@@ -204,7 +261,8 @@ onMount(() => {
   const onDown = (e: PointerEvent) => {
     byKey = false;
     const t = e.target as Node;
-    if (aboutOpen && !aboutBtn?.contains(t) && !document.getElementById("world-about")?.contains(t)) aboutOpen = false;
+    if (aboutOpen && !aboutBtn?.contains(t) && !document.getElementById("world-about")?.contains(t))
+      aboutOpen = false;
   };
   window.addEventListener("pointerdown", onDown, true);
   window.addEventListener("keydown", onKey);
@@ -248,7 +306,11 @@ function down(e: PointerEvent) {
     filtersOpen = false;
   }
   if (e.pointerType !== "touch") return;
-  if (drag) return void (drag.axis ||= "y"); // a second finger: no tap, and the first finger keeps the drag
+  if (drag) {
+    // a second finger: no tap, and the first finger keeps the drag
+    drag.axis ||= "y";
+    return;
+  }
   drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, y: e.clientY, axis: "" };
   world?.setPointer(...ndc(e), true);
 }
@@ -259,12 +321,16 @@ function up(e: PointerEvent) {
   lastTouch = performance.now();
   if (!drag.axis) {
     if (!swallow) world?.tap(...ndc(e));
-  } else if (drag.axis === "x" && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) world?.step(dx < 0 ? 1 : -1);
+  } else if (drag.axis === "x" && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5)
+    world?.step(dx < 0 ? 1 : -1);
   drag = null;
 }
 /** The browser also sends a click after a touch; the tap has already handled it. */
 function click() {
-  if (swallow) return void (swallow = false);
+  if (swallow) {
+    swallow = false;
+    return;
+  }
   if (performance.now() - lastTouch > 700) world?.click();
 }
 function toggleSound() {

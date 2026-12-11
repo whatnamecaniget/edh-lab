@@ -1,10 +1,10 @@
 import * as THREE from "three";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { Wordmark, type WordmarkAssets } from "./wordmark";
 import type { ChaosTextures } from "./chaos";
+import { Bolt, circleTexture, GOLD, glowTexture, MANA } from "./fx";
 import type { RoomTextures } from "./room";
-import { Bolt, GOLD, MANA, circleTexture, glowTexture } from "./fx";
+import { Wordmark, type WordmarkAssets } from "./wordmark";
 
 export interface Textures {
   slate: THREE.Texture;
@@ -37,7 +37,8 @@ const GEM_TURNS = 3;
 export function gemMaterial(body: THREE.Color, seed: number): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: { uBody: { value: body }, uTime: { value: 0 }, uSeed: { value: seed }, uHover: { value: 0 } },
-    vertexShader: "varying vec3 vView; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vView = mv.xyz; gl_Position = projectionMatrix * mv; }",
+    vertexShader:
+      "varying vec3 vView; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vView = mv.xyz; gl_Position = projectionMatrix * mv; }",
     fragmentShader: /* glsl */ `
       uniform vec3 uBody; uniform float uTime, uSeed, uHover;
       varying vec3 vView;
@@ -73,7 +74,12 @@ export function starTexture(): THREE.Texture {
   glow.addColorStop(1, "rgba(255,255,255,0)");
   g.fillStyle = glow;
   g.fillRect(-128, -128, 256, 256);
-  for (const [len, wide, rot] of [[124, 5, 0], [124, 5, Math.PI / 2], [64, 3.5, Math.PI / 4], [64, 3.5, -Math.PI / 4]]) {
+  for (const [len, wide, rot] of [
+    [124, 5, 0],
+    [124, 5, Math.PI / 2],
+    [64, 3.5, Math.PI / 4],
+    [64, 3.5, -Math.PI / 4],
+  ]) {
     g.save();
     g.rotate(rot);
     const ray = g.createLinearGradient(-len, 0, len, 0);
@@ -115,7 +121,13 @@ export function floorWithCircle(tex: Textures, radius = 26, circleSize = 13): TH
   tex.circleLayers.forEach((map, i) => {
     const circle = new THREE.Mesh(
       new THREE.PlaneGeometry(circleSize, circleSize),
-      new THREE.MeshBasicMaterial({ map, color: GOLD.clone().multiplyScalar(0.95), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+      new THREE.MeshBasicMaterial({
+        map,
+        color: GOLD.clone().multiplyScalar(0.95),
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
     );
     circle.rotation.x = -Math.PI / 2;
     circle.position.y = 0.02 + i * 0.001;
@@ -182,7 +194,13 @@ export class Gyro {
     );
     this.group.add(this.core);
     this.halo = new THREE.Sprite(
-      new THREE.SpriteMaterial({ map: tex.glow, color: new THREE.Color(0.9, 0.65, 0.4), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }),
+      new THREE.SpriteMaterial({
+        map: tex.glow,
+        color: new THREE.Color(0.9, 0.65, 0.4),
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        transparent: true,
+      }),
     );
     this.halo.scale.setScalar(1.5);
     this.group.add(this.halo);
@@ -235,7 +253,18 @@ export class Mark {
       // a round cut gem: flat facets that catch the light as it turns, lit from inside
       const mat = gemMaterial(new THREE.Color(GEM_BODIES[i]), i);
       const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 1), mat);
-      const star = new THREE.Sprite(new THREE.SpriteMaterial({ map: stars, color: col.clone().lerp(new THREE.Color(1, 1, 1), 0.6).multiplyScalar(1.3), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+      const star = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: stars,
+          color: col
+            .clone()
+            .lerp(new THREE.Color(1, 1, 1), 0.6)
+            .multiplyScalar(1.3),
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          transparent: true,
+        }),
+      );
       star.renderOrder = 12;
       orb.add(star);
       this.orbStars.push(star);
@@ -245,7 +274,15 @@ export class Mark {
       this.orbHome.push(home);
       this.group.add(orb);
       this.orbs.push(orb);
-      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.glow, color: col.clone().multiplyScalar(0.7), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+      const glow = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: tex.glow,
+          color: col.clone().multiplyScalar(0.7),
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          transparent: true,
+        }),
+      );
       glow.scale.setScalar(1.2);
       glow.renderOrder = 12;
       orb.add(glow);
@@ -306,7 +343,11 @@ export class Mark {
       turn = turn * (1 - left) - GEM_TURNS * Math.PI * 2 * (1 - left) - 0.34 * sway;
       // from the edge where it was held, out onto the wide swing, then in
       const wide = edge + (GEM_SWING - edge) * Math.min(1, u / 0.35);
-      r = r + (wide - rest) * pulled - 0.4 * Math.sin(Math.min(1, u / 2.6) * Math.PI) * (1 - pulled) + 0.12 * sway;
+      r =
+        r +
+        (wide - rest) * pulled -
+        0.4 * Math.sin(Math.min(1, u / 2.6) * Math.PI) * (1 - pulled) +
+        0.12 * sway;
       z = home.z + (GEM_NEAR - home.z) * near;
     }
     const a = ORB_ANGLES[i] + turn;
@@ -362,11 +403,16 @@ export class Mark {
 
 export function loadTex(url: string, srgb = true): Promise<THREE.Texture> {
   return new Promise((res, rej) =>
-    new THREE.TextureLoader().load(url, (t) => {
-      if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = 8;
-      res(t);
-    }, undefined, rej),
+    new THREE.TextureLoader().load(
+      url,
+      (t) => {
+        if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = 8;
+        res(t);
+      },
+      undefined,
+      rej,
+    ),
   );
 }
 
@@ -386,20 +432,28 @@ async function loadWordmark(base: string): Promise<WordmarkAssets> {
     t.flipY = !gltfUv;
     return t;
   };
-  const [model, meta, letters, lettersNormal, stone, stoneNormal, gyro, coreGlow, coreHalo, halo] = await Promise.all([
-    loadModel(`${dir}/wordmark.glb`, base),
-    fetch(`${dir}/wordmark.json`).then((r) => r.json() as Promise<WordmarkAssets["meta"]>),
-    map("letters"),
-    map("letters-n", false),
-    map("stone"),
-    map("stone-n", false),
-    map("gyro"),
-    map("coreglow", true, false),
-    map("corehalo", true, false),
-    map("halo", true, false),
+  const [model, meta, letters, lettersNormal, stone, stoneNormal, gyro, coreGlow, coreHalo, halo] =
+    await Promise.all([
+      loadModel(`${dir}/wordmark.glb`, base),
+      fetch(`${dir}/wordmark.json`).then((r) => r.json() as Promise<WordmarkAssets["meta"]>),
+      map("letters"),
+      map("letters-n", false),
+      map("stone"),
+      map("stone-n", false),
+      map("gyro"),
+      map("coreglow", true, false),
+      map("corehalo", true, false),
+      map("halo", true, false),
+    ]);
+  const [carve, carveSoft] = await Promise.all([
+    loadTex(`${dir}/wm-carve.webp`, false),
+    loadTex(`${dir}/wm-carve-soft.webp`, false),
   ]);
-  const [carve, carveSoft] = await Promise.all([loadTex(`${dir}/wm-carve.webp`, false), loadTex(`${dir}/wm-carve-soft.webp`, false)]);
-  return { model, meta, maps: { letters, lettersNormal, stone, stoneNormal, gyro, coreGlow, coreHalo, halo, carve, carveSoft } };
+  return {
+    model,
+    meta,
+    maps: { letters, lettersNormal, stone, stoneNormal, gyro, coreGlow, coreHalo, halo, carve, carveSoft },
+  };
 }
 
 /** `lite`: the gyroscope copy with a quarter of the triangles, for phones and tablets. */
@@ -415,9 +469,32 @@ export async function loadTextures(base: string, lite = false): Promise<Textures
   });
   const glow = glowTexture();
   const kinds = ["light", "water", "shadow", "fire", "growth"];
-  const fx = await Promise.all([...kinds, "dust", "core", ...kinds.map((k) => `strip-${k}`)].map((n) => loadTex(`${base}/proto/fx-${n}.webp`)));
-  const chaos: ChaosTextures = { elements: fx.slice(0, 5), dust: fx[5], core: fx[6], strips: fx.slice(7, 12), glow };
-  const [pillar, pillarGlow, pillarNormal] = await Promise.all([loadTex(`${base}/proto/hall-pillar.webp`), loadTex(`${base}/proto/hall-pillar-glow.webp`), loadTex(`${base}/proto/hall-pillar-n.webp`, false)]);
+  const fx = await Promise.all(
+    [...kinds, "dust", "core", ...kinds.map((k) => `strip-${k}`)].map((n) =>
+      loadTex(`${base}/proto/fx-${n}.webp`),
+    ),
+  );
+  const chaos: ChaosTextures = {
+    elements: fx.slice(0, 5),
+    dust: fx[5],
+    core: fx[6],
+    strips: fx.slice(7, 12),
+    glow,
+  };
+  const [pillar, pillarGlow, pillarNormal] = await Promise.all([
+    loadTex(`${base}/proto/hall-pillar.webp`),
+    loadTex(`${base}/proto/hall-pillar-glow.webp`),
+    loadTex(`${base}/proto/hall-pillar-n.webp`, false),
+  ]);
   const room: RoomTextures = { pillar, pillarGlow, pillarNormal };
-  return { slate, brass, wordmark, chaos, room, glow, circleLayers: (["runes", "star", "core"] as const).map((l) => circleTexture(2048, 3, l)), gyro };
+  return {
+    slate,
+    brass,
+    wordmark,
+    chaos,
+    room,
+    glow,
+    circleLayers: (["runes", "star", "core"] as const).map((l) => circleTexture(2048, 3, l)),
+    gyro,
+  };
 }

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { STRIP_COVER, STRIP_GAIN, stripMaterial } from "./chaos";
 import { MANA } from "./fx";
-import { GEM_BODIES, ORB_KEYS, type Textures, gemMaterial, starTexture } from "./hall";
+import { GEM_BODIES, gemMaterial, ORB_KEYS, starTexture, type Textures } from "./hall";
 import { PILLAR_REPEAT } from "./room";
 
 /**
@@ -19,11 +19,24 @@ const BAND_SPAN = 0.245;
  * `phase` (0 to 1) is how far into a stretch the foot starts: 0.5 puts a band at every whole `unit` above the foot.
  * The foot is at y = 0; the seam is at the back (-z).
  */
-export function carvedDrum(o: { radius: number; radiusTop?: number; height: number; unit: number; phase?: number; plainFoot?: boolean; turn?: number; segments?: number; seed?: number }): THREE.BufferGeometry {
+export function carvedDrum(o: {
+  radius: number;
+  radiusTop?: number;
+  height: number;
+  unit: number;
+  phase?: number;
+  plainFoot?: boolean;
+  turn?: number;
+  segments?: number;
+  seed?: number;
+}): THREE.BufferGeometry {
   const seg = o.segments ?? 24;
   const phase = o.phase ?? 0;
   const tile = o.unit / BAND_SPAN;
-  const pos: number[] = [], nor: number[] = [], uv: number[] = [], index: number[] = [];
+  const pos: number[] = [],
+    nor: number[] = [],
+    uv: number[] = [],
+    index: number[] = [];
   const s1 = o.height / o.unit + phase;
   let base = 0;
   for (let k = Math.floor(phase); k < s1 - 1e-6; k++) {
@@ -39,11 +52,15 @@ export function carvedDrum(o: { radius: number; radiusTop?: number; height: numb
         pos.push(Math.cos(th) * r, y, Math.sin(th) * r);
         nor.push(Math.cos(th), 0, Math.sin(th));
         // the picture runs to the right as seen from outside, so its runes are not mirrored
-        uv.push(((o.turn ?? 0) - ((j / seg) * Math.PI * 2 * o.radius) / tile) / PILLAR_REPEAT[0], v / PILLAR_REPEAT[1]);
+        uv.push(
+          ((o.turn ?? 0) - ((j / seg) * Math.PI * 2 * o.radius) / tile) / PILLAR_REPEAT[0],
+          v / PILLAR_REPEAT[1],
+        );
       }
     }
     for (let j = 0; j < seg; j++) {
-      const p = base + j, q = p + seg + 1;
+      const p = base + j,
+        q = p + seg + 1;
       index.push(p, q, p + 1, p + 1, q, q + 1);
     }
     base += (seg + 1) * 2;
@@ -62,13 +79,40 @@ export class Jewel {
   private readonly star: THREE.Sprite;
   private readonly glow: THREE.Sprite;
   private readonly y: number;
-  constructor(tex: Textures, private readonly gem: number, private readonly radius: number, at: THREE.Vector3) {
+  constructor(
+    tex: Textures,
+    private readonly gem: number,
+    private readonly radius: number,
+    at: THREE.Vector3,
+  ) {
     const col = MANA[ORB_KEYS[gem]];
-    this.mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(radius, 1), gemMaterial(new THREE.Color(GEM_BODIES[gem]), gem + at.x));
+    this.mesh = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(radius, 1),
+      gemMaterial(new THREE.Color(GEM_BODIES[gem]), gem + at.x),
+    );
     this.mesh.position.copy(at);
     this.y = at.y;
-    this.star = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTexture(), color: col.clone().lerp(new THREE.Color(1, 1, 1), 0.6).multiplyScalar(1.2), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-    this.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.glow, color: col.clone().multiplyScalar(0.6), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    this.star = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: starTexture(),
+        color: col
+          .clone()
+          .lerp(new THREE.Color(1, 1, 1), 0.6)
+          .multiplyScalar(1.2),
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        transparent: true,
+      }),
+    );
+    this.glow = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: tex.glow,
+        color: col.clone().multiplyScalar(0.6),
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        transparent: true,
+      }),
+    );
     this.star.renderOrder = this.glow.renderOrder = 12;
     this.mesh.add(this.star, this.glow);
   }
@@ -90,11 +134,21 @@ export class Jewel {
  * A painted stream of one element (0 to 4) laid along a path, thick at its first point and torn to wisps at its last,
  * turned once to face `eye`. It never moves; the paint flows inside it (give `uTime` the time and `uOpacity` its strength).
  */
-export function paintedStream(tex: Textures, element: number, path: THREE.Vector3[], width: number, eye: THREE.Vector3, seed: number): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
+export function paintedStream(
+  tex: Textures,
+  element: number,
+  path: THREE.Vector3[],
+  width: number,
+  eye: THREE.Vector3,
+  seed: number,
+): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
   const n = path.length;
-  const pos = new Float32Array(n * 6), uv = new Float32Array(n * 4);
+  const pos = new Float32Array(n * 6),
+    uv = new Float32Array(n * 4);
   const index: number[] = [];
-  const along = new THREE.Vector3(), side = new THREE.Vector3(), toEye = new THREE.Vector3();
+  const along = new THREE.Vector3(),
+    side = new THREE.Vector3(),
+    toEye = new THREE.Vector3();
   const flip = seed % 2 >= 1;
   for (let i = 0; i < n; i++) {
     const k = i / (n - 1);
@@ -103,7 +157,17 @@ export function paintedStream(tex: Textures, element: number, path: THREE.Vector
     // it leaves its source narrow and swells
     const w = width * 0.5 * (0.55 + 0.45 * Math.min(1, k * 5));
     const p = path[i];
-    pos.set([p.x + side.x * w, p.y + side.y * w, p.z + side.z * w, p.x - side.x * w, p.y - side.y * w, p.z - side.z * w], i * 6);
+    pos.set(
+      [
+        p.x + side.x * w,
+        p.y + side.y * w,
+        p.z + side.z * w,
+        p.x - side.x * w,
+        p.y - side.y * w,
+        p.z - side.z * w,
+      ],
+      i * 6,
+    );
     uv.set([1 - k, flip ? 1 : 0, 1 - k, flip ? 0 : 1], i * 4);
     if (i < n - 1) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
   }
@@ -111,13 +175,22 @@ export function paintedStream(tex: Textures, element: number, path: THREE.Vector
   geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   geo.setIndex(index);
-  const mesh = new THREE.Mesh(geo, stripMaterial(tex.chaos.strips[element], STRIP_COVER[element], STRIP_GAIN[element], seed));
+  const mesh = new THREE.Mesh(
+    geo,
+    stripMaterial(tex.chaos.strips[element], STRIP_COVER[element], STRIP_GAIN[element], seed),
+  );
   mesh.frustumCulled = false;
   return mesh;
 }
 
 /** A path from a to b, in `n` steps, that rises `lift` in the middle and swings `bow` out from the upright axis there. */
-export function archPath(a: THREE.Vector3, b: THREE.Vector3, lift: number, bow: number, n: number): THREE.Vector3[] {
+export function archPath(
+  a: THREE.Vector3,
+  b: THREE.Vector3,
+  lift: number,
+  bow: number,
+  n: number,
+): THREE.Vector3[] {
   const mid = a.clone().lerp(b, 0.5);
   const out = Math.hypot(mid.x, mid.z) || 1;
   mid.set(mid.x * (1 + (bow * 2) / out), mid.y + lift * 2, mid.z * (1 + (bow * 2) / out));

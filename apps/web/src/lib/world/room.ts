@@ -1,10 +1,23 @@
 import * as THREE from "three";
 import { GOLD, MANA, runesFor, strokeRune } from "./fx";
-import { ORB_ANGLES, ORB_KEYS } from "./hall";
 import type { Textures } from "./hall";
+import { ORB_ANGLES, ORB_KEYS } from "./hall";
 
 /** One word per floor line, read from the pillar in toward the circle. */
-const SPOKE_WORDS = ["light", "order", "water", "mind", "shadow", "will", "fire", "heart", "growth", "life", "gold", "stone"];
+const SPOKE_WORDS = [
+  "light",
+  "order",
+  "water",
+  "mind",
+  "shadow",
+  "will",
+  "fire",
+  "heart",
+  "growth",
+  "life",
+  "gold",
+  "stone",
+];
 
 /**
  * The hall and its wings: an alchemists' sanctum of dark stone and aged gold, kept dim. It has almost no light of its own; what
@@ -28,11 +41,6 @@ function spokesTexture(size = 2048): THREE.CanvasTexture {
   c.width = c.height = size;
   const g = c.getContext("2d") as CanvasRenderingContext2D;
   const R = size / 2;
-  let seed = 7;
-  const rnd = () => {
-    seed = (seed * 16807) % 2147483647;
-    return seed / 2147483647;
-  };
   const draw = (blur: number, lw: number, alpha: number) => {
     g.save();
     g.translate(R, R);
@@ -76,7 +84,10 @@ function runeStripTexture(): THREE.CanvasTexture {
   const step = c.width / runes.length;
   g.lineCap = "round";
   g.lineJoin = "round";
-  for (const [blur, lw, alpha] of [[5, 3, 0.5], [0, 1, 1]]) {
+  for (const [blur, lw, alpha] of [
+    [5, 3, 0.5],
+    [0, 1, 1],
+  ]) {
     g.filter = blur ? `blur(${blur}px)` : "none";
     g.strokeStyle = `rgba(255,255,255,${alpha})`;
     g.lineWidth = 3 * lw;
@@ -95,9 +106,10 @@ function runeStripTexture(): THREE.CanvasTexture {
   return t;
 }
 
-
-const PLAIN_VERT = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
-const FLOW_VERT = "attribute float aPhase; varying vec2 vUv; varying float vPhase; void main(){ vUv = uv; vPhase = aPhase; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
+const PLAIN_VERT =
+  "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
+const FLOW_VERT =
+  "attribute float aPhase; varying vec2 vUv; varying float vPhase; void main(){ vUv = uv; vPhase = aPhase; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
 const FLOW_FRAG = /* glsl */ `
         uniform sampler2D uMap; uniform float uTime, uOpacity, uRepeat; uniform vec3 uColor;
         varying vec2 vUv; varying float vPhase;
@@ -188,7 +200,27 @@ interface Kit {
   stoneDark: THREE.MeshStandardMaterial;
   wall: THREE.MeshStandardMaterial;
   dome: THREE.MeshStandardMaterial;
-  geo: Record<"wall" | "shaft" | "base" | "plinth" | "capital" | "band" | "pier" | "arch" | "archLine" | "jamb" | "emblem" | "cornice" | "corniceLine" | "dome" | "rib" | "lines" | "flow" | "bank", THREE.BufferGeometry>;
+  geo: Record<
+    | "wall"
+    | "shaft"
+    | "base"
+    | "plinth"
+    | "capital"
+    | "band"
+    | "pier"
+    | "arch"
+    | "archLine"
+    | "jamb"
+    | "emblem"
+    | "cornice"
+    | "corniceLine"
+    | "dome"
+    | "rib"
+    | "lines"
+    | "flow"
+    | "bank",
+    THREE.BufferGeometry
+  >;
   archR: number;
   archY: number;
   span: number;
@@ -231,13 +263,24 @@ function kitFor(tex: Textures): Kit {
   // between each pair of rails, runes travel from the pillar in to the circle
   const R = PILLAR_R * 1.05;
   const len = 0.44 * R;
-  const pos: number[] = [], uv: number[] = [], phase: number[] = [], index: number[] = [];
+  const pos: number[] = [],
+    uv: number[] = [],
+    phase: number[] = [],
+    index: number[] = [];
   for (let i = 0; i < BAYS; i++) {
     const a = ((i + 0.5) / BAYS) * Math.PI * 2;
-    const cx = Math.cos(a), cz = Math.sin(a);
-    const r0 = 0.48 * R, r1 = r0 + len, w = 0.25;
+    const cx = Math.cos(a),
+      cz = Math.sin(a);
+    const r0 = 0.48 * R,
+      r1 = r0 + len,
+      w = 0.25;
     // corners: inner-left, inner-right, outer-left, outer-right
-    for (const [r, s, u, v] of [[r0, -w, 0, 0], [r0, w, 0, 1], [r1, -w, 1, 0], [r1, w, 1, 1]]) {
+    for (const [r, s, u, v] of [
+      [r0, -w, 0, 0],
+      [r0, w, 0, 1],
+      [r1, -w, 1, 0],
+      [r1, w, 1, 1],
+    ]) {
       pos.push(cx * r - cz * s, 0.021, cz * r + cx * s);
       uv.push(u, v);
       phase.push(i * 0.137);
@@ -253,8 +296,18 @@ function kitFor(tex: Textures): Kit {
   const kit: Kit = {
     stone: new THREE.MeshStandardMaterial({ map: slate(2, 2), color: 0x44413f, roughness: 0.88 }),
     stoneDark: new THREE.MeshStandardMaterial({ map: slate(2, 2), color: 0x282625, roughness: 0.92 }),
-    wall: new THREE.MeshStandardMaterial({ map: slate(14, 2), color: 0x1d1c27, roughness: 0.95, side: THREE.BackSide }),
-    dome: new THREE.MeshStandardMaterial({ map: slate(10, 4), color: 0x191822, roughness: 0.95, side: THREE.BackSide }),
+    wall: new THREE.MeshStandardMaterial({
+      map: slate(14, 2),
+      color: 0x1d1c27,
+      roughness: 0.95,
+      side: THREE.BackSide,
+    }),
+    dome: new THREE.MeshStandardMaterial({
+      map: slate(10, 4),
+      color: 0x191822,
+      roughness: 0.95,
+      side: THREE.BackSide,
+    }),
     geo: {
       wall: new THREE.CylinderGeometry(WALL_R + 2.2, WALL_R + 2.2, WALL_H, 72, 1, true),
       shaft: new THREE.CylinderGeometry(1.0, 1.12, WALL_H - 2.6, 28, 1, true),
@@ -290,14 +343,23 @@ function kitFor(tex: Textures): Kit {
 export const PILLAR_REPEAT = [2, 2.4] as const;
 
 /** The chamber's plain stone, light and dark, for what stands in it. */
-export function chamberStone(tex: Textures): { stone: THREE.MeshStandardMaterial; stoneDark: THREE.MeshStandardMaterial } {
+export function chamberStone(tex: Textures): {
+  stone: THREE.MeshStandardMaterial;
+  stoneDark: THREE.MeshStandardMaterial;
+} {
   const kit = kitFor(tex);
   return { stone: kit.stone, stoneDark: kit.stoneDark };
 }
 
 /** Aged gold: dull and dark until light falls on it (the owner found the first version far too vivid). */
 export function agedGold(): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({ color: 0x8f7442, metalness: 1, roughness: 0.52, emissive: 0x8a5a22, emissiveIntensity: 0 });
+  return new THREE.MeshStandardMaterial({
+    color: 0x8f7442,
+    metalness: 1,
+    roughness: 0.52,
+    emissive: 0x8a5a22,
+    emissiveIntensity: 0,
+  });
 }
 
 /** The pillars' carved stone with its gold rune bands; the bands glow by `emissiveIntensity`. */
@@ -349,7 +411,16 @@ class Chamber {
 
   /** A wide soft glow hanging in the air; unseen until it is given an opacity. */
   protected haze(x: number, y: number, z: number, w: number, h: number): THREE.Sprite {
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex.glow, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false }));
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: this.tex.glow,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        transparent: true,
+        opacity: 0,
+        fog: false,
+      }),
+    );
     sprite.position.set(x, y, z);
     sprite.scale.set(w, h, 1);
     sprite.renderOrder = -2;
@@ -364,7 +435,12 @@ class Chamber {
   protected addBanks(banks: Bank[], palette: THREE.Color[]): void {
     banks.forEach(([x, y, z, w, h, ci, strength, turn = 0], i) => {
       const m = new THREE.ShaderMaterial({
-        uniforms: { uTime: { value: 0 }, uSeed: { value: i * 7.3 }, uColor: { value: palette[ci].clone() }, uOpacity: { value: 0 } },
+        uniforms: {
+          uTime: { value: 0 },
+          uSeed: { value: i * 7.3 },
+          uColor: { value: palette[ci].clone() },
+          uOpacity: { value: 0 },
+        },
         vertexShader: PLAIN_VERT,
         fragmentShader: BANK_FRAG,
         transparent: true,
@@ -388,17 +464,28 @@ class Chamber {
    * time; `embers` of them are rising amber embers. `kind` picks the colour of one that is not (0 to 4 the five
    * elements, 5 gold) from a number between 0 and 1. Where `clear` says so (by place on the floor) there are none.
    */
-  protected addMotes(n: number, rnd: () => number, embers: number, kind: (r: number) => number, clear?: (x: number, z: number) => boolean): void {
-    const pos = new Float32Array(n * 3), data = new Float32Array(n * 3);
+  protected addMotes(
+    n: number,
+    rnd: () => number,
+    embers: number,
+    kind: (r: number) => number,
+    clear?: (x: number, z: number) => boolean,
+  ): void {
+    const pos = new Float32Array(n * 3),
+      data = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
-      let a = rnd() * Math.PI * 2, r = 1.5 + Math.sqrt(rnd()) * 15;
+      let a = rnd() * Math.PI * 2,
+        r = 1.5 + Math.sqrt(rnd()) * 15;
       // none where the chamber wants clear air
       while (clear?.(Math.cos(a) * r, Math.sin(a) * r)) {
         a = rnd() * Math.PI * 2;
         r = 1.5 + Math.sqrt(rnd()) * 15;
       }
       pos.set([Math.cos(a) * r, 0.3 + rnd() ** 1.3 * 11, Math.sin(a) * r], i * 3);
-      data.set([rnd(), rnd() < 0.1 ? 3.2 + rnd() * 2 : 0.8 + rnd() ** 2 * 1.4, rnd() < embers ? 6 : kind(rnd())], i * 3);
+      data.set(
+        [rnd(), rnd() < 0.1 ? 3.2 + rnd() * 2 : 0.8 + rnd() ** 2 * 1.4, rnd() < embers ? 6 : kind(rnd())],
+        i * 3,
+      );
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
@@ -418,7 +505,8 @@ class Chamber {
     const buf = new THREE.Vector2();
     motes.onBeforeRender = (renderer) => {
       const target = renderer.getRenderTarget();
-      motes.material.uniforms.uHalfH.value = (target ? target.height : renderer.getDrawingBufferSize(buf).y) / 2;
+      motes.material.uniforms.uHalfH.value =
+        (target ? target.height : renderer.getDrawingBufferSize(buf).y) / 2;
     };
     this.motes = motes;
     this.group.add(motes);
@@ -441,7 +529,14 @@ class Chamber {
 
     this.pillarMat = carvedStone(tex);
     const emblemMat = (i: number) => {
-      const m = new THREE.MeshBasicMaterial({ map: tex.circleLayers[i % 3 === 0 ? 0 : 1], color: GOLD.clone(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+      const m = new THREE.MeshBasicMaterial({
+        map: tex.circleLayers[i % 3 === 0 ? 0 : 1],
+        color: GOLD.clone(),
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
       this.glows.push(m);
       return m;
     };
@@ -449,7 +544,8 @@ class Chamber {
     for (let i = 0; i < BAYS; i++) {
       // pillars sit on the half-steps, so the camera looks between two of them
       const a = ((i + 0.5) / BAYS) * Math.PI * 2;
-      const px = Math.cos(a) * PILLAR_R, pz = Math.sin(a) * PILLAR_R;
+      const px = Math.cos(a) * PILLAR_R,
+        pz = Math.sin(a) * PILLAR_R;
       const col = new THREE.Group();
       col.position.set(px, 0, pz);
       col.rotation.y = -a;
@@ -523,7 +619,14 @@ class Chamber {
   /** Rune lines on the floor, from the circle to each pillar, and the runes that travel along them. */
   protected addFloorRunes(): void {
     const { kit } = this;
-    this.floorLines = new THREE.MeshBasicMaterial({ map: kit.spokes, color: GOLD.clone(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.floorLines = new THREE.MeshBasicMaterial({
+      map: kit.spokes,
+      color: GOLD.clone(),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
     const lines = new THREE.Mesh(kit.geo.lines, this.floorLines);
     lines.rotation.x = -Math.PI / 2;
     lines.position.y = 0.018;
@@ -531,7 +634,13 @@ class Chamber {
 
     // between each pair of rails, runes travel from the pillar in to the circle, with a slow wave of light on them
     this.runeFlow = new THREE.ShaderMaterial({
-      uniforms: { uMap: { value: kit.runeStrip }, uTime: { value: 0 }, uOpacity: { value: 0 }, uColor: { value: GOLD.clone().multiplyScalar(0.95) }, uRepeat: { value: kit.flowRepeat } },
+      uniforms: {
+        uMap: { value: kit.runeStrip },
+        uTime: { value: 0 },
+        uOpacity: { value: 0 },
+        uColor: { value: GOLD.clone().multiplyScalar(0.95) },
+        uRepeat: { value: kit.flowRepeat },
+      },
       vertexShader: FLOW_VERT,
       fragmentShader: FLOW_FRAG,
       transparent: true,
@@ -605,7 +714,13 @@ export class Room extends Chamber {
     const centre = new THREE.Vector3(0, 3.3, 0);
     ORB_KEYS.forEach((k, i) => {
       const a = ORB_ANGLES[i] - 0.65;
-      const sprite = this.haze(centre.x + Math.cos(a) * 7.5, Math.max(4.9, centre.y + Math.sin(a) * 5.5), -6.5, 15, 9.4);
+      const sprite = this.haze(
+        centre.x + Math.cos(a) * 7.5,
+        Math.max(4.9, centre.y + Math.sin(a) * 5.5),
+        -6.5,
+        15,
+        9.4,
+      );
       this.hazes.push({ sprite, base: MANA[k].clone(), k: 0.5 });
     });
     this.hazes.push({ sprite: this.haze(0, 4.3, -4, 18, 8.2), base: new THREE.Color(1, 0.72, 0.4), k: 0.55 });
@@ -622,7 +737,9 @@ export class Room extends Chamber {
     };
     g.filter = "blur(6px)";
     for (let i = 0; i < 46; i++) {
-      const a = rnd() * Math.PI * 2, w = 0.01 + rnd() * 0.05, len = 300 + rnd() * 210;
+      const a = rnd() * Math.PI * 2,
+        w = 0.01 + rnd() * 0.05,
+        len = 300 + rnd() * 210;
       const grad = g.createRadialGradient(0, 0, 40, 0, 0, len);
       grad.addColorStop(0, `rgba(255,255,255,${0.1 + rnd() * 0.22})`);
       grad.addColorStop(1, "rgba(255,255,255,0)");
@@ -643,7 +760,18 @@ export class Room extends Chamber {
     g.fillRect(-512, -512, 1024, 1024);
     const rayTex = new THREE.CanvasTexture(c);
     rayTex.colorSpace = THREE.SRGBColorSpace;
-    this.rays = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), new THREE.MeshBasicMaterial({ map: rayTex, color: new THREE.Color(1, 0.82, 0.55), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    this.rays = new THREE.Mesh(
+      new THREE.PlaneGeometry(26, 26),
+      new THREE.MeshBasicMaterial({
+        map: rayTex,
+        color: new THREE.Color(1, 0.82, 0.55),
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+      }),
+    );
     this.rays.position.set(0, 3.3, -3.2);
     this.rays.renderOrder = -1;
     this.group.add(this.rays);
@@ -654,22 +782,36 @@ export class Room extends Chamber {
       // as a hard line (the owner saw them as glitches)
       // amounts follow hall-ref/hall-3: a low warm dust haze over the floor and round the pillar feet, very little
       // higher up (the owner found the first version "way too much")
-      [-7, 5.6, -7.5, 18, 11, 4, 0.22], [7, 5.6, -7.5, 18, 11, 1, 0.22], [0, 8.2, -11.8, 26, 9, 0, 0.12],
-      [-5.5, 2.5, -5.4, 15, 4.8, 3, 0.8], [5.5, 2.5, -5.4, 15, 4.8, 2, 0.8], [0, 6.2, -6.6, 18, 12, 5, 0.12],
-      [-6.5, 1.75, 5.6, 11, 3.3, 3, 0.42], [6.5, 1.75, 5.6, 11, 3.3, 1, 0.42], [0, 1.45, 7.2, 14, 2.7, 5, 0.34],
+      [-7, 5.6, -7.5, 18, 11, 4, 0.22],
+      [7, 5.6, -7.5, 18, 11, 1, 0.22],
+      [0, 8.2, -11.8, 26, 9, 0, 0.12],
+      [-5.5, 2.5, -5.4, 15, 4.8, 3, 0.8],
+      [5.5, 2.5, -5.4, 15, 4.8, 2, 0.8],
+      [0, 6.2, -6.6, 18, 12, 5, 0.12],
+      [-6.5, 1.75, 5.6, 11, 3.3, 3, 0.42],
+      [6.5, 1.75, 5.6, 11, 3.3, 1, 0.42],
+      [0, 1.45, 7.2, 14, 2.7, 5, 0.34],
     ];
     const fogCols = [...ORB_KEYS.map((k) => MANA[k]), new THREE.Color(1, 0.74, 0.42)];
     this.addBanks(banks.slice(0, density < 1 ? 6 : 9), fogCols);
 
     for (let i = 0; i < 7; i++) {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.glow, color: 0x6a6478, depthWrite: false, transparent: true, opacity: 0.05, fog: false }));
+      const s = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: tex.glow,
+          color: 0x6a6478,
+          depthWrite: false,
+          transparent: true,
+          opacity: 0.05,
+          fog: false,
+        }),
+      );
       s.userData = { a: (i / 7) * Math.PI * 2, r: 5 + rnd() * 7, sp: 0.02 + rnd() * 0.03 };
       s.scale.set(13, 3.2, 1);
       s.renderOrder = -1;
       this.mist.push(s);
       this.group.add(s);
     }
-
 
     // a good share of the sparkles are embers; the rest take any of the five colours or gold
     this.addMotes(Math.round(250 * density), rnd, 0.45, (r) => Math.floor(r * 6));
@@ -693,7 +835,11 @@ export class Room extends Chamber {
     for (const s of this.mist) {
       const u = s.userData as { a: number; r: number; sp: number };
       const a = u.a + t * u.sp;
-      s.position.set(Math.cos(a) * u.r * 0.8, 1.85 + Math.sin(t * 0.2 + u.a) * 0.12, Math.sin(a) * u.r * 0.6 - 1);
+      s.position.set(
+        Math.cos(a) * u.r * 0.8,
+        1.85 + Math.sin(t * 0.2 + u.a) * 0.12,
+        Math.sin(a) * u.r * 0.6 - 1,
+      );
       s.material.opacity = 0.045 + 0.015 * on;
     }
     this.stirMotes(t, lit);
@@ -732,28 +878,91 @@ export interface WingTone {
 /** In the order of the gems: Collection, Commanders, Decks, Pod, Lab. */
 export const WING_TONES: WingTone[] = [
   // the vault: warm candle gold, a little brighter than the rest, so 560 cards read against it
-  { gem: 0, lean: 0.7, soften: 0.3, energy: 0.8, embers: 0.34, motes: 170, haze: 1.1, dust: 1.1, floor: 0x7a5f3a },
+  {
+    gem: 0,
+    lean: 0.7,
+    soften: 0.3,
+    energy: 0.8,
+    embers: 0.34,
+    motes: 170,
+    haze: 1.1,
+    dust: 1.1,
+    floor: 0x7a5f3a,
+  },
   // the gallery: cold blue air, almost no fire in it
-  { gem: 1, lean: 0.9, soften: 0.05, energy: 0.7, embers: 0.08, motes: 150, haze: 1.7, dust: 1, floor: 0x35497a },
+  {
+    gem: 1,
+    lean: 0.9,
+    soften: 0.05,
+    energy: 0.7,
+    embers: 0.08,
+    motes: 150,
+    haze: 1.7,
+    dust: 1,
+    floor: 0x35497a,
+  },
   // the crypt: the darkest, violet in the bays, hardly an ember
-  { gem: 2, lean: 0.95, soften: 0, energy: 0.5, embers: 0.16, motes: 110, haze: 2.0, dust: 1.35, floor: 0x57386c },
+  {
+    gem: 2,
+    lean: 0.95,
+    soften: 0,
+    energy: 0.5,
+    embers: 0.16,
+    motes: 110,
+    haze: 2.0,
+    dust: 1.35,
+    floor: 0x57386c,
+  },
   // the arena: embers everywhere, red in the dust
-  { gem: 3, lean: 0.7, soften: 0.25, energy: 0.75, embers: 0.62, motes: 210, haze: 1.1, dust: 1, floor: 0x80452c },
+  {
+    gem: 3,
+    lean: 0.7,
+    soften: 0.25,
+    energy: 0.75,
+    embers: 0.62,
+    motes: 210,
+    haze: 1.1,
+    dust: 1,
+    floor: 0x80452c,
+  },
   // the workshop: green-gold haze, a steady drift of sparks
-  { gem: 4, lean: 0.55, soften: 0.45, energy: 0.65, embers: 0.36, motes: 170, haze: 0.75, dust: 0.9, floor: 0x47603a },
+  {
+    gem: 4,
+    lean: 0.55,
+    soften: 0.45,
+    energy: 0.65,
+    embers: 0.36,
+    motes: 170,
+    haze: 0.75,
+    dust: 0.9,
+    floor: 0x47603a,
+  },
 ];
 
 /** A bank of dust hanging in the bay at this angle, behind the pillars and in front of the arch. */
 const inBay = (deg: number, ci: number, strength: number): Bank => {
   const a = (deg * Math.PI) / 180;
-  return [Math.cos(a) * 16.2, 3.6, Math.sin(a) * 16.2, 12.5, 5.6, ci, strength, Math.atan2(-Math.cos(a), -Math.sin(a))];
+  return [
+    Math.cos(a) * 16.2,
+    3.6,
+    Math.sin(a) * 16.2,
+    12.5,
+    5.6,
+    ci,
+    strength,
+    Math.atan2(-Math.cos(a), -Math.sin(a)),
+  ];
 };
 // Colour index: 0 the wing's gem, 1 warm gold leaning to it. Nothing a wing holds reaches behind z = -6.8 (the Lab's stones stand
 // furthest back), so its dust starts at -7.9: low over the floor between the middle and the far pillars, in the three
 // bays that face the viewer, and a little high up. Each is clear of pillars, plinths, piers and arches by 0.3 or more.
 const WING_BANKS: Bank[] = [
-  inBay(270, 0, 0.8), [-7.6, 3.3, -7.9, 15.5, 5.2, 1, 0.45], [7.6, 3.3, -7.9, 15.5, 5.2, 1, 0.45],
-  inBay(240, 0, 0.7), inBay(300, 0, 0.7), [0, 8.2, -11.8, 26, 9, 0, 0.12],
+  inBay(270, 0, 0.8),
+  [-7.6, 3.3, -7.9, 15.5, 5.2, 1, 0.45],
+  [7.6, 3.3, -7.9, 15.5, 5.2, 1, 0.45],
+  inBay(240, 0, 0.7),
+  inBay(300, 0, 0.7),
+  [0, 8.2, -11.8, 26, 9, 0, 0.12],
 ];
 
 /**
@@ -764,7 +973,11 @@ export class Wing extends Chamber {
   private readonly glow: THREE.Sprite;
   private readonly palette: THREE.Color[];
 
-  constructor(tex: Textures, private readonly tone: WingTone, density = 1) {
+  constructor(
+    tex: Textures,
+    private readonly tone: WingTone,
+    density = 1,
+  ) {
     super(tex);
     const warm = new THREE.Color(1, 0.74, 0.42);
     const own = MANA[ORB_KEYS[tone.gem]].clone().lerp(warm, tone.soften);
@@ -775,7 +988,10 @@ export class Wing extends Chamber {
     // behind whatever the wing holds, and well short of the far pillars
     this.glow = this.haze(0, 5.0, -9.3, 15, 8.6);
     this.glow.material.color.copy(own);
-    this.addBanks(WING_BANKS.slice(0, density < 1 ? 3 : 6).map((b) => b.map((v, i) => (i === 6 ? v * tone.dust : v))), this.palette);
+    this.addBanks(
+      WING_BANKS.slice(0, density < 1 ? 3 : 6).map((b) => b.map((v, i) => (i === 6 ? v * tone.dust : v))),
+      this.palette,
+    );
     let seed = 101 + tone.gem * 37;
     const rnd = () => {
       seed = (seed * 16807) % 2147483647;
@@ -783,7 +999,13 @@ export class Wing extends Chamber {
     };
     // most sparkles that are not embers take the gem's colour, the rest gold; none drift between the viewer and what
     // the wing holds (cards are there to be read), only behind it and out at the sides
-    this.addMotes(Math.round(tone.motes * density), rnd, tone.embers, (r) => (r < 0.6 ? tone.gem : 5), (x, z) => z > -3.5 && Math.abs(x) < 10);
+    this.addMotes(
+      Math.round(tone.motes * density),
+      rnd,
+      tone.embers,
+      (r) => (r < 0.6 ? tone.gem : 5),
+      (x, z) => z > -3.5 && Math.abs(x) < 10,
+    );
     // the bay the viewer comes in through keeps no emblem: the eye would pass through it
     this.addStone({ ribs: density >= 1, emblem: (bay) => bay !== 3 });
     this.addFloorRunes();
@@ -800,7 +1022,8 @@ export class Wing extends Chamber {
     const breath = 0.88 + 0.12 * Math.sin(t * 0.6 + this.tone.gem * 1.7);
     const lit = this.energy * breath + this.flash;
     const on = Math.min(1.4, lit);
-    this.glow.material.opacity = 0.06 * on * this.tone.haze * (0.85 + 0.15 * Math.sin(t * 0.4 + this.tone.gem));
+    this.glow.material.opacity =
+      0.06 * on * this.tone.haze * (0.85 + 0.15 * Math.sin(t * 0.4 + this.tone.gem));
     this.stirBanks(t, on);
     this.stirMotes(t, lit);
     this.lightStone(lit, t);

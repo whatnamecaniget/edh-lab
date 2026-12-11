@@ -35,11 +35,61 @@ interface Kind {
   speck: THREE.Color;
 }
 const KINDS: Kind[] = [
-  { pieces: 52, specks: 70, cells: 16, size: [0.8, 1.5], cover: 0.45, gain: 0.5, jitter: 0.25, spin: 0, speck: new THREE.Color(1.3, 1.15, 0.85) },
-  { pieces: 46, specks: 70, cells: 16, size: [0.8, 1.5], cover: 0.7, gain: 0.62, jitter: 0.3, spin: 0, speck: new THREE.Color(0.4, 0.85, 1.4) },
-  { pieces: 44, specks: 40, cells: 15, size: [0.9, 1.6], cover: 0.85, gain: 0.6, jitter: 0.25, spin: 0, speck: new THREE.Color(0.8, 0.3, 1.3) },
-  { pieces: 46, specks: 90, cells: 16, size: [0.8, 1.5], cover: 0.6, gain: 0.8, jitter: 0.25, spin: 0, speck: new THREE.Color(1.6, 0.6, 0.12) },
-  { pieces: 44, specks: 50, cells: 16, size: [0.8, 1.4], cover: 0.9, gain: 0.62, jitter: 0.5, spin: 0, speck: new THREE.Color(0.5, 1.1, 0.25) },
+  {
+    pieces: 52,
+    specks: 70,
+    cells: 16,
+    size: [0.8, 1.5],
+    cover: 0.45,
+    gain: 0.5,
+    jitter: 0.25,
+    spin: 0,
+    speck: new THREE.Color(1.3, 1.15, 0.85),
+  },
+  {
+    pieces: 46,
+    specks: 70,
+    cells: 16,
+    size: [0.8, 1.5],
+    cover: 0.7,
+    gain: 0.62,
+    jitter: 0.3,
+    spin: 0,
+    speck: new THREE.Color(0.4, 0.85, 1.4),
+  },
+  {
+    pieces: 44,
+    specks: 40,
+    cells: 15,
+    size: [0.9, 1.6],
+    cover: 0.85,
+    gain: 0.6,
+    jitter: 0.25,
+    spin: 0,
+    speck: new THREE.Color(0.8, 0.3, 1.3),
+  },
+  {
+    pieces: 46,
+    specks: 90,
+    cells: 16,
+    size: [0.8, 1.5],
+    cover: 0.6,
+    gain: 0.8,
+    jitter: 0.25,
+    spin: 0,
+    speck: new THREE.Color(1.6, 0.6, 0.12),
+  },
+  {
+    pieces: 44,
+    specks: 50,
+    cells: 16,
+    size: [0.8, 1.4],
+    cover: 0.9,
+    gain: 0.62,
+    jitter: 0.5,
+    spin: 0,
+    speck: new THREE.Color(0.5, 1.1, 0.25),
+  },
 ];
 
 const VERT = /* glsl */ `
@@ -107,7 +157,8 @@ const DISC_FRAG = /* glsl */ `
     gl_FragColor = vec4(t.rgb * al * uGain, al * uCover);
   }`;
 /** A long painted stream laid along a path. The paint is still; a moving warp and a travelling wave make it flow. */
-const STRIP_VERT = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
+const STRIP_VERT =
+  "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
 const STRIP_FRAG = /* glsl */ `
   uniform sampler2D uMap;
   uniform float uTime, uOpacity, uCover, uGain, uSeed;
@@ -132,7 +183,8 @@ const STRIP_FRAG = /* glsl */ `
     gl_FragColor = vec4(t.rgb * a * uGain * pulse, a * uCover);
   }`;
 
-const DISC_VERT = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
+const DISC_VERT =
+  "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
 
 const premultiplied = {
   transparent: true,
@@ -142,11 +194,23 @@ const premultiplied = {
   blendDst: THREE.OneMinusSrcAlphaFactor,
 } as const;
 
-function disc(map: THREE.Texture, size: number, cover: number, gain: number): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
+function disc(
+  map: THREE.Texture,
+  size: number,
+  cover: number,
+  gain: number,
+): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
   return new THREE.Mesh(
     new THREE.PlaneGeometry(size, size),
     new THREE.ShaderMaterial({
-      uniforms: { uMap: { value: map }, uOpacity: { value: 1 }, uCover: { value: cover }, uGain: { value: gain }, uTwist: { value: 0 }, uTime: { value: 0 } },
+      uniforms: {
+        uMap: { value: map },
+        uOpacity: { value: 1 },
+        uCover: { value: cover },
+        uGain: { value: gain },
+        uTwist: { value: 0 },
+        uTime: { value: 0 },
+      },
       vertexShader: DISC_VERT,
       fragmentShader: DISC_FRAG,
       side: THREE.DoubleSide,
@@ -156,9 +220,21 @@ function disc(map: THREE.Texture, size: number, cover: number, gain: number): TH
 }
 
 /** The material of a painted stream: uv.x is 1 at its source (the thick end) and 0 at its far tip. */
-export function stripMaterial(map: THREE.Texture, cover: number, gain: number, seed: number): THREE.ShaderMaterial {
+export function stripMaterial(
+  map: THREE.Texture,
+  cover: number,
+  gain: number,
+  seed: number,
+): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms: { uMap: { value: map }, uTime: { value: 0 }, uOpacity: { value: 0 }, uCover: { value: cover }, uGain: { value: gain }, uSeed: { value: seed } },
+    uniforms: {
+      uMap: { value: map },
+      uTime: { value: 0 },
+      uOpacity: { value: 0 },
+      uCover: { value: cover },
+      uGain: { value: gain },
+      uSeed: { value: seed },
+    },
     vertexShader: STRIP_VERT,
     fragmentShader: STRIP_FRAG,
     side: THREE.DoubleSide,
@@ -179,7 +255,14 @@ class Strip {
     cover: number,
     gain: number,
     /** Radians it runs round the wheel, how far it swings wide, how deep it ends, width, and whether the paint is flipped. */
-    private readonly shape: { span: number; wide: number; depth: number; width: number; flip: boolean; strength: number },
+    private readonly shape: {
+      span: number;
+      wide: number;
+      depth: number;
+      width: number;
+      flip: boolean;
+      strength: number;
+    },
     seed: number,
   ) {
     const n = SEGMENTS + 1;
@@ -208,7 +291,9 @@ class Strip {
     m.uOpacity.value = calm * s.strength;
     this.mesh.visible = calm > 0.01;
     if (!this.mesh.visible) return;
-    const gx = gem.x - center.x, gy = gem.y - center.y, gz = gem.z - center.z;
+    const gx = gem.x - center.x,
+      gy = gem.y - center.y,
+      gz = gem.z - center.z;
     const r0 = Math.hypot(gx, gy);
     const a0 = Math.atan2(gy, gx);
     const seed = m.uSeed.value as number;
@@ -216,12 +301,24 @@ class Strip {
       const k = i / SEGMENTS;
       // clockwise, swinging wide of the wheel and sinking behind it, with a wave that runs out from the gem
       const a = a0 - k * s.span * (0.6 + 0.4 * calm);
-      const wave = Math.sin(k * 7 - t * 1.3 + seed) * 0.09 * k + Math.sin(k * 3.1 - t * 0.6 + seed * 2) * 0.12 * k;
+      const wave =
+        Math.sin(k * 7 - t * 1.3 + seed) * 0.09 * k + Math.sin(k * 3.1 - t * 0.6 + seed * 2) * 0.12 * k;
       const r = r0 + s.wide * Math.sin(Math.min(1, k * 1.15) * Math.PI * 0.62) + wave;
       const z = gz + (s.depth - gz) * k ** 0.8 + Math.sin(k * 5 - t * 0.9 + seed) * 0.12 * k;
       const w = s.width * (0.5 + 0.5 * Math.min(1, k * 5)) * 0.5;
-      const cx = Math.cos(a), cy = Math.sin(a);
-      this.pos.set([center.x + cx * (r + w), center.y + cy * (r + w), center.z + z, center.x + cx * (r - w), center.y + cy * (r - w), center.z + z], i * 6);
+      const cx = Math.cos(a),
+        cy = Math.sin(a);
+      this.pos.set(
+        [
+          center.x + cx * (r + w),
+          center.y + cy * (r + w),
+          center.z + z,
+          center.x + cx * (r - w),
+          center.y + cy * (r - w),
+          center.z + z,
+        ],
+        i * 6,
+      );
     }
     (this.mesh.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
   }
@@ -247,7 +344,12 @@ class Stream {
   private readonly prev = new THREE.Vector3();
   private started = false;
 
-  constructor(private readonly kind: Kind, map: THREE.Texture, density: number, private readonly rnd: () => number) {
+  constructor(
+    private readonly kind: Kind,
+    map: THREE.Texture,
+    density: number,
+    private readonly rnd: () => number,
+  ) {
     this.pieces = Math.round(kind.pieces * density);
     this.n = this.pieces + Math.round(kind.specks * density);
     const n = this.n;
@@ -261,7 +363,11 @@ class Stream {
     const quad = new THREE.PlaneGeometry(1, 1);
     geo.index = quad.index;
     geo.setAttribute("position", quad.attributes.position);
-    for (const [name, arr, size] of [["iPos", this.pos, 3], ["iVel", this.vel, 3], ["iData", this.data, 4]] as const) {
+    for (const [name, arr, size] of [
+      ["iPos", this.pos, 3],
+      ["iVel", this.vel, 3],
+      ["iData", this.data, 4],
+    ] as const) {
       const attr = new THREE.InstancedBufferAttribute(arr, size);
       attr.setUsage(THREE.DynamicDrawUsage);
       geo.setAttribute(name, attr);
@@ -329,7 +435,8 @@ class Stream {
     // births
     const lifeAvg = 4.1;
     // steady births, plus one for every stretch the source travels, so a flying gem leaves an unbroken trail
-    this.owed += (this.pieces / lifeAvg) * dt * flow.loose + (this.sourceVel.length() * dt) / 0.45 * flow.trail;
+    this.owed +=
+      (this.pieces / lifeAvg) * dt * flow.loose + ((this.sourceVel.length() * dt) / 0.45) * flow.trail;
     this.owedSpecks += ((this.n - this.pieces) / 2.3) * dt;
     this.owed = Math.min(this.owed, 6);
     while (this.owed >= 1) {
@@ -351,7 +458,9 @@ class Stream {
         continue;
       }
       age[i] += dt;
-      const x = pos[i * 3] - c.x, y = pos[i * 3 + 1] - c.y, z = pos[i * 3 + 2] - c.z;
+      const x = pos[i * 3] - c.x,
+        y = pos[i * 3 + 1] - c.y,
+        z = pos[i * 3 + 2] - c.z;
       const r = Math.hypot(x, y) || 1e-3;
       const seed = data[i * 4 + 3];
       const speck = data[i * 4 + 2] < 0;
@@ -360,8 +469,14 @@ class Stream {
       const depth = lane[i * 2 + 1] * flow.scale;
       const along = flow.speed * (0.75 + seed * 0.5) * (speck ? 1.25 : 1);
       const churn = flow.churn * (speck ? 1.8 : 1);
-      const fx = (y / r) * along - (x / r) * ((r - ring) * flow.hold - flow.out) + Math.sin(t * 0.9 + seed * 31 + y * 1.3) * churn;
-      const fy = (-x / r) * along - (y / r) * ((r - ring) * flow.hold - flow.out) + Math.cos(t * 0.8 + seed * 17 + x * 1.3) * churn;
+      const fx =
+        (y / r) * along -
+        (x / r) * ((r - ring) * flow.hold - flow.out) +
+        Math.sin(t * 0.9 + seed * 31 + y * 1.3) * churn;
+      const fy =
+        (-x / r) * along -
+        (y / r) * ((r - ring) * flow.hold - flow.out) +
+        Math.cos(t * 0.8 + seed * 17 + x * 1.3) * churn;
       const fz = -(z - depth) * flow.hold + Math.sin(t * 0.7 + seed * 23 + (x + y) * 0.9) * churn * 0.7;
       vel[i * 3] += (fx - vel[i * 3]) * drag;
       vel[i * 3 + 1] += (fy - vel[i * 3 + 1]) * drag;
@@ -411,7 +526,12 @@ interface Lump {
 }
 
 /** A rough lump: every corner of the solid pushed in or out a little, faces left flat. */
-function lump(geo: THREE.BufferGeometry, rnd: () => number, amount: number, squash = new THREE.Vector3(1, 1, 1)): THREE.BufferGeometry {
+function lump(
+  geo: THREE.BufferGeometry,
+  rnd: () => number,
+  amount: number,
+  squash = new THREE.Vector3(1, 1, 1),
+): THREE.BufferGeometry {
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const moved = new Map<string, number>();
   for (let i = 0; i < pos.count; i++) {
@@ -436,7 +556,8 @@ function shockTexture(): THREE.Texture {
   const img = g.createImageData(n, n);
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
-      const px = (x + 0.5) / (n / 2) - 1, py = (y + 0.5) / (n / 2) - 1;
+      const px = (x + 0.5) / (n / 2) - 1,
+        py = (y + 0.5) / (n / 2) - 1;
       const a = Math.atan2(py, px);
       const d = Math.hypot(px, py) - (0.95 + 0.004 * Math.sin(a * 7 + 1) + 0.003 * Math.sin(a * 13));
       const crest = Math.exp(-((d / (d > 0 ? 0.011 : 0.016)) ** 2));
@@ -488,7 +609,18 @@ export class Chaos {
   private readonly rnd = mulberry32(21);
   private time = 0;
   private nextFlash = 1;
-  private readonly flow: Flow = { center: this.center, scale: 1, speed: 1.6, hold: 2.2, drag: 1.6, churn: 0.5, carry: 0.12, trail: 0, out: 0, loose: 1 };
+  private readonly flow: Flow = {
+    center: this.center,
+    scale: 1,
+    speed: 1.6,
+    hold: 2.2,
+    drag: 1.6,
+    churn: 0.5,
+    carry: 0.12,
+    trail: 0,
+    out: 0,
+    loose: 1,
+  };
 
   /** `density`: share of the full piece count, lower on phones. */
   constructor(tex: ChaosTextures, density = 1) {
@@ -500,7 +632,13 @@ export class Chaos {
     this.dustTilt.rotation.x = -0.3;
     this.group.add(this.dustTilt);
 
-    const mk = (g: THREE.BufferGeometry, m: THREE.Material, count: number, scale: [number, number], tint: () => THREE.Color) => {
+    const mk = (
+      g: THREE.BufferGeometry,
+      m: THREE.Material,
+      count: number,
+      scale: [number, number],
+      tint: () => THREE.Color,
+    ) => {
       const mesh = new THREE.InstancedMesh(g, m, count);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
@@ -523,21 +661,67 @@ export class Chaos {
       this.sets.push({ mesh, lumps });
     };
     const stone = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
-    const stoneTints = [new THREE.Color(0x8a8078), new THREE.Color(0x6e5c4c), new THREE.Color(0x9a9088), new THREE.Color(0x5a5058)];
-    mk(lump(new THREE.IcosahedronGeometry(1, 1), rnd, 0.55), stone, Math.round(55 * density), [0.07, 0.3], () => stoneTints[Math.floor(rnd() * stoneTints.length)]);
-    mk(lump(new THREE.DodecahedronGeometry(1, 0), rnd, 0.6, new THREE.Vector3(1, 0.7, 0.85)), stone, Math.round(40 * density), [0.06, 0.22], () => stoneTints[Math.floor(rnd() * stoneTints.length)]);
-    const metal = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.3, flatShading: true });
+    const stoneTints = [
+      new THREE.Color(0x8a8078),
+      new THREE.Color(0x6e5c4c),
+      new THREE.Color(0x9a9088),
+      new THREE.Color(0x5a5058),
+    ];
+    mk(
+      lump(new THREE.IcosahedronGeometry(1, 1), rnd, 0.55),
+      stone,
+      Math.round(55 * density),
+      [0.07, 0.3],
+      () => stoneTints[Math.floor(rnd() * stoneTints.length)],
+    );
+    mk(
+      lump(new THREE.DodecahedronGeometry(1, 0), rnd, 0.6, new THREE.Vector3(1, 0.7, 0.85)),
+      stone,
+      Math.round(40 * density),
+      [0.06, 0.22],
+      () => stoneTints[Math.floor(rnd() * stoneTints.length)],
+    );
+    const metal = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      metalness: 1,
+      roughness: 0.3,
+      flatShading: true,
+    });
     const metalTints = [new THREE.Color(0xe8b050), new THREE.Color(0xf0c870), new THREE.Color(0xd09040)];
-    mk(lump(new THREE.OctahedronGeometry(1, 0), rnd, 0.7, new THREE.Vector3(1, 0.3, 0.6)), metal, Math.round(45 * density), [0.07, 0.24], () => metalTints[Math.floor(rnd() * metalTints.length)]);
-    mk(lump(new THREE.TetrahedronGeometry(1, 0), rnd, 0.6, new THREE.Vector3(0.45, 1.2, 0.3)), metal, Math.round(30 * density), [0.06, 0.2], () => metalTints[Math.floor(rnd() * metalTints.length)]);
+    mk(
+      lump(new THREE.OctahedronGeometry(1, 0), rnd, 0.7, new THREE.Vector3(1, 0.3, 0.6)),
+      metal,
+      Math.round(45 * density),
+      [0.07, 0.24],
+      () => metalTints[Math.floor(rnd() * metalTints.length)],
+    );
+    mk(
+      lump(new THREE.TetrahedronGeometry(1, 0), rnd, 0.6, new THREE.Vector3(0.45, 1.2, 0.3)),
+      metal,
+      Math.round(30 * density),
+      [0.06, 0.2],
+      () => metalTints[Math.floor(rnd() * metalTints.length)],
+    );
 
     const order = [2, 4, 1, 3, 0];
     // per element: a wide faint stream far behind, then the main one from its gem toward the next
     const stripCover = STRIP_COVER;
     const stripGain = STRIP_GAIN;
     this.strips = KINDS.map((_, i) => [
-      new Strip(tex.strips[i], stripCover[i], stripGain[i] * 0.7, { span: 2.5, wide: 1.5, depth: -2.4, width: 2.5, flip: true, strength: 0.6 }, i * 1.7 + 4),
-      new Strip(tex.strips[i], stripCover[i], stripGain[i], { span: 1.55, wide: 0.55, depth: -0.7, width: 1.75, flip: false, strength: 1 }, i * 2.3),
+      new Strip(
+        tex.strips[i],
+        stripCover[i],
+        stripGain[i] * 0.7,
+        { span: 2.5, wide: 1.5, depth: -2.4, width: 2.5, flip: true, strength: 0.6 },
+        i * 1.7 + 4,
+      ),
+      new Strip(
+        tex.strips[i],
+        stripCover[i],
+        stripGain[i],
+        { span: 1.55, wide: 0.55, depth: -0.7, width: 1.75, flip: false, strength: 1 },
+        i * 2.3,
+      ),
     ]);
     for (const layer of [0, 1]) {
       order.forEach((i, n) => {
@@ -561,7 +745,16 @@ export class Chaos {
     // the shockwave when the core breaks: a thin ring of light racing outward, soft on both sides
     this.ring = new THREE.Mesh(
       new THREE.PlaneGeometry(2, 2),
-      new THREE.MeshBasicMaterial({ map: shockTexture(), color: new THREE.Color(1.35, 1.05, 0.7), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({
+        map: shockTexture(),
+        color: new THREE.Color(1.35, 1.05, 0.7),
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        depthTest: false,
+        side: THREE.DoubleSide,
+      }),
     );
     this.ring.renderOrder = 10;
     this.group.add(this.ring);
@@ -579,7 +772,15 @@ export class Chaos {
       this.group.add(b.line);
     }
     for (let i = 0; i < 6; i++) {
-      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.glow, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
+      const sprite = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: tex.glow,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          transparent: true,
+          opacity: 0,
+        }),
+      );
       sprite.renderOrder = 11;
       this.flashes.push({ sprite, t: 1 });
       this.group.add(sprite);
@@ -629,18 +830,28 @@ export class Chaos {
     this.strips.forEach((pair, i) => {
       for (const s of pair) s.place(this.orbs[i], this.center, t, this.calm);
       // the stream's light sits a quarter-turn on from its gem, a little in front, and flickers with it
-      const gx = this.orbs[i].x - this.center.x, gy = this.orbs[i].y - this.center.y;
+      const gx = this.orbs[i].x - this.center.x,
+        gy = this.orbs[i].y - this.center.y;
       // pushed outward and a little back, so it reaches the pillars and walls on its own side of the hall
       const a = Math.atan2(gy, gx) - 0.65;
       const r = Math.hypot(gx, gy) + 2.2;
       const l = this.lights[i];
       // kept well off the floor, or the polished stone shows it as a hot spot
-      l.position.set(this.center.x + Math.cos(a) * r, Math.max(3.0, this.center.y + Math.sin(a) * r), this.center.z - 1.6);
-      const flick = i === 3 ? 0.75 + 0.25 * Math.sin(t * 11 + Math.sin(t * 5.3) * 2) : 0.88 + 0.12 * Math.sin(t * 1.3 + i * 1.7);
+      l.position.set(
+        this.center.x + Math.cos(a) * r,
+        Math.max(3.0, this.center.y + Math.sin(a) * r),
+        this.center.z - 1.6,
+      );
+      const flick =
+        i === 3
+          ? 0.75 + 0.25 * Math.sin(t * 11 + Math.sin(t * 5.3) * 2)
+          : 0.88 + 0.12 * Math.sin(t * 1.3 + i * 1.7);
       // the gem under the pointer takes the hall; the others step back
       const lead = this.hover < 0 ? 1 : this.hover === i ? 2.6 : 0.35;
       this.lead[i] += (lead - this.lead[i]) * Math.min(1, dt * 4);
-      l.intensity = [30, 40, 36, 44, 34][i] * (this.calm * flick * this.lead[i] + (1 - this.ringT) ** 2 * 1.1 * (this.ringT < 1 ? 1 : 0));
+      l.intensity =
+        [30, 40, 36, 44, 34][i] *
+        (this.calm * flick * this.lead[i] + (1 - this.ringT) ** 2 * 1.1 * (this.ringT < 1 ? 1 : 0));
     });
     if (this.ringT < 1) {
       this.ringT = Math.min(1, this.ringT + dt / 0.9);
@@ -655,7 +866,10 @@ export class Chaos {
     this.streams.forEach((s, i) => {
       // while it is one core the five sources circle close inside it
       const a = t * 2.4 + (i / 5) * Math.PI * 2;
-      src.set(Math.cos(a) * 0.55 * scale, Math.sin(a) * 0.55 * scale, Math.sin(a * 1.3) * 0.3).add(this.center).lerp(this.orbs[i], b);
+      src
+        .set(Math.cos(a) * 0.55 * scale, Math.sin(a) * 0.55 * scale, Math.sin(a * 1.3) * 0.3)
+        .add(this.center)
+        .lerp(this.orbs[i], b);
       s.aim(src, dt);
       s.step(sdt, t, f);
     });
@@ -721,10 +935,14 @@ export class Chaos {
       if (fl) {
         const i = Math.floor(this.rnd() * 5);
         fl.t = 0;
-        fl.sprite.position.copy(b > 0.5 ? this.orbs[i] : (some[Math.floor(this.rnd() * some.length)] ?? this.center));
+        fl.sprite.position.copy(
+          b > 0.5 ? this.orbs[i] : (some[Math.floor(this.rnd() * some.length)] ?? this.center),
+        );
         fl.sprite.position.x += (this.rnd() - 0.5) * 0.5;
         fl.sprite.position.y += (this.rnd() - 0.5) * 0.5;
-        (fl.sprite.material as THREE.SpriteMaterial).color.copy(KINDS[i].speck).lerp(new THREE.Color(1.5, 1.4, 1.2), 0.5);
+        (fl.sprite.material as THREE.SpriteMaterial).color
+          .copy(KINDS[i].speck)
+          .lerp(new THREE.Color(1.5, 1.4, 1.2), 0.5);
         fl.sprite.userData.size = 0.7 + this.rnd() * 1.1;
       }
     }

@@ -1,50 +1,25 @@
 {
- "unit": "metres, three.js axes (x right, y up, z to viewer), origin = frame centre",
- "frameWidth": 7.553777777777778,
- "glows": {
-  "wm2_coreglow": {
-   "pos": [
-    0.7694,
-    -0.0162,
-    0.1708
-   ],
-   "size": [
-    0.2747,
-    0.2747
-   ],
-   "gain": 4.0
+  "unit": "metres, three.js axes (x right, y up, z to viewer), origin = frame centre",
+  "frameWidth": 7.553777777777778,
+  "glows": {
+    "wm2_coreglow": {
+      "pos": [0.7694, -0.0162, 0.1708],
+      "size": [0.2747, 0.2747],
+      "gain": 4.0
+    },
+    "wm2_corehalo": {
+      "pos": [0.7694, -0.0162, -0.05],
+      "size": [0.5082, 0.5082],
+      "gain": 1.0
+    },
+    "d2_halo_slab": {
+      "pos": [0.0878, -0.2059, -0.33],
+      "size": [7.4382, 2.9587],
+      "gain": 1.0
+    }
   },
-  "wm2_corehalo": {
-   "pos": [
-    0.7694,
-    -0.0162,
-    -0.05
-   ],
-   "size": [
-    0.5082,
-    0.5082
-   ],
-   "gain": 1.0
-  },
-  "d2_halo_slab": {
-   "pos": [
-    0.0878,
-    -0.2059,
-    -0.33
-   ],
-   "size": [
-    7.4382,
-    2.9587
-   ],
-   "gain": 1.0
+  "core": {
+    "pos": [0.7694, -0.0162, 0.188],
+    "radius": 0.0567
   }
- },
- "core": {
-  "pos": [
-   0.7694,
-   -0.0162,
-   0.188
-  ],
-  "radius": 0.0567
- }
 }

@@ -39,8 +39,12 @@ const SHAPE = /* glsl */ `
 `;
 
 /** The matrices three's ACES tone mapping uses (row by row), inverted so that a card can undo it. */
-const ACES_IN = new THREE.Matrix3().set(0.59719, 0.35458, 0.04823, 0.076, 0.90834, 0.01566, 0.0284, 0.13383, 0.83777).invert();
-const ACES_OUT = new THREE.Matrix3().set(1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602).invert();
+const ACES_IN = new THREE.Matrix3()
+  .set(0.59719, 0.35458, 0.04823, 0.076, 0.90834, 0.01566, 0.0284, 0.13383, 0.83777)
+  .invert();
+const ACES_OUT = new THREE.Matrix3()
+  .set(1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602)
+  .invert();
 
 /** Values every card shader shares; the world sets them. */
 export const cardShared = {
@@ -133,16 +137,36 @@ const CARD_VERTEX = /* glsl */ `
  */
 function cardGeometry(corner: number): THREE.BufferGeometry {
   const ring: [number, number, number, number][] = [];
-  const hw = CARD_W / 2 - CARD_R, hh = CARD_H / 2 - CARD_R;
-  const centres: [number, number][] = [[hw, hh], [-hw, hh], [-hw, -hh], [hw, -hh]];
+  const hw = CARD_W / 2 - CARD_R,
+    hh = CARD_H / 2 - CARD_R;
+  const centres: [number, number][] = [
+    [hw, hh],
+    [-hw, hh],
+    [-hw, -hh],
+    [hw, -hh],
+  ];
   centres.forEach(([cx, cy], q) => {
     for (let i = 0; i <= corner; i++) {
       const a = (q + i / corner) * (Math.PI / 2);
       ring.push([cx + Math.cos(a) * CARD_R, cy + Math.sin(a) * CARD_R, Math.cos(a), Math.sin(a)]);
     }
   });
-  const pos: number[] = [], nor: number[] = [], uv: number[] = [], face: number[] = [], index: number[] = [];
-  const push = (x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, f: number) => {
+  const pos: number[] = [],
+    nor: number[] = [],
+    uv: number[] = [],
+    face: number[] = [],
+    index: number[] = [];
+  const push = (
+    x: number,
+    y: number,
+    z: number,
+    nx: number,
+    ny: number,
+    nz: number,
+    u: number,
+    v: number,
+    f: number,
+  ) => {
     pos.push(x, y, z);
     nor.push(nx, ny, nz);
     uv.push(u, v);
@@ -157,7 +181,8 @@ function cardGeometry(corner: number): THREE.BufferGeometry {
     const centre = push(0, 0, z, 0, 0, side, 0.5, 0.5, f);
     for (const [x, y] of ring) push(x, y, z, 0, 0, side, 0.5 + (side * x) / CARD_W, 0.5 + y / CARD_H, f);
     for (let i = 0; i < n; i++) {
-      const a = centre + 1 + i, b = centre + 1 + ((i + 1) % n);
+      const a = centre + 1 + i,
+        b = centre + 1 + ((i + 1) % n);
       if (side > 0) index.push(centre, a, b);
       else index.push(centre, b, a);
     }
@@ -199,7 +224,8 @@ export function backTexture(): THREE.Texture {
 
 /** Our own card back, for when the real one cannot be had: dark leather, gold frame, a ring of runes and the five colours. */
 function paintedBack(): THREE.CanvasTexture {
-  const W = 512, H = 715;
+  const W = 512,
+    H = 715;
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -215,7 +241,14 @@ function paintedBack(): THREE.CanvasTexture {
     g.fillRect(rnd() * W, rnd() * H, 1 + rnd() * 3, 1 + rnd() * 3);
   }
   const gold = g.createLinearGradient(0, 0, W, H);
-  for (const [k, c] of [[0, "#8a6430"], [0.3, "#f1cf86"], [0.5, "#9c7238"], [0.72, "#e8c478"], [1, "#7c5828"]] as [number, string][]) gold.addColorStop(k, c);
+  for (const [k, c] of [
+    [0, "#8a6430"],
+    [0.3, "#f1cf86"],
+    [0.5, "#9c7238"],
+    [0.72, "#e8c478"],
+    [1, "#7c5828"],
+  ] as [number, string][])
+    gold.addColorStop(k, c);
   g.strokeStyle = g.fillStyle = gold;
   g.lineCap = g.lineJoin = "round";
   const frame = (inset: number, width: number, r: number) => {
@@ -234,7 +267,12 @@ function paintedBack(): THREE.CanvasTexture {
     g.lineTo(x - rx, y);
     g.closePath();
   };
-  for (const [x, y] of [[58, 58], [W - 58, 58], [58, H - 58], [W - 58, H - 58]]) {
+  for (const [x, y] of [
+    [58, 58],
+    [W - 58, 58],
+    [58, H - 58],
+    [W - 58, H - 58],
+  ]) {
     diamond(x, y, 12, 12);
     g.fill();
   }
@@ -429,7 +467,9 @@ export function cardShadow(spread = 0.16, strength = 0.6): THREE.Mesh {
 }
 
 /** A glowing magic outline drawn on a plane slightly bigger than the card. */
-export function outlineMesh(color = new THREE.Color(1.0, 0.7, 0.3)): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
+export function outlineMesh(
+  color = new THREE.Color(1.0, 0.7, 0.3),
+): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
   const mat = new THREE.ShaderMaterial({
     uniforms: { uTime: { value: 0 }, uColor: { value: color }, uAmt: { value: 1 } },
     vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
@@ -694,8 +734,12 @@ export class CardSwarm {
 
   /** The atlas and the part of it that holds card i: something to show before a sharper image has arrived. */
   thumb(i: number): { map: THREE.Texture; rect: THREE.Vector4 } {
-    const w = CardSwarm.CW / 4096, h = CardSwarm.CH / 4096;
-    return { map: this.tex, rect: new THREE.Vector4((i % CardSwarm.COLS) * w, 1 - (Math.floor(i / CardSwarm.COLS) + 1) * h, w, h) };
+    const w = CardSwarm.CW / 4096,
+      h = CardSwarm.CH / 4096;
+    return {
+      map: this.tex,
+      rect: new THREE.Vector4((i % CardSwarm.COLS) * w, 1 - (Math.floor(i / CardSwarm.COLS) + 1) * h, w, h),
+    };
   }
 
   /** Show card i from its own, sharper image (one card at a time: the one under the pointer). */

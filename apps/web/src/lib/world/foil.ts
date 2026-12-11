@@ -10,23 +10,59 @@ import { CARD_H, cardFaceGeometry } from "./cards";
 
 /** The kit's holographic card look, with a brighter picture, softer spots and a rougher, wider rainbow. */
 const VALUES = {
-  "prism.pitch": 1765, "prism.grooveAngle": 120, "prism.pattern": "concentric", "prism.depth": 50, "prism.coverage": 1,
-  "prism.fan": 12, "prism.sigTheta": 0.3, "prism.sigPitch": 1.5, "prism.nc": 1.56, "prism.roughness": 0.6,
-  "prism.tint": "clear", "prism.waviness": 0, "prism.coatAlpha": 0.01, "prism.orangePeel": 0, "prism.seed": 291,
+  "prism.pitch": 1765,
+  "prism.grooveAngle": 120,
+  "prism.pattern": "concentric",
+  "prism.depth": 50,
+  "prism.coverage": 1,
+  "prism.fan": 12,
+  "prism.sigTheta": 0.3,
+  "prism.sigPitch": 1.5,
+  "prism.nc": 1.56,
+  "prism.roughness": 0.6,
+  "prism.tint": "clear",
+  "prism.waviness": 0,
+  "prism.coatAlpha": 0.01,
+  "prism.orangePeel": 0,
+  "prism.seed": 291,
 };
-const spot = (x: number, y: number, radiance: number, distanceM: number, sizeDeg: number) => ({ on: true, dir: { x, y }, radiance, distanceM, spd: "equal", sizeDeg });
+const spot = (x: number, y: number, radiance: number, distanceM: number, sizeDeg: number) => ({
+  on: true,
+  dir: { x, y },
+  radiance,
+  distanceM,
+  spd: "equal",
+  sizeDeg,
+});
 const STUDIO = {
-  panel: { on: true, dir: { x: -0.64, y: 0.22 }, radiance: 4, distanceM: 0.9, spd: "equal", widthDeg: 14, lengthDeg: 50 },
+  panel: {
+    on: true,
+    dir: { x: -0.64, y: 0.22 },
+    radiance: 4,
+    distanceM: 0.9,
+    spd: "equal",
+    widthDeg: 14,
+    lengthDeg: 50,
+  },
   spotA: spot(-0.6, 0.32, 600, 1, 1.5),
   spotB: spot(-0.26, -0.48, 300, 1.2, 2.5),
   spotC: spot(-0.65, 0.47, 1200, 1, 1),
-  ambient: { rims: 1, fill: 0.8, scrim: 0.5, cameraSide: 0.019, cameraTexture: 0.85, backdrop: 0.84, rotationDeg: -61 },
+  ambient: {
+    rims: 1,
+    fill: 0.8,
+    scrim: 0.5,
+    cameraSide: 0.019,
+    cameraTexture: 0.85,
+    backdrop: 0.84,
+    rotationDeg: -61,
+  },
   flash: { sizeMm: 11, distanceM: 0.33, radiance: 1500, spd: "equal" },
 };
 const EXPOSURE = 2;
 /** A hair inside the card beneath, whose smoothed outline then shows as the foil's edge. */
 const INSET = 0.994;
-const WIDE_MM = 63, HIGH_MM = 88;
+const WIDE_MM = 63,
+  HIGH_MM = 88;
 
 const VERTEX = /* glsl */ `
   uniform mat4 uHoloModel, uPrevModelMatrix; uniform float uToMetres;
@@ -75,8 +111,12 @@ void main() {`,
     pr.T2 = art; pr.onWhite = art * 1.2; }`,
     s,
   );
-  return swap("gl_FragColor = encodeCard(L);", `gl_FragColor = vec4(neutralTone(gamutMapLuma(L * ${EXPOSURE.toFixed(1)}, LUMA_SRGB)), 1.0);
-#include <colorspace_fragment>`, s);
+  return swap(
+    "gl_FragColor = encodeCard(L);",
+    `gl_FragColor = vec4(neutralTone(gamutMapLuma(L * ${EXPOSURE.toFixed(1)}, LUMA_SRGB)), 1.0);
+#include <colorspace_fragment>`,
+    s,
+  );
 }
 
 const nextFrame = () => new Promise<void>((res) => requestAnimationFrame(() => setTimeout(res, 0)));
@@ -140,12 +180,23 @@ export class FoilKit {
     shared.uBorderMode.value = 1;
     shared.uEdgeSilver.value = 0;
     shared.uWear.value = 0;
-    kit.applyWaves(shared, kit.buildWaves(kit.prism.relief(VALUES), { emboss: "none", pitchMm: 0.26, heightUm: 0.5, layer: "varnish" }, tier.waves));
+    kit.applyWaves(
+      shared,
+      kit.buildWaves(
+        kit.prism.relief(VALUES),
+        { emboss: "none", pitchMm: 0.26, heightUm: 0.5, layer: "varnish" },
+        tier.waves,
+      ),
+    );
     await nextFrame();
     const env = new kit.StudioEnv(renderer, tier.pmremSize);
     await nextFrame();
     // its surroundings' program is built off the main thread first: building it at the first capture stops the page
-    const room = env as unknown as { scene: THREE.Scene; cubeCam: THREE.CubeCamera; cubeRT: THREE.WebGLCubeRenderTarget };
+    const room = env as unknown as {
+      scene: THREE.Scene;
+      cubeCam: THREE.CubeCamera;
+      cubeRT: THREE.WebGLCubeRenderTarget;
+    };
     const before = renderer.getRenderTarget();
     renderer.setRenderTarget(room.cubeRT);
     const roomBuilt = renderer.compileAsync(room.scene, room.cubeCam.children[0] as THREE.Camera);
@@ -165,13 +216,22 @@ export class FoilKit {
       uRect: { value: new THREE.Vector4(0, 0, 1, 1) },
     };
     // over everything on the screen, whatever depth the frame left there
-    const material = new THREE.ShaderMaterial({ name: built.name, vertexShader: VERTEX, fragmentShader: adapt(built.fragmentShader), uniforms, toneMapped: false, depthTest: false, depthWrite: false });
+    const material = new THREE.ShaderMaterial({
+      name: built.name,
+      vertexShader: VERTEX,
+      fragmentShader: adapt(built.fragmentShader),
+      uniforms,
+      toneMapped: false,
+      depthTest: false,
+      depthWrite: false,
+    });
     built.dispose();
     const mesh = new THREE.Mesh(cardFaceGeometry(), material);
     mesh.raycast = () => {};
     mesh.matrixAutoUpdate = false;
     mesh.frustumCulled = false;
-    const full = new THREE.Matrix4(), inset = new THREE.Matrix4().makeScale(INSET, INSET, 1);
+    const full = new THREE.Matrix4(),
+      inset = new THREE.Matrix4().makeScale(INSET, INSET, 1);
 
     // compiled off the main thread, for the screen it will be drawn to
     const scene = this.scene;
@@ -187,9 +247,15 @@ export class FoilKit {
     await nextFrame();
 
     const lights = kit.emptyLightSet();
-    const model = uniforms.uHoloModel.value, prev = new THREE.Matrix4();
+    const model = uniforms.uHoloModel.value,
+      prev = new THREE.Matrix4();
     const prevLights = new Float32Array(12);
-    const at = new THREE.Vector3(), eyeAt = new THREE.Vector3(), turn = new THREE.Quaternion(), scale = new THREE.Vector3(), camTurn = new THREE.Quaternion(), unused = new THREE.Vector3();
+    const at = new THREE.Vector3(),
+      eyeAt = new THREE.Vector3(),
+      turn = new THREE.Quaternion(),
+      scale = new THREE.Vector3(),
+      camTurn = new THREE.Quaternion(),
+      unused = new THREE.Vector3();
     const rows = (m: THREE.Matrix4) => {
       const e = m.elements;
       return [e[0], e[4], e[8], e[1], e[5], e[9], e[2], e[6], e[10]];
@@ -213,7 +279,8 @@ export class FoilKit {
       model.makeRotationFromQuaternion(turn);
       // the rig of lights travels with the eye
       kit.computeLights(STUDIO, { mode: "tilt", pad: { x: 0, y: 0 } }, "black", camTurn, cam, lights);
-      for (let i = 0; i < 4; i++) if (lights.type[i] !== 0) tables.ensureLayer(kit.SPD_IDS[lights.spd[i]] ?? "equal");
+      for (let i = 0; i < 4; i++)
+        if (lights.type[i] !== 0) tables.ensureLayer(kit.SPD_IDS[lights.spd[i]] ?? "equal");
       if (this.fresh) {
         prev.copy(model);
         prevLights.set(lights.pos);
@@ -221,11 +288,22 @@ export class FoilKit {
       }
       env.apply(shared);
       kit.setEnvRotation(shared, STUDIO.ambient.rotationDeg, camTurn);
-      kit.updateFrameUniforms(shared, {
-        timeS: now, dtS: Math.min(0.1, now - last), cardRot: rows(model), prevCardRot: rows(prev),
-        modelMatrix: model.elements, prevModelMatrix: prev.elements,
-        lights, prevLightPos: prevLights, eta: kit.etaFrame(summary, lights, rows(model), cam, [0, 0, 0]), viewScale: { x: 1, y: 1 },
-      }, tier);
+      kit.updateFrameUniforms(
+        shared,
+        {
+          timeS: now,
+          dtS: Math.min(0.1, now - last),
+          cardRot: rows(model),
+          prevCardRot: rows(prev),
+          modelMatrix: model.elements,
+          prevModelMatrix: prev.elements,
+          lights,
+          prevLightPos: prevLights,
+          eta: kit.etaFrame(summary, lights, rows(model), cam, [0, 0, 0]),
+          viewScale: { x: 1, y: 1 },
+        },
+        tier,
+      );
       last = now;
       prev.copy(model);
       prevLights.set(lights.pos);
@@ -248,7 +326,9 @@ export class FoilKit {
         res();
       };
     });
-    const program = (renderer.properties.get(material) as { currentProgram?: { diagnostics?: { runnable: boolean } } }).currentProgram;
+    const program = (
+      renderer.properties.get(material) as { currentProgram?: { diagnostics?: { runnable: boolean } } }
+    ).currentProgram;
     if (program?.diagnostics?.runnable === false) throw new Error("foil: the shader does not build here");
     this.fresh = true;
     this.ready = true;

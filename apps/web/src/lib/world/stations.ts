@@ -1,10 +1,31 @@
 import * as THREE from "three";
-import { CARD_H, CARD_W, CardSwarm, type ProtoCard, type ProtoData, backTexture, cardMesh, cardShadow, closeUp, large, outlineMesh, stackGeometry } from "./cards";
-import { GOLD, MANA, mulberry32 } from "./fx";
+import {
+  backTexture,
+  CARD_H,
+  CARD_W,
+  CardSwarm,
+  cardMesh,
+  cardShadow,
+  closeUp,
+  large,
+  outlineMesh,
+  type ProtoCard,
+  type ProtoData,
+  stackGeometry,
+} from "./cards";
 import type { FoilKit } from "./foil";
-import { Gyro, ORB_KEYS, type Textures, circleLayers, floorWithCircle, polishFloor, turnCircles } from "./hall";
-import { Jewel, archPath, carvedDrum, paintedStream } from "./props";
-import { WING_TONES, Wing, agedGold, carvedStone, chamberStone } from "./room";
+import { GOLD, MANA, mulberry32 } from "./fx";
+import {
+  circleLayers,
+  floorWithCircle,
+  Gyro,
+  ORB_KEYS,
+  polishFloor,
+  type Textures,
+  turnCircles,
+} from "./hall";
+import { archPath, carvedDrum, Jewel, paintedStream } from "./props";
+import { agedGold, carvedStone, chamberStone, WING_TONES, Wing } from "./room";
 
 export interface Panel {
   kind: "card" | "commander" | "deck" | "pod" | "lab";
@@ -111,11 +132,18 @@ class Focus {
   private from = new THREE.Matrix4();
   private k = 0;
   private dir = 0;
-  private spin = 0;
-  constructor(private readonly root: THREE.Group, private readonly ctx: StationCtx) {
+  constructor(
+    private readonly root: THREE.Group,
+    private readonly ctx: StationCtx,
+  ) {
     this.outline.visible = false;
   }
-  open(card: ProtoCard, fromWorld: THREE.Matrix4, holo: boolean, thumb: { map: THREE.Texture; rect: THREE.Vector4 }) {
+  open(
+    card: ProtoCard,
+    fromWorld: THREE.Matrix4,
+    holo: boolean,
+    thumb: { map: THREE.Texture; rect: THREE.Vector4 },
+  ) {
     this.close(true);
     const mesh = cardMesh(null);
     const u = mesh.material.uniforms;
@@ -145,7 +173,6 @@ class Focus {
     this.from.copy(fromWorld);
     this.k = 0;
     this.dir = 1;
-    this.spin = 0;
     this.active = true;
   }
   close(instant = false) {
@@ -169,8 +196,12 @@ class Focus {
     const e = this.k < 0.5 ? 4 * this.k ** 3 : 1 - (-2 * this.k + 2) ** 3 / 2;
     const cam = this.ctx.camera;
     // upright screens: centred and closer, since the panel sits below instead of beside
-    const target = (this.ctx.upright() ? new THREE.Vector3(0, 0, -3.6) : new THREE.Vector3(-0.5, -0.02, -3.6)).applyMatrix4(cam.matrixWorld);
-    const p0 = new THREE.Vector3(), q0 = new THREE.Quaternion(), s0 = new THREE.Vector3();
+    const target = (
+      this.ctx.upright() ? new THREE.Vector3(0, 0, -3.6) : new THREE.Vector3(-0.5, -0.02, -3.6)
+    ).applyMatrix4(cam.matrixWorld);
+    const p0 = new THREE.Vector3(),
+      q0 = new THREE.Quaternion(),
+      s0 = new THREE.Vector3();
     this.from.decompose(p0, q0, s0);
     const inv = new THREE.Matrix4().copy(this.root.matrixWorld).invert();
     const tLocal = target.applyMatrix4(inv);
@@ -223,32 +254,63 @@ const mvOf = (mc: string) => {
 /** The shape of the storm vortex: lengths in the scene's units, angles in radians. */
 const VX = {
   /** About one arm for every `perArm` cards shown, within these bounds; an arm is up to `maxLanes` files of `perLane` cards. */
-  perArm: 80, minArms: 5, maxArms: 7, perLane: 26, maxLanes: 3,
+  perArm: 80,
+  minArms: 5,
+  maxArms: 7,
+  perLane: 26,
+  maxLanes: 3,
   /** The clear middle round the gyroscope, and how far out the arms reach. */
-  Rin: 2.4, Rout: 5.9,
+  Rin: 2.4,
+  Rout: 5.9,
   /** Between the files of an arm (in card widths), the dark lane between two arms, the least and most from card to card. */
-  lane: 1.03, gap: 1.1, dmin: 0.1, dmax: 0.62, show: 0.27,
+  lane: 1.03,
+  gap: 1.1,
+  dmin: 0.1,
+  dmax: 0.62,
+  show: 0.27,
   /** How far in front of the next an overlapping card must stand. */
   clear: 0.04,
   /** Below `roomy` cards they grow, up to `maxZoom`; an upright screen shows them at `sizeUp`. */
-  roomy: 300, maxZoom: 1.6, size: 0.6, sizeUp: 0.7,
+  roomy: 300,
+  maxZoom: 1.6,
+  size: 0.6,
+  sizeUp: 0.7,
   /** A card at the head of an arm against one at its end; a crowded arm's cards against a thin one's. */
-  head: 1.16, tail: 0.74, crowd: 0.8,
+  head: 1.16,
+  tail: 0.74,
+  crowd: 0.8,
   /** The swell that runs out along the arms: its height, its speed, how much the cards tip with it; and the roll. */
-  swell: 0.42, swellUp: 0.2, flow: 1.1, tip: 0.1, lean: -0.1, roll: 0.014, rollJ: 0.1,
+  swell: 0.42,
+  swellUp: 0.2,
+  flow: 1.1,
+  tip: 0.1,
+  lean: -0.1,
+  roll: 0.014,
+  rollJ: 0.1,
   /** Its turning at rest. */
   spin: 0.055,
   /** Drawn out sideways to the screen's width less `sideGap`, within these bounds; and its depth, wide and upright. */
-  sideGap: 1.6, minWide: 0.52, maxWide: 1.9, deep: 0.76, deepUp: 0.74,
+  sideGap: 1.6,
+  minWide: 0.52,
+  maxWide: 1.9,
+  deep: 0.76,
+  deepUp: 0.74,
   /** How much further a card far from the eye comes out when the pointer is on it. */
   pull: 0.3,
   /** The far side darkens: from this far behind the middle, down to this, by this far behind. */
-  fadeFrom: 0, fadeFloor: 0.5, fadeTo: 6,
+  fadeFrom: 0,
+  fadeFloor: 0.5,
+  fadeTo: 6,
   /** Up to this many cards stand in one row round the front instead. */
   few: 10,
 };
 
-export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCtx, origin: THREE.Vector3): Station {
+export function collectionStation(
+  tex: Textures,
+  data: ProtoData,
+  ctx: StationCtx,
+  origin: THREE.Vector3,
+): Station {
   const stage = stageBase(tex, origin, 0, ctx.lite);
   const g = stage.g;
   const swarm = new CardSwarm(data.cards, ctx.lite);
@@ -278,7 +340,9 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
       return;
     }
     // a moment's wait, so sweeping the pointer over the wall does not fetch every card it crosses
-    if (rest < 0 || restFor < 0 || (restFor += dt) < 0.12) return;
+    if (rest < 0 || restFor < 0) return;
+    restFor += dt;
+    if (restFor < 0.12) return;
     restFor = -1;
     const i = rest;
     closeUp(cards[i].img)
@@ -288,7 +352,11 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
       .catch(() => {});
   };
   // current transform per card, eased toward a per-mode target each frame
-  const cur = cards.map(() => ({ p: new THREE.Vector3((rnd() - 0.5) * 30, (rnd() - 0.5) * 20, -10), q: new THREE.Quaternion(), s: 0.62 }));
+  const cur = cards.map(() => ({
+    p: new THREE.Vector3((rnd() - 0.5) * 30, (rnd() - 0.5) * 20, -10),
+    q: new THREE.Quaternion(),
+    s: 0.62,
+  }));
   const match: boolean[] = cards.map(() => true);
   let slotGroup: number[] = cards.map(() => 0); // index within colour group among matches
   let slotAll: number[] = cards.map((_, i) => i); // index among matches in sort order
@@ -365,7 +433,8 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
     };
     const k = key[f.sort];
     idx.sort((a, b) => {
-      const x = k(a), y = k(b);
+      const x = k(a),
+        y = k(b);
       return typeof x === "string" ? x.localeCompare(y as string) : (x as number) - (y as number);
     });
     groupCount = [0, 0, 0, 0, 0, 0, 0];
@@ -406,18 +475,25 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
     few = matches <= VX.few;
     const want = THREE.MathUtils.clamp(Math.round(matches / VX.perArm), VX.minArms, VX.maxArms);
     const arms = groupCount.map((n) => (n ? Math.max(1, Math.round((n / Math.max(1, matches)) * want)) : 0));
-    armZoom = THREE.MathUtils.clamp(Math.sqrt(VX.roomy / Math.max(1, matches)), 1, VX.maxZoom) * (tall ? VX.sizeUp : 1);
+    armZoom =
+      THREE.MathUtils.clamp(Math.sqrt(VX.roomy / Math.max(1, matches)), 1, VX.maxZoom) *
+      (tall ? VX.sizeUp : 1);
     const firstFile: number[][] = [];
     const lanes: number[] = [];
     files = 0;
-    let out = 0, arm = 0;
+    let out = 0,
+      arm = 0;
     fileCards.fill(0);
     for (let gi = 0; gi < 7; gi++) {
       firstFile.push([]);
       const inArm = groupCount[gi] / Math.max(1, arms[gi]);
       lanes.push(tall ? 1 : THREE.MathUtils.clamp(Math.round(inArm / VX.perLane), 1, VX.maxLanes));
       // a crowded arm's cards are smaller, so that it is no broader than a thin one
-      const size = THREE.MathUtils.clamp(Math.sqrt((VX.perLane * lanes[gi]) / Math.max(1, inArm)), VX.crowd, 1.12);
+      const size = THREE.MathUtils.clamp(
+        Math.sqrt((VX.perLane * lanes[gi]) / Math.max(1, inArm)),
+        VX.crowd,
+        1.12,
+      );
       for (let a = 0; a < arms[gi]; a++, arm++) {
         firstFile[gi].push(files);
         for (let l = 0; l < lanes[gi]; l++, files++) {
@@ -444,7 +520,12 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
   };
   /** How large a card is at a point `along` file f, against the usual. */
   const sizeAt = (f: number, along: number) =>
-    fileSize[f] * THREE.MathUtils.lerp(VX.head, VX.tail, THREE.MathUtils.smoothstep(along / Math.max(0.01, fileReach[f] * 0.77), 0, 1));
+    fileSize[f] *
+    THREE.MathUtils.lerp(
+      VX.head,
+      VX.tail,
+      THREE.MathUtils.smoothstep(along / Math.max(0.01, fileReach[f] * 0.77), 0, 1),
+    );
   /**
    * The swell: where it is in its rise and fall, this far out and this far round. It is one wave over the whole vortex,
    * so that cards near each other ride it together whichever arm they are in.
@@ -457,7 +538,13 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
     const r = armIn + armTurn * th;
     const a = fileAngle[f] - th + spin;
     swellHere = swellAt(r, a);
-    return out.set(Math.cos(a) * r * reach.x, Math.sin(a) * r * reach.y, (Math.sin(swellHere) + 0.3 * Math.sin(swellHere * 2.3)) * (tall ? VX.swellUp : VX.swell) * Math.min(1, (r - armIn) / 1.5 + 0.3));
+    return out.set(
+      Math.cos(a) * r * reach.x,
+      Math.sin(a) * r * reach.y,
+      (Math.sin(swellHere) + 0.3 * Math.sin(swellHere * 2.3)) *
+        (tall ? VX.swellUp : VX.swell) *
+        Math.min(1, (r - armIn) / 1.5 + 0.3),
+    );
   };
   let swellHere = 0; // the swell at the point last asked for
   /** How a card there is tipped by the swell: back, and aside. */
@@ -476,8 +563,9 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
     const widen = Math.max(1, (1.13 * VX.head) / VX.lane / reach.x);
     armTurn = (turns * unit * widen) / (Math.PI * 2);
     armIn = Math.max(VX.Rin, (unit * 1.2 * files) / (Math.PI * 2 * reach.x));
-    const most = Math.max(0.5, ((VX.Rout * VX.Rout - armIn * armIn) / (2 * armTurn)));
-    const cosTilt = Math.cos(vortex.rotation.x), sinTilt = Math.sin(vortex.rotation.x);
+    const most = Math.max(0.5, (VX.Rout * VX.Rout - armIn * armIn) / (2 * armTurn));
+    const cosTilt = Math.cos(vortex.rotation.x),
+      sinTilt = Math.sin(vortex.rotation.x);
     for (let f = 0; f < files; f++) {
       fileAngle[f] = Math.PI / 2 + (fileOut[f] / turns) * Math.PI * 2;
       const n = Math.max(1, fileCards[f]);
@@ -492,8 +580,11 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
         filePoint(f, (m + 1) * ds, pb);
         // which way a card here faces, in the scene: square to the screen but for the swell
         // (the tips are small: near enough their own sines)
-        const nx = tipAside(swellHere), ny = -tipBack(swellHere);
-        const dx = pb.x - pa.x, dy = pb.y - pa.y, dz = pb.z - pa.z;
+        const nx = tipAside(swellHere),
+          ny = -tipBack(swellHere);
+        const dx = pb.x - pa.x,
+          dy = pb.y - pa.y,
+          dz = pb.z - pa.z;
         across[m] = Math.max(1e-4, Math.abs(dx) / ds);
         // how far the next card along would stand in front of this one or behind it
         back[m] = Math.abs(dx * nx + dy * (ny * cosTilt + sinTilt) + dz * (cosTilt - ny * sinTilt)) / ds;
@@ -508,7 +599,8 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
       const within = Math.ceil((0.75 * unit * fileSize[f]) / (reach.x * ds));
       for (let m = 0; m < SAMPLES; m++) {
         let least = back[m];
-        for (let q = Math.max(0, m - within); q <= Math.min(SAMPLES - 1, m + within); q++) least = Math.min(least, back[q]);
+        for (let q = Math.max(0, m - within); q <= Math.min(SAMPLES - 1, m + within); q++)
+          least = Math.min(least, back[q]);
         depth[m] = Math.max(1e-4, least);
       }
       // moving them apart lengthens the file: the rest then stand closer, until all are on it again
@@ -520,7 +612,11 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
           // never so close that only an edge of each shows
           const here = Math.max(VX.show * VX.size * size, step * paced[m]);
           // apart sideways by a card's width, unless one already stands clear of the other in depth
-          const apart = Math.max(1, 1.3 * Math.min((VX.size * size * 1.04) / (here * across[m]), (VX.clear * size) / (here * depth[m])));
+          const apart = Math.max(
+            1,
+            1.3 *
+              Math.min((VX.size * size * 1.04) / (here * across[m]), (VX.clear * size) / (here * depth[m])),
+          );
           count += ds / (here * apart);
           fileCount[f * (SAMPLES + 1) + m + 1] = count;
         }
@@ -534,8 +630,13 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
   const alongFile = (f: number, n: number): number => {
     const at = f * (SAMPLES + 1);
     const ds = fileReach[f] / SAMPLES;
-    let lo = 0, hi = SAMPLES;
-    if (n >= fileCount[at + hi]) return fileReach[f] + ((n - fileCount[at + hi]) * ds) / Math.max(1e-4, fileCount[at + hi] - fileCount[at + hi - 1]);
+    let lo = 0,
+      hi = SAMPLES;
+    if (n >= fileCount[at + hi])
+      return (
+        fileReach[f] +
+        ((n - fileCount[at + hi]) * ds) / Math.max(1e-4, fileCount[at + hi] - fileCount[at + hi - 1])
+      );
     while (hi - lo > 1) {
       const mid = (lo + hi) >> 1;
       if (fileCount[at + mid] <= n) lo = mid;
@@ -549,12 +650,16 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
   const tq = new THREE.Quaternion();
   const dummy = new THREE.Object3D();
   const groupPose = {
-    vortex: storm ? { p: new THREE.Vector3(0, 4.2, 0), rx: -0.87 } : { p: new THREE.Vector3(0, 4.0, 4.5), rx: -0.3 },
+    vortex: storm
+      ? { p: new THREE.Vector3(0, 4.2, 0), rx: -0.87 }
+      : { p: new THREE.Vector3(0, 4.0, 4.5), rx: -0.3 },
     wall: { p: new THREE.Vector3(0, 3.9, 8.4), rx: 0 },
     curve: { p: new THREE.Vector3(0, 5.0, 6.6), rx: -0.08 },
   };
   const uprightPose = {
-    vortex: storm ? { p: new THREE.Vector3(0, 5.1, 2.4), rx: -0.55 } : { p: new THREE.Vector3(0, 4.0, 1.5), rx: -0.3 },
+    vortex: storm
+      ? { p: new THREE.Vector3(0, 5.1, 2.4), rx: -0.55 }
+      : { p: new THREE.Vector3(0, 4.0, 1.5), rx: -0.3 },
     wall: { p: new THREE.Vector3(0, 4.7, 7.6), rx: 0 },
     curve: { p: new THREE.Vector3(0, 4.6, -3.5), rx: -0.08 },
   };
@@ -567,7 +672,10 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
         const n = slotAll[i];
         const size = VX.size * armZoom * 1.15;
         const r = 3.3;
-        const step = Math.min((Math.PI * 2) / Math.max(1, matches), Math.max(0.3, (size * 1.12) / (r * reach.x)));
+        const step = Math.min(
+          (Math.PI * 2) / Math.max(1, matches),
+          Math.max(0.3, (size * 1.12) / (r * reach.x)),
+        );
         const a = -Math.PI / 2 + (n - (matches - 1) / 2) * step;
         const w = t * 0.8 - n * 0.9;
         tp.set(Math.cos(a) * r * reach.x, Math.sin(a) * r * reach.y, Math.sin(w) * 0.08);
@@ -625,7 +733,7 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
       const c = colOf(i);
       const k = slotMv[i];
       tp.set((c - 4) * 0.98, -2.1 + k * stackStep, -k * 0.012);
-      te.set(-0.12, 0, (j[0] * 0.05));
+      te.set(-0.12, 0, j[0] * 0.05);
     }
     tq.setFromEuler(te);
     return scale;
@@ -683,7 +791,10 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
         const far = toCam.subVectors(camLocal, c.p).length();
         toCam.divideScalar(far);
         // a card deep in the storm comes further out of it
-        dummy.position.addScaledVector(toCam, h * (0.75 + (storm && mode === "vortex" ? VX.pull * Math.max(0, far - 11) : 0)));
+        dummy.position.addScaledVector(
+          toCam,
+          h * (0.75 + (storm && mode === "vortex" ? VX.pull * Math.max(0, far - 11) : 0)),
+        );
         // and turns square to the eye
         dummy.quaternion.slerp(storm && mode === "vortex" ? unTilt : tq.identity(), h * 0.6);
       }
@@ -693,7 +804,8 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
     }
     swarm.mesh.instanceMatrix.needsUpdate = true;
     // the curve's piles are slivers of cards lying close: full shadows would turn them black
-    if (storm && mode === "vortex") swarm.setView(camLocal.distanceTo(origin0), 0.65, VX.fadeFrom, VX.fadeFloor, VX.fadeTo);
+    if (storm && mode === "vortex")
+      swarm.setView(camLocal.distanceTo(origin0), 0.65, VX.fadeFrom, VX.fadeFloor, VX.fadeTo);
     else swarm.setView(camLocal.distanceTo(origin0), mode === "curve" ? 0.1 : 0.65);
     // the gyroscope holds a light: hiding the whole of it would change the light count, and three then rebuilds every lit
     // material while the picture freezes
@@ -729,7 +841,8 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
   /** Holds up the card d places on in the current order (the first one when none is held). */
   const turn = (d: number): boolean => {
     if (!matches) return false;
-    const n = focus.active && selected >= 0 && match[selected] ? (slotAll[selected] + d + matches) % matches : 0;
+    const n =
+      focus.active && selected >= 0 && match[selected] ? (slotAll[selected] + d + matches) % matches : 0;
     const i = cards.findIndex((_, j) => match[j] && slotAll[j] === n);
     if (i < 0) return false;
     hold(i);
@@ -741,7 +854,10 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
     id: "collection",
     name: "Collection",
     group: g,
-    view: { pos: new THREE.Vector3(0, 5.2, 15.5).add(origin), target: new THREE.Vector3(0, 3.9, 0).add(origin) },
+    view: {
+      pos: new THREE.Vector3(0, 5.2, 15.5).add(origin),
+      target: new THREE.Vector3(0, 3.9, 0).add(origin),
+    },
     show: stage.show,
     enter() {
       stage.arrive();
@@ -754,7 +870,8 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
     update(dt, t) {
       stage.tick(dt, t);
       core.update(dt, t);
-      for (let i = 0; i < N; i++) swarm.hover[i] += ((i === hovered ? 1 : 0) - swarm.hover[i]) * Math.min(1, dt * 10);
+      for (let i = 0; i < N; i++)
+        swarm.hover[i] += ((i === hovered ? 1 : 0) - swarm.hover[i]) * Math.min(1, dt * 10);
       swarm.update(t, dt);
       layout(dt, t);
       sharpen(dt);
@@ -765,7 +882,9 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
         hovered = -1;
         return;
       }
-      const hit = ctx.raycaster.intersectObject(swarm.mesh, false).find((h) => h.instanceId != null && swarm.diss[h.instanceId] < 0.5);
+      const hit = ctx.raycaster
+        .intersectObject(swarm.mesh, false)
+        .find((h) => h.instanceId != null && swarm.diss[h.instanceId] < 0.5);
       const id = hit?.instanceId ?? -1;
       if (id !== hovered && id >= 0) ctx.sfx("rustle");
       hovered = id;
@@ -806,7 +925,11 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
     },
     anchors() {
       if (mode !== "curve") return [];
-      return MV_LABELS.map((l, c) => ({ pos: vortex.localToWorld(new THREE.Vector3((c - 4) * 0.98, -2.62, 0.3)), text: `${l}`, sub: `${mvCount[c]}` }));
+      return MV_LABELS.map((l, c) => ({
+        pos: vortex.localToWorld(new THREE.Vector3((c - 4) * 0.98, -2.62, 0.3)),
+        text: `${l}`,
+        sub: `${mvCount[c]}`,
+      }));
     },
   };
 }
@@ -847,11 +970,19 @@ function fanStation(opts: {
     const m = cardMesh(c.img);
     if (opts.boxes) {
       const depth = 0.5;
-      const side = new THREE.MeshStandardMaterial({ color: 0x241c14, metalness: 0.4, roughness: 0.55, map: brassMap });
+      const side = new THREE.MeshStandardMaterial({
+        color: 0x241c14,
+        metalness: 0.4,
+        roughness: 0.55,
+        map: brassMap,
+      });
       const box = new THREE.Mesh(new THREE.BoxGeometry(CARD_W * 1.08, CARD_H * 1.06, depth), side);
       box.position.z = -depth / 2 - 0.02;
       node.add(box);
-      const trim = new THREE.Mesh(new THREE.BoxGeometry(CARD_W * 1.12, 0.06, depth * 1.04), new THREE.MeshStandardMaterial({ color: 0xd9a55a, metalness: 1, roughness: 0.3 }));
+      const trim = new THREE.Mesh(
+        new THREE.BoxGeometry(CARD_W * 1.12, 0.06, depth * 1.04),
+        new THREE.MeshStandardMaterial({ color: 0xd9a55a, metalness: 1, roughness: 0.3 }),
+      );
       trim.position.set(0, CARD_H * 0.53, -depth / 2);
       node.add(trim);
       const trim2 = trim.clone();
@@ -887,7 +1018,10 @@ function fanStation(opts: {
     id: opts.id,
     name: opts.name,
     group: g,
-    view: { pos: new THREE.Vector3(0, 4.3, 9.5).add(origin), target: new THREE.Vector3(0, 3.0, 0).add(origin) },
+    view: {
+      pos: new THREE.Vector3(0, 4.3, 9.5).add(origin),
+      target: new THREE.Vector3(0, 3.0, 0).add(origin),
+    },
     show: stage.show,
     enter() {
       stage.arrive();
@@ -906,10 +1040,18 @@ function fanStation(opts: {
         const R = opts.boxes ? 9 : 7.5;
         const near = Math.max(0, 1 - ad);
         if (opts.boxes) {
-          node.position.set(Math.sin(th) * R, Math.sin(t * 0.9 + i) * 0.08, -(1 - Math.cos(th)) * R + near * 1.6);
+          node.position.set(
+            Math.sin(th) * R,
+            Math.sin(t * 0.9 + i) * 0.08,
+            -(1 - Math.cos(th)) * R + near * 1.6,
+          );
           node.rotation.set(0, -th * 0.9, 0);
         } else {
-          node.position.set(Math.sin(th) * R, (Math.cos(th) - 1) * R - ad * 0.05 + near * 0.15, -ad * 0.32 + near * 1.5);
+          node.position.set(
+            Math.sin(th) * R,
+            (Math.cos(th) - 1) * R - ad * 0.05 + near * 0.15,
+            -ad * 0.32 + near * 1.5,
+          );
           node.rotation.set(0, 0, -th);
         }
         if (Math.abs(i - sel) < 0.5) {
@@ -922,7 +1064,10 @@ function fanStation(opts: {
         node.visible = ad < 6;
         const mat = (meshes[i] as ReturnType<typeof cardMesh>).material;
         // the card in front shows its true colours; the others sit back in the shade
-        mat.uniforms.uBright.value = Math.min(1, 0.3 + near * 0.7 + (ad < 1.5 ? 0.12 : 0) - Math.min(0.14, ad * 0.03));
+        mat.uniforms.uBright.value = Math.min(
+          1,
+          0.3 + near * 0.7 + (ad < 1.5 ? 0.12 : 0) - Math.min(0.14, ad * 0.03),
+        );
       });
       const selNode = nodes[sel];
       if (outline.parent !== meshes[sel]) meshes[sel].add(outline);
@@ -932,7 +1077,9 @@ function fanStation(opts: {
     },
     hover() {
       // a card put away (out of the fan's reach) is not drawn, so it cannot be pointed at either
-      const hit = ctx.raycaster.intersectObjects(meshes, false).find((h) => h.object.parent?.visible !== false);
+      const hit = ctx.raycaster
+        .intersectObjects(meshes, false)
+        .find((h) => h.object.parent?.visible !== false);
       const id = hit ? (hit.object.userData.index as number) : -1;
       if (id !== hovered && id >= 0 && id !== sel) ctx.sfx("rustle");
       hovered = id;
@@ -959,7 +1106,12 @@ function fanStation(opts: {
   };
 }
 
-export function commandersStation(tex: Textures, data: ProtoData, ctx: StationCtx, origin: THREE.Vector3): Station {
+export function commandersStation(
+  tex: Textures,
+  data: ProtoData,
+  ctx: StationCtx,
+  origin: THREE.Vector3,
+): Station {
   return fanStation({
     id: "commanders",
     name: "Commanders",
@@ -986,8 +1138,19 @@ export function commandersStation(tex: Textures, data: ProtoData, ctx: StationCt
   });
 }
 
-export function decksStation(tex: Textures, data: ProtoData, ctx: StationCtx, origin: THREE.Vector3): Station {
-  const picks = ["Edgar Markov", "Atraxa, Praetors' Voice", "Korvold, Fae-Cursed King", "Krenko, Mob Boss", "Muldrotha, the Gravetide"];
+export function decksStation(
+  tex: Textures,
+  data: ProtoData,
+  ctx: StationCtx,
+  origin: THREE.Vector3,
+): Station {
+  const picks = [
+    "Edgar Markov",
+    "Atraxa, Praetors' Voice",
+    "Korvold, Fae-Cursed King",
+    "Krenko, Mob Boss",
+    "Muldrotha, the Gravetide",
+  ];
   const pool = [...data.commanders, ...data.cards];
   const items: ProtoCard[] = picks.map((n) => pool.find((c) => c.n === n)).filter((c): c is ProtoCard => !!c);
   for (const c of data.commanders) if (items.length < 7 && !items.includes(c)) items.push(c);
@@ -1021,7 +1184,13 @@ type V3 = [number, number, number];
  * How the Pod and the Lab sit in the picture. They are looked at from one place for wide screens and one for upright
  * ones; the panel's width (the page's CSS) is left free beside them, and what does not fit the rest is drawn smaller.
  */
-function framing(ctx: StationCtx, origin: THREE.Vector3, need: number, wide: { pos: V3; target: V3 }, upright: { pos: V3; target: V3 }) {
+function framing(
+  ctx: StationCtx,
+  origin: THREE.Vector3,
+  need: number,
+  wide: { pos: V3; target: V3 },
+  upright: { pos: V3; target: V3 },
+) {
   const at = (v: V3) => new THREE.Vector3(...v).add(origin);
   const a = { pos: at(wide.pos), target: at(wide.target) };
   const b = { pos: at(upright.pos), target: at(upright.target) };
@@ -1073,9 +1242,22 @@ export function podStation(tex: Textures, ctx: StationCtx, origin: THREE.Vector3
   put(new THREE.CylinderGeometry(2.75, 3.05, 0.4, round), stoneDark, 0.2);
   put(carvedDrum({ radius: 2.55, height: 0.9, unit: 0.9, turn: 0.1, segments: round }), carved, 0.4);
   put(new THREE.CylinderGeometry(3.25, 3.0, 0.3, round), stone, 1.45);
-  g.add(goldRing(gold, 2.6, 0.43, 0.05, round), goldRing(gold, 2.6, 1.28, 0.05, round), goldRing(gold, 3.22, 1.6, 0.035, round));
+  g.add(
+    goldRing(gold, 2.6, 0.43, 0.05, round),
+    goldRing(gold, 2.6, 1.28, 0.05, round),
+    goldRing(gold, 3.22, 1.6, 0.035, round),
+  );
   const tableCircles = tex.circleLayers.map((map, i) => {
-    const c = new THREE.Mesh(new THREE.PlaneGeometry(6.1, 6.1), new THREE.MeshBasicMaterial({ map, color: GOLD.clone().multiplyScalar(0.9), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const c = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.1, 6.1),
+      new THREE.MeshBasicMaterial({
+        map,
+        color: GOLD.clone().multiplyScalar(0.9),
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
     c.rotation.x = -Math.PI / 2;
     c.position.y = 1.606 + i * 0.001;
     g.add(c);
@@ -1106,7 +1288,12 @@ export function podStation(tex: Textures, ctx: StationCtx, origin: THREE.Vector3
   edgeMap.colorSpace = THREE.SRGBColorSpace;
   const paper = new THREE.MeshStandardMaterial({ map: edgeMap, roughness: 0.8 });
   // matt, and a little held back: under the gems' lamps a glossier one washes out to a pale glare
-  const back = new THREE.MeshStandardMaterial({ map: backTexture(), color: 0x8c8c8c, roughness: 0.95, envMapIntensity: 0.15 });
+  const back = new THREE.MeshStandardMaterial({
+    map: backTexture(),
+    color: 0x8c8c8c,
+    roughness: 0.95,
+    envMapIntensity: 0.15,
+  });
   const deckGeo = stackGeometry(0.74, 0.26);
   const shaft = carvedDrum({ radius: 0.5, height: 1.2, unit: 1.2, turn: 0.82, segments: ctx.lite ? 16 : 28 });
   const base = new THREE.CylinderGeometry(0.62, 0.8, 0.3, 28);
@@ -1145,24 +1332,45 @@ export function podStation(tex: Textures, ctx: StationCtx, origin: THREE.Vector3
 
   // every pair meets once: [deck, deck, how often the first wins]
   const pairs: [number, number, number][] = [
-    [0, 1, 0.62], [0, 3, 0.48], [0, 2, 0.55], [1, 3, 0.58], [1, 2, 0.7], [3, 2, 0.4],
+    [0, 1, 0.62],
+    [0, 3, 0.48],
+    [0, 2, 0.55],
+    [1, 3, 0.58],
+    [1, 2, 0.7],
+    [3, 2, 0.4],
   ];
-  const frame = framing(ctx, origin, 12.2, { pos: [0, 8.0, 13.6], target: [0, 2.3, 0] }, { pos: [0, 8.0, 13.4], target: [0, 1.3, 0] });
+  const frame = framing(
+    ctx,
+    origin,
+    12.2,
+    { pos: [0, 8.0, 13.6], target: [0, 2.3, 0] },
+    { pos: [0, 8.0, 13.4], target: [0, 1.3, 0] },
+  );
   const eye = frame.view().pos.clone().sub(origin);
   // the favoured deck's element streams across to the other: the wider and brighter, the more one-sided
   const streams = pairs.map(([a, b, w], k) => {
-    const from = w >= 0.5 ? a : b, to = w >= 0.5 ? b : a;
+    const from = w >= 0.5 ? a : b,
+      to = w >= 0.5 ? b : a;
     const edge = Math.abs(w - 0.5);
-    const start = new THREE.Vector3(seats[from].x, GEM_Y, seats[from].z), end = new THREE.Vector3(seats[to].x, GEM_Y, seats[to].z);
+    const start = new THREE.Vector3(seats[from].x, GEM_Y, seats[from].z),
+      end = new THREE.Vector3(seats[to].x, GEM_Y, seats[to].z);
     // the two that cross the table pass over each other; the four along its sides swing out round it
     const across = Math.abs(a - b) === 2;
-    const path = archPath(start.lerp(end, 0.03), end, across ? (a === 0 ? 0.4 : 0.95) : 0.3, across ? 0 : 0.55, ctx.lite ? 20 : 40);
+    const path = archPath(
+      start.lerp(end, 0.03),
+      end,
+      across ? (a === 0 ? 0.4 : 0.95) : 0.3,
+      across ? 0 : 0.55,
+      ctx.lite ? 20 : 40,
+    );
     const mesh = paintedStream(tex, decks[from].gem, path, 0.5 + edge * 5.5, eye, k * 1.7 + 1);
     mesh.renderOrder = 2 + Math.max(seats[a].z, seats[b].z) * 0.05 + k * 0.01;
     g.add(mesh);
     return { mesh, strength: 0.4 + edge * 3, k };
   });
-  const rows = pairs.map(([a, b, w]) => [`${decks[a].name} vs ${decks[b].name}`, `${Math.round(w * 100)}%`] as [string, string]);
+  const rows = pairs.map(
+    ([a, b, w]) => [`${decks[a].name} vs ${decks[b].name}`, `${Math.round(w * 100)}%`] as [string, string],
+  );
   return {
     id: "pod",
     name: "Pod",
@@ -1174,7 +1382,13 @@ export function podStation(tex: Textures, ctx: StationCtx, origin: THREE.Vector3
     show: stage.show,
     enter() {
       stage.arrive();
-      ctx.panel({ kind: "pod", title: "Friday pod", rows, actions: ["Run matchups", "Change decks"], note: "Sample numbers. Each stream runs from the favoured deck; wider is more one-sided." });
+      ctx.panel({
+        kind: "pod",
+        title: "Friday pod",
+        rows,
+        actions: ["Run matchups", "Change decks"],
+        note: "Sample numbers. Each stream runs from the favoured deck; wider is more one-sided.",
+      });
     },
     exit() {
       ctx.panel(null);
@@ -1217,8 +1431,14 @@ export function labStation(tex: Textures, ctx: StationCtx, origin: THREE.Vector3
   // The kill turn, one column for each turn from FIRST_TURN on: the share of games that ended on it. A column is the
   // pillars' carved stone, one gold band for every 5% of games, so its height can be counted.
   const dist = [0.01, 0.04, 0.09, 0.16, 0.2, 0.14, 0.12, 0.09, 0.07, 0.04, 0.03, 0.01];
-  const FIRST_TURN = 3, BAND = 0.05, UNIT = 1.0, GAP = 0.66, RADIUS = 0.25, Z = -0.5;
-  const STEP = 0.14, DAIS = 0.62;
+  const FIRST_TURN = 3,
+    BAND = 0.05,
+    UNIT = 1.0,
+    GAP = 0.66,
+    RADIUS = 0.25,
+    Z = -0.5;
+  const STEP = 0.14,
+    DAIS = 0.62;
   const wide = GAP * dist.length;
   const step = new THREE.Mesh(new THREE.BoxGeometry(wide + 1.5, STEP, 2.3), stoneDark);
   step.position.set(0, STEP / 2, Z);
@@ -1243,7 +1463,19 @@ export function labStation(tex: Textures, ctx: StationCtx, origin: THREE.Vector3
     const h = (d / BAND) * UNIT;
     const col = new THREE.Group();
     const mat = carvedStone(tex);
-    const shaft = new THREE.Mesh(carvedDrum({ radius: RADIUS, height: h, unit: UNIT, phase: 0.5, plainFoot: true, turn: 0.45 + rnd() * 0.45, seed: i, segments: ctx.lite ? 12 : 20 }), mat);
+    const shaft = new THREE.Mesh(
+      carvedDrum({
+        radius: RADIUS,
+        height: h,
+        unit: UNIT,
+        phase: 0.5,
+        plainFoot: true,
+        turn: 0.45 + rnd() * 0.45,
+        seed: i,
+        segments: ctx.lite ? 12 : 20,
+      }),
+      mat,
+    );
     const cap = new THREE.Mesh(capGeo, gold);
     cap.position.y = h + 0.02;
     const tip = new THREE.Mesh(tipGeo, gold);
@@ -1256,10 +1488,21 @@ export function labStation(tex: Textures, ctx: StationCtx, origin: THREE.Vector3
     }
     col.position.set(x, DAIS, Z);
     g.add(col);
-    labels.push({ pos: new THREE.Vector3(), at: new THREE.Vector3(x, DAIS - 0.05, Z + 0.71), text: `${FIRST_TURN + i}`, share: `${Math.round(d * 100)}%` });
+    labels.push({
+      pos: new THREE.Vector3(),
+      at: new THREE.Vector3(x, DAIS - 0.05, Z + 0.71),
+      text: `${FIRST_TURN + i}`,
+      share: `${Math.round(d * 100)}%`,
+    });
     return { col, mat, h, hot: d / maxD };
   });
-  const frame = framing(ctx, origin, 9.8, { pos: [0, 5.8, 12.5], target: [0, 3.0, 0] }, { pos: [0, 6.6, 13.4], target: [0, 2.0, 0] });
+  const frame = framing(
+    ctx,
+    origin,
+    9.8,
+    { pos: [0, 5.8, 12.5], target: [0, 3.0, 0] },
+    { pos: [0, 6.6, 13.4], target: [0, 2.0, 0] },
+  );
   let grow = 0;
   return {
     id: "lab",
@@ -1276,7 +1519,12 @@ export function labStation(tex: Textures, ctx: StationCtx, origin: THREE.Vector3
       ctx.panel({
         kind: "lab",
         title: "Goldfish: Krenko",
-        rows: [["Games", "10,000"], ["Median kill turn", "7"], ["Kill by turn 8", "64%"], ["Mulligans", "11%"]],
+        rows: [
+          ["Games", "10,000"],
+          ["Median kill turn", "7"],
+          ["Kill by turn 8", "64%"],
+          ["Mulligans", "11%"],
+        ],
         actions: ["Run again", "Compare"],
         note: "Sample numbers. One column for each turn; a gold band for every 5% of games.",
       });

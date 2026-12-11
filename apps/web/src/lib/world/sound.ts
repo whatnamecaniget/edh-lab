@@ -1,8 +1,36 @@
 /** Recorded effects (static/proto/sfx, made with ElevenLabs; credit elevenlabs.io), and how loud each plays. */
-const SAMPLES = { rise: 0.6, boom: 0.9, brake: 0.55, spiral: 0.55, chime: 0.15, press: 0.4, tick: 0.16, tick1: 0.2, tick2: 0.2, tick3: 0.2, tick4: 0.2, tick5: 0.2, rustle: 0.2, rustle1: 0.2, rustle2: 0.2, rustle3: 0.2, runes: 0.05, select: 0.4, whoosh: 0.3, crackle: 0.35, hall: 0.32 } as const;
-export type SoundName = Exclude<keyof typeof SAMPLES, "hall" | "tick1" | "tick2" | "tick3" | "tick4" | "tick5" | "rustle1" | "rustle2" | "rustle3">;
+const SAMPLES = {
+  rise: 0.6,
+  boom: 0.9,
+  brake: 0.55,
+  spiral: 0.55,
+  chime: 0.15,
+  press: 0.4,
+  tick: 0.16,
+  tick1: 0.2,
+  tick2: 0.2,
+  tick3: 0.2,
+  tick4: 0.2,
+  tick5: 0.2,
+  rustle: 0.2,
+  rustle1: 0.2,
+  rustle2: 0.2,
+  rustle3: 0.2,
+  runes: 0.05,
+  select: 0.4,
+  whoosh: 0.3,
+  crackle: 0.35,
+  hall: 0.32,
+} as const;
+export type SoundName = Exclude<
+  keyof typeof SAMPLES,
+  "hall" | "tick1" | "tick2" | "tick3" | "tick4" | "tick5" | "rustle1" | "rustle2" | "rustle3"
+>;
 /** Sounds that come in several takes: one is picked each time, never the same twice running. */
-const TAKES: Partial<Record<SoundName, string[]>> = { tick: ["tick1", "tick2", "tick3", "tick4", "tick5"], rustle: ["rustle1", "rustle2", "rustle3"] };
+const TAKES: Partial<Record<SoundName, string[]>> = {
+  tick: ["tick1", "tick2", "tick3", "tick4", "tick5"],
+  rustle: ["rustle1", "rustle2", "rustle3"],
+};
 
 /**
  * Sound: recorded effects where they have loaded, with the old synthesised ones as a fallback, and two recorded
@@ -16,14 +44,16 @@ export class Sound {
   preload(base: string): void {
     this.files = Promise.all(
       // a sound that comes in takes has no file of its own
-      Object.keys(SAMPLES).filter((n) => !(n in TAKES)).map(async (n) => {
-        try {
-          const r = await fetch(`${base}/proto/sfx/${n}.mp3`);
-          return r.ok ? ([n, await r.arrayBuffer()] as const) : null;
-        } catch {
-          return null;
-        }
-      }),
+      Object.keys(SAMPLES)
+        .filter((n) => !(n in TAKES))
+        .map(async (n) => {
+          try {
+            const r = await fetch(`${base}/proto/sfx/${n}.mp3`);
+            return r.ok ? ([n, await r.arrayBuffer()] as const) : null;
+          } catch {
+            return null;
+          }
+        }),
     ).then((list) => new Map(list.filter((x): x is readonly [string, ArrayBuffer] => !!x)));
   }
   private async decode(ctx: AudioContext): Promise<void> {
@@ -176,7 +206,12 @@ export class Sound {
       s.stop(t + dur + 0.1);
     } else if (name === "chime" || name === "select") {
       const base = name === "chime" ? 523.25 : 784;
-      for (const [m, a] of [[1, 0.06], [2.01, 0.03], [3.02, 0.015], [4.2, 0.008]] as const) {
+      for (const [m, a] of [
+        [1, 0.06],
+        [2.01, 0.03],
+        [3.02, 0.015],
+        [4.2, 0.008],
+      ] as const) {
         const o = ctx.createOscillator();
         const g = ctx.createGain();
         o.frequency.value = base * m;

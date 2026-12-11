@@ -1,19 +1,40 @@
 import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { type ProtoData, cardShared, loadBack, warmCard } from "./cards";
-import { FoilKit } from "./foil";
-import { MANA, Tweens, ease, releaseLines, setLineResolution } from "./fx";
+import { cardShared, loadBack, type ProtoData, warmCard } from "./cards";
 import { Chaos } from "./chaos";
-import { GEM_INTRO, GEM_REST, Mark, ORB_KEYS, type Textures, circleLayers, floorWithCircle, loadTextures, polishFloor, turnCircles } from "./hall";
+import { FoilKit } from "./foil";
+import { ease, MANA, releaseLines, setLineResolution, Tweens } from "./fx";
+import {
+  circleLayers,
+  floorWithCircle,
+  GEM_INTRO,
+  GEM_REST,
+  loadTextures,
+  Mark,
+  ORB_KEYS,
+  polishFloor,
+  type Textures,
+  turnCircles,
+} from "./hall";
 import { DepthBlurPass, FinishPass } from "./post";
 import { Room } from "./room";
 import { Shell } from "./shell";
 import { Sound } from "./sound";
-import { type CollectionFilter, type Panel, type Station, type StationCtx, collectionStation, commandersStation, decksStation, labStation, podStation } from "./stations";
+import {
+  type CollectionFilter,
+  collectionStation,
+  commandersStation,
+  decksStation,
+  labStation,
+  type Panel,
+  podStation,
+  type Station,
+  type StationCtx,
+} from "./stations";
 
 /** Material names in gyroscope.glb; its gem sockets do give off light. */
 const GYRO_METALS = new Set(["gold", "steel", "enamel"]);
@@ -79,7 +100,15 @@ export class World {
   private chaos!: Chaos;
   private circles: THREE.Mesh[] = [];
   private stations: Station[] = [];
-  private hud: Hud = { phase: "loading", station: -1, callouts: [], panel: null, passing: false, progress: 0, anchors: [] };
+  private hud: Hud = {
+    phase: "loading",
+    station: -1,
+    callouts: [],
+    panel: null,
+    passing: false,
+    progress: 0,
+    anchors: [],
+  };
   private busy = false;
   /** A section is being left (its exit has run, the next view is not up yet): its keys do nothing. */
   private leaving = false;
@@ -100,9 +129,18 @@ export class World {
   private slowWindows = 0;
   private fps = 0;
 
-  constructor(private readonly canvas: HTMLCanvasElement, private readonly base: string, private readonly onHud: (h: Hud) => void, private readonly opts: { quality?: number; lite?: boolean; storm?: boolean } = {}) {
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly base: string,
+    private readonly onHud: (h: Hud) => void,
+    private readonly opts: { quality?: number; lite?: boolean; storm?: boolean } = {},
+  ) {
     const quality = Number.isFinite(opts.quality) ? (opts.quality as number) : -1;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: false,
+      powerPreference: "high-performance",
+    });
     // only the phone and tablet build steps down by itself; a desktop keeps the full picture
     this.adaptive = quality < 0 && !!opts.lite;
     this.quality = Math.max(0, Math.min(QUALITY.length - 1, quality));
@@ -115,7 +153,8 @@ export class World {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.35;
     // `?foil=ours` leaves the kit out, to compare
-    this.foil = opts.lite || new URLSearchParams(location.search).get("foil") === "ours" ? null : new FoilKit();
+    this.foil =
+      opts.lite || new URLSearchParams(location.search).get("foil") === "ours" ? null : new FoilKit();
   }
 
   private readonly adaptive: boolean;
@@ -279,14 +318,20 @@ export class World {
       this.bloomComposer.addPass(new RenderPass(this.scene, this.camera));
       this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.55, 0.45, 0.92);
       this.bloomComposer.addPass(this.bloom);
-      const rt = new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: QUALITY[this.quality].samples });
+      const rt = new THREE.WebGLRenderTarget(w * pr, h * pr, {
+        type: THREE.HalfFloatType,
+        samples: QUALITY[this.quality].samples,
+      });
       // depth of field needs the frame's depth; phones and tablets go without both
       const dof = !this.opts.lite;
       if (dof) rt.depthTexture = new THREE.DepthTexture(w * pr, h * pr);
       this.composer = new EffectComposer(this.renderer, rt);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
       // the bloom pass keeps the finished glow, on its own, in its first horizontal target
-      this.finish = new FinishPass(this.bloom.renderTargetsHorizontal[0].texture, { dof, lite: !!this.opts.lite });
+      this.finish = new FinishPass(this.bloom.renderTargetsHorizontal[0].texture, {
+        dof,
+        lite: !!this.opts.lite,
+      });
       this.finish.focus.uNear.value = this.camera.near;
       this.finish.focus.uFar.value = this.camera.far;
       if (dof) this.composer.addPass(new DepthBlurPass(this.finish));
@@ -310,8 +355,14 @@ export class World {
     this.tw.update(t);
     this.smoothPointer.lerp(this.touch ? ZERO : this.pointer, Math.min(1, dt * 5));
     // camera with gentle parallax
-    const right = new THREE.Vector3().subVectors(this.camTarget, this.camPos).cross(new THREE.Vector3(0, 1, 0)).normalize();
-    this.camera.position.copy(this.camPos).addScaledVector(right, this.smoothPointer.x * this.parallax).add(new THREE.Vector3(0, this.smoothPointer.y * this.parallax * 0.6, 0));
+    const right = new THREE.Vector3()
+      .subVectors(this.camTarget, this.camPos)
+      .cross(new THREE.Vector3(0, 1, 0))
+      .normalize();
+    this.camera.position
+      .copy(this.camPos)
+      .addScaledVector(right, this.smoothPointer.x * this.parallax)
+      .add(new THREE.Vector3(0, this.smoothPointer.y * this.parallax * 0.6, 0));
     this.camera.lookAt(this.camTarget);
     if (this.shake > 0.001) {
       this.camera.position.x += (Math.random() - 0.5) * this.shake;
@@ -328,7 +379,8 @@ export class World {
     if (inHall || this.busy) {
       this.mark.update(dt, t);
       this.room.energy = this.mark.energy;
-      this.room.tint = this.hud.phase === "hall" && this.mark.hovered >= 0 ? MANA[ORB_KEYS[this.mark.hovered]] : null;
+      this.room.tint =
+        this.hud.phase === "hall" && this.mark.hovered >= 0 ? MANA[ORB_KEYS[this.mark.hovered]] : null;
       this.shell.update(dt, t);
       this.room.hover = this.hud.phase === "hall" ? this.mark.hovered : -1;
       this.room.update(dt, t);
@@ -345,21 +397,32 @@ export class World {
       if (!this.busy) st.hover?.();
       const an = st.anchors?.() ?? [];
       if (an.length || this.hud.anchors.length) {
-        const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+        const w = this.canvas.clientWidth,
+          h = this.canvas.clientHeight;
         const anchors = an.map((a) => {
           const v = a.pos.clone().project(this.camera);
           return { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, text: a.text, sub: a.sub };
         });
         // told to the page only when a label has moved
         const was = this.hud.anchors;
-        if (anchors.length !== was.length || anchors.some((a, k) => Math.abs(a.x - was[k].x) > 0.25 || Math.abs(a.y - was[k].y) > 0.25 || a.text !== was[k].text || a.sub !== was[k].sub)) {
+        if (
+          anchors.length !== was.length ||
+          anchors.some(
+            (a, k) =>
+              Math.abs(a.x - was[k].x) > 0.25 ||
+              Math.abs(a.y - was[k].y) > 0.25 ||
+              a.text !== was[k].text ||
+              a.sub !== was[k].sub,
+          )
+        ) {
           this.hud = { ...this.hud, anchors };
           this.onHud(this.hud);
         }
       }
     }
     // the labels exist, unseen, from the gate on (see the page), so they are kept in step all along
-    if (this.hud.phase === "hall" || this.hud.phase === "gate" || this.hud.phase === "intro") this.emitCallouts();
+    if (this.hud.phase === "hall" || this.hud.phase === "gate" || this.hud.phase === "intro")
+      this.emitCallouts();
     this.aimFinish(t);
     this.foil?.prime(this.renderer);
     for (const m of this.unlitForBloom) m.mesh.material = this.black;
@@ -404,7 +467,10 @@ export class World {
     f.uSubject.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5, ry / this.camera.aspect, ry);
     if (this.passAt) {
       v.copy(this.passAt).project(this.camera);
-      u.uCentre.value.set(THREE.MathUtils.clamp(v.x * 0.5 + 0.5, 0.2, 0.8), THREE.MathUtils.clamp(v.y * 0.5 + 0.5, 0.2, 0.8));
+      u.uCentre.value.set(
+        THREE.MathUtils.clamp(v.x * 0.5 + 0.5, 0.2, 0.8),
+        THREE.MathUtils.clamp(v.y * 0.5 + 0.5, 0.2, 0.8),
+      );
     } else u.uCentre.value.set(0.5, 0.5);
     const passing = u.uCover.value > 0.3;
     if (passing !== this.hud.passing) this.emit({ passing });
@@ -425,9 +491,11 @@ export class World {
   private applyLift(dt: number) {
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
-    const want = this.hud.phase === "station" && this.hud.panel && this.upright() ? (w < 700 ? 0.17 : 0.12) : 0;
+    const want =
+      this.hud.phase === "station" && this.hud.panel && this.upright() ? (w < 700 ? 0.17 : 0.12) : 0;
     this.lift += (want - this.lift) * Math.min(1, dt * 5);
-    const aside = this.hud.phase === "station" && this.hud.panel ? (this.stations[this.hud.station]?.aside?.() ?? 0) : 0;
+    const aside =
+      this.hud.phase === "station" && this.hud.panel ? (this.stations[this.hud.station]?.aside?.() ?? 0) : 0;
     this.side += (aside - this.side) * Math.min(1, dt * 5);
     if (this.lift > 0.001 || this.side > 0.5) this.camera.setViewOffset(w, h, this.side, this.lift * h, w, h);
     else if (this.camera.view?.enabled) this.camera.clearViewOffset();
@@ -504,96 +572,206 @@ export class World {
     this.sound.start();
     // sound cues are placed by where each recording is loudest (measured), so its peak lands on the picture:
     // the strain swells into the explosion with no gap
-    this.tw.tween(0.01, () => {}, (x) => x, 0.5).then(() => this.sound.play("rise"));
+    this.tw
+      .tween(
+        0.01,
+        () => {},
+        (x) => x,
+        0.5,
+      )
+      .then(() => this.sound.play("rise"));
     this.emit({ phase: "intro" });
     const m = this.mark;
     const c = this.chaos;
     const fromPos = this.camPos.clone();
     const fromT = this.camTarget.clone();
-    this.tw.tween(4.2, (k) => {
-      this.camPos.lerpVectors(fromPos, this.hallView.pos, k);
-      this.camTarget.lerpVectors(fromT, this.hallView.target, k);
-    }, ease.inOut);
+    this.tw.tween(
+      4.2,
+      (k) => {
+        this.camPos.lerpVectors(fromPos, this.hallView.pos, k);
+        this.camTarget.lerpVectors(fromT, this.hallView.target, k);
+      },
+      ease.inOut,
+    );
     // the one big core winds up, is crushed inward, and breaks
-    await this.tw.tween(2.1, (k) => {
-      c.swirl = 1 + k * 2.2;
-      this.shell.strain = k * 0.6;
-    }, ease.in);
-    await this.tw.tween(0.7, (k) => {
-      this.shell.strain = 0.6 + k * 0.4;
-      c.squeeze = 1 - k * 0.55;
-      c.swirl = 3.2 + k * 1.8;
-      this.circleBoost = k * 0.8;
-    }, ease.in);
+    await this.tw.tween(
+      2.1,
+      (k) => {
+        c.swirl = 1 + k * 2.2;
+        this.shell.strain = k * 0.6;
+      },
+      ease.in,
+    );
+    await this.tw.tween(
+      0.7,
+      (k) => {
+        this.shell.strain = 0.6 + k * 0.4;
+        c.squeeze = 1 - k * 0.55;
+        c.swirl = 3.2 + k * 1.8;
+        this.circleBoost = k * 0.8;
+      },
+      ease.in,
+    );
     this.sound.play("boom");
     this.shake = 0.55;
     c.shockwave();
     this.shell.burst();
     this.room.flash = 1;
     // the rings stop 0.8 s after the break; the brake recording is half a second long
-    this.tw.tween(0.01, () => {}, (x) => x, 0.4).then(() => {
-      this.sound.play("brake");
-      this.shake = Math.max(this.shake, 0.18);
-    });
+    this.tw
+      .tween(
+        0.01,
+        () => {},
+        (x) => x,
+        0.4,
+      )
+      .then(() => {
+        this.sound.play("brake");
+        this.shake = Math.max(this.shake, 0.18);
+      });
     // the gems give in at 0.95 s and have all but stopped turning by 3.1 s; the recording carries 2 s of sound
-    this.tw.tween(0.01, () => {}, (x) => x, 0.95).then(() => this.sound.playFaded("spiral", 1.9, 2.6));
+    this.tw
+      .tween(
+        0.01,
+        () => {},
+        (x) => x,
+        0.95,
+      )
+      .then(() => this.sound.playFaded("spiral", 1.9, 2.6));
     // enough to flare, not so much that the ring of the break whitens the whole picture
     this.bloom.strength = 1.0;
-    this.tw.tween(1.6, (k) => {
-      this.bloom.strength = 1.0 * (1 - k) + 0.55 * k;
-    }, ease.out);
+    this.tw.tween(
+      1.6,
+      (k) => {
+        this.bloom.strength = 1.0 * (1 - k) + 0.55 * k;
+      },
+      ease.out,
+    );
     c.squeeze = 1;
-    this.tw.tween(0.9, (k) => {
-      c.burst = k;
-    }, ease.out);
+    this.tw.tween(
+      0.9,
+      (k) => {
+        c.burst = k;
+      },
+      ease.out,
+    );
     // gems: thrown out, caught, pulled back wheeling round the mark, then into their places (Mark.pose)
     m.introT = 0;
-    this.tw.tween(GEM_REST, (k) => {
-      m.introT = k >= 1 ? Number.POSITIVE_INFINITY : k * GEM_REST;
-    }, (x) => x);
-    this.tw.tween(0.25, (k) => {
-      m.orbOut = k;
-    }, ease.out);
+    this.tw.tween(
+      GEM_REST,
+      (k) => {
+        m.introT = k >= 1 ? Number.POSITIVE_INFINITY : k * GEM_REST;
+      },
+      (x) => x,
+    );
+    this.tw.tween(
+      0.25,
+      (k) => {
+        m.orbOut = k;
+      },
+      ease.out,
+    );
     // while they wheel, their elements are let loose and trail off wide; then the current gathers them in again
-    this.tw.tween(0.4, (k) => {
-      c.fling = k;
-    }, ease.out, 0.95);
-    this.tw.tween(1.8, (k) => {
-      c.fling = 1 - k;
-    }, ease.inOut, 2.2);
-    this.tw.tween(GEM_INTRO, (k) => {
-      c.swirl = 5 - k * 4;
-      this.circleBoost = 0.8 * (1 - k) + 0.25 * k;
-    }, ease.out);
+    this.tw.tween(
+      0.4,
+      (k) => {
+        c.fling = k;
+      },
+      ease.out,
+      0.95,
+    );
+    this.tw.tween(
+      1.8,
+      (k) => {
+        c.fling = 1 - k;
+      },
+      ease.inOut,
+      2.2,
+    );
+    this.tw.tween(
+      GEM_INTRO,
+      (k) => {
+        c.swirl = 5 - k * 4;
+        this.circleBoost = 0.8 * (1 - k) + 0.25 * k;
+      },
+      ease.out,
+    );
     // once the gems are nearly home the long streams are laid out round the wheel
-    this.tw.tween(2.4, (k) => {
-      c.calm = k;
-    }, ease.inOut, 2.9);
-    this.tw.tween(0.5, (k) => {
-      m.appear = k;
-    }, ease.outBack, 0.05);
-    this.tw.tween(1.0, (k) => {
-      m.energy = k;
-    }, ease.out, GEM_INTRO - 0.9);
+    this.tw.tween(
+      2.4,
+      (k) => {
+        c.calm = k;
+      },
+      ease.inOut,
+      2.9,
+    );
+    this.tw.tween(
+      0.5,
+      (k) => {
+        m.appear = k;
+      },
+      ease.outBack,
+      0.05,
+    );
+    this.tw.tween(
+      1.0,
+      (k) => {
+        m.energy = k;
+      },
+      ease.out,
+      GEM_INTRO - 0.9,
+    );
     const wm = m.wordmark;
-    this.tw.tween(0.9, (k) => {
-      wm.alpha = k;
-      wm.flare = k;
-    }, ease.out, 1.3);
-    this.tw.tween(2.2, (k) => {
-      wm.flare = 1 - k * 0.88;
-    }, ease.inOut, 3.2);
+    this.tw.tween(
+      0.9,
+      (k) => {
+        wm.alpha = k;
+        wm.flare = k;
+      },
+      ease.out,
+      1.3,
+    );
+    this.tw.tween(
+      2.2,
+      (k) => {
+        wm.flare = 1 - k * 0.88;
+      },
+      ease.inOut,
+      3.2,
+    );
     // the carved EDH and the side runes light together, hold, then die down; the runes in the EDH path stay awake
-    this.tw.tween(0.6, (k) => {
-      wm.charge = k;
-    }, ease.out, 2.2);
-    this.tw.tween(0.01, () => {}, (x) => x, 2.2).then(() => this.sound.play("runes"));
-    this.tw.tween(0.8, (k) => {
-      wm.awake = k;
-    }, ease.inOut, 2.4);
-    this.tw.tween(2.6, (k) => {
-      wm.charge = 1 - k;
-    }, ease.inOut, 3.9);
+    this.tw.tween(
+      0.6,
+      (k) => {
+        wm.charge = k;
+      },
+      ease.out,
+      2.2,
+    );
+    this.tw
+      .tween(
+        0.01,
+        () => {},
+        (x) => x,
+        2.2,
+      )
+      .then(() => this.sound.play("runes"));
+    this.tw.tween(
+      0.8,
+      (k) => {
+        wm.awake = k;
+      },
+      ease.inOut,
+      2.4,
+    );
+    this.tw.tween(
+      2.6,
+      (k) => {
+        wm.charge = 1 - k;
+      },
+      ease.inOut,
+      3.9,
+    );
     // the floor lines and their runes light at GEM_INTRO - 0.9: the rune flicker goes with them
     await this.tw.wait(GEM_INTRO - 0.9);
     this.sound.play("chime");
@@ -605,10 +783,14 @@ export class World {
   private async fly(pos: THREE.Vector3, target: THREE.Vector3, dur: number, e = ease.inOut) {
     const p0 = this.camPos.clone();
     const t0 = this.camTarget.clone();
-    await this.tw.tween(dur, (k) => {
-      this.camPos.lerpVectors(p0, pos, k);
-      this.camTarget.lerpVectors(t0, target, k);
-    }, e);
+    await this.tw.tween(
+      dur,
+      (k) => {
+        this.camPos.lerpVectors(p0, pos, k);
+        this.camTarget.lerpVectors(t0, target, k);
+      },
+      e,
+    );
   }
 
   /** The gem of section i fills the picture: `at` is where it stands, or null for the middle. */
@@ -620,12 +802,16 @@ export class World {
     u.uSwap.value = 1;
     u.uExit.value = 0;
     // short: it is passed through many times a day
-    await this.tw.tween(0.28, (k) => {
-      u.uCover.value = k * k * (2 - k);
-      u.uThrough.value = k * k * 0.8;
-      // close to the gem the live view is a flat glow: the faces turn to the frame held from further out
-      u.uSwap.value = 1 - THREE.MathUtils.smoothstep(k, 0.62, 0.98);
-    }, (x) => x);
+    await this.tw.tween(
+      0.28,
+      (k) => {
+        u.uCover.value = k * k * (2 - k);
+        u.uThrough.value = k * k * 0.8;
+        // close to the gem the live view is a flat glow: the faces turn to the frame held from further out
+        u.uSwap.value = 1 - THREE.MathUtils.smoothstep(k, 0.62, 0.98);
+      },
+      (x) => x,
+    );
   }
 
   /** Out the far side: the faces open from the middle and fly past. */
@@ -635,15 +821,20 @@ export class World {
     u.uExit.value = 1;
     u.uSwap.value = 0;
     // the faces keep rushing past while the view behind them opens
-    return this.tw.tween(dur, (k) => {
-      u.uCover.value = 1 - k * k * (3 - 2 * k);
-      u.uThrough.value = 0.8 + k * 0.8;
-      u.uSwap.value = Math.min(1, k / 0.45);
-    }, (x) => x);
+    return this.tw.tween(
+      dur,
+      (k) => {
+        u.uCover.value = 1 - k * k * (3 - 2 * k);
+        u.uThrough.value = 0.8 + k * 0.8;
+        u.uSwap.value = Math.min(1, k / 0.45);
+      },
+      (x) => x,
+    );
   }
 
   async go(i: number) {
-    if (this.busy || this.hud.phase === "gate" || this.hud.phase === "intro" || this.hud.phase === "loading") return;
+    if (this.busy || this.hud.phase === "gate" || this.hud.phase === "intro" || this.hud.phase === "loading")
+      return;
     if (i === this.hud.station && this.hud.phase === "station") return;
     this.busy = true;
     // the label that was clicked is gone without a pointerleave: let the gem go
@@ -668,7 +859,9 @@ export class World {
     this.camPos.copy(st.view.pos).lerp(st.view.target, 0.12);
     this.camPos.y += 0.35;
     this.camTarget.copy(st.view.target);
-    this.stations.forEach((s, j) => s.show(j === i));
+    this.stations.forEach((s, j) => {
+      s.show(j === i);
+    });
     this.leaving = false;
     this.emit({ phase: "station", station: i, callouts: [], anchors: [] });
     st.enter();
@@ -717,10 +910,12 @@ export class World {
       return true;
     }
     if (e.key === "Escape" || e.key === "Backspace") {
-      if (this.hud.phase === "station" && !this.leaving && !this.stations[this.hud.station]?.back?.()) this.home();
+      if (this.hud.phase === "station" && !this.leaving && !this.stations[this.hud.station]?.back?.())
+        this.home();
       return true;
     }
-    if (this.hud.phase === "station" && !this.leaving) return this.stations[this.hud.station]?.key?.(e) ?? false;
+    if (this.hud.phase === "station" && !this.leaving)
+      return this.stations[this.hud.station]?.key?.(e) ?? false;
     return false;
   }
 
@@ -758,7 +953,8 @@ export class World {
     this.scene.traverse((o) => {
       const mesh = o as THREE.Mesh;
       mesh.geometry?.dispose();
-      for (const m of Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : []) m.dispose();
+      for (const m of Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [])
+        m.dispose();
     });
     this.black.dispose();
     this.renderer.dispose();

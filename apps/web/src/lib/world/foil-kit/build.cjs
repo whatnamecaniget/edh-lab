@@ -20,10 +20,18 @@ fs.writeFileSync(path.join(__dirname, "LICENSE"), licence);
 const imports = {
   name: "kit",
   setup(b) {
-    b.onResolve({ filter: /^holospot\// }, (a) => ({ path: path.join(kit, a.path.slice("holospot/".length)) }));
+    b.onResolve({ filter: /^holospot\// }, (a) => ({
+      path: path.join(kit, a.path.slice("holospot/".length)),
+    }));
     // shaders are imported as text
-    b.onResolve({ filter: /\?raw$/ }, (a) => ({ path: path.resolve(a.resolveDir, a.path.slice(0, -4)), namespace: "raw" }));
-    b.onLoad({ filter: /.*/, namespace: "raw" }, (a) => ({ contents: fs.readFileSync(a.path, "utf8"), loader: "text" }));
+    b.onResolve({ filter: /\?raw$/ }, (a) => ({
+      path: path.resolve(a.resolveDir, a.path.slice(0, -4)),
+      namespace: "raw",
+    }));
+    b.onLoad({ filter: /.*/, namespace: "raw" }, (a) => ({
+      contents: fs.readFileSync(a.path, "utf8"),
+      loader: "text",
+    }));
   },
 };
 const banner = `/*! The Prism Rainbow foil of holospot (https://github.com/dmitrykurash/holospot, commit ${commit}), the only part

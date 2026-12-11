@@ -8,7 +8,19 @@ import * as THREE from "three";
 export interface WordmarkAssets {
   model: THREE.Object3D;
   meta: WordmarkMeta;
-  maps: Record<"letters" | "lettersNormal" | "stone" | "stoneNormal" | "gyro" | "coreGlow" | "coreHalo" | "halo" | "carve" | "carveSoft", THREE.Texture>;
+  maps: Record<
+    | "letters"
+    | "lettersNormal"
+    | "stone"
+    | "stoneNormal"
+    | "gyro"
+    | "coreGlow"
+    | "coreHalo"
+    | "halo"
+    | "carve"
+    | "carveSoft",
+    THREE.Texture
+  >;
 }
 
 interface Placed {
@@ -18,7 +30,10 @@ export interface WordmarkMeta {
   /** Width in metres of the picture frame the art was composed in. */
   frameWidth: number;
   core: Placed & { radius: number };
-  glows: Record<"wm2_coreglow" | "wm2_corehalo" | "d2_halo_slab", Placed & { size: [number, number]; gain: number }>;
+  glows: Record<
+    "wm2_coreglow" | "wm2_corehalo" | "d2_halo_slab",
+    Placed & { size: [number, number]; gain: number }
+  >;
 }
 
 /** World width of that frame: the same space the earlier flat picture took. */
@@ -132,8 +147,10 @@ export class Wordmark {
     const core = new THREE.Mesh(
       new THREE.SphereGeometry(meta.core.radius, 32, 16),
       new THREE.ShaderMaterial({
-        vertexShader: "varying float vFace; void main(){ vec4 p = modelViewMatrix * vec4(position, 1.0); vFace = abs(dot(normalize(normalMatrix * normal), normalize(-p.xyz))); gl_Position = projectionMatrix * p; }",
-        fragmentShader: "varying float vFace; void main(){ gl_FragColor = vec4(mix(vec3(1.5, 0.55, 0.08), vec3(3.2, 2.9, 2.2), smoothstep(0.2, 0.9, vFace)), 1.0); }",
+        vertexShader:
+          "varying float vFace; void main(){ vec4 p = modelViewMatrix * vec4(position, 1.0); vFace = abs(dot(normalize(normalMatrix * normal), normalize(-p.xyz))); gl_Position = projectionMatrix * p; }",
+        fragmentShader:
+          "varying float vFace; void main(){ gl_FragColor = vec4(mix(vec3(1.5, 0.55, 0.08), vec3(3.2, 2.9, 2.2), smoothstep(0.2, 0.9, vFace)), 1.0); }",
       }),
     );
     core.position.set(...meta.core.pos);
@@ -171,14 +188,22 @@ export class Wordmark {
    * Lights the carvings of the plate. The masks are cut from the painting, so each point of the stone is looked
    * up where the paint camera saw it.
    */
-  private addCarveLight(material: THREE.MeshStandardMaterial, carve: THREE.Texture, soft: THREE.Texture, frameWidth: number): void {
+  private addCarveLight(
+    material: THREE.MeshStandardMaterial,
+    carve: THREE.Texture,
+    soft: THREE.Texture,
+    frameWidth: number,
+  ): void {
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.carve, { tCarve: { value: carve }, tSoft: { value: soft } });
       shader.vertexShader = shader.vertexShader
         .replace("#include <common>", "#include <common>\nvarying vec3 vModel;")
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvModel = position;");
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying vec3 vModel;\nuniform sampler2D tCarve, tSoft;\nuniform float uCharge, uAwake, uTime;")
+        .replace(
+          "#include <common>",
+          "#include <common>\nvarying vec3 vModel;\nuniform sampler2D tCarve, tSoft;\nuniform float uCharge, uAwake, uTime;",
+        )
         .replace(
           "#include <emissivemap_fragment>",
           /* glsl */ `#include <emissivemap_fragment>
@@ -244,14 +269,16 @@ export class Wordmark {
     this.scene.traverse((o) => {
       const mesh = o as THREE.Mesh;
       mesh.geometry?.dispose();
-      for (const m of Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : []) m.dispose();
+      for (const m of Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [])
+        m.dispose();
     });
   }
 
   render(renderer: THREE.WebGLRenderer, camera: THREE.Camera): void {
     if (this.alpha <= 0.001) return;
     renderer.getDrawingBufferSize(this.size);
-    if (this.target.width !== this.size.x || this.target.height !== this.size.y) this.target.setSize(this.size.x, this.size.y);
+    if (this.target.width !== this.size.x || this.target.height !== this.size.y)
+      this.target.setSize(this.size.x, this.size.y);
     const clear = renderer.getClearColor(new THREE.Color());
     const clearAlpha = renderer.getClearAlpha();
     const auto = renderer.autoClear;
