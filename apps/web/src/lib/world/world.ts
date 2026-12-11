@@ -4,7 +4,8 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { type ProtoData, cardShared, warmCard } from "./cards";
+import { type ProtoData, cardShared, loadBack, warmCard } from "./cards";
+import { FoilKit } from "./foil";
 import { MANA, Tweens, ease, makeParticles, setLineResolution } from "./fx";
 import { Chaos } from "./chaos";
 import { GEM_INTRO, GEM_REST, Mark, ORB_KEYS, type Textures, circleLayers, floorWithCircle, loadTextures, polishFloor, turnCircles } from "./hall";
@@ -82,6 +83,7 @@ export class World {
   private camPos = new THREE.Vector3(0, 5.5, 28);
   private camTarget = new THREE.Vector3(0, 3.6, 0);
   private parallax = 0.35;
+  private readonly foil: FoilKit | null;
   private mark!: Mark;
   private room!: Room;
   private shell!: Shell;
@@ -122,6 +124,8 @@ export class World {
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.35;
+    // `?foil=ours` leaves the kit out, to compare
+    this.foil = opts.lite || new URLSearchParams(location.search).get("foil") === "ours" ? null : new FoilKit();
   }
 
   private readonly adaptive: boolean;
@@ -183,6 +187,7 @@ export class World {
     const [tex, data] = await Promise.all([
       loadTextures(this.base, this.opts.lite),
       fetch(`${this.base}/proto/cards.json`).then((r) => r.json() as Promise<ProtoData>),
+      loadBack(),
     ]);
     this.emit({ progress: 0.6 });
     this.build(tex, data);
@@ -201,6 +206,8 @@ export class World {
     this.mark.wordmark.prewarm(this.renderer, this.camera);
     this.loop();
     this.emit({ phase: "gate", progress: 1 });
+    // fetched and built behind the gate: nothing waits for it
+    this.foil?.load(this.renderer, this.composer.renderTarget1).catch((e) => console.warn("foil kit left out", e));
   }
 
   private build(tex: Textures, data: ProtoData) {
@@ -235,6 +242,7 @@ export class World {
       lite: !!this.opts.lite,
       storm: !!this.opts.storm,
       touch: () => this.touch,
+      foil: this.foil,
       panel: (p) => this.emit({ panel: p }),
       sfx: (n) => this.sound.play(n),
       setCursor: (c) => {
@@ -738,6 +746,7 @@ export class World {
     cancelAnimationFrame(this.raf);
     window.removeEventListener("resize", this.resize);
     // the composer does not dispose its passes: the blur and finishing passes hold targets of their own
+    this.foil?.dispose();
     for (const pass of this.composer?.passes ?? []) pass.dispose();
     this.composer?.dispose();
     this.renderer.dispose();

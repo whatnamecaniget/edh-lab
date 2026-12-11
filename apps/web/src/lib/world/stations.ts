@@ -1,6 +1,7 @@
 import * as THREE from "three";
-import { CARD_H, CARD_W, CardSwarm, type ProtoCard, type ProtoData, backTexture, cardMesh, cardShadow, closeUp, large, outlineMesh } from "./cards";
+import { CARD_H, CARD_W, CardSwarm, type ProtoCard, type ProtoData, backTexture, cardMesh, cardShadow, closeUp, large, outlineMesh, stackGeometry } from "./cards";
 import { GOLD, MANA, mulberry32 } from "./fx";
+import type { FoilKit } from "./foil";
 import { Gyro, ORB_KEYS, type Textures, circleLayers, floorWithCircle, polishFloor, turnCircles } from "./hall";
 import { Jewel, archPath, carvedDrum, paintedStream } from "./props";
 import { WING_TONES, Wing, agedGold, carvedStone, chamberStone } from "./room";
@@ -30,6 +31,8 @@ export interface StationCtx {
   storm: boolean;
   /** A finger leaves no pointer to tilt a card with, so a card held up sways by itself. */
   touch: () => boolean;
+  /** The foil kit, once it has arrived (never on phones and tablets). */
+  foil: FoilKit | null;
   panel: (p: Panel | null) => void;
   sfx: (name: "tick" | "rustle" | "whoosh" | "chime" | "crackle" | "select") => void;
   setCursor: (c: string) => void;
@@ -132,6 +135,8 @@ class Focus {
     sharpen(card.img, 1).catch(() => {});
     if (!this.ctx.lite) sharpen(large(card.img), 2).catch(() => {});
     this.mesh = mesh;
+    // settled as it is picked up: a kit that arrives while the card is in the air waits for the next one
+    if (holo) this.ctx.foil?.wear(mesh);
     this.mesh.add(this.shadow);
     this.mesh.add(this.outline);
     this.outline.position.z = -0.02;
@@ -1097,8 +1102,9 @@ export function podStation(tex: Textures, ctx: StationCtx, origin: THREE.Vector3
   const edgeMap = new THREE.CanvasTexture(edges);
   edgeMap.colorSpace = THREE.SRGBColorSpace;
   const paper = new THREE.MeshStandardMaterial({ map: edgeMap, roughness: 0.8 });
-  const back = new THREE.MeshStandardMaterial({ map: backTexture(), roughness: 0.55 });
-  const deckGeo = new THREE.BoxGeometry(CARD_W * 0.74, 0.26, CARD_H * 0.74);
+  // matt, and a little held back: under the gems' lamps a glossier one washes out to a pale glare
+  const back = new THREE.MeshStandardMaterial({ map: backTexture(), color: 0x8c8c8c, roughness: 0.95, envMapIntensity: 0.15 });
+  const deckGeo = stackGeometry(0.74, 0.26);
   const shaft = carvedDrum({ radius: 0.5, height: 1.2, unit: 1.2, turn: 0.82, segments: ctx.lite ? 16 : 28 });
   const base = new THREE.CylinderGeometry(0.62, 0.8, 0.3, 28);
   const plinth = new THREE.BoxGeometry(1.55, 0.28, 1.55);
@@ -1120,7 +1126,7 @@ export function podStation(tex: Textures, ctx: StationCtx, origin: THREE.Vector3
     put(shaft, carved, 0.58, seat);
     put(capital, stone, 1.91, seat);
     seat.add(goldRing(gold, 0.55, 0.6, 0.04), goldRing(gold, 0.55, 1.77, 0.04));
-    const deck = new THREE.Mesh(deckGeo, [paper, paper, back, paper, paper, paper]);
+    const deck = new THREE.Mesh(deckGeo, [back, back, paper]);
     deck.position.y = 2.04 + 0.13;
     deck.rotation.y = (rnd() - 0.5) * 0.5;
     seat.add(deck);

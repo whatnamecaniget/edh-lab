@@ -51,18 +51,22 @@ export const cardShared = {
   uAcesOut: { value: ACES_OUT },
 };
 
-/** How a card takes the light. Everything is worked out in the colours the screen shows, then un-tone-mapped. */
-const SURFACE = /* glsl */ `
-  uniform float uExposure, uGlowPass; uniform mat3 uAcesIn, uAcesOut; uniform sampler2D uBack;
-  varying vec3 vPos, vNormal; varying float vFace;
-  const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
-  // the finished frame is tone mapped (OutputPass): the reverse of it here keeps the image's own colours
+/** The finished frame is tone mapped (OutputPass): the reverse of it, so a picture keeps its own colours. Needs uExposure, uAcesIn and uAcesOut. */
+export const UNTONE = /* glsl */ `
   vec3 untone(vec3 y){
     vec3 z = clamp(uAcesOut * min(y, vec3(0.97)), 0.0, 0.999);
     vec3 a = 0.983729 * z - 1.0, b = 0.432951 * z - 0.0245786, c = 0.238081 * z + 0.000090537;
     vec3 v = (-b - sqrt(b * b - 4.0 * a * c)) / (2.0 * a);
     return max(uAcesIn * v, 0.0) * 0.6 / uExposure;
   }
+`;
+
+/** How a card takes the light. Everything is worked out in the colours the screen shows, then un-tone-mapped. */
+const SURFACE = /* glsl */ `
+  uniform float uExposure, uGlowPass; uniform mat3 uAcesIn, uAcesOut; uniform sampler2D uBack;
+  varying vec3 vPos, vNormal; varying float vFace;
+  const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+  ${UNTONE}
   vec3 spectrum(float h){ return 0.5 + 0.5 * cos(6.28318 * (h + vec3(0.0, 0.67, 0.33))); }
   /** art: the picture on this face. uv: 0 to 1 across the card (on the edge: round it, and across it). */
   vec3 surface(vec3 art, vec2 uv, float foil){
@@ -177,10 +181,24 @@ function cardGeometry(corner: number): THREE.BufferGeometry {
   return geo;
 }
 
-/** Our own card back, painted once: dark leather, gold frame, a ring of runes and the five colours. */
-let backTex: THREE.CanvasTexture | null = null;
-export function backTexture(): THREE.CanvasTexture {
-  if (backTex) return backTex;
+/** The Magic card back, as Scryfall serves it. Their picture is shown as it is; it is not kept in this repository. */
+const BACK_URL = "https://backs.scryfall.io/large/0/a/0aeebaf5-8c7d-4636-9e82-8c27447861f7.jpg";
+let backTex: THREE.Texture | null = null;
+
+/** Fetched before anything is built, so no card ever changes its back. */
+export async function loadBack(): Promise<void> {
+  const late = new Promise<null>((res) => setTimeout(res, 2000, null));
+  const got = await Promise.race([loadTexture(BACK_URL).catch(() => null), late]);
+  if (got) backTex = got;
+}
+
+export function backTexture(): THREE.Texture {
+  backTex ??= paintedBack();
+  return backTex;
+}
+
+/** Our own card back, for when the real one cannot be had: dark leather, gold frame, a ring of runes and the five colours. */
+function paintedBack(): THREE.CanvasTexture {
   const W = 512, H = 715;
   const canvas = document.createElement("canvas");
   canvas.width = W;
@@ -286,10 +304,35 @@ export function backTexture(): THREE.CanvasTexture {
     g.fill();
   });
   g.restore();
-  backTex = new THREE.CanvasTexture(canvas);
-  backTex.colorSpace = THREE.SRGBColorSpace;
-  backTex.anisotropy = 8;
-  return backTex;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** The front of a card alone, a hair above it: what another finish is laid on. */
+export function cardFaceGeometry(): THREE.BufferGeometry {
+  const geo = cardGeometry(8);
+  // the front's triangles come first: a fan with one triangle for each step round the outline
+  geo.setIndex(Array.from(geo.index?.array ?? []).slice(0, 4 * 9 * 3));
+  geo.translate(0, 0, 0.0008);
+  return geo;
+}
+
+/**
+ * A face-down stack of cards lying flat: the card's own rounded outline, `thick` high, `scale` of a card's size.
+ * Material groups: the top (the back of the top card), the underside, the cut edges.
+ */
+export function stackGeometry(scale: number, thick: number): THREE.BufferGeometry {
+  const corner = 6;
+  const geo = cardGeometry(corner);
+  const face = 4 * (corner + 1) * 3;
+  geo.addGroup(0, face, 0);
+  geo.addGroup(face, face, 1);
+  geo.addGroup(face * 2, face * 2, 2);
+  geo.scale(scale, scale, thick / CARD_T);
+  geo.rotateX(-Math.PI / 2);
+  return geo;
 }
 
 /** One card with its own texture. uRect is the part of uMap holding the picture: all of it, or one cell of the atlas. */
