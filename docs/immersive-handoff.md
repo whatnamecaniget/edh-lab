@@ -114,8 +114,12 @@ what is still off; he reviews in short rounds and corrects by eye, so check zoom
   first; it breaks into the main middle core and five coloured magical gems; at the same moment the gems send out
   magical particles, ribbons, streams and flashes, which cycle around, go from orb to orb and around the mark, and
   keep floating around and behind the mark. References (Higgsfield, 12 credits, 53.69 left) with their prompts:
-  `edh-lab-art/chaos-ref/` (1 one core, 2 the break, 3 to 6 the settled state). The owner has not picked yet: get
-  his pick before building, and do not build it from repeated point sprites again.
+  `edh-lab-art/chaos-ref/` (1 one core, 2 the break, 3 to 6 the settled state). Owner's pick (2026-12-11): image 4 is the look he likes most and
+  shows the orbs best (round faceted gems), BUT its streams fly off screen, which is wrong; image 6's literal ribbons
+  are not wanted. 7 to 10 tried to contain image 4 and failed (the model keeps 4's streams when given 4 as a
+  reference; 9 and 10 are plain copies). 11 is contained (a closed wheel, gem to gem) but waits for his verdict.
+  20 credits spent in all, 43.69 left. Agreed with him: build from painted or pre-rendered animated element textures
+  on moving 3D layers, not from simple particles. Do not build it from repeated point sprites again.
 - Built 2026-12-10 (session 6): `lib/world/chaos.ts` replaces the placeholder shapes and the
   coloured stream dots. One shader draws light motes, water beads, dark blots, sparks (streaks along their motion),
   leaves and plant pieces, and earth crumbs as sprites sized in metres; rock lumps and metal slivers are small solid
