@@ -1,0 +1,11 @@
+{
+ "schema": 1,
+ "date": "2026-12-06",
+ "resultsFile": "results-2026-12-06.json.gz",
+ "summary": {
+  "games": 1728,
+  "msPerGame": 65474,
+  "timeouts": 91,
+  "unknownCards": []
+ }
+}

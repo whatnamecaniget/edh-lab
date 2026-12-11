@@ -1,0 +1,2000 @@
+Compiled from "AiProps.java"
+public final class forge.ai.AiProps extends java.lang.Enum<forge.ai.AiProps> {
+  public static final forge.ai.AiProps DEFAULT_MAX_PLANAR_DIE_ROLLS_PER_TURN;
+
+  public static final forge.ai.AiProps DEFAULT_MIN_TURN_TO_ROLL_PLANAR_DIE;
+
+  public static final forge.ai.AiProps DEFAULT_PLANAR_DIE_ROLL_CHANCE;
+
+  public static final forge.ai.AiProps MULLIGAN_THRESHOLD;
+
+  public static final forge.ai.AiProps PLANAR_DIE_ROLL_HESITATION_CHANCE;
+
+  public static final forge.ai.AiProps HOLD_LAND_DROP_FOR_MAIN2_IF_UNUSED;
+
+  public static final forge.ai.AiProps HOLD_LAND_DROP_ONLY_IF_HAVE_OTHER_PERMS;
+
+  public static final forge.ai.AiProps CHEAT_WITH_MANA_ON_SHUFFLE;
+
+  public static final forge.ai.AiProps MOVE_EQUIPMENT_TO_BETTER_CREATURES;
+
+  public static final forge.ai.AiProps MOVE_EQUIPMENT_CREATURE_EVAL_THRESHOLD;
+
+  public static final forge.ai.AiProps PRIORITIZE_MOVE_EQUIPMENT_IF_USELESS;
+
+  public static final forge.ai.AiProps SAC_TO_REATTACH_TARGET_EVAL_THRESHOLD;
+
+  public static final forge.ai.AiProps PREDICT_SPELLS_FOR_MAIN2;
+
+  public static final forge.ai.AiProps RESERVE_MANA_FOR_MAIN2_CHANCE;
+
+  public static final forge.ai.AiProps PLAY_AGGRO;
+
+  public static final forge.ai.AiProps CHANCE_TO_ATTACK_INTO_TRADE;
+
+  public static final forge.ai.AiProps RANDOMLY_ATKTRADE_ONLY_ON_LOWER_LIFE_PRESSURE;
+
+  public static final forge.ai.AiProps ATTACK_INTO_TRADE_WHEN_TAPPED_OUT;
+
+  public static final forge.ai.AiProps CHANCE_TO_ATKTRADE_WHEN_OPP_HAS_MANA;
+
+  public static final forge.ai.AiProps TRY_TO_AVOID_ATTACKING_INTO_CERTAIN_BLOCK;
+
+  public static final forge.ai.AiProps TRY_TO_HOLD_COMBAT_TRICKS_UNTIL_BLOCK;
+
+  public static final forge.ai.AiProps CHANCE_TO_HOLD_COMBAT_TRICKS_UNTIL_BLOCK;
+
+  public static final forge.ai.AiProps ENABLE_RANDOM_FAVORABLE_TRADES_ON_BLOCK;
+
+  public static final forge.ai.AiProps RANDOMLY_TRADE_EVEN_WHEN_HAVE_LESS_CREATS;
+
+  public static final forge.ai.AiProps MAX_DIFF_IN_CREATURE_COUNT_TO_TRADE;
+
+  public static final forge.ai.AiProps ALSO_TRADE_WHEN_HAVE_A_REPLACEMENT_CREAT;
+
+  public static final forge.ai.AiProps MAX_DIFF_IN_CREATURE_COUNT_TO_TRADE_WITH_REPL;
+
+  public static final forge.ai.AiProps MIN_CHANCE_TO_RANDOMLY_TRADE_ON_BLOCK;
+
+  public static final forge.ai.AiProps MAX_CHANCE_TO_RANDOMLY_TRADE_ON_BLOCK;
+
+  public static final forge.ai.AiProps CHANCE_DECREASE_TO_TRADE_VS_EMBALM;
+
+  public static final forge.ai.AiProps CHANCE_TO_TRADE_TO_SAVE_PLANESWALKER;
+
+  public static final forge.ai.AiProps CHANCE_TO_TRADE_DOWN_TO_SAVE_PLANESWALKER;
+
+  public static final forge.ai.AiProps THRESHOLD_TOKEN_CHUMP_TO_SAVE_PLANESWALKER;
+
+  public static final forge.ai.AiProps THRESHOLD_NONTOKEN_CHUMP_TO_SAVE_PLANESWALKER;
+
+  public static final forge.ai.AiProps CHUMP_TO_SAVE_PLANESWALKER_ONLY_ON_LETHAL;
+
+  public static final forge.ai.AiProps TRY_TO_PRESERVE_BUYBACK_SPELLS;
+
+  public static final forge.ai.AiProps MIN_SPELL_CMC_TO_COUNTER;
+
+  public static final forge.ai.AiProps CHANCE_TO_COUNTER_CMC_1;
+
+  public static final forge.ai.AiProps CHANCE_TO_COUNTER_CMC_2;
+
+  public static final forge.ai.AiProps CHANCE_TO_COUNTER_CMC_3;
+
+  public static final forge.ai.AiProps ALWAYS_COUNTER_OTHER_COUNTERSPELLS;
+
+  public static final forge.ai.AiProps ALWAYS_COUNTER_DAMAGE_SPELLS;
+
+  public static final forge.ai.AiProps ALWAYS_COUNTER_CMC_0_MANA_MAKING_PERMS;
+
+  public static final forge.ai.AiProps ALWAYS_COUNTER_REMOVAL_SPELLS;
+
+  public static final forge.ai.AiProps ALWAYS_COUNTER_PUMP_SPELLS;
+
+  public static final forge.ai.AiProps ALWAYS_COUNTER_AURAS;
+
+  public static final forge.ai.AiProps ALWAYS_COUNTER_SPELLS_FROM_NAMED_CARDS;
+
+  public static final forge.ai.AiProps CHANCE_TO_COPY_OWN_SPELL_WHILE_ON_STACK;
+
+  public static final forge.ai.AiProps ALWAYS_COPY_SPELL_IF_CMC_DIFF;
+
+  public static final forge.ai.AiProps ACTIVELY_DESTROY_ARTS_AND_NONAURA_ENCHS;
+
+  public static final forge.ai.AiProps ACTIVELY_DESTROY_IMMEDIATELY_UNBLOCKABLE;
+
+  public static final forge.ai.AiProps ACTIVELY_PROTECT_VS_CURSE_AURAS;
+
+  public static final forge.ai.AiProps DESTROY_IMMEDIATELY_UNBLOCKABLE_THRESHOLD;
+
+  public static final forge.ai.AiProps DESTROY_IMMEDIATELY_UNBLOCKABLE_ONLY_IN_DNGR;
+
+  public static final forge.ai.AiProps DESTROY_IMMEDIATELY_UNBLOCKABLE_LIFE_IN_DNGR;
+
+  public static final forge.ai.AiProps AVOID_TARGETING_CREATS_THAT_WILL_DIE;
+
+  public static final forge.ai.AiProps DONT_EVAL_KILLSPELLS_ON_STACK_WITH_PERMISSION;
+
+  public static final forge.ai.AiProps CHANCE_TO_CHAIN_TWO_DAMAGE_SPELLS;
+
+  public static final forge.ai.AiProps HOLD_X_DAMAGE_SPELLS_FOR_MORE_DAMAGE_CHANCE;
+
+  public static final forge.ai.AiProps HOLD_X_DAMAGE_SPELLS_THRESHOLD;
+
+  public static final forge.ai.AiProps PRIORITY_REDUCTION_FOR_STORM_SPELLS;
+
+  public static final forge.ai.AiProps USE_BERSERK_AGGRESSIVELY;
+
+  public static final forge.ai.AiProps MIN_COUNT_FOR_STORM_SPELLS;
+
+  public static final forge.ai.AiProps STRIPMINE_MIN_LANDS_IN_HAND_TO_ACTIVATE;
+
+  public static final forge.ai.AiProps STRIPMINE_MIN_LANDS_FOR_NO_TIMING_CHECK;
+
+  public static final forge.ai.AiProps STRIPMINE_MIN_LANDS_OTB_FOR_NO_TEMPO_CHECK;
+
+  public static final forge.ai.AiProps STRIPMINE_MAX_LANDS_TO_ATTEMPT_MANALOCKING;
+
+  public static final forge.ai.AiProps STRIPMINE_HIGH_PRIORITY_ON_SKIPPED_LANDDROP;
+
+  public static final forge.ai.AiProps TOKEN_GENERATION_ABILITY_CHANCE;
+
+  public static final forge.ai.AiProps TOKEN_GENERATION_ALWAYS_IF_FROM_PLANESWALKER;
+
+  public static final forge.ai.AiProps TOKEN_GENERATION_ALWAYS_IF_OPP_ATTACKS;
+
+  public static final forge.ai.AiProps SCRY_NUM_LANDS_TO_STILL_NEED_MORE;
+
+  public static final forge.ai.AiProps SCRY_NUM_LANDS_TO_NOT_NEED_MORE;
+
+  public static final forge.ai.AiProps SCRY_NUM_CREATURES_TO_NOT_NEED_SUBPAR_ONES;
+
+  public static final forge.ai.AiProps SCRY_EVALTHR_CREATCOUNT_TO_SCRY_AWAY_LOWCMC;
+
+  public static final forge.ai.AiProps SCRY_EVALTHR_TO_SCRY_AWAY_LOWCMC_CREATURE;
+
+  public static final forge.ai.AiProps SCRY_EVALTHR_CMC_THRESHOLD;
+
+  public static final forge.ai.AiProps SCRY_IMMEDIATELY_UNCASTABLE_TO_BOTTOM;
+
+  public static final forge.ai.AiProps SCRY_IMMEDIATELY_UNCASTABLE_CMC_DIFF;
+
+  public static final forge.ai.AiProps SURVEIL_NUM_CARDS_IN_LIBRARY_TO_BAIL;
+
+  public static final forge.ai.AiProps SURVEIL_LIFEPERC_AFTER_PAYING_LIFE;
+
+  public static final forge.ai.AiProps COMBAT_ASSAULT_ATTACK_EVASION_PREDICTION;
+
+  public static final forge.ai.AiProps COMBAT_ATTRITION_ATTACK_EVASION_PREDICTION;
+
+  public static final forge.ai.AiProps CONSERVATIVE_ENERGY_PAYMENT_ONLY_IN_COMBAT;
+
+  public static final forge.ai.AiProps CONSERVATIVE_ENERGY_PAYMENT_ONLY_DEFENSIVELY;
+
+  public static final forge.ai.AiProps BOUNCE_ALL_TO_HAND_CREAT_EVAL_DIFF;
+
+  public static final forge.ai.AiProps BOUNCE_ALL_ELSEWHERE_CREAT_EVAL_DIFF;
+
+  public static final forge.ai.AiProps BOUNCE_ALL_TO_HAND_NONCREAT_EVAL_DIFF;
+
+  public static final forge.ai.AiProps BOUNCE_ALL_ELSEWHERE_NONCREAT_EVAL_DIFF;
+
+  public static final forge.ai.AiProps INTUITION_ALTERNATIVE_LOGIC;
+
+  public static final forge.ai.AiProps EXPLORE_MAX_CMC_DIFF_TO_PUT_IN_GRAVEYARD;
+
+  public static final forge.ai.AiProps EXPLORE_NUM_LANDS_TO_STILL_NEED_MORE;
+
+  public static final forge.ai.AiProps MOMIR_BASIC_LAND_STRATEGY;
+
+  public static final forge.ai.AiProps MOJHOSTO_NUM_LANDS_TO_ACTIVATE_JHOIRA;
+
+  public static final forge.ai.AiProps MOJHOSTO_CHANCE_TO_PREFER_JHOIRA_OVER_MOMIR;
+
+  public static final forge.ai.AiProps MOJHOSTO_CHANCE_TO_USE_JHOIRA_COPY_INSTANT;
+
+  public static final forge.ai.AiProps AI_IN_DANGER_THRESHOLD;
+
+  public static final forge.ai.AiProps AI_IN_DANGER_MAX_THRESHOLD;
+
+  public static final forge.ai.AiProps FLASH_ENABLE_ADVANCED_LOGIC;
+
+  public static final forge.ai.AiProps FLASH_CHANCE_TO_OBEY_AMBUSHAI;
+
+  public static final forge.ai.AiProps FLASH_CHANCE_TO_CAST_DUE_TO_ETB_EFFECTS;
+
+  public static final forge.ai.AiProps FLASH_CHANCE_TO_CAST_FOR_ETB_BEFORE_MAIN1;
+
+  public static final forge.ai.AiProps FLASH_CHANCE_TO_RESPOND_TO_STACK_WITH_ETB;
+
+  public static final forge.ai.AiProps FLASH_CHANCE_TO_CAST_AS_VALUABLE_BLOCKER;
+
+  public static final forge.ai.AiProps FLASH_USE_BUFF_AURAS_AS_COMBAT_TRICKS;
+
+  public static final forge.ai.AiProps FLASH_BUFF_AURA_CHANCE_TO_CAST_EARLY;
+
+  public static final forge.ai.AiProps FLASH_BUFF_AURA_CHANCE_CAST_AT_EOT;
+
+  public static final forge.ai.AiProps FLASH_BUFF_AURA_CHANCE_TO_RESPOND_TO_STACK;
+
+  public static final forge.ai.AiProps BLINK_RELOAD_PLANESWALKER_CHANCE;
+
+  public static final forge.ai.AiProps BLINK_RELOAD_PLANESWALKER_MAX_LOYALTY;
+
+  public static final forge.ai.AiProps BLINK_RELOAD_PLANESWALKER_LOYALTY_DIFF;
+
+  public static final forge.ai.AiProps SACRIFICE_DEFAULT_PREF_ENABLE;
+
+  public static final forge.ai.AiProps SACRIFICE_DEFAULT_PREF_MIN_CMC;
+
+  public static final forge.ai.AiProps SACRIFICE_DEFAULT_PREF_MAX_CMC;
+
+  public static final forge.ai.AiProps SACRIFICE_DEFAULT_PREF_ALLOW_TOKENS;
+
+  public static final forge.ai.AiProps SACRIFICE_DEFAULT_PREF_MAX_CREATURE_EVAL;
+
+  public static final forge.ai.AiProps SIDEBOARDING_ENABLE;
+
+  public static final forge.ai.AiProps SIDEBOARDING_CHANCE_PER_CARD;
+
+  public static final forge.ai.AiProps SIDEBOARDING_CHANCE_ON_WIN;
+
+  public static final forge.ai.AiProps SIDEBOARDING_IN_LIMITED_FORMATS;
+
+  public static final forge.ai.AiProps SIDEBOARDING_SHARED_TYPE_ONLY;
+
+  public static final forge.ai.AiProps SIDEBOARDING_PLANESWALKER_EQ_CREATURE;
+
+  public static final forge.ai.AiProps FLAT_MC_MAX_CANDIDATES;
+
+  public static final forge.ai.AiProps FLAT_MC_ROLLOUTS_PER_CANDIDATE;
+
+  public static final forge.ai.AiProps FLAT_MC_MAX_PLAYOUT_PLAYS;
+
+  public static final forge.ai.AiProps FLAT_MC_COMBO_PLAYOUT_PLAYS;
+
+  public static final forge.ai.AiProps FLAT_MC_DECISION_BUDGET_MS;
+
+  public static final forge.ai.AiProps FLAT_MC_TURN_BUDGET_MS;
+
+  public static final forge.ai.AiProps FLAT_MC_HEURISTIC_BONUS;
+
+  public static final forge.ai.AiProps FLAT_MC_CONSIDER_HOLDING;
+
+  public static final forge.ai.AiProps FLAT_MC_HOLD_MANA_WEIGHT;
+
+  public static final forge.ai.AiProps FLAT_MC_RISK_WEIGHT;
+
+  public static final forge.ai.AiProps FLAT_MC_OVERRIDE_MAJORITY;
+
+  public static final forge.ai.AiProps FLAT_MC_ENABLED;
+
+  public static final forge.ai.AiProps FLAT_MC_EXTRA_ROUNDS;
+
+  public static final forge.ai.AiProps FLAT_MC_PRUNING;
+
+  public static final forge.ai.AiProps FLAT_MC_CATEGORY_HOLD;
+
+  public static final forge.ai.AiProps FLAT_MC_ADAPTIVE_PLAYOUT;
+
+  public static final forge.ai.AiProps FLAT_MC_TARGET_VARIANTS;
+
+  public static final forge.ai.AiProps FLAT_MC_STRATEGIC_WEIGHT;
+
+  public static final forge.ai.AiProps FLAT_MC_DISCOVERY;
+
+  public static final forge.ai.AiProps FLAT_MC_EXTRA_CANDIDATES;
+
+  public static final forge.ai.AiProps FLAT_MC_BROAD_DISCOVERY;
+
+  public static final forge.ai.AiProps FLAT_MC_ATTACK;
+
+  public static final forge.ai.AiProps FLAT_MC_OPPONENT_LOOKAHEAD;
+
+  public static final forge.ai.AiProps FLAT_MC_DECK_PLAN;
+
+  public static final forge.ai.AiProps FLAT_MC_MULLIGAN;
+
+  public static final forge.ai.AiProps FLAT_MC_LAND_CHOICE;
+
+  public static final forge.ai.AiProps LAND_PLANNER;
+
+  public static final forge.ai.AiProps FLAT_MC_REACTIVE;
+
+  private final java.lang.String strDefaultVal;
+
+  private static final forge.ai.AiProps[] $VALUES;
+
+  public static forge.ai.AiProps[] values();
+    Code:
+       0: getstatic     #454                // Field $VALUES:[Lforge/ai/AiProps;
+       3: invokevirtual #458                // Method "[Lforge/ai/AiProps;".clone:()Ljava/lang/Object;
+       6: checkcast     #459                // class "[Lforge/ai/AiProps;"
+       9: areturn
+
+  public static forge.ai.AiProps valueOf(java.lang.String);
+    Code:
+       0: ldc           #1                  // class forge/ai/AiProps
+       2: aload_0
+       3: invokestatic  #463                // Method java/lang/Enum.valueOf:(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Enum;
+       6: checkcast     #1                  // class forge/ai/AiProps
+       9: areturn
+
+  private forge.ai.AiProps(java.lang.String);
+    Code:
+       0: aload_0
+       1: aload_1
+       2: iload_2
+       3: invokespecial #469                // Method java/lang/Enum."<init>":(Ljava/lang/String;I)V
+       6: aload_0
+       7: aload_3
+       8: putfield      #473                // Field strDefaultVal:Ljava/lang/String;
+      11: return
+
+  public java.lang.String getDefault();
+    Code:
+       0: aload_0
+       1: getfield      #473                // Field strDefaultVal:Ljava/lang/String;
+       4: areturn
+
+  private static forge.ai.AiProps[] $values();
+    Code:
+       0: sipush        150
+       3: anewarray     #1                  // class forge/ai/AiProps
+       6: dup
+       7: iconst_0
+       8: getstatic     #3                  // Field DEFAULT_MAX_PLANAR_DIE_ROLLS_PER_TURN:Lforge/ai/AiProps;
+      11: aastore
+      12: dup
+      13: iconst_1
+      14: getstatic     #7                  // Field DEFAULT_MIN_TURN_TO_ROLL_PLANAR_DIE:Lforge/ai/AiProps;
+      17: aastore
+      18: dup
+      19: iconst_2
+      20: getstatic     #10                 // Field DEFAULT_PLANAR_DIE_ROLL_CHANCE:Lforge/ai/AiProps;
+      23: aastore
+      24: dup
+      25: iconst_3
+      26: getstatic     #13                 // Field MULLIGAN_THRESHOLD:Lforge/ai/AiProps;
+      29: aastore
+      30: dup
+      31: iconst_4
+      32: getstatic     #16                 // Field PLANAR_DIE_ROLL_HESITATION_CHANCE:Lforge/ai/AiProps;
+      35: aastore
+      36: dup
+      37: iconst_5
+      38: getstatic     #19                 // Field HOLD_LAND_DROP_FOR_MAIN2_IF_UNUSED:Lforge/ai/AiProps;
+      41: aastore
+      42: dup
+      43: bipush        6
+      45: getstatic     #22                 // Field HOLD_LAND_DROP_ONLY_IF_HAVE_OTHER_PERMS:Lforge/ai/AiProps;
+      48: aastore
+      49: dup
+      50: bipush        7
+      52: getstatic     #25                 // Field CHEAT_WITH_MANA_ON_SHUFFLE:Lforge/ai/AiProps;
+      55: aastore
+      56: dup
+      57: bipush        8
+      59: getstatic     #28                 // Field MOVE_EQUIPMENT_TO_BETTER_CREATURES:Lforge/ai/AiProps;
+      62: aastore
+      63: dup
+      64: bipush        9
+      66: getstatic     #31                 // Field MOVE_EQUIPMENT_CREATURE_EVAL_THRESHOLD:Lforge/ai/AiProps;
+      69: aastore
+      70: dup
+      71: bipush        10
+      73: getstatic     #34                 // Field PRIORITIZE_MOVE_EQUIPMENT_IF_USELESS:Lforge/ai/AiProps;
+      76: aastore
+      77: dup
+      78: bipush        11
+      80: getstatic     #37                 // Field SAC_TO_REATTACH_TARGET_EVAL_THRESHOLD:Lforge/ai/AiProps;
+      83: aastore
+      84: dup
+      85: bipush        12
+      87: getstatic     #40                 // Field PREDICT_SPELLS_FOR_MAIN2:Lforge/ai/AiProps;
+      90: aastore
+      91: dup
+      92: bipush        13
+      94: getstatic     #43                 // Field RESERVE_MANA_FOR_MAIN2_CHANCE:Lforge/ai/AiProps;
+      97: aastore
+      98: dup
+      99: bipush        14
+     101: getstatic     #46                 // Field PLAY_AGGRO:Lforge/ai/AiProps;
+     104: aastore
+     105: dup
+     106: bipush        15
+     108: getstatic     #49                 // Field CHANCE_TO_ATTACK_INTO_TRADE:Lforge/ai/AiProps;
+     111: aastore
+     112: dup
+     113: bipush        16
+     115: getstatic     #52                 // Field RANDOMLY_ATKTRADE_ONLY_ON_LOWER_LIFE_PRESSURE:Lforge/ai/AiProps;
+     118: aastore
+     119: dup
+     120: bipush        17
+     122: getstatic     #55                 // Field ATTACK_INTO_TRADE_WHEN_TAPPED_OUT:Lforge/ai/AiProps;
+     125: aastore
+     126: dup
+     127: bipush        18
+     129: getstatic     #58                 // Field CHANCE_TO_ATKTRADE_WHEN_OPP_HAS_MANA:Lforge/ai/AiProps;
+     132: aastore
+     133: dup
+     134: bipush        19
+     136: getstatic     #61                 // Field TRY_TO_AVOID_ATTACKING_INTO_CERTAIN_BLOCK:Lforge/ai/AiProps;
+     139: aastore
+     140: dup
+     141: bipush        20
+     143: getstatic     #64                 // Field TRY_TO_HOLD_COMBAT_TRICKS_UNTIL_BLOCK:Lforge/ai/AiProps;
+     146: aastore
+     147: dup
+     148: bipush        21
+     150: getstatic     #67                 // Field CHANCE_TO_HOLD_COMBAT_TRICKS_UNTIL_BLOCK:Lforge/ai/AiProps;
+     153: aastore
+     154: dup
+     155: bipush        22
+     157: getstatic     #70                 // Field ENABLE_RANDOM_FAVORABLE_TRADES_ON_BLOCK:Lforge/ai/AiProps;
+     160: aastore
+     161: dup
+     162: bipush        23
+     164: getstatic     #73                 // Field RANDOMLY_TRADE_EVEN_WHEN_HAVE_LESS_CREATS:Lforge/ai/AiProps;
+     167: aastore
+     168: dup
+     169: bipush        24
+     171: getstatic     #76                 // Field MAX_DIFF_IN_CREATURE_COUNT_TO_TRADE:Lforge/ai/AiProps;
+     174: aastore
+     175: dup
+     176: bipush        25
+     178: getstatic     #79                 // Field ALSO_TRADE_WHEN_HAVE_A_REPLACEMENT_CREAT:Lforge/ai/AiProps;
+     181: aastore
+     182: dup
+     183: bipush        26
+     185: getstatic     #82                 // Field MAX_DIFF_IN_CREATURE_COUNT_TO_TRADE_WITH_REPL:Lforge/ai/AiProps;
+     188: aastore
+     189: dup
+     190: bipush        27
+     192: getstatic     #85                 // Field MIN_CHANCE_TO_RANDOMLY_TRADE_ON_BLOCK:Lforge/ai/AiProps;
+     195: aastore
+     196: dup
+     197: bipush        28
+     199: getstatic     #88                 // Field MAX_CHANCE_TO_RANDOMLY_TRADE_ON_BLOCK:Lforge/ai/AiProps;
+     202: aastore
+     203: dup
+     204: bipush        29
+     206: getstatic     #91                 // Field CHANCE_DECREASE_TO_TRADE_VS_EMBALM:Lforge/ai/AiProps;
+     209: aastore
+     210: dup
+     211: bipush        30
+     213: getstatic     #94                 // Field CHANCE_TO_TRADE_TO_SAVE_PLANESWALKER:Lforge/ai/AiProps;
+     216: aastore
+     217: dup
+     218: bipush        31
+     220: getstatic     #97                 // Field CHANCE_TO_TRADE_DOWN_TO_SAVE_PLANESWALKER:Lforge/ai/AiProps;
+     223: aastore
+     224: dup
+     225: bipush        32
+     227: getstatic     #100                // Field THRESHOLD_TOKEN_CHUMP_TO_SAVE_PLANESWALKER:Lforge/ai/AiProps;
+     230: aastore
+     231: dup
+     232: bipush        33
+     234: getstatic     #103                // Field THRESHOLD_NONTOKEN_CHUMP_TO_SAVE_PLANESWALKER:Lforge/ai/AiProps;
+     237: aastore
+     238: dup
+     239: bipush        34
+     241: getstatic     #106                // Field CHUMP_TO_SAVE_PLANESWALKER_ONLY_ON_LETHAL:Lforge/ai/AiProps;
+     244: aastore
+     245: dup
+     246: bipush        35
+     248: getstatic     #109                // Field TRY_TO_PRESERVE_BUYBACK_SPELLS:Lforge/ai/AiProps;
+     251: aastore
+     252: dup
+     253: bipush        36
+     255: getstatic     #112                // Field MIN_SPELL_CMC_TO_COUNTER:Lforge/ai/AiProps;
+     258: aastore
+     259: dup
+     260: bipush        37
+     262: getstatic     #115                // Field CHANCE_TO_COUNTER_CMC_1:Lforge/ai/AiProps;
+     265: aastore
+     266: dup
+     267: bipush        38
+     269: getstatic     #118                // Field CHANCE_TO_COUNTER_CMC_2:Lforge/ai/AiProps;
+     272: aastore
+     273: dup
+     274: bipush        39
+     276: getstatic     #121                // Field CHANCE_TO_COUNTER_CMC_3:Lforge/ai/AiProps;
+     279: aastore
+     280: dup
+     281: bipush        40
+     283: getstatic     #124                // Field ALWAYS_COUNTER_OTHER_COUNTERSPELLS:Lforge/ai/AiProps;
+     286: aastore
+     287: dup
+     288: bipush        41
+     290: getstatic     #127                // Field ALWAYS_COUNTER_DAMAGE_SPELLS:Lforge/ai/AiProps;
+     293: aastore
+     294: dup
+     295: bipush        42
+     297: getstatic     #130                // Field ALWAYS_COUNTER_CMC_0_MANA_MAKING_PERMS:Lforge/ai/AiProps;
+     300: aastore
+     301: dup
+     302: bipush        43
+     304: getstatic     #133                // Field ALWAYS_COUNTER_REMOVAL_SPELLS:Lforge/ai/AiProps;
+     307: aastore
+     308: dup
+     309: bipush        44
+     311: getstatic     #136                // Field ALWAYS_COUNTER_PUMP_SPELLS:Lforge/ai/AiProps;
+     314: aastore
+     315: dup
+     316: bipush        45
+     318: getstatic     #139                // Field ALWAYS_COUNTER_AURAS:Lforge/ai/AiProps;
+     321: aastore
+     322: dup
+     323: bipush        46
+     325: getstatic     #142                // Field ALWAYS_COUNTER_SPELLS_FROM_NAMED_CARDS:Lforge/ai/AiProps;
+     328: aastore
+     329: dup
+     330: bipush        47
+     332: getstatic     #145                // Field CHANCE_TO_COPY_OWN_SPELL_WHILE_ON_STACK:Lforge/ai/AiProps;
+     335: aastore
+     336: dup
+     337: bipush        48
+     339: getstatic     #148                // Field ALWAYS_COPY_SPELL_IF_CMC_DIFF:Lforge/ai/AiProps;
+     342: aastore
+     343: dup
+     344: bipush        49
+     346: getstatic     #151                // Field ACTIVELY_DESTROY_ARTS_AND_NONAURA_ENCHS:Lforge/ai/AiProps;
+     349: aastore
+     350: dup
+     351: bipush        50
+     353: getstatic     #154                // Field ACTIVELY_DESTROY_IMMEDIATELY_UNBLOCKABLE:Lforge/ai/AiProps;
+     356: aastore
+     357: dup
+     358: bipush        51
+     360: getstatic     #157                // Field ACTIVELY_PROTECT_VS_CURSE_AURAS:Lforge/ai/AiProps;
+     363: aastore
+     364: dup
+     365: bipush        52
+     367: getstatic     #160                // Field DESTROY_IMMEDIATELY_UNBLOCKABLE_THRESHOLD:Lforge/ai/AiProps;
+     370: aastore
+     371: dup
+     372: bipush        53
+     374: getstatic     #163                // Field DESTROY_IMMEDIATELY_UNBLOCKABLE_ONLY_IN_DNGR:Lforge/ai/AiProps;
+     377: aastore
+     378: dup
+     379: bipush        54
+     381: getstatic     #166                // Field DESTROY_IMMEDIATELY_UNBLOCKABLE_LIFE_IN_DNGR:Lforge/ai/AiProps;
+     384: aastore
+     385: dup
+     386: bipush        55
+     388: getstatic     #169                // Field AVOID_TARGETING_CREATS_THAT_WILL_DIE:Lforge/ai/AiProps;
+     391: aastore
+     392: dup
+     393: bipush        56
+     395: getstatic     #172                // Field DONT_EVAL_KILLSPELLS_ON_STACK_WITH_PERMISSION:Lforge/ai/AiProps;
+     398: aastore
+     399: dup
+     400: bipush        57
+     402: getstatic     #175                // Field CHANCE_TO_CHAIN_TWO_DAMAGE_SPELLS:Lforge/ai/AiProps;
+     405: aastore
+     406: dup
+     407: bipush        58
+     409: getstatic     #178                // Field HOLD_X_DAMAGE_SPELLS_FOR_MORE_DAMAGE_CHANCE:Lforge/ai/AiProps;
+     412: aastore
+     413: dup
+     414: bipush        59
+     416: getstatic     #181                // Field HOLD_X_DAMAGE_SPELLS_THRESHOLD:Lforge/ai/AiProps;
+     419: aastore
+     420: dup
+     421: bipush        60
+     423: getstatic     #184                // Field PRIORITY_REDUCTION_FOR_STORM_SPELLS:Lforge/ai/AiProps;
+     426: aastore
+     427: dup
+     428: bipush        61
+     430: getstatic     #187                // Field USE_BERSERK_AGGRESSIVELY:Lforge/ai/AiProps;
+     433: aastore
+     434: dup
+     435: bipush        62
+     437: getstatic     #190                // Field MIN_COUNT_FOR_STORM_SPELLS:Lforge/ai/AiProps;
+     440: aastore
+     441: dup
+     442: bipush        63
+     444: getstatic     #193                // Field STRIPMINE_MIN_LANDS_IN_HAND_TO_ACTIVATE:Lforge/ai/AiProps;
+     447: aastore
+     448: dup
+     449: bipush        64
+     451: getstatic     #196                // Field STRIPMINE_MIN_LANDS_FOR_NO_TIMING_CHECK:Lforge/ai/AiProps;
+     454: aastore
+     455: dup
+     456: bipush        65
+     458: getstatic     #199                // Field STRIPMINE_MIN_LANDS_OTB_FOR_NO_TEMPO_CHECK:Lforge/ai/AiProps;
+     461: aastore
+     462: dup
+     463: bipush        66
+     465: getstatic     #202                // Field STRIPMINE_MAX_LANDS_TO_ATTEMPT_MANALOCKING:Lforge/ai/AiProps;
+     468: aastore
+     469: dup
+     470: bipush        67
+     472: getstatic     #205                // Field STRIPMINE_HIGH_PRIORITY_ON_SKIPPED_LANDDROP:Lforge/ai/AiProps;
+     475: aastore
+     476: dup
+     477: bipush        68
+     479: getstatic     #208                // Field TOKEN_GENERATION_ABILITY_CHANCE:Lforge/ai/AiProps;
+     482: aastore
+     483: dup
+     484: bipush        69
+     486: getstatic     #211                // Field TOKEN_GENERATION_ALWAYS_IF_FROM_PLANESWALKER:Lforge/ai/AiProps;
+     489: aastore
+     490: dup
+     491: bipush        70
+     493: getstatic     #214                // Field TOKEN_GENERATION_ALWAYS_IF_OPP_ATTACKS:Lforge/ai/AiProps;
+     496: aastore
+     497: dup
+     498: bipush        71
+     500: getstatic     #217                // Field SCRY_NUM_LANDS_TO_STILL_NEED_MORE:Lforge/ai/AiProps;
+     503: aastore
+     504: dup
+     505: bipush        72
+     507: getstatic     #220                // Field SCRY_NUM_LANDS_TO_NOT_NEED_MORE:Lforge/ai/AiProps;
+     510: aastore
+     511: dup
+     512: bipush        73
+     514: getstatic     #223                // Field SCRY_NUM_CREATURES_TO_NOT_NEED_SUBPAR_ONES:Lforge/ai/AiProps;
+     517: aastore
+     518: dup
+     519: bipush        74
+     521: getstatic     #226                // Field SCRY_EVALTHR_CREATCOUNT_TO_SCRY_AWAY_LOWCMC:Lforge/ai/AiProps;
+     524: aastore
+     525: dup
+     526: bipush        75
+     528: getstatic     #229                // Field SCRY_EVALTHR_TO_SCRY_AWAY_LOWCMC_CREATURE:Lforge/ai/AiProps;
+     531: aastore
+     532: dup
+     533: bipush        76
+     535: getstatic     #232                // Field SCRY_EVALTHR_CMC_THRESHOLD:Lforge/ai/AiProps;
+     538: aastore
+     539: dup
+     540: bipush        77
+     542: getstatic     #235                // Field SCRY_IMMEDIATELY_UNCASTABLE_TO_BOTTOM:Lforge/ai/AiProps;
+     545: aastore
+     546: dup
+     547: bipush        78
+     549: getstatic     #238                // Field SCRY_IMMEDIATELY_UNCASTABLE_CMC_DIFF:Lforge/ai/AiProps;
+     552: aastore
+     553: dup
+     554: bipush        79
+     556: getstatic     #241                // Field SURVEIL_NUM_CARDS_IN_LIBRARY_TO_BAIL:Lforge/ai/AiProps;
+     559: aastore
+     560: dup
+     561: bipush        80
+     563: getstatic     #244                // Field SURVEIL_LIFEPERC_AFTER_PAYING_LIFE:Lforge/ai/AiProps;
+     566: aastore
+     567: dup
+     568: bipush        81
+     570: getstatic     #247                // Field COMBAT_ASSAULT_ATTACK_EVASION_PREDICTION:Lforge/ai/AiProps;
+     573: aastore
+     574: dup
+     575: bipush        82
+     577: getstatic     #250                // Field COMBAT_ATTRITION_ATTACK_EVASION_PREDICTION:Lforge/ai/AiProps;
+     580: aastore
+     581: dup
+     582: bipush        83
+     584: getstatic     #253                // Field CONSERVATIVE_ENERGY_PAYMENT_ONLY_IN_COMBAT:Lforge/ai/AiProps;
+     587: aastore
+     588: dup
+     589: bipush        84
+     591: getstatic     #256                // Field CONSERVATIVE_ENERGY_PAYMENT_ONLY_DEFENSIVELY:Lforge/ai/AiProps;
+     594: aastore
+     595: dup
+     596: bipush        85
+     598: getstatic     #259                // Field BOUNCE_ALL_TO_HAND_CREAT_EVAL_DIFF:Lforge/ai/AiProps;
+     601: aastore
+     602: dup
+     603: bipush        86
+     605: getstatic     #262                // Field BOUNCE_ALL_ELSEWHERE_CREAT_EVAL_DIFF:Lforge/ai/AiProps;
+     608: aastore
+     609: dup
+     610: bipush        87
+     612: getstatic     #265                // Field BOUNCE_ALL_TO_HAND_NONCREAT_EVAL_DIFF:Lforge/ai/AiProps;
+     615: aastore
+     616: dup
+     617: bipush        88
+     619: getstatic     #268                // Field BOUNCE_ALL_ELSEWHERE_NONCREAT_EVAL_DIFF:Lforge/ai/AiProps;
+     622: aastore
+     623: dup
+     624: bipush        89
+     626: getstatic     #271                // Field INTUITION_ALTERNATIVE_LOGIC:Lforge/ai/AiProps;
+     629: aastore
+     630: dup
+     631: bipush        90
+     633: getstatic     #274                // Field EXPLORE_MAX_CMC_DIFF_TO_PUT_IN_GRAVEYARD:Lforge/ai/AiProps;
+     636: aastore
+     637: dup
+     638: bipush        91
+     640: getstatic     #277                // Field EXPLORE_NUM_LANDS_TO_STILL_NEED_MORE:Lforge/ai/AiProps;
+     643: aastore
+     644: dup
+     645: bipush        92
+     647: getstatic     #280                // Field MOMIR_BASIC_LAND_STRATEGY:Lforge/ai/AiProps;
+     650: aastore
+     651: dup
+     652: bipush        93
+     654: getstatic     #283                // Field MOJHOSTO_NUM_LANDS_TO_ACTIVATE_JHOIRA:Lforge/ai/AiProps;
+     657: aastore
+     658: dup
+     659: bipush        94
+     661: getstatic     #286                // Field MOJHOSTO_CHANCE_TO_PREFER_JHOIRA_OVER_MOMIR:Lforge/ai/AiProps;
+     664: aastore
+     665: dup
+     666: bipush        95
+     668: getstatic     #289                // Field MOJHOSTO_CHANCE_TO_USE_JHOIRA_COPY_INSTANT:Lforge/ai/AiProps;
+     671: aastore
+     672: dup
+     673: bipush        96
+     675: getstatic     #292                // Field AI_IN_DANGER_THRESHOLD:Lforge/ai/AiProps;
+     678: aastore
+     679: dup
+     680: bipush        97
+     682: getstatic     #295                // Field AI_IN_DANGER_MAX_THRESHOLD:Lforge/ai/AiProps;
+     685: aastore
+     686: dup
+     687: bipush        98
+     689: getstatic     #298                // Field FLASH_ENABLE_ADVANCED_LOGIC:Lforge/ai/AiProps;
+     692: aastore
+     693: dup
+     694: bipush        99
+     696: getstatic     #301                // Field FLASH_CHANCE_TO_OBEY_AMBUSHAI:Lforge/ai/AiProps;
+     699: aastore
+     700: dup
+     701: bipush        100
+     703: getstatic     #304                // Field FLASH_CHANCE_TO_CAST_DUE_TO_ETB_EFFECTS:Lforge/ai/AiProps;
+     706: aastore
+     707: dup
+     708: bipush        101
+     710: getstatic     #307                // Field FLASH_CHANCE_TO_CAST_FOR_ETB_BEFORE_MAIN1:Lforge/ai/AiProps;
+     713: aastore
+     714: dup
+     715: bipush        102
+     717: getstatic     #310                // Field FLASH_CHANCE_TO_RESPOND_TO_STACK_WITH_ETB:Lforge/ai/AiProps;
+     720: aastore
+     721: dup
+     722: bipush        103
+     724: getstatic     #313                // Field FLASH_CHANCE_TO_CAST_AS_VALUABLE_BLOCKER:Lforge/ai/AiProps;
+     727: aastore
+     728: dup
+     729: bipush        104
+     731: getstatic     #316                // Field FLASH_USE_BUFF_AURAS_AS_COMBAT_TRICKS:Lforge/ai/AiProps;
+     734: aastore
+     735: dup
+     736: bipush        105
+     738: getstatic     #319                // Field FLASH_BUFF_AURA_CHANCE_TO_CAST_EARLY:Lforge/ai/AiProps;
+     741: aastore
+     742: dup
+     743: bipush        106
+     745: getstatic     #322                // Field FLASH_BUFF_AURA_CHANCE_CAST_AT_EOT:Lforge/ai/AiProps;
+     748: aastore
+     749: dup
+     750: bipush        107
+     752: getstatic     #325                // Field FLASH_BUFF_AURA_CHANCE_TO_RESPOND_TO_STACK:Lforge/ai/AiProps;
+     755: aastore
+     756: dup
+     757: bipush        108
+     759: getstatic     #328                // Field BLINK_RELOAD_PLANESWALKER_CHANCE:Lforge/ai/AiProps;
+     762: aastore
+     763: dup
+     764: bipush        109
+     766: getstatic     #331                // Field BLINK_RELOAD_PLANESWALKER_MAX_LOYALTY:Lforge/ai/AiProps;
+     769: aastore
+     770: dup
+     771: bipush        110
+     773: getstatic     #334                // Field BLINK_RELOAD_PLANESWALKER_LOYALTY_DIFF:Lforge/ai/AiProps;
+     776: aastore
+     777: dup
+     778: bipush        111
+     780: getstatic     #337                // Field SACRIFICE_DEFAULT_PREF_ENABLE:Lforge/ai/AiProps;
+     783: aastore
+     784: dup
+     785: bipush        112
+     787: getstatic     #340                // Field SACRIFICE_DEFAULT_PREF_MIN_CMC:Lforge/ai/AiProps;
+     790: aastore
+     791: dup
+     792: bipush        113
+     794: getstatic     #343                // Field SACRIFICE_DEFAULT_PREF_MAX_CMC:Lforge/ai/AiProps;
+     797: aastore
+     798: dup
+     799: bipush        114
+     801: getstatic     #346                // Field SACRIFICE_DEFAULT_PREF_ALLOW_TOKENS:Lforge/ai/AiProps;
+     804: aastore
+     805: dup
+     806: bipush        115
+     808: getstatic     #349                // Field SACRIFICE_DEFAULT_PREF_MAX_CREATURE_EVAL:Lforge/ai/AiProps;
+     811: aastore
+     812: dup
+     813: bipush        116
+     815: getstatic     #352                // Field SIDEBOARDING_ENABLE:Lforge/ai/AiProps;
+     818: aastore
+     819: dup
+     820: bipush        117
+     822: getstatic     #355                // Field SIDEBOARDING_CHANCE_PER_CARD:Lforge/ai/AiProps;
+     825: aastore
+     826: dup
+     827: bipush        118
+     829: getstatic     #358                // Field SIDEBOARDING_CHANCE_ON_WIN:Lforge/ai/AiProps;
+     832: aastore
+     833: dup
+     834: bipush        119
+     836: getstatic     #361                // Field SIDEBOARDING_IN_LIMITED_FORMATS:Lforge/ai/AiProps;
+     839: aastore
+     840: dup
+     841: bipush        120
+     843: getstatic     #364                // Field SIDEBOARDING_SHARED_TYPE_ONLY:Lforge/ai/AiProps;
+     846: aastore
+     847: dup
+     848: bipush        121
+     850: getstatic     #367                // Field SIDEBOARDING_PLANESWALKER_EQ_CREATURE:Lforge/ai/AiProps;
+     853: aastore
+     854: dup
+     855: bipush        122
+     857: getstatic     #370                // Field FLAT_MC_MAX_CANDIDATES:Lforge/ai/AiProps;
+     860: aastore
+     861: dup
+     862: bipush        123
+     864: getstatic     #373                // Field FLAT_MC_ROLLOUTS_PER_CANDIDATE:Lforge/ai/AiProps;
+     867: aastore
+     868: dup
+     869: bipush        124
+     871: getstatic     #376                // Field FLAT_MC_MAX_PLAYOUT_PLAYS:Lforge/ai/AiProps;
+     874: aastore
+     875: dup
+     876: bipush        125
+     878: getstatic     #379                // Field FLAT_MC_COMBO_PLAYOUT_PLAYS:Lforge/ai/AiProps;
+     881: aastore
+     882: dup
+     883: bipush        126
+     885: getstatic     #382                // Field FLAT_MC_DECISION_BUDGET_MS:Lforge/ai/AiProps;
+     888: aastore
+     889: dup
+     890: bipush        127
+     892: getstatic     #385                // Field FLAT_MC_TURN_BUDGET_MS:Lforge/ai/AiProps;
+     895: aastore
+     896: dup
+     897: sipush        128
+     900: getstatic     #388                // Field FLAT_MC_HEURISTIC_BONUS:Lforge/ai/AiProps;
+     903: aastore
+     904: dup
+     905: sipush        129
+     908: getstatic     #391                // Field FLAT_MC_CONSIDER_HOLDING:Lforge/ai/AiProps;
+     911: aastore
+     912: dup
+     913: sipush        130
+     916: getstatic     #394                // Field FLAT_MC_HOLD_MANA_WEIGHT:Lforge/ai/AiProps;
+     919: aastore
+     920: dup
+     921: sipush        131
+     924: getstatic     #397                // Field FLAT_MC_RISK_WEIGHT:Lforge/ai/AiProps;
+     927: aastore
+     928: dup
+     929: sipush        132
+     932: getstatic     #400                // Field FLAT_MC_OVERRIDE_MAJORITY:Lforge/ai/AiProps;
+     935: aastore
+     936: dup
+     937: sipush        133
+     940: getstatic     #403                // Field FLAT_MC_ENABLED:Lforge/ai/AiProps;
+     943: aastore
+     944: dup
+     945: sipush        134
+     948: getstatic     #406                // Field FLAT_MC_EXTRA_ROUNDS:Lforge/ai/AiProps;
+     951: aastore
+     952: dup
+     953: sipush        135
+     956: getstatic     #409                // Field FLAT_MC_PRUNING:Lforge/ai/AiProps;
+     959: aastore
+     960: dup
+     961: sipush        136
+     964: getstatic     #412                // Field FLAT_MC_CATEGORY_HOLD:Lforge/ai/AiProps;
+     967: aastore
+     968: dup
+     969: sipush        137
+     972: getstatic     #415                // Field FLAT_MC_ADAPTIVE_PLAYOUT:Lforge/ai/AiProps;
+     975: aastore
+     976: dup
+     977: sipush        138
+     980: getstatic     #418                // Field FLAT_MC_TARGET_VARIANTS:Lforge/ai/AiProps;
+     983: aastore
+     984: dup
+     985: sipush        139
+     988: getstatic     #421                // Field FLAT_MC_STRATEGIC_WEIGHT:Lforge/ai/AiProps;
+     991: aastore
+     992: dup
+     993: sipush        140
+     996: getstatic     #424                // Field FLAT_MC_DISCOVERY:Lforge/ai/AiProps;
+     999: aastore
+    1000: dup
+    1001: sipush        141
+    1004: getstatic     #427                // Field FLAT_MC_EXTRA_CANDIDATES:Lforge/ai/AiProps;
+    1007: aastore
+    1008: dup
+    1009: sipush        142
+    1012: getstatic     #430                // Field FLAT_MC_BROAD_DISCOVERY:Lforge/ai/AiProps;
+    1015: aastore
+    1016: dup
+    1017: sipush        143
+    1020: getstatic     #433                // Field FLAT_MC_ATTACK:Lforge/ai/AiProps;
+    1023: aastore
+    1024: dup
+    1025: sipush        144
+    1028: getstatic     #436                // Field FLAT_MC_OPPONENT_LOOKAHEAD:Lforge/ai/AiProps;
+    1031: aastore
+    1032: dup
+    1033: sipush        145
+    1036: getstatic     #439                // Field FLAT_MC_DECK_PLAN:Lforge/ai/AiProps;
+    1039: aastore
+    1040: dup
+    1041: sipush        146
+    1044: getstatic     #442                // Field FLAT_MC_MULLIGAN:Lforge/ai/AiProps;
+    1047: aastore
+    1048: dup
+    1049: sipush        147
+    1052: getstatic     #445                // Field FLAT_MC_LAND_CHOICE:Lforge/ai/AiProps;
+    1055: aastore
+    1056: dup
+    1057: sipush        148
+    1060: getstatic     #448                // Field LAND_PLANNER:Lforge/ai/AiProps;
+    1063: aastore
+    1064: dup
+    1065: sipush        149
+    1068: getstatic     #451                // Field FLAT_MC_REACTIVE:Lforge/ai/AiProps;
+    1071: aastore
+    1072: areturn
+
+  static {};
+    Code:
+       0: new           #1                  // class forge/ai/AiProps
+       3: dup
+       4: ldc_w         #477                // String DEFAULT_MAX_PLANAR_DIE_ROLLS_PER_TURN
+       7: iconst_0
+       8: ldc_w         #478                // String 1
+      11: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+      14: putstatic     #3                  // Field DEFAULT_MAX_PLANAR_DIE_ROLLS_PER_TURN:Lforge/ai/AiProps;
+      17: new           #1                  // class forge/ai/AiProps
+      20: dup
+      21: ldc_w         #483                // String DEFAULT_MIN_TURN_TO_ROLL_PLANAR_DIE
+      24: iconst_1
+      25: ldc_w         #484                // String 3
+      28: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+      31: putstatic     #7                  // Field DEFAULT_MIN_TURN_TO_ROLL_PLANAR_DIE:Lforge/ai/AiProps;
+      34: new           #1                  // class forge/ai/AiProps
+      37: dup
+      38: ldc_w         #486                // String DEFAULT_PLANAR_DIE_ROLL_CHANCE
+      41: iconst_2
+      42: ldc_w         #487                // String 50
+      45: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+      48: putstatic     #10                 // Field DEFAULT_PLANAR_DIE_ROLL_CHANCE:Lforge/ai/AiProps;
+      51: new           #1                  // class forge/ai/AiProps
+      54: dup
+      55: ldc_w         #489                // String MULLIGAN_THRESHOLD
+      58: iconst_3
+      59: ldc_w         #490                // String 5
+      62: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+      65: putstatic     #13                 // Field MULLIGAN_THRESHOLD:Lforge/ai/AiProps;
+      68: new           #1                  // class forge/ai/AiProps
+      71: dup
+      72: ldc_w         #492                // String PLANAR_DIE_ROLL_HESITATION_CHANCE
+      75: iconst_4
+      76: ldc_w         #493                // String 10
+      79: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+      82: putstatic     #16                 // Field PLANAR_DIE_ROLL_HESITATION_CHANCE:Lforge/ai/AiProps;
+      85: new           #1                  // class forge/ai/AiProps
+      88: dup
+      89: ldc_w         #495                // String HOLD_LAND_DROP_FOR_MAIN2_IF_UNUSED
+      92: iconst_5
+      93: ldc_w         #496                // String 0
+      96: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+      99: putstatic     #19                 // Field HOLD_LAND_DROP_FOR_MAIN2_IF_UNUSED:Lforge/ai/AiProps;
+     102: new           #1                  // class forge/ai/AiProps
+     105: dup
+     106: ldc_w         #498                // String HOLD_LAND_DROP_ONLY_IF_HAVE_OTHER_PERMS
+     109: bipush        6
+     111: ldc_w         #499                // String true
+     114: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     117: putstatic     #22                 // Field HOLD_LAND_DROP_ONLY_IF_HAVE_OTHER_PERMS:Lforge/ai/AiProps;
+     120: new           #1                  // class forge/ai/AiProps
+     123: dup
+     124: ldc_w         #501                // String CHEAT_WITH_MANA_ON_SHUFFLE
+     127: bipush        7
+     129: ldc_w         #502                // String false
+     132: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     135: putstatic     #25                 // Field CHEAT_WITH_MANA_ON_SHUFFLE:Lforge/ai/AiProps;
+     138: new           #1                  // class forge/ai/AiProps
+     141: dup
+     142: ldc_w         #504                // String MOVE_EQUIPMENT_TO_BETTER_CREATURES
+     145: bipush        8
+     147: ldc_w         #505                // String from_useless_only
+     150: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     153: putstatic     #28                 // Field MOVE_EQUIPMENT_TO_BETTER_CREATURES:Lforge/ai/AiProps;
+     156: new           #1                  // class forge/ai/AiProps
+     159: dup
+     160: ldc_w         #507                // String MOVE_EQUIPMENT_CREATURE_EVAL_THRESHOLD
+     163: bipush        9
+     165: ldc_w         #508                // String 60
+     168: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     171: putstatic     #31                 // Field MOVE_EQUIPMENT_CREATURE_EVAL_THRESHOLD:Lforge/ai/AiProps;
+     174: new           #1                  // class forge/ai/AiProps
+     177: dup
+     178: ldc_w         #510                // String PRIORITIZE_MOVE_EQUIPMENT_IF_USELESS
+     181: bipush        10
+     183: ldc_w         #499                // String true
+     186: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     189: putstatic     #34                 // Field PRIORITIZE_MOVE_EQUIPMENT_IF_USELESS:Lforge/ai/AiProps;
+     192: new           #1                  // class forge/ai/AiProps
+     195: dup
+     196: ldc_w         #511                // String SAC_TO_REATTACH_TARGET_EVAL_THRESHOLD
+     199: bipush        11
+     201: ldc_w         #512                // String 400
+     204: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     207: putstatic     #37                 // Field SAC_TO_REATTACH_TARGET_EVAL_THRESHOLD:Lforge/ai/AiProps;
+     210: new           #1                  // class forge/ai/AiProps
+     213: dup
+     214: ldc_w         #514                // String PREDICT_SPELLS_FOR_MAIN2
+     217: bipush        12
+     219: ldc_w         #499                // String true
+     222: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     225: putstatic     #40                 // Field PREDICT_SPELLS_FOR_MAIN2:Lforge/ai/AiProps;
+     228: new           #1                  // class forge/ai/AiProps
+     231: dup
+     232: ldc_w         #515                // String RESERVE_MANA_FOR_MAIN2_CHANCE
+     235: bipush        13
+     237: ldc_w         #496                // String 0
+     240: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     243: putstatic     #43                 // Field RESERVE_MANA_FOR_MAIN2_CHANCE:Lforge/ai/AiProps;
+     246: new           #1                  // class forge/ai/AiProps
+     249: dup
+     250: ldc_w         #516                // String PLAY_AGGRO
+     253: bipush        14
+     255: ldc_w         #502                // String false
+     258: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     261: putstatic     #46                 // Field PLAY_AGGRO:Lforge/ai/AiProps;
+     264: new           #1                  // class forge/ai/AiProps
+     267: dup
+     268: ldc_w         #517                // String CHANCE_TO_ATTACK_INTO_TRADE
+     271: bipush        15
+     273: ldc_w         #518                // String 40
+     276: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     279: putstatic     #49                 // Field CHANCE_TO_ATTACK_INTO_TRADE:Lforge/ai/AiProps;
+     282: new           #1                  // class forge/ai/AiProps
+     285: dup
+     286: ldc_w         #520                // String RANDOMLY_ATKTRADE_ONLY_ON_LOWER_LIFE_PRESSURE
+     289: bipush        16
+     291: ldc_w         #499                // String true
+     294: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     297: putstatic     #52                 // Field RANDOMLY_ATKTRADE_ONLY_ON_LOWER_LIFE_PRESSURE:Lforge/ai/AiProps;
+     300: new           #1                  // class forge/ai/AiProps
+     303: dup
+     304: ldc_w         #521                // String ATTACK_INTO_TRADE_WHEN_TAPPED_OUT
+     307: bipush        17
+     309: ldc_w         #502                // String false
+     312: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     315: putstatic     #55                 // Field ATTACK_INTO_TRADE_WHEN_TAPPED_OUT:Lforge/ai/AiProps;
+     318: new           #1                  // class forge/ai/AiProps
+     321: dup
+     322: ldc_w         #522                // String CHANCE_TO_ATKTRADE_WHEN_OPP_HAS_MANA
+     325: bipush        18
+     327: ldc_w         #496                // String 0
+     330: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     333: putstatic     #58                 // Field CHANCE_TO_ATKTRADE_WHEN_OPP_HAS_MANA:Lforge/ai/AiProps;
+     336: new           #1                  // class forge/ai/AiProps
+     339: dup
+     340: ldc_w         #523                // String TRY_TO_AVOID_ATTACKING_INTO_CERTAIN_BLOCK
+     343: bipush        19
+     345: ldc_w         #499                // String true
+     348: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     351: putstatic     #61                 // Field TRY_TO_AVOID_ATTACKING_INTO_CERTAIN_BLOCK:Lforge/ai/AiProps;
+     354: new           #1                  // class forge/ai/AiProps
+     357: dup
+     358: ldc_w         #524                // String TRY_TO_HOLD_COMBAT_TRICKS_UNTIL_BLOCK
+     361: bipush        20
+     363: ldc_w         #502                // String false
+     366: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     369: putstatic     #64                 // Field TRY_TO_HOLD_COMBAT_TRICKS_UNTIL_BLOCK:Lforge/ai/AiProps;
+     372: new           #1                  // class forge/ai/AiProps
+     375: dup
+     376: ldc_w         #525                // String CHANCE_TO_HOLD_COMBAT_TRICKS_UNTIL_BLOCK
+     379: bipush        21
+     381: ldc_w         #526                // String 30
+     384: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     387: putstatic     #67                 // Field CHANCE_TO_HOLD_COMBAT_TRICKS_UNTIL_BLOCK:Lforge/ai/AiProps;
+     390: new           #1                  // class forge/ai/AiProps
+     393: dup
+     394: ldc_w         #528                // String ENABLE_RANDOM_FAVORABLE_TRADES_ON_BLOCK
+     397: bipush        22
+     399: ldc_w         #499                // String true
+     402: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     405: putstatic     #70                 // Field ENABLE_RANDOM_FAVORABLE_TRADES_ON_BLOCK:Lforge/ai/AiProps;
+     408: new           #1                  // class forge/ai/AiProps
+     411: dup
+     412: ldc_w         #529                // String RANDOMLY_TRADE_EVEN_WHEN_HAVE_LESS_CREATS
+     415: bipush        23
+     417: ldc_w         #502                // String false
+     420: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     423: putstatic     #73                 // Field RANDOMLY_TRADE_EVEN_WHEN_HAVE_LESS_CREATS:Lforge/ai/AiProps;
+     426: new           #1                  // class forge/ai/AiProps
+     429: dup
+     430: ldc_w         #530                // String MAX_DIFF_IN_CREATURE_COUNT_TO_TRADE
+     433: bipush        24
+     435: ldc_w         #478                // String 1
+     438: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     441: putstatic     #76                 // Field MAX_DIFF_IN_CREATURE_COUNT_TO_TRADE:Lforge/ai/AiProps;
+     444: new           #1                  // class forge/ai/AiProps
+     447: dup
+     448: ldc_w         #531                // String ALSO_TRADE_WHEN_HAVE_A_REPLACEMENT_CREAT
+     451: bipush        25
+     453: ldc_w         #499                // String true
+     456: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     459: putstatic     #79                 // Field ALSO_TRADE_WHEN_HAVE_A_REPLACEMENT_CREAT:Lforge/ai/AiProps;
+     462: new           #1                  // class forge/ai/AiProps
+     465: dup
+     466: ldc_w         #532                // String MAX_DIFF_IN_CREATURE_COUNT_TO_TRADE_WITH_REPL
+     469: bipush        26
+     471: ldc_w         #478                // String 1
+     474: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     477: putstatic     #82                 // Field MAX_DIFF_IN_CREATURE_COUNT_TO_TRADE_WITH_REPL:Lforge/ai/AiProps;
+     480: new           #1                  // class forge/ai/AiProps
+     483: dup
+     484: ldc_w         #533                // String MIN_CHANCE_TO_RANDOMLY_TRADE_ON_BLOCK
+     487: bipush        27
+     489: ldc_w         #526                // String 30
+     492: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     495: putstatic     #85                 // Field MIN_CHANCE_TO_RANDOMLY_TRADE_ON_BLOCK:Lforge/ai/AiProps;
+     498: new           #1                  // class forge/ai/AiProps
+     501: dup
+     502: ldc_w         #534                // String MAX_CHANCE_TO_RANDOMLY_TRADE_ON_BLOCK
+     505: bipush        28
+     507: ldc_w         #535                // String 70
+     510: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     513: putstatic     #88                 // Field MAX_CHANCE_TO_RANDOMLY_TRADE_ON_BLOCK:Lforge/ai/AiProps;
+     516: new           #1                  // class forge/ai/AiProps
+     519: dup
+     520: ldc_w         #537                // String CHANCE_DECREASE_TO_TRADE_VS_EMBALM
+     523: bipush        29
+     525: ldc_w         #526                // String 30
+     528: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     531: putstatic     #91                 // Field CHANCE_DECREASE_TO_TRADE_VS_EMBALM:Lforge/ai/AiProps;
+     534: new           #1                  // class forge/ai/AiProps
+     537: dup
+     538: ldc_w         #538                // String CHANCE_TO_TRADE_TO_SAVE_PLANESWALKER
+     541: bipush        30
+     543: ldc_w         #535                // String 70
+     546: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     549: putstatic     #94                 // Field CHANCE_TO_TRADE_TO_SAVE_PLANESWALKER:Lforge/ai/AiProps;
+     552: new           #1                  // class forge/ai/AiProps
+     555: dup
+     556: ldc_w         #539                // String CHANCE_TO_TRADE_DOWN_TO_SAVE_PLANESWALKER
+     559: bipush        31
+     561: ldc_w         #496                // String 0
+     564: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     567: putstatic     #97                 // Field CHANCE_TO_TRADE_DOWN_TO_SAVE_PLANESWALKER:Lforge/ai/AiProps;
+     570: new           #1                  // class forge/ai/AiProps
+     573: dup
+     574: ldc_w         #540                // String THRESHOLD_TOKEN_CHUMP_TO_SAVE_PLANESWALKER
+     577: bipush        32
+     579: ldc_w         #541                // String 135
+     582: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     585: putstatic     #100                // Field THRESHOLD_TOKEN_CHUMP_TO_SAVE_PLANESWALKER:Lforge/ai/AiProps;
+     588: new           #1                  // class forge/ai/AiProps
+     591: dup
+     592: ldc_w         #543                // String THRESHOLD_NONTOKEN_CHUMP_TO_SAVE_PLANESWALKER
+     595: bipush        33
+     597: ldc_w         #544                // String 110
+     600: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     603: putstatic     #103                // Field THRESHOLD_NONTOKEN_CHUMP_TO_SAVE_PLANESWALKER:Lforge/ai/AiProps;
+     606: new           #1                  // class forge/ai/AiProps
+     609: dup
+     610: ldc_w         #546                // String CHUMP_TO_SAVE_PLANESWALKER_ONLY_ON_LETHAL
+     613: bipush        34
+     615: ldc_w         #499                // String true
+     618: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     621: putstatic     #106                // Field CHUMP_TO_SAVE_PLANESWALKER_ONLY_ON_LETHAL:Lforge/ai/AiProps;
+     624: new           #1                  // class forge/ai/AiProps
+     627: dup
+     628: ldc_w         #547                // String TRY_TO_PRESERVE_BUYBACK_SPELLS
+     631: bipush        35
+     633: ldc_w         #499                // String true
+     636: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     639: putstatic     #109                // Field TRY_TO_PRESERVE_BUYBACK_SPELLS:Lforge/ai/AiProps;
+     642: new           #1                  // class forge/ai/AiProps
+     645: dup
+     646: ldc_w         #548                // String MIN_SPELL_CMC_TO_COUNTER
+     649: bipush        36
+     651: ldc_w         #496                // String 0
+     654: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     657: putstatic     #112                // Field MIN_SPELL_CMC_TO_COUNTER:Lforge/ai/AiProps;
+     660: new           #1                  // class forge/ai/AiProps
+     663: dup
+     664: ldc_w         #549                // String CHANCE_TO_COUNTER_CMC_1
+     667: bipush        37
+     669: ldc_w         #487                // String 50
+     672: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     675: putstatic     #115                // Field CHANCE_TO_COUNTER_CMC_1:Lforge/ai/AiProps;
+     678: new           #1                  // class forge/ai/AiProps
+     681: dup
+     682: ldc_w         #550                // String CHANCE_TO_COUNTER_CMC_2
+     685: bipush        38
+     687: ldc_w         #551                // String 75
+     690: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     693: putstatic     #118                // Field CHANCE_TO_COUNTER_CMC_2:Lforge/ai/AiProps;
+     696: new           #1                  // class forge/ai/AiProps
+     699: dup
+     700: ldc_w         #553                // String CHANCE_TO_COUNTER_CMC_3
+     703: bipush        39
+     705: ldc_w         #554                // String 100
+     708: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     711: putstatic     #121                // Field CHANCE_TO_COUNTER_CMC_3:Lforge/ai/AiProps;
+     714: new           #1                  // class forge/ai/AiProps
+     717: dup
+     718: ldc_w         #556                // String ALWAYS_COUNTER_OTHER_COUNTERSPELLS
+     721: bipush        40
+     723: ldc_w         #499                // String true
+     726: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     729: putstatic     #124                // Field ALWAYS_COUNTER_OTHER_COUNTERSPELLS:Lforge/ai/AiProps;
+     732: new           #1                  // class forge/ai/AiProps
+     735: dup
+     736: ldc_w         #557                // String ALWAYS_COUNTER_DAMAGE_SPELLS
+     739: bipush        41
+     741: ldc_w         #499                // String true
+     744: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     747: putstatic     #127                // Field ALWAYS_COUNTER_DAMAGE_SPELLS:Lforge/ai/AiProps;
+     750: new           #1                  // class forge/ai/AiProps
+     753: dup
+     754: ldc_w         #558                // String ALWAYS_COUNTER_CMC_0_MANA_MAKING_PERMS
+     757: bipush        42
+     759: ldc_w         #499                // String true
+     762: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     765: putstatic     #130                // Field ALWAYS_COUNTER_CMC_0_MANA_MAKING_PERMS:Lforge/ai/AiProps;
+     768: new           #1                  // class forge/ai/AiProps
+     771: dup
+     772: ldc_w         #559                // String ALWAYS_COUNTER_REMOVAL_SPELLS
+     775: bipush        43
+     777: ldc_w         #499                // String true
+     780: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     783: putstatic     #133                // Field ALWAYS_COUNTER_REMOVAL_SPELLS:Lforge/ai/AiProps;
+     786: new           #1                  // class forge/ai/AiProps
+     789: dup
+     790: ldc_w         #560                // String ALWAYS_COUNTER_PUMP_SPELLS
+     793: bipush        44
+     795: ldc_w         #499                // String true
+     798: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     801: putstatic     #136                // Field ALWAYS_COUNTER_PUMP_SPELLS:Lforge/ai/AiProps;
+     804: new           #1                  // class forge/ai/AiProps
+     807: dup
+     808: ldc_w         #561                // String ALWAYS_COUNTER_AURAS
+     811: bipush        45
+     813: ldc_w         #499                // String true
+     816: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     819: putstatic     #139                // Field ALWAYS_COUNTER_AURAS:Lforge/ai/AiProps;
+     822: new           #1                  // class forge/ai/AiProps
+     825: dup
+     826: ldc_w         #562                // String ALWAYS_COUNTER_SPELLS_FROM_NAMED_CARDS
+     829: bipush        46
+     831: ldc_w         #563                // String
+     834: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     837: putstatic     #142                // Field ALWAYS_COUNTER_SPELLS_FROM_NAMED_CARDS:Lforge/ai/AiProps;
+     840: new           #1                  // class forge/ai/AiProps
+     843: dup
+     844: ldc_w         #565                // String CHANCE_TO_COPY_OWN_SPELL_WHILE_ON_STACK
+     847: bipush        47
+     849: ldc_w         #526                // String 30
+     852: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     855: putstatic     #145                // Field CHANCE_TO_COPY_OWN_SPELL_WHILE_ON_STACK:Lforge/ai/AiProps;
+     858: new           #1                  // class forge/ai/AiProps
+     861: dup
+     862: ldc_w         #566                // String ALWAYS_COPY_SPELL_IF_CMC_DIFF
+     865: bipush        48
+     867: ldc_w         #567                // String 2
+     870: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     873: putstatic     #148                // Field ALWAYS_COPY_SPELL_IF_CMC_DIFF:Lforge/ai/AiProps;
+     876: new           #1                  // class forge/ai/AiProps
+     879: dup
+     880: ldc_w         #569                // String ACTIVELY_DESTROY_ARTS_AND_NONAURA_ENCHS
+     883: bipush        49
+     885: ldc_w         #499                // String true
+     888: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     891: putstatic     #151                // Field ACTIVELY_DESTROY_ARTS_AND_NONAURA_ENCHS:Lforge/ai/AiProps;
+     894: new           #1                  // class forge/ai/AiProps
+     897: dup
+     898: ldc_w         #570                // String ACTIVELY_DESTROY_IMMEDIATELY_UNBLOCKABLE
+     901: bipush        50
+     903: ldc_w         #502                // String false
+     906: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     909: putstatic     #154                // Field ACTIVELY_DESTROY_IMMEDIATELY_UNBLOCKABLE:Lforge/ai/AiProps;
+     912: new           #1                  // class forge/ai/AiProps
+     915: dup
+     916: ldc_w         #571                // String ACTIVELY_PROTECT_VS_CURSE_AURAS
+     919: bipush        51
+     921: ldc_w         #502                // String false
+     924: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     927: putstatic     #157                // Field ACTIVELY_PROTECT_VS_CURSE_AURAS:Lforge/ai/AiProps;
+     930: new           #1                  // class forge/ai/AiProps
+     933: dup
+     934: ldc_w         #572                // String DESTROY_IMMEDIATELY_UNBLOCKABLE_THRESHOLD
+     937: bipush        52
+     939: ldc_w         #567                // String 2
+     942: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     945: putstatic     #160                // Field DESTROY_IMMEDIATELY_UNBLOCKABLE_THRESHOLD:Lforge/ai/AiProps;
+     948: new           #1                  // class forge/ai/AiProps
+     951: dup
+     952: ldc_w         #573                // String DESTROY_IMMEDIATELY_UNBLOCKABLE_ONLY_IN_DNGR
+     955: bipush        53
+     957: ldc_w         #499                // String true
+     960: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     963: putstatic     #163                // Field DESTROY_IMMEDIATELY_UNBLOCKABLE_ONLY_IN_DNGR:Lforge/ai/AiProps;
+     966: new           #1                  // class forge/ai/AiProps
+     969: dup
+     970: ldc_w         #574                // String DESTROY_IMMEDIATELY_UNBLOCKABLE_LIFE_IN_DNGR
+     973: bipush        54
+     975: ldc_w         #490                // String 5
+     978: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     981: putstatic     #166                // Field DESTROY_IMMEDIATELY_UNBLOCKABLE_LIFE_IN_DNGR:Lforge/ai/AiProps;
+     984: new           #1                  // class forge/ai/AiProps
+     987: dup
+     988: ldc_w         #575                // String AVOID_TARGETING_CREATS_THAT_WILL_DIE
+     991: bipush        55
+     993: ldc_w         #499                // String true
+     996: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+     999: putstatic     #169                // Field AVOID_TARGETING_CREATS_THAT_WILL_DIE:Lforge/ai/AiProps;
+    1002: new           #1                  // class forge/ai/AiProps
+    1005: dup
+    1006: ldc_w         #576                // String DONT_EVAL_KILLSPELLS_ON_STACK_WITH_PERMISSION
+    1009: bipush        56
+    1011: ldc_w         #499                // String true
+    1014: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1017: putstatic     #172                // Field DONT_EVAL_KILLSPELLS_ON_STACK_WITH_PERMISSION:Lforge/ai/AiProps;
+    1020: new           #1                  // class forge/ai/AiProps
+    1023: dup
+    1024: ldc_w         #577                // String CHANCE_TO_CHAIN_TWO_DAMAGE_SPELLS
+    1027: bipush        57
+    1029: ldc_w         #487                // String 50
+    1032: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1035: putstatic     #175                // Field CHANCE_TO_CHAIN_TWO_DAMAGE_SPELLS:Lforge/ai/AiProps;
+    1038: new           #1                  // class forge/ai/AiProps
+    1041: dup
+    1042: ldc_w         #578                // String HOLD_X_DAMAGE_SPELLS_FOR_MORE_DAMAGE_CHANCE
+    1045: bipush        58
+    1047: ldc_w         #554                // String 100
+    1050: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1053: putstatic     #178                // Field HOLD_X_DAMAGE_SPELLS_FOR_MORE_DAMAGE_CHANCE:Lforge/ai/AiProps;
+    1056: new           #1                  // class forge/ai/AiProps
+    1059: dup
+    1060: ldc_w         #579                // String HOLD_X_DAMAGE_SPELLS_THRESHOLD
+    1063: bipush        59
+    1065: ldc_w         #490                // String 5
+    1068: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1071: putstatic     #181                // Field HOLD_X_DAMAGE_SPELLS_THRESHOLD:Lforge/ai/AiProps;
+    1074: new           #1                  // class forge/ai/AiProps
+    1077: dup
+    1078: ldc_w         #580                // String PRIORITY_REDUCTION_FOR_STORM_SPELLS
+    1081: bipush        60
+    1083: ldc_w         #496                // String 0
+    1086: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1089: putstatic     #184                // Field PRIORITY_REDUCTION_FOR_STORM_SPELLS:Lforge/ai/AiProps;
+    1092: new           #1                  // class forge/ai/AiProps
+    1095: dup
+    1096: ldc_w         #581                // String USE_BERSERK_AGGRESSIVELY
+    1099: bipush        61
+    1101: ldc_w         #502                // String false
+    1104: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1107: putstatic     #187                // Field USE_BERSERK_AGGRESSIVELY:Lforge/ai/AiProps;
+    1110: new           #1                  // class forge/ai/AiProps
+    1113: dup
+    1114: ldc_w         #582                // String MIN_COUNT_FOR_STORM_SPELLS
+    1117: bipush        62
+    1119: ldc_w         #496                // String 0
+    1122: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1125: putstatic     #190                // Field MIN_COUNT_FOR_STORM_SPELLS:Lforge/ai/AiProps;
+    1128: new           #1                  // class forge/ai/AiProps
+    1131: dup
+    1132: ldc_w         #583                // String STRIPMINE_MIN_LANDS_IN_HAND_TO_ACTIVATE
+    1135: bipush        63
+    1137: ldc_w         #478                // String 1
+    1140: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1143: putstatic     #193                // Field STRIPMINE_MIN_LANDS_IN_HAND_TO_ACTIVATE:Lforge/ai/AiProps;
+    1146: new           #1                  // class forge/ai/AiProps
+    1149: dup
+    1150: ldc_w         #584                // String STRIPMINE_MIN_LANDS_FOR_NO_TIMING_CHECK
+    1153: bipush        64
+    1155: ldc_w         #484                // String 3
+    1158: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1161: putstatic     #196                // Field STRIPMINE_MIN_LANDS_FOR_NO_TIMING_CHECK:Lforge/ai/AiProps;
+    1164: new           #1                  // class forge/ai/AiProps
+    1167: dup
+    1168: ldc_w         #585                // String STRIPMINE_MIN_LANDS_OTB_FOR_NO_TEMPO_CHECK
+    1171: bipush        65
+    1173: ldc_w         #586                // String 6
+    1176: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1179: putstatic     #199                // Field STRIPMINE_MIN_LANDS_OTB_FOR_NO_TEMPO_CHECK:Lforge/ai/AiProps;
+    1182: new           #1                  // class forge/ai/AiProps
+    1185: dup
+    1186: ldc_w         #588                // String STRIPMINE_MAX_LANDS_TO_ATTEMPT_MANALOCKING
+    1189: bipush        66
+    1191: ldc_w         #484                // String 3
+    1194: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1197: putstatic     #202                // Field STRIPMINE_MAX_LANDS_TO_ATTEMPT_MANALOCKING:Lforge/ai/AiProps;
+    1200: new           #1                  // class forge/ai/AiProps
+    1203: dup
+    1204: ldc_w         #589                // String STRIPMINE_HIGH_PRIORITY_ON_SKIPPED_LANDDROP
+    1207: bipush        67
+    1209: ldc_w         #502                // String false
+    1212: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1215: putstatic     #205                // Field STRIPMINE_HIGH_PRIORITY_ON_SKIPPED_LANDDROP:Lforge/ai/AiProps;
+    1218: new           #1                  // class forge/ai/AiProps
+    1221: dup
+    1222: ldc_w         #590                // String TOKEN_GENERATION_ABILITY_CHANCE
+    1225: bipush        68
+    1227: ldc_w         #591                // String 80
+    1230: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1233: putstatic     #208                // Field TOKEN_GENERATION_ABILITY_CHANCE:Lforge/ai/AiProps;
+    1236: new           #1                  // class forge/ai/AiProps
+    1239: dup
+    1240: ldc_w         #593                // String TOKEN_GENERATION_ALWAYS_IF_FROM_PLANESWALKER
+    1243: bipush        69
+    1245: ldc_w         #499                // String true
+    1248: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1251: putstatic     #211                // Field TOKEN_GENERATION_ALWAYS_IF_FROM_PLANESWALKER:Lforge/ai/AiProps;
+    1254: new           #1                  // class forge/ai/AiProps
+    1257: dup
+    1258: ldc_w         #594                // String TOKEN_GENERATION_ALWAYS_IF_OPP_ATTACKS
+    1261: bipush        70
+    1263: ldc_w         #499                // String true
+    1266: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1269: putstatic     #214                // Field TOKEN_GENERATION_ALWAYS_IF_OPP_ATTACKS:Lforge/ai/AiProps;
+    1272: new           #1                  // class forge/ai/AiProps
+    1275: dup
+    1276: ldc_w         #595                // String SCRY_NUM_LANDS_TO_STILL_NEED_MORE
+    1279: bipush        71
+    1281: ldc_w         #596                // String 4
+    1284: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1287: putstatic     #217                // Field SCRY_NUM_LANDS_TO_STILL_NEED_MORE:Lforge/ai/AiProps;
+    1290: new           #1                  // class forge/ai/AiProps
+    1293: dup
+    1294: ldc_w         #598                // String SCRY_NUM_LANDS_TO_NOT_NEED_MORE
+    1297: bipush        72
+    1299: ldc_w         #599                // String 7
+    1302: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1305: putstatic     #220                // Field SCRY_NUM_LANDS_TO_NOT_NEED_MORE:Lforge/ai/AiProps;
+    1308: new           #1                  // class forge/ai/AiProps
+    1311: dup
+    1312: ldc_w         #601                // String SCRY_NUM_CREATURES_TO_NOT_NEED_SUBPAR_ONES
+    1315: bipush        73
+    1317: ldc_w         #596                // String 4
+    1320: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1323: putstatic     #223                // Field SCRY_NUM_CREATURES_TO_NOT_NEED_SUBPAR_ONES:Lforge/ai/AiProps;
+    1326: new           #1                  // class forge/ai/AiProps
+    1329: dup
+    1330: ldc_w         #602                // String SCRY_EVALTHR_CREATCOUNT_TO_SCRY_AWAY_LOWCMC
+    1333: bipush        74
+    1335: ldc_w         #484                // String 3
+    1338: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1341: putstatic     #226                // Field SCRY_EVALTHR_CREATCOUNT_TO_SCRY_AWAY_LOWCMC:Lforge/ai/AiProps;
+    1344: new           #1                  // class forge/ai/AiProps
+    1347: dup
+    1348: ldc_w         #603                // String SCRY_EVALTHR_TO_SCRY_AWAY_LOWCMC_CREATURE
+    1351: bipush        75
+    1353: ldc_w         #604                // String 160
+    1356: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1359: putstatic     #229                // Field SCRY_EVALTHR_TO_SCRY_AWAY_LOWCMC_CREATURE:Lforge/ai/AiProps;
+    1362: new           #1                  // class forge/ai/AiProps
+    1365: dup
+    1366: ldc_w         #606                // String SCRY_EVALTHR_CMC_THRESHOLD
+    1369: bipush        76
+    1371: ldc_w         #484                // String 3
+    1374: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1377: putstatic     #232                // Field SCRY_EVALTHR_CMC_THRESHOLD:Lforge/ai/AiProps;
+    1380: new           #1                  // class forge/ai/AiProps
+    1383: dup
+    1384: ldc_w         #607                // String SCRY_IMMEDIATELY_UNCASTABLE_TO_BOTTOM
+    1387: bipush        77
+    1389: ldc_w         #502                // String false
+    1392: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1395: putstatic     #235                // Field SCRY_IMMEDIATELY_UNCASTABLE_TO_BOTTOM:Lforge/ai/AiProps;
+    1398: new           #1                  // class forge/ai/AiProps
+    1401: dup
+    1402: ldc_w         #608                // String SCRY_IMMEDIATELY_UNCASTABLE_CMC_DIFF
+    1405: bipush        78
+    1407: ldc_w         #478                // String 1
+    1410: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1413: putstatic     #238                // Field SCRY_IMMEDIATELY_UNCASTABLE_CMC_DIFF:Lforge/ai/AiProps;
+    1416: new           #1                  // class forge/ai/AiProps
+    1419: dup
+    1420: ldc_w         #609                // String SURVEIL_NUM_CARDS_IN_LIBRARY_TO_BAIL
+    1423: bipush        79
+    1425: ldc_w         #493                // String 10
+    1428: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1431: putstatic     #241                // Field SURVEIL_NUM_CARDS_IN_LIBRARY_TO_BAIL:Lforge/ai/AiProps;
+    1434: new           #1                  // class forge/ai/AiProps
+    1437: dup
+    1438: ldc_w         #610                // String SURVEIL_LIFEPERC_AFTER_PAYING_LIFE
+    1441: bipush        80
+    1443: ldc_w         #551                // String 75
+    1446: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1449: putstatic     #244                // Field SURVEIL_LIFEPERC_AFTER_PAYING_LIFE:Lforge/ai/AiProps;
+    1452: new           #1                  // class forge/ai/AiProps
+    1455: dup
+    1456: ldc_w         #611                // String COMBAT_ASSAULT_ATTACK_EVASION_PREDICTION
+    1459: bipush        81
+    1461: ldc_w         #499                // String true
+    1464: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1467: putstatic     #247                // Field COMBAT_ASSAULT_ATTACK_EVASION_PREDICTION:Lforge/ai/AiProps;
+    1470: new           #1                  // class forge/ai/AiProps
+    1473: dup
+    1474: ldc_w         #612                // String COMBAT_ATTRITION_ATTACK_EVASION_PREDICTION
+    1477: bipush        82
+    1479: ldc_w         #499                // String true
+    1482: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1485: putstatic     #250                // Field COMBAT_ATTRITION_ATTACK_EVASION_PREDICTION:Lforge/ai/AiProps;
+    1488: new           #1                  // class forge/ai/AiProps
+    1491: dup
+    1492: ldc_w         #613                // String CONSERVATIVE_ENERGY_PAYMENT_ONLY_IN_COMBAT
+    1495: bipush        83
+    1497: ldc_w         #499                // String true
+    1500: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1503: putstatic     #253                // Field CONSERVATIVE_ENERGY_PAYMENT_ONLY_IN_COMBAT:Lforge/ai/AiProps;
+    1506: new           #1                  // class forge/ai/AiProps
+    1509: dup
+    1510: ldc_w         #614                // String CONSERVATIVE_ENERGY_PAYMENT_ONLY_DEFENSIVELY
+    1513: bipush        84
+    1515: ldc_w         #499                // String true
+    1518: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1521: putstatic     #256                // Field CONSERVATIVE_ENERGY_PAYMENT_ONLY_DEFENSIVELY:Lforge/ai/AiProps;
+    1524: new           #1                  // class forge/ai/AiProps
+    1527: dup
+    1528: ldc_w         #615                // String BOUNCE_ALL_TO_HAND_CREAT_EVAL_DIFF
+    1531: bipush        85
+    1533: ldc_w         #616                // String 200
+    1536: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1539: putstatic     #259                // Field BOUNCE_ALL_TO_HAND_CREAT_EVAL_DIFF:Lforge/ai/AiProps;
+    1542: new           #1                  // class forge/ai/AiProps
+    1545: dup
+    1546: ldc_w         #618                // String BOUNCE_ALL_ELSEWHERE_CREAT_EVAL_DIFF
+    1549: bipush        86
+    1551: ldc_w         #616                // String 200
+    1554: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1557: putstatic     #262                // Field BOUNCE_ALL_ELSEWHERE_CREAT_EVAL_DIFF:Lforge/ai/AiProps;
+    1560: new           #1                  // class forge/ai/AiProps
+    1563: dup
+    1564: ldc_w         #619                // String BOUNCE_ALL_TO_HAND_NONCREAT_EVAL_DIFF
+    1567: bipush        87
+    1569: ldc_w         #484                // String 3
+    1572: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1575: putstatic     #265                // Field BOUNCE_ALL_TO_HAND_NONCREAT_EVAL_DIFF:Lforge/ai/AiProps;
+    1578: new           #1                  // class forge/ai/AiProps
+    1581: dup
+    1582: ldc_w         #620                // String BOUNCE_ALL_ELSEWHERE_NONCREAT_EVAL_DIFF
+    1585: bipush        88
+    1587: ldc_w         #484                // String 3
+    1590: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1593: putstatic     #268                // Field BOUNCE_ALL_ELSEWHERE_NONCREAT_EVAL_DIFF:Lforge/ai/AiProps;
+    1596: new           #1                  // class forge/ai/AiProps
+    1599: dup
+    1600: ldc_w         #621                // String INTUITION_ALTERNATIVE_LOGIC
+    1603: bipush        89
+    1605: ldc_w         #502                // String false
+    1608: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1611: putstatic     #271                // Field INTUITION_ALTERNATIVE_LOGIC:Lforge/ai/AiProps;
+    1614: new           #1                  // class forge/ai/AiProps
+    1617: dup
+    1618: ldc_w         #622                // String EXPLORE_MAX_CMC_DIFF_TO_PUT_IN_GRAVEYARD
+    1621: bipush        90
+    1623: ldc_w         #567                // String 2
+    1626: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1629: putstatic     #274                // Field EXPLORE_MAX_CMC_DIFF_TO_PUT_IN_GRAVEYARD:Lforge/ai/AiProps;
+    1632: new           #1                  // class forge/ai/AiProps
+    1635: dup
+    1636: ldc_w         #623                // String EXPLORE_NUM_LANDS_TO_STILL_NEED_MORE
+    1639: bipush        91
+    1641: ldc_w         #567                // String 2
+    1644: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1647: putstatic     #277                // Field EXPLORE_NUM_LANDS_TO_STILL_NEED_MORE:Lforge/ai/AiProps;
+    1650: new           #1                  // class forge/ai/AiProps
+    1653: dup
+    1654: ldc_w         #624                // String MOMIR_BASIC_LAND_STRATEGY
+    1657: bipush        92
+    1659: ldc_w         #625                // String default
+    1662: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1665: putstatic     #280                // Field MOMIR_BASIC_LAND_STRATEGY:Lforge/ai/AiProps;
+    1668: new           #1                  // class forge/ai/AiProps
+    1671: dup
+    1672: ldc_w         #627                // String MOJHOSTO_NUM_LANDS_TO_ACTIVATE_JHOIRA
+    1675: bipush        93
+    1677: ldc_w         #490                // String 5
+    1680: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1683: putstatic     #283                // Field MOJHOSTO_NUM_LANDS_TO_ACTIVATE_JHOIRA:Lforge/ai/AiProps;
+    1686: new           #1                  // class forge/ai/AiProps
+    1689: dup
+    1690: ldc_w         #628                // String MOJHOSTO_CHANCE_TO_PREFER_JHOIRA_OVER_MOMIR
+    1693: bipush        94
+    1695: ldc_w         #487                // String 50
+    1698: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1701: putstatic     #286                // Field MOJHOSTO_CHANCE_TO_PREFER_JHOIRA_OVER_MOMIR:Lforge/ai/AiProps;
+    1704: new           #1                  // class forge/ai/AiProps
+    1707: dup
+    1708: ldc_w         #629                // String MOJHOSTO_CHANCE_TO_USE_JHOIRA_COPY_INSTANT
+    1711: bipush        95
+    1713: ldc_w         #630                // String 20
+    1716: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1719: putstatic     #289                // Field MOJHOSTO_CHANCE_TO_USE_JHOIRA_COPY_INSTANT:Lforge/ai/AiProps;
+    1722: new           #1                  // class forge/ai/AiProps
+    1725: dup
+    1726: ldc_w         #632                // String AI_IN_DANGER_THRESHOLD
+    1729: bipush        96
+    1731: ldc_w         #596                // String 4
+    1734: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1737: putstatic     #292                // Field AI_IN_DANGER_THRESHOLD:Lforge/ai/AiProps;
+    1740: new           #1                  // class forge/ai/AiProps
+    1743: dup
+    1744: ldc_w         #633                // String AI_IN_DANGER_MAX_THRESHOLD
+    1747: bipush        97
+    1749: ldc_w         #596                // String 4
+    1752: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1755: putstatic     #295                // Field AI_IN_DANGER_MAX_THRESHOLD:Lforge/ai/AiProps;
+    1758: new           #1                  // class forge/ai/AiProps
+    1761: dup
+    1762: ldc_w         #634                // String FLASH_ENABLE_ADVANCED_LOGIC
+    1765: bipush        98
+    1767: ldc_w         #499                // String true
+    1770: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1773: putstatic     #298                // Field FLASH_ENABLE_ADVANCED_LOGIC:Lforge/ai/AiProps;
+    1776: new           #1                  // class forge/ai/AiProps
+    1779: dup
+    1780: ldc_w         #635                // String FLASH_CHANCE_TO_OBEY_AMBUSHAI
+    1783: bipush        99
+    1785: ldc_w         #554                // String 100
+    1788: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1791: putstatic     #301                // Field FLASH_CHANCE_TO_OBEY_AMBUSHAI:Lforge/ai/AiProps;
+    1794: new           #1                  // class forge/ai/AiProps
+    1797: dup
+    1798: ldc_w         #636                // String FLASH_CHANCE_TO_CAST_DUE_TO_ETB_EFFECTS
+    1801: bipush        100
+    1803: ldc_w         #554                // String 100
+    1806: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1809: putstatic     #304                // Field FLASH_CHANCE_TO_CAST_DUE_TO_ETB_EFFECTS:Lforge/ai/AiProps;
+    1812: new           #1                  // class forge/ai/AiProps
+    1815: dup
+    1816: ldc_w         #637                // String FLASH_CHANCE_TO_CAST_FOR_ETB_BEFORE_MAIN1
+    1819: bipush        101
+    1821: ldc_w         #493                // String 10
+    1824: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1827: putstatic     #307                // Field FLASH_CHANCE_TO_CAST_FOR_ETB_BEFORE_MAIN1:Lforge/ai/AiProps;
+    1830: new           #1                  // class forge/ai/AiProps
+    1833: dup
+    1834: ldc_w         #638                // String FLASH_CHANCE_TO_RESPOND_TO_STACK_WITH_ETB
+    1837: bipush        102
+    1839: ldc_w         #496                // String 0
+    1842: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1845: putstatic     #310                // Field FLASH_CHANCE_TO_RESPOND_TO_STACK_WITH_ETB:Lforge/ai/AiProps;
+    1848: new           #1                  // class forge/ai/AiProps
+    1851: dup
+    1852: ldc_w         #639                // String FLASH_CHANCE_TO_CAST_AS_VALUABLE_BLOCKER
+    1855: bipush        103
+    1857: ldc_w         #554                // String 100
+    1860: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1863: putstatic     #313                // Field FLASH_CHANCE_TO_CAST_AS_VALUABLE_BLOCKER:Lforge/ai/AiProps;
+    1866: new           #1                  // class forge/ai/AiProps
+    1869: dup
+    1870: ldc_w         #640                // String FLASH_USE_BUFF_AURAS_AS_COMBAT_TRICKS
+    1873: bipush        104
+    1875: ldc_w         #499                // String true
+    1878: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1881: putstatic     #316                // Field FLASH_USE_BUFF_AURAS_AS_COMBAT_TRICKS:Lforge/ai/AiProps;
+    1884: new           #1                  // class forge/ai/AiProps
+    1887: dup
+    1888: ldc_w         #641                // String FLASH_BUFF_AURA_CHANCE_TO_CAST_EARLY
+    1891: bipush        105
+    1893: ldc_w         #478                // String 1
+    1896: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1899: putstatic     #319                // Field FLASH_BUFF_AURA_CHANCE_TO_CAST_EARLY:Lforge/ai/AiProps;
+    1902: new           #1                  // class forge/ai/AiProps
+    1905: dup
+    1906: ldc_w         #642                // String FLASH_BUFF_AURA_CHANCE_CAST_AT_EOT
+    1909: bipush        106
+    1911: ldc_w         #490                // String 5
+    1914: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1917: putstatic     #322                // Field FLASH_BUFF_AURA_CHANCE_CAST_AT_EOT:Lforge/ai/AiProps;
+    1920: new           #1                  // class forge/ai/AiProps
+    1923: dup
+    1924: ldc_w         #643                // String FLASH_BUFF_AURA_CHANCE_TO_RESPOND_TO_STACK
+    1927: bipush        107
+    1929: ldc_w         #554                // String 100
+    1932: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1935: putstatic     #325                // Field FLASH_BUFF_AURA_CHANCE_TO_RESPOND_TO_STACK:Lforge/ai/AiProps;
+    1938: new           #1                  // class forge/ai/AiProps
+    1941: dup
+    1942: ldc_w         #644                // String BLINK_RELOAD_PLANESWALKER_CHANCE
+    1945: bipush        108
+    1947: ldc_w         #526                // String 30
+    1950: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1953: putstatic     #328                // Field BLINK_RELOAD_PLANESWALKER_CHANCE:Lforge/ai/AiProps;
+    1956: new           #1                  // class forge/ai/AiProps
+    1959: dup
+    1960: ldc_w         #645                // String BLINK_RELOAD_PLANESWALKER_MAX_LOYALTY
+    1963: bipush        109
+    1965: ldc_w         #567                // String 2
+    1968: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1971: putstatic     #331                // Field BLINK_RELOAD_PLANESWALKER_MAX_LOYALTY:Lforge/ai/AiProps;
+    1974: new           #1                  // class forge/ai/AiProps
+    1977: dup
+    1978: ldc_w         #646                // String BLINK_RELOAD_PLANESWALKER_LOYALTY_DIFF
+    1981: bipush        110
+    1983: ldc_w         #567                // String 2
+    1986: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    1989: putstatic     #334                // Field BLINK_RELOAD_PLANESWALKER_LOYALTY_DIFF:Lforge/ai/AiProps;
+    1992: new           #1                  // class forge/ai/AiProps
+    1995: dup
+    1996: ldc_w         #647                // String SACRIFICE_DEFAULT_PREF_ENABLE
+    1999: bipush        111
+    2001: ldc_w         #499                // String true
+    2004: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2007: putstatic     #337                // Field SACRIFICE_DEFAULT_PREF_ENABLE:Lforge/ai/AiProps;
+    2010: new           #1                  // class forge/ai/AiProps
+    2013: dup
+    2014: ldc_w         #648                // String SACRIFICE_DEFAULT_PREF_MIN_CMC
+    2017: bipush        112
+    2019: ldc_w         #496                // String 0
+    2022: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2025: putstatic     #340                // Field SACRIFICE_DEFAULT_PREF_MIN_CMC:Lforge/ai/AiProps;
+    2028: new           #1                  // class forge/ai/AiProps
+    2031: dup
+    2032: ldc_w         #649                // String SACRIFICE_DEFAULT_PREF_MAX_CMC
+    2035: bipush        113
+    2037: ldc_w         #567                // String 2
+    2040: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2043: putstatic     #343                // Field SACRIFICE_DEFAULT_PREF_MAX_CMC:Lforge/ai/AiProps;
+    2046: new           #1                  // class forge/ai/AiProps
+    2049: dup
+    2050: ldc_w         #650                // String SACRIFICE_DEFAULT_PREF_ALLOW_TOKENS
+    2053: bipush        114
+    2055: ldc_w         #499                // String true
+    2058: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2061: putstatic     #346                // Field SACRIFICE_DEFAULT_PREF_ALLOW_TOKENS:Lforge/ai/AiProps;
+    2064: new           #1                  // class forge/ai/AiProps
+    2067: dup
+    2068: ldc_w         #651                // String SACRIFICE_DEFAULT_PREF_MAX_CREATURE_EVAL
+    2071: bipush        115
+    2073: ldc_w         #541                // String 135
+    2076: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2079: putstatic     #349                // Field SACRIFICE_DEFAULT_PREF_MAX_CREATURE_EVAL:Lforge/ai/AiProps;
+    2082: new           #1                  // class forge/ai/AiProps
+    2085: dup
+    2086: ldc_w         #652                // String SIDEBOARDING_ENABLE
+    2089: bipush        116
+    2091: ldc_w         #499                // String true
+    2094: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2097: putstatic     #352                // Field SIDEBOARDING_ENABLE:Lforge/ai/AiProps;
+    2100: new           #1                  // class forge/ai/AiProps
+    2103: dup
+    2104: ldc_w         #653                // String SIDEBOARDING_CHANCE_PER_CARD
+    2107: bipush        117
+    2109: ldc_w         #487                // String 50
+    2112: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2115: putstatic     #355                // Field SIDEBOARDING_CHANCE_PER_CARD:Lforge/ai/AiProps;
+    2118: new           #1                  // class forge/ai/AiProps
+    2121: dup
+    2122: ldc_w         #654                // String SIDEBOARDING_CHANCE_ON_WIN
+    2125: bipush        118
+    2127: ldc_w         #496                // String 0
+    2130: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2133: putstatic     #358                // Field SIDEBOARDING_CHANCE_ON_WIN:Lforge/ai/AiProps;
+    2136: new           #1                  // class forge/ai/AiProps
+    2139: dup
+    2140: ldc_w         #655                // String SIDEBOARDING_IN_LIMITED_FORMATS
+    2143: bipush        119
+    2145: ldc_w         #502                // String false
+    2148: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2151: putstatic     #361                // Field SIDEBOARDING_IN_LIMITED_FORMATS:Lforge/ai/AiProps;
+    2154: new           #1                  // class forge/ai/AiProps
+    2157: dup
+    2158: ldc_w         #656                // String SIDEBOARDING_SHARED_TYPE_ONLY
+    2161: bipush        120
+    2163: ldc_w         #502                // String false
+    2166: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2169: putstatic     #364                // Field SIDEBOARDING_SHARED_TYPE_ONLY:Lforge/ai/AiProps;
+    2172: new           #1                  // class forge/ai/AiProps
+    2175: dup
+    2176: ldc_w         #657                // String SIDEBOARDING_PLANESWALKER_EQ_CREATURE
+    2179: bipush        121
+    2181: ldc_w         #502                // String false
+    2184: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2187: putstatic     #367                // Field SIDEBOARDING_PLANESWALKER_EQ_CREATURE:Lforge/ai/AiProps;
+    2190: new           #1                  // class forge/ai/AiProps
+    2193: dup
+    2194: ldc_w         #658                // String FLAT_MC_MAX_CANDIDATES
+    2197: bipush        122
+    2199: ldc_w         #490                // String 5
+    2202: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2205: putstatic     #370                // Field FLAT_MC_MAX_CANDIDATES:Lforge/ai/AiProps;
+    2208: new           #1                  // class forge/ai/AiProps
+    2211: dup
+    2212: ldc_w         #659                // String FLAT_MC_ROLLOUTS_PER_CANDIDATE
+    2215: bipush        123
+    2217: ldc_w         #596                // String 4
+    2220: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2223: putstatic     #373                // Field FLAT_MC_ROLLOUTS_PER_CANDIDATE:Lforge/ai/AiProps;
+    2226: new           #1                  // class forge/ai/AiProps
+    2229: dup
+    2230: ldc_w         #660                // String FLAT_MC_MAX_PLAYOUT_PLAYS
+    2233: bipush        124
+    2235: ldc_w         #586                // String 6
+    2238: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2241: putstatic     #376                // Field FLAT_MC_MAX_PLAYOUT_PLAYS:Lforge/ai/AiProps;
+    2244: new           #1                  // class forge/ai/AiProps
+    2247: dup
+    2248: ldc_w         #661                // String FLAT_MC_COMBO_PLAYOUT_PLAYS
+    2251: bipush        125
+    2253: ldc_w         #662                // String 14
+    2256: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2259: putstatic     #379                // Field FLAT_MC_COMBO_PLAYOUT_PLAYS:Lforge/ai/AiProps;
+    2262: new           #1                  // class forge/ai/AiProps
+    2265: dup
+    2266: ldc_w         #664                // String FLAT_MC_DECISION_BUDGET_MS
+    2269: bipush        126
+    2271: ldc_w         #665                // String 450
+    2274: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2277: putstatic     #382                // Field FLAT_MC_DECISION_BUDGET_MS:Lforge/ai/AiProps;
+    2280: new           #1                  // class forge/ai/AiProps
+    2283: dup
+    2284: ldc_w         #667                // String FLAT_MC_TURN_BUDGET_MS
+    2287: bipush        127
+    2289: ldc_w         #668                // String 2000
+    2292: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2295: putstatic     #385                // Field FLAT_MC_TURN_BUDGET_MS:Lforge/ai/AiProps;
+    2298: new           #1                  // class forge/ai/AiProps
+    2301: dup
+    2302: ldc_w         #670                // String FLAT_MC_HEURISTIC_BONUS
+    2305: sipush        128
+    2308: ldc_w         #591                // String 80
+    2311: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2314: putstatic     #388                // Field FLAT_MC_HEURISTIC_BONUS:Lforge/ai/AiProps;
+    2317: new           #1                  // class forge/ai/AiProps
+    2320: dup
+    2321: ldc_w         #671                // String FLAT_MC_CONSIDER_HOLDING
+    2324: sipush        129
+    2327: ldc_w         #499                // String true
+    2330: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2333: putstatic     #391                // Field FLAT_MC_CONSIDER_HOLDING:Lforge/ai/AiProps;
+    2336: new           #1                  // class forge/ai/AiProps
+    2339: dup
+    2340: ldc_w         #672                // String FLAT_MC_HOLD_MANA_WEIGHT
+    2343: sipush        130
+    2346: ldc_w         #554                // String 100
+    2349: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2352: putstatic     #394                // Field FLAT_MC_HOLD_MANA_WEIGHT:Lforge/ai/AiProps;
+    2355: new           #1                  // class forge/ai/AiProps
+    2358: dup
+    2359: ldc_w         #673                // String FLAT_MC_RISK_WEIGHT
+    2362: sipush        131
+    2365: ldc_w         #554                // String 100
+    2368: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2371: putstatic     #397                // Field FLAT_MC_RISK_WEIGHT:Lforge/ai/AiProps;
+    2374: new           #1                  // class forge/ai/AiProps
+    2377: dup
+    2378: ldc_w         #674                // String FLAT_MC_OVERRIDE_MAJORITY
+    2381: sipush        132
+    2384: ldc_w         #487                // String 50
+    2387: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2390: putstatic     #400                // Field FLAT_MC_OVERRIDE_MAJORITY:Lforge/ai/AiProps;
+    2393: new           #1                  // class forge/ai/AiProps
+    2396: dup
+    2397: ldc_w         #675                // String FLAT_MC_ENABLED
+    2400: sipush        133
+    2403: ldc_w         #499                // String true
+    2406: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2409: putstatic     #403                // Field FLAT_MC_ENABLED:Lforge/ai/AiProps;
+    2412: new           #1                  // class forge/ai/AiProps
+    2415: dup
+    2416: ldc_w         #676                // String FLAT_MC_EXTRA_ROUNDS
+    2419: sipush        134
+    2422: ldc_w         #567                // String 2
+    2425: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2428: putstatic     #406                // Field FLAT_MC_EXTRA_ROUNDS:Lforge/ai/AiProps;
+    2431: new           #1                  // class forge/ai/AiProps
+    2434: dup
+    2435: ldc_w         #677                // String FLAT_MC_PRUNING
+    2438: sipush        135
+    2441: ldc_w         #499                // String true
+    2444: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2447: putstatic     #409                // Field FLAT_MC_PRUNING:Lforge/ai/AiProps;
+    2450: new           #1                  // class forge/ai/AiProps
+    2453: dup
+    2454: ldc_w         #678                // String FLAT_MC_CATEGORY_HOLD
+    2457: sipush        136
+    2460: ldc_w         #499                // String true
+    2463: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2466: putstatic     #412                // Field FLAT_MC_CATEGORY_HOLD:Lforge/ai/AiProps;
+    2469: new           #1                  // class forge/ai/AiProps
+    2472: dup
+    2473: ldc_w         #679                // String FLAT_MC_ADAPTIVE_PLAYOUT
+    2476: sipush        137
+    2479: ldc_w         #499                // String true
+    2482: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2485: putstatic     #415                // Field FLAT_MC_ADAPTIVE_PLAYOUT:Lforge/ai/AiProps;
+    2488: new           #1                  // class forge/ai/AiProps
+    2491: dup
+    2492: ldc_w         #680                // String FLAT_MC_TARGET_VARIANTS
+    2495: sipush        138
+    2498: ldc_w         #567                // String 2
+    2501: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2504: putstatic     #418                // Field FLAT_MC_TARGET_VARIANTS:Lforge/ai/AiProps;
+    2507: new           #1                  // class forge/ai/AiProps
+    2510: dup
+    2511: ldc_w         #681                // String FLAT_MC_STRATEGIC_WEIGHT
+    2514: sipush        139
+    2517: ldc_w         #554                // String 100
+    2520: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2523: putstatic     #421                // Field FLAT_MC_STRATEGIC_WEIGHT:Lforge/ai/AiProps;
+    2526: new           #1                  // class forge/ai/AiProps
+    2529: dup
+    2530: ldc_w         #682                // String FLAT_MC_DISCOVERY
+    2533: sipush        140
+    2536: ldc_w         #499                // String true
+    2539: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2542: putstatic     #424                // Field FLAT_MC_DISCOVERY:Lforge/ai/AiProps;
+    2545: new           #1                  // class forge/ai/AiProps
+    2548: dup
+    2549: ldc_w         #683                // String FLAT_MC_EXTRA_CANDIDATES
+    2552: sipush        141
+    2555: ldc_w         #484                // String 3
+    2558: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2561: putstatic     #427                // Field FLAT_MC_EXTRA_CANDIDATES:Lforge/ai/AiProps;
+    2564: new           #1                  // class forge/ai/AiProps
+    2567: dup
+    2568: ldc_w         #684                // String FLAT_MC_BROAD_DISCOVERY
+    2571: sipush        142
+    2574: ldc_w         #502                // String false
+    2577: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2580: putstatic     #430                // Field FLAT_MC_BROAD_DISCOVERY:Lforge/ai/AiProps;
+    2583: new           #1                  // class forge/ai/AiProps
+    2586: dup
+    2587: ldc_w         #685                // String FLAT_MC_ATTACK
+    2590: sipush        143
+    2593: ldc_w         #502                // String false
+    2596: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2599: putstatic     #433                // Field FLAT_MC_ATTACK:Lforge/ai/AiProps;
+    2602: new           #1                  // class forge/ai/AiProps
+    2605: dup
+    2606: ldc_w         #686                // String FLAT_MC_OPPONENT_LOOKAHEAD
+    2609: sipush        144
+    2612: ldc_w         #496                // String 0
+    2615: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2618: putstatic     #436                // Field FLAT_MC_OPPONENT_LOOKAHEAD:Lforge/ai/AiProps;
+    2621: new           #1                  // class forge/ai/AiProps
+    2624: dup
+    2625: ldc_w         #687                // String FLAT_MC_DECK_PLAN
+    2628: sipush        145
+    2631: ldc_w         #688                // String auto
+    2634: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2637: putstatic     #439                // Field FLAT_MC_DECK_PLAN:Lforge/ai/AiProps;
+    2640: new           #1                  // class forge/ai/AiProps
+    2643: dup
+    2644: ldc_w         #690                // String FLAT_MC_MULLIGAN
+    2647: sipush        146
+    2650: ldc_w         #499                // String true
+    2653: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2656: putstatic     #442                // Field FLAT_MC_MULLIGAN:Lforge/ai/AiProps;
+    2659: new           #1                  // class forge/ai/AiProps
+    2662: dup
+    2663: ldc_w         #691                // String FLAT_MC_LAND_CHOICE
+    2666: sipush        147
+    2669: ldc_w         #499                // String true
+    2672: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2675: putstatic     #445                // Field FLAT_MC_LAND_CHOICE:Lforge/ai/AiProps;
+    2678: new           #1                  // class forge/ai/AiProps
+    2681: dup
+    2682: ldc_w         #692                // String LAND_PLANNER
+    2685: sipush        148
+    2688: ldc_w         #499                // String true
+    2691: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2694: putstatic     #448                // Field LAND_PLANNER:Lforge/ai/AiProps;
+    2697: new           #1                  // class forge/ai/AiProps
+    2700: dup
+    2701: ldc_w         #693                // String FLAT_MC_REACTIVE
+    2704: sipush        149
+    2707: ldc_w         #499                // String true
+    2710: invokespecial #480                // Method "<init>":(Ljava/lang/String;ILjava/lang/String;)V
+    2713: putstatic     #451                // Field FLAT_MC_REACTIVE:Lforge/ai/AiProps;
+    2716: invokestatic  #694                // Method $values:()[Lforge/ai/AiProps;
+    2719: putstatic     #454                // Field $VALUES:[Lforge/ai/AiProps;
+    2722: return
+}

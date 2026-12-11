@@ -1,0 +1,227 @@
+{
+ "schema": 1,
+ "deckKey": "46082da933037180",
+ "deckId": "t118-restore-all",
+ "deckName": "Edgar Markov (original, +8)",
+ "generatedAt": "2026-12-06T15:53:06.499Z",
+ "model": "claude-opus-5-5",
+ "attempts": 1,
+ "check": {
+  "ok": true,
+  "cards": [
+   "Anguished Unmaking",
+   "Anointed Procession",
+   "Arcane Signet",
+   "Blade of the Bloodchief",
+   "Blood Artist",
+   "Bloodletter of Aclazotz",
+   "Bloodline Keeper // Lord of Lineage",
+   "Bloodthirsty Conqueror",
+   "Boros Charm",
+   "Captivating Vampire",
+   "Cavern of Souls",
+   "Champion of Dusk",
+   "Command Tower",
+   "Cordial Vampire",
+   "Crossway Troublemakers",
+   "Cruel Celebrant",
+   "Damn",
+   "Dark Ritual",
+   "Demonic Tutor",
+   "Drana, Liberator of Malakir",
+   "Edgar Markov",
+   "Edgar, Charmed Groom // Edgar Markov's Coffin",
+   "Elenda, the Dusk Rose",
+   "Exquisite Blood",
+   "Herald's Horn",
+   "Indulgent Aristocrat",
+   "Kilo, Apogee Mind",
+   "Knight of the Ebon Legion",
+   "Legion Lieutenant",
+   "Malakir Bloodwitch",
+   "Markov Baron",
+   "Master of Dark Rites",
+   "Mavren Fein, Dusk Apostle",
+   "Miirym, Sentinel Wyrm",
+   "New Blood",
+   "Olivia's Wrath",
+   "Path of Ancestry",
+   "Path to Exile",
+   "Patron of the Vein",
+   "Phyrexian Arena",
+   "Phyrexian Tower",
+   "Sanctum Seeker",
+   "Sanguine Bond",
+   "Secluded Courtyard",
+   "Shared Animosity",
+   "Skullclamp",
+   "Sol Ring",
+   "Sorin, Imperious Bloodlord",
+   "Stromkirk Captain",
+   "Swords to Plowshares",
+   "Talisman of Hierarchy",
+   "Teferi's Protection",
+   "Three Tree City",
+   "Unclaimed Territory",
+   "Urza, Lord High Artificer",
+   "Valgavoth, Harrower of Souls",
+   "Vampire Nighthawk",
+   "Vampire Socialite",
+   "Vampire of the Dire Moon",
+   "Vanquisher's Banner",
+   "Vengeful Bloodwitch",
+   "Village Rites",
+   "Viscera Seer",
+   "Vito, Thorn of the Dusk Rose",
+   "Voldaren Estate",
+   "Y'shtola, Night's Blessed",
+   "Yahenni, Undying Partisan"
+  ]
+ },
+ "sources": {
+  "goldfishGames": 2000,
+  "matchupDate": "2026-12-06"
+ },
+ "guide": {
+  "schema": 1,
+  "commanders": [
+   "Edgar Markov"
+  ],
+  "colourIdentity": "WBR",
+  "cardCount": 100,
+  "planSummary": [
+   {
+    "heading": "Go wide from the command zone",
+    "text": "[[Edgar Markov]] works before you cast him. His eminence makes a 1/1 Vampire token each time you cast another Vampire spell while he sits in the command zone. Every cheap Vampire is two bodies. Fill the board with one- and two-drops, then add lords like [[Legion Lieutenant]], [[Stromkirk Captain]], [[Markov Baron]] and [[Captivating Vampire]]. In goldfish games Edgar is first cast on turn 6 (median), so the token engine does most of the early work."
+   },
+   {
+    "heading": "Attack, then drain",
+    "text": "Once Edgar is on the battlefield, he has haste. Each attack puts a +1/+1 counter on every Vampire you control. [[Drana, Liberator of Malakir]], [[Shared Animosity]], [[Sanctum Seeker]] and [[Boros Charm]] turn a wide board into lethal damage. [[Blood Artist]], [[Cruel Celebrant]] and [[Vengeful Bloodwitch]] punish blocks and wipes. [[Bloodletter of Aclazotz]] doubles all life loss on your turn. The goldfish kills by turn 9 (median)."
+   },
+   {
+    "heading": "Combo finish",
+    "text": "[[Exquisite Blood]] or [[Bloodthirsty Conqueror]] together with [[Sanguine Bond]] or [[Vito, Thorn of the Dusk Rose]] drains every opponent out from any single point of life loss. [[Demonic Tutor]] finds the missing piece. In Forge pods the deck wins 40% of games against a fair share of 24%."
+   }
+  ],
+  "openingHands": [
+   {
+    "heading": "Lands plus cheap Vampires",
+    "text": "Keep two to four lands with two or more Vampires costing three or less. [[Knight of the Ebon Legion]], [[Vampire of the Dire Moon]], [[Viscera Seer]], [[Cruel Celebrant]] and [[Legion Lieutenant]] each make an extra token through eminence. The deck makes every land drop through turn 3 in 91% of goldfish games, so two lands with cheap plays is usually fine."
+   },
+   {
+    "heading": "Fast mana and engines",
+    "text": "[[Sol Ring]], [[Arcane Signet]], the Signets, [[Talisman of Hierarchy]] and [[Dark Ritual]] make hands with three-drops much stronger. A hand with [[Skullclamp]], [[Phyrexian Arena]] or [[Herald's Horn]] plus cheap Vampires keeps its card flow going. Keep it."
+   },
+   {
+    "heading": "Colour check",
+    "text": "All colours are available by turn 3 in 85% of games. Tri-lands, [[Command Tower]], [[Path of Ancestry]] and the Vampire-only lands like [[Cavern of Souls]] and [[Unclaimed Territory]] fix well for creatures. A hand that can cast black spells early is the priority, since most of the deck is black."
+   }
+  ],
+  "mulligan": [
+   {
+    "heading": "Too few or too many lands",
+    "text": "Send back one-land hands, even with a Signet. Also send back five-plus lands with no Vampires. The deck keeps its opening seven 81% of the time, so a mulligan is rarely a big cost."
+   },
+   {
+    "heading": "No early plays",
+    "text": "Hands built from five- and six-drops like [[Champion of Dusk]], [[Patron of the Vein]], [[Sanguine Bond]] and [[Crossway Troublemakers]] waste the eminence engine. Mulligan them unless you also have fast mana and a cheap Vampire."
+   },
+   {
+    "heading": "No black sources",
+    "text": "A hand with only red and white sources cannot cast most of the deck. If you have no black mana and no fixing, ship it."
+   }
+  ],
+  "turnByTurn": [
+   {
+    "turn": 1,
+    "text": "Play a one-drop Vampire to get a free token: [[Knight of the Ebon Legion]], [[Vampire of the Dire Moon]], [[Viscera Seer]], [[Indulgent Aristocrat]] or [[Master of Dark Rites]]. [[Sol Ring]] is also a strong opener. Name Vampire on [[Cavern of Souls]], [[Unclaimed Territory]], [[Secluded Courtyard]] or [[Three Tree City]]."
+   },
+   {
+    "turn": 2,
+    "text": "Cast a two-drop Vampire such as [[Legion Lieutenant]], [[Cruel Celebrant]], [[Cordial Vampire]] or [[Vengeful Bloodwitch]]. You can also cast [[Skullclamp]] and equip a 1/1 token to draw two. A Signet or [[Arcane Signet]] is fine if your hand is heavy."
+   },
+   {
+    "turn": 3,
+    "text": "Add a lord or a value piece: [[Stromkirk Captain]], [[Captivating Vampire]], [[Drana, Liberator of Malakir]], [[Vampire Nighthawk]], [[Mavren Fein, Dusk Apostle]] or [[Phyrexian Arena]]. [[Herald's Horn]] naming Vampire speeds up the rest of the game. [[Markov Baron]] can be convoked with tokens."
+   },
+   {
+    "turn": 4,
+    "text": "Cast a four-drop engine like [[Bloodline Keeper // Lord of Lineage]], [[Sanctum Seeker]], [[Edgar, Charmed Groom // Edgar Markov's Coffin]], [[Elenda, the Dusk Rose]] or [[Anointed Procession]], which doubles the eminence tokens. Attack where blocks are bad for your opponents."
+   },
+   {
+    "turn": 5,
+    "text": "Refill with [[Champion of Dusk]] or [[Malakir Bloodwitch]] when you have many Vampires. Set up a drain piece like [[Exquisite Blood]], [[Sanguine Bond]] or [[Bloodthirsty Conqueror]]. [[Olivia's Wrath]] clears non-Vampire blockers and leaves your team alone."
+   },
+   {
+    "turn": 6,
+    "text": "Cast [[Edgar Markov]] and attack right away with haste. Every Vampire gets a +1/+1 counter. Hold [[Boros Charm]] or [[Teferi's Protection]] to protect the board, or use Charm for double strike to close the game."
+   }
+  ],
+  "combos": [
+   {
+    "heading": "Infinite drain",
+    "text": "[[Exquisite Blood]] or [[Bloodthirsty Conqueror]] plus [[Sanguine Bond]] or [[Vito, Thorn of the Dusk Rose]]. Any life an opponent loses makes you gain life, which makes an opponent lose life, and so on. Any drain trigger, lifelink hit or attack starts the loop."
+   },
+   {
+    "heading": "Aristocrats",
+    "text": "Sacrifice outlets like [[Viscera Seer]], [[Indulgent Aristocrat]], [[Yahenni, Undying Partisan]], [[Phyrexian Tower]] and [[Village Rites]] pair with [[Blood Artist]], [[Cruel Celebrant]] and [[Vengeful Bloodwitch]]. Each token you sacrifice drains. [[Cordial Vampire]] and [[Blade of the Bloodchief]] grow your team as creatures die."
+   },
+   {
+    "heading": "Skullclamp tokens",
+    "text": "[[Skullclamp]] gives +1/-1, so it kills a 1/1 token at once and draws two. Edgar's eminence tokens and [[Mavren Fein, Dusk Apostle]] tokens turn it into a steady card engine."
+   },
+   {
+    "heading": "Double the damage",
+    "text": "[[Bloodletter of Aclazotz]] doubles life loss on your turn. It doubles combat damage, [[Sanctum Seeker]] triggers and [[Malakir Bloodwitch]]. [[Anointed Procession]] doubles every token from Edgar and [[Bloodline Keeper // Lord of Lineage]]."
+   },
+   {
+    "heading": "Alpha strike",
+    "text": "[[Shared Animosity]] gives each attacking Vampire +1/+0 for every other attacking Vampire. Add Edgar's attack counters and [[Boros Charm]] double strike for a one-turn kill."
+   }
+  ],
+  "matchups": [
+   {
+    "opponent": "Valgavoth, Harrower of Souls",
+    "text": "This deck won 47 of 104 pods with you, the most of any opponent. Treat it as the main threat. Save [[Swords to Plowshares]], [[Path to Exile]] or [[Anguished Unmaking]] for the commander. Do not let your drain triggers feed it more than they hurt it."
+   },
+   {
+    "opponent": "Y'shtola, Night's Blessed",
+    "text": "You win only 34% here, and it won 47 of 104 pods with you. It plays a long, life-drain game. Pressure it early with fliers like [[Drana, Liberator of Malakir]] and [[Vampire Nighthawk]] before it stabilises."
+   },
+   {
+    "opponent": "Miirym, Sentinel Wyrm",
+    "text": "Miirym won 37 of 104 pods with you, and its fastest win came on turn 22. Remove Miirym on sight. Big dragons can be stolen with [[Captivating Vampire]] or [[New Blood]]."
+   },
+   {
+    "opponent": "Edgar Markov mirror",
+    "text": "You win 39% in the mirror. Both sides go wide. [[Olivia's Wrath]] hurts both boards, so prefer [[Patron of the Vein]] and targeted removal. The combo with [[Exquisite Blood]] often decides it."
+   },
+   {
+    "opponent": "Artifact decks (Kilo, Apogee Mind; Urza, Lord High Artificer)",
+    "text": "These are your best matchups at 50% and 48%. They are slow to block a wide board. Attack every turn, and use [[Anguished Unmaking]] on their key engine."
+   }
+  ],
+  "mistakes": [
+   {
+    "heading": "Rushing Edgar",
+    "text": "Edgar is a token engine from the command zone. Spend early mana on cheap Vampires, not on saving up for him. Only Vampire spells trigger eminence; [[Sorin, Imperious Bloodlord]], removal and artifacts do not."
+   },
+   {
+    "heading": "Overextending into wipes",
+    "text": "Do not dump every creature when an opponent holds a board wipe. Keep [[Teferi's Protection]] or [[Boros Charm]] (indestructible mode) up once your board is big. Remember [[Damn]] overloaded also kills your own team."
+   },
+   {
+    "heading": "Wasting life",
+    "text": "Shocklands, painlands, fetches, [[Voldaren Estate]], [[Phyrexian Arena]] and [[Champion of Dusk]] all cost life. Watch your total, and enter tapped when you don't need the mana."
+   },
+   {
+    "heading": "Socialite timing",
+    "text": "[[Vampire Socialite]] only adds counters if an opponent lost life this turn. Cast it after combat damage or a drain trigger, not before."
+   },
+   {
+    "heading": "Forgetting creature-type choices",
+    "text": "Name Vampire on [[Cavern of Souls]], [[Unclaimed Territory]], [[Secluded Courtyard]], [[Three Tree City]], [[Herald's Horn]] and [[Vanquisher's Banner]]. A wrong choice wastes the card."
+   }
+  ]
+ }
+}
