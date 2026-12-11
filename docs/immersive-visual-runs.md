@@ -177,3 +177,15 @@ five element tablets and carved walls for the hall; animated element streams. Co
 ## Log
 
 (newest first; one entry per run)
+
+### 2026-12-11, Run 1: holospot foil kit tried and removed
+
+- Verdict: the kit looked clearly better in stills (a real rainbow band that moves with tilt, richer art, readable
+  text; duller at steep tilts) and cost under 1 ms a frame, but it failed start-up health. The first foil click froze
+  for 2.9 s (2.3 s on low); drawing it once at load fixed that but moved the gate from 4.1 s to 10.9 s. It also
+  needed its shader string-patched to show card art, and added 1.33 MB (380 KB gzipped). Nothing of it remains.
+- Pictures: `edh-lab-art/visual-runs/run1/` (`before-*` today's shader, `after-*` the removed kit,
+  `after-tilt-strip-comparison.png` both at five tilts).
+- Fixed on the way: only cards near the middle of Collection could be hovered or clicked (bounding sphere, cards.ts).
+- Still weak: today's foil washes card text out (Three Visits is partly unreadable). Goes to Run 2.
+- Owner may decide: if a load about 7 s longer is acceptable for that foil, the kit can come back.
