@@ -122,6 +122,37 @@ export function floorWithCircle(tex: Textures, radius = 26, circleSize = 13): TH
   return g;
 }
 
+/**
+ * Worn, polished stone: coloured lights slide across it. The sheen on plain stone is the colour of the light (the
+ * hall's blue rim light); `sheen` (0 to 1) gives it the stone's own colour instead, and `own` lets the stone show a little of
+ * that colour whatever the light, for a floor with a tone of its own (the light everywhere is blue, so tint alone does not show).
+ */
+export function polishFloor(floor: THREE.Group, color = 0x2c2b38, sheen = 0.15, own = 0): void {
+  const slab = (floor.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial;
+  slab.color.set(color);
+  slab.roughness = 0.6;
+  slab.metalness = sheen;
+  if (own > 0) {
+    slab.emissive.set(color);
+    slab.emissiveIntensity = own;
+  }
+}
+
+/** The three parts of a floor circle, outermost first. */
+export function circleLayers(floor: THREE.Group): THREE.Mesh[] {
+  return [0, 1, 2].map((i) => floor.getObjectByName(`circle-${i}`) as THREE.Mesh);
+}
+
+/** Radians per second: outer runes, pentagram, centre. */
+const CIRCLE_SPEEDS = [0.05, -0.085, -0.15];
+/** The rune ring turns one way, everything inside it the other; `boost` (the entry surge) speeds and brightens all of them. */
+export function turnCircles(circles: THREE.Mesh[], dt: number, t: number, boost = 0): void {
+  circles.forEach((c, i) => {
+    c.rotation.z += dt * CIRCLE_SPEEDS[i] * (1 + boost * 8);
+    (c.material as THREE.MeshBasicMaterial).opacity = 0.5 + Math.sin(t * 1.2) * 0.08 + boost;
+  });
+}
+
 /** The gyroscope mark (modelled in Blender: edh-lab-art/blender/gyroscope.blend) around a blazing core. */
 export class Gyro {
   readonly group = new THREE.Group();

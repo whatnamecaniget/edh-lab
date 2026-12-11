@@ -8,7 +8,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { type ProtoData, cardShared, warmCard } from "./cards";
 import { MANA, Tweens, ease, makeParticles, setLineResolution } from "./fx";
 import { Chaos } from "./chaos";
-import { GEM_INTRO, GEM_REST, Mark, ORB_KEYS, type Textures, floorWithCircle, loadTextures } from "./hall";
+import { GEM_INTRO, GEM_REST, Mark, ORB_KEYS, type Textures, circleLayers, floorWithCircle, loadTextures, polishFloor, turnCircles } from "./hall";
 import { Room } from "./room";
 import { Shell } from "./shell";
 import { Sound } from "./sound";
@@ -24,8 +24,6 @@ export const TABS = [
 
 /** Material names in gyroscope.glb; its gem sockets do give off light. */
 const GYRO_METALS = new Set(["gold", "steel", "enamel"]);
-/** Radians per second: outer runes, pentagram, centre. */
-const CIRCLE_SPEEDS = [0.05, -0.085, -0.15];
 
 export interface Callout {
   i: number;
@@ -205,12 +203,8 @@ export class World {
     this.room = new Room(tex, this.opts.lite ? 0.6 : 1);
     s.add(this.room.group);
     const floor = floorWithCircle(tex, 21, 13);
-    // worn, polished stone: the coloured lights slide across it
-    const slab = (floor.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial;
-    slab.color.set(0x2c2b38);
-    slab.roughness = 0.6;
-    slab.metalness = 0.15;
-    this.circles = [0, 1, 2].map((i) => floor.getObjectByName(`circle-${i}`) as THREE.Mesh);
+    polishFloor(floor);
+    this.circles = circleLayers(floor);
     s.add(floor);
     s.add(new THREE.HemisphereLight(0x50486a, 0x08060c, 0.42));
     const rim = new THREE.DirectionalLight(0x7f86ff, 0.6);
@@ -341,11 +335,7 @@ export class World {
       for (let i = 0; i < 5; i++) this.mark.orbWorld(i, this.chaos.orbs[i]);
       this.chaos.update(dt);
       this.embers.material.uniforms.uTime.value = t;
-      this.circles.forEach((c, i) => {
-        // the rune ring turns one way, everything inside it the other; the entry surge speeds all of them up
-        c.rotation.z += dt * CIRCLE_SPEEDS[i] * (1 + this.circleBoost * 8);
-        (c.material as THREE.MeshBasicMaterial).opacity = 0.5 + Math.sin(t * 1.2) * 0.08 + this.circleBoost;
-      });
+      turnCircles(this.circles, dt, t, this.circleBoost);
     }
     if (this.hud.phase === "hall" && !this.busy) this.hoverOrbs();
     const st = this.stations[this.hud.station];
@@ -608,6 +598,7 @@ export class World {
     const st = this.stations[i];
     this.camPos.copy(st.view.pos).add(new THREE.Vector3(0, 2.5, 9));
     this.camTarget.copy(st.view.target);
+    this.stations.forEach((s, j) => s.show(j === i));
     this.emit({ phase: "station", station: i, callouts: [], anchors: [] });
     this.flash(null);
     st.enter();
@@ -627,6 +618,7 @@ export class World {
     await this.tw.wait(0.3);
     this.camPos.copy(this.hallView.pos).add(new THREE.Vector3(0, 0, -6));
     this.camTarget.copy(this.hallView.target);
+    for (const s of this.stations) s.show(false);
     this.emit({ phase: "hall", station: -1, panel: null, anchors: [] });
     this.flash(null);
     await this.fly(this.hallView.pos, this.hallView.target, 1.3, ease.out);

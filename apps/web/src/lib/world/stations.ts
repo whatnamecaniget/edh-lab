@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { CARD_H, CARD_W, CardSwarm, type ProtoCard, type ProtoData, cardMesh, cardShadow, closeUp, large, outlineMesh } from "./cards";
-import { Bolt, GOLD, MANA, makeParticles, mulberry32 } from "./fx";
-import { Gyro, type Textures, floorWithCircle } from "./hall";
+import { Bolt, GOLD, MANA, mulberry32 } from "./fx";
+import { Gyro, type Textures, circleLayers, floorWithCircle, polishFloor, turnCircles } from "./hall";
+import { WING_TONES, Wing } from "./room";
 
 export interface Panel {
   kind: "card" | "commander" | "deck" | "pod" | "lab";
@@ -38,6 +39,8 @@ export interface Station {
   view: { pos: THREE.Vector3; target: THREE.Vector3 };
   enter(): void;
   exit(): void;
+  /** Called as the view cuts to or away from the section: what only it needs drawn. */
+  show(on: boolean): void;
   update(dt: number, t: number): void;
   hover?(): void;
   click?(): boolean;
@@ -52,20 +55,43 @@ export interface Station {
 const eur = (e: number | null) => (e == null ? "n/a" : `${e.toFixed(2)} EUR`);
 const shortType = (t: string) => t.split(" // ")[0];
 
-function stageBase(tex: Textures, origin: THREE.Vector3): THREE.Group {
-  const g = new THREE.Group();
-  g.position.copy(origin);
-  g.add(floorWithCircle(tex, 30, 11));
-  const embers = makeParticles({ count: 900, colors: [new THREE.Color(1.4, 0.55, 0.15), new THREE.Color(1.2, 0.8, 0.3)], mode: "ember", size: 2.5, seed: 13, area: new THREE.Vector3(26, 9, 26) });
-  embers.name = "embers";
-  g.add(embers);
-  g.add(new THREE.HemisphereLight(0x5a5070, 0x0a0810, 0.6));
-  return g;
+/** What every section stands in: a wing of the hall (the same chamber, in its gem's tone) and its floor circle. */
+interface Stage {
+  g: THREE.Group;
+  /** The viewer has just arrived. */
+  arrive(): void;
+  /** Drawn only while the viewer is there (it holds no light, so hiding it is free). */
+  show(on: boolean): void;
+  /** Dust, sparkles, runes and the floor circle, each frame. */
+  tick(dt: number, t: number): void;
 }
 
-function tickEmbers(g: THREE.Group, t: number) {
-  const e = g.getObjectByName("embers") as THREE.Points & { material: THREE.ShaderMaterial };
-  if (e) e.material.uniforms.uTime.value = t;
+function stageBase(tex: Textures, origin: THREE.Vector3, gem: number, lite: boolean): Stage {
+  const g = new THREE.Group();
+  g.position.copy(origin);
+  const floor = floorWithCircle(tex, 21, 13);
+  polishFloor(floor, WING_TONES[gem].floor, 0.6, 0.09);
+  const circles = circleLayers(floor);
+  g.add(floor);
+  const wing = new Wing(tex, WING_TONES[gem], lite ? 0.6 : 1);
+  wing.group.visible = false;
+  g.add(wing.group);
+  g.add(new THREE.HemisphereLight(0x5a5070, 0x0a0810, 0.6));
+  // nothing in a wing ever moves: its places are worked out once here, and the walk over the whole scene that every
+  // draw begins with (three a frame) passes its several hundred parts by
+  g.updateMatrixWorld(true);
+  wing.group.updateMatrixWorld = () => {};
+  return {
+    g,
+    arrive: () => wing.arrive(),
+    show(on) {
+      wing.group.visible = on;
+    },
+    tick(dt, t) {
+      wing.update(dt, t);
+      turnCircles(circles, dt, t);
+    },
+  };
 }
 
 /** Shared focus: a card flies to the camera, spins, glows, and shows its panel. */
@@ -214,7 +240,8 @@ const VX = {
 };
 
 export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCtx, origin: THREE.Vector3): Station {
-  const g = stageBase(tex, origin);
+  const stage = stageBase(tex, origin, 0, ctx.lite);
+  const g = stage.g;
   const swarm = new CardSwarm(data.cards, ctx.lite);
   const vortex = new THREE.Group();
   vortex.position.set(0, 4.2, 0);
@@ -224,10 +251,6 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
   const core = new Gyro(tex, 0.42);
   core.group.position.set(0, 4.2, 0);
   g.add(core.group);
-  const motes = makeParticles({ count: 1800, colors: [MANA.w, MANA.u, MANA.b, MANA.r, MANA.g, GOLD].map((c) => c.clone().multiplyScalar(0.6)), mode: "stream", size: 2.5, seed: 31 });
-  motes.material.uniforms.uCenter.value.set(0, 4.2, 0);
-  motes.material.uniforms.uSpread.value = 5.5;
-  g.add(motes);
   const N = swarm.count;
   const cards = data.cards.slice(0, N);
   const mv = cards.map((c) => mvOf(c.mc));
@@ -612,7 +635,6 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
     spread();
     // the gyroscope stays in the middle of it
     core.group.position.lerp(middle, Math.min(1, dt * 3));
-    motes.material.uniforms.uCenter.value.copy(core.group.position);
   };
   const layout = (dt: number, t: number) => {
     // the storm slows under the pointer, so that a card can be caught
@@ -665,7 +687,6 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
     // material while the picture freezes
     for (const o of core.group.children) if (o !== core.light) o.visible = mode === "vortex";
     core.light.intensity = mode === "vortex" ? 7 : 0;
-    motes.visible = mode === "vortex";
   };
   const showPanel = (c: ProtoCard, foil: boolean) =>
     ctx.panel({
@@ -689,16 +710,18 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
     name: "Collection",
     group: g,
     view: { pos: new THREE.Vector3(0, 5.2, 15.5).add(origin), target: new THREE.Vector3(0, 3.9, 0).add(origin) },
-    enter() {},
+    show: stage.show,
+    enter() {
+      stage.arrive();
+    },
     exit() {
       focus.close(true);
       selected = -1;
       ctx.panel(null);
     },
     update(dt, t) {
-      tickEmbers(g, t);
+      stage.tick(dt, t);
       core.update(dt, t);
-      motes.material.uniforms.uTime.value = t;
       for (let i = 0; i < N; i++) swarm.hover[i] += ((i === hovered ? 1 : 0) - swarm.hover[i]) * Math.min(1, dt * 10);
       swarm.update(t, dt);
       layout(dt, t);
@@ -757,6 +780,8 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
 function fanStation(opts: {
   id: string;
   name: string;
+  /** Its gem, 0 to 4: the tone of its wing. */
+  gem: number;
   tex: Textures;
   ctx: StationCtx;
   origin: THREE.Vector3;
@@ -773,7 +798,8 @@ function fanStation(opts: {
     items[order[i]] = c;
     rankOf[order[i]] = i;
   });
-  const g = stageBase(tex, origin);
+  const stage = stageBase(tex, origin, opts.gem, ctx.lite);
+  const g = stage.g;
   const holder = new THREE.Group();
   holder.position.set(0, 3.4, 0);
   g.add(holder);
@@ -827,14 +853,16 @@ function fanStation(opts: {
     name: opts.name,
     group: g,
     view: { pos: new THREE.Vector3(0, 4.3, 9.5).add(origin), target: new THREE.Vector3(0, 3.0, 0).add(origin) },
+    show: stage.show,
     enter() {
+      stage.arrive();
       ctx.panel(opts.panel(items[sel], rankOf[sel]));
     },
     exit() {
       ctx.panel(null);
     },
     update(dt, t) {
-      tickEmbers(g, t);
+      stage.tick(dt, t);
       cur += (sel - cur) * Math.min(1, dt * 6);
       nodes.forEach((node, i) => {
         const d = i - cur;
@@ -899,6 +927,7 @@ export function commandersStation(tex: Textures, data: ProtoData, ctx: StationCt
   return fanStation({
     id: "commanders",
     name: "Commanders",
+    gem: 1,
     tex,
     ctx,
     origin,
@@ -929,6 +958,7 @@ export function decksStation(tex: Textures, data: ProtoData, ctx: StationCtx, or
   return fanStation({
     id: "decks",
     name: "Decks",
+    gem: 2,
     tex,
     ctx,
     origin,
@@ -951,7 +981,8 @@ export function decksStation(tex: Textures, data: ProtoData, ctx: StationCtx, or
 }
 
 export function podStation(tex: Textures, ctx: StationCtx, origin: THREE.Vector3): Station {
-  const g = stageBase(tex, origin);
+  const stage = stageBase(tex, origin, 3, ctx.lite);
+  const g = stage.g;
   const slate = tex.slate.clone();
   slate.wrapS = slate.wrapT = THREE.RepeatWrapping;
   slate.repeat.set(3, 1);
@@ -1041,14 +1072,16 @@ export function podStation(tex: Textures, ctx: StationCtx, origin: THREE.Vector3
     name: "Pod",
     group: g,
     view: { pos: new THREE.Vector3(0, 7.5, 12.5).add(origin), target: new THREE.Vector3(0, 2.4, 0).add(origin) },
+    show: stage.show,
     enter() {
+      stage.arrive();
       ctx.panel({ kind: "pod", title: "Friday pod", rows: table2, actions: ["Run matchups", "Change decks"], note: "Sample numbers. Brighter arcs are stronger matchups." });
     },
     exit() {
       ctx.panel(null);
     },
     update(dt, t) {
-      tickEmbers(g, t);
+      stage.tick(dt, t);
       for (let i = 0; i < 4; i++) ((g.getObjectByName(`beam${i}`) as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.uTime.value = t + i;
       pairs.forEach(([a, b, w], k) => {
         const pa = pillars[a].clone().setY(2.6);
@@ -1067,7 +1100,8 @@ export function podStation(tex: Textures, ctx: StationCtx, origin: THREE.Vector3
 }
 
 export function labStation(tex: Textures, ctx: StationCtx, origin: THREE.Vector3): Station {
-  const g = stageBase(tex, origin);
+  const stage = stageBase(tex, origin, 4, ctx.lite);
+  const g = stage.g;
   const rnd = mulberry32(42);
   const slate = tex.slate.clone();
   slate.needsUpdate = true;
@@ -1104,34 +1138,30 @@ export function labStation(tex: Textures, ctx: StationCtx, origin: THREE.Vector3
     g.add(m);
     cols.push({ m, h: d * 22 });
   });
-  const sparks = makeParticles({ count: 1600, colors: [new THREE.Color(1.0, 0.6, 0.2), new THREE.Color(0.9, 0.3, 0.08), MANA.w.clone().multiplyScalar(0.7)], mode: "stream", size: 2.5, seed: 61 });
-  sparks.material.uniforms.uCenter.value.set(0, 1.4, 0);
-  sparks.material.uniforms.uSpread.value = 3.6;
-  sparks.material.uniforms.uSwirl.value = 3;
-  g.add(sparks);
   let grow = 0;
   return {
     id: "lab",
     name: "Lab",
     group: g,
     view: { pos: new THREE.Vector3(0, 5.8, 12.5).add(origin), target: new THREE.Vector3(0, 2.6, 0).add(origin) },
+    show: stage.show,
     enter() {
+      stage.arrive();
       grow = 0;
       ctx.panel({
         kind: "lab",
         title: "Goldfish: Krenko",
         rows: [["Games", "10,000"], ["Median kill turn", "7"], ["Kill by turn 8", "64%"], ["Mulligans", "11%"]],
         actions: ["Run again", "Compare"],
-        note: "Sample numbers. Each spark is one game; columns show the kill turn.",
+        note: "Sample numbers. Columns show the kill turn.",
       });
     },
     exit() {
       ctx.panel(null);
     },
     update(dt, t) {
-      tickEmbers(g, t);
+      stage.tick(dt, t);
       watcher.update(dt, t);
-      sparks.material.uniforms.uTime.value = t;
       grow = Math.min(1, grow + dt * 0.45);
       const e = 1 - (1 - grow) ** 3;
       cols.forEach((c, i) => {
