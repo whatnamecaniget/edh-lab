@@ -186,6 +186,19 @@ what is still off; he reviews in short rounds and corrects by eye, so check zoom
     flickering, energy swooshing and spinning, core spinning, second softer burst). Hover: five different glass
     tones (`tick1..5`), never the same twice running, each at a random pitch (owner: the gems are glass; no
     repeated identical sound).
+  - Round 4 (2026-12-11), owner's notes: "way too much fog", the amount and placement in hall-ref/hall-3 is right;
+    fog must be there from the start, not appear after the sequence; more amber fire-like sparkles; hover made two
+    sounds; the first entry sound matched nothing. Done: fog cut to a low warm dust haze over the floor and pillar
+    feet, present from the gate (plain dust colour, the elements only tint it); about 45% of the sparkles are now
+    rising amber embers; one hover tone per visit to a gem (`World.lastTick`); first sound replaced by a sealed
+    core straining.
+  - SEALED CORE (owner's idea, 2026-12-11): instead of the bare vortex at the gate, a shell of carved plates that
+    cannot contain what is inside, strains, and is blown apart to start the sequence. His references were the
+    Hexcore from Arcane (card art and a model sheet; a video he named was not viewed). Built as OUR OWN design, not
+    a copy: `lib/world/shell.ts`, a dodecahedron of twelve five-sided plates carved with our Elder Futhark runes,
+    each lit in one of the five colours or gold, the vortex showing through the seams. `Shell.strain` lifts and
+    rattles the plates during the wind-up; `Shell.burst` throws them outward tumbling at the break.
+    First pass, procedural: the plates are flat with a glowing line carving. Owner has not seen it.
   - PLAN for after the Higgsfield reset (owner's idea, agreed): the five bays that face the viewer each get a
     carved stone tablet themed to one gem and element (glyphs, runes, the element's emblem), with a glow map so the
     carving lights in that gem's colour and answers hover. Plus a carved wall texture, a carved floor texture, and
