@@ -119,3 +119,29 @@ A soft glass tone with a tiny delicate glassy sparkle at the end. Pure glass onl
 ### chime (3.5 s)
 
 Magic gems gently settling into place: a soft, warm, distant crystal chord swelling quietly with a faint golden shimmer and a long gentle tail. Subtle, calm, understated, in the background, no hard attack, no boom. No music, no voice.
+
+## round 6 (depth ambience removed at the owner's request)
+
+### spiral (4.5 s)
+
+Magic energy swooshing and spinning fast around the listener: repeated powerful airy whooshes of arcane energy orbiting, with shimmer and a low hum, intense at first, steadily slowing and thinning out, ending cleanly by fading to silence. Dry and airy, no liquid, no gurgle, no sucking sound. No music, no voice.
+
+### chime (2 s)
+
+Small carved runes softly flashing alight: a quiet run of gentle magical flickers and faint glassy ticks with a low soft glow hum, subtle, short, understated, in the background. No boom, no big chord, no impact. No music, no voice.
+
+### select (0.7 s)
+
+A single playing card being flicked and placed on a wooden table: crisp soft paper card snap and slide, dry, close, short. No magic, no chime, no music, no voice.
+
+### press (0.6 s)
+
+A physical click of an old leather-bound artifact: a soft dull leathery thump with a small wooden and brass latch click, tactile, dry, close, short. No magic sparkle, no chime, no music, no voice.
+
+### whoosh (1.6 s)
+
+Moving at high speed through open air: a natural smooth rush of wind passing the ears, soft start, building and then falling away, airy and wide, no impact, no magic, no sparkle. No music, no voice.
+
+### crackle (1.4 s)
+
+Paper burning quickly to ashes and crumbling away: soft dry fire crackle, a brief hiss, fine ash and embers disintegrating and scattering, short and gentle. No music, no voice.

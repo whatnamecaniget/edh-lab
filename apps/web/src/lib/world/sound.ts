@@ -1,6 +1,6 @@
 /** Recorded effects (static/proto/sfx, made with ElevenLabs; credit elevenlabs.io), and how loud each plays. */
-const SAMPLES = { rise: 0.6, boom: 0.9, brake: 0.55, spiral: 0.6, chime: 0.3, tick: 0.16, tick1: 0.2, tick2: 0.2, tick3: 0.2, tick4: 0.2, tick5: 0.2, runes: 0.45, select: 0.4, whoosh: 0.5, crackle: 0.4, hall: 0.32, depth: 0.4 } as const;
-export type SoundName = Exclude<keyof typeof SAMPLES, "hall" | "depth" | "tick1" | "tick2" | "tick3" | "tick4" | "tick5">;
+const SAMPLES = { rise: 0.6, boom: 0.9, brake: 0.55, spiral: 0.55, chime: 0.22, press: 0.4, tick: 0.16, tick1: 0.2, tick2: 0.2, tick3: 0.2, tick4: 0.2, tick5: 0.2, runes: 0.45, select: 0.4, whoosh: 0.3, crackle: 0.35, hall: 0.32 } as const;
+export type SoundName = Exclude<keyof typeof SAMPLES, "hall" | "tick1" | "tick2" | "tick3" | "tick4" | "tick5">;
 const TICKS = ["tick1", "tick2", "tick3", "tick4", "tick5"];
 
 /**
@@ -55,13 +55,6 @@ export class Sound {
     return s;
   }
   private ambience: AudioBufferSourceNode | null = null;
-  private room: AudioBufferSourceNode | null = null;
-  /** The deep room tone of the vault; starts with the first sound. */
-  depth(): void {
-    void this.ready?.then(() => {
-      if (!this.room) this.room = this.sample("depth", true);
-    });
-  }
   /** The hall's elemental loop, once the gems are home; safe to call more than once. */
   hall(): void {
     void this.ready?.then(() => {
@@ -81,7 +74,6 @@ export class Sound {
     const comp = ctx.createDynamicsCompressor();
     this.master.connect(comp).connect(ctx.destination);
     this.ready = this.decode(ctx);
-    this.depth();
     const len = ctx.sampleRate * 2;
     this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
