@@ -189,3 +189,19 @@ Many tiny glowing fire embers and sparks flaring up and burning out quickly: a d
 ### embers 2
 
 A swarm of small amber sparks burning up fast: a quick soft fiery fizz and flutter of many tiny paper scraps igniting at once and turning to ash, short, warm, fading out. No loud pops, no sharp clicks, no high-pitched ticks. No music, no voice.
+
+## round 10
+
+crackle: candidate C from round 8 (owner's pick to try). Card hover: three paper rustle takes, lowpassed and faded with ffmpeg.
+
+### rustle1 (0.6 s)
+
+A very quiet soft rustle of a single paper playing card brushing against other cards, brief, gentle, low and dry. No snap, no click, no flick, no high pitch. No music, no voice.
+
+### rustle2 (0.6 s)
+
+A very quiet soft paper rustle, a single card shifting slightly in a hand of cards, brief, gentle, muted. No snap, no click, no flick, no high pitch. No music, no voice.
+
+### rustle3 (0.6 s)
+
+A very quiet short whisper of paper, one card sliding a little over another, soft, low, gentle. No snap, no click, no flick, no high pitch. No music, no voice.

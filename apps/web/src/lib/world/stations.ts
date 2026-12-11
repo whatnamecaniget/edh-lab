@@ -21,7 +21,7 @@ export interface StationCtx {
   /** Upright and not wide: the panel sits below the scene instead of beside it. */
   upright: () => boolean;
   panel: (p: Panel | null) => void;
-  sfx: (name: "tick" | "whoosh" | "chime" | "crackle" | "select") => void;
+  sfx: (name: "tick" | "rustle" | "whoosh" | "chime" | "crackle" | "select") => void;
   setCursor: (c: string) => void;
 }
 
@@ -392,7 +392,7 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
       }
       const hit = ctx.raycaster.intersectObject(swarm.mesh, false).find((h) => h.instanceId != null && swarm.diss[h.instanceId] < 0.5);
       const id = hit?.instanceId ?? -1;
-      if (id !== hovered && id >= 0) ctx.sfx("tick");
+      if (id !== hovered && id >= 0) ctx.sfx("rustle");
       hovered = id;
       ctx.setCursor(id >= 0 ? "pointer" : "default");
     },
@@ -547,7 +547,7 @@ function fanStation(opts: {
     hover() {
       const hit = ctx.raycaster.intersectObjects(meshes, false)[0];
       const id = hit ? (hit.object.userData.index as number) : -1;
-      if (id !== hovered && id >= 0 && id !== sel) ctx.sfx("tick");
+      if (id !== hovered && id >= 0 && id !== sel) ctx.sfx("rustle");
       hovered = id;
       ctx.setCursor(id >= 0 ? "pointer" : "default");
     },
