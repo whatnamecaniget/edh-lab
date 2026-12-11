@@ -3,8 +3,8 @@ const SAMPLES = { rise: 0.6, boom: 0.9, brake: 0.55, spiral: 0.6, chime: 0.5, ti
 export type SoundName = Exclude<keyof typeof SAMPLES, "hall" | "depth">;
 
 /**
- * Sound: recorded effects where they have loaded, with the old synthesised ones underneath as a fallback, plus a
- * low synthesised drone and the hall's ambient loop.
+ * Sound: recorded effects where they have loaded, with the old synthesised ones as a fallback, and two recorded
+ * ambience loops. The old synthesised hum is gone (the owner could still hear it under the recordings).
  */
 export class Sound {
   private files: Promise<Map<string, ArrayBuffer>> | null = null;
@@ -83,40 +83,6 @@ export class Sound {
     this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    // drone
-    const lp = ctx.createBiquadFilter();
-    lp.type = "lowpass";
-    lp.frequency.value = 320;
-    lp.Q.value = 4;
-    const dg = ctx.createGain();
-    dg.gain.value = 0;
-    dg.gain.linearRampToValueAtTime(0.045, ctx.currentTime + 4);
-    for (const f of [55, 55.4, 82.4, 110.2]) {
-      const o = ctx.createOscillator();
-      o.type = f > 100 ? "sine" : "sawtooth";
-      o.frequency.value = f;
-      o.connect(lp);
-      o.start();
-    }
-    const lfo = ctx.createOscillator();
-    lfo.frequency.value = 0.07;
-    const lg = ctx.createGain();
-    lg.gain.value = 140;
-    lfo.connect(lg).connect(lp.frequency);
-    lfo.start();
-    lp.connect(dg).connect(this.master);
-    // airy noise bed
-    const n = ctx.createBufferSource();
-    n.buffer = this.noise;
-    n.loop = true;
-    const bp = ctx.createBiquadFilter();
-    bp.type = "bandpass";
-    bp.frequency.value = 700;
-    bp.Q.value = 0.6;
-    const ng = ctx.createGain();
-    ng.gain.value = 0.012;
-    n.connect(bp).connect(ng).connect(this.master);
-    n.start();
   }
   setMuted(m: boolean): void {
     this.muted = m;
