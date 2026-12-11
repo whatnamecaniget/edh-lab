@@ -178,6 +178,18 @@ five element tablets and carved walls for the hall; animated element streams. Co
 
 (newest first; one entry per run)
 
+### 2026-12-11, Run 3: the sections get the hall's atmosphere
+
+- Each section now stands in a wing of the hall (room.ts: shared `Chamber`, hall `Room`, section `Wing`): stone,
+  arches, floor rune lines, dust, sparkles, a turning circle. Each floor and haze leans to its gem's colour (umber,
+  blue, violet, maroon, green). Old ember dots and the Collection and Lab dot streams are gone. Hall unchanged.
+- Frames, uncapped on the desktop: sections cost about 0.3 to 0.8 ms more (Pod highest, about 3 ms); gate and entry
+  unchanged.
+- Pictures: `edh-lab-art/visual-runs/run3/`.
+- Still weak: wing stone is flat under ambient light; on arrival two near pillars briefly crowd the frame (Run 5);
+  below about 900 px with a mouse the panel covers the selected card (Run 6).
+- Owner may decide: whether the per-section tint is right.
+
 ### 2026-12-11, Run 2b: Collection vortex (your call)
 
 - Today's vortex stays the default. A second layout is behind `?vortex=storm`; open both and compare in motion:
