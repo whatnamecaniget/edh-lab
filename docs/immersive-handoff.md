@@ -140,6 +140,22 @@ what is still off; he reviews in short rounds and corrects by eye, so check zoom
     (`Chaos.calm`). The 16-piece sheets remain as trails during the entry and as loose accents afterwards.
   - Still open: the streams are warped stills, not truly animated fire or water (that would need video-derived
     frames); entry trails are still separate pieces; motion not yet seen by the owner.
+- Round 3 (2026-12-11), from the owner's notes after watching round 2 (hitch when the logo appears; not dynamic
+  enough; gems only shoot out a little and stay flat; trails stay on screen; wants ambience; hall still dark):
+  - Hitch: measured, it was a 100 ms frame when the hall labels and top bar were first painted, not the logo. They
+    are now built and painted from the gate on at near-zero opacity (`.hall-ui.pre` in the page), and the chaos and
+    wordmark are drawn once before the gate shows (`Chaos.warm`, `Wordmark.prewarm`). Entry now has no frame over
+    25 ms on the owner's desktop; one 50 ms frame remains at the key press (sound starting).
+  - Throw: gems go out to the screen edges AND toward the viewer (z 6.2 of the camera's 14.6, about 1.7x bigger),
+    then wheel three turns on a wide swing that passes the screen edges, so trails leave the screen
+    (`GEM_NEAR`, `GEM_SWING`, `Mark.reach` set from the view in `World.resize`). Shockwave ring and camera shake
+    at the break (`Chaos.shockwave`, `World.shake`).
+  - Stream lights: one coloured point light per element a quarter-turn on from its gem (`Chaos.lights`).
+  - Sound round 2: all effects regenerated with a "premium card game" brief, plus two ambience loops (deep vault
+    tone from the first key press, elemental loop once the gems are home).
+  - Hall: three lit-hall references in `edh-lab-art/hall-ref/` (6 credits, 11.69 left): 1 torch-lit tomb,
+    2 moonlit vault, 3 sanctum lit by the magic. Owner has not picked. Nothing built for the hall yet.
+  - Owner asked whether Blender could model and animate the sequence: answered yes (see chat); not started.
 - Built 2026-12-10 (session 6): `lib/world/chaos.ts` replaces the placeholder shapes and the
   coloured stream dots. One shader draws light motes, water beads, dark blots, sparks (streaks along their motion),
   leaves and plant pieces, and earth crumbs as sprites sized in metres; rock lumps and metal slivers are small solid
