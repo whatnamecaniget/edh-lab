@@ -209,3 +209,7 @@ A very quiet short whisper of paper, one card sliding a little over another, sof
 ## round 11
 
 spiral1..4: the owner's own files ("Crackling, glassy, m..." from D:/Downloads, 2026-12-11), converted to mp3. Take 2 is the default (loud at the start and dying away over 2 s, like the gems' turning); ?spin=1..4 picks another. crackle: candidate C cut to its first 0.9 s (the knock came after that).
+
+## round 12
+
+spiral is the owner's take 2 (chosen by him); the other three removed. chime cut to 1.2 s and played quieter; runes played much quieter.
