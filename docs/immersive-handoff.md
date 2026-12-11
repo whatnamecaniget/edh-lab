@@ -199,6 +199,16 @@ what is still off; he reviews in short rounds and corrects by eye, so check zoom
     each lit in one of the five colours or gold, the vortex showing through the seams. `Shell.strain` lifts and
     rattles the plates during the wind-up; `Shell.burst` throws them outward tumbling at the break.
     First pass, procedural: the plates are flat with a glowing line carving. Owner has not seen it.
+  - Sound round 5 (2026-12-11): owner likes most sounds now. Hover tones were a mix of glass and electric: all
+    five regenerated as one glass tone with small differences. He disliked a "slurping" sound just before the
+    settle: my reading is the tail of `spiral`, now faded out early (`Sound.playFaded`, 2.2 to 3.3 s); not
+    confirmed by him. Settle chime regenerated softer and played quieter ("less in your face").
+  - CORE DECISION (owner, 2026-12-11): the procedural shell in shell.ts is a stand-in. After the Higgsfield reset,
+    build the core the way the wordmark was built: generate concept art and shading / light maps, model it in
+    Blender, project the paint, export. Then animate it like his reference video
+    (C:/Users/kamil/Downloads/m2-res_1080p.mp4: a spiked shell of bevelled plates with gold edge lines and glowing
+    glyphs, turning slowly while the glyphs and seams pulse and flare; his model sheet shows plates lifting off to
+    reveal nested rings round a sphere, which for us is the gyroscope). Our own design, not a copy of the Hexcore.
   - PLAN for after the Higgsfield reset (owner's idea, agreed): the five bays that face the viewer each get a
     carved stone tablet themed to one gem and element (glyphs, runes, the element's emblem), with a glow map so the
     carving lights in that gem's colour and answers hover. Plus a carved wall texture, a carved floor texture, and
