@@ -1,5 +1,6 @@
 <script lang="ts">
 import { onMount } from "svelte";
+import { pushState } from "$app/navigation";
 import { base } from "$app/paths";
 import ManaCost from "$lib/components/ManaCost.svelte";
 import type { Hud, World } from "$lib/world/world";
@@ -13,22 +14,28 @@ const TABS = [
 ];
 const ORB_COLORS = ["#fff3d1", "#4c8cff", "#8c4dd9", "#ff4a26", "#45e05c"];
 const ANGLES = [90, 18, -54, -126, 162].map((d) => (d * Math.PI) / 180);
+const COLOR_NAMES: Record<string, string> = { w: "White", u: "Blue", b: "Black", r: "Red", g: "Green", c: "Colourless" };
+const TOTAL = 560;
 
 let canvas: HTMLCanvasElement;
 let world: World | null = null;
 let hud = $state<Hud>({ phase: "loading", station: -1, callouts: [], panel: null, passing: false, progress: 0, wordmark: false, anchors: [] });
 let muted = $state(false);
-let shown = $state(560);
+let shown = $state(TOTAL);
 type Mode = "vortex" | "wall" | "curve";
-let f = $state({ q: "", colors: [] as string[], types: [] as string[], mv: [] as number[], maxPrice: null as number | null, sort: "rank" as "rank" | "price" | "mv" | "name", mode: "vortex" as Mode });
+type Sort = "rank" | "price" | "mv" | "name";
+let f = $state({ q: "", colors: [] as string[], types: [] as string[], mv: [] as number[], maxPrice: null as number | null, sort: "rank" as Sort, mode: "vortex" as Mode });
 const TYPES = ["Creature", "Instant", "Sorcery", "Artifact", "Enchantment", "Planeswalker", "Land"];
 const MVS = ["0", "1", "2", "3", "4", "5", "6", "7+"];
-const PRICES: [string, number | null][] = [["Any price", null], ["Up to 1 EUR", 1], ["Up to 5 EUR", 5], ["Up to 20 EUR", 20]];
+const PRICES: [string, number | null][] = [["Any", null], ["Up to 1 EUR", 1], ["Up to 5 EUR", 5], ["Up to 20 EUR", 20]];
+const SORTS: [Sort, string][] = [["rank", "Most played"], ["price", "Price, high first"], ["mv", "Mana value"], ["name", "Name"]];
+const MODES: [Mode, string][] = [["vortex", "Vortex"], ["wall", "Wall"], ["curve", "Curve"]];
 const toggle = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
 function apply() {
   if (world) shown = world.filter($state.snapshot(f));
 }
-const active = $derived(f.q !== "" || f.colors.length + f.types.length + f.mv.length > 0 || f.maxPrice != null);
+const picked = $derived(f.colors.length + f.types.length + f.mv.length + (f.maxPrice != null ? 1 : 0));
+const active = $derived(f.q !== "" || picked > 0);
 function clearAll() {
   f.q = "";
   f.colors = [];
@@ -38,17 +45,17 @@ function clearAll() {
   apply();
 }
 let error = $state("");
-const NAV_STYLES = [["glass", "Glass"], ["line", "Line"], ["ring", "Ring"], ["dock", "Dock"], ["hud", "HUD"]] as const;
-type NavStyle = (typeof NAV_STYLES)[number][0];
-let nav = $state<NavStyle>("line");
 let vw = $state(1440);
-let vh = $state(860);
 /** Touch screens: no hover, no keyboard, so the copy and the gestures change. */
 let coarse = $state(false);
 let filtersOpen = $state(false);
+let aboutOpen = $state(false);
+let aboutBtn = $state<HTMLButtonElement | null>(null);
+let moreBtn = $state<HTMLButtonElement | null>(null);
+/** The section whose name the compass shows while one of its gems is under the pointer or has the focus. */
+let compassHover = $state(-1);
 let labelW = $state<number[]>([0, 0, 0, 0, 0]);
 let stats = $state<World["stats"] | null>(null);
-const picked = $derived(f.colors.length + f.types.length + f.mv.length + (f.maxPrice != null ? 1 : 0));
 const touchCopy = (s: string) => (coarse ? s.replace("Use the arrow keys or click", "Swipe or tap") : s);
 /** Left edge of a label, kept on the screen. */
 function labelLeft(c: Hud["callouts"][number]): number {
@@ -57,8 +64,76 @@ function labelLeft(c: Hud["callouts"][number]): number {
   const x = c.lx + c.side * (c.tail + 6);
   return c.side > 0 ? Math.min(x, vw - w - 8) : Math.max(x, w + 8);
 }
-const dockX = (i: number) => vw / 2 + (i - 2) * Math.min(170, vw / 5.4);
-const dockY = () => vh - 58;
+
+type PanelData = NonNullable<Hud["panel"]>;
+/** Stands in until the first real panel, so the sheet, its type and its symbols are painted before they are needed. */
+const WARM_PANEL: PanelData = { kind: "card", title: "Card", mc: "{2}{W}", ci: "w", rows: [["Type", "Land"], ["Price", "0.00 EUR"], ["EDHREC rank", "#1"], ["Finish", "Foil"]], text: "Rules text", actions: ["Add to deck", "Close"] };
+let lastPanel = $state<PanelData>(WARM_PANEL);
+let hadPanel = false;
+$effect(() => {
+  const p = hud.panel;
+  if (p) lastPanel = p;
+  // a panel that opens takes the place of the filter sheet
+  if (p && !hadPanel) filtersOpen = false;
+  hadPanel = !!p;
+});
+/** What the panel shows: the open one, or the last one while it fades. */
+const shownPanel = $derived(hud.panel ?? lastPanel);
+const phase = $derived(hud.phase);
+const station = $derived(hud.station);
+let whereEl = $state<HTMLElement | null>(null);
+/** Whether the last input was a key: only then is the focus moved for the visitor. */
+let byKey = false;
+// going anywhere shuts the sheets; with the keyboard, the focus lands on the section's name, or back on its label
+let cameFrom = -1;
+$effect(() => {
+  const ph = phase;
+  const st = station;
+  if (ph !== "station" && ph !== "hall") return;
+  filtersOpen = false;
+  aboutOpen = false;
+  const from = cameFrom;
+  cameFrom = st;
+  if (!byKey) return;
+  requestAnimationFrame(() => {
+    const a = document.activeElement;
+    if (a && a !== document.body && a.isConnected) return;
+    if (ph === "station") whereEl?.focus({ preventScroll: true });
+    else if (from >= 0) document.querySelectorAll<HTMLElement>(".world .label")[from]?.focus({ preventScroll: true });
+  });
+});
+const grab = (node: HTMLElement) => node.focus({ preventScroll: true });
+/** Tab runs through the popover's links, then hands the focus back to its button. */
+function aboutKey(e: KeyboardEvent) {
+  if (e.key !== "Tab") return;
+  const box = e.currentTarget as HTMLElement;
+  const stops = [...box.querySelectorAll<HTMLElement>("a")];
+  const at = document.activeElement;
+  if (e.shiftKey ? at === box || at === stops[0] : at === stops[stops.length - 1]) {
+    e.preventDefault();
+    aboutOpen = false;
+    aboutBtn?.focus();
+  }
+}
+/** Symbols of a colour identity; an empty identity is colourless, a missing one shows nothing. */
+const pips = (ci: string | undefined) => (ci == null ? [] : ci === "" ? ["c"] : ci.toLowerCase().split(""));
+const pct = (v: string) => Math.max(0, Math.min(100, Number.parseFloat(v) || 0));
+
+/** The browser's own Back leaves a section, the same as Esc. */
+let pushed = false;
+$effect(() => {
+  if (phase === "station" && !pushed) {
+    pushed = true;
+    try {
+      pushState("", { inStation: true } as App.PageState);
+    } catch {
+      pushed = false;
+    }
+  } else if (phase === "hall" && pushed) {
+    pushed = false;
+    history.back();
+  }
+});
 
 onMount(() => {
   let alive = true;
@@ -80,14 +155,11 @@ onMount(() => {
         await world.go(Number(st) - 1);
       }
     } catch (e) {
-      error = String(e);
+      error = e instanceof Error ? e.message : String(e);
     }
   });
-  const n = new URLSearchParams(location.search).get("nav");
-  if (n && NAV_STYLES.some(([k]) => k === n)) nav = n as NavStyle;
   const size = () => {
     vw = window.innerWidth;
-    vh = window.innerHeight;
   };
   size();
   window.addEventListener("resize", size);
@@ -95,14 +167,47 @@ onMount(() => {
   (window as unknown as { __hud: () => Hud; __world: () => World | null }).__hud = () => hud;
   (window as unknown as { __world: () => World | null }).__world = () => world;
   const onKey = (e: KeyboardEvent) => {
+    byKey = true;
     const tag = (e.target as HTMLElement)?.tagName;
+    if (e.key === "Escape" && (aboutOpen || filtersOpen)) {
+      // the open sheet closes first; the focus goes back to the button that opened it
+      if (aboutOpen) aboutBtn?.focus();
+      else moreBtn?.focus();
+      aboutOpen = false;
+      filtersOpen = false;
+      e.preventDefault();
+      return;
+    }
     if (tag === "INPUT") {
       if (e.key === "Escape") (e.target as HTMLInputElement).blur();
       return;
     }
+    if (tag === "SELECT" || e.metaKey || e.ctrlKey || e.altKey) return;
+    // a focused control keeps its own Enter and Space
+    if ((tag === "BUTTON" || tag === "A") && (e.key === "Enter" || e.key === " ")) return;
+    if (e.key === "m" || e.key === "M") return void toggleSound();
     if (world?.key(e)) e.preventDefault();
   };
+  const onPop = () => {
+    if (!pushed) return;
+    // a card held up: Back puts it down, as Esc does, and the section keeps its place in the history
+    if (hud.panel?.kind === "card") {
+      world?.panelAction("Close");
+      setTimeout(() => pushState("", { inStation: true } as App.PageState), 0);
+      return;
+    }
+    pushed = false;
+    world?.home();
+  };
+  // a press anywhere else shuts the About popover
+  const onDown = (e: PointerEvent) => {
+    byKey = false;
+    const t = e.target as Node;
+    if (aboutOpen && !aboutBtn?.contains(t) && !document.getElementById("world-about")?.contains(t)) aboutOpen = false;
+  };
+  window.addEventListener("pointerdown", onDown, true);
   window.addEventListener("keydown", onKey);
+  window.addEventListener("popstate", onPop);
   document.body.classList.add("world-mode");
   return () => {
     document.body.classList.remove("world-mode");
@@ -110,6 +215,8 @@ onMount(() => {
     clearInterval(statsTimer);
     window.removeEventListener("resize", size);
     window.removeEventListener("keydown", onKey);
+    window.removeEventListener("popstate", onPop);
+    window.removeEventListener("pointerdown", onDown, true);
     world?.dispose();
   };
 });
@@ -122,6 +229,8 @@ const ndc = (e: PointerEvent): [number, number] => {
 /** One finger: a tap acts, a vertical drag scrolls or spins, a sideways swipe steps. */
 let drag: { id: number; x0: number; y0: number; y: number; axis: "" | "x" | "y" } | null = null;
 let lastTouch = 0;
+/** A press on the scene while a sheet is open only closes the sheet. */
+let swallow = false;
 function move(e: PointerEvent) {
   if (e.pointerType !== "touch") return void world?.setPointer(...ndc(e));
   if (!drag || drag.id !== e.pointerId) return;
@@ -132,6 +241,11 @@ function move(e: PointerEvent) {
   drag.y = e.clientY;
 }
 function down(e: PointerEvent) {
+  if (!drag) {
+    swallow = aboutOpen || filtersOpen;
+    aboutOpen = false;
+    filtersOpen = false;
+  }
   if (e.pointerType !== "touch") return;
   if (drag) return void (drag.axis ||= "y"); // a second finger: no tap, and the first finger keeps the drag
   drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, y: e.clientY, axis: "" };
@@ -142,87 +256,121 @@ function up(e: PointerEvent) {
   const dx = e.clientX - drag.x0;
   const dy = e.clientY - drag.y0;
   lastTouch = performance.now();
-  if (!drag.axis) world?.tap(...ndc(e));
-  else if (drag.axis === "x" && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) world?.step(dx < 0 ? 1 : -1);
+  if (!drag.axis) {
+    if (!swallow) world?.tap(...ndc(e));
+  } else if (drag.axis === "x" && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) world?.step(dx < 0 ? 1 : -1);
   drag = null;
 }
 /** The browser also sends a click after a touch; the tap has already handled it. */
 function click() {
+  if (swallow) return void (swallow = false);
   if (performance.now() - lastTouch > 700) world?.click();
 }
 function toggleSound() {
   muted = !muted;
   world?.setMuted(muted);
 }
-const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"]);
+function enterWith(sound: boolean) {
+  if (!sound && !muted) toggleSound();
+  world?.enter();
+}
 </script>
 
 <svelte:head><title>EDH Playground (3D draft)</title></svelte:head>
 
-<div class="world" class:station={hud.phase === "station"} class:passing={hud.passing}>
-	<canvas bind:this={canvas} onpointermove={move} onpointerdown={down} onpointerup={up} onpointercancel={() => (drag = null)} onclick={click} onwheel={(e) => world?.wheel(e.deltaY)}></canvas>
+<div class="world" class:station={hud.phase === "station"} class:passing={hud.passing} class:coarse>
+	<canvas bind:this={canvas} aria-label="The hall, drawn in 3D" onpointermove={move} onpointerdown={down} onpointerup={up} onpointercancel={() => (drag = null)} onclick={click} onwheel={(e) => world?.wheel(e.deltaY)}></canvas>
 
-	{#if hud.phase === "loading"}
-		<div class="loading"><div class="bar" style="width:{hud.progress * 100}%"></div></div>
-	{/if}
-
-	{#if hud.phase === "gate"}
-		<button class="gate" onclick={() => world?.enter()}>
-			<span class="eyebrow">EDH Playground</span>
-			{#if coarse}
-				<span class="press">Tap to enter</span>
-				<span class="small">Sound on.</span>
+	<!-- one gold line carries the loading and stays as the rule over the way in -->
+	{#if hud.phase === "loading" || hud.phase === "gate" || hud.phase === "intro"}
+		<div class="threshold" class:ready={hud.phase !== "loading"} class:gone={hud.phase === "intro"} inert={hud.phase === "intro"}>
+			<div class="t-line" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(hud.progress * 100)}>
+				<span style="transform:scaleX({hud.phase === 'loading' ? hud.progress : 1})"></span>
+			</div>
+			{#if hud.phase === "loading"}
+				{#if !error}<p class="t-status">Loading the hall <span class="num">{Math.round(hud.progress * 100)}%</span></p>{/if}
 			{:else}
-				<span class="press"><kbd>Space</kbd> to enter</span>
-				<span class="small">Sound on. Tap anywhere on a phone.</span>
+				<p class="t-title">EDH Playground</p>
+				<p class="t-sub">Your Commander collection, as a place.</p>
+				<div class="t-actions">
+					<button class="btn primary" onclick={() => enterWith(true)}>{#if !coarse}<kbd>Space</kbd>{/if}Enter</button>
+					<button class="btn quiet" onclick={() => enterWith(false)}>Enter without sound</button>
+				</div>
 			{/if}
-		</button>
+		</div>
 	{/if}
 
 	{#if hud.phase !== "loading"}
-		<div class="hall-ui" class:pre={hud.phase !== "hall" && hud.phase !== "station"}>
+		<div class="hall-ui" class:pre={hud.phase !== "hall" && hud.phase !== "station"} inert={hud.phase !== "hall" && hud.phase !== "station"}>
 		<header class="top">
-			{#if hud.phase === "station"}
-				<button class="brand" onclick={() => world?.home()}>
-					<span class="mark-dot"></span><span class="brand-name">EDH Playground /</span>
-					<span class="crumb">0{hud.station + 1} {TABS[hud.station].name}</span>
-				</button>
-			{:else}<span></span>{/if}
+			<div class="top-left">
+				{#if hud.phase === "station"}
+					<button class="back" onclick={() => world?.home()} aria-keyshortcuts="Escape">
+						<svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><path d="M10.5 4.5 6 9l4.5 4.5" /></svg>
+						<span>Hall</span>
+						{#if !coarse}<kbd>Esc</kbd>{/if}
+					</button>
+					<h1 class="where" tabindex="-1" bind:this={whereEl}>
+						<span class="where-gem" style="--g:{ORB_COLORS[hud.station]}"></span>
+						<span class="where-name">{TABS[hud.station].name}</span>
+						<span class="where-sub">{TABS[hud.station].sub}</span>
+					</h1>
+				{:else}
+					<h1 class="sr">EDH Playground</h1>
+				{/if}
+			</div>
 			<div class="top-right">
-				{#if hud.phase === "station"}<button class="ghost" onclick={() => world?.home()}>{#if !coarse}<kbd>Esc</kbd>{/if} Hall</button>{/if}
-				<button class="ghost" onclick={toggleSound} aria-pressed={!muted}>{muted ? "Sound off" : "Sound on"}</button>
+				<button class="icon" bind:this={aboutBtn} aria-label="About and credits" title="About and credits" aria-expanded={aboutOpen} aria-controls="world-about" onclick={() => { aboutOpen = !aboutOpen; filtersOpen = false; }}>
+					<svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><circle cx="9" cy="9" r="6.75" /><path d="M9 8.25v4.25" /><circle class="fill" cx="9" cy="5.7" r="0.55" /></svg>
+				</button>
+				<button class="icon" onclick={toggleSound} aria-label="Sound" title={muted ? "Sound is off" : "Sound is on"} aria-pressed={!muted} aria-keyshortcuts="M">
+					<svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true">
+						<path d="M2.75 6.75h2.5L8.75 4v10l-3.5-2.75h-2.5z" />
+						{#if muted}<path d="m12 7 3.5 4m0-4L12 11" />{:else}<path d="M11.5 6.75a3.2 3.2 0 0 1 0 4.5M13.6 4.6a6.2 6.2 0 0 1 0 8.8" />{/if}
+					</svg>
+				</button>
 			</div>
 		</header>
 
-		<nav class="minimap" aria-label="Areas">
-			<svg viewBox="-60 -60 120 120" width="112" height="112">
-				<polygon points={ANGLES.map((a) => `${Math.cos(a) * 42},${-Math.sin(a) * 42}`).join(" ")} class="pent" />
-				<polygon points={[0, 2, 4, 1, 3].map((i) => `${Math.cos(ANGLES[i]) * 42},${-Math.sin(ANGLES[i]) * 42}`).join(" ")} class="star" />
-				{#each ANGLES as a, i}
-					<g class="node" class:on={hud.station === i} onclick={() => world?.go(i)} role="button" tabindex="0" aria-label={TABS[i].name} onkeydown={(e) => e.key === "Enter" && world?.go(i)}>
-						<circle cx={Math.cos(a) * 42} cy={-Math.sin(a) * 42} r={hud.station === i ? 7 : 4.5} fill={ORB_COLORS[i]} />
-						{#if hud.station === i}<circle cx={Math.cos(a) * 42} cy={-Math.sin(a) * 42} r="11" class="ring" />{/if}
-					</g>
-				{/each}
-				<circle r="5" class="core" class:on={hud.phase === "hall"} onclick={() => world?.home()} role="button" tabindex="0" aria-label="Hall" onkeydown={(e) => e.key === "Enter" && world?.home()} />
+		<!-- the floor circle in small: five gems on a ring, a needle to where you stand -->
+		<nav class="compass" class:off={hud.phase !== "station"} inert={hud.phase !== "station"} aria-label="Sections">
+			<svg viewBox="-60 -60 120 120" aria-hidden="true">
+				<circle r="58" class="c-back" /><circle r="52" class="c-ticks" />
+				<circle r="42" class="c-ring" />
+				<polygon points={[0, 2, 4, 1, 3].map((i) => Math.cos(ANGLES[i]) * 42 + "," + -Math.sin(ANGLES[i]) * 42).join(" ")} class="c-star" />
+				{#if hud.station >= 0}<line x1="0" y1="0" x2={Math.cos(ANGLES[hud.station]) * 33} y2={-Math.sin(ANGLES[hud.station]) * 33} class="c-needle" />{/if}
 			</svg>
+			{#each ANGLES as a, i}
+				<button
+					class="c-node"
+					class:on={hud.station === i}
+					style="--x:{Math.cos(a).toFixed(4)}; --y:{(-Math.sin(a)).toFixed(4)}; --g:{ORB_COLORS[i]}"
+					aria-label={TABS[i].name}
+					aria-current={hud.station === i ? "page" : undefined}
+					aria-keyshortcuts={String(i + 1)}
+					onclick={() => world?.go(i)}
+					onpointerenter={() => (compassHover = i)}
+					onpointerleave={() => (compassHover = -1)}
+					onfocus={() => (compassHover = i)}
+					onblur={() => (compassHover = -1)}
+				><span></span></button>
+			{/each}
+			<button class="c-core" aria-label="Hall" onclick={() => world?.home()} onpointerenter={() => (compassHover = 5)} onpointerleave={() => (compassHover = -1)} onfocus={() => (compassHover = 5)} onblur={() => (compassHover = -1)}><span></span></button>
+			<span class="c-cap" class:go={compassHover >= 0 && compassHover !== hud.station} aria-hidden="true">{compassHover === 5 ? "Hall" : (TABS[compassHover >= 0 ? compassHover : hud.station]?.name ?? "Hall")}</span>
 		</nav>
+
 		</div>
 	{/if}
 
 	<!-- built while the gate is still up, unseen, so nothing has to be laid out at the moment the hall appears -->
 	{#if hud.phase === "hall" || hud.phase === "gate" || hud.phase === "intro"}
-		<div class="hall-ui" class:pre={hud.phase !== "hall"}>
-		<div class="nav-{nav}">
-		{#if nav === "glass" || nav === "line" || nav === "hud"}
+		<div class="hall-ui" class:pre={hud.phase !== "hall"} inert={hud.phase !== "hall"}>
 			<svg class="callouts" aria-hidden="true">
 				{#each hud.callouts as c (c.i)}
-					{#if nav === "hud"}
-						<polyline points="{c.x + c.side * 20},{c.y} {c.x + c.side * 40},{c.ly - 0} {c.lx + c.side * 46},{c.ly}" class:hover={c.hover} />
-					{:else if !c.below}
+					{#if !c.below}
 						<polyline points="{c.x + c.side * 18},{c.y} {c.lx},{c.ly} {c.lx + c.side * c.tail},{c.ly}" class:hover={c.hover} />
+						<circle cx={c.x + c.side * 18} cy={c.y} r="2.6" class="dot" class:hover={c.hover} />
 					{/if}
-					{#if nav === "line" && !c.below}<circle cx={c.x + c.side * 18} cy={c.y} r="2.6" class="dot" class:hover={c.hover} />{/if}
 				{/each}
 			</svg>
 			{#each hud.callouts as c (c.i)}
@@ -233,95 +381,98 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 					class:hover={c.hover}
 					bind:clientWidth={labelW[c.i]}
 					style="left:{labelLeft(c)}px; top:{c.ly}px"
+					aria-keyshortcuts={String(c.i + 1)}
 					onclick={() => world?.go(c.i)}
 					onpointerenter={() => world?.hoverOrb(c.i)}
 					onpointerleave={() => world?.hoverOrb(-1)}
+					onfocus={() => world?.hoverOrb(c.i)}
+					onblur={() => world?.hoverOrb(-1)}
 				>
-					{#if nav === "hud"}<span class="br tl"></span><span class="br tr"></span><span class="br bl"></span><span class="br br2"></span>{/if}
-					<span class="head"><span class="idx">0{c.i + 1}</span><span class="name">{TABS[c.i].name}</span></span>
+					<span class="head"><span class="idx" aria-hidden="true">0{c.i + 1}</span><span class="name">{TABS[c.i].name}</span></span>
 					<span class="sub">{TABS[c.i].sub}</span>
 				</button>
 			{/each}
-		{:else if nav === "ring"}
-			<svg class="callouts rings">
-				{#each hud.callouts as c (c.i)}
-					{@const r = vw < 700 ? 30 : 46}
-					<g class="ring-g" class:hover={c.hover} role="button" tabindex="0" aria-label={TABS[c.i].name}
-						onclick={() => world?.go(c.i)} onkeydown={(e) => e.key === "Enter" && world?.go(c.i)}
-						onpointerenter={() => world?.hoverOrb(c.i)} onpointerleave={() => world?.hoverOrb(-1)}>
-						<circle cx={c.x} cy={c.y} r={r} class="hit" />
-						<circle cx={c.x} cy={c.y} r={r - 8} class="orbit" style="transform-origin:{c.x}px {c.y}px" />
-						<path id="arc{c.i}" d="M {c.x - r},{c.y} A {r},{r} 0 0 1 {c.x + r},{c.y}" fill="none" />
-						<text class="arc-text"><textPath href="#arc{c.i}" startOffset="50%" text-anchor="middle">{TABS[c.i].name}</textPath></text>
-						<text x={c.x} y={c.y + r + 14} class="ring-idx" text-anchor="middle">0{c.i + 1}</text>
-						{#if c.hover}<text x={c.x} y={c.y + r + 30} class="ring-sub" text-anchor="middle">{TABS[c.i].sub}</text>{/if}
-					</g>
-				{/each}
-			</svg>
-		{:else if nav === "dock"}
-			<svg class="callouts" aria-hidden="true">
-				{#each hud.callouts as c (c.i)}
-					{#if c.hover}<path d="M {dockX(c.i)},{dockY() - 26} C {dockX(c.i)},{(dockY() + c.y) / 2} {c.x},{(dockY() + c.y) / 2} {c.x},{c.y + 22}" class="hover link" />{/if}
-					<text x={c.x} y={c.y - 30} class="orb-idx" class:hover={c.hover} text-anchor="middle">0{c.i + 1}</text>
-				{/each}
-			</svg>
-			<div class="dock" role="tablist" aria-label="Areas">
-				{#each TABS as t, i}
-					{@const c = hud.callouts[i]}
-					<button class="dock-item" class:hover={c?.hover} onclick={() => world?.go(i)} onpointerenter={() => world?.hoverOrb(i)} onpointerleave={() => world?.hoverOrb(-1)}>
-						<span class="dot" style="background:{ORB_COLORS[i]}"></span>
-						<span class="idx">0{i + 1}</span>
-						<span class="name">{t.name}</span>
-					</button>
-				{/each}
-			</div>
-		{/if}
-		</div>
-		{#if nav !== "dock"}<p class="hint">{coarse ? "Tap an orb" : "Click an orb or press 1 to 5"}</p>{/if}
+			<p class="hint">{#if coarse}Tap a gem{:else}Pick a gem, or press <kbd>1</kbd> to <kbd>5</kbd>{/if}</p>
 		</div>
 	{/if}
 
 	{#if hud.phase === "station" && hud.station === 0}
-		<div class="filters" class:open={filtersOpen} class:covered={!!hud.panel}>
-			<div class="row">
-				<input class="q" bind:value={f.q} oninput={apply} placeholder="Search name or type" aria-label="Search your collection" />
-				<span class="count">{shown} of 560</span>
-				{#if active}<button class="clear" onclick={clearAll}>Clear</button>{/if}
-				<div class="seg" role="group" aria-label="View">
-					{#each [["vortex", "Vortex"], ["wall", "Wall"], ["curve", "Curve"]] as [m, label]}
-						<button class:on={f.mode === m} onclick={() => { f.mode = m as Mode; apply(); }}>{label}</button>
+		<section class="filters" class:covered={!!hud.panel} aria-label="Find cards">
+			<div class="bar">
+				<label class="search">
+					<svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><circle cx="7.75" cy="7.75" r="4.5" /><path d="m11.2 11.2 3.8 3.8" /></svg>
+					<input bind:value={f.q} oninput={apply} placeholder="Search name or type" aria-label="Search your collection" enterkeyhint="search" autocomplete="off" spellcheck="false" />
+					<span class="count" role="status">{shown === TOTAL ? TOTAL + " cards" : shown + " of " + TOTAL}</span>
+				</label>
+				<div class="seg" role="group" aria-label="Layout">
+					{#each MODES as [m, label]}
+						<button class:on={f.mode === m} aria-pressed={f.mode === m} onclick={() => { f.mode = m; apply(); }}>{label}</button>
 					{/each}
 				</div>
-				<button class="chip more" class:on={picked > 0} aria-expanded={filtersOpen} onclick={() => (filtersOpen = !filtersOpen)}>Filters{picked ? ` (${picked})` : ""}</button>
-			</div>
-			<div class="row chips">
-				<span class="lbl">Fits</span>
-				{#each ["w", "u", "b", "r", "g"] as k}
-					<button class="gem gem-{k} pick" class:on={f.colors.includes(k)} aria-pressed={f.colors.includes(k)} aria-label={"Colour " + k} onclick={() => { f.colors = toggle(f.colors, k); apply(); }}><i class="ms ms-{k}"></i></button>
-				{/each}
-				<span class="sep"></span>
-				{#each TYPES as t}
-					<button class="chip" class:on={f.types.includes(t)} onclick={() => { f.types = toggle(f.types, t); apply(); }}>{t}</button>
-				{/each}
-			</div>
-			<div class="row chips">
-				<span class="lbl">Mana value</span>
-				{#each MVS as m, i}
-					<button class="chip num" class:on={f.mv.includes(i)} onclick={() => { f.mv = toggle(f.mv, i); apply(); }}>{m}</button>
-				{/each}
-				<span class="sep"></span>
-				<select bind:value={f.maxPrice} onchange={apply} aria-label="Price">
-					{#each PRICES as [l, v]}<option value={v}>{l}</option>{/each}
+				<select class="sort-bar" bind:value={f.sort} onchange={apply} aria-label="Sort">
+					{#each SORTS as [v, l]}<option value={v}>{l}</option>{/each}
 				</select>
-				<select bind:value={f.sort} onchange={apply} aria-label="Sort">
-					<option value="rank">Most played</option>
-					<option value="price">Price, high first</option>
-					<option value="mv">Mana value</option>
-					<option value="name">Name</option>
-				</select>
+				<button class="more" class:on={picked > 0} bind:this={moreBtn} aria-expanded={filtersOpen} aria-controls="world-facets" onclick={() => { filtersOpen = !filtersOpen; aboutOpen = false; }}>
+					<svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><path d="M2.5 5.5h4m4 0h5m-13 7h7m4 0h2" /><circle cx="8.5" cy="5.5" r="1.9" /><circle cx="11.5" cy="12.5" r="1.9" /></svg>
+					<span>Filters</span>{#if picked}<span class="badge">{picked}</span>{/if}
+				</button>
 			</div>
-		</div>
-		{#if f.mode === "wall" && !hud.panel}<p class="hint">{coarse ? "Drag to move through the wall" : "Scroll to move through the wall"}</p>{/if}
+			<!-- kept painted while shut (see .hall-ui.pre), so opening it costs no first paint -->
+			<div id="world-facets" class="facets sheet" class:open={filtersOpen} inert={!filtersOpen}>
+				<div class="facet">
+					<span class="facet-name" id="fa-colour">Colour identity</span>
+					<div class="opts" role="group" aria-labelledby="fa-colour">
+						{#each ["w", "u", "b", "r", "g"] as k}
+							<button class="pick" class:on={f.colors.includes(k)} aria-pressed={f.colors.includes(k)} aria-label={COLOR_NAMES[k]} title={COLOR_NAMES[k]} onclick={() => { f.colors = toggle(f.colors, k); apply(); }}><span class="gem gem-{k}"><i class="ms ms-{k}" aria-hidden="true"></i></span></button>
+						{/each}
+					</div>
+				</div>
+				<div class="facet">
+					<span class="facet-name" id="fa-type">Type</span>
+					<div class="opts" role="group" aria-labelledby="fa-type">
+						{#each TYPES as t}
+							<button class="chip" class:on={f.types.includes(t)} aria-pressed={f.types.includes(t)} onclick={() => { f.types = toggle(f.types, t); apply(); }}>{t}</button>
+						{/each}
+					</div>
+				</div>
+				<div class="facet">
+					<span class="facet-name" id="fa-mv">Mana value</span>
+					<div class="opts" role="group" aria-labelledby="fa-mv">
+						{#each MVS as m, i}
+							<button class="chip num" class:on={f.mv.includes(i)} aria-pressed={f.mv.includes(i)} onclick={() => { f.mv = toggle(f.mv, i); apply(); }}>{m}</button>
+						{/each}
+					</div>
+				</div>
+				<div class="facet">
+					<span class="facet-name" id="fa-price">Price</span>
+					<div class="opts" role="group" aria-labelledby="fa-price">
+						{#each PRICES as [l, v]}
+							<button class="chip" class:on={f.maxPrice === v} aria-pressed={f.maxPrice === v} onclick={() => { f.maxPrice = v; apply(); }}>{l}</button>
+						{/each}
+					</div>
+				</div>
+				<div class="facet sort-sheet">
+					<label class="facet-name" for="fa-sort">Sort</label>
+					<div class="opts">
+						<select id="fa-sort" bind:value={f.sort} onchange={apply}>
+							{#each SORTS as [v, l]}<option value={v}>{l}</option>{/each}
+						</select>
+					</div>
+				</div>
+				<div class="facets-foot">
+					<button class="btn quiet" disabled={!active} onclick={clearAll}>Clear all</button>
+					<button class="btn" onclick={() => { filtersOpen = false; moreBtn?.focus(); }}>Show {shown} {shown === 1 ? "card" : "cards"}</button>
+				</div>
+			</div>
+		</section>
+		{#if shown === 0}
+			<div class="empty sheet" role="status">
+				<p>No cards match.</p>
+				<button class="btn" onclick={clearAll}>Clear search and filters</button>
+			</div>
+		{:else if f.mode === "wall" && !hud.panel}
+			<p class="hint">{coarse ? "Drag to move through the wall" : "Scroll to move through the wall"}</p>
+		{/if}
 	{/if}
 	{#if hud.phase === "station"}
 		{#each hud.anchors as a}
@@ -329,27 +480,73 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 		{/each}
 	{/if}
 
-	{#if hud.panel}
-		{@const p = hud.panel}
-		<aside class="panel">
-			<h2>{p.title}</h2>
-			{#if p.mc}<div class="cost"><ManaCost cost={p.mc} size="lg" /></div>{/if}
-			<div class="gems" aria-label="Colour identity">
-				{#each pips(p.ci) as k}<span class="gem gem-{k}"><i class="ms ms-{k}"></i></span>{/each}
-			</div>
+	<!-- in a section the panel is always there: shut it is painted but unseen (see .hall-ui.pre), so a first card opens without a late frame -->
+	{#if hud.phase === "station"}
+		{@const p = shownPanel}
+		{@const closable = p.actions.includes("Close")}
+		{@const ids = pips(p.ci)}
+		<aside class="panel sheet k-{p.kind}" class:open={!!hud.panel} inert={!hud.panel} aria-label="Details">
+			<header class="p-head">
+				<h2>{p.title}</h2>
+				{#if closable}
+					<button class="icon" aria-label="Close" title="Close" aria-keyshortcuts="Escape" onclick={() => world?.panelAction("Close")}>
+						<svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><path d="m4.75 4.75 8.5 8.5m0-8.5-8.5 8.5" /></svg>
+					</button>
+				{/if}
+			</header>
 			<dl>
-				{#each p.rows as [k, v]}<div><dt>{k}</dt><dd>{v}</dd></div>{/each}
+				{#if p.mc}<div><dt>Mana cost</dt><dd><ManaCost cost={p.mc} size="md" /></dd></div>{/if}
+				{#if ids.length}
+					<div>
+						<dt>Colour identity</dt>
+						<dd><span class="gems" role="img" aria-label={ids.map((k) => COLOR_NAMES[k]).join(", ")}>{#each ids as k}<span class="gem gem-{k}"><i class="ms ms-{k}" aria-hidden="true"></i></span>{/each}</span></dd>
+					</div>
+				{/if}
+				{#each p.rows as [k, v]}
+					<div class:wide={k.length + v.length > 22}>
+						<dt>{k}</dt>
+						<dd>{v}</dd>
+						{#if p.kind === "pod"}<span class="meter" aria-hidden="true"><span style="transform:scaleX({pct(v) / 100})"></span></span>{/if}
+					</div>
+				{/each}
 			</dl>
 			{#if p.text}<p class="text">{p.text}</p>{/if}
 			<div class="actions">
-				{#each p.actions as a, i}<button class:primary={i === 0} onclick={() => world?.panelAction(a)}>{a}</button>{/each}
+				{#each p.actions.filter((a) => a !== "Close") as a, i}<button class="btn" class:primary={i === 0} onclick={() => world?.panelAction(a)}>{a}</button>{/each}
 			</div>
 			{#if p.note}<p class="note">{touchCopy(p.note)}</p>{/if}
 		</aside>
 	{/if}
 
+	{#if aboutOpen}
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+		<div id="world-about" class="about sheet" role="dialog" aria-label="About EDH Playground" tabindex="-1" use:grab onkeydown={aboutKey}>
+			<h2>EDH Playground</h2>
+			<p>A 3D draft. Pod and Lab show sample numbers.</p>
+			{#if !coarse}
+				<dl class="keys">
+					<div><dt><kbd>1</kbd> to <kbd>5</kbd></dt><dd>Open a section</dd></div>
+					<div><dt><kbd>Esc</kbd></dt><dd>Close, or back to the hall</dd></div>
+					<div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Next card, commander or deck</dd></div>
+						<div><dt><kbd>Enter</kbd></dt><dd>Hold up a card in Collection</dd></div>
+					<div><dt><kbd>M</kbd></dt><dd>Sound on or off</dd></div>
+				</dl>
+			{/if}
+			<ul class="credits">
+				<li>Sound effects made with <a href="https://elevenlabs.io" target="_blank" rel="noopener noreferrer">elevenlabs.io</a></li>
+				<li>Card images and data from <a href="https://scryfall.com" target="_blank" rel="noopener noreferrer">Scryfall</a></li>
+			</ul>
+			<p class="fine">Unofficial fan content, not approved or endorsed by Wizards of the Coast. Card images and Magic: The Gathering are property of Wizards of the Coast.</p>
+		</div>
+	{/if}
+
 	{#if stats}<p class="stats">{stats.fps} fps · quality {stats.quality} · {stats.width}×{stats.height}</p>{/if}
-	{#if error}<p class="error">{error}</p>{/if}
+	{#if error}
+		<div class="error sheet" role="alert">
+			<p><strong>The hall could not load.</strong> {error}</p>
+			<button class="btn" onclick={() => location.reload()}>Try again</button>
+		</div>
+	{/if}
 </div>
 
 <style>
@@ -358,15 +555,40 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 	:global(body.world-mode .skip-link) {
 		display: none !important;
 	}
+	/* The interface: dark glass, hairlines, sentence case, and one gold thread (loading line, rule over the way in,
+	   label underline, compass needle, panel edge). Only the orb names keep their spaced capitals. */
 	.world {
+		--text: #efe9dc;
+		--muted: rgba(239, 233, 220, 0.64);
+		--line: rgba(255, 244, 222, 0.13);
+		--line-strong: rgba(255, 244, 222, 0.3);
+		--gold: #e8b56a;
+		--gold-hi: #f6d7a0;
+		--glass: rgba(13, 11, 19, 0.74);
+		--blur: blur(16px) saturate(1.15);
+		--r-ctl: 10px;
+		--r-sheet: 16px;
+		--ctl: 2.5rem;
+		--ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 		position: fixed;
 		inset: 0;
 		z-index: 1000;
 		background: #06050a;
-		color: #ece6da;
+		color: var(--text);
 		font-family: "Inter Variable", system-ui, sans-serif;
+		font-size: 0.9375rem;
+		line-height: 1.4;
+		/* clip, not hidden: a label's shade may reach past the edge, and focusing it must not scroll the page sideways */
 		overflow: hidden;
+		overflow: clip;
 		user-select: none;
+		-webkit-tap-highlight-color: transparent;
+	}
+	/* touch: 44 px targets, and no live blur behind the glass (the lighter setting) */
+	.world.coarse {
+		--ctl: 2.75rem;
+		--glass: rgba(13, 11, 19, 0.93);
+		--blur: none;
 	}
 	canvas {
 		width: 100%;
@@ -374,127 +596,492 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 		display: block;
 		touch-action: none;
 	}
-	button {
+	button,
+	select,
+	input {
 		font: inherit;
 		color: inherit;
 	}
+	button {
+		cursor: pointer;
+	}
+	.world :global(:focus-visible) {
+		outline: 2px solid var(--gold-hi);
+		outline-offset: 2px;
+	}
+	.sr {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
 	kbd {
+		display: inline-grid;
+		place-items: center;
+		box-sizing: border-box;
+		min-width: 1.3rem;
+		height: 1.3rem;
+		padding: 0 0.3rem;
+		border: 1px solid var(--line-strong);
+		border-radius: 5px;
+		background: rgba(255, 244, 222, 0.05);
 		font: inherit;
-		font-size: 0.7rem;
-		letter-spacing: 0.08em;
-		border: 1px solid rgba(255, 255, 255, 0.35);
-		border-radius: 4px;
-		padding: 0.1rem 0.4rem;
+		font-size: 0.6875rem;
+		font-weight: 550;
+		line-height: 1;
+		letter-spacing: 0;
+		color: rgba(239, 233, 220, 0.86);
 	}
-	.loading {
-		position: absolute;
-		left: 50%;
-		top: 50%;
-		width: 220px;
-		height: 1px;
-		transform: translateX(-50%);
-		background: rgba(255, 255, 255, 0.12);
+	svg {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.4;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+		flex: none;
 	}
-	.bar {
-		height: 1px;
-		background: #e8b56a;
-		box-shadow: 0 0 8px #e8b56a;
-		transition: width 0.4s;
+	svg .fill {
+		fill: currentColor;
 	}
-	.gate {
-		position: absolute;
-		inset: 0;
+	.sheet {
+		background: var(--glass);
+		backdrop-filter: var(--blur);
+		border: 1px solid var(--line);
+		border-radius: var(--r-sheet);
+		box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 244, 222, 0.05);
+		box-sizing: border-box;
+	}
+
+	/* buttons */
+	.btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.55rem;
+		min-height: 2.75rem;
+		padding: 0 1.1rem;
+		box-sizing: border-box;
+		border: 1px solid var(--line-strong);
+		border-radius: var(--r-ctl);
+		background: rgba(255, 244, 222, 0.04);
+		font-size: 0.875rem;
+		font-weight: 550;
+		white-space: nowrap;
+		transition: border-color 0.16s, background-color 0.16s, color 0.16s, filter 0.16s;
+	}
+	.btn:hover {
+		border-color: rgba(232, 181, 106, 0.7);
+		background: rgba(232, 181, 106, 0.08);
+	}
+	.btn:active {
+		transform: translateY(1px);
+	}
+	.btn.primary {
+		background: linear-gradient(180deg, #f0cb8a, #d7a25a);
+		border-color: transparent;
+		color: #1a1208;
+		font-weight: 650;
+	}
+	.btn.primary:hover {
+		filter: brightness(1.07);
+	}
+	.btn.primary kbd {
+		border-color: rgba(26, 18, 8, 0.45);
+		background: rgba(26, 18, 8, 0.08);
+		color: #1a1208;
+	}
+	.btn.quiet {
+		border-color: transparent;
 		background: none;
-		border: 0;
+		color: var(--muted);
+		font-weight: 500;
+	}
+	.btn.quiet:hover {
+		color: var(--text);
+		background: rgba(255, 244, 222, 0.06);
+	}
+	.btn:disabled {
+		opacity: 0.4;
+		pointer-events: none;
+	}
+	.icon,
+	.back {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		height: var(--ctl);
+		box-sizing: border-box;
+		border: 1px solid var(--line);
+		border-radius: var(--r-ctl);
+		background: rgba(13, 11, 19, 0.5);
+		backdrop-filter: var(--blur);
+		transition: border-color 0.16s, background-color 0.16s, color 0.16s;
+	}
+	.icon {
+		width: var(--ctl);
+		padding: 0;
+	}
+	.icon:hover,
+	.back:hover {
+		border-color: rgba(232, 181, 106, 0.6);
+	}
+	.icon[aria-pressed="false"] {
+		color: var(--muted);
+	}
+	.icon[aria-expanded="true"] {
+		border-color: rgba(232, 181, 106, 0.6);
+		color: var(--gold-hi);
+	}
+
+	/* loading, then the way in */
+	.threshold {
+		position: absolute;
+		inset: auto 0 0 0;
+		min-height: 42vh;
+		box-sizing: border-box;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		justify-content: flex-end;
-		padding-bottom: 12vh;
-		gap: 0.8rem;
-		cursor: pointer;
+		padding: 0 1.5rem max(9vh, 1.75rem);
+		text-align: center;
+		pointer-events: none;
+		transition: opacity 0.35s ease;
 	}
-	.eyebrow {
-		font-size: 0.75rem;
-		letter-spacing: 0.4em;
-		text-transform: uppercase;
-		color: #e8b56a;
+	.threshold.ready {
+		background: linear-gradient(to top, rgba(5, 4, 9, 0.86), rgba(5, 4, 9, 0.5) 48%, transparent);
 	}
-	.press {
-		font-size: 1.05rem;
-		letter-spacing: 0.25em;
-		text-transform: uppercase;
-		animation: pulse 2.4s ease-in-out infinite;
+	.threshold.gone {
+		opacity: 0;
 	}
-	.small {
-		font-size: 0.72rem;
-		opacity: 0.45;
-		letter-spacing: 0.05em;
+	.threshold p {
+		margin: 0;
 	}
-	@keyframes pulse {
-		50% {
-			opacity: 0.45;
+	.t-line {
+		width: min(15rem, 60vw);
+		height: 1px;
+		background: var(--line);
+	}
+	.t-line span {
+		display: block;
+		height: 1px;
+		background: var(--gold);
+		box-shadow: 0 0 8px rgba(232, 181, 106, 0.7);
+		transform-origin: left;
+		transition: transform 0.5s ease;
+	}
+	.t-status {
+		margin-top: 0.9rem !important;
+		font-size: 0.8125rem;
+		color: var(--muted);
+	}
+	.num {
+		font-variant-numeric: tabular-nums;
+	}
+	.t-title {
+		margin-top: 1.4rem !important;
+		font-size: 1.75rem;
+		font-weight: 600;
+		line-height: 1.15;
+		letter-spacing: -0.015em;
+	}
+	.t-sub {
+		margin-top: 0.35rem !important;
+		color: rgba(239, 233, 220, 0.74);
+	}
+	.t-actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 0.5rem;
+		margin-top: 1.4rem;
+		pointer-events: auto;
+	}
+	.t-actions .primary {
+		min-width: 9rem;
+	}
+	.threshold.ready .t-title,
+	.threshold.ready .t-sub,
+	.threshold.ready .t-actions {
+		animation: t-in 0.7s var(--ease) both;
+	}
+	.threshold.ready .t-sub {
+		animation-delay: 0.06s;
+	}
+	.threshold.ready .t-actions {
+		animation-delay: 0.12s;
+	}
+	@keyframes t-in {
+		from {
+			opacity: 0;
+			transform: translateY(8px);
 		}
 	}
+
+	/* top bar */
 	.top {
 		position: absolute;
-		top: 0;
-		left: 0;
-		right: 0;
+		inset: 0 0 auto 0;
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		padding: 1.2rem 1.6rem;
+		gap: 1rem;
+		padding: 1rem 1.25rem;
 		pointer-events: none;
 	}
-	.top > * {
-		pointer-events: auto;
+	.world.station .top::before {
+		content: "";
+		position: absolute;
+		inset: 0 0 -2.5rem 0;
+		z-index: -1;
+		background: linear-gradient(rgba(5, 4, 9, 0.6), transparent);
 	}
-	.brand {
-		background: none;
-		border: 0;
-		font-size: 0.72rem;
-		letter-spacing: 0.32em;
-		text-transform: uppercase;
-		display: flex;
-		align-items: center;
-		gap: 0.7rem;
-		cursor: pointer;
-	}
-	.brand:disabled {
-		cursor: default;
-	}
-	.mark-dot {
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		background: #ffd79a;
-		box-shadow: 0 0 10px #ffb653;
-	}
-	.crumb {
-		color: #e8b56a;
-	}
+	.top-left,
 	.top-right {
 		display: flex;
-		gap: 0.6rem;
-	}
-	.ghost {
-		background: rgba(18, 16, 26, 0.45);
-		backdrop-filter: blur(10px);
-		border: 1px solid rgba(255, 255, 255, 0.12);
-		border-radius: 999px;
-		padding: 0.45rem 0.9rem;
-		font-size: 0.72rem;
-		letter-spacing: 0.12em;
-		text-transform: uppercase;
-		cursor: pointer;
-		display: flex;
-		gap: 0.5rem;
 		align-items: center;
+		gap: 0.5rem;
+		min-width: 0;
+		pointer-events: auto;
 	}
-	.ghost:hover {
-		border-color: rgba(232, 181, 106, 0.6);
+	.back {
+		gap: 0.35rem;
+		padding: 0 0.6rem 0 0.4rem;
+		font-size: 0.875rem;
+		font-weight: 550;
+		white-space: nowrap;
+		flex: none;
 	}
+	.back kbd {
+		margin-left: 0.25rem;
+	}
+	.where:focus-visible {
+		outline: none;
+	}
+	.where:focus-visible .where-name {
+		text-decoration: underline;
+		text-decoration-color: var(--gold);
+		text-underline-offset: 5px;
+	}
+	.where {
+		display: flex;
+		align-items: center;
+		gap: 0.55rem;
+		min-width: 0;
+		margin: 0 0 0 0.6rem;
+		font-family: inherit;
+		font-size: 1rem;
+		font-weight: 600;
+		line-height: 1.2;
+		letter-spacing: 0;
+		white-space: nowrap;
+		text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+	}
+	.where-gem,
+	.c-node span {
+		flex: none;
+		width: 12px;
+		height: 12px;
+		clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+		background: radial-gradient(circle at 35% 30%, #fff, var(--g) 48%, color-mix(in srgb, var(--g) 45%, black));
+	}
+	.where-sub {
+		font-size: 0.8125rem;
+		font-weight: 400;
+		color: var(--muted);
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	/* compass */
+	.compass {
+		--S: 124px;
+		--R: calc(var(--S) * 0.35);
+		--hit: 28px;
+		position: absolute;
+		left: 1.25rem;
+		bottom: 1.1rem;
+		width: var(--S);
+		padding-bottom: 1.5rem;
+		transition: opacity 0.4s ease;
+	}
+	.world.coarse .compass {
+		--S: 150px;
+		--hit: 44px;
+	}
+	.compass.off {
+		opacity: 0.004;
+		pointer-events: none;
+	}
+	.compass svg {
+		display: block;
+		width: var(--S);
+		height: var(--S);
+		stroke-width: 1;
+	}
+	.c-ticks {
+		stroke: rgba(232, 181, 106, 0.5);
+		stroke-width: 3;
+		stroke-dasharray: 0.6 4.845;
+		stroke-linecap: butt;
+	}
+	.c-back {
+		stroke: none;
+		fill: rgba(6, 5, 10, 0.6);
+	}
+	.c-ring {
+		stroke: rgba(232, 181, 106, 0.5);
+	}
+	.c-star {
+		stroke: rgba(232, 181, 106, 0.2);
+	}
+	.c-needle {
+		stroke: var(--gold);
+		stroke-width: 1.2;
+	}
+	.c-node,
+	.c-core {
+		position: absolute;
+		left: calc(50% + var(--x, 0) * var(--R));
+		top: calc(var(--S) / 2 + var(--y, 0) * var(--R));
+		width: var(--hit);
+		height: var(--hit);
+		margin: calc(var(--hit) / -2) 0 0 calc(var(--hit) / -2);
+		padding: 0;
+		border: 0;
+		border-radius: 50%;
+		background: none;
+		display: grid;
+		place-items: center;
+	}
+	.c-node span {
+		transition: transform 0.16s var(--ease);
+	}
+	.c-node:hover span,
+	.c-node:focus-visible span {
+		transform: scale(1.3);
+	}
+	.c-node.on span {
+		transform: scale(1.35);
+	}
+	.c-node.on::after {
+		content: "";
+		position: absolute;
+		width: 24px;
+		height: 24px;
+		border: 1px solid var(--gold-hi);
+		border-radius: 50%;
+	}
+	.c-core span {
+		width: 9px;
+		height: 9px;
+		box-sizing: border-box;
+		border: 1px solid var(--gold);
+		border-radius: 50%;
+		background: #1b1622;
+		transition: background-color 0.16s;
+	}
+	.c-core:hover span,
+	.c-core:focus-visible span {
+		background: var(--gold-hi);
+	}
+	.c-cap {
+		position: absolute;
+		left: 50%;
+		bottom: 0;
+		transform: translateX(-50%);
+		font-size: 0.75rem;
+		font-weight: 550;
+		white-space: nowrap;
+		color: rgba(239, 233, 220, 0.86);
+		text-shadow: 0 1px 3px #000;
+	}
+	.c-cap.go {
+		color: var(--gold-hi);
+	}
+
+	/* about */
+	.about {
+		position: absolute;
+		top: 4.25rem;
+		right: 1.25rem;
+		width: min(20.5rem, calc(100vw - 1.6rem));
+		max-height: calc(100dvh - 5.25rem);
+		overflow-y: auto;
+		padding: 1.2rem 1.3rem 1.1rem;
+		animation: pop 0.22s var(--ease);
+		user-select: text;
+		outline: none;
+	}
+	@keyframes pop {
+		from {
+			opacity: 0;
+			transform: translateY(-6px);
+		}
+	}
+	.about h2 {
+		margin: 0;
+		font-family: inherit;
+		font-size: 1rem;
+		font-weight: 600;
+		letter-spacing: 0;
+	}
+	.about p {
+		margin: 0.3rem 0 0;
+		font-size: 0.8125rem;
+		color: var(--muted);
+	}
+	.keys,
+	.credits {
+		margin: 0.9rem 0 0;
+		padding: 0.8rem 0 0;
+		border-top: 1px solid var(--line);
+		font-size: 0.8125rem;
+	}
+	.keys div {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 1rem;
+		min-height: 1.85rem;
+		padding: 0;
+		border: 0;
+	}
+	.keys dt {
+		display: flex;
+		align-items: center;
+		gap: 0.3rem;
+		color: var(--muted);
+	}
+	.keys dd {
+		font-size: 0.8125rem;
+		color: var(--text);
+	}
+	.credits {
+		list-style: none;
+		display: grid;
+		gap: 0.35rem;
+		color: rgba(239, 233, 220, 0.86);
+	}
+	.about a {
+		color: var(--gold-hi);
+		text-decoration: underline;
+		text-decoration-color: rgba(232, 181, 106, 0.5);
+		text-underline-offset: 3px;
+	}
+	.about a:hover {
+		text-decoration-color: var(--gold-hi);
+	}
+	.about .fine {
+		margin-top: 0.8rem;
+		font-size: 0.75rem;
+		line-height: 1.45;
+	}
+
+	/* hall: lines from the gems to their names */
 	.callouts {
 		position: absolute;
 		inset: 0;
@@ -503,33 +1090,59 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 		pointer-events: none;
 	}
 	.callouts polyline {
-		fill: none;
-		stroke: rgba(255, 255, 255, 0.35);
-		stroke-width: 1;
+		stroke: rgba(255, 246, 228, 0.6);
+		stroke-width: 1.2;
 		transition: stroke 0.2s;
 	}
 	.callouts polyline.hover {
-		stroke: #e8b56a;
+		stroke: var(--gold);
+	}
+	.callouts .dot {
+		fill: rgba(255, 246, 228, 0.85);
+		stroke: none;
+	}
+	.callouts .dot.hover {
+		fill: var(--gold);
 	}
 	.label {
 		position: absolute;
 		transform: translateY(-50%);
-		background: rgba(8, 6, 12, 0.62);
-		backdrop-filter: blur(8px);
-		border: 1px solid rgba(255, 255, 255, 0.08);
-		border-radius: 10px;
-		text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
-		text-align: left;
-		cursor: pointer;
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
-		padding: 0.45rem 0.8rem;
+		justify-content: center;
+		padding: 0.35rem 0.4rem;
+		border: 0;
+		border-radius: 8px;
+		background: none;
+		text-align: left;
+		text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+		isolation: isolate;
 	}
 	.label.left {
 		transform: translate(-100%, -50%);
 		text-align: right;
 		align-items: flex-end;
+	}
+	.label.below {
+		transform: translate(-50%, 0);
+		align-items: center;
+		text-align: center;
+	}
+	.label:focus-visible {
+		outline-offset: 6px;
+	}
+	.label::before {
+		content: "";
+		position: absolute;
+		inset: -26px -48px;
+		z-index: -1;
+		background: radial-gradient(closest-side, rgba(5, 4, 9, 0.62), rgba(5, 4, 9, 0.35) 55%, transparent);
+		pointer-events: none;
+	}
+	.label.hover::before,
+	.label:hover::before {
+		background: radial-gradient(closest-side, rgba(5, 4, 9, 0.72), rgba(5, 4, 9, 0.42) 55%, transparent);
 	}
 	.label .head {
 		display: flex;
@@ -537,79 +1150,44 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 		align-items: baseline;
 	}
 	.label .idx {
-		font-size: 0.62rem;
-		color: #e8b56a;
-		letter-spacing: 0.1em;
+		font-size: 0.72rem;
+		font-weight: 600;
+		letter-spacing: 0.06em;
+		font-variant-numeric: tabular-nums;
+		color: #f0c98a;
+	}
+	.world.coarse .label .idx {
+		display: none;
 	}
 	.label .name {
-		font-size: 1rem;
-		letter-spacing: 0.28em;
-		text-transform: uppercase;
-		font-weight: 450;
-	}
-	.label .sub {
-		grid-column: 1 / -1;
-		font-size: 0.7rem;
-		letter-spacing: 0.06em;
-		display: none;
-		color: rgba(236, 230, 218, 0.7);
-	}
-	.label.hover,
-	.label:hover {
-		border-color: rgba(232, 181, 106, 0.55);
-	}
-	.label.hover .name,
-	.label:hover .name {
-		color: #f6d7a0;
-	}
-	.label.hover .sub,
-	.label:hover .sub {
-		display: block;
-		margin-top: 0.2rem;
-	}
-	/* nav variants */
-	.nav-line .label,
-	.nav-hud .label {
-		background: none;
-		backdrop-filter: none;
-		border: 0;
-	}
-	.nav-hud .label {
-		text-shadow: 0 0 10px #000, 0 0 18px #000, 0 1px 2px #000;
-	}
-	.nav-line .label {
-		text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
-		padding: 0.35rem 0.4rem;
-		isolation: isolate;
-	}
-	.nav-line .label::before {
-		content: "";
-		position: absolute;
-		inset: -26px -48px;
-		z-index: -1;
-		background: radial-gradient(closest-side, rgba(5, 4, 9, 0.62), rgba(5, 4, 9, 0.35) 55%, transparent);
-		transition: opacity 0.3s;
-		pointer-events: none;
-	}
-	.nav-line .label.hover::before,
-	.nav-line .label:hover::before {
-		background: radial-gradient(closest-side, rgba(5, 4, 9, 0.72), rgba(5, 4, 9, 0.42) 55%, transparent);
-	}
-	.nav-line .label .name {
+		position: relative;
 		font-weight: 600;
 		font-size: 1.2rem;
 		letter-spacing: 0.26em;
+		text-transform: uppercase;
 		color: #fffaf0;
+		transition: color 0.2s;
 	}
-	.nav-line .label .idx {
-		font-size: 0.72rem;
-		font-weight: 600;
-		color: #f0c98a;
+	/* the gold line sits under the name alone, whatever the length of the description below it */
+	.label .name::after {
+		content: "";
+		position: absolute;
+		left: 0;
+		right: 0.26em;
+		bottom: -0.3rem;
+		height: 1px;
+		background: var(--gold);
+		transform: scaleX(0);
+		transform-origin: left;
+		transition: transform 0.3s var(--ease);
 	}
-	.nav-line .label .sub {
+	.label.left .name::after {
+		transform-origin: right;
+	}
+	.label .sub {
 		display: block;
-		font-size: 0.78rem;
-		letter-spacing: 0.08em;
+		font-size: 0.8125rem;
+		letter-spacing: 0.02em;
 		color: rgba(246, 230, 205, 0.92);
 		max-height: 0;
 		opacity: 0;
@@ -620,451 +1198,450 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 			max-height 0.3s ease,
 			margin-top 0.3s ease,
 			opacity 0.25s ease 0.05s,
-			transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) 0.05s,
+			transform 0.35s var(--ease) 0.05s,
 			clip-path 0.55s cubic-bezier(0.6, 0, 0.2, 1) 0.08s;
 	}
-	.nav-line .label.left .sub {
+	.label.left .sub {
 		clip-path: inset(0 0 0 100%);
+		margin-right: 0.26em;
 	}
-	.nav-line .label {
-		justify-content: start;
+	.label.hover .name,
+	.label:hover .name,
+	.label:focus-visible .name {
+		color: var(--gold-hi);
 	}
-	.nav-line .label.left {
-		justify-content: end;
+	.label.hover .name::after,
+	.label:hover .name::after,
+	.label:focus-visible .name::after {
+		transform: scaleX(1);
 	}
-	.nav-line .label.hover .sub,
-	.nav-line .label:hover .sub {
+	.label.hover .sub,
+	.label:hover .sub,
+	.label:focus-visible .sub {
 		max-height: 1.6em;
-		margin-top: 0.3rem;
+		margin-top: 0.6rem;
 		opacity: 1;
 		transform: none;
 		clip-path: inset(0 0 0 0);
 	}
-	.nav-line .label.hover .name,
-	.nav-line .label:hover .name {
-		color: #f6d7a0;
-	}
-	.nav-line :global(.callouts polyline) {
-		stroke: rgba(255, 246, 228, 0.6);
-		stroke-width: 1.2;
-	}
-	.nav-line .label::after {
-		content: "";
-		align-self: stretch;
-		height: 1px;
-		background: #e8b56a;
-		transform: scaleX(0);
-		transition: transform 0.25s;
-		transform-origin: left;
-	}
-	.nav-line .label.left::after {
-		transform-origin: right;
-	}
-	.nav-line .label.hover::after,
-	.nav-line .label:hover::after {
-		transform: scaleX(1);
-	}
-	.callouts .dot {
-		fill: rgba(255, 246, 228, 0.85);
-	}
-	.callouts .dot.hover {
-		fill: #e8b56a;
-	}
-	.nav-hud .label {
-		padding: 0.55rem 0.9rem;
-		font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
-	}
-	.nav-hud .label .name {
-		font-family: "Inter Variable", system-ui, sans-serif;
-	}
-	.nav-hud .br {
-		position: absolute;
-		width: 9px;
-		height: 9px;
-		border-color: rgba(255, 255, 255, 0.55);
-		border-style: solid;
-		border-width: 0;
-		transition: all 0.2s;
-	}
-	.nav-hud .tl { left: 0; top: 0; border-left-width: 1px; border-top-width: 1px; }
-	.nav-hud .tr { right: 0; top: 0; border-right-width: 1px; border-top-width: 1px; }
-	.nav-hud .bl { left: 0; bottom: 0; border-left-width: 1px; border-bottom-width: 1px; }
-	.nav-hud .br2 { right: 0; bottom: 0; border-right-width: 1px; border-bottom-width: 1px; }
-	.nav-hud .label.hover .br,
-	.nav-hud .label:hover .br {
-		border-color: #e8b56a;
-		width: 14px;
-		height: 14px;
-	}
-	.nav-hud .label.hover .tl, .nav-hud .label:hover .tl { left: -4px; top: -4px; }
-	.nav-hud .label.hover .tr, .nav-hud .label:hover .tr { right: -4px; top: -4px; }
-	.nav-hud .label.hover .bl, .nav-hud .label:hover .bl { left: -4px; bottom: -4px; }
-	.nav-hud .label.hover .br2, .nav-hud .label:hover .br2 { right: -4px; bottom: -4px; }
-	.rings {
-		pointer-events: auto;
-	}
-	.ring-g {
-		cursor: pointer;
-	}
-	.ring-g .hit {
-		fill: transparent;
-	}
-	.ring-g .orbit {
-		fill: none;
-		stroke: rgba(255, 255, 255, 0.28);
-		stroke-dasharray: 2 6;
-		animation: spin 18s linear infinite;
-	}
-	.ring-g.hover .orbit {
-		stroke: #e8b56a;
-		stroke-dasharray: 14 6;
-		animation-duration: 4s;
-	}
-	@keyframes spin {
-		to {
-			transform: rotate(360deg);
-		}
-	}
-	.arc-text {
-		fill: #ece6da;
-		font-size: 11px;
-		letter-spacing: 0.32em;
-		text-transform: uppercase;
-		paint-order: stroke;
-		stroke: rgba(0, 0, 0, 0.85);
-		stroke-width: 3px;
-	}
-	.ring-g.hover .arc-text {
-		fill: #f6d7a0;
-	}
-	.ring-idx,
-	.orb-idx {
-		fill: #e8b56a;
-		font-size: 10px;
-		letter-spacing: 0.15em;
-		paint-order: stroke;
-		stroke: rgba(0, 0, 0, 0.85);
-		stroke-width: 3px;
-	}
-	.ring-sub {
-		fill: rgba(236, 230, 218, 0.8);
-		font-size: 11px;
-		paint-order: stroke;
-		stroke: rgba(0, 0, 0, 0.9);
-		stroke-width: 3px;
-	}
-	.callouts .link {
-		fill: none;
-		stroke: #e8b56a;
-		stroke-width: 1;
-		stroke-dasharray: 3 4;
-	}
-	.dock {
-		position: absolute;
-		bottom: 1.4rem;
-		left: 50%;
-		transform: translateX(-50%);
-		display: flex;
-		gap: 0.25rem;
-		background: rgba(14, 12, 20, 0.6);
-		backdrop-filter: blur(14px);
-		border: 1px solid rgba(255, 255, 255, 0.1);
-		border-radius: 999px;
-		padding: 0.35rem;
-	}
-	.dock-item {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		background: none;
-		border: 0;
-		border-radius: 999px;
-		padding: 0.6rem 1.1rem;
-		cursor: pointer;
-		min-width: min(150px, 17vw);
-		justify-content: center;
-	}
-	.dock-item .dot {
-		width: 7px;
-		height: 7px;
-		border-radius: 50%;
-		box-shadow: 0 0 8px currentColor;
-	}
-	.dock-item .idx {
-		font-size: 0.62rem;
-		color: #e8b56a;
-	}
-	.dock-item .name {
-		font-size: 0.78rem;
-		letter-spacing: 0.18em;
-		text-transform: uppercase;
-	}
-	.dock-item.hover,
-	.dock-item:hover {
-		background: rgba(232, 181, 106, 0.14);
-	}
-	.dock-item.hover .name,
-	.dock-item:hover .name {
-		color: #f6d7a0;
-	}
 	.hint {
 		position: absolute;
-		bottom: 1.6rem;
+		bottom: 1.5rem;
 		left: 50%;
 		transform: translateX(-50%);
-		font-size: 0.7rem;
-		letter-spacing: 0.3em;
-		text-transform: uppercase;
-		color: rgba(232, 181, 106, 0.8);
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
 		margin: 0;
+		font-size: 0.8125rem;
+		white-space: nowrap;
+		color: rgba(239, 233, 220, 0.9);
+		text-shadow: 0 1px 2px #000;
+		isolation: isolate;
+		pointer-events: none;
 	}
-	.minimap {
+	.hint::before {
+		content: "";
 		position: absolute;
-		right: 1.2rem;
-		bottom: 1.2rem;
+		inset: -14px -44px;
+		z-index: -1;
+		background: radial-gradient(closest-side, rgba(5, 4, 9, 0.7), rgba(5, 4, 9, 0.4) 60%, transparent);
 	}
-	.pent {
-		fill: none;
-		stroke: rgba(232, 181, 106, 0.45);
-	}
-	.star {
-		fill: none;
-		stroke: rgba(232, 181, 106, 0.18);
-	}
-	.node {
-		cursor: pointer;
-	}
-	.ring {
-		fill: none;
-		stroke: rgba(255, 255, 255, 0.7);
-	}
-	.core {
-		fill: #2a2230;
-		stroke: #e8b56a;
-		cursor: pointer;
-	}
-	.core.on {
-		fill: #ffd79a;
-	}
+
+	/* Collection: one bar, and the filters on a sheet under it */
 	.filters {
 		position: absolute;
-		top: 4rem;
+		top: 4.5rem;
 		left: 50%;
 		transform: translateX(-50%);
+		width: min(47.5rem, calc(100vw - 1.6rem));
 		display: flex;
 		flex-direction: column;
 		gap: 0.5rem;
-		align-items: center;
-		width: min(920px, 94vw);
+		pointer-events: none;
 	}
-	.filters .row {
+	.bar {
 		display: flex;
 		align-items: center;
-		gap: 0.45rem;
-		flex-wrap: wrap;
-		justify-content: center;
-		background: rgba(18, 16, 26, 0.5);
-		backdrop-filter: blur(12px);
-		border: 1px solid rgba(255, 255, 255, 0.1);
-		border-radius: 999px;
-		padding: 0.35rem 0.5rem 0.35rem 1rem;
+		gap: 0.5rem;
+		padding: 0.375rem;
+		border: 1px solid var(--line);
+		border-radius: 14px;
+		background: var(--glass);
+		backdrop-filter: var(--blur);
+		pointer-events: auto;
 	}
-	.filters .chips {
-		padding: 0.3rem 0.6rem;
+	.search {
+		flex: 1 1 12rem;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+		gap: 0.55rem;
+		height: var(--ctl);
+		padding: 0 0.75rem 0 0.65rem;
+		box-sizing: border-box;
+		border-radius: var(--r-ctl);
+		color: var(--muted);
+		cursor: text;
+		transition: background-color 0.16s;
 	}
-	.q {
+	.search:focus-within {
+		background: rgba(255, 244, 222, 0.06);
+		outline: 2px solid var(--gold-hi);
+		outline-offset: -2px;
+	}
+	.search input {
+		flex: 1;
+		min-width: 0;
 		background: none;
 		border: 0;
 		outline: none;
-		color: inherit;
-		font: inherit;
-		width: min(34vw, 300px);
-		font-size: 0.9rem;
+		color: var(--text);
+		font-size: 0.9375rem;
+		align-self: stretch;
+		user-select: text;
 	}
-	.lbl {
-		font-size: 0.6rem;
-		letter-spacing: 0.18em;
-		text-transform: uppercase;
-		color: rgba(236, 230, 218, 0.5);
-		margin-right: 0.2rem;
+	.search input:focus-visible {
+		outline: none;
 	}
-	.sep {
-		width: 1px;
-		height: 18px;
-		background: rgba(255, 255, 255, 0.12);
-		margin: 0 0.2rem;
+	.search input::placeholder {
+		color: rgba(239, 233, 220, 0.55);
+	}
+	.count {
+		font-size: 0.8125rem;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+	.seg {
+		display: flex;
+		gap: 2px;
+		height: var(--ctl);
+		padding: 2px;
+		box-sizing: border-box;
+		border: 1px solid var(--line);
+		border-radius: var(--r-ctl);
+	}
+	.seg button {
+		padding: 0 0.8rem;
+		border: 0;
+		border-radius: 8px;
+		background: none;
+		font-size: 0.8125rem;
+		font-weight: 500;
+		color: var(--muted);
+		transition: color 0.16s, background-color 0.16s;
+	}
+	.seg button:hover {
+		color: var(--text);
+	}
+	.seg button.on {
+		background: rgba(232, 181, 106, 0.16);
+		box-shadow: inset 0 0 0 1px rgba(232, 181, 106, 0.45);
+		color: var(--gold-hi);
+	}
+	select {
+		appearance: none;
+		height: var(--ctl);
+		padding: 0 2rem 0 0.8rem;
+		border: 1px solid var(--line);
+		border-radius: var(--r-ctl);
+		background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23efe9dc' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.5 3 3 3-3'/%3E%3C/svg%3E") no-repeat right 0.7rem center;
+		font-size: 0.8125rem;
+		cursor: pointer;
+		transition: border-color 0.16s;
+	}
+	select:hover {
+		border-color: rgba(232, 181, 106, 0.5);
+	}
+	select option {
+		background: #16131e;
+	}
+	.more {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.45rem;
+		height: var(--ctl);
+		padding: 0 0.8rem 0 0.65rem;
+		box-sizing: border-box;
+		border: 1px solid var(--line);
+		border-radius: var(--r-ctl);
+		background: none;
+		font-size: 0.8125rem;
+		font-weight: 500;
+		transition: border-color 0.16s, background-color 0.16s;
+	}
+	.more:hover,
+	.more.on {
+		border-color: rgba(232, 181, 106, 0.55);
+	}
+	.more[aria-expanded="true"] {
+		background: rgba(255, 244, 222, 0.08);
+	}
+	.badge {
+		display: grid;
+		place-items: center;
+		min-width: 1.15rem;
+		height: 1.15rem;
+		padding: 0 0.25rem;
+		box-sizing: border-box;
+		border-radius: 999px;
+		background: var(--gold);
+		color: #1a1208;
+		font-size: 0.6875rem;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+	}
+	.facets {
+		display: grid;
+		gap: 0.8rem;
+		padding: 1rem 1.125rem;
+		opacity: 0.004;
+		transform: translateY(-6px);
+		transition: opacity 0.18s ease, transform 0.28s var(--ease);
+	}
+	.facets.open {
+		opacity: 1;
+		transform: none;
+		pointer-events: auto;
+	}
+	.facet {
+		display: grid;
+		grid-template-columns: 7.5rem 1fr;
+		align-items: center;
+		gap: 0.75rem;
+	}
+	.facet-name {
+		font-size: 0.8125rem;
+		color: var(--muted);
+	}
+	.opts {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.375rem;
+	}
+	.sort-sheet {
+		display: none;
 	}
 	.chip {
-		background: transparent;
-		border: 1px solid rgba(255, 255, 255, 0.12);
-		border-radius: 999px;
-		padding: 0.25rem 0.65rem;
-		font-size: 0.72rem;
-		cursor: pointer;
-		color: rgba(236, 230, 218, 0.8);
+		height: 2rem;
+		padding: 0 0.7rem;
+		box-sizing: border-box;
+		border: 1px solid var(--line);
+		border-radius: 8px;
+		background: none;
+		font-size: 0.8125rem;
+		color: rgba(239, 233, 220, 0.88);
+		transition: border-color 0.16s, background-color 0.16s, color 0.16s;
 	}
 	.chip.num {
-		min-width: 2rem;
+		min-width: 2.25rem;
+		padding: 0 0.4rem;
+		font-variant-numeric: tabular-nums;
 	}
 	.chip:hover {
 		border-color: rgba(232, 181, 106, 0.5);
 	}
 	.chip.on {
-		background: rgba(232, 181, 106, 0.18);
-		border-color: #e8b56a;
-		color: #f6dcaa;
+		background: rgba(232, 181, 106, 0.16);
+		border-color: rgba(232, 181, 106, 0.7);
+		color: var(--gold-hi);
 	}
-	.gem.pick {
-		border: 0;
-		cursor: pointer;
-		opacity: 0.4;
-		transform: scale(0.85);
-		transition: opacity 0.15s, transform 0.15s;
-		width: 26px;
-		height: 26px;
+	.pick {
+		display: grid;
+		place-items: center;
+		width: 2.25rem;
+		height: 2rem;
 		padding: 0;
-	}
-	.gem.pick.on,
-	.gem.pick:hover {
-		opacity: 1;
-		transform: scale(1);
-	}
-	.seg {
-		display: flex;
-		border: 1px solid rgba(255, 255, 255, 0.12);
-		border-radius: 999px;
-		overflow: hidden;
-		margin-left: 0.3rem;
-	}
-	.seg button {
-		background: transparent;
-		border: 0;
-		padding: 0.35rem 0.8rem;
-		font-size: 0.68rem;
-		letter-spacing: 0.12em;
-		text-transform: uppercase;
-		cursor: pointer;
-		color: rgba(236, 230, 218, 0.7);
-	}
-	.seg button.on {
-		background: linear-gradient(180deg, #f1cd8c, #c8914a);
-		color: #1a1208;
-		font-weight: 600;
-	}
-	select {
-		background: transparent;
-		color: inherit;
-		border: 1px solid rgba(255, 255, 255, 0.12);
-		border-radius: 999px;
-		padding: 0.25rem 0.6rem;
-		font: inherit;
-		font-size: 0.72rem;
-	}
-	select option {
-		background: #16131e;
-	}
-	.clear {
+		box-sizing: border-box;
+		border: 1px solid var(--line);
+		border-radius: 8px;
 		background: none;
-		border: 0;
-		font-size: 0.68rem;
-		letter-spacing: 0.12em;
-		text-transform: uppercase;
-		color: #e8b56a;
-		cursor: pointer;
+		transition: border-color 0.16s, background-color 0.16s;
 	}
+	.pick:hover {
+		border-color: rgba(232, 181, 106, 0.5);
+	}
+	.pick.on {
+		background: rgba(232, 181, 106, 0.16);
+		border-color: rgba(232, 181, 106, 0.7);
+	}
+	.pick .gem {
+		width: 20px;
+		height: 20px;
+		font-size: 0.6rem;
+		opacity: 0.8;
+		transition: opacity 0.16s;
+	}
+	.pick.on .gem,
+	.pick:hover .gem {
+		opacity: 1;
+	}
+	.facets-foot {
+		display: flex;
+		justify-content: space-between;
+		gap: 0.5rem;
+		padding-top: 0.8rem;
+		border-top: 1px solid var(--line);
+	}
+	.facets-foot .btn {
+		min-height: var(--ctl);
+	}
+	.empty {
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		transform: translate(-50%, -50%);
+		display: grid;
+		justify-items: center;
+		gap: 0.8rem;
+		padding: 1.25rem 1.5rem;
+	}
+	.empty p {
+		margin: 0;
+		font-weight: 550;
+	}
+
+	/* names the scene carries (Pod decks, Lab turns, Curve columns) */
 	.anchor {
 		position: absolute;
 		transform: translate(-50%, 0);
-		text-align: center;
-		pointer-events: none;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
+		text-align: center;
+		pointer-events: none;
+		isolation: isolate;
+	}
+	.anchor::before {
+		content: "";
+		position: absolute;
+		inset: -8px -18px;
+		z-index: -1;
+		background: radial-gradient(closest-side, rgba(5, 4, 9, 0.62), rgba(5, 4, 9, 0.3) 60%, transparent);
 	}
 	.anchor span {
-		font-size: 0.95rem;
-		letter-spacing: 0.1em;
-		color: #f0c98a;
+		font-size: 0.9375rem;
+		font-weight: 550;
+		font-variant-numeric: tabular-nums;
+		color: #f6e6c8;
+		text-shadow: 0 1px 2px #000;
 	}
 	.anchor small {
-		font-size: 0.62rem;
-		letter-spacing: 0.14em;
-		color: rgba(236, 230, 218, 0.55);
+		font-size: 0.6875rem;
+		font-variant-numeric: tabular-nums;
+		color: rgba(239, 233, 220, 0.72);
+		text-shadow: 0 1px 2px #000;
 	}
-	.search {
-		position: absolute;
-		top: 4.2rem;
-		left: 50%;
-		transform: translateX(-50%);
-		display: flex;
-		align-items: center;
-		gap: 0.8rem;
-		background: rgba(18, 16, 26, 0.5);
-		backdrop-filter: blur(12px);
-		border: 1px solid rgba(255, 255, 255, 0.12);
-		border-radius: 999px;
-		padding: 0.35rem 0.5rem 0.35rem 1.1rem;
-	}
-	.search input {
-		background: none;
-		border: 0;
-		outline: none;
-		color: inherit;
-		font: inherit;
-		width: min(46vw, 320px);
-		font-size: 0.9rem;
-	}
-	.count {
-		font-size: 0.68rem;
-		letter-spacing: 0.14em;
-		text-transform: uppercase;
-		color: #e8b56a;
-		padding-right: 0.6rem;
-	}
+
+	/* the panel beside (or under) the scene */
 	.panel {
 		position: absolute;
-		right: 2rem;
+		right: 1.5rem;
 		top: 50%;
-		transform: translateY(-50%);
-		width: min(380px, 86vw);
-		background: linear-gradient(160deg, rgba(36, 32, 46, 0.72), rgba(16, 14, 22, 0.82));
-		backdrop-filter: blur(18px);
-		border: 1px solid rgba(255, 255, 255, 0.1);
-		border-radius: 18px;
-		padding: 1.8rem 1.7rem 1.5rem;
-		box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-		animation: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+		width: min(22.5rem, 86vw);
+		max-height: calc(100dvh - 9rem);
+		overflow-y: auto;
+		padding: 1.3rem 1.5rem 1.25rem;
+		background:
+			linear-gradient(90deg, transparent, rgba(232, 181, 106, 0.8) 30%, rgba(232, 181, 106, 0.8) 70%, transparent) top center / calc(100% - 3rem) 1px no-repeat,
+			var(--glass);
+		opacity: 0.004;
+		pointer-events: none;
+		transform: translate(14px, -50%);
+		transition: opacity 0.22s ease, transform 0.36s var(--ease);
 	}
-	@keyframes rise {
-		from {
-			opacity: 0;
-			transform: translate(24px, -50%);
-		}
+	.panel.open {
+		opacity: 1;
+		pointer-events: auto;
+		transform: translate(0, -50%);
+	}
+	.p-head {
+		display: flex;
+		justify-content: space-between;
+		align-items: flex-start;
+		gap: 0.75rem;
+	}
+	.p-head .icon {
+		margin: -0.35rem -0.6rem 0 0;
+		border-color: transparent;
+		background: none;
+		backdrop-filter: none;
+		color: var(--muted);
+	}
+	.p-head .icon:hover {
+		color: var(--text);
+		background: rgba(255, 244, 222, 0.07);
 	}
 	.panel h2 {
 		margin: 0;
 		font-family: inherit;
-		font-size: 1.45rem;
-		font-weight: 500;
-		letter-spacing: 0.02em;
+		font-size: 1.375rem;
+		font-weight: 600;
 		line-height: 1.2;
+		letter-spacing: -0.01em;
+		text-wrap: balance;
 	}
-	.cost {
-		margin-top: 0.6rem;
+	.panel dl {
+		margin: 0.9rem 0 0;
+		border-top: 1px solid var(--line);
+	}
+	.panel dl div {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		align-items: center;
+		column-gap: 1rem;
+		min-height: 2.6rem;
+		padding: 0.35rem 0;
+		box-sizing: border-box;
+		border-bottom: 1px solid var(--line);
+	}
+	.panel dt {
+		font-size: 0.8125rem;
+		color: var(--muted);
+	}
+	.panel dd {
+		margin: 0;
+		justify-self: end;
+		text-align: right;
+		font-variant-numeric: tabular-nums;
+		text-wrap: balance;
+	}
+	.meter {
+		grid-column: 1 / -1;
+		position: relative;
+		height: 2px;
+		margin: 0.1rem 0 0.2rem;
+		background: rgba(255, 244, 222, 0.12);
+	}
+	.meter span {
+		position: absolute;
+		inset: 0;
+		background: var(--gold);
+		transform-origin: left;
+	}
+	.meter::after {
+		content: "";
+		position: absolute;
+		left: 50%;
+		top: -2px;
+		width: 1px;
+		height: 6px;
+		background: rgba(255, 244, 222, 0.6);
 	}
 	.gems {
-		display: flex;
-		gap: 0.5rem;
-		margin: 1rem 0 1.1rem;
+		display: inline-flex;
+		gap: 0.3rem;
+		vertical-align: middle;
 	}
 	.gem {
-		width: 30px;
-		height: 30px;
 		display: grid;
 		place-items: center;
+		width: 22px;
+		height: 22px;
 		clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
 		background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.9), var(--g) 45%, color-mix(in srgb, var(--g) 40%, black));
-		font-size: 0.85rem;
+		font-size: 0.65rem;
 		color: rgba(0, 0, 0, 0.65);
 	}
 	.gem-w { --g: #f3e6c4; }
@@ -1073,95 +1650,72 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 	.gem-r { --g: #e2452c; }
 	.gem-g { --g: #2fa04a; }
 	.gem-c { --g: #a9a3a0; }
-	dl {
-		margin: 0;
-		border-top: 1px solid rgba(255, 255, 255, 0.08);
-	}
-	dl div {
-		display: flex;
-		justify-content: space-between;
-		gap: 1rem;
-		padding: 0.62rem 0;
-		border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-	}
-	dt {
-		font-size: 0.66rem;
-		letter-spacing: 0.18em;
-		text-transform: uppercase;
-		color: rgba(236, 230, 218, 0.55);
-		align-self: center;
-	}
-	dd {
-		margin: 0;
-		font-size: 0.88rem;
-		color: #f0c98a;
-		text-align: right;
-	}
 	.text {
-		font-size: 0.8rem;
-		line-height: 1.5;
-		color: rgba(236, 230, 218, 0.72);
-		margin: 1rem 0 0;
-		white-space: pre-line;
-		max-height: 7.5em;
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 5;
+		line-clamp: 5;
 		overflow: hidden;
+		margin: 0.9rem 0 0;
+		font-size: 0.8125rem;
+		line-height: 1.5;
+		white-space: pre-line;
+		color: rgba(239, 233, 220, 0.76);
 	}
 	.actions {
 		display: flex;
-		gap: 0.6rem;
-		margin-top: 1.3rem;
+		gap: 0.5rem;
+		margin-top: 1.1rem;
 	}
-	.actions button {
+	.actions .btn {
 		flex: 1;
-		border-radius: 999px;
-		padding: 0.7rem 1rem;
-		font-size: 0.72rem;
-		letter-spacing: 0.14em;
-		text-transform: uppercase;
-		cursor: pointer;
-		background: transparent;
-		border: 1px solid rgba(232, 181, 106, 0.55);
-	}
-	.actions button.primary {
-		background: linear-gradient(180deg, #f1cd8c, #c8914a);
-		color: #1a1208;
-		border-color: transparent;
-		font-weight: 600;
 	}
 	.note {
-		margin: 0.9rem 0 0;
-		font-size: 0.7rem;
-		color: rgba(236, 230, 218, 0.45);
+		margin: 0.8rem 0 0;
+		font-size: 0.75rem;
+		line-height: 1.45;
+		color: var(--muted);
 	}
+
 	/* a gem is between the eye and the view: the interface steps aside (not to 0, so it is painted while unseen) */
 	.world.passing > :global(:not(canvas):not(.stats):not(.error)) {
 		opacity: 0.004;
 		pointer-events: none;
 		transition: opacity 0.2s ease;
 	}
-	.error {
-		position: absolute;
-		bottom: 1rem;
-		left: 1rem;
-		color: #ff8a7a;
-		font-size: 0.8rem;
-	}
-	.chip.more {
-		display: none;
-	}
 	.hall-ui {
 		transition: opacity 0.9s ease;
+		will-change: opacity;
 	}
 	/* not quite 0: a browser skips painting what is fully transparent, and the first paint is the costly part */
 	.hall-ui.pre {
 		opacity: 0.004;
 		pointer-events: none;
 	}
-	.hall-ui {
-		will-change: opacity;
-	}
 	.hall-ui.pre :global(*) {
 		pointer-events: none !important;
+	}
+	.error {
+		position: absolute;
+		left: 50%;
+		bottom: 2rem;
+		transform: translateX(-50%);
+		width: min(26rem, calc(100vw - 1.6rem));
+		display: grid;
+		justify-items: start;
+		gap: 0.8rem;
+		padding: 1.1rem 1.25rem;
+		user-select: text;
+	}
+	.error p {
+		margin: 0;
+		font-size: 0.875rem;
+		color: rgba(239, 233, 220, 0.86);
+		overflow-wrap: anywhere;
+	}
+	.error strong {
+		display: block;
+		color: #ffb4a6;
 	}
 	.stats {
 		position: absolute;
@@ -1175,243 +1729,368 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 		border-radius: 4px;
 		pointer-events: none;
 	}
-	.label.below {
-		transform: translate(-50%, 0);
-		align-items: center;
-		text-align: center;
+
+	/* touch: every control is at least 44 px */
+	.world.coarse .chip {
+		height: 2.75rem;
+		padding: 0 0.9rem;
 	}
-	.hint {
-		white-space: nowrap;
+	.world.coarse .chip.num,
+	.world.coarse .pick {
+		min-width: 2.75rem;
+		height: 2.75rem;
 	}
-	.ghost,
-	.brand {
-		white-space: nowrap;
+	.world.coarse .pick {
+		width: 2.75rem;
 	}
-	/* narrow: names under the orbs, smaller type, tighter shade */
+	.world.coarse .pick .gem {
+		width: 26px;
+		height: 26px;
+		font-size: 0.75rem;
+	}
+	.world.coarse .label {
+		min-width: 2.75rem;
+		min-height: 2.75rem;
+	}
+	.world.coarse .search input {
+		font-size: 1rem;
+	}
+	.world.coarse .seg {
+		height: auto;
+	}
+	.world.coarse .seg button {
+		min-height: 2.75rem;
+	}
+
+	/* a window that is wide but not roomy: the panel narrows and leaves the rules text to the card beside it */
+	@media (max-width: 1150px) and (orientation: landscape) {
+		.panel {
+			right: 1rem;
+			width: min(19rem, 44vw);
+		}
+		.where-sub {
+			display: none;
+		}
+	}
+	/* too low for the rules text as well: the card beside the panel carries it */
+	@media (max-width: 1150px) and (orientation: landscape) and (max-height: 639px) {
+		.panel .text {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
+	}
+	/* the compass would stand on what the section shows (the Lab's first columns) */
+	@media (orientation: landscape) and (max-width: 1150px), (orientation: landscape) and (max-height: 760px) {
+		.compass {
+			display: none;
+		}
+	}
+	/* narrow: names under the gems, smaller type, tighter shade; the sort order moves onto the filter sheet */
 	@media (max-width: 899px) {
-		.nav-line .label .name {
+		.sort-bar {
+			display: none;
+		}
+		.sort-sheet {
+			display: grid;
+		}
+		.sort-sheet select {
+			width: min(100%, 16rem);
+		}
+		.label .name {
 			font-size: 1rem;
 			letter-spacing: 0.22em;
 			margin-right: -0.22em;
 		}
-		.nav-line .label::before {
+		.label .name::after {
+			right: 0.22em;
+		}
+		.label::before {
 			inset: -16px -30px;
 		}
-		.nav-line .label.below .sub,
-		.nav-line .label.below::after {
+		.label.below .sub,
+		.label.below .name::after {
 			display: none;
 		}
-		.nav-line .label.below .head {
+		.label.below .head {
 			flex-direction: column;
-			align-items: center;
-			gap: 0.1rem;
+			gap: 0.2rem;
 		}
-	}
-	@media (max-width: 699px) {
-		.nav-line .label {
-			padding: 0.25rem 0.3rem;
-		}
-		.nav-line .label .name {
-			font-size: 0.8rem;
-			letter-spacing: 0.18em;
-			margin-right: -0.18em;
-		}
-		.nav-line .label .idx {
-			font-size: 0.62rem;
-		}
-		.nav-line .label:not(.below) .sub,
-		.nav-line .label:not(.below)::after {
+		.where-sub {
 			display: none;
 		}
-		.nav-line .label::before {
-			inset: -10px -18px;
-		}
-		.brand-name {
-			display: none;
-		}
-		.filters .row {
-			width: 100%;
-			box-sizing: border-box;
-		}
-		.q {
-			flex: 1 1 8rem;
-			width: auto;
-			min-width: 0;
-		}
 	}
-	@media (max-height: 500px) {
-		.hint {
-			display: none;
-		}
-		.panel {
-			right: 0.8rem;
-			top: calc(50% + 1.5rem);
-			width: min(340px, 44vw);
-			max-height: calc(100dvh - 4.2rem);
-			overflow-y: auto;
-			box-sizing: border-box;
-		}
-	}
-	/* upright and not wide: the panel is a sheet along the bottom, and the scene is drawn higher (World.applyLift) */
+	/* upright and not wide: the panel is a sheet along the bottom, and the scene is drawn higher (World.applyLift).
+	   Its rows pair up and the rules text is left to the card above, so the sheet stays clear of what it describes. */
 	@media (max-width: 899px) and (orientation: portrait) {
 		.panel {
-			right: 50%;
+			right: auto;
+			left: 50%;
 			top: auto;
 			bottom: max(0.6rem, env(safe-area-inset-bottom));
-			transform: translateX(50%);
-			width: min(500px, 94vw);
-			box-sizing: border-box;
-			animation-name: rise-up;
+			width: min(28.75rem, calc(100vw - 1.2rem));
+			max-height: 52dvh;
+			padding: 1.05rem 1.2rem 1rem;
+			background-size: calc(100% - 2.4rem) 1px, auto;
+			transform: translate(-50%, 14px);
 		}
-		.text {
-			max-height: 4.5em;
+		.panel.open {
+			transform: translate(-50%, 0);
+		}
+		.panel dl {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			grid-auto-flow: dense;
+			column-gap: 1.25rem;
+			margin-top: 0.7rem;
+		}
+		.panel dl div {
+			min-height: 2.3rem;
+			padding: 0.25rem 0;
+		}
+		.panel dl div.wide {
+			grid-column: 1 / -1;
+		}
+		.panel .text {
+			-webkit-line-clamp: 3;
+			line-clamp: 3;
+			margin-top: 0.7rem;
+		}
+		.actions {
+			margin-top: 0.85rem;
+		}
+		.note {
+			margin-top: 0.6rem;
 		}
 		.filters.covered {
 			display: none;
 		}
-	}
-	/* small screens either way up: compact bars, chips behind one button, compact panel */
-	@media (max-width: 699px), (max-height: 500px) {
-		.hint {
-			font-size: 0.64rem;
-			letter-spacing: 0.24em;
-			bottom: max(1.4rem, env(safe-area-inset-bottom));
+		.compass {
+			left: auto;
+			right: 0.75rem;
 		}
-		.minimap {
+	}
+	@media (max-width: 767px), (max-height: 500px) {
+		.compass {
 			display: none;
 		}
+	}
+	@media (max-width: 519px) and (orientation: portrait) {
+		.panel.k-pod dl {
+			grid-template-columns: 1fr;
+		}
+		.panel.k-pod dl div {
+			min-height: 2.1rem;
+			padding: 0.15rem 0;
+		}
+	}
+	/* small screens either way up: compact bars and type */
+	@media (max-width: 699px), (max-height: 500px) {
 		.top {
-			padding: 0.8rem 0.9rem;
+			padding: 0.7rem 0.8rem;
 		}
-		.brand {
-			letter-spacing: 0.22em;
-			padding: 0.45rem 0;
-			text-shadow: 0 1px 3px #000;
+		.where {
+			margin-left: 0.35rem;
 		}
-		.ghost {
-			padding: 0.45rem 0.75rem;
-			font-size: 0.66rem;
+		.hint {
+			bottom: max(1.2rem, env(safe-area-inset-bottom));
 		}
 		.filters {
-			top: 3.4rem;
-			gap: 0.4rem;
+			top: 3.9rem;
 		}
-		.filters .row {
-			border-radius: 18px;
-			padding: 0.4rem 0.6rem;
-		}
-		.filters .row.chips {
-			display: none;
-			background: rgba(14, 12, 20, 0.82);
-		}
-		.filters.open .row.chips {
-			display: flex;
-		}
-		.chip.more {
-			display: block;
-		}
-		.q {
-			font-size: 1rem;
-			padding-left: 0.3rem;
-		}
-		.seg {
-			margin-left: 0;
-		}
-		.chip,
-		select {
-			padding: 0.4rem 0.75rem;
-		}
-		.gem.pick {
-			width: 32px;
-			height: 32px;
-		}
-		.anchor span {
-			font-size: 0.7rem;
-			letter-spacing: 0;
-		}
-		.anchor small {
-			font-size: 0.55rem;
-			letter-spacing: 0;
-		}
-		.panel {
-			padding: 1rem 1.1rem 0.9rem;
-			border-radius: 16px;
-			display: grid;
-			grid-template-columns: 1fr auto;
-			align-items: center;
-			column-gap: 0.6rem;
-		}
-		.panel > * {
-			grid-column: 1 / -1;
+		.about {
+			top: 3.9rem;
+			right: 0.8rem;
 		}
 		.panel h2 {
 			font-size: 1.15rem;
-			grid-column: 1;
 		}
-		.panel .cost {
-			grid-column: 2;
-			grid-row: 1;
-			margin: 0;
+		.anchor span {
+			font-size: 0.75rem;
 		}
-		.gems {
-			margin: 0.5rem 0 0.6rem;
-			gap: 0.35rem;
+		.anchor small {
+			font-size: 0.625rem;
 		}
-		.gem:not(.pick) {
-			width: 22px;
-			height: 22px;
-			font-size: 0.65rem;
+		.anchor::before {
+			inset: -5px -10px;
 		}
-		dl div {
-			padding: 0.42rem 0;
+		.threshold {
+			padding-bottom: max(6vh, 1.25rem);
 		}
-		dd {
-			font-size: 0.82rem;
+		.t-title {
+			font-size: 1.45rem;
 		}
-		.actions {
-			margin-top: 0.8rem;
+	}
+	@media (max-width: 699px) {
+		.panel .text {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
 		}
-		.actions button {
-			padding: 0.7rem 0.6rem;
-			font-size: 0.68rem;
-			letter-spacing: 0.1em;
+		.facets {
+			padding-bottom: 0;
 		}
-		.text {
+		.facets-foot {
+			position: sticky;
+			bottom: 0;
+			padding-bottom: 0.9rem;
+			background: rgb(14, 12, 20);
+			box-shadow: 0 -16px 14px -8px rgb(14, 12, 20);
+		}
+		.label {
+			padding: 0.25rem 0.3rem;
+		}
+		.label .name {
+			font-size: 0.8rem;
+			letter-spacing: 0.18em;
+			margin-right: -0.18em;
+		}
+		.label:not(.below) .sub,
+		.label:not(.below) .name::after {
 			display: none;
 		}
-		.note {
-			margin-top: 0.6rem;
-			font-size: 0.66rem;
+		.label::before {
+			inset: -10px -18px;
+		}
+		.bar {
+			flex-wrap: wrap;
+		}
+		.search {
+			flex: 1 1 100%;
+		}
+		.seg {
+			flex: 1;
+		}
+		.seg button {
+			flex: 1;
+			padding: 0 0.4rem;
+		}
+		.sort-sheet select {
+			width: 100%;
+		}
+		.facets {
+			max-height: calc(100dvh - 12.25rem);
+			overflow-y: auto;
+			padding: 0.9rem;
+		}
+		.facet {
+			grid-template-columns: 1fr;
+			gap: 0.4rem;
 		}
 	}
-	/* a short screen on its side: six rows and the buttons must fit the height */
+	/* a short screen on its side: the panel stands at the right under the top bar, and everything must fit the height */
 	@media (max-height: 500px) {
+		.hint {
+			display: none;
+		}
+		.facets {
+			max-height: calc(100dvh - 9rem);
+			overflow-y: auto;
+			padding: 0.8rem 1rem 0;
+			gap: 0.6rem;
+		}
+		/* the sheet scrolls: its foot stays in view and shades the rows that pass under it */
+		.facets-foot {
+			position: sticky;
+			bottom: 0;
+			padding-bottom: 0.8rem;
+			background: rgb(14, 12, 20);
+			box-shadow: 0 -16px 14px -8px rgb(14, 12, 20);
+		}
+		.panel dl {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			grid-auto-flow: dense;
+			column-gap: 1rem;
+		}
+		.panel dl div.wide {
+			grid-column: 1 / -1;
+		}
+		.panel dt {
+			white-space: nowrap;
+		}
+		.panel dd :global(.cost) {
+			font-size: 0.9rem;
+		}
+		.filters.covered {
+			display: none;
+		}
+		.panel.k-pod {
+			width: min(21.25rem, 44vw);
+		}
+		.panel.k-pod dl {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			column-gap: 1rem;
+		}
+		/* two matchups a row: the names on one line, the bar and its number under them */
+		.panel.k-pod dl div {
+			grid-template-columns: 1fr auto;
+			grid-template-areas: "dt dt" "meter dd";
+			column-gap: 0.6rem;
+		}
+		.panel.k-pod dt {
+			grid-area: dt;
+			overflow: hidden;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+		}
+		.panel.k-pod dd {
+			grid-area: dd;
+			font-size: 0.875rem;
+		}
+		.panel.k-pod .meter {
+			grid-area: meter;
+			align-self: center;
+			margin: 0;
+		}
 		.panel {
-			padding: 0.75rem 1rem 0.7rem;
+			right: 0.75rem;
+			top: 3.9rem;
+			width: min(20rem, 42vw);
+			max-height: calc(100dvh - 4.6rem);
+			padding: 0.85rem 1rem 0.8rem;
+			transform: translate(14px, 0);
 		}
-		.panel h2 {
-			font-size: 1.05rem;
+		.panel.open {
+			transform: none;
 		}
-		.gems {
-			margin: 0.3rem 0 0.35rem;
-		}
-		dl div {
-			padding: 0.2rem 0;
-		}
-		.actions {
+		.panel dl {
 			margin-top: 0.5rem;
 		}
-		.actions button {
-			padding: 0.5rem 0.6rem;
+		.panel dl div {
+			min-height: 2rem;
+			padding: 0.15rem 0;
+		}
+		.actions {
+			margin-top: 0.7rem;
 		}
 		.note {
-			margin-top: 0.4rem;
+			margin-top: 0.5rem;
+		}
+		.threshold {
+			min-height: 70vh;
+		}
+		.t-title {
+			margin-top: 0.8rem !important;
+		}
+		.t-actions {
+			margin-top: 0.8rem;
 		}
 	}
-	@keyframes rise-up {
-		from {
-			opacity: 0;
-			transform: translate(50%, 24px);
+	/* interface motion only: the scene keeps moving */
+	@media (prefers-reduced-motion: reduce) {
+		.world :global(*),
+		.world :global(*::before),
+		.world :global(*::after) {
+			transition-duration: 0.01ms !important;
+			transition-delay: 0s !important;
+			animation-duration: 0.01ms !important;
+			animation-delay: 0s !important;
 		}
 	}
 </style>

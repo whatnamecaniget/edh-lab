@@ -708,6 +708,26 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
       text: c.x,
       actions: ["Add to deck", "Close"],
     });
+  /** Holds card i up in front of the eye and opens its panel. */
+  const hold = (i: number) => {
+    const m = new THREE.Matrix4();
+    swarm.mesh.getMatrixAt(i, m);
+    m.premultiply(vortex.matrixWorld);
+    selected = i;
+    focus.open(cards[i], m, foilish[i], swarm.thumb(i));
+    showPanel(cards[i], foilish[i]);
+    ctx.sfx("select");
+    hovered = -1;
+  };
+  /** Holds up the card d places on in the current order (the first one when none is held). */
+  const turn = (d: number): boolean => {
+    if (!matches) return false;
+    const n = focus.active && selected >= 0 && match[selected] ? (slotAll[selected] + d + matches) % matches : 0;
+    const i = cards.findIndex((_, j) => match[j] && slotAll[j] === n);
+    if (i < 0) return false;
+    hold(i);
+    return true;
+  };
   const MV_LABELS = ["Lands", "0", "1", "2", "3", "4", "5", "6", "7+"];
   recompute({ q: "", colors: [], types: [], mv: [], maxPrice: null, sort: "rank", mode: "vortex" });
   return {
@@ -752,15 +772,18 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
         return true;
       }
       if (hovered < 0) return false;
-      const m = new THREE.Matrix4();
-      swarm.mesh.getMatrixAt(hovered, m);
-      m.premultiply(vortex.matrixWorld);
-      selected = hovered;
-      focus.open(cards[hovered], m, foilish[hovered], swarm.thumb(hovered));
-      showPanel(cards[hovered], foilish[hovered]);
-      ctx.sfx("select");
-      hovered = -1;
+      hold(hovered);
       return true;
+    },
+    // without a pointer: Enter holds up the first card of the current order, the arrows (or a sideways swipe) the next
+    key(e) {
+      if (e.key === "ArrowRight") return turn(1);
+      if (e.key === "ArrowLeft") return turn(-1);
+      if (e.key === "Enter" && !focus.active) return turn(0);
+      return false;
+    },
+    step(d) {
+      if (focus.active) turn(d);
     },
     back() {
       if (!focus.active) return false;
