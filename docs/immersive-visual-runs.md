@@ -1,0 +1,129 @@
+# Immersive draft: visual and UI runs (brief for an orchestrating session)
+
+Written 2026-12-11 at the end of session 6. The owner starts a Sonnet session with this file and leaves it to run.
+You orchestrate; agents build and review. Work through the runs below in order, without waiting for him.
+This brief replaces `ops/ORCHESTRATOR.md` for this work: the draft is a prototype outside `ops/TASKS.md`.
+
+## Ground
+
+- Draft: branch `t/T-158-proto`, worktree `D:/Claude/edh-lab-proto`, route `/world/`. Never merge it to `main`.
+- Code: `apps/web/src/lib/world/` (world.ts engine and entry timing, hall.ts mark and gems, chaos.ts elements,
+  room.ts hall, shell.ts sealed core, stations.ts five sections, cards.ts card shader, fx.ts helpers and runes,
+  sound.ts) and `apps/web/src/routes/world/+page.svelte` (all the interface and its CSS).
+- Dev server: `cd D:/Claude/edh-lab-proto/apps/web && pnpm exec vite dev --port 5199`. If port 5199 already
+  answers, another session is serving the same worktree: use it, do not start a second.
+- Checking tools: `ops/immersive-tools/README.md` in this repo (screenshots in real Chrome, frame times, crops).
+- History, decisions and what the owner rejected: `docs/immersive-handoff.md`. Read "Decided by the owner" and
+  the dated round notes under it before the first run; read no more of it than a run needs.
+- Art and pictures live outside this repo in `D:/Claude/edh-lab-art` (its own private git repo; commit and push
+  there when you add pictures).
+
+## How to run each run
+
+1. One run at a time (they share files). For each: a builder agent (`model: "sonnet"`), then a reviewer agent that
+   did not write it (`model: "sonnet"`). Give both this file's "Rules" and the run's text.
+2. The builder works directly in `D:/Claude/edh-lab-proto` on `t/T-158-proto` (no extra worktree: the dev server
+   serves that folder).
+3. Done for a run means all of:
+   - `pnpm exec svelte-check --threshold error` in `apps/web`: 0 errors. `pnpm build` at the worktree root passes.
+     (`pnpm check` fails on formatting across the draft; that is known and not yours to fix.)
+   - Screenshots at 1440x900, 1920x900 and 390x844 (touch) of every view the run touches: no console errors, nothing
+     off the screen.
+   - Entry frame times still healthy (README) if the run touched anything drawn during the entry or in the hall.
+   - The reviewer LOOKED at the screenshots (Read on the .png files) and compared them with the "before" ones, and
+     says plainly what is better, what is worse and what is unchanged. Two rounds of changes at most, then move on
+     and note what is left.
+4. After each run: commit on `t/T-158-proto` and push; save before and after pictures under
+   `D:/Claude/edh-lab-art/visual-runs/<run>/` and push that repo; add a dated entry to "Log" at the bottom of this
+   file (what changed, what is still weak, anything the owner must decide), commit to `main`, push.
+5. If your context gets large, write where you are into "Log", push, and stop; the owner restarts with this file.
+
+Commit messages end with: `Co-Authored-By: Claude <noreply@anthropic.com>` naming the model that did the work.
+
+## Rules (learned from the owner in session 6; break none of them)
+
+- He judges by eye, in motion, and rejects anything that looks cheap. "Incredibly repetitive", "hot pixels",
+  "squiggles", "plain", "neon" were all rejections. Fewer, richer things beat many identical ones.
+- No repeated identical sprites or dots. Anything that sparkles must have shape and its own timing, and never be
+  a single bright pixel.
+- No soft additive layer (fog, haze, glow plane, light shaft) may pass through geometry: it shows as a hard line.
+- Never add or remove a light, or hide an object that holds one, after start-up: three.js rebuilds every material
+  and the picture freezes for seconds. Set intensity to 0 instead.
+- Nothing may be built or first painted during the entry: create it at start-up and reveal it (see
+  `Chaos.warm`, `Wordmark.prewarm`, `.hall-ui.pre`).
+- Approved and not to be re-tuned: the wordmark's look, the gyroscope, the plate lighting, the entry choreography
+  (`Mark.pose`, `Mark.ringSpin`), the hall's dim level and fog amount, the floor circle's gold. The magic in the
+  centre stays the brightest thing; the hall is dim and reacts to it.
+- The hall's floor lines and runes keep the circle's gold; they do not take a hovered gem's colour.
+- Runes are real Elder Futhark (`runesFor`, `strokeRune` in fx.ts). No invented squiggles.
+- Interface: modern (sans-serif, thin lines, dark glass, one gold accent). The world is fantasy. No stone tablets or
+  ornate frames in the interface. Copy: short, plain, sentence case; prices in EUR.
+- Do not spend Higgsfield credits (9.69 left; a reset is days away) and do not call ElevenLabs. Sound is settled
+  for now; leave `sound.ts` cues and the files in `static/proto/sfx/` alone unless a run says otherwise.
+- Phones: touch devices get lighter settings (`opts.lite`). Anything you add must have a lighter setting too.
+- Do not copy other people's designs or code without a licence that allows it. MIT is fine with its notice kept;
+  GPL code must not be copied in.
+
+## Runs, in order
+
+### Run 1: holospot test on the focused card
+Question to answer: does the MIT kit `dmitrykurash/holospot` (three.js foil materials and foil cards; built on our
+three.js version; its guide: https://raw.githubusercontent.com/dmitrykurash/holospot/main/AGENTS.md) give a
+clearly better foil than our shader on the card that flies to the camera in Collection (`Focus` in stations.ts)?
+- It wants `holo.render(scene, camera)` in place of the frame's render call; ours goes through two composers and
+  a wordmark pass (`World.loop`). Find the least invasive way (for example: draw the focused card with the kit in
+  its own pass over the finished frame, as the wordmark does).
+- Try it on the focused card only, for cards flagged foil. Compare side by side with today's shader, in stills at
+  two tilts, and measure the frame time with it on.
+- Keep it only if it looks clearly better AND costs under 2 ms a frame on the desktop AND the entry stays healthy.
+  Otherwise remove it completely and write down why. Keep the licence notice if it stays.
+- Either way, write the verdict in "Log" with the pictures' paths: the owner asked for this test by name.
+
+### Run 2: cards
+Our own shader (cards.ts), for every card in all sections, written from scratch on standard techniques:
+thickness with a visible edge and a proper back; a sheen that moves across the face as the card tilts; foil that
+follows the artwork's brightness instead of a flat rainbow wash; a soft shadow or contact darkening so cards sit in
+space; the sharper image when a card is close. 560 cards are drawn at once in Collection: measure, and keep the
+vortex smooth on the desktop and usable with `lite`.
+
+### Run 3: the five sections get the hall's atmosphere
+They sit in a black void with old ember dots (`stageBase` in stations.ts). Give each the same family of look as
+the hall (room.ts): dim stone, warm dust haze, the shaped sparkles and embers, real runes on the floor circle.
+Reuse Room's pieces; do not copy-paste them. Each section may differ in tone but must feel like one place.
+Remove the old ember dots from the sections.
+
+### Run 4: Pod and Lab placeholders
+Pod: plain light columns, flat confetti rectangles and box seats. Lab: plain glowing bars and box stones.
+Replace with things of the hall's quality made from what exists (carved pillar texture `hall-pillar*.webp`, the
+painted element sheets `fx-*.webp`, runes, the gyroscope model, gems as in hall.ts). The Lab chart must stay
+readable as a chart. No new image generation.
+
+### Run 5: whole-picture polish
+Depth of field that softens the far hall and keeps the subject sharp (off or cheaper with `lite`); a final colour
+grade that ties hall and sections together; check the break flash (it whitens the whole frame for an instant: tame
+it if it clips). Do not change the approved things listed in "Rules".
+
+### Run 6: interface
+A strict UI pass over `+page.svelte`, no 3D changes. Goal: top-shelf, production-looking, nothing that reads as
+a template.
+- Audit first, at 1440, 1920, 768 and 390: spacing rhythm, type scale, alignment, contrast, focus states, hit
+  areas (44 px on touch), states (hover, pressed, disabled, empty, loading), motion (timing and easing consistent),
+  and copy. List the gaps, then fix them.
+- Known gaps: the panels and the Collection filter bar predate the hall and do not match it; the gate text and
+  loading bar are bare; the minimap is a plain pentagon; the hover line under orb labels sits oddly with long
+  descriptions; four dead nav styles (glass, ring, dock, hud) and their CSS remain although only "line" is used:
+  remove them; `Esc` is the only way back on desktop besides a small button; the elevenlabs.io credit the free
+  plan requires is shown nowhere (add a quiet credits line or an "About" popover).
+- Use the frontend-design skill for direction. Keep to the interface rules above.
+- Accessibility: keyboard reachable, visible focus, labels on icon-only controls, reduced-motion respected for
+  interface motion (not the 3D).
+
+## Waiting for the owner's Higgsfield reset (do not start)
+
+The sealed core rebuilt in Blender from generated art, as the wordmark was (the shell in shell.ts is a stand-in);
+five element tablets and carved walls for the hall; animated element streams. Costs and the plan are in
+`docs/immersive-handoff.md` (search "PLAN for after the Higgsfield reset" and "CORE DECISION").
+
+## Log
+
+(newest first; one entry per run)

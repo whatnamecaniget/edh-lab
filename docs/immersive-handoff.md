@@ -1,6 +1,7 @@
 # Immersive 3D lab: handoff (2026-12-10)
 
-Next session: for phone layout read "Phone layout" below; for the logo read "Wordmark export handoff".
+NEXT (2026-12-11): the visual and UI runs are briefed in `docs/immersive-visual-runs.md`; an orchestrating session
+starts from that file. This file is the history and the owner's decisions.
 
 Start here in a new session. Plan and art direction: docs/immersive-3d.md. Higgsfield brief: docs/higgsfield-brief.md.
 
