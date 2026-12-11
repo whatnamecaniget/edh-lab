@@ -120,6 +120,17 @@ what is still off; he reviews in short rounds and corrects by eye, so check zoom
   reference; 9 and 10 are plain copies). 11 is contained (a closed wheel, gem to gem) but waits for his verdict.
   20 credits spent in all, 43.69 left. Agreed with him: build from painted or pre-rendered animated element textures
   on moving 3D layers, not from simple particles. Do not build it from repeated point sprites again.
+- BUILT 2026-12-11 (session 6, first round, owner has not seen it): `lib/world/chaos.ts` rewritten. Sequence the
+  owner asked for: one big core at the gate (painted vortex, `fx-core.webp`); on entry it is crushed and breaks; the
+  gems are thrown straight out, caught, pulled back wheeling two turns round the mark with their elements trailing
+  wide, then settle (`Mark.pose`, `GEM_INTRO` in hall.ts; timing in `World.enter`; `Chaos.burst / squeeze / fling`).
+  Settled: each gem feeds its element into a clockwise wheel through the gems, some lanes cut through the rings and
+  some run wide behind; rock and gold lumps turn in a painted dust disc behind the gyro; arcs and flashes.
+  Elements are painted sheets of 16 pieces each (`static/proto/fx-*.webp`), made by Higgsfield (16 credits, 27.69
+  left) and cut by `edh-lab-art/chaos-tex/make_atlas.py`; prompts beside it. Gems are faceted with their own shader
+  (`gemMaterial`). Pictures of each stage: `edh-lab-art/chaos-build/`.
+  Known weak points: the pieces still read as separate painted shapes more than as one flowing stream (image 4 has
+  continuous streams); motion only judged from stills.
 - Built 2026-12-10 (session 6): `lib/world/chaos.ts` replaces the placeholder shapes and the
   coloured stream dots. One shader draws light motes, water beads, dark blots, sparks (streaks along their motion),
   leaves and plant pieces, and earth crumbs as sprites sized in metres; rock lumps and metal slivers are small solid
