@@ -178,6 +178,23 @@ five element tablets and carved walls for the hall; animated element streams. Co
 
 (newest first; one entry per run)
 
+### 2026-12-11, Decks: real deck boxes (draft commits ac9497a, 086f3b3)
+
+- The plan (higgsfield-brief A6, immersive-3d.md) called for deck boxes; the Decks section had shown a card on a brass slab.
+  Now each deck is a box (new deckbox.ts): fluted pillar stone body, a lid with a seam and one of the pillar's rune bands, the
+  commander's art in an arched gold window, the deck's name as Elder Futhark on a plaque, a gold clasp with a cut gem in the
+  deck's colour, gold corners and foot. Selected box centred, lit, turned about 11 degrees; the others fall into shade. Phones
+  get fewer segments, no hinges or glint. Commander and Collection unchanged.
+- Builder Fable, reviewer Sonnet (found and fixed: long deck names cut mid-word in the plaque). Frames in Decks 1.21 to 1.32 ms
+  uncapped; entry unchanged (median 4.2 ms, one frame about 41 ms); first Decks visit about 90 to 100 ms worst frame, as before.
+- Pictures: `edh-lab-art/visual-runs/deckbox/` (`before/`, `after/`).
+- Still weak: boxes share one silhouette and gold (only art, gem, plaque and one of three lid bands differ); the selection glow is
+  a flat rectangle; side boxes are very dark; the card sheen reads as a grey haze over small dark art; the gold is brighter than
+  the hall's and the brass map streaks like wood grain; hover is dead over a box's roof and foot; the seventh box hides under the
+  panel at 1920; a colourless deck has no gem.
+- Owner decides: whether this is good enough or a Blender model (bevels, real hasp and hinges, sculpted lid) is worth it; whether
+  boxes should rest square on instead of turned 11 degrees; per-deck gems (all colours) versus one element gem.
+
 ### 2026-12-11, Run 7: review and tidy (draft commits b38bf81 to c8409b8)
 
 - A reviewer read chaos, room, shell, world, hall, sound, the page's touch code and (lightly) the later files; a builder
