@@ -207,7 +207,7 @@ export class World {
     this.loop();
     this.emit({ phase: "gate", progress: 1 });
     // fetched and built behind the gate: nothing waits for it
-    this.foil?.load(this.renderer, this.composer.renderTarget1).catch((e) => console.warn("foil kit left out", e));
+    this.foil?.load(this.renderer).catch((e) => console.warn("foil kit left out", e));
   }
 
   private build(tex: Textures, data: ProtoData) {
@@ -374,6 +374,7 @@ export class World {
     // the labels exist, unseen, from the gate on (see the page), so they are kept in step all along
     if (this.hud.phase === "hall" || this.hud.phase === "gate" || this.hud.phase === "intro") this.emitCallouts();
     this.aimFinish(t);
+    this.foil?.prime(this.renderer);
     for (const m of this.unlitForBloom) m.mesh.material = this.black;
     // cards give off no glow of their own while it is gathered
     cardShared.uGlowPass.value = 1;
@@ -382,6 +383,7 @@ export class World {
     cardShared.uExposure.value = this.renderer.toneMappingExposure;
     for (const m of this.unlitForBloom) m.mesh.material = m.material;
     this.composer.render(dt);
+    this.foil?.draw(this.renderer, this.camera);
     if (inHall || this.busy) {
       const wm = this.mark.wordmark;
       const orb = this.hud.phase === "hall" ? this.mark.hovered : -1;

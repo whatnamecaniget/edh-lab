@@ -52,7 +52,7 @@ export const cardShared = {
 };
 
 /** The finished frame is tone mapped (OutputPass): the reverse of it, so a picture keeps its own colours. Needs uExposure, uAcesIn and uAcesOut. */
-export const UNTONE = /* glsl */ `
+const UNTONE = /* glsl */ `
   vec3 untone(vec3 y){
     vec3 z = clamp(uAcesOut * min(y, vec3(0.97)), 0.0, 0.999);
     vec3 a = 0.983729 * z - 1.0, b = 0.432951 * z - 0.0245786, c = 0.238081 * z + 0.000090537;

@@ -1,11 +1,12 @@
 /**
- * The foil of the card held up: holospot's Prism Rainbow (MIT, see foil-kit/LICENSE) as the front of our own card,
- * drawn by the usual composer, with the card's picture printed on the foil. Fetched, built and compiled a step at a
- * time after the gate is up, so nothing waits for it; until it is `ready` a foil card shows the finish of cards.ts.
- * Desktop only: phones and tablets keep that finish.
+ * The foil of the card held up: holospot's Prism Rainbow (MIT, see foil-kit/LICENSE) on the front of our own card,
+ * with the card's picture printed on the foil. Its colours are the kit's own, so it is drawn over the finished frame,
+ * past the frame's tone mapping, grade, vignette and grain. Fetched, built and compiled a step at a time after the
+ * gate is up, so nothing waits for it; until it is `ready` a foil card shows the finish of cards.ts. Desktop only:
+ * phones and tablets keep that finish.
  */
 import * as THREE from "three";
-import { CARD_H, UNTONE, cardFaceGeometry, cardShared } from "./cards";
+import { CARD_H, cardFaceGeometry } from "./cards";
 
 /** The kit's holographic card look, with a brighter picture, softer spots and a rougher, wider rainbow. */
 const VALUES = {
@@ -23,8 +24,8 @@ const STUDIO = {
   flash: { sizeMm: 11, distanceM: 0.33, radiance: 1500, spd: "equal" },
 };
 const EXPOSURE = 2;
-/** How much of the card's own tilt the foil sees. */
-const TILT = 0.45;
+/** A hair inside the card beneath, whose smoothed outline then shows as the foil's edge. */
+const INSET = 0.994;
 const WIDE_MM = 63, HIGH_MM = 88;
 
 const VERTEX = /* glsl */ `
@@ -41,7 +42,7 @@ const VERTEX = /* glsl */ `
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }`;
 
-/** The kit's fragment shader, made to print our picture on its foil and to finish like the rest of the frame. */
+/** The kit's fragment shader, made to print our picture on its foil and to finish as the kit's own output does. */
 function adapt(source: string): string {
   const swap = (from: string, to: string, text: string) => {
     if (!text.includes(from)) throw new Error(`foil: the kit's shader has no "${from}"`);
@@ -51,9 +52,8 @@ function adapt(source: string): string {
   let s = `uniform vec3 uHoloCam;\n${source.replaceAll("cameraPosition", "uHoloCam")}`;
   s = swap(
     "void main() {",
-    `uniform sampler2D uArt; uniform vec4 uRect; vec3 gArt;
-    uniform float uExposure, uGlowPass; uniform mat3 uAcesIn, uAcesOut;
-    ${UNTONE}
+    `uniform sampler2D uArt; uniform vec4 uRect;
+    // the kit's tone curve (three's neutral one)
     vec3 neutralTone(vec3 c){
       float x = min(c.r, min(c.g, c.b));
       c -= x < 0.08 ? x - 6.25 * x * x : 0.04;
@@ -63,31 +63,20 @@ function adapt(source: string): string {
       c *= top / peak;
       return mix(c, vec3(top), 1.0 - 1.0 / (0.15 * (peak - top) + 1.0));
     }
-void main() {
-  // like every card, it gives off no glow of its own
-  if (uGlowPass > 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }`,
+void main() {`,
     s,
   );
   // inks over foil: white under the print where it is dark, thinner where it is light, so the foil follows the picture
   s = swap(
     "Print pr = printLayer(p, dUv);",
     `Print pr = printLayer(p, dUv);
-  { vec3 art = texture2D(uArt, uRect.xy + vUv * uRect.zw, -0.6).rgb;
-    pr.W = mix(0.3, 0.5, smoothstep(0.03, 0.6, dot(art, vec3(0.2126, 0.7152, 0.0722))));
-    pr.T2 = art; pr.onWhite = art * 1.2; gArt = art; }
-  // where the print is small type: the rules box and the name and type bars
-  float ink = smoothstep(0.42, 0.37, vUv.y) * smoothstep(0.05, 0.1, vUv.y) + smoothstep(0.37, 0.385, vUv.y) * smoothstep(0.455, 0.44, vUv.y) + smoothstep(0.875, 0.89, vUv.y) * smoothstep(0.962, 0.948, vUv.y);`,
+  { vec3 art = texture2D(uArt, uRect.xy + vUv * uRect.zw).rgb;
+    pr.W = mix(0.72, 0.32, smoothstep(0.03, 0.6, dot(art, vec3(0.2126, 0.7152, 0.0722))));
+    pr.T2 = art; pr.onWhite = art * 1.2; }`,
     s,
   );
-  // the grooves are rings round a point below the card, so the bands are wide arcs across it, picture included
-  s = swap("vec2 r = p - 0.5 * uCardSizeMm;", "vec2 r = p - uCardSizeMm * vec2(0.5, -0.25);", s);
-  // dark ink still lets the rainbow through (the black border does not), and the plain mirror is held back
-  s = swap("mix(Lc + Lpap + tint * (Lz + Lo)", "mix(Lc + Lpap + tint * Lz * 0.55 + max(tint, vec3(0.32 * smoothstep(0.007, 0.03, dot(gArt, vec3(0.2126, 0.7152, 0.0722))))) * Lo", s);
-  return swap("gl_FragColor = encodeCard(L);", `// never much darker than the print itself, however the light falls
-  vec3 shown = max(neutralTone(L * ${EXPOSURE.toFixed(1)}), gArt * 0.75);
-  // never so bright that the print is lost: tighter where it is type
-  shown = min(shown, mix(gArt * 1.3 + 0.35, gArt * 1.15 + 0.12, ink));
-  gl_FragColor = vec4(untone(shown), 1.0);`, s);
+  return swap("gl_FragColor = encodeCard(L);", `gl_FragColor = vec4(neutralTone(gamutMapLuma(L * ${EXPOSURE.toFixed(1)}, LUMA_SRGB)), 1.0);
+#include <colorspace_fragment>`, s);
 }
 
 const nextFrame = () => new Promise<void>((res) => requestAnimationFrame(() => setTimeout(res, 0)));
@@ -95,23 +84,45 @@ const nextFrame = () => new Promise<void>((res) => requestAnimationFrame(() => s
 export class FoilKit {
   ready = false;
   private gone = false;
-  private mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null;
-  /** The card now wearing the foil; its picture is followed as sharper ones arrive. */
-  private card: THREE.ShaderMaterial | null = null;
+  private readonly scene = new THREE.Scene();
+  /** The card now wearing the foil, until it is taken out of the scene. */
+  private card: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null;
   private fresh = true;
+  /** The one unseen draw still to be made, in a frame that the usual picture then covers. */
+  private first: (() => void) | null = null;
   private frame: (camera: THREE.Camera) => void = () => {};
   private release: () => void = () => {};
 
   /** Lay the foil on a card held up (a mesh of cardMesh). */
   wear(card: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>): void {
-    if (!this.ready || !this.mesh) return;
-    this.card = card.material;
+    if (!this.ready) return;
+    this.card = card;
     this.fresh = true;
-    card.add(this.mesh);
+    // nothing of the other finish may show round the edge
+    card.material.uniforms.uHolo.value = 0;
   }
 
-  /** `target` is the composer's: the shader is compiled for, and first drawn into, a small one like it. */
-  async load(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget): Promise<void> {
+  /** Call every frame before the picture is drawn. */
+  prime(renderer: THREE.WebGLRenderer): void {
+    if (!this.first) return;
+    renderer.setRenderTarget(null);
+    this.first();
+    this.first = null;
+  }
+
+  /** Call every frame once the picture is on the screen. */
+  draw(renderer: THREE.WebGLRenderer, camera: THREE.Camera): void {
+    if (this.card && !this.card.parent) this.card = null;
+    if (!this.card) return;
+    this.frame(camera);
+    const auto = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.setRenderTarget(null);
+    renderer.render(this.scene, camera);
+    renderer.autoClear = auto;
+  }
+
+  async load(renderer: THREE.WebGLRenderer): Promise<void> {
     const kit = await import("./foil-kit/engine.js");
     if (this.gone) return;
     await nextFrame();
@@ -152,22 +163,24 @@ export class FoilKit {
       uToMetres: { value: HIGH_MM / 1000 / CARD_H },
       uArt: { value: null as THREE.Texture | null },
       uRect: { value: new THREE.Vector4(0, 0, 1, 1) },
-      ...cardShared,
     };
-    const material = new THREE.ShaderMaterial({ name: built.name, vertexShader: VERTEX, fragmentShader: adapt(built.fragmentShader), uniforms, toneMapped: false });
+    // over everything on the screen, whatever depth the frame left there
+    const material = new THREE.ShaderMaterial({ name: built.name, vertexShader: VERTEX, fragmentShader: adapt(built.fragmentShader), uniforms, toneMapped: false, depthTest: false, depthWrite: false });
     built.dispose();
     const mesh = new THREE.Mesh(cardFaceGeometry(), material);
     mesh.raycast = () => {};
+    mesh.matrixAutoUpdate = false;
+    mesh.frustumCulled = false;
+    const full = new THREE.Matrix4(), inset = new THREE.Matrix4().makeScale(INSET, INSET, 1);
 
-    // compiled off the main thread, for a target like the one it will be drawn into
-    const small = new THREE.WebGLRenderTarget(32, 32, { type: target.texture.type, samples: target.samples });
-    const scene = new THREE.Scene();
+    // compiled off the main thread, for the screen it will be drawn to
+    const scene = this.scene;
     const eye = new THREE.PerspectiveCamera(42, 1, 0.1, 10);
     eye.position.set(0, 0, 3.6);
     eye.updateMatrixWorld();
     scene.add(mesh);
     const was = renderer.getRenderTarget();
-    renderer.setRenderTarget(small);
+    renderer.setRenderTarget(null);
     const compiled = renderer.compileAsync(scene, eye);
     renderer.setRenderTarget(was);
     await compiled;
@@ -182,24 +195,22 @@ export class FoilKit {
       return [e[0], e[4], e[8], e[1], e[5], e[9], e[2], e[6], e[10]];
     };
     let last = performance.now() / 1000;
-    const rel = new THREE.Quaternion(), soft = new THREE.Quaternion();
-    const lean = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.045, -0.08, 0));
     this.frame = (camera) => {
       const now = performance.now() / 1000;
       const card = this.card;
       if (card) {
-        uniforms.uArt.value = card.uniforms.uMap.value as THREE.Texture;
-        uniforms.uRect.value.copy(card.uniforms.uRect.value as THREE.Vector4);
-      }
-      mesh.matrixWorld.decompose(at, turn, scale);
+        uniforms.uArt.value = card.material.uniforms.uMap.value as THREE.Texture;
+        uniforms.uRect.value.copy(card.material.uniforms.uRect.value as THREE.Vector4);
+        full.copy(card.matrixWorld);
+      } else full.identity();
+      mesh.matrixWorld.multiplyMatrices(full, inset);
+      full.decompose(at, turn, scale);
       camera.matrixWorld.decompose(eyeAt, camTurn, unused);
       // how many of the world's units make one metre of the kit's card
       const unit = (CARD_H * scale.x) / (HIGH_MM / 1000);
       const cam = eyeAt.sub(at).divideScalar(unit).toArray();
       uniforms.uHoloCam.value.fromArray(cam);
-      // the foil answers the card's tilt at under half strength, so a band of it stays on the card at every tilt
-      soft.identity().slerp(rel.copy(camTurn).invert().multiply(turn), TILT).premultiply(lean);
-      model.makeRotationFromQuaternion(soft.premultiply(camTurn));
+      model.makeRotationFromQuaternion(turn);
       // the rig of lights travels with the eye
       kit.computeLights(STUDIO, { mode: "tilt", pad: { x: 0, y: 0 } }, "black", camTurn, cam, lights);
       for (let i = 0; i < 4; i++) if (lights.type[i] !== 0) tables.ensureLayer(kit.SPD_IDS[lights.spd[i]] ?? "equal");
@@ -221,22 +232,6 @@ export class FoilKit {
       material.uniformsNeedUpdate = true;
     };
 
-    // Windows builds the last of the program at the first draw: that draw is made here, unseen, on the small target
-    this.frame(eye);
-    renderer.setRenderTarget(small);
-    renderer.render(scene, eye);
-    renderer.setRenderTarget(was);
-    const program = (renderer.properties.get(material) as { currentProgram?: { diagnostics?: { runnable: boolean } } }).currentProgram;
-    if (program?.diagnostics?.runnable === false) throw new Error("foil: the shader does not build here");
-    await nextFrame();
-
-    scene.remove(mesh);
-    small.dispose();
-    this.fresh = true;
-    this.card = null;
-    mesh.onBeforeRender = (_r, _s, camera) => {
-      if (cardShared.uGlowPass.value < 0.5) this.frame(camera);
-    };
     this.release = () => {
       material.dispose();
       mesh.geometry.dispose();
@@ -244,7 +239,18 @@ export class FoilKit {
       env.dispose();
     };
     if (this.gone) return this.release();
-    this.mesh = mesh;
+    // Windows builds the last of the program at the first draw: that draw is made before the next frame's picture
+    scene.matrixWorldAutoUpdate = false;
+    await new Promise<void>((res) => {
+      this.first = () => {
+        this.frame(eye);
+        renderer.render(scene, eye);
+        res();
+      };
+    });
+    const program = (renderer.properties.get(material) as { currentProgram?: { diagnostics?: { runnable: boolean } } }).currentProgram;
+    if (program?.diagnostics?.runnable === false) throw new Error("foil: the shader does not build here");
+    this.fresh = true;
     this.ready = true;
   }
 
