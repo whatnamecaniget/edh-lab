@@ -178,6 +178,18 @@ five element tablets and carved walls for the hall; animated element streams. Co
 
 (newest first; one entry per run)
 
+### 2026-12-11, Run 2b: Collection vortex (your call)
+
+- Today's vortex stays the default. A second layout is behind `?vortex=storm`; open both and compare in motion:
+  http://localhost:5199/world/?auto=1&station=1 and http://localhost:5199/world/?auto=1&station=1&vortex=storm
+- Storm: arms per colour with dark lanes, cards upright and facing you, the gyroscope visible through the middle,
+  far side darkened, a tidy row for ten cards or fewer. Much easier to read on the desktop. Why it is not the default:
+  the outer flanks (and the whole thing on a phone or upright tablet) look like regular combs, it has less energy
+  than today's, and cards are harder to catch under the pointer (24 of about 38 probed).
+- Frames, uncapped: 1.4 ms against 1.05 ms today (touch 1.2 against 1.0).
+- Pictures: `edh-lab-art/visual-runs/run2b/` (`before-*` today, `after-*` storm).
+- Owner decides: storm or today's (the other one then gets removed); whether phones should show fewer cards.
+
 ### 2026-12-11, Run 2: cards
 
 - Changed (cards.ts, stations.ts, world.ts): cards are thin rounded solids with a lit paper edge and our own back
