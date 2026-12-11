@@ -43,24 +43,13 @@ function spokesTexture(size = 2048): THREE.CanvasTexture {
       g.save();
       g.rotate(((i + 0.5) / BAYS) * Math.PI * 2);
       // two rails with runes between them, from just outside the circle to the pillar's foot
-      for (const off of [-0.012, 0.012]) {
+      for (const off of [-0.021, 0.021]) {
         g.lineWidth = 2 * lw;
         g.beginPath();
         g.moveTo(0.47 * R, off * R);
         g.lineTo(0.93 * R, off * R);
         g.stroke();
       }
-      // a word in runes, marching from the pillar toward the circle
-      const word = runesFor(`${SPOKE_WORDS[i]} ${SPOKE_WORDS[(i + 5) % BAYS]}`);
-      g.lineWidth = 2.4 * lw;
-      g.lineJoin = "round";
-      word.forEach((rune, k) => {
-        g.save();
-        g.translate((0.9 - k * 0.031) * R, 0);
-        g.rotate(-Math.PI / 2);
-        strokeRune(g, rune, 0.011 * R, 0.019 * R);
-        g.restore();
-      });
       g.lineWidth = 2.5 * lw;
       g.beginPath();
       g.arc(0.955 * R, 0, 0.022 * R, 0, Math.PI * 2);
@@ -77,7 +66,38 @@ function spokesTexture(size = 2048): THREE.CanvasTexture {
   return t;
 }
 
+/** A long strip of rune words, repeating end to end; it is slid along each floor line toward the circle. */
+function runeStripTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 2048;
+  c.height = 64;
+  const g = c.getContext("2d") as CanvasRenderingContext2D;
+  const runes = runesFor(SPOKE_WORDS.join(" "));
+  const step = c.width / runes.length;
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  for (const [blur, lw, alpha] of [[5, 3, 0.5], [0, 1, 1]]) {
+    g.filter = blur ? `blur(${blur}px)` : "none";
+    g.strokeStyle = `rgba(255,255,255,${alpha})`;
+    g.lineWidth = 3 * lw;
+    runes.forEach((rune, k) => {
+      g.save();
+      g.translate((k + 0.5) * step, 32);
+      g.rotate(-Math.PI / 2);
+      strokeRune(g, rune, 26, Math.min(40, step * 0.7));
+      g.restore();
+    });
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+
 export class Room {
+  /** The runes travelling along the floor lines. */
+  private runeFlow!: THREE.ShaderMaterial;
   readonly group = new THREE.Group();
   /** 0 to 1: how awake the hall's gold and rune lines are (follows the mark's energy). */
   energy = 0;
@@ -247,6 +267,47 @@ export class Room {
     lines.rotation.x = -Math.PI / 2;
     lines.position.y = 0.018;
     g.add(lines);
+
+    // between each pair of rails, runes travel from the pillar in to the circle, with a slow wave of light on them
+    const R = PILLAR_R * 1.05;
+    const len = 0.44 * R;
+    this.runeFlow = new THREE.ShaderMaterial({
+      uniforms: { uMap: { value: runeStripTexture() }, uTime: { value: 0 }, uOpacity: { value: 0 }, uColor: { value: GOLD.clone() }, uRepeat: { value: (len / 0.55) / 32 } },
+      vertexShader: "attribute float aPhase; varying vec2 vUv; varying float vPhase; void main(){ vUv = uv; vPhase = aPhase; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: /* glsl */ `
+        uniform sampler2D uMap; uniform float uTime, uOpacity, uRepeat; uniform vec3 uColor;
+        varying vec2 vUv; varying float vPhase;
+        void main(){
+          // uv.x runs from the circle (0) out to the pillar (1); sliding the picture outward in uv moves the runes inward
+          float a = texture2D(uMap, vec2((vUv.x + uTime * 0.045) * uRepeat + vPhase, vUv.y)).a;
+          float ends = smoothstep(0.0, 0.12, vUv.x) * (1.0 - smoothstep(0.86, 1.0, vUv.x));
+          float wave = 0.55 + 0.45 * sin((vUv.x + uTime * 0.16) * 9.0 + vPhase * 20.0);
+          gl_FragColor = vec4(uColor * a * ends * wave * uOpacity, 1.0);
+        }`,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const pos: number[] = [], uv: number[] = [], phase: number[] = [], index: number[] = [];
+    for (let i = 0; i < BAYS; i++) {
+      const a = ((i + 0.5) / BAYS) * Math.PI * 2;
+      const cx = Math.cos(a), cz = Math.sin(a);
+      const r0 = 0.48 * R, r1 = r0 + len, w = 0.25;
+      // corners: inner-left, inner-right, outer-left, outer-right
+      for (const [r, s, u, v] of [[r0, -w, 0, 0], [r0, w, 0, 1], [r1, -w, 1, 0], [r1, w, 1, 1]]) {
+        pos.push(cx * r - cz * s, 0.021, cz * r + cx * s);
+        uv.push(u, v);
+        phase.push(i * 0.137);
+      }
+      index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2);
+    }
+    const flowGeo = new THREE.BufferGeometry();
+    flowGeo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    flowGeo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    flowGeo.setAttribute("aPhase", new THREE.Float32BufferAttribute(phase, 1));
+    flowGeo.setIndex(index);
+    this.runeFlow.side = THREE.DoubleSide;
+    g.add(new THREE.Mesh(flowGeo, this.runeFlow));
   }
 
   private readonly hazes: { sprite: THREE.Sprite; base: THREE.Color; k: number }[] = [];
@@ -415,6 +476,9 @@ export class Room {
     this.pillarMat.emissive.copy(this.lean);
     this.pillarMat.emissiveIntensity = lit * 0.22;
     this.air(dt, t, lit);
+    this.runeFlow.uniforms.uTime.value = t;
+    this.runeFlow.uniforms.uOpacity.value = Math.min(1.6, lit * 1.1);
+    (this.runeFlow.uniforms.uColor.value as THREE.Color).copy(GOLD).multiply(this.lean);
     this.glows.forEach((m, i) => {
       // each emblem breathes at its own pace; the floor lines (last) run steadier
       const own = i === this.glows.length - 1 ? 1 : 0.6 + 0.4 * Math.sin(t * 0.5 + i * 1.9);
