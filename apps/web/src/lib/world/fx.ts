@@ -198,6 +198,15 @@ const lineMats = new Set<LineMaterial>();
 export function setLineResolution(w: number, h: number): void {
   for (const m of lineMats) m.resolution.set(w, h);
 }
+/** Frees the fat lines under `root` and stops tracking their materials. */
+export function releaseLines(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    if (!(o instanceof Line2)) return;
+    lineMats.delete(o.material);
+    o.geometry.dispose();
+    o.material.dispose();
+  });
+}
 
 /** A flickering lightning bolt between two points (fat line, additive, HDR colour so it blooms). */
 export class Bolt {
@@ -206,11 +215,14 @@ export class Bolt {
   readonly mat: LineMaterial;
   private readonly n: number;
   private readonly arr: Float32Array;
+  /** What the line shader reads: start and end of each segment, rewritten in place (a new buffer for every frame would pile up on the GPU). */
+  private readonly pairs: THREE.InterleavedBuffer;
   private readonly rnd = mulberry32(Math.floor(Math.random() * 1e9));
   constructor(color: THREE.Color, width = 2, n = 22, boost = 3) {
     this.n = n;
     this.arr = new Float32Array(n * 3);
     this.geo.setPositions(this.arr);
+    this.pairs = (this.geo.attributes.instanceStart as THREE.InterleavedBufferAttribute).data;
     this.mat = new LineMaterial({ linewidth: width, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     this.mat.color = color.clone().multiplyScalar(boost);
     lineMats.add(this.mat);
@@ -235,7 +247,21 @@ export class Bolt {
       this.arr[i * 3 + 1] = a.y + d.y * u + (p1.y * o1 + p2.y * o2) * env * len * 0.25;
       this.arr[i * 3 + 2] = a.z + d.z * u + (p1.z * o1 + p2.z * o2) * env * len * 0.25;
     }
-    this.geo.setPositions(this.arr);
+    // the same pairs LineGeometry.setPositions would make: point i to point i + 1
+    const pairs = this.pairs.array as Float32Array;
+    const arr = this.arr;
+    for (let i = 0; i < (this.n - 1) * 3; i += 3) {
+      const j = 2 * i;
+      pairs[j] = arr[i];
+      pairs[j + 1] = arr[i + 1];
+      pairs[j + 2] = arr[i + 2];
+      pairs[j + 3] = arr[i + 3];
+      pairs[j + 4] = arr[i + 4];
+      pairs[j + 5] = arr[i + 5];
+    }
+    this.pairs.needsUpdate = true;
+    this.geo.computeBoundingBox();
+    this.geo.computeBoundingSphere();
   }
   set opacity(v: number) {
     this.mat.opacity = v;

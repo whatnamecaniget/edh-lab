@@ -147,6 +147,7 @@ onMount(() => {
       world = new World(canvas, base, (h) => (hud = h), { quality: p.has("q") ? Number(p.get("q")) : undefined, lite, storm: p.get("vortex") === "storm" });
       if (window.matchMedia("(pointer: coarse)").matches) world.setPointer(0, 0, true);
       await world.init();
+      if (!alive) return;
       if (p.has("fps")) statsTimer = setInterval(() => (stats = world?.stats ?? null), 500);
       if (p.has("auto")) await world.enter();
       const st = p.get("station");

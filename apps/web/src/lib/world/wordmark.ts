@@ -236,6 +236,18 @@ export class Wordmark {
     this.alpha = alpha;
   }
 
+  /** Frees the picture it is drawn into and what it is built from. */
+  dispose(): void {
+    this.target.dispose();
+    this.quad.geometry.dispose();
+    this.quad.material.dispose();
+    this.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      mesh.geometry?.dispose();
+      for (const m of Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : []) m.dispose();
+    });
+  }
+
   render(renderer: THREE.WebGLRenderer, camera: THREE.Camera): void {
     if (this.alpha <= 0.001) return;
     renderer.getDrawingBufferSize(this.size);

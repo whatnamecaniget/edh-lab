@@ -342,7 +342,9 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
   const focus = new Focus(g, ctx);
   /** An upright screen is too narrow for the full wall or curve at their usual distance. */
   const upright = ctx.upright;
-  const cols = () => (upright() ? 5 : 9);
+  // read once for each layout: asking the page for its size for every card is slow
+  let colCount = upright() ? 5 : 9;
+  const cols = () => colCount;
   const recompute = (f: CollectionFilter) => {
     const q = f.q.trim().toLowerCase();
     const allowed = new Set(f.colors.map((c) => c.toUpperCase()));
@@ -647,6 +649,7 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
     core.group.position.lerp(middle, Math.min(1, dt * 3));
   };
   const layout = (dt: number, t: number) => {
+    colCount = upright() ? 5 : 9;
     // the storm slows under the pointer, so that a card can be caught
     calm += ((storm && (hovered >= 0 || focus.active) ? 1 : 0) - calm) * Math.min(1, dt * 6);
     const pace = 1 - 0.88 * calm;
@@ -929,7 +932,8 @@ function fanStation(opts: {
       spot.target.position.copy(selNode.position).add(holder.position);
     },
     hover() {
-      const hit = ctx.raycaster.intersectObjects(meshes, false)[0];
+      // a card put away (out of the fan's reach) is not drawn, so it cannot be pointed at either
+      const hit = ctx.raycaster.intersectObjects(meshes, false).find((h) => h.object.parent?.visible !== false);
       const id = hit ? (hit.object.userData.index as number) : -1;
       if (id !== hovered && id >= 0 && id !== sel) ctx.sfx("rustle");
       hovered = id;

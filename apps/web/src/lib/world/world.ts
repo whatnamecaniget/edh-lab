@@ -6,7 +6,7 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { type ProtoData, cardShared, loadBack, warmCard } from "./cards";
 import { FoilKit } from "./foil";
-import { MANA, Tweens, ease, makeParticles, setLineResolution } from "./fx";
+import { MANA, Tweens, ease, makeParticles, releaseLines, setLineResolution } from "./fx";
 import { Chaos } from "./chaos";
 import { GEM_INTRO, GEM_REST, Mark, ORB_KEYS, type Textures, circleLayers, floorWithCircle, loadTextures, polishFloor, turnCircles } from "./hall";
 import { DepthBlurPass, FinishPass } from "./post";
@@ -94,6 +94,9 @@ export class World {
   private stations: Station[] = [];
   private hud: Hud = { phase: "loading", station: -1, callouts: [], panel: null, passing: false, progress: 0, wordmark: false, anchors: [] };
   private busy = false;
+  /** A section is being left (its exit has run, the next view is not up yet): its keys do nothing. */
+  private leaving = false;
+  private disposed = false;
   private raf = 0;
   private last = performance.now();
   private time = 0;
@@ -189,6 +192,8 @@ export class World {
       fetch(`${this.base}/proto/cards.json`).then((r) => r.json() as Promise<ProtoData>),
       loadBack(),
     ]);
+    // left while still loading: build nothing, start nothing
+    if (this.disposed) return;
     this.emit({ progress: 0.6 });
     this.build(tex, data);
     this.resize();
@@ -659,6 +664,8 @@ export class World {
     if (this.busy || this.hud.phase === "gate" || this.hud.phase === "intro" || this.hud.phase === "loading") return;
     if (i === this.hud.station && this.hud.phase === "station") return;
     this.busy = true;
+    // the label that was clicked is gone without a pointerleave: let the gem go
+    this.domHover = -1;
     this.sound.play("whoosh");
     if (this.hud.phase === "hall") {
       const orb = this.mark.orbWorld(i, new THREE.Vector3());
@@ -668,6 +675,7 @@ export class World {
       await this.enterGem(i, orb, 0.74);
     } else {
       const cur = this.stations[this.hud.station];
+      this.leaving = true;
       cur?.exit();
       // forward, never back: behind a section's usual view stand the pillars the eye came in between
       this.fly(this.camPos.clone().lerp(this.camTarget, 0.22), this.camTarget.clone(), 0.75, ease.in);
@@ -679,24 +687,31 @@ export class World {
     this.camPos.y += 0.35;
     this.camTarget.copy(st.view.target);
     this.stations.forEach((s, j) => s.show(j === i));
+    this.leaving = false;
     this.emit({ phase: "station", station: i, callouts: [], anchors: [] });
     st.enter();
     this.sound.play("chime");
     await Promise.all([this.leaveGem(), this.fly(st.view.pos, st.view.target, 1.4, ease.out)]);
+    // the screen may have been turned during the flight (resize does not move the camera while it flies): frame it for the shape it has now
+    this.camPos.copy(st.view.pos);
+    this.camTarget.copy(st.view.target);
     this.busy = false;
   }
 
   async home() {
     if (this.busy || this.hud.phase !== "station") return;
     this.busy = true;
+    this.domHover = -1;
     this.sound.play("whoosh");
     const from = this.hud.station;
+    this.leaving = true;
     this.stations[from]?.exit();
     this.fly(this.camPos.clone().lerp(this.camTarget, 0.22), this.camTarget.clone(), 0.75, ease.in);
     await this.enterGem(from, this.camTarget.clone(), 0.45);
     this.camPos.copy(this.hallView.pos).add(new THREE.Vector3(0, 0, -6));
     this.camTarget.copy(this.hallView.target);
     for (const s of this.stations) s.show(false);
+    this.leaving = false;
     this.emit({ phase: "hall", station: -1, panel: null, anchors: [] });
     await Promise.all([this.leaveGem(), this.fly(this.hallView.pos, this.hallView.target, 1.3, ease.out)]);
     this.busy = false;
@@ -720,10 +735,10 @@ export class World {
       return true;
     }
     if (e.key === "Escape" || e.key === "Backspace") {
-      if (this.hud.phase === "station" && !this.stations[this.hud.station]?.back?.()) this.home();
+      if (this.hud.phase === "station" && !this.leaving && !this.stations[this.hud.station]?.back?.()) this.home();
       return true;
     }
-    if (this.hud.phase === "station") return this.stations[this.hud.station]?.key?.(e) ?? false;
+    if (this.hud.phase === "station" && !this.leaving) return this.stations[this.hud.station]?.key?.(e) ?? false;
     return false;
   }
 
@@ -745,12 +760,26 @@ export class World {
   }
 
   dispose() {
+    this.disposed = true;
     cancelAnimationFrame(this.raf);
     window.removeEventListener("resize", this.resize);
+    this.sound.dispose();
     // the composer does not dispose its passes: the blur and finishing passes hold targets of their own
     this.foil?.dispose();
     for (const pass of this.composer?.passes ?? []) pass.dispose();
+    for (const pass of this.bloomComposer?.passes ?? []) pass.dispose();
     this.composer?.dispose();
+    this.bloomComposer?.dispose();
+    this.mark?.wordmark.dispose();
+    // the bolts' line materials are also listed in fx.ts, which would otherwise keep every visit's
+    releaseLines(this.scene);
+    this.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      mesh.geometry?.dispose();
+      for (const m of Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : []) m.dispose();
+    });
+    this.black.dispose();
     this.renderer.dispose();
+    this.renderer.forceContextLoss();
   }
 }

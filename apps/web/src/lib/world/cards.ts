@@ -474,10 +474,14 @@ let singleGeo: THREE.BufferGeometry | null = null;
 export function cardMesh(img: string | null): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
   const mesh = new THREE.Mesh(cardGeo(), cardMaterial(null));
   if (img)
-    loadTexture(img).then((t) => {
-      mesh.material.uniforms.uMap.value = t;
-      mesh.material.uniforms.uHas.value = 1;
-    });
+    loadTexture(img)
+      .then((t) => {
+        mesh.material.uniforms.uMap.value = t;
+        mesh.material.uniforms.uHas.value = 1;
+      })
+      .catch(() => {
+        // no picture: the card keeps its back
+      });
   return mesh;
 }
 

@@ -67,8 +67,27 @@ export class Sound {
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   muted = false;
+  private dead = false;
+  /** Leaving the page: the hall's loop stops and the audio device is let go. */
+  dispose(): void {
+    this.dead = true;
+    try {
+      this.ambience?.stop();
+    } catch {
+      // never started
+    }
+    this.ambience = null;
+    const ctx = this.ctx;
+    this.ctx = null;
+    this.master = null;
+    this.noise = null;
+    this.ready = null;
+    this.files = null;
+    this.buffers.clear();
+    ctx?.close().catch(() => {});
+  }
   start(): void {
-    if (this.ctx) return;
+    if (this.ctx || this.dead) return;
     const ctx = new AudioContext();
     this.ctx = ctx;
     this.master = ctx.createGain();
