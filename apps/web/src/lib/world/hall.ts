@@ -21,9 +21,12 @@ export interface Textures {
 }
 
 /** Seconds from the core breaking to the gems resting in their places. */
-export const GEM_INTRO = 4.6;
-const GEM_HELD = 0.85;
+export const GEM_INTRO = 5.2;
+/** After this long the entry curves have died away and only the resting sway is left. */
+export const GEM_REST = 12;
+const GEM_HELD = 0.95;
 const GEM_FAR = 6.4;
+const GEM_TURNS = 2.5;
 
 /**
  * A cut gem that carries its own light: each flat facet is shaded by how it faces the viewer and three small
@@ -201,8 +204,7 @@ export class Mark {
   readonly orbGlows: THREE.Sprite[] = [];
   private readonly orbStars: THREE.Sprite[] = [];
   /**
-   * Seconds since the big core broke. The gems are thrown straight out, caught, pulled back in while they wheel
-   * round the mark, then slow into their places. Infinity: at rest.
+   * Seconds since the big core broke (see pose and ringSpin). Infinity: at rest.
    */
   introT = Number.POSITIVE_INFINITY;
   readonly orbLights: THREE.PointLight[] = [];
@@ -255,32 +257,59 @@ export class Mark {
   orbWorld(i: number, out = new THREE.Vector3()): THREE.Vector3 {
     return this.orbs[i].getWorldPosition(out);
   }
-  /** Where gem i is, relative to the mark, at this moment of the entry. */
-  private pose(i: number, out: THREE.Vector3): THREE.Vector3 {
+  /**
+   * Where gem i is, relative to the mark. Entry: thrown straight out; caught and straining; then it gives in and
+   * spirals inward in one movement, fast at first, slowing as it nears its place, running a little past it and
+   * swaying back. At rest it never quite stops: a small slow sway round its place.
+   */
+  private pose(i: number, t: number, out: THREE.Vector3): THREE.Vector3 {
     const T = this.introT;
     const home = this.orbHome[i];
-    if (T >= GEM_INTRO) return out.copy(home);
     const rest = Math.hypot(home.x, home.y);
-    let r: number;
-    let k = 0;
-    if (T < 0.4) r = GEM_FAR * (1 - (1 - T / 0.4) ** 3);
-    else if (T < GEM_HELD) {
-      // caught by something unseen: it strains and trembles where it stopped
-      const u = (T - 0.4) / (GEM_HELD - 0.4);
-      r = GEM_FAR + Math.sin(T * 70 + i) * 0.06 * (1 - u) - u * u * 0.25;
-    } else {
-      k = (T - GEM_HELD) / (GEM_INTRO - GEM_HELD);
-      const pull = Math.min(1, k / 0.5);
-      const inward = rest * 0.72;
-      r = k < 0.5 ? GEM_FAR - 0.25 + (inward - GEM_FAR + 0.25) * (pull * pull * (3 - 2 * pull)) : inward + (rest - inward) * (1 - (1 - (k - 0.5) / 0.5) ** 3);
+    // the small sway that never stops
+    let turn = Math.sin(t * 0.42 + i * 1.9) * 0.03;
+    let r = rest + Math.sin(t * 0.33 + i * 2.7) * 0.045;
+    let z = home.z;
+    if (T < GEM_HELD) {
+      turn = GEM_TURNS * Math.PI * 2;
+      z = 0.25;
+      if (T < 0.4) r = GEM_FAR * (1 - (1 - T / 0.4) ** 3);
+      else {
+        // caught by something unseen: it strains outward and trembles where it stopped
+        const u = (T - 0.4) / (GEM_HELD - 0.4);
+        r = GEM_FAR + Math.sin(T * 70 + i) * 0.07 * (1 - u * 0.5) + Math.sin(u * Math.PI) * 0.18;
+      }
+    } else if (Number.isFinite(T)) {
+      const u = T - GEM_HELD;
+      // spin and pull are one curve: both start from rest, peak at once, and die away together
+      const left = Math.exp(-((u / 1.05) ** 1.45));
+      const pulled = Math.exp(-((u / 0.8) ** 1.45));
+      // past its place, then swaying back
+      const s = Math.max(0, u - 2.0);
+      const sway = Math.sin(s * 1.9) * Math.exp(-s / 1.7);
+      turn = turn * (1 - left) + GEM_TURNS * Math.PI * 2 * left - 0.34 * sway;
+      r = r + (GEM_FAR - rest) * pulled - 0.45 * Math.sin(Math.min(1, u / 2.4) * Math.PI) * (1 - pulled) + 0.12 * sway;
+      z = 0.25 + (home.z - 0.25) * (1 - pulled);
     }
-    // two full turns clockwise, starting from rest, fastest early, long slowing; ends exactly at home
-    const turned = 1 - (1 - k ** 1.5) ** 3;
-    const a = ORB_ANGLES[i] + Math.PI * 4 * (1 - turned);
-    const lift = k * k * (3 - 2 * k);
-    return out.set(Math.cos(a) * r, Math.sin(a) * r, 0.25 + (home.z - 0.25) * lift);
+    const a = ORB_ANGLES[i] + turn;
+    return out.set(Math.cos(a) * r, Math.sin(a) * r, z);
+  }
+  /**
+   * The rings drive the entry: racing after the break, braked hard to a stop (which is what catches the gems),
+   * thrown into reverse (which pulls the gems in), then easing down to their usual slow turn.
+   */
+  private ringSpin(): number {
+    const T = this.introT;
+    if (!Number.isFinite(T)) return -1;
+    if (T < 0.3) return 16;
+    if (T < GEM_HELD - 0.15) return 16 * (1 - (T - 0.3) / (GEM_HELD - 0.45)) ** 2;
+    if (T < GEM_HELD) return 0;
+    const u = T - GEM_HELD;
+    const rev = Math.min(1, u / 0.35);
+    return -(1 + 15 * Math.exp(-((u / 1.3) ** 1.45))) * rev * rev * (3 - 2 * rev);
   }
   update(dt: number, t: number): void {
+    this.gyro.spin = this.ringSpin();
     this.gyro.update(dt, t);
     const s = Math.max(0.0001, this.appear);
     this.gyro.group.scale.setScalar(s);
@@ -289,8 +318,7 @@ export class Mark {
       this.hoverAmt[i] += ((this.hovered === i ? 1 : 0) - this.hoverAmt[i]) * Math.min(1, dt * 8);
       const h = this.hoverAmt[i];
       const o = this.orbs[i];
-      this.pose(i, o.position);
-      if (this.introT >= GEM_INTRO) o.position.y += Math.sin(t * 1.3 + i * 1.7) * 0.06;
+      this.pose(i, t, o.position);
       o.position.z += h * 0.35;
       o.scale.setScalar(Math.max(0.0001, this.orbOut) * (1 + h * 0.35));
       o.rotation.y += dt * 0.6;
@@ -368,7 +396,8 @@ export async function loadTextures(base: string, lite = false): Promise<Textures
     if (m?.name === "socket") m.emissiveIntensity = 5;
   });
   const glow = glowTexture();
-  const fx = await Promise.all(["light", "water", "shadow", "fire", "growth", "dust", "core"].map((n) => loadTex(`${base}/proto/fx-${n}.webp`)));
-  const chaos: ChaosTextures = { elements: fx.slice(0, 5), dust: fx[5], core: fx[6], glow };
+  const kinds = ["light", "water", "shadow", "fire", "growth"];
+  const fx = await Promise.all([...kinds, "dust", "core", ...kinds.map((k) => `strip-${k}`)].map((n) => loadTex(`${base}/proto/fx-${n}.webp`)));
+  const chaos: ChaosTextures = { elements: fx.slice(0, 5), dust: fx[5], core: fx[6], strips: fx.slice(7, 12), glow };
   return { slate, gold, brass, wordmark, chaos, glow, circle: circleTexture(), circleLayers: (["runes", "star", "core"] as const).map((l) => circleTexture(2048, 3, l)), gyro };
 }

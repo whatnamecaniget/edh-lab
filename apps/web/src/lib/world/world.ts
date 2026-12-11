@@ -8,7 +8,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import type { ProtoData } from "./cards";
 import { MANA, Tweens, ease, makeParticles, setLineResolution } from "./fx";
 import { Chaos } from "./chaos";
-import { GEM_INTRO, Mark, ORB_KEYS, type Textures, floorWithCircle, loadTextures, makeRoom } from "./hall";
+import { GEM_INTRO, GEM_REST, Mark, ORB_KEYS, type Textures, floorWithCircle, loadTextures, makeRoom } from "./hall";
 import { Sound } from "./sound";
 import { type CollectionFilter, type Panel, type Station, type StationCtx, collectionStation, commandersStation, decksStation, labStation, podStation } from "./stations";
 
@@ -442,26 +442,30 @@ export class World {
     }, ease.out);
     // gems: thrown out, caught, pulled back wheeling round the mark, then into their places (Mark.pose)
     m.introT = 0;
-    this.tw.tween(GEM_INTRO, (k) => {
-      m.introT = k >= 1 ? Number.POSITIVE_INFINITY : k * GEM_INTRO;
+    this.tw.tween(GEM_REST, (k) => {
+      m.introT = k >= 1 ? Number.POSITIVE_INFINITY : k * GEM_REST;
     }, (x) => x);
     this.tw.tween(0.25, (k) => {
       m.orbOut = k;
     }, ease.out);
     // while they wheel, their elements are let loose and trail off wide; then the current gathers them in again
-    this.tw.tween(0.5, (k) => {
+    this.tw.tween(0.4, (k) => {
       c.fling = k;
-    }, ease.out, 0.85);
-    this.tw.tween(1.6, (k) => {
+    }, ease.out, 0.95);
+    this.tw.tween(1.8, (k) => {
       c.fling = 1 - k;
-    }, ease.inOut, 2.5);
+    }, ease.inOut, 2.2);
     this.tw.tween(GEM_INTRO, (k) => {
       c.swirl = 5 - k * 4;
       this.circleBoost = 0.8 * (1 - k) + 0.25 * k;
     }, ease.out);
-    this.tw.tween(1.4, (k) => {
+    // once the gems are nearly home the long streams are laid out round the wheel
+    this.tw.tween(2.4, (k) => {
+      c.calm = k;
+    }, ease.inOut, 2.9);
+    this.tw.tween(0.5, (k) => {
       m.appear = k;
-    }, ease.outBack, 0.1);
+    }, ease.outBack, 0.05);
     this.tw.tween(1.0, (k) => {
       m.energy = k;
     }, ease.out, GEM_INTRO - 0.9);
