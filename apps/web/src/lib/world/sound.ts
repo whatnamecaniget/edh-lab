@@ -1,5 +1,63 @@
-/** Procedural sound: an ambient lab drone plus short effects. Nothing is downloaded. */
+/** Recorded effects (static/proto/sfx, made with ElevenLabs; credit elevenlabs.io), and how loud each plays. */
+const SAMPLES = { rise: 0.6, boom: 0.9, brake: 0.55, spiral: 0.6, chime: 0.5, tick: 0.22, select: 0.4, whoosh: 0.5, crackle: 0.4, hall: 0.3 } as const;
+export type SoundName = Exclude<keyof typeof SAMPLES, "hall">;
+
+/**
+ * Sound: recorded effects where they have loaded, with the old synthesised ones underneath as a fallback, plus a
+ * low synthesised drone and the hall's ambient loop.
+ */
 export class Sound {
+  private files: Promise<Map<string, ArrayBuffer>> | null = null;
+  private readonly buffers = new Map<string, AudioBuffer>();
+  private ready: Promise<void> | null = null;
+  /** Fetch the files early; they can only be decoded once a tap or key has allowed sound. */
+  preload(base: string): void {
+    this.files = Promise.all(
+      Object.keys(SAMPLES).map(async (n) => {
+        try {
+          const r = await fetch(`${base}/proto/sfx/${n}.mp3`);
+          return r.ok ? ([n, await r.arrayBuffer()] as const) : null;
+        } catch {
+          return null;
+        }
+      }),
+    ).then((list) => new Map(list.filter((x): x is readonly [string, ArrayBuffer] => !!x)));
+  }
+  private async decode(ctx: AudioContext): Promise<void> {
+    const files = await (this.files ?? Promise.resolve(new Map<string, ArrayBuffer>()));
+    await Promise.all(
+      [...files].map(async ([n, data]) => {
+        try {
+          this.buffers.set(n, await ctx.decodeAudioData(data.slice(0)));
+        } catch {
+          // an unreadable file just leaves the synthesised sound in place
+        }
+      }),
+    );
+  }
+  private sample(name: string, loop = false): AudioBufferSourceNode | null {
+    const buffer = this.buffers.get(name);
+    if (!buffer || !this.ctx || !this.master) return null;
+    const s = this.ctx.createBufferSource();
+    s.buffer = buffer;
+    s.loop = loop;
+    const g = this.ctx.createGain();
+    g.gain.value = SAMPLES[name as keyof typeof SAMPLES];
+    if (loop) {
+      g.gain.setValueAtTime(0.0001, this.ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(SAMPLES[name as keyof typeof SAMPLES], this.ctx.currentTime + 3);
+    }
+    s.connect(g).connect(this.master);
+    s.start();
+    return s;
+  }
+  private ambience: AudioBufferSourceNode | null = null;
+  /** The hall's ambient loop; safe to call more than once. */
+  hall(): void {
+    void this.ready?.then(() => {
+      if (!this.ambience) this.ambience = this.sample("hall", true);
+    });
+  }
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
@@ -12,6 +70,7 @@ export class Sound {
     this.master.gain.value = this.muted ? 0 : 0.8;
     const comp = ctx.createDynamicsCompressor();
     this.master.connect(comp).connect(ctx.destination);
+    this.ready = this.decode(ctx);
     const len = ctx.sampleRate * 2;
     this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
@@ -23,7 +82,7 @@ export class Sound {
     lp.Q.value = 4;
     const dg = ctx.createGain();
     dg.gain.value = 0;
-    dg.gain.linearRampToValueAtTime(0.07, ctx.currentTime + 4);
+    dg.gain.linearRampToValueAtTime(0.045, ctx.currentTime + 4);
     for (const f of [55, 55.4, 82.4, 110.2]) {
       const o = ctx.createOscillator();
       o.type = f > 100 ? "sine" : "sawtooth";
@@ -60,7 +119,14 @@ export class Sound {
     g.gain.exponentialRampToValueAtTime(peak, t + a);
     g.gain.exponentialRampToValueAtTime(0.0001, t + a + r);
   }
-  play(name: "tick" | "whoosh" | "chime" | "crackle" | "select" | "boom" | "rise"): void {
+  play(name: SoundName): void {
+    if (!this.ctx || !this.ready) return;
+    // wait for decoding (a fraction of a second, once), then use the recording if there is one
+    void this.ready.then(() => {
+      if (!this.sample(name)) this.synth(name);
+    });
+  }
+  private synth(name: SoundName): void {
     const ctx = this.ctx;
     if (!ctx || !this.master || !this.noise) return;
     const t = ctx.currentTime;

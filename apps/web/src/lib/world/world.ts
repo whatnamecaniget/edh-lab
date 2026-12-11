@@ -171,6 +171,7 @@ export class World {
 
   async init(): Promise<void> {
     this.emit({ progress: 0.1 });
+    this.sound.preload(this.base);
     const [tex, data] = await Promise.all([
       loadTextures(this.base, this.opts.lite),
       fetch(`${this.base}/proto/cards.json`).then((r) => r.json() as Promise<ProtoData>),
@@ -432,6 +433,8 @@ export class World {
       this.circleBoost = k * 0.8;
     }, ease.in);
     this.sound.play("boom");
+    this.tw.tween(0.01, () => {}, (x) => x, 0.3).then(() => this.sound.play("brake"));
+    this.tw.tween(0.01, () => {}, (x) => x, 0.9).then(() => this.sound.play("spiral"));
     this.bloom.strength = 1.6;
     this.tw.tween(1.6, (k) => {
       this.bloom.strength = 1.6 * (1 - k) + 0.55 * k;
@@ -489,6 +492,7 @@ export class World {
     }, ease.inOut, 3.9);
     await this.tw.wait(GEM_INTRO - 0.6);
     this.sound.play("chime");
+    this.sound.hall();
     await this.tw.wait(0.7);
     this.emit({ phase: "hall", station: -1, wordmark: true });
   }
