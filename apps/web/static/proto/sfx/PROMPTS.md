@@ -41,3 +41,13 @@ Seamless ambient loop inside a vast ancient magical hall, calm and mysterious: d
 ## depth (22 s, loop)
 
 Seamless ambient loop: the deep stone resonance of an enormous underground vault, very low soft rumble, slow distant wind moving through tall pillars, occasional faint far-off echoing drips and stone creaks, vast reverberant space. Dark, calm, cinematic, no melody, no music, no voice.
+
+## round 3
+
+### tick (0.6 s)
+
+A very soft, low, warm magical breath of sound for hovering over a glowing gem: a gentle muffled glass-bowl hum with a slow soft attack and a faint airy shimmer, quiet, round, no click, no sharp ping, no high pitch. No music, no voice.
+
+### runes (3 s)
+
+Ancient carved runes igniting one after another and flickering: small magical sizzles and crackles, soft electric flickers, tiny glassy tings and a low glowing hum swelling then fading away. Polished fantasy card game sound design. No music, no voice.

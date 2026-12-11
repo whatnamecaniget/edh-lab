@@ -38,6 +38,65 @@ export function glowTexture(): THREE.Texture {
   return t;
 }
 
+/** Elder Futhark, each rune as strokes in a unit box (x right, y up). The same alphabet as the gyroscope's rings. */
+const RUNES: number[][][] = [
+  [[0.2, 0, 0.2, 1], [0.2, 0.5, 0.8, 0.8], [0.2, 0.75, 0.7, 1]], // f
+  [[0.2, 0, 0.2, 1, 0.8, 0.6, 0.8, 0]], // u
+  [[0.2, 0, 0.2, 1], [0.2, 0.75, 0.75, 0.5, 0.2, 0.25]], // th
+  [[0.2, 0, 0.2, 1, 0.8, 0.7], [0.2, 0.7, 0.8, 0.4]], // a
+  [[0.2, 0, 0.2, 1, 0.75, 0.75, 0.2, 0.5, 0.8, 0]], // r
+  [[0.75, 0.85, 0.25, 0.5, 0.75, 0.15]], // k
+  [[0.15, 0, 0.85, 1], [0.15, 1, 0.85, 0]], // g
+  [[0.2, 0, 0.2, 1, 0.75, 0.75, 0.2, 0.5]], // w
+  [[0.2, 0, 0.2, 1], [0.8, 0, 0.8, 1], [0.2, 0.65, 0.8, 0.35]], // h
+  [[0.5, 0, 0.5, 1], [0.2, 0.65, 0.8, 0.35]], // n
+  [[0.5, 0, 0.5, 1]], // i
+  [[0.55, 0.95, 0.25, 0.65, 0.55, 0.4], [0.45, 0.6, 0.75, 0.35, 0.45, 0.05]], // j
+  [[0.2, 0.25, 0.5, 0, 0.5, 1, 0.8, 0.75]], // ei
+  [[0.8, 1, 0.5, 0.8, 0.2, 1, 0.2, 0, 0.5, 0.2, 0.8, 0]], // p
+  [[0.5, 0, 0.5, 1], [0.15, 1, 0.5, 0.55, 0.85, 1]], // z
+  [[0.75, 1, 0.25, 0.7, 0.75, 0.35, 0.25, 0]], // s
+  [[0.5, 0, 0.5, 1], [0.15, 0.65, 0.5, 1, 0.85, 0.65]], // t
+  [[0.2, 0, 0.2, 1, 0.75, 0.75, 0.2, 0.5, 0.75, 0.25, 0.2, 0]], // b
+  [[0.2, 0, 0.2, 1, 0.5, 0.7, 0.8, 1, 0.8, 0]], // e
+  [[0.2, 0, 0.2, 1, 0.8, 0.55], [0.8, 0, 0.8, 1, 0.2, 0.55]], // m
+  [[0.3, 0, 0.3, 1, 0.75, 0.65]], // l
+  [[0.5, 0.9, 0.8, 0.5, 0.5, 0.1, 0.2, 0.5, 0.5, 0.9]], // ng
+  [[0.15, 0, 0.15, 1, 0.85, 0, 0.85, 1, 0.15, 0]], // d
+  [[0.2, 0, 0.8, 0.6, 0.5, 1, 0.2, 0.6, 0.8, 0]], // o
+];
+const LETTER: Record<string, number> = { F: 0, U: 1, V: 1, A: 3, R: 4, K: 5, C: 5, Q: 5, G: 6, W: 7, H: 8, N: 9, I: 10, J: 11, Y: 11, P: 13, Z: 14, S: 15, X: 15, T: 16, B: 17, E: 18, M: 19, L: 20, D: 22, O: 23, "#": 2, "&": 21 };
+
+/** Rune numbers for a phrase; -1 marks a gap between words (drawn as two dots). TH and NG have runes of their own. */
+export function runesFor(text: string): number[] {
+  const out: number[] = [];
+  for (const word of text.toUpperCase().split(" ")) {
+    if (out.length) out.push(-1);
+    for (const ch of word.replace(/TH/g, "#").replace(/NG/g, "&")) if (ch in LETTER) out.push(LETTER[ch]);
+  }
+  return out;
+}
+
+/** Stroke one rune (or the word divider) centred on the origin of the current transform, top toward -y. */
+export function strokeRune(g: CanvasRenderingContext2D, rune: number, width: number, height: number): void {
+  g.beginPath();
+  if (rune < 0) {
+    for (const y of [-0.22, 0.22]) {
+      g.moveTo(0, y * height);
+      g.lineTo(0.001, y * height);
+    }
+  } else {
+    for (const s of RUNES[rune]) {
+      for (let i = 0; i < s.length; i += 2) {
+        const x = (s[i] - 0.5) * width, y = (0.5 - s[i + 1]) * height;
+        if (i === 0) g.moveTo(x, y);
+        else g.lineTo(x, y);
+      }
+    }
+  }
+  g.stroke();
+}
+
 /** The parts of the floor circle that turn separately: the outer rune ring, the pentagram, the centre. */
 export type CircleLayer = "runes" | "star" | "core";
 
@@ -72,25 +131,15 @@ export function circleTexture(size = 2048, seed = 3, layer?: CircleLayer): THREE
       ring(0.41, 1.5);
       ring(0.16, 3);
     }
-    // runes between 0.80 and 0.92
-    const runeRnd = mulberry32(seed + 11);
-    const n = 56;
-    g.lineWidth = 3 * lw;
-    for (let i = 0; has("runes") && i < n; i++) {
+    // real runes between 0.80 and 0.92: the five colours, then the name, as on the gyroscope's rings
+    const words = runesFor("white blue black red green commander edh playground the five are one");
+    g.lineWidth = 3.2 * lw;
+    g.lineJoin = "round";
+    for (let i = 0; has("runes") && i < words.length; i++) {
       g.save();
-      g.rotate((i / n) * Math.PI * 2);
+      g.rotate((i / words.length) * Math.PI * 2);
       g.translate(0, -0.855 * R);
-      const s = 0.026 * R;
-      g.beginPath();
-      const strokes = 2 + Math.floor(runeRnd() * 3);
-      for (let k = 0; k < strokes; k++) {
-        const x1 = (runeRnd() - 0.5) * s, y1 = (runeRnd() - 0.5) * s * 1.6;
-        const x2 = (runeRnd() - 0.5) * s, y2 = (runeRnd() - 0.5) * s * 1.6;
-        g.moveTo(x1, y1);
-        if (runeRnd() < 0.3) g.arc(x1, y1, s * 0.25, 0, Math.PI * (1 + runeRnd()));
-        else g.lineTo(x2, y2);
-      }
-      g.stroke();
+      strokeRune(g, words[i], 0.03 * R, 0.062 * R);
       g.restore();
     }
     // pentagram + pentagon; their small circles stay inside the 0.76 ring, clear of the turning runes

@@ -1,5 +1,5 @@
 /** Recorded effects (static/proto/sfx, made with ElevenLabs; credit elevenlabs.io), and how loud each plays. */
-const SAMPLES = { rise: 0.6, boom: 0.9, brake: 0.55, spiral: 0.6, chime: 0.5, tick: 0.22, select: 0.4, whoosh: 0.5, crackle: 0.4, hall: 0.32, depth: 0.4 } as const;
+const SAMPLES = { rise: 0.6, boom: 0.9, brake: 0.55, spiral: 0.6, chime: 0.5, tick: 0.16, runes: 0.45, select: 0.4, whoosh: 0.5, crackle: 0.4, hall: 0.32, depth: 0.4 } as const;
 export type SoundName = Exclude<keyof typeof SAMPLES, "hall" | "depth">;
 
 /**

@@ -1,6 +1,10 @@
 import * as THREE from "three";
-import { GOLD } from "./fx";
+import { GOLD, MANA, runesFor, strokeRune } from "./fx";
+import { ORB_ANGLES, ORB_KEYS } from "./hall";
 import type { Textures } from "./hall";
+
+/** One word per floor line, read from the pillar in toward the circle. */
+const SPOKE_WORDS = ["light", "order", "water", "mind", "shadow", "will", "fire", "heart", "growth", "life", "gold", "stone"];
 
 /**
  * The hall: an alchemists' sanctum of dark stone and aged gold, kept dim. It has almost no light of its own; what
@@ -46,17 +50,17 @@ function spokesTexture(size = 2048): THREE.CanvasTexture {
         g.lineTo(0.93 * R, off * R);
         g.stroke();
       }
-      g.lineWidth = 2.2 * lw;
-      for (let k = 0; k < 16; k++) {
-        const x = (0.49 + k * 0.027) * R;
-        const s = 0.007 * R;
-        g.beginPath();
-        for (let n = 0; n < 3; n++) {
-          g.moveTo(x + (rnd() - 0.5) * s * 1.6, (rnd() - 0.5) * s * 2);
-          g.lineTo(x + (rnd() - 0.5) * s * 1.6, (rnd() - 0.5) * s * 2);
-        }
-        g.stroke();
-      }
+      // a word in runes, marching from the pillar toward the circle
+      const word = runesFor(`${SPOKE_WORDS[i]} ${SPOKE_WORDS[(i + 5) % BAYS]}`);
+      g.lineWidth = 2.4 * lw;
+      g.lineJoin = "round";
+      word.forEach((rune, k) => {
+        g.save();
+        g.translate((0.9 - k * 0.031) * R, 0);
+        g.rotate(-Math.PI / 2);
+        strokeRune(g, rune, 0.011 * R, 0.019 * R);
+        g.restore();
+      });
       g.lineWidth = 2.5 * lw;
       g.beginPath();
       g.arc(0.955 * R, 0, 0.022 * R, 0, Math.PI * 2);
@@ -87,8 +91,9 @@ export class Room {
   private readonly lean = new THREE.Color(1, 1, 1);
   private readonly warm = new THREE.Color();
 
-  constructor(tex: Textures) {
+  constructor(tex: Textures, density = 1) {
     const g = this.group;
+    this.buildAir(tex, density);
     const slate = (rx: number, ry: number) => {
       const t = tex.slate.clone();
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -96,15 +101,16 @@ export class Room {
       t.needsUpdate = true;
       return t;
     };
-    const stone = new THREE.MeshStandardMaterial({ map: slate(2, 2), color: 0x3b3a4c, roughness: 0.88 });
-    const stoneDark = new THREE.MeshStandardMaterial({ map: slate(2, 2), color: 0x23222e, roughness: 0.92 });
+    const stone = new THREE.MeshStandardMaterial({ map: slate(2, 2), color: 0x44413f, roughness: 0.88 });
+    const stoneDark = new THREE.MeshStandardMaterial({ map: slate(2, 2), color: 0x282625, roughness: 0.92 });
     const goldMat = (strength: number) => {
-      const m = new THREE.MeshStandardMaterial({ color: 0xb98a3e, metalness: 1, roughness: 0.38, emissive: 0xc9852e, emissiveIntensity: 0 });
+      // aged gold: dull and dark until light falls on it (the owner found the first version far too vivid)
+      const m = new THREE.MeshStandardMaterial({ color: 0x8f7442, metalness: 1, roughness: 0.52, emissive: 0x8a5a22, emissiveIntensity: 0 });
       m.userData.strength = strength;
       this.gold.push(m);
       return m;
     };
-    const trim = goldMat(0.16);
+    const trim = goldMat(0.06);
 
     // wall drum, and behind each bay a deeper niche so the arches have real depth
     const wall = new THREE.Mesh(
@@ -120,7 +126,7 @@ export class Room {
     }
     this.pillarMat = new THREE.MeshStandardMaterial({
       map: tex.room.pillar,
-      color: 0x9a9ab0,
+      color: 0xa8a4a0,
       normalMap: tex.room.pillarNormal,
       normalScale: new THREE.Vector2(1.4, 1.4),
       roughness: 0.62,
@@ -243,18 +249,172 @@ export class Room {
     g.add(lines);
   }
 
+  private readonly hazes: { sprite: THREE.Sprite; base: THREE.Color; k: number }[] = [];
+  private rays!: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private motes!: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private readonly mist: THREE.Sprite[] = [];
+  /** Index of the gem under the pointer, or -1: its haze swells, the others thin. */
+  hover = -1;
+
+  /** The air of the hall: coloured haze where each element's light hangs, shafts from the core, floor mist, and drifting sparkles. */
+  private buildAir(tex: Textures, density: number) {
+    const centre = new THREE.Vector3(0, 3.3, 0);
+    const soft = () => new THREE.SpriteMaterial({ map: tex.glow, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false });
+    ORB_KEYS.forEach((k, i) => {
+      const a = ORB_ANGLES[i] - 0.65;
+      const sprite = new THREE.Sprite(soft());
+      sprite.position.set(centre.x + Math.cos(a) * 7.5, Math.max(2.2, centre.y + Math.sin(a) * 5.5), -6.5);
+      sprite.scale.set(17, 13, 1);
+      sprite.renderOrder = -2;
+      this.group.add(sprite);
+      this.hazes.push({ sprite, base: MANA[k].clone(), k: 0.5 });
+    });
+    const warm = new THREE.Sprite(soft());
+    warm.position.set(0, 3.6, -4);
+    warm.scale.set(20, 15, 1);
+    warm.renderOrder = -2;
+    this.group.add(warm);
+    this.hazes.push({ sprite: warm, base: new THREE.Color(1, 0.72, 0.4), k: 0.55 });
+
+    // shafts of light from the core: soft streaks that turn very slowly behind the mark
+    const c = document.createElement("canvas");
+    c.width = c.height = 1024;
+    const g = c.getContext("2d") as CanvasRenderingContext2D;
+    g.translate(512, 512);
+    let seed = 11;
+    const rnd = () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    };
+    g.filter = "blur(6px)";
+    for (let i = 0; i < 46; i++) {
+      const a = rnd() * Math.PI * 2, w = 0.01 + rnd() * 0.05, len = 300 + rnd() * 210;
+      const grad = g.createRadialGradient(0, 0, 40, 0, 0, len);
+      grad.addColorStop(0, `rgba(255,255,255,${0.1 + rnd() * 0.22})`);
+      grad.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = grad;
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.arc(0, 0, len, a - w, a + w);
+      g.closePath();
+      g.fill();
+    }
+    const rayTex = new THREE.CanvasTexture(c);
+    rayTex.colorSpace = THREE.SRGBColorSpace;
+    this.rays = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), new THREE.MeshBasicMaterial({ map: rayTex, color: new THREE.Color(1, 0.82, 0.55), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    this.rays.position.set(0, 3.3, -3.2);
+    this.rays.renderOrder = -1;
+    this.group.add(this.rays);
+
+    for (let i = 0; i < 7; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.glow, color: 0x6a6478, depthWrite: false, transparent: true, opacity: 0.05, fog: false }));
+      s.userData = { a: (i / 7) * Math.PI * 2, r: 5 + rnd() * 7, sp: 0.02 + rnd() * 0.03 };
+      s.scale.set(16, 3.2, 1);
+      s.renderOrder = -1;
+      this.mist.push(s);
+      this.group.add(s);
+    }
+
+    // sparkles: fine dust that catches the light, a few large soft ones close to the eye, each twinkling in its own time
+    const n = Math.round(520 * density);
+    const pos = new Float32Array(n * 3), data = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const a = rnd() * Math.PI * 2, r = 1.5 + Math.sqrt(rnd()) * 15;
+      pos.set([Math.cos(a) * r, 0.3 + rnd() ** 1.3 * 11, Math.sin(a) * r], i * 3);
+      data.set([rnd(), rnd() < 0.035 ? 3.5 + rnd() * 2.5 : 0.5 + rnd() ** 2 * 1.6, Math.floor(rnd() * 6)], i * 3);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute("aData", new THREE.BufferAttribute(data, 3));
+    this.motes = new THREE.Points(
+      geo,
+      new THREE.ShaderMaterial({
+        uniforms: { uTime: { value: 0 }, uHalfH: { value: 450 }, uLit: { value: 0 } },
+        vertexShader: /* glsl */ `
+          attribute vec3 aData;
+          uniform float uTime, uHalfH;
+          varying float vBig, vTw; varying vec3 vCol;
+          void main(){
+            float s = aData.x;
+            vec3 p = position;
+            // slow rise and drift, wrapping at the top
+            p.y = mod(p.y + uTime * (0.05 + s * 0.09), 11.5) + 0.2;
+            p.x += sin(uTime * 0.21 + s * 40.0) * 0.5;
+            p.z += cos(uTime * 0.17 + s * 31.0) * 0.5;
+            vec4 mv = modelViewMatrix * vec4(p, 1.0);
+            gl_Position = projectionMatrix * mv;
+            gl_PointSize = clamp(0.045 * aData.y * projectionMatrix[1][1] * uHalfH / -mv.z, 1.5, 90.0);
+            vBig = step(3.0, aData.y);
+            float tw = sin(uTime * (0.6 + s * 2.2) + s * 90.0);
+            vTw = 0.25 + 0.75 * pow(max(tw, 0.0), 3.0);
+            vec3 gold = vec3(1.0, 0.8, 0.5);
+            float k = aData.z;
+            vCol = k < 0.5 ? vec3(1.0, 0.96, 0.86) : k < 1.5 ? vec3(0.45, 0.7, 1.0) : k < 2.5 ? vec3(0.75, 0.45, 1.0) : k < 3.5 ? vec3(1.0, 0.5, 0.25) : k < 4.5 ? vec3(0.5, 1.0, 0.55) : gold;
+            vCol = mix(gold, vCol, 0.45);
+            // fade near the far walls and right at the eye
+            vCol *= smoothstep(1.2, 4.0, -mv.z) * (1.0 - smoothstep(22.0, 34.0, -mv.z));
+          }`,
+        fragmentShader: /* glsl */ `
+          uniform float uLit;
+          varying float vBig, vTw; varying vec3 vCol;
+          void main(){
+            vec2 p = gl_PointCoord * 2.0 - 1.0;
+            float r = length(p);
+            // close ones are soft discs out of focus; the rest are a hot point with a four-pointed glint when they catch
+            float disc = smoothstep(1.0, 0.35, r) * 0.045;
+            float core = exp(-r * r * 9.0);
+            float glint = (exp(-abs(p.x) * 26.0) + exp(-abs(p.y) * 26.0)) * exp(-r * 2.6) * vTw;
+            float a = mix(core * (0.35 + 0.65 * vTw) + glint * 0.9, disc * (0.6 + 0.4 * vTw), vBig);
+            gl_FragColor = vec4(vCol * a * (0.35 + 0.65 * uLit), 1.0);
+          }`,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    this.motes.frustumCulled = false;
+    const buf = new THREE.Vector2();
+    this.motes.onBeforeRender = (renderer) => {
+      const target = renderer.getRenderTarget();
+      this.motes.material.uniforms.uHalfH.value = (target ? target.height : renderer.getDrawingBufferSize(buf).y) / 2;
+    };
+    this.group.add(this.motes);
+  }
+
+  private air(dt: number, t: number, lit: number) {
+    const on = Math.min(1.4, lit);
+    this.hazes.forEach((h, i) => {
+      const lead = this.hover < 0 || i > 4 ? 1 : this.hover === i ? 2.2 : 0.45;
+      h.k += (lead - h.k) * Math.min(1, dt * 3);
+      const m = h.sprite.material;
+      m.color.copy(h.base);
+      m.opacity = 0.085 * on * h.k * (0.85 + 0.15 * Math.sin(t * 0.4 + i * 1.3));
+    });
+    this.rays.rotation.z = t * 0.02;
+    this.rays.material.opacity = 0.16 * on * (0.8 + 0.2 * Math.sin(t * 0.53));
+    for (const s of this.mist) {
+      const u = s.userData as { a: number; r: number; sp: number };
+      const a = u.a + t * u.sp;
+      s.position.set(Math.cos(a) * u.r, 0.55 + Math.sin(t * 0.2 + u.a) * 0.15, Math.sin(a) * u.r - 2);
+      s.material.opacity = 0.035 + 0.03 * on;
+    }
+    this.motes.material.uniforms.uTime.value = t;
+    this.motes.material.uniforms.uLit.value = Math.min(1, lit);
+  }
+
   update(dt: number, t: number): void {
     this.flash *= Math.exp(-dt * 2.2);
     this.lean.lerp(this.tint ?? WHITE, Math.min(1, dt * 4));
     const breath = 0.85 + 0.15 * Math.sin(t * 0.7);
     const lit = this.energy * breath + this.flash * 1.1;
-    this.warm.set(0xc9852e).multiply(this.lean);
+    this.warm.set(0x8a5a22).multiply(this.lean);
     for (const m of this.gold) {
       m.emissive.copy(this.warm);
       m.emissiveIntensity = lit * (m.userData.strength as number);
     }
     this.pillarMat.emissive.copy(this.lean);
-    this.pillarMat.emissiveIntensity = lit * 0.4;
+    this.pillarMat.emissiveIntensity = lit * 0.22;
+    this.air(dt, t, lit);
     this.glows.forEach((m, i) => {
       // each emblem breathes at its own pace; the floor lines (last) run steadier
       const own = i === this.glows.length - 1 ? 1 : 0.6 + 0.4 * Math.sin(t * 0.5 + i * 1.9);

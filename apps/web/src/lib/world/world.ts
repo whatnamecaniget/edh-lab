@@ -194,7 +194,7 @@ export class World {
 
   private build(tex: Textures, data: ProtoData) {
     const s = this.scene;
-    this.room = new Room(tex);
+    this.room = new Room(tex, this.opts.lite ? 0.6 : 1);
     s.add(this.room.group);
     const floor = floorWithCircle(tex, 21, 13);
     // worn, polished stone: the coloured lights slide across it
@@ -212,7 +212,7 @@ export class World {
     s.add(this.mark.group);
     this.chaos = new Chaos(tex.chaos, this.opts.lite ? 0.6 : 1);
     s.add(this.chaos.group);
-    this.embers = makeParticles({ count: 900, colors: [new THREE.Color(1.5, 0.6, 0.15), new THREE.Color(1.3, 0.85, 0.35)], mode: "ember", size: 3, seed: 3, area: new THREE.Vector3(30, 12, 30) });
+    this.embers = makeParticles({ count: 260, colors: [new THREE.Color(1.5, 0.6, 0.15), new THREE.Color(1.3, 0.85, 0.35)], mode: "ember", size: 3, seed: 3, area: new THREE.Vector3(30, 12, 30) });
     s.add(this.embers);
     const ctx: StationCtx = {
       camera: this.camera,
@@ -317,6 +317,7 @@ export class World {
       this.mark.update(dt, t);
       this.room.energy = this.mark.energy;
       this.room.tint = this.hud.phase === "hall" && this.mark.hovered >= 0 ? MANA[ORB_KEYS[this.mark.hovered]] : null;
+      this.room.hover = this.hud.phase === "hall" ? this.mark.hovered : -1;
       this.room.update(dt, t);
       this.chaos.hover = this.hud.phase === "hall" ? this.mark.hovered : -1;
       this.mark.group.updateMatrixWorld();
@@ -522,6 +523,7 @@ export class World {
     this.tw.tween(0.6, (k) => {
       wm.charge = k;
     }, ease.out, 2.2);
+    this.tw.tween(0.01, () => {}, (x) => x, 2.2).then(() => this.sound.play("runes"));
     this.tw.tween(0.8, (k) => {
       wm.awake = k;
     }, ease.inOut, 2.4);
