@@ -86,6 +86,15 @@ follows the artwork's brightness instead of a flat rainbow wash; a soft shadow o
 space; the sharper image when a card is close. 560 cards are drawn at once in Collection: measure, and keep the
 vortex smooth on the desktop and usable with `lite`.
 
+### Run 2b: the Collection vortex reads poorly
+Today the vortex (`collectionStation` in stations.ts, mode "vortex") is a dense ball of overlapping cards with a few
+arms: busy, hard to read, and most cards are edge-on or hidden. Make it readable without losing the "storm of your
+cards" idea. The owner has NOT given direction on this, so: keep the three views (Vortex, Wall, Curve) and their
+filters working as they are, change only how the vortex is laid out and lit, and show before and after. Things to
+try: fewer cards near the camera and larger; cards facing the viewer more; clearer arms per colour with space
+between them; depth fade so far cards recede; the core gyroscope visible through the middle. If no layout is
+clearly better than today's, leave today's and say so in the Log: this one is his call.
+
 ### Run 3: the five sections get the hall's atmosphere
 They sit in a black void with old ember dots (`stageBase` in stations.ts). Give each the same family of look as
 the hall (room.ts): dim stone, warm dust haze, the shaped sparkles and embers, real runes on the floor circle.
