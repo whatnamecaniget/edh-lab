@@ -5,7 +5,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import type { ProtoData } from "./cards";
+import { type ProtoData, cardShared, warmCard } from "./cards";
 import { MANA, Tweens, ease, makeParticles, setLineResolution } from "./fx";
 import { Chaos } from "./chaos";
 import { GEM_INTRO, GEM_REST, Mark, ORB_KEYS, type Textures, floorWithCircle, loadTextures } from "./hall";
@@ -189,7 +189,12 @@ export class World {
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camTarget);
     this.camera.updateMatrixWorld();
+    // the card held up in a section goes along in this draw (it needs the scene's own lights to build the right programs)
+    const card = warmCard();
+    card.position.copy(this.camTarget);
+    this.scene.add(card);
     this.chaos.warm(this.renderer, this.scene, this.camera, tex.chaos);
+    this.scene.remove(card);
     this.mark.wordmark.prewarm(this.renderer, this.camera);
     this.loop();
     this.emit({ phase: "gate", progress: 1 });
@@ -227,6 +232,8 @@ export class World {
       pointer: this.smoothPointer,
       raycaster: this.raycaster,
       upright: this.upright,
+      lite: !!this.opts.lite,
+      touch: () => this.touch,
       panel: (p) => this.emit({ panel: p }),
       sfx: (n) => this.sound.play(n),
       setCursor: (c) => {
@@ -359,7 +366,11 @@ export class World {
     if (this.hud.phase === "hall" || this.hud.phase === "gate" || this.hud.phase === "intro") this.emitCallouts();
     this.grade.uniforms.uTime.value = t;
     for (const m of this.unlitForBloom) m.mesh.material = this.black;
+    // cards give off no glow of their own while it is gathered
+    cardShared.uGlowPass.value = 1;
     this.bloomComposer.render(dt);
+    cardShared.uGlowPass.value = 0;
+    cardShared.uExposure.value = this.renderer.toneMappingExposure;
     for (const m of this.unlitForBloom) m.mesh.material = m.material;
     this.composer.render(dt);
     if (inHall || this.busy) {

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CARD_H, CARD_W, CardSwarm, type ProtoCard, type ProtoData, cardMesh, large, outlineMesh } from "./cards";
+import { CARD_H, CARD_W, CardSwarm, type ProtoCard, type ProtoData, cardMesh, cardShadow, closeUp, large, outlineMesh } from "./cards";
 import { Bolt, GOLD, MANA, makeParticles, mulberry32 } from "./fx";
 import { Gyro, type Textures, floorWithCircle } from "./hall";
 
@@ -20,6 +20,10 @@ export interface StationCtx {
   raycaster: THREE.Raycaster;
   /** Upright and not wide: the panel sits below the scene instead of beside it. */
   upright: () => boolean;
+  /** Phones and tablets get the lighter cards. */
+  lite: boolean;
+  /** A finger leaves no pointer to tilt a card with, so a card held up sways by itself. */
+  touch: () => boolean;
   panel: (p: Panel | null) => void;
   sfx: (name: "tick" | "rustle" | "whoosh" | "chime" | "crackle" | "select") => void;
   setCursor: (c: string) => void;
@@ -64,7 +68,8 @@ function tickEmbers(g: THREE.Group, t: number) {
 
 /** Shared focus: a card flies to the camera, spins, glows, and shows its panel. */
 class Focus {
-  mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> | null = null;
+  mesh: ReturnType<typeof cardMesh> | null = null;
+  private readonly shadow = cardShadow(0.34, 0.72);
   outline = outlineMesh();
   active = false;
   private from = new THREE.Matrix4();
@@ -74,12 +79,29 @@ class Focus {
   constructor(private readonly root: THREE.Group, private readonly ctx: StationCtx) {
     this.outline.visible = false;
   }
-  open(card: ProtoCard, fromWorld: THREE.Matrix4, holo: boolean) {
+  open(card: ProtoCard, fromWorld: THREE.Matrix4, holo: boolean, thumb: { map: THREE.Texture; rect: THREE.Vector4 }) {
     this.close(true);
-    this.mesh = cardMesh(large(card.img));
-    this.mesh.material.uniforms.uHolo.value = holo ? 1 : 0;
+    const mesh = cardMesh(null);
+    const u = mesh.material.uniforms;
+    u.uHolo.value = holo ? 1 : 0;
+    // the small picture it had in the swarm flies up; the sharp ones replace it as they arrive
+    u.uMap.value = thumb.map;
+    u.uRect.value.copy(thumb.rect);
+    u.uHas.value = 1;
+    let best = 0;
+    const sharpen = (url: string, rank: number) =>
+      closeUp(url).then((tex) => {
+        if (rank < best) return;
+        best = rank;
+        u.uMap.value = tex;
+        u.uRect.value.set(0, 0, 1, 1);
+      });
+    sharpen(card.img, 1).catch(() => {});
+    if (!this.ctx.lite) sharpen(large(card.img), 2).catch(() => {});
+    this.mesh = mesh;
+    this.mesh.add(this.shadow);
     this.mesh.add(this.outline);
-    this.outline.position.z = -0.01;
+    this.outline.position.z = -0.02;
     this.outline.visible = true;
     this.root.add(this.mesh);
     this.from.copy(fromWorld);
@@ -91,12 +113,17 @@ class Focus {
   close(instant = false) {
     if (!this.mesh) return;
     if (instant) {
-      this.root.remove(this.mesh);
-      this.mesh = null;
+      this.drop();
       this.active = false;
       return;
     }
     this.dir = -1;
+  }
+  private drop() {
+    if (!this.mesh) return;
+    this.root.remove(this.mesh);
+    this.mesh.material.dispose();
+    this.mesh = null;
   }
   update(dt: number, t: number): boolean {
     if (!this.mesh) return false;
@@ -112,18 +139,22 @@ class Focus {
     const p0Local = p0.applyMatrix4(inv);
     this.mesh.position.lerpVectors(p0Local, tLocal, e);
     const camQ = cam.quaternion.clone();
-    const tilt = new THREE.Euler(-this.ctx.pointer.y * 0.25, this.ctx.pointer.x * 0.35 + 0.18, 0);
+    const touch = this.ctx.touch();
+    // never quite still: the light keeps moving on it, widely where there is no pointer to tilt it with
+    const sway = touch ? 1 : 0.14;
+    const tilt = new THREE.Euler(
+      Math.sin(t * 0.53) * 0.12 * sway - (touch ? 0 : this.ctx.pointer.y * 0.25),
+      Math.sin(t * 0.71) * 0.3 * sway + (touch ? 0.06 : this.ctx.pointer.x * 0.35 + 0.18),
+      0,
+    );
     const qT = camQ.multiply(new THREE.Quaternion().setFromEuler(tilt));
     this.mesh.quaternion.slerpQuaternions(q0, qT, e);
     this.mesh.rotateY((1 - e) * Math.PI * 2 * this.dir);
     this.mesh.scale.setScalar(THREE.MathUtils.lerp(s0.x, 1.0, e));
-    this.mesh.material.uniforms.uTime.value = t;
-    this.mesh.material.uniforms.uTilt.value.set(this.ctx.pointer.x * 0.3, this.ctx.pointer.y * 0.3);
     this.outline.material.uniforms.uTime.value = t;
-    this.outline.material.uniforms.uAmt.value = e;
+    this.outline.material.uniforms.uAmt.value = e * 0.8;
     if (this.dir < 0 && this.k <= 0) {
-      this.root.remove(this.mesh);
-      this.mesh = null;
+      this.drop();
       this.active = false;
       return true;
     }
@@ -154,7 +185,7 @@ export const TYPE_NAMES = ["Creature", "Instant", "Sorcery", "Artifact", "Enchan
 
 export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCtx, origin: THREE.Vector3): Station {
   const g = stageBase(tex, origin);
-  const swarm = new CardSwarm(data.cards);
+  const swarm = new CardSwarm(data.cards, ctx.lite);
   const vortex = new THREE.Group();
   vortex.position.set(0, 4.2, 0);
   vortex.rotation.x = -0.35;
@@ -174,6 +205,26 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
   const rnd = mulberry32(5);
   const jitter = cards.map(() => [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5, rnd()]);
   const foilish = cards.map(() => rnd() < 0.12);
+  swarm.setFoil(foilish);
+  /** The card the pointer rests on, and since when: it is then shown from its sharper image. */
+  let rest = -1;
+  let restFor = 0;
+  const sharpen = (dt: number) => {
+    if (hovered !== rest) {
+      rest = hovered;
+      restFor = 0;
+      return;
+    }
+    // a moment's wait, so sweeping the pointer over the wall does not fetch every card it crosses
+    if (rest < 0 || restFor < 0 || (restFor += dt) < 0.12) return;
+    restFor = -1;
+    const i = rest;
+    closeUp(cards[i].img)
+      .then((tex) => {
+        if (hovered === i) swarm.setDetail(i, tex);
+      })
+      .catch(() => {});
+  };
   // current transform per card, eased toward a per-mode target each frame
   const cur = cards.map(() => ({ p: new THREE.Vector3((rnd() - 0.5) * 30, (rnd() - 0.5) * 20, -10), q: new THREE.Quaternion(), s: 0.62 }));
   const match: boolean[] = cards.map(() => true);
@@ -309,6 +360,7 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
     return scale;
   };
   const camLocal = new THREE.Vector3();
+  const origin0 = new THREE.Vector3();
   const toCam = new THREE.Vector3();
   const layout = (dt: number, t: number) => {
     spin += dt * spinVel;
@@ -345,7 +397,12 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
       swarm.mesh.setMatrixAt(i, dummy.matrix);
     }
     swarm.mesh.instanceMatrix.needsUpdate = true;
-    core.group.visible = mode === "vortex";
+    // the curve's piles are slivers of cards lying close: full shadows would turn them black
+    swarm.setView(camLocal.distanceTo(origin0), mode === "curve" ? 0.1 : 0.65);
+    // the gyroscope holds a light: hiding the whole of it would change the light count, and three then rebuilds every lit
+    // material while the picture freezes
+    for (const o of core.group.children) if (o !== core.light) o.visible = mode === "vortex";
+    core.light.intensity = mode === "vortex" ? 7 : 0;
     motes.visible = mode === "vortex";
   };
   const showPanel = (c: ProtoCard, foil: boolean) =>
@@ -383,6 +440,7 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
       for (let i = 0; i < N; i++) swarm.hover[i] += ((i === hovered ? 1 : 0) - swarm.hover[i]) * Math.min(1, dt * 10);
       swarm.update(t, dt);
       layout(dt, t);
+      sharpen(dt);
       if (focus.update(dt, t)) selected = -1;
     },
     hover() {
@@ -408,7 +466,7 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
       swarm.mesh.getMatrixAt(hovered, m);
       m.premultiply(vortex.matrixWorld);
       selected = hovered;
-      focus.open(cards[hovered], m, foilish[hovered]);
+      focus.open(cards[hovered], m, foilish[hovered], swarm.thumb(hovered));
       showPanel(cards[hovered], foilish[hovered]);
       ctx.sfx("select");
       hovered = -1;
@@ -468,7 +526,7 @@ function fanStation(opts: {
       const depth = 0.5;
       const side = new THREE.MeshStandardMaterial({ color: 0x241c14, metalness: 0.4, roughness: 0.55, map: brassMap });
       const box = new THREE.Mesh(new THREE.BoxGeometry(CARD_W * 1.08, CARD_H * 1.06, depth), side);
-      box.position.z = -depth / 2 - 0.01;
+      box.position.z = -depth / 2 - 0.02;
       node.add(box);
       const trim = new THREE.Mesh(new THREE.BoxGeometry(CARD_W * 1.12, 0.06, depth * 1.04), new THREE.MeshStandardMaterial({ color: 0xd9a55a, metalness: 1, roughness: 0.3 }));
       trim.position.set(0, CARD_H * 0.53, -depth / 2);
@@ -479,12 +537,14 @@ function fanStation(opts: {
     }
     m.userData.index = nodes.length;
     node.add(m);
+    // a boxed deck stands on its own; the loose cards of the hand shade the ones behind them
+    if (!opts.boxes) m.add(cardShadow(0.18, 0.62));
     holder.add(node);
     nodes.push(node);
     meshes.push(m);
   }
   const outline = outlineMesh();
-  outline.position.z = opts.boxes ? 0.02 : -0.01;
+  outline.position.z = opts.boxes ? 0.02 : -0.02;
   let sel = mid;
   let cur = mid;
   let hovered = -1;
@@ -528,15 +588,16 @@ function fanStation(opts: {
           node.rotation.set(0, 0, -th);
         }
         if (Math.abs(i - sel) < 0.5) {
-          node.rotation.x += -ctx.pointer.y * 0.18;
-          node.rotation.y += ctx.pointer.x * 0.25;
+          const sway = ctx.touch() ? 1 : 0.15;
+          node.rotation.x += Math.sin(t * 0.53) * 0.1 * sway - ctx.pointer.y * 0.18;
+          node.rotation.y += Math.sin(t * 0.71) * 0.28 * sway + ctx.pointer.x * 0.25;
         }
         const s = (opts.boxes ? 1.0 : 1.05) + near * 0.45 + (i === hovered ? 0.06 : 0);
         node.scale.setScalar(s);
         node.visible = ad < 6;
-        const mat = (meshes[i] as THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>).material;
-        mat.uniforms.uBright.value = 0.35 + near * 0.6 + (ad < 1.5 ? 0.15 : 0) - Math.min(0.2, ad * 0.04);
-        mat.uniforms.uTime.value = t;
+        const mat = (meshes[i] as ReturnType<typeof cardMesh>).material;
+        // the card in front shows its true colours; the others sit back in the shade
+        mat.uniforms.uBright.value = Math.min(1, 0.3 + near * 0.7 + (ad < 1.5 ? 0.12 : 0) - Math.min(0.14, ad * 0.03));
       });
       const selNode = nodes[sel];
       if (outline.parent !== meshes[sel]) meshes[sel].add(outline);
