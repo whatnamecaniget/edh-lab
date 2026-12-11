@@ -1,8 +1,6 @@
 import * as THREE from "three";
 import {
   backTexture,
-  CARD_H,
-  CARD_W,
   CardSwarm,
   cardMesh,
   cardShadow,
@@ -13,6 +11,7 @@ import {
   type ProtoData,
   stackGeometry,
 } from "./cards";
+import { boxGlint, boxOutline, DeckBox, deckBoxKit } from "./deckbox";
 import type { FoilKit } from "./foil";
 import { GOLD, MANA, mulberry32 } from "./fx";
 import {
@@ -81,6 +80,7 @@ export interface Station {
   back?(): boolean;
 }
 
+const WHITE = new THREE.Color(1, 1, 1);
 const eur = (e: number | null) => (e == null ? "n/a" : `${e.toFixed(2)} EUR`);
 const shortType = (t: string) => t.split(" // ")[0];
 
@@ -934,7 +934,10 @@ export function collectionStation(
   };
 }
 
-/** A fan of cards arcing downward like a hand; the selected card is nearest, biggest and outlined. */
+/**
+ * A fan of cards arcing downward like a hand; the selected card is nearest, biggest and outlined. With `boxes` the
+ * items are deck boxes standing round a carousel instead.
+ */
 function fanStation(opts: {
   id: string;
   name: string;
@@ -962,43 +965,39 @@ function fanStation(opts: {
   holder.position.set(0, 3.4, 0);
   g.add(holder);
   const nodes: THREE.Object3D[] = [];
+  /** What the pointer finds: the card, or the stone of the box. */
   const meshes: THREE.Mesh[] = [];
-  const brassMap = tex.brass.clone();
-  brassMap.needsUpdate = true;
+  const cards: ReturnType<typeof cardMesh>[] = [];
+  const boxes: DeckBox[] = [];
+  const kit = opts.boxes ? deckBoxKit(tex, ctx.lite) : null;
   for (const c of items) {
-    const node = new THREE.Group();
-    const m = cardMesh(c.img);
-    if (opts.boxes) {
-      const depth = 0.5;
-      const side = new THREE.MeshStandardMaterial({
-        color: 0x241c14,
-        metalness: 0.4,
-        roughness: 0.55,
-        map: brassMap,
-      });
-      const box = new THREE.Mesh(new THREE.BoxGeometry(CARD_W * 1.08, CARD_H * 1.06, depth), side);
-      box.position.z = -depth / 2 - 0.02;
-      node.add(box);
-      const trim = new THREE.Mesh(
-        new THREE.BoxGeometry(CARD_W * 1.12, 0.06, depth * 1.04),
-        new THREE.MeshStandardMaterial({ color: 0xd9a55a, metalness: 1, roughness: 0.3 }),
-      );
-      trim.position.set(0, CARD_H * 0.53, -depth / 2);
-      node.add(trim);
-      const trim2 = trim.clone();
-      trim2.position.y = -CARD_H * 0.53;
-      node.add(trim2);
+    let node: THREE.Group;
+    let m: THREE.Mesh;
+    if (kit) {
+      const box = new DeckBox(kit, c, nodes.length);
+      boxes.push(box);
+      node = box.group;
+      m = box.body;
+    } else {
+      node = new THREE.Group();
+      const card = cardMesh(c.img);
+      // the loose cards of the hand shade the ones behind them
+      card.add(cardShadow(0.18, 0.62));
+      node.add(card);
+      cards.push(card);
+      m = card;
     }
     m.userData.index = nodes.length;
-    node.add(m);
-    // a boxed deck stands on its own; the loose cards of the hand shade the ones behind them
-    if (!opts.boxes) m.add(cardShadow(0.18, 0.62));
     holder.add(node);
     nodes.push(node);
     meshes.push(m);
   }
-  const outline = outlineMesh();
-  outline.position.z = opts.boxes ? 0.02 : -0.02;
+  const outline = kit ? boxOutline() : outlineMesh();
+  if (!kit) outline.position.z = -0.02;
+  // the picked box's gem glints (not on phones and tablets)
+  const glint = kit && !ctx.lite ? boxGlint() : null;
+  /** What the outline hangs on. */
+  const fronts: THREE.Object3D[] = kit ? nodes : meshes;
   let sel = mid;
   let cur = mid;
   let hovered = -1;
@@ -1045,7 +1044,9 @@ function fanStation(opts: {
             Math.sin(t * 0.9 + i) * 0.08,
             -(1 - Math.cos(th)) * R + near * 1.6,
           );
-          node.rotation.set(0, -th * 0.9, 0);
+          // each stands a little turned out, as on a turntable, so its side shows as it comes round
+          // and the one in front is turned a little too, so it is never seen flat on (a finger's box sways instead)
+          node.rotation.set(0, th * 0.5 + (ctx.touch() ? 0 : near * 0.2), 0);
         } else {
           node.position.set(
             Math.sin(th) * R,
@@ -1062,15 +1063,22 @@ function fanStation(opts: {
         const s = (opts.boxes ? 1.0 : 1.05) + near * 0.45 + (i === hovered ? 0.06 : 0);
         node.scale.setScalar(s);
         node.visible = ad < 6;
-        const mat = (meshes[i] as ReturnType<typeof cardMesh>).material;
-        // the card in front shows its true colours; the others sit back in the shade
-        mat.uniforms.uBright.value = Math.min(
-          1,
-          0.3 + near * 0.7 + (ad < 1.5 ? 0.12 : 0) - Math.min(0.14, ad * 0.03),
-        );
+        // the one in front shows its true colours; the others sit back in the shade
+        const bright = Math.min(1, 0.3 + near * 0.7 + (ad < 1.5 ? 0.12 : 0) - Math.min(0.14, ad * 0.03));
+        if (kit) boxes[i].shade(near, bright, t);
+        else cards[i].material.uniforms.uBright.value = bright;
       });
       const selNode = nodes[sel];
-      if (outline.parent !== meshes[sel]) meshes[sel].add(outline);
+      if (outline.parent !== fronts[sel]) fronts[sel].add(outline);
+      if (glint) {
+        if (glint.parent !== selNode) {
+          selNode.add(glint);
+          glint.material.color.copy(boxes[sel].tone).lerp(WHITE, 0.5).multiplyScalar(0.7);
+        }
+        const amt = Math.max(0, 1 - Math.abs(sel - cur) * 2);
+        glint.scale.setScalar((0.17 + Math.sin(t * 2.1 + sel * 2.3) * 0.05) * amt + 0.001);
+        glint.material.rotation = t * 0.15 + sel;
+      }
       outline.material.uniforms.uTime.value = t;
       outline.material.uniforms.uAmt.value = Math.max(0, 1 - Math.abs(sel - cur) * 2);
       spot.target.position.copy(selNode.position).add(holder.position);
