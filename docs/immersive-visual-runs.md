@@ -178,6 +178,31 @@ five element tablets and carved walls for the hall; animated element streams. Co
 
 (newest first; one entry per run)
 
+### 2026-12-11, Run 7: review and tidy (draft commits b38bf81 to c8409b8)
+
+- A reviewer read chaos, room, shell, world, hall, sound, the page's touch code and (lightly) the later files; a builder
+  fixed what held; a second reviewer checked the diffs, ran svelte-check (0 errors), build and Biome, and looked at the
+  pictures. Verdict: nothing looks or sounds different.
+- Fixed: section keys no longer act on the section being left (a stale panel or a held card could stay behind); sound
+  (context and hall loop) stops when the page is left; leaving during loading no longer starts a render loop;
+  hall bolts rewrite their buffer in place (3695 GL buffers in 3 s, now 0); the camera takes the new framing after a
+  rotation during a flight; hidden Commander cards can no longer be hovered or clicked; `dispose()` now frees the
+  glow composer, wordmark target, scene resources and line materials and releases the GL context; a failed card image
+  no longer throws; Collection column count read once per layout; a hovered-gem reset on travel (guard only: Chrome
+  did not show the bug); browser Back during a flight keeps the section's history entry (the builder thought this was
+  not a bug; the second reviewer and a live test showed it was, fixed with `World.flying`).
+- Removed: ember dots, `makeParticles` (all modes), `Textures.circle` (a blurred 2048 px canvas drawn at load),
+  `Textures.gold` and `gold.jpg` (642 KB), `Gyro.sockets`, `TYPE_NAMES`, `CardSwarm.loaded`, the unused `TABS`,
+  `Callout.color`, `Hud.wordmark`. Left on purpose: the storm vortex, the `__hud`/`__world` hooks, and every
+  synthesised fallback sound (all still have a caller; they play only if an mp3 fails to load).
+- Biome: the draft's files in `lib/world` and `routes/world` now pass `biome check` with nothing reported. The two sample
+  json files in `static/proto` stay minified (formatting grew `cards.json` by 43 KB), so `pnpm check` still lists them.
+- Entry frames before and after: median 4.2 ms, one 39 to 46 ms frame at the key press, nothing else over 25 ms, no console errors.
+- Pictures (hall, sections, 390 views, hover, open card): `edh-lab-art/visual-runs/run7/` (`before-*`, `after-*`).
+- Still weak: nothing new. The draft's CRLF/LF state may make `biome check` list other files; not touched.
+- Owner decides: nothing from this run.
+- Everything in the brief's Runs 1 to 7 is now done. What is left is the owner's list ("Only the owner can do these").
+
 ### 2026-12-11, Run 1b: kit foil back, real card back (owner's request)
 
 - The holospot Prism foil is on the focused foil card's front, loaded and built after the gate (ready about 4 s later;
