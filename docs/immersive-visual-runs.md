@@ -66,6 +66,18 @@ Commit messages end with: `Co-Authored-By: Claude <noreply@anthropic.com>` namin
 
 ## Runs, in order
 
+### Run 0: review and tidy what session 6 left
+Session 6 wrote most of chaos.ts, room.ts, shell.ts, the entry in world.ts, the gems in hall.ts, the touch handling
+and sound.ts in one long sitting, and only the phone layout got an independent review.
+- A reviewer agent reads those files for real bugs (not style): state that can get stuck, work done every frame
+  that could be done once, objects created per frame in the loop, anything that leaks on `dispose`, resize and
+  orientation changes, the `lite` path. Fix what is confirmed.
+- Remove what is dead: the old ember dots are created and then hidden in the hall (world.ts); `makeParticles`
+  modes nothing uses any more; the synthesised fallback sounds in sound.ts that no longer have a caller.
+- Format the draft's own files with Biome (`apps/web/src/lib/world/*`, `routes/world/+page.svelte`) so that
+  `pnpm check` reports nothing for them. Do not touch files outside the draft.
+- Nothing may look or sound different afterwards: compare screenshots before and after.
+
 ### Run 1: holospot test on the focused card
 Question to answer: does the MIT kit `dmitrykurash/holospot` (three.js foil materials and foil cards; built on our
 three.js version; its guide: https://raw.githubusercontent.com/dmitrykurash/holospot/main/AGENTS.md) give a
@@ -110,7 +122,8 @@ readable as a chart. No new image generation.
 ### Run 5: whole-picture polish
 Depth of field that softens the far hall and keeps the subject sharp (off or cheaper with `lite`); a final colour
 grade that ties hall and sections together; check the break flash (it whitens the whole frame for an instant: tame
-it if it clips). Do not change the approved things listed in "Rules".
+it if it clips); the travel between the hall and a section is still a plain colour flash over a camera cut
+(`World.go`, `World.home`, `.flash` in the page): make it feel like passing through the gem. Do not change the approved things listed in "Rules".
 
 ### Run 6: interface
 A strict UI pass over `+page.svelte`, no 3D changes. Goal: top-shelf, production-looking, nothing that reads as
@@ -126,6 +139,29 @@ a template.
 - Use the frontend-design skill for direction. Keep to the interface rules above.
 - Accessibility: keyboard reachable, visible focus, labels on icon-only controls, reduced-motion respected for
   interface motion (not the 3D).
+
+## Known weak points nobody is assigned (note in the Log if a run improves one)
+
+- During the entry the gems' trails are separate painted pieces (16 per element), which read as stamps while the
+  gems wheel in; the long painted streams only arrive once they are home. Better art needs credits; better use of
+  the existing art (overlap, stretch along the path, fading) does not.
+- The gems are faceted and flash but are simpler than the owner's reference (edh-lab-art/chaos-ref, image 4).
+- The wordmark always draws on top of everything (it has its own pass).
+
+## Only the owner can do these (list them for him in the Log, do not attempt)
+
+- Frame rate on his real phone: open `/world/?fps=1` (needs the dev server started with `--host`) and report the
+  frames a second and quality step. Nothing here can measure a phone, and the hall, fog and sparkles were added
+  since the phone settings were chosen.
+- His review of the wordmark's plate lighting, ring motion and floor circle from session 5 is still open.
+- Judging motion and sound: agents see stills and numbers only.
+- Sound: he is leaning toward a recorded sound library instead of generated sounds; nothing is bought. If he
+  supplies files, check that the licence allows shipping them inside a public web page.
+
+## Not part of this work
+
+Real collection data in place of the 560 sample cards, and moving any of this from the draft into the product,
+are product tasks for `ops/TASKS.md`, not for these runs.
 
 ## Waiting for the owner's Higgsfield reset (do not start)
 
