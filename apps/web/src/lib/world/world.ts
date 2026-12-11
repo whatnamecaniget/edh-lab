@@ -8,7 +8,8 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import type { ProtoData } from "./cards";
 import { MANA, Tweens, ease, makeParticles, setLineResolution } from "./fx";
 import { Chaos } from "./chaos";
-import { GEM_INTRO, GEM_REST, Mark, ORB_KEYS, type Textures, floorWithCircle, loadTextures, makeRoom } from "./hall";
+import { GEM_INTRO, GEM_REST, Mark, ORB_KEYS, type Textures, floorWithCircle, loadTextures } from "./hall";
+import { Room } from "./room";
 import { Sound } from "./sound";
 import { type CollectionFilter, type Panel, type Station, type StationCtx, collectionStation, commandersStation, decksStation, labStation, podStation } from "./stations";
 
@@ -80,6 +81,7 @@ export class World {
   private camTarget = new THREE.Vector3(0, 3.6, 0);
   private parallax = 0.35;
   private mark!: Mark;
+  private room!: Room;
   private chaos!: Chaos;
   private circles: THREE.Mesh[] = [];
   private embers!: ReturnType<typeof makeParticles>;
@@ -110,7 +112,7 @@ export class World {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.scene.background = new THREE.Color(0x06050a);
-    this.scene.fog = new THREE.FogExp2(0x06050a, 0.03);
+    this.scene.fog = new THREE.FogExp2(0x07060c, 0.02);
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.35;
@@ -192,11 +194,17 @@ export class World {
 
   private build(tex: Textures, data: ProtoData) {
     const s = this.scene;
-    s.add(makeRoom(tex));
-    const floor = floorWithCircle(tex, 24, 13);
+    this.room = new Room(tex);
+    s.add(this.room.group);
+    const floor = floorWithCircle(tex, 21, 13);
+    // worn, polished stone: the coloured lights slide across it
+    const slab = (floor.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial;
+    slab.color.set(0x2c2b38);
+    slab.roughness = 0.6;
+    slab.metalness = 0.15;
     this.circles = [0, 1, 2].map((i) => floor.getObjectByName(`circle-${i}`) as THREE.Mesh);
     s.add(floor);
-    s.add(new THREE.HemisphereLight(0x50486a, 0x08060c, 0.5));
+    s.add(new THREE.HemisphereLight(0x50486a, 0x08060c, 0.42));
     const rim = new THREE.DirectionalLight(0x7f86ff, 0.6);
     rim.position.set(-6, 12, -10);
     s.add(rim);
@@ -307,6 +315,10 @@ export class World {
     const inHall = this.hud.phase !== "station";
     if (inHall || this.busy) {
       this.mark.update(dt, t);
+      this.room.energy = this.mark.energy;
+      this.room.tint = this.hud.phase === "hall" && this.mark.hovered >= 0 ? MANA[ORB_KEYS[this.mark.hovered]] : null;
+      this.room.update(dt, t);
+      this.chaos.hover = this.hud.phase === "hall" ? this.mark.hovered : -1;
       this.mark.group.updateMatrixWorld();
       for (let i = 0; i < 5; i++) this.mark.orbWorld(i, this.chaos.orbs[i]);
       this.chaos.update(dt);
@@ -455,6 +467,7 @@ export class World {
     this.sound.play("boom");
     this.shake = 0.55;
     c.shockwave();
+    this.room.flash = 1;
     this.tw.tween(0.01, () => {}, (x) => x, 0.3).then(() => {
       this.sound.play("brake");
       this.shake = Math.max(this.shake, 0.18);

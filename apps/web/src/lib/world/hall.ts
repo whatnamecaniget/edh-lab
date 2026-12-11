@@ -3,6 +3,7 @@ import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { Wordmark, type WordmarkAssets } from "./wordmark";
 import type { ChaosTextures } from "./chaos";
+import type { RoomTextures } from "./room";
 import { Bolt, GOLD, MANA, circleTexture, glowTexture } from "./fx";
 
 export interface Textures {
@@ -18,6 +19,7 @@ export interface Textures {
   gyro: THREE.Object3D;
   /** Painted element sheets and discs for the chaos around the mark. */
   chaos: ChaosTextures;
+  room: RoomTextures;
 }
 
 /** Seconds from the core breaking to the gems resting in their places. */
@@ -117,31 +119,6 @@ export function floorWithCircle(tex: Textures, radius = 26, circleSize = 13): TH
     circle.name = `circle-${i}`;
     g.add(circle);
   });
-  return g;
-}
-
-export function makeRoom(tex: Textures): THREE.Group {
-  const g = new THREE.Group();
-  const slate = tex.slate.clone();
-  slate.wrapS = slate.wrapT = THREE.RepeatWrapping;
-  slate.repeat.set(9, 2);
-  slate.needsUpdate = true;
-  const wall = new THREE.Mesh(
-    new THREE.CylinderGeometry(24, 24, 22, 64, 1, true),
-    new THREE.MeshStandardMaterial({ map: slate, color: 0x2a2734, roughness: 0.95, side: THREE.BackSide }),
-  );
-  wall.position.y = 10;
-  g.add(wall);
-  const pillarMat = new THREE.MeshStandardMaterial({ map: slate, color: 0x34303e, roughness: 0.9 });
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * Math.PI * 2;
-    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.05, 22, 20), pillarMat);
-    p.position.set(Math.cos(a) * 20.5, 10, Math.sin(a) * 20.5);
-    g.add(p);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.6, 2.6), pillarMat);
-    cap.position.set(p.position.x, 0.3, p.position.z);
-    g.add(cap);
-  }
   return g;
 }
 
@@ -412,5 +389,7 @@ export async function loadTextures(base: string, lite = false): Promise<Textures
   const kinds = ["light", "water", "shadow", "fire", "growth"];
   const fx = await Promise.all([...kinds, "dust", "core", ...kinds.map((k) => `strip-${k}`)].map((n) => loadTex(`${base}/proto/fx-${n}.webp`)));
   const chaos: ChaosTextures = { elements: fx.slice(0, 5), dust: fx[5], core: fx[6], strips: fx.slice(7, 12), glow };
-  return { slate, gold, brass, wordmark, chaos, glow, circle: circleTexture(), circleLayers: (["runes", "star", "core"] as const).map((l) => circleTexture(2048, 3, l)), gyro };
+  const [pillar, pillarGlow, pillarNormal] = await Promise.all([loadTex(`${base}/proto/hall-pillar.webp`), loadTex(`${base}/proto/hall-pillar-glow.webp`), loadTex(`${base}/proto/hall-pillar-n.webp`, false)]);
+  const room: RoomTextures = { pillar, pillarGlow, pillarNormal };
+  return { slate, gold, brass, wordmark, chaos, room, glow, circle: circleTexture(), circleLayers: (["runes", "star", "core"] as const).map((l) => circleTexture(2048, 3, l)), gyro };
 }

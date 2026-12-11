@@ -440,6 +440,9 @@ export class Chaos {
   private readonly lights: THREE.PointLight[] = [];
   private readonly ring: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   private ringT = 1;
+  /** Index of the gem under the pointer, or -1. */
+  hover = -1;
+  private readonly lead = [1, 1, 1, 1, 1];
   private readonly streams: Stream[];
   private readonly dust: ReturnType<typeof disc>;
   private readonly dustTilt = new THREE.Group();
@@ -517,7 +520,7 @@ export class Chaos {
 
     const lightCols = [0xfff0d0, 0x3fa8ff, 0x9a40ff, 0xff6a1a, 0x58e060];
     for (const col of lightCols) {
-      const l = new THREE.PointLight(col, 0, 9, 1.6);
+      const l = new THREE.PointLight(col, 0, 30, 1.25);
       this.lights.push(l);
       this.group.add(l);
     }
@@ -593,12 +596,17 @@ export class Chaos {
       for (const s of pair) s.place(this.orbs[i], this.center, t, this.calm);
       // the stream's light sits a quarter-turn on from its gem, a little in front, and flickers with it
       const gx = this.orbs[i].x - this.center.x, gy = this.orbs[i].y - this.center.y;
+      // pushed outward and a little back, so it reaches the pillars and walls on its own side of the hall
       const a = Math.atan2(gy, gx) - 0.65;
-      const r = Math.hypot(gx, gy) + 0.3;
+      const r = Math.hypot(gx, gy) + 2.2;
       const l = this.lights[i];
-      l.position.set(this.center.x + Math.cos(a) * r, this.center.y + Math.sin(a) * r, this.center.z + 0.9);
-      const flick = i === 3 ? 0.75 + 0.25 * Math.sin(t * 11 + Math.sin(t * 5.3) * 2) : 0.9 + 0.1 * Math.sin(t * 2.1 + i * 1.7);
-      l.intensity = [5, 7, 5, 9, 6][i] * this.calm * flick;
+      // kept well off the floor, or the polished stone shows it as a hot spot
+      l.position.set(this.center.x + Math.cos(a) * r, Math.max(3.0, this.center.y + Math.sin(a) * r), this.center.z - 1.6);
+      const flick = i === 3 ? 0.75 + 0.25 * Math.sin(t * 11 + Math.sin(t * 5.3) * 2) : 0.88 + 0.12 * Math.sin(t * 1.3 + i * 1.7);
+      // the gem under the pointer takes the hall; the others step back
+      const lead = this.hover < 0 ? 1 : this.hover === i ? 2.6 : 0.35;
+      this.lead[i] += (lead - this.lead[i]) * Math.min(1, dt * 4);
+      l.intensity = [18, 24, 22, 26, 20][i] * (this.calm * flick * this.lead[i] + (1 - this.ringT) ** 2 * 1.1 * (this.ringT < 1 ? 1 : 0));
     });
     if (this.ringT < 1) {
       this.ringT = Math.min(1, this.ringT + dt / 0.9);
