@@ -135,7 +135,10 @@ export class Shell {
 
   update(dt: number, t: number): void {
     if (this.blown >= 2.4) {
-      this.group.visible = false;
+      // only the plates are hidden. The light stays in the scene at zero: taking a light out changes the light
+      // count, and three.js then rebuilds every lit material (a two-second freeze, measured).
+      for (const p of this.plates) p.mesh.visible = false;
+      this.key.intensity = 0;
       return;
     }
     if (this.blown < 0) {
