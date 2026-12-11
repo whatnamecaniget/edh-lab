@@ -101,7 +101,7 @@ export function strokeRune(g: CanvasRenderingContext2D, rune: number, width: num
 export type CircleLayer = "runes" | "star" | "core";
 
 /** A procedural alchemy circle: rings, a ring of runes, a pentagram, small circles. White on transparent. */
-export function circleTexture(size = 2048, seed = 3, layer?: CircleLayer): THREE.CanvasTexture {
+export function circleTexture(size: number, seed: number, layer: CircleLayer): THREE.CanvasTexture {
   const rnd = mulberry32(seed);
   const c = document.createElement("canvas");
   c.width = c.height = size;
@@ -113,7 +113,7 @@ export function circleTexture(size = 2048, seed = 3, layer?: CircleLayer): THREE
     g.filter = blur ? `blur(${blur}px)` : "none";
     g.strokeStyle = `rgba(255,255,255,${alpha})`;
     g.lineCap = "round";
-    const has = (l: CircleLayer) => !layer || layer === l;
+    const has = (l: CircleLayer) => layer === l;
     const ring = (r: number, w: number) => {
       g.lineWidth = w * lw;
       g.beginPath();
@@ -267,109 +267,6 @@ export class Bolt {
     this.mat.opacity = v;
     this.line.visible = v > 0.01;
   }
-}
-
-/** Soft additive point sprites on the GPU. mode "stream": helical streams around a centre; "ember": rising embers. */
-export function makeParticles(opts: {
-  count: number;
-  colors: THREE.Color[];
-  mode: "stream" | "ember" | "smoke";
-  size: number;
-  seed?: number;
-  area?: THREE.Vector3;
-}): THREE.Points & { material: THREE.ShaderMaterial } {
-  const rnd = mulberry32(opts.seed ?? 5);
-  const n = opts.count;
-  const pos = new Float32Array(n * 3);
-  const seed = new Float32Array(n);
-  const col = new Float32Array(n * 3);
-  const stream = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    seed[i] = rnd();
-    const c = opts.colors[Math.floor(rnd() * opts.colors.length)];
-    col[i * 3] = c.r;
-    col[i * 3 + 1] = c.g;
-    col[i * 3 + 2] = c.b;
-    stream[i] = Math.floor(rnd() * 9);
-    const area = opts.area ?? new THREE.Vector3(30, 14, 30);
-    pos[i * 3] = (rnd() - 0.5) * area.x;
-    pos[i * 3 + 1] = rnd() * area.y;
-    pos[i * 3 + 2] = (rnd() - 0.5) * area.z;
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  g.setAttribute("aSeed", new THREE.BufferAttribute(seed, 1));
-  g.setAttribute("aColor", new THREE.BufferAttribute(col, 3));
-  g.setAttribute("aStream", new THREE.BufferAttribute(stream, 1));
-  const mat = new THREE.ShaderMaterial({
-    uniforms: {
-      uTime: { value: 0 },
-      uSize: { value: opts.size },
-      uPR: { value: Math.min(window.devicePixelRatio, 1.75) },
-      uCenter: { value: new THREE.Vector3() },
-      uSpread: { value: 1 },
-      uSwirl: { value: 1 },
-      uOpacity: { value: 1 },
-      uHeight: { value: opts.area?.y ?? 14 },
-    },
-    defines: { MODE: opts.mode === "stream" ? 0 : opts.mode === "ember" ? 1 : 2 },
-    vertexShader: /* glsl */ `
-      attribute float aSeed; attribute vec3 aColor; attribute float aStream;
-      uniform float uTime, uSize, uPR, uSpread, uSwirl, uHeight; uniform vec3 uCenter;
-      varying vec3 vColor; varying float vAlpha;
-      mat3 rot(vec3 ax, float a){ float s=sin(a), c=cos(a), oc=1.0-c;
-        return mat3(oc*ax.x*ax.x+c, oc*ax.x*ax.y+ax.z*s, oc*ax.z*ax.x-ax.y*s,
-                    oc*ax.x*ax.y-ax.z*s, oc*ax.y*ax.y+c, oc*ax.y*ax.z+ax.x*s,
-                    oc*ax.z*ax.x+ax.y*s, oc*ax.y*ax.z-ax.x*s, oc*ax.z*ax.z+c); }
-      void main(){
-        float s = aSeed; vec3 p; float a = 1.0;
-        #if MODE == 0
-          float u = fract(s*7.13 + uTime*(0.04 + fract(s*3.7)*0.07)*uSwirl);
-          float ang = u*6.2831*2.0 + aStream*0.7;
-          float r = (0.6 + fract(s*13.1)*1.0 + sin(u*12.0 + s*40.0)*0.15) * uSpread;
-          p = vec3(cos(ang)*r, sin(u*6.2831*3.0 + s*10.0)*0.35*uSpread, sin(ang)*r);
-          p = rot(normalize(vec3(cos(aStream*1.7), 0.6, sin(aStream*2.3))), aStream*0.8) * p;
-          p += uCenter;
-          a = 0.35 + 0.65*sin(u*3.14159);
-        #elif MODE == 1
-          p = position;
-          float h = mod(position.y + uTime*(0.25 + s*0.5), uHeight);
-          p.y = h;
-          p.x += sin(uTime*0.4 + s*30.0)*0.6;
-          p.z += cos(uTime*0.3 + s*20.0)*0.6;
-          p += uCenter;
-          a = smoothstep(0.0, 1.0, h) * (1.0 - smoothstep(uHeight*0.6, uHeight, h));
-        #else
-          float u = fract(s*5.3 + uTime*0.02*uSwirl);
-          float ang = u*6.2831 + aStream;
-          float r = (0.9 + fract(s*9.1)*1.2) * uSpread;
-          p = vec3(cos(ang)*r, (fract(s*3.3)-0.5)*1.4*uSpread, sin(ang)*r);
-          p = rot(normalize(vec3(sin(aStream), 1.0, cos(aStream))), aStream) * p + uCenter;
-          a = sin(u*3.14159);
-        #endif
-        vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        gl_Position = projectionMatrix * mv;
-        gl_PointSize = min(uSize * uPR * (0.5 + fract(s*91.0)) * (9.0 / -mv.z), 14.0 * uPR);
-        vColor = aColor; vAlpha = a;
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform float uOpacity; varying vec3 vColor; varying float vAlpha;
-      void main(){
-        float d = length(gl_PointCoord - 0.5);
-        float a = smoothstep(0.5, 0.0, d);
-        #if MODE == 2
-          gl_FragColor = vec4(vColor, a*a*vAlpha*uOpacity*0.55);
-        #else
-          gl_FragColor = vec4(vColor * a * vAlpha * uOpacity, 1.0);
-        #endif
-      }`,
-    transparent: true,
-    depthWrite: false,
-    blending: opts.mode === "smoke" ? THREE.NormalBlending : THREE.AdditiveBlending,
-  });
-  const pts = new THREE.Points(g, mat) as THREE.Points & { material: THREE.ShaderMaterial };
-  pts.frustumCulled = false;
-  return pts;
 }
 
 export const ease = {

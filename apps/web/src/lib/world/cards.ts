@@ -537,7 +537,6 @@ export class CardSwarm {
   private readonly tex: THREE.CanvasTexture;
   private dirty = false;
   private lastUpload = 0;
-  loaded = 0;
   static COLS = 28;
   static ROWS = 20;
   static CW = 146;
@@ -669,7 +668,6 @@ export class CardSwarm {
           this.ctx.drawImage(img, x, y, CardSwarm.CW, CardSwarm.CH);
           loadedArr[i] = 1;
           attr.needsUpdate = true;
-          this.loaded++;
           this.dirty = true;
         } catch {
           /* leave the card back */

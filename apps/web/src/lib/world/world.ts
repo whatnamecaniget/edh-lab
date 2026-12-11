@@ -6,7 +6,7 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { type ProtoData, cardShared, loadBack, warmCard } from "./cards";
 import { FoilKit } from "./foil";
-import { MANA, Tweens, ease, makeParticles, releaseLines, setLineResolution } from "./fx";
+import { MANA, Tweens, ease, releaseLines, setLineResolution } from "./fx";
 import { Chaos } from "./chaos";
 import { GEM_INTRO, GEM_REST, Mark, ORB_KEYS, type Textures, circleLayers, floorWithCircle, loadTextures, polishFloor, turnCircles } from "./hall";
 import { DepthBlurPass, FinishPass } from "./post";
@@ -14,14 +14,6 @@ import { Room } from "./room";
 import { Shell } from "./shell";
 import { Sound } from "./sound";
 import { type CollectionFilter, type Panel, type Station, type StationCtx, collectionStation, commandersStation, decksStation, labStation, podStation } from "./stations";
-
-export const TABS = [
-  { id: "collection", name: "Collection", sub: "Every card you own" },
-  { id: "commanders", name: "Commanders", sub: "Who your cards want to follow" },
-  { id: "decks", name: "Decks", sub: "Your decks, built and saved" },
-  { id: "pod", name: "Pod", sub: "Your table and its matchups" },
-  { id: "lab", name: "Lab", sub: "Simulate, test, improve" },
-] as const;
 
 /** Material names in gyroscope.glb; its gem sockets do give off light. */
 const GYRO_METALS = new Set(["gold", "steel", "enamel"]);
@@ -38,7 +30,6 @@ export interface Callout {
   /** Narrow screens: the label sits centred under the orb, with no leader line. */
   below: boolean;
   hover: boolean;
-  color: string;
 }
 export interface Hud {
   phase: "loading" | "gate" | "intro" | "hall" | "station";
@@ -48,7 +39,6 @@ export interface Hud {
   /** A gem is between the eye and the view: the interface steps aside. */
   passing: boolean;
   progress: number;
-  wordmark: boolean;
   anchors: { x: number; y: number; text: string; sub?: string }[];
 }
 
@@ -59,8 +49,6 @@ const QUALITY = [
   { maxRatio: 1, samples: 2 },
 ];
 const ZERO = new THREE.Vector2(0, 0);
-
-const css = (c: THREE.Color) => `rgb(${Math.min(255, c.r * 255) | 0},${Math.min(255, c.g * 255) | 0},${Math.min(255, c.b * 255) | 0})`;
 
 export class World {
   readonly renderer: THREE.WebGLRenderer;
@@ -90,9 +78,8 @@ export class World {
   private lastTick = { orb: -1, at: 0 };
   private chaos!: Chaos;
   private circles: THREE.Mesh[] = [];
-  private embers!: ReturnType<typeof makeParticles>;
   private stations: Station[] = [];
-  private hud: Hud = { phase: "loading", station: -1, callouts: [], panel: null, passing: false, progress: 0, wordmark: false, anchors: [] };
+  private hud: Hud = { phase: "loading", station: -1, callouts: [], panel: null, passing: false, progress: 0, anchors: [] };
   private busy = false;
   /** A section is being left (its exit has run, the next view is not up yet): its keys do nothing. */
   private leaving = false;
@@ -234,10 +221,6 @@ export class World {
     this.shell.group.position.set(0, 3.3, 0);
     s.add(this.shell.group);
     s.add(this.chaos.group);
-    this.embers = makeParticles({ count: 260, colors: [new THREE.Color(1.5, 0.6, 0.15), new THREE.Color(1.3, 0.85, 0.35)], mode: "ember", size: 3, seed: 3, area: new THREE.Vector3(30, 12, 30) });
-    // the old ember dots read as hot pixels; the hall's sparkles (Room) replace them
-    this.embers.visible = false;
-    s.add(this.embers);
     const ctx: StationCtx = {
       camera: this.camera,
       pointer: this.smoothPointer,
@@ -353,7 +336,6 @@ export class World {
       this.mark.group.updateMatrixWorld();
       for (let i = 0; i < 5; i++) this.mark.orbWorld(i, this.chaos.orbs[i]);
       this.chaos.update(dt);
-      this.embers.material.uniforms.uTime.value = t;
       turnCircles(this.circles, dt, t, this.circleBoost);
     }
     if (this.hud.phase === "hall" && !this.busy) this.hoverOrbs();
@@ -475,7 +457,7 @@ export class World {
     const cx = (center.x * 0.5 + 0.5) * w;
     const cy = (-center.y * 0.5 + 0.5) * h;
     const v = new THREE.Vector3();
-    const callouts: Callout[] = ORB_KEYS.map((k, i) => {
+    const callouts: Callout[] = ORB_KEYS.map((_, i) => {
       this.mark.orbWorld(i, v).project(this.camera);
       const x = (v.x * 0.5 + 0.5) * w;
       const y = (-v.y * 0.5 + 0.5) * h;
@@ -488,7 +470,7 @@ export class World {
       const out = i === 1 || i === 4 ? side * w * 0.06 : 0;
       const lx = below ? x + out : x + side * (narrow ? 30 : 70);
       const ly = below ? y + (w < 700 ? 24 : 32) : y + dy;
-      return { i, x, y, lx, ly, side, tail: narrow ? 10 : 46, below, hover: this.mark.hovered === i, color: css(MANA[k]) };
+      return { i, x, y, lx, ly, side, tail: narrow ? 10 : 46, below, hover: this.mark.hovered === i };
     });
     this.hud = { ...this.hud, callouts };
     this.onHud(this.hud);
@@ -617,7 +599,7 @@ export class World {
     this.sound.play("chime");
     this.sound.hall();
     await this.tw.wait(1.0);
-    this.emit({ phase: "hall", station: -1, wordmark: true });
+    this.emit({ phase: "hall", station: -1 });
   }
 
   private async fly(pos: THREE.Vector3, target: THREE.Vector3, dur: number, e = ease.inOut) {

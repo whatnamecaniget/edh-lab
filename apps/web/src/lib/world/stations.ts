@@ -219,7 +219,6 @@ const mvOf = (mc: string) => {
   }
   return n;
 };
-export const TYPE_NAMES = ["Creature", "Instant", "Sorcery", "Artifact", "Enchantment", "Planeswalker", "Land"];
 
 /** The shape of the storm vortex: lengths in the scene's units, angles in radians. */
 const VX = {

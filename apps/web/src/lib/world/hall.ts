@@ -8,11 +8,9 @@ import { Bolt, GOLD, MANA, circleTexture, glowTexture } from "./fx";
 
 export interface Textures {
   slate: THREE.Texture;
-  gold: THREE.Texture;
   brass: THREE.Texture;
   wordmark: WordmarkAssets;
   glow: THREE.Texture;
-  circle: THREE.Texture;
   /** The same circle in the three parts that turn on the hall floor: runes, star, centre. */
   circleLayers: THREE.Texture[];
   /** Gyroscope model: frame, ring_outer > ring_mid > ring_inner > socket_0..4. */
@@ -163,8 +161,6 @@ export class Gyro {
   readonly group = new THREE.Group();
   /** Gimbal pivots, outer to inner; each one's pins sit on the axis it turns about. */
   readonly rings: THREE.Object3D[] = [];
-  /** Five glowing inlets on the inner ring where the energy enters. */
-  readonly sockets: THREE.Object3D[] = [];
   readonly core: THREE.Mesh;
   readonly halo: THREE.Sprite;
   readonly light: THREE.PointLight;
@@ -179,10 +175,6 @@ export class Gyro {
       const ring = model.getObjectByName(name);
       if (!ring) throw new Error(`gyroscope.glb has no ${name}`);
       this.rings.push(ring);
-    }
-    for (let i = 0; i < 5; i++) {
-      const s = model.getObjectByName(`socket_${i}`);
-      if (s) this.sockets.push(s);
     }
     this.core = new THREE.Mesh(
       new THREE.SphereGeometry(0.34, 32, 16),
@@ -412,8 +404,8 @@ async function loadWordmark(base: string): Promise<WordmarkAssets> {
 
 /** `lite`: the gyroscope copy with a quarter of the triangles, for phones and tablets. */
 export async function loadTextures(base: string, lite = false): Promise<Textures> {
-  const [[slate, gold, brass], gyro, wordmark] = await Promise.all([
-    Promise.all(["slate", "gold", "brass"].map((n) => loadTex(`${base}/proto/${n}.jpg`))),
+  const [[slate, brass], gyro, wordmark] = await Promise.all([
+    Promise.all(["slate", "brass"].map((n) => loadTex(`${base}/proto/${n}.jpg`))),
     loadModel(`${base}/proto/${lite ? "gyroscope-lite" : "gyroscope"}.glb`, base),
     loadWordmark(base),
   ]);
@@ -427,5 +419,5 @@ export async function loadTextures(base: string, lite = false): Promise<Textures
   const chaos: ChaosTextures = { elements: fx.slice(0, 5), dust: fx[5], core: fx[6], strips: fx.slice(7, 12), glow };
   const [pillar, pillarGlow, pillarNormal] = await Promise.all([loadTex(`${base}/proto/hall-pillar.webp`), loadTex(`${base}/proto/hall-pillar-glow.webp`), loadTex(`${base}/proto/hall-pillar-n.webp`, false)]);
   const room: RoomTextures = { pillar, pillarGlow, pillarNormal };
-  return { slate, gold, brass, wordmark, chaos, room, glow, circle: circleTexture(), circleLayers: (["runes", "star", "core"] as const).map((l) => circleTexture(2048, 3, l)), gyro };
+  return { slate, brass, wordmark, chaos, room, glow, circleLayers: (["runes", "star", "core"] as const).map((l) => circleTexture(2048, 3, l)), gyro };
 }

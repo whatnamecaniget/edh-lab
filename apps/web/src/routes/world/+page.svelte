@@ -19,7 +19,7 @@ const TOTAL = 560;
 
 let canvas: HTMLCanvasElement;
 let world: World | null = null;
-let hud = $state<Hud>({ phase: "loading", station: -1, callouts: [], panel: null, passing: false, progress: 0, wordmark: false, anchors: [] });
+let hud = $state<Hud>({ phase: "loading", station: -1, callouts: [], panel: null, passing: false, progress: 0, anchors: [] });
 let muted = $state(false);
 let shown = $state(TOTAL);
 type Mode = "vortex" | "wall" | "curve";
