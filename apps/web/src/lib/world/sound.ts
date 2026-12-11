@@ -1,5 +1,5 @@
 /** Recorded effects (static/proto/sfx, made with ElevenLabs; credit elevenlabs.io), and how loud each plays. */
-const SAMPLES = { rise: 0.6, boom: 0.9, brake: 0.55, spiral: 0.6, chime: 0.5, tick: 0.16, tick1: 0.2, tick2: 0.2, tick3: 0.2, tick4: 0.2, tick5: 0.2, runes: 0.45, select: 0.4, whoosh: 0.5, crackle: 0.4, hall: 0.32, depth: 0.4 } as const;
+const SAMPLES = { rise: 0.6, boom: 0.9, brake: 0.55, spiral: 0.6, chime: 0.3, tick: 0.16, tick1: 0.2, tick2: 0.2, tick3: 0.2, tick4: 0.2, tick5: 0.2, runes: 0.45, select: 0.4, whoosh: 0.5, crackle: 0.4, hall: 0.32, depth: 0.4 } as const;
 export type SoundName = Exclude<keyof typeof SAMPLES, "hall" | "depth" | "tick1" | "tick2" | "tick3" | "tick4" | "tick5">;
 const TICKS = ["tick1", "tick2", "tick3", "tick4", "tick5"];
 
@@ -96,6 +96,23 @@ export class Sound {
     g.gain.exponentialRampToValueAtTime(peak, t + a);
     g.gain.exponentialRampToValueAtTime(0.0001, t + a + r);
   }
+  /** Play a recording and fade it out between two moments (seconds from now); for a long sound whose tail is unwanted. */
+  playFaded(name: SoundName, from: number, to: number): void {
+    void this.ready?.then(() => {
+      const buffer = this.buffers.get(name);
+      if (!buffer || !this.ctx || !this.master) return;
+      const s = this.ctx.createBufferSource();
+      s.buffer = buffer;
+      const g = this.ctx.createGain();
+      const now = this.ctx.currentTime;
+      g.gain.setValueAtTime(SAMPLES[name], now);
+      g.gain.setValueAtTime(SAMPLES[name], now + from);
+      g.gain.linearRampToValueAtTime(0, now + to);
+      s.connect(g).connect(this.master);
+      s.start();
+      s.stop(now + to + 0.05);
+    });
+  }
   play(name: SoundName): void {
     if (!this.ctx || !this.ready) return;
     // wait for decoding (a fraction of a second, once), then use the recording if there is one
@@ -107,7 +124,7 @@ export class Sound {
           let i = Math.floor(Math.random() * have.length);
           if (have.length > 1 && i === this.lastTick) i = (i + 1) % have.length;
           this.lastTick = i;
-          this.sample(have[i], false, 0.88 + Math.random() * 0.26);
+          this.sample(have[i], false, 0.92 + Math.random() * 0.16);
           return;
         }
       }

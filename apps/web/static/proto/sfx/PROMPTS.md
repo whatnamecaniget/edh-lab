@@ -93,3 +93,29 @@ A soft rub on a wet crystal glass rim with a faint twinkle, for hovering over a 
 ### tick5 (0.8 s)
 
 A muffled glass marble touch with a hollow warm ring and soft glitter, for hovering over a magical glass gem. Soft, round, quiet, glassy and magical, gentle attack, short airy shimmer tail, no harsh ping, no click. No music, no voice.
+
+## round 5: hover tones all glass (owner: some sounded electric); softer settle
+
+### tick1 (0.8 s)
+
+A low soft glass tone. Pure glass only: a soft, round, clear crystal-glass tone, like a fingertip on a thick glass gem, gentle attack, short shimmering glass ring, quiet and warm. No electricity, no crackle, no zap, no buzz, no metal, no click. No music, no voice.
+
+### tick2 (0.8 s)
+
+A slightly higher soft glass tone. Pure glass only: a soft, round, clear crystal-glass tone, like a fingertip on a thick glass gem, gentle attack, short shimmering glass ring, quiet and warm. No electricity, no crackle, no zap, no buzz, no metal, no click. No music, no voice.
+
+### tick3 (0.8 s)
+
+A soft glass tone with a faint airy overtone. Pure glass only: a soft, round, clear crystal-glass tone, like a fingertip on a thick glass gem, gentle attack, short shimmering glass ring, quiet and warm. No electricity, no crackle, no zap, no buzz, no metal, no click. No music, no voice.
+
+### tick4 (0.8 s)
+
+A soft hollow glass tone. Pure glass only: a soft, round, clear crystal-glass tone, like a fingertip on a thick glass gem, gentle attack, short shimmering glass ring, quiet and warm. No electricity, no crackle, no zap, no buzz, no metal, no click. No music, no voice.
+
+### tick5 (0.8 s)
+
+A soft glass tone with a tiny delicate glassy sparkle at the end. Pure glass only: a soft, round, clear crystal-glass tone, like a fingertip on a thick glass gem, gentle attack, short shimmering glass ring, quiet and warm. No electricity, no crackle, no zap, no buzz, no metal, no click. No music, no voice.
+
+### chime (3.5 s)
+
+Magic gems gently settling into place: a soft, warm, distant crystal chord swelling quietly with a faint golden shimmer and a long gentle tail. Subtle, calm, understated, in the background, no hard attack, no boom. No music, no voice.

@@ -490,7 +490,7 @@ export class World {
       this.sound.play("brake");
       this.shake = Math.max(this.shake, 0.18);
     });
-    this.tw.tween(0.01, () => {}, (x) => x, 0.9).then(() => this.sound.play("spiral"));
+    this.tw.tween(0.01, () => {}, (x) => x, 0.9).then(() => this.sound.playFaded("spiral", 2.2, 3.3));
     this.bloom.strength = 1.6;
     this.tw.tween(1.6, (k) => {
       this.bloom.strength = 1.6 * (1 - k) + 0.55 * k;
