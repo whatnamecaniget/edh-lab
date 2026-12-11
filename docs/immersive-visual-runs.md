@@ -178,6 +178,18 @@ five element tablets and carved walls for the hall; animated element streams. Co
 
 (newest first; one entry per run)
 
+### 2026-12-11, Run 5: whole-picture polish
+
+- Depth of field softens the far hall (off on touch); a subtle grade; the break flash no longer clips (peak mean
+  brightness 185 to 107) and its ring is soft; travel now passes through a faceted gem in the section's colour
+  (0.55 s on screen, fully covered 0.12 s, total about as before); arrival no longer crowds the near pillars.
+  New file post.ts.
+- Frames and entry unchanged.
+- Pictures: `edh-lab-art/visual-runs/run5/` (`after-gems.png`, travel and break sequences).
+- Still weak: the first Collection visit still freezes about 0.3 s, now under the gem; blur and grade are hard to see
+  except side by side; phone cost unmeasured.
+- Owner to judge in motion: the gem passage and the softer break.
+
 ### 2026-12-11, Run 4: Pod and Lab
 
 - Pod: a table drum of the pillars' carved stone, a carved pedestal with a card stack and gem per deck, and six painted
