@@ -161,3 +161,19 @@ A single playing card gently picked up from a felt table: a very soft, low, mute
 ### press (0.5 s)
 
 A very soft, low, muted button press: a small dull thock like pressing a smooth stone key set in wood, quiet, short, round. No click, no leather creak, no metal, no magic. No music, no voice.
+
+## round 8
+
+crackle replaced: the round 6 recording was three clicks and silence. Three new candidates were made (prompts below), softened with ffmpeg (lowpass 4.2 kHz, dynaudnorm, fades); the second is in use until the owner picks.
+
+### crackle candidate A
+
+A sheet of paper burning away to ash: continuous soft dry fire crackle and gentle hiss, like a small flame eating paper, then fine ash crumbling and sifting away. Smooth, steady, soft and low. No sharp clicks, no pops, no snaps, no high pitch. No music, no voice.
+
+### crackle candidate B
+
+Soft continuous sizzle of something disintegrating into fine ash and embers: a gentle steady hiss and low dry crackle that fades away like sand sifting. Smooth and quiet, no sharp clicks, no pops, no snaps, no high-pitched sounds. No music, no voice.
+
+### crackle candidate C
+
+A gentle whoosh of flame catching paper followed by a soft steady crumble of ash falling apart, low and smooth, fading out. No clicks, no pops, no snaps, no sharp transients. No music, no voice.
