@@ -228,6 +228,14 @@ export class Wordmark {
     this.spill.intensity += ((this.tint ? 2.2 : 0) - this.spill.intensity) * Math.min(1, dt * 6);
   }
 
+  /** Draw it once, unseen, so its shaders and pictures are ready before it first appears. */
+  prewarm(renderer: THREE.WebGLRenderer, camera: THREE.Camera): void {
+    const alpha = this.alpha;
+    this.alpha = 0.002;
+    this.render(renderer, camera);
+    this.alpha = alpha;
+  }
+
   render(renderer: THREE.WebGLRenderer, camera: THREE.Camera): void {
     if (this.alpha <= 0.001) return;
     renderer.getDrawingBufferSize(this.size);

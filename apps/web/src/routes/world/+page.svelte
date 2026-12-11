@@ -178,7 +178,8 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 		</button>
 	{/if}
 
-	{#if hud.phase === "hall" || hud.phase === "station"}
+	{#if hud.phase !== "loading"}
+		<div class="hall-ui" class:pre={hud.phase !== "hall" && hud.phase !== "station"}>
 		<header class="top">
 			{#if hud.phase === "station"}
 				<button class="brand" onclick={() => world?.home()}>
@@ -205,9 +206,12 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 				<circle r="5" class="core" class:on={hud.phase === "hall"} onclick={() => world?.home()} role="button" tabindex="0" aria-label="Hall" onkeydown={(e) => e.key === "Enter" && world?.home()} />
 			</svg>
 		</nav>
+		</div>
 	{/if}
 
-	{#if hud.phase === "hall"}
+	<!-- built while the gate is still up, unseen, so nothing has to be laid out at the moment the hall appears -->
+	{#if hud.phase === "hall" || hud.phase === "gate" || hud.phase === "intro"}
+		<div class="hall-ui" class:pre={hud.phase !== "hall"}>
 		<div class="nav-{nav}">
 		{#if nav === "glass" || nav === "line" || nav === "hud"}
 			<svg class="callouts" aria-hidden="true">
@@ -273,6 +277,7 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 		{/if}
 		</div>
 		{#if nav !== "dock"}<p class="hint">{coarse ? "Tap an orb" : "Click an orb or press 1 to 5"}</p>{/if}
+		</div>
 	{/if}
 
 	{#if hud.phase === "station" && hud.station === 0}
@@ -1146,6 +1151,20 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 	}
 	.chip.more {
 		display: none;
+	}
+	.hall-ui {
+		transition: opacity 0.9s ease;
+	}
+	/* not quite 0: a browser skips painting what is fully transparent, and the first paint is the costly part */
+	.hall-ui.pre {
+		opacity: 0.004;
+		pointer-events: none;
+	}
+	.hall-ui {
+		will-change: opacity;
+	}
+	.hall-ui.pre :global(*) {
+		pointer-events: none !important;
 	}
 	.stats {
 		position: absolute;

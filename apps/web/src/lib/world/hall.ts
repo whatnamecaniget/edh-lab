@@ -25,8 +25,10 @@ export const GEM_INTRO = 5.2;
 /** After this long the entry curves have died away and only the resting sway is left. */
 export const GEM_REST = 12;
 const GEM_HELD = 0.95;
-const GEM_FAR = 6.4;
-const GEM_TURNS = 2.5;
+/** How far toward the viewer the gems are thrown, and how wide they swing while they wheel back in. */
+const GEM_NEAR = 6.2;
+const GEM_SWING = 5.4;
+const GEM_TURNS = 3;
 
 /**
  * A cut gem that carries its own light: each flat facet is shaded by how it faces the viewer and three small
@@ -207,6 +209,8 @@ export class Mark {
    * Seconds since the big core broke (see pose and ringSpin). Infinity: at rest.
    */
   introT = Number.POSITIVE_INFINITY;
+  /** Half-width and half-height the gems may reach when thrown at the viewer: just inside the screen edges. */
+  readonly reach = new THREE.Vector2(5.4, 3.3);
   readonly orbLights: THREE.PointLight[] = [];
   readonly orbHome: THREE.Vector3[] = [];
   readonly edges: Bolt[] = [];
@@ -270,26 +274,35 @@ export class Mark {
     let turn = Math.sin(t * 0.42 + i * 1.9) * 0.03;
     let r = rest + Math.sin(t * 0.33 + i * 2.7) * 0.045;
     let z = home.z;
+    // thrown: straight out and at the viewer, as far as the screen edge in its own direction
+    const a0 = ORB_ANGLES[i];
+    const edge = 1 / Math.hypot(Math.cos(a0) / this.reach.x, Math.sin(a0) / this.reach.y);
     if (T < GEM_HELD) {
-      turn = GEM_TURNS * Math.PI * 2;
-      z = 0.25;
-      if (T < 0.4) r = GEM_FAR * (1 - (1 - T / 0.4) ** 3);
+      turn = 0;
+      let k: number;
+      if (T < 0.32) k = 1 - (1 - T / 0.32) ** 3;
       else {
         // caught by something unseen: it strains outward and trembles where it stopped
-        const u = (T - 0.4) / (GEM_HELD - 0.4);
-        r = GEM_FAR + Math.sin(T * 70 + i) * 0.07 * (1 - u * 0.5) + Math.sin(u * Math.PI) * 0.18;
+        const u = (T - 0.32) / (GEM_HELD - 0.32);
+        k = 1 + Math.sin(T * 75 + i) * 0.012 * (1 - u * 0.4) + Math.sin(u * Math.PI) * 0.035;
       }
+      r = edge * k;
+      z = 0.25 + (GEM_NEAR - 0.25) * Math.min(1, k);
     } else if (Number.isFinite(T)) {
       const u = T - GEM_HELD;
-      // spin and pull are one curve: both start from rest, peak at once, and die away together
-      const left = Math.exp(-((u / 1.05) ** 1.45));
-      const pulled = Math.exp(-((u / 0.8) ** 1.45));
+      // spin and pull are one curve: both start from rest, peak at once, and die away together.
+      // It stays near the viewer a little longer than it stays wide, so the wheel sweeps past the screen edges.
+      const left = Math.exp(-((u / 1.0) ** 1.45));
+      const pulled = Math.exp(-((u / 0.95) ** 1.5));
+      const near = Math.exp(-((u / 1.15) ** 1.6));
       // past its place, then swaying back
-      const s = Math.max(0, u - 2.0);
+      const s = Math.max(0, u - 2.1);
       const sway = Math.sin(s * 1.9) * Math.exp(-s / 1.7);
-      turn = turn * (1 - left) + GEM_TURNS * Math.PI * 2 * left - 0.34 * sway;
-      r = r + (GEM_FAR - rest) * pulled - 0.45 * Math.sin(Math.min(1, u / 2.4) * Math.PI) * (1 - pulled) + 0.12 * sway;
-      z = 0.25 + (home.z - 0.25) * (1 - pulled);
+      turn = turn * (1 - left) - GEM_TURNS * Math.PI * 2 * (1 - left) - 0.34 * sway;
+      // from the edge where it was held, out onto the wide swing, then in
+      const wide = edge + (GEM_SWING - edge) * Math.min(1, u / 0.35);
+      r = r + (wide - rest) * pulled - 0.4 * Math.sin(Math.min(1, u / 2.6) * Math.PI) * (1 - pulled) + 0.12 * sway;
+      z = home.z + (GEM_NEAR - home.z) * near;
     }
     const a = ORB_ANGLES[i] + turn;
     return out.set(Math.cos(a) * r, Math.sin(a) * r, z);

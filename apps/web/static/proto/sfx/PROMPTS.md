@@ -1,41 +1,43 @@
 # Sound effects (ElevenLabs sound generation; credit elevenlabs.io)
 
+crackle is from the first round; the rest are round 2.
+
 ## rise (3 s)
 
-Magical energy charging up: a deep swirling vortex of power winding tighter and rising in pitch and intensity, wind, crackling arcane energy, building to an unbearable peak, then cut off. Fantasy game sound effect, no music, no voice.
+A magical vortex winding up before it bursts: deep swirling power pulled inward, rising whoosh and rising pitch, crackling arcane energy, wind sucked into a point, building hard to a peak and cutting off sharply at the end. Polished, punchy, layered sound design in the style of a premium fantasy collectible card game: rich low end, sparkling magical highs, satisfying and clean. No music, no voice.
 
-## boom (3 s)
+## boom (4 s)
 
-A huge magical core shattering: deep arcane explosion with a heavy sub bass thump, a bright crystalline burst like glass and gems flying outward, a shockwave whoosh, fading sparkle tail. Fantasy game sound effect, no music, no voice.
+A massive magical core shattering: a huge deep impact with heavy sub bass, a bright explosive burst of crystal and glass shards flying outward, a wide shockwave whoosh passing the listener, then glittering magical debris raining and a long shimmering tail. Polished, punchy, layered sound design in the style of a premium fantasy collectible card game: rich low end, sparkling magical highs, satisfying and clean. No music, no voice.
 
 ## brake (1.5 s)
 
-Heavy golden metal rings of a large gyroscope spinning very fast then braking hard to a sudden controlled stop: fast metallic whirr dropping quickly in pitch, a resonant brass clunk and ring at the stop. No music, no voice.
+Heavy golden gyroscope rings spinning at great speed and braking hard to a sudden controlled stop: fast metallic whirr dropping steeply in pitch, a deep resonant brass clang at the stop, short magical ring-out. Polished, punchy, layered sound design in the style of a premium fantasy collectible card game: rich low end, sparkling magical highs, satisfying and clean. No music, no voice.
 
-## spiral (5 s)
+## spiral (6 s)
 
-Five magical gems whirling inward in a spiral: fast whooshing orbits circling around the listener with trails of fire, water and wind, very fast at first, steadily slowing down and calming, ending in a soft shimmering hum. Fantasy game sound effect, no music, no voice.
+Five magical gems whirling inward on a spiral, close around the listener: powerful fast whooshing passes circling left to right again and again, each trailing roaring fire, rushing water, wind and shimmering light, very fast and intense at first, then gradually slowing and softening, ending as a gentle glowing hum. Polished, punchy, layered sound design in the style of a premium fantasy collectible card game: rich low end, sparkling magical highs, satisfying and clean. No music, no voice.
 
-## chime (3 s)
+## chime (3.5 s)
 
-Magical crystals settling into place: a warm, clear resonant crystal chime chord with a soft golden shimmer and long gentle tail. Calm, satisfying, fantasy game interface sound, no music, no voice.
-
-## hall (12 s, loop)
-
-Calm ambient loop inside an ancient magical hall: a low warm arcane hum, slow swirling elemental energy with a faint crackle of fire, soft flowing water, rustling leaves, airy shimmer of light and a dark distant whisper, slow and steady, seamless loop, no melody, no music, no voice.
+Magical gems locking into their places: a warm, rich, resonant crystal chord blooming with a golden shimmer, a soft deep thump underneath, and a long gentle sparkling tail. Calm, satisfying, rewarding. Polished, punchy, layered sound design in the style of a premium fantasy collectible card game: rich low end, sparkling magical highs, satisfying and clean. No music, no voice.
 
 ## tick (0.5 s)
 
-A soft magical crystal tick, a tiny glassy chime, very short, clean, dry.
+A tiny soft magical crystal tick with a faint sparkle, very short, clean and dry, for hovering over a glowing gem. Polished, punchy, layered sound design in the style of a premium fantasy collectible card game: rich low end, sparkling magical highs, satisfying and clean. No music, no voice.
 
 ## select (1 s)
 
-A short magical confirm sound: a soft crystal ping with a small golden sparkle, clean and pleasant, fantasy game interface, no music.
+A short satisfying magical confirm: a soft deep thump, a bright crystal ping and a quick golden sparkle. Polished, punchy, layered sound design in the style of a premium fantasy collectible card game: rich low end, sparkling magical highs, satisfying and clean. No music, no voice.
 
-## whoosh (1.5 s)
+## whoosh (1.8 s)
 
-A magical portal whoosh: quick rush of arcane wind and energy passing the listener, rising then falling, with a faint sparkle. Fantasy game sound effect, no music, no voice.
+Flying through a magical portal: a fast rush of arcane wind and energy sweeping past the listener, rising then falling, with a deep swell and sparkling trail. Polished, punchy, layered sound design in the style of a premium fantasy collectible card game: rich low end, sparkling magical highs, satisfying and clean. No music, no voice.
 
-## crackle (1.2 s)
+## hall (22 s, loop)
 
-Small magical dissolve: paper cards crumbling into glittering arcane sparks and dust, soft crackle and fizz, short. No music, no voice.
+Seamless ambient loop inside a vast ancient magical hall, calm and mysterious: deep warm room tone with a slow low arcane hum, slow swirling elemental energy circling around, faint steady crackle of fire, soft running water, quiet rustle of leaves, airy shimmering light and a dark distant whisper. Slow, steady, immersive, no melody, no music, no voice, no sudden events.
+
+## depth (22 s, loop)
+
+Seamless ambient loop: the deep stone resonance of an enormous underground vault, very low soft rumble, slow distant wind moving through tall pillars, occasional faint far-off echoing drips and stone creaks, vast reverberant space. Dark, calm, cinematic, no melody, no music, no voice.

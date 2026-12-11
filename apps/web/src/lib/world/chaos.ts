@@ -436,6 +436,10 @@ export class Chaos {
   /** Speeds the whole current up. */
   swirl = 1;
   private readonly strips: Strip[][];
+  /** One coloured light part-way along each stream, so the gold, the rock and the floor pick up its colour. */
+  private readonly lights: THREE.PointLight[] = [];
+  private readonly ring: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  private ringT = 1;
   private readonly streams: Stream[];
   private readonly dust: ReturnType<typeof disc>;
   private readonly dustTilt = new THREE.Group();
@@ -511,6 +515,19 @@ export class Chaos {
       this.group.add(this.streams[i].mesh);
     });
 
+    const lightCols = [0xfff0d0, 0x3fa8ff, 0x9a40ff, 0xff6a1a, 0x58e060];
+    for (const col of lightCols) {
+      const l = new THREE.PointLight(col, 0, 9, 1.6);
+      this.lights.push(l);
+      this.group.add(l);
+    }
+    // the shockwave when the core breaks: a thin bright ring racing outward
+    this.ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.93, 1, 96),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.8, 1.3), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+    );
+    this.ring.renderOrder = 10;
+    this.group.add(this.ring);
     this.cores = [disc(tex.core, 6.4, 0.75, 0.62), disc(tex.core, 4.0, 0.4, 0.4)];
     this.cores.forEach((c, i) => {
       c.renderOrder = 8 + i;
@@ -532,6 +549,30 @@ export class Chaos {
     }
   }
 
+  /** The ring that races out when the core breaks. */
+  shockwave(): void {
+    this.ringT = 0;
+  }
+
+  /** Everything shown once, so the first real use of each material and picture costs nothing later. */
+  warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, tex: ChaosTextures): void {
+    const hidden: THREE.Object3D[] = [];
+    this.group.traverse((o) => {
+      if (!o.visible) {
+        hidden.push(o);
+        o.visible = true;
+      }
+    });
+    for (const t of [...tex.elements, ...tex.strips, tex.dust, tex.core, tex.glow]) renderer.initTexture(t);
+    // a real draw, into a scrap target: programs are built and the pictures are on the card before the gate shows
+    const scrap = new THREE.WebGLRenderTarget(64, 64);
+    renderer.setRenderTarget(scrap);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    scrap.dispose();
+    for (const o of hidden) o.visible = false;
+  }
+
   update(dt: number): void {
     this.time += dt * this.swirl;
     const t = this.time;
@@ -546,11 +587,28 @@ export class Chaos {
     f.drag = 1.6 * (1 - this.fling * 0.8);
     f.churn = 0.35 + this.fling * 0.25;
     f.trail = b;
-    f.out = this.fling * 2.6;
+    f.out = this.fling * 5.5;
     f.loose = 1 - 0.55 * this.calm;
     this.strips.forEach((pair, i) => {
       for (const s of pair) s.place(this.orbs[i], this.center, t, this.calm);
+      // the stream's light sits a quarter-turn on from its gem, a little in front, and flickers with it
+      const gx = this.orbs[i].x - this.center.x, gy = this.orbs[i].y - this.center.y;
+      const a = Math.atan2(gy, gx) - 0.65;
+      const r = Math.hypot(gx, gy) + 0.3;
+      const l = this.lights[i];
+      l.position.set(this.center.x + Math.cos(a) * r, this.center.y + Math.sin(a) * r, this.center.z + 0.9);
+      const flick = i === 3 ? 0.75 + 0.25 * Math.sin(t * 11 + Math.sin(t * 5.3) * 2) : 0.9 + 0.1 * Math.sin(t * 2.1 + i * 1.7);
+      l.intensity = [5, 7, 5, 9, 6][i] * this.calm * flick;
     });
+    if (this.ringT < 1) {
+      this.ringT = Math.min(1, this.ringT + dt / 0.9);
+      const k = 1 - (1 - this.ringT) ** 3;
+      this.ring.position.copy(this.center);
+      this.ring.position.z += 0.6;
+      this.ring.scale.setScalar(0.4 + k * 15);
+      this.ring.material.opacity = (1 - this.ringT) ** 1.5;
+    }
+    this.ring.visible = this.ringT < 1;
     const src = new THREE.Vector3();
     this.streams.forEach((s, i) => {
       // while it is one core the five sources circle close inside it

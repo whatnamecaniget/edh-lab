@@ -180,6 +180,12 @@ export class World {
     this.build(tex, data);
     this.resize();
     window.addEventListener("resize", this.resize);
+    // everything that first shows during the entry is drawn once now, so nothing stalls a frame later
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camTarget);
+    this.camera.updateMatrixWorld();
+    this.chaos.warm(this.renderer, this.scene, this.camera, tex.chaos);
+    this.mark.wordmark.prewarm(this.renderer, this.camera);
     this.loop();
     this.emit({ phase: "gate", progress: 1 });
   }
@@ -234,6 +240,11 @@ export class World {
     this.camera.aspect = w / h;
     this.camera.fov = w / h < 0.8 ? 62 : 42;
     this.camera.updateProjectionMatrix();
+    if (this.mark) {
+      // how far a gem thrown at the viewer may go and still be on the screen (it is thrown to z = 6.2)
+      const halfH = Math.tan((this.camera.fov * Math.PI) / 360) * (this.hallView.pos.z - 6.2);
+      this.mark.reach.set(halfH * this.camera.aspect * 0.86, halfH * 0.8);
+    }
     const pr = this.renderer.getPixelRatio();
     if (!this.composer) {
       // The glow is gathered in its own render, then added to the picture.
@@ -282,6 +293,12 @@ export class World {
     const right = new THREE.Vector3().subVectors(this.camTarget, this.camPos).cross(new THREE.Vector3(0, 1, 0)).normalize();
     this.camera.position.copy(this.camPos).addScaledVector(right, this.smoothPointer.x * this.parallax).add(new THREE.Vector3(0, this.smoothPointer.y * this.parallax * 0.6, 0));
     this.camera.lookAt(this.camTarget);
+    if (this.shake > 0.001) {
+      this.camera.position.x += (Math.random() - 0.5) * this.shake;
+      this.camera.position.y += (Math.random() - 0.5) * this.shake;
+      this.camera.rotateZ((Math.random() - 0.5) * this.shake * 0.04);
+      this.shake *= Math.exp(-dt * 5);
+    }
     this.camera.updateMatrixWorld();
     this.applyLift(dt);
     // a finger leaves nothing to hover: a ray of no length hits nothing, so any highlight clears; tap() aims for itself
@@ -316,7 +333,8 @@ export class World {
         this.onHud(this.hud);
       }
     }
-    if (this.hud.phase === "hall") this.emitCallouts();
+    // the labels exist, unseen, from the gate on (see the page), so they are kept in step all along
+    if (this.hud.phase === "hall" || this.hud.phase === "gate" || this.hud.phase === "intro") this.emitCallouts();
     this.grade.uniforms.uTime.value = t;
     for (const m of this.unlitForBloom) m.mesh.material = this.black;
     this.bloomComposer.render(dt);
@@ -332,6 +350,8 @@ export class World {
   };
 
   private circleBoost = 0;
+  /** Camera jolt, in metres; dies away by itself. */
+  private shake = 0;
 
   /** Upright and not wide: the panel is a sheet along the bottom (same test as the page's media query). */
   private upright = (): boolean => {
@@ -433,7 +453,12 @@ export class World {
       this.circleBoost = k * 0.8;
     }, ease.in);
     this.sound.play("boom");
-    this.tw.tween(0.01, () => {}, (x) => x, 0.3).then(() => this.sound.play("brake"));
+    this.shake = 0.55;
+    c.shockwave();
+    this.tw.tween(0.01, () => {}, (x) => x, 0.3).then(() => {
+      this.sound.play("brake");
+      this.shake = Math.max(this.shake, 0.18);
+    });
     this.tw.tween(0.01, () => {}, (x) => x, 0.9).then(() => this.sound.play("spiral"));
     this.bloom.strength = 1.6;
     this.tw.tween(1.6, (k) => {
