@@ -22,6 +22,8 @@ export interface StationCtx {
   upright: () => boolean;
   /** Phones and tablets get the lighter cards. */
   lite: boolean;
+  /** The Collection vortex as a spiral storm (`?vortex=storm`), for comparing with the usual one. */
+  storm: boolean;
   /** A finger leaves no pointer to tilt a card with, so a card held up sways by itself. */
   touch: () => boolean;
   panel: (p: Panel | null) => void;
@@ -183,6 +185,34 @@ const mvOf = (mc: string) => {
 };
 export const TYPE_NAMES = ["Creature", "Instant", "Sorcery", "Artifact", "Enchantment", "Planeswalker", "Land"];
 
+/** The shape of the storm vortex: lengths in the scene's units, angles in radians. */
+const VX = {
+  /** About one arm for every `perArm` cards shown, within these bounds; an arm is up to `maxLanes` files of `perLane` cards. */
+  perArm: 80, minArms: 5, maxArms: 7, perLane: 26, maxLanes: 3,
+  /** The clear middle round the gyroscope, and how far out the arms reach. */
+  Rin: 2.4, Rout: 5.9,
+  /** Between the files of an arm (in card widths), the dark lane between two arms, the least and most from card to card. */
+  lane: 1.03, gap: 1.1, dmin: 0.1, dmax: 0.62, show: 0.27,
+  /** How far in front of the next an overlapping card must stand. */
+  clear: 0.04,
+  /** Below `roomy` cards they grow, up to `maxZoom`; an upright screen shows them at `sizeUp`. */
+  roomy: 300, maxZoom: 1.6, size: 0.6, sizeUp: 0.7,
+  /** A card at the head of an arm against one at its end; a crowded arm's cards against a thin one's. */
+  head: 1.16, tail: 0.74, crowd: 0.8,
+  /** The swell that runs out along the arms: its height, its speed, how much the cards tip with it; and the roll. */
+  swell: 0.42, swellUp: 0.2, flow: 1.1, tip: 0.1, lean: -0.1, roll: 0.014, rollJ: 0.1,
+  /** Its turning at rest. */
+  spin: 0.055,
+  /** Drawn out sideways to the screen's width less `sideGap`, within these bounds; and its depth, wide and upright. */
+  sideGap: 1.6, minWide: 0.52, maxWide: 1.9, deep: 0.76, deepUp: 0.74,
+  /** How much further a card far from the eye comes out when the pointer is on it. */
+  pull: 0.3,
+  /** The far side darkens: from this far behind the middle, down to this, by this far behind. */
+  fadeFrom: 0, fadeFloor: 0.5, fadeTo: 6,
+  /** Up to this many cards stand in one row round the front instead. */
+  few: 10,
+};
+
 export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCtx, origin: THREE.Vector3): Station {
   const g = stageBase(tex, origin);
   const swarm = new CardSwarm(data.cards, ctx.lite);
@@ -231,6 +261,37 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
   let slotGroup: number[] = cards.map(() => 0); // index within colour group among matches
   let slotAll: number[] = cards.map((_, i) => i); // index among matches in sort order
   let slotMv: number[] = cards.map(() => 0); // index within its mana value column
+  const storm = ctx.storm;
+  // the storm vortex. An arm is a few files of cards side by side; for each card its file and its place in it, then for
+  // each file where it leaves the middle, how many cards it holds, their size, and what it shares with its arm
+  const fileOf = new Uint8Array(N);
+  const placeOf = new Uint16Array(N);
+  const FILES = 48;
+  const fileAngle = new Float32Array(FILES);
+  const fileCards = new Uint16Array(FILES);
+  const fileSize = new Float32Array(FILES);
+  const fileLead = new Float32Array(FILES);
+  const filePhase = new Float32Array(FILES);
+  const fileOut = new Float32Array(FILES); // how far out from the first file of the vortex this one runs
+  let files = 7;
+  let turns = 1; // the sum of all files' and lanes' widths: what one turn of an arm moves outward
+  let tall = false; // laid out for an upright screen
+  let few = false; // so few cards that they stand in a row
+  let armZoom = 1; // how much larger than usual the cards are
+  let armTurn = 1; // how fast an arm winds outward
+  let armIn = VX.Rin; // how far from the middle the arms begin
+  let now = 0; // the storm's own clock
+  let calm = 0;
+  // how far along its file (the columns: steps of `fileReach` / SAMPLES) the n-th card stands, for each file
+  const SAMPLES = 96;
+  const fileReach = new Float32Array(FILES);
+  const fileCount = new Float32Array(FILES * (SAMPLES + 1));
+  const across = new Float32Array(SAMPLES);
+  const back = new Float32Array(SAMPLES);
+  const depth = new Float32Array(SAMPLES);
+  const sized = new Float32Array(SAMPLES);
+  const paced = new Float32Array(SAMPLES);
+  const unTilt = new THREE.Quaternion();
   let groupCount = [0, 0, 0, 0, 0, 0, 0];
   let mvCount = [0, 0, 0, 0, 0, 0, 0, 0, 0];
   let matches = N;
@@ -241,7 +302,8 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
   let scroll = 0;
   let scrollTarget = 0;
   let spin = 0;
-  let spinVel = 0.035;
+  const idle = storm ? VX.spin : 0.035; // the vortex's turning when left alone
+  let spinVel = idle;
   let hovered = -1;
   let selected = -1;
   const focus = new Focus(g, ctx);
@@ -283,6 +345,7 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
       slotMv[i] = mvCount[colOf(i)]++;
     });
     matches = idx.length;
+    if (storm) reshape();
     stackStep = Math.min(0.06, 3.6 / Math.max(1, ...mvCount));
     if (f.mode !== mode) {
       mode = f.mode;
@@ -299,24 +362,198 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
     if (changed) ctx.sfx("crackle");
     return matches;
   };
+  /**
+   * The storm vortex: each colour group gets arms in proportion to its share, so a filtered view is as full and balanced as
+   * the whole collection, and each arm is a few files of cards with a dark lane to the next arm. Fewer cards are shown
+   * larger and further apart; a phone shows them smaller, one file to an arm.
+   */
+  const reshape = () => {
+    tall = upright();
+    few = matches <= VX.few;
+    const want = THREE.MathUtils.clamp(Math.round(matches / VX.perArm), VX.minArms, VX.maxArms);
+    const arms = groupCount.map((n) => (n ? Math.max(1, Math.round((n / Math.max(1, matches)) * want)) : 0));
+    armZoom = THREE.MathUtils.clamp(Math.sqrt(VX.roomy / Math.max(1, matches)), 1, VX.maxZoom) * (tall ? VX.sizeUp : 1);
+    const firstFile: number[][] = [];
+    const lanes: number[] = [];
+    files = 0;
+    let out = 0, arm = 0;
+    fileCards.fill(0);
+    for (let gi = 0; gi < 7; gi++) {
+      firstFile.push([]);
+      const inArm = groupCount[gi] / Math.max(1, arms[gi]);
+      lanes.push(tall ? 1 : THREE.MathUtils.clamp(Math.round(inArm / VX.perLane), 1, VX.maxLanes));
+      // a crowded arm's cards are smaller, so that it is no broader than a thin one
+      const size = THREE.MathUtils.clamp(Math.sqrt((VX.perLane * lanes[gi]) / Math.max(1, inArm)), VX.crowd, 1.12);
+      for (let a = 0; a < arms[gi]; a++, arm++) {
+        firstFile[gi].push(files);
+        for (let l = 0; l < lanes[gi]; l++, files++) {
+          fileOut[files] = out;
+          fileSize[files] = size;
+          filePhase[files] = arm * 2.4;
+          // the files of an arm begin one after another, and so end
+          fileLead[files] = l * 0.45 + (arm % 2) * 0.5;
+          out += VX.lane * size;
+        }
+        out += tall ? 0 : VX.gap;
+      }
+    }
+    turns = Math.max(0.01, out);
+    for (let i = 0; i < N; i++) {
+      if (!match[i]) continue;
+      const gi = group(cards[i]);
+      const n = slotGroup[i];
+      // dealt round the arms of its group, then across the files of its arm
+      fileOf[i] = firstFile[gi][n % arms[gi]] + (Math.floor(n / arms[gi]) % lanes[gi]);
+      placeOf[i] = Math.floor(n / (arms[gi] * lanes[gi]));
+      fileCards[fileOf[i]]++;
+    }
+  };
+  /** How large a card is at a point `along` file f, against the usual. */
+  const sizeAt = (f: number, along: number) =>
+    fileSize[f] * THREE.MathUtils.lerp(VX.head, VX.tail, THREE.MathUtils.smoothstep(along / Math.max(0.01, fileReach[f] * 0.77), 0, 1));
+  /**
+   * The swell: where it is in its rise and fall, this far out and this far round. It is one wave over the whole vortex,
+   * so that cards near each other ride it together whichever arm they are in.
+   */
+  const swellAt = (r: number, a: number) => now * VX.flow - r * 0.9 + a * 2;
+  /** Where a point `along` a file lies in the vortex, at this moment of its turning: x across, y back, z up off its plane. */
+  const filePoint = (f: number, along: number, out: THREE.Vector3) => {
+    const s = along + fileLead[f];
+    const th = (-armIn + Math.sqrt(armIn * armIn + 2 * armTurn * s)) / armTurn;
+    const r = armIn + armTurn * th;
+    const a = fileAngle[f] - th + spin;
+    swellHere = swellAt(r, a);
+    return out.set(Math.cos(a) * r * reach.x, Math.sin(a) * r * reach.y, (Math.sin(swellHere) + 0.3 * Math.sin(swellHere * 2.3)) * (tall ? VX.swellUp : VX.swell) * Math.min(1, (r - armIn) / 1.5 + 0.3));
+  };
+  let swellHere = 0; // the swell at the point last asked for
+  /** How a card there is tipped by the swell: back, and aside. */
+  const tipBack = (w: number) => VX.lean + Math.cos(w) * VX.tip;
+  const tipAside = (w: number) => Math.sin(w * 0.83 + 1) * VX.tip;
+  const pa = new THREE.Vector3();
+  const pb = new THREE.Vector3();
+  /**
+   * Sets the cards out along the files for this frame. Each card faces the eye, so of two that overlap one is in front;
+   * and as the vortex turns, which one changes wherever a file runs straight across the view. There the cards are
+   * moved apart until they no longer overlap, so none ever passes through its neighbour or jumps in front of it.
+   */
+  const spread = () => {
+    const unit = VX.size * armZoom;
+    // files that pass side by side must clear each other too: a narrow screen presses them together
+    const widen = Math.max(1, (1.13 * VX.head) / VX.lane / reach.x);
+    armTurn = (turns * unit * widen) / (Math.PI * 2);
+    armIn = Math.max(VX.Rin, (unit * 1.2 * files) / (Math.PI * 2 * reach.x));
+    const most = Math.max(0.5, ((VX.Rout * VX.Rout - armIn * armIn) / (2 * armTurn)));
+    const cosTilt = Math.cos(vortex.rotation.x), sinTilt = Math.sin(vortex.rotation.x);
+    for (let f = 0; f < files; f++) {
+      fileAngle[f] = Math.PI / 2 + (fileOut[f] / turns) * Math.PI * 2;
+      const n = Math.max(1, fileCards[f]);
+      const length = Math.max(0.5, most - fileLead[f]);
+      let step = THREE.MathUtils.clamp(length / n, VX.dmin * armZoom, VX.dmax * armZoom * fileSize[f]);
+      // the file is measured a little past where it should end
+      const full = Math.round(SAMPLES / 1.3);
+      const ds = (n * step) / full;
+      fileReach[f] = ds * SAMPLES;
+      filePoint(f, 0, pa);
+      for (let m = 0; m < SAMPLES; m++) {
+        filePoint(f, (m + 1) * ds, pb);
+        // which way a card here faces, in the scene: square to the screen but for the swell
+        // (the tips are small: near enough their own sines)
+        const nx = tipAside(swellHere), ny = -tipBack(swellHere);
+        const dx = pb.x - pa.x, dy = pb.y - pa.y, dz = pb.z - pa.z;
+        across[m] = Math.max(1e-4, Math.abs(dx) / ds);
+        // how far the next card along would stand in front of this one or behind it
+        back[m] = Math.abs(dx * nx + dy * (ny * cosTilt + sinTilt) + dz * (cosTilt - ny * sinTilt)) / ds;
+        // big cards stand further apart than small ones, and they bunch and thin a little along the file
+        const at = (m + 0.5) * ds;
+        sized[m] = sizeAt(f, at) * armZoom;
+        paced[m] = (sizeAt(f, at) / fileSize[f]) * (1 + 0.28 * Math.sin(at * 2.1 + filePhase[f] * 1.7 + f));
+        pa.copy(pb);
+      }
+      // two cards can stand either side of the place where the file turns back: the least depth anywhere within
+      // reach of a point is what counts there
+      const within = Math.ceil((0.75 * unit * fileSize[f]) / (reach.x * ds));
+      for (let m = 0; m < SAMPLES; m++) {
+        let least = back[m];
+        for (let q = Math.max(0, m - within); q <= Math.min(SAMPLES - 1, m + within); q++) least = Math.min(least, back[q]);
+        depth[m] = Math.max(1e-4, least);
+      }
+      // moving them apart lengthens the file: the rest then stand closer, until all are on it again
+      for (let pass = 0; pass < 3; pass++) {
+        let count = 0;
+        fileCount[f * (SAMPLES + 1)] = 0;
+        for (let m = 0; m < SAMPLES; m++) {
+          const size = sized[m];
+          // never so close that only an edge of each shows
+          const here = Math.max(VX.show * VX.size * size, step * paced[m]);
+          // apart sideways by a card's width, unless one already stands clear of the other in depth
+          const apart = Math.max(1, 1.3 * Math.min((VX.size * size * 1.04) / (here * across[m]), (VX.clear * size) / (here * depth[m])));
+          count += ds / (here * apart);
+          fileCount[f * (SAMPLES + 1) + m + 1] = count;
+        }
+        const fit = fileCount[f * (SAMPLES + 1) + full] / n;
+        if (fit > 0.985) break;
+        step *= Math.max(0.5, fit);
+      }
+    }
+  };
+  /** How far along file f its n-th card stands. */
+  const alongFile = (f: number, n: number): number => {
+    const at = f * (SAMPLES + 1);
+    const ds = fileReach[f] / SAMPLES;
+    let lo = 0, hi = SAMPLES;
+    if (n >= fileCount[at + hi]) return fileReach[f] + ((n - fileCount[at + hi]) * ds) / Math.max(1e-4, fileCount[at + hi] - fileCount[at + hi - 1]);
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (fileCount[at + mid] <= n) lo = mid;
+      else hi = mid;
+    }
+    return (lo + (n - fileCount[at + lo]) / Math.max(1e-6, fileCount[at + hi] - fileCount[at + lo])) * ds;
+  };
   const maxScroll = () => (mode === "wall" ? Math.max(0, Math.ceil(matches / cols()) * 1.0 - 3.5) : 0);
   const tp = new THREE.Vector3();
   const te = new THREE.Euler();
   const tq = new THREE.Quaternion();
   const dummy = new THREE.Object3D();
   const groupPose = {
-    vortex: { p: new THREE.Vector3(0, 4.0, 4.5), rx: -0.3 },
+    vortex: storm ? { p: new THREE.Vector3(0, 4.2, 0), rx: -0.87 } : { p: new THREE.Vector3(0, 4.0, 4.5), rx: -0.3 },
     wall: { p: new THREE.Vector3(0, 3.9, 8.4), rx: 0 },
     curve: { p: new THREE.Vector3(0, 5.0, 6.6), rx: -0.08 },
   };
   const uprightPose = {
-    vortex: { p: new THREE.Vector3(0, 4.0, 1.5), rx: -0.3 },
+    vortex: storm ? { p: new THREE.Vector3(0, 5.1, 2.4), rx: -0.55 } : { p: new THREE.Vector3(0, 4.0, 1.5), rx: -0.3 },
     wall: { p: new THREE.Vector3(0, 4.7, 7.6), rx: 0 },
     curve: { p: new THREE.Vector3(0, 4.6, -3.5), rx: -0.08 },
   };
   const target = (i: number, t: number): number => {
     const j = jitter[i];
     let scale = 0.62;
+    if (mode === "vortex" && storm) {
+      if (few) {
+        // a handful: one row round the front of the gyroscope, the first in the middle
+        const n = slotAll[i];
+        const size = VX.size * armZoom * 1.15;
+        const r = 3.3;
+        const step = Math.min((Math.PI * 2) / Math.max(1, matches), Math.max(0.3, (size * 1.12) / (r * reach.x)));
+        const a = -Math.PI / 2 + (n - (matches - 1) / 2) * step;
+        const w = t * 0.8 - n * 0.9;
+        tp.set(Math.cos(a) * r * reach.x, Math.sin(a) * r * reach.y, Math.sin(w) * 0.08);
+        te.set(VX.lean + Math.cos(w) * 0.04, Math.sin(w * 0.83) * 0.04, -tp.x * VX.roll);
+        tq.setFromEuler(te).premultiply(unTilt);
+        return size;
+      }
+      // a spiral storm lying tilted under the eye: the arms sweep out from the gyroscope, a colour to each, and every
+      // card stands upright and faces out of the screen, so the ones behind show over the ones in front
+      const f = fileOf[i];
+      const along = alongFile(f, placeOf[i]);
+      filePoint(f, along, pa);
+      // a swell runs out along each arm and the cards ride it; neighbours move together, so none cuts through another
+      const w = swellHere;
+      tp.copy(pa);
+      scale = VX.size * armZoom * sizeAt(f, along);
+      te.set(tipBack(w), tipAside(w), -pa.x * VX.roll + j[1] * VX.rollJ);
+      tq.setFromEuler(te).premultiply(unTilt);
+      return scale;
+    }
     if (mode === "vortex") {
       const gi = group(cards[i]);
       const k = slotGroup[i];
@@ -359,12 +596,31 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
     tq.setFromEuler(te);
     return scale;
   };
-  const camLocal = new THREE.Vector3();
+  const camLocal = new THREE.Vector3(0, 0, 11);
+  const reach = new THREE.Vector2(1.4, 1);
   const origin0 = new THREE.Vector3();
   const toCam = new THREE.Vector3();
+  /** The storm's shape for this frame. */
+  const stormFrame = (dt: number, middle: THREE.Vector3) => {
+    // drawn out sideways to the width of the screen, and pulled in on a narrow one
+    const halfW = Math.tan((ctx.camera.fov * Math.PI) / 360) * camLocal.length() * ctx.camera.aspect;
+    const wide = THREE.MathUtils.clamp((halfW - VX.sideGap) / VX.Rout, VX.minWide, VX.maxWide);
+    reach.x += (wide - reach.x) * Math.min(1, dt * 3);
+    if (upright() !== tall) reshape();
+    reach.y = tall ? VX.deepUp : VX.deep;
+    if (mode !== "vortex") return;
+    spread();
+    // the gyroscope stays in the middle of it
+    core.group.position.lerp(middle, Math.min(1, dt * 3));
+    motes.material.uniforms.uCenter.value.copy(core.group.position);
+  };
   const layout = (dt: number, t: number) => {
-    spin += dt * spinVel;
-    spinVel += (0.035 - spinVel) * Math.min(1, dt * 0.8);
+    // the storm slows under the pointer, so that a card can be caught
+    calm += ((storm && (hovered >= 0 || focus.active) ? 1 : 0) - calm) * Math.min(1, dt * 6);
+    const pace = 1 - 0.88 * calm;
+    spin += dt * spinVel * pace;
+    spinVel += (idle - spinVel) * Math.min(1, dt * 0.8);
+    now += dt * pace;
     scrollTarget = Math.min(scrollTarget, maxScroll()); // the wall has fewer rows after a turn to landscape
     scroll += (scrollTarget - scroll) * Math.min(1, dt * 8);
     const pose = (upright() ? uprightPose : groupPose)[mode];
@@ -372,8 +628,10 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
     vortex.rotation.x += (pose.rx - vortex.rotation.x) * Math.min(1, dt * 3);
     const k = Math.min(1, dt * 4.5);
     vortex.updateMatrixWorld();
+    unTilt.setFromEuler(te.set(-vortex.rotation.x, 0, 0));
     camLocal.copy(ctx.camera.position);
     vortex.worldToLocal(camLocal);
+    if (storm) stormFrame(dt, pose.p);
     for (let i = 0; i < N; i++) {
       const c = cur[i];
       if (match[i] || swarm.diss[i] < 0.02) {
@@ -388,9 +646,12 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
       dummy.position.copy(c.p);
       dummy.quaternion.copy(c.q);
       if (h > 0.001) {
-        toCam.subVectors(camLocal, c.p).normalize();
-        dummy.position.addScaledVector(toCam, h * 0.75);
-        dummy.quaternion.slerp(tq.setFromEuler(te.set(0, 0, 0)), h * 0.6);
+        const far = toCam.subVectors(camLocal, c.p).length();
+        toCam.divideScalar(far);
+        // a card deep in the storm comes further out of it
+        dummy.position.addScaledVector(toCam, h * (0.75 + (storm && mode === "vortex" ? VX.pull * Math.max(0, far - 11) : 0)));
+        // and turns square to the eye
+        dummy.quaternion.slerp(storm && mode === "vortex" ? unTilt : tq.identity(), h * 0.6);
       }
       dummy.scale.setScalar((i === selected ? 0.0001 : c.s) * (1 + h * 0.18));
       dummy.updateMatrix();
@@ -398,7 +659,8 @@ export function collectionStation(tex: Textures, data: ProtoData, ctx: StationCt
     }
     swarm.mesh.instanceMatrix.needsUpdate = true;
     // the curve's piles are slivers of cards lying close: full shadows would turn them black
-    swarm.setView(camLocal.distanceTo(origin0), mode === "curve" ? 0.1 : 0.65);
+    if (storm && mode === "vortex") swarm.setView(camLocal.distanceTo(origin0), 0.65, VX.fadeFrom, VX.fadeFloor, VX.fadeTo);
+    else swarm.setView(camLocal.distanceTo(origin0), mode === "curve" ? 0.1 : 0.65);
     // the gyroscope holds a light: hiding the whole of it would change the light count, and three then rebuilds every lit
     // material while the picture freezes
     for (const o of core.group.children) if (o !== core.light) o.visible = mode === "vortex";

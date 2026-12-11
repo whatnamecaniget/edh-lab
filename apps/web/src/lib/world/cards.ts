@@ -539,6 +539,8 @@ export class CardSwarm {
         uMiddle: { value: 10 },
         // how hot the burning edges are: less when many cards burn at once, so the screen never whites out
         uHeat: { value: 1 },
+        // the cards further back than the middle sink into the dark: from where, down to what, and by where
+        uFade: { value: new THREE.Vector3(0.7, 0.55, 4.5) },
         ...cardShared,
       },
       vertexShader: /* glsl */ `
@@ -556,7 +558,7 @@ export class CardSwarm {
           gl_Position = aDiss < 0.999 ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform sampler2D uAtlas, uDetail; uniform vec2 uCell; uniform float uMiddle, uHeat;
+        uniform sampler2D uAtlas, uDetail; uniform vec2 uCell; uniform float uMiddle, uHeat; uniform vec3 uFade;
         varying vec2 vUv, vCell; varying float vSeed, vDiss, vHover, vLoaded, vFoil, vDetail;
         ${SHAPE}
         ${SURFACE}
@@ -583,7 +585,7 @@ export class CardSwarm {
           // the paper edge is held down here: at this size a lit one reads as a pale, grainy rim
           shade = vFace > 1.5 ? mix(0.3, 0.8, vHover) : mix(shade, 1.0, vHover);
           // and the ones far back sit a little deeper in the dark
-          shade *= mix(1.0, mix(0.55, 1.0, vHover), smoothstep(0.7, 4.5, length(vPos) - uMiddle));
+          shade *= mix(1.0, mix(uFade.y, 1.0, vHover), smoothstep(uFade.x, uFade.z, length(vPos) - uMiddle));
           gl_FragColor = vec4(mix(untone(surface(art, vUv, vFoil) * shade) + glow, ember, charred), 1.0);
           #include <colorspace_fragment>
         }`,
@@ -630,10 +632,14 @@ export class CardSwarm {
     for (let k = 0; k < 10; k++) worker();
   }
 
-  /** The distance from the eye to the middle of the cards, and how strong their shadows are in this view. */
-  setView(middle: number, shadow: number): void {
+  /**
+   * The distance from the eye to the middle of the cards, how strong their shadows are in this view, and how the cards
+   * behind the middle darken: from `from` behind it, down to `floor` of their brightness at `to` behind it.
+   */
+  setView(middle: number, shadow: number, from = 0.7, floor = 0.55, to = 4.5): void {
     this.mesh.material.uniforms.uMiddle.value = middle;
     this.shadow.material.uniforms.uStrength.value = shadow;
+    (this.mesh.material.uniforms.uFade.value as THREE.Vector3).set(from, floor, to);
   }
 
   setFoil(foil: boolean[]): void {

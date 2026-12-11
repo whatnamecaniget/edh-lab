@@ -66,9 +66,10 @@ onMount(() => {
     if (!alive) return;
     try {
       const p = new URLSearchParams(location.search);
-      // phones and tablets get the lighter gyroscope; `?gyro=full|lite` and `?q=0..2` force a choice for testing
+      // phones and tablets get the lighter gyroscope; `?gyro=full|lite` and `?q=0..2` force a choice for testing;
+      // `?vortex=storm` shows the Collection vortex as a spiral storm, to compare with the usual one
       const lite = p.has("gyro") ? p.get("gyro") === "lite" : window.matchMedia("(pointer: coarse)").matches;
-      world = new World(canvas, base, (h) => (hud = h), { quality: p.has("q") ? Number(p.get("q")) : undefined, lite });
+      world = new World(canvas, base, (h) => (hud = h), { quality: p.has("q") ? Number(p.get("q")) : undefined, lite, storm: p.get("vortex") === "storm" });
       if (window.matchMedia("(pointer: coarse)").matches) world.setPointer(0, 0, true);
       await world.init();
       if (p.has("fps")) statsTimer = setInterval(() => (stats = world?.stats ?? null), 500);

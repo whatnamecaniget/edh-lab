@@ -105,7 +105,7 @@ export class World {
   private slowWindows = 0;
   private fps = 0;
 
-  constructor(private readonly canvas: HTMLCanvasElement, private readonly base: string, private readonly onHud: (h: Hud) => void, private readonly opts: { quality?: number; lite?: boolean } = {}) {
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly base: string, private readonly onHud: (h: Hud) => void, private readonly opts: { quality?: number; lite?: boolean; storm?: boolean } = {}) {
     const quality = Number.isFinite(opts.quality) ? (opts.quality as number) : -1;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     // only the phone and tablet build steps down by itself; a desktop keeps the full picture
@@ -233,6 +233,7 @@ export class World {
       raycaster: this.raycaster,
       upright: this.upright,
       lite: !!this.opts.lite,
+      storm: !!this.opts.storm,
       touch: () => this.touch,
       panel: (p) => this.emit({ panel: p }),
       sfx: (n) => this.sound.play(n),
