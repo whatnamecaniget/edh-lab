@@ -164,6 +164,20 @@ what is still off; he reviews in short rounds and corrects by eye, so check zoom
     `Room.tint`); gold and emblems wake with the mark's energy and flare at the break (`Room.flash`).
     The wall is plain stone plus geometry: the painted wall picture was not made because Higgsfield credits ran
     out (9.69 left; a 2k image was refused). Pictures: `edh-lab-art/hall-build/`. Owner has not seen it.
+  - Hall round 2 (2026-12-11), owner's notes on the first hall: gold far too vivid, pillars too blue, "doesn't give
+    the reference", too simple and plain; rune squiggles low fidelity; hover sound annoying.
+    Done with no credits: pillar stone made near-neutral dark grey and gold aged (make_hall_tex.py, room.ts);
+    real Elder Futhark runes (`runesFor` / `strokeRune` in fx.ts) on the floor circle and on the floor lines,
+    which now carry words running from each pillar toward the circle; atmosphere pass in `Room.buildAir`: coloured
+    haze per element behind the mark (swells for the hovered gem), slow light shafts from the core, floor mist,
+    drifting sparkles with glints (replacing most of the old ember dots). Hover sound regenerated soft and low;
+    new rune-flicker sound when the logo's runes light.
+    Owner's sound references: youtu.be/RjmfulwDWBc ("Arcane Sound Redesign") and youtu.be/ARxPffaOESQ (BOOM
+    Library "Magic - Alchemy" trailer). I cannot listen to them; only his description was used.
+  - PLAN for after the Higgsfield reset (owner's idea, agreed): the five bays that face the viewer each get a
+    carved stone tablet themed to one gem and element (glyphs, runes, the element's emblem), with a glow map so the
+    carving lights in that gem's colour and answers hover. Plus a carved wall texture, a carved floor texture, and
+    arch/capital ornament. About 20 to 30 credits for the hall; the element animations are the separate 120 to 150.
   - Blender simulations for the elements: ruled out by the owner (2026-12-11), the shading would not be painterly
     enough. The look to keep is the painted one of reference 4. Plan for true motion: animate our own painted
     streams with Higgsfield image-to-video once his credits reset (about 120 to 150 credits; prices in chat:
