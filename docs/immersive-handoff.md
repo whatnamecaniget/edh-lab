@@ -174,6 +174,18 @@ what is still off; he reviews in short rounds and corrects by eye, so check zoom
     new rune-flicker sound when the logo's runes light.
     Owner's sound references: youtu.be/RjmfulwDWBc ("Arcane Sound Redesign") and youtu.be/ARxPffaOESQ (BOOM
     Library "Magic - Alchemy" trailer). I cannot listen to them; only his description was used.
+  - Hall round 3 (2026-12-11): runes travel along the floor lines toward the circle (`Room.runeFlow`); floor lines
+    and runes always keep the circle's gold (owner: they must not change colour on hover). Owner could not see the
+    fog and said the sparkles "read as hot pixels": fog is now nine rolling banks of mist (`banks` in buildAir)
+    tinted by the element on their side; sparkles are fewer, never smaller than 7 px, a faint mote that now and
+    then flares into a four-pointed star; the old ember dots are hidden in the hall. Owner then saw "lines cutting
+    through the scene": soft layers (fog banks, haze, light shafts, mist) were passing through the floor and
+    pillars. All now stand above the floor and clear of the pillars, and the stream lights have no cut-off
+    distance. RULE: no soft additive layer may intersect geometry.
+  - Sound round 4: entry sounds regenerated from the owner's description of his references (explosion, runes
+    flickering, energy swooshing and spinning, core spinning, second softer burst). Hover: five different glass
+    tones (`tick1..5`), never the same twice running, each at a random pitch (owner: the gems are glass; no
+    repeated identical sound).
   - PLAN for after the Higgsfield reset (owner's idea, agreed): the five bays that face the viewer each get a
     carved stone tablet themed to one gem and element (glyphs, runes, the element's emblem), with a glow map so the
     carving lights in that gem's colour and answers hover. Plus a carved wall texture, a carved floor texture, and
