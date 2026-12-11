@@ -129,8 +129,17 @@ what is still off; he reviews in short rounds and corrects by eye, so check zoom
   Elements are painted sheets of 16 pieces each (`static/proto/fx-*.webp`), made by Higgsfield (16 credits, 27.69
   left) and cut by `edh-lab-art/chaos-tex/make_atlas.py`; prompts beside it. Gems are faceted with their own shader
   (`gemMaterial`). Pictures of each stage: `edh-lab-art/chaos-build/`.
-  Known weak points: the pieces still read as separate painted shapes more than as one flowing stream (image 4 has
-  continuous streams); motion only judged from stills.
+- Round 2 (2026-12-11), after the owner's notes on round 1 ("what code gave us is not it"; the sequence was wrong):
+  - Entry, as he described it: gems shoot out and strain; when they give in they spiral inward in ONE movement
+    (spin and pull together), fast at first, slowing, running a little past their places and swaying back; at rest
+    they keep a tiny sway (`Mark.pose`). The gyro rings drive it (`Mark.ringSpin`): racing after the break, braked
+    hard to a stop (that catches the gems), thrown into reverse (that pulls them in), easing down as they settle.
+  - Look: one long painted stream per element (`fx-strip-*.webp`, 10 credits, 17.69 left; prompts in
+    `chaos-tex/PROMPTS-strips.md`) laid along the wheel from each gem (`Strip` in chaos.ts), a second fainter one
+    wide behind; a moving warp and a travelling wave make the still paint flow. They fade in as the gems come home
+    (`Chaos.calm`). The 16-piece sheets remain as trails during the entry and as loose accents afterwards.
+  - Still open: the streams are warped stills, not truly animated fire or water (that would need video-derived
+    frames); entry trails are still separate pieces; motion not yet seen by the owner.
 - Built 2026-12-10 (session 6): `lib/world/chaos.ts` replaces the placeholder shapes and the
   coloured stream dots. One shader draws light motes, water beads, dark blots, sparks (streaks along their motion),
   leaves and plant pieces, and earth crumbs as sprites sized in metres; rock lumps and metal slivers are small solid
