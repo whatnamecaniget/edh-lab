@@ -183,10 +183,9 @@ five element tablets and carved walls for the hall; animated element streams. Co
 - The holospot Prism foil is on the focused foil card's front, loaded and built after the gate (ready about 4 s later;
   an earlier click shows our own foil). Gate time unchanged, click frames about 25 ms at worst. Touch keeps our foil.
 - The real Magic card back (Scryfall CDN, not committed) replaces ours; ours only if it fails to load within 2 s.
-- Pictures: `edh-lab-art/visual-runs/run1b/five-tilts.png` (Run 1 kit rows above, now below).
-- Still weak: after the reviewer asked for foil inside the art, the art looks greyer and flatter than the Run 1 pictures
-  the owner liked. The amount is the white ink value (`pr.W` in foil.ts); owner to choose. A 159 KB (gzipped) chunk is
-  precached even on phones, which never use it. The fix round was checked by eye by the orchestrator only.
+- Owner's choice (2026-12-11): the original Run 1 foil look, not the stronger art foil the reviewer asked for. Do not
+  raise it again. Pictures: `edh-lab-art/visual-runs/run1b/five-tilts-original.png`.
+- Still weak: a 159 KB (gzipped) chunk is precached even on phones, which never use it.
 - Before the site is public: the card back carries Wizards' logo; check the Fan Content Policy.
 
 ### 2026-12-11, handoff: Runs 1 to 6 done, only Run 7 left
