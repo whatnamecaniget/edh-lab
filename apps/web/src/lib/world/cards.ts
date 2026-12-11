@@ -222,6 +222,9 @@ export class CardSwarm {
     this.mesh = new THREE.InstancedMesh(geo, mat, this.count);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
+    // the cards move every frame, and three computes an instanced mesh's bounds only once: give it a fixed sphere
+    // wide enough for every view, or only the cards near the middle can be hovered and clicked
+    this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 60);
     this.load(cards, loadedArr, geo.getAttribute("aLoaded") as THREE.InstancedBufferAttribute);
   }
 
