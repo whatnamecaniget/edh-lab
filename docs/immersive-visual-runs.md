@@ -178,6 +178,21 @@ five element tablets and carved walls for the hall; animated element streams. Co
 
 (newest first; one entry per run)
 
+### 2026-12-11, Run 4: Pod and Lab
+
+- Pod: a table drum of the pillars' carved stone, a carved pedestal with a card stack and gem per deck, and six painted
+  element streams for the matchups (from the favoured deck, wider the more one-sided). The panel lists all six.
+- Lab: one carved column per kill turn on a stone dais, a gold band every 5% of games, turn and percent labels, a gem
+  on the median turn. The sample distribution was adjusted to agree with "median 7, 64% by turn 8".
+- Narrow landscape windows and phones on their side keep the scene clear of the panel.
+- New file props.ts. Frames: both about 1.4 ms on the desktop; entry unchanged.
+- Pictures: `edh-lab-art/visual-runs/run4/`.
+- Still weak: at 768 upright the panel covers the feet of the front pedestals; thin streams (48%, 55%) are wisps and
+  direction is hard to read in stills; the Lab is darker than the old glowing bars; the Pod's first visit hitches
+  about 190 ms.
+- Owner may decide: the deck elements (chosen for contrast: Korvold green, Krenko fire); whether the Lab should be
+  brighter.
+
 ### 2026-12-11, Run 3: the sections get the hall's atmosphere
 
 - Each section now stands in a wing of the hall (room.ts: shared `Chamber`, hall `Room`, section `Wing`): stone,
