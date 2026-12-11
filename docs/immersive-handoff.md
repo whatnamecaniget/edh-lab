@@ -153,8 +153,17 @@ what is still off; he reviews in short rounds and corrects by eye, so check zoom
   - Stream lights: one coloured point light per element a quarter-turn on from its gem (`Chaos.lights`).
   - Sound round 2: all effects regenerated with a "premium card game" brief, plus two ambience loops (deep vault
     tone from the first key press, elemental loop once the gems are home).
-  - Hall: three lit-hall references in `edh-lab-art/hall-ref/` (6 credits, 11.69 left): 1 torch-lit tomb,
-    2 moonlit vault, 3 sanctum lit by the magic. Owner has not picked. Nothing built for the hall yet.
+  - Hall: three lit-hall references in `edh-lab-art/hall-ref/`: 1 torch-lit tomb, 2 moonlit vault, 3 sanctum lit
+    by the magic. OWNER PICKED 3 (2026-12-11), with a condition: it matches the scene's colours, but if everything
+    is that bright it takes away from the gyro and wordmark; he wants it "dimly lit, reactive, immersive".
+    Built: `lib/world/room.ts` (class Room) replaces makeRoom. Twelve banded pillars (painted texture
+    `hall-pillar*.webp`, made by `edh-lab-art/hall-tex/make_hall_tex.py`), arched bays with gold edge lines and a
+    faint rune emblem in each, cornice, ribbed dome, rune lines on the floor to each pillar, darker polished floor.
+    Almost no light of its own: the five stream lights (`Chaos.lights`, now long-range) light it in their colours.
+    Reactive: the gem under the pointer takes over the hall's light and tints the gold (`Chaos.hover`,
+    `Room.tint`); gold and emblems wake with the mark's energy and flare at the break (`Room.flash`).
+    The wall is plain stone plus geometry: the painted wall picture was not made because Higgsfield credits ran
+    out (9.69 left; a 2k image was refused). Pictures: `edh-lab-art/hall-build/`. Owner has not seen it.
   - Blender simulations for the elements: ruled out by the owner (2026-12-11), the shading would not be painterly
     enough. The look to keep is the painted one of reference 4. Plan for true motion: animate our own painted
     streams with Higgsfield image-to-video once his credits reset (about 120 to 150 credits; prices in chat:
