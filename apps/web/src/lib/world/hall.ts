@@ -36,7 +36,7 @@ const GEM_TURNS = 3;
  * A cut gem that carries its own light: each flat facet is shaded by how it faces the viewer and three small
  * lights that circle it, so facets flash one after another as the gem turns, whatever the hall lighting is.
  */
-function gemMaterial(body: THREE.Color, seed: number): THREE.ShaderMaterial {
+export function gemMaterial(body: THREE.Color, seed: number): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: { uBody: { value: body }, uTime: { value: 0 }, uSeed: { value: seed }, uHover: { value: 0 } },
     vertexShader: "varying vec3 vView; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vView = mv.xyz; gl_Position = projectionMatrix * mv; }",
@@ -62,8 +62,10 @@ function gemMaterial(body: THREE.Color, seed: number): THREE.ShaderMaterial {
   });
 }
 
-/** A four-pointed glint for the gems. */
-function starTexture(): THREE.Texture {
+/** A four-pointed glint for the gems, painted once. */
+let star: THREE.Texture | null = null;
+export function starTexture(): THREE.Texture {
+  if (star) return star;
   const c = document.createElement("canvas");
   c.width = c.height = 256;
   const g = c.getContext("2d") as CanvasRenderingContext2D;
@@ -88,10 +90,13 @@ function starTexture(): THREE.Texture {
     g.fill();
     g.restore();
   }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+  star = new THREE.CanvasTexture(c);
+  star.colorSpace = THREE.SRGBColorSpace;
+  return star;
 }
+
+/** The deep body colours of the five cut gems, W U B R G. */
+export const GEM_BODIES = [0xfff0d2, 0x1458ff, 0x6a1fd0, 0xff2206, 0x10c236];
 
 export const ORB_KEYS = ["w", "u", "b", "r", "g"] as const;
 /** Clockwise from the top, as on the colour pie. */
@@ -236,7 +241,7 @@ export class Mark {
     ORB_KEYS.forEach((k, i) => {
       const col = MANA[k];
       // a round cut gem: flat facets that catch the light as it turns, lit from inside
-      const mat = gemMaterial(new THREE.Color([0xfff0d2, 0x1458ff, 0x6a1fd0, 0xff2206, 0x10c236][i]), i);
+      const mat = gemMaterial(new THREE.Color(GEM_BODIES[i]), i);
       const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 1), mat);
       const star = new THREE.Sprite(new THREE.SpriteMaterial({ map: stars, color: col.clone().lerp(new THREE.Color(1, 1, 1), 0.6).multiplyScalar(1.3), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
       star.renderOrder = 12;

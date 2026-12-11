@@ -210,7 +210,7 @@ function kitFor(tex: Textures): Kit {
   };
   for (const p of [tex.room.pillar, tex.room.pillarGlow, tex.room.pillarNormal]) {
     p.wrapS = p.wrapT = THREE.RepeatWrapping;
-    p.repeat.set(2, 2.4);
+    p.repeat.set(PILLAR_REPEAT[0], PILLAR_REPEAT[1]);
   }
   const half = Math.PI / BAYS;
   // one arch per bay, spanning from pillar to pillar on the wall line, with a gold line along its edge
@@ -284,6 +284,36 @@ function kitFor(tex: Textures): Kit {
   };
   kits.set(tex, kit);
   return kit;
+}
+
+/** How many times the carved pillar picture repeats round and up a shape's own 0 to 1. */
+export const PILLAR_REPEAT = [2, 2.4] as const;
+
+/** The chamber's plain stone, light and dark, for what stands in it. */
+export function chamberStone(tex: Textures): { stone: THREE.MeshStandardMaterial; stoneDark: THREE.MeshStandardMaterial } {
+  const kit = kitFor(tex);
+  return { stone: kit.stone, stoneDark: kit.stoneDark };
+}
+
+/** Aged gold: dull and dark until light falls on it (the owner found the first version far too vivid). */
+export function agedGold(): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color: 0x8f7442, metalness: 1, roughness: 0.52, emissive: 0x8a5a22, emissiveIntensity: 0 });
+}
+
+/** The pillars' carved stone with its gold rune bands; the bands glow by `emissiveIntensity`. */
+export function carvedStone(tex: Textures): THREE.MeshStandardMaterial {
+  kitFor(tex);
+  return new THREE.MeshStandardMaterial({
+    map: tex.room.pillar,
+    color: 0xa8a4a0,
+    normalMap: tex.room.pillarNormal,
+    normalScale: new THREE.Vector2(1.4, 1.4),
+    roughness: 0.62,
+    metalness: 0.15,
+    emissive: 0xffffff,
+    emissiveMap: tex.room.pillarGlow,
+    emissiveIntensity: 0,
+  });
 }
 
 /** A bank of dust: [x, y, z, width, height, colour index, strength, turn about the upright axis (optional)]. */
@@ -400,8 +430,7 @@ class Chamber {
     const { kit, tex } = this;
     const k = kit.geo;
     const { stone, stoneDark, archR, archY, span } = kit;
-    // aged gold: dull and dark until light falls on it (the owner found the first version far too vivid)
-    const trim = new THREE.MeshStandardMaterial({ color: 0x8f7442, metalness: 1, roughness: 0.52, emissive: 0x8a5a22, emissiveIntensity: 0 });
+    const trim = agedGold();
     trim.userData.strength = 0.06;
     this.gold.push(trim);
 
@@ -410,17 +439,7 @@ class Chamber {
     wall.position.y = WALL_H / 2;
     g.add(wall);
 
-    this.pillarMat = new THREE.MeshStandardMaterial({
-      map: tex.room.pillar,
-      color: 0xa8a4a0,
-      normalMap: tex.room.pillarNormal,
-      normalScale: new THREE.Vector2(1.4, 1.4),
-      roughness: 0.62,
-      metalness: 0.15,
-      emissive: 0xffffff,
-      emissiveMap: tex.room.pillarGlow,
-      emissiveIntensity: 0,
-    });
+    this.pillarMat = carvedStone(tex);
     const emblemMat = (i: number) => {
       const m = new THREE.MeshBasicMaterial({ map: tex.circleLayers[i % 3 === 0 ? 0 : 1], color: GOLD.clone(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
       this.glows.push(m);

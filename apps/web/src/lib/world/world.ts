@@ -97,6 +97,8 @@ export class World {
   private touch = false;
   /** Share of the screen height the picture is raised by, to clear a bottom panel on a phone. */
   private lift = 0;
+  /** How far (px) the picture is drawn to the left, for a section that stands beside its panel. */
+  private side = 0;
   private quality = 0;
   private fpsFrames = 0;
   private fpsTime = 0;
@@ -226,6 +228,7 @@ export class World {
       pointer: this.smoothPointer,
       raycaster: this.raycaster,
       upright: this.upright,
+      size: () => [this.canvas.clientWidth, this.canvas.clientHeight],
       lite: !!this.opts.lite,
       storm: !!this.opts.storm,
       touch: () => this.touch,
@@ -258,6 +261,12 @@ export class World {
     this.camera.aspect = w / h;
     this.camera.fov = w / h < 0.8 ? 62 : 42;
     this.camera.updateProjectionMatrix();
+    // turned or resized while inside a section: look at it from where that shape of screen does
+    const inside = this.hud.phase === "station" && !this.busy ? this.stations[this.hud.station] : null;
+    if (inside) {
+      this.camPos.copy(inside.view.pos);
+      this.camTarget.copy(inside.view.target);
+    }
     if (this.mark) {
       // how far a gem thrown at the viewer may go and still be on the screen (it is thrown to z = 6.2)
       const halfH = Math.tan((this.camera.fov * Math.PI) / 360) * (this.hallView.pos.z - 6.2);
@@ -349,8 +358,12 @@ export class World {
           const v = a.pos.clone().project(this.camera);
           return { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, text: a.text, sub: a.sub };
         });
-        this.hud = { ...this.hud, anchors };
-        this.onHud(this.hud);
+        // told to the page only when a label has moved
+        const was = this.hud.anchors;
+        if (anchors.length !== was.length || anchors.some((a, k) => Math.abs(a.x - was[k].x) > 0.25 || Math.abs(a.y - was[k].y) > 0.25 || a.text !== was[k].text || a.sub !== was[k].sub)) {
+          this.hud = { ...this.hud, anchors };
+          this.onHud(this.hud);
+        }
       }
     }
     // the labels exist, unseen, from the gate on (see the page), so they are kept in step all along
@@ -389,7 +402,9 @@ export class World {
     const h = this.canvas.clientHeight;
     const want = this.hud.phase === "station" && this.hud.panel && this.upright() ? (w < 700 ? 0.17 : 0.12) : 0;
     this.lift += (want - this.lift) * Math.min(1, dt * 5);
-    if (this.lift > 0.001) this.camera.setViewOffset(w, h, 0, this.lift * h, w, h);
+    const aside = this.hud.phase === "station" && this.hud.panel ? (this.stations[this.hud.station]?.aside?.() ?? 0) : 0;
+    this.side += (aside - this.side) * Math.min(1, dt * 5);
+    if (this.lift > 0.001 || this.side > 0.5) this.camera.setViewOffset(w, h, this.side, this.lift * h, w, h);
     else if (this.camera.view?.enabled) this.camera.clearViewOffset();
   }
 

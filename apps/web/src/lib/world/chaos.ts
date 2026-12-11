@@ -155,6 +155,20 @@ function disc(map: THREE.Texture, size: number, cover: number, gain: number): TH
   );
 }
 
+/** The material of a painted stream: uv.x is 1 at its source (the thick end) and 0 at its far tip. */
+export function stripMaterial(map: THREE.Texture, cover: number, gain: number, seed: number): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { uMap: { value: map }, uTime: { value: 0 }, uOpacity: { value: 0 }, uCover: { value: cover }, uGain: { value: gain }, uSeed: { value: seed } },
+    vertexShader: STRIP_VERT,
+    fragmentShader: STRIP_FRAG,
+    side: THREE.DoubleSide,
+    ...premultiplied,
+  });
+}
+/** How far each element's stream covers what is behind it, and how bright it is: light, water, shadow, fire, growth. */
+export const STRIP_COVER = [0.3, 0.6, 0.96, 0.5, 0.92];
+export const STRIP_GAIN = [0.7, 0.9, 1.0, 0.95, 0.95];
+
 const SEGMENTS = 44;
 /** One painted stream, from a gem clockwise round the wheel. */
 class Strip {
@@ -183,16 +197,7 @@ class Strip {
     geo.setAttribute("position", p);
     geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
     geo.setIndex(index);
-    this.mesh = new THREE.Mesh(
-      geo,
-      new THREE.ShaderMaterial({
-        uniforms: { uMap: { value: map }, uTime: { value: 0 }, uOpacity: { value: 0 }, uCover: { value: cover }, uGain: { value: gain }, uSeed: { value: seed } },
-        vertexShader: STRIP_VERT,
-        fragmentShader: STRIP_FRAG,
-        side: THREE.DoubleSide,
-        ...premultiplied,
-      }),
-    );
+    this.mesh = new THREE.Mesh(geo, stripMaterial(map, cover, gain, seed));
     this.mesh.frustumCulled = false;
   }
   /** Lay it from the gem round the centre; `calm` 0 hides it (the gems are still flying). */
@@ -499,8 +504,8 @@ export class Chaos {
 
     const order = [2, 4, 1, 3, 0];
     // per element: a wide faint stream far behind, then the main one from its gem toward the next
-    const stripCover = [0.3, 0.6, 0.96, 0.5, 0.92];
-    const stripGain = [0.7, 0.9, 1.0, 0.95, 0.95];
+    const stripCover = STRIP_COVER;
+    const stripGain = STRIP_GAIN;
     this.strips = KINDS.map((_, i) => [
       new Strip(tex.strips[i], stripCover[i], stripGain[i] * 0.7, { span: 2.5, wide: 1.5, depth: -2.4, width: 2.5, flip: true, strength: 0.6 }, i * 1.7 + 4),
       new Strip(tex.strips[i], stripCover[i], stripGain[i], { span: 1.55, wide: 0.55, depth: -0.7, width: 1.75, flip: false, strength: 1 }, i * 2.3),

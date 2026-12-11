@@ -322,6 +322,8 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 			</div>
 		</div>
 		{#if f.mode === "wall" && !hud.panel}<p class="hint">{coarse ? "Drag to move through the wall" : "Scroll to move through the wall"}</p>{/if}
+	{/if}
+	{#if hud.phase === "station"}
 		{#each hud.anchors as a}
 			<div class="anchor" style="left:{a.x}px; top:{a.y}px"><span>{a.text}</span>{#if a.sub}<small>{a.sub}</small>{/if}</div>
 		{/each}
@@ -1386,6 +1388,30 @@ const pips = (ci: string | undefined) => (ci ? ci.toLowerCase().split("") : ["c"
 		.note {
 			margin-top: 0.6rem;
 			font-size: 0.66rem;
+		}
+	}
+	/* a short screen on its side: six rows and the buttons must fit the height */
+	@media (max-height: 500px) {
+		.panel {
+			padding: 0.75rem 1rem 0.7rem;
+		}
+		.panel h2 {
+			font-size: 1.05rem;
+		}
+		.gems {
+			margin: 0.3rem 0 0.35rem;
+		}
+		dl div {
+			padding: 0.2rem 0;
+		}
+		.actions {
+			margin-top: 0.5rem;
+		}
+		.actions button {
+			padding: 0.5rem 0.6rem;
+		}
+		.note {
+			margin-top: 0.4rem;
 		}
 	}
 	@keyframes rise-up {

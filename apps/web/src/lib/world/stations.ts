@@ -1,8 +1,9 @@
 import * as THREE from "three";
-import { CARD_H, CARD_W, CardSwarm, type ProtoCard, type ProtoData, cardMesh, cardShadow, closeUp, large, outlineMesh } from "./cards";
-import { Bolt, GOLD, MANA, mulberry32 } from "./fx";
-import { Gyro, type Textures, circleLayers, floorWithCircle, polishFloor, turnCircles } from "./hall";
-import { WING_TONES, Wing } from "./room";
+import { CARD_H, CARD_W, CardSwarm, type ProtoCard, type ProtoData, backTexture, cardMesh, cardShadow, closeUp, large, outlineMesh } from "./cards";
+import { GOLD, MANA, mulberry32 } from "./fx";
+import { Gyro, ORB_KEYS, type Textures, circleLayers, floorWithCircle, polishFloor, turnCircles } from "./hall";
+import { Jewel, archPath, carvedDrum, paintedStream } from "./props";
+import { WING_TONES, Wing, agedGold, carvedStone, chamberStone } from "./room";
 
 export interface Panel {
   kind: "card" | "commander" | "deck" | "pod" | "lab";
@@ -21,6 +22,8 @@ export interface StationCtx {
   raycaster: THREE.Raycaster;
   /** Upright and not wide: the panel sits below the scene instead of beside it. */
   upright: () => boolean;
+  /** Width and height of the picture, in CSS pixels. */
+  size: () => [number, number];
   /** Phones and tablets get the lighter cards. */
   lite: boolean;
   /** The Collection vortex as a spiral storm (`?vortex=storm`), for comparing with the usual one. */
@@ -49,6 +52,8 @@ export interface Station {
   filter?(f: CollectionFilter): number;
   scroll?(dy: number): void;
   anchors?(): { pos: THREE.Vector3; text: string; sub?: string }[];
+  /** How far (px) the picture should be drawn to the left while the panel is open, so the section sits beside it. */
+  aside?(): number;
   back?(): boolean;
 }
 
@@ -980,170 +985,258 @@ export function decksStation(tex: Textures, data: ProtoData, ctx: StationCtx, or
   });
 }
 
+type V3 = [number, number, number];
+/**
+ * How the Pod and the Lab sit in the picture. They are looked at from one place for wide screens and one for upright
+ * ones; the panel's width (the page's CSS) is left free beside them, and what does not fit the rest is drawn smaller.
+ */
+function framing(ctx: StationCtx, origin: THREE.Vector3, need: number, wide: { pos: V3; target: V3 }, upright: { pos: V3; target: V3 }) {
+  const at = (v: V3) => new THREE.Vector3(...v).add(origin);
+  const a = { pos: at(wide.pos), target: at(wide.target) };
+  const b = { pos: at(upright.pos), target: at(upright.target) };
+  const view = (): Station["view"] => (ctx.upright() ? b : a);
+  /** Pixels of the width the panel takes, with its margin. */
+  const taken = (): number => {
+    const [w, h] = ctx.size();
+    if (ctx.upright()) return 0;
+    return h <= 500 ? Math.min(340, w * 0.44) + 13 : Math.min(380, w * 0.86) + 32;
+  };
+  return {
+    view,
+    aside: () => taken() / 2,
+    /** 1, or less where `need` (the width in world units, at the distance of what is looked at) does not fit. */
+    scale(): number {
+      const [w, h] = ctx.size();
+      const v = view();
+      const free = taken() ? w - taken() - 24 : w;
+      const fits = (free / h) * 2 * v.pos.distanceTo(v.target) * Math.tan((ctx.camera.fov * Math.PI) / 360);
+      return Math.max(0.45, Math.min(1, fits / need));
+    },
+  };
+}
+
+/** A flat gold ring round a drum. */
+function goldRing(gold: THREE.Material, radius: number, y: number, tube = 0.05, segments = 48): THREE.Mesh {
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 8, segments), gold);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = y;
+  return ring;
+}
+
 export function podStation(tex: Textures, ctx: StationCtx, origin: THREE.Vector3): Station {
   const stage = stageBase(tex, origin, 3, ctx.lite);
-  const g = stage.g;
-  const slate = tex.slate.clone();
-  slate.wrapS = slate.wrapT = THREE.RepeatWrapping;
-  slate.repeat.set(3, 1);
-  slate.needsUpdate = true;
-  const stone = new THREE.MeshStandardMaterial({ map: slate, color: 0x4a4554, roughness: 0.9 });
-  const table = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.4, 0.45, 72), stone);
-  table.position.y = 1.35;
-  g.add(table);
-  const ped = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.6, 1.2, 32), stone);
-  ped.position.y = 0.6;
-  g.add(ped);
-  const top = new THREE.Mesh(
-    new THREE.CircleGeometry(3.0, 72),
-    new THREE.MeshBasicMaterial({ map: tex.circle, color: GOLD.clone().multiplyScalar(0.8), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
-  );
-  top.rotation.x = -Math.PI / 2;
-  top.position.y = 1.59;
-  g.add(top);
+  // table, seats and streams together: drawn smaller where the screen is too narrow for all four decks
+  const g = new THREE.Group();
+  stage.g.add(g);
+  const { stone, stoneDark } = chamberStone(tex);
+  const carved = carvedStone(tex);
+  const gold = agedGold();
+  const round = ctx.lite ? 40 : 72;
+  const put = (geo: THREE.BufferGeometry, mat: THREE.Material, y: number, to: THREE.Object3D = g) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.y = y;
+    to.add(m);
+    return m;
+  };
+  // the table: a foot, a drum of the pillars' carved stone, a slab with the circle turning on it
+  put(new THREE.CylinderGeometry(2.75, 3.05, 0.4, round), stoneDark, 0.2);
+  put(carvedDrum({ radius: 2.55, height: 0.9, unit: 0.9, turn: 0.1, segments: round }), carved, 0.4);
+  put(new THREE.CylinderGeometry(3.25, 3.0, 0.3, round), stone, 1.45);
+  g.add(goldRing(gold, 2.6, 0.43, 0.05, round), goldRing(gold, 2.6, 1.28, 0.05, round), goldRing(gold, 3.22, 1.6, 0.035, round));
+  const tableCircles = tex.circleLayers.map((map, i) => {
+    const c = new THREE.Mesh(new THREE.PlaneGeometry(6.1, 6.1), new THREE.MeshBasicMaterial({ map, color: GOLD.clone().multiplyScalar(0.9), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    c.rotation.x = -Math.PI / 2;
+    c.position.y = 1.606 + i * 0.001;
+    g.add(c);
+    return c;
+  });
+
+  // Four decks, each with its gem (0 to 4: W U B R G) and that gem's element, in seat order from the near right round
+  // to the far right. The two most even pairs sit across the table from each other, so the thin streams cross it and
+  // the wide ones run round its sides, clear of the decks.
   const decks = [
-    { name: "Atraxa", cols: [MANA.w, MANA.u] },
-    { name: "Korvold", cols: [MANA.r, MANA.g] },
-    { name: "Edgar", cols: [MANA.b, MANA.r] },
-    { name: "Krenko", cols: [GOLD, MANA.r] },
+    { name: "Atraxa", gem: 0 },
+    { name: "Korvold", gem: 4 },
+    { name: "Krenko", gem: 3 },
+    { name: "Edgar", gem: 2 },
   ];
-  const pillars: THREE.Vector3[] = [];
-  const shards: { m: THREE.Mesh; i: number; a: number; r: number; y: number; s: number }[] = [];
+  // one long side of a deck: the edges of its cards
+  const edges = document.createElement("canvas");
+  edges.width = 4;
+  edges.height = 64;
+  const eg = edges.getContext("2d") as CanvasRenderingContext2D;
   const rnd = mulberry32(77);
+  for (let y = 0; y < 64; y++) {
+    const v = y % 2 ? 150 + rnd() * 60 : 70 + rnd() * 40;
+    eg.fillStyle = `rgb(${v},${v * 0.93},${v * 0.8})`;
+    eg.fillRect(0, y, 4, 1);
+  }
+  const edgeMap = new THREE.CanvasTexture(edges);
+  edgeMap.colorSpace = THREE.SRGBColorSpace;
+  const paper = new THREE.MeshStandardMaterial({ map: edgeMap, roughness: 0.8 });
+  const back = new THREE.MeshStandardMaterial({ map: backTexture(), roughness: 0.55 });
+  const deckGeo = new THREE.BoxGeometry(CARD_W * 0.74, 0.26, CARD_H * 0.74);
+  const shaft = carvedDrum({ radius: 0.5, height: 1.2, unit: 1.2, turn: 0.82, segments: ctx.lite ? 16 : 28 });
+  const base = new THREE.CylinderGeometry(0.62, 0.8, 0.3, 28);
+  const plinth = new THREE.BoxGeometry(1.55, 0.28, 1.55);
+  const capital = new THREE.CylinderGeometry(0.82, 0.54, 0.26, 28);
+  const GEM_Y = 3.2;
+  const jewels: Jewel[] = [];
+  const seats: THREE.Vector3[] = [];
+  const labels: { pos: THREE.Vector3; at: THREE.Vector3; text: string }[] = [];
   decks.forEach((d, i) => {
     const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const p = new THREE.Vector3(Math.cos(a) * 4.6, 0, Math.sin(a) * 4.6);
-    pillars.push(p);
+    const p = new THREE.Vector3(Math.cos(a) * 4.75, 0, Math.sin(a) * 4.75);
+    seats.push(p);
     const seat = new THREE.Group();
-    const s1 = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, 1.2), stone);
-    s1.position.y = 0.45;
-    const s2 = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.4, 0.3), stone);
-    s2.position.set(0, 1.4, 0.5);
-    seat.add(s1, s2);
     seat.position.copy(p);
-    seat.lookAt(0, 0, 0);
-    seat.rotateY(Math.PI);
+    // its carving faces the table
+    seat.rotation.y = Math.atan2(-p.x, -p.z);
+    put(plinth, stoneDark, 0.14, seat);
+    put(base, stone, 0.43, seat);
+    put(shaft, carved, 0.58, seat);
+    put(capital, stone, 1.91, seat);
+    seat.add(goldRing(gold, 0.55, 0.6, 0.04), goldRing(gold, 0.55, 1.77, 0.04));
+    const deck = new THREE.Mesh(deckGeo, [paper, paper, back, paper, paper, paper]);
+    deck.position.y = 2.04 + 0.13;
+    deck.rotation.y = (rnd() - 0.5) * 0.5;
+    seat.add(deck);
     g.add(seat);
-    const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.32, 0.32, 16, 32, 1, true),
-      new THREE.ShaderMaterial({
-        uniforms: { uA: { value: d.cols[0].clone().multiplyScalar(0.55) }, uB: { value: d.cols[1].clone().multiplyScalar(0.55) }, uTime: { value: 0 } },
-        vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-        fragmentShader: /* glsl */ `uniform vec3 uA, uB; uniform float uTime; varying vec2 vUv;
-          void main(){ float edge = pow(sin(vUv.x * 3.14159 * 2.0) * 0.5 + 0.5, 2.0);
-            float band = 0.6 + 0.4 * sin(vUv.y * 40.0 - uTime * 3.0 + vUv.x * 12.0);
-            float fade = smoothstep(0.0, 0.1, vUv.y) * (1.0 - smoothstep(0.4, 1.0, vUv.y));
-            vec3 c = mix(uA, uB, 0.5 + 0.5 * sin(vUv.y * 6.0 + uTime + vUv.x * 6.28));
-            gl_FragColor = vec4(c * (0.35 + edge * 0.65) * band * fade, 1.0); }`,
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
-      }),
-    );
-    beam.position.set(p.x, 8, p.z);
-    beam.name = `beam${i}`;
-    g.add(beam);
-    const light = new THREE.PointLight(d.cols[0], 6, 9, 2);
-    light.position.set(p.x, 3, p.z);
+    const jewel = new Jewel(tex, d.gem, 0.3, new THREE.Vector3(p.x, GEM_Y, p.z));
+    jewels.push(jewel);
+    g.add(jewel.mesh);
+    const light = new THREE.PointLight(MANA[ORB_KEYS[d.gem]], 6, 9, 2);
+    light.position.set(p.x * 0.9, 3.0, p.z * 0.9);
     g.add(light);
-    for (let k = 0; k < 10; k++) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.45), new THREE.MeshBasicMaterial({ color: d.cols[k % 2].clone().multiplyScalar(0.8), side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
-      g.add(m);
-      shards.push({ m, i, a: rnd() * 6.28, r: 0.9 + rnd() * 0.6, y: 2 + rnd() * 4, s: 0.4 + rnd() * 0.6 });
-    }
+    labels.push({ pos: new THREE.Vector3(), at: new THREE.Vector3(p.x, GEM_Y + 0.95, p.z), text: d.name });
   });
+
+  // every pair meets once: [deck, deck, how often the first wins]
   const pairs: [number, number, number][] = [
-    [0, 1, 0.62], [0, 2, 0.48], [0, 3, 0.55], [1, 2, 0.58], [1, 3, 0.7], [2, 3, 0.4],
+    [0, 1, 0.62], [0, 3, 0.48], [0, 2, 0.55], [1, 3, 0.58], [1, 2, 0.7], [3, 2, 0.4],
   ];
-  const bolts = pairs.map(([a, b]) => {
-    const bolt = new Bolt(decks[a].cols[0].clone().lerp(decks[b].cols[0], 0.5), 2.2, 30, 3);
-    g.add(bolt.line);
-    return bolt;
+  const frame = framing(ctx, origin, 12.2, { pos: [0, 8.0, 13.6], target: [0, 2.3, 0] }, { pos: [0, 8.0, 13.4], target: [0, 1.3, 0] });
+  const eye = frame.view().pos.clone().sub(origin);
+  // the favoured deck's element streams across to the other: the wider and brighter, the more one-sided
+  const streams = pairs.map(([a, b, w], k) => {
+    const from = w >= 0.5 ? a : b, to = w >= 0.5 ? b : a;
+    const edge = Math.abs(w - 0.5);
+    const start = new THREE.Vector3(seats[from].x, GEM_Y, seats[from].z), end = new THREE.Vector3(seats[to].x, GEM_Y, seats[to].z);
+    // the two that cross the table pass over each other; the four along its sides swing out round it
+    const across = Math.abs(a - b) === 2;
+    const path = archPath(start.lerp(end, 0.03), end, across ? (a === 0 ? 0.4 : 0.95) : 0.3, across ? 0 : 0.55, ctx.lite ? 20 : 40);
+    const mesh = paintedStream(tex, decks[from].gem, path, 0.5 + edge * 5.5, eye, k * 1.7 + 1);
+    mesh.renderOrder = 2 + Math.max(seats[a].z, seats[b].z) * 0.05 + k * 0.01;
+    g.add(mesh);
+    return { mesh, strength: 0.4 + edge * 3, k };
   });
-  const table2 = [
-    ["Atraxa vs Korvold", "62%"],
-    ["Atraxa vs Edgar", "48%"],
-    ["Korvold vs Krenko", "70%"],
-    ["Edgar vs Krenko", "40%"],
-  ] as [string, string][];
+  const rows = pairs.map(([a, b, w]) => [`${decks[a].name} vs ${decks[b].name}`, `${Math.round(w * 100)}%`] as [string, string]);
   return {
     id: "pod",
     name: "Pod",
-    group: g,
-    view: { pos: new THREE.Vector3(0, 7.5, 12.5).add(origin), target: new THREE.Vector3(0, 2.4, 0).add(origin) },
+    group: stage.g,
+    get view() {
+      return frame.view();
+    },
+    aside: frame.aside,
     show: stage.show,
     enter() {
       stage.arrive();
-      ctx.panel({ kind: "pod", title: "Friday pod", rows: table2, actions: ["Run matchups", "Change decks"], note: "Sample numbers. Brighter arcs are stronger matchups." });
+      ctx.panel({ kind: "pod", title: "Friday pod", rows, actions: ["Run matchups", "Change decks"], note: "Sample numbers. Each stream runs from the favoured deck; wider is more one-sided." });
     },
     exit() {
       ctx.panel(null);
     },
     update(dt, t) {
       stage.tick(dt, t);
-      for (let i = 0; i < 4; i++) ((g.getObjectByName(`beam${i}`) as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.uTime.value = t + i;
-      pairs.forEach(([a, b, w], k) => {
-        const pa = pillars[a].clone().setY(2.6);
-        const pb = pillars[b].clone().setY(2.6);
-        if (Math.random() < 0.5) bolts[k].update(pa, pb, 0.35);
-        bolts[k].opacity = (0.1 + w * w * 0.9) * (0.6 + Math.random() * 0.4);
-      });
-      for (const s of shards) {
-        s.a += dt * s.s;
-        const c = pillars[s.i];
-        s.m.position.set(c.x + Math.cos(s.a) * s.r, s.y + Math.sin(t * s.s + s.a) * 0.3, c.z + Math.sin(s.a) * s.r);
-        s.m.rotation.set(t * s.s, s.a, 0);
+      g.scale.setScalar(frame.scale());
+      turnCircles(tableCircles, -dt * 1.3, t + 2);
+      const breath = 0.85 + 0.15 * Math.sin(t * 0.6);
+      carved.emissiveIntensity = 0.3 * breath;
+      gold.emissiveIntensity = 0.06 * breath;
+      for (const j of jewels) j.update(dt, t);
+      for (const s of streams) {
+        const u = s.mesh.material.uniforms;
+        u.uTime.value = t;
+        u.uOpacity.value = Math.min(1, s.strength) * (0.9 + 0.1 * Math.sin(t * 0.9 + s.k * 2.1));
       }
+    },
+    anchors() {
+      for (const l of labels) l.pos.copy(l.at).multiplyScalar(g.scale.x).add(origin);
+      return labels;
     },
   };
 }
 
 export function labStation(tex: Textures, ctx: StationCtx, origin: THREE.Vector3): Station {
   const stage = stageBase(tex, origin, 4, ctx.lite);
-  const g = stage.g;
-  const rnd = mulberry32(42);
-  const slate = tex.slate.clone();
-  slate.needsUpdate = true;
-  const stoneMat = new THREE.MeshStandardMaterial({ map: slate, color: 0x575166, roughness: 0.9, flatShading: true });
-  const stones: { m: THREE.Mesh; y: number; p: number }[] = [];
-  for (let i = 0; i < 11; i++) {
-    const a = (i / 11) * Math.PI * 2;
-    if (Math.sin(a) > 0.35) continue;
-    const geo = new THREE.BoxGeometry(0.9 + rnd() * 0.5, 2.4 + rnd() * 1.6, 0.6 + rnd() * 0.3, 2, 3, 2);
-    const p = geo.attributes.position as THREE.BufferAttribute;
-    for (let k = 0; k < p.count; k++) p.setXYZ(k, p.getX(k) * (0.85 + rnd() * 0.3), p.getY(k), p.getZ(k) * (0.85 + rnd() * 0.3));
-    geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, stoneMat);
-    m.position.set(Math.cos(a) * 6.3, 0, Math.sin(a) * 6.3);
-    m.lookAt(0, m.position.y, 0);
-    g.add(m);
-    stones.push({ m, y: 2.4 + rnd() * 1.4, p: rnd() * 6 });
-  }
+  // the chart and the instrument over it together: drawn smaller where the screen is too narrow for every turn
+  const g = new THREE.Group();
+  stage.g.add(g);
+  const { stone, stoneDark } = chamberStone(tex);
+  const gold = agedGold();
   const watcher = new Gyro(tex, 0.35);
-  watcher.group.position.set(0, 7.4, -1);
+  watcher.group.position.set(0, 6.35, -0.5);
+  // its light stands in front of the chart, on the viewer's side, so the carving on the columns shows
+  watcher.light.position.set(0, -1.15 / 0.35, 4.3 / 0.35);
+  watcher.light.intensity = 12;
+  watcher.light.distance = 16;
   g.add(watcher.group);
-  // kill-turn histogram as columns of light
-  const dist = [0.02, 0.05, 0.11, 0.18, 0.21, 0.17, 0.11, 0.07, 0.04, 0.025, 0.015, 0.01];
-  const cols: { m: THREE.Mesh; h: number }[] = [];
+  // The kill turn, one column for each turn from FIRST_TURN on: the share of games that ended on it. A column is the
+  // pillars' carved stone, one gold band for every 5% of games, so its height can be counted.
+  const dist = [0.01, 0.04, 0.09, 0.16, 0.2, 0.14, 0.12, 0.09, 0.07, 0.04, 0.03, 0.01];
+  const FIRST_TURN = 3, BAND = 0.05, UNIT = 1.0, GAP = 0.66, RADIUS = 0.25, Z = -0.5;
+  const STEP = 0.14, DAIS = 0.62;
+  const wide = GAP * dist.length;
+  const step = new THREE.Mesh(new THREE.BoxGeometry(wide + 1.5, STEP, 2.3), stoneDark);
+  step.position.set(0, STEP / 2, Z);
+  const dais = new THREE.Mesh(new THREE.BoxGeometry(wide + 0.7, DAIS - STEP, 1.4), stone);
+  dais.position.set(0, (DAIS + STEP) / 2, Z);
+  g.add(step, dais);
+  for (const dz of [-0.66, 0.66]) {
+    const line = new THREE.Mesh(new THREE.BoxGeometry(wide + 0.6, 0.035, 0.035), gold);
+    line.position.set(0, DAIS + 0.012, Z + dz);
+    g.add(line);
+  }
   const maxD = Math.max(...dist);
-  dist.forEach((d, i) => {
-    const x = (i - (dist.length - 1) / 2) * 0.62;
-    const hot = d / maxD;
-    const m = new THREE.Mesh(
-      new THREE.BoxGeometry(0.3, 1, 0.3),
-      new THREE.MeshBasicMaterial({ color: GOLD.clone().multiplyScalar(0.35 + hot * 1.1), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }),
-    );
-    m.position.set(x, 0, -0.5);
-    g.add(m);
-    cols.push({ m, h: d * 22 });
+  const median = dist.indexOf(maxD);
+  // a thin gold lid: it must not add to what a short column shows
+  const capGeo = new THREE.CylinderGeometry(RADIUS + 0.035, RADIUS + 0.01, 0.04, 20);
+  const tipGeo = new THREE.ConeGeometry(RADIUS + 0.035, 0.03, 20);
+  const rnd = mulberry32(42);
+  let jewel: Jewel | null = null;
+  const labels: { pos: THREE.Vector3; at: THREE.Vector3; text: string; sub?: string; share: string }[] = [];
+  const cols = dist.map((d, i) => {
+    const x = (i - (dist.length - 1) / 2) * GAP;
+    const h = (d / BAND) * UNIT;
+    const col = new THREE.Group();
+    const mat = carvedStone(tex);
+    const shaft = new THREE.Mesh(carvedDrum({ radius: RADIUS, height: h, unit: UNIT, phase: 0.5, plainFoot: true, turn: 0.45 + rnd() * 0.45, seed: i, segments: ctx.lite ? 12 : 20 }), mat);
+    const cap = new THREE.Mesh(capGeo, gold);
+    cap.position.y = h + 0.02;
+    const tip = new THREE.Mesh(tipGeo, gold);
+    tip.position.y = h + 0.055;
+    col.add(shaft, cap, tip);
+    if (i === median) {
+      // the Lab's own gem marks the turn most games end on
+      jewel = new Jewel(tex, 4, 0.2, new THREE.Vector3(0, h + 0.6, 0));
+      col.add(jewel.mesh);
+    }
+    col.position.set(x, DAIS, Z);
+    g.add(col);
+    labels.push({ pos: new THREE.Vector3(), at: new THREE.Vector3(x, DAIS - 0.05, Z + 0.71), text: `${FIRST_TURN + i}`, share: `${Math.round(d * 100)}%` });
+    return { col, mat, h, hot: d / maxD };
   });
+  const frame = framing(ctx, origin, 9.8, { pos: [0, 5.8, 12.5], target: [0, 3.0, 0] }, { pos: [0, 6.6, 13.4], target: [0, 2.0, 0] });
   let grow = 0;
   return {
     id: "lab",
     name: "Lab",
-    group: g,
-    view: { pos: new THREE.Vector3(0, 5.8, 12.5).add(origin), target: new THREE.Vector3(0, 2.6, 0).add(origin) },
+    group: stage.g,
+    get view() {
+      return frame.view();
+    },
+    aside: frame.aside,
     show: stage.show,
     enter() {
       stage.arrive();
@@ -1153,7 +1246,7 @@ export function labStation(tex: Textures, ctx: StationCtx, origin: THREE.Vector3
         title: "Goldfish: Krenko",
         rows: [["Games", "10,000"], ["Median kill turn", "7"], ["Kill by turn 8", "64%"], ["Mulligans", "11%"]],
         actions: ["Run again", "Compare"],
-        note: "Sample numbers. Columns show the kill turn.",
+        note: "Sample numbers. One column for each turn; a gold band for every 5% of games.",
       });
     },
     exit() {
@@ -1161,15 +1254,30 @@ export function labStation(tex: Textures, ctx: StationCtx, origin: THREE.Vector3
     },
     update(dt, t) {
       stage.tick(dt, t);
+      g.scale.setScalar(frame.scale());
       watcher.update(dt, t);
-      grow = Math.min(1, grow + dt * 0.45);
-      const e = 1 - (1 - grow) ** 3;
+      grow = Math.min(1, grow + dt * 0.4);
+      gold.emissiveIntensity = 0.07;
       cols.forEach((c, i) => {
-        const h = Math.max(0.01, c.h * Math.min(1, Math.max(0, e * 1.6 - i * 0.05)));
-        c.m.scale.y = h;
-        c.m.position.y = h / 2 + 0.05;
+        // the columns rise out of the dais one after another
+        const k = Math.min(1, Math.max(0, grow * 1.9 - i * 0.07));
+        const e = 1 - (1 - k) ** 3;
+        c.col.position.y = DAIS - c.h * (1 - e);
+        // the bands of the fuller columns glow more, and now and then a slow wave of light runs along the turns
+        const wave = Math.max(0, Math.sin(t * 0.9 - i * 0.45)) ** 6;
+        c.mat.emissiveIntensity = e * (0.12 + c.hot * 0.5 + wave * 0.3);
       });
-      for (const s of stones) s.m.position.y = s.y + Math.sin(t * 0.6 + s.p) * 0.25;
+      jewel?.update(dt, t);
+    },
+    anchors() {
+      // where the chart is drawn small the shares would run together under the turns, so only the turns are named
+      const [w, h] = ctx.size();
+      const room = w >= 700 && h > 500;
+      for (const l of labels) {
+        l.pos.copy(l.at).multiplyScalar(g.scale.x).add(origin);
+        l.sub = room ? l.share : undefined;
+      }
+      return labels;
     },
   };
 }
