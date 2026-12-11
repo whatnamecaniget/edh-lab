@@ -382,9 +382,11 @@ export class Room {
     const banks: number[][] = [
       // every bank stands wholly above the floor and clear of the pillars: where one cut through stone it showed
       // as a hard line (the owner saw them as glitches)
-      [-7, 5.6, -7.5, 18, 11, 4, 1.0], [7, 5.6, -7.5, 18, 11, 1, 1.0], [0, 8.2, -11.8, 26, 9, 0, 0.6],
-      [-5.5, 2.7, -5.4, 15, 5.2, 3, 1.0], [5.5, 2.7, -5.4, 15, 5.2, 2, 1.0], [0, 6.2, -6.6, 18, 12, 5, 0.4],
-      [-6.5, 1.75, 5.6, 11, 3.3, 3, 0.5], [6.5, 1.75, 5.6, 11, 3.3, 1, 0.5], [0, 1.45, 7.2, 14, 2.7, 5, 0.4],
+      // amounts follow hall-ref/hall-3: a low warm dust haze over the floor and round the pillar feet, very little
+      // higher up (the owner found the first version "way too much")
+      [-7, 5.6, -7.5, 18, 11, 4, 0.22], [7, 5.6, -7.5, 18, 11, 1, 0.22], [0, 8.2, -11.8, 26, 9, 0, 0.12],
+      [-5.5, 2.5, -5.4, 15, 4.8, 3, 0.8], [5.5, 2.5, -5.4, 15, 4.8, 2, 0.8], [0, 6.2, -6.6, 18, 12, 5, 0.12],
+      [-6.5, 1.75, 5.6, 11, 3.3, 3, 0.42], [6.5, 1.75, 5.6, 11, 3.3, 1, 0.42], [0, 1.45, 7.2, 14, 2.7, 5, 0.34],
     ];
     const fogCols = [...ORB_KEYS.map((k) => MANA[k]), new THREE.Color(1, 0.74, 0.42)];
     banks.slice(0, density < 1 ? 6 : 9).forEach(([x, y, z, w, h, ci, strength], i) => {
@@ -415,7 +417,7 @@ export class Room {
       mesh.position.set(x, y, z);
       mesh.scale.set(w, h, 1);
       mesh.renderOrder = z > 0 ? 13 : -1.5;
-      mesh.userData = { ci, strength };
+      mesh.userData = { ci, strength, own: fogCols[ci].clone() };
       this.fog.push(mesh);
       this.group.add(mesh);
     });
@@ -430,12 +432,12 @@ export class Room {
     }
 
     // sparkles: fine dust that catches the light, a few large soft ones close to the eye, each twinkling in its own time
-    const n = Math.round(150 * density);
+    const n = Math.round(250 * density);
     const pos = new Float32Array(n * 3), data = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
       const a = rnd() * Math.PI * 2, r = 1.5 + Math.sqrt(rnd()) * 15;
       pos.set([Math.cos(a) * r, 0.3 + rnd() ** 1.3 * 11, Math.sin(a) * r], i * 3);
-      data.set([rnd(), rnd() < 0.1 ? 3.2 + rnd() * 2 : 0.8 + rnd() ** 2 * 1.4, Math.floor(rnd() * 6)], i * 3);
+      data.set([rnd(), rnd() < 0.1 ? 3.2 + rnd() * 2 : 0.8 + rnd() ** 2 * 1.4, rnd() < 0.45 ? 6 : Math.floor(rnd() * 6)], i * 3);
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
@@ -447,18 +449,22 @@ export class Room {
         vertexShader: /* glsl */ `
           attribute vec3 aData;
           uniform float uTime, uHalfH;
-          varying float vBig, vTw, vSpin; varying vec3 vCol;
+          varying float vBig, vTw, vSpin, vEmber; varying vec3 vCol;
           void main(){
             float s = aData.x;
             vec3 p = position;
             // slow rise and drift, wrapping at the top
-            p.y = mod(p.y + uTime * (0.05 + s * 0.09), 11.5) + 0.2;
+            // a good share are embers: amber, rising faster, glowing steadily with a flicker
+            float ember = step(5.5, aData.z);
+            vEmber = ember;
+            p.y = mod(p.y + uTime * (0.05 + s * 0.09) * (1.0 + ember * 4.0), 11.5) + 0.2;
+            p.x += ember * sin(uTime * 0.9 + s * 60.0) * 0.25;
             p.x += sin(uTime * 0.21 + s * 40.0) * 0.5;
             p.z += cos(uTime * 0.17 + s * 31.0) * 0.5;
             vec4 mv = modelViewMatrix * vec4(p, 1.0);
             gl_Position = projectionMatrix * mv;
             float px = 0.2 * aData.y * projectionMatrix[1][1] * uHalfH / -mv.z;
-            gl_PointSize = clamp(px, 7.0, 120.0);
+            gl_PointSize = clamp(px * (1.0 - 0.4 * ember), 6.0, 120.0);
             vBig = step(3.0, aData.y);
             // mostly a faint mote; now and then it turns to the light and flares, slowly
             float tw = sin(uTime * (0.35 + s * 0.9) + s * 90.0);
@@ -468,12 +474,13 @@ export class Room {
             float k = aData.z;
             vCol = k < 0.5 ? vec3(1.0, 0.96, 0.86) : k < 1.5 ? vec3(0.45, 0.7, 1.0) : k < 2.5 ? vec3(0.75, 0.45, 1.0) : k < 3.5 ? vec3(1.0, 0.5, 0.25) : k < 4.5 ? vec3(0.5, 1.0, 0.55) : gold;
             vCol = mix(gold, vCol, 0.45);
+            vCol = mix(vCol, vec3(1.0, 0.46, 0.12) * (0.7 + 0.5 * sin(uTime * (5.0 + s * 9.0) + s * 70.0)), ember);
             // fade near the far walls and right at the eye
             vCol *= smoothstep(1.2, 4.0, -mv.z) * (1.0 - smoothstep(22.0, 34.0, -mv.z));
           }`,
         fragmentShader: /* glsl */ `
           uniform float uLit;
-          varying float vBig, vTw, vSpin; varying vec3 vCol;
+          varying float vBig, vTw, vSpin, vEmber; varying vec3 vCol;
           void main(){
             vec2 p = gl_PointCoord * 2.0 - 1.0;
             float c = cos(vSpin), s = sin(vSpin);
@@ -488,6 +495,7 @@ export class Room {
             vec2 q = vec2(p.x + p.y, p.x - p.y) * 0.7071;
             float star2 = (exp(-abs(q.x) * 40.0) * exp(-abs(q.y) * 6.0) + exp(-abs(q.y) * 40.0) * exp(-abs(q.x) * 6.0)) * 0.45;
             float lit = mote + vTw * (heart * 1.3 + halo + (star + star2) * 0.9);
+            lit = mix(lit, exp(-r * r * 46.0) * 1.5 + exp(-r * r * 6.0) * 0.3, vEmber);
             // the few close ones are only a wide soft out-of-focus disc
             float disc = smoothstep(1.0, 0.2, r) * (0.035 + 0.05 * vTw);
             float a = mix(lit, disc, vBig) * smoothstep(1.0, 0.8, r);
@@ -514,26 +522,28 @@ export class Room {
       h.k += (lead - h.k) * Math.min(1, dt * 3);
       const m = h.sprite.material;
       m.color.copy(h.base);
-      m.opacity = 0.12 * on * h.k * (0.85 + 0.15 * Math.sin(t * 0.4 + i * 1.3));
+      m.opacity = 0.06 * on * h.k * (0.85 + 0.15 * Math.sin(t * 0.4 + i * 1.3));
     });
-    this.rays.material.opacity = 0.3 * on * (0.8 + 0.2 * Math.sin(t * 0.53));
+    this.rays.material.opacity = 0.2 * on * (0.8 + 0.2 * Math.sin(t * 0.53));
     for (let i = 0; i < 6; i++) {
       const lead = this.hover < 0 || i > 4 ? 1 : this.hover === i ? 1.6 : 0.45;
       this.fogLead[i] += (lead - this.fogLead[i]) * Math.min(1, dt * 3);
     }
     for (const f of this.fog) {
-      const u = f.userData as { ci: number; strength: number };
+      // the dust is in the hall before anything happens (plain warm grey); the elements only colour it
+      const u = f.userData as { ci: number; strength: number; own: THREE.Color };
       f.material.uniforms.uTime.value = t;
-      f.material.uniforms.uOpacity.value = 0.21 * on * u.strength * this.fogLead[u.ci];
+      (f.material.uniforms.uColor.value as THREE.Color).copy(DUST).lerp(u.own, Math.min(1, this.energy));
+      f.material.uniforms.uOpacity.value = 0.15 * (0.55 + 0.45 * on) * u.strength * this.fogLead[u.ci];
     }
     for (const s of this.mist) {
       const u = s.userData as { a: number; r: number; sp: number };
       const a = u.a + t * u.sp;
       s.position.set(Math.cos(a) * u.r * 0.8, 1.85 + Math.sin(t * 0.2 + u.a) * 0.12, Math.sin(a) * u.r * 0.6 - 1);
-      s.material.opacity = 0.035 + 0.03 * on;
+      s.material.opacity = 0.045 + 0.015 * on;
     }
     this.motes.material.uniforms.uTime.value = t;
-    this.motes.material.uniforms.uLit.value = Math.min(1, lit);
+    this.motes.material.uniforms.uLit.value = 0.45 + 0.55 * Math.min(1, lit);
   }
 
   update(dt: number, t: number): void {
@@ -563,3 +573,4 @@ export class Room {
   }
 }
 const WHITE = new THREE.Color(1, 1, 1);
+const DUST = new THREE.Color(0.5, 0.42, 0.36);

@@ -10,6 +10,7 @@ import { MANA, Tweens, ease, makeParticles, setLineResolution } from "./fx";
 import { Chaos } from "./chaos";
 import { GEM_INTRO, GEM_REST, Mark, ORB_KEYS, type Textures, floorWithCircle, loadTextures } from "./hall";
 import { Room } from "./room";
+import { Shell } from "./shell";
 import { Sound } from "./sound";
 import { type CollectionFilter, type Panel, type Station, type StationCtx, collectionStation, commandersStation, decksStation, labStation, podStation } from "./stations";
 
@@ -82,6 +83,8 @@ export class World {
   private parallax = 0.35;
   private mark!: Mark;
   private room!: Room;
+  private shell!: Shell;
+  private lastTick = { orb: -1, at: 0 };
   private chaos!: Chaos;
   private circles: THREE.Mesh[] = [];
   private embers!: ReturnType<typeof makeParticles>;
@@ -211,6 +214,9 @@ export class World {
     this.mark = new Mark(tex);
     s.add(this.mark.group);
     this.chaos = new Chaos(tex.chaos, this.opts.lite ? 0.6 : 1);
+    this.shell = new Shell();
+    this.shell.group.position.set(0, 3.3, 0);
+    s.add(this.shell.group);
     s.add(this.chaos.group);
     this.embers = makeParticles({ count: 260, colors: [new THREE.Color(1.5, 0.6, 0.15), new THREE.Color(1.3, 0.85, 0.35)], mode: "ember", size: 3, seed: 3, area: new THREE.Vector3(30, 12, 30) });
     // the old ember dots read as hot pixels; the hall's sparkles (Room) replace them
@@ -319,6 +325,7 @@ export class World {
       this.mark.update(dt, t);
       this.room.energy = this.mark.energy;
       this.room.tint = this.hud.phase === "hall" && this.mark.hovered >= 0 ? MANA[ORB_KEYS[this.mark.hovered]] : null;
+      this.shell.update(dt, t);
       this.room.hover = this.hud.phase === "hall" ? this.mark.hovered : -1;
       this.room.update(dt, t);
       this.chaos.hover = this.hud.phase === "hall" ? this.mark.hovered : -1;
@@ -391,7 +398,12 @@ export class World {
   private hoverOrbs() {
     const hits = this.raycaster.intersectObjects(this.mark.orbs, false);
     const i = hits.length ? (hits[0].object.userData.index as number) : this.domHover;
-    if (i !== this.mark.hovered && i >= 0) this.sound.play("tick");
+    if (i !== this.mark.hovered && i >= 0) {
+      // one tone per visit: sliding between a gem and its label, or a jitter at its edge, must not sound twice
+      const now = performance.now();
+      if (i !== this.lastTick.orb || now - this.lastTick.at > 1500) this.sound.play("tick");
+      this.lastTick = { orb: i, at: now };
+    } else if (i >= 0) this.lastTick.at = performance.now();
     this.mark.hovered = i;
     this.canvas.style.cursor = i >= 0 ? "pointer" : "default";
   }
@@ -461,8 +473,10 @@ export class World {
     // the one big core winds up, is crushed inward, and breaks
     await this.tw.tween(2.1, (k) => {
       c.swirl = 1 + k * 2.2;
+      this.shell.strain = k * 0.6;
     }, ease.in);
     await this.tw.tween(0.7, (k) => {
+      this.shell.strain = 0.6 + k * 0.4;
       c.squeeze = 1 - k * 0.55;
       c.swirl = 3.2 + k * 1.8;
       this.circleBoost = k * 0.8;
@@ -470,6 +484,7 @@ export class World {
     this.sound.play("boom");
     this.shake = 0.55;
     c.shockwave();
+    this.shell.burst();
     this.room.flash = 1;
     this.tw.tween(0.01, () => {}, (x) => x, 0.3).then(() => {
       this.sound.play("brake");
