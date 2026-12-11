@@ -494,7 +494,7 @@ export class World {
       this.shake = Math.max(this.shake, 0.18);
     });
     // the gems give in at 0.95 s and have all but stopped turning by 3.1 s; the recording carries 2 s of sound
-    this.tw.tween(0.01, () => {}, (x) => x, 0.95).then(() => this.sound.playFaded("spiral", 1.5, 2.15));
+    this.tw.tween(0.01, () => {}, (x) => x, 0.95).then(() => this.sound.playFaded("spiral", 1.9, 2.6));
     this.bloom.strength = 1.6;
     this.tw.tween(1.6, (k) => {
       this.bloom.strength = 1.6 * (1 - k) + 0.55 * k;

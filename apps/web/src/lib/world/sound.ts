@@ -18,7 +18,9 @@ export class Sound {
       // a sound that comes in takes has no file of its own
       Object.keys(SAMPLES).filter((n) => !(n in TAKES)).map(async (n) => {
         try {
-          const r = await fetch(`${base}/proto/sfx/${n}.mp3`);
+          // the spinning sound has four takes from the owner (spiral1..4); `?spin=1..4` tries another
+          const take = n === "spiral" ? `spiral${Math.min(4, Math.max(1, Number(new URLSearchParams(location.search).get("spin")) || 2))}` : n;
+          const r = await fetch(`${base}/proto/sfx/${take}.mp3`);
           return r.ok ? ([n, await r.arrayBuffer()] as const) : null;
         } catch {
           return null;
