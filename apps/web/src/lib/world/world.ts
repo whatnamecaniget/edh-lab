@@ -110,6 +110,10 @@ export class World {
     anchors: [],
   };
   private busy = false;
+  /** True while a flight between views runs (home() and go() do nothing then). */
+  get flying(): boolean {
+    return this.busy;
+  }
   /** A section is being left (its exit has run, the next view is not up yet): its keys do nothing. */
   private leaving = false;
   private disposed = false;

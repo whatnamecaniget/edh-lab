@@ -254,6 +254,11 @@ onMount(() => {
       setTimeout(() => pushState("", { inStation: true } as App.PageState), 0);
       return;
     }
+    // mid-flight home() does nothing: keep the section's history entry so the next Back still works
+    if (world?.flying) {
+      setTimeout(() => pushState("", { inStation: true } as App.PageState), 0);
+      return;
+    }
     pushed = false;
     world?.home();
   };
