@@ -203,6 +203,14 @@ what is still off; he reviews in short rounds and corrects by eye, so check zoom
     five regenerated as one glass tone with small differences. He disliked a "slurping" sound just before the
     settle: my reading is the tail of `spiral`, now faded out early (`Sound.playFaded`, 2.2 to 3.3 s); not
     confirmed by him. Settle chime regenerated softer and played quieter ("less in your face").
+  - Sound rounds 6 and 7 (2026-12-11): depth ambience removed (owner disliked it); card pick-up (`select`) and
+    button (`press`) are separate sounds; whoosh is plain rushing air; crackle is paper burning to ash with its
+    harsh first half-second cut off. Owner said most sounds did not line up with the picture: each recording's
+    loudness over time was measured (scratch script env.py: ffmpeg to PCM, RMS per 0.1 s) and the cues moved so
+    peaks land on events: rise +0.5 s after the key press; from the break: brake 0.4, spiral 0.95 (2 s long,
+    matching the gems' turning), logo runes 2.2, floor-rune flicker GEM_INTRO - 0.9. When a sound is regenerated,
+    measure it again before placing it. Owner still dislikes the spinning sound's character; I cannot hear his
+    reference, so this needs his description or a file.
   - CORE DECISION (owner, 2026-12-11): the procedural shell in shell.ts is a stand-in. After the Higgsfield reset,
     build the core the way the wordmark was built: generate concept art and shading / light maps, model it in
     Blender, project the paint, export. Then animate it like his reference video
