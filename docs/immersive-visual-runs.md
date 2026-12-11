@@ -22,7 +22,7 @@ This brief replaces `ops/ORCHESTRATOR.md` for this work: the draft is a prototyp
 
 1. One run at a time (they share files). For each: a builder agent (`model: "sonnet"`), then a reviewer agent that
    did not write it (`model: "sonnet"`). Give both this file's "Rules" and the run's text.
-   Owner's choice (2026-12-11): the builder for Runs 2b, 3 and 4 is `model: "fable"`; their reviewers stay Sonnet.
+   Owner's choice (2026-12-11): the builder for Runs 2b, 3, 4 and 6 is `model: "fable"`; their reviewers stay Sonnet.
 2. The builder works directly in `D:/Claude/edh-lab-proto` on `t/T-158-proto` (no extra worktree: the dev server
    serves that folder).
 3. Done for a run means all of:
