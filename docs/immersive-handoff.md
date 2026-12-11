@@ -151,6 +151,12 @@ what is still off; he reviews in short rounds and corrects by eye, so check zoom
   stay mixed through the swirl.
 - Collection: Vortex / Wall / Curve views, filters (fits colours, types, mana value, price, sort), cards close to the camera, hover lifts a card toward you.
 - Sound on every action plus ambience; ElevenLabs free plan is fine (non-commercial, credit elevenlabs.io).
+  Done 2026-12-11: ten recorded effects in `static/proto/sfx/` (prompts beside them), made through the ElevenLabs
+  sound-generation API. The key is the owner's user environment variable `ELEVENLABS_API_KEY` (never in the repo; it
+  has no permission to read the account, so the remaining quota cannot be checked from here). `sound.ts` plays the
+  recording when loaded and falls back to the old synthesised sound. Entry cues: rise, boom, brake (rings stop),
+  spiral (gems come in), chime, then the hall loop. Nobody has listened to them yet. The credit line for
+  elevenlabs.io is not shown anywhere in the interface yet.
 - Spend little on Higgsfield. Credits left: 142.69. CLI: `higgsfield` (workspace already set). No more reference images needed.
 
 ## Blender
