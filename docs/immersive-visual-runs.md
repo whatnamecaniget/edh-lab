@@ -178,6 +178,19 @@ five element tablets and carved walls for the hall; animated element streams. Co
 
 (newest first; one entry per run)
 
+### 2026-12-12, Decks: plain nameplate; the vault-picture redo was rejected
+
+- The owner asked for a normal nameplate (players name their decks) and for the boxes to be closer to the Higgsfield vault
+  picture (C6-2). A rebuild from that picture (projected, de-lit face, gilt relief, art cameo in a bezel, plain plate; then a
+  warmer second round) was made and looked at; **the owner did not like it** and chose to keep the stone boxes. Both commits
+  (96f53df, 16231f5) are in history and reverted (8408fd3, 7dd3825); the work is recoverable from them (the face maps were
+  made by a script that was only in a scratchpad and is gone).
+- Kept: the stone boxes, with the plate now in plain letters (Fraunces, Georgia fallback; shrink, wrap to two lines, ellipsis;
+  clip to the frame; same string as the panel title, via `deckTitle()`). Tested with empty, very long, CJK, Cyrillic, RTL, emoji
+  and stacked-accent names. Reviewed by Sonnet (one latent clip fix).
+- Pictures: `edh-lab-art/visual-runs/deckbox-plate/` (and `vault-redo-rejected/`).
+- Still weak: side boxes' plates are tiny and dim at 1440.
+
 ### 2026-12-11, Decks: real deck boxes (draft commits ac9497a, 086f3b3)
 
 - The plan (higgsfield-brief A6, immersive-3d.md) called for deck boxes; the Decks section had shown a card on a brass slab.
