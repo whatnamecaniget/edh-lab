@@ -176,6 +176,8 @@ function stepTab(d: number, to = -1): string {
 }
 /** The tabs as one stop: the arrows, Home and End move among them (and never reach the scene, where arrows turn the fans). */
 function tabKey(e: KeyboardEvent) {
+  // a shortcut of the browser's (Alt+Left is Back) is not ours
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
   const n = DECK_VIEWS.length;
   const id =
     e.key === "ArrowRight"
@@ -806,7 +808,7 @@ function enterWith(sound: boolean) {
 											</li>
 										{/each}
 									</ul>
-									<p class="b-key" aria-hidden="true"><i class="k-need"></i>Share of mana symbols<i class="k-have"></i>Share of lands that make it</p>
+									<p class="b-key" aria-hidden="true"><i class="k-need"></i>Share of mana symbols<i class="k-have"></i>Share of land colour sources</p>
 								{:else}
 									<p class="b-none"><span class="gem gem-c" aria-hidden="true"><i class="ms ms-c"></i></span>Colourless. Every land pays for every spell.</p>
 								{/if}
@@ -879,7 +881,7 @@ function enterWith(sound: boolean) {
 								<figure class="s-chart">
 									<figcaption>Kill turn, share of games</figcaption>
 									<div class="s-plot">
-										<svg viewBox="0 0 {n * 10} 100" preserveAspectRatio="none" role="img" aria-label="Kill turns from turn {sim.firstTurn} to turn {sim.firstTurn + n - 1}. Most games end on turn {sim.medianKillTurn}: {share(sim.killTurns[mid] ?? 0)}.">
+										<svg viewBox="0 0 {n * 10} 100" preserveAspectRatio="none" role="img" aria-label="Kill turns from turn {sim.firstTurn} to turn {sim.firstTurn + n - 1}. The median game ends on turn {sim.medianKillTurn}; {share(sim.killTurns[mid] ?? 0)} of games end on that turn.">
 											{#each lines as l}<line class="s-grid" x1="0" x2={n * 10} y1={100 - (l / top) * 100} y2={100 - (l / top) * 100} />{/each}
 											{#each sim.killTurns as v, i}<rect class="s-col" class:mid={i === mid} x={i * 10 + 1.5} width="7" y={100 - (v / top) * 100} height={(v / top) * 100}><title>Turn {sim.firstTurn + i}: {share(v)}</title></rect>{/each}
 										</svg>

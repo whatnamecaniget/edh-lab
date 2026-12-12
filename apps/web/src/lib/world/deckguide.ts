@@ -188,20 +188,29 @@ export function deckGuide(d: Deck): DeckGuide {
 
   // ---- key turns
   const turns: GuideItem[] = [];
+  // a cheap commander is cast at once, not in the middle turns
+  const early: Bit[] =
+    mv <= 2
+      ? [" ", cmd, ` costs ${mv} mana: cast it as soon as you can, while it still has time to matter.`]
+      : [];
   turns.push({
     label: "Turns 1 to 2",
     parts: cheapRamp.length
-      ? say("Land, then ", listed(cheapRamp.slice(0, 2), "or"), ". Mana first; the spells come later.")
-      : say("Land each turn. Nothing in this list ramps before turn 3, so do not miss a drop."),
+      ? say("Land, then ", listed(cheapRamp.slice(0, 2), "or"), ". Mana first; the spells come later.", early)
+      : say("Land each turn. Nothing in this list ramps before turn 3, so do not miss a drop.", early),
   });
   const midDraw = earlyDraw.filter((c) => c.mv >= 2).slice(0, 2);
   turns.push({
     label: "Turns 3 to 4",
     parts: say(
-      mv <= 4 ? [cmd, ` costs ${mv} mana: cast it here if it will do something before it is answered. `] : [],
+      mv > 2 && mv <= 4
+        ? [cmd, ` costs ${mv} mana: cast it here if it will do something before it is answered. `]
+        : [],
       midDraw.length ? [listed(midDraw, "or"), " refills your hand. "] : [],
       removal.length ? ["Keep ", byCost(removal)[0], " for the first card that truly threatens you."] : [],
-      mv > 4 && !midDraw.length && !removal.length ? "Add to the board and keep making land drops." : [],
+      !(mv > 2 && mv <= 4) && !midDraw.length && !removal.length
+        ? "Add to the board and keep making land drops."
+        : [],
     ),
   });
   turns.push({
@@ -266,9 +275,8 @@ export function deckGuide(d: Deck): DeckGuide {
   });
   tips.push({
     parts: say(
-      "Each time ",
       cmd,
-      ` returns to the command zone it costs 2 more. The second cast is ${mv + 2} mana, the third ${mv + 4}: cast it when it does something at once.`,
+      ` costs 2 more each time it is cast from the command zone. The second cast is ${mv + 2} mana, the third ${mv + 4}: cast it when it does something at once.`,
     ),
   });
   if (tutors.length)

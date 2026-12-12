@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { ProtoCard, ProtoData } from "./cards";
-import { breakdown, guessCategory, ROLE_TARGETS, roleHealth, sampleDeck } from "./deckdata";
+import { breakdown, guessCategory, manaValue, ROLE_TARGETS, roleHealth, sampleDeck } from "./deckdata";
 import { checkGuide, deckGuide, landOdds } from "./deckguide";
 
 const data = JSON.parse(
@@ -40,6 +40,19 @@ describe("the sample play guide", () => {
     const text = (tips?.items ?? []).map((it) => it.parts.map((p) => p.text).join("")).join("\n");
     const mv = deck.commander.mv;
     expect(text).toContain(`The second cast is ${mv + 2} mana, the third ${mv + 4}`);
+    expect(text).toContain("costs 2 more each time it is cast from the command zone");
+  });
+
+  it("a commander worth one or two mana is cast in turns 1 to 2, not left for turns 3 to 4", () => {
+    const at = data.commanders.findIndex((c) => manaValue(c.mc) <= 2);
+    expect(at).toBeGreaterThanOrEqual(0);
+    const deck = sampleDeck(data.commanders[at], data, at);
+    const turns = deckGuide(deck).sections.find((s) => s.id === "turns");
+    const say = (label: string) =>
+      (turns?.items.find((it) => it.label === label)?.parts ?? []).map((p) => p.text).join("");
+    expect(say("Turns 1 to 2")).toContain("cast it as soon as you can");
+    expect(say("Turns 3 to 4")).not.toContain(deck.commander.card.n);
+    expect(say("Turns 3 to 4").trim().length).toBeGreaterThan(0);
   });
 
   it("the land odds of an opening hand add up to 1", () => {
