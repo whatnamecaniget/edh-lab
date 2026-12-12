@@ -141,7 +141,7 @@ export function deckBoxKit(base: string, lite: boolean): DeckBoxKit {
   let maps: Promise<FaceMaps[]> | null = null;
   return {
     lite,
-    gold: agedGold(),
+    gold: Object.assign(agedGold(), { roughness: 0.35 }),
     body,
     fittings: mergeGeometries(parts),
     faces: [face, mirrored],
@@ -293,7 +293,7 @@ function plateTexture(name: string, seed: number): THREE.CanvasTexture {
   tex.anisotropy = 8;
   // the page's serif may not have been fetched yet (nothing else in this view uses it): set again when it has
   const face = `600 48px ${PLATE_FONT}`;
-  if (name && !document.fonts.check(face, name))
+  if (name && document.fonts && !document.fonts.check(face, name))
     document.fonts
       .load(face, name)
       .then((got) => {
@@ -332,17 +332,18 @@ export class DeckBox {
   ) {
     const gemsOf = [...card.ci].map((ch) => "WUBRG".indexOf(ch)).filter((i) => i >= 0);
     this.tone = gemsOf.length ? MANA[ORB_KEYS[gemsOf[0]]].clone() : GOLD.clone();
-    // dark leather, leaning a little to the deck's colour
+    // dark brown leather (not black, or the box's thickness is lost), leaning a little to the deck's colour
     this.body = new THREE.Mesh(
       kit.body,
       new THREE.MeshStandardMaterial({
-        color: new THREE.Color(0x1d1612).lerp(this.tone, 0.1),
+        color: new THREE.Color(0x3a2a1c).lerp(this.tone, 0.1),
         roughness: 0.62,
         metalness: 0.05,
       }),
     );
     // the tooled front: every other box has it mirrored, and its leather leans to the deck's colour too
-    this.leather = new THREE.Color(0xffffff).lerp(this.tone, 0.14);
+    // (the amber is the picture's own warmth, which went out with its baked light)
+    this.leather = new THREE.Color(0xf0c98a).lerp(this.tone, 0.1);
     this.face = new THREE.Mesh(
       kit.faces[(seed >> 1) % 2],
       new THREE.MeshStandardMaterial({
@@ -351,11 +352,12 @@ export class DeckBox {
         ...(kit.blank.relief
           ? {
               bumpMap: kit.blank.relief,
-              bumpScale: 0.9,
+              bumpScale: 0.6,
               roughnessMap: kit.blank.relief,
               metalnessMap: kit.blank.relief,
               roughness: 1,
               metalness: 1,
+              envMapIntensity: 0.7,
             }
           : { roughness: 0.7, metalness: 0.2 }),
       }),
@@ -396,7 +398,9 @@ export class DeckBox {
       const mat = gemMaterial(body.clone(), gem + seed * 1.3);
       const mesh = new THREE.Mesh(kit.gem, mat);
       const a = Math.PI / 2 - (i - (gemsOf.length - 1) / 2) * 0.52;
-      mesh.position.set(Math.cos(a) * MEDAL.r, MEDAL.y + Math.sin(a) * MEDAL.r * MEDAL.tall, FRONT + 0.03);
+      // on the bezel's outer side, clear of the art's top edge
+      const r = MEDAL.r + 0.02;
+      mesh.position.set(Math.cos(a) * r, MEDAL.y + Math.sin(a) * r * MEDAL.tall, FRONT + 0.03);
       mesh.scale.setScalar(gemsOf.length > 1 ? 0.034 : 0.042);
       if (!i) this.gemAt.copy(mesh.position);
       this.group.add(mesh);
@@ -429,9 +433,9 @@ export class DeckBox {
   /** `near` is 1 for the box in front and 0 for the rest; `bright` is how much of its own light the art keeps. */
   shade(near: number, bright: number, t: number): void {
     // out of the lamp a box keeps its shape and loses its colour, as in the picture
-    this.face.material.color.copy(this.leather).multiplyScalar(0.14 + 0.86 * bright ** 1.5);
-    this.cameo.material.emissiveIntensity = 0.05 + bright * 0.2;
-    this.gold.emissiveIntensity = near * 0.3;
+    this.face.material.color.copy(this.leather).multiplyScalar(0.09 + 0.91 * bright ** 2.5);
+    this.cameo.material.emissiveIntensity = 0.1 + bright * 0.4;
+    this.gold.emissiveIntensity = near * 0.5;
     for (const g of this.gems) {
       g.mat.uniforms.uTime.value = t;
       (g.mat.uniforms.uBody.value as THREE.Color).copy(g.body).multiplyScalar(0.35 + 0.65 * near);
@@ -439,7 +443,7 @@ export class DeckBox {
   }
 }
 
-const RIM_LIGHT = new THREE.Color(1.0, 0.7, 0.3);
+const RIM_LIGHT = new THREE.Color(1.0, 0.55, 0.18);
 
 /**
  * The light of the box that is picked: its gold edge itself glows (a thin solid line round the front cover, which the
@@ -459,7 +463,7 @@ export function boxRim(): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMateri
   return Object.assign(mesh, {
     glow(amount: number, t: number) {
       mesh.visible = amount > 0.01;
-      mesh.material.color.copy(RIM_LIGHT).multiplyScalar(amount * (1.15 + 0.12 * Math.sin(t * 1.7)));
+      mesh.material.color.copy(RIM_LIGHT).multiplyScalar(amount * (0.9 + 0.1 * Math.sin(t * 1.7)));
     },
   });
 }

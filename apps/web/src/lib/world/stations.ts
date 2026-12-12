@@ -1011,9 +1011,10 @@ function fanStation(opts: {
   let hovered = -1;
   // the boxes' lamp is narrow: it falls on the picked one and leaves the rest in the dusk
   const spot = opts.boxes
-    ? new THREE.SpotLight(0xffbe6e, 14, 20, 0.3, 0.9, 1.5)
+    ? new THREE.SpotLight(0xffc67c, 34, 20, 0.3, 0.9, 1.5)
     : new THREE.SpotLight(0xffd9a0, 40, 20, 0.5, 0.6, 1.5);
-  spot.position.set(0, 9, 6);
+  // the boxes' lamp hangs nearly overhead, so the top of the picked box is the brightest, as in the picture
+  spot.position.set(0, 9, opts.boxes ? 3.6 : 6);
   g.add(spot);
   spot.target.position.set(0, 3.4, 1.5);
   g.add(spot.target);
@@ -1080,7 +1081,8 @@ function fanStation(opts: {
             near * 1.4 - rest * 0.5,
           );
           // each is turned toward the middle, a little past facing the eye, so its dark outer side shows
-          node.rotation.set(0, -side * (first * 0.3 + rest * 0.1), 0);
+          // and the picked one rests a little turned too, so its thickness and gold edge show (a finger's box sways)
+          node.rotation.set(0, -side * (first * 0.3 + rest * 0.1) + (ctx.touch() ? 0 : near * 0.17), 0);
         } else {
           node.position.set(
             Math.sin(th) * R,
