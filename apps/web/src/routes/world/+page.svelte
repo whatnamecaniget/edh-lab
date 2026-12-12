@@ -1,8 +1,9 @@
 <script lang="ts">
-import { onMount } from "svelte";
+import { onMount, tick } from "svelte";
 import { pushState } from "$app/navigation";
 import { base } from "$app/paths";
 import ManaCost from "$lib/components/ManaCost.svelte";
+import type { GuideSegment } from "$lib/world/deckguide";
 import type { Hud, World } from "$lib/world/world";
 
 const TABS = [
@@ -132,8 +133,119 @@ $effect(() => {
 /** What the panel shows: the open one, or the last one while it fades. */
 const shownPanel = $derived(hud.panel ?? lastPanel);
 /** The tabs of an open deck this page has a view for; a deck may list more, and they appear once their view exists. */
-const DECK_VIEWS = ["cards"];
+const DECK_VIEWS = ["cards", "breakdown", "guide", "stats"];
+/** The tab of the open deck: kept while that deck stays open (a card of it held up included), Cards for the next one. */
 let deckTab = $state("cards");
+let deckFor = "";
+const panelKind = $derived(hud.panel?.kind ?? "");
+const deckId = $derived(hud.panel?.deck?.id ?? "");
+/** How far each tab of the open deck was scrolled, so it is found again after a card was held up from it. */
+const scrollMem = new Map<string, number>();
+let guideAt = $state("plan");
+let panelEl = $state<HTMLElement | null>(null);
+$effect(() => {
+  if (panelKind === "deckopen" && deckId) {
+    if (deckId === deckFor) return;
+    deckFor = deckId;
+    deckTab = "cards";
+    guideAt = "plan";
+    scrollMem.clear();
+  } else if (panelKind !== "card") deckFor = "";
+});
+// an upright screen: the table is told how much of it the sheet covers, so all of it can still be scrolled into sight
+$effect(() => {
+  if (panelKind !== "deckopen") return;
+  const reading = deckTab !== "cards";
+  requestAnimationFrame(() =>
+    world?.command("sheet", reading && panelEl ? String(panelEl.offsetHeight + 22) : "0"),
+  );
+});
+function pickTab(id: string) {
+  if (id === deckTab) return;
+  deckTab = id;
+  // what the tab left behind picked out on the table is let go; the table's layout and the fan brought forward stay
+  world?.command("highlight", "");
+  world?.command("pick", "");
+}
+function stepTab(d: number, to = -1): string {
+  const n = DECK_VIEWS.length;
+  const at = Math.max(0, DECK_VIEWS.indexOf(deckTab));
+  const id = DECK_VIEWS[to >= 0 ? to : (at + d + n) % n];
+  pickTab(id);
+  return id;
+}
+/** The tabs as one stop: the arrows, Home and End move among them (and never reach the scene, where arrows turn the fans). */
+function tabKey(e: KeyboardEvent) {
+  const n = DECK_VIEWS.length;
+  const id =
+    e.key === "ArrowRight"
+      ? stepTab(1)
+      : e.key === "ArrowLeft"
+        ? stepTab(-1)
+        : e.key === "Home"
+          ? stepTab(0, 0)
+          : e.key === "End"
+            ? stepTab(0, n - 1)
+            : "";
+  if (!id) return;
+  e.preventDefault();
+  e.stopPropagation();
+  tick().then(() => document.getElementById(`deck-tab-${id}`)?.focus({ preventScroll: true }));
+}
+/** What the pointer or the focus is on in the panel is picked out on the table (a finger picks with a tap instead). */
+const light = (key: string) => {
+  if (!coarse) world?.command("highlight", key);
+};
+const pick = (key: string) => world?.command("pick", key);
+const lit = (key: string) => ({
+  onpointerenter: () => light(key),
+  onpointerleave: () => light(""),
+  onfocus: () => light(key),
+  onblur: () => light(""),
+});
+/** A tab's scrolling part: it comes back where it was left. */
+function remember(node: HTMLElement, key: string) {
+  node.scrollTop = scrollMem.get(key) ?? 0;
+  const on = () => scrollMem.set(key, node.scrollTop);
+  node.addEventListener("scroll", on, { passive: true });
+  return { destroy: () => node.removeEventListener("scroll", on) };
+}
+/** The guide's index marks the section that is being read. */
+function guideScroll(e: Event) {
+  const body = e.currentTarget as HTMLElement;
+  let at = "";
+  for (const s of body.querySelectorAll<HTMLElement>("section")) {
+    if (s.offsetTop - body.scrollTop > 40 && at) break;
+    at = s.dataset.id ?? "";
+  }
+  // at the very end the last section is the one in sight, however short it is
+  if (body.scrollTop + body.clientHeight >= body.scrollHeight - 2)
+    at = body.querySelector<HTMLElement>("section:last-of-type")?.dataset.id ?? at;
+  if (at && at !== guideAt) guideAt = at;
+}
+function guideJump(e: MouseEvent, id: string) {
+  const body = (e.currentTarget as HTMLElement).closest(".d-view")?.querySelector<HTMLElement>(".g-body");
+  const to = body?.querySelector<HTMLElement>(`section[data-id="${id}"]`);
+  if (!body || !to) return;
+  guideAt = id;
+  body.scrollTo({
+    top: to.offsetTop,
+    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+  });
+}
+/** The punctuation a run of the guide's text begins with. */
+const punct = (s: GuideSegment | undefined) => (s && !s.card ? (/^[.,;:!?)]+/.exec(s.text)?.[0] ?? "") : "");
+const share = (v: number) => `${Math.round(v * 100)}%`;
+const longDate = (iso: string) =>
+  new Date(`${iso}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+/** What the Lab measures, for a deck it has not played yet. */
+const LAB_MEASURES = [
+  "Median kill turn",
+  "Games won by turn 8",
+  "Win rate in pods of four",
+  "Mulligan rate",
+  "Win rate when going first",
+];
 const DECK_LAYOUTS: ["categories" | "curve", string][] = [
   ["categories", "Categories"],
   ["curve", "Curve"],
@@ -171,7 +283,7 @@ $effect(() => {
   if (!byKey || kind === was) return;
   const to =
     kind === "deckopen"
-      ? "#deck-tab-cards"
+      ? '.d-tabs [aria-selected="true"]'
       : was === "deckopen" && kind === "deck"
         ? ".panel .btn.primary"
         : "";
@@ -271,6 +383,15 @@ onMount(() => {
     // a focused control keeps its own Enter and Space
     if ((tag === "BUTTON" || tag === "A") && (e.key === "Enter" || e.key === " ")) return;
     if (e.key === "m" || e.key === "M") return void toggleSound();
+    // an open deck's tabs: the brackets (the digits belong to the sections)
+    if ((e.key === "[" || e.key === "]") && hud.panel?.kind === "deckopen") {
+      const id = stepTab(e.key === "]" ? 1 : -1);
+      // the focus goes along if it was on a tab
+      if (document.activeElement?.closest(".d-tabs"))
+        tick().then(() => document.getElementById(`deck-tab-${id}`)?.focus({ preventScroll: true }));
+      e.preventDefault();
+      return;
+    }
     if (world?.key(e)) e.preventDefault();
   };
   const onPop = () => {
@@ -586,12 +707,15 @@ function enterWith(sound: boolean) {
 		{/each}
 	{/if}
 
+	<!-- a full stop or comma after a card's name stays on the name's line -->
+	{#snippet words(list: GuideSegment[])}{#each list as w, i}{#if w.card}<span class="g-nb"><button class="g-chip" style="--tone:{w.tone}" {...lit(`card:${w.card}`)} onclick={() => world?.command("hold", w.card)}>{w.text}</button>{punct(list[i + 1])}</span>{:else}{i > 0 && list[i - 1].card ? w.text.slice(punct(w).length) : w.text}{/if}{/each}{/snippet}
+
 	<!-- in a section the panel is always there: shut it is painted but unseen (see .hall-ui.pre), so a first card opens without a late frame -->
 	{#if hud.phase === "station"}
 		{@const p = shownPanel}
 		{@const closable = p.actions.includes("Close")}
 		{@const ids = pips(p.ci)}
-		<aside class="panel sheet k-{p.kind}" class:open={!!hud.panel} inert={!hud.panel} aria-label="Details">
+		<aside class="panel sheet k-{p.kind}" class:open={!!hud.panel} class:reading={p.kind === "deckopen" && deckTab !== "cards"} inert={!hud.panel} aria-label="Details" bind:this={panelEl}>
 			<header class="p-head">
 				<h2>{p.title}</h2>
 				{#if closable}
@@ -605,13 +729,14 @@ function enterWith(sound: boolean) {
 				{@const tabs = deck.tabs.filter((t) => DECK_VIEWS.includes(t.id))}
 				{@const tab = tabs.some((t) => t.id === deckTab) ? deckTab : (tabs[0]?.id ?? "cards")}
 				<p class="d-sum">{deck.summary}</p>
-				<div class="d-tabs" role="tablist" aria-label="Deck">
+				<div class="d-tabs" role="tablist" tabindex="-1" aria-label="Deck" onkeydown={tabKey}>
 					{#each tabs as t}
-						<button role="tab" id="deck-tab-{t.id}" aria-selected={tab === t.id} aria-controls="deck-view" class:on={tab === t.id} onclick={() => (deckTab = t.id)}>{t.label}</button>
+						<button role="tab" id="deck-tab-{t.id}" aria-selected={tab === t.id} aria-controls="deck-view" tabindex={tab === t.id ? 0 : -1} class:on={tab === t.id} onclick={() => pickTab(t.id)}>{t.label}</button>
 					{/each}
 				</div>
-				<div class="d-view" id="deck-view" role="tabpanel" aria-labelledby="deck-tab-{tab}">
+				<div class="d-view v-{tab}" id="deck-view" role="tabpanel" aria-labelledby="deck-tab-{tab}">
 					{#if tab === "cards"}
+						<div class="d-scroll" use:remember={"cards"}>
 						<div class="seg" role="group" aria-label="Layout">
 							{#each DECK_LAYOUTS as [m, label]}
 								<button class:on={deck.layout === m} aria-pressed={deck.layout === m} onclick={() => world?.command("layout", m)}>{label}</button>
@@ -628,6 +753,159 @@ function enterWith(sound: boolean) {
 								</li>
 							{/each}
 						</ul>
+						</div>
+					{:else if tab === "breakdown"}
+						{@const b = deck.breakdown}
+						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+						<div class="d-scroll" tabindex="0" role="group" aria-label="Breakdown" use:remember={"breakdown"}>
+							<section class="b-part">
+								<h3>Mana curve</h3>
+								<div class="b-curve" class:picked={deck.highlight?.startsWith("mv:")} role="group" aria-label="Mana curve, by mana value">
+									{#each b.curve as col}
+										{@const key = `mv:${col.mv}`}
+										<button class="b-col" class:on={deck.highlight === key} aria-pressed={deck.highlight === key} disabled={!col.count} {...lit(key)} onclick={() => pick(key)}>
+											<span class="b-plot">
+												<span class="b-n">{col.count}<span class="sr"> {col.count === 1 ? "card" : "cards"} of mana value</span></span>
+												<span class="b-bar" style="--h:{col.count / b.curveMax}">{#each col.parts as s}<span style="flex:{s.n}; background:{s.css}"></span>{/each}</span>
+											</span>
+											<span class="b-mv">{col.label}</span>
+										</button>
+									{/each}
+								</div>
+								<ul class="b-legend" aria-label="Colours of the curve">
+									{#each b.legend as s}<li><i style="background:{s.css}"></i>{s.name}</li>{/each}
+								</ul>
+								<button class="b-lands" class:on={deck.highlight === "cat:lands"} aria-pressed={deck.highlight === "cat:lands"} {...lit("cat:lands")} onclick={() => pick("cat:lands")}>
+									<span class="b-lname">Lands <small>not on the curve</small></span>
+									<span class="b-lnum">{b.lands.count}</span>
+									<span class="b-lbar" aria-hidden="true"><span style="flex:{b.lands.nonbasic}"></span><span style="flex:{b.lands.basics}"></span></span>
+									<span class="b-lsub">{b.lands.nonbasic} nonbasic, {b.lands.basics} basic</span>
+								</button>
+							</section>
+							<section class="b-part">
+								<h3>Card types</h3>
+								<div class="b-split" role="img" aria-label={b.types.map((t) => `${t.count} ${t.name.toLowerCase()}`).join(", ")}>
+									{#each b.types as t}<span style="flex:{t.count}; background:{t.css}"></span>{/each}
+								</div>
+								<ul class="b-types" aria-hidden="true">
+									{#each b.types as t}<li><i style="background:{t.css}"></i><span>{t.name}</span><b>{t.count}</b></li>{/each}
+								</ul>
+							</section>
+							<section class="b-part">
+								<h3>Colours</h3>
+								{#if b.colours.length}
+									<ul class="b-colours">
+										{#each b.colours as c}
+											<li>
+												<span class="gem gem-{c.k}" aria-hidden="true"><i class="ms ms-{c.k}"></i></span>
+												<span class="b-pair" role="img" aria-label="{c.name}: {c.pips} mana symbols, {share(c.pipShare)} of the deck's; {c.sources} lands make it, {share(c.sourceShare)} of its sources">
+													<span class="b-need"><span style="transform:scaleX({c.pipShare})"></span></span>
+													<span class="b-have"><span style="transform:scaleX({c.sourceShare})"></span></span>
+												</span>
+												<span class="b-cnum" aria-hidden="true">{c.pips} symbols<br />{c.sources} lands</span>
+											</li>
+										{/each}
+									</ul>
+									<p class="b-key" aria-hidden="true"><i class="k-need"></i>Share of mana symbols<i class="k-have"></i>Share of lands that make it</p>
+								{:else}
+									<p class="b-none"><span class="gem gem-c" aria-hidden="true"><i class="ms ms-c"></i></span>Colourless. Every land pays for every spell.</p>
+								{/if}
+							</section>
+							<section class="b-part">
+								<h3>Roles <span>against sample targets</span></h3>
+								<ul class="b-roles">
+									{#each b.roles as r}
+										{@const key = `cat:${r.id}`}
+										<li>
+											<button class="s-{r.state}" class:on={deck.highlight === key} aria-pressed={deck.highlight === key} disabled={!r.count} {...lit(key)} onclick={() => pick(key)}>
+												<span class="b-rname"><i style="background:{r.css}"></i>{r.name}</span>
+												<span class="b-rnum"><b>{r.count}</b> of {r.target}</span>
+												<span class="b-meter" aria-hidden="true"><span class="b-want" style="left:{r.from * 100}%; right:{(1 - r.to) * 100}%"></span><span class="b-fill" style="transform:scaleX({r.fill})"></span></span>
+												<span class="b-status">{r.status}</span>
+											</button>
+										</li>
+									{/each}
+								</ul>
+							</section>
+							<dl class="b-facts b-part">
+								<div><dt>Average mana value</dt><dd>{b.averageMv.toFixed(2)}</dd></div>
+								<div><dt>Price, sample</dt><dd>{Math.round(b.value)} EUR</dd></div>
+							</dl>
+						</div>
+					{:else if tab === "guide"}
+						{@const g = deck.guide}
+						<nav class="g-index" aria-label="Guide sections">
+							{#each g.sections as s}
+								<button class:on={guideAt === s.id} aria-current={guideAt === s.id ? "true" : undefined} onclick={(e) => guideJump(e, s.id)}>{s.short}</button>
+							{/each}
+						</nav>
+						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+						<div class="d-scroll g-body" tabindex="0" role="group" aria-label="Guide" use:remember={"guide"} onscroll={guideScroll}>
+							{#each g.sections as s}
+								<section data-id={s.id} aria-labelledby="g-{s.id}">
+									<h3 id="g-{s.id}">{s.title}</h3>
+									{#if s.kind === "text"}
+										{#each s.items as it}<p>{@render words(it.parts)}</p>{/each}
+									{:else if s.kind === "list"}
+										<ul class="g-list">{#each s.items as it}<li>{@render words(it.parts)}</li>{/each}</ul>
+									{:else if s.kind === "turns"}
+										<ol class="g-turns">{#each s.items as it}<li><span class="g-when">{it.label}</span><span class="g-what">{@render words(it.parts)}</span></li>{/each}</ol>
+									{:else}
+										<ul class="g-cards">
+											{#each s.items as it}
+												<li>
+													<button style="--tone:{it.tone}" {...lit(`card:${it.card}`)} onclick={() => world?.command("hold", it.card)}>
+														<span class="g-cname"><i></i>{it.card}</span>
+														<span class="g-cnote">{#each it.parts as w}{w.text}{/each}</span>
+													</button>
+												</li>
+											{/each}
+										</ul>
+									{/if}
+								</section>
+							{/each}
+							<p class="g-about">{g.about}</p>
+						</div>
+					{:else if tab === "stats"}
+						{@const sim = deck.stats}
+						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+						<div class="d-scroll" tabindex="0" role="group" aria-label="Stats" use:remember={"stats"}>
+							{#if sim}
+								{@const top = Math.max(0.05, Math.ceil(Math.max(...sim.killTurns) / 0.05 - 1e-9) * 0.05)}
+								{@const mid = sim.medianKillTurn - sim.firstTurn}
+								{@const n = sim.killTurns.length}
+								{@const lines = Array.from({ length: Math.round(top / 0.05) }, (_, i) => (i + 1) * 0.05)}
+								<p class="s-lead">Wins on turn <b>{sim.medianKillTurn}</b> in the median game. <b>{share(sim.killByTurn8)}</b> of games are won by turn 8.</p>
+								<figure class="s-chart">
+									<figcaption>Kill turn, share of games</figcaption>
+									<div class="s-plot">
+										<svg viewBox="0 0 {n * 10} 100" preserveAspectRatio="none" role="img" aria-label="Kill turns from turn {sim.firstTurn} to turn {sim.firstTurn + n - 1}. Most games end on turn {sim.medianKillTurn}: {share(sim.killTurns[mid] ?? 0)}.">
+											{#each lines as l}<line class="s-grid" x1="0" x2={n * 10} y1={100 - (l / top) * 100} y2={100 - (l / top) * 100} />{/each}
+											{#each sim.killTurns as v, i}<rect class="s-col" class:mid={i === mid} x={i * 10 + 1.5} width="7" y={100 - (v / top) * 100} height={(v / top) * 100}><title>Turn {sim.firstTurn + i}: {share(v)}</title></rect>{/each}
+										</svg>
+										{#each lines as l, i}{#if (lines.length - i) % 2 === 1}<span class="s-y" style="bottom:{(l / top) * 100}%" aria-hidden="true">{share(l)}</span>{/if}{/each}
+										{#if mid >= 0 && mid < n}<span class="s-top" style="left:{((mid + 0.5) / n) * 100}%; bottom:{(sim.killTurns[mid] / top) * 100}%" aria-hidden="true">{share(sim.killTurns[mid])}</span>{/if}
+									</div>
+									<div class="s-x" aria-hidden="true">{#each sim.killTurns as _, i}<span class:mid={i === mid}>{sim.firstTurn + i}</span>{/each}</div>
+									<p class="s-axis" aria-hidden="true">Turn</p>
+								</figure>
+								<dl class="s-rows">
+									<div><dt>Games simulated</dt><dd>{sim.games.toLocaleString("en-GB")}</dd></div>
+									<div><dt>Median kill turn</dt><dd>{sim.medianKillTurn}</dd></div>
+									<div><dt>Won by turn 8</dt><dd>{share(sim.killByTurn8)}</dd></div>
+									<div><dt>Win rate in pods of four</dt><dd>{share(sim.podWinRate)}<small>25% is even</small></dd></div>
+									<div><dt>Win rate when going first</dt><dd>{share(sim.firstPlayerWinRate)}</dd></div>
+									<div><dt>Mulligan rate</dt><dd>{share(sim.mulliganRate)}</dd></div>
+								</dl>
+								<p class="s-ran">Last run {longDate(sim.ran)}. Sample numbers.</p>
+								<div class="s-act"><button class="btn" onclick={() => world?.panelAction("Simulate")}>Run again</button></div>
+							{:else}
+								<p class="s-lead">Not simulated yet. Run this deck in the Lab to see how fast it wins.</p>
+								<div class="s-act"><button class="btn primary" onclick={() => world?.panelAction("Simulate")}>Simulate in the Lab</button></div>
+								<h3 class="s-h">The Lab will measure</h3>
+								<ul class="s-will">{#each LAB_MEASURES as m}<li>{m}</li>{/each}</ul>
+							{/if}
+						</div>
 					{/if}
 				</div>
 				<div class="actions d-foot">
@@ -670,6 +948,7 @@ function enterWith(sound: boolean) {
 					<div><dt><kbd>Esc</kbd></dt><dd>Close, or back to the hall</dd></div>
 					<div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Next card, commander or deck</dd></div>
 						<div><dt><kbd>Enter</kbd></dt><dd>Hold up a card in Collection</dd></div>
+					<div><dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Next tab of an open deck</dd></div>
 					<div><dt><kbd>M</kbd></dt><dd>Sound on or off</dd></div>
 				</dl>
 			{/if}
@@ -1852,14 +2131,15 @@ function enterWith(sound: boolean) {
 	}
 	.d-tabs {
 		display: flex;
-		gap: 1.25rem;
+		gap: 0.35rem;
 		margin-top: 0.85rem;
 		border-bottom: 1px solid var(--line);
 	}
 	.d-tabs button {
 		position: relative;
+		min-width: var(--ctl);
 		min-height: var(--ctl);
-		padding: 0;
+		padding: 0 0.45rem;
 		border: 0;
 		background: none;
 		font-size: 0.875rem;
@@ -1871,11 +2151,14 @@ function enterWith(sound: boolean) {
 	.d-tabs button.on {
 		color: var(--text);
 	}
+	.d-tabs button:first-child {
+		margin-left: -0.45rem;
+	}
 	.d-tabs button.on::after {
 		content: "";
 		position: absolute;
-		left: 0;
-		right: 0;
+		left: 0.45rem;
+		right: 0.45rem;
 		bottom: -1px;
 		height: 1px;
 		background: var(--gold);
@@ -1935,6 +2218,644 @@ function enterWith(sound: boolean) {
 	}
 	.d-foot .btn {
 		flex: 1;
+	}
+
+	/* an open deck keeps one size whatever its tab shows: the tab's own part scrolls */
+	.panel.k-deckopen {
+		display: flex;
+		flex-direction: column;
+		height: min(40.5rem, calc(100dvh - 9rem));
+		overflow: hidden;
+	}
+	.panel.k-deckopen > * {
+		flex: none;
+	}
+	.panel.k-deckopen > .d-view {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	.d-scroll {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		scrollbar-width: thin;
+		scrollbar-color: rgba(255, 244, 222, 0.22) transparent;
+		/* room for a focus ring at its edges, and the scroll bar stands in the panel's margin */
+		margin: -0.25rem -0.9rem -0.25rem -0.25rem;
+		padding: 0.25rem 0.9rem 1.1rem 0.25rem;
+		/* what runs on below fades out, so a cut line is never mistaken for the end */
+		mask-image: linear-gradient(#000 calc(100% - 1.1rem), transparent);
+	}
+	.d-view h3 {
+		margin: 0 0 0.6rem;
+		font-family: inherit;
+		font-size: 0.8125rem;
+		font-weight: 600;
+		letter-spacing: 0;
+		color: var(--text);
+	}
+	.d-view h3 span {
+		font-weight: 400;
+		color: var(--muted);
+	}
+	.d-view dl {
+		margin-top: 0;
+	}
+	.d-view dd small {
+		display: block;
+		font-size: 0.6875rem;
+		color: var(--muted);
+	}
+
+	/* Breakdown */
+	.b-part {
+		margin-top: 1.35rem;
+	}
+	.b-curve {
+		display: grid;
+		grid-template-columns: repeat(8, 1fr);
+	}
+	.b-col {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		padding: 0;
+		border: 0;
+		border-radius: 6px;
+		background: none;
+	}
+	.b-col:disabled {
+		cursor: default;
+	}
+	.b-plot {
+		display: flex;
+		flex-direction: column;
+		justify-content: flex-end;
+		align-items: center;
+		height: 7.25rem;
+		padding: 0 2px;
+	}
+	.b-n {
+		margin-bottom: 3px;
+		font-size: 0.6875rem;
+		font-variant-numeric: tabular-nums;
+		line-height: 1;
+		color: var(--muted);
+		transition: color 0.16s;
+	}
+	.b-bar {
+		display: flex;
+		flex-direction: column-reverse;
+		gap: 1px;
+		width: 100%;
+		min-height: 2px;
+		height: calc((100% - 1rem) * var(--h));
+		border-radius: 3px 3px 0 0;
+		overflow: hidden;
+		transition: opacity 0.16s, filter 0.16s;
+	}
+	.b-col:disabled .b-bar {
+		min-height: 0;
+	}
+	.b-mv {
+		margin-top: 0;
+		padding: 0.3rem 0 0.2rem;
+		border-top: 1px solid var(--line-strong);
+		font-size: 0.75rem;
+		font-variant-numeric: tabular-nums;
+		color: var(--muted);
+		transition: color 0.16s, border-color 0.16s;
+	}
+	.b-col:not(:disabled):hover .b-bar {
+		filter: brightness(1.18);
+	}
+	.b-col:not(:disabled):hover .b-n,
+	.b-col:not(:disabled):hover .b-mv {
+		color: var(--text);
+	}
+	.b-curve.picked .b-col:not(.on) .b-bar {
+		opacity: 0.4;
+	}
+	.b-col.on .b-n,
+	.b-col.on .b-mv {
+		color: var(--gold-hi);
+	}
+	.b-col.on .b-mv {
+		border-top-color: var(--gold);
+		box-shadow: inset 0 1px 0 var(--gold);
+	}
+	.b-legend {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.2rem 0.8rem;
+		margin: 0.55rem 0 0;
+		padding: 0;
+		list-style: none;
+		font-size: 0.6875rem;
+		color: var(--muted);
+	}
+	.b-legend li {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+	}
+	.b-legend i,
+	.b-types i,
+	.b-rname i,
+	.g-cname i {
+		flex: none;
+		width: 8px;
+		height: 8px;
+		border-radius: 2px;
+	}
+	.b-lands {
+		display: grid;
+		grid-template-columns: 1fr auto;
+		align-items: baseline;
+		gap: 0.3rem 0.75rem;
+		width: 100%;
+		margin-top: 0.6rem;
+		padding: 0.55rem 0.5rem 0.55rem 0.4rem;
+		border: 0;
+		border-top: 1px solid var(--line);
+		border-bottom: 1px solid var(--line);
+		background: none;
+		text-align: left;
+		transition: background-color 0.16s;
+	}
+	.b-lname {
+		font-size: 0.875rem;
+	}
+	.b-lname small {
+		margin-left: 0.3rem;
+		font-size: 0.75rem;
+		color: var(--muted);
+	}
+	.b-lnum {
+		font-size: 0.875rem;
+		font-weight: 550;
+		font-variant-numeric: tabular-nums;
+	}
+	.b-lbar {
+		grid-column: 1 / -1;
+		display: flex;
+		gap: 2px;
+		height: 4px;
+	}
+	.b-lsub {
+		grid-column: 1 / -1;
+	}
+	.b-lbar span {
+		border-radius: 2px;
+		background: #b98f5c;
+	}
+	.b-lbar span + span {
+		opacity: 0.45;
+	}
+	.b-lsub {
+		font-size: 0.6875rem;
+		font-variant-numeric: tabular-nums;
+		color: var(--muted);
+	}
+	.b-split {
+		display: flex;
+		gap: 2px;
+		height: 8px;
+		border-radius: 4px;
+		overflow: hidden;
+	}
+	.b-types {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.3rem 1.5rem;
+		margin: 0.65rem 0 0;
+		padding: 0;
+		list-style: none;
+		font-size: 0.8125rem;
+	}
+	.b-types li {
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
+	}
+	.b-types span {
+		flex: 1;
+		color: rgba(239, 233, 220, 0.8);
+	}
+	.b-types b {
+		font-weight: 500;
+		font-variant-numeric: tabular-nums;
+	}
+	.b-colours {
+		display: grid;
+		gap: 0.55rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.b-colours li {
+		display: grid;
+		grid-template-columns: 22px 1fr 5rem;
+		align-items: center;
+		column-gap: 0.75rem;
+	}
+	.b-pair {
+		display: grid;
+		gap: 4px;
+	}
+	.b-need,
+	.b-have,
+	.b-meter {
+		position: relative;
+		height: 4px;
+		border-radius: 2px;
+		background: rgba(255, 244, 222, 0.1);
+	}
+	.b-need span,
+	.b-have span,
+	.b-fill {
+		position: absolute;
+		inset: 0;
+		border-radius: 2px;
+		background: rgba(239, 233, 220, 0.82);
+		transform-origin: left;
+	}
+	.b-have span {
+		background: var(--gold);
+	}
+	.b-cnum {
+		font-size: 0.6875rem;
+		font-variant-numeric: tabular-nums;
+		line-height: 1.35;
+		text-align: right;
+		color: var(--muted);
+	}
+	.b-key {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.2rem 0.4rem;
+		margin: 0.65rem 0 0;
+		font-size: 0.6875rem;
+		color: var(--muted);
+	}
+	.b-key i {
+		width: 12px;
+		height: 4px;
+		border-radius: 2px;
+		background: rgba(239, 233, 220, 0.82);
+	}
+	.b-key i.k-have {
+		margin-left: 0.5rem;
+		background: var(--gold);
+	}
+	.b-none {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		margin: 0;
+		font-size: 0.8125rem;
+		color: rgba(239, 233, 220, 0.8);
+	}
+	.b-roles {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		border-top: 1px solid var(--line);
+	}
+	.b-roles button {
+		--state: #9fd8ae;
+		display: grid;
+		grid-template-columns: 1fr auto;
+		align-items: center;
+		gap: 0.4rem 0.9rem;
+		width: 100%;
+		padding: 0.55rem 0.5rem 0.6rem 0.4rem;
+		border: 0;
+		border-bottom: 1px solid var(--line);
+		background: none;
+		text-align: left;
+		transition: background-color 0.16s;
+	}
+	.b-roles button.s-near {
+		--state: var(--gold);
+	}
+	.b-roles button.s-short {
+		--state: #ff9d8a;
+	}
+	.b-roles button:disabled {
+		cursor: default;
+	}
+	.b-roles button:not(:disabled):hover,
+	.b-lands:hover {
+		background: rgba(255, 244, 222, 0.05);
+	}
+	.b-roles button.on,
+	.b-lands.on {
+		background: rgba(232, 181, 106, 0.1);
+		box-shadow: inset 2px 0 0 var(--gold);
+	}
+	.b-rname {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-size: 0.875rem;
+	}
+	.b-rnum {
+		font-size: 0.75rem;
+		font-variant-numeric: tabular-nums;
+		color: var(--muted);
+	}
+	.b-rnum b {
+		font-size: 0.875rem;
+		font-weight: 550;
+		color: var(--text);
+	}
+	.b-fill {
+		background: var(--state);
+	}
+	.b-want {
+		position: absolute;
+		top: -3px;
+		bottom: -3px;
+		border-left: 1px solid rgba(255, 244, 222, 0.7);
+		background: rgba(255, 244, 222, 0.07);
+	}
+	.b-status {
+		min-width: 4.4rem;
+		font-size: 0.6875rem;
+		font-variant-numeric: tabular-nums;
+		text-align: right;
+		color: var(--state);
+	}
+
+	/* Guide */
+	.g-index {
+		flex: none;
+		display: flex;
+		gap: 0.1rem;
+		margin: -0.3rem -0.45rem 0.7rem;
+		padding: 0.15rem 0;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.g-index button {
+		flex: none;
+		min-height: 1.9rem;
+		padding: 0 0.5rem;
+		border: 0;
+		border-radius: 999px;
+		background: none;
+		font-size: 0.75rem;
+		font-weight: 500;
+		color: var(--muted);
+		transition: color 0.16s, background-color 0.16s;
+	}
+	.g-index button:hover {
+		color: var(--text);
+	}
+	.g-index button.on {
+		background: rgba(232, 181, 106, 0.12);
+		color: var(--gold-hi);
+	}
+	.g-body {
+		position: relative;
+		font-size: 0.875rem;
+		line-height: 1.55;
+		color: rgba(239, 233, 220, 0.86);
+		user-select: text;
+	}
+	.g-body section + section {
+		margin-top: 1.5rem;
+	}
+	.g-body p {
+		margin: 0 0 0.6rem;
+	}
+	.g-list,
+	.g-turns,
+	.g-cards {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.g-list li {
+		position: relative;
+		padding-left: 0.95rem;
+	}
+	.g-list li + li {
+		margin-top: 0.6rem;
+	}
+	.g-list li::before {
+		content: "";
+		position: absolute;
+		left: 0;
+		top: 0.72em;
+		width: 6px;
+		height: 1px;
+		background: var(--gold);
+	}
+	.g-turns li {
+		display: grid;
+		grid-template-columns: 4.9rem 1fr;
+		column-gap: 0.7rem;
+		padding: 0.6rem 0;
+		border-top: 1px solid var(--line);
+	}
+	.g-turns li:last-child {
+		border-bottom: 1px solid var(--line);
+	}
+	.g-when {
+		padding-top: 0.12rem;
+		font-size: 0.75rem;
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+		color: var(--gold-hi);
+	}
+	.g-chip {
+		display: inline;
+		margin: 0;
+		padding: 0.04rem 0.14rem 0.08rem;
+		border: 0;
+		border-radius: 4px;
+		background: rgba(255, 244, 222, 0.045);
+		box-shadow: inset 0 -1.5px 0 var(--tone, var(--gold));
+		font-weight: 550;
+		line-height: 1.3;
+		text-align: left;
+		color: var(--text);
+		transition: background-color 0.16s, color 0.16s;
+	}
+	.g-nb {
+		white-space: nowrap;
+	}
+	.g-chip:hover,
+	.g-chip:focus-visible {
+		background: rgba(232, 181, 106, 0.18);
+		color: var(--gold-hi);
+	}
+	.g-cards {
+		border-top: 1px solid var(--line);
+	}
+	.g-cards button {
+		display: grid;
+		gap: 0.1rem;
+		width: 100%;
+		min-height: var(--ctl);
+		padding: 0.5rem 0.5rem 0.55rem 0.4rem;
+		border: 0;
+		border-bottom: 1px solid var(--line);
+		background: none;
+		text-align: left;
+		transition: background-color 0.16s;
+	}
+	.g-cards button:hover {
+		background: rgba(255, 244, 222, 0.05);
+	}
+	.g-cname {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-weight: 550;
+	}
+	.g-cname i {
+		background: var(--tone);
+	}
+	.g-cnote {
+		padding-left: calc(8px + 0.5rem);
+		font-size: 0.8125rem;
+		line-height: 1.45;
+		color: var(--muted);
+	}
+	.g-about {
+		margin: 1.4rem 0 0.2rem !important;
+		padding-top: 0.8rem;
+		border-top: 1px solid var(--line);
+		font-size: 0.75rem;
+		line-height: 1.45;
+		color: var(--muted);
+	}
+
+	/* Stats */
+	.s-lead {
+		margin: 0 0 1rem;
+		font-size: 0.9375rem;
+		line-height: 1.45;
+		text-wrap: pretty;
+	}
+	.s-lead b {
+		font-weight: 650;
+		font-variant-numeric: tabular-nums;
+		color: var(--gold-hi);
+	}
+	.s-chart {
+		--gutter: 1.9rem;
+		margin: 0 0 1.1rem;
+	}
+	.s-chart figcaption {
+		margin-bottom: 0.9rem;
+		font-size: 0.75rem;
+		color: var(--muted);
+	}
+	.s-plot {
+		position: relative;
+		height: 8.5rem;
+		margin-left: var(--gutter);
+	}
+	.s-plot svg {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		display: block;
+		overflow: visible;
+	}
+	.s-grid {
+		stroke: rgba(255, 244, 222, 0.1);
+		stroke-width: 1;
+		vector-effect: non-scaling-stroke;
+	}
+	.s-col {
+		fill: rgba(239, 233, 220, 0.36);
+		stroke: none;
+	}
+	.s-col.mid {
+		fill: var(--gold);
+	}
+	.s-y {
+		position: absolute;
+		left: calc(-1 * var(--gutter));
+		width: calc(var(--gutter) - 0.4rem);
+		transform: translateY(50%);
+		font-size: 0.625rem;
+		font-variant-numeric: tabular-nums;
+		line-height: 1;
+		text-align: right;
+		color: var(--muted);
+	}
+	.s-top {
+		position: absolute;
+		transform: translate(-50%, -4px);
+		font-size: 0.6875rem;
+		font-weight: 650;
+		font-variant-numeric: tabular-nums;
+		line-height: 1;
+		color: var(--gold-hi);
+	}
+	.s-x {
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: 1fr;
+		margin-left: var(--gutter);
+		padding-top: 0.3rem;
+		border-top: 1px solid var(--line-strong);
+		font-size: 0.6875rem;
+		font-variant-numeric: tabular-nums;
+		text-align: center;
+		color: var(--muted);
+	}
+	.s-x .mid {
+		font-weight: 650;
+		color: var(--gold-hi);
+	}
+	.s-axis {
+		margin: 0.2rem 0 0 var(--gutter);
+		font-size: 0.625rem;
+		text-align: center;
+		color: var(--muted);
+	}
+	.d-view dl.s-rows,
+	.d-view dl.b-facts {
+		display: block;
+	}
+	.s-ran {
+		margin: 0.8rem 0 0;
+		font-size: 0.75rem;
+		color: var(--muted);
+	}
+	.s-act {
+		display: flex;
+		margin-top: 0.9rem;
+	}
+	.s-act .btn {
+		flex: 1;
+	}
+	.d-view h3.s-h {
+		margin-top: 1.6rem;
+	}
+	.s-will {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		border-top: 1px solid var(--line);
+	}
+	.s-will li {
+		padding: 0.6rem 0;
+		border-bottom: 1px solid var(--line);
+		font-size: 0.875rem;
+		color: rgba(239, 233, 220, 0.8);
 	}
 
 	/* a gem is between the eye and the view: the interface steps aside (not to 0, so it is painted while unseen) */
@@ -2387,6 +3308,79 @@ function enterWith(sound: boolean) {
 		.t-actions {
 			margin-top: 0.8rem;
 		}
+	}
+	/* an open deck where the panel is low or a sheet */
+	@media (max-height: 500px) {
+		.panel.k-deckopen {
+			height: calc(100dvh - 4.6rem);
+		}
+		.panel.k-deckopen .d-sum,
+		.panel.k-deckopen .d-foot {
+			display: none;
+		}
+		/* a long name keeps to two lines here, so the tab under it has room */
+		.panel.k-deckopen h2 {
+			display: -webkit-box;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
+			overflow: hidden;
+		}
+		.d-tabs {
+			margin-top: 0.2rem;
+		}
+		.d-view {
+			margin-top: 0.6rem;
+		}
+		.b-plot {
+			height: 5.5rem;
+		}
+		.s-plot {
+			height: 6rem;
+		}
+	}
+	@media (max-width: 899px) and (orientation: portrait) {
+		/* the Cards tab keeps its low sheet; the tabs that are read get a taller one. The tabs stand at the sheet's
+		   foot, so they keep their place under the finger while the sheet changes its height */
+		.panel.k-deckopen {
+			height: auto;
+		}
+		.panel.k-deckopen.reading {
+			height: min(27rem, 54dvh);
+			max-height: none;
+		}
+		.panel.k-deckopen .d-tabs {
+			order: 5;
+			margin-top: 0.5rem;
+			border-bottom: 0;
+			border-top: 1px solid var(--line);
+		}
+		.panel.k-deckopen .d-tabs button.on::after {
+			top: -1px;
+			bottom: auto;
+		}
+		.panel.k-deckopen {
+			padding-bottom: 0.3rem;
+		}
+		.panel.k-deckopen.reading .d-view {
+			margin-top: 0.9rem;
+		}
+		.v-cards .d-scroll {
+			overflow: visible;
+			margin: 0;
+			padding: 0;
+			mask-image: none;
+		}
+	}
+	.world.coarse .g-index button {
+		min-height: 2.75rem;
+		padding: 0 0.7rem;
+	}
+	.world.coarse .g-chip {
+		padding: 0.2rem 0.25rem;
+	}
+	.world.coarse .g-body {
+		line-height: 1.85;
 	}
 	/* interface motion only: the scene keeps moving */
 	@media (prefers-reduced-motion: reduce) {

@@ -11,6 +11,8 @@ import {
   type ProtoData,
   stackGeometry,
 } from "./cards";
+import type { DeckBreakdown, DeckSim } from "./deckdata";
+import type { DeckGuide } from "./deckguide";
 import type { FoilKit } from "./foil";
 import { GOLD, MANA, mulberry32 } from "./fx";
 import {
@@ -40,6 +42,8 @@ export interface Panel {
 
 /** What the panel of an open deck shows. Tabs are data: a tab the page has no view for is not offered. */
 export interface DeckPanel {
+  /** The deck's own id: the page keeps the chosen tab for as long as this deck stays open. */
+  id: string;
   tabs: { id: string; label: string }[];
   tab: string;
   /** One line under the title. */
@@ -49,6 +53,12 @@ export interface DeckPanel {
   categories: { id: string; name: string; count: number; css: string; mark: string }[];
   /** The category brought forward on the table, if any. */
   active: string | null;
+  /** What is picked out on the table from the Breakdown tab ("mv:3", "cat:ramp"), if anything. */
+  highlight: string | null;
+  breakdown: DeckBreakdown;
+  guide: DeckGuide;
+  /** The Lab's results, or null for a deck that has not been simulated. */
+  stats: DeckSim | null;
 }
 
 export interface StationCtx {
@@ -108,7 +118,11 @@ export interface Station {
   warm?(): THREE.Object3D;
   /** Where the eye should stand just now, when that is not the section's usual view (an open deck is looked at closer). */
   eye?(): Station["view"] | null;
-  /** Something the panel asks for by name: "open", "close", "category" and "layout" in Decks. */
+  /**
+   * Something the panel asks for by name. In Decks: "open", "close", "category" and "layout"; "highlight" (what the
+   * pointer is on in the panel: "mv:3", "cat:ramp", "card:<name>", or nothing) and "pick" (the same, kept until it is
+   * picked again); "hold" (a card's name: held up); "sheet" (how many pixels of an upright screen the panel covers).
+   */
   command?(name: string, arg?: string): void;
   /** How far (px) the picture should be drawn to the left while the panel is open, so the section sits beside it. */
   aside?(): number;

@@ -247,10 +247,12 @@ function mouthMaterial(): THREE.ShaderMaterial {
         // looked into from the front and above: the floor of the box shows toward the back of its mouth, the near
         // wall hides its front; the light wells up from the floor and dies up the walls
         vec2 f = (p - vec2(0.0, 0.2)) / vec2(0.74, 0.62);
-        float floorIn = 1.0 - smoothstep(0.82, 1.0, max(abs(f.x), abs(f.y)));
-        float well = exp(-dot(f, f) * 1.6);
+        // no edge to the floor's light: it is a glow, hot only in the middle, and gone well before the walls
+        float d = length(max(abs(f) - vec2(0.4, 0.25), 0.0));
+        float floorIn = 1.0 - smoothstep(0.0, 0.85, d);
+        float well = exp(-dot(f, f) * 2.4);
         float wall = 1.0 - smoothstep(0.0, 1.0, max(abs(p.x), abs(p.y)));
-        float lit = mix(0.1 + 0.5 * wall, 0.45 + 1.5 * well, floorIn);
+        float lit = mix(0.1 + 0.5 * wall, 0.16 + 1.75 * well, floorIn * floorIn);
         vec3 col = vec3(0.012, 0.009, 0.014) + uTone * lit * uGlow;
         gl_FragColor = vec4(col, 1.0);
       }`,

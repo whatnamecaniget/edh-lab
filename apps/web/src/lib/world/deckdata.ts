@@ -20,8 +20,9 @@ export type CategoryId =
 
 export interface Category {
   id: CategoryId;
-  /** As the interface names it (sentence case). */
+  /** As the interface names it (sentence case), and a shorter name for where there is no room for it. */
   name: string;
+  short: string;
   /** Its mark, an Elder Futhark rune chosen for its meaning: the rune's place in fx.ts, and its name. */
   rune: number;
   runeName: string;
@@ -35,9 +36,17 @@ const tint = (css: string): [number, number, number] => [
   Number.parseInt(css.slice(3, 5), 16) / 255,
   Number.parseInt(css.slice(5, 7), 16) / 255,
 ];
-const category = (id: CategoryId, name: string, rune: number, runeName: string, css: string): Category => ({
+const category = (
+  id: CategoryId,
+  name: string,
+  rune: number,
+  runeName: string,
+  css: string,
+  short = name,
+): Category => ({
   id,
   name,
+  short,
   rune,
   runeName,
   css,
@@ -49,10 +58,10 @@ export const CATEGORIES: readonly Category[] = [
   category("commander", "Commander", 16, "Tiwaz, the leader", "#f6d7a0"),
   category("creatures", "Creatures", 19, "Mannaz, the people", "#63c07a"),
   category("ramp", "Ramp", 0, "Fehu, wealth", "#e8b56a"),
-  category("draw", "Card advantage", 3, "Ansuz, knowledge", "#5f96ea"),
+  category("draw", "Card advantage", 3, "Ansuz, knowledge", "#5f96ea", "Draw"),
   category("removal", "Removal", 2, "Thurisaz, the thorn", "#e2583e"),
-  category("wipes", "Board wipes", 8, "Hagalaz, the hailstorm", "#efe3c2"),
-  category("tutors", "Tutors and combo", 5, "Kenaz, the torch", "#9d70d8"),
+  category("wipes", "Board wipes", 8, "Hagalaz, the hailstorm", "#efe3c2", "Wipes"),
+  category("tutors", "Tutors and combo", 5, "Kenaz, the torch", "#9d70d8", "Tutors"),
   category("utility", "Utility", 6, "Gebo, the gift", "#93a0b8"),
   category("lands", "Lands", 23, "Othala, the homeland", "#b98f5c"),
 ];
@@ -119,6 +128,8 @@ export interface DeckSim {
   podWinRate: number;
   /** Share of games that began with a mulligan, 0 to 1. */
   mulliganRate: number;
+  /** Share of pod games won when this deck went first, 0 to 1. */
+  firstPlayerWinRate: number;
   /** The kill turn's distribution: the share of games that ended on each turn, from `firstTurn` on. */
   firstTurn: number;
   killTurns: number[];
@@ -147,6 +158,180 @@ export interface Deck {
   value: number;
   /** The Lab's results, or null for a deck that has not been simulated. */
   simulated: DeckSim | null;
+}
+
+/** How many cards of a role a deck wants: at least `min`, and for lands no more than `max`. */
+export interface RoleTarget {
+  id: CategoryId;
+  min: number;
+  max?: number;
+}
+/**
+ * SAMPLE targets, the usual rules of thumb for a hundred-card deck. The real ones come from the deck builder (role
+ * targets by commander and budget, PLAN.md F5).
+ */
+export const ROLE_TARGETS: readonly RoleTarget[] = [
+  { id: "ramp", min: 10 },
+  { id: "draw", min: 10 },
+  { id: "removal", min: 8 },
+  { id: "wipes", min: 3 },
+  { id: "tutors", min: 4 },
+  { id: "lands", min: 36, max: 37 },
+];
+
+export type RoleState = "ok" | "near" | "short";
+export interface RoleHealth {
+  id: CategoryId;
+  name: string;
+  css: string;
+  count: number;
+  /** The target in words ("10+", "36 to 37"), how the count stands to it, and that in words ("On target", "2 short"). */
+  target: string;
+  state: RoleState;
+  status: string;
+  /** For the meter, each from 0 to 1 of its length: the count, and where the target begins and ends. */
+  fill: number;
+  from: number;
+  to: number;
+}
+
+/** How a count stands to its target: on it, one or two cards away, or further. */
+export function roleHealth(id: CategoryId, count: number, target: RoleTarget): RoleHealth {
+  const cat = categoryOf(id);
+  const max = target.max ?? Number.POSITIVE_INFINITY;
+  const short = Math.max(0, target.min - count);
+  const over = Math.max(0, count - max);
+  const off = short + over;
+  const top = Math.max(1, count, target.max ?? target.min) * 1.25;
+  return {
+    id,
+    name: cat.name,
+    css: cat.css,
+    count,
+    target: target.max ? `${target.min} to ${target.max}` : `${target.min}+`,
+    state: off === 0 ? "ok" : off <= 2 ? "near" : "short",
+    status: off === 0 ? "On target" : short ? `${short} short` : `${over} over`,
+    fill: count / top,
+    from: target.min / top,
+    to: target.max ? target.max / top : 1,
+  };
+}
+
+const TYPE_LOOK: Record<CardType, [string, string]> = {
+  Creature: ["Creatures", "#63c07a"],
+  Planeswalker: ["Planeswalkers", "#f6d7a0"],
+  Instant: ["Instants", "#5f96ea"],
+  Sorcery: ["Sorceries", "#e2583e"],
+  Artifact: ["Artifacts", "#93a0b8"],
+  Enchantment: ["Enchantments", "#9d70d8"],
+  Battle: ["Battles", "#efe3c2"],
+  Land: ["Lands", "#b98f5c"],
+};
+export const COLOUR_NAMES: Record<string, string> = {
+  W: "white",
+  U: "blue",
+  B: "black",
+  R: "red",
+  G: "green",
+};
+
+/** The deck at a glance, as the panel's Breakdown tab draws it. Made once for a deck, not each frame. */
+export interface DeckBreakdown {
+  /** The curve's columns; each column's parts are its categories, in the order of CATEGORIES. */
+  curve: {
+    mv: number;
+    label: string;
+    count: number;
+    parts: { id: CategoryId; name: string; css: string; n: number }[];
+  }[];
+  /** The tallest column (at least 1), and the categories the curve has, for its legend. */
+  curveMax: number;
+  legend: { id: CategoryId; name: string; css: string }[];
+  lands: { count: number; basics: number; nonbasic: number };
+  /** The card types the deck has, commander included. */
+  types: { type: CardType; name: string; css: string; count: number }[];
+  /**
+   * Each colour of the deck's identity: the mana symbols of that colour in its costs, the lands that make it, and both
+   * as shares (0 to 1) of all the deck's coloured symbols and of all its colour sources. Empty for a colourless deck.
+   */
+  colours: {
+    k: string;
+    name: string;
+    pips: number;
+    sources: number;
+    pipShare: number;
+    sourceShare: number;
+  }[];
+  roles: RoleHealth[];
+  averageMv: number;
+  value: number;
+  cards: number;
+}
+
+/** The colours a land makes, of those the deck may use. SAMPLE reading of the rules text. */
+function landColours(c: ProtoCard, identity: string): string {
+  const x = c.x;
+  if (/mana of any (one )?(color|type)|mana in any combination|commander's color identity/i.test(x))
+    return identity;
+  let made = "";
+  for (const m of x.matchAll(/add ([^.]*)/gi))
+    for (const k of identity) if (m[1].includes(`{${k}}`) && !made.includes(k)) made += k;
+  return made;
+}
+
+export function breakdown(d: Deck): DeckBreakdown {
+  const curve = d.curve.map((c) => ({
+    mv: c.mv,
+    label: c.label,
+    count: c.count,
+    parts: CATEGORIES.filter((cat) => c.byCategory[cat.id]).map((cat) => ({
+      id: cat.id,
+      name: cat.name,
+      css: cat.css,
+      n: c.byCategory[cat.id] ?? 0,
+    })),
+  }));
+  const identity = d.commander.colours;
+  const sources: Record<string, number> = {};
+  for (const c of d.cards)
+    if (c.land) for (const k of landColours(c.card, identity)) sources[k] = (sources[k] ?? 0) + c.qty;
+  const pipSum = [...identity].reduce((n, k) => n + d.pips[k as keyof Deck["pips"]], 0);
+  const sourceSum = [...identity].reduce((n, k) => n + (sources[k] ?? 0), 0);
+  const countOf = (id: CategoryId) => d.categories.find((c) => c.id === id)?.count ?? 0;
+  return {
+    curve,
+    curveMax: Math.max(1, ...curve.map((c) => c.count)),
+    legend: CATEGORIES.filter((cat) => curve.some((c) => c.parts.some((p) => p.id === cat.id))).map(
+      (cat) => ({
+        id: cat.id,
+        name: cat.name,
+        css: cat.css,
+      }),
+    ),
+    lands: { count: d.counts.lands, basics: d.counts.basics, nonbasic: d.counts.lands - d.counts.basics },
+    types: CARD_TYPES.filter((t) => d.types[t] > 0).map((t) => ({
+      type: t,
+      name: TYPE_LOOK[t][0],
+      css: TYPE_LOOK[t][1],
+      count: d.types[t],
+    })),
+    colours: [...identity].map((k) => {
+      const pips = d.pips[k as keyof Deck["pips"]];
+      const made = sources[k] ?? 0;
+      return {
+        k: k.toLowerCase(),
+        name: COLOUR_NAMES[k] ?? k,
+        pips,
+        sources: made,
+        pipShare: pipSum ? pips / pipSum : 0,
+        sourceShare: sourceSum ? made / sourceSum : 0,
+      };
+    }),
+    roles: ROLE_TARGETS.map((t) => roleHealth(t.id, countOf(t.id), t)),
+    averageMv: d.averageMv,
+    value: d.value,
+    cards: d.counts.cards,
+  };
 }
 
 /** What the panel calls a deck, and what its box's plate says: a player's own deck name replaces this one string. */
@@ -267,6 +452,7 @@ export const LAB_SAMPLE: DeckSim = {
   killByTurn8: 0.64,
   podWinRate: 0.27,
   mulliganRate: 0.18,
+  firstPlayerWinRate: 0.31,
   firstTurn: 3,
   killTurns: [0.01, 0.04, 0.09, 0.16, 0.2, 0.14, 0.12, 0.09, 0.07, 0.04, 0.03, 0.01],
   ran: "2026-12-10",
@@ -277,6 +463,7 @@ const SLOWER_SAMPLE: DeckSim = {
   killByTurn8: 0.38,
   podWinRate: 0.22,
   mulliganRate: 0.24,
+  firstPlayerWinRate: 0.25,
   firstTurn: 4,
   killTurns: [0.01, 0.03, 0.07, 0.11, 0.16, 0.19, 0.15, 0.11, 0.08, 0.05, 0.03, 0.01],
   ran: "2026-12-04",

@@ -12,7 +12,17 @@ import {
   small,
 } from "./cards";
 import { BOX_MOUTH, boxGlint, boxOutline, DeckBox, deckBoxKit } from "./deckbox";
-import { CATEGORIES, type CategoryId, categoryOf, type Deck, type DeckCard, sampleDeck } from "./deckdata";
+import {
+  breakdown,
+  CATEGORIES,
+  type CategoryId,
+  categoryOf,
+  type Deck,
+  type DeckBreakdown,
+  type DeckCard,
+  sampleDeck,
+} from "./deckdata";
+import { checkGuide, type DeckGuide, deckGuide } from "./deckguide";
 import {
   columnPose,
   type DeckLayoutMode,
@@ -152,6 +162,22 @@ function bendRibbon(geo: THREE.BufferGeometry, sh: Shelf): void {
   }
   p.needsUpdate = true;
   geo.computeBoundingSphere();
+}
+
+/** How wide the page draws a label (its type is the page's CSS: .anchor), measured once for each text. */
+let pen: CanvasRenderingContext2D | null = null;
+const widths = new Map<string, number>();
+function textWidth(text: string, px: number, weight: number): number {
+  const key = `${weight} ${px} ${text}`;
+  let w = widths.get(key);
+  if (w === undefined) {
+    pen ??= document.createElement("canvas").getContext("2d");
+    if (!pen) return text.length * px * 0.56;
+    pen.font = `${weight} ${px}px "Inter Variable", system-ui, sans-serif`;
+    w = pen.measureText(text).width;
+    widths.set(key, w);
+  }
+  return w;
 }
 
 /** Pixels of the width the panel takes beside the table, with its margin (the page's CSS). */
@@ -319,6 +345,19 @@ export function decksStation(
   let hotFor = 0;
   let overCard = -1;
   let overExtra = -1;
+  /**
+   * What the panel picks out on the table ("mv:3", "cat:ramp", "card:<name>"): under the pointer there (`shown`) or
+   * picked (`kept`); the cards it means are `lit` (the sheet's, then the extras'), and each comes forward by `rise`.
+   */
+  let shown = "";
+  let kept = "";
+  let anyLit = false;
+  const lit = new Uint8Array(ROOM + 1 + PILES);
+  const rise = new Float32Array(ROOM);
+  /** Pixels of an upright screen the panel covers, when the page has said so (a taller sheet than the Cards tab's). */
+  let sheetPx = 0;
+  /** What the panel's other tabs show of each deck, made when the deck is first opened. */
+  const views = new Map<number, { breakdown: DeckBreakdown; guide: DeckGuide }>();
   /** The card held up: a place in the sheet, or 100 + a place among the extras; -1 for none. */
   let held = -1;
   let rest = -1;
@@ -351,8 +390,25 @@ export function decksStation(
   };
   const openPanel = (): Panel => {
     const d = decks[open];
+    let v = views.get(open);
+    if (!v) {
+      v = { breakdown: breakdown(d), guide: deckGuide(d) };
+      views.set(open, v);
+      if (import.meta.env.DEV) {
+        // the guide's rule (PLAN.md F13): every card it names is in the deck
+        const strangers = checkGuide(d, v.guide);
+        if (strangers.length)
+          console.error(`Guide of ${d.title} names cards the deck does not have:`, strangers);
+      }
+    }
     const deck: DeckPanel = {
-      tabs: [{ id: "cards", label: "Cards" }],
+      id: d.id,
+      tabs: [
+        { id: "cards", label: "Cards" },
+        { id: "breakdown", label: "Breakdown" },
+        { id: "guide", label: "Guide" },
+        { id: "stats", label: "Stats" },
+      ],
       tab: "cards",
       summary: `${d.counts.cards} cards, ${d.counts.lands} lands, average mana value ${d.averageMv.toFixed(1)}`,
       layout: mode,
@@ -361,6 +417,10 @@ export function decksStation(
         return { id: c.id, name: c.name, count: c.count, css: cat.css, mark: markUrl[c.id] ?? "" };
       }),
       active: pinned,
+      highlight: kept || null,
+      breakdown: v.breakdown,
+      guide: v.guide,
+      stats: d.simulated,
     };
     return { kind: "deckopen", title: d.title, ci: items[open].ci, rows: [], actions: ["Close"], deck };
   };
@@ -500,7 +560,7 @@ export function decksStation(
       const lift = (w < 700 ? 0.17 : 0.12) * h;
       above = h / 2 - lift - top;
       // the sheet of an open deck is about this high (the page's CSS)
-      seen = (h - top - 284) / px;
+      seen = (h - top - (sheetPx || 284)) / px;
       scrollMax = Math.max(0, (layout?.height ?? 0) - seen + 0.4);
     }
     unit = px * perPx;
@@ -587,6 +647,9 @@ export function decksStation(
     }
     want = 1;
     pinned = hot = null;
+    shown = kept = "";
+    sheetPx = 0;
+    light();
     ctx.panel(openPanel());
     ctx.sfx("select");
     ctx.sfx("rustle");
@@ -597,6 +660,8 @@ export function decksStation(
     if (focus.active) focus.close(true);
     release();
     pinned = hot = null;
+    shown = kept = "";
+    light();
     // a table that was scrolled comes back to its head, where the box stands
     scrollTo = 0;
     ctx.panel(closedPanel(sel));
@@ -606,9 +671,34 @@ export function decksStation(
     if (held >= 100) extras[held - 100].mesh.visible = true;
     held = -1;
   };
+  /** Works out which cards the panel picks out: those of a mana value, of a category, or one card by name. */
+  const light = () => {
+    const key = shown || kept;
+    const at = key.indexOf(":");
+    const kind = key.slice(0, at);
+    const what = key.slice(at + 1);
+    const means = (c: DeckCard | null): boolean =>
+      !!c &&
+      (kind === "mv"
+        ? !c.land && Math.min(7, c.mv) === Number(what)
+        : kind === "cat"
+          ? c.category === what
+          : kind === "card" && c.card.n === what);
+    anyLit = false;
+    for (let k = 0; k < lit.length; k++) {
+      const c = k < ROOM ? (cards[k] ?? null) : extras[k - ROOM].card;
+      lit[k] = key && means(c) ? 1 : 0;
+      if (lit[k]) anyLit = true;
+    }
+  };
   /** Holds a card of the table up before the eye and shows its panel. */
   const hold = (id: number) => {
     release();
+    // the panel that pointed at a card is gone with its pointer
+    if (shown) {
+      shown = "";
+      light();
+    }
     if (id >= 100) {
       const e = extras[id - 100];
       if (!e.card) return;
@@ -704,12 +794,15 @@ export function decksStation(
       const h = sheet.hover[k];
       sheet.hover[k] = h + ((k === overCard ? 1 : 0) - h) * Math.min(1, dt * 10);
       // a card held up has the light: the table waits in the shade; so do the fans behind the one brought forward
-      const shade = held >= 0 ? 0.5 : on && cards[k].category !== on ? 0.3 : 0;
+      const shade = held >= 0 ? 0.5 : anyLit ? (lit[k] ? 0 : 0.62) : on && cards[k].category !== on ? 0.3 : 0;
       sheet.dim[k] += (shade - sheet.dim[k]) * Math.min(1, dt * 6);
+      // what the panel picks out stands a little proud of its fan
+      const up = rise[k] + ((anyLit && lit[k] && held < 0 ? 1 : 0) - rise[k]) * Math.min(1, dt * 9);
+      rise[k] = up;
       // the card under the pointer comes out of its fan or column, and straightens
       pose.x = c.x;
-      pose.y = c.y + h * (curve ? 0 : 0.12);
-      pose.z = c.z;
+      pose.y = c.y + (curve ? 0 : h * 0.12 + up * 0.1);
+      pose.z = c.z + up * 0.12;
       pose.r = c.r * (1 - h);
       pose.s = c.s;
       fly(pose, k === held ? 0 : a, h * 0.6, 1 + h * 0.1);
@@ -763,7 +856,8 @@ export function decksStation(
         e.mesh.rotateX(a * -ctx.pointer.y * 0.1);
       }
       e.mesh.visible = a > 0 && held !== 100 + k;
-      const shade = held >= 0 ? 0.5 : k > 0 && on && on !== "lands" ? 0.7 : 1;
+      const shade =
+        held >= 0 ? 0.5 : anyLit ? (lit[ROOM + k] ? 1 : 0.42) : k > 0 && on && on !== "lands" ? 0.7 : 1;
       e.mesh.material.uniforms.uBright.value +=
         (shade - e.mesh.material.uniforms.uBright.value) * Math.min(1, dt * 6);
       if (a > 0) dealt++;
@@ -1084,6 +1178,26 @@ export function decksStation(
         mode = "categories";
         pin(was === "categories" && pinned === arg ? null : ((arg as CategoryId | undefined) ?? null));
         ctx.sfx(was === mode ? "rustle" : "whoosh");
+      } else if (name === "highlight") {
+        if ((arg ?? "") === shown) return;
+        shown = arg ?? "";
+        light();
+      } else if (name === "pick") {
+        // picked again, it is let go; and so is what the pointer is still on, so the table is seen to clear
+        const next = !arg || arg === kept ? "" : arg;
+        if (next === kept) return;
+        kept = next;
+        if (!next) shown = "";
+        light();
+        ctx.panel(openPanel());
+        ctx.sfx("rustle");
+      } else if (name === "hold") {
+        if (!settled() || !arg) return;
+        const at = cards.findIndex((c) => c.card.n === arg);
+        if (at >= 0) hold(at);
+        else if (extras[0].card?.card.n === arg) hold(100);
+      } else if (name === "sheet") {
+        sheetPx = Number(arg) || 0;
       } else if (name === "layout" && (arg === "categories" || arg === "curve") && arg !== mode) {
         if (focus.active) putDown();
         mode = arg;
@@ -1108,6 +1222,8 @@ export function decksStation(
         out.push({ pos: table.localToWorld(new THREE.Vector3(x, y, 0)), ...a });
       };
       const on = active();
+      const [vw, vh] = ctx.size();
+      const small = vw <= 699 || vh <= 500;
       put(l.hero.x, l.hero.y - (l.hero.s * CARD_H) / 2 - 0.1, { text: "Commander" });
       const at = { x: 0, y: 0 };
       const d = decks[open];
@@ -1115,9 +1231,17 @@ export function decksStation(
         l.shelves.forEach((sh) => {
           const cat = d.categories.find((c) => c.id === sh.id);
           shelfLine(sh, 0, at);
+          // the room a name has: as far as the next mark on its row, or the table's edge. A name too long for it
+          // gives way to its short one, so no two ever run together
+          const next = l.shelves.find((o) => o !== sh && o.y === sh.y && o.x0 > sh.x0);
+          const room = ((next ? next.x0 : sh.max) - sh.x0 - 0.48) * pxPer - 8;
+          const kind = categoryOf(sh.id);
+          const count = String(cat?.count ?? 0);
+          const fits = (s: string) =>
+            textWidth(s, 13, 500) + 6.4 + textWidth(count, small ? 10 : 11, 400) <= room;
           put(at.x + 0.48, at.y - 0.13, {
-            text: cat?.name ?? "",
-            sub: String(cat?.count ?? 0),
+            text: fits(kind.name) ? kind.name : fits(kind.short) ? kind.short : "",
+            sub: count,
             side: "start",
             tone: categoryOf(sh.id).css,
             on: sh.id === on,
@@ -1127,7 +1251,14 @@ export function decksStation(
       // how many of each basic land its pile stands for
       extras.forEach((e, k) => {
         if (k === 0 || !e.card) return;
-        put(e.cur.x + 0.68 * e.cur.s, e.cur.y - 0.5 * e.cur.s, { text: `× ${e.card.qty}`, side: "start" });
+        // under its pile, on the line of the shelf's own name (beside it in the curve, where the next card lies under it)
+        if (l.mode === "categories")
+          put(e.cur.x - 0.3 * e.cur.s, e.cur.y - (CARD_H / 2) * e.cur.s - 0.2, {
+            text: `× ${e.card.qty}`,
+            side: "start",
+          });
+        else
+          put(e.cur.x + 0.68 * e.cur.s, e.cur.y - 0.5 * e.cur.s, { text: `× ${e.card.qty}`, side: "start" });
       });
       return out;
     },
