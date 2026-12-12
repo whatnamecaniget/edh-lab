@@ -178,6 +178,29 @@ five element tablets and carved walls for the hall; animated element streams. Co
 
 (newest first; one entry per run)
 
+### 2026-12-12, Decks: fixes to the deck view, then category icons (draft commits 8cb3fcc, bf74804, a4a14e8)
+
+- Fix round (the weak points of the "Decks open" entry): hover label with name, type and cost over a table card (desktop only);
+  scroll cues (head and foot fades, last row clears the fade; guide strip fades at 390); guide names tap within 10 px; deck title clamps
+  to two lines; the guide only names cards that fit a turn window, no card in more than two sections, "finisher" only from type, mana
+  value and text, one consistent creature count ("14 creature cards (9 in the Creatures group)"); categoriser fixes (Aetherflux
+  Reservoir, Ephemerate, Conjurer's Closet no longer Removal; reviewer also fixed Smothering Tithe being filed as draw, which put wrong
+  advice in 5 of 15 guides). 17 guide tests (8 new fail on the old code).
+- Owner's idea: rune letters on the categories replaced by rune-style icons. Nine icons on one stroke grid (24 x 32, one width, square
+  ends, single tint), one source (categoryicons.ts), drawn on the 3D medallions, the panel's category buttons, the Breakdown legend and
+  role rows: crown (commander), horned head (creatures), sprout (ramp), eye (card advantage), dagger (removal), burst (board wipes),
+  key (tutors and combo), cog (utility), peaks (lands). Hall runes untouched (strokeRune shares a path tracer with the new
+  strokeIcon; verified identical).
+- Numbers: svelte-check 0 errors, build passes, Biome clean, tests pass, axe clean; entry median 4.2 ms and key-press frame as before;
+  open table about 2 ms.
+- Pictures: `edh-lab-art/visual-runs/deck-icons/`.
+- Still weak: board wipes reads as "burst" more than "wipe"; burst and cog are close at 14 to 16 px; creatures reads as a goat or fox;
+  medallions on the table are only about 26 px so the icons are small there; the Lands row in the Breakdown roles has no icon; remaining
+  categoriser misfiles (The One Ring, Red Elemental Blast, Sheoldred) and a few overstated guide phrases ("instant removal" for
+  counterspells); curve columns 38 px at 844x390.
+- Owner decides: board wipes icon (blast or flame); card advantage eye or open book; utility cog or hammer; icons or colour swatches
+  in the curve legend; the dark disc and gold ring behind the icons in the panel buttons; larger medallions on the table.
+
 ### 2026-12-12, Decks open: the box opens, the deck is shown by category, with breakdown, guide and stats (draft commits 12870d1 to 0cf2f52)
 
 - Asked by the owner: boxes that open, and a way to present the deck content: cards with categories, a breakdown, access to the
