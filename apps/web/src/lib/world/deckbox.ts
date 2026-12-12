@@ -244,7 +244,9 @@ function paintPlate(canvas: HTMLCanvasElement, name: string): void {
     }
     lines = set.lines;
   }
-  // whatever the glyphs do (stacked accents, tall emoji), nothing leaves the frame
+  // whatever the glyphs do (stacked accents, tall emoji), nothing leaves the frame; the clip is undone below so a
+  // second paint (after the font arrives) starts from an unclipped canvas
+  g.save();
   g.beginPath();
   g.rect(11, 11, w - 22, h - 22);
   g.clip();
@@ -259,6 +261,7 @@ function paintPlate(canvas: HTMLCanvasElement, name: string): void {
     g.fillStyle = "#1d1206";
     g.fillText(line, w / 2, y);
   });
+  g.restore();
 }
 
 function plaqueTexture(name: string): THREE.CanvasTexture {
