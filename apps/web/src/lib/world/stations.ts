@@ -11,7 +11,7 @@ import {
   type ProtoData,
   stackGeometry,
 } from "./cards";
-import type { DeckBreakdown, DeckSim } from "./deckdata";
+import type { CategoryId, DeckBreakdown, DeckSim } from "./deckdata";
 import type { DeckGuide } from "./deckguide";
 import type { FoilKit } from "./foil";
 import { GOLD, MANA, mulberry32 } from "./fx";
@@ -49,8 +49,8 @@ export interface DeckPanel {
   /** One line under the title. */
   summary: string;
   layout: "categories" | "curve";
-  /** The categories with their counts; `mark` is the category's rune as a picture (a data URL), `css` its tint. */
-  categories: { id: string; name: string; count: number; css: string; mark: string }[];
+  /** The categories with their counts; `css` is the category's tint (its icon: categoryicons.ts). */
+  categories: { id: CategoryId; name: string; count: number; css: string }[];
   /** The category brought forward on the table, if any. */
   active: string | null;
   /** What is picked out on the table from the Breakdown tab ("mv:3", "cat:ramp"), if anything. */

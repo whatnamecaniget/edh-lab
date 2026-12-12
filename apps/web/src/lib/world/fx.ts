@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { Line2 } from "three/examples/jsm/lines/Line2.js";
 import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
+import { type CategoryIcon, ICON_H, ICON_STROKE, ICON_W } from "./categoryicons";
 
 export function mulberry32(seed: number): () => number {
   let a = seed;
@@ -138,6 +139,27 @@ export function runesFor(text: string): number[] {
   return out;
 }
 
+/** Adds lines (each x, y, x, y, ...) to the current path, every point scaled and then shifted; `shut` closes each. */
+function trace(
+  g: CanvasRenderingContext2D,
+  lines: readonly (readonly number[])[],
+  sx: number,
+  sy: number,
+  ox: number,
+  oy: number,
+  shut = false,
+): void {
+  for (const s of lines) {
+    for (let i = 0; i < s.length; i += 2) {
+      const x = ox + s[i] * sx,
+        y = oy + s[i + 1] * sy;
+      if (i === 0) g.moveTo(x, y);
+      else g.lineTo(x, y);
+    }
+    if (shut) g.closePath();
+  }
+}
+
 /** Stroke one rune (or the word divider) centred on the origin of the current transform, top toward -y. */
 export function strokeRune(g: CanvasRenderingContext2D, rune: number, width: number, height: number): void {
   g.beginPath();
@@ -146,17 +168,30 @@ export function strokeRune(g: CanvasRenderingContext2D, rune: number, width: num
       g.moveTo(0, y * height);
       g.lineTo(0.001, y * height);
     }
-  } else {
-    for (const s of RUNES[rune]) {
-      for (let i = 0; i < s.length; i += 2) {
-        const x = (s[i] - 0.5) * width,
-          y = (0.5 - s[i + 1]) * height;
-        if (i === 0) g.moveTo(x, y);
-        else g.lineTo(x, y);
-      }
-    }
-  }
+  } else trace(g, RUNES[rune], width, -height, -width / 2, height / 2);
   g.stroke();
+}
+
+/**
+ * Stroke a category's icon, `height` tall, centred on the origin of the current transform, in the current stroke
+ * colour: squared ends and sharp corners, as carved. Sets the line width, caps, joins and the fill colour.
+ */
+export function strokeIcon(g: CanvasRenderingContext2D, icon: CategoryIcon, height: number): void {
+  const s = height / ICON_H;
+  const ox = (-ICON_W / 2) * s,
+    oy = -height / 2;
+  g.lineWidth = ICON_STROKE * s;
+  g.lineCap = "butt";
+  g.lineJoin = "miter";
+  g.beginPath();
+  trace(g, icon.lines, s, s, ox, oy);
+  trace(g, icon.closed ?? [], s, s, ox, oy, true);
+  g.stroke();
+  if (!icon.solid) return;
+  g.fillStyle = g.strokeStyle;
+  g.beginPath();
+  trace(g, icon.solid, s, s, ox, oy, true);
+  g.fill();
 }
 
 /** The parts of the floor circle that turn separately: the outer rune ring, the pentagram, the centre. */

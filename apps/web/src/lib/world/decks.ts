@@ -11,6 +11,7 @@ import {
   poolAtlas,
   small,
 } from "./cards";
+import { CATEGORY_ICONS, type CategoryIcon } from "./categoryicons";
 import { BOX_MOUTH, boxGlint, boxOutline, DeckBox, deckBoxKit } from "./deckbox";
 import {
   breakdown,
@@ -34,7 +35,7 @@ import {
   type TableLayout,
   type TableSpec,
 } from "./decklayout";
-import { GOLD, strokeRune } from "./fx";
+import { GOLD, strokeIcon } from "./fx";
 import type { Textures } from "./hall";
 import {
   type Anchor,
@@ -90,8 +91,8 @@ interface Extra {
   order: number;
 }
 
-/** A category's mark: its rune in its tint on a dark disc with a thin gold ring. */
-function medallion(rune: number, css: string, px: number): THREE.CanvasTexture {
+/** A category's mark: its icon in its tint on a dark disc with a thin gold ring. */
+function medallion(icon: CategoryIcon, css: string, px: number): THREE.CanvasTexture {
   const c = document.createElement("canvas");
   c.width = c.height = px;
   const g = c.getContext("2d") as CanvasRenderingContext2D;
@@ -114,9 +115,7 @@ function medallion(rune: number, css: string, px: number): THREE.CanvasTexture {
   g.arc(0, 0, r * 0.74, 0, Math.PI * 2);
   g.stroke();
   g.globalAlpha = 1;
-  g.lineWidth = px * 0.06;
-  g.lineCap = g.lineJoin = "round";
-  strokeRune(g, rune, r * 0.62, r * 0.86);
+  strokeIcon(g, icon, r * 1.12);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
@@ -297,30 +296,23 @@ export function decksStation(
     e.mesh.visible = false;
     table.add(e.mesh);
   }
-  // each category's mark and the line its fan stands on; the panel shows the same marks, as pictures
-  const markUrl: Partial<Record<CategoryId, string>> = {};
-  const discs = CATEGORIES.map((cat) => {
-    const map = medallion(cat.rune, cat.css, ctx.lite ? 64 : 128);
-    markUrl[cat.id] = (map.image as HTMLCanvasElement).toDataURL("image/png");
-    return map;
+  // each category's mark and the line its fan stands on; the panel draws the same icons itself
+  const marks = CATEGORIES.filter((cat) => cat.id !== "commander").map((cat) => {
+    const map = medallion(CATEGORY_ICONS[cat.id], cat.css, ctx.lite ? 64 : 128);
+    const disc = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.4, 0.4),
+      new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
+    );
+    const line = new THREE.Mesh(
+      ribbon(cat.rgb),
+      new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }),
+    );
+    disc.raycast = () => {};
+    line.raycast = () => {};
+    disc.visible = line.visible = false;
+    table.add(line, disc);
+    return { cat, disc, line, shelf: -1, lit: 0 };
   });
-  const marks = CATEGORIES.map((cat, i) => ({ cat, map: discs[i] }))
-    .filter(({ cat }) => cat.id !== "commander")
-    .map(({ cat, map }) => {
-      const disc = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.4, 0.4),
-        new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
-      );
-      const line = new THREE.Mesh(
-        ribbon(cat.rgb),
-        new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }),
-      );
-      disc.raycast = () => {};
-      line.raycast = () => {};
-      disc.visible = line.visible = false;
-      table.add(line, disc);
-      return { cat, disc, line, shelf: -1, lit: 0 };
-    });
   const focus = new Focus(g, ctx);
 
   /** The clock of the opening (0 shut, OPEN.all open), and which way it runs. */
@@ -430,7 +422,7 @@ export function decksStation(
       layout: mode,
       categories: d.categories.map((c) => {
         const cat = categoryOf(c.id);
-        return { id: c.id, name: c.name, count: c.count, css: cat.css, mark: markUrl[c.id] ?? "" };
+        return { id: c.id, name: c.name, count: c.count, css: cat.css };
       }),
       active: pinned,
       highlight: kept || null,

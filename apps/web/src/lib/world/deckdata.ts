@@ -23,9 +23,6 @@ export interface Category {
   /** As the interface names it (sentence case), and a shorter name for where there is no room for it. */
   name: string;
   short: string;
-  /** Its mark, an Elder Futhark rune chosen for its meaning: the rune's place in fx.ts, and its name. */
-  rune: number;
-  runeName: string;
   /** Its tint, taken from the hall's elements: as a CSS colour and as red, green, blue from 0 to 1. */
   css: string;
   rgb: [number, number, number];
@@ -36,34 +33,25 @@ const tint = (css: string): [number, number, number] => [
   Number.parseInt(css.slice(3, 5), 16) / 255,
   Number.parseInt(css.slice(5, 7), 16) / 255,
 ];
-const category = (
-  id: CategoryId,
-  name: string,
-  rune: number,
-  runeName: string,
-  css: string,
-  short = name,
-): Category => ({
+const category = (id: CategoryId, name: string, css: string, short = name): Category => ({
   id,
   name,
   short,
-  rune,
-  runeName,
   css,
   rgb: tint(css),
 });
 
-/** The categories, in the order they are listed and laid out. */
+/** The categories, in the order they are listed and laid out. Each has a mark of its own: see categoryicons.ts. */
 export const CATEGORIES: readonly Category[] = [
-  category("commander", "Commander", 16, "Tiwaz, the leader", "#f6d7a0"),
-  category("creatures", "Creatures", 19, "Mannaz, the people", "#63c07a"),
-  category("ramp", "Ramp", 0, "Fehu, wealth", "#e8b56a"),
-  category("draw", "Card advantage", 3, "Ansuz, knowledge", "#5f96ea", "Draw"),
-  category("removal", "Removal", 2, "Thurisaz, the thorn", "#e2583e"),
-  category("wipes", "Board wipes", 8, "Hagalaz, the hailstorm", "#efe3c2", "Wipes"),
-  category("tutors", "Tutors and combo", 5, "Kenaz, the torch", "#9d70d8", "Tutors"),
-  category("utility", "Utility", 6, "Gebo, the gift", "#93a0b8"),
-  category("lands", "Lands", 23, "Othala, the homeland", "#b98f5c"),
+  category("commander", "Commander", "#f6d7a0"),
+  category("creatures", "Creatures", "#63c07a"),
+  category("ramp", "Ramp", "#e8b56a"),
+  category("draw", "Card advantage", "#5f96ea", "Draw"),
+  category("removal", "Removal", "#e2583e"),
+  category("wipes", "Board wipes", "#efe3c2", "Wipes"),
+  category("tutors", "Tutors and combo", "#9d70d8", "Tutors"),
+  category("utility", "Utility", "#93a0b8"),
+  category("lands", "Lands", "#b98f5c"),
 ];
 export const categoryOf = (id: CategoryId): Category =>
   CATEGORIES.find((c) => c.id === id) ?? CATEGORIES[CATEGORIES.length - 1];

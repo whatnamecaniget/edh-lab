@@ -3,6 +3,8 @@ import { onMount, tick } from "svelte";
 import { pushState } from "$app/navigation";
 import { base } from "$app/paths";
 import ManaCost from "$lib/components/ManaCost.svelte";
+import { CATEGORY_ICONS, ICON_H, ICON_W, iconPaths } from "$lib/world/categoryicons";
+import type { CategoryId } from "$lib/world/deckdata";
 import type { GuideSegment } from "$lib/world/deckguide";
 import type { Hud, World } from "$lib/world/world";
 
@@ -770,6 +772,9 @@ function enterWith(sound: boolean) {
 		{/each}
 	{/if}
 
+	<!-- a category's icon, in its tint; the category's name always stands beside it, so the picture is left unread -->
+	{#snippet mark(id: CategoryId, css: string)}{@const d = iconPaths(CATEGORY_ICONS[id])}<svg class="c-icon" viewBox="0 0 {ICON_W} {ICON_H}" style="color:{css}" aria-hidden="true"><path d={d.stroke} />{#if d.fill}<path class="solid" d={d.fill} />{/if}</svg>{/snippet}
+
 	<!-- a full stop or comma after a card's name stays on the name's line -->
 	{#snippet words(list: GuideSegment[])}{#each list as w, i}{#if w.card}<span class="g-nb"><button class="g-chip" style="--tone:{w.tone}" {...lit(`card:${w.card}`)} onclick={() => world?.command("hold", w.card)}>{w.text}</button>{punct(list[i + 1])}</span>{:else}{i > 0 && list[i - 1].card ? w.text.slice(punct(w).length) : w.text}{/if}{/each}{/snippet}
 
@@ -809,7 +814,7 @@ function enterWith(sound: boolean) {
 							{#each deck.categories as c}
 								<li>
 									<button class:on={deck.active === c.id} aria-pressed={deck.active === c.id} style="--tone:{c.css}" disabled={c.id === "commander"} onclick={() => world?.command("category", c.id)}>
-										<img class="d-mark" src={c.mark} alt="" width="24" height="24" decoding="async" />
+										{@render mark(c.id, c.css)}
 										<span class="d-name">{c.name}</span>
 										<span class="d-count">{c.count}</span>
 									</button>
@@ -836,7 +841,7 @@ function enterWith(sound: boolean) {
 									{/each}
 								</div>
 								<ul class="b-legend" aria-label="Colours of the curve">
-									{#each b.legend as s}<li><i style="background:{s.css}"></i>{s.name}</li>{/each}
+									{#each b.legend as s}<li>{@render mark(s.id, s.css)}{s.name}</li>{/each}
 								</ul>
 								<button class="b-lands" class:on={deck.highlight === "cat:lands"} aria-pressed={deck.highlight === "cat:lands"} {...lit("cat:lands")} onclick={() => pick("cat:lands")}>
 									<span class="b-lname">Lands <small>not on the curve</small></span>
@@ -881,7 +886,7 @@ function enterWith(sound: boolean) {
 										{@const key = `cat:${r.id}`}
 										<li>
 											<button class="s-{r.state}" class:on={deck.highlight === key} aria-pressed={deck.highlight === key} disabled={!r.count} {...lit(key)} onclick={() => pick(key)}>
-												<span class="b-rname"><i style="background:{r.css}"></i>{r.name}</span>
+												<span class="b-rname">{@render mark(r.id, r.css)}{r.name}</span>
 												<span class="b-rnum"><b>{r.count}</b> of {r.target}</span>
 												<span class="b-meter" aria-hidden="true"><span class="b-want" style="left:{r.from * 100}%; right:{(1 - r.to) * 100}%"></span><span class="b-fill" style="transform:scaleX({r.fill})"></span></span>
 												<span class="b-status">{r.status}</span>
@@ -2339,10 +2344,36 @@ function enterWith(sound: boolean) {
 		box-shadow: inset 2px 0 0 var(--gold);
 		color: var(--gold-hi);
 	}
-	.d-mark {
+	/* a category's icon: carved lines in the category's tint, squared ends, one stroke width (categoryicons.ts) */
+	.c-icon {
+		flex: none;
 		display: block;
-		width: 24px;
+		width: 18px;
 		height: 24px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2.4;
+		stroke-linecap: butt;
+		stroke-linejoin: miter;
+		stroke-miterlimit: 6;
+	}
+	.c-icon .solid {
+		fill: currentColor;
+		stroke: none;
+	}
+	.d-cats .c-icon {
+		justify-self: center;
+	}
+	/* small ones are cut a little heavier, so they hold at this size */
+	.b-rname .c-icon {
+		width: 13.5px;
+		height: 18px;
+		stroke-width: 2.8;
+	}
+	.b-legend .c-icon {
+		width: 12px;
+		height: 16px;
+		stroke-width: 3;
 	}
 	.d-name {
 		font-size: 0.875rem;
@@ -2498,9 +2529,7 @@ function enterWith(sound: boolean) {
 		align-items: center;
 		gap: 0.35rem;
 	}
-	.b-legend i,
 	.b-types i,
-	.b-rname i,
 	.g-cname i {
 		flex: none;
 		width: 8px;
