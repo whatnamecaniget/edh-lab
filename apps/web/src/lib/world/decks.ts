@@ -1053,8 +1053,10 @@ export function decksStation(
         }
         return d !== 0;
       }
-      if (d) select(sel + d);
-      else if (e.key === "Enter") doOpen();
+      // a deck still shutting is not left for another one (a swipe does not either: see step)
+      if (d) {
+        if (u <= 0) select(sel + d);
+      } else if (e.key === "Enter") doOpen();
       else return false;
       return true;
     },

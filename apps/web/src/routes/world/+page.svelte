@@ -410,8 +410,8 @@ function enterWith(sound: boolean) {
 		<header class="top">
 			<div class="top-left">
 				{#if hud.phase === "station"}
-					<!-- with a deck open, the first press shuts the deck -->
-					<button class="back" onclick={() => (hud.panel?.kind === "deckopen" ? world?.panelAction("Close") : world?.home())} aria-keyshortcuts="Escape">
+					<!-- with a deck open (or a card of it held up), the first press puts the card down or shuts the deck, as Esc does -->
+					<button class="back" onclick={() => (hud.station === 2 && (hud.panel?.kind === "deckopen" || hud.panel?.kind === "card") ? world?.panelAction("Close") : world?.home())} aria-keyshortcuts="Escape">
 						<svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><path d="M10.5 4.5 6 9l4.5 4.5" /></svg>
 						<span>Hall</span>
 						{#if !coarse}<kbd>Esc</kbd>{/if}
