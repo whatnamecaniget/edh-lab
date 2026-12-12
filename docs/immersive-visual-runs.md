@@ -178,6 +178,41 @@ five element tablets and carved walls for the hall; animated element streams. Co
 
 (newest first; one entry per run)
 
+### 2026-12-12, Decks open: the box opens, the deck is shown by category, with breakdown, guide and stats (draft commits 12870d1 to 0cf2f52)
+
+- Asked by the owner: boxes that open, and a way to present the deck content: cards with categories, a breakdown, access to the
+  guide and tips and tricks, and stats if the deck has been simulated in the Lab. Before this, "Open deck" only played a click.
+- The box: "Open deck", Enter or a click on the picked box lifts the lid on its hinges, light comes up in the mouth, the card stack
+  rises and the cards leave it onto a deck table (about 1.3 s; closing about 1 s; reversible at any moment). Esc, Close, the Hall
+  button and browser Back close the deck first. Simulate (closed panel) now goes to the Lab.
+- The table: Categories layout (commander large and glowing beside the open box; eight category fans on shelves, each with its own
+  rune, tint and count; basics collapsed into one pile "x 20") and a Curve layout (columns by mana value with category tabs).
+  Hover lifts a fan, a click holds a card in the existing focus view; labels fall back to short names so they never overlap.
+- The panel (Cards, Breakdown, Guide, Stats): Breakdown = stacked mana curve, type bar, colour symbols vs sources, role meters
+  against sample targets, average mana value, sample price; hover or click a bar or role highlights those cards in 3D. Guide = a
+  sample guide generated from the deck list (plan, opening hand with exact land odds, key turns, tips and tricks, watch out for,
+  ten card notes; card names are chips that light or hold the card; a check enforces that every name is in the deck). Stats = the
+  Lab's results for a simulated deck (kill-turn chart, win rates, mulligans) or an honest empty state with "Simulate in the Lab".
+  Real tabs (arrows, Home, End; [ and ] step tabs because the digits change sections).
+- Sample data: deckdata.ts builds a deterministic 100-card deck per commander from the 560 sample cards with keyword rules for the
+  categories (real roles come from Scryfall otags later); Syr Konrad carries the Lab's own numbers (median 7, 64% by turn 8), the
+  third deck slower sample results, the others are "not simulated". Guide text is rule-written from the deck (the product's guide
+  would be written by Claude from the deck and its simulations).
+- Builders Fable (A and B), reviewers Sonnet; review fixes: Hall button with a held card, arrow keys during closing, wrong
+  commander-tax wording in the guide, a 1-drop commander told "turns 3 to 4", Alt+Left swallowed by the tab keys, colour-source wording.
+- Numbers: svelte-check 0 errors, build passes, Biome clean, axe clean on every tab; entry median 4.2 ms and key-press frame as
+  before; open table about 2 ms uncapped; first open worst frame about 45 ms; Decks arrival about 30 ms worse (160 to 170 ms, under the gem).
+- Pictures: `edh-lab-art/visual-runs/deck-open/`.
+- Still weak: card names at rest are small (about 95 px cards at 1440, art and frame only; reading needs the focused card); on upright
+  phones the reading tabs use a taller sheet that covers the lower table and highlighted cards can sit under it; touch targets of
+  guide chips and curve columns are under 44 px; the guide copy is generic and repeats Sol Ring and Signet; "20 creatures" (by type)
+  next to "Creatures 16" (by category) may confuse; a long deck title takes four lines on desktop; the last row of a tab sits half
+  faded under the footer fade with no clear scroll cue; sample heuristics misfile some cards (Aetherflux Reservoir is "Removal").
+- Owner decides: commander and open box standing beside the panel instead of centred; whether the other boxes should vanish while a
+  deck is open; the runes per category; portrait: tabs at the foot with a taller reading sheet or one height; role targets and the
+  three status colours; [ and ] as tab keys; whether reopening a deck should remember its tab; whether "Win rate when going first"
+  is the right reading of the sim result.
+
 ### 2026-12-12, Decks: plain nameplate; the vault-picture redo was rejected
 
 - The owner asked for a normal nameplate (players name their decks) and for the boxes to be closer to the Higgsfield vault
