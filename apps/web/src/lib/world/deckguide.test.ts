@@ -195,6 +195,11 @@ describe("the sample categories", () => {
     expect(guessCategory(card("Damnation"))).toBe("wipes");
     expect(guessCategory(card("Sol Ring"))).toBe("ramp");
   });
+  it("a card that makes the opponent draw is not a way for you to draw", () => {
+    // Smothering Tithe: "Whenever an opponent draws a card, that player may pay {2}. If they don't, you create a Treasure"
+    expect(guessCategory(card("Smothering Tithe"))).toBe("ramp");
+    expect(guessCategory(card("Rhystic Study"))).toBe("draw");
+  });
   it("every sample deck still has a hundred cards", () => {
     for (const deck of decks()) expect(deck.counts.cards).toBe(100);
   });

@@ -370,6 +370,8 @@ export function guessCategory(c: ProtoCard): CategoryId {
     .replace(/\([^)]*\)/g, "")
     .toLowerCase();
   const creature = /Creature/.test(front(c.t));
+  // what it draws for you: "an opponent draws a card" (Smothering Tithe) is not a card for you
+  const own = x.replace(/\b(an opponent|each opponent|target opponent|that player)\b[^.,]*?\bdraws?\b/g, "");
   // an instant or a sorcery does its work when it is cast; a permanent, only through its own triggers and abilities
   const spell = /\b(Instant|Sorcery)\b/.test(front(c.t));
   if (
@@ -401,10 +403,10 @@ export function guessCategory(c: ProtoCard): CategoryId {
     /adds? (an additional )?\{|adds? (one|two|three|x) mana|adds? an additional|additional land|put (a|that|up to \w+) land cards? .*onto the battlefield/.test(
       x,
     ) ||
-    (/treasure token/.test(x) && !(!creature && /draws? (a|two|three|four|x|\w+) cards?/.test(x)))
+    (/treasure token/.test(x) && !(!creature && /draws? (a|two|three|four|x|\w+) cards?/.test(own)))
   )
     return "ramp";
-  if (!creature && /draws? (a|two|three|four|x|that many|\w+) cards?|draw cards/.test(x)) return "draw";
+  if (!creature && /draws? (a|two|three|four|x|that many|\w+) cards?|draw cards/.test(own)) return "draw";
   if (creature && /whenever .* draw (a|two) cards?|: draw (a|two) cards?/.test(x)) return "draw";
   if (creature && /(destroy|exile) target(?![^.]*\byou control)/.test(x)) return "removal";
   if (creature) return "creatures";
