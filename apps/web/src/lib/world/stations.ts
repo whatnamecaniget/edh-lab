@@ -11,7 +11,7 @@ import {
   type ProtoData,
   stackGeometry,
 } from "./cards";
-import { boxGlint, boxOutline, DeckBox, deckBoxKit } from "./deckbox";
+import { boxGlint, boxOutline, DeckBox, deckBoxKit, deckTitle } from "./deckbox";
 import type { FoilKit } from "./foil";
 import { GOLD, MANA, mulberry32 } from "./fx";
 import {
@@ -1173,7 +1173,7 @@ export function decksStation(
     boxes: true,
     panel: (c) => ({
       kind: "deck",
-      title: `${c.n.split(",")[0]} deck`,
+      title: deckTitle(c),
       ci: c.ci,
       rows: [
         ["Commander", c.n],

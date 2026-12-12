@@ -1,15 +1,15 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CARD_H, CARD_W, cardMaterial, loadTexture, outlineMesh, type ProtoCard } from "./cards";
-import { GOLD, MANA, runesFor, strokeRune } from "./fx";
+import { GOLD, MANA } from "./fx";
 import { GEM_BODIES, gemMaterial, ORB_KEYS, starTexture, type Textures } from "./hall";
 import { CARVED_PLAIN, carvedBand, carvedSides } from "./props";
 import { agedGold, carvedStone, chamberStone } from "./room";
 
 /**
  * A Commander deck box, made from what the hall is made of: a body of the pillars' fluted stone, a lid wrapped in one
- * of their gold rune bands, aged gold fittings, the commander's art behind an arched window, the deck's name in runes
- * on a plaque, and a clasp set with the gems of its colours. Sizes are in card widths; the box is centred on its middle.
+ * of their gold rune bands, aged gold fittings, the commander's art behind an arched window, the deck's name in plain
+ * letters on a plaque, and a clasp set with the gems of its colours. Sizes are in card widths; the box is centred on its middle.
  */
 const W = 1.0;
 const D = 0.72;
@@ -93,7 +93,7 @@ export function deckBoxKit(tex: Textures, lite: boolean): DeckBoxKit {
     FRONT - 0.004,
   );
   box(WIN.w + 0.13, 0.03, 0.06, 0, WIN.y - 0.043, FRONT + 0.03);
-  // the plate the rune plaque lies on
+  // the plate the nameplate lies on
   box(0.66, 0.17, 0.024, 0, 0.195, FRONT + 0.012);
   // the clasp: an eight-sided seal over the seam and the ring that holds its gem
   const seal = new THREE.CylinderGeometry(SEAL.r - 0.012, SEAL.r, 0.07, 8);
@@ -151,50 +151,137 @@ export function deckBoxKit(tex: Textures, lite: boolean): DeckBoxKit {
   };
 }
 
-/** The deck's name in runes, cut into a gold plate. */
-function plaqueTexture(name: string): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 108;
+/** The lettering of the plate: the page's own serif when it is there, else whatever serif the device has. */
+const PLATE_FONT = '"Fraunces Variable", Georgia, "Times New Roman", serif';
+const PLATE_PX = { w: 512, h: 108, pad: 30 };
+
+/** What the panel calls a deck, and what its box's plate says: a player's own deck name replaces this one string. */
+export function deckTitle(card: ProtoCard): string {
+  return `${card.n.split(",")[0]} deck`;
+}
+
+/** A name as the letters a reader sees (an emoji or an accented letter is one), so no cut falls inside one. */
+function letters(text: string): string[] {
+  if (typeof Intl !== "undefined" && "Segmenter" in Intl)
+    return [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)].map(
+      (s) => s.segment,
+    );
+  return Array.from(text);
+}
+
+/**
+ * Sets a name on at most two lines no wider than `max`: whole words where they fit, a word too long for a line cut
+ * between letters, and what is left after two lines replaced by an ellipsis (cut at a word where there is one).
+ * `wide` measures a line; `cut` says the ellipsis was needed.
+ */
+export function fitLines(
+  text: string,
+  max: number,
+  wide: (s: string) => number,
+): { lines: string[]; cut: boolean } {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.split(" ")) {
+    const joined = line ? `${line} ${word}` : word;
+    if (wide(joined) <= max) {
+      line = joined;
+      continue;
+    }
+    if (line) lines.push(line);
+    line = "";
+    for (const ch of letters(word)) {
+      if (line && wide(line + ch) > max) {
+        lines.push(line);
+        line = ch;
+      } else line += ch;
+    }
+  }
+  if (line) lines.push(line);
+  if (lines.length <= 2) return { lines, cut: false };
+  let last = lines[1];
+  const room = (s: string) => wide(`${s}…`) <= max;
+  while (last.includes(" ") && !room(last)) last = last.slice(0, last.lastIndexOf(" "));
+  const rest = letters(last);
+  while (rest.length && !room(rest.join(""))) rest.pop();
+  return { lines: [lines[0], `${rest.join("").trimEnd()}…`], cut: true };
+}
+
+/** The deck's name engraved in dark ink on the gold plate: one line if it fits, smaller, then two lines, then cut short. */
+function paintPlate(canvas: HTMLCanvasElement, name: string): void {
+  const { w, h, pad } = PLATE_PX;
   const g = canvas.getContext("2d") as CanvasRenderingContext2D;
-  const shade = g.createLinearGradient(0, 0, 0, 108);
+  const shade = g.createLinearGradient(0, 0, 0, h);
   shade.addColorStop(0, "#b2955c");
   shade.addColorStop(1, "#86693a");
   g.fillStyle = shade;
-  g.fillRect(0, 0, 512, 108);
-  let runes = runesFor(name);
-  if (runes.length > 11) {
-    // whole words only: a first word of three runes or more stands alone, a short one ("The") takes the next words that
-    // fit, and a single word that is too long is kept whole (it is set smaller below)
-    const first = runes.indexOf(-1);
-    let end = first > 2 ? first : 0;
-    if (!end && first > 0)
-      for (let i = first + 1; i <= Math.min(11, runes.length); i++)
-        if (i === runes.length || runes[i] === -1) end = i;
-    runes = runes.slice(0, end || (first < 0 ? runes.length : first));
-  }
-  const step = Math.min(46, 440 / runes.length);
-  g.lineCap = g.lineJoin = "round";
-  // each stroke twice: a pale lip low and to the right of the dark cut
-  for (const [dx, dy, ink, wide] of [
-    [1.5, 2, "rgba(255,236,190,0.4)", 5],
-    [0, 0, "#1d1206", 5],
-  ] as const) {
-    g.strokeStyle = ink;
-    g.lineWidth = wide;
-    runes.forEach((r, i) => {
-      g.save();
-      g.translate(256 + (i - (runes.length - 1) / 2) * step + dx, 54 + dy);
-      strokeRune(g, r, step * 0.52, 56);
-      g.restore();
-    });
-  }
+  g.fillRect(0, 0, w, h);
   g.strokeStyle = "#1d1206";
   g.lineWidth = 3;
-  g.strokeRect(7, 7, 498, 94);
+  g.strokeRect(7, 7, w - 14, h - 14);
+  const text = name.trim().replace(/\s+/g, " ");
+  if (!text) return;
+  const max = w - pad * 2;
+  const font = (px: number) => {
+    g.font = `600 ${px}px ${PLATE_FONT}`;
+  };
+  const wide = (s: string) => g.measureText(s).width;
+  let px = 58;
+  let lines = [text];
+  font(px);
+  while (wide(text) > max && px > 40) {
+    px -= 2;
+    font(px);
+  }
+  if (wide(text) > max) {
+    // two lines, as large as lets the whole name in; if none does, the smallest, with an ellipsis
+    px = 40;
+    font(px);
+    let set = fitLines(text, max, wide);
+    while (set.cut && px > 28) {
+      px -= 2;
+      font(px);
+      set = fitLines(text, max, wide);
+    }
+    lines = set.lines;
+  }
+  // whatever the glyphs do (stacked accents, tall emoji), nothing leaves the frame
+  g.beginPath();
+  g.rect(11, 11, w - 22, h - 22);
+  g.clip();
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  const lead = px * 1.1;
+  lines.forEach((line, i) => {
+    const y = h / 2 + (i - (lines.length - 1) / 2) * lead + px * 0.04;
+    // each letter twice: a pale lip low and to the right of the dark cut
+    g.fillStyle = "rgba(255,238,196,0.45)";
+    g.fillText(line, w / 2 + 1, y + 1.6);
+    g.fillStyle = "#1d1206";
+    g.fillText(line, w / 2, y);
+  });
+}
+
+function plaqueTexture(name: string): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = PLATE_PX.w;
+  canvas.height = PLATE_PX.h;
+  paintPlate(canvas, name);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
+  // the page's serif may not have been fetched yet (nothing else in this view uses it): set again when it has
+  const face = `600 48px ${PLATE_FONT}`;
+  if (name.trim() && document.fonts && !document.fonts.check(face, name))
+    document.fonts
+      .load(face, name)
+      .then((got) => {
+        if (!got.length) return;
+        paintPlate(canvas, name);
+        tex.needsUpdate = true;
+      })
+      .catch(() => {
+        // it keeps the device's serif
+      });
   return tex;
 }
 
@@ -245,7 +332,7 @@ export class DeckBox {
         // no picture: the window keeps the card back
       });
     const plate = kit.gold.clone();
-    plate.map = plaqueTexture(card.n.split(",")[0]);
+    plate.map = plaqueTexture(deckTitle(card));
     plate.color.set(0xffffff);
     this.group.add(
       this.body,
