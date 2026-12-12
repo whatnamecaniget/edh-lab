@@ -11,7 +11,7 @@ import {
   type ProtoData,
   stackGeometry,
 } from "./cards";
-import { boxGlint, boxRim, DeckBox, deckBoxKit } from "./deckbox";
+import { boxGlint, boxOutline, DeckBox, deckBoxKit } from "./deckbox";
 import type { FoilKit } from "./foil";
 import { GOLD, MANA, mulberry32 } from "./fx";
 import {
@@ -47,8 +47,6 @@ export interface StationCtx {
   size: () => [number, number];
   /** Phones and tablets get the lighter cards. */
   lite: boolean;
-  /** Where the page is served from: what comes before /proto/ in a picture's address. */
-  base: string;
   /** The Collection vortex as a spiral storm (`?vortex=storm`), for comparing with the usual one. */
   storm: boolean;
   /** A finger leaves no pointer to tilt a card with, so a card held up sways by itself. */
@@ -69,11 +67,6 @@ export interface Station {
   exit(): void;
   /** Called as the view cuts to or away from the section: what only it needs drawn. */
   show(on: boolean): void;
-  /**
-   * Something made of the section's own materials, for the one draw before the gate that builds every shader: without
-   * it they are built in the first frame the section is seen, which stalls.
-   */
-  warm?(): THREE.Object3D;
   update(dt: number, t: number): void;
   hover?(): void;
   click?(): boolean;
@@ -943,8 +936,7 @@ export function collectionStation(
 
 /**
  * A fan of cards arcing downward like a hand; the selected card is nearest, biggest and outlined. With `boxes` the
- * items are deck boxes hanging in a shallow arc instead, as in the vault picture: the picked one in the middle, larger
- * and in the light, the others stepping down in size on each side, turned a little toward it, into the shade.
+ * items are deck boxes standing round a carousel instead.
  */
 function fanStation(opts: {
   id: string;
@@ -973,16 +965,16 @@ function fanStation(opts: {
   holder.position.set(0, 3.4, 0);
   g.add(holder);
   const nodes: THREE.Object3D[] = [];
-  /** What the pointer finds: the card, or the leather of the box. */
+  /** What the pointer finds: the card, or the stone of the box. */
   const meshes: THREE.Mesh[] = [];
   const cards: ReturnType<typeof cardMesh>[] = [];
   const boxes: DeckBox[] = [];
-  const kit = opts.boxes ? deckBoxKit(ctx.base, ctx.lite) : null;
-  items.forEach((c, at) => {
+  const kit = opts.boxes ? deckBoxKit(tex, ctx.lite) : null;
+  for (const c of items) {
     let node: THREE.Group;
     let m: THREE.Mesh;
     if (kit) {
-      const box = new DeckBox(kit, c, opts.panel(c, rankOf[at])?.title ?? "", at);
+      const box = new DeckBox(kit, c, nodes.length);
       boxes.push(box);
       node = box.group;
       m = box.body;
@@ -995,24 +987,21 @@ function fanStation(opts: {
       cards.push(card);
       m = card;
     }
-    m.userData.index = at;
+    m.userData.index = nodes.length;
     holder.add(node);
     nodes.push(node);
     meshes.push(m);
-  });
-  // the picked card has a glowing outline behind it; the picked box's own gold edge glows instead
-  const outline = kit ? null : outlineMesh();
-  if (outline) outline.position.z = -0.02;
-  const rim = kit ? boxRim() : null;
+  }
+  const outline = kit ? boxOutline() : outlineMesh();
+  if (!kit) outline.position.z = -0.02;
   // the picked box's gem glints (not on phones and tablets)
   const glint = kit && !ctx.lite ? boxGlint() : null;
+  /** What the outline hangs on. */
+  const fronts: THREE.Object3D[] = kit ? nodes : meshes;
   let sel = mid;
   let cur = mid;
   let hovered = -1;
-  // the boxes' lamp is narrow: it falls on the picked one and leaves the rest in the dusk
-  const spot = opts.boxes
-    ? new THREE.SpotLight(0xffbe6e, 14, 20, 0.3, 0.9, 1.5)
-    : new THREE.SpotLight(0xffd9a0, 40, 20, 0.5, 0.6, 1.5);
+  const spot = new THREE.SpotLight(0xffd9a0, 40, 20, 0.5, 0.6, 1.5);
   spot.position.set(0, 9, 6);
   g.add(spot);
   spot.target.position.set(0, 3.4, 1.5);
@@ -1032,23 +1021,7 @@ function fanStation(opts: {
       pos: new THREE.Vector3(0, 4.3, 9.5).add(origin),
       target: new THREE.Vector3(0, 3.0, 0).add(origin),
     },
-    warm: kit
-      ? () => {
-          // a spare box, with the picked box's edge light and glint: never shown, and kept, so its shaders are too
-          const spare = new DeckBox(kit, items[0], "", 0).group;
-          spare.add(boxRim());
-          if (glint) spare.add(boxGlint());
-          spare.traverse((o) => {
-            o.frustumCulled = false;
-          });
-          return spare;
-        }
-      : undefined,
-    show(on) {
-      stage.show(on);
-      // the boxes' pictures are fetched when the section is first looked at
-      if (on) for (const box of boxes) box.load();
-    },
+    show: stage.show,
     enter() {
       stage.arrive();
       ctx.panel(opts.panel(items[sel], rankOf[sel]));
@@ -1062,25 +1035,18 @@ function fanStation(opts: {
       nodes.forEach((node, i) => {
         const d = i - cur;
         const ad = Math.abs(d);
-        const th = d * 0.17;
-        const R = 7.5;
+        const th = d * (opts.boxes ? 0.2 : 0.17);
+        const R = opts.boxes ? 9 : 7.5;
         const near = Math.max(0, 1 - ad);
-        let s = 1.05 + near * 0.45;
         if (opts.boxes) {
-          // the first step to each side is the widest (the picked box is the biggest), the rest close up behind it
-          const first = Math.min(ad, 1);
-          const rest = Math.max(0, ad - 1);
-          const side = d < 0 ? -1 : 1;
-          s = 1.25 + near * 0.55 - 0.45 * (1 - Math.exp(-rest * 0.45));
-          // an upright screen has the room for bigger boxes, and their name plates need it
-          if (ctx.upright()) s *= 1.2;
           node.position.set(
-            side * (first * 1.62 + rest * 1.15),
-            Math.sin(t * 0.9 + i) * 0.06 + near * 0.1 - rest * 0.04,
-            near * 1.4 - rest * 0.5,
+            Math.sin(th) * R,
+            Math.sin(t * 0.9 + i) * 0.08,
+            -(1 - Math.cos(th)) * R + near * 1.6,
           );
-          // each is turned toward the middle, a little past facing the eye, so its dark outer side shows
-          node.rotation.set(0, -side * (first * 0.3 + rest * 0.1), 0);
+          // each stands a little turned out, as on a turntable, so its side shows as it comes round
+          // and the one in front is turned a little too, so it is never seen flat on (a finger's box sways instead)
+          node.rotation.set(0, th * 0.5 + (ctx.touch() ? 0 : near * 0.2), 0);
         } else {
           node.position.set(
             Math.sin(th) * R,
@@ -1094,7 +1060,8 @@ function fanStation(opts: {
           node.rotation.x += Math.sin(t * 0.53) * 0.1 * sway - ctx.pointer.y * 0.18;
           node.rotation.y += Math.sin(t * 0.71) * 0.28 * sway + ctx.pointer.x * 0.25;
         }
-        node.scale.setScalar(s + (i === hovered ? 0.06 : 0));
+        const s = (opts.boxes ? 1.0 : 1.05) + near * 0.45 + (i === hovered ? 0.06 : 0);
+        node.scale.setScalar(s);
         node.visible = ad < 6;
         // the one in front shows its true colours; the others sit back in the shade
         const bright = Math.min(1, 0.3 + near * 0.7 + (ad < 1.5 ? 0.12 : 0) - Math.min(0.14, ad * 0.03));
@@ -1102,26 +1069,18 @@ function fanStation(opts: {
         else cards[i].material.uniforms.uBright.value = bright;
       });
       const selNode = nodes[sel];
-      const amt = Math.max(0, 1 - Math.abs(sel - cur) * 2);
-      if (outline) {
-        if (outline.parent !== meshes[sel]) meshes[sel].add(outline);
-        outline.material.uniforms.uTime.value = t;
-        outline.material.uniforms.uAmt.value = amt;
-      }
-      if (rim) {
-        if (rim.parent !== selNode) selNode.add(rim);
-        rim.glow(amt, t);
-      }
+      if (outline.parent !== fronts[sel]) fronts[sel].add(outline);
       if (glint) {
         if (glint.parent !== selNode) {
           selNode.add(glint);
           glint.material.color.copy(boxes[sel].tone).lerp(WHITE, 0.5).multiplyScalar(0.7);
-          glint.position.copy(boxes[sel].gemAt);
-          glint.position.z += 0.13;
         }
-        glint.scale.setScalar((0.13 + Math.sin(t * 2.1 + sel * 2.3) * 0.04) * amt + 0.001);
+        const amt = Math.max(0, 1 - Math.abs(sel - cur) * 2);
+        glint.scale.setScalar((0.17 + Math.sin(t * 2.1 + sel * 2.3) * 0.05) * amt + 0.001);
         glint.material.rotation = t * 0.15 + sel;
       }
+      outline.material.uniforms.uTime.value = t;
+      outline.material.uniforms.uAmt.value = Math.max(0, 1 - Math.abs(sel - cur) * 2);
       spot.target.position.copy(selNode.position).add(holder.position);
     },
     hover() {

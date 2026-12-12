@@ -233,14 +233,11 @@ export class World {
     this.camera.lookAt(this.camTarget);
     this.camera.updateMatrixWorld();
     // the card held up in a section goes along in this draw (it needs the scene's own lights to build the right programs)
-    // and so does whatever a section is made of that the hall is not
-    const warm = [warmCard(), ...this.stations.flatMap((s) => s.warm?.() ?? [])];
-    for (const o of warm) {
-      o.position.copy(this.camTarget);
-      this.scene.add(o);
-    }
+    const card = warmCard();
+    card.position.copy(this.camTarget);
+    this.scene.add(card);
     this.chaos.warm(this.renderer, this.scene, this.camera, tex.chaos);
-    for (const o of warm) this.scene.remove(o);
+    this.scene.remove(card);
     this.mark.wordmark.prewarm(this.renderer, this.camera);
     this.loop();
     this.emit({ phase: "gate", progress: 1 });
@@ -274,7 +271,6 @@ export class World {
       upright: this.upright,
       size: () => [this.canvas.clientWidth, this.canvas.clientHeight],
       lite: !!this.opts.lite,
-      base: this.base,
       storm: !!this.opts.storm,
       touch: () => this.touch,
       foil: this.foil,
