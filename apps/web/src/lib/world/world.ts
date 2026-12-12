@@ -6,6 +6,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { cardShared, loadBack, type ProtoData, warmCard } from "./cards";
 import { Chaos } from "./chaos";
+import { decksStation } from "./decks";
 import { FoilKit } from "./foil";
 import { ease, MANA, releaseLines, setLineResolution, Tweens } from "./fx";
 import {
@@ -28,7 +29,6 @@ import {
   type CollectionFilter,
   collectionStation,
   commandersStation,
-  decksStation,
   labStation,
   type Panel,
   podStation,
@@ -60,7 +60,15 @@ export interface Hud {
   /** A gem is between the eye and the view: the interface steps aside. */
   passing: boolean;
   progress: number;
-  anchors: { x: number; y: number; text: string; sub?: string }[];
+  anchors: {
+    x: number;
+    y: number;
+    text: string;
+    sub?: string;
+    side?: "start";
+    tone?: string;
+    on?: boolean;
+  }[];
 }
 
 /** Render cost steps, best first. The loop steps down when the frame rate stays low, and never back up. */
@@ -236,8 +244,21 @@ export class World {
     const card = warmCard();
     card.position.copy(this.camTarget);
     this.scene.add(card);
+    // and what a section first shows only later (an opened deck); kept in its section afterwards, unseen
+    const spares = this.stations.flatMap((st) => {
+      const spare = st.warm?.();
+      if (!spare) return [];
+      spare.position.copy(this.camTarget);
+      this.scene.add(spare);
+      return [{ st, spare }];
+    });
     this.chaos.warm(this.renderer, this.scene, this.camera, tex.chaos);
     this.scene.remove(card);
+    for (const { st, spare } of spares) {
+      spare.visible = false;
+      spare.position.set(0, 0, 0);
+      st.group.add(spare);
+    }
     this.mark.wordmark.prewarm(this.renderer, this.camera);
     this.loop();
     this.emit({ phase: "gate", progress: 1 });
@@ -398,6 +419,13 @@ export class World {
     const st = this.stations[this.hud.station];
     if (st && this.hud.phase === "station") {
       st.update(dt, t);
+      if (!this.busy && st.eye) {
+        // a section may ask to be looked at from somewhere else for a while (an open deck, from closer)
+        const eye = st.eye() ?? st.view;
+        const k = 1 - Math.exp(-dt * 3.5);
+        this.camPos.lerp(eye.pos, k);
+        this.camTarget.lerp(eye.target, k);
+      }
       if (!this.busy) st.hover?.();
       const an = st.anchors?.() ?? [];
       if (an.length || this.hud.anchors.length) {
@@ -405,7 +433,15 @@ export class World {
           h = this.canvas.clientHeight;
         const anchors = an.map((a) => {
           const v = a.pos.clone().project(this.camera);
-          return { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, text: a.text, sub: a.sub };
+          return {
+            x: (v.x * 0.5 + 0.5) * w,
+            y: (-v.y * 0.5 + 0.5) * h,
+            text: a.text,
+            sub: a.sub,
+            side: a.side,
+            tone: a.tone,
+            on: a.on,
+          };
         });
         // told to the page only when a label has moved
         const was = this.hud.anchors;
@@ -416,7 +452,8 @@ export class World {
               Math.abs(a.x - was[k].x) > 0.25 ||
               Math.abs(a.y - was[k].y) > 0.25 ||
               a.text !== was[k].text ||
-              a.sub !== was[k].sub,
+              a.sub !== was[k].sub ||
+              a.on !== was[k].on,
           )
         ) {
           this.hud = { ...this.hud, anchors };
@@ -932,8 +969,20 @@ export class World {
   }
 
   panelAction(a: string) {
-    if (a === "Close") this.stations[this.hud.station]?.back?.();
-    else this.sound.play("press");
+    const st = this.hud.phase === "station" && !this.leaving ? this.stations[this.hud.station] : null;
+    if (a === "Close") st?.back?.();
+    else if (a === "Open deck" && st?.command) st.command("open");
+    else if (a === "Simulate" && st?.id === "decks") {
+      // the Lab is where decks are simulated
+      this.sound.play("press");
+      this.go(4);
+    } else this.sound.play("press");
+  }
+
+  /** Something the panel asks of the section the viewer is in (see Station.command). */
+  command(name: string, arg?: string) {
+    if (this.hud.phase === "station" && !this.leaving && !this.busy)
+      this.stations[this.hud.station]?.command?.(name, arg);
   }
 
   setMuted(m: boolean) {

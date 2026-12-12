@@ -1,7 +1,20 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { CARD_H, CARD_W, cardMaterial, loadTexture, outlineMesh, type ProtoCard } from "./cards";
-import { GOLD, MANA } from "./fx";
+import {
+  backTexture,
+  CARD_H,
+  CARD_W,
+  cardMaterial,
+  loadTexture,
+  outlineMesh,
+  type ProtoCard,
+  stackGeometry,
+} from "./cards";
+import { deckTitle } from "./deckdata";
+
+export { deckTitle };
+
+import { GOLD, MANA, mulberry32 } from "./fx";
 import { GEM_BODIES, gemMaterial, ORB_KEYS, starTexture, type Textures } from "./hall";
 import { CARVED_PLAIN, carvedBand, carvedSides } from "./props";
 import { agedGold, carvedStone, chamberStone } from "./room";
@@ -42,13 +55,31 @@ function archPath<T extends THREE.Path>(path: T, w: number, side: number, rise: 
   return path;
 }
 
+/** The deck inside a box: how large its cards are against the box (they lie flat, long side across it), how thick it is. */
+const STACK = { scale: 0.62, thick: 0.3 };
+/** Where the lid turns: the back edge of its foot. */
+const HINGE = { y: LID_Y - H / 2, z: -LID_D / 2 };
+/** How far back the lid swings (radians), and how far over its mouth the deck comes to rest. */
+const LID_OPEN = 1.95;
+const STACK_RISE = 0.34;
+
 /** The parts every box shares. */
 export interface DeckBoxKit {
   tex: Textures;
   lite: boolean;
   gold: THREE.MeshStandardMaterial;
   dark: THREE.Material;
+  /** The gold on the body (foot, lip, shoes, window frame, plate, clasp, hinges) and on the lid (bands, straps, roof plate). */
   fittings: THREE.BufferGeometry;
+  lidFittings: THREE.BufferGeometry;
+  /** The dark gap of the seam, on the body. */
+  seam: THREE.BufferGeometry;
+  /** The lid's lining, and the mouth of the box with the light inside it. */
+  lining: THREE.BufferGeometry;
+  mouth: THREE.BufferGeometry;
+  /** The deck itself, and what it is made of: the top card's back, the same underneath, the cut edges. */
+  stack: THREE.BufferGeometry;
+  stackSkin: THREE.Material[];
   roof: THREE.BufferGeometry;
   window: THREE.BufferGeometry;
   plaque: THREE.BufferGeometry;
@@ -57,25 +88,34 @@ export interface DeckBoxKit {
 }
 
 export function deckBoxKit(tex: Textures, lite: boolean): DeckBoxKit {
+  // the lid lifts: what is on it is kept apart from what is on the body
   const parts: THREE.BufferGeometry[] = [];
+  const lidParts: THREE.BufferGeometry[] = [];
+  let into = parts;
   const add = (geo: THREE.BufferGeometry, x: number, y: number, z: number) => {
     geo.translate(x, y - H / 2, z);
-    parts.push(geo.index ? geo.toNonIndexed() : geo);
+    into.push(geo.index ? geo.toNonIndexed() : geo);
   };
   const box = (w: number, h: number, d: number, x: number, y: number, z: number) =>
     add(new THREE.BoxGeometry(w, h, d), x, y, z);
   // foot, the raised band along the lid's lower edge, the rim under the roof
   box(W + 0.07, 0.07, D + 0.07, 0, 0.035, 0);
+  into = lidParts;
   box(LID_W + 0.05, 0.05, LID_D + 0.05, 0, LID_Y + 0.025, 0);
+  into = parts;
   // a thin lip on the body's own top edge: the seam is the dark line between the two
   box(W + 0.03, 0.022, D + 0.03, 0, BODY - 0.011, 0);
+  into = lidParts;
   box(LID_W + 0.04, 0.035, LID_D + 0.04, 0, LID_Y + LID + 0.0175, 0);
   // corner pieces: shoes on the foot, straps up the lid
   for (const sx of [-1, 1])
     for (const sz of [-1, 1]) {
+      into = parts;
       box(0.1, 0.17, 0.1, sx * (W / 2 - 0.036), 0.085, sz * (D / 2 - 0.036));
+      into = lidParts;
       box(0.06, LID, 0.06, sx * (LID_W / 2 - 0.018), LID_Y + LID / 2, sz * (LID_D / 2 - 0.018));
     }
+  into = parts;
   // the window's frame, with its sill
   const frame = archPath(new THREE.Shape(), WIN.w + 0.06, WIN.side + 0.03, WIN.rise + 0.03, -0.03);
   frame.holes.push(archPath(new THREE.Path(), WIN.w, WIN.side, WIN.rise));
@@ -103,7 +143,9 @@ export function deckBoxKit(tex: Textures, lite: boolean): DeckBoxKit {
   if (!lite) {
     // hinges across the seam at the back, a plate on the roof
     for (const sx of [-1, 1]) box(0.16, 0.14, 0.03, sx * 0.26, LID_Y + 0.02, -LID_D / 2 - 0.02);
+    into = lidParts;
     box(LID_W * 0.5, 0.02, LID_D * 0.5, 0, H, 0);
+    into = parts;
   }
   // the roof (a low four-sided cap) and the dark gap of the seam
   const roof = new THREE.CylinderGeometry(0.39, Math.SQRT1_2, ROOF, 4, 1);
@@ -112,6 +154,37 @@ export function deckBoxKit(tex: Textures, lite: boolean): DeckBoxKit {
   roof.translate(0, ROOF_Y + ROOF / 2 - H / 2, 0);
   const seam = new THREE.BoxGeometry(W - 0.03, SEAM + 0.02, D - 0.03);
   seam.translate(0, BODY + SEAM / 2 - H / 2, 0);
+  // seen only when the box is open: the lid's dark lining inside its gold edge, and the mouth with the light in it
+  // (shut, both lie inside the seam and the lid's band)
+  const lining = new THREE.PlaneGeometry(LID_W - 0.07, LID_D - 0.07);
+  lining.rotateX(Math.PI / 2);
+  lining.translate(0, LID_Y - 0.002 - H / 2, 0);
+  const mouth = new THREE.PlaneGeometry(W - 0.05, D - 0.05);
+  mouth.rotateX(-Math.PI / 2);
+  mouth.translate(0, BODY + SEAM + 0.012 - H / 2, 0);
+  const stack = stackGeometry(STACK.scale, STACK.thick);
+  // the cards lie with their long side across the box; the stack's foot is at y = 0, so it can be thinned from the top
+  stack.rotateY(Math.PI / 2);
+  stack.translate(0, STACK.thick / 2, 0);
+  const edges = document.createElement("canvas");
+  edges.width = 4;
+  edges.height = 64;
+  const eg = edges.getContext("2d") as CanvasRenderingContext2D;
+  const rnd = mulberry32(31);
+  for (let y = 0; y < 64; y++) {
+    const v = y % 2 ? 150 + rnd() * 60 : 70 + rnd() * 40;
+    eg.fillStyle = `rgb(${v},${v * 0.93},${v * 0.8})`;
+    eg.fillRect(0, y, 4, 1);
+  }
+  const edgeMap = new THREE.CanvasTexture(edges);
+  edgeMap.colorSpace = THREE.SRGBColorSpace;
+  const paper = new THREE.MeshStandardMaterial({ map: edgeMap, roughness: 0.8 });
+  const back = new THREE.MeshStandardMaterial({
+    map: backTexture(),
+    color: 0xb0b0b0,
+    roughness: 0.9,
+    envMapIntensity: 0.15,
+  });
   // the art: the window's opening, showing the card's picture from its art box
   const window = new THREE.ShapeGeometry(
     archPath(new THREE.Shape(), WIN.w, WIN.side, WIN.rise),
@@ -143,7 +216,13 @@ export function deckBoxKit(tex: Textures, lite: boolean): DeckBoxKit {
     gold,
     dark: chamberStone(tex).stoneDark,
     fittings: mergeGeometries(parts) as THREE.BufferGeometry,
-    roof: mergeGeometries([roof, seam]) as THREE.BufferGeometry,
+    lidFittings: mergeGeometries(lidParts) as THREE.BufferGeometry,
+    seam,
+    lining,
+    mouth,
+    stack,
+    stackSkin: [back, back, paper],
+    roof,
     window,
     plaque,
     gem,
@@ -155,9 +234,27 @@ export function deckBoxKit(tex: Textures, lite: boolean): DeckBoxKit {
 const PLATE_FONT = '"Fraunces Variable", Georgia, "Times New Roman", serif';
 const PLATE_PX = { w: 512, h: 108, pad: 30 };
 
-/** What the panel calls a deck, and what its box's plate says: a player's own deck name replaces this one string. */
-export function deckTitle(card: ProtoCard): string {
-  return `${card.n.split(",")[0]} deck`;
+/** The light inside an open box, seen through its mouth: hot in the middle, falling off to the dark of the walls. */
+function mouthMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { uGlow: { value: 0 }, uTone: { value: new THREE.Color(1, 0.62, 0.24) } },
+    vertexShader:
+      "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: /* glsl */ `
+      uniform float uGlow; uniform vec3 uTone; varying vec2 vUv;
+      void main(){
+        vec2 p = (vUv - 0.5) * 2.0;
+        // looked into from the front and above: the floor of the box shows toward the back of its mouth, the near
+        // wall hides its front; the light wells up from the floor and dies up the walls
+        vec2 f = (p - vec2(0.0, 0.2)) / vec2(0.74, 0.62);
+        float floorIn = 1.0 - smoothstep(0.82, 1.0, max(abs(f.x), abs(f.y)));
+        float well = exp(-dot(f, f) * 1.6);
+        float wall = 1.0 - smoothstep(0.0, 1.0, max(abs(p.x), abs(p.y)));
+        float lit = mix(0.1 + 0.5 * wall, 0.45 + 1.5 * well, floorIn);
+        vec3 col = vec3(0.012, 0.009, 0.014) + uTone * lit * uGlow;
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+  });
 }
 
 /** A name as the letters a reader sees (an emoji or an accented letter is one), so no cut falls inside one. */
@@ -294,40 +391,49 @@ export class DeckBox {
   readonly body: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   /** The colour of its first gem, for the glint. */
   readonly tone: THREE.Color;
+  /** The lid's stone: the pointer finds it too. */
+  readonly lid: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  /** The deck inside: its foot rests in the mouth until the box is opened. Its place and turn are where the cards come from. */
+  readonly stack: THREE.Mesh;
+  private readonly hinge = new THREE.Group();
+  private readonly mouth: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly art: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly gems: { mat: THREE.ShaderMaterial; body: THREE.Color }[] = [];
+  private readonly lidParts: THREE.Group;
+  /** The commander's picture, once it has arrived: the open deck shows the same one on its card. */
+  picture: THREE.Texture | null = null;
 
   constructor(kit: DeckBoxKit, card: ProtoCard, seed: number) {
     const gemsOf = [...card.ci].map((ch) => "WUBRG".indexOf(ch)).filter((i) => i >= 0);
     this.tone = gemsOf.length ? MANA[ORB_KEYS[gemsOf[0]]].clone() : GOLD.clone();
     // every box takes another stretch of the picture, and another of its three rune bands for the lid
     const turn = 0.47 + ((seed * 0.37) % 1) * 0.06;
-    const stone = mergeGeometries([
-      carvedSides({
-        width: W,
-        depth: D,
-        y0: -H / 2,
-        y1: BODY - H / 2,
-        v: CARVED_PLAIN,
-        turn: turn + seed * 0.31,
-      }),
-      carvedSides({
-        width: LID_W,
-        depth: LID_D,
-        y0: LID_Y - H / 2,
-        y1: LID_Y + LID - H / 2,
-        v: carvedBand(seed % 3, 0.05),
-        turn,
-      }),
-    ]) as THREE.BufferGeometry;
+    const stone = carvedSides({
+      width: W,
+      depth: D,
+      y0: -H / 2,
+      y1: BODY - H / 2,
+      v: CARVED_PLAIN,
+      turn: turn + seed * 0.31,
+    });
+    const lidStone = carvedSides({
+      width: LID_W,
+      depth: LID_D,
+      y0: LID_Y - H / 2,
+      y1: LID_Y + LID - H / 2,
+      v: carvedBand(seed % 3, 0.05),
+      turn,
+    });
     const carved = carvedStone(kit.tex);
     // the stone leans a little to the deck's colour; its rune band wakes when the box is picked
     carved.color.set(0xd6d2ce).lerp(this.tone, 0.2);
     carved.emissive.copy(GOLD).lerp(this.tone, 0.3);
     this.body = new THREE.Mesh(stone, carved);
+    this.lid = new THREE.Mesh(lidStone, carved);
     this.art = new THREE.Mesh(kit.window, cardMaterial(null));
     loadTexture(card.img)
       .then((t) => {
+        this.picture = t;
         this.art.material.uniforms.uMap.value = t;
         this.art.material.uniforms.uHas.value = 1;
       })
@@ -337,12 +443,33 @@ export class DeckBox {
     const plate = kit.gold.clone();
     plate.map = plaqueTexture(deckTitle(card));
     plate.color.set(0xffffff);
+    this.mouth = new THREE.Mesh(kit.mouth, mouthMaterial());
+    this.mouth.material.uniforms.uTone.value.lerp(this.tone, 0.18);
+    this.stack = new THREE.Mesh(kit.stack, kit.stackSkin);
+    // shut, the deck lies just under the mouth, out of sight
+    this.stack.position.y = BODY + SEAM - H / 2 - STACK.thick;
+    this.stack.visible = false;
+    // the lid's parts keep the box's own measures: the hinge group turns them about the lid's back edge
+    const lid = new THREE.Group();
+    lid.position.set(0, -HINGE.y, -HINGE.z);
+    lid.add(
+      this.lid,
+      new THREE.Mesh(kit.roof, kit.dark),
+      new THREE.Mesh(kit.lidFittings, kit.gold),
+      new THREE.Mesh(kit.lining, kit.dark),
+    );
+    this.hinge.position.set(0, HINGE.y, HINGE.z);
+    this.hinge.add(lid);
+    this.lidParts = lid;
     this.group.add(
       this.body,
-      new THREE.Mesh(kit.roof, kit.dark),
+      new THREE.Mesh(kit.seam, kit.dark),
       new THREE.Mesh(kit.fittings, kit.gold),
       this.art,
       new THREE.Mesh(kit.plaque, plate),
+      this.mouth,
+      this.stack,
+      this.hinge,
     );
     // the first colour's gem in the clasp, the others as studs along the lid's band, in WUBRG order
     gemsOf.forEach((gem, i) => {
@@ -354,21 +481,47 @@ export class DeckBox {
         mesh.position.set((i % 2 ? 1 : -1) * (0.2 + 0.13 * ((i - 1) >> 1)), LID_Y + 0.025, LID_D / 2 + 0.03);
       else mesh.position.set(0, SEAL.y, SEAL.z);
       mesh.position.y -= H / 2;
-      this.group.add(mesh);
+      // the studs sit on the lid's band and lift with it; the clasp's gem stays on the body
+      (i ? this.lidParts : this.group).add(mesh);
       this.gems.push({ mat, body });
     });
   }
+
+  private glow = 0;
+  /**
+   * Opens the box, each from 0 to 1: `lid` swings it back on its hinges, `glow` is the light inside, `rise` lifts the
+   * deck out over the mouth, `left` is how much of the deck is still in the stack (its cards go to the table).
+   */
+  open(lid: number, glow: number, rise: number, left: number): void {
+    this.hinge.rotation.x = -LID_OPEN * lid;
+    this.glow = glow;
+    const stack = this.stack;
+    // a deck that is all on the table, or shut away, is not drawn
+    stack.visible = lid > 0.02 && left > 0.004;
+    stack.scale.y = Math.max(0.004, left);
+    stack.position.y = BODY + SEAM - H / 2 - STACK.thick * (1 - rise) + rise * STACK_RISE;
+  }
+
+  /** The top of the deck inside, in the box's own measures: where a card leaves it, lying face down, long side across. */
+  stackTop(out: THREE.Vector3): THREE.Vector3 {
+    return out.set(0, this.stack.position.y + STACK.thick * this.stack.scale.y, 0);
+  }
+  static readonly STACK_SCALE = STACK.scale;
 
   /** `near` is 1 for the box in front and 0 for the rest; `bright` is how much of its true colours the art shows. */
   shade(near: number, bright: number, t: number): void {
     this.art.material.uniforms.uBright.value = bright;
     this.body.material.emissiveIntensity = near * 0.5;
+    this.mouth.material.uniforms.uGlow.value = this.glow;
     for (const g of this.gems) {
       g.mat.uniforms.uTime.value = t;
       (g.mat.uniforms.uBody.value as THREE.Color).copy(g.body).multiplyScalar(0.35 + 0.65 * near);
     }
   }
 }
+
+/** Where the light inside an open box is, for a lamp: in the box's own measures. */
+export const BOX_MOUTH = new THREE.Vector3(0, BODY + SEAM - H / 2 + 0.12, 0);
 
 /** The soft gold light round the front of the box that is picked: hang it on that box's group. */
 export function boxOutline(): ReturnType<typeof outlineMesh> {

@@ -131,6 +131,13 @@ $effect(() => {
 });
 /** What the panel shows: the open one, or the last one while it fades. */
 const shownPanel = $derived(hud.panel ?? lastPanel);
+/** The tabs of an open deck this page has a view for; a deck may list more, and they appear once their view exists. */
+const DECK_VIEWS = ["cards"];
+let deckTab = $state("cards");
+const DECK_LAYOUTS: ["categories" | "curve", string][] = [
+  ["categories", "Categories"],
+  ["curve", "Curve"],
+];
 const phase = $derived(hud.phase);
 const station = $derived(hud.station);
 let whereEl = $state<HTMLElement | null>(null);
@@ -153,6 +160,26 @@ $effect(() => {
     if (ph === "station") whereEl?.focus({ preventScroll: true });
     else if (from >= 0)
       document.querySelectorAll<HTMLElement>(".world .label")[from]?.focus({ preventScroll: true });
+  });
+});
+// a deck opened or shut with the keyboard: the focus follows, to its tab or back to the button that opens it
+let panelWas = "";
+$effect(() => {
+  const kind = hud.panel?.kind ?? "";
+  const was = panelWas;
+  panelWas = kind;
+  if (!byKey || kind === was) return;
+  const to =
+    kind === "deckopen"
+      ? "#deck-tab-cards"
+      : was === "deckopen" && kind === "deck"
+        ? ".panel .btn.primary"
+        : "";
+  if (!to) return;
+  requestAnimationFrame(() => {
+    const a = document.activeElement;
+    if (a && a !== document.body && a.isConnected && !a.closest("[inert]")) return;
+    document.querySelector<HTMLElement>(`.world ${to}`)?.focus({ preventScroll: true });
   });
 });
 const grab = (node: HTMLElement) => node.focus({ preventScroll: true });
@@ -259,6 +286,12 @@ onMount(() => {
       setTimeout(() => pushState("", { inStation: true } as App.PageState), 0);
       return;
     }
+    // an open deck: Back shuts it first, and the section keeps its place in the history
+    if (hud.panel?.kind === "deckopen") {
+      world?.panelAction("Close");
+      setTimeout(() => pushState("", { inStation: true } as App.PageState), 0);
+      return;
+    }
     pushed = false;
     world?.home();
   };
@@ -350,7 +383,7 @@ function enterWith(sound: boolean) {
 
 <svelte:head><title>EDH Playground (3D draft)</title></svelte:head>
 
-<div class="world" class:station={hud.phase === "station"} class:passing={hud.passing} class:coarse>
+<div class="world" class:station={hud.phase === "station"} class:passing={hud.passing} class:coarse class:decked={hud.phase === "station" && hud.station === 2 && (hud.panel?.kind === "deckopen" || hud.panel?.kind === "card")}>
 	<canvas bind:this={canvas} aria-label="The hall, drawn in 3D" onpointermove={move} onpointerdown={down} onpointerup={up} onpointercancel={() => (drag = null)} onclick={click} onwheel={(e) => world?.wheel(e.deltaY)}></canvas>
 
 	<!-- one gold line carries the loading and stays as the rule over the way in -->
@@ -377,7 +410,8 @@ function enterWith(sound: boolean) {
 		<header class="top">
 			<div class="top-left">
 				{#if hud.phase === "station"}
-					<button class="back" onclick={() => world?.home()} aria-keyshortcuts="Escape">
+					<!-- with a deck open, the first press shuts the deck -->
+					<button class="back" onclick={() => (hud.panel?.kind === "deckopen" ? world?.panelAction("Close") : world?.home())} aria-keyshortcuts="Escape">
 						<svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><path d="M10.5 4.5 6 9l4.5 4.5" /></svg>
 						<span>Hall</span>
 						{#if !coarse}<kbd>Esc</kbd>{/if}
@@ -548,7 +582,7 @@ function enterWith(sound: boolean) {
 	{/if}
 	{#if hud.phase === "station"}
 		{#each hud.anchors as a}
-			<div class="anchor" style="left:{a.x}px; top:{a.y}px"><span>{a.text}</span>{#if a.sub}<small>{a.sub}</small>{/if}</div>
+			<div class="anchor" class:start={a.side === "start"} class:on={a.on} style="left:{a.x}px; top:{a.y}px{a.tone ? `; --tone:${a.tone}` : ''}"><span>{a.text}</span>{#if a.sub}<small>{a.sub}</small>{/if}</div>
 		{/each}
 	{/if}
 
@@ -566,6 +600,40 @@ function enterWith(sound: boolean) {
 					</button>
 				{/if}
 			</header>
+			{#if p.kind === "deckopen" && p.deck}
+				{@const deck = p.deck}
+				{@const tabs = deck.tabs.filter((t) => DECK_VIEWS.includes(t.id))}
+				{@const tab = tabs.some((t) => t.id === deckTab) ? deckTab : (tabs[0]?.id ?? "cards")}
+				<p class="d-sum">{deck.summary}</p>
+				<div class="d-tabs" role="tablist" aria-label="Deck">
+					{#each tabs as t}
+						<button role="tab" id="deck-tab-{t.id}" aria-selected={tab === t.id} aria-controls="deck-view" class:on={tab === t.id} onclick={() => (deckTab = t.id)}>{t.label}</button>
+					{/each}
+				</div>
+				<div class="d-view" id="deck-view" role="tabpanel" aria-labelledby="deck-tab-{tab}">
+					{#if tab === "cards"}
+						<div class="seg" role="group" aria-label="Layout">
+							{#each DECK_LAYOUTS as [m, label]}
+								<button class:on={deck.layout === m} aria-pressed={deck.layout === m} onclick={() => world?.command("layout", m)}>{label}</button>
+							{/each}
+						</div>
+						<ul class="d-cats">
+							{#each deck.categories as c}
+								<li>
+									<button class:on={deck.active === c.id} aria-pressed={deck.active === c.id} style="--tone:{c.css}" disabled={c.id === "commander"} onclick={() => world?.command("category", c.id)}>
+										<img class="d-mark" src={c.mark} alt="" width="24" height="24" decoding="async" />
+										<span class="d-name">{c.name}</span>
+										<span class="d-count">{c.count}</span>
+									</button>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				</div>
+				<div class="actions d-foot">
+					<button class="btn" onclick={() => world?.panelAction("Close")}>Close deck{#if !coarse}<kbd>Esc</kbd>{/if}</button>
+				</div>
+			{:else}
 			<dl>
 				{#if p.mc}<div><dt>Mana cost</dt><dd><ManaCost cost={p.mc} size="md" /></dd></div>{/if}
 				{#if ids.length}
@@ -587,6 +655,7 @@ function enterWith(sound: boolean) {
 				{#each p.actions.filter((a) => a !== "Close") as a, i}<button class="btn" class:primary={i === 0} onclick={() => world?.panelAction(a)}>{a}</button>{/each}
 			</div>
 			{#if p.note}<p class="note">{touchCopy(p.note)}</p>{/if}
+			{/if}
 		</aside>
 	{/if}
 
@@ -1606,6 +1675,31 @@ function enterWith(sound: boolean) {
 		text-shadow: 0 1px 2px #000;
 	}
 
+	/* a label set from its left edge: a category of an open deck, with its count beside it */
+	.anchor.start {
+		transform: translate(0, -50%);
+		flex-direction: row;
+		align-items: baseline;
+		gap: 0.4rem;
+		text-align: left;
+		white-space: nowrap;
+	}
+	.anchor.start::before {
+		inset: -6px -14px -6px -8px;
+	}
+	.anchor.start span {
+		font-size: 0.8125rem;
+		font-weight: 500;
+		color: rgba(239, 233, 220, 0.86);
+		transition: color 0.16s;
+	}
+	.anchor.start small {
+		color: var(--tone, rgba(239, 233, 220, 0.72));
+	}
+	.anchor.start.on span {
+		color: var(--gold-hi);
+	}
+
 	/* the panel beside (or under) the scene */
 	.panel {
 		position: absolute;
@@ -1747,6 +1841,100 @@ function enterWith(sound: boolean) {
 		font-size: 0.75rem;
 		line-height: 1.45;
 		color: var(--muted);
+	}
+
+	/* an open deck: one line about it, its tabs, and what the Cards tab lists */
+	.d-sum {
+		margin: 0.3rem 0 0;
+		font-size: 0.8125rem;
+		font-variant-numeric: tabular-nums;
+		color: var(--muted);
+	}
+	.d-tabs {
+		display: flex;
+		gap: 1.25rem;
+		margin-top: 0.85rem;
+		border-bottom: 1px solid var(--line);
+	}
+	.d-tabs button {
+		position: relative;
+		min-height: var(--ctl);
+		padding: 0;
+		border: 0;
+		background: none;
+		font-size: 0.875rem;
+		font-weight: 550;
+		color: var(--muted);
+		transition: color 0.16s;
+	}
+	.d-tabs button:hover,
+	.d-tabs button.on {
+		color: var(--text);
+	}
+	.d-tabs button.on::after {
+		content: "";
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: -1px;
+		height: 1px;
+		background: var(--gold);
+	}
+	.d-view {
+		margin-top: 0.9rem;
+	}
+	.d-view .seg {
+		width: 100%;
+	}
+	.d-view .seg button {
+		flex: 1;
+	}
+	.d-cats {
+		list-style: none;
+		margin: 0.7rem 0 0;
+		padding: 0;
+		border-top: 1px solid var(--line);
+	}
+	.d-cats button {
+		display: grid;
+		grid-template-columns: 24px 1fr auto;
+		align-items: center;
+		column-gap: 0.75rem;
+		width: 100%;
+		min-height: var(--ctl);
+		padding: 0 0.5rem 0 0.4rem;
+		border: 0;
+		border-bottom: 1px solid var(--line);
+		background: none;
+		text-align: left;
+		transition: background-color 0.16s, color 0.16s;
+	}
+	.d-cats button:disabled {
+		cursor: default;
+	}
+	.d-cats button:not(:disabled):hover {
+		background: rgba(255, 244, 222, 0.05);
+	}
+	.d-cats button.on {
+		background: rgba(232, 181, 106, 0.1);
+		box-shadow: inset 2px 0 0 var(--gold);
+		color: var(--gold-hi);
+	}
+	.d-mark {
+		display: block;
+		width: 24px;
+		height: 24px;
+	}
+	.d-name {
+		font-size: 0.875rem;
+	}
+	.d-count {
+		font-size: 0.8125rem;
+		font-variant-numeric: tabular-nums;
+		color: var(--muted);
+	}
+	.d-foot .btn {
+		flex: 1;
 	}
 
 	/* a gem is between the eye and the view: the interface steps aside (not to 0, so it is painted while unseen) */
@@ -1942,6 +2130,52 @@ function enterWith(sound: boolean) {
 		.compass {
 			left: auto;
 			right: 0.75rem;
+		}
+		/* an open deck's table scrolls under the top bar: the bar's shade is deeper then */
+		.world.decked .top::before {
+			inset: 0 0 -1.25rem 0;
+			background: linear-gradient(rgba(6, 5, 10, 0.95) 58%, rgba(6, 5, 10, 0));
+		}
+		/* an open deck's sheet stays low, so the table keeps the screen: the categories run in one row that scrolls */
+		.panel.k-deckopen {
+			max-height: 36dvh;
+			padding-bottom: 0.8rem;
+		}
+		.d-sum {
+			margin-top: 0.15rem;
+		}
+		.d-tabs {
+			margin-top: 0.35rem;
+		}
+		.d-view {
+			margin-top: 0.6rem;
+		}
+		.d-cats {
+			display: flex;
+			gap: 0.4rem;
+			margin: 0.6rem -1.2rem 0;
+			padding: 0 1.2rem;
+			border: 0;
+			overflow-x: auto;
+			scrollbar-width: none;
+		}
+		.d-cats li {
+			flex: none;
+		}
+		.d-cats button {
+			grid-template-columns: 24px auto auto;
+			column-gap: 0.45rem;
+			padding: 0 0.75rem 0 0.6rem;
+			border: 1px solid var(--line);
+			border-radius: var(--r-ctl);
+		}
+		.d-cats button.on {
+			border-color: rgba(232, 181, 106, 0.55);
+			box-shadow: none;
+		}
+		.d-cats button:disabled,
+		.d-foot {
+			display: none;
 		}
 	}
 	@media (max-width: 767px), (max-height: 500px) {

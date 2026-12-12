@@ -11,7 +11,6 @@ import {
   type ProtoData,
   stackGeometry,
 } from "./cards";
-import { boxGlint, boxOutline, DeckBox, deckBoxKit, deckTitle } from "./deckbox";
 import type { FoilKit } from "./foil";
 import { GOLD, MANA, mulberry32 } from "./fx";
 import {
@@ -27,7 +26,7 @@ import { archPath, carvedDrum, Jewel, paintedStream } from "./props";
 import { agedGold, carvedStone, chamberStone, WING_TONES, Wing } from "./room";
 
 export interface Panel {
-  kind: "card" | "commander" | "deck" | "pod" | "lab";
+  kind: "card" | "commander" | "deck" | "deckopen" | "pod" | "lab";
   title: string;
   mc?: string;
   ci?: string;
@@ -35,6 +34,21 @@ export interface Panel {
   text?: string;
   actions: string[];
   note?: string;
+  /** An open deck (kind "deckopen"): its tabs and what the Cards tab lists. */
+  deck?: DeckPanel;
+}
+
+/** What the panel of an open deck shows. Tabs are data: a tab the page has no view for is not offered. */
+export interface DeckPanel {
+  tabs: { id: string; label: string }[];
+  tab: string;
+  /** One line under the title. */
+  summary: string;
+  layout: "categories" | "curve";
+  /** The categories with their counts; `mark` is the category's rune as a picture (a data URL), `css` its tint. */
+  categories: { id: string; name: string; count: number; css: string; mark: string }[];
+  /** The category brought forward on the table, if any. */
+  active: string | null;
 }
 
 export interface StationCtx {
@@ -58,6 +72,18 @@ export interface StationCtx {
   setCursor: (c: string) => void;
 }
 
+/** A label the page draws over a point of the scene. */
+export interface Anchor {
+  pos: THREE.Vector3;
+  text: string;
+  sub?: string;
+  /** "start": set from its left edge instead of centred. */
+  side?: "start";
+  /** A tint for its mark (a CSS colour), and whether it is the one picked. */
+  tone?: string;
+  on?: boolean;
+}
+
 export interface Station {
   id: string;
   name: string;
@@ -74,15 +100,23 @@ export interface Station {
   step?(d: 1 | -1): void;
   filter?(f: CollectionFilter): number;
   scroll?(dy: number): void;
-  anchors?(): { pos: THREE.Vector3; text: string; sub?: string }[];
+  anchors?(): Anchor[];
+  /**
+   * Something made of what the section first shows later (an opened deck), for the one draw before the gate that
+   * builds every shader: without it they are built in the frame they are first seen, which stalls.
+   */
+  warm?(): THREE.Object3D;
+  /** Where the eye should stand just now, when that is not the section's usual view (an open deck is looked at closer). */
+  eye?(): Station["view"] | null;
+  /** Something the panel asks for by name: "open", "close", "category" and "layout" in Decks. */
+  command?(name: string, arg?: string): void;
   /** How far (px) the picture should be drawn to the left while the panel is open, so the section sits beside it. */
   aside?(): number;
   back?(): boolean;
 }
 
-const WHITE = new THREE.Color(1, 1, 1);
-const eur = (e: number | null) => (e == null ? "n/a" : `${e.toFixed(2)} EUR`);
-const shortType = (t: string) => t.split(" // ")[0];
+export const eur = (e: number | null) => (e == null ? "n/a" : `${e.toFixed(2)} EUR`);
+export const shortType = (t: string) => t.split(" // ")[0];
 
 /** What every section stands in: a wing of the hall (the same chamber, in its gem's tone) and its floor circle. */
 interface Stage {
@@ -95,7 +129,7 @@ interface Stage {
   tick(dt: number, t: number): void;
 }
 
-function stageBase(tex: Textures, origin: THREE.Vector3, gem: number, lite: boolean): Stage {
+export function stageBase(tex: Textures, origin: THREE.Vector3, gem: number, lite: boolean): Stage {
   const g = new THREE.Group();
   g.position.copy(origin);
   const floor = floorWithCircle(tex, 21, 13);
@@ -124,7 +158,7 @@ function stageBase(tex: Textures, origin: THREE.Vector3, gem: number, lite: bool
 }
 
 /** Shared focus: a card flies to the camera, spins, glows, and shows its panel. */
-class Focus {
+export class Focus {
   mesh: ReturnType<typeof cardMesh> | null = null;
   private readonly shadow = cardShadow(0.34, 0.72);
   outline = outlineMesh();
@@ -934,10 +968,7 @@ export function collectionStation(
   };
 }
 
-/**
- * A fan of cards arcing downward like a hand; the selected card is nearest, biggest and outlined. With `boxes` the
- * items are deck boxes standing round a carousel instead.
- */
+/** A fan of cards arcing downward like a hand; the selected card is nearest, biggest and outlined. */
 function fanStation(opts: {
   id: string;
   name: string;
@@ -947,7 +978,6 @@ function fanStation(opts: {
   ctx: StationCtx;
   origin: THREE.Vector3;
   items: ProtoCard[];
-  boxes?: boolean;
   panel: (c: ProtoCard, i: number) => Parameters<StationCtx["panel"]>[0];
 }): Station {
   const { tex, ctx, origin } = opts;
@@ -965,39 +995,23 @@ function fanStation(opts: {
   holder.position.set(0, 3.4, 0);
   g.add(holder);
   const nodes: THREE.Object3D[] = [];
-  /** What the pointer finds: the card, or the stone of the box. */
+  /** What the pointer finds. */
   const meshes: THREE.Mesh[] = [];
   const cards: ReturnType<typeof cardMesh>[] = [];
-  const boxes: DeckBox[] = [];
-  const kit = opts.boxes ? deckBoxKit(tex, ctx.lite) : null;
   for (const c of items) {
-    let node: THREE.Group;
-    let m: THREE.Mesh;
-    if (kit) {
-      const box = new DeckBox(kit, c, nodes.length);
-      boxes.push(box);
-      node = box.group;
-      m = box.body;
-    } else {
-      node = new THREE.Group();
-      const card = cardMesh(c.img);
-      // the loose cards of the hand shade the ones behind them
-      card.add(cardShadow(0.18, 0.62));
-      node.add(card);
-      cards.push(card);
-      m = card;
-    }
-    m.userData.index = nodes.length;
+    const node = new THREE.Group();
+    const card = cardMesh(c.img);
+    // the loose cards of the hand shade the ones behind them
+    card.add(cardShadow(0.18, 0.62));
+    node.add(card);
+    cards.push(card);
+    card.userData.index = nodes.length;
     holder.add(node);
     nodes.push(node);
-    meshes.push(m);
+    meshes.push(card);
   }
-  const outline = kit ? boxOutline() : outlineMesh();
-  if (!kit) outline.position.z = -0.02;
-  // the picked box's gem glints (not on phones and tablets)
-  const glint = kit && !ctx.lite ? boxGlint() : null;
-  /** What the outline hangs on. */
-  const fronts: THREE.Object3D[] = kit ? nodes : meshes;
+  const outline = outlineMesh();
+  outline.position.z = -0.02;
   let sel = mid;
   let cur = mid;
   let hovered = -1;
@@ -1035,50 +1049,29 @@ function fanStation(opts: {
       nodes.forEach((node, i) => {
         const d = i - cur;
         const ad = Math.abs(d);
-        const th = d * (opts.boxes ? 0.2 : 0.17);
-        const R = opts.boxes ? 9 : 7.5;
+        const th = d * 0.17;
+        const R = 7.5;
         const near = Math.max(0, 1 - ad);
-        if (opts.boxes) {
-          node.position.set(
-            Math.sin(th) * R,
-            Math.sin(t * 0.9 + i) * 0.08,
-            -(1 - Math.cos(th)) * R + near * 1.6,
-          );
-          // each stands a little turned out, as on a turntable, so its side shows as it comes round
-          // and the one in front is turned a little too, so it is never seen flat on (a finger's box sways instead)
-          node.rotation.set(0, th * 0.5 + (ctx.touch() ? 0 : near * 0.2), 0);
-        } else {
-          node.position.set(
-            Math.sin(th) * R,
-            (Math.cos(th) - 1) * R - ad * 0.05 + near * 0.15,
-            -ad * 0.32 + near * 1.5,
-          );
-          node.rotation.set(0, 0, -th);
-        }
+        node.position.set(
+          Math.sin(th) * R,
+          (Math.cos(th) - 1) * R - ad * 0.05 + near * 0.15,
+          -ad * 0.32 + near * 1.5,
+        );
+        node.rotation.set(0, 0, -th);
         if (Math.abs(i - sel) < 0.5) {
           const sway = ctx.touch() ? 1 : 0.15;
           node.rotation.x += Math.sin(t * 0.53) * 0.1 * sway - ctx.pointer.y * 0.18;
           node.rotation.y += Math.sin(t * 0.71) * 0.28 * sway + ctx.pointer.x * 0.25;
         }
-        const s = (opts.boxes ? 1.0 : 1.05) + near * 0.45 + (i === hovered ? 0.06 : 0);
+        const s = 1.05 + near * 0.45 + (i === hovered ? 0.06 : 0);
         node.scale.setScalar(s);
         node.visible = ad < 6;
         // the one in front shows its true colours; the others sit back in the shade
         const bright = Math.min(1, 0.3 + near * 0.7 + (ad < 1.5 ? 0.12 : 0) - Math.min(0.14, ad * 0.03));
-        if (kit) boxes[i].shade(near, bright, t);
-        else cards[i].material.uniforms.uBright.value = bright;
+        cards[i].material.uniforms.uBright.value = bright;
       });
       const selNode = nodes[sel];
-      if (outline.parent !== fronts[sel]) fronts[sel].add(outline);
-      if (glint) {
-        if (glint.parent !== selNode) {
-          selNode.add(glint);
-          glint.material.color.copy(boxes[sel].tone).lerp(WHITE, 0.5).multiplyScalar(0.7);
-        }
-        const amt = Math.max(0, 1 - Math.abs(sel - cur) * 2);
-        glint.scale.setScalar((0.17 + Math.sin(t * 2.1 + sel * 2.3) * 0.05) * amt + 0.001);
-        glint.material.rotation = t * 0.15 + sel;
-      }
+      if (outline.parent !== meshes[sel]) meshes[sel].add(outline);
       outline.material.uniforms.uTime.value = t;
       outline.material.uniforms.uAmt.value = Math.max(0, 1 - Math.abs(sel - cur) * 2);
       spot.target.position.copy(selNode.position).add(holder.position);
@@ -1142,47 +1135,6 @@ export function commandersStation(
       text: c.x,
       actions: ["Build a deck", "Details"],
       note: "Use the arrow keys or click a card.",
-    }),
-  });
-}
-
-export function decksStation(
-  tex: Textures,
-  data: ProtoData,
-  ctx: StationCtx,
-  origin: THREE.Vector3,
-): Station {
-  const picks = [
-    "Edgar Markov",
-    "Atraxa, Praetors' Voice",
-    "Korvold, Fae-Cursed King",
-    "Krenko, Mob Boss",
-    "Muldrotha, the Gravetide",
-  ];
-  const pool = [...data.commanders, ...data.cards];
-  const items: ProtoCard[] = picks.map((n) => pool.find((c) => c.n === n)).filter((c): c is ProtoCard => !!c);
-  for (const c of data.commanders) if (items.length < 7 && !items.includes(c)) items.push(c);
-  return fanStation({
-    id: "decks",
-    name: "Decks",
-    gem: 2,
-    tex,
-    ctx,
-    origin,
-    items,
-    boxes: true,
-    panel: (c) => ({
-      kind: "deck",
-      title: deckTitle(c),
-      ci: c.ci,
-      rows: [
-        ["Commander", c.n],
-        ["Cards", "100"],
-        ["Average mana value", "3.1"],
-        ["Value", "sample"],
-      ],
-      actions: ["Open deck", "Simulate"],
-      note: "Use the arrow keys or click a deck.",
     }),
   });
 }

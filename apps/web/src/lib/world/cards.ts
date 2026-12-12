@@ -560,81 +560,126 @@ export function closeUp(url: string): Promise<THREE.Texture> {
   return t;
 }
 
-/** All collection cards in one draw call: a 28 x 20 atlas of Scryfall small images. */
-export class CardSwarm {
-  readonly mesh: THREE.InstancedMesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  /** The cards' shadows: the same places as the cards, drawn after them. */
-  readonly shadow: THREE.InstancedMesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  private readonly aFoil: THREE.InstancedBufferAttribute;
-  readonly count: number;
-  readonly diss: Float32Array;
-  readonly dissTarget: Float32Array;
-  readonly hover: Float32Array;
-  private readonly aDiss: THREE.InstancedBufferAttribute;
-  private readonly aHover: THREE.InstancedBufferAttribute;
-  private readonly canvas: HTMLCanvasElement;
-  private readonly ctx: CanvasRenderingContext2D;
-  private readonly tex: THREE.CanvasTexture;
-  private dirty = false;
-  private lastUpload = 0;
+/** The pool's small pictures on one sheet (28 x 20 cells of Scryfall small images): the Collection and an open deck both draw from it. */
+export class CardAtlas {
   static COLS = 28;
   static ROWS = 20;
   static CW = 146;
   static CH = 204;
+  readonly tex: THREE.CanvasTexture;
+  readonly count: number;
+  /** 1 for each card of the pool whose picture has arrived. */
+  readonly loaded: Float32Array;
+  /** Goes up with every picture that arrives. */
+  version = 0;
+  private readonly ctx: CanvasRenderingContext2D;
+  private dirty = false;
+  private lastUpload = 0;
 
-  constructor(cards: ProtoCard[], lite = false) {
-    this.count = Math.min(cards.length, CardSwarm.COLS * CardSwarm.ROWS);
-    this.canvas = document.createElement("canvas");
-    this.canvas.width = this.canvas.height = 4096;
-    this.ctx = this.canvas.getContext("2d") as CanvasRenderingContext2D;
+  constructor(cards: ProtoCard[]) {
+    this.count = Math.min(cards.length, CardAtlas.COLS * CardAtlas.ROWS);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 4096;
+    this.ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
     this.ctx.fillStyle = "#000";
     this.ctx.fillRect(0, 0, 4096, 4096);
-    this.tex = new THREE.CanvasTexture(this.canvas);
+    this.tex = new THREE.CanvasTexture(canvas);
     this.tex.colorSpace = THREE.SRGBColorSpace;
     this.tex.anisotropy = 8;
-    const geo = cardGeometry(lite ? 2 : 4);
-    const cell = new Float32Array(this.count * 2);
-    const seed = new Float32Array(this.count);
-    const rnd = mulberry32(9);
-    for (let i = 0; i < this.count; i++) {
-      cell[i * 2] = i % CardSwarm.COLS;
-      cell[i * 2 + 1] = Math.floor(i / CardSwarm.COLS);
-      seed[i] = rnd();
+    this.loaded = new Float32Array(this.count);
+    this.load(cards);
+  }
+
+  private load(cards: ProtoCard[]) {
+    let next = 0;
+    const worker = async () => {
+      while (next < this.count) {
+        const i = next++;
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.src = small(cards[i].img);
+        try {
+          await img.decode();
+          const x = (i % CardAtlas.COLS) * CardAtlas.CW;
+          const y = Math.floor(i / CardAtlas.COLS) * CardAtlas.CH;
+          this.ctx.drawImage(img, x, y, CardAtlas.CW, CardAtlas.CH);
+          this.loaded[i] = 1;
+          this.version++;
+          this.dirty = true;
+        } catch {
+          /* leave the card back */
+        }
+      }
+    };
+    for (let k = 0; k < 10; k++) worker();
+  }
+
+  /** Sends the sheet to the graphics card again when pictures have arrived, at most every 0.35 s. */
+  update(now: number): void {
+    if (this.dirty && Math.abs(now - this.lastUpload) > 0.35) {
+      this.tex.needsUpdate = true;
+      this.dirty = false;
+      this.lastUpload = now;
     }
-    this.diss = new Float32Array(this.count);
-    this.dissTarget = new Float32Array(this.count);
-    this.hover = new Float32Array(this.count);
-    this.aFoil = new THREE.InstancedBufferAttribute(new Float32Array(this.count), 1);
-    geo.setAttribute("aFoil", this.aFoil);
-    this.aDiss = new THREE.InstancedBufferAttribute(this.diss, 1);
-    this.aHover = new THREE.InstancedBufferAttribute(this.hover, 1);
-    geo.setAttribute("aCell", new THREE.InstancedBufferAttribute(cell, 2));
-    geo.setAttribute("aSeed", new THREE.InstancedBufferAttribute(seed, 1));
-    geo.setAttribute("aDiss", this.aDiss);
-    geo.setAttribute("aHover", this.aHover);
-    const loadedArr = new Float32Array(this.count);
-    geo.setAttribute("aLoaded", new THREE.InstancedBufferAttribute(loadedArr, 1));
-    const mat = new THREE.ShaderMaterial({
-      uniforms: {
-        uAtlas: { value: this.tex },
-        uCell: { value: new THREE.Vector2(CardSwarm.CW / 4096, CardSwarm.CH / 4096) },
-        uDetail: { value: backTexture() },
-        uDetailId: { value: -1 },
-        uBack: { value: backTexture() },
-        // how far the middle of the cards is from the eye
-        uMiddle: { value: 10 },
-        // how hot the burning edges are: less when many cards burn at once, so the screen never whites out
-        uHeat: { value: 1 },
-        // the cards further back than the middle sink into the dark: from where, down to what, and by where
-        uFade: { value: new THREE.Vector3(0.7, 0.55, 4.5) },
-        ...cardShared,
-      },
-      vertexShader: /* glsl */ `
+  }
+
+  /** The size of one cell, as a share of the sheet. */
+  cell(): THREE.Vector2 {
+    return new THREE.Vector2(CardAtlas.CW / 4096, CardAtlas.CH / 4096);
+  }
+
+  /** The part of the sheet that holds card i of the pool. */
+  rect(i: number): THREE.Vector4 {
+    const w = CardAtlas.CW / 4096,
+      h = CardAtlas.CH / 4096;
+    return new THREE.Vector4((i % CardAtlas.COLS) * w, 1 - (Math.floor(i / CardAtlas.COLS) + 1) * h, w, h);
+  }
+}
+
+const atlases = new WeakMap<ProtoCard[], CardAtlas>();
+/** The one sheet of a pool: made (and its pictures fetched) the first time it is asked for. */
+export function poolAtlas(cards: ProtoCard[]): CardAtlas {
+  let atlas = atlases.get(cards);
+  if (!atlas) {
+    atlas = new CardAtlas(cards);
+    atlases.set(cards, atlas);
+  }
+  return atlas;
+}
+
+/**
+ * The shader of many cards in one draw call. With `deck` each card can also be held back in the shade (aDim), for
+ * the open deck; without it this is the Collection's, unchanged.
+ */
+function swarmMaterial(atlas: CardAtlas, deck: boolean): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uAtlas: { value: atlas.tex },
+      uCell: { value: atlas.cell() },
+      uDetail: { value: backTexture() },
+      uDetailId: { value: -1 },
+      uBack: { value: backTexture() },
+      // how far the middle of the cards is from the eye
+      uMiddle: { value: 10 },
+      // how hot the burning edges are: less when many cards burn at once, so the screen never whites out
+      uHeat: { value: 1 },
+      // the cards further back than the middle sink into the dark: from where, down to what, and by where
+      uFade: { value: new THREE.Vector3(0.7, 0.55, 4.5) },
+      ...cardShared,
+    },
+    defines: deck ? { DECK: "" } : {},
+    vertexShader: /* glsl */ `
         attribute vec2 aCell; attribute float aSeed, aDiss, aHover, aLoaded, aFoil, aFace;
         uniform float uDetailId;
         varying vec2 vUv, vCell; varying vec3 vPos, vNormal; varying float vFace, vSeed, vDiss, vHover, vLoaded, vFoil, vDetail;
+        #ifdef DECK
+          attribute float aDim; varying float vDim;
+        #endif
         void main(){
           vUv = uv; vCell = aCell; vSeed = aSeed; vDiss = aDiss; vHover = aHover; vLoaded = aLoaded; vFace = aFace; vFoil = aFoil;
+          #ifdef DECK
+            vDim = aDim;
+          #endif
           vDetail = abs(float(gl_InstanceID) - uDetailId) < 0.5 ? 1.0 : 0.0;
           mat4 m = modelViewMatrix * instanceMatrix;
           vec4 mv = m * vec4(position, 1.0);
@@ -643,9 +688,12 @@ export class CardSwarm {
           // a card filtered away is not drawn at all
           gl_Position = aDiss < 0.999 ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0);
         }`,
-      fragmentShader: /* glsl */ `
+    fragmentShader: /* glsl */ `
         uniform sampler2D uAtlas, uDetail; uniform vec2 uCell; uniform float uMiddle, uHeat; uniform vec3 uFade;
         varying vec2 vUv, vCell; varying float vSeed, vDiss, vHover, vLoaded, vFoil, vDetail;
+        #ifdef DECK
+          varying float vDim;
+        #endif
         ${SHAPE}
         ${SURFACE}
         void main(){
@@ -672,11 +720,58 @@ export class CardSwarm {
           shade = vFace > 1.5 ? mix(0.3, 0.8, vHover) : mix(shade, 1.0, vHover);
           // and the ones far back sit a little deeper in the dark
           shade *= mix(1.0, mix(uFade.y, 1.0, vHover), smoothstep(uFade.x, uFade.z, length(vPos) - uMiddle));
+          #ifdef DECK
+            shade *= 1.0 - vDim;
+          #endif
           gl_FragColor = vec4(mix(untone(surface(art, vUv, vFoil) * shade) + glow, ember, charred), 1.0);
           #include <colorspace_fragment>
         }`,
-    });
-    this.mesh = new THREE.InstancedMesh(geo, mat, this.count);
+  });
+}
+
+/** All collection cards in one draw call, from the pool's sheet of pictures. */
+export class CardSwarm {
+  readonly mesh: THREE.InstancedMesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  /** The cards' shadows: the same places as the cards, drawn after them. */
+  readonly shadow: THREE.InstancedMesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private readonly aFoil: THREE.InstancedBufferAttribute;
+  readonly count: number;
+  readonly diss: Float32Array;
+  readonly dissTarget: Float32Array;
+  readonly hover: Float32Array;
+  private readonly aDiss: THREE.InstancedBufferAttribute;
+  private readonly aHover: THREE.InstancedBufferAttribute;
+  private readonly aLoaded: THREE.InstancedBufferAttribute;
+  private readonly atlas: CardAtlas;
+  private seen = -1;
+
+  constructor(cards: ProtoCard[], lite = false) {
+    this.atlas = poolAtlas(cards);
+    this.count = this.atlas.count;
+    const geo = cardGeometry(lite ? 2 : 4);
+    const cell = new Float32Array(this.count * 2);
+    const seed = new Float32Array(this.count);
+    const rnd = mulberry32(9);
+    for (let i = 0; i < this.count; i++) {
+      cell[i * 2] = i % CardAtlas.COLS;
+      cell[i * 2 + 1] = Math.floor(i / CardAtlas.COLS);
+      seed[i] = rnd();
+    }
+    this.diss = new Float32Array(this.count);
+    this.dissTarget = new Float32Array(this.count);
+    this.hover = new Float32Array(this.count);
+    this.aFoil = new THREE.InstancedBufferAttribute(new Float32Array(this.count), 1);
+    geo.setAttribute("aFoil", this.aFoil);
+    this.aDiss = new THREE.InstancedBufferAttribute(this.diss, 1);
+    this.aHover = new THREE.InstancedBufferAttribute(this.hover, 1);
+    geo.setAttribute("aCell", new THREE.InstancedBufferAttribute(cell, 2));
+    geo.setAttribute("aSeed", new THREE.InstancedBufferAttribute(seed, 1));
+    geo.setAttribute("aDiss", this.aDiss);
+    geo.setAttribute("aHover", this.aHover);
+    // the sheet's own list: its cards are the pool's, in the pool's order
+    this.aLoaded = new THREE.InstancedBufferAttribute(this.atlas.loaded, 1);
+    geo.setAttribute("aLoaded", this.aLoaded);
+    this.mesh = new THREE.InstancedMesh(geo, swarmMaterial(this.atlas, false), this.count);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
     // the cards move every frame, and three computes an instanced mesh's bounds only once: give it a fixed sphere
@@ -690,31 +785,6 @@ export class CardSwarm {
     this.shadow.frustumCulled = false;
     this.shadow.renderOrder = -1;
     this.mesh.add(this.shadow);
-    this.load(cards, loadedArr, geo.getAttribute("aLoaded") as THREE.InstancedBufferAttribute);
-  }
-
-  private load(cards: ProtoCard[], loadedArr: Float32Array, attr: THREE.InstancedBufferAttribute) {
-    let next = 0;
-    const worker = async () => {
-      while (next < this.count) {
-        const i = next++;
-        const img = new Image();
-        img.crossOrigin = "anonymous";
-        img.src = small(cards[i].img);
-        try {
-          await img.decode();
-          const x = (i % CardSwarm.COLS) * CardSwarm.CW;
-          const y = Math.floor(i / CardSwarm.COLS) * CardSwarm.CH;
-          this.ctx.drawImage(img, x, y, CardSwarm.CW, CardSwarm.CH);
-          loadedArr[i] = 1;
-          attr.needsUpdate = true;
-          this.dirty = true;
-        } catch {
-          /* leave the card back */
-        }
-      }
-    };
-    for (let k = 0; k < 10; k++) worker();
   }
 
   /**
@@ -734,12 +804,7 @@ export class CardSwarm {
 
   /** The atlas and the part of it that holds card i: something to show before a sharper image has arrived. */
   thumb(i: number): { map: THREE.Texture; rect: THREE.Vector4 } {
-    const w = CardSwarm.CW / 4096,
-      h = CardSwarm.CH / 4096;
-    return {
-      map: this.tex,
-      rect: new THREE.Vector4((i % CardSwarm.COLS) * w, 1 - (Math.floor(i / CardSwarm.COLS) + 1) * h, w, h),
-    };
+    return { map: this.atlas.tex, rect: this.atlas.rect(i) };
   }
 
   /** Show card i from its own, sharper image (one card at a time: the one under the pointer). */
@@ -749,10 +814,10 @@ export class CardSwarm {
   }
 
   update(now: number, dt: number): void {
-    if (this.dirty && now - this.lastUpload > 0.35) {
-      this.tex.needsUpdate = true;
-      this.dirty = false;
-      this.lastUpload = now;
+    this.atlas.update(now);
+    if (this.seen !== this.atlas.version) {
+      this.seen = this.atlas.version;
+      this.aLoaded.needsUpdate = true;
     }
     let changed = 0;
     for (let i = 0; i < this.count; i++) {
@@ -769,5 +834,170 @@ export class CardSwarm {
       this.mesh.material.uniforms.uHeat.value = 1 - 0.35 * THREE.MathUtils.smoothstep(changed, 10, 250);
     }
     this.aHover.needsUpdate = true;
+  }
+}
+
+/**
+ * Up to `room` of the pool's cards in one draw call: the cards of an open deck. Their pictures are copied from the
+ * pool's sheet (nothing is fetched twice) onto a small sheet of their own, which costs a fraction of the big one to
+ * send to the graphics card (still some 40 ms: `assign` belongs at a click, not in the middle of a movement). `assign` says which cards of the pool they are. Every card can glow at its edge
+ * (`hover`) and be held back in the shade (`dim`).
+ */
+export class CardSheet {
+  readonly mesh: THREE.InstancedMesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  /** The cards' shadows (none on phones and tablets). */
+  readonly shadow: THREE.InstancedMesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null;
+  readonly hover: Float32Array;
+  readonly dim: Float32Array;
+  private pool: number[] = [];
+  private readonly loaded: Float32Array;
+  private readonly aHover: THREE.InstancedBufferAttribute;
+  private readonly aDim: THREE.InstancedBufferAttribute;
+  private readonly aLoaded: THREE.InstancedBufferAttribute;
+  private readonly tex: THREE.CanvasTexture;
+  private readonly ctx: CanvasRenderingContext2D;
+  private readonly cols: number;
+  /** A cell of this sheet, in pixels. */
+  private readonly cw: number;
+  private readonly ch: number;
+  private seen = -1;
+  private lastCopy = 0;
+
+  constructor(
+    private readonly atlas: CardAtlas,
+    room: number,
+    lite = false,
+  ) {
+    // phones and tablets show the cards smaller: their sheet is smaller too
+    const k = lite ? 0.75 : 1;
+    this.cw = Math.round(CardAtlas.CW * k);
+    this.ch = Math.round(CardAtlas.CH * k);
+    this.cols = Math.min(10, room);
+    const rows = Math.ceil(room / this.cols);
+    const canvas = document.createElement("canvas");
+    canvas.width = this.cols * this.cw;
+    canvas.height = rows * this.ch;
+    this.ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+    this.ctx.fillStyle = "#000";
+    this.ctx.fillRect(0, 0, canvas.width, canvas.height);
+    this.tex = new THREE.CanvasTexture(canvas);
+    this.tex.colorSpace = THREE.SRGBColorSpace;
+    this.tex.anisotropy = 8;
+    const geo = cardGeometry(lite ? 2 : 4);
+    const cell = new Float32Array(room * 2);
+    const seed = new Float32Array(room);
+    for (let i = 0; i < room; i++) {
+      cell[i * 2] = i % this.cols;
+      cell[i * 2 + 1] = Math.floor(i / this.cols);
+      seed[i] = (i * 0.618) % 1;
+    }
+    this.hover = new Float32Array(room);
+    this.dim = new Float32Array(room);
+    this.loaded = new Float32Array(room);
+    this.aHover = new THREE.InstancedBufferAttribute(this.hover, 1);
+    this.aDim = new THREE.InstancedBufferAttribute(this.dim, 1);
+    this.aLoaded = new THREE.InstancedBufferAttribute(this.loaded, 1);
+    const aDiss = new THREE.InstancedBufferAttribute(new Float32Array(room), 1);
+    geo.setAttribute("aCell", new THREE.InstancedBufferAttribute(cell, 2));
+    geo.setAttribute("aSeed", new THREE.InstancedBufferAttribute(seed, 1));
+    geo.setAttribute("aFoil", new THREE.InstancedBufferAttribute(new Float32Array(room), 1));
+    geo.setAttribute("aDiss", aDiss);
+    geo.setAttribute("aHover", this.aHover);
+    geo.setAttribute("aDim", this.aDim);
+    geo.setAttribute("aLoaded", this.aLoaded);
+    const mat = swarmMaterial(atlas, true);
+    mat.uniforms.uAtlas.value = this.tex;
+    mat.uniforms.uCell.value = new THREE.Vector2(1 / this.cols, 1 / rows);
+    // no card of a deck sinks into the dark for being far back
+    (mat.uniforms.uFade.value as THREE.Vector3).set(1e4, 1, 2e4);
+    this.mesh = new THREE.InstancedMesh(geo, mat, room);
+    this.mesh.count = 0;
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 60);
+    if (lite) this.shadow = null;
+    else {
+      const shadowGeo = shadowGeometry(0.14);
+      shadowGeo.setAttribute("aDiss", aDiss);
+      this.shadow = new THREE.InstancedMesh(shadowGeo, shadowMaterial(0.14, 0.5, true), room);
+      this.shadow.count = 0;
+      this.shadow.instanceMatrix = this.mesh.instanceMatrix;
+      this.shadow.frustumCulled = false;
+      this.shadow.renderOrder = -1;
+      this.shadow.raycast = () => {};
+      this.mesh.add(this.shadow);
+    }
+  }
+
+  get count(): number {
+    return this.pool.length;
+  }
+
+  /** Copies onto this sheet the pictures that have arrived in the pool's since the last time. */
+  private copy(): boolean {
+    let any = false;
+    const from = this.atlas.tex.image as HTMLCanvasElement;
+    for (let i = 0; i < this.pool.length; i++) {
+      const p = this.pool[i];
+      if (this.loaded[i] || !this.atlas.loaded[p]) continue;
+      this.ctx.drawImage(
+        from,
+        (p % CardAtlas.COLS) * CardAtlas.CW,
+        Math.floor(p / CardAtlas.COLS) * CardAtlas.CH,
+        CardAtlas.CW,
+        CardAtlas.CH,
+        (i % this.cols) * this.cw,
+        Math.floor(i / this.cols) * this.ch,
+        this.cw,
+        this.ch,
+      );
+      this.loaded[i] = 1;
+      any = true;
+    }
+    this.seen = this.atlas.version;
+    if (any) {
+      this.tex.needsUpdate = true;
+      this.aLoaded.needsUpdate = true;
+    }
+    return any;
+  }
+
+  /** Which cards of the pool these are now, in order. */
+  assign(pool: number[]): void {
+    this.pool = pool.slice(0, this.hover.length);
+    this.hover.fill(0);
+    this.dim.fill(0);
+    this.loaded.fill(0);
+    this.aLoaded.needsUpdate = true;
+    this.mesh.count = this.pool.length;
+    if (this.shadow) this.shadow.count = this.pool.length;
+    this.mesh.material.uniforms.uDetailId.value = -1;
+    this.copy();
+  }
+
+  /** This sheet and the part of it that holds card i: something to show before a sharper image has arrived. */
+  thumb(i: number): { map: THREE.Texture; rect: THREE.Vector4 } {
+    const w = 1 / this.cols,
+      h = this.ch / (this.tex.image as HTMLCanvasElement).height;
+    return {
+      map: this.tex,
+      rect: new THREE.Vector4((i % this.cols) * w, 1 - (Math.floor(i / this.cols) + 1) * h, w, h),
+    };
+  }
+
+  /** Show card i from its own, sharper image (one card at a time); -1 for none. */
+  setDetail(i: number, tex: THREE.Texture | null): void {
+    if (tex) this.mesh.material.uniforms.uDetail.value = tex;
+    this.mesh.material.uniforms.uDetailId.value = i;
+  }
+
+  update(now: number): void {
+    // pictures still arriving are taken over a few at a time, not one upload for each
+    if (this.seen !== this.atlas.version && Math.abs(now - this.lastCopy) > 1.2) {
+      this.lastCopy = now;
+      this.copy();
+    }
+    this.aHover.needsUpdate = true;
+    this.aDim.needsUpdate = true;
   }
 }
