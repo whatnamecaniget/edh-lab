@@ -88,6 +88,8 @@ let error = $state("");
 let vw = $state(1440);
 /** Touch screens: no hover, no keyboard, so the copy and the gestures change. */
 let coarse = $state(false);
+/** The pointer is over the scene, not over the panel or a bar: a card's hover label is shown only then. */
+let overScene = $state(false);
 let filtersOpen = $state(false);
 let aboutOpen = $state(false);
 let aboutBtn = $state<HTMLButtonElement | null>(null);
@@ -212,6 +214,38 @@ function remember(node: HTMLElement, key: string) {
   node.addEventListener("scroll", on, { passive: true });
   return { destroy: () => node.removeEventListener("scroll", on) };
 }
+/**
+ * The fades at the ends of a scrolling part, so it is plain that there is more: the one at the head grows as the part is
+ * scrolled, the one at the foot shrinks to nothing at the end, so the last row is never left half faded. Only the two
+ * depths (px) are set, and only when they change: no layout is touched.
+ */
+function fades(node: HTMLElement, axis: "x" | "y" = "y") {
+  const full = axis === "y" ? 17 : 24;
+  let head = -1;
+  let tail = -1;
+  const set = () => {
+    const at = axis === "y" ? node.scrollTop : node.scrollLeft;
+    const room =
+      (axis === "y" ? node.scrollHeight - node.clientHeight : node.scrollWidth - node.clientWidth) - at;
+    const a = Math.round(Math.min(at, full * 0.8));
+    const z = Math.round(Math.min(Math.max(room, 0), full));
+    if (a === head && z === tail) return;
+    head = a;
+    tail = z;
+    node.style.setProperty("--fa", `${a}px`);
+    node.style.setProperty("--fz", `${z}px`);
+  };
+  set();
+  node.addEventListener("scroll", set, { passive: true });
+  const watch = new ResizeObserver(set);
+  watch.observe(node);
+  return {
+    destroy: () => {
+      node.removeEventListener("scroll", set);
+      watch.disconnect();
+    },
+  };
+}
 /** The guide's index marks the section that is being read. */
 function guideScroll(e: Event) {
   const body = e.currentTarget as HTMLElement;
@@ -234,6 +268,28 @@ function guideJump(e: MouseEvent, id: string) {
     top: to.offsetTop,
     behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
   });
+}
+/**
+ * A finger is wider than a name in the guide's text (about 25 px tall): a tap that lands on no button, within 10 px of one,
+ * counts for the nearest. A tap on a name itself is never taken from it, which a bigger invisible box would do between two
+ * names on lines under each other.
+ */
+function nearChip(e: MouseEvent) {
+  if (!coarse || (e.target as HTMLElement).closest("button")) return;
+  let best: HTMLElement | null = null;
+  let least = 10.5;
+  for (const c of (e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(".g-chip")) {
+    const r = c.getBoundingClientRect();
+    const d = Math.hypot(
+      Math.max(r.left - e.clientX, 0, e.clientX - r.right),
+      Math.max(r.top - e.clientY, 0, e.clientY - r.bottom),
+    );
+    if (d < least) {
+      least = d;
+      best = c;
+    }
+  }
+  best?.click();
 }
 /** The punctuation a run of the guide's text begins with. */
 const punct = (s: GuideSegment | undefined) => (s && !s.card ? (/^[.,;:!?)]+/.exec(s.text)?.[0] ?? "") : "");
@@ -507,7 +563,7 @@ function enterWith(sound: boolean) {
 <svelte:head><title>EDH Playground (3D draft)</title></svelte:head>
 
 <div class="world" class:station={hud.phase === "station"} class:passing={hud.passing} class:coarse class:decked={hud.phase === "station" && hud.station === 2 && (hud.panel?.kind === "deckopen" || hud.panel?.kind === "card")}>
-	<canvas bind:this={canvas} aria-label="The hall, drawn in 3D" onpointermove={move} onpointerdown={down} onpointerup={up} onpointercancel={() => (drag = null)} onclick={click} onwheel={(e) => world?.wheel(e.deltaY)}></canvas>
+	<canvas bind:this={canvas} aria-label="The hall, drawn in 3D" onpointerenter={() => (overScene = true)} onpointerleave={() => (overScene = false)} onpointermove={move} onpointerdown={down} onpointerup={up} onpointercancel={() => (drag = null)} onclick={click} onwheel={(e) => world?.wheel(e.deltaY)}></canvas>
 
 	<!-- one gold line carries the loading and stays as the rule over the way in -->
 	{#if hud.phase === "loading" || hud.phase === "gate" || hud.phase === "intro"}
@@ -705,7 +761,12 @@ function enterWith(sound: boolean) {
 	{/if}
 	{#if hud.phase === "station"}
 		{#each hud.anchors as a}
-			<div class="anchor" class:start={a.side === "start"} class:on={a.on} style="left:{a.x}px; top:{a.y}px{a.tone ? `; --tone:${a.tone}` : ''}"><span>{a.text}</span>{#if a.sub}<small>{a.sub}</small>{/if}</div>
+			{#if a.tip}
+				<!-- the card under the pointer: its name, type and cost (the same is in the panel once it is held up) -->
+				{#if overScene}<div class="tip" class:below={a.y < 140} style="--x:{a.x}px; left:{a.x}px; top:{a.y + (a.y < 140 ? (a.drop ?? 0) : 0)}px" aria-hidden="true"><b>{a.text}</b><span>{a.sub}{#if a.cost}<em>{a.cost}</em>{/if}</span></div>{/if}
+			{:else}
+				<div class="anchor" class:start={a.side === "start"} class:on={a.on} style="left:{a.x}px; top:{a.y}px{a.tone ? `; --tone:${a.tone}` : ''}"><span>{a.text}</span>{#if a.sub}<small>{a.sub}</small>{/if}</div>
+			{/if}
 		{/each}
 	{/if}
 
@@ -719,7 +780,7 @@ function enterWith(sound: boolean) {
 		{@const ids = pips(p.ci)}
 		<aside class="panel sheet k-{p.kind}" class:open={!!hud.panel} class:reading={p.kind === "deckopen" && deckTab !== "cards"} inert={!hud.panel} aria-label="Details" bind:this={panelEl}>
 			<header class="p-head">
-				<h2>{p.title}</h2>
+				<h2 title={p.kind === "deckopen" ? p.title : undefined}>{p.title}</h2>
 				{#if closable}
 					<button class="icon" aria-label="Close" title="Close" aria-keyshortcuts="Escape" onclick={() => world?.panelAction("Close")}>
 						<svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><path d="m4.75 4.75 8.5 8.5m0-8.5-8.5 8.5" /></svg>
@@ -738,7 +799,7 @@ function enterWith(sound: boolean) {
 				</div>
 				<div class="d-view v-{tab}" id="deck-view" role="tabpanel" aria-labelledby="deck-tab-{tab}">
 					{#if tab === "cards"}
-						<div class="d-scroll" use:remember={"cards"}>
+						<div class="d-scroll" use:remember={"cards"} use:fades>
 						<div class="seg" role="group" aria-label="Layout">
 							{#each DECK_LAYOUTS as [m, label]}
 								<button class:on={deck.layout === m} aria-pressed={deck.layout === m} onclick={() => world?.command("layout", m)}>{label}</button>
@@ -759,7 +820,7 @@ function enterWith(sound: boolean) {
 					{:else if tab === "breakdown"}
 						{@const b = deck.breakdown}
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-						<div class="d-scroll" tabindex="0" role="group" aria-label="Breakdown" use:remember={"breakdown"}>
+						<div class="d-scroll" tabindex="0" role="group" aria-label="Breakdown" use:remember={"breakdown"} use:fades>
 							<section class="b-part">
 								<h3>Mana curve</h3>
 								<div class="b-curve" class:picked={deck.highlight?.startsWith("mv:")} role="group" aria-label="Mana curve, by mana value">
@@ -836,13 +897,13 @@ function enterWith(sound: boolean) {
 						</div>
 					{:else if tab === "guide"}
 						{@const g = deck.guide}
-						<nav class="g-index" aria-label="Guide sections">
+						<nav class="g-index" aria-label="Guide sections" use:fades={"x"}>
 							{#each g.sections as s}
 								<button class:on={guideAt === s.id} aria-current={guideAt === s.id ? "true" : undefined} onclick={(e) => guideJump(e, s.id)}>{s.short}</button>
 							{/each}
 						</nav>
-						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-						<div class="d-scroll g-body" tabindex="0" role="group" aria-label="Guide" use:remember={"guide"} onscroll={guideScroll}>
+						<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+						<div class="d-scroll g-body" tabindex="0" role="group" aria-label="Guide" use:remember={"guide"} use:fades onscroll={guideScroll} onclick={nearChip}>
 							{#each g.sections as s}
 								<section data-id={s.id} aria-labelledby="g-{s.id}">
 									<h3 id="g-{s.id}">{s.title}</h3>
@@ -871,7 +932,7 @@ function enterWith(sound: boolean) {
 					{:else if tab === "stats"}
 						{@const sim = deck.stats}
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-						<div class="d-scroll" tabindex="0" role="group" aria-label="Stats" use:remember={"stats"}>
+						<div class="d-scroll" tabindex="0" role="group" aria-label="Stats" use:remember={"stats"} use:fades>
 							{#if sim}
 								{@const top = Math.max(0.05, Math.ceil(Math.max(...sim.killTurns) / 0.05 - 1e-9) * 0.05)}
 								{@const mid = sim.medianKillTurn - sim.firstTurn}
@@ -1981,6 +2042,70 @@ function enterWith(sound: boolean) {
 		color: var(--gold-hi);
 	}
 
+	/* the card under the pointer: a small dark-glass label above it (below it near the top bar), kept on the screen by its own
+	   width: the shift is the centred one, held between the two edges */
+	.tip {
+		position: absolute;
+		z-index: 3;
+		width: max-content;
+		max-width: min(19rem, calc(100vw - 1rem));
+		box-sizing: border-box;
+		padding: 0.45rem 0.7rem 0.5rem;
+		border: 1px solid var(--line);
+		border-radius: var(--r-ctl);
+		background: var(--glass);
+		backdrop-filter: var(--blur);
+		box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+		pointer-events: none;
+		--shift: min(max(-50%, calc(0.5rem - var(--x))), calc(100vw - 0.5rem - var(--x) - 100%));
+		transform: translate(var(--shift), calc(-100% - 10px));
+		animation: tip-in 0.14s ease-out;
+	}
+	.tip.below {
+		transform: translate(var(--shift), 10px);
+	}
+	.tip b {
+		display: block;
+		font-size: 0.875rem;
+		font-weight: 600;
+		line-height: 1.25;
+		color: var(--text);
+	}
+	.tip span {
+		display: flex;
+		justify-content: space-between;
+		gap: 0.8rem;
+		margin-top: 0.15rem;
+		font-size: 0.75rem;
+		line-height: 1.3;
+		color: var(--muted);
+	}
+	.tip em {
+		flex: none;
+		font-style: normal;
+		font-variant-numeric: tabular-nums;
+		color: var(--gold-hi);
+	}
+	@keyframes tip-in {
+		from {
+			opacity: 0;
+		}
+	}
+	/* a finger has nothing to hover with */
+	.world.coarse .tip {
+		display: none;
+	}
+	@media (hover: none) {
+		.tip {
+			display: none;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.tip {
+			animation: none;
+		}
+	}
+
 	/* the panel beside (or under) the scene */
 	.panel {
 		position: absolute;
@@ -2028,6 +2153,15 @@ function enterWith(sound: boolean) {
 		line-height: 1.2;
 		letter-spacing: -0.01em;
 		text-wrap: balance;
+	}
+	/* an open deck's name keeps to two lines (the whole of it is the title attribute) */
+	.panel.k-deckopen h2 {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+		overflow-wrap: anywhere;
 	}
 	.panel dl {
 		margin: 0.9rem 0 0;
@@ -2248,8 +2382,8 @@ function enterWith(sound: boolean) {
 		/* room for a focus ring at its edges, and the scroll bar stands in the panel's margin */
 		margin: -0.25rem -0.9rem -0.25rem -0.25rem;
 		padding: 0.25rem 0.9rem 1.1rem 0.25rem;
-		/* what runs on below fades out, so a cut line is never mistaken for the end */
-		mask-image: linear-gradient(#000 calc(100% - 1.1rem), transparent);
+		/* what runs on above or below fades out, so a cut line is never mistaken for the end (the depths: see fades) */
+		mask-image: linear-gradient(transparent, #000 var(--fa, 0px), #000 calc(100% - var(--fz, 1.1rem)), transparent);
 	}
 	.d-view h3 {
 		margin: 0 0 0.6rem;
@@ -2603,6 +2737,8 @@ function enterWith(sound: boolean) {
 		padding: 0.15rem 0;
 		overflow-x: auto;
 		scrollbar-width: none;
+		/* the strip runs on past the edge on a narrow screen: its ends fade where there is more (see fades) */
+		mask-image: linear-gradient(90deg, transparent, #000 var(--fa, 0px), #000 calc(100% - var(--fz, 0px)), transparent);
 	}
 	.g-index button {
 		flex: none;
@@ -3383,6 +3519,22 @@ function enterWith(sound: boolean) {
 	}
 	.world.coarse .g-body {
 		line-height: 1.85;
+	}
+	/* the mana curve's columns are eight in a row: on a phone they reach into the sheet's margin and take a hit slop, so
+	   each is 44 px wide where the sheet is wide enough for it (the bars stay as wide as they were) */
+	.world.coarse .b-curve {
+		margin-inline: -0.25rem -0.9rem;
+	}
+	.world.coarse .b-plot {
+		padding: 0 3px;
+	}
+	.world.coarse .b-col {
+		position: relative;
+	}
+	.world.coarse .b-col::after {
+		content: "";
+		position: absolute;
+		inset: 0 -1px;
 	}
 	/* interface motion only: the scene keeps moving */
 	@media (prefers-reduced-motion: reduce) {

@@ -180,6 +180,9 @@ function textWidth(text: string, px: number, weight: number): number {
   return w;
 }
 
+/** A mana cost in plain text: "{2}{G}{G}" is "2GG" (a double-faced card's front). */
+const plainCost = (mc: string): string => mc.split(" // ")[0].replace(/\{([^}]+)\}/g, "$1");
+
 /** Pixels of the width the panel takes beside the table, with its margin (the page's CSS). */
 const panelTakes = (w: number, h: number) =>
   h <= 500 ? Math.min(340, w * 0.44) + 13 : Math.min(380, w * 0.86) + 32;
@@ -371,6 +374,19 @@ export function decksStation(
   /** How much of the table's height shows above the sheet on an upright screen, in card widths. */
   let seen = 1e3;
   const pileArt = new Map<string, Promise<THREE.Texture>>();
+
+  /** The hover label: one anchor, changed in place, so a pointer moving over the cards makes no garbage. */
+  const tipAt = new THREE.Vector3();
+  const tipAnchor: Anchor = { pos: tipAt, text: "", tip: true };
+  /** The label for a card standing at (x, y) of the table with the scale s: above its top edge. */
+  const tipFor = (c: DeckCard, x: number, y: number, s: number): Anchor => {
+    table.localToWorld(tipAt.set(x, y + (CARD_H / 2) * s + 0.05, 0));
+    tipAnchor.text = c.card.n.split(" // ")[0];
+    tipAnchor.sub = shortType(c.card.t);
+    tipAnchor.cost = plainCost(c.card.mc);
+    tipAnchor.drop = CARD_H * s * pxPer;
+    return tipAnchor;
+  };
 
   const closedPanel = (i: number): Panel => {
     const d = decks[i];
@@ -1260,6 +1276,18 @@ export function decksStation(
         else
           put(e.cur.x + 0.68 * e.cur.s, e.cur.y - 0.5 * e.cur.s, { text: `× ${e.card.qty}`, side: "start" });
       });
+      // the card under the pointer says what it is (a finger has no pointer: no label)
+      if (!ctx.touch()) {
+        const e = overExtra >= 0 ? extras[overExtra] : null;
+        if (e?.card) out.push(tipFor(e.card, e.cur.x, e.cur.y, e.cur.s));
+        else if (overCard >= 0 && cards[overCard]) {
+          const h = sheet.hover[overCard];
+          const c = now[overCard];
+          out.push(
+            tipFor(cards[overCard], c.x, c.y + (l.mode === "curve" ? 0 : h * 0.12), c.s * (1 + h * 0.1)),
+          );
+        }
+      }
       return out;
     },
   };

@@ -92,6 +92,14 @@ export interface Anchor {
   /** A tint for its mark (a CSS colour), and whether it is the one picked. */
   tone?: string;
   on?: boolean;
+  /**
+   * A hover label for a card, drawn as a small panel above `pos` (the card's top edge): `text` is its name, `sub` its
+   * type line, `cost` its mana cost in plain text, and `drop` how far (px) the card reaches down from `pos`, so the
+   * page can set the label below it where there is no room above. A station keeps one such anchor and changes it in place.
+   */
+  tip?: boolean;
+  cost?: string;
+  drop?: number;
 }
 
 export interface Station {

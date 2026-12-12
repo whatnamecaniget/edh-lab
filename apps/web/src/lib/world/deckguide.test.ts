@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { ProtoCard, ProtoData } from "./cards";
 import { breakdown, guessCategory, manaValue, ROLE_TARGETS, roleHealth, sampleDeck } from "./deckdata";
-import { checkGuide, deckGuide, landOdds } from "./deckguide";
+import { checkGuide, deckGuide, finisherWhy, landOdds, MOST_SECTIONS } from "./deckguide";
 
 const data = JSON.parse(
   readFileSync(fileURLToPath(new URL("../../../static/proto/cards.json", import.meta.url)), "utf8"),
@@ -61,6 +61,142 @@ describe("the sample play guide", () => {
     expect(odds.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 10);
     // 7 * 34 / 99 lands on average
     expect(odds.reduce((a, p, k) => a + p * k, 0)).toBeCloseTo((7 * 34) / 99, 10);
+  });
+});
+
+const text = (parts: { text: string }[]) => parts.map((p) => p.text).join("");
+const decks = () => data.commanders.map((c, i) => sampleDeck(c, data, i));
+
+describe("the sample guide's accuracy", () => {
+  it("no card is named in more than two sections, the commander excepted", () => {
+    for (const deck of decks()) {
+      const where = new Map<string, Set<string>>();
+      for (const s of deckGuide(deck).sections)
+        for (const it of s.items)
+          for (const n of [it.card, ...it.parts.map((p) => p.card)])
+            if (n && n !== deck.commander.card.n) where.set(n, (where.get(n) ?? new Set()).add(s.id));
+      for (const [n, sections] of where)
+        expect(sections.size, `${deck.title}: ${n} in ${[...sections].join(", ")}`).toBeLessThanOrEqual(
+          MOST_SECTIONS,
+        );
+    }
+  });
+
+  it("the key turns only name cards whose mana value fits the turns", () => {
+    const reach: Record<string, number> = {
+      "Turns 1 to 2": 3,
+      "Turns 3 to 4": 5,
+      "Turns 5 to 6": 7,
+      "Turn 7 and on": 9,
+    };
+    for (const deck of decks()) {
+      const turns = deckGuide(deck).sections.find((s) => s.id === "turns");
+      expect(turns?.items.map((it) => it.label)).toEqual(Object.keys(reach));
+      for (const it of turns?.items ?? [])
+        for (const p of it.parts) {
+          if (!p.card || p.card === deck.commander.card.n) continue;
+          const card = deck.cards.find((c) => c.card.n === p.card);
+          expect(card?.mv, `${deck.title}: ${p.card} in ${it.label}`).toBeLessThanOrEqual(
+            reach[it.label ?? ""],
+          );
+        }
+    }
+  });
+
+  it("a very expensive commander is not told to land in turns 5 to 6, and the guide says how it gets cast", () => {
+    const at = data.commanders.findIndex((c) => manaValue(c.mc) >= 8);
+    expect(at, "Ghalta is among the sample commanders").toBeGreaterThanOrEqual(0);
+    const deck = sampleDeck(data.commanders[at], data, at);
+    const turns = deckGuide(deck).sections.find((s) => s.id === "turns")?.items ?? [];
+    const say = (label: string) => text(turns.find((it) => it.label === label)?.parts ?? []);
+    expect(say("Turns 5 to 6")).not.toContain(deck.commander.card.n);
+    expect(say("Turns 5 to 6")).not.toContain("comes down around now");
+    expect(say("Turn 7 and on")).toContain(
+      `costs ${deck.commander.mv} mana on paper, but its own text makes it cheaper`,
+    );
+    // one that fits the middle turns is still told so
+    const six = data.commanders.findIndex((c) => manaValue(c.mc) === 6);
+    const mid = sampleDeck(data.commanders[six], data, six);
+    const midTurns = deckGuide(mid).sections.find((s) => s.id === "turns")?.items ?? [];
+    expect(text(midTurns.find((it) => it.label === "Turns 5 to 6")?.parts ?? [])).toContain(
+      "comes down around now (6 mana)",
+    );
+  });
+
+  it("a card is only called a finisher when its type, mana value or rules text say so", () => {
+    for (const deck of decks()) {
+      const g = deckGuide(deck);
+      const closing = g.sections
+        .filter((s) => s.id !== "cards")
+        .flatMap((s) => s.items)
+        .filter((it) => /closes? the game/.test(text(it.parts)) && !it.label?.startsWith("Turns 5"));
+      for (const it of closing) {
+        // the cards just before the words "close the game"
+        const at = it.parts.findIndex((p) => /closes? the game/.test(p.text));
+        for (
+          let k = at - 1;
+          k >= 0 && (it.parts[k].card || /^( and |, | or )$/.test(it.parts[k].text));
+          k--
+        ) {
+          const name = it.parts[k].card;
+          if (!name) continue;
+          const card = deck.cards.find((c) => c.card.n === name);
+          expect(finisherWhy(card as NonNullable<typeof card>), `${deck.title}: ${name}`).not.toBe("");
+        }
+      }
+      for (const note of g.sections.find((s) => s.id === "cards")?.items ?? [])
+        if (/ends the game/.test(text(note.parts))) {
+          const card = deck.cards.find((c) => c.card.n === note.card);
+          expect(finisherWhy(card as NonNullable<typeof card>), `${deck.title}: ${note.card}`).not.toBe("");
+        }
+    }
+    // Etali's Pinnacle Monk is a five-mana creature with no way to end a game in its text
+    const monk = decks()
+      .flatMap((d) => d.cards)
+      .find((c) => c.card.n.startsWith("Pinnacle Monk"));
+    expect(monk).toBeDefined();
+    expect(finisherWhy(monk as NonNullable<typeof monk>)).toBe("");
+  });
+
+  it("the guide counts creatures by type, says so, and the Breakdown's type bar agrees", () => {
+    for (const deck of decks()) {
+      const plan = deckGuide(deck).sections.find((s) => s.id === "plan");
+      const first = text(plan?.items[0].parts ?? []);
+      const group = deck.categories.find((c) => c.id === "creatures")?.count ?? 0;
+      expect(first).toContain(`${deck.counts.creatures} creature card`);
+      if (group !== deck.counts.creatures) expect(first).toContain(`(${group} in the Creatures group)`);
+      const bar = breakdown(deck).types.find((t) => t.type === "Creature");
+      expect(bar).toMatchObject({ name: "Creature cards", count: deck.counts.creatures });
+    }
+  });
+});
+
+describe("the sample categories", () => {
+  const card = (name: string): ProtoCard => {
+    const c = data.cards.find((x) => x.n === name);
+    if (!c) throw new Error(`${name} is not in the sample pool`);
+    return c;
+  };
+  it("a card is not removal because its text says damage or exile somewhere else", () => {
+    expect(guessCategory(card("Aetherflux Reservoir"))).toBe("utility");
+    expect(guessCategory(card("Ephemerate"))).toBe("utility");
+    expect(guessCategory(card("Conjurer's Closet"))).toBe("utility");
+    expect(guessCategory(card("Lightning Bolt"))).toBe("removal");
+    expect(guessCategory(card("Swords to Plowshares"))).toBe("removal");
+    expect(guessCategory(card("Reclamation Sage"))).toBe("removal");
+  });
+  it("a spell that is a land on its back is read by its front", () => {
+    expect(guessCategory(card("Malakir Rebirth // Malakir Mire"))).not.toBe("ramp");
+    expect(guessCategory(card("Fell the Profane // Fell Mire"))).toBe("removal");
+  });
+  it("treasure from a draw spell, and a wipe that says 'each creature gets', are read by what they do", () => {
+    expect(guessCategory(card("Big Score"))).toBe("draw");
+    expect(guessCategory(card("The Meathook Massacre"))).toBe("wipes");
+    expect(guessCategory(card("Damnation"))).toBe("wipes");
+    expect(guessCategory(card("Sol Ring"))).toBe("ramp");
+  });
+  it("every sample deck still has a hundred cards", () => {
+    for (const deck of decks()) expect(deck.counts.cards).toBe(100);
   });
 });
 

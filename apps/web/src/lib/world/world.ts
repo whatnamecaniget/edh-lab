@@ -68,6 +68,9 @@ export interface Hud {
     side?: "start";
     tone?: string;
     on?: boolean;
+    tip?: boolean;
+    cost?: string;
+    drop?: number;
   }[];
 }
 
@@ -441,6 +444,9 @@ export class World {
             side: a.side,
             tone: a.tone,
             on: a.on,
+            tip: a.tip,
+            cost: a.cost,
+            drop: a.drop,
           };
         });
         // told to the page only when a label has moved
@@ -453,7 +459,9 @@ export class World {
               Math.abs(a.y - was[k].y) > 0.25 ||
               a.text !== was[k].text ||
               a.sub !== was[k].sub ||
-              a.on !== was[k].on,
+              a.on !== was[k].on ||
+              a.cost !== was[k].cost ||
+              Math.abs((a.drop ?? 0) - (was[k].drop ?? 0)) > 0.5,
           )
         ) {
           this.hud = { ...this.hud, anchors };

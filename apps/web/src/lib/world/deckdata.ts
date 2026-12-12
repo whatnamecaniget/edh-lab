@@ -218,7 +218,7 @@ export function roleHealth(id: CategoryId, count: number, target: RoleTarget): R
 }
 
 const TYPE_LOOK: Record<CardType, [string, string]> = {
-  Creature: ["Creatures", "#63c07a"],
+  Creature: ["Creature cards", "#63c07a"],
   Planeswalker: ["Planeswalkers", "#f6d7a0"],
   Instant: ["Instants", "#5f96ea"],
   Sorcery: ["Sorceries", "#e2583e"],
@@ -363,10 +363,17 @@ const typeOf = (c: ProtoCard): CardType => {
  */
 export function guessCategory(c: ProtoCard): CategoryId {
   if (isLand(c)) return "lands";
-  const x = c.x.toLowerCase();
+  // a double-faced card is read by its front face: a spell that is a land on its back is not mana
+  // (reminder text left out: "Treasure" explains itself in brackets, and says "Add one mana")
+  const x = c.x
+    .split("\n//\n")[0]
+    .replace(/\([^)]*\)/g, "")
+    .toLowerCase();
   const creature = /Creature/.test(front(c.t));
+  // an instant or a sorcery does its work when it is cast; a permanent, only through its own triggers and abilities
+  const spell = /\b(Instant|Sorcery)\b/.test(front(c.t));
   if (
-    /(destroy|exile) all |all creatures get -|damage to each (creature|other creature)|each (player|opponent) sacrifices (all|every)/.test(
+    /(destroy|exile) all |(all|each) creatures? gets? -|damage (equal to [^.]*)?to each (other )?creature|each (player|opponent) sacrifices (all|every)/.test(
       x,
     )
   )
@@ -374,22 +381,32 @@ export function guessCategory(c: ProtoCard): CategoryId {
   if (/search your library for (a|up to \w+) (basic )?(land|forest|plains|island|swamp|mountain)/.test(x))
     return "ramp";
   if (/search your library/.test(x)) return "tutors";
+  // a target you do not control: "exile target creature you control" is a blink, not removal
+  const hits =
+    /(destroy|exile|counter) target(?![^.]*\byou control)|shuffles? it into (its owner's|their) library/;
+  const burns = /damage to (any )?target|target (creature|player|opponent) .*sacrifices/;
+  const bounce = /return target [^.]*to its owner's hand/;
+  if (!creature && spell && (hits.test(x) || burns.test(x) || bounce.test(x))) return "removal";
   if (
     !creature &&
-    /(destroy|exile|counter) target|damage to (any )?target|target (creature|player|opponent) .*sacrifices/.test(
-      x,
-    )
+    !spell &&
+    // a permanent: a trigger when it enters or attacks, or an ability with a cost before the colon
+    (/\b(enters|attacks)\b[^.]*(destroy|exile) target(?![^.]*\byou control)/.test(x) ||
+      /\{[^}]+\}[^.]*: [^.]*(destroy|exile) target(?![^.]*\byou control)|(\{t\}|sacrifice a creature): [^.]*damage to (any )?target/.test(
+        x,
+      ))
   )
     return "removal";
   if (
-    /add \{|add (one|two|three|x) mana|treasure token|put (a|that|up to \w+) land cards? .*onto the battlefield/.test(
+    /adds? (an additional )?\{|adds? (one|two|three|x) mana|adds? an additional|additional land|put (a|that|up to \w+) land cards? .*onto the battlefield/.test(
       x,
-    )
+    ) ||
+    (/treasure token/.test(x) && !(!creature && /draws? (a|two|three|four|x|\w+) cards?/.test(x)))
   )
     return "ramp";
   if (!creature && /draws? (a|two|three|four|x|that many|\w+) cards?|draw cards/.test(x)) return "draw";
   if (creature && /whenever .* draw (a|two) cards?|: draw (a|two) cards?/.test(x)) return "draw";
-  if (creature && /(destroy|exile) target/.test(x)) return "removal";
+  if (creature && /(destroy|exile) target(?![^.]*\byou control)/.test(x)) return "removal";
   if (creature) return "creatures";
   return "utility";
 }
