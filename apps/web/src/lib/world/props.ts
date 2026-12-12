@@ -73,65 +73,6 @@ export function carvedDrum(o: {
   return geo;
 }
 
-/** Up the pillar picture: where the gold of each rune band starts and ends, as measured on it. */
-const BAND_GOLD = [
-  [0.704, 0.798],
-  [0.455, 0.547],
-  [0.204, 0.297],
-];
-/** The plain fluted stone from the top band up, round the picture's edge, to the lowest one. */
-export const CARVED_PLAIN: readonly [number, number] = [0.801, 1.201];
-/** One of the three gold rune bands (0 to 2) with a lip of stone above and below it. */
-export const carvedBand = (k: number, lip = 0.012): [number, number] => [
-  BAND_GOLD[k][0] - lip,
-  BAND_GOLD[k][1] + lip,
-];
-
-/**
- * The four upright sides of a box in the pillars' carved stone (use it with `carvedStone`), from `y0` up to `y1`,
- * showing the picture between the heights `v` at its true proportions. `turn` is the place along the picture (0 to 1)
- * at the middle of the front (+z); the picture runs on round the box and meets itself at the back left corner.
- */
-export function carvedSides(o: {
-  width: number;
-  depth: number;
-  y0: number;
-  y1: number;
-  v: readonly [number, number];
-  turn?: number;
-}): THREE.BufferGeometry {
-  const w = o.width / 2,
-    d = o.depth / 2;
-  const tile = (o.y1 - o.y0) / (o.v[1] - o.v[0]);
-  // each side: where it starts and ends as seen from outside, its normal, and how far round the box it starts
-  const sides: [number, number, number, number, number, number, number][] = [
-    [-w, d, w, d, 0, 1, -w],
-    [w, d, w, -d, 1, 0, w],
-    [w, -d, -w, -d, 0, -1, w + o.depth],
-    [-w, -d, -w, d, -1, 0, -w - o.depth],
-  ];
-  const pos: number[] = [],
-    nor: number[] = [],
-    uv: number[] = [],
-    index: number[] = [];
-  sides.forEach(([x0, z0, x1, z1, nx, nz, run], k) => {
-    const u0 = ((o.turn ?? 0) + run / tile) / PILLAR_REPEAT[0];
-    const u1 = u0 + Math.hypot(x1 - x0, z1 - z0) / tile / PILLAR_REPEAT[0];
-    const v0 = o.v[0] / PILLAR_REPEAT[1],
-      v1 = o.v[1] / PILLAR_REPEAT[1];
-    pos.push(x0, o.y0, z0, x1, o.y0, z1, x1, o.y1, z1, x0, o.y1, z0);
-    uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
-    for (let i = 0; i < 4; i++) nor.push(nx, 0, nz);
-    index.push(k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3);
-  });
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
-  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  geo.setIndex(index);
-  return geo;
-}
-
 /** One of the hall's cut gems (0 to 4: W U B R G) with its glint and glow, hanging in the air. */
 export class Jewel {
   readonly mesh: THREE.Mesh<THREE.IcosahedronGeometry, THREE.ShaderMaterial>;
