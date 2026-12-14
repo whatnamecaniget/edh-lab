@@ -301,8 +301,8 @@ const TABLET_PARS = /* glsl */ `
           #else
           float fine = max(band, 1.0 - smoothstep(0.265, 0.285, rm));
           float wire = line;
-          // only a tablet that burns pays for it
-          if (uTabA.y > 0.001 && fine < 0.999) wire = mix(tabWire(uv, tabMask.z), line, fine);
+          // only a tablet that burns or flares pays for it (a branch on uniforms, so the texture reads keep their derivatives)
+          if (uTabA.y > 0.001 || uTabB.x > 0.001) wire = mix(tabWire(uv, tabMask.z), line, fine);
           #endif
           // the wire's heart is a little hotter; the rest of it and its spill keep the gem's colour
           float core = wire * wire * (0.04 + 0.3 * head);
@@ -315,7 +315,7 @@ const TABLET_PARS = /* glsl */ `
           #else
           float tear = 0.45 + 1.1 * tabNoise(vec2(s * 34.0 - t * 7.0, x * 7.0 + ph));
           #endif
-          fire += mix(uTabCol, vec3(1.0, 0.84, 0.55), uTabB.y * (0.35 + 0.65 * line)) * (uTabB.x * (line + TAB_SPILL_FLARE * halo) * torn * tear * (1.0 + 0.4 * motif));
+          fire += mix(uTabCol, vec3(1.0, 0.84, 0.55), uTabB.y * (0.35 + 0.65 * line)) * (uTabB.x * (wire + TAB_SPILL_FLARE * halo) * torn * tear * (1.0 + 0.4 * motif));
           // held under a ceiling, hue kept, so the glow gathered round the lines stays the gem's colour and not white
           float top = max(fire.r, max(fire.g, fire.b));
           float cap = TAB_CEIL + 0.25 * uTabB.x;
