@@ -542,7 +542,7 @@ export class World {
     v.project(this.camera);
     // in a section the softness starts further back: cards stand well behind the middle and must stay sharp; in the
     // hall it is full only past the tablets, so the farthest of them are mildly soft and the hall keeps its depth
-    f.uRange.value.set(8, st ? 16 : 24);
+    f.uRange.value.set(st ? 8 : 6, st ? 16 : 13);
     f.uSubject.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5, ry / this.camera.aspect, ry);
     this.rackFocus(!st);
     if (this.passAt) {

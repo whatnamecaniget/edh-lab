@@ -2550,7 +2550,7 @@ const TABLET_FLARE = 3;
  * How much of the hall's fog lies over a tablet at rest and while its gem is under the pointer (the scene's own fog
  * is 1): at rest a little clearer than the stone round it, still far away; hovered it comes out of the fog.
  */
-const TABLET_FOG_REST = 0.7;
+const TABLET_FOG_REST = 1;
 const TABLET_FOG_HOVER = 0.3;
 const smooth = (x: number) => x * x * (3 - 2 * x);
 const DUST = new THREE.Color(0.5, 0.42, 0.36);
