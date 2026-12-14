@@ -679,12 +679,7 @@ class Sweep {
     // the farthest corner from the gem, in picture heights: where the growing front stops
     const [ax, ay] = shape.anchor;
     this.mesh.material.uniforms.uReach.value = Math.max(
-      ...[
-        [0, 0],
-        [1, 0],
-        [1, 1],
-        [0, 1],
-      ].map(([u, v]) => Math.hypot((u - ax) * SWEEP_ASPECT, v - ay)),
+      ...CORNERS.map(([u, v]) => Math.hypot((u - ax) * SWEEP_ASPECT, v - ay)),
     );
   }
 
@@ -710,15 +705,9 @@ class Sweep {
     const a = (-(s.turn + s.narrow * view.narrow) * Math.PI) / 180;
     const c = Math.cos(a),
       sn = Math.sin(a);
-    // screen point of a picture point at height h
-    const at = (pu: number, pv: number, h: number, out: THREE.Vector2) => {
-      const lx = (pu - s.anchor[0]) * SWEEP_ASPECT * h;
-      const ly = -(pv - s.anchor[1]) * h;
-      return out.set(gem.x + c * lx - sn * ly, gem.y + sn * lx + c * ly);
-    };
     // sized with the mark, then grown (to a limit) until it leaves the frame past its edge
     const base = s.height * view.r * (view.upright ? 0.6 : 1);
-    const one = at(s.exit[0], s.exit[1], 1, V2A).sub(gem);
+    const one = this.at(s.exit[0], s.exit[1], 1, gem, c, sn, V2A).sub(gem);
     const m = 0.06;
     let need = 0;
     if (s.edge === "left" && one.x < 0) need = (gem.x + view.aspect + m) / -one.x;
@@ -735,21 +724,43 @@ class Sweep {
     u.uGain.value = s.gain * (0.72 + 0.28 * this.lead) ** 1.4;
     // the carrier: the picture's corners, from just behind the gem toward the viewer at the far end
     const reach = u.uReach.value as number;
-    [
-      [0, 0],
-      [1, 0],
-      [1, 1],
-      [0, 1],
-    ].forEach(([pu, pv], i) => {
-      at(pu, pv, h, V2B);
+    // (no arrays or closures made here: it runs five times a frame)
+    for (let i = 0; i < 4; i++) {
+      const [pu, pv] = CORNERS[i];
+      this.at(pu, pv, h, gem, c, sn, V2B);
       const far = Math.hypot((pu - s.anchor[0]) * SWEEP_ASPECT, pv - s.anchor[1]) / reach;
       const z = Math.max(4, depth + 0.35 - s.push * far);
       view.unproject(V2B.x / view.aspect, V2B.y, z, V3A);
-      this.pos.set([V3A.x, V3A.y, V3A.z], i * 3);
-    });
+      this.pos[i * 3] = V3A.x;
+      this.pos[i * 3 + 1] = V3A.y;
+      this.pos[i * 3 + 2] = V3A.z;
+    }
     (this.mesh.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
   }
+
+  /** The screen point of a picture point at height h, the picture turned by (c, sn) round its gem. */
+  private at(
+    pu: number,
+    pv: number,
+    h: number,
+    gem: THREE.Vector2,
+    c: number,
+    sn: number,
+    out: THREE.Vector2,
+  ) {
+    const s = this.shape;
+    const lx = (pu - s.anchor[0]) * SWEEP_ASPECT * h;
+    const ly = -(pv - s.anchor[1]) * h;
+    return out.set(gem.x + c * lx - sn * ly, gem.y + sn * lx + c * ly);
+  }
 }
+/** The picture's corners (u, v). */
+const CORNERS: readonly (readonly [number, number])[] = [
+  [0, 0],
+  [1, 0],
+  [1, 1],
+  [0, 1],
+];
 const V2A = new THREE.Vector2();
 const V2B = new THREE.Vector2();
 const V3A = new THREE.Vector3();
