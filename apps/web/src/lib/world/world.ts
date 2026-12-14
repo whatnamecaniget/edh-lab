@@ -262,6 +262,8 @@ export class World {
     this.chaos.warm(this.renderer, this.scene, this.camera, tex.chaos);
     // the moving streams load behind the gate; their first frames go to the card as they arrive
     this.chaos.playClips(this.renderer, this.base, !!this.opts.lite);
+    // `?q=` can start on the lowest step, which never passes through setQuality
+    this.chaos.stills = this.quality >= QUALITY.length - 1;
     this.scene.remove(card);
     for (const { st, spare } of spares) {
       spare.visible = false;

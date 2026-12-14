@@ -285,7 +285,8 @@ export const STRIP_GAIN = [0.7, 0.9, 1.0, 0.95, 0.95];
  */
 const CLIP_NAMES = ["light", "water", "shadow", "fire", "growth"];
 const CLIP_KEY = [0.42, 0.42, 0.17, 0.42, 0.42];
-const CLIP_WARP = [0.5, 0.35, 0.35, 0.3, 0.35];
+/** Light's clip barely moves (its frames differ by under 1 in 255), so it keeps the still's full warp. */
+const CLIP_WARP = [1, 0.35, 0.35, 0.3, 0.35];
 const CLIP_SHARE = [1, 1, 1, 1, 1];
 /** Fire's clip runs a little more yellow than its still (measured over the loop by visual-runs/run16/tint.py). */
 const CLIP_TINT = [
@@ -389,7 +390,8 @@ class StreamClips {
         if (!this.want && c.ready) this.pause(c);
       },
       (e: DOMException) => {
-        c.playing = false;
+        // a pause and a new play() before this landed: the newer play() holds
+        c.playing = !c.video.paused;
         // paused before it started is no failure; refused before a press is retried on the first press
         if (e.name === "NotAllowedError") c.blocked = true;
         else if (e.name !== "AbortError") c.failed = true;
@@ -419,6 +421,8 @@ class StreamClips {
       for (const c of this.clips) this.pause(c);
     }
     for (const c of this.clips) {
+      // paused by the browser behind our back (power saving): ask again, not stall on the still
+      if (c.playing && c.video.paused) c.playing = false;
       if (!(c.playing && this.want && c.ready)) {
         c.stuck = 0;
         continue;
@@ -436,7 +440,8 @@ class StreamClips {
     this.want = want;
     const ease = dt / 0.8;
     this.clips.forEach((c, i) => {
-      if (want && c.ready) this.play(c);
+      // refused: retried on the next press, not every frame
+      if (want && c.ready && !c.blocked) this.play(c);
       else if (!want) this.pause(c);
       // the clip takes over once it shows moving pictures, and gives way to the still if it fails, is refused or stalls
       const target = c.ready && !c.failed && !c.blocked && !this.stills && c.stuck < 1.5 ? CLIP_SHARE[i] : 0;
