@@ -178,6 +178,26 @@ five element tablets and carved walls for the hall; animated element streams. Co
 
 (newest first; one entry per run)
 
+### 2026-12-14, Runs 12 and tablet redesign: E2 pillars, glow-designed tablets (draft commits 2112405, 99935d8)
+
+- Owner's notes: the old pillar base and top were empty, the gold rings flat; pillars should take the place of the chosen reference's pillars, with
+  less going on. He picked E2 (hybrid of the architectural pillar's carved-out parts, base and top with the calm knotwork pillar). Textures made
+  with Higgsfield (6 credits): `edh-lab-art/hall-pillar-tex/` shaft, frieze, baseband.
+- Built (Fable builder, Sonnet reviewer, nothing to fix): stepped base with rune drum and collar; fluted shaft with two knotwork panels and a
+  rune band; flaring capital with frieze, four volutes and two-step abacus; six rope mouldings per pillar as real relief with their own normal
+  map on the aged gold; glow through uniforms (mark energy, hover tint, break); instanced (2 draws per chamber); lite uses half-size and no normals.
+  Triangles 49k to 88k in the hall, programs 63 to 65 at the gate and none later, +0.1 s load warm (+0.4 to 0.6 cold). The wings got the same pillars.
+- Reviewer: closest to E2 in structure; at rest the pillars are dimmer and less carved-looking than E2 or hall-3 (fits "stay dim", the owner may call it
+  too quiet); the sheet runs slightly blue; break flare on the pillars faint; Pod/Lab props and deck boxes still use the old pillar picture.
+  Frame times: pillars add nothing beyond noise (machine was loaded: 66 percent CPU, median 7 ms, key press 53 to 73 ms for old and new alike).
+- Tablets redesigned for the glow engine (owner: the glow felt forced on designs that were not made for it): Higgsfield made, per element, a
+  dormant version with thin dark inlaid channels forming one connected circuit (rune band, central vertical channel, arch, rings, motif) and a lit
+  twin; for W U B R a second lit pass also lights the motif (sun rays, wave lines, moon corona, flame). Masks are lit minus dormant. All five are
+  swapped into the hall as pictures only (no code change). The shader's climb order and the 30 percent dormant darkening were tuned for the old masks:
+  expect a tuning round. Sources: `edh-lab-art/hall-tablets/v4/`. Credits left 153.69.
+- Pictures: `edh-lab-art/visual-runs/run12/` (JPEG).
+- Owner decides: pillar brightness and warmth (`COL_GLOW`, `ROPE_GLOW`), flutes as real geometry, whether props take the new sheet; tablet tuning.
+
 ### 2026-12-14, Run 11: the ritual floor (draft commits up to 1ec3d55)
 
 - Owner's idea: the circle and rune lines should sit in physical slots, as if the hall was built for the ritual. References made with Higgsfield
