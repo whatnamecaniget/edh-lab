@@ -23,7 +23,7 @@ import {
   turnCircles,
 } from "./hall";
 import { DepthBlurPass, FinishPass } from "./post";
-import { Room } from "./room";
+import { type DoorTextures, loadDoorTextures, Room } from "./room";
 import { Shell } from "./shell";
 import { Sound } from "./sound";
 import {
@@ -235,15 +235,17 @@ export class World {
   async init(): Promise<void> {
     this.emit({ progress: 0.1 });
     this.sound.preload(this.base);
-    const [tex, data] = await Promise.all([
+    const [tex, data, , doors] = await Promise.all([
       loadTextures(this.base, this.opts.lite),
       fetch(`${this.base}/proto/cards.json`).then((r) => r.json() as Promise<ProtoData>),
       loadBack(),
+      // the enchanted doors in the portal (null if their pictures fail: the portal then stands open)
+      loadDoorTextures(this.base, !!this.opts.lite),
     ]);
     // left while still loading: build nothing, start nothing
     if (this.disposed) return;
     this.emit({ progress: 0.6 });
-    this.build(tex, data);
+    this.build(tex, data, doors);
     this.resize();
     window.addEventListener("resize", this.resize);
     // everything that first shows during the entry is drawn once now, so nothing stalls a frame later
@@ -286,9 +288,9 @@ export class World {
     });
   }
 
-  private build(tex: Textures, data: ProtoData) {
+  private build(tex: Textures, data: ProtoData, doors: DoorTextures | null) {
     const s = this.scene;
-    this.room = new Room(tex, this.opts.lite ? 0.6 : 1);
+    this.room = new Room(tex, this.opts.lite ? 0.6 : 1, doors);
     if (s.fog instanceof THREE.FogExp2) this.room.matchFog(s.fog);
     s.add(this.room.group);
     const floor = floorWithCircle(tex, 21, PIT.circle, true);
@@ -443,6 +445,7 @@ export class World {
       turnCircles(this.circles, dt, t, this.circleBoost);
     }
     if (this.hud.phase === "hall" && !this.busy) this.hoverOrbs();
+    else if (this.hud.phase === "gate") this.hoverDoors();
     const st = this.stations[this.hud.station];
     if (st && this.hud.phase === "station") {
       st.update(dt, t);
@@ -731,6 +734,18 @@ export class World {
       return this.queued;
     }
     this.sound.start();
+    // the doors open first (Room.openDoors: the disc goes in at once, the leaves part from 1.0 s), on the same clock
+    this.room.openDoors();
+    this.canvas.style.cursor = "default";
+    this.doorCue("click");
+    this.tw
+      .tween(
+        0.01,
+        () => {},
+        (x) => x,
+        1.0,
+      )
+      .then(() => this.doorCue("grind"));
     // sound cues are placed by where each recording is loudest (measured), so its peak lands on the picture:
     // the strain swells into the explosion with no gap
     this.tw
@@ -939,6 +954,26 @@ export class World {
     this.sound.hall();
     await this.tw.wait(1.0);
     this.emit({ phase: "hall", station: -1 });
+  }
+
+  /**
+   * Hook points for the doors' own sounds, none recorded yet (no paid service for them in this draft): "click" when the
+   * disc is pressed in (at the press), "grind" as the leaves start to slide (1.0 s after it). The entry's own cues
+   * ("rise" from 0.5 s, "boom" at the break) play as before. Give sound.ts a cue of each name and play it here.
+   */
+  private doorCue(_name: "click" | "grind"): void {
+    // a stub until the recordings exist: then this.sound.play(_name), with each name added to sound.ts
+  }
+
+  /** At the gate: the doors' disc under the pointer breathes brighter and takes a click like the Enter button. */
+  private hoverDoors() {
+    if (this.touch) {
+      this.room.doorHover = false;
+      return;
+    }
+    const over = this.room.discUnder(this.raycaster.ray);
+    if (over !== this.room.doorHover) this.canvas.style.cursor = over ? "pointer" : "default";
+    this.room.doorHover = over;
   }
 
   private async fly(pos: THREE.Vector3, target: THREE.Vector3, dur: number, e = ease.inOut) {
