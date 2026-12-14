@@ -184,14 +184,23 @@ const FLOOR_GAIN = 2.2;
 const PIT_BED = 0.5;
 /** The slate of the pit's lip, at the floor's level of light. */
 const LIP_STONE = 0x2c2b38;
-/** How much of the circle's gold the lip's line and the clasps' feet give off by themselves. */
+/** How much of the circle's gold the lip's line gives off by itself. */
 const LINE_GLOW = 0.2;
-/** How much of its own gold a clasp gives off: enough to stay gold in the hall's blue light, no more. */
-const CLASP_GLOW = 0.17;
-/** The tint over a clasp's picture, the warm colour it gives off, and how deep its fine relief is cut. */
-const CLASP_GOLD = 0xffffff;
-const CLASP_WARM = 0xffd08c;
-const CLASP_RELIEF = 1.4;
+/** The same for the blocks a clasp's ends rest on. */
+const FEET_GLOW = 0.02;
+const FEET_ROUGH = 0.8;
+/** How much of its own gold a clasp gives off: a trace, so the metal is lit by the hall and not by itself. */
+const CLASP_GLOW = 0.02;
+/**
+ * The tint over a clasp's picture (the same aged gold as the columns' ropes, so the two match), the warm colour it
+ * gives off, how much rougher than its picture's own roughness it is, how deep its fine relief is cut, and how large
+ * it is next to the picture's metre scale (a small fitting on the lip, not a plate across it).
+ */
+const CLASP_GOLD = 0x8f7441;
+const CLASP_WARM = 0x8a5a22;
+const CLASP_ROUGH = 1.3;
+const CLASP_RELIEF = 1.6;
+const CLASP_SIZE = 0.5;
 /** How far a clasp's lit gold is held to its own hue (so a coloured light from a gem under the pointer cannot turn it olive), and that hue. */
 const CLASP_HUE_LOCK = 0.5;
 const CLASP_HUE = 0xffb35a;
@@ -372,11 +381,12 @@ const LIP = {
 function pitStone(
   segments: number,
   span: number,
-): Record<"stone" | "beds" | "braid" | "line", THREE.BufferGeometry> {
+): Record<"stone" | "beds" | "braid" | "line" | "feet", THREE.BufferGeometry> {
   const stone = new Faces(),
     beds = new Faces(),
     braid = new Faces(),
-    line = new Faces();
+    line = new Faces(),
+    feet = new Faces();
   const chans = channelAngles();
   const { rim, ring, slab, tread, floor, top, bevel, channelDepth: deep, channelBevel: cut } = PIT;
   const between = (gap: number): [number, number][] =>
@@ -536,9 +546,9 @@ function pitStone(
       ];
       corners.forEach(([ra, sa, n], i) => {
         const [rb, sb] = corners[(i + 1) % 4];
-        line.quad([at(ra, sa, y0), at(rb, sb, y0), at(rb, sb, y1), at(ra, sa, y1)], [n, n, n, n], plain);
+        feet.quad([at(ra, sa, y0), at(rb, sb, y0), at(rb, sb, y1), at(ra, sa, y1)], [n, n, n, n], plain);
       });
-      line.quad([at(r0, s0, y1), at(r1, s0, y1), at(r1, s1, y1), at(r0, s1, y1)], [up, up, up, up], plain);
+      feet.quad([at(r0, s0, y1), at(r1, s0, y1), at(r1, s1, y1), at(r0, s1, y1)], [up, up, up, up], plain);
     };
     for (const side of [-1, 1]) {
       const s0 = side * PIT.channelHalf,
@@ -559,6 +569,7 @@ function pitStone(
     beds: beds.build(),
     braid: braid.build(),
     line: line.build(),
+    feet: feet.build(),
   };
 }
 
@@ -590,9 +601,9 @@ function claspShape(data: ArrayBuffer): THREE.BufferGeometry {
   const pos = new Float32Array(count * 3),
     uv = new Float32Array(count * 2);
   for (let i = 0; i < count; i++) {
-    const along = corner[i * 5] * 1e-4,
-      r = LIP.claspAt + corner[i * 5 + 1] * 1e-4,
-      high = corner[i * 5 + 2] * 1e-5;
+    const along = corner[i * 5] * 1e-4 * CLASP_SIZE,
+      r = LIP.claspAt + corner[i * 5 + 1] * 1e-4 * CLASP_SIZE,
+      high = corner[i * 5 + 2] * 1e-5 * CLASP_SIZE;
     // what the plate lies on, eased over a hand's width so it bends over the lip's edges
     let under = 0;
     for (let k = -3; k <= 3; k++) under += lipHeight(r + k * 0.02);
@@ -909,6 +920,12 @@ export function floorWithCircle(tex: Textures, radius = 26, circleSize = 13, pit
       });
     const line = new THREE.Mesh(shapes.line, gold(tex.room.blank, level, tex.room.blank, LINE_GLOW));
     line.name = "pit-line";
+    // the clasps' feet are aged gold too, with only a little of their own light (the lip's line keeps the circle's)
+    const foot = new THREE.Mesh(shapes.feet, gold(tex.room.blank, level, tex.room.blank, FEET_GLOW));
+    const footMat = foot.material as THREE.MeshStandardMaterial;
+    footMat.color.set(CLASP_GOLD);
+    footMat.roughness = FEET_ROUGH;
+    foot.name = "pit-feet";
     // the clasps: one sculpted shape drawn twelve times, where each channel meets the lip. Real metal: it shows the
     // hall and its lights, darker in the cuts and brighter on the worn edges, with a garnet of dark glass in the boss
     const { map, relief, wear, shape } = tex.clasp;
@@ -920,7 +937,7 @@ export function floorWithCircle(tex: Textures, radius = 26, circleSize = 13, pit
       metalnessMap: wear,
       color: CLASP_GOLD,
       metalness: 1,
-      roughness: 1,
+      roughness: CLASP_ROUGH,
       emissive: CLASP_WARM,
       emissiveIntensity: CLASP_GLOW,
     });
@@ -956,7 +973,7 @@ export function floorWithCircle(tex: Textures, radius = 26, circleSize = 13, pit
     g.userData.clasp = metal;
     pictures.push(slate, braid, level, map, wear);
     if (relief) pictures.push(relief);
-    g.add(steps, beds, lip, clasps, line);
+    g.add(steps, beds, lip, clasps, line, foot);
   }
   const { ring, slab, tread, top, bevel } = PIT;
   // which rings of the pit each part of the circle lies on: the rune ring on its tread, the pentagram and the
