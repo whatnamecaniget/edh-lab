@@ -178,6 +178,26 @@ five element tablets and carved walls for the hall; animated element streams. Co
 
 (newest first; one entry per run)
 
+### 2026-12-14, Run 8: carved tablets, wall and floor in the hall (draft commit 1e29179; Higgsfield credits back)
+
+- Art made with Higgsfield (Nano Banana Pro, 259.69 to 221.69 credits): five carved tablets (W sun, U moon and wave, B eclipse, R flame, G tree
+  of life), one shared construction (frame, gold arch band, plant border, medallion, lower motif, rune band), a plain ashlar wall and plain
+  flagstone floor. Owner-led rounds: animals are not part of the template (only herons and stags stayed), the black disc must read as carved
+  stone, rune bands differ per tablet. Glow maps were made for free from the tablets by a gold-hue mask (pixel-aligned). Sources, prompts and
+  rejected versions: `edh-lab-art/hall-tablets/` (PROMPTS.md).
+- Built (Fable builder, Sonnet reviewer, nothing to fix): tablets only in the five bays facing the viewer (owner chose this over repeating
+  them), W U B R G left to right, set into the niche with normal maps; inlay breathes with the mark, the hovered gem lights its own tablet
+  in its colour, flare at the core break; new wall on the hall (and so the wings); new floor with the circle's gold untouched. Lite: half-size
+  pictures, no normal maps. No new lights, everything uploaded before the gate.
+- Numbers: entry median 4.2 ms, key-press frame 41 to 48 ms (as before), load to gate +0.1 to 0.2 s (texture upload), new webp 3.2 MB desktop,
+  0.8 MB lite. svelte-check 0, build, Biome clean, no console errors.
+- Pictures: `edh-lab-art/visual-runs/run8/` (before-* and after-*).
+- Still weak: at 1440 only the U and R tablets show fully (W and G are slivers at the frame edge, B hides behind the mark; all five only at 1920,
+  partly behind the near pillars; none on an upright phone); tablets at rest are quiet bronze; core-break flare is mild; floor joints are
+  quiet on desktop but compete a little with the pentagram on an upright phone; a bright rune course peeks out beside the left pillar.
+- Owner decides: tablet rest and hover strength (`TABLET_REST` 0.13, `TABLET_LIT` 0.68), floor joints (`FLOOR_BUMP`), whether the tablets
+  should be more visible (wider bays, fewer pillars in front, or a camera nudge), full-size versus half-size pictures on desktop.
+
 ### 2026-12-12, Decks: fixes to the deck view, then category icons (draft commits 8cb3fcc, bf74804, a4a14e8)
 
 - Fix round (the weak points of the "Decks open" entry): hover label with name, type and cost over a table card (desktop only);
