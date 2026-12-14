@@ -194,6 +194,8 @@ const LINE_GLOW = 0.2;
 /** The same for the blocks a clasp's ends rest on. */
 const FEET_GLOW = 0.02;
 const FEET_ROUGH = 0.8;
+/** How much darker than a clasp's tint its feet are: flat blocks at the full tint read as pale tan next to the clasp's dark metal. */
+const FEET_SHADE = 0.5;
 /** How much of its own gold a clasp gives off: a trace, so the metal is lit by the hall and not by itself. */
 const CLASP_GLOW = 0.02;
 /**
@@ -936,7 +938,7 @@ export function floorWithCircle(tex: Textures, radius = 26, circleSize = 13, pit
     // the clasps' feet are aged gold too, with only a little of their own light (the lip's line keeps the circle's)
     const foot = new THREE.Mesh(shapes.feet, gold(tex.room.blank, level, tex.room.blank, FEET_GLOW));
     const footMat = foot.material as THREE.MeshStandardMaterial;
-    footMat.color.set(CLASP_GOLD);
+    footMat.color.set(CLASP_GOLD).multiplyScalar(FEET_SHADE);
     footMat.roughness = FEET_ROUGH;
     foot.name = "pit-feet";
     // the clasps: one sculpted shape drawn twelve times, where each channel meets the lip. Real metal: it shows the
