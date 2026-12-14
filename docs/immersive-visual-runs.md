@@ -178,6 +178,23 @@ five element tablets and carved walls for the hall; animated element streams. Co
 
 (newest first; one entry per run)
 
+### 2026-12-14, Run 10: tablet glow rework (draft commit ddcfddf)
+
+- Owner feedback on Run 9: light-up too slow; glow washed out the stone shading and gold; blue and white lost their colour. Glow maps were
+  regenerated: Higgsfield made a "lit" version of each tablet (16 credits in all with the references), the difference to the dormant
+  tablet is the new mask (thin channels only: ring and medallion line-work, arch line, border lines, every rune of the rune band).
+  Sources: `edh-lab-art/hall-tablets/lit/`.
+- Built (Fable builder, Sonnet reviewer, nothing to fix): the shader lights only the mask plus a few texels of spill; relief and gold
+  are identical outside the lines (reviewer diffed paused frames); dormant channels read as a 30 percent darker inlay; hover to full
+  burn about 0.4 s, drain about 0.5 s; each tablet has its own saturated line colour, brightness capped so blue stays blue; the break
+  shows colour by 0.1 s. Rest glow raised 0.34 to 0.5. Desktop loads full-size masks (R8, +0.63 MB), lite the half-size ones.
+- Numbers: entry median 4.2 ms, key press 38 to 44 ms, hover worst 5 to 8 ms, break worst 6 to 7 ms. First hover after entry has one
+  17 to 28 ms frame that also occurs on the old code (cold GPU, not the textures).
+- Still weak: W and R tablets barely visible at 1440 (W behind the mark everywhere), tablets only about 200 px wide so lines are 1 to
+  2 px; B's long straight border line is the most neon part; break flare thinner than before; hall light still tints the stone on hover.
+- Owner decides: tablet visibility (camera, wider bays, pillars), TABLET_LIT and TAB_SPILL strengths.
+- Art repo note: `visual-runs/run10` is 336 MB of PNG; later runs save JPEG.
+
 ### 2026-12-14, Run 9: tablets glow like the floor circle (draft commits 4a62a0a, 727ef8f)
 
 - Owner feedback on Run 8: tablets must line up with the gems, glow only in specific places like the floor circle and runes (not a flat
