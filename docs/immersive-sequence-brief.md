@@ -2,6 +2,11 @@
 
 Written 2026-12-14 at the end of a very long orchestrating session. Owner's words are quoted. This replaces the earlier "streams like reference 4" work (Runs 16, 18, 18b) as the plan for the break-to-rest sequence.
 
+## START HERE (new session, 2026-12-14 evening)
+State: the hall is built and live on the draft branch t/T-158-proto (dev server http://localhost:5199/world/ from D:/Claude/edh-lab-proto/apps/web: pnpm exec vite dev --port 5199). Done and reviewed: E2 pillars, apse tablets with the circuit glow and rack focus, ritual pit floor and temple floor, sculpted clasps, portal vestibule and enchanted doors (Run 20b is built but not independently reviewed), streams like reference 4 (Run 18b). Docs: docs/immersive-visual-runs.md (Log, newest first), this brief, docs/immersive-handoff.md (history). Art and prompts: D:/Claude/edh-lab-art (own repo; every folder has PROMPTS.md).
+Decisions needed from the owner before building the sequence: (1) the resting state (rest-options A wheel, B orbit ring, C altar, D arms; the orchestrator's pick is C plus one orbit ribbon; the owner thinks ref 4's long streams at rest clutter the view and hide the tablets); (2) go-ahead to test ONE transition clip (Kling frames mode, plate-2-break to plate-4-vivid in edh-lab-art/seq-plates, 6.25 credits) to see whether the AI video can do the struggle/pull-back; (3) whether to top up Higgsfield (35.69 credits left; the sequence needs about four clips plus retries).
+Rules that cost time this session: measure frame times only on a production build (vite preview) with a fresh browser profile: the dev server reloads on every save; one builder per file at a time, git add specific paths only; builders and reviewers on Opus while Fable is limited (resets 06:00 Europe/Warsaw); every run gets a builder, then a reviewer that did not write it, then a Log entry on main; JPEG not PNG for pictures (the art repo is 2.5 GB).
+
 ## What the owner said (2026-12-14, in order)
 - The animated trails are "low fps" and "only loosely connected to the orbs; it doesn't feel like magic is actually forming around the orbs, like in the ref pictures".
 - A new bug: "the animated trails carry a mask in near proximity around them that unblurs the depth-of-field blur on objects behind them."
