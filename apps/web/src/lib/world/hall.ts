@@ -18,6 +18,20 @@ export interface Textures {
   /** Painted element sheets and discs for the chaos around the mark. */
   chaos: ChaosTextures;
   room: RoomTextures;
+  clasp: ClaspAssets;
+}
+
+/**
+ * The gold clasp on the pit's lip, made from one picture of it seen from above (edh-lab-art/hall-clasp): its gold
+ * (dark in the cuts, bright on the raised work, a garnet in the boss), the fine relief its shape does not carry (none
+ * on phones and tablets), how worn it is (red: shade in the cuts, green: roughness, blue: metal or the gem's glass),
+ * and its shape (see claspShape).
+ */
+export interface ClaspAssets {
+  map: THREE.Texture;
+  relief: THREE.Texture | null;
+  wear: THREE.Texture;
+  shape: ArrayBuffer;
 }
 
 /** Seconds from the core breaking to the gems resting in their places. */
@@ -170,8 +184,14 @@ const FLOOR_GAIN = 2.2;
 const PIT_BED = 0.5;
 /** The slate of the pit's lip, at the floor's level of light. */
 const LIP_STONE = 0x2c2b38;
-/** How much of the circle's gold the clasps and the lip's line give off by themselves. */
-const CLASP_GLOW = 0.5;
+/** How much of the circle's gold the lip's line and the clasps' feet give off by themselves. */
+const LINE_GLOW = 0.2;
+/** How much of its own gold a clasp gives off: enough to stay gold in the hall's blue light, no more. */
+const CLASP_GLOW = 0.17;
+/** The tint over a clasp's picture, the warm colour it gives off, and how deep its fine relief is cut. */
+const CLASP_GOLD = 0xffffff;
+const CLASP_WARM = 0xffd08c;
+const CLASP_RELIEF = 1.4;
 
 /**
  * The ritual pit in the middle of the hall, in metres from the floor's centre and down from its surface. The floor
@@ -336,26 +356,24 @@ const LIP = {
   inner: 7.0,
   /** One repeat of the braid, along the lip. */
   braidUnit: 0.6,
-  /** A clasp: half its width, where it begins and ends, the height of its plate. */
+  /** Half the gap the lip leaves at a channel; a clasp's feet close its ends there. */
   claspHalf: 0.66,
-  claspIn: 6.84,
-  claspOut: 7.58,
-  claspTop: 0.27,
+  /** The middle of a clasp's bar, which lies along the lip. Nothing of a clasp stands higher than 0.27. */
+  claspAt: 7.26,
 } as const;
 
 /**
  * The pit's shapes: its stone (lip, steps, slab, the channels' cut edges), the beds of the channels, the carved top
- * of the lip, the gold line on the lip, and the clasps.
+ * of the lip, and the gold line on the lip with the feet of the clasps.
  */
 function pitStone(
   segments: number,
   span: number,
-): Record<"stone" | "beds" | "braid" | "line" | "clasps", THREE.BufferGeometry> {
+): Record<"stone" | "beds" | "braid" | "line", THREE.BufferGeometry> {
   const stone = new Faces(),
     beds = new Faces(),
     braid = new Faces(),
-    line = new Faces(),
-    clasps = new Faces();
+    line = new Faces();
   const chans = channelAngles();
   const { rim, ring, slab, tread, floor, top, bevel, channelDepth: deep, channelBevel: cut } = PIT;
   const between = (gap: number): [number, number][] =>
@@ -363,7 +381,7 @@ function pitStone(
       const next = chans[(i + 1) % chans.length];
       return [c.mid + gap, next.mid - gap + (i + 1 === chans.length ? Math.PI * 2 : 0)];
     });
-  // the lip stops under the cheeks of each clasp
+  // the lip stops at the feet of each clasp
   const lipArcs = between(Math.asin((LIP.claspHalf - 0.08) / LIP.braidIn));
   stone.turned(
     [
@@ -497,107 +515,103 @@ function pitStone(
       stone.quad(edge, [lean, lean, lean, lean], flat(edge));
     }
 
-    // the clasp: two cheeks beside the channel and a plate across them, its top carrying the knot
-    const dir = (r: number, s: number, y: number): P3 => {
-      const l = Math.hypot(r, s, y);
-      return [(ux * r - uz * s) / l, y / l, (uz * r + ux * s) / l];
-    };
-    // a plain place on the clasp's picture, outside its frame
+    // a clasp's feet: plain gold blocks beside the channel that close the lip's ends, low under the lip's step and
+    // higher under its top; the clasp lies across them and the runes pass between them into the pit
+    const dir = (r: number, s: number): P3 => [ux * r - uz * s, 0, uz * r + ux * s];
     const plain: [number, number][] = [
-      [0.015, 0.02],
-      [0.015, 0.02],
-      [0.015, 0.02],
-      [0.015, 0.02],
+      [0.5, 0.5],
+      [0.5, 0.5],
+      [0.5, 0.5],
+      [0.5, 0.5],
     ];
-    /** A block's four upright faces, from height y0 to y1. */
-    const sides = (r0: number, r1: number, s0: number, s1: number, y0: number, y1: number) => {
-      const corners: [number, number][] = [
-        [r0, s0],
-        [r1, s0],
-        [r1, s1],
-        [r0, s1],
+    const block = (r0: number, r1: number, s0: number, s1: number, y0: number, y1: number) => {
+      const corners: [number, number, P3][] = [
+        [r0, s0, dir(0, -1)],
+        [r1, s0, dir(1, 0)],
+        [r1, s1, dir(0, 1)],
+        [r0, s1, dir(-1, 0)],
       ];
-      corners.forEach(([ra, sa], i) => {
+      corners.forEach(([ra, sa, n], i) => {
         const [rb, sb] = corners[(i + 1) % 4];
-        const n = dir(
-          sb - sa === 0 ? 0 : (r0 + r1) / 2 > ra ? -1 : 1,
-          rb - ra === 0 ? 0 : (s0 + s1) / 2 > sa ? -1 : 1,
-          0,
-        );
-        clasps.quad([at(ra, sa, y0), at(rb, sb, y0), at(rb, sb, y1), at(ra, sa, y1)], [n, n, n, n], plain);
+        line.quad([at(ra, sa, y0), at(rb, sb, y0), at(rb, sb, y1), at(ra, sa, y1)], [n, n, n, n], plain);
       });
+      line.quad([at(r0, s0, y1), at(r1, s0, y1), at(r1, s1, y1), at(r0, s1, y1)], [up, up, up, up], plain);
     };
-    const { claspIn: r0, claspOut: r1, claspHalf: w } = LIP;
-    const under = LIP.top + 0.015;
     for (const side of [-1, 1]) {
       const s0 = side * PIT.channelHalf,
-        s1 = side * (w - 0.04);
-      sides(r0 + 0.04, r1 - 0.04, Math.min(s0, s1), Math.max(s0, s1), 0, under);
-    }
-    /** One tier of the clasp: upright sides, a cut edge all round, and a top (plain, or carrying the knot). */
-    const tier = (ra: number, rb: number, hw: number, y0: number, y1: number, knot: boolean) => {
-      const c2 = 0.03;
-      sides(ra, rb, -hw, hw, y0, y1 - c2);
-      const outer: [number, number][] = [
-        [ra, -hw],
-        [rb, -hw],
-        [rb, hw],
-        [ra, hw],
-      ];
-      const inner: [number, number][] = [
-        [ra + c2, -hw + c2],
-        [rb - c2, -hw + c2],
-        [rb - c2, hw - c2],
-        [ra + c2, hw - c2],
-      ];
-      outer.forEach(([pr, ps], i) => {
-        const j = (i + 1) % 4;
-        const [qr, qs] = outer[j];
-        const n = dir(
-          qs - ps === 0 ? 0 : pr < (ra + rb) / 2 ? -1 : 1,
-          qr - pr === 0 ? 0 : ps < 0 ? -1 : 1,
-          1,
-        );
-        clasps.quad(
-          [
-            at(pr, ps, y1 - c2),
-            at(qr, qs, y1 - c2),
-            at(inner[j][0], inner[j][1], y1),
-            at(inner[i][0], inner[i][1], y1),
-          ],
-          [n, n, n, n],
-          plain,
-        );
-      });
-      // the knot's picture lies with its width across the channel
-      clasps.quad(
-        [
-          at(inner[0][0], inner[0][1], y1),
-          at(inner[1][0], inner[1][1], y1),
-          at(inner[2][0], inner[2][1], y1),
-          at(inner[3][0], inner[3][1], y1),
-        ],
-        [up, up, up, up],
-        knot
-          ? [
-              [0.03, 0.04],
-              [0.03, 0.96],
-              [0.97, 0.96],
-              [0.97, 0.04],
-            ]
-          : plain,
+        s1 = side * (LIP.claspHalf - 0.04);
+      block(rim - cut + 0.045, LIP.outer - 0.04, Math.min(s0, s1), Math.max(s0, s1), 0, LIP.step - 0.01);
+      block(
+        LIP.inner + 0.04,
+        LIP.braidOut - 0.04,
+        Math.min(s0, s1),
+        Math.max(s0, s1),
+        LIP.step - 0.01,
+        LIP.top - 0.01,
       );
-    };
-    tier(r0, r1, w, under, LIP.claspTop - 0.06, false);
-    tier(r0 + 0.07, r1 - 0.07, w - 0.07, LIP.claspTop - 0.06, LIP.claspTop, true);
+    }
   }
   return {
     stone: stone.build(),
     beds: beds.build(),
     braid: braid.build(),
     line: line.build(),
-    clasps: clasps.build(),
   };
+}
+
+/** The lip's own height at a radius, and beyond its edges the gentle fall a clasp's ends take, inwards over the pit and outwards into the channel. */
+function lipHeight(r: number): number {
+  const edge = PIT.rim - PIT.channelBevel;
+  if (r < edge) return Math.max(-0.15, (r - edge) * 0.5);
+  if (r < LIP.inner) return (LIP.top * (r - edge)) / (LIP.inner - edge);
+  if (r < LIP.braidOut) return LIP.top;
+  if (r < LIP.braidOut + 0.04) return LIP.top - ((LIP.top - LIP.step) * (r - LIP.braidOut)) / 0.04;
+  if (r < LIP.outer - 0.06) return LIP.step;
+  if (r < LIP.outer) return (LIP.step * (LIP.outer - r)) / 0.06;
+  return -Math.min(0.05, (r - LIP.outer) * 0.2);
+}
+
+/**
+ * One clasp, sculpted: a plate cut to the clasp's outline, its boss, scroll ends and frame raised in the shape
+ * itself (the knotwork is finer than the shape and comes from the relief picture). The file gives each corner as
+ * how far along the lip, how far out from the middle of the bar, and how high above what it lies on; here the bar
+ * is bent to the lip's curve and the whole laid over the lip's edges, as cast metal that was made for the place.
+ * It stands where the channel at angle 0 meets the lip.
+ * File: corner count and index count (uint32), then per corner five int16 (along and out in 0.1 mm, height in
+ * 0.01 mm, the picture's u and v in 1/32767), then the indices (uint16). Made by edh-lab-art/visual-runs/run14/build-clasp.py.
+ */
+function claspShape(data: ArrayBuffer): THREE.BufferGeometry {
+  const [count, indices] = new Uint32Array(data, 0, 2);
+  const corner = new Int16Array(data, 8, count * 5);
+  const index = new Uint16Array(data.slice(8 + count * 10, 8 + count * 10 + indices * 2));
+  const pos = new Float32Array(count * 3),
+    uv = new Float32Array(count * 2);
+  for (let i = 0; i < count; i++) {
+    const along = corner[i * 5] * 1e-4,
+      r = LIP.claspAt + corner[i * 5 + 1] * 1e-4,
+      high = corner[i * 5 + 2] * 1e-5;
+    // what the plate lies on, eased over a hand's width so it bends over the lip's edges
+    let under = 0;
+    for (let k = -3; k <= 3; k++) under += lipHeight(r + k * 0.02);
+    const a = along / LIP.claspAt;
+    pos[i * 3] = Math.cos(a) * r;
+    pos[i * 3 + 1] = under / 7 + 0.006 + high;
+    pos[i * 3 + 2] = Math.sin(a) * r;
+    uv[i * 2] = corner[i * 5 + 3] / 32767;
+    uv[i * 2 + 1] = corner[i * 5 + 4] / 32767;
+  }
+  // the file's faces are listed as the picture is seen from below: turned, they face up
+  for (let i = 0; i < index.length; i += 3) {
+    const b = index[i + 1];
+    index[i + 1] = index[i + 2];
+    index[i + 2] = b;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  g.computeVertexNormals();
+  return g;
 }
 
 /** A relief as a normal map: the brighter the picture, the higher. \`wrap\`: the picture repeats left to right. */
@@ -695,65 +709,6 @@ function braidRelief(size: number): THREE.CanvasTexture {
     }
   }
   return reliefNormals(c, size / 64, true);
-}
-
-/**
- * A clasp's top: a framed panel with a plaited knot between two studs. One drawing gives its gold (worn darker in
- * the ground), its relief, and where it glows (the raised work, faintly; the ground hardly).
- */
-function claspTextures(size: number): {
-  map: THREE.CanvasTexture;
-  normal: THREE.CanvasTexture;
-  glow: THREE.CanvasTexture;
-} {
-  const c = document.createElement("canvas");
-  c.width = size;
-  c.height = Math.round(size * 0.64);
-  const g = c.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
-  const w = c.width,
-    hh = c.height;
-  g.fillStyle = "#000";
-  g.fillRect(0, 0, w, hh);
-  g.filter = `blur(${size / 200}px)`;
-  g.strokeStyle = "#fff";
-  g.lineJoin = "miter";
-  g.lineWidth = hh * 0.05;
-  g.strokeRect(w * 0.06, hh * 0.1, w * 0.88, hh * 0.8);
-  drawBraid(g, w * 0.25, w * 0.75, hh / 2, hh * 0.15, 4, hh * 0.085);
-  for (const x of [w * 0.15, w * 0.85]) {
-    g.lineWidth = hh * 0.05;
-    g.strokeStyle = "#fff";
-    g.beginPath();
-    g.arc(x, hh / 2, hh * 0.1, 0, Math.PI * 2);
-    g.stroke();
-    g.fillStyle = "#fff";
-    g.beginPath();
-    g.arc(x, hh / 2, hh * 0.03, 0, Math.PI * 2);
-    g.fill();
-  }
-  g.filter = "none";
-  const tone = (low: number, high: number, srgb: boolean) => {
-    const o = document.createElement("canvas");
-    o.width = w;
-    o.height = hh;
-    const og = o.getContext("2d") as CanvasRenderingContext2D;
-    og.drawImage(c, 0, 0);
-    const img = og.getImageData(0, 0, w, hh);
-    for (let i = 0; i < img.data.length; i += 4) {
-      const v = low + ((high - low) * img.data[i]) / 255;
-      img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
-    }
-    og.putImageData(img, 0, 0);
-    const t = new THREE.CanvasTexture(o);
-    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
-    return t;
-  };
-  return {
-    map: tone(150, 255, true),
-    normal: reliefNormals(c, size / 90, false),
-    glow: tone(130, 205, true),
-  };
 }
 
 /**
@@ -936,8 +891,7 @@ export function floorWithCircle(tex: Textures, radius = 26, circleSize = 13, pit
     });
     const lip = new THREE.Mesh(shapes.braid, carved);
     lip.name = "pit-lip";
-    // the gold fittings keep the circle's gold whatever gem is under the pointer: nothing drives them after start-up
-    const knot = claspTextures(lite ? 128 : 256);
+    // the gold fittings keep the circle's gold whatever gem is under the pointer
     const level = blankTexture(128, 128, 255);
     const gold = (map: THREE.Texture, normalMap: THREE.Texture, emissiveMap: THREE.Texture, glow: number) =>
       new THREE.MeshStandardMaterial({
@@ -950,11 +904,39 @@ export function floorWithCircle(tex: Textures, radius = 26, circleSize = 13, pit
         emissive: GOLD.clone().multiplyScalar(0.95),
         emissiveIntensity: glow,
       });
-    const clasps = new THREE.Mesh(shapes.clasps, gold(knot.map, knot.normal, knot.glow, CLASP_GLOW));
-    clasps.name = "pit-clasps";
-    const line = new THREE.Mesh(shapes.line, gold(tex.room.blank, level, tex.room.blank, CLASP_GLOW * 0.4));
+    const line = new THREE.Mesh(shapes.line, gold(tex.room.blank, level, tex.room.blank, LINE_GLOW));
     line.name = "pit-line";
-    pictures.push(slate, braid, knot.map, knot.normal, knot.glow, level);
+    // the clasps: one sculpted shape drawn twelve times, where each channel meets the lip. Real metal: it shows the
+    // hall and its lights, darker in the cuts and brighter on the worn edges, with a garnet of dark glass in the boss
+    const { map, relief, wear, shape } = tex.clasp;
+    const metal = new THREE.MeshStandardMaterial({
+      map,
+      emissiveMap: map,
+      aoMap: wear,
+      roughnessMap: wear,
+      metalnessMap: wear,
+      color: CLASP_GOLD,
+      metalness: 1,
+      roughness: 1,
+      emissive: CLASP_WARM,
+      emissiveIntensity: CLASP_GLOW,
+    });
+    if (relief) {
+      metal.normalMap = relief;
+      metal.normalScale.set(CLASP_RELIEF, CLASP_RELIEF);
+    }
+    const chans = channelAngles();
+    const clasps = new THREE.InstancedMesh(claspShape(shape), metal, chans.length);
+    const place = new THREE.Matrix4();
+    chans.forEach((c, i) => {
+      clasps.setMatrixAt(i, place.makeRotationY(-c.mid));
+    });
+    clasps.instanceMatrix.needsUpdate = true;
+    clasps.computeBoundingSphere();
+    clasps.name = "pit-clasps";
+    g.userData.clasp = metal;
+    pictures.push(slate, braid, level, map, wear);
+    if (relief) pictures.push(relief);
     g.add(steps, beds, lip, clasps, line);
   }
   const { ring, slab, tread, top, bevel } = PIT;
@@ -999,7 +981,10 @@ export function floorWithCircle(tex: Textures, radius = 26, circleSize = 13, pit
     band.position.y = PIT.floor + 0.02 + height / 2;
     band.name = "slab-band";
     g.add(band);
-    (g.getObjectByName("circle-0") as THREE.Mesh).userData.band = band;
+    const outer = g.getObjectByName("circle-0") as THREE.Mesh;
+    outer.userData.band = band;
+    // and the clasps breathe with it, faintly (see turnCircles)
+    outer.userData.clasp = g.userData.clasp;
   }
   g.userData.pictures = pictures;
   return g;
@@ -1048,6 +1033,9 @@ export function turnCircles(circles: THREE.Mesh[], dt: number, t: number, boost 
       (band.material as THREE.MeshBasicMaterial).opacity = opacity;
       band.rotation.y = c.rotation.z;
     }
+    // the clasps on the hall's lip keep their own gold and only breathe with the circle
+    const clasp = c.userData.clasp as THREE.MeshStandardMaterial | undefined;
+    if (clasp) clasp.emissiveIntensity = CLASP_GLOW * Math.min(2, 1 + Math.sin(t * 1.2) * 0.12 + boost);
   });
 }
 
@@ -1396,6 +1384,13 @@ export async function loadTextures(base: string, lite = false): Promise<Textures
         }),
       ),
     ]);
+  // the clasp: half-size pictures, a coarser shape and no relief picture on phones and tablets
+  const [claspMap, claspWear, claspRelief, claspData] = await Promise.all([
+    loadTex(`${base}/proto/hall-clasp${small}.webp`),
+    loadTex(`${base}/proto/hall-clasp-orm${small}.webp`, false),
+    lite ? null : loadTex(`${base}/proto/hall-clasp-n.webp`, false),
+    fetch(`${base}/proto/hall-clasp${small}.bin`).then((r) => r.arrayBuffer()),
+  ]);
   const room: RoomTextures = {
     pillar,
     pillarGlow,
@@ -1421,5 +1416,6 @@ export async function loadTextures(base: string, lite = false): Promise<Textures
     glow,
     circleLayers: (["runes", "star", "core"] as const).map((l) => circleTexture(2048, 3, l)),
     gyro,
+    clasp: { map: claspMap, relief: claspRelief, wear: claspWear, shape: claspData },
   };
 }
