@@ -39,6 +39,16 @@ export interface TabletTextures {
   normal: THREE.Texture;
 }
 
+/**
+ * Worn stone made for one place (edh-lab-art/visual-runs/run15): its colour, its shade and roughness (red: shade where
+ * stone meets stone, green: roughness), and its relief (none on phones and tablets).
+ */
+export interface StoneSet {
+  map: THREE.Texture;
+  orm: THREE.Texture;
+  normal: THREE.Texture | null;
+}
+
 export interface RoomTextures {
   pillar: THREE.Texture;
   pillarGlow: THREE.Texture;
@@ -58,6 +68,8 @@ export interface RoomTextures {
   floorRelief: THREE.Texture;
   /** One white dot (see `blankTexture`). */
   blank: THREE.Texture;
+  /** The hall's temple floor (courses round the pit) and the atlas of its plinths and the wall's base course. */
+  temple: { floor: StoneSet; base: StoneSet };
   /** In the order of the gems: W U B R G. */
   tablets: TabletTextures[];
   /** Phones and tablets: the cheaper glow on the carved tablets. */
@@ -839,6 +851,222 @@ function hollow(r0: number, r1: number, y0: number, y1: number, n: number): [num
 /** How many times the carved pillar picture repeats round and up a shape's own 0 to 1. */
 export const PILLAR_REPEAT = [2, 2.4] as const;
 
+/**
+ * The temple's worn stone (the hall floor, the plinths, the wall's base course): its own picture, shade and roughness,
+ * a little of the colour of the light in its sheen. The floor and the plinths share one program.
+ */
+export function templeStone(set: StoneSet, level: number, sheen: number): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({
+    map: set.map,
+    aoMap: set.orm,
+    roughnessMap: set.orm,
+    roughness: 1,
+    metalness: sheen,
+  });
+  // a touch warm: the hall's light is blue, and the stone should read as near-neutral grey under it
+  m.color.setRGB(level * 1.08, level, level * 0.88);
+  if (set.normal) {
+    m.normalMap = set.normal;
+    m.normalScale.set(1.4, 1.4);
+  }
+  return m;
+}
+
+/**
+ * The plinth under each pillar: a square stepped block set into the floor (its foot below the floor, so a channel
+ * ends against it), its top level with the foot of the column. (offset out from its middle, height), foot first.
+ * The hall floor's picture leaves room for it and its setts (build-floor.py: PL_HALF, PAVE_HALF).
+ */
+const PLINTH_PROFILE: [number, number][] = [
+  [1.95, -0.07],
+  [1.95, 0.1],
+  [1.9, 0.14],
+  [1.84, 0.14],
+  [1.84, 0.27],
+  [1.78, 0.32],
+];
+const PLINTH_TOP = 0.32;
+/** How light the plinths' and base course's stone is (linear), against their picture: near the columns' stone. */
+const SEAT_LEVEL = 0.32;
+/** The wall's base course: (offset out from the wall's face, height), foot first. */
+const BASE_PROFILE: [number, number][] = [
+  [0.11, 0],
+  [0.11, 0.22],
+  [0.07, 0.26],
+  [0.07, 0.31],
+  [0, 0.38],
+];
+
+/** Flat four-cornered faces with their own normals and uvs, gathered into one shape. */
+class Quads {
+  private readonly pos: number[] = [];
+  private readonly nor: number[] = [];
+  private readonly uv: number[] = [];
+  add(p: THREE.Vector3[], n: THREE.Vector3, uv: [number, number][]): void {
+    const facing = new THREE.Vector3()
+      .subVectors(p[1], p[0])
+      .cross(new THREE.Vector3().subVectors(p[3], p[0]))
+      .dot(n);
+    for (const i of facing >= 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) {
+      this.pos.push(p[i].x, p[i].y, p[i].z);
+      this.nor.push(n.x, n.y, n.z);
+      this.uv.push(uv[i][0], uv[i][1]);
+    }
+  }
+  /**
+   * A profile drawn along a straight run of wall: from `start` along `dir` for `len`, its offsets out along `out`.
+   * The atlas strip (rows from its top) takes v up the profile; u is metres along the run over `uSpan`, from `u0`.
+   */
+  run(
+    profile: [number, number][],
+    start: THREE.Vector3,
+    dir: THREE.Vector3,
+    out: THREE.Vector3,
+    len: number,
+    row: number,
+    uSpan: number,
+    u0: number,
+    taper = false,
+  ): void {
+    const total = profile.reduce(
+      (s, p, i) => (i ? s + Math.hypot(p[0] - profile[i - 1][0], p[1] - profile[i - 1][1]) : 0),
+      0,
+    );
+    const vFoot = 1 - (row + 128) / 1024;
+    let arc = 0;
+    for (let i = 0; i + 1 < profile.length; i++) {
+      const [o0, y0] = profile[i],
+        [o1, y1] = profile[i + 1];
+      const seg = Math.hypot(o1 - o0, y1 - y0);
+      const v0 = vFoot + (arc / total) * (128 / 1024),
+        v1 = vFoot + ((arc + seg) / total) * (128 / 1024);
+      arc += seg;
+      const n = out
+        .clone()
+        .multiplyScalar((y1 - y0) / seg)
+        .add(new THREE.Vector3(0, -(o1 - o0) / seg, 0));
+      // `taper`: a square block's side, mitred at its corners (its ends move out with the offset); else a straight run
+      const p = (o: number, y: number, s: number) =>
+        start.clone().addScaledVector(dir, s).addScaledVector(out, o).setY(y);
+      const ends = taper
+        ? [p(o0, y0, -o0), p(o0, y0, o0), p(o1, y1, o1), p(o1, y1, -o1)]
+        : [p(o0, y0, 0), p(o0, y0, len), p(o1, y1, len), p(o1, y1, 0)];
+      const us = taper
+        ? [(len / 2 - o0) / uSpan, (len / 2 + o0) / uSpan, (len / 2 + o1) / uSpan, (len / 2 - o1) / uSpan]
+        : [u0, u0 + len / uSpan, u0 + len / uSpan, u0];
+      this.add(ends, n, [
+        [us[0], v0],
+        [us[1], v0],
+        [us[2], v1],
+        [us[3], v1],
+      ]);
+    }
+  }
+  build(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(this.uv, 2));
+    g.computeBoundingSphere();
+    return g;
+  }
+}
+
+/**
+ * What seats the hall's stone in its floor, as one shape drawn once: a plinth under each pillar, and a moulded base
+ * course where the piers and the arches' legs meet the floor and round the foot of the wall drum. Nothing of it
+ * stands in front of a tablet. Its uvs are in the atlas of build-base.py.
+ */
+function seatGeometry(bays: readonly number[], span: number): THREE.BufferGeometry {
+  const q = new Quads();
+  const up = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < BAYS; i++) {
+    const a = ((i + 0.5) / BAYS) * Math.PI * 2;
+    const radial = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+    const across = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a));
+    const mid = radial.clone().multiplyScalar(PILLAR_R);
+    const sides: [THREE.Vector3, THREE.Vector3][] = [
+      [radial, across],
+      [across, radial.clone().negate()],
+      [radial.clone().negate(), across.clone().negate()],
+      [across.clone().negate(), radial],
+    ];
+    sides.forEach(([out, along], k) => {
+      // each side its own strip of the atlas, turned round from pillar to pillar
+      q.run(PLINTH_PROFILE, mid, along, out, 3.9, ((i + k) % 4) * 128, 3.9, 0, true);
+    });
+    // the top, round the column's foot; the atlas' corner square, planar
+    const h = PLINTH_PROFILE[PLINTH_PROFILE.length - 1][0];
+    const corner = (s: number, t: number) =>
+      mid.clone().addScaledVector(radial, s).addScaledVector(across, t).setY(PLINTH_TOP);
+    const tuv = (s: number, t: number): [number, number] => [
+      (0.25 * (s + 1.95)) / 3.9,
+      (0.25 * (t + 1.95)) / 3.9,
+    ];
+    q.add([corner(-h, -h), corner(h, -h), corner(h, h), corner(-h, h)], up, [
+      tuv(-h, -h),
+      tuv(h, -h),
+      tuv(h, h),
+      tuv(-h, h),
+    ]);
+  }
+  // the base course: each bay's piers and the legs of its arch (in the bay's own frame, +z toward the middle)
+  const half = span / 2;
+  const o = BASE_PROFILE[0][0];
+  bays.forEach((ba, i) => {
+    const origin = new THREE.Vector3(Math.cos(ba) * WALL_R, 0, Math.sin(ba) * WALL_R);
+    const X = new THREE.Vector3(-Math.sin(ba), 0, Math.cos(ba));
+    const Z = new THREE.Vector3(-Math.cos(ba), 0, -Math.sin(ba));
+    const at = (x: number, z: number) => origin.clone().addScaledVector(X, x).addScaledVector(Z, z);
+    const row = 512 + (i % 2) * 128;
+    let u = ((i * 0.37) % 1) * 0.4;
+    const run = (x: number, z: number, dir: THREE.Vector3, out: THREE.Vector3, len: number) => {
+      q.run(BASE_PROFILE, at(x, z), dir, out, len, row, 4, u);
+      u = (u + len / 4 + 0.13) % 0.45;
+    };
+    for (const sx of [-1, 1]) {
+      const to = bays[(i + sx + BAYS) % BAYS] - ba;
+      const pitch = Math.abs(Math.atan2(Math.sin(to), Math.cos(to)));
+      const edge = (half + 1.4) * (Math.tan(pitch / 2) / Math.tan(Math.PI / BAYS));
+      const hw = (1.5 * (edge - half)) / 1.4 / 2;
+      const c = sx * edge;
+      // the pier: its face toward the hall and its two sides
+      run(c - hw - o, 0.85, X, Z, 2 * hw + 2 * o);
+      run(c - hw, -0.45, Z, X.clone().negate(), 1.3 + o);
+      run(c + hw, -0.45, Z, X, 1.3 + o);
+      // the arch's leg: its face toward the hall, and its side in the opening (stopping at the tablet)
+      const inner = sx * half;
+      const outer = sx * (half + 0.75);
+      run(Math.min(inner - sx * o, outer), 0.55, X, Z, Math.abs(outer - inner) + o);
+      run(inner, -0.55, Z, X.clone().multiplyScalar(-sx), 1.1 + o);
+    }
+  });
+  // round the foot of the drum behind the arches
+  const R = WALL_R + 2.2;
+  const segs = 72;
+  for (let k = 0; k < segs; k++) {
+    const a0 = (k / segs) * Math.PI * 2,
+      a1 = ((k + 1) / segs) * Math.PI * 2;
+    const p0 = new THREE.Vector3(Math.cos(a0) * R, 0, Math.sin(a0) * R);
+    const p1 = new THREE.Vector3(Math.cos(a1) * R, 0, Math.sin(a1) * R);
+    const dir = p1.clone().sub(p0);
+    const len = dir.length();
+    dir.normalize();
+    const am = (a0 + a1) / 2;
+    q.run(
+      BASE_PROFILE,
+      p0,
+      dir,
+      new THREE.Vector3(-Math.cos(am), 0, -Math.sin(am)),
+      len,
+      512 + (k % 2) * 128,
+      4,
+      (k * 0.29) % 0.5,
+    );
+  }
+  return q.build();
+}
+
 /** The chamber's plain stone, light and dark, for what stands in it. */
 export function chamberStone(tex: Textures): {
   stone: THREE.MeshStandardMaterial;
@@ -1127,6 +1355,8 @@ class Chamber {
     tablet?: (bay: number) => number;
     /** Where each bay stands round the wall (radians); twelve even bays if left out. */
     bays?: readonly number[];
+    /** The hall's: each pillar on a plinth, the wall on a base course (see seatGeometry). */
+    seat?: boolean;
   }): void {
     const g = this.group;
     const { kit, tex } = this;
@@ -1151,6 +1381,16 @@ class Chamber {
     const ropes = new THREE.InstancedMesh(k.columnGold, rope, BAYS);
     const place = new THREE.Object3D();
     g.add(columns, ropes);
+    if (opts.seat) {
+      // the plinths and the base course: one shape, drawn by the floor's program
+      const seat = new THREE.Mesh(
+        seatGeometry(bays, span),
+        templeStone(tex.room.temple.base, SEAT_LEVEL, 0.1),
+      );
+      seat.name = "seat";
+      g.add(seat);
+    }
+    const lift = opts.seat ? PLINTH_TOP : 0;
     const emblemMat = (i: number) => {
       const m = new THREE.MeshBasicMaterial({
         map: tex.circleLayers[i % 3 === 0 ? 0 : 1],
@@ -1170,7 +1410,7 @@ class Chamber {
       const px = Math.cos(a) * PILLAR_R,
         pz = Math.sin(a) * PILLAR_R;
       // turned so its own +x points out to the wall: the knotwork panel faces the middle, the picture's join the wall
-      place.position.set(px, 0, pz);
+      place.position.set(px, lift, pz);
       place.rotation.y = -a;
       place.updateMatrix();
       columns.setMatrixAt(i, place.matrix);
@@ -1348,6 +1588,7 @@ export class Room extends Chamber {
       emblem: () => true,
       tablet: (bay) => TABLET_IN_BAY[bay] ?? -1,
       bays: HALL_BAYS,
+      seat: true,
     });
     this.addFloorRunes(PIT.channelDepth);
   }
@@ -1490,11 +1731,15 @@ export class Room extends Chamber {
 
   /** The pictures of the wall, floor and tablets go to the card now, so none is first sent during the entry. */
   prewarm(renderer: THREE.WebGLRenderer): void {
-    const { wall, floor, floorRelief, tablets, col, colGlow, colNormal, rope, ropeNormal } = this.tex.room;
+    const { wall, floor, floorRelief, tablets, col, colGlow, colNormal, rope, ropeNormal, temple } =
+      this.tex.room;
     for (const t of [
       wall,
       floor,
       floorRelief,
+      temple.base.map,
+      temple.base.orm,
+      ...(temple.base.normal ? [temple.base.normal] : []),
       col,
       colGlow,
       colNormal,

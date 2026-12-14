@@ -3,7 +3,7 @@ import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { ChaosTextures } from "./chaos";
 import { Bolt, circleTexture, GOLD, glowTexture, MANA, runesFor, strokeRune } from "./fx";
-import { type RoomTextures, TABLET_KEYS } from "./room";
+import { type RoomTextures, TABLET_KEYS, templeStone } from "./room";
 import { Wordmark, type WordmarkAssets } from "./wordmark";
 
 export interface Textures {
@@ -180,6 +180,11 @@ const FLOOR_REPEAT = 5;
  * this brings a floor back to the level it had, so the hall is as dim as before and no brighter.
  */
 const FLOOR_GAIN = 2.2;
+/**
+ * How light the hall's temple floor is (linear, against its picture): its picture is about 0.09 on average, so the
+ * floor stays near as dim as the dark slate before it, with more in it.
+ */
+const TEMPLE_LEVEL = 0.06;
 /** How much darker than the floor the bed of a channel is: a cut that light does not reach. */
 const PIT_BED = 0.5;
 /** The slate of the pit's lip, at the floor's level of light. */
@@ -858,30 +863,38 @@ export function floorWithCircle(tex: Textures, radius = 26, circleSize = 13, pit
   flags.repeat.set(FLOOR_REPEAT, FLOOR_REPEAT);
   const relief = tex.room.floorRelief;
   relief.repeat.copy(flags.repeat);
-  const floor = new THREE.Mesh(
-    pit ? cutFloor(radius) : new THREE.CircleGeometry(radius, 96),
-    // the same kinds of picture as the pillars' carved stone (colour, relief, glow), so the floor is drawn by the
-    // program the pillars already have and start-up builds none for it; its glow picture is blank
-    new THREE.MeshStandardMaterial({
-      map: flags,
-      normalMap: relief,
-      emissiveMap: tex.room.blank,
-      emissive: 0x000000,
-      color: 0x3a3742,
-      roughness: 0.92,
-      metalness: 0.05,
-    }),
-  );
-  (floor.material as THREE.MeshStandardMaterial).color.multiplyScalar(FLOOR_GAIN);
-  floor.rotation.x = -Math.PI / 2;
-  g.add(floor);
+  // the same kinds of picture as the pillars' carved stone (colour, relief, glow), so the wings' floors and the pit
+  // are drawn by the program the pillars already have and start-up builds none for them; the glow picture is blank
+  const stone = new THREE.MeshStandardMaterial({
+    map: flags,
+    normalMap: relief,
+    emissiveMap: tex.room.blank,
+    emissive: 0x000000,
+    color: 0x3a3742,
+    roughness: 0.92,
+    metalness: 0.05,
+  });
+  stone.color.multiplyScalar(FLOOR_GAIN);
   const pictures: THREE.Texture[] = [];
+  // the hall's own floor round the pit: worn flagstones laid in courses round it, a dark border band along the wall,
+  // setts round each pillar's plinth, the shade where stone meets stone (build-floor.py); one picture across the disc
+  let ground = stone;
+  if (pit) {
+    const t = tex.room.temple.floor;
+    ground = templeStone(t, TEMPLE_LEVEL, 0.15);
+    pictures.push(t.map, t.orm);
+    if (t.normal) pictures.push(t.normal);
+  }
+  const floor = new THREE.Mesh(pit ? cutFloor(radius) : new THREE.CircleGeometry(radius, 96), ground);
+  floor.rotation.x = -Math.PI / 2;
+  floor.name = "floor";
+  g.userData.stone = stone;
+  g.add(floor);
   const segments = lite ? 48 : 96;
   if (pit) {
     // the pit is cut from the floor's own stone: the flagstones carry on down its steps and over the slab, and
     // whatever tones the floor tones the pit; a channel's bed is the same stone in shade (see polishFloor)
     const shapes = pitStone(segments, radius * 2);
-    const stone = floor.material as THREE.MeshStandardMaterial;
     const bed = stone.clone();
     const steps = new THREE.Mesh(shapes.stone, stone);
     steps.name = "pit";
@@ -1032,7 +1045,8 @@ export function floorWithCircle(tex: Textures, radius = 26, circleSize = 13, pit
  * that colour whatever the light, for a floor with a tone of its own (the light everywhere is blue, so tint alone does not show).
  */
 export function polishFloor(floor: THREE.Group, color = 0x2c2b38, sheen = 0.15, own = 0): void {
-  const slab = (floor.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial;
+  // the flagstones of the wings' floors and of the hall's pit (the hall's own floor round it has its own stone)
+  const slab = floor.userData.stone as THREE.MeshStandardMaterial;
   slab.color.set(color).multiplyScalar(FLOOR_GAIN);
   slab.roughness = 0.6;
   slab.metalness = sheen;
@@ -1427,6 +1441,15 @@ export async function loadTextures(base: string, lite = false): Promise<Textures
     lite ? null : loadTex(`${base}/proto/hall-clasp-n.webp`, false),
     fetch(`${base}/proto/hall-clasp${small}.bin`).then((r) => r.arrayBuffer()),
   ]);
+  // the hall's temple floor and the atlas of its plinths and base course (made by visual-runs/run15/build-*.py)
+  const [floorMap, floorOrm, floorNormal, baseMap, baseOrm, baseNormal] = await Promise.all([
+    loadTex(`${base}/proto/hall-floor2${small}.webp`),
+    loadTex(`${base}/proto/hall-floor2-orm${small}.webp`, false),
+    lite ? null : loadTex(`${base}/proto/hall-floor2-n.webp`, false),
+    loadTex(`${base}/proto/hall-base${small}.webp`),
+    loadTex(`${base}/proto/hall-base-orm${small}.webp`, false),
+    lite ? null : loadTex(`${base}/proto/hall-base-n.webp`, false),
+  ]);
   const room: RoomTextures = {
     pillar,
     pillarGlow,
@@ -1440,6 +1463,10 @@ export async function loadTextures(base: string, lite = false): Promise<Textures
     floor,
     floorRelief: flagstoneRelief(floor, lite ? 512 : 1024),
     blank: blankTexture(255, 255, 255),
+    temple: {
+      floor: { map: floorMap, orm: floorOrm, normal: floorNormal },
+      base: { map: baseMap, orm: baseOrm, normal: baseNormal },
+    },
     tablets,
     lite,
   };
