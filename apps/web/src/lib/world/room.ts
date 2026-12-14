@@ -43,6 +43,13 @@ export interface RoomTextures {
   pillar: THREE.Texture;
   pillarGlow: THREE.Texture;
   pillarNormal: THREE.Texture;
+  /** The columns' sheet (see COL_ROWS), its gold lines as a mask in their own colour, and its relief (flat on phones). */
+  col: THREE.Texture;
+  colGlow: THREE.Texture;
+  colNormal: THREE.Texture;
+  /** The gold mouldings' rope: its strands (light) and grooves (dark), and its relief (flat on phones). */
+  rope: THREE.Texture;
+  ropeNormal: THREE.Texture;
   /** Plain ashlar with one rune course, for the wall drum. */
   wall: THREE.Texture;
   /** Plain dark flagstones, for every floor. */
@@ -335,11 +342,8 @@ interface Kit {
   dome: THREE.MeshStandardMaterial;
   geo: Record<
     | "wall"
-    | "shaft"
-    | "base"
-    | "plinth"
-    | "capital"
-    | "band"
+    | "column"
+    | "columnGold"
     | "pier"
     | "arch"
     | "archLine"
@@ -378,6 +382,11 @@ function kitFor(tex: Textures): Kit {
     p.wrapS = p.wrapT = THREE.RepeatWrapping;
     p.repeat.set(PILLAR_REPEAT[0], PILLAR_REPEAT[1]);
   }
+  for (const p of [tex.room.col, tex.room.colGlow, tex.room.colNormal, tex.room.rope, tex.room.ropeNormal]) {
+    p.wrapS = THREE.RepeatWrapping;
+    p.needsUpdate = true;
+  }
+  const column = columnGeometry(tex.room.lite);
   const ashlar = tex.room.wall;
   ashlar.wrapS = ashlar.wrapT = THREE.RepeatWrapping;
   ashlar.repeat.set(10, 1);
@@ -450,11 +459,8 @@ function kitFor(tex: Textures): Kit {
     }),
     geo: {
       wall: new THREE.CylinderGeometry(WALL_R + 2.2, WALL_R + 2.2, WALL_H, 72, 1, true),
-      shaft: new THREE.CylinderGeometry(1.0, 1.12, WALL_H - 2.6, 28, 1, true),
-      base: new THREE.CylinderGeometry(1.25, 1.55, 1.0, 28),
-      plinth: new THREE.BoxGeometry(3.3, 0.5, 3.3),
-      capital: new THREE.CylinderGeometry(1.6, 1.05, 1.1, 28),
-      band: new THREE.TorusGeometry(1.2, 0.09, 10, 40),
+      column: column.stone,
+      columnGold: column.gold,
       pier: new THREE.BoxGeometry(1.5, WALL_H, 1.3),
       arch: new THREE.ExtrudeGeometry(archShape, { depth: 1.1, bevelEnabled: false, curveSegments: 28 }),
       archLine: new THREE.TorusGeometry(archR - 0.05, 0.07, 8, 48, Math.PI),
@@ -479,6 +485,293 @@ function kitFor(tex: Textures): Kit {
   };
   kits.set(tex, kit);
   return kit;
+}
+
+/**
+ * Where each strip lies on the columns' sheet (hall-col.webp), as v from its lower edge to its upper one. The sheet is
+ * the E2 pictures stacked: the shaft (flutes over knotwork panels), its rune band, the capital's frieze, the base's
+ * rune band, a carved collar and plain stone. Every strip repeats left to right. Printed by make_column_tex.py.
+ */
+const COL_ROWS = {
+  shaft: [0.41016, 0.99609],
+  runes: [0.37109, 0.40234],
+  frieze: [0.19824, 0.36328],
+  base: [0.11621, 0.19043],
+  collar: [0.07715, 0.1084],
+  plain: [0.02246, 0.06934],
+} as const;
+type Row = readonly [number, number];
+/** The rope picture, whole: across a gold moulding. */
+const ROPE: Row = [0, 1];
+/**
+ * How strongly the columns' gold lines and runes glow with the chamber's magic (the hall at rest is 1). They are thin,
+ * so the glow climbs faster than the magic does: quiet at rest, a clear flare when the core breaks.
+ */
+const COL_GLOW = 1.0;
+/** The same for their gold rope mouldings. */
+const ROPE_GLOW = 0.14;
+
+/** Gathers turned profiles, flat faces and swept bands into one shape, each with its place on a picture. */
+class Carver {
+  private readonly pos: number[] = [];
+  private readonly nor: number[] = [];
+  private readonly uv: number[] = [];
+  private readonly idx: number[] = [];
+
+  constructor(private readonly seg: number) {}
+
+  /**
+   * A profile turned about the upright axis. `pts` are [radius, height] in the order the picture's v runs (bottom
+   * up); the picture goes `tiles` times round, read from outside, starting `shift` of a tile along. Smooth along the
+   * profile: give each straight stretch its own call for a crisp edge.
+   */
+  turn(pts: [number, number][], row: Row, tiles: number, shift = 0): this {
+    const n = pts.length,
+      first = this.pos.length / 3,
+      w = this.seg + 1;
+    const run = [0];
+    for (let k = 1; k < n; k++)
+      run.push(run[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
+    for (let k = 0; k < n; k++) {
+      const a = pts[Math.max(0, k - 1)],
+        b = pts[Math.min(n - 1, k + 1)];
+      const dr = b[0] - a[0],
+        dy = b[1] - a[1],
+        l = Math.hypot(dr, dy) || 1;
+      const v = row[0] + (row[1] - row[0]) * (run[k] / run[n - 1]);
+      for (let j = 0; j <= this.seg; j++) {
+        const f = (j / this.seg) * Math.PI * 2,
+          c = Math.cos(f),
+          s = Math.sin(f);
+        this.pos.push(pts[k][0] * c, pts[k][1], pts[k][0] * s);
+        this.nor.push((dy / l) * c, -dr / l, (dy / l) * s);
+        // seen from outside the angle runs right to left, so the picture is laid against it
+        this.uv.push(shift + (1 - j / this.seg) * tiles, v);
+      }
+    }
+    for (let k = 0; k < n - 1; k++)
+      for (let j = 0; j < this.seg; j++) {
+        const a = first + k * w + j,
+          b = a + w;
+        this.idx.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+    return this;
+  }
+
+  /** A flat face on plain stone: its corners in order, counterclockwise as seen from outside. */
+  face(c: THREE.Vector3[], u = 1): this {
+    const first = this.pos.length / 3;
+    const nrm = new THREE.Vector3()
+      .subVectors(c[1], c[0])
+      .cross(new THREE.Vector3().subVectors(c[3], c[0]))
+      .normalize();
+    const [v0, v1] = COL_ROWS.plain;
+    c.forEach((p, i) => {
+      this.pos.push(p.x, p.y, p.z);
+      this.nor.push(nrm.x, nrm.y, nrm.z);
+      this.uv.push(i === 1 || i === 2 ? u : 0, i < 2 ? v0 : v1);
+    });
+    this.idx.push(first, first + 1, first + 2, first, first + 2, first + 3);
+    return this;
+  }
+
+  /** A square slab about the upright axis, `half` its width, from `y0` up to `y1`: four sides, top and underside. */
+  slab(half: number, y0: number, y1: number): this {
+    const p = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    for (let k = 0; k < 4; k++) {
+      const ox = Math.round(Math.cos((k * Math.PI) / 2)),
+        oz = Math.round(Math.sin((k * Math.PI) / 2));
+      // to the right of someone facing this side from outside
+      const rx = oz * half,
+        rz = -ox * half;
+      const cx = ox * half,
+        cz = oz * half;
+      this.face(
+        [p(cx - rx, y0, cz - rz), p(cx + rx, y0, cz + rz), p(cx + rx, y1, cz + rz), p(cx - rx, y1, cz - rz)],
+        half * 1.4,
+      );
+    }
+    this.face([p(-half, y1, half), p(half, y1, half), p(half, y1, -half), p(-half, y1, -half)], half * 1.4);
+    return this.face(
+      [p(-half, y0, -half), p(half, y0, -half), p(half, y0, half), p(-half, y0, half)],
+      half * 1.4,
+    );
+  }
+
+  /**
+   * A flat band swept along `path`: `across` is the way its width lies, `halfW(s)` half that width at s (0 to 1
+   * along the path), `halfT` half its thickness. Plain stone.
+   */
+  band(
+    path: THREE.Vector3[],
+    across: THREE.Vector3,
+    halfW: (s: number) => number,
+    halfT: number,
+    sides: number,
+  ): this {
+    const first = this.pos.length / 3,
+      n = path.length,
+      w = sides + 1;
+    const [v0, v1] = COL_ROWS.plain;
+    const t = new THREE.Vector3(),
+      up = new THREE.Vector3();
+    for (let i = 0; i < n; i++) {
+      t.subVectors(path[Math.min(n - 1, i + 1)], path[Math.max(0, i - 1)]).normalize();
+      up.crossVectors(t, across).normalize();
+      const hw = halfW(i / (n - 1));
+      for (let k = 0; k <= sides; k++) {
+        const b = (k / sides) * Math.PI * 2,
+          c = Math.cos(b),
+          s = Math.sin(b);
+        this.pos.push(
+          path[i].x + across.x * c * hw + up.x * s * halfT,
+          path[i].y + across.y * c * hw + up.y * s * halfT,
+          path[i].z + across.z * c * hw + up.z * s * halfT,
+        );
+        const nx = (across.x * c) / hw + (up.x * s) / halfT,
+          ny = (across.y * c) / hw + (up.y * s) / halfT,
+          nz = (across.z * c) / hw + (up.z * s) / halfT,
+          l = Math.hypot(nx, ny, nz);
+        this.nor.push(nx / l, ny / l, nz / l);
+        this.uv.push((i / (n - 1)) * 2, v0 + (v1 - v0) * (k / sides));
+      }
+    }
+    for (let i = 0; i < n - 1; i++)
+      for (let k = 0; k < sides; k++) {
+        const a = first + i * w + k,
+          b = a + w;
+        this.idx.push(a, a + 1, b, a + 1, b + 1, b);
+      }
+    return this;
+  }
+
+  get triangles(): number {
+    return this.idx.length / 3;
+  }
+
+  geometry(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setIndex(this.idx);
+    return g;
+  }
+}
+
+/** Points on a circle about [r, y] in a profile, from angle a0 to a1 (0 is straight out, a quarter turn is up). */
+function profileArc(
+  r: number,
+  y: number,
+  rad: number,
+  a0: number,
+  a1: number,
+  n: number,
+): [number, number][] {
+  const pts: [number, number][] = [];
+  for (let i = 0; i <= n; i++) {
+    const a = a0 + ((a1 - a0) * i) / n;
+    pts.push([r + rad * Math.cos(a), y + rad * Math.sin(a)]);
+  }
+  return pts;
+}
+
+/**
+ * One column after the owner's pick (hall-ref2/pillars-E2-hybrid): a stepped round base with a rune drum between two
+ * gold ropes, a hollow, a round and a carved collar; a dark shaft with long flutes above and a few large knotwork
+ * panels in its lower third; a rune band between two gold ropes; and a capital with a leaf frieze, four corner scrolls
+ * and a two-step abacus under the cornice. Stone and gold are two shapes, each drawn once for all twelve columns of a
+ * chamber. It stands on the floor at its own middle, its knotwork panel facing -x (the chamber's middle), within the
+ * old column's outline (widest 1.64 at the foot, shaft 1.12 to 1.0).
+ */
+function columnGeometry(lite: boolean): { stone: THREE.BufferGeometry; gold: THREE.BufferGeometry } {
+  const seg = lite ? 20 : 32;
+  const R = COL_ROWS;
+  const s = new Carver(seg),
+    g = new Carver(seg);
+  const q = Math.PI / 2;
+  /** A gold rope: a little more than the outer half of a round moulding, so its edges are buried in the stone. */
+  const rope = (r: number, y: number, t: number) =>
+    g.turn(profileArc(r, y, t, -1.9, 1.9, lite ? 3 : 4), ROPE, Math.round((2 * Math.PI * r) / 0.3));
+
+  // base: plinth step, rune drum, hollow, round, carved collar
+  s.turn(line(1.64, 0, 1.64, 0.3), R.plain, 8);
+  s.turn(line(1.64, 0.3, 1.57, 0.36), R.plain, 8);
+  s.turn(line(1.57, 0.36, 1.46, 0.36), R.plain, 8);
+  s.turn(line(1.5, 0.36, 1.5, 1.14), R.base, 2, 0.25);
+  s.turn(line(1.5, 1.14, 1.4, 1.14), R.plain, 8);
+  s.turn(hollow(1.25, 1.4, 1.14, 1.36, lite ? 3 : 5), R.plain, 8);
+  s.turn(profileArc(1.25, 1.47, 0.11, -q, q, lite ? 4 : 6), R.plain, 8);
+  s.turn(line(1.25, 1.58, 1.2, 1.58), R.plain, 8);
+  s.turn(line(1.2, 1.58, 1.2, 1.86), R.collar, 4);
+  s.turn(line(1.2, 1.86, 1.12, 1.9), R.plain, 8);
+  rope(1.5, 0.41, 0.05);
+  rope(1.5, 1.09, 0.05);
+  rope(1.165, 1.9, 0.045);
+
+  // shaft: one picture round it, a knotwork panel toward the chamber's middle; then its rune band
+  s.turn(line(1.12, 1.9, 1.0, 10.0), R.shaft, 1, 0.25);
+  s.turn(line(1.02, 10.0, 1.02, 10.44), R.runes, 1);
+  s.turn(line(1.0, 10.44, 1.0, 10.58), R.plain, 6);
+  rope(1.03, 10.0, 0.04);
+  rope(1.03, 10.44, 0.04);
+
+  // capital: a bell that flares, wearing the frieze; a rope, a quarter round, and the abacus in two steps
+  const bell: [number, number][] = [];
+  const rings = lite ? 4 : 7;
+  for (let i = 0; i <= rings; i++) bell.push([1.0 + 0.3 * (i / rings) ** 2.2, 10.58 + 1.38 * (i / rings)]);
+  s.turn(bell, R.frieze, 2);
+  rope(1.32, 11.99, 0.045);
+  const round: [number, number][] = [];
+  for (let i = 0; i <= 4; i++)
+    round.push([1.24 + 0.12 * Math.sin((i / 4) * q), 11.99 + 0.23 * (1 - Math.cos((i / 4) * q))]);
+  s.turn(round, R.plain, 8);
+  s.slab(1.38, 12.22, 12.38);
+  s.slab(1.5, 12.38, 12.72);
+
+  // a scroll under each corner of the abacus: a band that runs out from the bell and winds in on itself
+  const steps = lite ? 18 : 28;
+  for (let k = 0; k < 4; k++) {
+    const f = q / 2 + k * q;
+    const out = new THREE.Vector3(Math.cos(f), 0, Math.sin(f));
+    const across = new THREE.Vector3(-Math.sin(f), 0, Math.cos(f));
+    const eye = out.clone().multiplyScalar(1.55).setY(11.9);
+    const path = [0.5, 0.25].map((d) =>
+      eye
+        .clone()
+        .addScaledVector(out, -d)
+        .setY(11.9 + 0.27),
+    );
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps,
+        a = q - t * 1.6 * Math.PI * 2,
+        rad = 0.27 * (1 - 0.8 * t);
+      path.push(
+        eye
+          .clone()
+          .addScaledVector(out, Math.cos(a) * rad)
+          .setY(11.9 + Math.sin(a) * rad),
+      );
+    }
+    s.band(path, across, (t) => 0.17 - 0.05 * t, 0.045, 6);
+  }
+  return { stone: s.geometry(), gold: g.geometry() };
+}
+
+/** A straight stretch of a profile, from [r0, y0] to [r1, y1]. */
+const line = (r0: number, y0: number, r1: number, y1: number): [number, number][] => [
+  [r0, y0],
+  [r1, y1],
+];
+
+/** A hollow moulding's profile: from [r1, y0] in and round up to [r0, y1]. */
+function hollow(r0: number, r1: number, y0: number, y1: number, n: number): [number, number][] {
+  const pts: [number, number][] = [];
+  for (let i = 0; i <= n; i++) {
+    const a = ((i / n) * Math.PI) / 2;
+    pts.push([r0 + (r1 - r0) * (1 - Math.sin(a)), y0 + (y1 - y0) * (1 - Math.cos(a))]);
+  }
+  return pts;
 }
 
 /** How many times the carved pillar picture repeats round and up a shape's own 0 to 1. */
@@ -518,6 +811,50 @@ export function carvedStone(tex: Textures): THREE.MeshStandardMaterial {
     emissiveMap: tex.room.pillarGlow,
     emissiveIntensity: 0,
   });
+}
+
+/**
+ * The columns' carved stone (the E2 sheet). Its gold lines and runes are metal where the sheet's gold mask says so,
+ * so they catch the light as the rope mouldings do, and they glow by `emissiveIntensity`.
+ */
+function columnStone(tex: Textures): THREE.MeshStandardMaterial {
+  kitFor(tex);
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex.room.col,
+    color: 0xa8a4a0,
+    normalMap: tex.room.colNormal,
+    normalScale: new THREE.Vector2(1.5, 1.5),
+    roughness: 0.66,
+    metalness: 0.12,
+    emissive: 0xffffff,
+    emissiveMap: tex.room.colGlow,
+    emissiveIntensity: 0,
+  });
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <roughnessmap_fragment>",
+        "#include <roughnessmap_fragment>\n float colGold = smoothstep(0.01, 0.09, texture2D(emissiveMap, vEmissiveMapUv).r);\n roughnessFactor = mix(roughnessFactor, 0.46, colGold);",
+      )
+      .replace(
+        "#include <metalnessmap_fragment>",
+        "#include <metalnessmap_fragment>\n metalnessFactor = mix(metalnessFactor, 1.0, colGold);",
+      );
+  };
+  mat.customProgramCacheKey = () => "column-stone";
+  return mat;
+}
+
+/** The columns' gold mouldings: the chamber's aged gold wound as a rope, with real relief. Its strands glow, its grooves stay dark. */
+function ropeGold(tex: Textures): THREE.MeshStandardMaterial {
+  kitFor(tex);
+  const mat = agedGold();
+  mat.color.set(0x9c7e47);
+  mat.map = tex.room.rope;
+  mat.emissiveMap = tex.room.rope;
+  mat.normalMap = tex.room.ropeNormal;
+  mat.normalScale.set(1.6, 1.6);
+  return mat;
 }
 
 /** What drives one tablet's glow; only these change after start-up. */
@@ -740,7 +1077,15 @@ class Chamber {
     wall.position.y = WALL_H / 2;
     g.add(wall);
 
-    this.pillarMat = carvedStone(tex);
+    // the twelve columns: one shape of stone and one of gold rope, each drawn once for all of them
+    this.pillarMat = columnStone(tex);
+    const rope = ropeGold(tex);
+    rope.userData.strength = ROPE_GLOW;
+    this.gold.push(rope);
+    const columns = new THREE.InstancedMesh(k.column, this.pillarMat, BAYS);
+    const ropes = new THREE.InstancedMesh(k.columnGold, rope, BAYS);
+    const place = new THREE.Object3D();
+    g.add(columns, ropes);
     const emblemMat = (i: number) => {
       const m = new THREE.MeshBasicMaterial({
         map: tex.circleLayers[i % 3 === 0 ? 0 : 1],
@@ -759,25 +1104,12 @@ class Chamber {
       const a = ((i + 0.5) / BAYS) * Math.PI * 2;
       const px = Math.cos(a) * PILLAR_R,
         pz = Math.sin(a) * PILLAR_R;
-      const col = new THREE.Group();
-      col.position.set(px, 0, pz);
-      col.rotation.y = -a;
-      const s = new THREE.Mesh(k.shaft, this.pillarMat);
-      s.position.y = 1.5 + (WALL_H - 2.6) / 2;
-      const b = new THREE.Mesh(k.base, stone);
-      b.position.y = 1.0;
-      const pl = new THREE.Mesh(k.plinth, stoneDark);
-      pl.position.y = 0.25;
-      const cap = new THREE.Mesh(k.capital, stone);
-      cap.position.y = WALL_H - 0.55;
-      col.add(s, b, pl, cap);
-      for (const y of [1.55, WALL_H - 1.15]) {
-        const t = new THREE.Mesh(k.band, trim);
-        t.rotation.x = Math.PI / 2;
-        t.position.y = y;
-        col.add(t);
-      }
-      g.add(col);
+      // turned so its own +x points out to the wall: the knotwork panel faces the middle, the picture's join the wall
+      place.position.set(px, 0, pz);
+      place.rotation.y = -a;
+      place.updateMatrix();
+      columns.setMatrixAt(i, place.matrix);
+      ropes.setMatrixAt(i, place.matrix);
 
       // the bay behind the gap to the next pillar
       const ba = (i / BAYS) * Math.PI * 2;
@@ -887,7 +1219,7 @@ class Chamber {
       m.emissiveIntensity = lit * (m.userData.strength as number);
     }
     this.pillarMat.emissive.copy(this.lean);
-    this.pillarMat.emissiveIntensity = lit * 0.22;
+    this.pillarMat.emissiveIntensity = lit * (0.6 + 0.6 * lit) * COL_GLOW;
     this.runeFlow.uniforms.uTime.value = t;
     this.runeFlow.uniforms.uOpacity.value = Math.min(1.6, lit * 1.1);
     // each emblem breathes at its own pace
@@ -1082,8 +1414,18 @@ export class Room extends Chamber {
 
   /** The pictures of the wall, floor and tablets go to the card now, so none is first sent during the entry. */
   prewarm(renderer: THREE.WebGLRenderer): void {
-    const { wall, floor, floorRelief, tablets } = this.tex.room;
-    for (const t of [wall, floor, floorRelief, ...tablets.flatMap((s) => [s.map, s.glow, s.normal])])
+    const { wall, floor, floorRelief, tablets, col, colGlow, colNormal, rope, ropeNormal } = this.tex.room;
+    for (const t of [
+      wall,
+      floor,
+      floorRelief,
+      col,
+      colGlow,
+      colNormal,
+      rope,
+      ropeNormal,
+      ...tablets.flatMap((s) => [s.map, s.glow, s.normal]),
+    ])
       renderer.initTexture(t);
   }
 

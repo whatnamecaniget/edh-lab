@@ -1369,30 +1369,42 @@ export async function loadTextures(base: string, lite = false): Promise<Textures
   // takes them at full size, and they are kept as one channel (a quarter of the memory)
   const small = lite ? "-s" : "";
   const flat = lite ? blankTexture(128, 128, 255) : null;
-  const [pillar, pillarGlow, pillarNormal, wall, floor, tablets] = await Promise.all([
-    loadTex(`${base}/proto/hall-pillar.webp`),
-    loadTex(`${base}/proto/hall-pillar-glow.webp`),
-    loadTex(`${base}/proto/hall-pillar-n.webp`, false),
-    loadTex(`${base}/proto/hall-wall.webp`),
-    loadTex(`${base}/proto/hall-floor.webp`),
-    Promise.all(
-      TABLET_KEYS.map(async (k) => {
-        const [map, glow, normal] = await Promise.all([
-          loadTex(`${base}/proto/hall-tablet-${k}${small}.webp`),
-          loadTex(`${base}/proto/hall-tablet-${k}-glow${small}.webp`, false).then((t) => {
-            t.format = THREE.RedFormat;
-            return t;
-          }),
-          flat ?? loadTex(`${base}/proto/hall-tablet-${k}-n.webp`, false),
-        ]);
-        return { map, glow, normal };
-      }),
-    ),
-  ]);
+  const [pillar, pillarGlow, pillarNormal, col, colGlow, colNormal, rope, ropeNormal, wall, floor, tablets] =
+    await Promise.all([
+      loadTex(`${base}/proto/hall-pillar.webp`),
+      loadTex(`${base}/proto/hall-pillar-glow.webp`),
+      loadTex(`${base}/proto/hall-pillar-n.webp`, false),
+      // the columns' sheet: half size and no relief on phones and tablets, as for the carved tablets
+      loadTex(`${base}/proto/hall-col${small}.webp`),
+      loadTex(`${base}/proto/hall-col-glow${small}.webp`),
+      flat ?? loadTex(`${base}/proto/hall-col-n.webp`, false),
+      loadTex(`${base}/proto/hall-rope.webp`),
+      flat ?? loadTex(`${base}/proto/hall-rope-n.webp`, false),
+      loadTex(`${base}/proto/hall-wall.webp`),
+      loadTex(`${base}/proto/hall-floor.webp`),
+      Promise.all(
+        TABLET_KEYS.map(async (k) => {
+          const [map, glow, normal] = await Promise.all([
+            loadTex(`${base}/proto/hall-tablet-${k}${small}.webp`),
+            loadTex(`${base}/proto/hall-tablet-${k}-glow${small}.webp`, false).then((t) => {
+              t.format = THREE.RedFormat;
+              return t;
+            }),
+            flat ?? loadTex(`${base}/proto/hall-tablet-${k}-n.webp`, false),
+          ]);
+          return { map, glow, normal };
+        }),
+      ),
+    ]);
   const room: RoomTextures = {
     pillar,
     pillarGlow,
     pillarNormal,
+    col,
+    colGlow,
+    colNormal,
+    rope,
+    ropeNormal,
     wall,
     floor,
     floorRelief: flagstoneRelief(floor, lite ? 512 : 1024),
