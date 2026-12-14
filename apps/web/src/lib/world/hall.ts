@@ -181,10 +181,17 @@ const FLOOR_REPEAT = 5;
  */
 const FLOOR_GAIN = 2.2;
 /**
- * How light the hall's temple floor is (linear, against its picture): its picture is about 0.09 on average, so the
- * floor stays near as dim as the dark slate before it, with more in it.
+ * How light the hall's temple floor is (linear, against its picture). At 0.06 the hall's haze and the grade's blue
+ * shadows were nearly all that showed of it (one flat blue tone); at this level its own stone reads through them,
+ * the floor about 15 percent lighter on the screen than before.
  */
-const TEMPLE_LEVEL = 0.06;
+const TEMPLE_LEVEL = 0.18;
+/** The temple floor's own warmth: the hall's light and the grade's shadows are blue; this brings it back to near-neutral. */
+const TEMPLE_TINT = [1.07, 1.09, 0.83] as const;
+/** Its metal share, roughness factor (over its picture's) and reflections: a dull sheen, so the blue rim light does not glaze it. */
+const TEMPLE_SHEEN = 0.04;
+const TEMPLE_ROUGH = 1.1;
+const TEMPLE_ENV = 0.45;
 /** How much darker than the floor the bed of a channel is: a cut that light does not reach. */
 const PIT_BED = 0.5;
 /** The slate of the pit's lip, at the floor's level of light. */
@@ -883,7 +890,14 @@ export function floorWithCircle(tex: Textures, radius = 26, circleSize = 13, pit
   let ground = stone;
   if (pit) {
     const t = tex.room.temple.floor;
-    ground = templeStone(t, TEMPLE_LEVEL, 0.15);
+    ground = templeStone(t, TEMPLE_LEVEL, TEMPLE_SHEEN);
+    ground.color.setRGB(
+      TEMPLE_LEVEL * TEMPLE_TINT[0],
+      TEMPLE_LEVEL * TEMPLE_TINT[1],
+      TEMPLE_LEVEL * TEMPLE_TINT[2],
+    );
+    ground.roughness = TEMPLE_ROUGH;
+    ground.envMapIntensity = TEMPLE_ENV;
     pictures.push(t.map, t.orm);
     if (t.normal) pictures.push(t.normal);
   }
