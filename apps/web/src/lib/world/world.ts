@@ -183,6 +183,8 @@ export class World {
 
   private setQuality(q: number) {
     this.quality = q;
+    // the lowest step goes back to the still streams
+    this.chaos.stills = q >= QUALITY.length - 1;
     const { maxRatio, samples } = QUALITY[q];
     const pr = Math.min(window.devicePixelRatio, maxRatio);
     this.renderer.setPixelRatio(pr);
@@ -258,6 +260,8 @@ export class World {
     });
     this.room.prewarm(this.renderer);
     this.chaos.warm(this.renderer, this.scene, this.camera, tex.chaos);
+    // the moving streams load behind the gate; their first frames go to the card as they arrive
+    this.chaos.playClips(this.renderer, this.base, !!this.opts.lite);
     this.scene.remove(card);
     for (const { st, spare } of spares) {
       spare.visible = false;
@@ -1013,6 +1017,7 @@ export class World {
     this.composer?.dispose();
     this.bloomComposer?.dispose();
     this.mark?.wordmark.dispose();
+    this.chaos?.dispose();
     // the bolts' line materials are also listed in fx.ts, which would otherwise keep every visit's
     releaseLines(this.scene);
     this.scene.traverse((o) => {

@@ -156,12 +156,18 @@ const DISC_FRAG = /* glsl */ `
     float al = t.a * uOpacity;
     gl_FragColor = vec4(t.rgb * al * uGain, al * uCover);
   }`;
-/** A long painted stream laid along a path. The paint is still; a moving warp and a travelling wave make it flow. */
+/**
+ * A long painted stream laid along a path. The still paint is moved by a warp and a travelling wave. When its element's
+ * clip plays (`uMix` toward 1) the picture comes from the clip instead: light painted on black, so black is see-through
+ * and the body covers as the still did; the clip moves by itself, so the warp and the tearing calm to a gentle level.
+ */
 const STRIP_VERT =
   "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
 const STRIP_FRAG = /* glsl */ `
-  uniform sampler2D uMap;
-  uniform float uTime, uOpacity, uCover, uGain, uSeed;
+  uniform sampler2D uMap, uVid;
+  uniform float uTime, uOpacity, uCover, uGain, uSeed, uMix, uKey, uWarp, uTear;
+  uniform vec4 uVidUv;
+  uniform vec3 uTint;
   varying vec2 vUv;
   float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float noise(vec2 p){
@@ -169,18 +175,36 @@ const STRIP_FRAG = /* glsl */ `
     f = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
   }
+  vec3 toLinear(vec3 c){ return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
   void main(){
     // uv.x: 1 at the gem (thick end), 0 at the far tip. The warp runs from the gem outward.
     float away = 1.0 - vUv.x;
     vec2 q = vec2(vUv.x * 5.0 + uTime * 0.55 + uSeed, vUv.y * 3.0 + uSeed * 3.0);
     float n1 = noise(q), n2 = noise(q * 2.1 + 7.0);
-    vec2 uv = vUv + vec2((n2 - 0.5) * 0.035, (n1 - 0.5) * 0.11) * (0.35 + away);
-    vec4 t = texture2D(uMap, clamp(uv, 0.003, 0.997));
-    // it tears into wisps toward the tip, and the tears travel
-    float torn = smoothstep(0.0, 0.45, noise(vec2(vUv.x * 7.0 + uTime * 0.9 + uSeed, vUv.y * 5.0)) + vUv.x * 1.6 - 0.25);
+    vec2 uv = vUv + vec2((n2 - 0.5) * 0.035, (n1 - 0.5) * 0.11) * (0.35 + away) * mix(1.0, uWarp, uMix);
+    // premultiplied colour and cover of the still paint, then of the clip
+    vec3 rgb = vec3(0.0);
+    float a = 0.0;
+    if (uMix < 0.999) {
+      vec4 t = texture2D(uMap, clamp(uv, 0.003, 0.997));
+      rgb = t.rgb * t.a * (1.0 - uMix);
+      a = t.a * (1.0 - uMix);
+    }
+    if (uMix > 0.001) {
+      vec3 v = texture2D(uVid, clamp(uv * uVidUv.xy + uVidUv.zw, 0.003, 0.997)).rgb;
+      // its cover follows its brightest channel (fitted to the still's own alpha), then the colour is decoded
+      float k = clamp((max(v.r, max(v.g, v.b)) - 0.02) / (uKey - 0.02), 0.0, 1.0);
+      float va = 1.0 - (1.0 - k) * (1.0 - k);
+      rgb += toLinear(min(v / max(va, 0.02), 1.0)) * uTint * va * uMix;
+      a += va * uMix;
+    }
+    // it tears into wisps toward the tip, and the tears travel (gently once the clip moves it)
+    float tear = noise(vec2(vUv.x * 7.0 + uTime * 0.9 + uSeed, vUv.y * 5.0));
+    tear = mix(tear, 0.5 + (tear - 0.5) * uTear, uMix);
+    float torn = smoothstep(0.0, 0.45, tear + vUv.x * 1.6 - 0.25);
     float pulse = 0.88 + 0.12 * sin(vUv.x * 14.0 + uTime * 2.6 + uSeed);
-    float a = t.a * torn * uOpacity;
-    gl_FragColor = vec4(t.rgb * a * uGain * pulse, a * uCover);
+    float f = torn * uOpacity;
+    gl_FragColor = vec4(rgb * f * uGain * pulse, a * f * uCover);
   }`;
 
 const DISC_VERT =
@@ -234,6 +258,14 @@ export function stripMaterial(
       uCover: { value: cover },
       uGain: { value: gain },
       uSeed: { value: seed },
+      // the clip: the still stands in until its first frame is on the card
+      uVid: { value: map },
+      uMix: { value: 0 },
+      uKey: { value: 0.42 },
+      uWarp: { value: 0.35 },
+      uTear: { value: 0.45 },
+      uVidUv: { value: new THREE.Vector4(1, 1, 0, 0) },
+      uTint: { value: new THREE.Color(1, 1, 1) },
     },
     vertexShader: STRIP_VERT,
     fragmentShader: STRIP_FRAG,
@@ -244,6 +276,188 @@ export function stripMaterial(
 /** How far each element's stream covers what is behind it, and how bright it is: light, water, shadow, fire, growth. */
 export const STRIP_COVER = [0.3, 0.6, 0.96, 0.5, 0.92];
 export const STRIP_GAIN = [0.7, 0.9, 1.0, 0.95, 0.95];
+
+/**
+ * The moving streams: one looping clip per element (edh-lab-art/streams-video, encoded by visual-runs/run16/encode.sh),
+ * light painted on black. Per element: the brightest channel at which the paint is solid (fitted to the stills' own
+ * alpha: the dark violet shadow is solid sooner), how much of the still's warp is kept, and how far the clip replaces
+ * the still. Light, water, shadow, fire, growth.
+ */
+const CLIP_NAMES = ["light", "water", "shadow", "fire", "growth"];
+const CLIP_KEY = [0.42, 0.42, 0.17, 0.42, 0.42];
+const CLIP_WARP = [0.5, 0.35, 0.35, 0.3, 0.35];
+const CLIP_SHARE = [1, 1, 1, 1, 1];
+/** Fire's clip runs a little more yellow than its still (measured over the loop by visual-runs/run16/tint.py). */
+const CLIP_TINT = [
+  new THREE.Color(1, 1, 1),
+  new THREE.Color(1, 1, 1),
+  new THREE.Color(1, 1, 1),
+  new THREE.Color(1.04, 0.92, 0.95),
+  new THREE.Color(1, 1, 1),
+];
+/**
+ * Where each of an element's two layers reads its clip (scale x, y, offset x, y), so the two never look doubled, and how
+ * much of the still's tearing each keeps: the wide faint layer behind is shorter and still breaks into wisps.
+ */
+const CLIP_UV = [new THREE.Vector4(1.14, 0.84, -0.14, 0.08), new THREE.Vector4(1, 1, 0, 0)];
+const CLIP_TEAR = [0.85, 0.45];
+
+interface Clip {
+  readonly video: HTMLVideoElement;
+  readonly tex: THREE.VideoTexture;
+  /** Its first frame is on the card. */
+  ready: boolean;
+  failed: boolean;
+  /** play() asked for and not paused since. */
+  playing: boolean;
+  /** The browser refused to play it before a press. */
+  blocked: boolean;
+  /** 0: the still paint, 1: the clip. */
+  mix: number;
+  /** Seconds it has been asked to play without its time moving on, and the time last seen. */
+  stuck: number;
+  at: number;
+}
+
+/**
+ * Hidden, muted, looping videos, one per element, created and loaded behind the gate (their first frames go to the
+ * card as soon as they arrive). They play only while the hall is drawn and the tab is shown, and keep their time.
+ */
+class StreamClips {
+  readonly clips: Clip[];
+  /** On the lowest quality step the still paintings come back. */
+  stills = false;
+  private want = false;
+  private lastStep = 0;
+  private readonly timer: number;
+  private readonly kick: number;
+
+  constructor(renderer: THREE.WebGLRenderer, base: string, lite: boolean) {
+    this.clips = CLIP_NAMES.map((name) => {
+      const video = document.createElement("video");
+      video.muted = true;
+      video.defaultMuted = true;
+      video.loop = true;
+      video.playsInline = true;
+      video.setAttribute("playsinline", "");
+      video.setAttribute("muted", "");
+      video.preload = "auto";
+      const tex = new THREE.VideoTexture(video);
+      // read raw and decoded in the strip's shader, after the black is keyed out
+      tex.colorSpace = THREE.NoColorSpace;
+      const clip: Clip = {
+        video,
+        tex,
+        ready: false,
+        failed: false,
+        playing: false,
+        blocked: false,
+        mix: 0,
+        stuck: 0,
+        at: -1,
+      };
+      video.addEventListener("loadeddata", () => {
+        if (clip.ready) return;
+        tex.needsUpdate = true;
+        renderer.initTexture(tex);
+        clip.ready = true;
+        if (!this.want) this.pause(clip);
+      });
+      video.addEventListener("error", () => {
+        clip.failed = true;
+        console.warn(`stream clip ${name} left out: the still stays`);
+      });
+      video.src = `${base}/proto/stream-${name}${lite ? "-s" : ""}.webm`;
+      video.load();
+      return clip;
+    });
+    // a browser that loads nothing until asked to play (some phones): play each to its first frame, then rest it
+    this.kick = window.setTimeout(() => {
+      for (const c of this.clips) if (!c.ready) this.play(c);
+    }, 1500);
+    this.timer = window.setInterval(this.watch, 250);
+    window.addEventListener("pointerdown", this.retry, true);
+    window.addEventListener("keydown", this.retry, true);
+  }
+
+  private play(c: Clip) {
+    if (c.playing || c.failed) return;
+    c.playing = true;
+    c.video.play().then(
+      () => {
+        c.blocked = false;
+        if (!this.want && c.ready) this.pause(c);
+      },
+      (e: DOMException) => {
+        c.playing = false;
+        // paused before it started is no failure; refused before a press is retried on the first press
+        if (e.name === "NotAllowedError") c.blocked = true;
+        else if (e.name !== "AbortError") c.failed = true;
+      },
+    );
+  }
+
+  private pause(c: Clip) {
+    if (!c.playing) return;
+    c.playing = false;
+    c.video.pause();
+  }
+
+  /** The first press is a gesture every browser lets a video play from. */
+  private retry = () => {
+    for (const c of this.clips) {
+      if (!c.blocked) continue;
+      c.blocked = false;
+      this.play(c);
+    }
+  };
+
+  /** Not drawn for a while (inside a section, or the tab hidden): rest the clips. Also notices a clip that stalls. */
+  private watch = () => {
+    if (performance.now() - this.lastStep > 400) {
+      this.want = false;
+      for (const c of this.clips) this.pause(c);
+    }
+    for (const c of this.clips) {
+      if (!(c.playing && this.want && c.ready)) {
+        c.stuck = 0;
+        continue;
+      }
+      const t = c.video.currentTime;
+      c.stuck = t === c.at ? c.stuck + 0.25 : 0;
+      c.at = t;
+    }
+  };
+
+  /** Each frame the hall is drawn. `wanted`: the core has broken, so the streams are (about to be) out. */
+  step(dt: number, wanted: boolean, calm: number) {
+    this.lastStep = performance.now();
+    const want = wanted && !this.stills && !document.hidden;
+    this.want = want;
+    const ease = dt / 0.8;
+    this.clips.forEach((c, i) => {
+      if (want && c.ready) this.play(c);
+      else if (!want) this.pause(c);
+      // the clip takes over once it shows moving pictures, and gives way to the still if it fails, is refused or stalls
+      const target = c.ready && !c.failed && !c.blocked && !this.stills && c.stuck < 1.5 ? CLIP_SHARE[i] : 0;
+      // while the streams are hidden it switches at once; in view it crossfades
+      c.mix = calm < 0.01 ? target : c.mix + Math.max(-ease, Math.min(ease, target - c.mix));
+    });
+  }
+
+  dispose() {
+    window.clearInterval(this.timer);
+    window.clearTimeout(this.kick);
+    window.removeEventListener("pointerdown", this.retry, true);
+    window.removeEventListener("keydown", this.retry, true);
+    for (const c of this.clips) {
+      c.video.pause();
+      c.video.removeAttribute("src");
+      c.video.load();
+      c.tex.dispose();
+    }
+  }
+}
 
 const SEGMENTS = 44;
 /** One painted stream, from a gem clockwise round the wheel. */
@@ -282,6 +496,12 @@ class Strip {
     geo.setIndex(index);
     this.mesh = new THREE.Mesh(geo, stripMaterial(map, cover, gain, seed));
     this.mesh.frustumCulled = false;
+  }
+  /** Which picture it shows: the still (mix 0), its element's clip (1), or between while one gives way to the other. */
+  clip(tex: THREE.Texture | null, mix: number) {
+    const m = this.mesh.material.uniforms;
+    m.uMix.value = tex ? mix : 0;
+    if (tex) m.uVid.value = tex;
   }
   /** Lay it from the gem round the centre; `calm` 0 hides it (the gems are still flying). */
   place(gem: THREE.Vector3, center: THREE.Vector3, t: number, calm: number) {
@@ -591,6 +811,8 @@ export class Chaos {
   /** Speeds the whole current up. */
   swirl = 1;
   private readonly strips: Strip[][];
+  /** The moving streams, when their clips load and play; null keeps the still paintings. */
+  private clips: StreamClips | null = null;
   /** One coloured light part-way along each stream, so the gold, the rock and the floor pick up its colour. */
   private readonly lights: THREE.PointLight[] = [];
   private readonly ring: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
@@ -723,6 +945,16 @@ export class Chaos {
         i * 2.3,
       ),
     ]);
+    this.strips.forEach((pair, i) => {
+      pair.forEach((s, layer) => {
+        const u = s.mesh.material.uniforms;
+        u.uKey.value = CLIP_KEY[i];
+        u.uWarp.value = CLIP_WARP[i];
+        u.uVidUv.value = CLIP_UV[layer];
+        u.uTear.value = CLIP_TEAR[layer];
+        u.uTint.value = CLIP_TINT[i];
+      });
+    });
     for (const layer of [0, 1]) {
       order.forEach((i, n) => {
         const mesh = this.strips[i][layer].mesh;
@@ -792,6 +1024,26 @@ export class Chaos {
     this.ringT = 0;
   }
 
+  /**
+   * Start the five stream clips loading, behind the gate (`lite`: the smaller ones). `?streams=still` keeps the still
+   * paintings, as does a browser that cannot play WebM VP9.
+   */
+  playClips(renderer: THREE.WebGLRenderer, base: string, lite: boolean): void {
+    if (this.clips || new URLSearchParams(location.search).get("streams") === "still") return;
+    if (!document.createElement("video").canPlayType('video/webm; codecs="vp9"')) return;
+    this.clips = new StreamClips(renderer, base, lite);
+  }
+
+  /** On the lowest quality step the streams go back to the still paintings (and their clips rest). */
+  set stills(on: boolean) {
+    if (this.clips) this.clips.stills = on;
+  }
+
+  dispose(): void {
+    this.clips?.dispose();
+    this.clips = null;
+  }
+
   /** Everything shown once, so the first real use of each material and picture costs nothing later. */
   warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, tex: ChaosTextures): void {
     const hidden: THREE.Object3D[] = [];
@@ -827,8 +1079,13 @@ export class Chaos {
     f.trail = b;
     f.out = this.fling * 5.5;
     f.loose = 1 - 0.55 * this.calm;
+    this.clips?.step(dt, this.burst > 0.5, this.calm);
     this.strips.forEach((pair, i) => {
-      for (const s of pair) s.place(this.orbs[i], this.center, t, this.calm);
+      const clip = this.clips?.clips[i];
+      for (const s of pair) {
+        s.place(this.orbs[i], this.center, t, this.calm);
+        s.clip(clip?.ready ? clip.tex : null, clip?.mix ?? 0);
+      }
       // the stream's light sits a quarter-turn on from its gem, a little in front, and flickers with it
       const gx = this.orbs[i].x - this.center.x,
         gy = this.orbs[i].y - this.center.y;
