@@ -297,7 +297,7 @@ export class World {
     s.add(rim);
     this.mark = new Mark(tex);
     s.add(this.mark.group);
-    this.chaos = new Chaos(tex.chaos, this.opts.lite ? 0.6 : 1);
+    this.chaos = new Chaos(tex.chaos, this.opts.lite ? 0.6 : 1, this.camera);
     this.shell = new Shell();
     this.shell.group.position.set(0, 3.3, 0);
     s.add(this.shell.group);

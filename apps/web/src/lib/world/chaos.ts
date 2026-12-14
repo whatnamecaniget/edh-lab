@@ -3,8 +3,9 @@ import { Bolt, GOLD, MANA, mulberry32 } from "./fx";
 
 /**
  * The magical chaos around the mark. Before entry it is one big core: every element wound into a tight vortex.
- * When the core breaks, each of the five gems becomes the source of its own element, and the elements run from gem
- * to gem in a wheel around the mark, thickest behind it, with rock and gold turning in a dust disc at the back.
+ * When the core breaks, each of the five gems becomes the source of its own element: while the gems wheel in, their
+ * elements trail round the mark; once they are home, each gem's big painted stream grows out of it to the screen's
+ * edge (Sweep), with rock and gold turning in a dust disc at the back.
  *
  * The detail is painted (sheets of 16 different pieces per element, see edh-lab-art/chaos-tex); the motion is a
  * small particle simulation that carries those pieces, turned to face the way they travel.
@@ -95,7 +96,7 @@ const KINDS: Kind[] = [
 const VERT = /* glsl */ `
   attribute vec3 iPos, iVel;
   attribute vec4 iData; // size, age as a share of life, sheet cell (-1: a speck), seed
-  uniform float uTime, uJitter, uSpin;
+  uniform float uTime, uJitter, uSpin, uSizeK;
   varying vec2 vUv;
   varying float vAlpha, vCell, vSeed;
   void main(){
@@ -107,7 +108,7 @@ const VERT = /* glsl */ `
     float a = (fract(seed * 7.31) - 0.5) * uJitter + uSpin * uTime * (fract(seed * 3.7) - 0.5);
     dir = mat2(cos(a), sin(a), -sin(a), cos(a)) * dir;
     vec2 side = vec2(-dir.y, dir.x) * (fract(seed * 5.1) < 0.5 ? 1.0 : -1.0);
-    float s = size * mix(0.55, 1.0, smoothstep(0.0, 0.1, k));
+    float s = size * mix(0.55, 1.0, smoothstep(0.0, 0.1, k)) * (iData.z < 0.0 ? 1.0 : uSizeK);
     // pieces are drawn long, head to tail along the current, so one runs into the next
     float stretch = iData.z < 0.0 ? 1.0 : 1.55 + min(sp * 0.04, 0.7);
     mv.xy += dir * position.x * s * stretch + side * position.y * s;
@@ -278,30 +279,10 @@ export const STRIP_COVER = [0.3, 0.6, 0.96, 0.5, 0.92];
 export const STRIP_GAIN = [0.7, 0.9, 1.0, 0.95, 0.95];
 
 /**
- * The moving streams: one looping clip per element (edh-lab-art/streams-video, encoded by visual-runs/run16/encode.sh),
- * light painted on black. Per element: the brightest channel at which the paint is solid (fitted to the stills' own
- * alpha: the dark violet shadow is solid sooner), how much of the still's warp is kept, and how far the clip replaces
- * the still. Light, water, shadow, fire, growth.
+ * The moving streams: one looping clip per element (edh-lab-art/streams-v2, encoded by visual-runs/run18/encode.sh),
+ * light painted on black, 121 frames that loop without a seam. Light, water, shadow, fire, growth.
  */
-const CLIP_NAMES = ["light", "water", "shadow", "fire", "growth"];
-const CLIP_KEY = [0.42, 0.42, 0.17, 0.42, 0.42];
-/** Light's clip barely moves (its frames differ by under 1 in 255), so it keeps the still's full warp. */
-const CLIP_WARP = [1, 0.35, 0.35, 0.3, 0.35];
-const CLIP_SHARE = [1, 1, 1, 1, 1];
-/** Fire's clip runs a little more yellow than its still (measured over the loop by visual-runs/run16/tint.py). */
-const CLIP_TINT = [
-  new THREE.Color(1, 1, 1),
-  new THREE.Color(1, 1, 1),
-  new THREE.Color(1, 1, 1),
-  new THREE.Color(1.04, 0.92, 0.95),
-  new THREE.Color(1, 1, 1),
-];
-/**
- * Where each of an element's two layers reads its clip (scale x, y, offset x, y), so the two never look doubled, and how
- * much of the still's tearing each keeps: the wide faint layer behind is shorter and still breaks into wisps.
- */
-const CLIP_UV = [new THREE.Vector4(1.14, 0.84, -0.14, 0.08), new THREE.Vector4(1, 1, 0, 0)];
-const CLIP_TEAR = [0.85, 0.45];
+const CLIP_NAMES = ["light", "water", "shadow", "fire", "green"];
 
 interface Clip {
   readonly video: HTMLVideoElement;
@@ -318,6 +299,8 @@ interface Clip {
   /** Seconds it has been asked to play without its time moving on, and the time last seen. */
   stuck: number;
   at: number;
+  /** Played to its next frame behind the gate, to start its decoder early. */
+  priming: boolean;
 }
 
 /**
@@ -356,19 +339,33 @@ class StreamClips {
         mix: 0,
         stuck: 0,
         at: -1,
+        priming: false,
       };
       video.addEventListener("loadeddata", () => {
         if (clip.ready) return;
         tex.needsUpdate = true;
         renderer.initTexture(tex);
         clip.ready = true;
-        if (!this.want) this.pause(clip);
+        if (this.want) return;
+        // played on to its next frame, which goes to the card too, then rested, all behind the gate: the decoder is
+        // running and the moving picture's upload path is warm before the entry needs them
+        clip.priming = true;
+        this.play(clip);
+        const done = () => {
+          if (!clip.priming) return;
+          clip.priming = false;
+          tex.needsUpdate = true;
+          renderer.initTexture(tex);
+          if (!this.want) this.pause(clip);
+        };
+        if ("requestVideoFrameCallback" in video) video.requestVideoFrameCallback(done);
+        window.setTimeout(done, 800);
       });
       video.addEventListener("error", () => {
         clip.failed = true;
         console.warn(`stream clip ${name} left out: the still stays`);
       });
-      video.src = `${base}/proto/stream-${name}${lite ? "-s" : ""}.webm`;
+      video.src = `${base}/proto/stream2-${name}${lite ? "-s" : ""}.webm`;
       video.load();
       return clip;
     });
@@ -387,7 +384,7 @@ class StreamClips {
     c.video.play().then(
       () => {
         c.blocked = false;
-        if (!this.want && c.ready) this.pause(c);
+        if (!this.want && c.ready && !c.priming) this.pause(c);
       },
       (e: DOMException) => {
         // a pause and a new play() before this landed: the newer play() holds
@@ -418,7 +415,7 @@ class StreamClips {
   private watch = () => {
     if (performance.now() - this.lastStep > 400) {
       this.want = false;
-      for (const c of this.clips) this.pause(c);
+      for (const c of this.clips) if (!c.priming) this.pause(c);
     }
     for (const c of this.clips) {
       // paused by the browser behind our back (power saving): ask again, not stall on the still
@@ -433,20 +430,20 @@ class StreamClips {
     }
   };
 
-  /** Each frame the hall is drawn. `wanted`: the core has broken, so the streams are (about to be) out. */
-  step(dt: number, wanted: boolean, calm: number) {
+  /** Each frame the hall is drawn. `wanted`: the core has broken, so the streams are (about to be) out; `shown`: they are. */
+  step(dt: number, wanted: boolean, shown: number) {
     this.lastStep = performance.now();
     const want = wanted && !this.stills && !document.hidden;
     this.want = want;
     const ease = dt / 0.8;
-    this.clips.forEach((c, i) => {
+    this.clips.forEach((c) => {
       // refused: retried on the next press, not every frame
       if (want && c.ready && !c.blocked) this.play(c);
-      else if (!want) this.pause(c);
+      else if (!want && !c.priming) this.pause(c);
       // the clip takes over once it shows moving pictures, and gives way to the still if it fails, is refused or stalls
-      const target = c.ready && !c.failed && !c.blocked && !this.stills && c.stuck < 1.5 ? CLIP_SHARE[i] : 0;
+      const target = c.ready && !c.failed && !c.blocked && !this.stills && c.stuck < 1.5 ? 1 : 0;
       // while the streams are hidden it switches at once; in view it crossfades
-      c.mix = calm < 0.01 ? target : c.mix + Math.max(-ease, Math.min(ease, target - c.mix));
+      c.mix = shown < 0.01 ? target : c.mix + Math.max(-ease, Math.min(ease, target - c.mix));
     });
   }
 
@@ -464,88 +461,342 @@ class StreamClips {
   }
 }
 
-const SEGMENTS = 44;
-/** One painted stream, from a gem clockwise round the wheel. */
-class Strip {
+/**
+ * The five big streams (Run 18): each element's painted stream, extracted from the owner's reference 4
+ * (edh-lab-art/streams-v2), runs from its gem out past the edge of the screen. Each is a picture held flat to the
+ * screen: its gem end sits on the live gem and it is sized with the mark (the gems' radius on the screen against the
+ * reference's), so it reads as the reference does at any window size. The quad that carries it is laid in depth from
+ * just behind its gem (the mark's front rings and the gems stay in front) toward the viewer at its far end (so the hall
+ * and the floor stay behind it); the picture itself is placed on the screen, read from the fragment's own position, so
+ * the depth never bends it.
+ */
+interface SweepShape {
+  /** Where the gem sits in the picture (u from the left, v from the top, 0 to 1). */
+  anchor: [number, number];
+  /** Picture height in gem radii on the screen, and its turn (degrees, clockwise). */
+  height: number;
+  turn: number;
+  /** Turned further on a narrow or upright screen, into the room above and below the mark (degrees, clockwise). */
+  narrow: number;
+  /** A point the stream leaves the picture by, and the screen edge it must pass (it grows until it does). */
+  exit: [number, number];
+  edge: "left" | "right" | "top" | "bottom";
+  /** Metres its far end comes toward the viewer; the larger, the more it may grow to leave the frame. */
+  push: number;
+  grow: number;
+  /** Cover (0 adds light, 1 covers what is behind) and brightness. */
+  cover: number;
+  gain: number;
+  /** Brightest channel at which the paint is solid (dark violet shadow is solid sooner). */
+  key: number;
+  /** Radius (in picture heights) round the gem where the painted stream gives way to the real gem. */
+  hole: number;
+  /** How much the picture is stirred by a slow travelling wave (light's clip barely moves by itself). */
+  stir: number;
+}
+/** Light, water, shadow, fire, growth. */
+const SWEEPS: SweepShape[] = [
+  {
+    anchor: [0.045, 0.81],
+    height: 1.9,
+    turn: 8,
+    narrow: 0,
+    exit: [0.5, 0.0],
+    edge: "top",
+    push: 3,
+    grow: 1.5,
+    cover: 0.3,
+    gain: 1.0,
+    key: 0.5,
+    hole: 0.04,
+    stir: 1,
+  },
+  {
+    anchor: [0.075, 0.73],
+    height: 1.6,
+    turn: -5,
+    narrow: -35,
+    exit: [1.0, 0.38],
+    edge: "right",
+    push: 2,
+    grow: 1.6,
+    cover: 0.6,
+    gain: 0.95,
+    key: 0.45,
+    hole: 0.03,
+    stir: 0.3,
+  },
+  {
+    anchor: [0.005, 0.395],
+    height: 2.2,
+    turn: 4,
+    narrow: 25,
+    exit: [1.0, 0.6],
+    edge: "right",
+    push: 6,
+    grow: 1.6,
+    cover: 0.9,
+    gain: 1.3,
+    key: 0.2,
+    hole: 0.02,
+    stir: 0.8,
+  },
+  {
+    anchor: [0.995, 0.27],
+    height: 2.0,
+    turn: 10,
+    narrow: -25,
+    exit: [0.45, 1.0],
+    edge: "bottom",
+    push: 6,
+    grow: 1.6,
+    cover: 0.45,
+    gain: 0.85,
+    key: 0.5,
+    hole: 0.03,
+    stir: 0.3,
+  },
+  {
+    anchor: [0.99, 0.26],
+    height: 1.5,
+    turn: 11,
+    narrow: 35,
+    exit: [0.0, 0.4],
+    edge: "left",
+    push: 2,
+    grow: 1.6,
+    cover: 0.85,
+    gain: 0.95,
+    key: 0.42,
+    hole: 0.08,
+    stir: 0.3,
+  },
+];
+/** The pictures' shape (1284 x 716, as the clips were made). */
+const SWEEP_ASPECT = 1284 / 716;
+/** The gems' radius round the mark (hall.ts, Mark: 2.45 m, 1.15 m in front of its centre). */
+const GEM_RING = 2.45;
+const GEM_FRONT = 1.15;
+
+const SWEEP_VERT = /* glsl */ `
+  varying vec3 vClip;
+  void main(){
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vClip = gl_Position.xyw;
+  }`;
+const SWEEP_FRAG = /* glsl */ `
+  uniform sampler2D uStill, uVid;
+  uniform float uMix, uAspect, uHeight, uKey, uCover, uGain, uGrow, uReach, uHole, uStir, uTime, uR, uSeed;
+  uniform vec2 uGem, uAnchor, uTurn, uCentre;
+  varying vec3 vClip;
+  float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float noise(vec2 p){
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
+  vec3 toLinear(vec3 c){ return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+  void main(){
+    // the screen point (height -1 to 1, width to the window's shape), then the picture point under it
+    vec2 p = vClip.xy / vClip.z * vec2(uAspect, 1.0);
+    vec2 d = p - uGem;
+    vec2 l = vec2(uTurn.x * d.x + uTurn.y * d.y, -uTurn.y * d.x + uTurn.x * d.y) / uHeight;
+    vec2 pic = uAnchor + vec2(l.x / ${SWEEP_ASPECT.toFixed(5)}, -l.y);
+    // how far along it is from the gem (in picture heights), with a slow wave running outward
+    float away = length((pic - uAnchor) * vec2(${SWEEP_ASPECT.toFixed(5)}, 1.0));
+    float w1 = noise(pic * vec2(5.0, 4.0) - vec2(uTime * 0.35, uTime * 0.2) + uSeed);
+    float w2 = noise(pic * vec2(9.0, 7.0) + vec2(uTime * 0.25, -uTime * 0.3) + uSeed * 2.0);
+    pic += (vec2(w1, w2) - 0.5) * 0.012 * uStir * smoothstep(0.0, 0.3, away);
+    vec2 uv = vec2(pic.x, 1.0 - pic.y);
+    vec2 inside = smoothstep(vec2(0.0), vec2(0.012), uv) * smoothstep(vec2(1.0), vec2(0.988), uv);
+    float edge = inside.x * inside.y;
+    if (edge <= 0.0) discard;
+    vec3 v = texture2D(uStill, uv).rgb;
+    if (uMix > 0.001) v = mix(v, texture2D(uVid, uv).rgb, uMix);
+    // painted on black: the brightest channel says how solid it is, then the colour is decoded
+    float k = clamp((max(v.r, max(v.g, v.b)) - 0.02) / (uKey - 0.02), 0.0, 1.0);
+    float a = 1.0 - (1.0 - k) * (1.0 - k);
+    vec3 rgb = toLinear(min(v / max(a, 0.02), 1.0)) * a;
+    // grows out of the gem: a ragged front travelling along the stream
+    float front = uGrow * (uReach + 0.25);
+    float grown = 1.0 - smoothstep(front - 0.22, front, away + (noise(pic * 7.0 + uSeed) - 0.5) * 0.16);
+    // the real gem stands where the painted one was, and nothing covers the mark's middle
+    float hole = smoothstep(uHole * 0.4, uHole, away);
+    float clear = smoothstep(0.55, 0.9, length(p - uCentre) / uR);
+    float f = edge * grown * hole * clear;
+    if (f <= 0.001) discard;
+    gl_FragColor = vec4(rgb * uGain * f, a * uCover * f);
+  }`;
+
+/** One big stream on its camera-facing quad. */
+class Sweep {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  private readonly pos: Float32Array;
+  private readonly pos = new Float32Array(4 * 3);
+  /** Hover: 1 at rest, more for the hovered gem's stream, less for the others. */
+  lead = 1;
   constructor(
-    map: THREE.Texture,
-    cover: number,
-    gain: number,
-    /** Radians it runs round the wheel, how far it swings wide, how deep it ends, width, and whether the paint is flipped. */
-    private readonly shape: {
-      span: number;
-      wide: number;
-      depth: number;
-      width: number;
-      flip: boolean;
-      strength: number;
-    },
+    private readonly shape: SweepShape,
+    placeholder: THREE.Texture,
     seed: number,
   ) {
-    const n = SEGMENTS + 1;
-    this.pos = new Float32Array(n * 2 * 3);
-    const uv = new Float32Array(n * 2 * 2);
-    const index: number[] = [];
-    for (let i = 0; i < n; i++) {
-      const u = 1 - i / SEGMENTS;
-      uv.set([u, shape.flip ? 1 : 0, u, shape.flip ? 0 : 1], i * 4);
-      if (i < SEGMENTS) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
-    }
     const geo = new THREE.BufferGeometry();
     const p = new THREE.BufferAttribute(this.pos, 3);
     p.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute("position", p);
-    geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-    geo.setIndex(index);
-    this.mesh = new THREE.Mesh(geo, stripMaterial(map, cover, gain, seed));
+    geo.setIndex([0, 1, 2, 0, 2, 3]);
+    this.mesh = new THREE.Mesh(
+      geo,
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uStill: { value: placeholder },
+          uVid: { value: placeholder },
+          uMix: { value: 0 },
+          uAspect: { value: 1 },
+          uHeight: { value: 1 },
+          uKey: { value: shape.key },
+          uCover: { value: shape.cover },
+          uGain: { value: shape.gain },
+          uGrow: { value: 0 },
+          uReach: { value: 2 },
+          uHole: { value: shape.hole },
+          uStir: { value: shape.stir },
+          uTime: { value: 0 },
+          uR: { value: 0.5 },
+          uSeed: { value: seed },
+          uGem: { value: new THREE.Vector2() },
+          uAnchor: { value: new THREE.Vector2(shape.anchor[0], shape.anchor[1]) },
+          uTurn: { value: new THREE.Vector2(1, 0) },
+          uCentre: { value: new THREE.Vector2() },
+        },
+        vertexShader: SWEEP_VERT,
+        fragmentShader: SWEEP_FRAG,
+        side: THREE.DoubleSide,
+        ...premultiplied,
+      }),
+    );
     this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+    // the farthest corner from the gem, in picture heights: where the growing front stops
+    const [ax, ay] = shape.anchor;
+    this.mesh.material.uniforms.uReach.value = Math.max(
+      ...[
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+      ].map(([u, v]) => Math.hypot((u - ax) * SWEEP_ASPECT, v - ay)),
+    );
   }
-  /** Which picture it shows: the still (mix 0), its element's clip (1), or between while one gives way to the other. */
-  clip(tex: THREE.Texture | null, mix: number) {
-    const m = this.mesh.material.uniforms;
-    m.uMix.value = tex ? mix : 0;
-    if (tex) m.uVid.value = tex;
+
+  /** Which pictures it shows: its still, and its clip once that has a frame (mix 0 still, 1 clip). */
+  show(still: THREE.Texture | null, clip: THREE.Texture | null, mix: number) {
+    const u = this.mesh.material.uniforms;
+    if (still) u.uStill.value = still;
+    if (clip) u.uVid.value = clip;
+    u.uMix.value = clip ? (still ? mix : 1) : 0;
   }
-  /** Lay it from the gem round the centre; `calm` 0 hides it (the gems are still flying). */
-  place(gem: THREE.Vector3, center: THREE.Vector3, t: number, calm: number) {
+
+  /**
+   * Lay it for this frame: the gem's place on the screen (screen units: height -1 to 1), the mark's centre and gem
+   * radius there, how far it has grown (0 to 1) and how far the gem's depth is from the camera.
+   */
+  place(view: SweepView, gem: THREE.Vector2, depth: number, grow: number, t: number) {
     const s = this.shape;
-    const m = this.mesh.material.uniforms;
-    m.uTime.value = t;
-    m.uOpacity.value = calm * s.strength;
-    this.mesh.visible = calm > 0.01;
+    const u = this.mesh.material.uniforms;
+    u.uTime.value = t;
+    u.uGrow.value = grow;
+    this.mesh.visible = grow > 0.001;
     if (!this.mesh.visible) return;
-    const gx = gem.x - center.x,
-      gy = gem.y - center.y,
-      gz = gem.z - center.z;
-    const r0 = Math.hypot(gx, gy);
-    const a0 = Math.atan2(gy, gx);
-    const seed = m.uSeed.value as number;
-    for (let i = 0; i <= SEGMENTS; i++) {
-      const k = i / SEGMENTS;
-      // clockwise, swinging wide of the wheel and sinking behind it, with a wave that runs out from the gem
-      const a = a0 - k * s.span * (0.6 + 0.4 * calm);
-      const wave =
-        Math.sin(k * 7 - t * 1.3 + seed) * 0.09 * k + Math.sin(k * 3.1 - t * 0.6 + seed * 2) * 0.12 * k;
-      const r = r0 + s.wide * Math.sin(Math.min(1, k * 1.15) * Math.PI * 0.62) + wave;
-      const z = gz + (s.depth - gz) * k ** 0.8 + Math.sin(k * 5 - t * 0.9 + seed) * 0.12 * k;
-      const w = s.width * (0.5 + 0.5 * Math.min(1, k * 5)) * 0.5;
-      const cx = Math.cos(a),
-        cy = Math.sin(a);
-      this.pos.set(
-        [
-          center.x + cx * (r + w),
-          center.y + cy * (r + w),
-          center.z + z,
-          center.x + cx * (r - w),
-          center.y + cy * (r - w),
-          center.z + z,
-        ],
-        i * 6,
-      );
-    }
+    const a = (-(s.turn + s.narrow * view.narrow) * Math.PI) / 180;
+    const c = Math.cos(a),
+      sn = Math.sin(a);
+    // screen point of a picture point at height h
+    const at = (pu: number, pv: number, h: number, out: THREE.Vector2) => {
+      const lx = (pu - s.anchor[0]) * SWEEP_ASPECT * h;
+      const ly = -(pv - s.anchor[1]) * h;
+      return out.set(gem.x + c * lx - sn * ly, gem.y + sn * lx + c * ly);
+    };
+    // sized with the mark, then grown (to a limit) until it leaves the frame past its edge
+    const base = s.height * view.r * (view.upright ? 0.6 : 1);
+    const one = at(s.exit[0], s.exit[1], 1, V2A).sub(gem);
+    const m = 0.06;
+    let need = 0;
+    if (s.edge === "left" && one.x < 0) need = (gem.x + view.aspect + m) / -one.x;
+    if (s.edge === "right" && one.x > 0) need = (view.aspect + m - gem.x) / one.x;
+    if (s.edge === "top" && one.y > 0) need = (1 + m - gem.y) / one.y;
+    if (s.edge === "bottom" && one.y < 0) need = (gem.y + 1 + m) / -one.y;
+    const h = Math.min(base * s.grow, Math.max(base, need)) * (0.94 + 0.06 * this.lead);
+    u.uHeight.value = h;
+    u.uGem.value.set(gem.x, gem.y);
+    u.uTurn.value.set(c, sn);
+    u.uAspect.value = view.aspect;
+    u.uCentre.value.copy(view.centre);
+    u.uR.value = view.r;
+    u.uGain.value = s.gain * (0.72 + 0.28 * this.lead) ** 1.4;
+    // the carrier: the picture's corners, from just behind the gem toward the viewer at the far end
+    const reach = u.uReach.value as number;
+    [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ].forEach(([pu, pv], i) => {
+      at(pu, pv, h, V2B);
+      const far = Math.hypot((pu - s.anchor[0]) * SWEEP_ASPECT, pv - s.anchor[1]) / reach;
+      const z = Math.max(4, depth + 0.35 - s.push * far);
+      view.unproject(V2B.x / view.aspect, V2B.y, z, V3A);
+      this.pos.set([V3A.x, V3A.y, V3A.z], i * 3);
+    });
     (this.mesh.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+  }
+}
+const V2A = new THREE.Vector2();
+const V2B = new THREE.Vector2();
+const V3A = new THREE.Vector3();
+
+/** The camera's view as the streams need it this frame. */
+class SweepView {
+  aspect = 1;
+  upright = false;
+  /** 0 on a wide screen, rising to 1 on an upright one: the side streams turn into the room above and below. */
+  narrow = 0;
+  /** Gem radius on the screen, in screen units (the screen is 2 high). */
+  r = 0.5;
+  readonly centre = new THREE.Vector2();
+  private readonly v = new THREE.Vector3();
+  private readonly up = new THREE.Vector3();
+  private readonly s = new THREE.Vector2();
+  constructor(readonly camera: THREE.PerspectiveCamera) {}
+
+  update(centre: THREE.Vector3) {
+    const cam = this.camera;
+    this.aspect = cam.aspect;
+    this.upright = cam.aspect < 0.8;
+    this.narrow = Math.min(1, Math.max(0, (1.3 - cam.aspect) / 0.6));
+    // the gems' ring stands 1.15 m in front of the centre: its radius there, measured on the screen
+    this.screen(this.up.copy(centre).setZ(centre.z + GEM_FRONT), this.centre);
+    this.up.setFromMatrixColumn(cam.matrixWorld, 1).multiplyScalar(GEM_RING).add(centre);
+    this.up.z += GEM_FRONT;
+    this.r = this.screen(this.up, this.s).distanceTo(this.centre);
+    this.screen(centre, this.centre);
+  }
+
+  /** Depth of a world point in front of the camera (metres along its axis). */
+  depth(p: THREE.Vector3): number {
+    return -this.v.copy(p).applyMatrix4(this.camera.matrixWorldInverse).z;
+  }
+
+  /** A world point on the screen, in screen units (height -1 to 1, width to the window's shape). */
+  screen(p: THREE.Vector3, out: THREE.Vector2): THREE.Vector2 {
+    this.v.copy(p).project(this.camera);
+    return out.set(this.v.x * this.aspect, this.v.y);
+  }
+
+  /** The world point under a screen point (NDC x, y) at a depth from the camera. */
+  unproject(x: number, y: number, depth: number, out: THREE.Vector3): THREE.Vector3 {
+    out.set(x, y, 0.5).applyMatrix4(this.camera.projectionMatrixInverse);
+    out.multiplyScalar(depth / -out.z);
+    return out.applyMatrix4(this.camera.matrixWorld);
   }
 }
 
@@ -608,6 +859,7 @@ class Stream {
           uGain: { value: kind.gain },
           uJitter: { value: kind.jitter },
           uSpin: { value: kind.spin },
+          uSizeK: { value: 1 },
           uSpeck: { value: kind.speck },
         },
         vertexShader: VERT,
@@ -811,11 +1063,18 @@ export class Chaos {
   squeeze = 1;
   /** 0 to 1: the gems are spinning in, so the elements are let off their lanes and thrown wide. */
   fling = 0;
-  /** 0 to 1: the gems are home, so the long painted streams are laid out round the wheel. */
+  /** 0 to 1: the gems are home, so the streams grow out of them. */
   calm = 0;
   /** Speeds the whole current up. */
   swirl = 1;
-  private readonly strips: Strip[][];
+  /** The five big streams, from the gems out past the screen's edges. */
+  private readonly sweeps: Sweep[];
+  private readonly view: SweepView | null;
+  /** 0 to 1: how far the streams have grown out of their gems. */
+  private grown = 0;
+  /** Each stream's still painting (the fallback, and its first picture), once loaded. */
+  private readonly stillPics: (THREE.Texture | null)[] = [null, null, null, null, null];
+  private readonly gemAt = new THREE.Vector2();
   /** The moving streams, when their clips load and play; null keeps the still paintings. */
   private clips: StreamClips | null = null;
   /** One coloured light part-way along each stream, so the gold, the rock and the floor pick up its colour. */
@@ -849,8 +1108,8 @@ export class Chaos {
     loose: 1,
   };
 
-  /** `density`: share of the full piece count, lower on phones. */
-  constructor(tex: ChaosTextures, density = 1) {
+  /** `density`: share of the full piece count, lower on phones. `camera`: the streams are laid to its screen. */
+  constructor(tex: ChaosTextures, density = 1, camera?: THREE.PerspectiveCamera) {
     const rnd = this.rnd;
     // back to front: dust disc, rock and gold, shadow, growth, water, fire, light, the core's own whirl, flashes
     this.dust = disc(tex.dust, 8.6, 0.85, 0.6);
@@ -931,42 +1190,14 @@ export class Chaos {
     );
 
     const order = [2, 4, 1, 3, 0];
-    // per element: a wide faint stream far behind, then the main one from its gem toward the next
-    const stripCover = STRIP_COVER;
-    const stripGain = STRIP_GAIN;
-    this.strips = KINDS.map((_, i) => [
-      new Strip(
-        tex.strips[i],
-        stripCover[i],
-        stripGain[i] * 0.7,
-        { span: 2.5, wide: 1.5, depth: -2.4, width: 2.5, flip: true, strength: 0.6 },
-        i * 1.7 + 4,
-      ),
-      new Strip(
-        tex.strips[i],
-        stripCover[i],
-        stripGain[i],
-        { span: 1.55, wide: 0.55, depth: -0.7, width: 1.75, flip: false, strength: 1 },
-        i * 2.3,
-      ),
-    ]);
-    this.strips.forEach((pair, i) => {
-      pair.forEach((s, layer) => {
-        const u = s.mesh.material.uniforms;
-        u.uKey.value = CLIP_KEY[i];
-        u.uWarp.value = CLIP_WARP[i];
-        u.uVidUv.value = CLIP_UV[layer];
-        u.uTear.value = CLIP_TEAR[layer];
-        u.uTint.value = CLIP_TINT[i];
-      });
+    // the big streams: over the dust disc, under the loose pieces and the gems
+    this.view = camera ? new SweepView(camera) : null;
+    this.sweeps = SWEEPS.map((shape, i) => new Sweep(shape, tex.glow, i * 1.7 + 0.3));
+    order.forEach((i, n) => {
+      const mesh = this.sweeps[i].mesh;
+      mesh.renderOrder = 2 + n * 0.05;
+      this.group.add(mesh);
     });
-    for (const layer of [0, 1]) {
-      order.forEach((i, n) => {
-        const mesh = this.strips[i][layer].mesh;
-        mesh.renderOrder = 2 + layer * 0.5 + n * 0.05;
-        this.group.add(mesh);
-      });
-    }
     this.streams = KINDS.map((k, i) => new Stream(k, tex.elements[i], density, mulberry32(100 + i)));
     order.forEach((i, n) => {
       this.streams[i].mesh.renderOrder = 3 + n;
@@ -1034,6 +1265,18 @@ export class Chaos {
    * paintings, as does a browser that cannot play WebM VP9.
    */
   playClips(renderer: THREE.WebGLRenderer, base: string, lite: boolean): void {
+    // the still paintings: the first picture of each stream, and what it falls back to
+    if (!this.stillPics.some(Boolean)) {
+      const loader = new THREE.TextureLoader();
+      CLIP_NAMES.forEach((name, i) => {
+        loader.load(`${base}/proto/stream2-${name}${lite ? "-s" : ""}.webp`, (t) => {
+          // read raw and decoded in the stream's shader, as the clips are
+          t.colorSpace = THREE.NoColorSpace;
+          renderer.initTexture(t);
+          this.stillPics[i] = t;
+        });
+      });
+    }
     if (this.clips || new URLSearchParams(location.search).get("streams") === "still") return;
     if (!document.createElement("video").canPlayType('video/webm; codecs="vp9"')) return;
     this.clips = new StreamClips(renderer, base, lite);
@@ -1047,6 +1290,11 @@ export class Chaos {
   dispose(): void {
     this.clips?.dispose();
     this.clips = null;
+    for (const t of this.stillPics) t?.dispose();
+    for (const s of this.sweeps) {
+      s.mesh.geometry.dispose();
+      s.mesh.material.dispose();
+    }
   }
 
   /** Everything shown once, so the first real use of each material and picture costs nothing later. */
@@ -1083,14 +1331,28 @@ export class Chaos {
     f.churn = 0.35 + this.fling * 0.25;
     f.trail = b;
     f.out = this.fling * 5.5;
-    f.loose = 1 - 0.55 * this.calm;
-    this.clips?.step(dt, this.burst > 0.5, this.calm);
-    this.strips.forEach((pair, i) => {
+    // once the big streams carry the picture, the loose painted pieces are only a few small accents
+    f.loose = 1 - 0.96 * this.calm;
+    for (const s of this.streams) s.mesh.material.uniforms.uSizeK.value = 1 - 0.55 * this.calm;
+    // the streams grow out of the gems once they are nearly home, over about 1.2 s
+    if (this.calm < 0.01) this.grown = 0;
+    else if (this.calm > 0.15) this.grown = Math.min(1, this.grown + dt / 1.2);
+    const grow = this.grown * this.grown * (3 - 2 * this.grown);
+    this.clips?.step(dt, this.burst > 0.5, grow);
+    this.view?.update(this.center);
+    this.sweeps.forEach((s, i) => {
       const clip = this.clips?.clips[i];
-      for (const s of pair) {
-        s.place(this.orbs[i], this.center, t, this.calm);
-        s.clip(clip?.ready ? clip.tex : null, clip?.mix ?? 0);
-      }
+      const still = this.stillPics[i];
+      const live = clip?.ready && !clip.failed ? clip.tex : null;
+      s.show(still, live, clip?.mix ?? 0);
+      // the gem under the pointer swells its stream a little and brightens it; the others step back
+      const want = this.hover < 0 ? 1 : this.hover === i ? 1.6 : 0.6;
+      s.lead += (want - s.lead) * Math.min(1, dt * 4);
+      const view = this.view;
+      if (view && (still || (live && (clip?.mix ?? 0) > 0.5))) {
+        view.screen(this.orbs[i], this.gemAt);
+        s.place(view, this.gemAt, view.depth(this.orbs[i]), grow, t);
+      } else s.mesh.visible = false;
       // the stream's light sits a quarter-turn on from its gem, a little in front, and flickers with it
       const gx = this.orbs[i].x - this.center.x,
         gy = this.orbs[i].y - this.center.y;
