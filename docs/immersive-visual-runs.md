@@ -178,6 +178,25 @@ five element tablets and carved walls for the hall; animated element streams. Co
 
 (newest first; one entry per run)
 
+### 2026-12-14, Run 11: the ritual floor (draft commits up to 1ec3d55)
+
+- Owner's idea: the circle and rune lines should sit in physical slots, as if the hall was built for the ritual. References made with Higgsfield
+  (`edh-lab-art/hall-ref2/`: floor-A basin, D2, D3; the merged floor-C was wrong and rejected; owner's notes: carved-out pit with a
+  lifted centre slab, circle built as before with the rune ring OUTERMOST, plain SHALLOW channels for the moving runes, symbols on the slab's
+  side, outside lip and gold clasps where the lines meet the circle, slab runes move counterclockwise).
+- Built (Fable builder, Sonnet reviewer, nothing to fix): real geometry in `hall.ts` (`floorWithCircle`, `PIT`, `LIP`) and `room.ts`
+  (`addFloorRunes(drop)`): tread at -0.20 m carrying the rune ring, pit floor at -0.46 m with the thin rings and pentagram, a round slab
+  (radius 1.7 m) carrying the circle's centre, 12 channels (6 cm deep) at the old angles with the gold rails and travelling runes lowered into
+  them, an 11 cm lip with a gold line, twelve fixed-gold two-tier clasps, and a band of Elder Futhark words with geometric signs on the slab's side,
+  locked to the rune ring's angle (reviewer verified: both counterclockwise, same angle). Circle 6 percent larger. Wings unchanged.
+- Numbers: draw cost +0.14 ms desktop, +0.03 ms lite; floor build 140 ms at start-up (67 ms lite); 63 programs at the gate, none later.
+  Reviewer found the floor adds nothing beyond noise to entry frames; the machine was loaded (key press 50 to 57 ms either way).
+- Pictures: `edh-lab-art/visual-runs/run11/` (JPEG).
+- Still weak: low camera crops the pit's front half at 1440 and the steps are a few pixels tall; slab nearly flush rather than standing as in D3;
+  clasps read as dull khaki plates, their knot is unreadable at distance; hall dimmer than D3; the lip carries a carved braid (owner may or may
+  not want that); at about 1.09 s of the entry the lower-right gem skims the lip for 1 to 2 frames.
+- Owner decides: slab size and height, clasp shape and glow (`CLASP_GLOW`), whether the gold rails stay, a camera nudge to show more of the pit.
+
 ### 2026-12-14, Run 10: tablet glow rework (draft commit ddcfddf)
 
 - Owner feedback on Run 9: light-up too slow; glow washed out the stone shading and gold; blue and white lost their colour. Glow maps were
