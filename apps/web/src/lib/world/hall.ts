@@ -3,7 +3,7 @@ import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { ChaosTextures } from "./chaos";
 import { Bolt, circleTexture, GOLD, glowTexture, MANA } from "./fx";
-import type { RoomTextures } from "./room";
+import { type RoomTextures, TABLET_KEYS } from "./room";
 import { Wordmark, type WordmarkAssets } from "./wordmark";
 
 export interface Textures {
@@ -106,16 +106,90 @@ export const ORB_KEYS = ["w", "u", "b", "r", "g"] as const;
 /** Clockwise from the top, as on the colour pie. */
 export const ORB_ANGLES = [90, 18, -54, -126, 162].map((d) => (d * Math.PI) / 180);
 
+/**
+ * The flagstones' relief as a normal map, read from their picture once at start-up: the joints are cut a little into
+ * the slabs, so the moving lights find them. The picture itself is too dark and too even to show on a floor that is
+ * nearly all sheen; this is what lets the joints be seen, quietly.
+ */
+export function flagstoneRelief(picture: THREE.Texture, size: number): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const g = c.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
+  g.drawImage(picture.image as CanvasImageSource, 0, 0, size, size);
+  const data = g.getImageData(0, 0, size, size);
+  const d = data.data;
+  const level = new Float32Array(size * size);
+  for (let i = 0; i < level.length; i++) {
+    const lum = 0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2];
+    // joints are below about 27 of 255, slabs 33 to 42; the fine cracks within a slab (28 and up) are left level
+    const x = Math.max(0, Math.min(1, (lum - 19) / 8));
+    level[i] = x * x * (3 - 2 * x);
+  }
+  // the slope of that height, wrapping at the edges as the picture does
+  const steep = (FLOOR_BUMP * size) / 1024;
+  for (let y = 0; y < size; y++) {
+    const up = ((y + size - 1) % size) * size,
+      down = ((y + 1) % size) * size;
+    for (let x = 0; x < size; x++) {
+      const left = (x + size - 1) % size,
+        right = (x + 1) % size;
+      const dx = (level[y * size + right] - level[y * size + left]) * steep;
+      const dy = (level[down + x] - level[up + x]) * steep;
+      const inv = 1 / Math.hypot(dx, dy, 1);
+      const i = (y * size + x) * 4;
+      d[i] = (-dx * inv * 0.5 + 0.5) * 255;
+      d[i + 1] = (dy * inv * 0.5 + 0.5) * 255;
+      d[i + 2] = (inv * 0.5 + 0.5) * 255;
+      d[i + 3] = 255;
+    }
+  }
+  g.putImageData(data, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+
+/** One white dot: stands in where a material must have a picture (to share a program) but should not be changed by it. */
+export function blankTexture(r: number, g: number, b: number): THREE.DataTexture {
+  const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1);
+  t.needsUpdate = true;
+  return t;
+}
+
+/** How deep the joints are cut: the slope given to a joint's edge in the relief. */
+const FLOOR_BUMP = 1.5;
+/** How many times the flagstone picture repeats across a floor. */
+const FLOOR_REPEAT = 5;
+/**
+ * The flagstone picture is darker than the slate the floors' colours were chosen on (0.019 against 0.042 on average);
+ * this brings a floor back to the level it had, so the hall is as dim as before and no brighter.
+ */
+const FLOOR_GAIN = 2.2;
+
 export function floorWithCircle(tex: Textures, radius = 26, circleSize = 13): THREE.Group {
   const g = new THREE.Group();
-  const slate = tex.slate.clone();
-  slate.wrapS = slate.wrapT = THREE.RepeatWrapping;
-  slate.repeat.set(10, 10);
-  slate.needsUpdate = true;
+  // plain dark flagstones, one picture shared by every floor; a slab is about 1.3 m
+  const flags = tex.room.floor;
+  flags.wrapS = flags.wrapT = THREE.RepeatWrapping;
+  flags.repeat.set(FLOOR_REPEAT, FLOOR_REPEAT);
+  const relief = tex.room.floorRelief;
+  relief.repeat.copy(flags.repeat);
   const floor = new THREE.Mesh(
     new THREE.CircleGeometry(radius, 96),
-    new THREE.MeshStandardMaterial({ map: slate, color: 0x3a3742, roughness: 0.92, metalness: 0.05 }),
+    // the same kinds of picture as the pillars' carved stone (colour, relief, glow), so the floor is drawn by the
+    // program the pillars already have and start-up builds none for it; its glow picture is blank
+    new THREE.MeshStandardMaterial({
+      map: flags,
+      normalMap: relief,
+      emissiveMap: tex.room.blank,
+      emissive: 0x000000,
+      color: 0x3a3742,
+      roughness: 0.92,
+      metalness: 0.05,
+    }),
   );
+  (floor.material as THREE.MeshStandardMaterial).color.multiplyScalar(FLOOR_GAIN);
   floor.rotation.x = -Math.PI / 2;
   g.add(floor);
   tex.circleLayers.forEach((map, i) => {
@@ -144,7 +218,7 @@ export function floorWithCircle(tex: Textures, radius = 26, circleSize = 13): TH
  */
 export function polishFloor(floor: THREE.Group, color = 0x2c2b38, sheen = 0.15, own = 0): void {
   const slab = (floor.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial;
-  slab.color.set(color);
+  slab.color.set(color).multiplyScalar(FLOOR_GAIN);
   slab.roughness = 0.6;
   slab.metalness = sheen;
   if (own > 0) {
@@ -481,12 +555,37 @@ export async function loadTextures(base: string, lite = false): Promise<Textures
     strips: fx.slice(7, 12),
     glow,
   };
-  const [pillar, pillarGlow, pillarNormal] = await Promise.all([
+  // phones and tablets take the tablets at half size and without their relief maps (a flat one stands in, so the
+  // tablets are drawn by the pillars' program there too); the inlay masks are half size everywhere
+  const small = lite ? "-s" : "";
+  const flat = lite ? blankTexture(128, 128, 255) : null;
+  const [pillar, pillarGlow, pillarNormal, wall, floor, tablets] = await Promise.all([
     loadTex(`${base}/proto/hall-pillar.webp`),
     loadTex(`${base}/proto/hall-pillar-glow.webp`),
     loadTex(`${base}/proto/hall-pillar-n.webp`, false),
+    loadTex(`${base}/proto/hall-wall.webp`),
+    loadTex(`${base}/proto/hall-floor.webp`),
+    Promise.all(
+      TABLET_KEYS.map(async (k) => {
+        const [map, glow, normal] = await Promise.all([
+          loadTex(`${base}/proto/hall-tablet-${k}${small}.webp`),
+          loadTex(`${base}/proto/hall-tablet-${k}-glow-s.webp`),
+          flat ?? loadTex(`${base}/proto/hall-tablet-${k}-n.webp`, false),
+        ]);
+        return { map, glow, normal };
+      }),
+    ),
   ]);
-  const room: RoomTextures = { pillar, pillarGlow, pillarNormal };
+  const room: RoomTextures = {
+    pillar,
+    pillarGlow,
+    pillarNormal,
+    wall,
+    floor,
+    floorRelief: flagstoneRelief(floor, lite ? 512 : 1024),
+    blank: blankTexture(255, 255, 255),
+    tablets,
+  };
   return {
     slate,
     brass,

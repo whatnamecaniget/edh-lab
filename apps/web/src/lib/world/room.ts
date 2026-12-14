@@ -29,11 +29,36 @@ const PILLAR_R = 14;
 const WALL_R = 18.5;
 const WALL_H = 13;
 
+/** The five carved tablets' files, in the order of the gems. */
+export const TABLET_KEYS = ["W", "U", "B", "R", "G"] as const;
+
+/** One carved tablet: its stone, the mask of its gold inlay (what lights up) and its relief (flat on phones). */
+export interface TabletTextures {
+  map: THREE.Texture;
+  glow: THREE.Texture;
+  normal: THREE.Texture;
+}
+
 export interface RoomTextures {
   pillar: THREE.Texture;
   pillarGlow: THREE.Texture;
   pillarNormal: THREE.Texture;
+  /** Plain ashlar with one rune course, for the wall drum. */
+  wall: THREE.Texture;
+  /** Plain dark flagstones, for every floor. */
+  floor: THREE.Texture;
+  /** The flagstones' joints as a normal map, made from `floor` at start-up. */
+  floorRelief: THREE.Texture;
+  /** One white dot (see `blankTexture`). */
+  blank: THREE.Texture;
+  /** In the order of the gems: W U B R G. */
+  tablets: TabletTextures[];
 }
+
+/** Evens the tablets' inlay out: the tree's mask fills far more of its picture, and the sun's white is the brightest colour. */
+const TABLET_WEIGHT = [0.8, 1, 1, 1, 0.62];
+/** The hall's bays that face the viewer, left to right; they hold the tablets W U B R G. */
+const TABLET_BAYS = [7, 8, 9, 10, 11];
 
 /** Faint lines of runes running from the floor circle out to each pillar. White on transparent. */
 function spokesTexture(size = 2048): THREE.CanvasTexture {
@@ -212,6 +237,7 @@ interface Kit {
     | "archLine"
     | "jamb"
     | "emblem"
+    | "tablet"
     | "cornice"
     | "corniceLine"
     | "dome"
@@ -244,6 +270,10 @@ function kitFor(tex: Textures): Kit {
     p.wrapS = p.wrapT = THREE.RepeatWrapping;
     p.repeat.set(PILLAR_REPEAT[0], PILLAR_REPEAT[1]);
   }
+  const ashlar = tex.room.wall;
+  ashlar.wrapS = ashlar.wrapT = THREE.RepeatWrapping;
+  ashlar.repeat.set(10, 1);
+  ashlar.offset.set(0.03, -0.06);
   const half = Math.PI / BAYS;
   // one arch per bay, spanning from pillar to pillar on the wall line, with a gold line along its edge
   const span = 2 * WALL_R * Math.sin(half) * 0.74;
@@ -296,10 +326,12 @@ function kitFor(tex: Textures): Kit {
   const kit: Kit = {
     stone: new THREE.MeshStandardMaterial({ map: slate(2, 2), color: 0x44413f, roughness: 0.88 }),
     stoneDark: new THREE.MeshStandardMaterial({ map: slate(2, 2), color: 0x282625, roughness: 0.92 }),
+    // ashlar blocks about 1.6 m long; the picture goes once up the wall, so its rune course is one course, level
+    // with the springing of the arches, and ten times round, so no two bays show the same blocks
     wall: new THREE.MeshStandardMaterial({
-      map: slate(14, 2),
-      color: 0x1d1c27,
-      roughness: 0.95,
+      map: ashlar,
+      color: 0x879cb5,
+      roughness: 0.9,
       side: THREE.BackSide,
     }),
     dome: new THREE.MeshStandardMaterial({
@@ -320,6 +352,8 @@ function kitFor(tex: Textures): Kit {
       archLine: new THREE.TorusGeometry(archR - 0.05, 0.07, 8, 48, Math.PI),
       jamb: new THREE.BoxGeometry(0.12, archY, 0.12),
       emblem: new THREE.PlaneGeometry(archR * 1.5, archR * 1.5),
+      // a 2:3 slab that fills the arch opening, a hand wider so its edge is behind the arch stone
+      tablet: new THREE.PlaneGeometry(span + 0.1, (span + 0.1) * 1.5),
       cornice: new THREE.TorusGeometry(PILLAR_R, 0.75, 10, 96),
       corniceLine: new THREE.TorusGeometry(PILLAR_R - 0.72, 0.07, 8, 128),
       dome: new THREE.SphereGeometry(WALL_R + 2.2, 48, 20, 0, Math.PI * 2, 0, Math.PI / 2),
@@ -378,6 +412,24 @@ export function carvedStone(tex: Textures): THREE.MeshStandardMaterial {
   });
 }
 
+/**
+ * A carved tablet: lit only by the chamber's own lights (so it takes the elements' colours), its relief from the
+ * normal map; the gold inlay glows by `emissiveIntensity`. The stone is cooled and darkened to sit with the pillars.
+ */
+function carvedTablet(t: TabletTextures): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    map: t.map,
+    color: 0x9ca4ae,
+    normalMap: t.normal,
+    normalScale: new THREE.Vector2(1.5, 1.5),
+    roughness: 0.6,
+    metalness: 0.15,
+    emissive: 0x000000,
+    emissiveMap: t.glow,
+    emissiveIntensity: 0,
+  });
+}
+
 /** A bank of dust: [x, y, z, width, height, colour index, strength, turn about the upright axis (optional)]. */
 type Bank = number[];
 
@@ -395,6 +447,8 @@ class Chamber {
   protected readonly gold: THREE.MeshStandardMaterial[] = [];
   /** The emblems in the bays. */
   protected readonly glows: THREE.MeshBasicMaterial[] = [];
+  /** The carved tablets in the bays, each with its gem (0 to 4) and how bright its inlay mask is. */
+  protected readonly tablets: { mat: THREE.MeshStandardMaterial; gem: number; weight: number }[] = [];
   protected floorLines!: THREE.MeshBasicMaterial;
   protected pillarMat!: THREE.MeshStandardMaterial;
   /** The runes travelling along the floor lines. */
@@ -513,7 +567,12 @@ class Chamber {
   }
 
   /** Wall drum, twelve banded pillars, an arched bay behind each gap with a rune emblem in it, cornice and dome. */
-  protected addStone(opts: { ribs: boolean; emblem: (bay: number) => boolean }): void {
+  protected addStone(opts: {
+    ribs: boolean;
+    emblem: (bay: number) => boolean;
+    /** The gem (0 to 4) whose tablet stands in this bay, or -1 for none. */
+    tablet?: (bay: number) => number;
+  }): void {
     const g = this.group;
     const { kit, tex } = this;
     const k = kit.geo;
@@ -585,7 +644,17 @@ class Chamber {
         pr.position.set(sx * (span / 2 + 1.4), WALL_H / 2, 0.2);
         bay.add(pr);
       }
-      if (opts.emblem(i)) {
+      const gem = opts.tablet?.(i) ?? -1;
+      if (gem >= 0) {
+        // set against the back of the arch stone, so the arch's own depth is the niche it stands in
+        const mat = carvedTablet(tex.room.tablets[gem]);
+        this.tablets.push({ mat, gem, weight: TABLET_WEIGHT[gem] });
+        const slab = new THREE.Mesh(k.tablet, mat);
+        slab.position.set(0, archY + archR + 0.08 - ((span + 0.1) * 1.5) / 2, -0.57);
+        // always drawn, so its pictures and program are ready before the gate whatever the first view shows
+        slab.frustumCulled = false;
+        bay.add(slab);
+      } else if (opts.emblem(i)) {
         const em = new THREE.Mesh(k.emblem, emblemMat(i));
         em.position.set(0, archY - archR * 0.15, -1.9);
         bay.add(em);
@@ -701,11 +770,14 @@ export class Room extends Chamber {
   private rays!: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly mist: THREE.Sprite[] = [];
   private readonly fogLead = [1, 1, 1, 1, 1, 1];
+  /** Per tablet, -1 to 1: stepped back for another gem, at rest, or lit by its own gem under the pointer. */
+  private readonly tabletLead = [0, 0, 0, 0, 0];
+  private readonly inlay = new THREE.Color();
 
   constructor(tex: Textures, density = 1) {
     super(tex);
     this.buildAir(tex, density);
-    this.addStone({ ribs: true, emblem: () => true });
+    this.addStone({ ribs: true, emblem: () => true, tablet: (bay) => TABLET_BAYS.indexOf(bay) });
     this.addFloorRunes();
   }
 
@@ -845,6 +917,34 @@ export class Room extends Chamber {
     this.stirMotes(t, lit);
   }
 
+  /** The pictures of the wall, floor and tablets go to the card now, so none is first sent during the entry. */
+  prewarm(renderer: THREE.WebGLRenderer): void {
+    const { wall, floor, floorRelief, tablets } = this.tex.room;
+    for (const t of [wall, floor, floorRelief, ...tablets.flatMap((s) => [s.map, s.glow, s.normal])])
+      renderer.initTexture(t);
+  }
+
+  /**
+   * The tablets' gold inlay: a low breath of the hall's gold with the mark's energy, like the emblems; the tablet of
+   * the gem under the pointer lights in that gem's colour (eased in and out) while the others step back a little.
+   */
+  private lightTablets(dt: number, t: number, lit: number) {
+    for (const tab of this.tablets) {
+      const want = this.hover < 0 ? 0 : this.hover === tab.gem ? 1 : -1;
+      const k = this.tabletLead[tab.gem];
+      // a steady ramp, smoothed at both ends below: about 0.5 s up, a little longer down
+      const next = k + Math.max(-dt * 1.6, Math.min(dt * 2.2, want - k));
+      this.tabletLead[tab.gem] = next;
+      const on = smooth(Math.max(0, next));
+      const back = smooth(Math.max(0, -next));
+      const breath = 0.8 + 0.2 * Math.sin(t * 0.5 + tab.gem * 1.9);
+      this.inlay.copy(GOLD).multiply(this.lean).lerp(MANA[ORB_KEYS[tab.gem]], on);
+      tab.mat.emissive.copy(this.inlay);
+      tab.mat.emissiveIntensity =
+        lit * tab.weight * (TABLET_REST * breath * (1 - 0.45 * back) * (1 - on) + TABLET_LIT * on);
+    }
+  }
+
   update(dt: number, t: number): void {
     this.flash *= Math.exp(-dt * 2.2);
     this.lean.lerp(this.tint ?? WHITE, Math.min(1, dt * 4));
@@ -852,6 +952,7 @@ export class Room extends Chamber {
     const lit = this.energy * breath + this.flash * 1.1;
     this.air(dt, t, lit);
     this.lightStone(lit, t);
+    this.lightTablets(dt, t, lit);
   }
 }
 
@@ -1030,4 +1131,8 @@ export class Wing extends Chamber {
   }
 }
 const WHITE = new THREE.Color(1, 1, 1);
+/** How strongly a tablet's inlay glows at rest, and when its gem is under the pointer (the hall at rest is 1). */
+const TABLET_REST = 0.13;
+const TABLET_LIT = 0.68;
+const smooth = (x: number) => x * x * (3 - 2 * x);
 const DUST = new THREE.Color(0.5, 0.42, 0.36);

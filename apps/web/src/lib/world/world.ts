@@ -255,6 +255,7 @@ export class World {
       this.scene.add(spare);
       return [{ st, spare }];
     });
+    this.room.prewarm(this.renderer);
     this.chaos.warm(this.renderer, this.scene, this.camera, tex.chaos);
     this.scene.remove(card);
     for (const { st, spare } of spares) {
