@@ -183,6 +183,8 @@ const TABLET_PARS = /* glsl */ `
           vec2 pm = vec2(x - 0.5, (y - 0.4226) * 1.5);
           float rm = length(pm);
           float med = 1.0 - smoothstep(0.29, 0.325, rm);
+          // the arch above the medallion, eased in over a short stretch so no seam shows across the borders
+          float arch = 1.0 - smoothstep(0.30, 0.345, y);
           float motif = 1.0 - smoothstep(0.15, 0.22, rm);
           float band = smoothstep(0.9, 0.912, y);
           // s, 0 to 1: the middle of the rune band, out to its ends, up both borders, over the arch, into the medallion
@@ -205,13 +207,14 @@ const TABLET_PARS = /* glsl */ `
           float front = uTabA.z;
           float lit = 1.0 - smoothstep(front - 0.07, front, s);
           // the broad arch band is held back so it does not outshine the medallion, whose own motif is the hottest part
-          float hot = (1.0 - 0.4 * step(y, 0.3225) * (1.0 - med)) * (1.0 + med * (0.25 + 1.5 * motif * (0.85 + 0.15 * sin(t * 1.9 + ph))));
+          float hot = (1.0 - 0.4 * arch * (1.0 - med)) * (1.0 + med * (0.25 + 1.5 * motif * (0.85 + 0.15 * sin(t * 1.9 + ph))));
           #ifdef TABLET_LITE
           float run = 1.0, head = 0.0;
           #else
           float run = 0.66 + 0.34 * sin(s * 46.0 - t * 4.2 + tabNoise(uv * 9.0) * 4.0);
           run *= mix(1.0, 0.7 + 0.7 * pow(max(0.0, sin(t * 2.6 - cell * 0.7)), 2.0), band);
-          float head = exp(-pow((s - front) / 0.045, 2.0)) * step(0.001, front);
+          float hd = (s - front) / 0.045;
+          float head = exp(-hd * hd) * step(0.001, front);
           #endif
           float burn = uTabA.y * line * (lit * run * hot + head * 1.5);
           c += mix(uTabCol, vec3(1.0, 0.95, 0.85), clamp(0.07 * line * hot + head * 0.4, 0.0, 0.6)) * burn;
@@ -224,7 +227,7 @@ const TABLET_PARS = /* glsl */ `
           float tear = 0.45 + 1.1 * tabNoise(vec2(s * 34.0 - t * 7.0, x * 7.0 + ph));
           #endif
           float wide = smoothstep(uTabCut.x * 0.4, uTabCut.y * 0.8, g);
-          c += mix(uTabCol, vec3(1.0, 0.84, 0.55), uTabB.y) * (uTabB.x * wide * torn * tear * (1.0 - 0.35 * step(y, 0.3225) * (1.0 - med)) * (1.0 + 0.6 * motif));
+          c += mix(uTabCol, vec3(1.0, 0.84, 0.55), uTabB.y) * (uTabB.x * wide * torn * tear * (1.0 - 0.35 * arch * (1.0 - med)) * (1.0 + 0.6 * motif));
           return c;
         }`;
 const BANK_FRAG = /* glsl */ `
@@ -1078,7 +1081,8 @@ export class Room extends Chamber {
         t,
       );
       const b = tab.glow.uTabB.value;
-      b.set(flare * tab.weight, heat, f / 0.24, b.w);
+      // finite always: the shader's smoothstep edges must never be infinite (undefined, NaN on some GPUs)
+      b.set(flare * tab.weight, heat, Math.min(f / 0.24, 1.3), b.w);
     }
   }
 
