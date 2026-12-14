@@ -57,16 +57,23 @@ export interface RoomTextures {
   lite: boolean;
 }
 
-/** Evens the tablets' inlay out: the tree's mask fills far more of its picture, and the sun's white is the brightest colour. */
-const TABLET_WEIGHT = [0.8, 1, 1, 1, 0.7];
-/** Per tablet, the mask levels between which stone ends and a carved channel begins (the tree's mask is greyer all over). */
-const TABLET_CUT: [number, number][] = [
-  [0.06, 0.5],
-  [0.06, 0.5],
-  [0.06, 0.5],
-  [0.06, 0.5],
-  [0.16, 0.62],
+/** Evens the five out by eye: the sun's rays and stars cover the most, and blue and purple are the darkest colours. */
+const TABLET_WEIGHT = [0.85, 1.25, 1.2, 1, 0.9];
+/** The mask levels between which stone ends and a cut channel begins (the masks carry a faint ghost of the carving). */
+const TABLET_CUT: [number, number] = [0.22, 0.62];
+/**
+ * The colour each tablet's lines burn in (W U B R G): the gems' colours pushed further from white, since a thin
+ * bright line is the first thing to bleach. White is a warm gold-white.
+ */
+const TABLET_COL: [number, number, number][] = [
+  [1.0, 0.7, 0.3],
+  [0.0, 0.16, 1.0],
+  [0.38, 0.06, 1.0],
+  [1.0, 0.12, 0.02],
+  [0.04, 1.0, 0.16],
 ];
+/** How much darker a dormant channel is than the stone round it. */
+const TABLET_INLAY = 0.3;
 /**
  * The gem (0 to 4, W U B R G) whose tablet stands in each bay that faces the viewer, left to right: R G W U B. Each
  * tablet is the one nearest behind its gem as the viewer sees them: green and blue hang beside the two inner bays,
@@ -160,9 +167,11 @@ const FLOW_FRAG = /* glsl */ `
           gl_FragColor = vec4(uColor * a * ends * wave * uOpacity, 1.0);
         }`;
 /**
- * How a tablet's carved gold gives off light (it stands in for the standard emissive step). The inlay mask says where
- * the channels are; where a point lies on the energy's way (rune band, up the border, along the arch, into the
- * medallion) says when it lights. Three layers: a low gold breath at rest, the hovered gem's burn, the break's flare.
+ * How a tablet's cut channels give off light (it stands in for the standard emissive step). The mask marks only the
+ * thin channels (rune glyphs, arch line, ring and medallion line-work); light is added inside them and a few texels
+ * beside them and nowhere else, so the stone, its relief and its gold are the same lit or not. Where a point lies on
+ * the energy's way (rune band, up the border, along the arch, into the medallion) says when it lights. Three layers:
+ * a low gold breath at rest, the hovered gem's burn, the break's flare. Dormant channels are a darker inlay.
  */
 const TABLET_PARS = /* glsl */ `
         uniform sampler2D uTabGlow;
@@ -170,21 +179,30 @@ const TABLET_PARS = /* glsl */ `
         uniform vec4 uTabA; // rest, burn, how far the burn has climbed, time
         uniform vec4 uTabB; // flare, its heat (1 white gold, 0 the gem's colour), how far it has torn, phase
         uniform vec2 uTabCut;
+        // x: the cut channel itself; y: the light it throws a few texels onto the carving beside it
+        vec2 tabMask;
         float tabHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float tabNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(tabHash(i), tabHash(i + vec2(1.0, 0.0)), f.x), mix(tabHash(i + vec2(0.0, 1.0)), tabHash(i + vec2(1.0, 1.0)), f.x), f.y); }
+        vec2 tabletMask(vec2 uv){
+          #ifdef TABLET_LITE
+          float line = smoothstep(uTabCut.x, uTabCut.y, texture2D(uTabGlow, uv, 0.5).r);
+          return vec2(line, line);
+          #else
+          float line = smoothstep(uTabCut.x, uTabCut.y, texture2D(uTabGlow, uv).r);
+          // the same picture two and three and a half steps down its mip chain: the lines, spread and softened
+          float near = texture2D(uTabGlow, uv, 2.0).r, far = texture2D(uTabGlow, uv, 3.5).r;
+          return vec2(line, smoothstep(uTabCut.x * 0.55, 1.0, 0.6 * near + 0.7 * far));
+          #endif
+        }
         vec3 tabletGlow(vec2 uv){
-          float g = texture2D(uTabGlow, uv).r;
-          // only the carved channels: the stone between them stays dark
-          float line = smoothstep(uTabCut.x, uTabCut.y, g);
+          float line = tabMask.x, halo = tabMask.y;
           float x = uv.x, y = 1.0 - uv.y, t = uTabA.w, ph = uTabB.w;
           // the tablets share one construction: arch centre, medallion centre and rune band are the same on all five
           vec2 pa = vec2(x - 0.5, (y - 0.3225) * 1.5);
           vec2 pm = vec2(x - 0.5, (y - 0.4226) * 1.5);
           float rm = length(pm);
           float med = 1.0 - smoothstep(0.29, 0.325, rm);
-          // the arch above the medallion, eased in over a short stretch so no seam shows across the borders
-          float arch = 1.0 - smoothstep(0.30, 0.345, y);
           float motif = 1.0 - smoothstep(0.15, 0.22, rm);
           float band = smoothstep(0.9, 0.912, y);
           // s, 0 to 1: the middle of the rune band, out to its ends, up both borders, over the arch, into the medallion
@@ -201,34 +219,39 @@ const TABLET_PARS = /* glsl */ `
           float climb = 0.5 + 0.5 * sin(s * 18.0 - t * 0.7 + ph);
           float shape = mix(0.5 + 0.5 * climb, 0.3 + 1.4 * turn, band);
           shape = mix(shape, (0.85 + 0.6 * motif) * (0.8 + 0.2 * sin(t * 0.5 + ph)), med);
-          vec3 c = vec3(1.0, 0.72, 0.35) * (uTabA.x * line * shape);
+          vec3 c = vec3(1.0, 0.72, 0.35) * (uTabA.x * shape * (line + TAB_SPILL_REST * halo));
 
-          // the gem's burn: a front climbs the way with a hot head, and what it has passed keeps running
+          // the gem's burn: a front sweeps the way with a hot head, and what it has passed keeps running
           float front = uTabA.z;
-          float lit = 1.0 - smoothstep(front - 0.07, front, s);
-          // the broad arch band is held back so it does not outshine the medallion, whose own motif is the hottest part
-          float hot = (1.0 - 0.4 * arch * (1.0 - med)) * (1.0 + med * (0.25 + 1.5 * motif * (0.85 + 0.15 * sin(t * 1.9 + ph))));
+          float lit = 1.0 - smoothstep(front - 0.1, front, s);
+          // the medallion's own motif is the hottest part
+          float hot = 1.0 + med * (0.15 + 0.5 * motif * (0.85 + 0.15 * sin(t * 1.9 + ph)));
           #ifdef TABLET_LITE
           float run = 1.0, head = 0.0;
           #else
-          float run = 0.66 + 0.34 * sin(s * 46.0 - t * 4.2 + tabNoise(uv * 9.0) * 4.0);
-          run *= mix(1.0, 0.7 + 0.7 * pow(max(0.0, sin(t * 2.6 - cell * 0.7)), 2.0), band);
-          float hd = (s - front) / 0.045;
+          float run = 0.74 + 0.26 * sin(s * 46.0 - t * 4.2 + tabNoise(uv * 9.0) * 4.0);
+          run *= mix(1.0, 0.75 + 0.5 * pow(max(0.0, sin(t * 2.6 - cell * 0.7)), 2.0), band);
+          float hd = (s - front) / 0.06;
           float head = exp(-hd * hd) * step(0.001, front);
           #endif
-          float burn = uTabA.y * line * (lit * run * hot + head * 1.5);
-          c += mix(uTabCol, vec3(1.0, 0.95, 0.85), clamp(0.07 * line * hot + head * 0.4, 0.0, 0.6)) * burn;
+          float burn = uTabA.y * (lit * run * hot + head * 1.2);
+          // a thin hot core down the middle of each channel; the rest of the line and its spill keep the gem's colour
+          float core = line * line * (0.12 + 0.3 * head);
+          vec3 fire = (mix(uTabCol, vec3(1.0, 0.95, 0.86), core) * line + uTabCol * (TAB_SPILL * halo)) * burn;
 
-          // the break: white gold tears along every line, fainter ones too, and cools through the gem's colour
+          // the break: light tears along every line, hot for an instant, and cools through the gem's colour
           float torn = 1.0 - smoothstep(uTabB.z - 0.12, uTabB.z, s);
           #ifdef TABLET_LITE
           float tear = 1.0;
           #else
           float tear = 0.45 + 1.1 * tabNoise(vec2(s * 34.0 - t * 7.0, x * 7.0 + ph));
           #endif
-          float wide = smoothstep(uTabCut.x * 0.4, uTabCut.y * 0.8, g);
-          c += mix(uTabCol, vec3(1.0, 0.84, 0.55), uTabB.y) * (uTabB.x * wide * torn * tear * (1.0 - 0.35 * arch * (1.0 - med)) * (1.0 + 0.6 * motif));
-          return c;
+          fire += mix(uTabCol, vec3(1.0, 0.84, 0.55), uTabB.y * (0.35 + 0.65 * line)) * (uTabB.x * (line + TAB_SPILL * halo) * torn * tear * (1.0 + 0.4 * motif));
+          // held under a ceiling, hue kept, so the glow gathered round the lines stays the gem's colour and not white
+          float top = max(fire.r, max(fire.g, fire.b));
+          float cap = TAB_CEIL + 0.25 * uTabB.x;
+          fire *= cap * (1.0 - exp(-top / cap)) / max(top, 0.0001);
+          return c + fire;
         }`;
 const BANK_FRAG = /* glsl */ `
           uniform float uTime, uSeed, uOpacity; uniform vec3 uColor; varying vec2 vUv;
@@ -528,16 +551,28 @@ function carvedTablet(
   });
   const glow: TabletGlow = {
     uTabGlow: { value: t.glow },
-    uTabCol: { value: MANA[ORB_KEYS[gem]].clone() },
+    uTabCol: { value: new THREE.Color(...TABLET_COL[gem]) },
     uTabA: { value: new THREE.Vector4(0, 0, 0, 0) },
     uTabB: { value: new THREE.Vector4(0, 0, 0, gem * 1.9) },
-    uTabCut: { value: new THREE.Vector2(...TABLET_CUT[gem]) },
+    uTabCut: { value: new THREE.Vector2(...TABLET_CUT) },
   };
-  if (lite) mat.defines = { ...mat.defines, TABLET_LITE: "" };
+  mat.defines = {
+    ...mat.defines,
+    TAB_SPILL: lite ? "0.5" : "0.9",
+    TAB_SPILL_REST: lite ? "0.2" : "0.35",
+    TAB_CEIL: "1.3",
+    TAB_INLAY: TABLET_INLAY.toFixed(2),
+    ...(lite ? { TABLET_LITE: "" } : {}),
+  };
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, glow);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>${TABLET_PARS}`)
+      // a dormant channel is a darker inlay in the stone; nothing else of the stone's own colour is touched
+      .replace(
+        "#include <map_fragment>",
+        "#include <map_fragment>\n tabMask = tabletMask(vMapUv); diffuseColor.rgb *= 1.0 - TAB_INLAY * tabMask.x;",
+      )
       .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance = tabletGlow(vMapUv);");
   };
   mat.customProgramCacheKey = () => "carved-tablet";
@@ -1058,20 +1093,18 @@ export class Room extends Chamber {
     this.flareT += dt;
     const f = this.flareT;
     const flare = f < 3.2 ? TABLET_FLARE * Math.min(1, f / 0.08) * Math.exp(-Math.max(0, f - 0.08) * 1.7) : 0;
-    const heat = 1 - smooth(Math.min(1, Math.max(0, (f - 0.2) / 0.6)));
+    // hot for an instant only: the gem's colour is already showing through by a quarter of a second
+    const heat = 0.75 * (1 - smooth(Math.min(1, Math.max(0, (f - 0.05) / 0.4))));
     for (const tab of this.tablets) {
       const want = this.hover < 0 ? 0 : this.hover === tab.gem ? 1 : -1;
       const k = this.tabletLead[tab.gem];
-      // a steady ramp, smoothed at both ends below: about 0.5 s up, a little longer down
-      const next = k + Math.max(-dt * 1.6, Math.min(dt * 2.2, want - k));
+      // a steady ramp, smoothed at both ends below: about 0.3 s up, 0.45 s down
+      const next = k + Math.max(-dt * 2.2, Math.min(dt * 3.4, want - k));
       this.tabletLead[tab.gem] = next;
       const on = smooth(Math.max(0, next));
       const back = smooth(Math.max(0, -next));
-      // about a second from the first rune to the medallion's heart, and a little quicker back down
-      const surge = Math.max(
-        0,
-        Math.min(1.3, this.tabletSurge[tab.gem] + (want > 0 ? dt * 1.15 : -dt * 1.5)),
-      );
+      // a fast sweep: under 0.4 s from the first rune to the medallion's heart, and half a second back down
+      const surge = Math.max(0, Math.min(1.3, this.tabletSurge[tab.gem] + (want > 0 ? dt * 3 : -dt * 2.6)));
       this.tabletSurge[tab.gem] = surge;
       const a = tab.glow.uTabA.value;
       a.set(
@@ -1279,7 +1312,7 @@ const WHITE = new THREE.Color(1, 1, 1);
  * How strongly a tablet's carved gold glows at rest, when its gem is under the pointer, and at the peak of the core
  * break (the hall at rest is 1; the glow gathers above about 0.9, so rest stays under it and the other two go over).
  */
-const TABLET_REST = 0.34;
+const TABLET_REST = 0.5;
 const TABLET_LIT = 1.7;
 const TABLET_FLARE = 3;
 const smooth = (x: number) => x * x * (3 - 2 * x);

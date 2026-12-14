@@ -556,7 +556,8 @@ export async function loadTextures(base: string, lite = false): Promise<Textures
     glow,
   };
   // phones and tablets take the tablets at half size and without their relief maps (a flat one stands in, so the
-  // tablets are drawn by the pillars' program there too); the inlay masks are half size everywhere
+  // tablets are drawn by the pillars' program there too); the masks of the lines that light are thin, so a desktop
+  // takes them at full size, and they are kept as one channel (a quarter of the memory)
   const small = lite ? "-s" : "";
   const flat = lite ? blankTexture(128, 128, 255) : null;
   const [pillar, pillarGlow, pillarNormal, wall, floor, tablets] = await Promise.all([
@@ -569,7 +570,10 @@ export async function loadTextures(base: string, lite = false): Promise<Textures
       TABLET_KEYS.map(async (k) => {
         const [map, glow, normal] = await Promise.all([
           loadTex(`${base}/proto/hall-tablet-${k}${small}.webp`),
-          loadTex(`${base}/proto/hall-tablet-${k}-glow-s.webp`),
+          loadTex(`${base}/proto/hall-tablet-${k}-glow${small}.webp`, false).then((t) => {
+            t.format = THREE.RedFormat;
+            return t;
+          }),
           flat ?? loadTex(`${base}/proto/hall-tablet-${k}-n.webp`, false),
         ]);
         return { map, glow, normal };
