@@ -586,10 +586,11 @@ export class World {
     const box = slab.geometry.boundingBox;
     if (!box) return;
     const v = this.projected;
-    let x0 = 1;
-    let x1 = 0;
-    let y0 = 1;
-    let y1 = 0;
+    // open bounds: a slab wholly off one side of the screen must not have its box stretched to that edge
+    let x0 = Number.POSITIVE_INFINITY;
+    let x1 = Number.NEGATIVE_INFINITY;
+    let y0 = Number.POSITIVE_INFINITY;
+    let y1 = Number.NEGATIVE_INFINITY;
     for (let c = 0; c < 4; c++) {
       v.set(c & 1 ? box.max.x : box.min.x, c & 2 ? box.max.y : box.min.y, 0)
         .applyMatrix4(slab.matrixWorld)

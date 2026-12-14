@@ -697,9 +697,13 @@ const SWEEP_FRAG = /* glsl */ `
   vec3 toLinear(vec3 c){ return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
   vec3 paint(vec2 pic){
     vec2 uv = vec2(pic.x, 1.0 - pic.y);
-    if (uMix > 0.999) return texture2D(uVid, uv).rgb;
-    vec3 v = texture2D(uStill, uv).rgb;
-    if (uMix > 0.001) v = mix(v, texture2D(uVid, uv).rgb, uMix);
+    // one return: an early one left ANGLE's HLSL warning X4000 (potentially uninitialized f_paint)
+    vec3 v;
+    if (uMix > 0.999) v = texture2D(uVid, uv).rgb;
+    else {
+      v = texture2D(uStill, uv).rgb;
+      if (uMix > 0.001) v = mix(v, texture2D(uVid, uv).rgb, uMix);
+    }
     return v;
   }
   void main(){
