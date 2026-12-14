@@ -79,14 +79,32 @@ const TABLET_COL: [number, number, number][] = [
   [1.0, 0.12, 0.02],
   [0.04, 1.0, 0.16],
 ];
-/** How much darker a dormant channel is than the stone round it. */
-const TABLET_INLAY = 0.3;
+/** The mask levels between which the burning wire of a hovered tablet begins: the channel without its soft edges. */
+const TABLET_WIRE: [number, number] = [0.55, 0.9];
+/** Texels the wire is thinned by on every side (W U B R G): green's channels are half as wide again as the others'. */
+const TABLET_THIN = [0, 0, 0, 0, 2.5];
 /**
  * The gem (0 to 4, W U B R G) whose tablet stands in each bay that faces the viewer, left to right: R G W U B. Each
  * tablet is the one nearest behind its gem as the viewer sees them: green and blue hang beside the two inner bays,
  * white before the middle one, and red and purple, low and nearer the middle, take the outer bays on their own sides.
  */
 const TABLET_IN_BAY: Record<number, number> = { 7: 3, 8: 4, 9: 0, 10: 1, 11: 2 };
+/** Where each bay stands round the wall (radians, bay 9 at the back): twelve even bays, as in the wings. */
+const EVEN_BAYS: readonly number[] = Array.from({ length: BAYS }, (_, i) => (i / BAYS) * Math.PI * 2);
+/**
+ * The hall's wall: the five tablet bays (7 to 11) form an apse at the back, set closer together than the colonnade
+ * before them (the inner pair 25.9 degrees from the middle bay, the outer pair 50.3), and the seven bays behind the
+ * viewer share what is left of the round (32.4 degrees each). The twelve pillars stay on their even ring: seen from
+ * the hall's viewpoint the wall is further off than the pillars, so with even bays each pillar stood before the
+ * tablet beside it; with these angles each pillar stands before the pier between two tablets and every tablet's
+ * medallion shows in the gap between two pillars.
+ */
+const HALL_BAYS: readonly number[] = (() => {
+  const deg = Math.PI / 180;
+  const apse = [-50.3, -25.9, 0, 25.9, 50.3].map((d) => (270 + d) * deg);
+  const rest = (360 - 2 * 50.3) / (BAYS - 4);
+  return Array.from({ length: BAYS }, (_, i) => (i >= 7 ? apse[i - 7] : (270 + 50.3 + rest * (i + 1)) * deg));
+})();
 
 /** Faint lines of runes running from the floor circle out to each pillar. White on transparent. */
 function spokesTexture(size = 2048): THREE.CanvasTexture {
@@ -177,8 +195,9 @@ const FLOW_FRAG = /* glsl */ `
  * How a tablet's cut channels give off light (it stands in for the standard emissive step). The mask marks only the
  * thin channels (rune glyphs, arch line, ring and medallion line-work); light is added inside them and a few texels
  * beside them and nowhere else, so the stone, its relief and its gold are the same lit or not. Where a point lies on
- * the energy's way (rune band, up the border, along the arch, into the medallion) says when it lights. Three layers:
- * a low gold breath at rest, the hovered gem's burn, the break's flare. Dormant channels are a darker inlay.
+ * the energy's way (the runes, up the central channel, round the ring, over the arch and down the sides, into the
+ * motif) says when it lights. Three layers: a low gold breath at rest filling the channels, the hovered gem's burn
+ * as a thin wire in them, the break's flare. The dormant channels' dark inlay is the picture's own.
  */
 const TABLET_PARS = /* glsl */ `
         uniform sampler2D uTabGlow;
@@ -186,39 +205,72 @@ const TABLET_PARS = /* glsl */ `
         uniform vec4 uTabA; // rest, burn, how far the burn has climbed, time
         uniform vec4 uTabB; // flare, its heat (1 white gold, 0 the gem's colour), how far it has torn, phase
         uniform vec2 uTabCut;
-        // x: the cut channel itself; y: the light it throws a few texels onto the carving beside it
-        vec2 tabMask;
+        uniform vec3 uTabWire;
+        // x: the cut channel itself; y: the light it throws a few texels onto the carving beside it; z: the mask as read
+        vec3 tabMask;
         float tabHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float tabNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(tabHash(i), tabHash(i + vec2(1.0, 0.0)), f.x), mix(tabHash(i + vec2(0.0, 1.0)), tabHash(i + vec2(1.0, 1.0)), f.x), f.y); }
-        vec2 tabletMask(vec2 uv){
+        vec3 tabletMask(vec2 uv){
           #ifdef TABLET_LITE
-          float line = smoothstep(uTabCut.x, uTabCut.y, texture2D(uTabGlow, uv, 0.5).r);
-          return vec2(line, line);
+          float raw = texture2D(uTabGlow, uv, 0.5).r;
+          float line = smoothstep(uTabCut.x, uTabCut.y, raw);
+          return vec3(line, line, raw);
           #else
-          float line = smoothstep(uTabCut.x, uTabCut.y, texture2D(uTabGlow, uv).r);
+          float raw = texture2D(uTabGlow, uv).r;
+          float line = smoothstep(uTabCut.x, uTabCut.y, raw);
           // the same picture two and three and a half steps down its mip chain: the lines, spread and softened
           float near = texture2D(uTabGlow, uv, 2.0).r, far = texture2D(uTabGlow, uv, 3.5).r;
-          return vec2(line, smoothstep(uTabCut.x * 0.55, 1.0, 0.6 * near + 0.7 * far));
+          return vec3(line, smoothstep(uTabCut.x * 0.55, 1.0, 0.6 * near + 0.7 * far), raw);
           #endif
         }
+        #ifndef TABLET_LITE
+        // The burning wire in a channel: the channel cut at a higher level, so its soft edges stay dark, and where a
+        // tablet's channels are wider than the others' (uTabWire.z, in texels) the least of the mask that far to
+        // every side, which narrows them by as much.
+        float tabPair(vec2 uv, vec2 d){ return min(texture2D(uTabGlow, uv + d).r, texture2D(uTabGlow, uv - d).r); }
+        float tabWire(vec2 uv, float raw){
+          float w = raw;
+          if (uTabWire.z > 0.0) {
+            vec2 d = uTabWire.z / vec2(textureSize(uTabGlow, 0));
+            vec2 e = d * 0.7071;
+            w = min(w, min(tabPair(uv, vec2(d.x, 0.0)), tabPair(uv, vec2(0.0, d.y))));
+            w = min(w, min(tabPair(uv, e), tabPair(uv, vec2(e.x, -e.y))));
+          }
+          return smoothstep(uTabWire.x, uTabWire.y, w);
+        }
+        #endif
         vec3 tabletGlow(vec2 uv){
           float line = tabMask.x, halo = tabMask.y;
           float x = uv.x, y = 1.0 - uv.y, t = uTabA.w, ph = uTabB.w;
           // the tablets share one construction: arch centre, medallion centre and rune band are the same on all five
-          vec2 pa = vec2(x - 0.5, (y - 0.3225) * 1.5);
+          // (foot line at y 0.9, side lines 0.372 either side of the middle, the arch springs at 0.328 and is as wide,
+          // the ring is 0.3 wide round 0.4226, where the bar crosses; the runes lie below 0.93)
+          float ax = abs(x - 0.5);
+          vec2 pa = vec2(ax, (y - 0.328) * 1.5);
           vec2 pm = vec2(x - 0.5, (y - 0.4226) * 1.5);
           float rm = length(pm);
-          float med = 1.0 - smoothstep(0.29, 0.325, rm);
-          float motif = 1.0 - smoothstep(0.15, 0.22, rm);
-          float band = smoothstep(0.9, 0.912, y);
-          // s, 0 to 1: the middle of the rune band, out to its ends, up both borders, over the arch, into the medallion
-          float rune = floor(abs(x - 0.5) * 2.0 * 9.0) / 9.0;
-          float s = y < 0.3225
-            ? 0.66 + 0.18 * (1.0 - atan(abs(pa.x), max(-pa.y, 0.0001)) / 1.5708)
-            : mix(0.66, 0.3, clamp((y - 0.3225) / 0.58, 0.0, 1.0));
-          s = mix(s, 0.28 * rune, band);
-          s = mix(s, 0.84 + 0.16 * (1.0 - clamp(rm / 0.31, 0.0, 1.0)), med);
+          float med = 1.0 - smoothstep(0.315, 0.345, rm);
+          float motif = 1.0 - smoothstep(0.2, 0.275, rm);
+          float band = smoothstep(0.918, 0.93, y);
+          // s, 0 to 1, the circuit as the energy runs it: the runes from both ends in to the middle (0 to 0.15), up
+          // the central channel to the ring (to 0.36), round the ring (to 0.5) and out along the bar, on up to the
+          // crown of the arch (0.56), over the arch and down the sides (to 0.8), and last through the motif to its
+          // heart (0.8 to 1). The foot line and the sides also fill from the foot, whichever way gets there first.
+          float up = clamp((0.9 - y) / 0.572, 0.0, 1.0);
+          float fromFoot = 0.16 + 0.1 * (ax / 0.372) + 0.75 * up;
+          float overArch = y < 0.328 ? 0.56 + 0.14 * atan(pa.x, max(-pa.y, 0.0001)) / 1.5708 : 0.7 + 0.1 * (1.0 - up);
+          float s = min(fromFoot, overArch);
+          float bar = 1.0 - smoothstep(0.012, 0.026, abs(y - 0.4226));
+          s = mix(s, 0.43 + 0.08 * clamp((ax - 0.3) / 0.072, 0.0, 1.0), bar);
+          float sMid = y > 0.4226
+            ? 0.16 + 0.2 * clamp((0.9 - y) / 0.2774, 0.0, 1.0)
+            : 0.5 + 0.06 * clamp((0.2226 - y) / 0.1426, 0.0, 1.0);
+          s = mix(s, sMid, 1.0 - smoothstep(0.02, 0.04, ax));
+          float sRing = 0.43 - 0.07 * pm.y / max(rm, 0.0001);
+          s = mix(s, mix(sRing, 0.8 + 0.2 * (1.0 - rm / 0.275), motif), med);
+          float rune = floor(min(ax / 0.375, 0.999) * 9.0) / 9.0;
+          s = mix(s, 0.15 * (1.0 - rune), band);
 
           // at rest: runes lighting one after another along the band, slow pulses climbing, the medallion breathing
           float cell = floor(x * 18.0);
@@ -242,9 +294,19 @@ const TABLET_PARS = /* glsl */ `
           float head = exp(-hd * hd) * step(0.001, front);
           #endif
           float burn = uTabA.y * (lit * run * hot + head * 1.2);
-          // a thin hot core down the middle of each channel; the rest of the line and its spill keep the gem's colour
-          float core = line * line * (0.12 + 0.3 * head);
-          vec3 fire = (mix(uTabCol, vec3(1.0, 0.95, 0.86), core) * line + uTabCol * (TAB_SPILL * halo)) * burn;
+          // the frame's channels (arch, sides, ring, bar, the central one) carry the burn as a thin wire down their
+          // middle; the motif's own lines and the runes are fine already and light whole
+          #ifdef TABLET_LITE
+          float wire = line;
+          #else
+          float fine = max(band, 1.0 - smoothstep(0.265, 0.285, rm));
+          float wire = line;
+          // only a tablet that burns pays for it
+          if (uTabA.y > 0.001 && fine < 0.999) wire = mix(tabWire(uv, tabMask.z), line, fine);
+          #endif
+          // the wire's heart is a little hotter; the rest of it and its spill keep the gem's colour
+          float core = wire * wire * (0.04 + 0.3 * head);
+          vec3 fire = (mix(uTabCol, vec3(1.0, 0.95, 0.86), core) * wire + uTabCol * (TAB_SPILL * halo)) * burn;
 
           // the break: light tears along every line, hot for an instant, and cools through the gem's colour
           float torn = 1.0 - smoothstep(uTabB.z - 0.12, uTabB.z, s);
@@ -253,7 +315,7 @@ const TABLET_PARS = /* glsl */ `
           #else
           float tear = 0.45 + 1.1 * tabNoise(vec2(s * 34.0 - t * 7.0, x * 7.0 + ph));
           #endif
-          fire += mix(uTabCol, vec3(1.0, 0.84, 0.55), uTabB.y * (0.35 + 0.65 * line)) * (uTabB.x * (line + TAB_SPILL * halo) * torn * tear * (1.0 + 0.4 * motif));
+          fire += mix(uTabCol, vec3(1.0, 0.84, 0.55), uTabB.y * (0.35 + 0.65 * line)) * (uTabB.x * (line + TAB_SPILL_FLARE * halo) * torn * tear * (1.0 + 0.4 * motif));
           // held under a ceiling, hue kept, so the glow gathered round the lines stays the gem's colour and not white
           float top = max(fire.r, max(fire.g, fire.b));
           float cap = TAB_CEIL + 0.25 * uTabB.x;
@@ -866,6 +928,8 @@ interface TabletGlow {
   /** flare, its heat, how far it has torn (0 to 1.3), phase */
   uTabB: { value: THREE.Vector4 };
   uTabCut: { value: THREE.Vector2 };
+  /** the mask levels between which the burning wire begins, and how many texels it is thinned by on every side */
+  uTabWire: { value: THREE.Vector3 };
 }
 
 /**
@@ -892,24 +956,22 @@ function carvedTablet(
     uTabA: { value: new THREE.Vector4(0, 0, 0, 0) },
     uTabB: { value: new THREE.Vector4(0, 0, 0, gem * 1.9) },
     uTabCut: { value: new THREE.Vector2(...TABLET_CUT) },
+    uTabWire: { value: new THREE.Vector3(...TABLET_WIRE, TABLET_THIN[gem]) },
   };
   mat.defines = {
     ...mat.defines,
-    TAB_SPILL: lite ? "0.5" : "0.9",
+    TAB_SPILL: lite ? "0.3" : "0.4",
+    TAB_SPILL_FLARE: lite ? "0.5" : "0.9",
     TAB_SPILL_REST: lite ? "0.2" : "0.35",
-    TAB_CEIL: "1.3",
-    TAB_INLAY: TABLET_INLAY.toFixed(2),
+    TAB_CEIL: "1.1",
     ...(lite ? { TABLET_LITE: "" } : {}),
   };
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, glow);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>${TABLET_PARS}`)
-      // a dormant channel is a darker inlay in the stone; nothing else of the stone's own colour is touched
-      .replace(
-        "#include <map_fragment>",
-        "#include <map_fragment>\n tabMask = tabletMask(vMapUv); diffuseColor.rgb *= 1.0 - TAB_INLAY * tabMask.x;",
-      )
+      // the stone's own colour is not touched: the dormant channels are dark inlay in the picture itself
+      .replace("#include <map_fragment>", "#include <map_fragment>\n tabMask = tabletMask(vMapUv);")
       .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance = tabletGlow(vMapUv);");
   };
   mat.customProgramCacheKey = () => "carved-tablet";
@@ -1063,11 +1125,14 @@ class Chamber {
     emblem: (bay: number) => boolean;
     /** The gem (0 to 4) whose tablet stands in this bay, or -1 for none. */
     tablet?: (bay: number) => number;
+    /** Where each bay stands round the wall (radians); twelve even bays if left out. */
+    bays?: readonly number[];
   }): void {
     const g = this.group;
     const { kit, tex } = this;
     const k = kit.geo;
     const { stone, stoneDark, archR, archY, span } = kit;
+    const bays = opts.bays ?? EVEN_BAYS;
     const trim = agedGold();
     trim.userData.strength = 0.06;
     this.gold.push(trim);
@@ -1112,7 +1177,7 @@ class Chamber {
       ropes.setMatrixAt(i, place.matrix);
 
       // the bay behind the gap to the next pillar
-      const ba = (i / BAYS) * Math.PI * 2;
+      const ba = bays[i];
       const bay = new THREE.Group();
       bay.position.set(Math.cos(ba) * WALL_R, 0, Math.sin(ba) * WALL_R);
       bay.rotation.y = Math.PI / 2 - ba + Math.PI;
@@ -1126,8 +1191,14 @@ class Chamber {
         const j = new THREE.Mesh(k.jamb, trim);
         j.position.set(sx * (archR - 0.05), archY / 2, 0.6);
         bay.add(j);
+        // the pier stands where this bay's wall meets its neighbour's, and is as wide as the stone between the two
+        // arches allows (1.5 between even bays)
+        const to = bays[(i + sx + BAYS) % BAYS] - ba;
+        const pitch = Math.abs(Math.atan2(Math.sin(to), Math.cos(to)));
+        const edge = (span / 2 + 1.4) * (Math.tan(pitch / 2) / Math.tan(Math.PI / BAYS));
         const pr = new THREE.Mesh(k.pier, stoneDark);
-        pr.position.set(sx * (span / 2 + 1.4), WALL_H / 2, 0.2);
+        pr.scale.x = (edge - span / 2) / 1.4;
+        pr.position.set(sx * edge, WALL_H / 2, 0.2);
         bay.add(pr);
       }
       const gem = opts.tablet?.(i) ?? -1;
@@ -1263,7 +1334,7 @@ export class Room extends Chamber {
   private readonly fogLead = [1, 1, 1, 1, 1, 1];
   /** Per tablet, -1 to 1: stepped back for another gem, at rest, or lit by its own gem under the pointer. */
   private readonly tabletLead = [0, 0, 0, 0, 0];
-  /** Per tablet, 0 to 1.3: how far its gem's burn has climbed from the rune band toward the medallion. */
+  /** Per tablet, 0 to 1.3: how far its gem's burn has run from the rune band toward the motif's heart. */
   private readonly tabletSurge = [0, 0, 0, 0, 0];
   /** Seconds since the core broke (the tablets' flare runs on its own clock, longer than `flash`). */
   private flareT = Number.POSITIVE_INFINITY;
@@ -1272,7 +1343,12 @@ export class Room extends Chamber {
   constructor(tex: Textures, density = 1) {
     super(tex);
     this.buildAir(tex, density);
-    this.addStone({ ribs: true, emblem: () => true, tablet: (bay) => TABLET_IN_BAY[bay] ?? -1 });
+    this.addStone({
+      ribs: true,
+      emblem: () => true,
+      tablet: (bay) => TABLET_IN_BAY[bay] ?? -1,
+      bays: HALL_BAYS,
+    });
     this.addFloorRunes(PIT.channelDepth);
   }
 
@@ -1432,8 +1508,9 @@ export class Room extends Chamber {
   /**
    * The tablets' carved gold, in the floor circle's language. At rest a low gold breath with the mark's energy: runes
    * light one after another along the foot, slow pulses climb the border, the medallion breathes. The tablet of the
-   * gem under the pointer burns in that gem's colour: the burn climbs from the rune band up the border and over the
-   * arch into the medallion and stays, and drains back the same way when the pointer leaves; the others step back.
+   * gem under the pointer burns in that gem's colour: the burn runs from the rune band up the central channel, round
+   * the ring, over the arch and into the motif and stays, and drains back the same way when the pointer leaves; the
+   * others step back.
    * At the core break all five flare: white gold tears along every line, then cools through the gem's colour.
    */
   private lightTablets(dt: number, t: number, lit: number) {
