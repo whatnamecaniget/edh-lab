@@ -183,11 +183,14 @@ const FLOOR_GAIN = 2.2;
 /**
  * How light the hall's temple floor is (linear, against its picture). At 0.06 the hall's haze and the grade's blue
  * shadows were nearly all that showed of it (one flat blue tone); at this level its own stone reads through them,
- * the floor about 15 percent lighter on the screen than before.
+ * the floor about 15 percent lighter on the screen than before. Run 15c (new painted stone): 0.25, so the slabs read.
  */
-const TEMPLE_LEVEL = 0.18;
-/** The temple floor's own warmth: the hall's light and the grade's shadows are blue; this brings it back to near-neutral. */
-const TEMPLE_TINT = [1.07, 1.09, 0.83] as const;
+const TEMPLE_LEVEL = 0.25;
+/**
+ * The temple floor's own warmth: the hall's light and the grade's shadows are blue and purple; this brings it back to a
+ * near-neutral warm grey (more green against the purple, Run 15c: B/R 1.0 to 1.05 on screen between pit and pillars).
+ */
+const TEMPLE_TINT = [1.07, 1.3, 0.88] as const;
 /** Its metal share, roughness factor (over its picture's) and reflections: a dull sheen, so the blue rim light does not glaze it. */
 const TEMPLE_SHEEN = 0.04;
 const TEMPLE_ROUGH = 1.1;
@@ -202,22 +205,29 @@ const LINE_GLOW = 0.2;
 const FEET_GLOW = 0.02;
 const FEET_ROUGH = 0.8;
 /** How much darker than a clasp's tint its feet are: flat blocks at the full tint read as pale tan next to the clasp's dark metal. */
-const FEET_SHADE = 0.5;
+const FEET_SHADE = 0.4;
+/** The feet's own gold: a touch greener than the clasp's, as they have no hue lock and the hall's light pinks them. */
+const FEET_GOLD = 0xbcaa62;
 /** How much of its own gold a clasp gives off: a trace, so the metal is lit by the hall and not by itself. */
 const CLASP_GLOW = 0.02;
 /**
- * The tint over a clasp's picture (the same aged gold as the columns' ropes, so the two match), the warm colour it
+ * The tint over a clasp's picture (Run 15c: a pale gold, the worn gold of the columns' knotwork lines), the warm colour it
  * gives off, how much rougher than its picture's own roughness it is, how deep its fine relief is cut, and how large
  * it is next to the picture's metre scale (a small fitting on the lip, not a plate across it).
  */
-const CLASP_GOLD = 0x8f7441;
+const CLASP_GOLD = 0xf2dcae;
 const CLASP_WARM = 0x8a5a22;
-const CLASP_ROUGH = 1.3;
+const CLASP_ROUGH = 1.0;
 const CLASP_RELIEF = 1.6;
 const CLASP_SIZE = 0.5;
-/** How far a clasp's lit gold is held to its own hue (so a coloured light from a gem under the pointer cannot turn it olive), and that hue. */
-const CLASP_HUE_LOCK = 0.5;
-const CLASP_HUE = 0xffb35a;
+/**
+ * How far a clasp's lit gold is held to its own hue (so a coloured light from a gem under the pointer cannot turn it
+ * olive, and the picture's deep orange reads as worn gold), that hue, and how much its lit light is lifted to the
+ * knotwork lines' lightness (they are lit and glow a little; a clasp only takes the hall's light, its shading kept).
+ */
+const CLASP_HUE_LOCK = 0.9;
+const CLASP_HUE = 0xffe2a0;
+const CLASP_LIFT = 1.6;
 
 /**
  * The ritual pit in the middle of the hall, in metres from the floor's centre and down from its surface. The floor
@@ -952,7 +962,7 @@ export function floorWithCircle(tex: Textures, radius = 26, circleSize = 13, pit
     // the clasps' feet are aged gold too, with only a little of their own light (the lip's line keeps the circle's)
     const foot = new THREE.Mesh(shapes.feet, gold(tex.room.blank, level, tex.room.blank, FEET_GLOW));
     const footMat = foot.material as THREE.MeshStandardMaterial;
-    footMat.color.set(CLASP_GOLD).multiplyScalar(FEET_SHADE);
+    footMat.color.set(FEET_GOLD).multiplyScalar(FEET_SHADE);
     footMat.roughness = FEET_ROUGH;
     foot.name = "pit-feet";
     // the clasps: one sculpted shape drawn twelve times, where each channel meets the lip. Real metal: it shows the
@@ -980,7 +990,7 @@ export function floorWithCircle(tex: Textures, radius = 26, circleSize = 13, pit
         `{
           const vec3 w = vec3(0.2126, 0.7152, 0.0722);
           vec3 gold = ${tone};
-          outgoingLight = mix(outgoingLight, gold * (dot(outgoingLight, w) / dot(gold, w)), ${CLASP_HUE_LOCK.toFixed(2)} * metalnessFactor);
+          outgoingLight = mix(outgoingLight, gold * (dot(outgoingLight, w) / dot(gold, w)) * ${CLASP_LIFT.toFixed(2)}, ${CLASP_HUE_LOCK.toFixed(2)} * metalnessFactor);
         }
         #include <opaque_fragment>`,
       );
