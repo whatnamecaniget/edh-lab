@@ -17,6 +17,7 @@ import {
   loadTextures,
   Mark,
   ORB_KEYS,
+  PIT,
   polishFloor,
   type Textures,
   turnCircles,
@@ -274,9 +275,11 @@ export class World {
     const s = this.scene;
     this.room = new Room(tex, this.opts.lite ? 0.6 : 1);
     s.add(this.room.group);
-    const floor = floorWithCircle(tex, 21, 13);
+    const floor = floorWithCircle(tex, 21, PIT.circle, true);
     polishFloor(floor);
     this.circles = circleLayers(floor);
+    // the pit's own pictures go to the card now, with the room's
+    for (const t of floor.userData.pictures as THREE.Texture[]) this.renderer.initTexture(t);
     s.add(floor);
     s.add(new THREE.HemisphereLight(0x50486a, 0x08060c, 0.42));
     const rim = new THREE.DirectionalLight(0x7f86ff, 0.6);

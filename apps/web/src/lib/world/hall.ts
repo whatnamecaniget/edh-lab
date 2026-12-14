@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { ChaosTextures } from "./chaos";
-import { Bolt, circleTexture, GOLD, glowTexture, MANA } from "./fx";
+import { Bolt, circleTexture, GOLD, glowTexture, MANA, runesFor, strokeRune } from "./fx";
 import { type RoomTextures, TABLET_KEYS } from "./room";
 import { Wordmark, type WordmarkAssets } from "./wordmark";
 
@@ -166,9 +166,723 @@ const FLOOR_REPEAT = 5;
  * this brings a floor back to the level it had, so the hall is as dim as before and no brighter.
  */
 const FLOOR_GAIN = 2.2;
+/** How much darker than the floor the bed of a channel is: a cut that light does not reach. */
+const PIT_BED = 0.5;
+/** The slate of the pit's lip, at the floor's level of light. */
+const LIP_STONE = 0x2c2b38;
+/** How much of the circle's gold the clasps and the lip's line give off by themselves. */
+const CLASP_GLOW = 0.5;
 
-export function floorWithCircle(tex: Textures, radius = 26, circleSize = 13): THREE.Group {
+/**
+ * The ritual pit in the middle of the hall, in metres from the floor's centre and down from its surface. The floor
+ * steps down once to the tread that carries the circle's rune ring, and again to the pit's floor, where the
+ * pentagram lies; a round slab stands in the middle, its top just under the level of the hall floor (so nothing new
+ * reaches up to the mark), with the circle's centre on it and a band of symbols round its side. Carved channels, as
+ * deep as the hall's rune lines need and no deeper, run from the rim to the foot of each pillar.
+ */
+export const PIT = {
+  /** The circle is a little larger than on a flat floor, so its rune ring fills the tread made for it. */
+  circle: 13.8,
+  rim: 6.92,
+  /** Inner edge of the rune ring's tread. */
+  ring: 5.4,
+  slab: 1.7,
+  /** Heights of the tread, the pit's floor and the slab's top. */
+  tread: -0.2,
+  floor: -0.46,
+  top: -0.04,
+  /** The chiselled edge of a step. */
+  bevel: 0.06,
+  /** One channel per pillar: how deep, half its width at the floor's surface, its cut edge, where it ends. */
+  channels: 12,
+  channelDepth: 0.06,
+  channelHalf: 0.44,
+  channelBevel: 0.035,
+  channelEnd: 12.7,
+} as const;
+
+type P3 = [number, number, number];
+
+/** Flat four-cornered faces gathered into one shape; each keeps its own normals, so edges between faces stay sharp. */
+class Faces {
+  private readonly pos: number[] = [];
+  private readonly nor: number[] = [];
+  private readonly uv: number[] = [];
+  /** Corners in order round the face; it is turned to face along its first normal. */
+  quad(p: [P3, P3, P3, P3], n: [P3, P3, P3, P3], uv: [number, number][]): void {
+    const [a, b, , d] = p;
+    const ux = b[0] - a[0],
+      uy = b[1] - a[1],
+      uz = b[2] - a[2];
+    const vx = d[0] - a[0],
+      vy = d[1] - a[1],
+      vz = d[2] - a[2];
+    const facing =
+      (uy * vz - uz * vy) * n[0][0] + (uz * vx - ux * vz) * n[0][1] + (ux * vy - uy * vx) * n[0][2];
+    for (const i of facing >= 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) {
+      this.pos.push(...p[i]);
+      this.nor.push(...n[i]);
+      this.uv.push(...uv[i]);
+    }
+  }
+  /**
+   * An outline (radius, height; listed from the outside in) turned round the upright axis, over the given arcs. Each
+   * stretch of the outline is a band of its own: level ones take the floor's picture where they lie (`span` is the
+   * floor's width), upright ones take it round.
+   */
+  turned(outline: [number, number][], segments: number, arcs: [number, number][], span: number): void {
+    for (const [from, to] of arcs) {
+      const n = Math.max(1, Math.round((segments * (to - from)) / (Math.PI * 2)));
+      for (let k = 0; k < n; k++) {
+        const t0 = from + ((to - from) * k) / n,
+          t1 = from + ((to - from) * (k + 1)) / n;
+        for (let i = 0; i + 1 < outline.length; i++) {
+          const [r0, y0] = outline[i],
+            [r1, y1] = outline[i + 1];
+          const len = Math.hypot(r1 - r0, y1 - y0);
+          const nr = (y1 - y0) / len,
+            ny = -(r1 - r0) / len;
+          const at = (r: number, y: number, t: number): P3 => [Math.cos(t) * r, y, Math.sin(t) * r];
+          const p: [P3, P3, P3, P3] = [at(r0, y0, t0), at(r1, y1, t0), at(r1, y1, t1), at(r0, y0, t1)];
+          const na: P3 = [Math.cos(t0) * nr, ny, Math.sin(t0) * nr],
+            nb: P3 = [Math.cos(t1) * nr, ny, Math.sin(t1) * nr];
+          const level = Math.abs(ny) > 0.5;
+          const uv = p.map((q, j): [number, number] =>
+            level
+              ? [q[0] / span + 0.5, -q[2] / span + 0.5]
+              : [((j === 0 || j === 1 ? t0 : t1) * Math.max(r0, r1)) / span, q[1] / span],
+          );
+          this.quad(p, [na, na, nb, nb], uv);
+        }
+      }
+    }
+  }
+  build(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(this.uv, 2));
+    return g;
+  }
+}
+
+/** The angle of each pillar's channel, and of its two edges where they leave the pit's rim. */
+function channelAngles(): { mid: number; open: number }[] {
+  const open = Math.asin(PIT.channelHalf / PIT.rim);
+  return Array.from({ length: PIT.channels }, (_, i) => ({
+    mid: ((i + 0.5) / PIT.channels) * Math.PI * 2,
+    open,
+  }));
+}
+
+/** The hall floor with the pit and the channels cut out of it; the flagstones lie as on a whole floor. */
+function cutFloor(radius: number): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.absarc(0, 0, radius, 0, Math.PI * 2, false);
+  const hole = new THREE.Path();
+  const chans = channelAngles();
+  const reach = Math.sqrt(PIT.rim ** 2 - PIT.channelHalf ** 2);
+  let first = true;
+  // the floor's shape is drawn lying down: its y is the hall's -z
+  const to = (x: number, z: number) => {
+    if (first) hole.moveTo(x, -z);
+    else hole.lineTo(x, -z);
+    first = false;
+  };
+  chans.forEach((c, i) => {
+    const next = chans[(i + 1) % chans.length];
+    const ux = Math.cos(c.mid),
+      uz = Math.sin(c.mid);
+    // out along one edge of the channel, across its end, back along the other
+    for (const [r, s] of [
+      [reach, -PIT.channelHalf],
+      [PIT.channelEnd, -PIT.channelHalf],
+      [PIT.channelEnd, PIT.channelHalf],
+      [reach, PIT.channelHalf],
+    ])
+      to(ux * r - uz * s, uz * r + ux * s);
+    // round the rim to the next channel
+    const a0 = c.mid + c.open,
+      a1 = next.mid - next.open + (i + 1 === chans.length ? Math.PI * 2 : 0);
+    for (let k = 1; k < 8; k++) {
+      const a = a0 + ((a1 - a0) * k) / 8;
+      to(Math.cos(a) * PIT.rim, Math.sin(a) * PIT.rim);
+    }
+  });
+  hole.closePath();
+  shape.holes.push(hole);
+  const geo = new THREE.ShapeGeometry(shape, 96);
+  const pos = geo.getAttribute("position"),
+    uv = geo.getAttribute("uv");
+  for (let i = 0; i < pos.count; i++)
+    uv.setXY(i, pos.getX(i) / radius / 2 + 0.5, pos.getY(i) / radius / 2 + 0.5);
+  return geo;
+}
+
+/**
+ * The stone lip round the pit and the gold clasps on it, in metres. The lip stands a hand above the floor: a low outer
+ * step, then a top that carries a carved braid, a gold line along its inner edge, and a cut face down into the pit.
+ * It is open at each channel, and there a gold clasp bridges the channel: the runes pass under it into the pit.
+ */
+const LIP = {
+  outer: 7.62,
+  /** The low outer step, and the top. */
+  step: 0.06,
+  top: 0.11,
+  /** The carved braid lies between these; the gold line from \`inner\` out to \`line\`. */
+  braidOut: 7.4,
+  braidIn: 7.1,
+  line: 7.07,
+  inner: 7.0,
+  /** One repeat of the braid, along the lip. */
+  braidUnit: 0.6,
+  /** A clasp: half its width, where it begins and ends, the height of its plate. */
+  claspHalf: 0.66,
+  claspIn: 6.84,
+  claspOut: 7.58,
+  claspTop: 0.27,
+} as const;
+
+/**
+ * The pit's shapes: its stone (lip, steps, slab, the channels' cut edges), the beds of the channels, the carved top
+ * of the lip, the gold line on the lip, and the clasps.
+ */
+function pitStone(
+  segments: number,
+  span: number,
+): Record<"stone" | "beds" | "braid" | "line" | "clasps", THREE.BufferGeometry> {
+  const stone = new Faces(),
+    beds = new Faces(),
+    braid = new Faces(),
+    line = new Faces(),
+    clasps = new Faces();
+  const chans = channelAngles();
+  const { rim, ring, slab, tread, floor, top, bevel, channelDepth: deep, channelBevel: cut } = PIT;
+  const between = (gap: number): [number, number][] =>
+    chans.map((c, i) => {
+      const next = chans[(i + 1) % chans.length];
+      return [c.mid + gap, next.mid - gap + (i + 1 === chans.length ? Math.PI * 2 : 0)];
+    });
+  // the lip stops under the cheeks of each clasp
+  const lipArcs = between(Math.asin((LIP.claspHalf - 0.08) / LIP.braidIn));
+  stone.turned(
+    [
+      [LIP.outer, 0],
+      [LIP.outer - 0.06, LIP.step],
+      [LIP.braidOut + 0.04, LIP.step],
+      [LIP.braidOut, LIP.top],
+    ],
+    segments,
+    lipArcs,
+    span,
+  );
+  stone.turned(
+    [
+      [LIP.braidIn, LIP.top],
+      [LIP.line, LIP.top],
+    ],
+    segments,
+    lipArcs,
+    span,
+  );
+  // the lip's cut face, down to the floor's level at the pit's edge
+  stone.turned(
+    [
+      [LIP.inner, LIP.top],
+      [rim - cut, 0],
+    ],
+    segments,
+    lipArcs,
+    span,
+  );
+  // the last of the edge, left open where a channel runs into the pit
+  stone.turned(
+    [
+      [rim - cut, 0],
+      [rim - cut, -deep],
+    ],
+    segments,
+    between(chans[0].open),
+    span,
+  );
+  stone.turned(
+    [
+      [rim - cut, -deep],
+      [rim - cut, tread],
+      [ring, tread],
+      [ring - bevel, tread - bevel],
+      [ring - bevel, floor],
+      [slab, floor],
+      [slab, top - bevel],
+      [slab - bevel, top],
+      [0, top],
+    ],
+    segments,
+    [[0, Math.PI * 2]],
+    span,
+  );
+  const up: P3 = [0, 1, 0];
+  // the lip's carved top and its gold line: the braid's picture runs along the lip, one repeat every braidUnit
+  for (const [from, to] of lipArcs) {
+    const n = Math.max(1, Math.round((segments * (to - from)) / (Math.PI * 2)));
+    const mid = (LIP.braidIn + LIP.braidOut) / 2;
+    for (let k = 0; k < n; k++) {
+      const t0 = from + ((to - from) * k) / n,
+        t1 = from + ((to - from) * (k + 1)) / n;
+      const at = (r: number, t: number): P3 => [Math.cos(t) * r, LIP.top, Math.sin(t) * r];
+      const u0 = (t0 * mid) / LIP.braidUnit,
+        u1 = (t1 * mid) / LIP.braidUnit;
+      braid.quad(
+        [at(LIP.braidOut, t0), at(LIP.braidIn, t0), at(LIP.braidIn, t1), at(LIP.braidOut, t1)],
+        [up, up, up, up],
+        [
+          [u0, 1],
+          [u0, 0],
+          [u1, 0],
+          [u1, 1],
+        ],
+      );
+      line.quad(
+        [at(LIP.line, t0), at(LIP.inner, t0), at(LIP.inner, t1), at(LIP.line, t1)],
+        [up, up, up, up],
+        [
+          [0.5, 0.5],
+          [0.5, 0.5],
+          [0.5, 0.5],
+          [0.5, 0.5],
+        ],
+      );
+    }
+  }
+  const half = PIT.channelHalf - cut;
+  const from = Math.sqrt(rim ** 2 - PIT.channelHalf ** 2) - 0.08;
+  for (const c of chans) {
+    const ux = Math.cos(c.mid),
+      uz = Math.sin(c.mid);
+    // a place by how far out along the channel, how far to its side, how high
+    const at = (r: number, s: number, y: number): P3 => [ux * r - uz * s, y, uz * r + ux * s];
+    const flat = (p: P3[]) => p.map((q): [number, number] => [q[0] / span + 0.5, -q[2] / span + 0.5]);
+    const bed: [P3, P3, P3, P3] = [
+      at(from, -half, -deep),
+      at(PIT.channelEnd, -half, -deep),
+      at(PIT.channelEnd, half, -deep),
+      at(from, half, -deep),
+    ];
+    beds.quad(bed, [up, up, up, up], flat(bed));
+    for (const side of [-1, 1]) {
+      const inward: P3 = [uz * side, 0, -ux * side];
+      const wall: [P3, P3, P3, P3] = [
+        at(from, side * half, -deep),
+        at(PIT.channelEnd, side * half, -deep),
+        at(PIT.channelEnd, side * half, -cut),
+        at(from, side * half, -cut),
+      ];
+      stone.quad(
+        wall,
+        [inward, inward, inward, inward],
+        [
+          [from / span, -deep / span],
+          [PIT.channelEnd / span, -deep / span],
+          [PIT.channelEnd / span, -cut / span],
+          [from / span, -cut / span],
+        ],
+      );
+      const lean: P3 = [inward[0] * Math.SQRT1_2, Math.SQRT1_2, inward[2] * Math.SQRT1_2];
+      const edge: [P3, P3, P3, P3] = [
+        at(from, side * half, -cut),
+        at(PIT.channelEnd, side * half, -cut),
+        at(PIT.channelEnd, side * PIT.channelHalf, 0),
+        at(from, side * PIT.channelHalf, 0),
+      ];
+      stone.quad(edge, [lean, lean, lean, lean], flat(edge));
+    }
+
+    // the clasp: two cheeks beside the channel and a plate across them, its top carrying the knot
+    const dir = (r: number, s: number, y: number): P3 => {
+      const l = Math.hypot(r, s, y);
+      return [(ux * r - uz * s) / l, y / l, (uz * r + ux * s) / l];
+    };
+    // a plain place on the clasp's picture, outside its frame
+    const plain: [number, number][] = [
+      [0.015, 0.02],
+      [0.015, 0.02],
+      [0.015, 0.02],
+      [0.015, 0.02],
+    ];
+    /** A block's four upright faces, from height y0 to y1. */
+    const sides = (r0: number, r1: number, s0: number, s1: number, y0: number, y1: number) => {
+      const corners: [number, number][] = [
+        [r0, s0],
+        [r1, s0],
+        [r1, s1],
+        [r0, s1],
+      ];
+      corners.forEach(([ra, sa], i) => {
+        const [rb, sb] = corners[(i + 1) % 4];
+        const n = dir(
+          sb - sa === 0 ? 0 : (r0 + r1) / 2 > ra ? -1 : 1,
+          rb - ra === 0 ? 0 : (s0 + s1) / 2 > sa ? -1 : 1,
+          0,
+        );
+        clasps.quad([at(ra, sa, y0), at(rb, sb, y0), at(rb, sb, y1), at(ra, sa, y1)], [n, n, n, n], plain);
+      });
+    };
+    const { claspIn: r0, claspOut: r1, claspHalf: w } = LIP;
+    const under = LIP.top + 0.015;
+    for (const side of [-1, 1]) {
+      const s0 = side * PIT.channelHalf,
+        s1 = side * (w - 0.04);
+      sides(r0 + 0.04, r1 - 0.04, Math.min(s0, s1), Math.max(s0, s1), 0, under);
+    }
+    /** One tier of the clasp: upright sides, a cut edge all round, and a top (plain, or carrying the knot). */
+    const tier = (ra: number, rb: number, hw: number, y0: number, y1: number, knot: boolean) => {
+      const c2 = 0.03;
+      sides(ra, rb, -hw, hw, y0, y1 - c2);
+      const outer: [number, number][] = [
+        [ra, -hw],
+        [rb, -hw],
+        [rb, hw],
+        [ra, hw],
+      ];
+      const inner: [number, number][] = [
+        [ra + c2, -hw + c2],
+        [rb - c2, -hw + c2],
+        [rb - c2, hw - c2],
+        [ra + c2, hw - c2],
+      ];
+      outer.forEach(([pr, ps], i) => {
+        const j = (i + 1) % 4;
+        const [qr, qs] = outer[j];
+        const n = dir(
+          qs - ps === 0 ? 0 : pr < (ra + rb) / 2 ? -1 : 1,
+          qr - pr === 0 ? 0 : ps < 0 ? -1 : 1,
+          1,
+        );
+        clasps.quad(
+          [
+            at(pr, ps, y1 - c2),
+            at(qr, qs, y1 - c2),
+            at(inner[j][0], inner[j][1], y1),
+            at(inner[i][0], inner[i][1], y1),
+          ],
+          [n, n, n, n],
+          plain,
+        );
+      });
+      // the knot's picture lies with its width across the channel
+      clasps.quad(
+        [
+          at(inner[0][0], inner[0][1], y1),
+          at(inner[1][0], inner[1][1], y1),
+          at(inner[2][0], inner[2][1], y1),
+          at(inner[3][0], inner[3][1], y1),
+        ],
+        [up, up, up, up],
+        knot
+          ? [
+              [0.03, 0.04],
+              [0.03, 0.96],
+              [0.97, 0.96],
+              [0.97, 0.04],
+            ]
+          : plain,
+      );
+    };
+    tier(r0, r1, w, under, LIP.claspTop - 0.06, false);
+    tier(r0 + 0.07, r1 - 0.07, w - 0.07, LIP.claspTop - 0.06, LIP.claspTop, true);
+  }
+  return {
+    stone: stone.build(),
+    beds: beds.build(),
+    braid: braid.build(),
+    line: line.build(),
+    clasps: clasps.build(),
+  };
+}
+
+/** A relief as a normal map: the brighter the picture, the higher. \`wrap\`: the picture repeats left to right. */
+function reliefNormals(height: HTMLCanvasElement, steep: number, wrap: boolean): THREE.CanvasTexture {
+  const w = height.width,
+    hh = height.height;
+  const src = (height.getContext("2d") as CanvasRenderingContext2D).getImageData(0, 0, w, hh).data;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = hh;
+  const g = c.getContext("2d") as CanvasRenderingContext2D;
+  const out = g.createImageData(w, hh);
+  const d = out.data;
+  const level = (x: number, y: number) => {
+    const xx = wrap ? (x + w) % w : Math.max(0, Math.min(w - 1, x));
+    return src[(Math.max(0, Math.min(hh - 1, y)) * w + xx) * 4] / 255;
+  };
+  for (let y = 0; y < hh; y++)
+    for (let x = 0; x < w; x++) {
+      const dx = (level(x + 1, y) - level(x - 1, y)) * steep,
+        dy = (level(x, y + 1) - level(x, y - 1)) * steep;
+      const inv = 1 / Math.hypot(dx, dy, 1);
+      const i = (y * w + x) * 4;
+      d[i] = (-dx * inv * 0.5 + 0.5) * 255;
+      d[i + 1] = (dy * inv * 0.5 + 0.5) * 255;
+      d[i + 2] = (inv * 0.5 + 0.5) * 255;
+      d[i + 3] = 255;
+    }
+  g.putImageData(out, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+
+/**
+ * A two-strand braid drawn as a relief (white high, black low) from x0 to x1 about the line y: \`turns\` crossings,
+ * each strand passing over and then under the other, as plaited cord does.
+ */
+function drawBraid(
+  g: CanvasRenderingContext2D,
+  x0: number,
+  x1: number,
+  y: number,
+  swing: number,
+  turns: number,
+  width: number,
+): void {
+  const pitch = (x1 - x0) / turns;
+  const strand = (k: number, from: number, to: number, casing: boolean) => {
+    g.beginPath();
+    for (let i = 0; i <= 24; i++) {
+      const x = from + ((to - from) * i) / 24;
+      const yy = y + Math.sin(((x - x0) / pitch) * Math.PI + k * Math.PI) * swing;
+      if (i === 0) g.moveTo(x, yy);
+      else g.lineTo(x, yy);
+    }
+    g.lineWidth = casing ? width * 1.9 : width;
+    g.strokeStyle = casing ? "#000" : "#fff";
+    g.stroke();
+  };
+  g.lineCap = "butt";
+  g.lineJoin = "round";
+  for (const k of [0, 1]) strand(k, x0, x1, false);
+  // at each crossing one strand is laid over the other, turn about
+  for (let n = 0; n <= turns; n++) {
+    const x = x0 + n * pitch;
+    const a = Math.max(x0, x - pitch * 0.3),
+      b = Math.min(x1, x + pitch * 0.3);
+    strand(n % 2, a, b, true);
+    strand(n % 2, Math.max(x0, a - 2), Math.min(x1, b + 2), false);
+  }
+}
+
+/** The lip's carved braid as a relief map, one repeat. */
+function braidRelief(size: number): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = size;
+  c.height = size / 2;
+  const g = c.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
+  const H = c.height;
+  g.fillStyle = "#000";
+  g.fillRect(0, 0, size, H);
+  g.filter = `blur(${size / 128}px)`;
+  // drawn three times side by side, so the soft edges meet across the repeat
+  for (const shift of [-size, 0, size]) {
+    drawBraid(g, shift, shift + size, H / 2, H * 0.2, 2, H * 0.16);
+    g.strokeStyle = "#fff";
+    g.lineWidth = H * 0.06;
+    for (const y of [H * 0.08, H * 0.92]) {
+      g.beginPath();
+      g.moveTo(shift, y);
+      g.lineTo(shift + size, y);
+      g.stroke();
+    }
+  }
+  return reliefNormals(c, size / 64, true);
+}
+
+/**
+ * A clasp's top: a framed panel with a plaited knot between two studs. One drawing gives its gold (worn darker in
+ * the ground), its relief, and where it glows (the raised work, faintly; the ground hardly).
+ */
+function claspTextures(size: number): {
+  map: THREE.CanvasTexture;
+  normal: THREE.CanvasTexture;
+  glow: THREE.CanvasTexture;
+} {
+  const c = document.createElement("canvas");
+  c.width = size;
+  c.height = Math.round(size * 0.64);
+  const g = c.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
+  const w = c.width,
+    hh = c.height;
+  g.fillStyle = "#000";
+  g.fillRect(0, 0, w, hh);
+  g.filter = `blur(${size / 200}px)`;
+  g.strokeStyle = "#fff";
+  g.lineJoin = "miter";
+  g.lineWidth = hh * 0.05;
+  g.strokeRect(w * 0.06, hh * 0.1, w * 0.88, hh * 0.8);
+  drawBraid(g, w * 0.25, w * 0.75, hh / 2, hh * 0.15, 4, hh * 0.085);
+  for (const x of [w * 0.15, w * 0.85]) {
+    g.lineWidth = hh * 0.05;
+    g.strokeStyle = "#fff";
+    g.beginPath();
+    g.arc(x, hh / 2, hh * 0.1, 0, Math.PI * 2);
+    g.stroke();
+    g.fillStyle = "#fff";
+    g.beginPath();
+    g.arc(x, hh / 2, hh * 0.03, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.filter = "none";
+  const tone = (low: number, high: number, srgb: boolean) => {
+    const o = document.createElement("canvas");
+    o.width = w;
+    o.height = hh;
+    const og = o.getContext("2d") as CanvasRenderingContext2D;
+    og.drawImage(c, 0, 0);
+    const img = og.getImageData(0, 0, w, hh);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const v = low + ((high - low) * img.data[i]) / 255;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+    }
+    og.putImageData(img, 0, 0);
+    const t = new THREE.CanvasTexture(o);
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
+  };
+  return {
+    map: tone(150, 255, true),
+    normal: reliefNormals(c, size / 90, false),
+    glow: tone(130, 205, true),
+  };
+}
+
+/**
+ * One part of the circle laid on the pit: level rings (inner radius, outer radius, height), all in one shape that
+ * turns about the middle as the flat circle does. The picture lies on them as it does on the flat floor.
+ */
+function circleOnPit(
+  rings: [number, number, number][],
+  size: number,
+  segments: number,
+): THREE.BufferGeometry {
+  const pos: number[] = [],
+    uv: number[] = [];
+  for (const [r0, r1, y] of rings)
+    for (let k = 0; k < segments; k++) {
+      const t0 = (k / segments) * Math.PI * 2,
+        t1 = ((k + 1) / segments) * Math.PI * 2;
+      const c: [number, number][] = [
+        [Math.cos(t0) * r0, Math.sin(t0) * r0],
+        [Math.cos(t0) * r1, Math.sin(t0) * r1],
+        [Math.cos(t1) * r1, Math.sin(t1) * r1],
+        [Math.cos(t1) * r0, Math.sin(t1) * r0],
+      ];
+      // lying down as the flat circle's plane does: the height is along the plane's own z
+      for (const i of [0, 1, 2, 0, 2, 3]) {
+        pos.push(c[i][0], c[i][1], y);
+        uv.push(c[i][0] / size + 0.5, c[i][1] / size + 0.5);
+      }
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  return g;
+}
+
+/** The words on the slab's side: one for each element, each closed by a sign of its own. */
+const SLAB_WORDS = ["light", "water", "shadow", "fire", "growth"];
+
+/**
+ * The band of symbols inlaid round the slab's side, for half the way round (it is laid twice): Elder Futhark words
+ * and, after each, a plain geometric sign (ringed dot, triangle, diamond, crossed ring, hourglass), between two thin
+ * lines. White on transparent.
+ */
+function slabBandTexture(width: number): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = width;
+  c.height = width / 16;
+  const g = c.getContext("2d") as CanvasRenderingContext2D;
+  const H = c.height;
+  const glyphs: number[] = [];
+  SLAB_WORDS.forEach((word, i) => {
+    glyphs.push(...runesFor(word), -2 - i);
+  });
+  const step = width / glyphs.length;
+  const s = H * 0.25;
+  const sign = (kind: number) => {
+    g.beginPath();
+    if (kind === 0 || kind === 3) {
+      g.arc(0, 0, s, 0, Math.PI * 2);
+      if (kind === 0) {
+        g.moveTo(s * 0.12, 0);
+        g.arc(0, 0, s * 0.12, 0, Math.PI * 2);
+      } else {
+        g.moveTo(-s, 0);
+        g.lineTo(s, 0);
+        g.moveTo(0, -s);
+        g.lineTo(0, s);
+      }
+    } else if (kind === 1) {
+      g.moveTo(0, -s);
+      g.lineTo(s, s * 0.85);
+      g.lineTo(-s, s * 0.85);
+      g.closePath();
+    } else if (kind === 2) {
+      g.moveTo(0, -s * 1.1);
+      g.lineTo(s * 0.8, 0);
+      g.lineTo(0, s * 1.1);
+      g.lineTo(-s * 0.8, 0);
+      g.closePath();
+    } else {
+      g.moveTo(-s * 0.8, -s);
+      g.lineTo(s * 0.8, -s);
+      g.lineTo(-s * 0.8, s);
+      g.lineTo(s * 0.8, s);
+      g.closePath();
+    }
+    g.stroke();
+  };
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  for (const [blur, lw, alpha] of [
+    [H / 16, 3, 0.5],
+    [0, 1, 1],
+  ]) {
+    g.filter = blur ? `blur(${blur}px)` : "none";
+    g.strokeStyle = `rgba(255,255,255,${alpha})`;
+    g.lineWidth = (H / 64) * lw;
+    for (const y of [H * 0.1, H * 0.9]) {
+      g.beginPath();
+      g.moveTo(0, y);
+      g.lineTo(width, y);
+      g.stroke();
+    }
+    g.lineWidth = (H / 26) * lw;
+    glyphs.forEach((glyph, k) => {
+      g.save();
+      g.translate((k + 0.5) * step, H / 2);
+      if (glyph < -1) sign(-2 - glyph);
+      else strokeRune(g, glyph, H * 0.26, H * 0.5);
+      g.restore();
+    });
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
+  t.repeat.set(2, 1);
+  t.anisotropy = 8;
+  return t;
+}
+
+/**
+ * A chamber's floor with its circle. With `pit` the circle lies in the hall's ritual pit (see `PIT`) and the floor
+ * is cut for it and for the channels of the rune lines; without, the floor is whole and the circle lies flat on it,
+ * as in the wings. Whatever it is given, the pictures it made are in `userData.pictures`, to be sent to the card
+ * before anything is shown.
+ */
+export function floorWithCircle(tex: Textures, radius = 26, circleSize = 13, pit = false): THREE.Group {
   const g = new THREE.Group();
+  const lite = tex.room.lite;
   // plain dark flagstones, one picture shared by every floor; a slab is about 1.3 m
   const flags = tex.room.floor;
   flags.wrapS = flags.wrapT = THREE.RepeatWrapping;
@@ -176,7 +890,7 @@ export function floorWithCircle(tex: Textures, radius = 26, circleSize = 13): TH
   const relief = tex.room.floorRelief;
   relief.repeat.copy(flags.repeat);
   const floor = new THREE.Mesh(
-    new THREE.CircleGeometry(radius, 96),
+    pit ? cutFloor(radius) : new THREE.CircleGeometry(radius, 96),
     // the same kinds of picture as the pillars' carved stone (colour, relief, glow), so the floor is drawn by the
     // program the pillars already have and start-up builds none for it; its glow picture is blank
     new THREE.MeshStandardMaterial({
@@ -192,9 +906,68 @@ export function floorWithCircle(tex: Textures, radius = 26, circleSize = 13): TH
   (floor.material as THREE.MeshStandardMaterial).color.multiplyScalar(FLOOR_GAIN);
   floor.rotation.x = -Math.PI / 2;
   g.add(floor);
+  const pictures: THREE.Texture[] = [];
+  const segments = lite ? 48 : 96;
+  if (pit) {
+    // the pit is cut from the floor's own stone: the flagstones carry on down its steps and over the slab, and
+    // whatever tones the floor tones the pit; a channel's bed is the same stone in shade (see polishFloor)
+    const shapes = pitStone(segments, radius * 2);
+    const stone = floor.material as THREE.MeshStandardMaterial;
+    const bed = stone.clone();
+    const steps = new THREE.Mesh(shapes.stone, stone);
+    steps.name = "pit";
+    const beds = new THREE.Mesh(shapes.beds, bed);
+    beds.name = "pit-beds";
+    // the lip's top: plain slate with a braid carved in it (every material here has a colour, a relief and a glow
+    // picture, as the floor does, so all are drawn by the program the floor already has)
+    const slate = tex.slate.clone();
+    slate.wrapS = slate.wrapT = THREE.RepeatWrapping;
+    slate.needsUpdate = true;
+    const braid = braidRelief(lite ? 128 : 256);
+    const carved = new THREE.MeshStandardMaterial({
+      map: slate,
+      normalMap: braid,
+      normalScale: new THREE.Vector2(1.6, 1.6),
+      emissiveMap: tex.room.blank,
+      emissive: 0x000000,
+      color: LIP_STONE,
+      roughness: 0.6,
+      metalness: 0.15,
+    });
+    const lip = new THREE.Mesh(shapes.braid, carved);
+    lip.name = "pit-lip";
+    // the gold fittings keep the circle's gold whatever gem is under the pointer: nothing drives them after start-up
+    const knot = claspTextures(lite ? 128 : 256);
+    const level = blankTexture(128, 128, 255);
+    const gold = (map: THREE.Texture, normalMap: THREE.Texture, emissiveMap: THREE.Texture, glow: number) =>
+      new THREE.MeshStandardMaterial({
+        map,
+        normalMap,
+        emissiveMap,
+        color: 0xa8853f,
+        metalness: 1,
+        roughness: 0.45,
+        emissive: GOLD.clone().multiplyScalar(0.95),
+        emissiveIntensity: glow,
+      });
+    const clasps = new THREE.Mesh(shapes.clasps, gold(knot.map, knot.normal, knot.glow, CLASP_GLOW));
+    clasps.name = "pit-clasps";
+    const line = new THREE.Mesh(shapes.line, gold(tex.room.blank, level, tex.room.blank, CLASP_GLOW * 0.4));
+    line.name = "pit-line";
+    pictures.push(slate, braid, knot.map, knot.normal, knot.glow, level);
+    g.add(steps, beds, lip, clasps, line);
+  }
+  const { ring, slab, tread, top, bevel } = PIT;
+  // which rings of the pit each part of the circle lies on: the rune ring on its tread, the pentagram and the
+  // centre across the pit's floor and the whole top of the slab
+  const inside: [number, number, number][] = [
+    [slab, ring - bevel, PIT.floor],
+    [0, slab - bevel, top],
+  ];
+  const lies: [number, number, number][][] = [[[ring, PIT.rim - PIT.channelBevel, tread]], inside, inside];
   tex.circleLayers.forEach((map, i) => {
     const circle = new THREE.Mesh(
-      new THREE.PlaneGeometry(circleSize, circleSize),
+      pit ? circleOnPit(lies[i], circleSize, segments) : new THREE.PlaneGeometry(circleSize, circleSize),
       new THREE.MeshBasicMaterial({
         map,
         color: GOLD.clone().multiplyScalar(0.95),
@@ -208,6 +981,27 @@ export function floorWithCircle(tex: Textures, radius = 26, circleSize = 13): TH
     circle.name = `circle-${i}`;
     g.add(circle);
   });
+  if (pit) {
+    // the symbols round the slab's side: the circle's gold, lit with it and travelling with its rune ring (see turnCircles)
+    const symbols = slabBandTexture(lite ? 1024 : 2048);
+    pictures.push(symbols);
+    const height = top - bevel - PIT.floor - 0.04;
+    const band = new THREE.Mesh(
+      new THREE.CylinderGeometry(slab + 0.008, slab + 0.008, height, segments, 1, true),
+      new THREE.MeshBasicMaterial({
+        map: symbols,
+        color: GOLD.clone().multiplyScalar(0.95),
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    band.position.y = PIT.floor + 0.02 + height / 2;
+    band.name = "slab-band";
+    g.add(band);
+    (g.getObjectByName("circle-0") as THREE.Mesh).userData.band = band;
+  }
+  g.userData.pictures = pictures;
   return g;
 }
 
@@ -225,6 +1019,13 @@ export function polishFloor(floor: THREE.Group, color = 0x2c2b38, sheen = 0.15, 
     slab.emissive.set(color);
     slab.emissiveIntensity = own;
   }
+  // the beds of the hall's channels: the same stone, in shade
+  const beds = floor.getObjectByName("pit-beds") as THREE.Mesh | undefined;
+  if (beds) {
+    const bed = beds.material as THREE.MeshStandardMaterial;
+    bed.copy(slab);
+    bed.color.multiplyScalar(PIT_BED);
+  }
 }
 
 /** The three parts of a floor circle, outermost first. */
@@ -238,7 +1039,15 @@ const CIRCLE_SPEEDS = [0.05, -0.085, -0.15];
 export function turnCircles(circles: THREE.Mesh[], dt: number, t: number, boost = 0): void {
   circles.forEach((c, i) => {
     c.rotation.z += dt * CIRCLE_SPEEDS[i] * (1 + boost * 8);
-    (c.material as THREE.MeshBasicMaterial).opacity = 0.5 + Math.sin(t * 1.2) * 0.08 + boost;
+    const opacity = 0.5 + Math.sin(t * 1.2) * 0.08 + boost;
+    (c.material as THREE.MeshBasicMaterial).opacity = opacity;
+    // the symbols round the hall's slab are lit with the circle and travel with its rune ring: the same way round
+    // (counterclockwise from above) at the same rate, the band's turn about the upright being the ring's own
+    const band = c.userData.band as THREE.Mesh | undefined;
+    if (band) {
+      (band.material as THREE.MeshBasicMaterial).opacity = opacity;
+      band.rotation.y = c.rotation.z;
+    }
   });
 }
 

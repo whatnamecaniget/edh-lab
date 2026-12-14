@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GOLD, MANA, runesFor, strokeRune } from "./fx";
 import type { Textures } from "./hall";
-import { ORB_ANGLES, ORB_KEYS } from "./hall";
+import { ORB_ANGLES, ORB_KEYS, PIT } from "./hall";
 
 /** One word per floor line, read from the pillar in toward the circle. */
 const SPOKE_WORDS = [
@@ -839,8 +839,11 @@ class Chamber {
       }
   }
 
-  /** Rune lines on the floor, from the circle to each pillar, and the runes that travel along them. */
-  protected addFloorRunes(): void {
+  /**
+   * Rune lines on the floor, from the circle to each pillar, and the runes that travel along them. `drop` lowers them
+   * into channels cut that deep in the floor (the hall's; a wing's floor is whole).
+   */
+  protected addFloorRunes(drop = 0): void {
     const { kit } = this;
     this.floorLines = new THREE.MeshBasicMaterial({
       map: kit.spokes,
@@ -852,7 +855,7 @@ class Chamber {
     });
     const lines = new THREE.Mesh(kit.geo.lines, this.floorLines);
     lines.rotation.x = -Math.PI / 2;
-    lines.position.y = 0.018;
+    lines.position.y = 0.018 - drop;
     this.group.add(lines);
 
     // between each pair of rails, runes travel from the pillar in to the circle, with a slow wave of light on them
@@ -871,7 +874,9 @@ class Chamber {
       blending: THREE.AdditiveBlending,
     });
     this.runeFlow.side = THREE.DoubleSide;
-    this.group.add(new THREE.Mesh(kit.geo.flow, this.runeFlow));
+    const flow = new THREE.Mesh(kit.geo.flow, this.runeFlow);
+    flow.position.y = -drop;
+    this.group.add(flow);
   }
 
   /** Gold, carved pillar lines, emblems and floor runes, by how much light the chamber's magic gives (`lit`). */
@@ -936,7 +941,7 @@ export class Room extends Chamber {
     super(tex);
     this.buildAir(tex, density);
     this.addStone({ ribs: true, emblem: () => true, tablet: (bay) => TABLET_IN_BAY[bay] ?? -1 });
-    this.addFloorRunes();
+    this.addFloorRunes(PIT.channelDepth);
   }
 
   /** The air of the hall: coloured haze where each element's light hangs, shafts from the core, floor mist, and drifting sparkles. */
