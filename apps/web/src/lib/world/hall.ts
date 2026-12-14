@@ -190,7 +190,7 @@ const TEMPLE_LEVEL = 0.25;
  * The temple floor's own warmth: the hall's light and the grade's shadows are blue and purple; this brings it back to a
  * near-neutral warm grey (more green against the purple, Run 15c: B/R 1.0 to 1.05 on screen between pit and pillars).
  */
-const TEMPLE_TINT = [1.07, 1.3, 0.88] as const;
+const TEMPLE_TINT = [1.04, 1.0, 0.92] as const;
 /** Its metal share, roughness factor (over its picture's) and reflections: a dull sheen, so the blue rim light does not glaze it. */
 const TEMPLE_SHEEN = 0.04;
 const TEMPLE_ROUGH = 1.1;
