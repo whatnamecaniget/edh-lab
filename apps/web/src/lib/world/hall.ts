@@ -585,6 +585,7 @@ export async function loadTextures(base: string, lite = false): Promise<Textures
     floorRelief: flagstoneRelief(floor, lite ? 512 : 1024),
     blank: blankTexture(255, 255, 255),
     tablets,
+    lite,
   };
   return {
     slate,
