@@ -1205,10 +1205,33 @@ const PORCH_REVEAL = 0x5c6878;
 const PORCH_DRESSED = 0x7a756e;
 /** The innermost ring's colour: the dressed stone warmed and lightened by the hall's light coming through. */
 const PORCH_RING_LIT = 0xb09474;
+/**
+ * With the doors (Run 20b): lighter stone grading so the gate reads like door-D1-closed (the hall stays as dim): the
+ * reveal and the rings near-neutral and lighter, each with its own fill share (linear, times albedo; see PORCH_LIGHT),
+ * the floor's colour countering the hall's violet sky light (it read 4 to 5 levels bluer than red).
+ */
+const DOORS_REVEAL = 0x8a8580;
+const DOORS_DRESSED = 0xa39c93;
+const DOORS_RING_LIT = 0xc9ab88;
+const DOORS_STONE_FILL = new THREE.Color(0.78, 0.75, 0.7);
+const DOORS_FLOOR_FILL = new THREE.Color(0.45, 0.42, 0.38);
+const DOORS_FLOOR_TINT: [number, number, number] = [1.08, 1, 0.9];
+/** How much of its picture's contrast each keeps, and its grade (against the post's cool shadows: +13 percent blue). */
+const DOORS_STONE_LOOK = { contrast: 0.32, grade: [1.03, 1, 0.97] as [number, number, number] };
+const DOORS_FLOOR_LOOK = { contrast: 1, grade: [1.2, 1, 0.74] as [number, number, number] };
+/** The seam's leak at rest: the beam's strength through the hairline (see PORCH_LIGHT). */
+const PORCH_LEAK = 4;
+/** Open: the beam's strength, the gap's glow on what is near it, and the lit runes' light before the doors. */
+const PORCH_BEAM = 4.5;
+const PORCH_GLOW = 0.9;
+const PORCH_RUNES_LIGHT = 0.35;
+/** Where the seam's line samples the veil's picture (low in the middle, see hazeTexture) and that texel's value. */
+const SEAM_V = 0.12;
+const SEAM_TEXEL = 0.51;
 /** How light the vestibule's flagstones are (linear, against their picture): near the hall's temple floor. */
 const PORCH_FLOOR = 0.55;
 /** The same against the porch's own floor picture (porch-floor.webp: flags-A laid over the floor, shade baked in). */
-const PORCH_FLAGS_LEVEL = 0.38;
+const PORCH_FLAGS_LEVEL = 0.46;
 
 /** An arched opening's outline: up one side from `yb`, over the round arch of radius `r` springing at `spring`, down the other. */
 function archOutline(path: THREE.Path, r: number, yb: number, spring: number, segs: number): void {
@@ -1442,7 +1465,7 @@ function porchFloorGeometry(whole: boolean): THREE.BufferGeometry {
 export const DOOR = {
   /** Half the doors' width: a hand inside the opening; the seam's gap is twice gap. */
   half: 2.355,
-  gap: 0.012,
+  gap: 0.008,
   /** The leaves' thickness and where their face stands (z): 0.15 m back from the mouth of the reveal. */
   depth: 0.5,
   face: 20.87,
@@ -1561,7 +1584,8 @@ function doorGeometry(
 const DOOR_PARS = /* glsl */ `
         uniform sampler2D uDoorGlow;
         uniform vec4 uDoorA; // rest breath, seconds since the press (-1 before), time, the disc under the pointer
-        uniform vec4 uDoorB; // blaze (1 while it opens, less later), seam leak, the key's strength, open (0 to 1)
+        uniform vec4 uDoorB; // blaze (1 while it opens, less later), seam leak, the key's strength, the gap's light on the edges
+        uniform vec4 uDoorC; // the disc pushed in (0 to 1), the gems' flash, the heart's pulse
         float doorArrive(float X, float Y, out float path){
           vec2 d = vec2(X, Y - DOOR_DISC_Y);
           float r = length(d);
@@ -1603,16 +1627,26 @@ const DOOR_PARS = /* glsl */ `
           float path;
           float T = doorArrive(X, Y, path);
           float raw = texture2D(uDoorGlow, uv).r;
-          float line = smoothstep(0.1, 0.45, raw);
-          float wire = smoothstep(0.5, 0.92, raw);
-          #ifdef DOOR_LITE
-          float halo = line * 0.6;
-          #else
-          float near = texture2D(uDoorGlow, uv, 2.0).r, far = texture2D(uDoorGlow, uv, 3.5).r;
-          float halo = smoothstep(0.04, 0.8, 0.7 * near + 0.8 * far);
-          #endif
           vec2 dd = vec2(X, Y - DOOR_DISC_Y);
-          float disc = 1.0 - smoothstep(DOOR_DISC_R - 0.06, DOOR_DISC_R, length(dd));
+          float rr = length(dd);
+          // the disc's own runes are drawn large: they keep their cut
+          float outer = smoothstep(0.5, 0.62, rr);
+          // the glyphs a little bolder than their cut (a blurred sample, raised), so a lit rune reads as its shape
+          // and not as a dot where the picture is drawn smaller than it was painted
+          #ifdef DOOR_LITE
+          float bold = texture2D(uDoorGlow, uv, 1.0).r;
+          float m = max(raw, bold * mix(1.0, 1.7, outer));
+          float line = smoothstep(0.08, 0.42, m);
+          float halo = line * 0.5;
+          #else
+          float bold = texture2D(uDoorGlow, uv, 1.3).r;
+          float m = max(raw, bold * mix(1.0, 1.9, outer));
+          float line = smoothstep(0.08, 0.42, m);
+          float near = texture2D(uDoorGlow, uv, 2.6).r, far = texture2D(uDoorGlow, uv, 4.2).r;
+          float halo = smoothstep(0.02, 0.7, 0.8 * near + 0.7 * far);
+          #endif
+          float wire = smoothstep(0.42, 0.85, max(raw, bold * mix(1.0, 1.25, outer)));
+          float disc = 1.0 - smoothstep(DOOR_DISC_R - 0.06, DOOR_DISC_R, rr);
           // at rest: a low breath through the runes, the disc a little more (and more again under the pointer)
           float breath = uDoorA.x * (0.35 + 0.25 * sin(t * 0.9 - path * 1.7));
           breath += uDoorA.x * disc * (0.9 + 0.55 * sin(t * 1.6) + 1.6 * uDoorA.w);
@@ -1626,13 +1660,29 @@ const DOOR_PARS = /* glsl */ `
           float run = 0.72 + 0.28 * sin(path * 9.0 - t * 5.0);
           float on = lit * uDoorB.x * run;
           vec3 gold = vec3(1.0, 0.68, 0.3);
-          vec3 c = gold * ((line + 0.35 * halo) * (breath + 1.25 * on) + line * head * 1.2);
-          c += vec3(1.0, 0.84, 0.6) * wire * (head * 1.8 + on * 0.25);
+          vec3 c = gold * ((line + 0.25 * halo) * (breath + 1.45 * on) + line * head * 1.4);
+          c += vec3(1.0, 0.86, 0.62) * wire * (head * 2.0 + on * 0.45);
           // the lit runes light the carving round them
-          c += albedo * gold * halo * (on * 1.6 + breath * 0.6);
-          // the seam's leak: hall light through the gap, hugging both edges
+          c += albedo * gold * halo * (on * 1.4 + breath * 0.6);
+          // the disc's heart (star and inner ring) lights first and all at once: a pulse that blooms, its gold inlay
+          // and its stone with it, before the front leaves along the channels
+          float heart = 1.0 - smoothstep(0.5, 0.62, rr);
+          float inlay = smoothstep(0.02, 0.1, albedo.r - albedo.b);
+          float hp = uDoorC.z;
+          c += vec3(1.0, 0.84, 0.58) * heart * hp * (line * 4.0 + halo * 1.4 + inlay * 2.6 + 0.35) ;
+          c += albedo * gold * heart * hp * 2.2 * (1.0 - smoothstep(0.0, 0.62, rr));
+          // pushed in: a ring of light opens round the disc (the well's lip and the disc's rim), the gems flash
+          float l1 = (rr - DOOR_DISC_R - 0.075) / 0.03, l2 = (rr - DOOR_DISC_R + 0.03) / 0.025;
+          float lip = exp(-l1 * l1) + 0.8 * exp(-l2 * l2);
+          c += vec3(1.0, 0.66, 0.3) * lip * uDoorC.x * (0.08 + albedo * 1.4);
+          vec2 gl = dd - vec2(-DOOR_GEM_X, DOOR_GEM_Y), gr = dd - vec2(DOOR_GEM_X, DOOR_GEM_Y);
+          c += vec3(0.45, 1.0, 0.55) * exp(-dot(gl, gl) / 0.0035) * uDoorC.y;
+          c += vec3(1.0, 0.42, 0.72) * exp(-dot(gr, gr) / 0.0035) * uDoorC.y;
+          // the seam's leak: a hairline of hall light just at the leaves' edges (the gap shows the light itself)
           float ax = abs(X);
-          c += vec3(1.0, 0.66, 0.32) * uDoorB.y * (exp(-ax / 0.018) * 0.9 + exp(-ax / 0.09) * 0.18) * (1.0 - 0.25 * smoothstep(1.0, 5.5, Y));
+          c += vec3(1.0, 0.66, 0.32) * uDoorB.y * (exp(-(ax - DOOR_EDGE) / 0.006) * 0.35 + exp(-ax / 0.12) * 0.03) * (1.0 - 0.25 * smoothstep(1.0, 5.5, Y));
+          // parting: the light pouring through the gap catches the leaves' inner edges
+          c += vec3(1.0, 0.76, 0.46) * uDoorB.w * (albedo * 3.0 + 0.04) * (exp(-(ax - DOOR_EDGE) / 0.05) + 0.25 * exp(-(ax - DOOR_EDGE) / 0.35));
           // a soft key from the front and above, so the carving reads in a porch with no light of its own
           vec3 key = normalize(vec3(-0.3, 0.55, 0.78));
           c += albedo * uDoorB.z * (0.3 + 0.7 * max(dot(nrm, key), 0.0)) * (0.8 + 0.2 * smoothstep(0.6, 6.0, Y));
@@ -1648,7 +1698,7 @@ function doorStone(t: DoorTextures, lite: boolean): { mat: THREE.MeshStandardMat
     map: t.map,
     normalMap: t.normal,
     normalScale: new THREE.Vector2(1.2, 1.2),
-    color: 0xb4b2b0,
+    color: new THREE.Color(DOOR_TONE[0], DOOR_TONE[1], DOOR_TONE[2]),
     roughness: 0.72,
     metalness: 0.12,
   });
@@ -1656,6 +1706,7 @@ function doorStone(t: DoorTextures, lite: boolean): { mat: THREE.MeshStandardMat
     uDoorGlow: { value: t.glow },
     uDoorA: { value: new THREE.Vector4(DOOR_REST, -1, 0, 0) },
     uDoorB: { value: new THREE.Vector4(1, DOOR_LEAK, DOOR_KEY, 0) },
+    uDoorC: { value: new THREE.Vector4(0, 0, 0, 0) },
   };
   const f = (n: number) => n.toFixed(4);
   mat.defines = {
@@ -1670,6 +1721,9 @@ function doorStone(t: DoorTextures, lite: boolean): { mat: THREE.MeshStandardMat
     DOOR_HALF: f(DOOR.half),
     DOOR_DISC_Y: f(DOOR.discY),
     DOOR_DISC_R: f(DOOR.discR),
+    DOOR_EDGE: f(DOOR.gap + DOOR_BEVEL),
+    DOOR_GEM_X: f(0.375),
+    DOOR_GEM_Y: f(3.32 - DOOR.discY),
     ...(lite ? { DOOR_LITE: "" } : {}),
   };
   mat.onBeforeCompile = (shader) => {
@@ -1689,6 +1743,7 @@ interface DoorGlow {
   uDoorGlow: { value: THREE.Texture };
   uDoorA: { value: THREE.Vector4 };
   uDoorB: { value: THREE.Vector4 };
+  uDoorC: { value: THREE.Vector4 };
 }
 
 /** The disc's face, for the gate's pointer, and where the pointer's ray meets it (reused every frame). */
@@ -1698,7 +1753,9 @@ const discHit = new THREE.Vector3();
 /** The doors' rest breath, their seam's leak and the soft key on their stone. */
 const DOOR_REST = 0.12;
 const DOOR_LEAK = 1;
-const DOOR_KEY = 0.11;
+const DOOR_KEY = 0.3;
+/** The doors' stone over their picture (linear; Run 20b: lighter, near door-D1-closed's level, the hall as dim). */
+const DOOR_TONE: [number, number, number] = [0.98, 0.95, 0.9];
 
 /** The doors' pictures and the porch's new stone (visual-runs/run20/build-doors.py). */
 export interface DoorTextures {
@@ -1734,112 +1791,152 @@ export async function loadDoorTextures(base: string, lite: boolean): Promise<Doo
 }
 
 /**
- * A soft picture for the floor (white on black, drawn once): the seam's leak at rest (a line along the doors' foot,
- * brightest at the seam, and a streak out from it), or the hall's light through the opening gap (a fan from the
- * doorway, brightest at the doors, falling off with distance and to its sides).
+ * The light that comes through the doors (Run 20b), worked into the porch stone's own shading rather than laid over it:
+ * the hall's glow (the core, a far source of radius PL_SRC_R) seen through the gap between the leaves falls on what
+ * stands before them as a wedge that widens with the gap and with distance, its edges as soft as the source is wide
+ * seen from there; it lights the stone by its albedo and its facing (chamfers and joints that face the doors catch more
+ * than the flat), with a faint sheen where the stone is polished. The open gap also glows on what is near it (the
+ * reveal, the leaves' edges), and the lit runes on what stands before the doors. Shut, the same beam through the
+ * seam's hairline is the leak along the floor. Each piece of stone also takes a graded share of fill light, so the
+ * porch reads as in the doors' references without a light of its own. All by uniforms.
  */
-function floorLightTexture(kind: "leak" | "fan" | "pool"): THREE.CanvasTexture {
-  const c = document.createElement("canvas");
-  c.width = 256;
-  c.height = 512;
-  const g = c.getContext("2d") as CanvasRenderingContext2D;
-  g.fillStyle = "#000";
-  g.fillRect(0, 0, 256, 512);
-  g.globalCompositeOperation = "lighter";
-  // the doors' foot is the picture's top row (v 1), the far end its bottom
-  if (kind === "leak") {
-    const line = g.createRadialGradient(128, 0, 2, 128, 0, 128);
-    line.addColorStop(0, "rgba(255,255,255,0.9)");
-    line.addColorStop(0.35, "rgba(255,255,255,0.3)");
-    line.addColorStop(1, "rgba(255,255,255,0)");
-    g.save();
-    g.scale(1, 0.18);
-    g.fillStyle = line;
-    g.fillRect(0, 0, 256, 512 / 0.18);
-    g.restore();
-    g.filter = "blur(5px)";
-    const streak = g.createLinearGradient(0, 0, 0, 420);
-    streak.addColorStop(0, "rgba(255,255,255,0.55)");
-    streak.addColorStop(1, "rgba(255,255,255,0)");
-    g.fillStyle = streak;
-    g.beginPath();
-    g.moveTo(124, 0);
-    g.lineTo(132, 0);
-    g.lineTo(140, 420);
-    g.lineTo(116, 420);
-    g.closePath();
-    g.fill();
-  } else if (kind === "pool") {
-    // the runes' light on the floor before the doors: a half-ellipse from their foot, fading out from it
-    const pool = g.createRadialGradient(128, 0, 4, 128, 0, 256);
-    pool.addColorStop(0, "rgba(255,255,255,0.85)");
-    pool.addColorStop(0.3, "rgba(255,255,255,0.4)");
-    pool.addColorStop(0.65, "rgba(255,255,255,0.1)");
-    pool.addColorStop(1, "rgba(255,255,255,0)");
-    g.save();
-    g.scale(1, 2);
-    g.fillStyle = pool;
-    g.fillRect(0, 0, 256, 256);
-    g.restore();
-  } else {
-    g.filter = "blur(18px)";
-    for (let i = 0; i < 3; i++) {
-      const w = 40 + i * 22;
-      const fall = g.createLinearGradient(0, 0, 0, 512);
-      fall.addColorStop(0, `rgba(255,255,255,${0.42 - i * 0.1})`);
-      fall.addColorStop(0.45, `rgba(255,255,255,${0.16 - i * 0.04})`);
-      fall.addColorStop(1, "rgba(255,255,255,0)");
-      g.fillStyle = fall;
-      g.beginPath();
-      g.moveTo(128 - w * 0.6, 0);
-      g.lineTo(128 + w * 0.6, 0);
-      g.lineTo(128 + w * 1.6, 512);
-      g.lineTo(128 - w * 1.6, 512);
-      g.closePath();
-      g.fill();
-    }
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+const PORCH_LIGHT = /* glsl */ `
+        varying vec3 vPorchW;
+        uniform vec4 uPorchA; // the gap's half-width (m), the beam's strength, the open gap's glow, the runes' light
+        uniform vec3 uPorchFill; // this stone's fill: colour times strength
+        vec3 porchLight(vec3 albedo, vec3 nV, float rough){
+          vec3 p = vPorchW;
+          vec3 c = albedo * uPorchFill;
+          if (p.z < PL_Z0) return c;
+          float w = uPorchA.x;
+          vec3 V = normalize(vViewPosition);
+          vec3 warm = vec3(1.0, 0.76, 0.46);
+          // the beam: where the ray from this point to the hall's glow crosses the doors' plane, against the gap; it
+          // comes in low, so flat flags take a little and the edges and chamfers that face the doors take more
+          float zs = max(p.z - PL_SRC_Z, PL_GAP_Z - PL_SRC_Z + 0.01);
+          float dz = max(p.z - PL_GAP_Z, 0.0);
+          float u0 = p.x * (PL_GAP_Z - PL_SRC_Z) / zs;
+          float pen = PL_SRC_R * dz / zs + 0.015;
+          float vis = clamp((min(w, u0 + pen) - max(-w, u0 - pen)) / (2.0 * pen), 0.0, 1.0);
+          vec3 L = normalize((viewMatrix * vec4(normalize(vec3(-p.x, PL_SRC_Y - p.y, PL_SRC_Z - p.z)), 0.0)).xyz);
+          float ndl = max(dot(nV, L), 0.0);
+          float beam = uPorchA.y * vis * exp(-dz * PL_FALL) * (0.06 + 0.94 * smoothstep(PL_Z0, PL_Z0 + 1.8, p.z));
+          vec3 H = normalize(L + V);
+          float gloss = clamp(1.0 - rough, 0.0, 1.0);
+          float sheen = pow(max(dot(nV, H), 0.0), 16.0 + 60.0 * gloss) * (0.004 + 0.06 * gloss) * ndl;
+          c += warm * beam * (albedo * (0.1 + 2.6 * ndl) + sheen);
+          // the open gap's glow on what is near it: from the nearest point of the opening
+          vec3 d = vec3(clamp(p.x, -w, w), clamp(p.y, PL_FLOOR + 0.1, 5.6), PL_GAP_Z - 0.25) - p;
+          float ndg = max(dot(nV, normalize((viewMatrix * vec4(d, 0.0)).xyz)), 0.0);
+          c += warm * albedo * uPorchA.z * min(w, 1.2) * (0.1 + 1.6 * ndg) / (1.0 + dot(d, d) * 0.6);
+          // the lit runes' light on what stands before the doors
+          if (p.z > PL_FACE + 0.02) {
+            vec3 r = vec3(clamp(p.x, -2.2, 2.2), clamp(p.y, PL_FLOOR + 0.15, 6.0), PL_FACE) - p;
+            float ndr = max(dot(nV, normalize((viewMatrix * vec4(r, 0.0)).xyz)), 0.0);
+            c += vec3(1.0, 0.66, 0.32) * albedo * uPorchA.w * (0.1 + ndr) / (1.0 + dot(r, r) * 0.9);
+          }
+          return c;
+        }`;
+
+/**
+ * The porch stone's picture calmed toward its own local average (its bright veins read as noise once the stone is lit
+ * like the references'), and the porch's own grade (the finished colour, before the post's cool shadow grade).
+ */
+const PORCH_FLATTEN = /* glsl */ `
+        #ifdef USE_MAP
+        diffuseColor.rgb = mix(diffuse * texture2D(map, vMapUv, 5.0).rgb, diffuseColor.rgb, PL_CONTRAST);
+        #endif`;
+
+/** The porch light's state, shared by every piece of porch stone (see PORCH_LIGHT). */
+interface PorchLight {
+  uPorchA: { value: THREE.Vector4 };
 }
 
 /**
- * The doors' light on the faces of the arch rings round them: a soft warm band hugging the opening, strongest at its
- * edge and low down, gone by the outer ring (one picture over the portal's face: x -3.6 to 3.6, y 0.5 to 8.0 m).
+ * Puts the porch light into a standard material (one program per set of maps: the floor's, the dressed stone's).
+ * `fill` is this stone's own share of fill light (linear, times its albedo).
  */
-function rimTexture(): THREE.CanvasTexture {
+function porchLit(
+  mat: THREE.MeshStandardMaterial,
+  light: PorchLight,
+  fill: THREE.Color,
+  key: string,
+  look: { contrast: number; grade: [number, number, number] },
+): void {
+  const f = (n: number) => n.toFixed(4);
+  mat.defines = {
+    ...mat.defines,
+    PL_Z0: f(ENTRANCE.zIn + 0.05 + ENTRANCE.steps * ENTRANCE.tread - 0.05),
+    PL_GAP_Z: f(DOOR.face),
+    PL_FACE: f(DOOR.face),
+    PL_FLOOR: f(ENTRANCE.floor),
+    PL_SRC_R: f(1.3),
+    PL_SRC_Y: f(3.6),
+    PL_SRC_Z: f(8),
+    PL_FALL: f(0.075),
+    PL_CONTRAST: f(look.contrast),
+    PL_GRADE: `vec3(${look.grade.map(f).join(", ")})`,
+  };
+  const uniforms = { ...light, uPorchFill: { value: fill } };
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\n varying vec3 vPorchW;")
+      .replace(
+        "#include <project_vertex>",
+        "#include <project_vertex>\n vPorchW = (modelMatrix * vec4(transformed, 1.0)).xyz;",
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>${PORCH_LIGHT}`)
+      .replace("#include <map_fragment>", `#include <map_fragment>${PORCH_FLATTEN}`)
+      .replace(
+        "#include <emissivemap_fragment>",
+        "#include <emissivemap_fragment>\n totalEmissiveRadiance += porchLight(diffuseColor.rgb, normal, roughnessFactor);",
+      )
+      .replace("#include <opaque_fragment>", "outgoingLight *= PL_GRADE;\n#include <opaque_fragment>");
+  };
+  mat.customProgramCacheKey = () => key;
+}
+
+/**
+ * The hall's light in the doorway (Run 20b; door-D3-opening): a warm veil filling the opening, seen only where the
+ * leaves have parted (it stands behind them, its outline the opening's own, so the leaves and the arch cut it):
+ * brightest low (the floor's glow) and round the core's place, softer to the sides, faint vertical shafts, fading
+ * toward the opening's edges so no line shows at the soffit. x -2.4 to 2.4, y from the floor up 6.4 m.
+ */
+function hazeTexture(): THREE.CanvasTexture {
+  const W = 128,
+    H = 170;
   const c = document.createElement("canvas");
-  c.width = 256;
-  c.height = 256;
+  c.width = W;
+  c.height = H;
   const g = c.getContext("2d") as CanvasRenderingContext2D;
-  const px = (x: number) => ((x + 3.6) / 7.2) * 256;
-  const py = (y: number) => (1 - (y - 0.5) / 7.5) * 256;
-  const k = 256 / 7.2;
-  g.fillStyle = "#000";
-  g.fillRect(0, 0, 256, 256);
-  g.filter = "blur(3px)";
+  const img = g.createImageData(W, H);
   const E = ENTRANCE;
-  for (let i = 0; i < 14; i++) {
-    const r = E.half + i * 0.06;
-    const a = Math.max(0, 0.55 * (1 - i / 14) ** 3);
-    g.strokeStyle = `rgba(255,255,255,${a.toFixed(3)})`;
-    g.lineWidth = 0.08 * k;
-    g.beginPath();
-    g.moveTo(px(-r), py(0.5));
-    g.lineTo(px(-r), py(E.spring));
-    g.arc(px(0), py(E.spring), r * k, Math.PI, 0);
-    g.lineTo(px(r), py(0.5));
-    g.stroke();
-  }
-  // fading upward: the leak and the lower runes are nearest the floor
-  g.filter = "none";
-  g.globalCompositeOperation = "destination-in";
-  const up = g.createLinearGradient(0, py(8), 0, py(0.5));
-  up.addColorStop(0, "rgba(0,0,0,0.35)");
-  up.addColorStop(1, "rgba(0,0,0,1)");
-  g.fillStyle = up;
-  g.fillRect(0, 0, 256, 256);
+  const top = E.floor + 6.4;
+  for (let j = 0; j < H; j++)
+    for (let i = 0; i < W; i++) {
+      const x = ((i + 0.5) / W) * 2 * E.half - E.half;
+      const y = top - ((j + 0.5) / H) * 6.4;
+      const h = y - E.floor;
+      const side = 0.35 + 0.65 * Math.exp(-(x * x) / (2 * 1.1 * 1.1));
+      const low = 0.45 + 0.75 * Math.exp(-h / 0.8);
+      // shafts fanning out from the core's place, each its own width and strength
+      const cy = y - 3.45;
+      const rc = Math.hypot(x, cy);
+      const a = Math.atan2(x, cy);
+      const rays = 0.72 + 0.28 * Math.sin(a * 7.0 + Math.sin(a * 3.0) * 1.7) * Math.sin(a * 4.3 + 1.1);
+      const shafts = 1 + (rays - 0.72) * Math.min(1, rc / 0.8);
+      // round the core's place a glow, thinner over the core itself so the core stays the brightest thing
+      const core = 0.35 * Math.exp(-(((rc - 0.95) / 0.6) ** 2)) - 0.2 * Math.exp(-((rc / 0.6) ** 2));
+      const edge = y < E.spring ? E.half - Math.abs(x) : E.half - Math.hypot(x, y - E.spring);
+      const fade = 0.15 + 0.85 * Math.min(1, Math.max(0, (edge - 0.04) / 0.3));
+      const v = Math.max(0, Math.min(1, (side * low * shafts * 0.85 + core) * fade * 0.8));
+      const k = (j * W + i) * 4;
+      img.data[k] = img.data[k + 1] = img.data[k + 2] = Math.round(255 * v ** (1 / 2.2));
+      img.data[k + 3] = 255;
+    }
+  g.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -2420,13 +2517,14 @@ export class Room extends Chamber {
     leaves: THREE.Group[];
     discs: THREE.Mesh[];
     glow: DoorGlow;
-    slit: THREE.Mesh;
-    leak: THREE.MeshBasicMaterial;
-    pool: THREE.MeshBasicMaterial;
-    rim: THREE.MeshBasicMaterial;
-    fan: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+    seam: THREE.MeshBasicMaterial;
+    haze: THREE.MeshBasicMaterial;
     dust: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
   } | null = null;
+  /** The light through the doors on the porch's stone (see PORCH_LIGHT). */
+  private readonly porchLight: PorchLight = {
+    uPorchA: { value: new THREE.Vector4(DOOR.gap, PORCH_LEAK, 0, 0) },
+  };
   /** Seconds since the doors were told to open (Room.openDoors), or -1 while they are shut. */
   private doorT = -1;
   /** The disc under the pointer at the gate: it breathes brighter. */
@@ -2491,18 +2589,33 @@ export class Room extends Chamber {
       roughness: 0.9,
     });
     // the reveal in shade: the hall's rim light rakes one side of it only
-    const reveal = new THREE.MeshStandardMaterial({ map: ashlarMap, color: PORCH_REVEAL, roughness: 0.9 });
+    const reveal = new THREE.MeshStandardMaterial({
+      map: ashlarMap,
+      color: doorTex ? DOORS_REVEAL : PORCH_REVEAL,
+      roughness: 0.9,
+    });
     // the arches' stone, for the rings, imposts and rib
     const dressedMap = scaled(tex.slate, 3.2);
-    const dressed = new THREE.MeshStandardMaterial({ map: dressedMap, color: PORCH_DRESSED, roughness: 0.8 });
+    const dressed = new THREE.MeshStandardMaterial({
+      map: dressedMap,
+      color: doorTex ? DOORS_DRESSED : PORCH_DRESSED,
+      roughness: 0.8,
+    });
     // the rings step back toward the hall, and the inner ones take more of its warm light
     const rings = geo.rings.map((ring, k) => {
       const m = dressed.clone();
       m.color
-        .set(PORCH_DRESSED)
-        .lerp(new THREE.Color(PORCH_RING_LIT), 1 - k / Math.max(1, geo.rings.length - 1));
+        .set(doorTex ? DOORS_DRESSED : PORCH_DRESSED)
+        .lerp(
+          new THREE.Color(doorTex ? DOORS_RING_LIT : PORCH_RING_LIT),
+          1 - k / Math.max(1, geo.rings.length - 1),
+        );
       return new THREE.Mesh(ring, m);
     });
+    // with the doors, the dressed stone and the floor take the light that comes through them (one program each)
+    if (doorTex)
+      for (const m of [reveal, dressed, ...rings.map((r) => r.material)])
+        porchLit(m, this.porchLight, DOORS_STONE_FILL, "porch-stone", DOORS_STONE_LOOK);
     // the trim's aged gold, its colour fixed (no hover tint), a trace of its own warmth
     const gold = agedGold();
     gold.emissiveIntensity = 0.05;
@@ -2512,8 +2625,9 @@ export class Room extends Chamber {
     let floor: THREE.MeshStandardMaterial;
     if (doorTex) {
       floor = templeStone(doorTex.floor, PORCH_FLAGS_LEVEL, 0);
-      floor.color.setRGB(PORCH_FLAGS_LEVEL * 1.04, PORCH_FLAGS_LEVEL, PORCH_FLAGS_LEVEL * 0.94);
-      floor.envMapIntensity = 0.25;
+      const [r, gr, b] = DOORS_FLOOR_TINT;
+      floor.color.setRGB(PORCH_FLAGS_LEVEL * r, PORCH_FLAGS_LEVEL * gr, PORCH_FLAGS_LEVEL * b);
+      porchLit(floor, this.porchLight, DOORS_FLOOR_FILL, "porch-floor", DOORS_FLOOR_LOOK);
       this.porchPictures.push(doorTex.floor.map, doorTex.floor.orm);
       if (doorTex.floor.normal) this.porchPictures.push(doorTex.floor.normal);
     } else {
@@ -2560,67 +2674,44 @@ export class Room extends Chamber {
       discs.push(disc);
       g.add(leaf);
     }
-    // the hall's light through the seam: a bright slit between the leaves, seen only through their gap
-    const slit = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.04, 6.6 - ENTRANCE.floor),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(1.25, 0.7, 0.3) }),
-    );
-    slit.position.set(0, (ENTRANCE.floor + 6.6) / 2, D.face - D.depth / 2);
-    g.add(slit);
-    // on the floor: the leak at the doors' foot, and the fan of light the opening gap throws out
-    const decal = (kind: "leak" | "fan" | "pool", w: number, l: number) => {
-      const m = new THREE.MeshBasicMaterial({
-        map: floorLightTexture(kind),
-        color: new THREE.Color(1, 0.66, 0.34),
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      this.porchPictures.push(m.map as THREE.Texture);
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, l), m);
-      mesh.rotation.x = -Math.PI / 2;
-      mesh.position.set(0, ENTRANCE.floor + 0.006, D.face + l / 2 + 0.01);
-      g.add(mesh);
-      return mesh;
-    };
-    const leak = decal("leak", 2 * D.half, 2.6).material;
-    const pool = decal("pool", 7, 3.6).material;
-    const fan = decal("fan", 6.4, 9);
-    // and on the arch rings' faces, each laid on its own flat face (inside its rounded edges), never through stone
-    const rimMat = new THREE.MeshBasicMaterial({
-      map: rimTexture(),
-      color: new THREE.Color(1, 0.62, 0.3),
+    // the hall's light in the doorway, behind the leaves' faces (inside the disc's well where that is), so only the
+    // gap between them shows it: shut, a hairline at the seam; parting, the veil that fills the gap (see hazeTexture)
+    const E = ENTRANCE;
+    const back = D.face - D.depth + 0.02;
+    // (the seam's line samples one bright texel of the veil's picture, so both are drawn by one program)
+    const hazeMap = hazeTexture();
+    this.porchPictures.push(hazeMap);
+    const seamMat = new THREE.MeshBasicMaterial({
+      map: hazeMap,
+      color: new THREE.Color(1.5, 0.88, 0.36).multiplyScalar(1 / SEAM_TEXEL),
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const seamGeo = new THREE.PlaneGeometry(0.03, E.spring + D.half - E.floor - 0.05);
+    const suv = seamGeo.getAttribute("uv");
+    for (let i = 0; i < suv.count; i++) suv.setXY(i, 0.5, SEAM_V);
+    const seam = new THREE.Mesh(seamGeo, seamMat);
+    seam.position.set(0, (E.floor + E.spring + D.half - 0.05) / 2, back + 0.01);
+    const opening = new THREE.Shape();
+    archOutline(opening, E.half, E.floor, E.spring, lite ? 24 : 48);
+    const hazeGeo = new THREE.ShapeGeometry(opening, 1);
+    const huv = hazeGeo.getAttribute("uv");
+    const hp = hazeGeo.getAttribute("position");
+    for (let i = 0; i < huv.count; i++)
+      huv.setXY(i, (hp.getX(i) + E.half) / (2 * E.half), (hp.getY(i) - E.floor) / 6.4);
+    const hazeMat = new THREE.MeshBasicMaterial({
+      map: hazeMap,
+      color: new THREE.Color(1.7, 1.02, 0.4),
       transparent: true,
       opacity: 0,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    this.porchPictures.push(rimMat.map as THREE.Texture);
-    const E = ENTRANCE;
-    for (let k = 1; k <= E.orders; k++) {
-      const r0 = E.half + (k - 1) * E.orderW + RING_BEVEL + 0.01,
-        r1 = E.half + k * E.orderW - 0.01;
-      const s = new THREE.Shape();
-      archOutline(s, r1, E.floor + 0.02, E.spring, 36);
-      s.lineTo(r0, E.floor + 0.02);
-      s.lineTo(r0, E.spring);
-      for (let i = 1; i <= 36; i++) {
-        const a = (i / 36) * Math.PI;
-        s.lineTo(Math.cos(a) * r0, E.spring + Math.sin(a) * r0);
-      }
-      s.lineTo(-r0, E.floor + 0.02);
-      s.lineTo(-r1, E.floor + 0.02);
-      const geo = new THREE.ShapeGeometry(s, 4);
-      const uv = geo.getAttribute("uv");
-      const p = geo.getAttribute("position");
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, (p.getX(i) + 3.6) / 7.2, (p.getY(i) - 0.5) / 7.5);
-      const face = E.zOut - (E.orders - k + 1) * E.orderStep;
-      const rim = new THREE.Mesh(geo, rimMat);
-      rim.position.z = face + 0.004;
-      g.add(rim);
-    }
-    // dust in the porch: the hall's own sparkles (one program), few and gold; it catches the light as the doors open
+    const haze = new THREE.Mesh(hazeGeo, hazeMat);
+    haze.position.z = back;
+    g.add(seam, haze);
+    // dust in the beam: the hall's own sparkles (one program), few and gold; shown only once the doors part
     const n = lite ? 10 : 18;
     const pos = new Float32Array(n * 3),
       data = new Float32Array(n * 3);
@@ -2630,7 +2721,7 @@ export class Room extends Chamber {
       return seed / 2147483647;
     };
     for (let i = 0; i < n; i++) {
-      pos.set([(rnd() - 0.5) * 3.2, 0.6 + rnd() * 5, D.face + 0.5 + rnd() * 3], i * 3);
+      pos.set([(rnd() - 0.5) * 1.6, 0.8 + rnd() * 4.4, D.face + 0.4 + rnd() * 2.6], i * 3);
       data.set([rnd(), 0.6 + rnd() ** 2 * 1.1, 5], i * 3);
     }
     const dgeo = new THREE.BufferGeometry();
@@ -2645,8 +2736,9 @@ export class Room extends Chamber {
       dust.material.uniforms.uHalfH.value =
         (target ? target.height : renderer.getDrawingBufferSize(buf).y) / 2;
     };
+    dust.visible = false;
     g.add(dust);
-    this.doors = { leaves, discs, glow, slit, leak, pool, rim: rimMat, fan, dust };
+    this.doors = { leaves, discs, glow, seam: seamMat, haze: hazeMat, dust };
   }
 
   /** The doors' state at the time since the press (see openDoors); all by uniforms, places and opacities. */
@@ -2663,20 +2755,36 @@ export class Room extends Chamber {
     d.leaves[1].position.x = DOOR.slide * open;
     // blazing while it opens, then calmer, still running
     const blaze = s < 2.6 ? 1 : 0.45 + 0.55 * Math.exp(-(s - 2.6) * 1.4);
+    // the gap's light: up as the leaves part, gone as the camera reaches the doorway (by 2.15 s; World.enter's dolly)
+    const rise = smooth(Math.min(1, open * 6));
+    const pour = rise * (1 - smooth(Math.min(1, Math.max(0, (s - 1.9) / 0.35))));
+    // the veil in the gap thins as the camera nears the doorway (World.enter's dolly), so the hall shows through
+    const veil = rise * (1 - smooth(Math.min(1, Math.max(0, (s - 1.45) / 0.45))));
+    // and the beam on the floor eases as the camera comes into it (it would light the floor at its feet flat)
+    const beam = rise * (1 - smooth(Math.min(1, Math.max(0, (s - 1.6) / 0.45))));
+    const gap = DOOR.gap + DOOR.slide * open;
     d.glow.uDoorA.value.set(DOOR_REST * (s < 0 ? 1 : Math.max(0, 1 - s / 0.4)), s, t, this.doorHoverK);
-    d.glow.uDoorB.value.set(blaze, DOOR_LEAK * (1 - smooth(Math.min(1, open * 8))), DOOR_KEY, open);
-    d.slit.visible = open < 0.004;
-    // the leak swells as the runes light, and gives way to the fan of light through the gap
+    d.glow.uDoorB.value.set(blaze, DOOR_LEAK * (1 - smooth(Math.min(1, open * 8))), DOOR_KEY, 1.4 * pour);
+    // the disc's cues: in (held while lit), the gems' flash at the click, the heart's pulse as the front starts (0.2 s)
+    const flash = s < 0 ? 0 : Math.exp(-(((s - 0.12) / 0.12) ** 2)) * 2.5 + 0.12 * push * blaze;
+    const heart =
+      s < 0 ? 0 : Math.exp(-(((s - 0.3) / 0.14) ** 2)) * 0.8 + 0.08 * smooth(Math.min(1, s / 0.3)) * blaze;
+    d.glow.uDoorC.value.set(push * (0.7 + 0.3 * blaze), flash, heart, 0);
+    // the seam's hairline at rest (brighter as the runes light), giving way to the veil in the gap as it opens
     const ignite = s < 0 ? 0 : smooth(Math.min(1, s / 1.4));
-    d.leak.opacity = (0.5 + 0.5 * ignite) * (1 - smooth(Math.min(1, open * 3)));
-    d.fan.material.opacity = 0.75 * smooth(Math.min(1, open * 1.4));
-    // the runes' light on the floor and the rings: a trace at rest (the leak), full while they blaze
+    d.seam.opacity = (0.55 + 0.45 * ignite) * (1 - smooth(Math.min(1, open * 40)));
+    d.haze.opacity = 0.6 * veil;
+    // the porch's stone: the beam through the gap (the leak while shut), the gap's glow, the runes' light
     const runes = s < 0 ? 0 : smooth(Math.min(1, Math.max(0, (s - 0.2) / 1.0))) * blaze;
-    d.pool.opacity = 0.08 + 0.42 * runes;
-    d.rim.opacity = 0.08 + 0.32 * runes + 0.03 * Math.sin(t * 0.9);
-    d.fan.scale.x = 0.2 + 0.8 * open;
+    this.porchLight.uPorchA.value.set(
+      gap,
+      PORCH_LEAK * (0.7 + 0.3 * ignite) * (1 - smooth(Math.min(1, open * 10))) + PORCH_BEAM * beam,
+      PORCH_GLOW * pour,
+      PORCH_RUNES_LIGHT * (0.1 + 0.9 * runes) + 0.02 * Math.sin(t * 0.9),
+    );
+    d.dust.visible = open > 0.12;
     d.dust.material.uniforms.uTime.value = t;
-    d.dust.material.uniforms.uLit.value = s < 0 ? 0 : 0.15 + 0.85 * open;
+    d.dust.material.uniforms.uLit.value = pour;
   }
 
   /** The air of the hall: coloured haze where each element's light hangs, shafts from the core, floor mist, and drifting sparkles. */
