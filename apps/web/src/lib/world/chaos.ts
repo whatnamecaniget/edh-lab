@@ -462,14 +462,14 @@ class StreamClips {
 }
 
 /**
- * The five big streams (Run 18): each element's painted stream, extracted from the owner's reference 4
- * (edh-lab-art/streams-v2), runs from its gem out past the edge of the screen. Each is a picture held flat to the
- * screen: its gem end sits on the live gem and it is sized with the mark (the gems' radius on the screen against the
- * reference's), so it reads as the reference does at any window size. The quad that carries it is laid in depth from
- * just behind its gem (the mark's front rings and the gems stay in front) toward the viewer at its far end (so the hall
- * and the floor stay behind it); the picture itself is placed on the screen, read from the fragment's own position, so
- * the depth never bends it.
+ * The five big streams (Runs 18 and 18b): each element's painted stream, extracted from the owner's reference 4
+ * (edh-lab-art/streams-v2), runs from its gem out past the edge of the screen. Each is a ribbon: the picture laid on a
+ * bent grid, its gem end on the live gem and sized with the mark (the gems' radius on the screen against the
+ * reference's), the rest curving out of the picture's plane toward the viewer, so it widens and comes nearer as it
+ * leaves and passes the frame's edge large, as in the reference. The whole ribbon is laid in the vertex shader from a
+ * few numbers set each frame: nothing is built or uploaded per frame.
  */
+type SweepEdge = "left" | "right" | "top" | "bottom";
 interface SweepShape {
   /** Where the gem sits in the picture (u from the left, v from the top, 0 to 1). */
   anchor: [number, number];
@@ -480,8 +480,10 @@ interface SweepShape {
   narrow: number;
   /** A point the stream leaves the picture by, and the screen edge it must pass (it grows until it does). */
   exit: [number, number];
-  edge: "left" | "right" | "top" | "bottom";
-  /** Metres its far end comes toward the viewer; the larger, the more it may grow to leave the frame. */
+  edge: SweepEdge;
+  /** The edge it leaves by on an upright screen (the side streams turn up and down there). */
+  edgeUpright: SweepEdge;
+  /** Metres the picture's farthest corner comes toward the viewer: fire, shadow and light the most. */
   push: number;
   grow: number;
   /** Cover (0 adds light, 1 covers what is behind) and brightness. */
@@ -491,85 +493,132 @@ interface SweepShape {
   key: number;
   /** Radius (in picture heights) round the gem where the painted stream gives way to the real gem. */
   hole: number;
-  /** How much the picture is stirred by a slow travelling wave (light's clip barely moves by itself). */
+  /** How much the picture is stirred by a slow travelling wave. */
   stir: number;
+  /** How far the paint is carried outward along the stream each beat (picture heights), and the travelling pulse. */
+  flow: number;
+  pulse: number;
+  /**
+   * The stream's middle line at u = 0, 0.25, 0.5, 0.75 and 1 (v, from the top), how much wider it is laid there,
+   * and how far it is lifted there (picture heights): the thin parts of green and shadow get body, green rises.
+   */
+  spine: readonly (readonly [number, number, number])[];
 }
+const FLAT_SPINE = [
+  [0.5, 1, 0],
+  [0.5, 1, 0],
+  [0.5, 1, 0],
+  [0.5, 1, 0],
+  [0.5, 1, 0],
+] as const;
 /** Light, water, shadow, fire, growth. */
 const SWEEPS: SweepShape[] = [
   {
-    anchor: [0.045, 0.81],
-    height: 1.9,
-    turn: 8,
+    anchor: [0.1, 0.77],
+    height: 1.5,
+    turn: 14,
     narrow: 0,
     exit: [0.5, 0.0],
     edge: "top",
-    push: 3,
+    edgeUpright: "top",
+    push: 5.5,
     grow: 1.5,
     cover: 0.3,
-    gain: 1.0,
+    gain: 0.88,
     key: 0.5,
-    hole: 0.04,
+    hole: 0.03,
     stir: 1,
+    flow: 0.075,
+    pulse: 0.4,
+    spine: FLAT_SPINE,
   },
   {
     anchor: [0.075, 0.73],
-    height: 1.6,
+    height: 1.45,
     turn: -5,
-    narrow: -35,
+    narrow: -70,
     exit: [1.0, 0.38],
     edge: "right",
-    push: 2,
+    edgeUpright: "top",
+    push: 4.5,
     grow: 1.6,
     cover: 0.6,
     gain: 0.95,
     key: 0.45,
     hole: 0.03,
     stir: 0.3,
+    flow: 0.012,
+    pulse: 0.14,
+    spine: FLAT_SPINE,
   },
   {
     anchor: [0.005, 0.395],
-    height: 2.2,
+    height: 1.9,
     turn: 4,
-    narrow: 25,
+    narrow: 70,
     exit: [1.0, 0.6],
     edge: "right",
-    push: 6,
+    edgeUpright: "bottom",
+    push: 7.5,
     grow: 1.6,
     cover: 0.9,
     gain: 1.3,
     key: 0.2,
     hole: 0.02,
     stir: 0.8,
+    flow: 0.09,
+    pulse: 0.4,
+    spine: [
+      [0.4, 1.0, 0],
+      [0.5, 1.7, 0],
+      [0.42, 1.45, 0],
+      [0.5, 1.2, 0],
+      [0.6, 1.1, 0],
+    ],
   },
   {
     anchor: [0.995, 0.27],
-    height: 2.0,
+    height: 1.75,
     turn: 10,
-    narrow: -25,
+    narrow: -75,
     exit: [0.45, 1.0],
     edge: "bottom",
-    push: 6,
+    edgeUpright: "bottom",
+    push: 8,
     grow: 1.6,
     cover: 0.45,
     gain: 0.85,
     key: 0.5,
     hole: 0.03,
     stir: 0.3,
+    flow: 0.015,
+    pulse: 0.16,
+    spine: FLAT_SPINE,
   },
   {
     anchor: [0.99, 0.26],
-    height: 1.5,
-    turn: 11,
-    narrow: 35,
+    height: 1.35,
+    turn: 16,
+    narrow: 75,
     exit: [0.0, 0.4],
     edge: "left",
-    push: 2,
+    edgeUpright: "top",
+    push: 4.5,
     grow: 1.6,
     cover: 0.85,
     gain: 0.95,
     key: 0.42,
     hole: 0.08,
     stir: 0.3,
+    flow: 0.012,
+    pulse: 0.14,
+    spine: [
+      [0.3, 1.25, 0],
+      [0.55, 1.4, 0.06],
+      [0.66, 1.5, 0.14],
+      [0.46, 1.45, 0.06],
+      [0.26, 1.2, 0],
+    ],
   },
 ];
 /** The pictures' shape (1284 x 716, as the clips were made). */
@@ -577,18 +626,68 @@ const SWEEP_ASPECT = 1284 / 716;
 /** The gems' radius round the mark (hall.ts, Mark: 2.45 m, 1.15 m in front of its centre). */
 const GEM_RING = 2.45;
 const GEM_FRONT = 1.15;
+/** The gem end lies this far behind its gem, so the gem and the mark's front rings stay in front of it. */
+const SWEEP_BEHIND = 0.35;
+/** Nothing comes nearer the camera than this (metres); the last metre and a half before it fades out. */
+const SWEEP_NEAREST = 2;
+/** The lowest a stream may lie (metres): above the floor and the plinth under the mark. */
+const SWEEP_FLOOR = 1.1;
+/** How the pull toward the viewer rises along the stream (0 at the gem, 1 at the farthest corner): a curve, not a ramp. */
+const SWEEP_BEND = 1.7;
 
 const SWEEP_VERT = /* glsl */ `
+  uniform vec2 uGem, uAnchor, uTurn, uPar;
+  uniform float uHeight, uD0, uTan, uPush, uReach, uTime, uSeed;
+  uniform vec3 uSpine[5];
+  uniform mat4 uLay;
+  varying vec2 vPic;
   varying vec3 vClip;
+  varying float vNear;
+  // where a picture point is laid: across its stream's middle line, widened and lifted as the spine says
+  vec2 laid(vec2 q){
+    float x = clamp(q.x, 0.0, 1.0) * 4.0;
+    int i = int(min(floor(x), 3.0));
+    vec3 s = mix(uSpine[i], uSpine[i + 1], x - float(i));
+    return vec2(q.x, s.x + (q.y - s.x) * s.y - s.z);
+  }
   void main(){
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    // the grid's points are picture points: u from the left, v from the top
+    vec2 q = position.xy;
+    vPic = q;
+    vec2 g = laid(q) - laid(uAnchor);
+    vec2 l = vec2(g.x * ${SWEEP_ASPECT.toFixed(5)}, -g.y) * uHeight;
+    // drawn toward the viewer, more the further out (breathing a little in depth), along the gem's line of sight:
+    // its offset from the gem on the screen grows as it comes nearer (real perspective, d0 / d), and since that only
+    // ever grows outward from the gem, the ribbon never folds over itself
+    float a = clamp(length((q - uAnchor) * vec2(${SWEEP_ASPECT.toFixed(5)}, 1.0)) / uReach, 0.0, 1.0);
+    float pull = uPush * pow(a, ${SWEEP_BEND.toFixed(2)}) * (1.0 + 0.07 * sin(uTime * 0.45 + a * 2.4 + uSeed));
+    float d = max(uD0 - pull, ${SWEEP_NEAREST.toFixed(1)});
+    // its place on the screen (height -1 to 1), then the point at depth d under it
+    vec2 p = uGem + vec2(uTurn.x * l.x - uTurn.y * l.y, uTurn.y * l.x + uTurn.x * l.y) * (uD0 / d);
+    vec3 v = vec3(p * (d * uTan), -d);
+    // the hall's parallax: the camera has moved by uPar (metres, its right and up); what is nearer moves further
+    v.xy -= uPar * (1.0 - d / uD0);
+    // in the world (laid in the view of the camera it was laid for: the same camera, but for a debug look from
+    // elsewhere); a point that would sink below the floor is slid along its line of sight up to it, so the picture
+    // stays as it is on the screen and the floor and the plinth never cut it
+    vec4 w = uLay * vec4(v, 1.0);
+    vec3 eye = uLay[3].xyz;
+    if (w.y < ${SWEEP_FLOOR.toFixed(2)} && eye.y > ${SWEEP_FLOOR.toFixed(2)}) {
+      float k = (eye.y - ${SWEEP_FLOOR.toFixed(2)}) / (eye.y - w.y);
+      w.xyz = eye + (w.xyz - eye) * k;
+      d *= k;
+    }
+    vNear = smoothstep(${SWEEP_NEAREST.toFixed(1)}, ${(SWEEP_NEAREST + 1.5).toFixed(1)}, d);
+    gl_Position = projectionMatrix * viewMatrix * w;
     vClip = gl_Position.xyw;
   }`;
 const SWEEP_FRAG = /* glsl */ `
   uniform sampler2D uStill, uVid;
-  uniform float uMix, uAspect, uHeight, uKey, uCover, uGain, uGrow, uReach, uHole, uStir, uTime, uR, uSeed;
-  uniform vec2 uGem, uAnchor, uTurn, uCentre;
+  uniform float uMix, uAspect, uKey, uCover, uGain, uGrow, uReach, uVis, uHole, uStir, uTime, uR, uSeed, uFlow, uPulse, uCut;
+  uniform vec2 uAnchor, uCentre;
+  varying vec2 vPic;
   varying vec3 vClip;
+  varying float vNear;
   float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float noise(vec2 p){
     vec2 i = floor(p), f = fract(p);
@@ -596,91 +695,152 @@ const SWEEP_FRAG = /* glsl */ `
     return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
   }
   vec3 toLinear(vec3 c){ return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
-  void main(){
-    // the screen point (height -1 to 1, width to the window's shape), then the picture point under it
-    vec2 p = vClip.xy / vClip.z * vec2(uAspect, 1.0);
-    vec2 d = p - uGem;
-    vec2 l = vec2(uTurn.x * d.x + uTurn.y * d.y, -uTurn.y * d.x + uTurn.x * d.y) / uHeight;
-    vec2 pic = uAnchor + vec2(l.x / ${SWEEP_ASPECT.toFixed(5)}, -l.y);
-    // how far along it is from the gem (in picture heights), with a slow wave running outward
-    float away = length((pic - uAnchor) * vec2(${SWEEP_ASPECT.toFixed(5)}, 1.0));
-    float w1 = noise(pic * vec2(5.0, 4.0) - vec2(uTime * 0.35, uTime * 0.2) + uSeed);
-    float w2 = noise(pic * vec2(9.0, 7.0) + vec2(uTime * 0.25, -uTime * 0.3) + uSeed * 2.0);
-    pic += (vec2(w1, w2) - 0.5) * 0.012 * uStir * smoothstep(0.0, 0.3, away);
+  vec3 paint(vec2 pic){
     vec2 uv = vec2(pic.x, 1.0 - pic.y);
-    vec2 inside = smoothstep(vec2(0.0), vec2(0.012), uv) * smoothstep(vec2(1.0), vec2(0.988), uv);
-    float edge = inside.x * inside.y;
-    if (edge <= 0.0) discard;
+    if (uMix > 0.999) return texture2D(uVid, uv).rgb;
     vec3 v = texture2D(uStill, uv).rgb;
     if (uMix > 0.001) v = mix(v, texture2D(uVid, uv).rgb, uMix);
+    return v;
+  }
+  void main(){
+    vec2 pic = vPic;
+    vec2 rel = (pic - uAnchor) * vec2(${SWEEP_ASPECT.toFixed(5)}, 1.0);
+    // how far along it is from the gem (in picture heights), and the way out from it
+    float away = length(rel);
+    vec2 dir = rel / max(away, 0.001) / vec2(${SWEEP_ASPECT.toFixed(5)}, 1.0);
+    float on = smoothstep(0.0, 0.3, away);
+    vec2 uv = vec2(pic.x, 1.0 - pic.y);
+    // the picture's own borders fade wide: laid large and near, a hard border would show
+    vec2 inside = smoothstep(vec2(0.0), vec2(0.07), uv) * smoothstep(vec2(1.0), vec2(0.93), uv);
+    float edge = inside.x * inside.y;
+    // grows out of the gem: a ragged front travelling along the stream
+    // its front reaches the screen's edge (the exit) as the growth ends, then runs on through what lies beyond it, so
+    // the whole growth is spent on what can be seen
+    float front = uGrow * (uVis + 0.25) + smoothstep(0.8, 1.0, uGrow) * max(0.0, uReach - uVis);
+    float grown = 1.0 - smoothstep(front - 0.22, front, away + (noise(pic * 7.0 + uSeed) - 0.5) * 0.16);
+    // the real gem stands where the painted one was, and nothing covers the mark's middle
+    float hole = smoothstep(uHole * 0.4, uHole, away);
+    vec2 sp = vClip.xy / vClip.z * vec2(uAspect, 1.0);
+    float clear = smoothstep(0.55, 0.9, length(sp - uCentre) / uR);
+    float f = edge * grown * hole * clear * vNear;
+    if (f <= 0.001) discard;
+    // a slow stir
+    float w1 = noise(pic * vec2(5.0, 4.0) - vec2(uTime * 0.35, uTime * 0.2) + uSeed);
+    float w2 = noise(pic * vec2(9.0, 7.0) + vec2(uTime * 0.25, -uTime * 0.3) + uSeed * 2.0);
+    pic += (vec2(w1, w2) - 0.5) * 0.012 * uStir * on;
+    // the paint carried outward: two beats half a beat apart, crossfaded so neither's restart shows, and each place
+    // on its own beat (a slow noise), so the whole never pulses or loops together
+    vec3 v;
+    if (uFlow > 0.0) {
+      float ph = uTime * 0.36 + noise(pic * 2.2 + uSeed * 1.3) * 1.5;
+      float p1 = fract(ph);
+      float p2 = fract(ph + 0.5);
+      vec2 carry = dir * uFlow * on;
+      // each beat restarts where its weight is nothing: the first at p1 = 0, the second at p1 = 0.5
+      v = mix(paint(pic - carry * p1), paint(pic - carry * p2), abs(1.0 - 2.0 * p1));
+    } else v = paint(pic);
     // painted on black: the brightest channel says how solid it is, then the colour is decoded
     float k = clamp((max(v.r, max(v.g, v.b)) - 0.02) / (uKey - 0.02), 0.0, 1.0);
     float a = 1.0 - (1.0 - k) * (1.0 - k);
     vec3 rgb = toLinear(min(v / max(a, 0.02), 1.0)) * a;
-    // grows out of the gem: a ragged front travelling along the stream
-    float front = uGrow * (uReach + 0.25);
-    float grown = 1.0 - smoothstep(front - 0.22, front, away + (noise(pic * 7.0 + uSeed) - 0.5) * 0.16);
-    // the real gem stands where the painted one was, and nothing covers the mark's middle
-    float hole = smoothstep(uHole * 0.4, uHole, away);
-    float clear = smoothstep(0.55, 0.9, length(p - uCentre) / uR);
-    float f = edge * grown * hole * clear;
-    if (f <= 0.001) discard;
-    gl_FragColor = vec4(rgb * uGain * f, a * uCover * f);
+    // a brightness running out from the gem, uneven along its front
+    float wave = 0.5 + 0.5 * sin(away * 8.0 - uTime * 1.8 + (noise(pic * 2.5 + uSeed * 3.0) - 0.5) * 4.0);
+    float pulse = 1.0 + uPulse * (wave * wave * wave * 2.4 - 0.55) * on;
+    // the depth-only twin keeps only the solid part (its depth tells the depth of field the stream is near)
+    if (a * f < uCut) discard;
+    gl_FragColor = vec4(rgb * uGain * f * pulse, a * uCover * f);
   }`;
 
-/** One big stream on its camera-facing quad. */
+/** The ribbons' grid in picture space (u, v from the top); shared by all five. */
+function sweepGrid(nx: number, ny: number): THREE.BufferGeometry {
+  const pos = new Float32Array((nx + 1) * (ny + 1) * 3);
+  const idx: number[] = [];
+  for (let j = 0; j <= ny; j++)
+    for (let i = 0; i <= nx; i++) {
+      const k = (j * (nx + 1) + i) * 3;
+      pos[k] = i / nx;
+      pos[k + 1] = j / ny;
+    }
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++) {
+      const a = j * (nx + 1) + i;
+      idx.push(a, a + 1, a + nx + 2, a, a + nx + 2, a + nx + 1);
+    }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  return geo;
+}
+
+/** One big stream on its bent ribbon (and, where there is depth of field, a depth-only twin of its solid part). */
 class Sweep {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  private readonly pos = new Float32Array(4 * 3);
+  /** Draws the same ribbon last, into depth only, so the depth of field sees the stream where it is solid. */
+  readonly depth: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null;
   /** Hover: 1 at rest, more for the hovered gem's stream, less for the others. */
   lead = 1;
   constructor(
     private readonly shape: SweepShape,
     placeholder: THREE.Texture,
     seed: number,
+    geo: THREE.BufferGeometry,
+    withDepth: boolean,
   ) {
-    const geo = new THREE.BufferGeometry();
-    const p = new THREE.BufferAttribute(this.pos, 3);
-    p.setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute("position", p);
-    geo.setIndex([0, 1, 2, 0, 2, 3]);
-    this.mesh = new THREE.Mesh(
-      geo,
+    const [ax, ay] = shape.anchor;
+    const uniforms = {
+      uStill: { value: placeholder },
+      uVid: { value: placeholder },
+      uMix: { value: 0 },
+      uAspect: { value: 1 },
+      uHeight: { value: 1 },
+      uKey: { value: shape.key },
+      uCover: { value: shape.cover },
+      uGain: { value: shape.gain },
+      uGrow: { value: 0 },
+      // the farthest corner from the gem, in picture heights: where the growing front stops
+      uReach: { value: Math.max(...CORNERS.map(([u, v]) => Math.hypot((u - ax) * SWEEP_ASPECT, v - ay))) },
+      // how far its exit is from the gem (picture heights)
+      uVis: { value: Math.hypot((shape.exit[0] - ax) * SWEEP_ASPECT, shape.exit[1] - ay) },
+      uHole: { value: shape.hole },
+      uStir: { value: shape.stir },
+      uFlow: { value: shape.flow },
+      uPulse: { value: shape.pulse },
+      uCut: { value: 0 },
+      uTime: { value: 0 },
+      uR: { value: 0.5 },
+      uSeed: { value: seed },
+      uGem: { value: new THREE.Vector2() },
+      uAnchor: { value: new THREE.Vector2(ax, ay) },
+      uTurn: { value: new THREE.Vector2(1, 0) },
+      uCentre: { value: new THREE.Vector2() },
+      uPar: { value: new THREE.Vector2() },
+      uLay: { value: new THREE.Matrix4() },
+      uD0: { value: 12 },
+      uTan: { value: 0.4 },
+      uPush: { value: shape.push },
+      uSpine: { value: shape.spine.map(([v, w, lift]) => new THREE.Vector3(v, w, lift)) },
+    };
+    const mat = (extra: Partial<THREE.ShaderMaterialParameters>) =>
       new THREE.ShaderMaterial({
-        uniforms: {
-          uStill: { value: placeholder },
-          uVid: { value: placeholder },
-          uMix: { value: 0 },
-          uAspect: { value: 1 },
-          uHeight: { value: 1 },
-          uKey: { value: shape.key },
-          uCover: { value: shape.cover },
-          uGain: { value: shape.gain },
-          uGrow: { value: 0 },
-          uReach: { value: 2 },
-          uHole: { value: shape.hole },
-          uStir: { value: shape.stir },
-          uTime: { value: 0 },
-          uR: { value: 0.5 },
-          uSeed: { value: seed },
-          uGem: { value: new THREE.Vector2() },
-          uAnchor: { value: new THREE.Vector2(shape.anchor[0], shape.anchor[1]) },
-          uTurn: { value: new THREE.Vector2(1, 0) },
-          uCentre: { value: new THREE.Vector2() },
-        },
+        uniforms,
         vertexShader: SWEEP_VERT,
         fragmentShader: SWEEP_FRAG,
         side: THREE.DoubleSide,
         ...premultiplied,
-      }),
-    );
+        ...extra,
+      });
+    this.mesh = new THREE.Mesh(geo, mat({}));
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
-    // the farthest corner from the gem, in picture heights: where the growing front stops
-    const [ax, ay] = shape.anchor;
-    this.mesh.material.uniforms.uReach.value = Math.max(
-      ...CORNERS.map(([u, v]) => Math.hypot((u - ax) * SWEEP_ASPECT, v - ay)),
-    );
+    if (withDepth) {
+      // the same program; only its own cut differs (the other uniforms are the same objects, so they move together)
+      const twin = mat({ depthWrite: true, colorWrite: false });
+      twin.uniforms = { ...uniforms, uCut: { value: 0.45 } };
+      this.depth = new THREE.Mesh(geo, twin);
+      this.depth.frustumCulled = false;
+      this.depth.visible = false;
+      this.depth.renderOrder = 20;
+    } else this.depth = null;
   }
 
   /** Which pictures it shows: its still, and its clip once that has a frame (mix 0 still, 1 clip). */
@@ -691,29 +851,45 @@ class Sweep {
     u.uMix.value = clip ? (still ? mix : 1) : 0;
   }
 
+  hide() {
+    this.mesh.visible = false;
+    if (this.depth) this.depth.visible = false;
+  }
+
   /**
-   * Lay it for this frame: the gem's place on the screen (screen units: height -1 to 1), the mark's centre and gem
-   * radius there, how far it has grown (0 to 1) and how far the gem's depth is from the camera.
+   * Lay it for this frame: the gem's place on the screen (screen units: height -1 to 1), how far its depth is from
+   * the camera, how far it has grown (0 to 1), and the camera's parallax offset (metres, its right and up).
    */
-  place(view: SweepView, gem: THREE.Vector2, depth: number, grow: number, t: number) {
+  place(view: SweepView, gem: THREE.Vector2, depth: number, grow: number, t: number, par: THREE.Vector2) {
     const s = this.shape;
     const u = this.mesh.material.uniforms;
     u.uTime.value = t;
     u.uGrow.value = grow;
-    this.mesh.visible = grow > 0.001;
-    if (!this.mesh.visible) return;
+    const on = grow > 0.001;
+    this.mesh.visible = on;
+    if (this.depth) this.depth.visible = on;
+    if (!on) return;
     const a = (-(s.turn + s.narrow * view.narrow) * Math.PI) / 180;
     const c = Math.cos(a),
       sn = Math.sin(a);
-    // sized with the mark, then grown (to a limit) until it leaves the frame past its edge
-    const base = s.height * view.r * (view.upright ? 0.6 : 1);
-    const one = this.at(s.exit[0], s.exit[1], 1, gem, c, sn, V2A).sub(gem);
-    const m = 0.06;
+    const d0 = depth + SWEEP_BEHIND;
+    // sized with the mark, then grown (to a limit) until it leaves the frame past its edge; its exit is drawn nearer
+    // the viewer, so on the screen it lies further from the gem by d0 / (its depth)
+    const base = s.height * view.r * (view.upright ? 0.75 : 1);
+    const one = this.at(s.exit[0], s.exit[1], c, sn, V2A);
+    const reach = u.uReach.value as number;
+    const ea = Math.min(
+      1,
+      Math.hypot((s.exit[0] - s.anchor[0]) * SWEEP_ASPECT, s.exit[1] - s.anchor[1]) / reach,
+    );
+    const m = d0 / Math.max(SWEEP_NEAREST, d0 - s.push * ea ** SWEEP_BEND);
+    const edge = view.narrow > 0.5 ? s.edgeUpright : s.edge;
+    const e = 0.06;
     let need = 0;
-    if (s.edge === "left" && one.x < 0) need = (gem.x + view.aspect + m) / -one.x;
-    if (s.edge === "right" && one.x > 0) need = (view.aspect + m - gem.x) / one.x;
-    if (s.edge === "top" && one.y > 0) need = (1 + m - gem.y) / one.y;
-    if (s.edge === "bottom" && one.y < 0) need = (gem.y + 1 + m) / -one.y;
+    if (edge === "left" && one.x < 0) need = (-(view.aspect + e) - gem.x) / (one.x * m);
+    if (edge === "right" && one.x > 0) need = (view.aspect + e - gem.x) / (one.x * m);
+    if (edge === "top" && one.y > 0) need = (1 + e - gem.y) / (one.y * m);
+    if (edge === "bottom" && one.y < 0) need = (-(1 + e) - gem.y) / (one.y * m);
     const h = Math.min(base * s.grow, Math.max(base, need)) * (0.94 + 0.06 * this.lead);
     u.uHeight.value = h;
     u.uGem.value.set(gem.x, gem.y);
@@ -721,37 +897,31 @@ class Sweep {
     u.uAspect.value = view.aspect;
     u.uCentre.value.copy(view.centre);
     u.uR.value = view.r;
+    u.uD0.value = d0;
+    u.uTan.value = view.tan;
+    u.uPar.value.copy(par);
+    u.uLay.value.copy(view.camera.matrixWorld);
     u.uGain.value = s.gain * (0.72 + 0.28 * this.lead) ** 1.4;
-    // the carrier: the picture's corners, from just behind the gem toward the viewer at the far end
-    const reach = u.uReach.value as number;
-    // (no arrays or closures made here: it runs five times a frame)
-    for (let i = 0; i < 4; i++) {
-      const [pu, pv] = CORNERS[i];
-      this.at(pu, pv, h, gem, c, sn, V2B);
-      const far = Math.hypot((pu - s.anchor[0]) * SWEEP_ASPECT, pv - s.anchor[1]) / reach;
-      const z = Math.max(4, depth + 0.35 - s.push * far);
-      view.unproject(V2B.x / view.aspect, V2B.y, z, V3A);
-      this.pos[i * 3] = V3A.x;
-      this.pos[i * 3 + 1] = V3A.y;
-      this.pos[i * 3 + 2] = V3A.z;
-    }
-    (this.mesh.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
   }
 
-  /** The screen point of a picture point at height h, the picture turned by (c, sn) round its gem. */
-  private at(
-    pu: number,
-    pv: number,
-    h: number,
-    gem: THREE.Vector2,
-    c: number,
-    sn: number,
-    out: THREE.Vector2,
-  ) {
+  /** The screen offset from the gem of a picture point, per unit of picture height, as laid (spine included). */
+  private at(pu: number, pv: number, c: number, sn: number, out: THREE.Vector2) {
     const s = this.shape;
-    const lx = (pu - s.anchor[0]) * SWEEP_ASPECT * h;
-    const ly = -(pv - s.anchor[1]) * h;
-    return out.set(gem.x + c * lx - sn * ly, gem.y + sn * lx + c * ly);
+    const lx = (pu - s.anchor[0]) * SWEEP_ASPECT;
+    const ly = -(this.laidV(pu, pv) - this.laidV(s.anchor[0], s.anchor[1]));
+    return out.set(c * lx - sn * ly, sn * lx + c * ly);
+  }
+
+  /** The v a picture point is laid at (the vertex shader's laid(), in plain numbers). */
+  private laidV(pu: number, pv: number): number {
+    const sp = this.shape.spine;
+    const x = Math.min(1, Math.max(0, pu)) * 4;
+    const i = Math.min(Math.floor(x), 3);
+    const f = x - i;
+    const cv = sp[i][0] + (sp[i + 1][0] - sp[i][0]) * f;
+    const w = sp[i][1] + (sp[i + 1][1] - sp[i][1]) * f;
+    const lift = sp[i][2] + (sp[i + 1][2] - sp[i][2]) * f;
+    return cv + (pv - cv) * w - lift;
   }
 }
 /** The picture's corners (u, v). */
@@ -762,8 +932,6 @@ const CORNERS: readonly (readonly [number, number])[] = [
   [0, 1],
 ];
 const V2A = new THREE.Vector2();
-const V2B = new THREE.Vector2();
-const V3A = new THREE.Vector3();
 
 /** The camera's view as the streams need it this frame. */
 class SweepView {
@@ -773,6 +941,8 @@ class SweepView {
   narrow = 0;
   /** Gem radius on the screen, in screen units (the screen is 2 high). */
   r = 0.5;
+  /** Tangent of half the vertical field of view. */
+  tan = 0.4;
   readonly centre = new THREE.Vector2();
   private readonly v = new THREE.Vector3();
   private readonly up = new THREE.Vector3();
@@ -784,6 +954,7 @@ class SweepView {
     this.aspect = cam.aspect;
     this.upright = cam.aspect < 0.8;
     this.narrow = Math.min(1, Math.max(0, (1.3 - cam.aspect) / 0.6));
+    this.tan = Math.tan((cam.fov * Math.PI) / 360) / cam.zoom;
     // the gems' ring stands 1.15 m in front of the centre: its radius there, measured on the screen
     this.screen(this.up.copy(centre).setZ(centre.z + GEM_FRONT), this.centre);
     this.up.setFromMatrixColumn(cam.matrixWorld, 1).multiplyScalar(GEM_RING).add(centre);
@@ -801,13 +972,6 @@ class SweepView {
   screen(p: THREE.Vector3, out: THREE.Vector2): THREE.Vector2 {
     this.v.copy(p).project(this.camera);
     return out.set(this.v.x * this.aspect, this.v.y);
-  }
-
-  /** The world point under a screen point (NDC x, y) at a depth from the camera. */
-  unproject(x: number, y: number, depth: number, out: THREE.Vector3): THREE.Vector3 {
-    out.set(x, y, 0.5).applyMatrix4(this.camera.projectionMatrixInverse);
-    out.multiplyScalar(depth / -out.z);
-    return out.applyMatrix4(this.camera.matrixWorld);
   }
 }
 
@@ -1080,6 +1244,11 @@ export class Chaos {
   swirl = 1;
   /** The five big streams, from the gems out past the screen's edges. */
   private readonly sweeps: Sweep[];
+  private readonly sweepGeo: THREE.BufferGeometry;
+  /** The camera's parallax offset this frame (metres, its right and up), set by whoever moves the camera. */
+  readonly parallax = new THREE.Vector2();
+  /** Debug: the streams keep their last layout, so they can be looked at from another camera. */
+  freezeSweeps = false;
   private readonly view: SweepView | null;
   /** 0 to 1: how far the streams have grown out of their gems. */
   private grown = 0;
@@ -1203,11 +1372,15 @@ export class Chaos {
     const order = [2, 4, 1, 3, 0];
     // the big streams: over the dust disc, under the loose pieces and the gems
     this.view = camera ? new SweepView(camera) : null;
-    this.sweeps = SWEEPS.map((shape, i) => new Sweep(shape, tex.glow, i * 1.7 + 0.3));
+    // one bent grid carries all five; phones get a coarser one and no depth twin (they have no depth of field)
+    const lite = density < 1;
+    this.sweepGeo = lite ? sweepGrid(24, 12) : sweepGrid(40, 20);
+    this.sweeps = SWEEPS.map((shape, i) => new Sweep(shape, tex.glow, i * 1.7 + 0.3, this.sweepGeo, !lite));
     order.forEach((i, n) => {
-      const mesh = this.sweeps[i].mesh;
+      const { mesh, depth } = this.sweeps[i];
       mesh.renderOrder = 2 + n * 0.05;
       this.group.add(mesh);
+      if (depth) this.group.add(depth);
     });
     this.streams = KINDS.map((k, i) => new Stream(k, tex.elements[i], density, mulberry32(100 + i)));
     order.forEach((i, n) => {
@@ -1302,9 +1475,10 @@ export class Chaos {
     this.clips?.dispose();
     this.clips = null;
     for (const t of this.stillPics) t?.dispose();
+    this.sweepGeo.dispose();
     for (const s of this.sweeps) {
-      s.mesh.geometry.dispose();
       s.mesh.material.dispose();
+      s.depth?.material.dispose();
     }
   }
 
@@ -1345,10 +1519,11 @@ export class Chaos {
     // once the big streams carry the picture, the loose painted pieces are only a few small accents
     f.loose = 1 - 0.96 * this.calm;
     for (const s of this.streams) s.mesh.material.uniforms.uSizeK.value = 1 - 0.55 * this.calm;
-    // the streams grow out of the gems once they are nearly home, over about 1.2 s
+    // the streams grow out of the gems once they are nearly home, over about 1.2 s: a little faster at first, as their
+    // far parts come toward the viewer and so cross more of the screen for each step along the picture, landing softly
     if (this.calm < 0.01) this.grown = 0;
     else if (this.calm > 0.15) this.grown = Math.min(1, this.grown + dt / 1.2);
-    const grow = this.grown * this.grown * (3 - 2 * this.grown);
+    const grow = this.grown * (1.5 - 0.5 * this.grown);
     this.clips?.step(dt, this.burst > 0.5, grow);
     this.view?.update(this.center);
     this.sweeps.forEach((s, i) => {
@@ -1360,10 +1535,12 @@ export class Chaos {
       const want = this.hover < 0 ? 1 : this.hover === i ? 1.6 : 0.6;
       s.lead += (want - s.lead) * Math.min(1, dt * 4);
       const view = this.view;
-      if (view && (still || (live && (clip?.mix ?? 0) > 0.5))) {
+      if (this.freezeSweeps) {
+        // left as laid
+      } else if (view && (still || (live && (clip?.mix ?? 0) > 0.5))) {
         view.screen(this.orbs[i], this.gemAt);
-        s.place(view, this.gemAt, view.depth(this.orbs[i]), grow, t);
-      } else s.mesh.visible = false;
+        s.place(view, this.gemAt, view.depth(this.orbs[i]), grow, t, this.parallax);
+      } else s.hide();
       // the stream's light sits a quarter-turn on from its gem, a little in front, and flickers with it
       const gx = this.orbs[i].x - this.center.x,
         gy = this.orbs[i].y - this.center.y;

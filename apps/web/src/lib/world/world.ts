@@ -427,6 +427,10 @@ export class World {
       this.room.hover = this.hud.phase === "hall" ? this.mark.hovered : -1;
       this.room.update(dt, t);
       this.chaos.hover = this.hud.phase === "hall" ? this.mark.hovered : -1;
+      this.chaos.parallax.set(
+        this.smoothPointer.x * this.parallax,
+        this.smoothPointer.y * this.parallax * 0.6,
+      );
       this.mark.group.updateMatrixWorld();
       for (let i = 0; i < 5; i++) this.mark.orbWorld(i, this.chaos.orbs[i]);
       this.chaos.update(dt);
