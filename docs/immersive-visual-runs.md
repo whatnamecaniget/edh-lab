@@ -178,6 +178,25 @@ five element tablets and carved walls for the hall; animated element streams. Co
 
 (newest first; one entry per run)
 
+### 2026-12-14, Runs 13 and 14: tablet visibility and tuning, sculpted clasps (draft commits 15039bf, 462ee91; 75148a8, 8ed1d33)
+
+- Run 13 (Fable builder, Sonnet reviewer): the five tablet bays now form an apse (inner pair 25.9 degrees, outer pair 50.3 from the middle bay, the
+  other seven 32.4 each; wings keep twelve even bays), so R, G, U, B show between the pillars (medallion 70 to 100 percent clear at 1440 and 1920; before
+  4 to 40 percent for the outer two). W stays behind the mark (3 to 9 percent): reviewer recommends accepting it as the unseen keystone or giving W's hover
+  an effect on the arch crown. Tablet shader retuned for the new circuit: runes from both ends inward, up the central channel, round the ring, over the
+  arch and down the sides, then the motif; dormant darkening removed; hover burn is a thin wire; reviewer fixed the flare using the full mask (neon tube on
+  green) in 462ee91. Weak: U reads periwinkle, G borders on neon, piers between tablets slim (0.5 m) and only line up from the hall axis, upright phone shows
+  no side tablets.
+- Run 14 (Fable builder, Sonnet reviewer): the twelve flat plates became one sculpted clasp (instanced, 5.8k triangles each, 70k in all; built from
+  `edh-lab-art/hall-clasp/clasp-top.png` by `visual-runs/run14/build-clasp.py`: bevelled plate, knotwork normal map, AO/roughness/metalness map, garnet
+  boss, bar bent to the lip). Reviewer added a hue lock so blue hover light does not turn them olive (8ed1d33). OWNER'S VERDICT after seeing it live:
+  much too big, no shading, bright yellow for no reason: fix round 14b ordered (about half the size, match the pillar ropes' luminance and hue within
+  15 percent, no self-glow). The Fable limit hit during this round (resets 6am Europe/Warsaw): later builders run on Sonnet.
+- Queued and agreed: floor F1 (concentric flagstone courses, border band, plinths under every pillar; reference `hall-ref3/floor-F1-rings.png`, tile
+  `hall-floor2/flags.png`), the portal entrance (`hall-ref3/gate-G1-portal.png`: vestibule, thick arched portal, steps, flagstones continuing into the hall;
+  entrance pillars must use the same E2 pillar as the hall) replacing the placeholder arches and floor seen before the click.
+- Credits left 141.69.
+
 ### 2026-12-14, Runs 12 and tablet redesign: E2 pillars, glow-designed tablets (draft commits 2112405, 99935d8)
 
 - Owner's notes: the old pillar base and top were empty, the gold rings flat; pillars should take the place of the chosen reference's pillars, with
