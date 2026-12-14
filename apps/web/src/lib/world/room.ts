@@ -1619,7 +1619,10 @@ const DOOR_PARS = /* glsl */ `
           // lit: the front passes with a hot head, then the runes keep running
           float since = ig - T;
           float lit = smoothstep(0.0, 0.12, since) * step(0.0, ig);
-          float head = exp(-pow((since - 0.05) / 0.07, 2.0)) * step(0.0, ig);
+          // squared by hand: pow() of a negative base is undefined in GLSL (NaN on some GPUs), and since is negative
+          // until the front arrives
+          float hx = (since - 0.05) / 0.07;
+          float head = exp(-hx * hx) * step(0.0, ig);
           float run = 0.72 + 0.28 * sin(path * 9.0 - t * 5.0);
           float on = lit * uDoorB.x * run;
           vec3 gold = vec3(1.0, 0.68, 0.3);
@@ -1629,7 +1632,7 @@ const DOOR_PARS = /* glsl */ `
           c += albedo * gold * halo * (on * 1.6 + breath * 0.6);
           // the seam's leak: hall light through the gap, hugging both edges
           float ax = abs(X);
-          c += vec3(1.0, 0.66, 0.32) * uDoorB.y * (exp(-ax / 0.018) * 0.9 + exp(-ax / 0.09) * 0.18) * (0.75 + 0.25 * smoothstep(5.5, 1.0, Y));
+          c += vec3(1.0, 0.66, 0.32) * uDoorB.y * (exp(-ax / 0.018) * 0.9 + exp(-ax / 0.09) * 0.18) * (1.0 - 0.25 * smoothstep(1.0, 5.5, Y));
           // a soft key from the front and above, so the carving reads in a porch with no light of its own
           vec3 key = normalize(vec3(-0.3, 0.55, 0.78));
           c += albedo * uDoorB.z * (0.3 + 0.7 * max(dot(nrm, key), 0.0)) * (0.8 + 0.2 * smoothstep(0.6, 6.0, Y));
@@ -2635,7 +2638,13 @@ export class Room extends Chamber {
     dgeo.setAttribute("aData", new THREE.BufferAttribute(data, 3));
     const dust = new THREE.Points(dgeo, this.motes.material.clone());
     dust.frustumCulled = false;
-    dust.onBeforeRender = this.motes.onBeforeRender;
+    // its own point scale (the hall motes' hook would set theirs, leaving this clone's at its first value)
+    const buf = new THREE.Vector2();
+    dust.onBeforeRender = (renderer) => {
+      const target = renderer.getRenderTarget();
+      dust.material.uniforms.uHalfH.value =
+        (target ? target.height : renderer.getDrawingBufferSize(buf).y) / 2;
+    };
     g.add(dust);
     this.doors = { leaves, discs, glow, slit, leak, pool, rim: rimMat, fan, dust };
   }
