@@ -192,6 +192,9 @@ const CLASP_GLOW = 0.17;
 const CLASP_GOLD = 0xffffff;
 const CLASP_WARM = 0xffd08c;
 const CLASP_RELIEF = 1.4;
+/** How far a clasp's lit gold is held to its own hue (so a coloured light from a gem under the pointer cannot turn it olive), and that hue. */
+const CLASP_HUE_LOCK = 0.5;
+const CLASP_HUE = 0xffb35a;
 
 /**
  * The ritual pit in the middle of the hall, in metres from the floor's centre and down from its surface. The floor
@@ -921,6 +924,22 @@ export function floorWithCircle(tex: Textures, radius = 26, circleSize = 13, pit
       emissive: CLASP_WARM,
       emissiveIntensity: CLASP_GLOW,
     });
+    // the hall's coloured lights (a gem under the pointer) shade the metal but must not turn it: its lit colour keeps its
+    // brightness and goes back toward gold, the garnet (not metal) excepted. Built with the material, at start-up
+    const hue = new THREE.Color(CLASP_HUE);
+    const tone = `vec3(${hue.r.toFixed(4)}, ${hue.g.toFixed(4)}, ${hue.b.toFixed(4)})`;
+    metal.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <opaque_fragment>",
+        `{
+          const vec3 w = vec3(0.2126, 0.7152, 0.0722);
+          vec3 gold = ${tone};
+          outgoingLight = mix(outgoingLight, gold * (dot(outgoingLight, w) / dot(gold, w)), ${CLASP_HUE_LOCK.toFixed(2)} * metalnessFactor);
+        }
+        #include <opaque_fragment>`,
+      );
+    };
+    metal.customProgramCacheKey = () => "clasp-gold";
     if (relief) {
       metal.normalMap = relief;
       metal.normalScale.set(CLASP_RELIEF, CLASP_RELIEF);
