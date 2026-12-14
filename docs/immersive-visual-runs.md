@@ -178,6 +178,31 @@ five element tablets and carved walls for the hall; animated element streams. Co
 
 (newest first; one entry per run)
 
+### 2026-12-14, Runs 15 to 18: floor, entrance, streams like reference 4 (draft commits 12d6228, 8dd44cd, 304e99d; 1269694; bc41c14, 1ae7602, e80c62a, fea9205)
+
+- Run 15 (floor, Opus builder): concentric flagstone courses round the pit (baked picture from build-floor.py), a square plinth under each of the 12 pillars with finer
+  paving and contact shade, a moulded base course where wall meets floor, columns raised 0.32 m. 15b: per-slab variation, thin warm joints, neutralised colour
+  (B/R 1.23 to 1.07). 15c: slabs cut whole from NEW generated stone (`hall-floor3/`: flags-A-warm, flags-B-basalt, setts-C-small, 6 credits), brighter (TEMPLE_LEVEL 0.25);
+  clasps recoloured to worn pale gold with the knotwork's hue (34 to 40). Weak: still cooler and flatter than F1 (right side teal under the blue tablet's light), setts barely
+  show, rings read weakly; TEMPLE_ENV is dead code (three ignores it when the scene has an environment map). Download 3.05 MB desktop, 0.66 MB lite.
+- Run 17 (entrance): the gate camera was OUTSIDE the rotunda looking through a bay (wall drawn BackSide): answer to the owner's question 'one room or two': one rotunda, now a
+  real stone porch (ashlar walls, vault, flagstone floor, 4 steps) and a thick arched portal (three rings, gold line) cut through bay 3, two E2 columns at 0.46 scale; gate camera
+  moved to (0, 3.4, 32.5) looking at (0, 3.1, 0): the dolly is 17.4 m instead of 13.4 m (about 33 percent faster), the break still lands at 2.8 s. Reviewer: accepted. Weak vs G1:
+  arch rings flat/dark, opening sides near black, porch floor a flat wash, steps barely show. The OWNER THEN ASKED FOR ENCHANTED STONE DOORS in the portal (a carved double door with an
+  enchanted circle in the middle: the button pushes, runes light and move, the doors open on the core exploding); references made in `hall-ref4/` (D1 closed with a pentagram disc,
+  D2 big sigil, D3 opening), waiting for his pick; he also called the reveal's light 'a flat tint' and the entrance texture 'rather bad'.
+- The 2 s 'cold-load stall' seen in some runs was Vite's hot reload during measurements (42 cold runs never showed it): not a real-visitor problem. Smaller finds to harden:
+  the foil kit's shader takes 2.7 to 4.1 s to compile on a cold profile (a forced loop unroll, warning X3550), and Space pressed within 0.5 s of the gate gives 90 to 250 ms frames.
+- Run 16 follow-up: light and growth clips regenerated with stronger motion (12.5 credits); fire's breath repeats in step with the other clips (stagger option).
+- Run 18 (streams like reference 4): the owner was right that Run 16 only animated the thin ring-hugging ribbons and that the old particles buried them. The five streams were EXTRACTED from
+  reference 4 onto black (`streams-v2/`, 10 credits) and animated (Kling frames mode, 31.25 credits); five camera-facing quads grow out of the gems at 6.6 to 7.8 s after the key press and
+  run to the screen edges; the old ribbons are deleted, the painted disc pieces cut to 4 percent of births and 45 percent of size once the streams are out; hover swell; stills fallback.
+  +0.17 MB download, +0.2 ms/frame, one more program (68). Reviewer (fea9205 removed ~55 per-frame allocations in Sweep.place): clearly closer to reference 4; weak: the streams read as flat
+  pictures and do not come toward the camera, light barely moves (0.25/255 per frame) and shadow only faintly, the light stream starts about 80 px from its gem, green and shadow are thinner than
+  the reference, clips look soft at 1920+, portrait gets stubs, the depth blur also softens the streams on the far wall. Depth-of-field also explains the blurry outer tablets (uRange 6 to 13 m
+  in aimFinish, world.ts): the owner's idea is a rack focus on hover.
+- Credits left 59.69.
+
 ### 2026-12-14, Runs 13 and 14: tablet visibility and tuning, sculpted clasps (draft commits 15039bf, 462ee91; 75148a8, 8ed1d33)
 
 - Run 13 (Fable builder, Sonnet reviewer): the five tablet bays now form an apse (inner pair 25.9 degrees, outer pair 50.3 from the middle bay, the
