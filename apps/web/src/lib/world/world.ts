@@ -101,8 +101,12 @@ export class World {
   private readonly pointer = new THREE.Vector2(0, 0);
   private readonly smoothPointer = new THREE.Vector2(0, 0);
   private readonly raycaster = new THREE.Raycaster();
-  private camPos = new THREE.Vector3(0, 5.5, 28);
-  private camTarget = new THREE.Vector3(0, 3.6, 0);
+  /**
+   * The gate: in the vestibule (room.ts, ENTRANCE), looking through the portal at the sealed core; the entry walks
+   * from here through the portal to the hall's view in the same 4.2 s.
+   */
+  private camPos = new THREE.Vector3(0, 3.4, 32.5);
+  private camTarget = new THREE.Vector3(0, 3.1, 0);
   private parallax = 0.35;
   private readonly foil: FoilKit | null;
   private mark!: Mark;

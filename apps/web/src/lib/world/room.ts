@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { GOLD, MANA, runesFor, strokeRune } from "./fx";
 import type { Textures } from "./hall";
 import { ORB_ANGLES, ORB_KEYS, PIT } from "./hall";
@@ -977,7 +978,7 @@ class Quads {
  * course where the piers and the arches' legs meet the floor and round the foot of the wall drum. Nothing of it
  * stands in front of a tablet. Its uvs are in the atlas of build-base.py.
  */
-function seatGeometry(bays: readonly number[], span: number): THREE.BufferGeometry {
+function seatGeometry(bays: readonly number[], span: number, entrance = false): THREE.BufferGeometry {
   const q = new Quads();
   const up = new THREE.Vector3(0, 1, 0);
   for (let i = 0; i < BAYS; i++) {
@@ -1053,6 +1054,8 @@ function seatGeometry(bays: readonly number[], span: number): THREE.BufferGeomet
     const len = dir.length();
     dir.normalize();
     const am = (a0 + a1) / 2;
+    // none in the portal: the drum is cut through there, and the vestibule has a base course of its own
+    if (entrance && Math.sin(am) > 0 && Math.abs(Math.cos(am) * R) < ENTRANCE.vHalf + 0.5) continue;
     q.run(
       BASE_PROFILE,
       p0,
@@ -1064,7 +1067,438 @@ function seatGeometry(bays: readonly number[], span: number): THREE.BufferGeomet
       (k * 0.29) % 0.5,
     );
   }
+  if (entrance) porchSeat(q);
   return q.build();
+}
+
+/**
+ * The entrance's share of the seat (see ENTRANCE): a plinth under each of its pillars, the steps down from the
+ * vestibule's floor into the hall with their nosings cut back, and the base course along the vestibule's walls.
+ */
+function porchSeat(q: Quads): void {
+  const E = ENTRANCE;
+  const s = E.pillarS;
+  const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  const up = V(0, 1, 0);
+  const profile = PLINTH_PROFILE.map(([o, y]) => [o * s, E.floor + y * s] as [number, number]);
+  const h = PLINTH_PROFILE[PLINTH_PROFILE.length - 1][0];
+  for (const sx of [-1, 1]) {
+    const mid = V(sx * E.pillarX, 0, E.pillarZ);
+    const radial = V(1, 0, 0),
+      across = V(0, 0, 1);
+    const sides: [THREE.Vector3, THREE.Vector3][] = [
+      [radial, across],
+      [across, radial.clone().negate()],
+      [radial.clone().negate(), across.clone().negate()],
+      [across.clone().negate(), radial],
+    ];
+    sides.forEach(([out, along], k) => {
+      q.run(profile, mid, along, out, 3.9 * s, ((k + (sx > 0 ? 1 : 2)) % 4) * 128, 3.9 * s, 0, true);
+    });
+    const corner = (a: number, b: number) =>
+      mid
+        .clone()
+        .addScaledVector(radial, a * s)
+        .addScaledVector(across, b * s)
+        .setY(E.floor + PLINTH_TOP * s);
+    const tuv = (a: number, b: number): [number, number] => [
+      (0.25 * (a + 1.95)) / 3.9,
+      (0.25 * (b + 1.95)) / 3.9,
+    ];
+    q.add([corner(-h, -h), corner(h, -h), corner(h, h), corner(-h, h)], up, [
+      tuv(-h, -h),
+      tuv(h, -h),
+      tuv(h, h),
+      tuv(-h, h),
+    ]);
+  }
+  // the steps, lowest first: riser, a chamfered nosing, tread
+  const cut = 0.04;
+  for (let k = 1; k <= E.steps; k++) {
+    const y0 = (E.floor * (k - 1)) / E.steps,
+      y1 = (E.floor * k) / E.steps;
+    const z = E.zIn + 0.05 + (k - 1) * E.tread;
+    const profile: [number, number][] = [
+      [0, y0 - 0.02],
+      [0, y1 - cut],
+      [-cut, y1],
+      [-E.tread, y1],
+    ];
+    q.run(profile, V(-E.half, 0, z), V(1, 0, 0), V(0, 0, -1), 2 * E.half, ((k + 1) % 4) * 128, 3.9, k * 0.23);
+  }
+  // the base course along the vestibule's walls and across the portal's face either side of the rings
+  const base = BASE_PROFILE.map(([o, y]) => [o, E.floor - 0.02 + y] as [number, number]);
+  const outer = E.half + E.orders * E.orderW + RING_BEVEL;
+  for (const sx of [-1, 1]) {
+    q.run(
+      base,
+      V(sx * E.vHalf, 0, E.zOut),
+      V(0, 0, 1),
+      V(-sx, 0, 0),
+      E.zBack - E.zOut,
+      512 + 128 * (sx > 0 ? 1 : 0),
+      4,
+      0.07,
+    );
+    q.run(
+      base,
+      V(sx * E.vHalf, 0, E.zOut),
+      V(-sx, 0, 0),
+      V(0, 0, 1),
+      E.vHalf - outer,
+      640 - 128 * (sx > 0 ? 1 : 0),
+      4,
+      0.31,
+    );
+  }
+}
+
+/**
+ * The entrance (the owner's pick, hall-ref3/gate-G1-portal). The gate looks from a short stone vestibule through a thick
+ * round-arched portal cut through the wall drum in the bay on the +z side (bay 3, at 90 degrees once the apse is
+ * spaced): one rotunda, with a porch built against its wall, so the hall seen through the portal is the room the camera
+ * then walks into. Metres; the hall floor is 0, +z runs out toward the vestibule.
+ */
+export const ENTRANCE = {
+  bay: 3,
+  /** The opening: half its width, and the height its round arch springs from. */
+  half: 2.4,
+  spring: 3.75,
+  /** The portal's wall: from just behind the hall's own arch in this bay out to its face in the vestibule. */
+  zIn: 19.1,
+  zOut: 21.7,
+  /** The arch rings round the opening, innermost deepest: how many, how wide each is, how far each steps back. */
+  orders: 3,
+  orderW: 0.26,
+  orderStep: 0.17,
+  /** The vestibule: half its width, where it ends, the height its vault springs from, its floor. */
+  vHalf: 6.2,
+  zBack: 35,
+  vSpring: 7.4,
+  floor: 0.6,
+  /** Four steps of 0.15 down into the hall: how deep each tread is. */
+  steps: 4,
+  tread: 0.34,
+  /** The two pillars flanking the portal (the hall's own column, smaller): across, along, and their size. */
+  pillarX: 4.25,
+  pillarZ: 23.2,
+  pillarS: 0.46,
+} as const;
+
+/** The bevelled edge of the arch rings and the portal's opening: how far it rounds over. */
+const RING_BEVEL = 0.06;
+/** How large the ashlar picture is on the vestibule's walls (metres): courses about 0.7 m, a block about 1.4 m. */
+const PORCH_ASHLAR = 5.6;
+/** Where its course of runes runs, metres above the vestibule's floor. */
+const PORCH_RUNES = 2.6;
+/** The flagstone picture's size on the vestibule floor (metres): slabs about 1.3 m, as on every floor. */
+const PORCH_FLAGS = 10.4;
+/**
+ * How much of the core's light the portal throws onto its reveal and the vestibule's floor (additive glow pictures on
+ * the stone: no light of its own), at the gate and at most once the hall is awake.
+ */
+const SPILL_REST = 0.24;
+const SPILL_LIT = 0.22;
+/**
+ * The vestibule's stone, by colour over its picture: its walls a little lighter than the hall's (0x879cb5: they are near
+ * and out of the hall's fog, and the same grade), the deep reveal in shade, the arch rings dressed stone lighter than
+ * the walls (the hall's arches are 0x44413f).
+ */
+const PORCH_WALL = 0x9aaec6;
+const PORCH_REVEAL = 0x5c6878;
+const PORCH_DRESSED = 0x7a756e;
+/** The innermost ring's colour: the dressed stone warmed and lightened by the hall's light coming through. */
+const PORCH_RING_LIT = 0xb09474;
+/** How light the vestibule's flagstones are (linear, against their picture): near the hall's temple floor. */
+const PORCH_FLOOR = 0.55;
+
+/** An arched opening's outline: up one side from `yb`, over the round arch of radius `r` springing at `spring`, down the other. */
+function archOutline(path: THREE.Path, r: number, yb: number, spring: number, segs: number): void {
+  path.moveTo(-r, yb);
+  path.lineTo(-r, spring);
+  for (let i = 1; i <= segs; i++) {
+    const a = Math.PI - (i / segs) * Math.PI;
+    path.lineTo(Math.cos(a) * r, spring + Math.sin(a) * r);
+  }
+  path.lineTo(r, yb);
+}
+
+/** Uvs in metres for an extruded wall: its faces by x and y; a jamb by depth and height, a soffit by x and depth. */
+const metreUV = {
+  generateTopUV(_g: THREE.ExtrudeGeometry, v: number[], a: number, b: number, c: number): THREE.Vector2[] {
+    return [a, b, c].map((i) => new THREE.Vector2(v[i * 3], v[i * 3 + 1]));
+  },
+  generateSideWallUV(
+    _g: THREE.ExtrudeGeometry,
+    v: number[],
+    a: number,
+    b: number,
+    c: number,
+    d: number,
+  ): THREE.Vector2[] {
+    const upright = Math.abs(v[b * 3 + 1] - v[a * 3 + 1]) > Math.abs(v[b * 3] - v[a * 3]);
+    return [a, b, c, d].map((i) =>
+      upright ? new THREE.Vector2(v[i * 3 + 2], v[i * 3 + 1]) : new THREE.Vector2(v[i * 3], v[i * 3 + 2]),
+    );
+  },
+};
+
+/** One extruded piece of the portal, from `z0` to `z1`, without its material groups (so pieces merge). */
+function extrude(
+  shape: THREE.Shape,
+  z0: number,
+  z1: number,
+  opts: THREE.ExtrudeGeometryOptions,
+): THREE.BufferGeometry {
+  const g = new THREE.ExtrudeGeometry(shape, { ...opts, depth: z1 - z0 });
+  g.translate(0, 0, z0);
+  g.clearGroups();
+  return g;
+}
+
+/**
+ * The entrance's stone, as four shapes: the ashlar (the portal's wall with its deep reveal, the vestibule's side and
+ * back walls), the dressed stone (the stepped arch rings, the pillars' imposts, a rib across the vault), the aged gold
+ * line along the arch, and the vault.
+ */
+function entranceGeometry(lite: boolean): {
+  reveal: THREE.BufferGeometry;
+  ashlar: THREE.BufferGeometry;
+  /** The arch rings, innermost first. */
+  rings: THREE.BufferGeometry[];
+  dressed: THREE.BufferGeometry;
+  gold: THREE.BufferGeometry;
+  vault: THREE.BufferGeometry;
+} {
+  const E = ENTRANCE;
+  const segs = lite ? 18 : 36;
+  const top = E.vSpring + E.vHalf + 0.4;
+  const zMouth = E.zOut - (E.orders + 1) * E.orderStep;
+  const outer = E.half + E.orders * E.orderW;
+  const block = (hole: number, z0: number, z1: number) => {
+    const s = new THREE.Shape();
+    s.moveTo(-E.vHalf - 0.3, -0.2);
+    s.lineTo(E.vHalf + 0.3, -0.2);
+    s.lineTo(E.vHalf + 0.3, top);
+    s.lineTo(-E.vHalf - 0.3, top);
+    s.lineTo(-E.vHalf - 0.3, -0.2);
+    const h = new THREE.Path();
+    archOutline(h, hole, -0.1, E.spring, segs);
+    h.lineTo(-hole, -0.1);
+    s.holes.push(h);
+    return extrude(s, z0, z1, { bevelEnabled: false, UVGenerator: metreUV });
+  };
+  // the deep reveal through the drum, and the wall's face round the outermost ring
+  const reveal = block(E.half, E.zIn, zMouth);
+  const ashlar: THREE.BufferGeometry[] = [block(outer, zMouth, E.zOut)];
+  // the vestibule's side walls and its back wall, their faces inward, uvs in metres
+  const q = new Quads();
+  const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  for (const sx of [-1, 1]) {
+    const x = sx * E.vHalf;
+    const p = [
+      V(x, E.floor - 0.1, E.zOut - 0.05),
+      V(x, E.floor - 0.1, E.zBack),
+      V(x, E.vSpring, E.zBack),
+      V(x, E.vSpring, E.zOut - 0.05),
+    ];
+    q.add(
+      p,
+      V(-sx, 0, 0),
+      p.map((c) => [c.z, c.y] as [number, number]),
+    );
+  }
+  const back = [
+    V(-E.vHalf, E.floor - 0.1, E.zBack),
+    V(E.vHalf, E.floor - 0.1, E.zBack),
+    V(E.vHalf, top, E.zBack),
+    V(-E.vHalf, top, E.zBack),
+  ];
+  q.add(
+    back,
+    V(0, 0, -1),
+    back.map((c) => [c.x, c.y] as [number, number]),
+  );
+  ashlar.push(q.build());
+
+  // the arch rings: each a band round the opening, its edges rounded over, each further out standing further forward
+  const dressed: THREE.BufferGeometry[] = [];
+  const rings: THREE.BufferGeometry[] = [];
+  for (let k = 1; k <= E.orders; k++) {
+    const r0 = E.half + (k - 1) * E.orderW,
+      r1 = r0 + E.orderW;
+    const s = new THREE.Shape();
+    archOutline(s, r1, E.floor - 0.06, E.spring, segs);
+    s.lineTo(r0, E.floor - 0.06);
+    s.lineTo(r0, E.spring);
+    for (let i = 1; i <= segs; i++) {
+      const a = (i / segs) * Math.PI;
+      s.lineTo(Math.cos(a) * r0, E.spring + Math.sin(a) * r0);
+    }
+    s.lineTo(-r0, E.floor - 0.06);
+    s.lineTo(-r1, E.floor - 0.06);
+    const face = E.zOut - (E.orders - k + 1) * E.orderStep;
+    rings.push(
+      extrude(s, zMouth, face - RING_BEVEL, {
+        bevelEnabled: true,
+        bevelThickness: RING_BEVEL,
+        bevelSize: RING_BEVEL,
+        bevelSegments: lite ? 1 : 3,
+        UVGenerator: metreUV,
+      }),
+    );
+  }
+  // over each pillar an impost to the side wall, and a plain rib across the vault between the two
+  const capTop = E.floor + (PLINTH_TOP + 12.72) * E.pillarS;
+  for (const sx of [-1, 1]) {
+    const x0 = E.pillarX - 0.95 * E.pillarS * 1.6,
+      x1 = E.vHalf + 0.05;
+    const box = new THREE.BoxGeometry(x1 - x0, E.vSpring - capTop + 0.02, 1.5 * E.pillarS * 2.2);
+    box.translate((sx * (x0 + x1)) / 2, (capTop + E.vSpring) / 2, E.pillarZ);
+    const uv = box.getAttribute("uv");
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (x1 - x0), uv.getY(i) * 0.9);
+    dressed.push(box.toNonIndexed());
+  }
+  const rib = new THREE.Shape();
+  archOutline(rib, E.vHalf + 0.05, E.vSpring - 0.01, E.vSpring, segs);
+  rib.lineTo(E.vHalf - 0.45, E.vSpring - 0.01);
+  for (let i = 0; i <= segs; i++) {
+    const a = (i / segs) * Math.PI;
+    rib.lineTo(Math.cos(a) * (E.vHalf - 0.45), E.vSpring + Math.sin(a) * (E.vHalf - 0.45));
+  }
+  rib.lineTo(-E.vHalf - 0.05, E.vSpring - 0.01);
+  dressed.push(
+    extrude(rib, E.pillarZ - 0.7, E.pillarZ + 0.7, {
+      bevelEnabled: true,
+      bevelThickness: RING_BEVEL,
+      bevelSize: RING_BEVEL,
+      bevelSegments: lite ? 1 : 2,
+      UVGenerator: metreUV,
+    }),
+  );
+
+  // a thin line of aged gold in the step between the second ring and the outermost
+  const rg = E.half + 2 * E.orderW - RING_BEVEL - 0.03;
+  const zg = E.zOut - 2 * E.orderStep + 0.035;
+  const pts: THREE.Vector3[] = [];
+  const yb = E.floor + 0.02;
+  for (let i = 0; i <= 4; i++) pts.push(V(-rg, yb + ((E.spring - yb) * i) / 4, zg));
+  for (let i = 1; i < segs * 2; i++) {
+    const a = Math.PI - (i / (segs * 2)) * Math.PI;
+    pts.push(V(Math.cos(a) * rg, E.spring + Math.sin(a) * rg, zg));
+  }
+  for (let i = 0; i <= 4; i++) pts.push(V(rg, E.spring - ((E.spring - yb) * i) / 4, zg));
+  const gold = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), lite ? 90 : 180, 0.03, 6, false);
+
+  // the vault: half a cylinder along the vestibule, seen from inside
+  const vault = new THREE.CylinderGeometry(
+    E.vHalf,
+    E.vHalf,
+    E.zBack - E.zOut + 0.2,
+    lite ? 16 : 28,
+    1,
+    true,
+    -Math.PI / 2,
+    Math.PI,
+  );
+  vault.rotateX(-Math.PI / 2);
+  vault.translate(0, E.vSpring, (E.zOut + E.zBack) / 2);
+
+  return {
+    reveal,
+    rings,
+    ashlar: mergeGeometries(ashlar.map((g) => (g.index ? g.toNonIndexed() : g))) as THREE.BufferGeometry,
+    dressed: mergeGeometries(dressed.map((g) => (g.index ? g.toNonIndexed() : g))) as THREE.BufferGeometry,
+    gold,
+    vault,
+  };
+}
+
+/** The vestibule's floor: flagstones from the top of the steps out to its back wall. */
+function porchFloorGeometry(): THREE.BufferGeometry {
+  const E = ENTRANCE;
+  const z0 = E.zIn + 0.05 + E.steps * E.tread;
+  const g = new THREE.PlaneGeometry(2 * E.vHalf, E.zBack - z0);
+  g.rotateX(-Math.PI / 2);
+  g.translate(0, E.floor, (z0 + E.zBack) / 2);
+  const uv = g.getAttribute("uv");
+  const pos = g.getAttribute("position");
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / PORCH_FLAGS, -pos.getZ(i) / PORCH_FLAGS);
+  return g;
+}
+
+/**
+ * The core's light thrown out through the portal, as glow pictures lying on the stone: a pool on the landing and the
+ * vestibule's floor, brightest at the mouth, and a wash on each side of the reveal, brightest at the hall's end.
+ */
+function spillGeometry(): THREE.BufferGeometry {
+  const E = ENTRANCE;
+  const pos: number[] = [],
+    uv: number[] = [];
+  const quad = (c: THREE.Vector3[], t: [number, number][]) => {
+    for (const i of [0, 1, 2, 0, 2, 3]) {
+      pos.push(c[i].x, c[i].y, c[i].z);
+      uv.push(t[i][0], t[i][1]);
+    }
+  };
+  const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  // the pool: the glow's middle at the mouth, out to 6 m and a little wider than the opening
+  const z0 = E.zIn + 0.06 + E.steps * E.tread;
+  const zc = E.zOut - 0.4,
+    w = E.half * 1.9,
+    l = 6.5;
+  const fu = (x: number) => 0.5 + x / (2 * w),
+    fv = (z: number) => 0.5 + (z - zc) / (2 * l);
+  const y = E.floor + 0.006;
+  quad(
+    [V(-w, y, z0), V(-w, y, zc + l), V(w, y, zc + l), V(w, y, z0)],
+    [
+      [fu(-w), fv(z0)],
+      [fu(-w), fv(zc + l)],
+      [fu(w), fv(zc + l)],
+      [fu(w), fv(z0)],
+    ],
+  );
+  // the reveal's sides: from the hall's end to the mouth, brightest low and toward the hall (the glow's middle is
+  // inside the hall, so even the hall's end only takes its flank), gone by the springing of the arch
+  const zMouth = E.zOut - (E.orders + 1) * E.orderStep;
+  const h = 2.9,
+    yc = 1.0,
+    d = 2.8,
+    zc2 = E.zIn - 0.8;
+  for (const sx of [-1, 1]) {
+    const x = sx * (E.half - 0.008);
+    const gu = (z: number) => 0.5 + (z - zc2) / (2 * d),
+      gv = (yy: number) => 0.5 + (yy - yc) / (2 * h);
+    // corners counterclockwise as seen from the opening's middle
+    const c = [V(x, 0, E.zIn), V(x, 0, zMouth), V(x, E.spring, zMouth), V(x, E.spring, E.zIn)];
+    const t: [number, number][] = [
+      [gu(E.zIn), gv(0)],
+      [gu(zMouth), gv(0)],
+      [gu(zMouth), gv(E.spring)],
+      [gu(E.zIn), gv(E.spring)],
+    ];
+    if (sx > 0) quad(c, t);
+    else quad([c[1], c[0], c[3], c[2]], [t[1], t[0], t[3], t[2]]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.computeBoundingSphere();
+  return g;
+}
+
+/** Where the entrance's two pillars stand: on their plinths, their knotwork panel toward the gate. */
+function porchColumns(): THREE.Matrix4[] {
+  const E = ENTRANCE;
+  const place = new THREE.Object3D();
+  return [-1, 1].map((sx) => {
+    place.position.set(sx * E.pillarX, E.floor + PLINTH_TOP * E.pillarS, E.pillarZ);
+    place.rotation.y = Math.PI / 2;
+    place.scale.setScalar(E.pillarS);
+    place.updateMatrix();
+    return place.matrix.clone();
+  });
 }
 
 /** The chamber's plain stone, light and dark, for what stands in it. */
@@ -1357,6 +1791,8 @@ class Chamber {
     bays?: readonly number[];
     /** The hall's: each pillar on a plinth, the wall on a base course (see seatGeometry). */
     seat?: boolean;
+    /** The hall's: the portal and vestibule on the +z side (see ENTRANCE); its pillars are this chamber's columns. */
+    entrance?: boolean;
   }): void {
     const g = this.group;
     const { kit, tex } = this;
@@ -1377,14 +1813,20 @@ class Chamber {
     const rope = ropeGold(tex);
     rope.userData.strength = ROPE_GLOW;
     this.gold.push(rope);
-    const columns = new THREE.InstancedMesh(k.column, this.pillarMat, BAYS);
-    const ropes = new THREE.InstancedMesh(k.columnGold, rope, BAYS);
+    // the entrance's pillars are two more of the same columns, smaller, drawn with the rest
+    const porch = opts.entrance ? porchColumns() : [];
+    const columns = new THREE.InstancedMesh(k.column, this.pillarMat, BAYS + porch.length);
+    const ropes = new THREE.InstancedMesh(k.columnGold, rope, BAYS + porch.length);
+    porch.forEach((m, j) => {
+      columns.setMatrixAt(BAYS + j, m);
+      ropes.setMatrixAt(BAYS + j, m);
+    });
     const place = new THREE.Object3D();
     g.add(columns, ropes);
     if (opts.seat) {
       // the plinths and the base course: one shape, drawn by the floor's program
       const seat = new THREE.Mesh(
-        seatGeometry(bays, span),
+        seatGeometry(bays, span, opts.entrance),
         templeStone(tex.room.temple.base, SEAT_LEVEL, 0.1),
       );
       seat.name = "seat";
@@ -1451,7 +1893,7 @@ class Chamber {
         // always drawn, so its pictures and program are ready before the gate whatever the first view shows
         slab.frustumCulled = false;
         bay.add(slab);
-      } else if (opts.emblem(i)) {
+      } else if (opts.emblem(i) && !(opts.entrance && i === ENTRANCE.bay)) {
         const em = new THREE.Mesh(k.emblem, emblemMat(i));
         em.position.set(0, archY - archR * 0.15, -1.9);
         bay.add(em);
@@ -1579,6 +2021,10 @@ export class Room extends Chamber {
   /** Seconds since the core broke (the tablets' flare runs on its own clock, longer than `flash`). */
   private flareT = Number.POSITIVE_INFINITY;
   private flashSeen = 0;
+  /** The core's light thrown out through the portal onto its reveal and the vestibule's floor. */
+  private spill!: THREE.MeshBasicMaterial;
+  /** The entrance's own copies of the wall, slab and stone pictures (each at its own scale), for prewarm. */
+  private readonly porchPictures: THREE.Texture[] = [];
 
   constructor(tex: Textures, density = 1) {
     super(tex);
@@ -1589,8 +2035,79 @@ export class Room extends Chamber {
       tablet: (bay) => TABLET_IN_BAY[bay] ?? -1,
       bays: HALL_BAYS,
       seat: true,
+      entrance: true,
     });
     this.addFloorRunes(PIT.channelDepth);
+    this.buildEntrance(tex);
+  }
+
+  /**
+   * The portal and the vestibule (see ENTRANCE). Its stone is drawn by programs the hall already has: the wall's
+   * ashlar and the arches' stone at their own scale, the wings' flagstones, the vault's dark stone, the trim's gold;
+   * its plinths and steps are part of the hall's seat and its pillars two more of the hall's columns. Behind the
+   * camera once inside, so it is culled from then on.
+   */
+  private buildEntrance(tex: Textures) {
+    const lite = tex.room.lite;
+    const geo = entranceGeometry(lite);
+    const g = new THREE.Group();
+    g.name = "entrance";
+    const scaled = (t: THREE.Texture, size: number) => {
+      const c = t.clone();
+      c.wrapS = c.wrapT = THREE.RepeatWrapping;
+      c.repeat.set(1 / size, 1 / size);
+      this.porchPictures.push(c);
+      return c;
+    };
+    // the wall's own ashlar and grade, smaller, its course of runes at about the height of a door's lintel
+    const ashlarMap = scaled(tex.room.wall, PORCH_ASHLAR);
+    ashlarMap.offset.set(0.13, 0.502 - (ENTRANCE.floor + PORCH_RUNES) / PORCH_ASHLAR);
+    const ashlar = new THREE.MeshStandardMaterial({ map: ashlarMap, color: PORCH_WALL, roughness: 0.9 });
+    // the reveal in shade: the hall's rim light rakes one side of it only
+    const reveal = new THREE.MeshStandardMaterial({ map: ashlarMap, color: PORCH_REVEAL, roughness: 0.9 });
+    // the arches' stone, for the rings, imposts and rib
+    const dressedMap = scaled(tex.slate, 3.2);
+    const dressed = new THREE.MeshStandardMaterial({ map: dressedMap, color: PORCH_DRESSED, roughness: 0.8 });
+    // the rings step back toward the hall, and the inner ones take more of its warm light
+    const rings = geo.rings.map((ring, k) => {
+      const m = dressed.clone();
+      m.color
+        .set(PORCH_DRESSED)
+        .lerp(new THREE.Color(PORCH_RING_LIT), 1 - k / Math.max(1, geo.rings.length - 1));
+      return new THREE.Mesh(ring, m);
+    });
+    // the trim's aged gold, its colour fixed (no hover tint), a trace of its own warmth
+    const gold = agedGold();
+    gold.emissiveIntensity = 0.05;
+    // the flagstones every floor has, in the temple floor's warm grey
+    const floor = new THREE.MeshStandardMaterial({
+      map: scaled(tex.room.floor, 1),
+      normalMap: scaled(tex.room.floorRelief, 1),
+      emissiveMap: tex.room.blank,
+      emissive: 0x000000,
+      roughness: 0.9,
+      metalness: 0.05,
+    });
+    floor.color.setRGB(PORCH_FLOOR * 1.08, PORCH_FLOOR, PORCH_FLOOR * 0.9);
+    this.spill = new THREE.MeshBasicMaterial({
+      map: tex.glow,
+      color: new THREE.Color(1, 0.72, 0.42),
+      transparent: true,
+      opacity: SPILL_REST,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    g.add(
+      new THREE.Mesh(geo.reveal, reveal),
+      new THREE.Mesh(geo.ashlar, ashlar),
+      new THREE.Mesh(geo.dressed, dressed),
+      ...rings,
+      new THREE.Mesh(geo.gold, gold),
+      new THREE.Mesh(geo.vault, this.kit.dome),
+      new THREE.Mesh(porchFloorGeometry(), floor),
+      new THREE.Mesh(spillGeometry(), this.spill),
+    );
+    this.group.add(g);
   }
 
   /** The air of the hall: coloured haze where each element's light hangs, shafts from the core, floor mist, and drifting sparkles. */
@@ -1746,6 +2263,7 @@ export class Room extends Chamber {
       rope,
       ropeNormal,
       ...tablets.flatMap((s) => [s.map, s.glow, s.normal]),
+      ...this.porchPictures,
     ])
       renderer.initTexture(t);
   }
@@ -1799,6 +2317,7 @@ export class Room extends Chamber {
     this.air(dt, t, lit);
     this.lightStone(lit, t);
     this.lightTablets(dt, t, this.energy * breath);
+    this.spill.opacity = SPILL_REST + SPILL_LIT * Math.min(1, lit);
   }
 }
 
