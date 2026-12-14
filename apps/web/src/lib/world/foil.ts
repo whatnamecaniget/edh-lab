@@ -78,14 +78,59 @@ const VERTEX = /* glsl */ `
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }`;
 
+/**
+ * Writes into an array by a loop's index that Direct3D cannot address (an array inside a struct, a vector's
+ * component): ANGLE warned X3550 and unrolled the loop round it. The same values, written by constant indices.
+ */
+const ADDRESSABLE: [string, string][] = [
+  [
+    "for (int k = 0; k < 4; ++k) g.c[k] = vec3(0.0);",
+    "g.c[0] = vec3(0.0); g.c[1] = vec3(0.0); g.c[2] = vec3(0.0); g.c[3] = vec3(0.0);",
+  ],
+  [
+    "for (int k = 0; k < 5; ++k) g.P[k] = vec2(0.0);",
+    "g.P[0] = vec2(0.0); g.P[1] = vec2(0.0); g.P[2] = vec2(0.0); g.P[3] = vec2(0.0); g.P[4] = vec2(0.0);",
+  ],
+  [
+    `    for (int k = 0; k < 5; ++k) {
+      if (k >= nQ) break;
+      vec3 u = Q[k] * inversesqrt(max(dot(Q[k], Q[k]), 1e-30));
+      g.P[k] = vec2(dot(u, T), dot(u, B));
+    }
+`,
+    `    vec2 Pc[5];
+    for (int k = 0; k < 5; ++k) {
+      vec3 u = Q[k] * inversesqrt(max(dot(Q[k], Q[k]), 1e-30));
+      Pc[k] = k < nQ ? vec2(dot(u, T), dot(u, B)) : vec2(0.0);
+    }
+    g.P[0] = Pc[0]; g.P[1] = Pc[1]; g.P[2] = Pc[2]; g.P[3] = Pc[3]; g.P[4] = Pc[4];
+`,
+  ],
+  [
+    `  vec4 f;
+  for (int k = 0; k < 4; ++k) {
+    float j0 = besselJ(0, min(PI * nc * hNm * (ciIn + coIn) / SPEC_NODES[k], 5.5));
+    f[k] = etaM[k] * j0 * j0;
+  }
+  return f;
+`,
+    `  float a = PI * nc * hNm * (ciIn + coIn);
+  vec4 j0 = vec4(besselJ(0, min(a / SPEC_NODES[0], 5.5)), besselJ(0, min(a / SPEC_NODES[1], 5.5)),
+                 besselJ(0, min(a / SPEC_NODES[2], 5.5)), besselJ(0, min(a / SPEC_NODES[3], 5.5)));
+  return etaM * j0 * j0;
+`,
+  ],
+];
+
 /** The kit's fragment shader, made to print our picture on its foil and to finish as the kit's own output does. */
 function adapt(source: string): string {
   const swap = (from: string, to: string, text: string) => {
     if (!text.includes(from)) throw new Error(`foil: the kit's shader has no "${from}"`);
     return text.replace(from, to);
   };
-  // declared first: the kit's helper functions read it too
-  let s = `uniform vec3 uHoloCam;\n${source.replaceAll("cameraPosition", "uHoloCam")}`;
+  // declared first: the kit's helper functions read it too (the kit's files have Windows line ends)
+  let s = `uniform vec3 uHoloCam;\n${source.replaceAll("\r\n", "\n").replaceAll("cameraPosition", "uHoloCam")}`;
+  for (const [from, to] of ADDRESSABLE) s = swap(from, to, s);
   s = swap(
     "void main() {",
     `uniform sampler2D uArt; uniform vec4 uRect;
@@ -123,6 +168,8 @@ const nextFrame = () => new Promise<void>((res) => requestAnimationFrame(() => s
 
 export class FoilKit {
   ready = false;
+  /** Past its work on the page's own thread (all that is left is the program, built off it), or given up. */
+  settled = false;
   private gone = false;
   private readonly scene = new THREE.Scene();
   /** The card now wearing the foil, until it is taken out of the scene. */
@@ -243,6 +290,7 @@ export class FoilKit {
     renderer.setRenderTarget(null);
     const compiled = renderer.compileAsync(scene, eye);
     renderer.setRenderTarget(was);
+    this.settled = true;
     await compiled;
     await nextFrame();
 
@@ -337,6 +385,7 @@ export class FoilKit {
   dispose(): void {
     this.gone = true;
     this.ready = false;
+    this.settled = true;
     this.release();
   }
 }

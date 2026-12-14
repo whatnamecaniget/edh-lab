@@ -276,14 +276,20 @@ export class World {
     }
     this.mark.wordmark.prewarm(this.renderer, this.camera);
     this.loop();
+    this.gateAt = performance.now();
     this.emit({ phase: "gate", progress: 1 });
     // fetched and built behind the gate: nothing waits for it
-    this.foil?.load(this.renderer).catch((e) => console.warn("foil kit left out", e));
+    this.foil?.load(this.renderer).catch((e) => {
+      // given up: the gate does not wait for it
+      if (this.foil) this.foil.settled = true;
+      console.warn("foil kit left out", e);
+    });
   }
 
   private build(tex: Textures, data: ProtoData) {
     const s = this.scene;
     this.room = new Room(tex, this.opts.lite ? 0.6 : 1);
+    if (s.fog instanceof THREE.FogExp2) this.room.matchFog(s.fog);
     s.add(this.room.group);
     const floor = floorWithCircle(tex, 21, PIT.circle, true);
     polishFloor(floor);
@@ -490,6 +496,11 @@ export class World {
     // the labels exist, unseen, from the gate on (see the page), so they are kept in step all along
     if (this.hud.phase === "hall" || this.hud.phase === "gate" || this.hud.phase === "intro")
       this.emitCallouts();
+    if (this.release && this.gateOpen()) {
+      const done = this.release;
+      this.release = null;
+      void this.enter().then(done);
+    }
     this.aimFinish(t);
     this.foil?.prime(this.renderer);
     for (const m of this.unlitForBloom) m.mesh.material = this.black;
@@ -529,9 +540,11 @@ export class World {
     const radius = st ? 4.2 : 5;
     const ry = radius / (2 * Math.max(1, away) * Math.tan((this.camera.fov * Math.PI) / 360));
     v.project(this.camera);
-    // in a section the softness starts further back: cards stand well behind the middle and must stay sharp
-    f.uRange.value.set(st ? 8 : 6, st ? 16 : 13);
+    // in a section the softness starts further back: cards stand well behind the middle and must stay sharp; in the
+    // hall it is full only past the tablets, so the farthest of them are mildly soft and the hall keeps its depth
+    f.uRange.value.set(8, st ? 16 : 24);
     f.uSubject.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5, ry / this.camera.aspect, ry);
+    this.rackFocus(!st);
     if (this.passAt) {
       v.copy(this.passAt).project(this.camera);
       u.uCentre.value.set(
@@ -543,6 +556,77 @@ export class World {
     if (passing !== this.hud.passing) this.emit({ passing });
   }
   private readonly projected = new THREE.Vector3();
+
+  /**
+   * The rack focus: the tablet of the gem under the pointer comes sharp as it lights (Room.tabletFocus, eased in about
+   * 0.3 s and out in 0.45 s). The two tablets most in focus each get a frame on the screen round their slab, soft at
+   * its edge, where the depth of field gives way by that tablet's share; the mark and gems are near and sharp anyway.
+   */
+  private rackFocus(hall: boolean) {
+    const f = this.finish.focus;
+    const share = this.room.tabletFocus;
+    // the two largest shares, found without sorting
+    let a = -1;
+    let b = -1;
+    for (let i = 0; i < share.length; i++) {
+      if (!this.room.slabs[i] || share[i] <= 0.001) continue;
+      if (a < 0 || share[i] > share[a]) {
+        b = a;
+        a = i;
+      } else if (b < 0 || share[i] > share[b]) b = i;
+    }
+    f.uRackK.value.set(hall && a >= 0 ? share[a] : 0, hall && b >= 0 ? share[b] : 0);
+    if (hall && a >= 0) this.frameSlab(a, f.uRackA.value);
+    if (hall && b >= 0) this.frameSlab(b, f.uRackB.value);
+  }
+
+  /** The screen box (centre and half sizes, 0 to 1 of the picture) round tablet i's slab, from its four corners. */
+  private frameSlab(i: number, out: THREE.Vector4) {
+    const slab = this.room.slabs[i];
+    const box = slab.geometry.boundingBox;
+    if (!box) return;
+    const v = this.projected;
+    let x0 = 1;
+    let x1 = 0;
+    let y0 = 1;
+    let y1 = 0;
+    for (let c = 0; c < 4; c++) {
+      v.set(c & 1 ? box.max.x : box.min.x, c & 2 ? box.max.y : box.min.y, 0)
+        .applyMatrix4(slab.matrixWorld)
+        .project(this.camera);
+      const x = v.x * 0.5 + 0.5;
+      const y = v.y * 0.5 + 0.5;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+    }
+    // never a zero size: the shader divides by it
+    out.set((x0 + x1) / 2, (y0 + y1) / 2, Math.max(0.01, (x1 - x0) / 2), Math.max(0.01, (y1 - y0) / 2));
+  }
+
+  /** When the gate went up (performance.now()), and an early press waiting for it to open. */
+  private gateAt = 0;
+  private queued: Promise<void> | null = null;
+  private release: (() => void) | null = null;
+
+  /**
+   * The gate takes a press once it has been up half a second and the last of the warm-up has arrived (the clips'
+   * first frames on the card, the foil kit past its work on this thread), and after a second and a half whatever is
+   * still on its way: pressed sooner, the entry's first frames ran 90 to 250 ms.
+   */
+  private gateOpen(): boolean {
+    const up = performance.now() - this.gateAt;
+    if (up >= 1500) return true;
+    return up >= 500 && this.clipsArrived() && (this.foil?.settled ?? true);
+  }
+
+  /** The stream clips' first frames are on the card, or they are left out (Chaos keeps its clips to itself). */
+  private clipsArrived(): boolean {
+    type Clips = { clips: { ready: boolean; failed: boolean; priming: boolean }[] } | null;
+    const clips = (this.chaos as unknown as { clips: Clips }).clips;
+    return !clips || clips.clips.every((c) => c.failed || (c.ready && !c.priming));
+  }
 
   private circleBoost = 0;
   /** Camera jolt, in metres; dies away by itself. */
@@ -634,8 +718,17 @@ export class World {
     if (this.hud.phase === "station" && !this.busy) this.stations[this.hud.station]?.step?.(d);
   }
 
-  async enter() {
+  async enter(): Promise<void> {
     if (this.hud.phase !== "gate") return;
+    if (!this.gateOpen()) {
+      // pressed while the last of the warm-up still arrives: the sound starts now (it needs the press), the entry as
+      // soon as the gate opens (see the loop); every press before then is the same one
+      this.sound.start();
+      this.queued ??= new Promise<void>((done) => {
+        this.release = done;
+      });
+      return this.queued;
+    }
     this.sound.start();
     // sound cues are placed by where each recording is loudest (measured), so its peak lands on the picture:
     // the strain swells into the explosion with no gap

@@ -11,20 +11,30 @@ const VERT = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(positi
 
 /**
  * How far out of focus a pixel is, 0 to 1. Only what lies well beyond the subject softens; what is bright (the magic,
- * which writes no depth of its own) and what stands over the subject (an ellipse on the screen) stays sharp.
+ * which writes no depth of its own) and what stands over the subject (an ellipse on the screen) stays sharp, and so
+ * does a tablet whose gem is under the pointer (the rack focus: up to two soft-cornered frames, each with its share).
  */
 const COC = /* glsl */ `
   uniform sampler2D tDepth;
   uniform float uNear, uFar, uFocus;
   uniform vec2 uRange;
   uniform vec4 uSubject;
+  uniform vec4 uRackA, uRackB;
+  uniform vec2 uRackK;
+  // 1 inside a frame (centre, half sizes), falling away smoothly outside it: a rounded box, no corner or edge to see
+  float rackIn(vec2 uv, vec4 r) {
+    vec2 q = abs(uv - r.xy) / r.zw;
+    q *= q;
+    return 1.0 - smoothstep(1.0, 1.45, sqrt(sqrt(dot(q, q))));
+  }
   float cocAt(vec2 uv, vec3 col) {
     float d = texture2D(tDepth, uv).x;
     float dist = uNear * uFar / (uFar - d * (uFar - uNear));
     float far = smoothstep(uFocus + uRange.x, uFocus + uRange.y, dist);
     float over = 1.0 - smoothstep(1.0, 1.5, length((uv - uSubject.xy) / uSubject.zw));
     float bright = smoothstep(0.12, 0.5, dot(col, vec3(0.2126, 0.7152, 0.0722)));
-    return far * (1.0 - over) * (1.0 - bright);
+    float rack = max(uRackK.x * rackIn(uv, uRackA), uRackK.y * rackIn(uv, uRackB));
+    return far * (1.0 - over) * (1.0 - bright) * (1.0 - rack);
   }
 `;
 
@@ -37,6 +47,10 @@ const focusUniforms = () => ({
   uRange: { value: new THREE.Vector2(6, 13) },
   /** Centre and radii (in 0 to 1 of the picture) of what is kept sharp whatever its depth. */
   uSubject: { value: new THREE.Vector4(0.5, 0.5, 0.2, 0.3) },
+  /** The rack focus: two frames (centre and half sizes, 0 to 1 of the picture, never zero) and how sharp each is. */
+  uRackA: { value: new THREE.Vector4(0.5, 0.5, 0.1, 0.1) },
+  uRackB: { value: new THREE.Vector4(0.5, 0.5, 0.1, 0.1) },
+  uRackK: { value: new THREE.Vector2(0, 0) },
 });
 
 /**

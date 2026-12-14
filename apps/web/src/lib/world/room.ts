@@ -1592,7 +1592,19 @@ interface TabletGlow {
   uTabCut: { value: THREE.Vector2 };
   /** the mask levels between which the burning wire begins, and how many texels it is thinned by on every side */
   uTabWire: { value: THREE.Vector3 };
+  /** How much of the hall's fog lies over it, 0 to 1 (less while its gem is under the pointer). */
+  uTabFog: { value: number };
 }
+
+/**
+ * The hall's fog as the tablets take it: they leave the scene's fog out and fade by their own share of the same
+ * FogExp2 (colour, density), so a hovered tablet can come out of the fog with no program built after start-up.
+ * World copies the scene's fog in (Room.matchFog).
+ */
+const TABLET_FOG = {
+  uTabFogCol: { value: new THREE.Color(0x07060c) },
+  uTabFogDensity: { value: 0.02 },
+};
 
 /**
  * A carved tablet: lit only by the chamber's own lights (so it takes the elements' colours), its relief from the
@@ -1611,6 +1623,8 @@ function carvedTablet(
     normalScale: new THREE.Vector2(1.5, 1.5),
     roughness: 0.6,
     metalness: 0.15,
+    // its own fog, below
+    fog: false,
   });
   const glow: TabletGlow = {
     uTabGlow: { value: t.glow },
@@ -1619,6 +1633,7 @@ function carvedTablet(
     uTabB: { value: new THREE.Vector4(0, 0, 0, gem * 1.9) },
     uTabCut: { value: new THREE.Vector2(...TABLET_CUT) },
     uTabWire: { value: new THREE.Vector3(...TABLET_WIRE, TABLET_THIN[gem]) },
+    uTabFog: { value: TABLET_FOG_REST },
   };
   mat.defines = {
     ...mat.defines,
@@ -1629,9 +1644,19 @@ function carvedTablet(
     ...(lite ? { TABLET_LITE: "" } : {}),
   };
   mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, glow);
+    Object.assign(shader.uniforms, glow, TABLET_FOG);
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>${TABLET_PARS}`)
+      .replace(
+        "#include <common>",
+        `#include <common>${TABLET_PARS}
+        uniform vec3 uTabFogCol; uniform float uTabFogDensity, uTabFog;`,
+      )
+      // the scene's FogExp2 over the finished colour, by the tablet's own share (vViewPosition.z: the depth fog uses)
+      .replace(
+        "#include <fog_fragment>",
+        `float tabFogD = uTabFogDensity * vViewPosition.z;
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, uTabFogCol, (1.0 - exp(-tabFogD * tabFogD)) * uTabFog);`,
+      )
       // the stone's own colour is not touched: the dormant channels are dark inlay in the picture itself
       .replace("#include <map_fragment>", "#include <map_fragment>\n tabMask = tabletMask(vMapUv);")
       .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance = tabletGlow(vMapUv);");
@@ -1664,6 +1689,8 @@ class Chamber {
     gem: number;
     weight: number;
   }[] = [];
+  /** Each gem's carved tablet (by gem, 0 to 4), for the rack focus; empty in a chamber without tablets. */
+  readonly slabs: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
   protected floorLines!: THREE.MeshBasicMaterial;
   protected pillarMat!: THREE.MeshStandardMaterial;
   /** The runes travelling along the floor lines. */
@@ -1889,6 +1916,9 @@ class Chamber {
         const { mat, glow } = carvedTablet(tex.room.tablets[gem], gem, tex.room.lite);
         this.tablets.push({ mat, glow, gem, weight: TABLET_WEIGHT[gem] });
         const slab = new THREE.Mesh(k.tablet, mat);
+        // its box is read for the rack focus (never otherwise made: the slab is always drawn)
+        if (!k.tablet.boundingBox) k.tablet.computeBoundingBox();
+        this.slabs[gem] = slab;
         slab.position.set(0, archY + archR + 0.08 - ((span + 0.1) * 1.5) / 2, -0.57);
         // always drawn, so its pictures and program are ready before the gate whatever the first view shows
         slab.frustumCulled = false;
@@ -2018,6 +2048,11 @@ export class Room extends Chamber {
   private readonly tabletLead = [0, 0, 0, 0, 0];
   /** Per tablet, 0 to 1.3: how far its gem's burn has run from the rune band toward the motif's heart. */
   private readonly tabletSurge = [0, 0, 0, 0, 0];
+  /**
+   * Per tablet, 0 to 1, eased: how far it has come into focus for its gem under the pointer (about 0.3 s in, 0.45 s
+   * out, with its burn). The depth of field (World.aimFinish) and the tablet's own fog follow it.
+   */
+  readonly tabletFocus = [0, 0, 0, 0, 0];
   /** Seconds since the core broke (the tablets' flare runs on its own clock, longer than `flash`). */
   private flareT = Number.POSITIVE_INFINITY;
   private flashSeen = 0;
@@ -2246,6 +2281,12 @@ export class Room extends Chamber {
     this.stirMotes(t, lit);
   }
 
+  /** The tablets fade by the scene's own fog (they leave it out to set their share themselves). */
+  matchFog(fog: THREE.FogExp2): void {
+    TABLET_FOG.uTabFogCol.value.copy(fog.color);
+    TABLET_FOG.uTabFogDensity.value = fog.density;
+  }
+
   /** The pictures of the wall, floor and tablets go to the card now, so none is first sent during the entry. */
   prewarm(renderer: THREE.WebGLRenderer): void {
     const { wall, floor, floorRelief, tablets, col, colGlow, colNormal, rope, ropeNormal, temple } =
@@ -2290,6 +2331,8 @@ export class Room extends Chamber {
       this.tabletLead[tab.gem] = next;
       const on = smooth(Math.max(0, next));
       const back = smooth(Math.max(0, -next));
+      this.tabletFocus[tab.gem] = on;
+      tab.glow.uTabFog.value = TABLET_FOG_REST + (TABLET_FOG_HOVER - TABLET_FOG_REST) * on;
       // a fast sweep: under 0.4 s from the first rune to the medallion's heart, and half a second back down
       const surge = Math.max(0, Math.min(1.3, this.tabletSurge[tab.gem] + (want > 0 ? dt * 3 : -dt * 2.6)));
       this.tabletSurge[tab.gem] = surge;
@@ -2503,5 +2546,11 @@ const WHITE = new THREE.Color(1, 1, 1);
 const TABLET_REST = 0.5;
 const TABLET_LIT = 1.7;
 const TABLET_FLARE = 3;
+/**
+ * How much of the hall's fog lies over a tablet at rest and while its gem is under the pointer (the scene's own fog
+ * is 1): at rest a little clearer than the stone round it, still far away; hovered it comes out of the fog.
+ */
+const TABLET_FOG_REST = 0.7;
+const TABLET_FOG_HOVER = 0.3;
 const smooth = (x: number) => x * x * (3 - 2 * x);
 const DUST = new THREE.Color(0.5, 0.42, 0.36);
