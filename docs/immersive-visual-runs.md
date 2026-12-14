@@ -178,6 +178,23 @@ five element tablets and carved walls for the hall; animated element streams. Co
 
 (newest first; one entry per run)
 
+### 2026-12-14, Run 9: tablets glow like the floor circle (draft commits 4a62a0a, 727ef8f)
+
+- Owner feedback on Run 8: tablets must line up with the gems, glow only in specific places like the floor circle and runes (not a flat
+  tint), burn when their gem is hovered, and flare at the core break. Order is now R G W U B left to right (bays 7 to 11); a reviewer
+  projected all 120 assignments at 1440 and 1920 and confirmed it beats sorting by x (G R W B U).
+- Glow: one shared shader program (`tabletGlow` in room.ts, uniforms only): the carved lines, runes, ring and medallion shine; runes light
+  in turn, pulses climb the border and arch into the medallion, the hovered tablet burns in its gem's colour (climbs about 1 s, others dim),
+  the break tears white-gold along the lines and cools through the gem colours in about 2 s. Lite drops the noise and the hot head.
+- Reviewer fixed three shader defects (pow of a negative base, an infinite reach, a hard step seam across the arch).
+- Numbers: entry median 4.2 ms, key-press frame 40.6 to 41.2 ms, hover worst 8 ms, break worst 5.7 ms; svelte-check 0, build, Biome clean.
+- Pictures: `edh-lab-art/visual-runs/run9/`.
+- Still weak: at 1440 only G and U tablets show properly (R and B slivers, W behind the mark), so hovering those gems shows little; U and W
+  glow near-white when hot; first 0.4 s of the break is near white.
+- Owner decides: tablet visibility at 1440 (camera, wider bays or fewer pillars in front); keep more colour on hot U and W; strengths
+  (`TABLET_REST` 0.34, `TABLET_LIT` 1.7, `TABLET_FLARE` 3).
+- Waiting for the owner's pick of floor (A basin or B dais) and pillars (A refined or B architectural) from `edh-lab-art/hall-ref2/`.
+
 ### 2026-12-14, Run 8: carved tablets, wall and floor in the hall (draft commit 1e29179; Higgsfield credits back)
 
 - Art made with Higgsfield (Nano Banana Pro, 259.69 to 221.69 credits): five carved tablets (W sun, U moon and wave, B eclipse, R flame, G tree
