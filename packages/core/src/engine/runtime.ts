@@ -187,7 +187,14 @@ export function defaultAbilities(card: CompactCard, face: number): readonly Abil
     // Equip and Fortify come from the targeting parser as "Attach to … target …" with the cost (CR 702.6a).
     const equip = a.kind === "keyword" && a.cost !== undefined && /^(?:Equip\b|Attach to\b)/i.test(a.text);
     if (a.kind !== "activated" && !equip) continue;
-    const parsedMana = a.kind === "activated" ? mana.parseManaAbilityLine(a.text) : undefined;
+    // The targeting parser keeps the cost apart from the text: the mana reading needs the whole line, or every
+    // mana ability would also be offered as a stack ability (CR 605.3b).
+    const parsedMana =
+      a.kind === "activated"
+        ? mana.parseManaAbilityLine(
+            a.cost !== undefined && !a.text.includes(":") ? `${a.cost}: ${a.text}` : a.text,
+          )
+        : undefined;
     if (parsedMana && "ability" in parsedMana) continue;
     const rawCost = a.cost ?? /\{[^}]+\}(?:\{[^}]+\})*/.exec(a.text)?.[0] ?? "";
     const cost = selfCost(rawCost, name);

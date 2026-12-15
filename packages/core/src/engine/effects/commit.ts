@@ -326,10 +326,17 @@ export function commit(
         actor,
       );
     const prev = objects[String(t)] ?? {};
-    const pumps = [...(prev.pumps ?? []), ...(o.pumps ?? []).map((x) => ({ ...x, turn: now }))];
+    // The world already held this object's pumps and restrictions (effects/world.ts): only the ones this
+    // resolution added are new; appending the whole list again doubled every pump on each resolution.
+    const had = sameObject ? before.objects[id] : undefined;
+    const added = <T>(list: readonly T[] | undefined, old: readonly T[] | undefined): T[] =>
+      (list ?? []).slice(old?.length ?? 0);
+    const live = <T extends { duration: fx.Duration; turn: number }>(list: readonly T[] | undefined): T[] =>
+      (list ?? []).filter((x) => x.duration !== "EndOfTurn" || x.turn === now);
+    const pumps = [...live(prev.pumps), ...added(o.pumps, had?.pumps).map((x) => ({ ...x, turn: now }))];
     const restrictions = [
-      ...(prev.restrictions ?? []),
-      ...(o.restrictions ?? []).map((x) => ({ ...x, turn: now })),
+      ...live(prev.restrictions),
+      ...added(o.restrictions, had?.restrictions).map((x) => ({ ...x, turn: now })),
     ];
     const goadedBy = [...new Set([...(prev.goadedBy ?? []), ...(o.goadedBy ?? [])])];
     const st: ObjectState = {

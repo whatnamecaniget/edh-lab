@@ -112,6 +112,28 @@ describe("corpus: state-based actions", () => {
     expect(bf(s, 1)).toContain("Grizzly Bears");
   });
 
+  it("CR 613.4c: a pump counts once, however many other effects resolve that turn (Giant Growth, then two Shocks)", () => {
+    let s = board([
+      {
+        commander: "Kodama of the East Tree",
+        basic: "Forest",
+        hand: ["Giant Growth", "Shock", "Shock"],
+        battlefield: ["Forest", "Mountain", "Mountain", "Grizzly Bears"],
+        autoPass: false,
+      },
+      R(),
+    ]);
+    const bears = perm(s, 0, "Grizzly Bears");
+    s = cast(s, 0, "Giant Growth", { targets: { t0: [{ card: bears }] } });
+    s = resolveAll(s);
+    expect(s.mods?.pt[String(bears)]).toEqual({ power: 3, toughness: 3 });
+    s = cast(s, 0, "Shock", { targets: { t0: [{ player: 1 }] } });
+    s = resolveAll(s);
+    s = cast(s, 0, "Shock", { targets: { t0: [{ player: 1 }] } });
+    s = resolveAll(s);
+    expect(s.mods?.pt[String(bears)]).toEqual({ power: 3, toughness: 3 });
+  });
+
   it("CR 704.5i, 306.8: a planeswalker with 0 loyalty goes to the graveyard (Bolt on Liliana of the Veil)", () => {
     let s = board([
       R({ hand: ["Lightning Bolt"], battlefield: ["Mountain"] }),
@@ -205,17 +227,11 @@ describe("corpus: state-based actions", () => {
     });
     s = resolveAll(s);
     expect(tableCard(s, perm(s, 0, "Lightning Greaves"))?.attachedTo).toBe(perm(s, 0, "Grizzly Bears"));
-    // Shroud: Bolt can't target the Bears now; the Bears die another way (by hand: a test shortcut is a manual SBA).
-    s = {
-      ...s,
-      permanents: {
-        ...s.permanents,
-        [String(perm(s, 0, "Grizzly Bears"))]: {
-          ...(s.permanents[String(perm(s, 0, "Grizzly Bears"))] as never),
-          damage: 5,
-        },
-      },
-    };
+    // Shroud: Bolt can't target the Bears now; the test marks lethal damage on them directly.
+    const bears = String(perm(s, 0, "Grizzly Bears"));
+    const rec = s.permanents[bears];
+    if (!rec) throw new Error("no record");
+    s = { ...s, permanents: { ...s.permanents, [bears]: { ...rec, damage: 5 } } };
     s = submit(s, 0, { type: "setAutoPass", on: true });
     expect(gy(s, 0)).toContain("Grizzly Bears");
     expect(bf(s, 0)).toContain("Lightning Greaves");

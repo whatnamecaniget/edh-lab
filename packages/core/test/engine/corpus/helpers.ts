@@ -47,8 +47,6 @@ export interface SeatSpec {
 export interface BoardOptions {
   readonly seed?: number;
   readonly ruleMode?: "strict" | "assist" | "off";
-  /** Stop before seat 0's main phase (the game is left in turn 1 upkeep). */
-  readonly upkeep?: boolean;
 }
 
 const NAMES = ["Ann", "Ben", "Cat", "Dan", "Eve", "Fay"];
@@ -126,7 +124,7 @@ function arrange(state: GameState, seatNo: number, spec: SeatSpec): GameState {
 
 /**
  * A game with these seats (2-6), every opening hand kept, then each seat's zones arranged from the spec, and
- * play advanced to seat 0's first main phase with priority and an empty stack (unless `upkeep`).
+ * play advanced to seat 0's first main phase with priority and an empty stack.
  */
 export function board(seats: readonly SeatSpec[], opts: BoardOptions = {}): GameState {
   const r = engine.createGame(
@@ -158,7 +156,6 @@ export function board(seats: readonly SeatSpec[], opts: BoardOptions = {}): Game
   seats.forEach((spec, i) => {
     if (i > 0 && spec.autoPass === false) s = submit(s, i, { type: "setAutoPass", on: false });
   });
-  if (opts.upkeep) return s;
   return passUntil(
     s,
     (x) => x.turn?.turn.step === "main" && x.turn.priority === "p0" && x.turn.stack.length === 0,
@@ -226,6 +223,24 @@ export const priority = (s: GameState): number | null =>
 
 export function pass(s: GameState): GameState {
   const p = priority(s);
+  const a = s.turn?.awaiting as { kind?: string; player?: string; players?: string[] } | null | undefined;
+  const who = a?.player ?? a?.players?.[0];
+  // Nobody has priority while a player declares attackers or blockers: declaring none is "passing" there.
+  if (
+    p === null &&
+    s.decisions.length === 0 &&
+    who &&
+    (a?.kind === "declareAttackers" || a?.kind === "declareBlockers")
+  ) {
+    const seatNo = Number(who.slice(1));
+    return submit(
+      s,
+      seatNo,
+      a.kind === "declareAttackers"
+        ? { type: "declareAttackers", attackers: [] }
+        : { type: "declareBlockers", blockers: [] },
+    );
+  }
   if (p === null)
     throw new Error(`nobody has priority; decisions: ${JSON.stringify(s.decisions.map((d) => d.kind))}`);
   return submit(s, p, { type: "passPriority" });
@@ -235,15 +250,22 @@ export function pass(s: GameState): GameState {
 export function passUntil(state: GameState, until: (s: GameState) => boolean, cap = 300): GameState {
   let s = state;
   for (let i = 0; i < cap && !until(s); i++) {
-    if (s.decisions.length > 0 || priority(s) === null) break;
+    if (s.decisions.length > 0) break;
+    const a = s.turn?.awaiting as { kind?: string } | null | undefined;
+    if (priority(s) === null && a?.kind !== "declareAttackers" && a?.kind !== "declareBlockers") break;
     s = pass(s);
   }
   return s;
 }
 
-/** Everyone passes until the stack is empty or a decision is open. */
+/** Everyone passes until the stack is empty (nothing resolving) or a decision is open. */
 export const resolveAll = (s: GameState): GameState =>
-  passUntil(s, (x) => (x.turn?.stack.length ?? 0) === 0 && x.turn?.awaiting === null);
+  passUntil(
+    s,
+    (x) =>
+      (x.turn?.stack.length ?? 0) === 0 &&
+      (x.turn?.awaiting as { kind?: string } | null)?.kind !== "resolving",
+  );
 
 /** Passes until the given seat has priority (or a decision opens). */
 export const toPriority = (s: GameState, seatNo: number): GameState =>
