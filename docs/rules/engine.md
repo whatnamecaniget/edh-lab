@@ -196,7 +196,8 @@ interface AbilityRuntime {
   permanent (CR 122.6) and a Class gaining a level (CR 717.2a). Instances are queued (T-161 `queueTriggers`),
   ordered per 603.3b through decisions, stacked APNAP, targets chosen per 603.3d, and checked on resolution.
 - A `TriggerInstance` with `manaAbility: true` (a triggered mana ability, CR 605.1b) doesn't go on the stack: it
-  resolves through the runtime at once (CR 605.4a); if it needs a choice, its controller adds the mana by hand.
+  resolves through the runtime at once (CR 605.4a); one that needs a choice (a colour) goes on the stack, where its
+  prompt adds the mana.
 - Optional `activationProblem(state, card, ability)`: a restriction only the runtime knows, checked with the
   engine's own (the effects runtime: a Class's "Level N" needs level N-1, CR 717.2a).
 - The T-166 interpreter plugs in as `submit(state, intent, seat, { runtime })` (usually wrapping

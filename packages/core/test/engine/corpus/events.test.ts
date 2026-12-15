@@ -219,6 +219,61 @@ describe("corpus: trigger events (T-182a)", () => {
     expect(s.log.some((e) => e.cr === "605.4a")).toBe(true);
   });
 
+  it("CR 603.2e: tapping a shockland by hand in its own enters window (2 life not paid) isn't becoming tapped", () => {
+    const rec = recording();
+    let s = board([W({ hand: ["Hallowed Fountain"], autoPass: false }), R()]);
+    const go = (intent: unknown): void => {
+      const r = engine.submit(s, intent, 0, { runtime: rec.runtime });
+      if (!r.ok) throw new Error(r.error.message);
+      s = r.state;
+    };
+    go({ type: "playLand", card: id(s, 0, "hand", "Hallowed Fountain") });
+    const land = perm(s, 0, "Hallowed Fountain");
+    const w = decision(s, "manual");
+    expect(w.kind === "manual" && w.reason).toBe("enter");
+    go({ type: "manual", action: { type: "tap", cards: [land], tapped: true } });
+    go({ type: "answerDecision", decision: w.id, answer: { done: true } });
+    expect(s.table.players[0]?.zones.battlefield.find((c) => c.id === land)?.tapped).toBe(true);
+    expect(rec.seen.some((e) => e.kind === "tap" && e.cards.includes(land))).toBe(false);
+  });
+
+  it("CR 605.1b, 605.4a: a triggered mana ability that needs a choice (Fertile Ground: any colour) goes on the stack, where its prompt adds the mana", () => {
+    let s = board([
+      G({
+        battlefield: ["Forest", "Fertile Ground"],
+        attach: [["Fertile Ground", "Forest"]],
+        autoPass: false,
+      }),
+      R(),
+    ]);
+    s = activate(s, 0, "Forest", 0);
+    expect(stackNames(s)).toEqual(["Fertile Ground"]);
+    s = resolveAll(s);
+    const d = decision(s, "effect");
+    expect(d.kind === "effect" && d.prompt.type).toBe("mana");
+    s = answerEffect(s, d, { mana: "{U}" });
+    expect((s.pools[0]?.units ?? []).map((u) => u.type).sort()).toEqual(["G", "U"]);
+  });
+
+  it("CR 726.2, 614.1a: with a draw replacement in play (Notion Thief) the monarch's end-step draw is resolved by hand", () => {
+    let s = board([
+      B({
+        hand: ["Thorn of the Black Rose"],
+        battlefield: ["Swamp", "Swamp", "Swamp", "Swamp"],
+        autoPass: false,
+      }),
+      U({ battlefield: ["Notion Thief"], autoPass: false }),
+    ]);
+    s = cast(s, 0, "Thorn of the Black Rose");
+    s = drain(s);
+    const before = hand(s, 0).length;
+    s = toStep(s, "end", 0);
+    s = drain(s);
+    const w = decision(s, "manual");
+    expect(w.kind === "manual" && w.text).toMatch(/726\.2/);
+    expect(hand(s, 0).length).toBe(before);
+  });
+
   it("CR 605.1b: Crypt Ghast: paying for a spell with Swamps adds an additional {B} for each", () => {
     let s = board([B({ hand: ["Demonic Tutor"], battlefield: ["Swamp", "Swamp", "Crypt Ghast"] }), R()]);
     s = cast(s, 0, "Demonic Tutor");

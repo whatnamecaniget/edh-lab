@@ -193,9 +193,9 @@ export function fireTriggers(c: Ctx, event: TriggerEvent): void {
     found = [];
   }
   const live = found.filter((t) => isLiving(c.g, t.controller));
-  // CR 605.4a: triggered mana abilities resolve at once, without the stack (T-182a).
-  for (const x of live) if (x.manaAbility) resolveManaTrigger(c, x);
-  const queued = live.filter((x) => !x.manaAbility);
+  // CR 605.4a: triggered mana abilities resolve at once, without the stack (T-182a); one that needs a choice
+  // (a colour) or that the runtime can't do goes on the stack, where its prompt or manual window resolves it.
+  const queued = live.filter((x) => !x.manaAbility || !resolveManaTrigger(c, x));
   if (queued.length === 0) return;
   runTurn(c, (t) =>
     turn.queueTriggers(
@@ -219,10 +219,10 @@ export function fireTriggers(c: Ctx, event: TriggerEvent): void {
 
 /**
  * CR 605.4a: a triggered mana ability (Wild Growth: "Whenever enchanted land is tapped for mana, its controller
- * adds an additional {G}") resolves right away through the runtime, never on the stack. If it needs a choice
- * (a colour) or the runtime can't do it, its controller adds the mana by hand in a manual window (T-182a).
+ * adds an additional {G}") resolves right away through the runtime, never on the stack. False, with nothing
+ * changed, when it needs a choice (a colour) or the runtime can't do it: the caller puts it on the stack (T-182a).
  */
-function resolveManaTrigger(c: Ctx, x: TriggerInstance): void {
+function resolveManaTrigger(c: Ctx, x: TriggerInstance): boolean {
   const d: StackDetail = {
     id: `mana${c.g.seq}`,
     kind: "ability",
@@ -242,8 +242,6 @@ function resolveManaTrigger(c: Ctx, x: TriggerInstance): void {
     effect: "manual",
     ...(x.data !== undefined ? { data: x.data } : {}),
   };
-  emit(c, "trigger", `${x.name}: a mana ability, resolved at once.`, { seat: x.controller, cr: "605.4a" });
-  const seq0 = c.g.seq;
   let r: Resolution | null;
   try {
     r = c.runtime.resolve(c.g, d, makeKit(c));
@@ -251,26 +249,18 @@ function resolveManaTrigger(c: Ctx, x: TriggerInstance): void {
     if (e instanceof EngineBug) throw e;
     r = null;
   }
-  if (!r || r.decisions.length > 0) {
-    addDecision(c, {
-      kind: "manual",
-      seat: x.controller,
-      reason: "request",
-      cr: "605.4a",
-      title: `${x.name}: add the mana by hand`,
-      text: x.text,
-      ...(x.source > 0 ? { card: { id: x.source, name: x.name } } : {}),
-    });
-    return;
-  }
+  if (!r || r.decisions.length > 0) return false;
+  const seq0 = c.g.seq;
   set(c, r.state);
   for (const e of c.g.log) if (e.seq >= seq0) c.events.push(e);
+  emit(c, "trigger", `${x.name}: a mana ability, resolved at once.`, { seat: x.controller, cr: "605.4a" });
   for (const e of r.events)
     emit(c, e.kind, e.text, {
       ...(e.seat !== undefined ? { seat: e.seat } : {}),
       ...(e.cr ? { cr: e.cr } : {}),
     });
   reconcile(c);
+  return true;
 }
 
 /** CR 603.3b, 603.3d: waiting triggers go on the stack in APNAP order, then their targets are chosen. */

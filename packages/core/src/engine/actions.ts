@@ -186,6 +186,8 @@ function carryOut(
   if (live.length > 0) tbl(c, { type: "tap", cards: live, tapped: true }, seat);
   const relive = untap.filter((id) => locate(c.g.table, id)?.zone === "battlefield");
   if (relive.length > 0) tbl(c, { type: "tap", cards: relive, tapped: false }, seat);
+  // The tapped permanents as they were tapped, for a source a cost also sacrificed (Treasure; T-182a).
+  const asTapped = new Map(live.map((id) => [id, locate(c.g.table, id)?.card]));
   const sac = plan.sacrificed.map(Number).filter((id) => locate(c.g.table, id)?.zone === "battlefield");
   if (sac.length > 0) tbl(c, { type: "move", cards: sac, to: { zone: "graveyard" } }, seat);
   const lose = plan.life + plan.damage;
@@ -201,8 +203,12 @@ function carryOut(
       sources.find((s) => s.id === act.source)?.abilities[act.ability]?.tap ? [Number(act.source)] : [],
     ),
   );
-  for (const id of live)
-    if (forMana.has(id)) fireTriggers(c, { kind: "tappedForMana", card: id, controller: seat });
+  for (const id of live) {
+    if (!forMana.has(id)) continue;
+    const gone = locate(c.g.table, id)?.zone !== "battlefield";
+    const lki = gone ? asTapped.get(id) : undefined;
+    fireTriggers(c, { kind: "tappedForMana", card: id, controller: seat, ...(lki ? { lki } : {}) });
+  }
   return { cost, tapped: live, sacrificed: sac, life: lose, mana: letters(plan.spent.map((s) => s.type)) };
 }
 
@@ -1103,6 +1109,7 @@ function activateMana(c: Ctx, seat: number, card: TableCard, a: Ability, intent:
     })),
   );
   set(c, { pools: c.g.pools.map((p, i) => (i === seat ? added : p)) });
+  const asTapped = locate(c.g.table, card.id)?.card;
   if (m.sacrificeSelf && locate(c.g.table, card.id)?.zone === "battlefield")
     tbl(c, { type: "move", cards: [card.id], to: { zone: "graveyard" } }, seat);
   reconcile(c);
@@ -1113,8 +1120,15 @@ function activateMana(c: Ctx, seat: number, card: TableCard, a: Ability, intent:
     { seat, cr: "605.3b" },
   );
   // CR 605.1b, 605.4a: "whenever … is tapped for mana" triggers resolve right after this one (T-182a).
-  if (m.tap && locate(c.g.table, card.id)?.zone === "battlefield")
-    fireTriggers(c, { kind: "tappedForMana", card: card.id, controller: seat });
+  if (m.tap) {
+    const gone = locate(c.g.table, card.id)?.zone !== "battlefield";
+    fireTriggers(c, {
+      kind: "tappedForMana",
+      card: card.id,
+      controller: seat,
+      ...(gone && asTapped ? { lki: asTapped } : {}),
+    });
+  }
 }
 
 // ----------------------------------------------------------------------------------------------- hints

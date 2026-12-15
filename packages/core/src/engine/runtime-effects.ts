@@ -535,6 +535,9 @@ function monarchTrigger(g: GameState, d: StackDetail, kit: RuntimeKit): Resoluti
   const m = d.from === "trigger" ? (d.data as Partial<MonarchData> | undefined) : undefined;
   if (m?.monarch === "draw") {
     if (!isLiving(g, d.controller)) return { state: g, decisions: [], events: [] };
+    // A draw replacement or a static that cares about draws (Notion Thief, Laboratory Maniac): by hand.
+    if (hazards(g, new Set(["draw"]), new Set()).length > 0)
+      return { state: g, decisions: [kit.manualWindow(g, d)], events: [] };
     let state = safeTable(kit, g, { type: "draw", player: d.controller, count: 1 }, d.controller);
     state = kit.fire(state, { kind: "draw", player: d.controller, count: 1 });
     const text = `${seatName(state, d.controller)} draws a card (the monarch).`;
@@ -694,7 +697,8 @@ function answerPending(
   const r = fx.resolveDecision(before, entry.pending, answer, entry.ctx);
   const done = step(g, kit, d, before, r, entry.ctx, entry);
   const asked = entry.pending.decision;
-  if (asked.kind !== "Search") return done;
+  // Not when the searching seat left the game and its choice was declined for it (CR 800.4a).
+  if (asked.kind !== "Search" || !isLiving(done.state, seatOf(asked.player))) return done;
   // CR 701.23a: the player searched the library ("whenever an opponent searches their library"; T-182a).
   const searched = kit.fire(done.state, {
     kind: "search",

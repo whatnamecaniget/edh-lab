@@ -305,6 +305,15 @@ const STEP: Readonly<Record<string, fx.Step>> = {
 /** CR 603.2: abilities that trigger on this event. */
 export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[] {
   if (!g.turn) return [];
+  // Frequent events: nothing on the battlefield or in a command zone can trigger on them (cheap check first).
+  const watched = WATCHED[event.kind];
+  if (watched && !(event.kind === "discard" && event.byHand)) {
+    const cards = [
+      ...battlefield(g.table).filter((c) => !c.faceDown && isLiving(g, c.controller)),
+      ...g.table.players.flatMap((p) => p.zones.command.filter((c) => c.commander !== null)),
+    ];
+    if (!cards.some((c) => watches(g, c, watched))) return [];
+  }
   const sources: Source[] = battlefield(g.table)
     .filter((c) => isLiving(g, c.controller) && !c.faceDown)
     .map((card) => ({ card, self: wobject(g, card, "battlefield"), left: false }));
@@ -319,21 +328,17 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
     for (const card of p.zones.command)
       if (card.commander !== null && isLiving(g, card.owner))
         sources.push({ card, self: wobject(g, card, "command", 0), left: false, commandZone: true });
-  const watched = WATCHED[event.kind];
-  if (
-    watched &&
-    !(event.kind === "discard" && event.byHand) &&
-    !sources.some((src) => watches(g, src.card, watched))
-  )
-    return [];
   // Torpor Orb, Hushbringer, Panharmonicon …: the runtime doesn't apply these, so the trigger is left to players.
   let checked: { name: string; text: string }[] | null = null;
   const checks = (): { name: string; text: string }[] => {
     checked ??= triggerChecks(g);
     return checked;
   };
-  /** "Check whether this triggers" reminders already made in this event (one per source ability; T-182a). */
-  const reminded = new Set<string>();
+  /**
+   * "Check whether this triggers" reminders made in this event: one per source ability, saying how many of the
+   * event's objects may have triggered it (T-182a).
+   */
+  const reminded = new Map<string, { at: number; n: number }>();
   let world: fx.EffectWorld | null = null;
   const W = (): fx.EffectWorld => {
     world ??= toWorld(g);
@@ -366,8 +371,17 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       if (times <= 0 && !unsure) return;
       if (times <= 0) {
         const key = `${src.card.id}:${index}`;
-        if (reminded.has(key)) return;
-        reminded.add(key);
+        const seen = reminded.get(key);
+        if (seen) {
+          seen.n++;
+          out[seen.at] = reminder(
+            src,
+            data.oid,
+            `Check whether this triggers (up to ${seen.n} times): ${a.text}`,
+          );
+          return;
+        }
+        reminded.set(key, { at: out.length, n: 1 });
         out.push(reminder(src, data.oid, `Check whether this triggers: ${a.text}`));
         return;
       }
@@ -670,8 +684,10 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       // CR 605.1b: "whenever enchanted land is tapped for mana" (Wild Growth), "whenever you tap a Swamp for
       // mana" (Crypt Ghast): mana abilities, resolved at once (CR 605.4a); T-182a.
       const w = locate(g.table, event.card);
-      if (w?.zone !== "battlefield") break;
-      const obj = wobject(g, w.card, "battlefield");
+      // A source a cost also sacrificed (Treasure) is seen as it was tapped (CR 603.10a look-back).
+      const tapped = w?.zone === "battlefield" ? w.card : event.lki;
+      if (!tapped) break;
+      const obj = wobject(g, tapped, "battlefield", w?.zone === "battlefield" ? undefined : 0);
       for (const src of sources)
         consider(
           src,

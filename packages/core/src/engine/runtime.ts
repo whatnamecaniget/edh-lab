@@ -142,8 +142,16 @@ export type TriggerEvent =
    * Permanents became tapped or untapped (CR 701.26; T-182a). Entering tapped isn't becoming tapped (CR 603.2e).
    */
   | { readonly kind: "tap"; readonly cards: readonly number[]; readonly tapped: boolean }
-  /** A permanent was tapped to activate a mana ability (CR 605.1b; T-182a). */
-  | { readonly kind: "tappedForMana"; readonly card: number; readonly controller: number }
+  /**
+   * A permanent was tapped to activate a mana ability (CR 605.1b; T-182a). `lki`: the permanent as it was tapped,
+   * when a cost also sacrificed it (Treasure).
+   */
+  | {
+      readonly kind: "tappedForMana";
+      readonly card: number;
+      readonly controller: number;
+      readonly lki?: TableCard;
+    }
   /** Counters were put on a permanent, entering with them included (CR 122.6; T-182a). */
   | { readonly kind: "counters"; readonly card: number; readonly counter: string; readonly amount: number }
   /** A Class's level became `level` (CR 717.2a; T-182a). */
