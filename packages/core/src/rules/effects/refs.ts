@@ -102,7 +102,11 @@ function parseTarget(phrase: string, ctx: ParseCtx, zone: Zone, setIt: boolean):
  */
 export function parseObjectRef(phrase: string, ctx: ParseCtx, zone: Zone = "battlefield"): Ref | null {
   const p = phrase.trim();
-  if (p === "~" || p === "~ from your graveyard" || p === "~ from your hand") return { kind: "Self" };
+  if (p === "~" || p === "~ from your graveyard" || p === "~ from your hand") {
+    // "Put a +1/+1 counter on ~. It can't be blocked this turn": "it" is now this object
+    ctx.it = { kind: "Self" };
+    return { kind: "Self" };
+  }
   if (ANAPHORA.test(p)) return ctx.it;
   if (ATTACHED.test(p)) return { kind: "Attached" };
   if (p === "any target" || p === "any other target") {
@@ -142,8 +146,13 @@ export function parseObjectRef(phrase: string, ctx: ParseCtx, zone: Zone = "batt
   const each = /^(?:each|all) (other )?(.+)$/.exec(p);
   if (each) {
     const desc = each[2] as string;
-    if (/^(?:player|players)$/.test(desc)) return { kind: "Players", who: each[1] ? "others" : "each" };
-    if (/^(?:opponent|opponents)$/.test(desc)) return { kind: "Players", who: "opponents" };
+    if (/^(?:player|players)$/.test(desc)) {
+      // "each other player" after a player-trigger may mean other than that player: unparsed
+      if (each[1] && ctx.player !== null) return null;
+      return { kind: "Players", who: each[1] ? "others" : "each" };
+    }
+    // "each other opponent" excludes some opponent the text has in mind: not modelled, so unparsed
+    if (/^(?:opponent|opponents)$/.test(desc)) return each[1] ? null : { kind: "Players", who: "opponents" };
     const f = parseFilter(desc, zone);
     if (f === null) return null;
     const ref: Ref = { kind: "All", filter: each[1] ? { ...f, other: true } : f };
@@ -179,7 +188,8 @@ export function parsePlayerRef(phrase: string, ctx: ParseCtx): Ref | null {
     case "your opponents":
       return { kind: "Players", who: "opponents" };
     case "each other player":
-      return { kind: "Players", who: "others" };
+      // other than you, unless a trigger has named another player ("a player casts …, each other player …")
+      return ctx.player !== null ? null : { kind: "Players", who: "others" };
     case "that player":
     case "they":
     case "That player":

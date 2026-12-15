@@ -732,6 +732,17 @@ describe("decisions", () => {
     ).toBe(false);
   });
 
+  it("CR 603.10a: a dies trigger reads the source's last known counters (Aerith Gainsborough)", () => {
+    const e = parseEffect(
+      "Put X +1/+1 counters on each legendary creature you control, where X is the number of +1/+1 counters on ~.",
+      newCtx({ kind: "Self" }),
+    );
+    const legend = card("legend", "p1", { supertypes: ["Legendary"] });
+    const lki = card("aerith", "p1", { counters: { "+1/+1": 4 } });
+    const r = applyEffect(pod([src, legend]), e, ctx({ source: "aerith", sourceLki: lki }));
+    expect(find(r.world, "legend")?.counters["+1/+1"]).toBe(4);
+  });
+
   it("CR 608.2c: applyEffect does not mutate its input world", () => {
     const w = pod([src]);
     const before = JSON.stringify(w);

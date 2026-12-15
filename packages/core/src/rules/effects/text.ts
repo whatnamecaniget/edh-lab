@@ -30,7 +30,12 @@ export function normaliseText(text: string, name: string, legendary: boolean): s
       out = out.replace(new RegExp(`\\b${escapeRegExp(short)}(?![\\w'])`, "g"), "~");
     }
   }
-  out = out.replace(new RegExp(`\\b[Tt]his (?:${SELF_NOUNS})\\b`, "g"), "~");
+  // "this creature" inside quotes is the object that gets the quoted ability, not this card: keep it
+  const self = new RegExp(`\\b[Tt]his (?:${SELF_NOUNS})\\b`, "g");
+  out = out
+    .split('"')
+    .map((part, i) => (i % 2 === 0 ? part.replace(self, "~") : part))
+    .join('"');
   return out
     .split("\n")
     .map((l) => l.trim())

@@ -71,20 +71,24 @@ function stripAbilityWord(p: string, keywords: readonly string[]): string {
   if (!m) return p;
   const left = m[1] as string;
   const lower = left.toLowerCase();
-  if (ABILITY_WORDS.has(lower)) return m[2] as string;
+  if (ABILITY_WORDS.has(lower) || EXTRA_ABILITY_WORDS.has(lower)) return m[2] as string;
   if (/^choose\b/i.test(left) || /^(?:When|Whenever|At) /.test(left)) return p;
   if (left.split(" ").length > 5) return p;
-  const rest = m[2] as string;
-  // Scryfall lists some ability words as keywords ("Corrupted"); a real keyword's text after " — " is not an
-  // ability of its own (Companion — "Your starting deck …").
-  const abilityLike = /^(?:When|Whenever|At|As|If|\{|[+-]?\d+:)/.test(rest) || /^[^"]*?: /.test(rest);
-  if (keywords.some((k) => k.toLowerCase() === lower) && !abilityLike) return p;
-  return rest;
+  // A prefix Scryfall lists as a keyword but the CR does not list as an ability word ("Max speed",
+  // "Unlock Ability", "Companion") can carry rules meaning: keep the line whole so it stays Manual.
+  if (keywords.some((k) => k.toLowerCase() === lower)) return p;
+  // anything else is a flavor word (CR 207.2d), which has no rules meaning
+  return m[2] as string;
 }
+
+/** Ability words Scryfall prints that the CR list (207.2c) on the data branch does not have yet. */
+const EXTRA_ABILITY_WORDS: ReadonlySet<string> = new Set(["corrupted"]);
 
 /** A line made only of keyword abilities from the card's Scryfall keywords ("Flying, ward {2}"). */
 function keywordAbilities(p: string, keywords: readonly string[]): Ability[] | null {
   if (keywords.length === 0) return null;
+  // " — " with spaces introduces a whole ability, not a keyword cost; only Companion uses it as a keyword
+  if (/ — /.test(p) && !/^Companion — /.test(p)) return null;
   const sorted = [...keywords].sort((a, b) => b.length - a.length);
   const parts = /—/.test(p) ? [p] : p.split(/, |; /);
   const out: Ability[] = [];

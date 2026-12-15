@@ -440,8 +440,12 @@ function parseObjectClause(s: string, ctx: ParseCtx): Effect | null {
     if (source !== null) {
       const rest = `${m[2] as string} to ${m[3] as string}`;
       const parts = rest.split(" to ");
+      // "~ deals damage equal to its power": "its" is the source of the damage
+      const savedIt = ctx.it;
       for (let i = 1; i < parts.length; i++) {
+        ctx.it = source;
         const amount = parseEqualTo(parts.slice(0, i).join(" to "), ctx);
+        ctx.it = savedIt;
         if (amount === null) continue;
         const to = parseRecipients(parts.slice(i).join(" to "), ctx);
         if (to !== null) return { kind: "DealDamage", source, amount, to };
@@ -1132,6 +1136,8 @@ function parseSentence(sentence: string, ctx: ParseCtx): Effect {
     ctx.x = x;
     const e = parseSentence(where[1] as string, ctx);
     ctx.x = saved;
+    // a filter comparing with X ("toughness X or less") would read the chosen X, not this X: unparsed
+    if (JSON.stringify(e).includes('"value":"X"')) return manual(sentence);
     return e;
   }
   const untilEot = /^Until end of turn, (.+?) (gains?|gets?) (.+)$/.exec(s);

@@ -247,7 +247,7 @@ function untargetable(run: Run, keywords: readonly string[], ownedByController: 
 function objectsOf(run: Run, ref: Ref): string[] {
   switch (ref.kind) {
     case "Self":
-      return run.w.objects[run.ctx.source] ? [run.ctx.source] : [];
+      return run.w.objects[run.ctx.source] || run.lki[run.ctx.source] ? [run.ctx.source] : [];
     case "Target":
       return targetIds(run, ref).objects;
     case "All":
@@ -365,7 +365,8 @@ function amountOf(run: Run, a: Amount): number {
         .reduce((m, o) => Math.max(m, powerOf(o as WObject)), 0);
     case "CountersOn": {
       const id = objectsOf(run, a.what)[0];
-      return id === undefined ? 0 : counter(run.w.objects[id] as WObject, a.counter);
+      const o = id === undefined ? undefined : known(run, id);
+      return o === undefined ? 0 : counter(o, a.counter);
     }
     default:
       return 0;
@@ -1255,7 +1256,7 @@ function newRun(world: EffectWorld, ctx: EffectContext, memo: Memo): Run {
     events: [],
     actions: [],
     memo: { last: memo.last, previous: [...memo.previous], did: memo.did },
-    lki: { ...(memo.lki ?? {}) },
+    lki: { ...(ctx.sourceLki ? { [ctx.source]: ctx.sourceLki } : {}), ...(memo.lki ?? {}) },
     rngCalls: 0,
   };
 }

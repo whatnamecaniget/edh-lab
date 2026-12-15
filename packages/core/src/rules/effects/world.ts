@@ -126,6 +126,11 @@ export interface EffectContext {
    * dealt; counters put). "that much" in the first step reads it.
    */
   readonly eventAmount?: number;
+  /**
+   * The source's last known information when it has left the battlefield ("When ~ dies, … the number of
+   * counters on ~", CR 603.10a, 608.2h). The engine passes it for leaves-the-battlefield triggers.
+   */
+  readonly sourceLki?: WObject;
 }
 
 export type GameEvent =

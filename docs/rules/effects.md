@@ -17,6 +17,9 @@ descriptions are checked word by word against the Comprehensive Rules subtype li
 | `parseFace`, `parseParagraph`, `parseEffect(text, newCtx())`, `parseCost`, `parseFilter`, `parseMana`, `parseCondition` | The lower-level parsers, exported for engines and tests.                                                                                                              |
 | `applyEffect(world, effect, ctx)` → `EffectResult`                                                                      | Pure: returns a new world plus `log`, `events` (zone changes, damage, life, draws, counters), `actions` (work the engine must do) and `pending` (a decision).         |
 | `resolveDecision(world, pending, answer, ctx)`                                                                          | Applies a player's answer, then runs the rest of the effect.                                                                                                          |
+| `resolveAbility(world, ability, ctx)`                                                                                   | Resolves a parsed ability. It checks an intervening "if" again first (CR 603.4); if it is false the ability does nothing.                                             |
+| `canActivate(world, ability, ctx, state)`                                                                               | Checks activation limits: sorcery speed, once each turn, your turn, "only if" (CR 602.5b, 602.5d). `allowed: null` means a person has to judge a Manual limit.        |
+| `conditionHolds(world, condition, ctx)`                                                                                 | Evaluates a condition. `null` means it is Manual.                                                                                                                     |
 | `endTurnCleanup(world)`                                                                                                 | CR 514.2: removes damage and "until end of turn" pumps, restrictions and control changes.                                                                             |
 | `matchesFilter`, `powerOf`, `toughnessOf`, `keywordsOf`, `apnapOrder`                                                   | World helpers.                                                                                                                                                        |
 | `parserCoverage(cards, top)`                                                                                            | The coverage report used below.                                                                                                                                       |
@@ -70,16 +73,44 @@ defending player, attached, `Previous` (the objects an earlier step moved, CR 40
 bound per sentence, CR 107.3), counts, power, toughness or mana value of, devotion (CR 700.5), greatest
 power, counters on, and "that much".
 
+## Engine contract (inputs the interpreter needs)
+
+- **Object ids (CR 400.7).** Every zone change makes a new object with a new id (`base#n`). The old id stops
+  resolving, so a target that changed zones is illegal. The `ZoneChange` event carries `id` and `newId`, and
+  the engine re-keys anything it tracks from them. `Previous` ("it", "those cards") refers to the new ids.
+- **`ctx.eventAmount`.** The amount of the trigger event: life gained or lost, damage dealt, counters put.
+  "that much" in the first step reads it (Sanguine Bond, Exquisite Blood, Brash Taunter).
+- **`ctx.sourceLki`.** The source's last known information for leaves-the-battlefield triggers (CR 603.10a),
+  e.g. "the number of counters on ~" when it dies.
+- **`ctx.triggerObject` / `ctx.triggerPlayer`.** The current id of the object or player the event was about.
+  For a dying creature, that is its id in the graveyard.
+- **Prevention.** `preventDamage` on a permanent or player is an engine-set prevention shield (CR 615). Player
+  `keywords` carry hexproof, shroud and protection.
+- **Batch triggers.** `oneOrMore` on a trigger subject means it triggers once per event, however many objects
+  took part (CR 603.2c). "it" has no single referent in those abilities, so it stays Manual.
+
 ## What the interpreter enforces
 
 - Damage results per CR 120.3: life loss, poison from infect, -1/-1 counters from wither and infect,
   loyalty and defense counters removed, lifelink, and a deathtouch mark for the SBA check (CR 702.2b).
-- Target legality on resolution (CR 608.2b): targets that left their zone or no longer match are dropped and logged.
+- Target legality on resolution (CR 608.2b). A target is dropped and logged if it changed zones (new id), no longer
+  matches, has shroud, has hexproof against an opponent's source, or has protection from the source (CR 702.18a,
+  702.11b, 702.16b).
+- Protection prevents damage from sources of that quality (CR 702.16e). Engine prevention shields prevent all
+  damage. The rest of CR 615 (partial and redirect prevention, "prevent the next N") is the engine's job or Manual.
 - Last known information (CR 608.2h): Swords to Plowshares reads the exiled creature's power and controller.
 - Zone changes make new objects (CR 400.7): counters, damage, pumps and attachments are cleared.
+- Chosen modes are checked against the modal's min and max (CR 700.2a). Illegal choices are logged and the controller is asked again.
+  "Choose one or more" allows every mode; escalate costs are kept (CR 702.120a).
+- Optional actions by another player ("Its controller may search their library") act for that player. "each player may"
+  stays Manual.
+- X is never guessed. "where X is …" binds X for the sentence. {X} in an "unless" cost needs that binding. If the
+  definition is unreadable (e.g. "the sacrificed creature's power"), or a filter compares with a bound X, the
+  sentence stays Manual.
 - Indestructible (CR 702.12b), regeneration shields (CR 701.19a), drawing from an empty library flagged for
   SBA (CR 704.5b), "can't be countered" (CR 101.2).
-- Multiplayer: player groups and sacrifice choices go in APNAP order (CR 101.4). Players who left the game
+- Multiplayer: player groups go in APNAP order. "Each player sacrifices/discards" lets every player choose
+  in APNAP order, then acts on all choices at once (CR 101.4). Players who left the game
   are skipped (CR 800.4a). "Target opponent" can't be the controller.
 - Commander: bounce or tuck of a commander asks the owner whether it goes to the command zone (CR 903.9b).
   "Commander's color identity" mana gives no mana without a commander (CR 903.4f).
@@ -87,6 +118,7 @@ power, counters on, and "that much".
   discard, bounce, put onto battlefield, proliferate), ChooseMana, Optional, UnlessPays, Pay, Modal,
   CommanderZone, Confirm (for a condition the parser kept as Manual), and Manual (a person does it by hand,
   then the effect continues).
+- An "unless … pays" with no payer left becomes a Manual decision; it never resolves silently.
 - Engine actions (`actions`): Copy, Transform, ExtraTurn, ExtraCombat, Delayed, Reflexive,
   AdditionalLandPlay, GameResult.
 
@@ -112,8 +144,8 @@ power, counters on, and "that much".
 Measured by `test/rules/effects/coverage.test.ts` (`EDH_DATA_DIR` = gunzipped `cards.json` from
 `origin/data`). It covers the 3000 most-played Commander-legal cards by EDHREC rank, as of 2026-12-15:
 
-- **Cards with zero Manual parts: 1367 / 3000 = 45.6%.** For the top 100 cards: 82%. For the top 500: 66.6%.
-- **Abilities with zero Manual parts: 4120 / 6204 = 66.4%.** By kind: keyword 100%, activated 77%,
+- **Cards with zero Manual parts: 1354 / 3000 = 45.1%.** For the top 100 cards: 82%. For the top 500: 66.6%.
+- **Abilities with zero Manual parts: 4103 / 6204 = 66.1%.** By kind: keyword 100%, activated 77%,
   replacement 67%, triggered 54%, spell 51%, static 34%.
 - A full pass takes about 0.2 s. The test fails if card coverage drops below 43%.
 
@@ -155,6 +187,26 @@ Top 30 remaining Manual phrases (digits folded to N, mana symbols to {M}):
 The tail is long: 988 of the partial cards have exactly one Manual phrase. The next most useful templates are
 "chosen" values (choose a colour or creature type as the permanent enters), reveal or look-at-top statics,
 alternative and free casting costs, and replacement doublers.
+
+## Review and audit (2026-12-15)
+
+A reviewer resolved 130 "fully parsed" cards and found about 11% wrong. Every finding is fixed and has a CR-named
+test: Path to Exile's searcher, "one or more" modes, Gisa's X, Esper Sentinel's {X}, "that much", batch
+triggers, new ids per zone change, protection and prevention, intervening-if re-checks, Frantic Search, and
+"unless" with no payer.
+
+An own audit of 200 more random fully parsed top-3000 cards (seeds 4242 and 777) found 9 more problems:
+
+- Scourge of Fleets: a filter compared with a bound X.
+- Kediss: "each other opponent".
+- Sphere Grid / Max speed: a keyword-prefixed ability was swallowed as a keyword parameter.
+- Danny Pink, Beledros: "this creature" inside quotes was rewritten.
+- Gleeful Arsonist: "its power" bound to the spell.
+- Kappa Cannoneer: "It" after "this creature".
+- Zenith Chronicler: "each other player" after another player's trigger.
+- Aerith Gainsborough: needs the source's last known information.
+
+All are fixed: they are now Manual or correct. After the fixes the 200 cards show no remaining mis-parse.
 
 ## Correctness checks
 

@@ -816,6 +816,92 @@ describe("review fixes: who acts, how many modes, what X is", () => {
   });
 });
 
+describe("audit findings", () => {
+  it("CR 107.3: a filter compared with X from 'where X is' stays Manual (Scourge of Fleets)", () => {
+    const a = only(
+      "When this creature enters, return each creature your opponents control with toughness X or less to its owner's hand, where X is the number of Islands you control.",
+      "Creature — Kraken",
+    );
+    expect(a.partial).toBe(true);
+  });
+
+  it("CR 102.3: 'each other opponent' is not every opponent (Kediss stays Manual)", () => {
+    const a = only(
+      "Whenever a commander you control deals combat damage to an opponent, it deals that much damage to each other opponent.",
+      "Legendary Creature — Elemental Lizard",
+    );
+    expect(a.partial).toBe(true);
+  });
+
+  it("CR 113.1a: 'this creature' inside a granted quoted ability names the creature that gets it", () => {
+    const a = only(
+      'Creatures you control have "Whenever this creature attacks, draw a card."',
+      "Enchantment",
+    );
+    expect(a).toMatchObject({ effect: { abilities: ["Whenever this creature attacks, draw a card."] } });
+  });
+
+  it("CR 207.2d: a prefix Scryfall lists as a keyword (Unlock Ability, Max speed) is kept, so the line is Manual", () => {
+    const a = abilities("Unlock Ability — Creatures you control have trample.", "Enchantment", "T", [
+      "Unlock Ability",
+    ]);
+    expect(a).toHaveLength(1);
+    expect(a[0]).toMatchObject({ kind: "Static", partial: true });
+    const b = abilities("Max speed — {T}: Add {R}.", "Creature — Goblin", "T", ["Max speed"]);
+    expect(b[0]?.partial).toBe(true);
+    const flavor = only(
+      "Hollow Vengeance — Whenever this creature attacks, draw a card.",
+      "Creature — Spirit",
+    );
+    expect(flavor).toMatchObject({ kind: "Triggered", partial: false });
+  });
+});
+
+describe("audit findings 2", () => {
+  it("CR 120.1: 'this creature deals damage equal to its power' uses the source's power, not the spell's (Gleeful Arsonist)", () => {
+    const a = only(
+      "Whenever an opponent casts a noncreature spell, this creature deals damage equal to its power to that player.",
+      "Creature — Human Shaman",
+    );
+    expect(a).toMatchObject({
+      effect: {
+        kind: "DealDamage",
+        source: { kind: "Self" },
+        amount: { kind: "PowerOf", of: { kind: "Self" } },
+        to: { kind: "TriggerPlayer" },
+      },
+    });
+  });
+});
+
+describe("audit findings 3", () => {
+  it("CR 608.2c: after 'put a counter on this creature', 'it' is this creature (Kappa Cannoneer)", () => {
+    const a = only(
+      "Whenever this creature or another artifact you control enters, put a +1/+1 counter on this creature. It can't be blocked this turn.",
+      "Artifact Creature — Turtle Warrior",
+    );
+    expect(a).toMatchObject({
+      effect: {
+        steps: [
+          { kind: "AddCounters", what: { kind: "Self" } },
+          { kind: "CombatRestriction", what: { kind: "Self" } },
+        ],
+      },
+    });
+  });
+
+  it("CR 102.3: 'each other player' after another player's trigger is not read as 'other than you' (Zenith Chronicler)", () => {
+    const a = only(
+      "Whenever a player casts their first multicolored spell each turn, each other player draws a card.",
+      "Creature — Human Wizard",
+    );
+    expect(a.partial).toBe(true);
+    expect(spell("You draw two cards and each other player draws a card.")).toMatchObject({
+      steps: [{ kind: "Draw" }, { kind: "Draw", player: { kind: "Players", who: "others" } }],
+    });
+  });
+});
+
 describe("no false positives: unknown words stay Manual", () => {
   it("CR 205.3m: a word that is no card type, subtype or known qualifier fails the whole description", () => {
     expect(parseFilter("creature with the chosen name")).toBeNull();
