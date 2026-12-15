@@ -69,16 +69,24 @@ the 900 px design), so on a 900 px high screen nothing needs a scroll in a norma
 - Opponents sit across the top in turn order after you (left to right), you at the bottom. A cross layout was
   considered and dropped: side seats would need rotated or very small cards, and three equal zones across the
   top read faster.
-- Each opponent zone, from the edge to the middle: nameplate with medallion, lands in piles, then creatures
-  and other permanents. Yours mirrors it: creatures nearest the middle, lands behind, then your nameplate and
-  hand.
-- Opponent permanents are small art tiles (Scryfall art crop, name bar, power and toughness, counters). Lands
-  of one name and state, and identical tokens, are one pile with an xN badge. A row never wraps: past the
-  width the tiles overlap like a fanned pile, what attacks or can be targeted comes first and lifts on top.
-  Hover or long-press zooms, a tap opens the card.
-- Your row of creatures does the same with full cards; card width shrinks with the count before it overlaps.
+- Each opponent zone, from the edge to the middle: nameplate with medallion, a line for what else can end
+  that player's game (poison, commander damage per commander), the piles' buttons (command zone, graveyard,
+  exile), the back row, the front row. The three zones share these rows (a subgrid), so they line up whatever
+  one seat has. Yours mirrors it: creatures nearest the middle, lands behind, then your nameplate and hand.
+- Opponent permanents are small art tiles (Scryfall art crop, name, power and toughness, counters). Back row:
+  lands, one pile per name with an xN badge and how many of them are tapped (what matters across the table is
+  how much mana is open), then the other permanents that are not creatures. Front row: creatures; identical
+  tokens are one pile with an xN badge. A row does not wrap until tiles would be less than about 40% visible:
+  past the width they overlap like a fanned pile, what attacks or can be targeted comes first and lifts on
+  top. Hover or long-press zooms, a tap opens the card. While a player can be targeted, "Target this player"
+  takes the place of the piles' buttons, so nothing jumps.
+- Your creatures and other permanents are one row of full cards; card width shrinks with the count before the
+  cards overlap. Your lands pile per name and tapped state (you tap them one by one). Anything marked (an
+  attacker, a target, a land chosen to pay) stands apart from its pile.
+- Your hand is a fan of full cards under your nameplate; the count is on the nameplate ("Hand 8").
 - The side column is as high as the screen: turn bar on top, the stack, the log (scrolls inside), and the
-  actions in the bottom right corner. The manual window docks in this column as before.
+  actions in the bottom right corner. While something is resolved by hand, the window docks in this column
+  (which then scrolls with the page) and the table stays in view beside it.
 
 ### 768 to 1099 px
 
@@ -94,12 +102,15 @@ pointer to pick from; a grid does not).
 
 ### T-189 items folded in
 
-1. Busy battlefield: one row per kind, cards shrink then overlap, lands always pile; the hand stays on the
-   first screen with 8+ permanents (e2e).
-2. Hand cards at 1100 to 1250: the fan overlaps instead of shrinking, cards are 8 rem wide at 900 px height.
+1. Busy battlefield: one row per kind, cards shrink then overlap, lands always pile; the whole hand stays on
+   the first screen with 20+ permanents per seat (e2e `table-4p.spec.ts`).
+2. Hand cards at 1100 to 1250: the fan overlaps instead of shrinking, cards are about 7 rem wide at 900 px
+   height (they were 5 to 5.6 rem).
 3. 768 to 1099: opponents fold to the summary row.
 4. 768 to 1099: manual window in the page flow.
-5. Hover zoom: larger (20 rem from 1440 px), and the command zone and nameplate count as things not to cover.
+5. Hover zoom: larger (30% of the screen height wide, 16 to 21 rem); the command zone counts as something not
+   to cover, like the turn bar and the actions, and the zoom may sit up and to the side of the card (e2e). A
+   press hides it: pressing means "act", not "look".
 6. e2e time: the long game test keeps its flow; the new looks are tested on a prepared board, which takes
    seconds.
 
@@ -112,8 +123,10 @@ pointer to pick from; a grid does not).
   "Bot, hard" or the connection ("Connected", "Away", "Reconnecting"). Two cues that do not need colour.
 - Portrait: the art crop of the seat's first commander; without a picture, the name's initial on the seat
   colour.
-- Life: Fraunces, in a plaque on the medallion. Hand, library, poison and commander damage received per
-  commander sit on the nameplate; 15+ commander damage and any poison are marked.
+- Life: Fraunces, gold on dark enamel in both themes (an object on the table, like a card), in a plaque on
+  the medallion. Hand and library sit on the nameplate; poison and commander damage received per commander
+  on their own line, commander damage with the colour of the seat it came from; 15+ commander damage and any
+  poison are marked.
 - State: the active player's zone is lit (spotlight) and the medallion glows gold; the player with priority
   has a gold outer ring and "has priority" in the tag; the seat the game waits on pulses and says
   "deciding"; a seat that is out turns grey with a skull and the reason.
@@ -132,7 +145,7 @@ readable without it.
 | Card enters            | new permanent or stack item                     | flies from where it left (your hand card, or that seat's medallion for hidden zones)                                   | appears in place        |
 | Spell leaves the stack | stack item gone                                 | slides out and fades, 0.25 s                                                                                           | disappears              |
 | Permanent leaves       | permanent gone                                  | shrinks and fades toward that seat's nameplate (graveyard), 0.35 s                                                     | disappears              |
-| Tap / untap            | tapped changes                                  | card tilts 14 degrees under a tap glyph, 0.18 s                                                                        | tilt without transition |
+| Tap / untap            | tapped changes                                  | card tilts 13 degrees under a tap sign, 0.18 s (the small back-row tiles only dim)                                     | tilt without transition |
 | Attack                 | attackers declared                              | attacker lunges and stays pushed toward the middle; a line with an arrowhead grows from it to the defender's medallion | static line, no lunge   |
 | Block                  | blockers declared                               | blue line from blocker to attacker                                                                                     | static line             |
 | Target                 | a target is chosen, or a stack item has targets | blue arc from the source (hand card or stack item) to the target                                                       | static arc              |

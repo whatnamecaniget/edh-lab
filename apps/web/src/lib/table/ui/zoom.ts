@@ -14,8 +14,11 @@ export function zoomGestures(show: () => void, hide: () => void) {
     down(e: PointerEvent): void {
       held = false;
       clear();
-      // Long-press zooms on touch; a mouse hovers instead.
-      if (e.pointerType === "mouse") return;
+      // Long-press zooms on touch; a mouse hovers instead, and a press means "act", not "look": the zoom goes.
+      if (e.pointerType === "mouse") {
+        hide();
+        return;
+      }
       timer = setTimeout(() => {
         held = true;
         show();

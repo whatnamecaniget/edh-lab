@@ -364,6 +364,13 @@ const sticksOut = (page: Page): Promise<string[]> =>
     return out.slice(0, 6);
   });
 
+/** A picture of the screen as it is, for the visual review. */
+async function shot(page: Page, name: string): Promise<void> {
+  mkdirSync(SHOTS, { recursive: true });
+  await imagesIn(page);
+  await page.screenshot({ path: `${SHOTS}/table-4p-${name}.png` });
+}
+
 /** Changes what the prepared board shows and draws it. */
 async function scene(page: Page, change: Record<string, unknown>): Promise<void> {
   await page.evaluate((c) => {
@@ -505,36 +512,6 @@ test("four seats with a busy board: everyone is on one screen, piles count, a fr
         await page.evaluate(() => document.documentElement.scrollWidth),
         `sideways at ${width} px`,
       ).toBeLessThanOrEqual(width);
-      if (process.env.T190_DEBUG)
-        console.log(
-          width,
-          JSON.stringify(
-            await page.evaluate(() =>
-              [
-                ".board",
-                ".mat",
-                ".opps",
-                ".mid",
-                ".mine",
-                ".mine-body",
-                ".mine .plate",
-                "[data-testid=hand]",
-                "[data-testid=hand] h2",
-                "[data-testid=hand] ul",
-                "[data-testid=hand] li",
-                "[data-testid=hand] .tile",
-                ".side",
-              ].map((s) => {
-                const r = document.querySelector(s)?.getBoundingClientRect();
-                return r
-                  ? `${s} y ${Math.round(r.top)}-${Math.round(r.bottom)} h ${Math.round(r.height)} w ${Math.round(r.width)}`
-                  : `${s} none`;
-              }),
-            ),
-            null,
-            1,
-          ),
-        );
       if (width >= 1100) {
         // All four boards on one screen: every medallion, your battlefield and your whole hand, no scrolling.
         for (const seat of [0, 1, 2, 3])
@@ -623,6 +600,8 @@ test("motion: life ticks and floats, the turn sweeps by, cards come and go, and 
   await expect(page.getByTestId("turn-banner")).toHaveCount(0, { timeout: 6_000 });
   await scene(page, { turn: 14, active: 0 });
   await expect(page.getByTestId("turn-banner")).toHaveText("Your turn");
+  await page.waitForTimeout(350);
+  await shot(page, "your-turn-1440-dark");
 
   // CR 120.3e: damage marked on a creature floats up from it.
   await scene(page, { damage: { 0: { 0: 2 } } });
@@ -643,11 +622,19 @@ test("motion: life ticks and floats, the turn sweeps by, cards come and go, and 
   await expect(page.getByTestId("medallion-3").locator(".skull")).toBeVisible();
   await expect(page.getByTestId("seat-3")).toContainText("Out: lost at 0 life.");
   await expect(page.getByTestId("medallion-3")).not.toHaveClass(/shake/, { timeout: 5_000 });
+  await shot(page, "seat-out-1440-dark");
+  await setTheme(page, "light");
+  await shot(page, "seat-out-1440-light");
+  await setTheme(page, "dark");
 
   // CR 104.2a: the result stays on the mat behind the dialog.
   await scene(page, { over: true });
   await expect(page.getByTestId("game-over")).toBeVisible();
   await expect(page.getByTestId("over-banner")).toHaveText("Game over. You won.");
+  await page.waitForTimeout(700);
+  await shot(page, "game-over-dialog-1440-dark");
+  await page.getByRole("button", { name: "Look at the table" }).click();
+  await shot(page, "game-over-1440-dark");
 
   const moved = await page.evaluate(() => [...(window as unknown as { __moved: Set<string> }).__moved]);
   const allowed = new Set(["transform", "opacity", "offset", "computedOffset", "easing", "composite"]);
@@ -684,4 +671,47 @@ test("reduced motion: the same changes show at once and nothing animates", async
   await expect(page.getByTestId("fx-lines").locator("g[data-tone=attack]")).not.toHaveCount(0);
   await expect(page.getByTestId("fx-lines").locator("g[data-tone=target]")).toHaveCount(1);
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+});
+
+test("hover zoom: a large card beside the one under the pointer, off your command zone and the actions", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await botTable(page);
+  await scene(page, { attack: false, stack: false });
+  const overlap = (a: { x: number; y: number; width: number; height: number } | null, b: typeof a) =>
+    !a || !b
+      ? 0
+      : Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) *
+        Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+  for (const [width, height] of [
+    [1100, 900],
+    [1440, 900],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(300);
+    // The first card of your hand (next to the command zone), then an opponent's creature.
+    for (const [name, target] of [
+      ["hand", page.getByTestId("hand").getByTestId("card").first()],
+      ["opponent", page.getByTestId("battlefield-2").locator(".front").getByTestId("opp-card").first()],
+    ] as const) {
+      await page.mouse.move(0, 0);
+      await target.hover();
+      const peek = page.locator(".peek.placed");
+      await expect(peek, `zoom over ${name} at ${width}`).toBeVisible();
+      const box = await peek.boundingBox();
+      expect(box?.width ?? 0, `zoom width at ${width}`).toBeGreaterThanOrEqual(250);
+      expect(overlap(box, await target.boundingBox()), `zoom over the ${name} card at ${width}`).toBe(0);
+      expect(
+        overlap(box, await page.locator(".cz").boundingBox()),
+        `zoom over the command zone at ${width}`,
+      ).toBe(0);
+      expect(
+        overlap(box, await page.getByTestId("action-bar").boundingBox()),
+        `zoom over the actions at ${width}`,
+      ).toBe(0);
+      await shot(page, `zoom-${name}-${width}-dark`);
+    }
+  }
 });

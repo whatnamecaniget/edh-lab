@@ -57,11 +57,12 @@ $effect(() => {
   q.addEventListener("change", on);
   return () => q.removeEventListener("change", on);
 });
-/** Desktop: cards follow the screen's height (1 at 900 px), so the whole table fits without a scroll. */
+/** Desktop: cards follow the screen's height (about 1 at 900 px), so the whole table fits without a scroll. */
 let k = $state(1);
 $effect(() => {
   const scale = () => {
-    k = wide ? Math.round(Math.max(0.8, Math.min(1.25, innerHeight / 900)) * 50) / 50 : 1;
+    // A little under the height's share, so a busy table still ends above the screen's edge.
+    k = wide ? Math.round(Math.max(0.8, Math.min(1.25, (innerHeight - 24) / 900)) * 50) / 50 : 1;
   };
   scale();
   addEventListener("resize", scale);
@@ -1078,6 +1079,9 @@ const overText = $derived(
 		.zones button {
 			padding: 0.25rem 0.55rem;
 		}
+		.tag {
+			white-space: normal;
+		}
 	}
 	/*
 	 * 1100 px and wider: the table is the screen. The mat is as high as the window, the three opponents sit
@@ -1091,15 +1095,18 @@ const overText = $derived(
 		}
 		.board {
 			grid-template-columns: minmax(0, 1fr) 20rem;
-			align-items: stretch;
-			min-height: calc(100dvh - 5.25rem);
+			align-items: start;
 		}
+		/* As high as the window, and it stays in view while a longer side column (resolving by hand) scrolls. */
 		.main {
 			grid-column: 1;
 			display: flex;
 			flex-direction: column;
 			gap: var(--space-2);
 			min-width: 0;
+			min-height: calc(100dvh - 5.25rem);
+			position: sticky;
+			top: 0.75rem;
 		}
 		.mat {
 			flex: 1;
@@ -1115,14 +1122,19 @@ const overText = $derived(
 			left: 50%;
 			top: 50%;
 			z-index: -1;
-			width: min(30rem, 62%);
+			width: min(24rem, 52%);
 			aspect-ratio: 1;
 			transform: translate(-50%, -50%);
 			border-radius: 50%;
-			background: repeating-conic-gradient(var(--mat-ink) 0 0.6deg, transparent 0.6deg 11.25deg);
-			-webkit-mask-image: radial-gradient(closest-side, transparent 0 34%, #000 34.5% 35%, transparent 35.5% 47%, #000 47.5% 72%, transparent 72.5% 84%, #000 84.5% 85.5%, transparent 86%);
-			mask-image: radial-gradient(closest-side, transparent 0 34%, #000 34.5% 35%, transparent 35.5% 47%, #000 47.5% 72%, transparent 72.5% 84%, #000 84.5% 85.5%, transparent 86%);
+			background: repeating-conic-gradient(var(--mat-ink) 0 0.5deg, transparent 0.5deg 15deg);
+			-webkit-mask-image: radial-gradient(closest-side, transparent 0 40%, #000 40.5% 41%, transparent 41.5% 52%, #000 52.5% 70%, transparent 70.5% 80%, #000 80.5% 81.5%, transparent 82%);
+			mask-image: radial-gradient(closest-side, transparent 0 40%, #000 40.5% 41%, transparent 41.5% 52%, #000 52.5% 70%, transparent 70.5% 80%, #000 80.5% 81.5%, transparent 82%);
+			opacity: 0.55;
 			pointer-events: none;
+		}
+		/* Opening hands: the middle of the table is the hand itself. */
+		.board.setup .mid::before {
+			display: none;
 		}
 		.plate {
 			padding-top: 0.3rem;

@@ -106,11 +106,13 @@ const hintOf = (id: number): "castable" | "blocked" | null => {
 	/* The fan says it is your hand; the count is on your nameplate. The heading stays for screen readers. */
 	.fanned h2 {
 		position: absolute;
+		left: 0;
+		top: 0;
 		width: 1px;
 		height: 1px;
 		overflow: hidden;
-		clip-path: inset(50%);
 		white-space: nowrap;
+		color: transparent;
 	}
 	.fanned {
 		position: relative;

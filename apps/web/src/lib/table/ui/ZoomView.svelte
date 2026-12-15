@@ -38,8 +38,8 @@ $effect(() => {
     el.getBoundingClientRect(),
     { width: r.width, height: r.height },
     { width: innerWidth, height: innerHeight },
-    boxes(".turn, [data-testid=action-bar]"),
-    boxes("[data-testid=hand] ul, .s-log, .cz, .mine .plate, [data-testid=stack]"),
+    boxes(".turn, [data-testid=action-bar], .cz"),
+    boxes("[data-testid=hand] ul, .s-log, .mine .plate, [data-testid=stack]"),
   );
 });
 const setOpen = (v: boolean) => {

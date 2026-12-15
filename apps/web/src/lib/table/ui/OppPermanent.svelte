@@ -230,6 +230,12 @@ const zoom = zoomGestures(show, () => {
 	.tapped .veil {
 		opacity: 1;
 	}
+	/* On the small tiles the sign sits in the corner, clear of the name. */
+	.back .veil {
+		place-items: start end;
+		padding: 0.12rem 0.2rem;
+		font-size: 0.85rem;
+	}
 	.chips {
 		position: absolute;
 		left: 0.15rem;
