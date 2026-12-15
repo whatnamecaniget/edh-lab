@@ -22,6 +22,9 @@ import {
 import { PREMIUM_EUR, THEME_KEEP, THEME_TOP } from "../../src/upgrade/swaps.ts";
 import { basics, commander, mk } from "../build/fixtures.ts";
 
+/** T-173: these decks keep the 37 lands they were written for (the builder now sets the count from the spells). */
+const LEGACY_TARGETS = { lands: 37 };
+
 // Synchronous upgrader runs: pause between tests so the worker answers vitest (see budget.test.ts).
 afterEach(() => new Promise<void>((resolve) => setTimeout(resolve, 10)));
 
@@ -76,7 +79,7 @@ function world(
   };
   const roles = o.roles ?? {};
   const own: OwnedCard[] = [...spells, ...(o.owned ?? [])].map((c) => ({ oid: c.oid, qty: 1 }));
-  const deck = buildDeck(cmd, own, pool, edhrec, roles, {}, { seed: 1 });
+  const deck = buildDeck(cmd, own, pool, edhrec, roles, LEGACY_TARGETS, { seed: 1 });
   const run = (u: UpgradeOptions) =>
     suggestUpgrades(deck, own, pool, edhrec, roles, new Map(), { power: true, lands: true, ...u });
   const build = (budgetEur: number, withExpensive = true) =>
@@ -233,7 +236,8 @@ describe("T-154: power cards and lands", () => {
   function landWorld(dearLands: [CompactCard, number][], extra: CompactCard[] = []) {
     const landRoles: RolesInput = {};
     const cmd = commander("Land Boss", "UB");
-    const duals = Array.from({ length: 33 }, (_, i) =>
+    // T-173: 23 duals, 4 gates and the floor of 10 basics (basicFloor), which no land swap goes under.
+    const duals = Array.from({ length: 23 }, (_, i) =>
       mk({ name: `Own Dual ${String(i).padStart(2, "0")}`, ci: "UB", type: "Land — Island Swamp", eur: 1 }),
     );
     const gates = Array.from({ length: 4 }, (_, i) =>
@@ -260,7 +264,7 @@ describe("T-154: power cards and lands", () => {
       commanders: { [cmd.oid]: { deckCount: 5000, cards: dearLands.map(([c, inc]) => [c.oid, inc, 0.3]) } },
     };
     const own = [...duals, ...gates, ...spells].map((c) => ({ oid: c.oid, qty: 1 }));
-    const deck = buildDeck(cmd, own, pool, edhrec, landRoles, {}, { seed: 1 });
+    const deck = buildDeck(cmd, own, pool, edhrec, landRoles, LEGACY_TARGETS, { seed: 1 });
     const run = (u: UpgradeOptions) =>
       suggestUpgrades(deck, own, pool, edhrec, landRoles, new Map(), { lands: true, ...u });
     return { deck, run, expensive, gates, duals };
@@ -269,7 +273,8 @@ describe("T-154: power cards and lands", () => {
   it("a better land replaces the weakest nonbasic land when no basic land can leave", () => {
     const tundra = mk({ name: "Dear Sea", ci: "UB", type: "Land — Island Swamp", eur: 300 });
     const w = landWorld([[tundra, 90]]);
-    expect(w.deck.picks.filter((p) => p.land).every((p) => p.source === "owned")).toBe(true);
+    expect(w.deck.picks.filter((p) => p.land).every((p) => p.source !== "buy")).toBe(true);
+    expect(w.deck.picks.filter((p) => p.source === "basic").reduce((n, p) => n + p.qty, 0)).toBe(10);
     // Not without power mode: a nonbasic land in the deck stays there.
     expect(names(w.run({ budgetEur: 5000, expensive: w.expensive }))).toEqual([]);
     const r = w.run({ budgetEur: 5000, power: true, expensive: w.expensive });
@@ -332,7 +337,7 @@ describe("T-154: power cards and lands", () => {
       commanders: { [cmd.oid]: { deckCount: 5000, themes: [], cards: spells.map((c) => [c.oid, 40, 0]) } },
     } as unknown as EdhrecInput;
     const own = spells.map((c) => ({ oid: c.oid, qty: 1 }));
-    const deck = buildDeck(cmd, own, pool, edhrec, {}, {}, { seed: 1 });
+    const deck = buildDeck(cmd, own, pool, edhrec, {}, LEGACY_TARGETS, { seed: 1 });
     const r = suggestUpgrades(deck, own, pool, edhrec, {}, new Map(), {
       budgetEur: 5000,
       power: true,
@@ -389,7 +394,7 @@ describe("T-154: the deck's theme stays (T-152)", () => {
       },
     };
     const own = [...theme, ...plain].map((c) => ({ oid: c.oid, qty: 1 }));
-    const deck = buildDeck(cmd, own, pool, edhrec, {}, {}, { seed: 1 });
+    const deck = buildDeck(cmd, own, pool, edhrec, {}, LEGACY_TARGETS, { seed: 1 });
     const themeOids = new Set([...theme, better].map((c) => c.oid));
     const r = suggestUpgrades(deck, own, pool, edhrec, {}, new Map(), {
       budgetEur,
@@ -469,7 +474,7 @@ describe("T-154: premium cards are extras on top of a working deck (owner, 2026-
     const ramp = [...rocks, cheapRock, ...extra.map(([c]) => c).filter((c) => c.type === "Artifact")];
     const roles: RolesInput = { ramp: ramp.map((c) => c.oid) };
     const own = [...rocks, ...spells].map((c) => ({ oid: c.oid, qty: 1 }));
-    const deck = buildDeck(cmd, own, pool, edhrec, roles, {}, { seed: 1 });
+    const deck = buildDeck(cmd, own, pool, edhrec, roles, LEGACY_TARGETS, { seed: 1 });
     return suggestUpgrades(deck, own, pool, edhrec, roles, new Map(), {
       budgetEur: 500,
       power: true,
@@ -516,7 +521,7 @@ describe("T-154: premium cards are extras on top of a working deck (owner, 2026-
       },
     } as unknown as EdhrecInput;
     const own = spells.map((c) => ({ oid: c.oid, qty: 1 }));
-    const deck = buildDeck(cmd, own, pool, edhrec, {}, {}, { seed: 1 });
+    const deck = buildDeck(cmd, own, pool, edhrec, {}, LEGACY_TARGETS, { seed: 1 });
     const at = (b: number) =>
       suggestUpgrades(deck, own, pool, edhrec, {}, new Map(), { budgetEur: b, power: true, lands: true });
     // Dear Sea adds 0.05 over Cheap Grave: with room for one, the cheap land, not the 300 EUR one.

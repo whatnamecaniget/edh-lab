@@ -31,6 +31,8 @@ export interface UpgradeDeckOptions {
   /** EDHREC's expensive view and how much it counts (0..1), as in UpgradeOptions (T-154). */
   expensive?: EdhrecExpensiveInput;
   expensiveWeight?: number;
+  /** Commander bracket (UpgradeOptions.bracket). */
+  bracket?: 1 | 2 | 3 | 4 | 5;
 }
 
 type CardPool = ReadonlyMap<string, CompactCard> | readonly CompactCard[];
@@ -60,6 +62,7 @@ export function upgradeDeck(
     exclude: opts.exclude ?? [],
     ...(opts.roleTags ? { roleTags: opts.roleTags } : {}),
     ...(opts.expensive ? { expensive: opts.expensive, expensiveWeight: opts.expensiveWeight ?? 1 } : {}),
+    ...(opts.bracket ? { bracket: opts.bracket } : {}),
   });
   const upgrades: DeckUpgrade[] = [];
   const swaps: { outOid: string; card: CompactCard; opts: AddOptions }[] = [];

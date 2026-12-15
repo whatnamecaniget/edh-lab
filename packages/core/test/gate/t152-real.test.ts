@@ -153,9 +153,10 @@ describe.skipIf(!dir)("T-152 on real data", () => {
           role(r)?.min ?? Number.POSITIVE_INFINITY,
         );
     }
-    // When money is left, the stop names what the rules keep out on purpose (Zethi at 500 EUR).
+    // When money is left, the stop names what the rules keep out on purpose: at bracket 3, the default (T-173),
+    // the Game Changers Zethi's 500 EUR deck would add.
     const zethi = decks.get("Zethi, Arcane Blademaster")?.[BUDGETS.indexOf(500)];
-    expect(zethi?.upgradeStop).toMatch(/is left\. Not bought on purpose: /);
+    expect(zethi?.upgradeStop).toMatch(/is left\. Not bought on purpose: .*past bracket 3 \(Clash\)/);
   });
 
   it("fast mana is not bought for being fast; Smothering Tithe is ramp", () => {

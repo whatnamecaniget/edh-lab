@@ -39,7 +39,34 @@ export const DEFAULT_ROLE_TARGETS: Readonly<Record<BuildRole, RoleTarget>> = {
   wincon: { min: 0, max: 8 },
 };
 
+/** Land count of the first pass; the builder then sets it from the spells (landsFor) unless the caller set one. */
 export const DEFAULT_LANDS = 37;
+/** Fewest and most lands landsFor gives. */
+export const MIN_LANDS = 32;
+export const MAX_LANDS = 40;
+/** Mana value up to which a ramp or draw card counts as cheap in landsFor. */
+export const CHEAP_MV = 2;
+
+/**
+ * Lands for a 99-card deck (T-173), Frank Karsten's regression for Commander ("How many lands do you need in
+ * your Commander deck?", 2022): 31.42 + 3.13 × average mana value of the spells − 0.28 × cheap ramp and card
+ * draw (mana value CHEAP_MV or less), rounded and held to MIN_LANDS..MAX_LANDS.
+ */
+export function landsFor(averageMv: number, cheapRampDraw: number): number {
+  const raw = 31.42 + 3.13 * (Number.isFinite(averageMv) ? averageMv : 3) - 0.28 * Math.max(0, cheapRampDraw);
+  return Math.min(MAX_LANDS, Math.max(MIN_LANDS, Math.round(raw)));
+}
+
+/** Fewest basic lands a deck keeps, builder and upgrader alike (T-173): this, or BASIC_SHARE of the lands. */
+export const MIN_BASICS = 10;
+export const BASIC_SHARE = 0.25;
+
+/**
+ * The floor of basic lands for a land target, shared by the builder's first pass (no nonbasic land takes the
+ * deck below it) and the upgrader (no land swap does): MIN_BASICS or a quarter of the lands, if more.
+ */
+export const basicFloor = (landTarget: number): number =>
+  Math.min(landTarget, Math.max(MIN_BASICS, Math.ceil(BASIC_SHARE * landTarget)));
 
 /**
  * Tagger's `tutor` tag also covers land searchers (Cultivate, Farseek, Evolving Wilds). A card that is a

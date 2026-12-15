@@ -124,3 +124,77 @@ bought `eur` and never exceeds the budget. Scripts: scratchpad only (gen.mjs, ge
 13. **Tuning.** build.ts `pickRoles`: buys have no inclusion floor, so 0 % cards (Nyota Uhura, Peace in Our Time) fill roles. Apply a floor of 1-2 % of decks and otherwise prefer well-ranked off-page tagged cards.
 14. **Tuning.** build.ts `pickFill`: `FULL_BUCKET_FACTOR` 0.6 is too soft to hold the curve (Ur-Dragon 500: 0 four-drops, 11 at 7+). Fix: lower it to about 0.4, or penalise per card over the bucket; also let the cap-lift pass prefer listed ramp (Omnath: 24 ramp "over" but no Arcane Signet).
 15. **Tuning.** combos.ts `bracketCombos`: counts any 2-card Spellbook line with "lock"/"infinite", including cards that must be in hand or exile with counters (Zethi + Teferi's Protection, Ruin Ghost + Retreat). Fix: weigh Spellbook's `bracketTag` (R/S vs E/O/C), so the B4 jumps at 50 EUR are real.
+
+## After T-173 (2026-12-15)
+
+Rebuilt with the same 66 builds on t/T-173 (see docs/upgrade-budget-report.md, "T-173"). Fixes 1-8 and 12-13 are in.
+Per build: lands, basics, Command Tower, sources/need per colour (fetch-aware), min ratio, bracket, Game Changers.
+
+| Build                            | Lands   | Basics  | Command Tower | Sources / Karsten need                                                  | Min ratio   | Bracket | GC    |
+| -------------------------------- | ------- | ------- | ------------- | ----------------------------------------------------------------------- | ----------- | ------- | ----- |
+| Edgar Markov empty 50            | 41 → 37 | 40 → 19 | no → yes      | W10/19 B26/28 R7/16 → W17/19 B26/28 R16/18                              | 0.44 → 0.89 | B2 → B2 | 0 → 0 |
+| Edgar Markov empty 200           | 37 → 38 | 8 → 10  | yes → yes     | W21/19 B32/28 R19/16 → W22/19 B32/28 R19/16                             | 1.11 → 1.14 | B4 → B3 | 1 → 2 |
+| Edgar Markov empty 500           | 37 → 38 | 7 → 10  | yes → yes     | W21/19 B31/29 R21/16 → W22/19 B32/29 R20/16                             | 1.07 → 1.1  | B4 → B3 | 2 → 3 |
+| Edgar Markov mid 50              | 37 → 38 | 10 → 10 | yes → yes     | W18/19 B30/28 R16/16 → W19/19 B29/28 R16/16                             | 0.95 → 1    | B2 → B2 | 0 → 0 |
+| Edgar Markov mid 200             | 37 → 38 | 4 → 10  | yes → yes     | W22/19 B31/28 R21/16 → W21/19 B31/28 R18/16                             | 1.11 → 1.11 | B4 → B3 | 1 → 2 |
+| Edgar Markov mid 500             | 37 → 38 | 4 → 10  | yes → yes     | W22/19 B30/30 R21/16 → W21/19 B30/29 R19/16                             | 1 → 1.03    | B4 → B3 | 3 → 3 |
+| Atraxa empty 50                  | 37 → 37 | 35 → 25 | no → yes      | W9/23 U13/28 B9/19 G12/19 → W16/23 U20/28 B15/19 G10/19                 | 0.39 → 0.53 | B3 → B3 | 2 → 2 |
+| Atraxa empty 200                 | 37 → 37 | 10 → 10 | yes → yes     | W18/23 U23/28 B17/19 G21/19 → W21/19 U23/26 B17/19 G22/19               | 0.78 → 0.88 | B4 → B3 | 2 → 2 |
+| Atraxa empty 500                 | 37 → 37 | 10 → 10 | yes → yes     | W19/19 U23/28 B18/23 G21/19 → W21/19 U21/28 B21/23 G22/19               | 0.78 → 0.75 | B4 → B3 | 6 → 3 |
+| Atraxa mid 50                    | 37 → 38 | 10 → 10 | yes → yes     | W19/19 U18/26 B17/19 G15/19 → W17/19 U19/26 B21/19 G17/19               | 0.69 → 0.73 | B3 → B3 | 1 → 1 |
+| Atraxa mid 200                   | 37 → 38 | 8 → 10  | yes → yes     | W19/19 U22/28 B20/23 G22/19 → W21/19 U19/26 B20/23 G24/19               | 0.79 → 0.73 | B4 → B3 | 2 → 3 |
+| Atraxa mid 500                   | 37 → 37 | 8 → 10  | yes → yes     | W19/19 U22/28 B21/18 G21/19 → W20/19 U17/28 B22/23 G23/19               | 0.79 → 0.61 | B4 → B3 | 6 → 3 |
+| Krenko empty 50                  | 37 → 37 | 37 → 35 | no → no       | R37/30 → R37/30                                                         | 1.23 → 1.23 | B2 → B2 | 0 → 0 |
+| Krenko empty 200                 | 37 → 37 | 28 → 29 | no → no       | R33/30 → R34/30                                                         | 1.1 → 1.13  | B4 → B2 | 0 → 0 |
+| Krenko empty 500                 | 37 → 37 | 26 → 26 | no → no       | R33/28 → R33/30                                                         | 1.18 → 1.1  | B4 → B2 | 1 → 0 |
+| Krenko mid 50                    | 37 → 36 | 24 → 23 | yes → yes     | R33/30 → R32/30                                                         | 1.1 → 1.07  | B2 → B2 | 0 → 0 |
+| Krenko mid 200                   | 37 → 36 | 23 → 22 | yes → yes     | R33/30 → R32/30                                                         | 1.1 → 1.07  | B4 → B2 | 0 → 0 |
+| Krenko mid 500                   | 37 → 37 | 21 → 21 | yes → yes     | R33/30 → R33/30                                                         | 1.1 → 1.1   | B4 → B2 | 1 → 0 |
+| The Ur-Dragon empty 50           | 41 → 40 | 41 → 34 | no → yes      | W6/19 U6/18 B6/23 R14/26 G9/18 → W11/19 U10/18 B13/23 R16/28 G10/18     | 0.26 → 0.56 | B2 → B2 | 0 → 0 |
+| The Ur-Dragon empty 200          | 37 → 40 | 14 → 10 | yes → yes     | W14/19 U13/18 B14/23 R21/26 G12/18 → W17/19 U15/16 B17/23 R19/26 G19/18 | 0.61 → 0.73 | B3 → B3 | 1 → 1 |
+| The Ur-Dragon empty 500          | 37 → 40 | 10 → 13 | yes → yes     | W17/23 U16/16 B17/16 R21/24 G15/18 → W16/19 U17/16 B19/16 R20/24 G19/18 | 0.74 → 0.83 | B4 → B3 | 1 → 1 |
+| The Ur-Dragon mid 50             | 37 → 40 | 12 → 10 | yes → yes     | W17/19 U13/18 B13/23 R15/28 G13/18 → W19/19 U17/16 B19/23 R14/28 G15/18 | 0.54 → 0.5  | B2 → B2 | 0 → 0 |
+| The Ur-Dragon mid 200            | 37 → 40 | 10 → 10 | yes → yes     | W16/19 U16/18 B15/23 R21/28 G15/18 → W17/19 U16/16 B19/23 R19/28 G18/18 | 0.65 → 0.68 | B3 → B2 | 1 → 0 |
+| The Ur-Dragon mid 500            | 37 → 40 | 10 → 10 | yes → yes     | W17/23 U15/16 B15/16 R24/24 G15/18 → W17/19 U19/18 B17/16 R19/24 G19/18 | 0.74 → 0.79 | B4 → B3 | 1 → 1 |
+| Zethi empty 50                   | 49 → 34 | 49 → 16 | no → yes      | W22/19 U27/26 → W22/19 U25/26                                           | 1.04 → 0.96 | B4 → B2 | 1 → 0 |
+| Zethi empty 200                  | 37 → 35 | 10 → 10 | yes → yes     | W28/19 U27/26 → W26/19 U24/26                                           | 1.04 → 0.92 | B4 → B3 | 3 → 3 |
+| Zethi empty 500                  | 37 → 35 | 10 → 10 | yes → yes     | W27/19 U26/26 → W26/23 U24/26                                           | 1 → 0.92    | B5 → B3 | 8 → 3 |
+| Zethi mid 50                     | 37 → 35 | 18 → 10 | yes → yes     | W22/24 U30/26 → W27/19 U27/26                                           | 0.92 → 1.04 | B4 → B2 | 1 → 0 |
+| Zethi mid 200                    | 37 → 35 | 10 → 10 | yes → yes     | W25/19 U30/26 → W24/19 U31/26                                           | 1.15 → 1.19 | B4 → B3 | 5 → 3 |
+| Zethi mid 500                    | 37 → 35 | 10 → 10 | yes → yes     | W26/19 U30/26 → W27/19 U29/26                                           | 1.15 → 1.12 | B5 → B3 | 8 → 3 |
+| Korvold empty 50                 | 41 → 38 | 41 → 23 | no → yes      | B15/19 R10/19 G16/19 → B21/19 R20/19 G20/19                             | 0.53 → 1.05 | B4 → B2 | 1 → 0 |
+| Korvold empty 200                | 37 → 38 | 10 → 11 | yes → yes     | B27/19 R21/19 G25/19 → B25/19 R25/19 G24/19                             | 1.11 → 1.26 | B4 → B3 | 3 → 3 |
+| Korvold empty 500                | 37 → 38 | 10 → 12 | yes → yes     | B24/19 R19/19 G26/19 → B28/19 R21/19 G22/19                             | 1 → 1.11    | B4 → B3 | 6 → 3 |
+| Korvold mid 50                   | 37 → 37 | 10 → 10 | yes → yes     | B25/19 R19/19 G22/19 → B23/19 R19/19 G19/19                             | 1 → 1       | B4 → B3 | 0 → 1 |
+| Korvold mid 200                  | 37 → 38 | 10 → 11 | yes → yes     | B25/19 R20/18 G24/19 → B24/19 R23/19 G22/19                             | 1.11 → 1.16 | B4 → B3 | 4 → 3 |
+| Korvold mid 500                  | 37 → 38 | 9 → 10  | yes → yes     | B24/19 R18/19 G24/19 → B24/19 R25/19 G22/19                             | 0.95 → 1.16 | B4 → B3 | 5 → 3 |
+| Meren of Clan Nel Toth empty 50  | 37 → 35 | 32 → 25 | yes → yes     | B25/26 G17/28 → B21/24 G24/28                                           | 0.61 → 0.86 | B2 → B2 | 0 → 0 |
+| Meren of Clan Nel Toth empty 200 | 37 → 37 | 14 → 14 | yes → yes     | B35/28 G20/26 → B30/28 G25/26                                           | 0.77 → 0.96 | B3 → B3 | 2 → 2 |
+| Meren of Clan Nel Toth empty 500 | 37 → 37 | 10 → 10 | yes → yes     | B33/29 G22/26 → B31/28 G24/23                                           | 0.85 → 1.04 | B4 → B3 | 4 → 3 |
+| Meren of Clan Nel Toth mid 50    | 37 → 37 | 15 → 15 | yes → yes     | B33/26 G24/28 → B28/26 G29/28                                           | 0.86 → 1.04 | B2 → B2 | 0 → 0 |
+| Meren of Clan Nel Toth mid 200   | 37 → 36 | 10 → 10 | yes → yes     | B35/28 G24/28 → B32/28 G25/23                                           | 0.86 → 1.09 | B4 → B3 | 1 → 3 |
+| Meren of Clan Nel Toth mid 500   | 37 → 36 | 10 → 10 | yes → yes     | B33/29 G23/23 → B30/28 G24/19                                           | 1 → 1.07    | B4 → B3 | 6 → 3 |
+| Yuriko empty 50                  | 37 → 38 | 18 → 20 | yes → yes     | U26/28 B21/23 → U25/28 B25/23                                           | 0.91 → 0.89 | B2 → B2 | 0 → 0 |
+| Yuriko empty 200                 | 37 → 39 | 12 → 12 | yes → yes     | U30/29 B23/24 → U28/29 B30/23                                           | 0.96 → 0.97 | B4 → B2 | 1 → 0 |
+| Yuriko empty 500                 | 37 → 39 | 10 → 10 | yes → yes     | U30/29 B25/26 → U27/29 B30/26                                           | 0.96 → 0.93 | B4 → B3 | 5 → 2 |
+| Yuriko mid 50                    | 37 → 38 | 10 → 10 | yes → yes     | U28/29 B23/23 → U27/29 B26/23                                           | 0.97 → 0.93 | B2 → B2 | 0 → 0 |
+| Yuriko mid 200                   | 37 → 38 | 10 → 10 | yes → yes     | U32/29 B22/23 → U29/28 B26/23                                           | 0.96 → 1.04 | B4 → B3 | 1 → 1 |
+| Yuriko mid 500                   | 37 → 39 | 9 → 10  | yes → yes     | U33/28 B22/26 → U30/29 B27/26                                           | 0.85 → 1.03 | B4 → B3 | 4 → 2 |
+| Thrasios empty 50                | 69 → 54 | 68 → 52 | yes → yes     | W14/16 U21/19 B14/16 G23/19 → W13/18 U14/19 B13/18 G20/28               | 0.88 → 0.71 | B4 → B3 | 0 → 1 |
+| Thrasios empty 200               | 47 → 33 | 47 → 28 | no → yes      | W8/19 U15/26 B8/19 G16/28 → W11/19 U14/28 B9/19 G10/28                  | 0.42 → 0.36 | B4 → B3 | 5 → 3 |
+| Thrasios empty 500               | 37 → 33 | 21 → 19 | yes → yes     | W16/19 U22/19 B13/19 G18/28 → W14/19 U18/26 B13/19 G17/28               | 0.64 → 0.61 | B5 → B3 | 9 → 3 |
+| Thrasios mid 50                  | 55 → 38 | 53 → 36 | yes → yes     | W11/18 U21/26 B11/18 G18/19 → W9/18 U13/26 B9/18 G13/28                 | 0.61 → 0.46 | B4 → B3 | 3 → 2 |
+| Thrasios mid 200                 | 37 → 33 | 29 → 13 | yes → yes     | W12/19 U19/26 B9/19 G11/28 → W20/19 U15/26 B14/19 G10/28                | 0.39 → 0.36 | B4 → B3 | 6 → 3 |
+| Thrasios mid 500                 | 37 → 34 | 10 → 10 | yes → yes     | W20/19 U27/26 B16/19 G17/28 → W21/26 U21/23 B17/19 G17/28               | 0.61 → 0.61 | B5 → B3 | 9 → 3 |
+| Ghave empty 50                   | 37 → 39 | 14 → 12 | yes → yes     | W20/19 B19/18 G29/26 → W25/23 B23/18 G27/24                             | 1.05 → 1.09 | B4 → B2 | 1 → 0 |
+| Ghave empty 200                  | 37 → 38 | 7 → 10  | yes → yes     | W24/24 B20/19 G30/19 → W24/24 B20/18 G30/19                             | 1 → 1       | B4 → B3 | 1 → 2 |
+| Ghave empty 500                  | 37 → 38 | 6 → 10  | yes → yes     | W24/19 B22/19 G31/19 → W26/24 B19/18 G28/19                             | 1.16 → 1.06 | B4 → B3 | 4 → 3 |
+| Ghave mid 50                     | 37 → 38 | 6 → 10  | yes → yes     | W21/18 B19/19 G30/28 → W20/23 B19/18 G30/28                             | 1 → 0.87    | B4 → B3 | 0 → 1 |
+| Ghave mid 200                    | 37 → 38 | 5 → 10  | yes → yes     | W23/23 B21/18 G30/26 → W21/23 B21/18 G33/26                             | 1 → 0.91    | B4 → B3 | 2 → 3 |
+| Ghave mid 500                    | 37 → 38 | 5 → 10  | yes → yes     | W24/19 B22/26 G30/19 → W22/24 B22/18 G31/24                             | 0.85 → 0.92 | B4 → B3 | 3 → 3 |
+| Omnath empty 50                  | 43 → 39 | 43 → 26 | no → yes      | W7/23 U7/18 R8/18 G21/28 → W16/19 U16/18 R14/18 G22/28                  | 0.3 → 0.78  | B4 → B2 | 2 → 0 |
+| Omnath empty 200                 | 37 → 39 | 10 → 16 | yes → yes     | W20/23 U18/19 R17/18 G22/28 → W21/23 U18/19 R16/18 G24/28               | 0.79 → 0.86 | B4 → B3 | 3 → 2 |
+| Omnath empty 500                 | 37 → 39 | 13 → 16 | yes → yes     | W16/23 U18/19 R19/18 G24/24 → W21/23 U20/19 R20/18 G21/24               | 0.7 → 0.88  | B4 → B3 | 5 → 3 |
+| Omnath mid 50                    | 37 → 40 | 16 → 15 | yes → yes     | W13/23 U12/18 R14/18 G26/28 → W22/23 U18/18 R16/18 G20/28               | 0.57 → 0.71 | B4 → B3 | 1 → 1 |
+| Omnath mid 200                   | 37 → 40 | 14 → 16 | yes → yes     | W14/23 U12/18 R15/16 G28/24 → W19/23 U16/16 R15/16 G25/26               | 0.61 → 0.83 | B4 → B3 | 2 → 2 |
+| Omnath mid 500                   | 37 → 39 | 14 → 16 | yes → yes     | W14/23 U15/19 R16/16 G27/24 → W20/23 U18/19 R17/16 G22/24               | 0.61 → 0.87 | B5 → B3 | 7 → 3 |

@@ -63,6 +63,12 @@ export interface BuildOptions {
    * level (expensiveWeightFor, T-157).
    */
   expensive?: EdhrecExpensiveInput;
+  /**
+   * Commander bracket the deck is built for (1-5, pod/bracket.ts BRACKET_LIMITS; T-173): Game Changers, fast mana
+   * Game Changers and extra-turn cards stay under its caps, two-card combos and mass land denial come in only
+   * where it allows them, in both stages. Default 3.
+   */
+  bracket?: 1 | 2 | 3 | 4 | 5;
 }
 
 /** Why a card is in the deck. "combo": completes a combo with the commander; "upgrade": bought in stage 2. */
@@ -129,9 +135,16 @@ export interface RoleReport {
  */
 export type ShortfallKind = "role" | "nonland" | "lands" | "size";
 
+/**
+ * Why the builder fell short (T-173): the budget ran out, the bracket kept cards out, the collection (and the
+ * page) had no more, or an upgrade swapped a card out. Set by buildDeck; edits leave it out.
+ */
+export type ShortfallCause = "budget" | "bracket" | "collection" | "upgrade";
+
 /** Something the builder could not do; the deck is still as legal as the inputs allow. */
 export interface Shortfall {
   kind: ShortfallKind;
+  cause?: ShortfallCause;
   role?: BuildRole;
   wanted: number;
   got: number;

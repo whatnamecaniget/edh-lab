@@ -265,7 +265,10 @@ export function legacySuggestUpgrades(
         if (price === null || !Number.isFinite(price) || price < 0) continue;
         const cents = Math.round(price * 100);
         if (!free && (cents > capCents || spentCents + cents > budgetCents)) continue;
-        const qIn = quality(listed.get(c.oid), roleOf.get(c.oid) ?? [], counts, limits, false);
+        // T-173: the same rule as the upgrader: no swap takes a role below its minimum unless `c` fills it.
+        const cRolesNow = roleOf.get(c.oid) ?? [];
+        if (o.roles.some((r) => (limits.get(r)?.min ?? -1) >= counts[r] && !cRolesNow.includes(r))) continue;
+        const qIn = quality(listed.get(c.oid), cRolesNow, counts, limits, false);
         const gain = qIn - o.q;
         if (gain < minGain) continue;
         const value = (gain * 100) / (1 + price / scale);

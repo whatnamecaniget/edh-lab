@@ -110,9 +110,9 @@ describe("buildDeck: legality", () => {
     }
   });
 
-  it("honours the land target", () => {
-    expect(deck.stats.lands).toBe(37);
-    expect(deck.stats.nonlands).toBe(62);
+  it("honours the land target (T-173: from the spells, landsFor, unless set)", () => {
+    expect(deck.stats.lands).toBe(deck.targets.lands);
+    expect(deck.stats.nonlands).toBe(99 - deck.targets.lands);
     const d36 = build(everything, {}, { lands: 36 });
     expect(d36.stats.lands).toBe(36);
     expect(d36.validation.ok).toBe(true);
@@ -328,7 +328,7 @@ describe("buildDeck: commanders", () => {
 });
 
 describe("buildDeck: colour balance", () => {
-  it("gives more basics to the colour with more pips, and some to every colour", () => {
+  it("gives more basics to the colour that needs more sources (Karsten, T-173), and some to every colour", () => {
     const leader = commander("Leader", "WB", { oid: "leader" });
     const heavyB = Array.from({ length: 70 }, (_, i) =>
       mk({
@@ -352,9 +352,10 @@ describe("buildDeck: colour balance", () => {
     );
     const swamps = deck.picks.find((p) => p.card.name === "Swamp")?.qty ?? 0;
     const plains = deck.picks.find((p) => p.card.name === "Plains")?.qty ?? 0;
-    expect(swamps + plains).toBe(37);
-    expect(swamps).toBeGreaterThan(plains * 3);
-    expect(plains).toBeGreaterThanOrEqual(4);
+    expect(swamps + plains).toBe(deck.targets.lands);
+    // B wants 28 sources ({1}{B}{B}), W 16 ({2}{W}): about 28 : 16, not the 8 : 1 of the pips.
+    expect(swamps).toBeGreaterThan(plains);
+    expect(plains).toBeGreaterThanOrEqual(12);
     expect(deck.stats.pips.B).toBeGreaterThan(deck.stats.pips.W);
     expect(deck.stats.colourSources.B).toBe(swamps);
   });
@@ -467,16 +468,23 @@ describe("editing", () => {
     const thinDeck = build(own(reds.slice(0, 20)));
     const card = thinDeck.picks.find((p) => !p.land) as BuiltDeck["picks"][number];
     const d = removeCard(thinDeck, card.card.oid);
-    expect(d.shortfalls).toContainEqual(expect.objectContaining({ kind: "nonland", wanted: 62, got: 19 }));
+    const thinSlots = 99 - thinDeck.targets.lands;
+    expect(d.shortfalls).toContainEqual(
+      expect.objectContaining({ kind: "nonland", wanted: thinSlots, got: 19 }),
+    );
 
     const mountain = deck.picks.find((p) => p.card.name === "Mountain") as BuiltDeck["picks"][number];
     const moreLand = swapCards(deck, victim.card.oid, mountain.card, roles);
     expect(moreLand.shortfalls).toContainEqual(
-      expect.objectContaining({ kind: "nonland", wanted: 62, got: 61 }),
+      expect.objectContaining({
+        kind: "nonland",
+        wanted: 99 - deck.targets.lands,
+        got: 98 - deck.targets.lands,
+      }),
     );
     const lessLand = swapCards(deck, mountain.card.oid, spare, roles);
     expect(lessLand.shortfalls).toContainEqual(
-      expect.objectContaining({ kind: "lands", wanted: 37, got: 36 }),
+      expect.objectContaining({ kind: "lands", wanted: deck.targets.lands, got: deck.targets.lands - 1 }),
     );
   });
 });

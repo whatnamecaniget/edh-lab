@@ -1665,3 +1665,130 @@ Upgrades (32, €1106.48):
 | Chrome Mox                     | Patchwork Banner              | €88.92  | 0.26 | Game Changer. In 6% of decks, 51% of expensive ones. Fills a ramp gap.                                                                                                |
 | The One Ring                   | Faithless Looting             | €102.47 | 0.14 | Card engine. In 9% of decks, 49% of expensive ones. Fills a draw gap. Game Changer.                                                                                   |
 | Wheel of Fortune               | Gempalm Incinerator           | €267.87 | 0.14 | In 8% of decks, 60% of expensive ones, against 36% for Gempalm Incinerator. Fills a draw gap.                                                                         |
+
+## T-173: deck builder and upgrader quality fixes (audit A-deck-quality)
+
+Branch t/T-173. Real data: `data` branch of 2026-12-15. Before = main at 2a68839d; after = t/T-173. The audit's 66 builds
+(11 commanders x 50/200/500 EUR x empty and stand-in collections, docs/audit/deck-quality.md) and the T-152 goldfish
+(docs/t152/goldfish-budgets.mjs, 2000 games, key turn = commander cast or combo, lower is faster).
+
+### What changed
+
+1. **Money for lands.** Before spells are bought, the land step runs dry on lands under 1 EUR (RESERVE_LAND_EUR) and
+   their price is kept back. Command Tower is in all 20 multicolour 50 EUR decks (was 14 of 20).
+2. **Price ceiling in the first pass.** A buy costs at most 3 x (money left / open nonland slots) (PRICE_CEILING_FACTOR);
+   dearer cards wait for the upgrade stage. A last fill (buys at 1 %+ inclusion, then without the ceiling) runs before
+   basics take spell slots. Thrasios + Tymna 200 EUR: 47 lands -> 33; 50 EUR: 69 -> 54 (the page has few cheap cards;
+   the shortfall now says "the budget ran out").
+3. **Fetchlands are sources.** `landSources` (build/stats.ts) is the one rule for the stats, the builder and the
+   upgrader (`landMakes` is now an alias): a fetchland counts the colours it fetches, so it no longer uses the
+   colourless-land cap. A typed fetchland comes in only with 2 basics of each type it fetches (4 when it fetches one
+   type), in the builder and the upgrader (`fetchWants`); one with nothing to fetch never comes in.
+4. **Basics by Karsten.** Each basic goes to the colour with the lowest sources / need, need being Karsten's 99-card
+   count for the commander or the 3rd most demanding spell (`colourNeeds`). Edgar 50 EUR: W 10 / R 7 sources -> 17 / 16;
+   Omnath 50: W 7 / U 7 / R 8 -> 16 / 16 / 14; Ur-Dragon 50: W/U/B 6/6/6 -> 11/10/13.
+5. **Role minimums kept.** No swap takes a role below its minimum unless the incoming card fills it. Yuriko 500 EUR
+   keeps 2 of 2 wipes (was 0). A short role says its cause: "the budget ran out", "bracket N keeps the others out",
+   "not enough in your collection", or "an upgrade swapped one out".
+6. **Bracket option** (`BuildOptions.bracket`, `UpgradeOptions.bracket`, default 3; web `BuildParams.bracket` wired):
+   Game Changers, fast mana Game Changers and extra-turn cards stay under BRACKET_LIMITS, no two-card combo below 4, no
+   mass land denial below 5. 66 builds: B2 10 / B3 5 / B4 46 / B5 5 -> B2 21 / B3 45.
+7. **Land count from the spells:** 31.42 + 3.13 x avg MV - 0.28 x cheap (MV <= 2) ramp and draw, 32..40, unless the
+   caller sets one (`landsFor`). Targets now 33-40 (was 37 everywhere).
+8. **One floor of basics** (`basicFloor`: 10 or a quarter of the lands): the first pass keeps it too. Builds under 10
+   basics: 13 -> 0 (Edgar mid 200 had 4).
+
+### Before and after (66 builds)
+
+|                                                 | before                   | after                                 |
+| ----------------------------------------------- | ------------------------ | ------------------------------------- |
+| Builds over 40 lands                            | 8 (worst 69)             | 1 (Thrasios 50 EUR empty, 54: budget) |
+| Multicolour 50 EUR builds without Command Tower | 6 of 20                  | 0 of 20                               |
+| Mean of min(sources / Karsten need) per deck    | 0.85 (min 0.26)          | 0.91 (min 0.36)                       |
+| Builds under 10 basics                          | 13                       | 0                                     |
+| Brackets                                        | B2 10, B3 5, B4 46, B5 5 | B2 21, B3 45                          |
+
+### Goldfish (T-152 script): mean key turn, before -> after
+
+| Commander              | EUR  | key before | key after | bracket before | after | spent before | after   |
+| ---------------------- | ---- | ---------- | --------- | -------------- | ----- | ------------ | ------- |
+| Edgar Markov           | 0    | 7.31       | 6.98      | B2             | B2    | 0            | 0       |
+| Edgar Markov           | 50   | 6.33       | 6.07      | B2             | B2    | 49.95        | 49.95   |
+| Edgar Markov           | 200  | 6.39       | 6.13      | B4             | B3    | 199.63       | 199.11  |
+| Edgar Markov           | 500  | 6.08       | 5.94      | B4             | B3    | 472.89       | 462.5   |
+| Edgar Markov           | 1000 | 6.00       | 5.97      | B4             | B3    | 975.63       | 973.04  |
+| Edgar Markov           | 2000 | 6.13       | 5.94      | B4             | B3    | 1422.96      | 1312.24 |
+| Atraxa                 | 0    | 5.82       | 5.90      | B2             | B2    | 0            | 0       |
+| Atraxa                 | 50   | 5.19       | 5.12      | B3             | B3    | 49.9         | 49.86   |
+| Atraxa                 | 200  | 4.81       | 4.61      | B4             | B3    | 198.85       | 197.29  |
+| Atraxa                 | 500  | 4.36       | 4.32      | B4             | B3    | 494.28       | 478.37  |
+| Atraxa                 | 1000 | 4.41       | 4.29      | B5             | B3    | 878.7        | 737.18  |
+| Atraxa                 | 2000 | 4.35       | 4.19      | B5             | B3    | 1813.02      | 1678.87 |
+| Zethi                  | 0    | 3.29       | 3.25      | B2             | B2    | 0            | 0       |
+| Zethi                  | 50   | 3.10       | 3.21      | B4             | B2    | 49.7         | 47.69   |
+| Zethi                  | 200  | 3.19       | 3.27      | B4             | B3    | 194.78       | 194.04  |
+| Zethi                  | 500  | 3.17       | 3.19      | B5             | B3    | 313.44       | 219.86  |
+| Zethi                  | 1000 | 3.15       | 3.19      | B5             | B3    | 769.9        | 670.81  |
+| Zethi                  | 2000 | 3.15       | 3.19      | B5             | B3    | 769.9        | 670.81  |
+| The Ur-Dragon          | 0    | 8.46       | 8.40      | B2             | B2    | 0            | 0       |
+| The Ur-Dragon          | 50   | 9.27       | 9.15      | B2             | B2    | 49.96        | 49.92   |
+| The Ur-Dragon          | 200  | 9.22       | 8.89      | B3             | B2    | 199.36       | 198.95  |
+| The Ur-Dragon          | 500  | 8.98       | 8.81      | B4             | B3    | 496.65       | 489.9   |
+| The Ur-Dragon          | 1000 | 8.80       | 8.77      | B4             | B3    | 788.76       | 859.92  |
+| The Ur-Dragon          | 2000 | 8.66       | 8.56      | B4             | B3    | 777.56       | 768.42  |
+| Krenko                 | 0    | 3.91       | 3.91      | B2             | B2    | 0            | 0       |
+| Krenko                 | 50   | 3.96       | 4.02      | B4             | B2    | 49.51        | 49.51   |
+| Krenko                 | 200  | 3.95       | 3.91      | B4             | B2    | 197.37       | 195.7   |
+| Krenko                 | 500  | 3.96       | 3.91      | B4             | B2    | 475.88       | 432.93  |
+| Krenko                 | 1000 | 3.88       | 3.91      | B4             | B2    | 581.47       | 432.93  |
+| Krenko                 | 2000 | 3.88       | 3.91      | B4             | B2    | 581.47       | 432.93  |
+| Meren of Clan Nel Toth | 0    | 3.93       | 3.99      | B2             | B2    | 0            | 0       |
+| Meren of Clan Nel Toth | 50   | 3.90       | 3.78      | B2             | B2    | 48.17        | 49.29   |
+| Meren of Clan Nel Toth | 200  | 3.92       | 3.79      | B4             | B3    | 198.19       | 196.68  |
+| Meren of Clan Nel Toth | 500  | 3.98       | 3.90      | B4             | B3    | 477.17       | 408.35  |
+| Meren of Clan Nel Toth | 1000 | 3.99       | 3.95      | B5             | B3    | 893.94       | 702.73  |
+| Meren of Clan Nel Toth | 2000 | 3.99       | 3.95      | B5             | B3    | 893.94       | 702.73  |
+
+32 of 36 rows are as fast or faster; Zethi is 0.02-0.11 turns slower (Teferi's Protection, its two-card combo, is out
+at bracket 3) and Krenko 50 / 1000 +0.03 to +0.06.
+
+### Gates
+
+- `test/gate/t152-real.test.ts`: on main one paired difference fails (Zethi 200 vs 50 EUR, +0.09 turns). On T-173 that
+  one passes and Meren 500 vs 50 EUR fails (+0.11): Meren's 50 EUR deck got 0.12 turns faster (3.90 -> 3.78) and its 500
+  EUR deck 0.08 faster (3.98 -> 3.90). The Zethi stop sentence assertion now accepts the bracket-3 stop ("The next card
+  worth buying, Tundra, costs ..."), since Zethi buys no more Game Changers.
+- `test/gate/p2-real.test.ts` fails the same way on main and on T-173 (The Locust God at 30 EUR, draw over).
+- New `test/gate/t173-real.test.ts` (66 builds): legal, in budget, bracket <= 3, 32-40 land target, Command Tower in
+  multicolour decks, the basic floor, 2+ basics per fetched type, no "swapped one out" shortfall, Yuriko 500 keeps 2 wipes.
+
+### Not done (audit items 9-15)
+
+Top-N cap / higher minGain for the upgrader (9), castability factor (10), Karsten floors in the upgrader's land swaps
+(11: Atraxa 50 EUR still ends with 1 Forest after upgrades), curve factor (14) and Spellbook `bracketTag` (15).
+Item 12 (shortfall cause) and 13 (1 % inclusion floor for role buys) are done.
+
+### T-173 review round (bracket picker, bracket stops, fetch targets, multicolour fixing)
+
+- Bracket picker on the deck builder (default 3) and the upgrader ("Auto": the deck's own bracket, at least 3).
+  A swap that does not add to a cap is allowed (a Game Changer for a Game Changer in a deck past its bracket).
+- Stop sentences name what the bracket keeps out, e.g. Zethi 500 EUR: "Not bought on purpose: Hullbreaker Horror,
+  Smothering Tithe and 8 more would each take the deck past bracket 3 (Clash)." Same for Edgar and Yuriko at 500.
+- Fetch targets: lands with basic land types count (CR 305.6); only the colours a swap changes are checked; a
+  fetchland with nothing to fetch never comes in and blocks nothing.
+- Fixing: the land reserve covers lands up to max(1 EUR, 3 EUR with 3+ colours, 4 x budget / 99) in multicolour
+  decks; bought lands untapped first, tapped next, Evolving Wilds-style last. The upgrader's land swaps never make
+  the colour furthest below its Karsten need worse (audit item 11). Role minimums use a looser ceiling (5x).
+- Structured `Shortfall.cause`: budget, bracket, collection or upgrade.
+
+| 66 builds                                     | main               | T-173 round 1 | T-173 review       |
+| --------------------------------------------- | ------------------ | ------------- | ------------------ |
+| Mean min(sources / need)                      | 0.85               | 0.91          | 0.93               |
+| Lowest min(sources / need)                    | 0.26               | 0.36          | 0.46               |
+| Thrasios + Tymna 200 EUR empty: basics, ratio | 47, 0.42           | 28, 0.36      | 23, 0.58           |
+| Thrasios + Tymna 50 EUR empty: card draw      | 9 of 10 (69 lands) | 3 of 10       | 7 of 10 (53 lands) |
+| Atraxa mid 500 EUR: ratio (basics)            | 0.79 (8)           | 0.61 (10)     | 0.71 (10)          |
+
+Atraxa mid 500 stays below main because main ran 8 basics, under the shared floor of 10.
+T-152 gate: Meren 1000 vs 50 EUR fails by 0.14 turns (round 1: 500 vs 50, 0.11). Its 50 EUR deck sped up the most;
+every Meren budget is still faster than on main. P2 gate: The Locust God fails as on main.

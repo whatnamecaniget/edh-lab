@@ -1,4 +1,26 @@
-import { type BuildPick, type BuildRole, type BuiltDeck, frontType } from "@edh-lab/core";
+import {
+  BRACKET_NAMES,
+  type Bracket,
+  type BuildPick,
+  type BuildRole,
+  type BuiltDeck,
+  frontType,
+} from "@edh-lab/core";
+
+/** The five Commander brackets for a picker: "3 · Clash" (official names, pod/bracket.ts). */
+export const BRACKET_OPTIONS: { value: string; label: string }[] = ([1, 2, 3, 4, 5] as const).map((b) => ({
+  value: String(b),
+  label: `${b} · ${BRACKET_NAMES[b]}`,
+}));
+
+/** The bracket the builder uses unless one is picked (T-173): 3, Clash. */
+export const DEFAULT_BRACKET = "3";
+
+/** A picked bracket as the core takes it; anything else is the default. */
+export const toBracket = (v: string): Bracket => {
+  const n = Number(v);
+  return n === 1 || n === 2 || n === 3 || n === 4 || n === 5 ? n : 3;
+};
 
 export const ROLE_LABEL: Record<BuildRole, string> = {
   ramp: "Ramp",
