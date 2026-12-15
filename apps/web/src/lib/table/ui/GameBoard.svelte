@@ -8,15 +8,18 @@ import type { BoardCtx } from "./board.svelte";
 import CardSheet from "./CardSheet.svelte";
 import type { ClientState } from "./client";
 import DecisionDialog from "./DecisionDialog.svelte";
+import FxLayer from "./FxLayer.svelte";
 import HandTray from "./HandTray.svelte";
 import LogChat from "./LogChat.svelte";
 import ManualWindow from "./ManualWindow.svelte";
-import { commanderDamageTaken, commanderTax, LEFT_TEXT, rowOf, seatName } from "./model";
+import Medallion from "./Medallion.svelte";
+import { commanderDamageTaken, commanderTax, LEFT_TEXT, rowOf, seatName, shortName } from "./model";
 import OpponentSeat from "./OpponentSeat.svelte";
 import Refusal from "./Refusal.svelte";
 import { refusalInfo } from "./refusals";
 import SetupPanel from "./SetupPanel.svelte";
 import StackPanel from "./StackPanel.svelte";
+import { portraitSrc, seatKind, seatTone, waitingSeats } from "./seats";
 import TableCard from "./TableCard.svelte";
 import TurnBar from "./TurnBar.svelte";
 import ZoneDialog, { type ZoneOpen } from "./ZoneDialog.svelte";
@@ -45,7 +48,7 @@ $effect(() => {
   q.addEventListener("change", on);
   return () => q.removeEventListener("change", on);
 });
-/** Desktop: the board and the side column sit next to each other. */
+/** Desktop: the table is the screen, all four seats on one mat, with the side column next to it. */
 let wide = $state(false);
 $effect(() => {
   const q = matchMedia("(min-width: 1100px)");
@@ -54,7 +57,18 @@ $effect(() => {
   q.addEventListener("change", on);
   return () => q.removeEventListener("change", on);
 });
-/** Phone: opponents fold into one summary row; tapping one opens its board (no sideways scrolling). */
+/** Desktop: cards follow the screen's height (1 at 900 px), so the whole table fits without a scroll. */
+let k = $state(1);
+$effect(() => {
+  const scale = () => {
+    k = wide ? Math.round(Math.max(0.8, Math.min(1.25, innerHeight / 900)) * 50) / 50 : 1;
+  };
+  scale();
+  addEventListener("resize", scale);
+  return () => removeEventListener("resize", scale);
+});
+let boardEl = $state<HTMLDivElement>();
+/** Phone and tablet: opponents fold into one summary row; tapping one opens its board (no sideways scrolling). */
 let focusSeat = $state<number | null>(null);
 /** Something of this seat (the player or a permanent) is a legal target right now. */
 const seatHasTarget = (seat: number): boolean =>
@@ -85,9 +99,24 @@ const shownOpp = $derived(others.find((p) => p.seat === focusSeat));
 const nonLands = $derived(me?.battlefield.filter((c) => rowOf(ctx.infoOf(c)) !== "lands").length ?? 0);
 const landCount = $derived((me?.battlefield.length ?? 0) - nonLands);
 const fieldW = $derived(
-  narrow ? 5.6 : (nonLands <= 3 ? 7.6 : nonLands <= 5 ? 6.8 : nonLands <= 8 ? 6 : 5.4) - (wide ? 0 : 0.4),
+  narrow
+    ? nonLands <= 4
+      ? 5.6
+      : nonLands <= 6
+        ? 4.8
+        : 4.3
+    : wide
+      ? k * (nonLands <= 4 ? 6.6 : nonLands <= 6 ? 6.2 : nonLands <= 8 ? 5.8 : 5.4)
+      : nonLands <= 3
+        ? 7.2
+        : nonLands <= 5
+          ? 6.4
+          : nonLands <= 8
+            ? 5.6
+            : 5,
 );
-const landScale = $derived(narrow ? 0.85 : landCount <= 7 ? 0.78 : 0.68);
+const landScale = $derived(narrow ? 0.85 : wide ? 0.66 : landCount <= 7 ? 0.74 : 0.66);
+const handW = $derived(wide ? 7.2 * k : 7);
 
 /**
  * Choosing targets: the first one that can be chosen comes into view above the bottom sheet (on a phone the
@@ -161,12 +190,46 @@ const myCmd = $derived(view && you >= 0 ? commanderDamageTaken(view, you) : []);
 const myTax = $derived(me ? commanderTax(me) : []);
 const left = $derived(view && you >= 0 ? view.left[you] : null);
 const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && s.presence !== "connected"));
+const hasTop = $derived(
+  cs.status === "host-lost" || cs.pending > 2 || presenceIssues.length > 0 || request !== null,
+);
+
+const seatOf = (seat: number) => seats.find((s) => s.seat === seat);
+const artOf = (seat: number): string => {
+  const c = view?.table.players[seat]?.commanders[0];
+  return portraitSrc(c, c ? ctx.cards.get(c.oracleId)?.img : undefined);
+};
+const waitingOn = $derived(waitingSeats(view));
+const myTurn = $derived(view?.turn?.active === you);
+const myPriority = $derived(view?.turn?.priority === you);
+const myTag = $derived(
+  left
+    ? `Out: ${LEFT_TEXT[left.reason] ?? left.reason}`
+    : myTurn && myPriority
+      ? "Your turn, you have priority"
+      : myTurn
+        ? "Your turn"
+        : myPriority
+          ? "You have priority"
+          : "",
+);
+const ended = $derived(view?.phase === "ended" || cs.status === "ended");
+const overText = $derived(
+  winner === "You"
+    ? "You won."
+    : winner
+      ? `${shortName(winner)} won.`
+      : result
+        ? "A draw."
+        : "The game has ended.",
+);
 </script>
 
 <div class="live" aria-live="polite" aria-atomic="true">{announce}</div>
 
-<div class="board" class:setup={view?.phase === "setup"}>
+<div class="board" class:setup={view?.phase === "setup"} class:wide style:--k={k} bind:this={boardEl}>
 	<div class="main">
+		{#if hasTop}
 		<div class="top">
 		{#if cs.status === "host-lost"}
 			<Banner tone="warn" title="The host is gone">Waiting for the host to come back. The game is saved in their browser; nobody else can take over.</Banner>
@@ -190,47 +253,82 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 				</div>
 			</div>
 		{/if}
+		</div>
+		{/if}
 
-		{#if narrow}
-			<!-- Phone: one row that sums up the opponents; tap one to open its board. -->
+		{#if !wide}
+			<!-- Phone and tablet: one row that sums up the opponents; tap one to open its side of the table. -->
+			<div class="fold">
 			<div class="otabs" role="group" aria-label="Opponents">
 				{#each others as p (p.seat)}
 					{@const open = p.seat === focusSeat}
 					{@const target = seatHasTarget(p.seat)}
-					<button type="button" id="otab-{p.seat}" aria-expanded={open} aria-controls="opane" title="{p.name}: {p.life} life, {p.hand.count} in hand" class:prio={view?.turn?.priority === p.seat} class:act={view?.turn?.active === p.seat} class:target onclick={() => (focusSeat = open ? null : p.seat)}>
-						<span class="tn"><bdi>{p.name.replace(/ \(.*\)$/, "")}</bdi></span>
-						<span class="tl">{p.life} <span class="th">{p.hand.count} in hand</span></span>
-						{#if target}<span class="tt">Has targets</span>{/if}
+					{@const gone = view?.left[p.seat] ?? null}
+					<button type="button" id="otab-{p.seat}" aria-expanded={open} aria-controls="opane" title="{p.name}: {p.life} life, {p.hand.count} in hand{gone ? ', out of the game' : ''}" class:prio={view?.turn?.priority === p.seat} class:act={view?.turn?.active === p.seat} class:target class:gone={!!gone} style:--tone="var(--seat-{seatTone(p.seat)})" onclick={() => (focusSeat = open ? null : p.seat)}>
+						<Medallion fx={ctx.fx} seat={p.seat} name={p.name} life={p.life} art={artOf(p.seat)} kind={seatKind(seatOf(p.seat))} size={2.5} bare active={view?.turn?.active === p.seat} priority={view?.turn?.priority === p.seat} waiting={waitingOn.has(p.seat) && !gone} out={!!gone} />
+						<span class="tx">
+							<span class="tn"><bdi>{shortName(p.name)}</bdi></span>
+							<span class="tl"><span class="sr">{p.life} life, </span>{gone ? "Out" : `Hand ${p.hand.count}`}</span>
+							{#if target}<span class="tt">Has targets</span>{/if}
+						</span>
 					</button>
 				{/each}
 			</div>
 			{#if shownOpp}
-				<div id="opane" role="region" aria-labelledby="otab-{shownOpp.seat}">
-					<OpponentSeat {ctx} player={shownOpp} seatInfo={seats.find((s) => s.seat === shownOpp.seat)} onzone={(seat, z) => (zone = { seat, zone: z })} />
+				<div id="opane" class="opane" role="region" aria-labelledby="otab-{shownOpp.seat}">
+					<OpponentSeat {ctx} player={shownOpp} seatInfo={seatOf(shownOpp.seat)} onzone={(seat, z) => (zone = { seat, zone: z })} />
 				</div>
 			{/if}
-		{:else}
-			<ul class="opps" aria-label="Opponents">
-				{#each others as p (p.seat)}
-					<li><OpponentSeat {ctx} player={p} seatInfo={seats.find((s) => s.seat === p.seat)} onzone={(seat, z) => (zone = { seat, zone: z })} /></li>
-				{/each}
-			</ul>
+			</div>
 		{/if}
-		</div>
 
-		<div class="mat">
+		<div class="mat" class:ended>
+			{#if wide}
+				<ul class="opps" aria-label="Opponents">
+					{#each others as p (p.seat)}
+						<li><OpponentSeat {ctx} player={p} seatInfo={seatOf(p.seat)} onzone={(seat, z) => (zone = { seat, zone: z })} /></li>
+					{/each}
+				</ul>
+			{/if}
+			<!-- The middle of the table: the turn sweeps across it, and the result stays on it. -->
+			<div class="mid">
+				{#if ctx.fx.banner && ctx.fx.motion}{#key ctx.fx.banner.id}<p class="turn-banner" aria-hidden="true" data-testid="turn-banner">{ctx.fx.banner.text}</p>{/key}{/if}
+				{#if ended}<p class="over-banner" data-testid="over-banner">Game over. {overText}</p>{/if}
+			</div>
 		{#if view?.phase === "setup"}
 			<SetupPanel {ctx} />
 		{:else}
-			<section class="mine" aria-labelledby="me-h" class:priority={view?.turn?.priority === you} class:active={view?.turn?.active === you}>
-				<header>
-					<h2 id="me-h">{me?.name ?? "You"}</h2>
-					<p class="life" aria-label="Your life {me?.life ?? 0}">{me?.life ?? 0}</p>
-					<dl class="nums">
-						<div><dt>Library</dt><dd>{me?.library.count ?? 0}</dd></div>
-						{#if me?.counters.poison}<div class="warn"><dt>Poison</dt><dd>{me.counters.poison}</dd></div>{/if}
-						{#each myCmd as c (c.from + c.name)}<div class:warn={c.amount >= 15}><dt>From {c.name}</dt><dd>{c.amount}</dd></div>{/each}
-					</dl>
+			<section class="mine" aria-labelledby="me-h" class:priority={myPriority} class:active={myTurn} class:out={!!left} style:--tone="var(--seat-{seatTone(you)})">
+				{#if left}<p class="gone">You are out: {LEFT_TEXT[left.reason] ?? left.reason}. You can keep watching.</p>{/if}
+				<div class="mine-body" class:nocz={!me?.command.length}>
+				{#if me?.command.length}
+				<div class="cz" role="group" aria-label="Your command zone">
+					{#each me?.command ?? [] as c (c.id)}
+						{@const castable = (ctx.casts.get(c.id) ?? []).some((h) => h.castable)}
+						<div class="cmd">
+							<TableCard {ctx} card={c} w={narrow ? 4.4 : wide ? (me.command.length > 1 ? 4.3 : 5.4) * k : 5.2} hint={castable ? "castable" : null} onactivate={() => (ctx.sheet = c.id)} />
+							<span class="tax">Tax {myTax[c.commander ?? 0] ?? 0}</span>
+						</div>
+					{/each}
+				</div>
+				{/if}
+				{#if me}<Battlefield {ctx} player={me} w={fieldW} {landScale} out={!!left} mine single={!narrow} />{/if}
+				</div>
+				<header class="plate">
+					<div class="who">
+						<h2 id="me-h">{me?.name ?? "You"}</h2>
+						<p class="tag" class:on={myPriority}>{myTag}</p>
+						<dl class="nums">
+							<div class="sr"><dt>Your life</dt><dd>{me?.life ?? 0}</dd></div>
+							<div><dt>Hand</dt><dd>{me?.hand.count ?? 0}</dd></div>
+							<div><dt>Library</dt><dd>{me?.library.count ?? 0}</dd></div>
+							{#if me?.counters.poison}<div class="warn"><dt>Poison</dt><dd>{me.counters.poison}</dd></div>{/if}
+							{#each myCmd as c (c.from + c.name)}<div class:warn={c.amount >= 15} title="Commander damage from {c.name}"><dt>From {c.name.split(",")[0]}</dt><dd>{c.amount}</dd></div>{/each}
+						</dl>
+					</div>
+					{#if me}
+						<Medallion fx={ctx.fx} seat={you} name={me.name} life={me.life} art={artOf(you)} kind={seatKind(seatOf(you))} size={wide ? 3.7 * k : 3.6} active={myTurn} priority={myPriority} waiting={waitingOn.has(you) && !left} out={!!left} target={ctx.candidates.has(`p${you}`) && !ctx.isPicked({ player: you })} picked={ctx.isPicked({ player: you })} />
+					{/if}
 					<div class="zones">
 						<button type="button" onclick={() => (zone = { seat: you, zone: "graveyard" })}>Graveyard {me?.graveyard.length ?? 0}</button>
 						<button type="button" onclick={() => (zone = { seat: you, zone: "exile" })}>Exile {me?.exile.length ?? 0}</button>
@@ -240,23 +338,8 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 						{/if}
 					</div>
 				</header>
-				{#if left}<p class="gone">You are out: {LEFT_TEXT[left.reason] ?? left.reason}. You can keep watching.</p>{/if}
-				<div class="mine-body" class:nocz={!me?.command.length}>
-				{#if me?.command.length}
-				<div class="cz" role="group" aria-label="Your command zone">
-					{#each me?.command ?? [] as c (c.id)}
-						{@const castable = (ctx.casts.get(c.id) ?? []).some((h) => h.castable)}
-						<div class="cmd">
-							<TableCard {ctx} card={c} w={narrow ? 4.4 : 5.6} hint={castable ? "castable" : null} onactivate={() => (ctx.sheet = c.id)} />
-							<span class="tax">Tax {myTax[c.commander ?? 0] ?? 0}</span>
-						</div>
-					{/each}
-				</div>
-				{/if}
-				{#if me}<Battlefield {ctx} player={me} w={fieldW} {landScale} out={!!left} mine />{/if}
-				</div>
 			</section>
-			<HandTray {ctx} />
+			<HandTray {ctx} fan={!narrow} w={handW} />
 		{/if}
 		</div>
 	</div>
@@ -269,6 +352,7 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		<div class="s-log"><LogChat {ctx} chat={cs.chat} names={[...(view?.names ?? [])]} /></div>
 		<div class="s-leave"><Button variant="ghost" onclick={onleave}>Leave the table</Button></div>
 	</aside>
+	<FxLayer {ctx} host={boardEl} />
 </div>
 {#if view?.phase !== "setup"}<div class="sheet-fade" aria-hidden="true"></div>{/if}
 
@@ -316,7 +400,7 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 			<ul>
 				{#each view.table.players as p (p.seat)}
 					{@const l = view.left[p.seat]}
-					<li>{seatName(view, p.seat)}: {l ? `${LEFT_TEXT[l.reason] ?? l.reason}, turn ${l.turn}` : p.seat === result?.winner ? "won" : "still in"}, {p.life} life</li>
+					<li style:--tone="var(--seat-{seatTone(p.seat)})">{seatName(view, p.seat)}: {l ? `${LEFT_TEXT[l.reason] ?? l.reason}, turn ${l.turn}` : p.seat === result?.winner ? "won" : "still in"}, {p.life} life</li>
 				{/each}
 			</ul>
 		{/if}
@@ -336,9 +420,36 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		clip: rect(0 0 0 0);
 		white-space: nowrap;
 	}
+	/*
+	 * The table's own colours. A seat keeps its colour for everyone at the table (the Okabe-Ito set, told apart
+	 * with the common colour-vision deficiencies); gold stays for the turn and priority, blue for targets.
+	 */
+	:global(html.table-game) {
+		--seat-0: #6cc3f5;
+		--seat-1: #ff8a4c;
+		--seat-2: #3fd6a6;
+		--seat-3: #e58fd2;
+		--attack: #ff6b4a;
+		--mat-a: #123529;
+		--mat-b: #06140f;
+		--mat-ink: rgb(230 192 104 / 0.2);
+		--mat-edge: rgb(230 192 104 / 0.45);
+	}
+	:global(html.table-game[data-theme="light"]) {
+		--seat-0: #0b62a0;
+		--seat-1: #a8410b;
+		--seat-2: #0a6e4f;
+		--seat-3: #8a2f80;
+		--attack: #b3260f;
+		--mat-a: #f1f5f0;
+		--mat-b: #cfdbd2;
+		--mat-ink: rgb(20 60 46 / 0.2);
+		--mat-edge: rgb(82 60 4 / 0.55);
+	}
 	.board {
+		position: relative;
 		display: grid;
-		gap: var(--space-4);
+		gap: var(--space-3);
 		grid-template-columns: minmax(0, 1fr);
 	}
 	.main,
@@ -346,18 +457,85 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		display: contents;
 	}
 	.top,
-	.mat {
+	.fold {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: var(--space-3);
+		gap: var(--space-2);
 		align-content: start;
 		min-width: 0;
+	}
+	/* One mat for the whole table: felt and gold in the dark theme, pale stone and ink in the light one. */
+	.mat {
+		position: relative;
+		isolation: isolate;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-2);
+		align-content: start;
+		min-width: 0;
+		padding: var(--space-3);
+		border-radius: var(--radius-lg);
+		background: radial-gradient(120% 90% at 50% 42%, var(--mat-a), var(--mat-b));
+		border: 1px solid var(--mat-edge);
+		box-shadow: var(--shadow);
+	}
+	/* The stitched line inside the mat's edge. */
+	.mat::after {
+		content: "";
+		position: absolute;
+		inset: 5px;
+		z-index: -1;
+		border-radius: calc(var(--radius-lg) - 4px);
+		border: 1px solid var(--mat-ink);
+		pointer-events: none;
+	}
+	.mid {
+		position: relative;
+		display: grid;
+		place-items: center;
+		min-height: 0;
+	}
+	.turn-banner {
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		z-index: 7;
+		margin: 0;
+		padding: 0.3rem 3rem 0.4rem;
+		font-family: var(--font-display);
+		font-size: clamp(1.5rem, 3vw, 2.3rem);
+		font-weight: 600;
+		line-height: 1.2;
+		white-space: nowrap;
+		color: #f6dc98;
+		background: linear-gradient(90deg, transparent, rgb(6 14 11 / 0.9) 20% 80%, transparent);
+		border-block: 1px solid rgb(230 192 104 / 0.6);
+		transform: translate(-50%, -50%);
+		opacity: 0;
+		pointer-events: none;
+	}
+	.over-banner {
+		position: relative;
+		z-index: 5;
+		margin: 0;
+		padding: 0.45rem 1.6rem 0.55rem;
+		font-family: var(--font-display);
+		font-size: var(--text-xl);
+		font-weight: 600;
+		line-height: 1.25;
+		text-align: center;
+		color: var(--text);
+		background: var(--surface);
+		border: 1px solid var(--accent);
+		border-radius: var(--radius-md);
+		box-shadow: var(--shadow);
 	}
 	/* Phone order: turn, opponents, stack, your side, hand, actions, log. */
 	.s-turn {
 		order: -1;
 	}
-	.top {
+	.top,
+	.fold {
 		order: 0;
 	}
 	.s-stack {
@@ -389,7 +567,7 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 	.s-stack:empty {
 		display: none;
 	}
-	/* Phone and tablet: the actions are a bottom sheet over the table; the page leaves room for it. */
+	/* Phone: the actions are a bottom sheet over the table; the page leaves room for it. */
 	.sticky {
 		position: fixed;
 		left: 0;
@@ -421,7 +599,7 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		border-radius: var(--radius-lg) var(--radius-lg) var(--radius-md) var(--radius-md);
 		box-shadow: 0 -12px 30px -12px rgb(0 0 0 / 0.55);
 	}
-	/* In a game the board is the page: the lede goes, and on a phone the title only stays for screen readers. */
+	/* In a game the board is the page: the lede goes, and the title only stays for screen readers. */
 	:global(html.table-game .page-lede) {
 		display: none;
 	}
@@ -452,8 +630,8 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 			scroll-margin-bottom: calc(var(--sheet-h, 8rem) + 1rem);
 		}
 	}
-	/* Up to 1439 px the site's side rail gives its width to the table: the header is a plain top bar, as on a tablet. */
-	@media (min-width: 1024px) and (max-width: 1439px) {
+	/* From 1024 px the site's side rail gives its width to the table: the header is a plain top bar, as on a tablet. */
+	@media (min-width: 1024px) {
 		:global(html.table-game .site-nav) {
 			display: none;
 		}
@@ -467,20 +645,15 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		}
 		:global(html.table-game .page) {
 			margin-left: 0;
+			padding: 0.75rem clamp(0.75rem, 1.5vw, 1.5rem) 2rem;
+		}
+		:global(html.table-game .page-inner) {
+			max-width: 110rem;
 		}
 	}
-	/* In a game the board gets the width: slimmer page padding, and the background covers the whole document. */
 	@media (min-width: 768px) and (max-width: 1023px) {
 		:global(html.table-game .page) {
 			padding-bottom: 2rem;
-		}
-	}
-	@media (min-width: 1024px) {
-		:global(html.table-game .page) {
-			padding: 1.25rem clamp(1rem, 2vw, 2rem) 2rem;
-		}
-		:global(html.table-game .page-inner) {
-			max-width: 96rem;
 		}
 	}
 	/* The dialogs' blurred backdrop repaints the whole table when one opens (about 90 ms of the first interaction on a slow device). */
@@ -511,41 +684,24 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			align-items: start;
 		}
-		.board > *,
-		.main > *,
-		.side > * {
+		.board > :global(*),
+		.main > :global(*),
+		.side > :global(*) {
 			grid-column: 1 / -1;
 		}
+		/* Resolving by hand: the window is part of the page, above your side, so it never covers your cards. */
 		.s-manual {
 			order: 1;
-		}
-		/* Resolving by hand: the window is a sheet at the bottom of the screen; the table stays in view above it. */
-		.s-manual:has(:global(.manual)) {
-			position: fixed;
-			z-index: 44;
-			left: 0.75rem;
-			right: 0.75rem;
-			bottom: 0;
-			max-height: 40dvh;
-			overflow: auto;
-			overscroll-behavior: contain;
-			border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-			box-shadow: 0 -12px 30px -12px rgb(0 0 0 / 0.55);
 		}
 		/* Compact: the groups of actions side by side under the text. */
 		.s-manual :global(.manual) {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			column-gap: var(--space-5);
-			border-bottom-left-radius: 0;
-			border-bottom-right-radius: 0;
 		}
 		.s-manual :global(.manual > header),
 		.s-manual :global(.manual .body > :not(.group)),
 		.s-manual :global(.manual .body > .group:not(:has(.btns))) {
 			grid-column: 1 / -1;
-		}
-		:global(html.table-game .page:has(.s-manual .manual:not(.folded))) {
-			padding-bottom: calc(40dvh + 1.5rem);
 		}
 		.s-turn {
 			grid-column: 1;
@@ -568,7 +724,8 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		.s-stack {
 			order: 1;
 		}
-		.top {
+		.top,
+		.fold {
 			order: 2;
 		}
 		.mat {
@@ -584,37 +741,32 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 			box-shadow: var(--shadow);
 		}
 	}
-	/* Tablet: the sheet scrolls inside itself; its title and Done stay at the top. */
-	@media (min-width: 768px) and (max-width: 1099px) {
-		.s-manual :global(.manual > header) {
-			position: sticky;
-			top: 0;
-			z-index: 1;
-			margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-4)) 0;
-			padding: var(--space-3) var(--space-4) var(--space-2);
-			background: inherit;
-			border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-		}
-	}
+	/* The opponents' summary row: a portrait, the name, the life total on the medallion, cards in hand. */
 	.otabs {
 		display: grid;
 		grid-auto-flow: column;
 		grid-auto-columns: minmax(0, 1fr);
-		gap: 0.3rem;
+		gap: 0.35rem;
 	}
 	.otabs button {
-		display: grid;
-		gap: 0.05rem;
-		justify-items: start;
-		min-height: 3.2rem;
-		padding: 0.3rem 0.6rem;
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-width: 0;
+		min-height: 3.6rem;
+		padding: 0.3rem 0.5rem 0.25rem;
 		font: inherit;
 		color: var(--text);
-		background: var(--surface);
-		border: 1px solid var(--line);
+		text-align: left;
+		background: radial-gradient(140% 120% at 50% 0%, var(--mat-a), var(--mat-b));
+		border: 1px solid var(--line-strong);
+		border-bottom: 3px solid var(--tone);
 		border-radius: var(--radius-md);
 		cursor: pointer;
-		text-align: left;
+	}
+	.otabs button.act {
+		border-color: var(--accent);
+		border-bottom-color: var(--tone);
 	}
 	.otabs button.prio {
 		box-shadow: 0 0 0 2px var(--accent);
@@ -623,97 +775,149 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		outline: 3px solid var(--focus);
 		outline-offset: 2px;
 	}
-	.tn {
-		max-width: 100%;
-		font-size: 0.8rem;
-		font-weight: 650;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.th {
-		font-family: var(--font-body);
-		font-size: 0.75rem;
-		font-weight: 500;
-		color: var(--muted);
-	}
-	.tt {
-		font-size: 0.75rem;
-		font-weight: 700;
-		color: var(--info);
-	}
 	.otabs button.target {
 		border: 2px dashed var(--info);
 	}
 	.otabs button[aria-expanded="true"] {
-		border-color: var(--accent);
-		background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+		background: color-mix(in srgb, var(--accent) 14%, var(--surface));
 	}
-	.tl {
-		font-family: var(--font-display);
-		font-size: 1.15rem;
-		font-weight: 600;
+	.tx {
+		display: grid;
+		min-width: 0;
+		gap: 0.05rem;
+	}
+	.tn {
+		max-width: 100%;
+		font-size: 0.85rem;
+		font-weight: 650;
+		line-height: 1.2;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.otabs button.act .tn {
 		color: var(--accent-strong);
+	}
+	/* The number is on the medallion: here it is for screen readers and for the smallest phones. */
+	.tl {
+		font-size: 0.75rem;
+		line-height: 1.2;
+		color: var(--muted);
 		font-variant-numeric: tabular-nums;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.tt {
+		font-size: 0.75rem;
+		font-weight: 700;
+		line-height: 1.15;
+		color: var(--info);
+	}
+	.opane {
+		border-radius: var(--radius-lg);
+		background: radial-gradient(120% 100% at 50% 0%, var(--mat-a), var(--mat-b));
+		border: 1px solid var(--mat-edge);
+		isolation: isolate;
 	}
 	.opps {
 		list-style: none;
 		margin: 0;
-		padding: 0 0 0.3rem;
+		padding: 0;
 		display: grid;
 		grid-auto-flow: column;
-		grid-auto-columns: minmax(16.5rem, 82%);
-		gap: var(--space-3);
-		overflow-x: auto;
-		scroll-snap-type: x mandatory;
+		grid-auto-columns: minmax(0, 1fr);
+		/* Nameplate, state, piles, cards: the same four rows for every seat. */
+		grid-template-rows: repeat(4, auto);
+		row-gap: 0.3rem;
 	}
 	.opps li {
-		scroll-snap-align: start;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: subgrid;
+		grid-row: span 4;
 		min-width: 0;
+		padding: 0 0.2rem;
+	}
+	/* An engraved line between two seats. */
+	.opps li + li {
+		border-left: 1px solid var(--mat-ink);
 	}
 	.mine {
+		position: relative;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-2);
-		padding: var(--space-3);
-		border-radius: var(--radius-lg);
-		/* The playmat: your side of the table. */
-		background:
-			radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--bg-glow) 55%, transparent), transparent 70%),
-			color-mix(in srgb, var(--surface) 70%, var(--bg));
-		border: 1px solid var(--line-strong);
+		min-width: 0;
 	}
-	.mine.priority {
-		box-shadow: 0 0 0 2px var(--accent), 0 0 30px -8px var(--accent);
+	/* Your side is lit on your turn. */
+	.mine::before {
+		content: "";
+		position: absolute;
+		inset: -0.4rem;
+		z-index: -1;
+		border-radius: var(--radius-md);
+		background: radial-gradient(80% 90% at 50% 100%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 78%);
+		opacity: 0;
+		pointer-events: none;
 	}
-	.mine header {
-		display: flex;
-		flex-wrap: wrap;
+	.mine.active::before {
+		opacity: 1;
+	}
+	/* Your nameplate: who you are on the left, the medallion with your life in the middle, your piles on the right. */
+	.plate {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
 		align-items: center;
-		gap: var(--space-2) var(--space-4);
+		gap: var(--space-3);
+		padding-top: 0.45rem;
+		border-top: 1px solid var(--mat-ink);
+	}
+	.who {
+		display: grid;
+		gap: 0.1rem;
+		min-width: 0;
+		padding-left: 0.6rem;
+		border-left: 3px solid var(--tone);
 	}
 	h2 {
 		margin: 0;
 		font-family: var(--font-display);
 		font-size: var(--text-lg);
 		font-weight: 600;
+		line-height: 1.2;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
-	.life {
-		margin: 0;
-		font-family: var(--font-display);
-		font-size: 2.3rem;
-		line-height: 1;
-		font-weight: 600;
+	.mine.active h2 {
 		color: var(--accent-strong);
-		font-variant-numeric: tabular-nums;
+	}
+	.tag {
+		margin: 0;
+		min-height: 1.05rem;
+		font-size: var(--text-xs);
+		line-height: 1.3;
+		color: var(--muted);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.tag.on {
+		color: var(--text);
+		font-weight: 700;
+	}
+	.mine.out .tag {
+		color: var(--danger);
+		font-weight: 650;
 	}
 	.nums {
 		margin: 0;
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.3rem 0.8rem;
+		gap: 0 0.8rem;
 		font-size: var(--text-xs);
+		line-height: 1.35;
 	}
 	.nums div {
 		display: flex;
@@ -725,15 +929,24 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 	dd {
 		margin: 0;
 		font-weight: 700;
+		font-variant-numeric: tabular-nums;
 	}
 	.warn dd {
 		color: var(--danger);
 	}
+	.sr {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
 	.zones {
 		display: flex;
 		flex-wrap: wrap;
+		justify-content: flex-end;
 		gap: 0.3rem;
-		margin-left: auto;
 	}
 	.zones button {
 		min-height: 2.75rem;
@@ -741,7 +954,7 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		font: inherit;
 		font-size: var(--text-xs);
 		color: var(--text);
-		background: var(--surface-2);
+		background: color-mix(in srgb, var(--surface-2) 80%, transparent);
 		border: 1px solid var(--line-strong);
 		border-radius: var(--radius-pill);
 		cursor: pointer;
@@ -753,13 +966,12 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 	.zones .tgt {
 		border: 1px dashed var(--info);
 		color: var(--info);
-	}
-	.mine-body {
-		display: grid;
-		gap: var(--space-3);
+		font-weight: 700;
 	}
 	/* The command zone sits beside the battlefield at every width: the hand stays near the top of a phone. */
 	.mine-body {
+		display: grid;
+		gap: var(--space-3);
 		grid-template-columns: auto minmax(0, 1fr);
 		align-items: start;
 	}
@@ -769,9 +981,9 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 	.cz {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-3);
-		padding-right: var(--space-3);
-		border-right: 1px dashed var(--line);
+		gap: var(--space-2);
+		padding: 0.45rem var(--space-3) 0 0.2rem;
+		border-right: 1px dashed var(--mat-ink);
 	}
 	.cmd {
 		display: grid;
@@ -845,41 +1057,128 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 	}
 	.over ul {
 		margin: 0;
-		padding-left: 1.1rem;
+		padding: 0;
+		list-style: none;
+		display: grid;
+		gap: 0.25rem;
 		font-size: var(--text-sm);
 	}
-	@media (min-width: 768px) {
-		.opps {
-			grid-auto-flow: row;
-			grid-auto-columns: auto;
-			grid-template-columns: repeat(auto-fit, minmax(min(13.5rem, 100%), 1fr));
-			overflow: visible;
-			scroll-snap-type: none;
+	.over li {
+		padding-left: 0.6rem;
+		border-left: 3px solid var(--tone);
+	}
+	/* Phone: the nameplate is compact, and the piles' buttons sit under each other. */
+	@media (max-width: 599px) {
+		.mat {
+			padding: var(--space-2);
+		}
+		.plate {
+			gap: var(--space-2);
+		}
+		.zones button {
+			padding: 0.25rem 0.55rem;
 		}
 	}
+	/*
+	 * 1100 px and wider: the table is the screen. The mat is as high as the window, the three opponents sit
+	 * across the top and you at the bottom; the side column holds the turn, the stack and the log, with the
+	 * actions in the bottom right corner.
+	 */
 	@media (min-width: 1100px) {
+		:global(html.table-game .page) {
+			min-height: 0;
+			padding-bottom: 0.75rem;
+		}
 		.board {
 			grid-template-columns: minmax(0, 1fr) 20rem;
-			align-items: start;
-		}
-		.main,
-		.side {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr);
-			gap: var(--space-3);
-			align-content: start;
-			min-width: 0;
+			align-items: stretch;
+			min-height: calc(100dvh - 5.25rem);
 		}
 		.main {
 			grid-column: 1;
+			display: flex;
+			flex-direction: column;
+			gap: var(--space-2);
+			min-width: 0;
+		}
+		.mat {
+			flex: 1;
+			grid-template-rows: auto minmax(1.25rem, 1fr) auto auto;
+			align-content: stretch;
+			gap: 0.35rem;
+			padding: 0.6rem var(--space-3) 0.5rem;
+		}
+		/* An engraved rosette marks the middle of the table. */
+		.mid::before {
+			content: "";
+			position: absolute;
+			left: 50%;
+			top: 50%;
+			z-index: -1;
+			width: min(30rem, 62%);
+			aspect-ratio: 1;
+			transform: translate(-50%, -50%);
+			border-radius: 50%;
+			background: repeating-conic-gradient(var(--mat-ink) 0 0.6deg, transparent 0.6deg 11.25deg);
+			-webkit-mask-image: radial-gradient(closest-side, transparent 0 34%, #000 34.5% 35%, transparent 35.5% 47%, #000 47.5% 72%, transparent 72.5% 84%, #000 84.5% 85.5%, transparent 86%);
+			mask-image: radial-gradient(closest-side, transparent 0 34%, #000 34.5% 35%, transparent 35.5% 47%, #000 47.5% 72%, transparent 72.5% 84%, #000 84.5% 85.5%, transparent 86%);
+			pointer-events: none;
+		}
+		.plate {
+			padding-top: 0.3rem;
+		}
+		.zones button {
+			min-height: 2.25rem;
 		}
 		.side {
 			grid-column: 2;
 			grid-row: 1;
+			display: flex;
+			flex-direction: column;
+			gap: var(--space-2);
+			min-width: 0;
 			position: sticky;
-			top: 1rem;
+			top: 0.75rem;
+			align-self: start;
+			height: calc(100dvh - 5.25rem);
 		}
+		.s-turn {
+			order: 0;
+		}
+		.s-stack {
+			order: 1;
+			flex: 0 1 auto;
+			min-height: 0;
+			max-height: 42%;
+			overflow-y: auto;
+			scrollbar-width: thin;
+			border-radius: var(--radius-lg);
+		}
+		/* The log takes the room that is left and scrolls inside it. */
+		.s-log {
+			order: 2;
+			flex: 1 1 0;
+			min-height: 5rem;
+			overflow-y: auto;
+			scrollbar-width: thin;
+			border-radius: var(--radius-lg);
+		}
+		.s-log :global(.lc) {
+			min-height: 100%;
+			align-content: start;
+		}
+		.s-leave {
+			order: 3;
+			display: flex;
+			justify-content: flex-end;
+		}
+		.s-leave :global(.btn) {
+			min-height: 2.25rem;
+			font-size: var(--text-xs);
+		}
+		/* The buttons you press all the time: the bottom right corner of the screen. */
 		.sticky {
+			order: 4;
 			position: static;
 			max-height: none;
 			overflow: visible;
@@ -887,13 +1186,33 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		}
 		.sticky :global(.bar) {
 			box-shadow: var(--shadow);
+			border-color: var(--mat-edge);
 		}
 		/*
-		 * Docked under the turn bar and the actions, beside the table (nothing you may tap is covered). The column
-		 * scrolls with the page while it is open, so every action is reachable without a scroll box.
+		 * Resolving by hand: the window is docked under the turn bar and the actions, beside the table (nothing you
+		 * may tap is covered). The column scrolls with the page while it is open, so every action is reachable.
 		 */
-		.s-manual {
+		.side:has(:global(.manual)) {
+			position: static;
+			height: auto;
+		}
+		.side:has(:global(.manual)) .sticky {
+			order: 1;
+		}
+		.side:has(:global(.manual)) .s-manual {
+			order: 2;
+		}
+		.side:has(:global(.manual)) .s-stack {
 			order: 3;
+			max-height: none;
+		}
+		.side:has(:global(.manual)) .s-log {
+			order: 4;
+			flex: none;
+			overflow: visible;
+		}
+		.side:has(:global(.manual)) .s-leave {
+			order: 5;
 		}
 		/* Compact in the 20rem column, so every action fits on a 900 px high screen with the turn bar above. */
 		.s-manual :global(.manual) {
@@ -903,8 +1222,49 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 			min-height: 2.5rem;
 			padding: 0 0.9rem;
 		}
-		.side:has(:global(.manual)) {
-			position: static;
+	}
+	@media (min-width: 1500px) {
+		.board {
+			grid-template-columns: minmax(0, 1fr) 22rem;
+		}
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.mine::before {
+			transition: opacity 0.35s ease;
+		}
+		.turn-banner {
+			animation: sweep 1.45s ease-out;
+		}
+		.over-banner {
+			animation: arrive 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+		}
+	}
+	@keyframes sweep {
+		0% {
+			opacity: 0;
+			transform: translate(-64%, -50%) scale(0.96);
+		}
+		14% {
+			opacity: 1;
+			transform: translate(-50%, -50%) scale(1);
+		}
+		72% {
+			opacity: 1;
+			transform: translate(-50%, -50%) scale(1);
+		}
+		100% {
+			opacity: 0;
+			transform: translate(-40%, -50%) scale(1);
+		}
+	}
+	@keyframes arrive {
+		0% {
+			opacity: 0;
+			transform: scale(0.7);
+		}
+		100% {
+			opacity: 1;
+			transform: scale(1);
 		}
 	}
 </style>

@@ -32,7 +32,8 @@ export function diffViews(prev: GameView | null, next: GameView): FxEvent[] {
 
   for (const p of next.table.players) {
     const before = prev.table.players[p.seat];
-    if (before && before.life !== p.life) out.push({ kind: "life", seat: p.seat, delta: p.life - before.life });
+    if (before && before.life !== p.life)
+      out.push({ kind: "life", seat: p.seat, delta: p.life - before.life });
   }
 
   if (next.turn && (prev.turn?.number !== next.turn.number || prev.turn.active !== next.turn.active))
@@ -65,7 +66,12 @@ export function diffViews(prev: GameView | null, next: GameView): FxEvent[] {
   for (const [id, l] of was) {
     if (l.zone !== "battlefield" || now.has(id)) continue;
     // A token that left the battlefield goes to the graveyard and then ceases to exist (CR 111.8).
-    out.push({ kind: "leave", card: id, seat: l.seat, to: went.get(id) ?? (l.card.token ? "graveyard" : null) });
+    out.push({
+      kind: "leave",
+      card: id,
+      seat: l.seat,
+      to: went.get(id) ?? (l.card.token ? "graveyard" : null),
+    });
   }
 
   for (const [id, l] of now) {
@@ -75,12 +81,14 @@ export function diffViews(prev: GameView | null, next: GameView): FxEvent[] {
   }
 
   const attacking = new Set(prev.combat?.attacks.map((a) => a.card) ?? []);
-  for (const a of next.combat?.attacks ?? []) if (!attacking.has(a.card)) out.push({ kind: "attack", card: a.card });
+  for (const a of next.combat?.attacks ?? [])
+    if (!attacking.has(a.card)) out.push({ kind: "attack", card: a.card });
 
   next.left.forEach((l, seat) => {
     if (l && !prev.left[seat]) out.push({ kind: "out", seat });
   });
 
-  if (next.phase === "ended" && prev.phase !== "ended") out.push({ kind: "over", winner: next.result?.winner ?? null });
+  if (next.phase === "ended" && prev.phase !== "ended")
+    out.push({ kind: "over", winner: next.result?.winner ?? null });
   return out;
 }

@@ -39,7 +39,7 @@ $effect(() => {
     { width: r.width, height: r.height },
     { width: innerWidth, height: innerHeight },
     boxes(".turn, [data-testid=action-bar]"),
-    boxes("[data-testid=hand] ul, .s-log"),
+    boxes("[data-testid=hand] ul, .s-log, .cz, .mine .plate, [data-testid=stack]"),
   );
 });
 const setOpen = (v: boolean) => {
@@ -71,7 +71,7 @@ const setOpen = (v: boolean) => {
 		right: 1rem;
 		top: 5rem;
 		z-index: 40;
-		width: 16rem;
+		width: clamp(16rem, 30vh, 21rem);
 		display: grid;
 		gap: var(--space-2);
 		pointer-events: none;

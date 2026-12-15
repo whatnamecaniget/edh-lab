@@ -20,6 +20,7 @@ import { BoardCtx } from "./board.svelte";
 import { type ClientState, guestClient, hostClient, type TableClient } from "./client";
 import GameBoard from "./GameBoard.svelte";
 import Lobby from "./Lobby.svelte";
+import type { GameView } from "./model";
 import RelayPanel from "./RelayPanel.svelte";
 
 const NAME_KEY = "edh-lab-table-name";
@@ -51,7 +52,14 @@ const turnRejected = $derived(turn.length > 0 && !browserAccepts(turn));
 const usedTurn = $derived(turnRejected ? [] : turn);
 const cards = $derived(new Map(cardData.cards.map((c) => [c.oid, c])));
 
-type TestWindow = Window & { __podTableTransport?: () => SessionTransport; __podTableBotSpeed?: number };
+type TestWindow = Window & {
+  __podTableTransport?: () => SessionTransport;
+  __podTableBotSpeed?: number;
+  /** Every view passes through this before it is drawn (a prepared board for the layout and motion tests). */
+  __podTableView?: (view: GameView) => GameView;
+  /** Draws the latest view again, through `__podTableView`. */
+  __podTableRedraw?: () => void;
+};
 
 /** The e2e tests define these globals before the page loads; neither a link nor a peer can. */
 async function loadTransport(): Promise<SessionTransport> {
@@ -146,10 +154,21 @@ function attach(next: TableClient): void {
   client = next;
   const board = new BoardCtx(next, cards);
   ctx = board;
-  off = next.subscribe((s) => {
+  // Only a test can define this global (before the page loads); neither a link nor a peer can.
+  const through = (window as TestWindow).__podTableView;
+  let latest: ClientState | null = null;
+  const draw = (s: ClientState) => {
     cs = s;
-    board.setView(s.view);
+    board.setView(through && s.view ? through(s.view) : s.view);
+  };
+  off = next.subscribe((s) => {
+    latest = s;
+    draw(s);
   });
+  if (through)
+    (window as TestWindow).__podTableRedraw = () => {
+      if (latest) draw(latest);
+    };
 }
 
 async function leave(forget = true): Promise<void> {

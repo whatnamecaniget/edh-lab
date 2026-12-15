@@ -5,6 +5,7 @@
 import type { CompactCard, engine } from "@edh-lab/core";
 import type { Outcome } from "../session/host";
 import type { TableClient } from "./client";
+import { Fx } from "./fx.svelte";
 import {
   type AbilityHint,
   abilitiesByCard,
@@ -72,6 +73,8 @@ export class BoardCtx {
     message?: string | undefined;
   } | null>(null);
   busy = $state(false);
+  /** The board's motion: what just changed, for the components that show it (T-190). */
+  fx = new Fx();
   /** Sequence number of the newest log line the screen has seen (the game's own count of moves). */
   private lastSeq = -1;
 
@@ -105,6 +108,7 @@ export class BoardCtx {
 
   /** A new view from the host: keep what the player was building only while it still makes sense. */
   setView(view: GameView | null): void {
+    if (view) this.fx.observe(this.view, view);
     this.view = view;
     if (!view) return;
     // A refusal belongs to the state it was refused in: once the game moves on, it is stale.

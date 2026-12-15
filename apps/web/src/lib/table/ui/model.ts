@@ -70,18 +70,59 @@ export function groupBattlefield(cards: readonly CardView[], lookup: CardLookup)
   return rows;
 }
 
-/** Same-named untapped basic-style lands without counters stack into one pile on a phone. */
-export function pileLands(lands: readonly Permanent[]): { key: string; items: Permanent[] }[] {
+/** Lands of one name and tapped state, without counters or attachments, are one pile with a count. */
+export function pileLands(
+  lands: readonly Permanent[],
+  apart: (card: CardView) => boolean = () => false,
+): { key: string; items: Permanent[] }[] {
   const out: { key: string; items: Permanent[] }[] = [];
   const at = new Map<string, number>();
   for (const p of lands) {
-    const plain = p.attached.length === 0 && Object.keys(p.card.counters).length === 0 && !p.card.faceDown;
+    const plain =
+      p.attached.length === 0 &&
+      Object.keys(p.card.counters).length === 0 &&
+      !p.card.faceDown &&
+      !apart(p.card);
     const key = plain ? `${p.card.face?.oracleId ?? "?"}:${p.card.tapped ? "t" : "u"}` : `id:${p.card.id}`;
     const i = at.get(key);
     if (i === undefined) {
       at.set(key, out.length);
       out.push({ key, items: [p] });
     } else out[i]?.items.push(p);
+  }
+  return out;
+}
+
+/**
+ * Someone else's lands, compactly: one pile per name whatever is tapped, with how many of them are tapped (what
+ * matters across the table is how much mana is still open). Untapped ones come first, so a tap on the pile
+ * reaches one of those.
+ */
+export function pileLandsByName(
+  lands: readonly Permanent[],
+  apart: (card: CardView) => boolean = () => false,
+): { key: string; items: Permanent[]; tapped: number }[] {
+  const out: { key: string; items: Permanent[]; tapped: number }[] = [];
+  const at = new Map<string, number>();
+  for (const p of lands) {
+    const plain =
+      p.attached.length === 0 &&
+      Object.keys(p.card.counters).length === 0 &&
+      !p.card.faceDown &&
+      !apart(p.card);
+    const key = plain ? (p.card.face?.oracleId ?? "?") : `id:${p.card.id}`;
+    let i = at.get(key);
+    if (i === undefined) {
+      i = out.length;
+      at.set(key, i);
+      out.push({ key, items: [], tapped: 0 });
+    }
+    const pile = out[i];
+    if (!pile) continue;
+    if (p.card.tapped) {
+      pile.items.push(p);
+      pile.tapped += 1;
+    } else pile.items.splice(pile.items.length - pile.tapped, 0, p);
   }
   return out;
 }

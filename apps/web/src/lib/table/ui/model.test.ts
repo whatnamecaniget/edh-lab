@@ -13,6 +13,7 @@ import {
   logPages,
   needsConfirm,
   pileLands,
+  pileLandsByName,
   pileTokens,
   poolCounts,
   rowOf,
@@ -104,6 +105,32 @@ describe("battlefield rows", () => {
       lookup,
     ).lands;
     expect(pileLands(lands).map((p) => p.items.map((i) => i.card.id))).toEqual([[1, 2], [3], [4]]);
+    // A land chosen to pay with (or targeted) stands apart from its pile.
+    expect(pileLands(lands, (c) => c.id === 2).map((p) => p.items.map((i) => i.card.id))).toEqual([
+      [1],
+      [2],
+      [3],
+      [4],
+    ]);
+  });
+
+  it("someone else's lands: one pile per name, with how many of them are tapped, untapped ones on top", () => {
+    const lands = groupBattlefield(
+      [
+        card(1, "forest", { tapped: true }),
+        card(2, "forest"),
+        card(3, "forest", { tapped: true }),
+        card(4, "forest", { counters: { x: 1 } }),
+        card(5, "forest"),
+      ],
+      lookup,
+    ).lands;
+    const piles = pileLandsByName(lands, (c) => c.id === 5);
+    expect(piles.map((p) => [p.items.map((i) => i.card.id), p.tapped])).toEqual([
+      [[2, 1, 3], 2],
+      [[4], 0],
+      [[5], 0],
+    ]);
   });
 
   it("CR 111.1: identical tokens share a pile with a count; cards and anything set apart stay single", () => {
@@ -122,12 +149,19 @@ describe("battlefield rows", () => {
     // Token 5 attacks: it stands apart from the pile.
     const piles = pileTokens(row, (c) => c.id === 5);
     expect(piles.map((p) => p.items.map((i) => i.card.id))).toEqual([[1, 3], [2], [4], [5], [6], [7]]);
-    expect(pileTokens(row).find((p) => p.items.length === 3)?.items.map((i) => i.card.id)).toEqual([1, 3, 5]);
+    expect(
+      pileTokens(row)
+        .find((p) => p.items.length === 3)
+        ?.items.map((i) => i.card.id),
+    ).toEqual([1, 3, 5]);
   });
 
   it("rows of piles: at most `max` in a row, balanced, never a lone last one", () => {
     expect(chunkRows([1, 2, 3], 5)).toEqual([[1, 2, 3]]);
-    expect(chunkRows([1, 2, 3, 4, 5, 6, 7], 6)).toEqual([[1, 2, 3, 4], [5, 6, 7]]);
+    expect(chunkRows([1, 2, 3, 4, 5, 6, 7], 6)).toEqual([
+      [1, 2, 3, 4],
+      [5, 6, 7],
+    ]);
     expect(chunkRows([], 4)).toEqual([]);
   });
 });

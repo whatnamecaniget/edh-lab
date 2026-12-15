@@ -46,13 +46,13 @@ describe("seat identity", () => {
 
   it("the portrait is Scryfall's own art crop of the commander, from the printing or the card data", () => {
     const id = "a577ba08-0aa8-45be-aa83-d5078770127c";
-    expect(portraitSrc({ oracleId: "x", name: "Edgar Markov", printingId: id }, undefined)).toBe(
+    expect(portraitSrc({ printingId: id }, undefined)).toBe(
       `https://cards.scryfall.io/art_crop/front/a/5/${id}.jpg`,
     );
-    expect(
-      portraitSrc({ oracleId: "x", name: "Edgar Markov" }, "https://cards.scryfall.io/normal/front/a/5/x.jpg?1"),
-    ).toBe("https://cards.scryfall.io/art_crop/front/a/5/x.jpg?1");
-    expect(portraitSrc({ oracleId: "x", name: "Edgar Markov" }, "")).toBe("");
+    expect(portraitSrc({}, "https://cards.scryfall.io/normal/front/a/5/x.jpg?1")).toBe(
+      "https://cards.scryfall.io/art_crop/front/a/5/x.jpg?1",
+    );
+    expect(portraitSrc({}, "")).toBe("");
     expect(portraitSrc(undefined, undefined)).toBe("");
   });
 
@@ -69,9 +69,9 @@ describe("who the game waits on", () => {
   });
 
   it("CR 608.2: the players with an open decision come before priority", () => {
-    expect([...waitingSeats(view({ turn: { priority: 2 }, decisions: [{ seat: 1 }, { seat: 3 }, { seat: 1 }] }))]).toEqual(
-      [1, 3],
-    );
+    expect([
+      ...waitingSeats(view({ turn: { priority: 2 }, decisions: [{ seat: 1 }, { seat: 3 }, { seat: 1 }] })),
+    ]).toEqual([1, 3]);
   });
 
   it("CR 103.5: during opening hands, the player who must keep or mulligan", () => {

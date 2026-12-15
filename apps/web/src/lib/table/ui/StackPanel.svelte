@@ -1,8 +1,10 @@
 <script lang="ts">
 import Card from "$lib/components/Card.svelte";
 import type { BoardCtx } from "./board.svelte";
+import { resolveOut } from "./fx.svelte";
 import { cardImageSrc, cardName, seatName, targetText } from "./model";
 import RulesText from "./RulesText.svelte";
+import { seatTone } from "./seats";
 
 let { ctx }: { ctx: BoardCtx } = $props();
 const view = $derived(ctx.view);
@@ -18,9 +20,9 @@ const items = $derived(view ? [...view.stack].reverse() : []);
 				{@const picked = ctx.isPicked({ stack: s.id })}
 				{@const source = s.card ?? ctx.byId.get(s.source)?.card ?? null}
 				{@const info = ctx.infoOf(source)}
-				<li class:top={i === 0} class:resolving={s.resolving}>
+				<li class:top={i === 0} class:resolving={s.resolving} style:--tone="var(--seat-{seatTone(s.controller)})" data-stack={s.id} out:resolveOut={{ fx: ctx.fx }}>
 					{#if source?.face}
-						<div class="art" aria-hidden="true"><Card name={cardName(source)} type={info?.type ?? ""} src={cardImageSrc(source, info)} /></div>
+						<div class="art" aria-hidden="true" data-spell={s.card?.id}><Card name={cardName(source)} type={info?.type ?? ""} src={cardImageSrc(source, info)} /></div>
 					{/if}
 					<div class="item">
 					<div class="head">
@@ -75,7 +77,8 @@ const items = $derived(view ? [...view.stack].reverse() : []);
 		padding: var(--space-2) var(--space-3);
 		border-radius: var(--radius-md);
 		background: var(--surface-2);
-		border-left: 3px solid var(--line-strong);
+		/* Whose it is: the controller's seat colour (the line under the name says it in words). */
+		border-left: 3px solid var(--tone, var(--line-strong));
 	}
 	.art {
 		flex: none;
@@ -88,10 +91,10 @@ const items = $derived(view ? [...view.stack].reverse() : []);
 		min-width: 0;
 	}
 	li.top {
-		border-left-color: var(--info);
+		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--info) 55%, transparent);
 	}
 	li.resolving {
-		border-left-color: var(--accent);
+		box-shadow: inset 0 0 0 1px var(--accent);
 	}
 	.head {
 		display: flex;

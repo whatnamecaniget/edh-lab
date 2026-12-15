@@ -104,7 +104,9 @@ describe("what changed between two views, for the board's motion", () => {
   it("CR 701.8: a destroyed permanent leaves toward its owner's graveyard", () => {
     const before = view([{ battlefield: [card(3, "bear")] }]);
     const after = view([{ graveyard: [card(11, "bear")] }]);
-    expect(kinds(diffViews(before, after), "leave")).toEqual([{ kind: "leave", card: 3, seat: 0, to: "graveyard" }]);
+    expect(kinds(diffViews(before, after), "leave")).toEqual([
+      { kind: "leave", card: 3, seat: 0, to: "graveyard" },
+    ]);
   });
 
   it("CR 406.1: an exiled permanent leaves toward exile, and CR 111.8 a token that left just goes", () => {
@@ -127,7 +129,10 @@ describe("what changed between two views, for the board's motion", () => {
 
   it("CR 508.1: creatures newly declared as attackers", () => {
     const before = view([{ battlefield: [card(3, "bear"), card(4, "elk")] }]);
-    const combat = (cards: number[]) => ({ attacks: cards.map((c) => ({ card: c, target: { player: 1 } })), blocks: [] });
+    const combat = (cards: number[]) => ({
+      attacks: cards.map((c) => ({ card: c, target: { player: 1 } })),
+      blocks: [],
+    });
     const one = view([{ battlefield: [card(3, "bear"), card(4, "elk")] }], { combat: combat([3]) });
     const two = view([{ battlefield: [card(3, "bear"), card(4, "elk")] }], { combat: combat([3, 4]) });
     expect(kinds(diffViews(before, one), "attack")).toEqual([{ kind: "attack", card: 3 }]);

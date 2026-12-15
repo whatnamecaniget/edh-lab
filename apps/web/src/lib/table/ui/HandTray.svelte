@@ -1,13 +1,20 @@
 <script lang="ts">
 import type { BoardCtx } from "./board.svelte";
-import { handColumns } from "./model";
 import TableCard from "./TableCard.svelte";
 
-let { ctx }: { ctx: BoardCtx } = $props();
+/**
+ * Your hand. With a pointer and room (tablet width up) it is a fan of full cards that overlap instead of
+ * shrinking, and the card under the pointer rises; on a phone it is a grid of four across.
+ */
+type Props = {
+  ctx: BoardCtx;
+  /** A fan of full cards (tablet width up) instead of the phone's grid. */
+  fan?: boolean;
+  /** Card width in the fan, in rem. */
+  w?: number;
+};
+let { ctx, fan = false, w = 8 }: Props = $props();
 const hand = $derived(ctx.me?.hand.cards ?? []);
-/** The row's width, so the cards are as wide as the space allows (at least 80 px; a phone keeps four across). */
-let width = $state(0);
-const cols = $derived(width >= 500 ? handColumns(hand.length, width - 8, 80, 7) : undefined);
 const hintOf = (id: number): "castable" | "blocked" | null => {
   if (ctx.lands.has(id) || (ctx.casts.get(id) ?? []).some((c) => c.castable)) return "castable";
   if (!ctx.legal?.pass) return null;
@@ -15,14 +22,20 @@ const hintOf = (id: number): "castable" | "blocked" | null => {
 };
 </script>
 
-<section class="hand" aria-labelledby="hand-h" data-testid="hand">
+<section class="hand" class:fanned={fan} aria-labelledby="hand-h" data-testid="hand">
 	<h2 id="hand-h">Your hand <span class="n">{hand.length}</span></h2>
 	{#if hand.length === 0}
 		<p class="none">No cards in hand.</p>
 	{:else}
-		<ul bind:clientWidth={width} style:--cols={cols}>
-			{#each hand as card (card.id)}
-				<li><TableCard {ctx} {card} fluid hint={hintOf(card.id)} onactivate={() => (ctx.sheet = card.id)} /></li>
+		<ul style:--hw="{w}rem">
+			{#each hand as card, i (card.id)}
+				<li style:--i={i - (hand.length - 1) / 2}>
+					{#if fan}
+						<TableCard {ctx} {card} {w} hint={hintOf(card.id)} onactivate={() => (ctx.sheet = card.id)} />
+					{:else}
+						<TableCard {ctx} {card} fluid hint={hintOf(card.id)} onactivate={() => (ctx.sheet = card.id)} />
+					{/if}
+				</li>
 			{/each}
 		</ul>
 	{/if}
@@ -31,7 +44,8 @@ const hintOf = (id: number): "castable" | "blocked" | null => {
 <style>
 	.hand {
 		display: grid;
-		gap: var(--space-2);
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-1);
 		min-width: 0;
 	}
 	h2 {
@@ -43,10 +57,9 @@ const hintOf = (id: number): "castable" | "blocked" | null => {
 	.n {
 		font-variant-numeric: tabular-nums;
 	}
-	/* The hand fills its row (four across on a phone), as wide as the space allows up to a cap. */
+	/* Phone: four across, as wide as the screen allows. */
 	ul {
-		--cols: 7;
-		--gap: 0.45rem;
+		--gap: 0.4rem;
 		list-style: none;
 		margin: 0;
 		padding: 0.35rem 0.25rem 0.5rem;
@@ -56,17 +69,61 @@ const hintOf = (id: number): "castable" | "blocked" | null => {
 	}
 	li {
 		flex: none;
-		width: min(calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols)), 8.4rem);
+		width: calc((100% - 3 * var(--gap)) / 4);
 	}
-	@media (max-width: 599px) {
-		ul {
-			--cols: 4;
-			--gap: 0.4rem;
-		}
+	/* The fan: one line, cards overlap from the left, the last one whole. A slight arc, flat under the pointer. */
+	.fanned ul {
+		flex-wrap: nowrap;
+		justify-content: center;
+		gap: 0;
+		padding: 0.7rem 0.6rem 0.9rem;
+	}
+	.fanned li {
+		position: relative;
+		flex: 0 1 calc(var(--hw) + 0.35rem);
+		width: auto;
+		min-width: 2.6rem;
+		transform: translateY(calc(var(--i) * var(--i) * 0.05rem)) rotate(calc(var(--i) * 1.1deg));
+		transform-origin: 50% 140%;
+	}
+	.fanned li:last-child {
+		flex: 0 0 var(--hw);
+	}
+	/* The card stays under the pointer as it rises. */
+	.fanned li::after {
+		content: "";
+		position: absolute;
+		left: 0;
+		width: var(--hw);
+		top: 100%;
+		height: 1.2rem;
+	}
+	.fanned li:hover,
+	.fanned li:focus-within {
+		transform: translateY(-0.7rem);
+		z-index: 4;
+	}
+	/* The fan says it is your hand; the count is on your nameplate. The heading stays for screen readers. */
+	.fanned h2 {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	.fanned {
+		position: relative;
 	}
 	.none {
 		margin: 0;
 		font-size: var(--text-sm);
 		color: var(--muted);
+		text-align: center;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.fanned li {
+			transition: transform 0.16s ease;
+		}
 	}
 </style>

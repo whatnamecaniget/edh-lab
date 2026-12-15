@@ -4,6 +4,7 @@ import type { ChatLine } from "../session/protocol";
 import { MAX_CHAT_CHARS } from "../session/protocol";
 import type { BoardCtx } from "./board.svelte";
 import { logPages } from "./model";
+import { seatTone } from "./seats";
 
 let { ctx, chat, names }: { ctx: BoardCtx; chat: ChatLine[]; names: string[] } = $props();
 
@@ -39,7 +40,7 @@ async function send(e: SubmitEvent): Promise<void> {
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 			<ol class="lines" data-testid="game-log" tabindex="0" aria-label="Game log">
 				{#each lines as e (e.seq)}
-					<li class:ov={e.override}>
+					<li class:ov={e.override} class:seat={e.seat !== undefined} style:--tone={e.seat !== undefined ? `var(--seat-${seatTone(e.seat)})` : undefined}>
 						<span class="t">T{e.turn}</span>
 						<span class="what">{e.text}{#if e.cr}<span class="cr">(CR {e.cr})</span>{/if}{#if e.override}<span class="cr">override</span>{/if}</span>
 					</li>
@@ -60,7 +61,7 @@ async function send(e: SubmitEvent): Promise<void> {
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 			<ol class="lines" data-testid="chat-lines" tabindex="0" aria-label="Chat messages">
 				{#each chat.slice(-30) as c (c.n)}
-					<li><strong><bdi>{names[c.seat] ?? `Seat ${c.seat + 1}`}</bdi></strong> <bdi>{c.text}</bdi></li>
+					<li class="seat" style:--tone="var(--seat-{seatTone(c.seat)})"><span class="say"><strong><bdi>{names[c.seat] ?? `Seat ${c.seat + 1}`}</bdi></strong> <bdi>{c.text}</bdi></span></li>
 				{:else}
 					<li class="none">No messages yet.</li>
 				{/each}
@@ -126,13 +127,18 @@ async function send(e: SubmitEvent): Promise<void> {
 		display: flex;
 		gap: var(--space-2);
 	}
-	/* Every row reserves the override marker's border, so the turn numbers line up. */
+	/* Every row reserves the bar, so the turn numbers line up: it carries the seat colour of who did it. */
 	.lines li {
-		border-left: 2px solid transparent;
+		border-left: 3px solid transparent;
 		padding-left: 0.4rem;
 	}
+	.lines li.seat {
+		border-left-color: var(--tone);
+	}
+	/* An override or a move by hand: marked in words ("override") and with a tint. */
 	.lines li.ov {
-		border-left-color: var(--warn);
+		background: color-mix(in srgb, var(--warn) 12%, transparent);
+		border-radius: 0 0.3rem 0.3rem 0;
 	}
 	.cr {
 		margin-left: 0.4rem;

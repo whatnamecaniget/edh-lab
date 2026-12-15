@@ -25,8 +25,14 @@ export function seatTag(
   doing: { priority?: boolean; deciding?: boolean } = {},
 ): string {
   const level = info?.bot ? BOT_LEVEL[info.bot] : undefined;
-  const who = info?.bot ? (level ? `Bot, ${level}` : "Bot") : (PRESENCE[info?.presence ?? "connected"] ?? "Connected");
-  return [who, doing.priority ? "has priority" : "", doing.deciding ? "deciding" : ""].filter(Boolean).join(", ");
+  const who = info?.bot
+    ? level
+      ? `Bot, ${level}`
+      : "Bot"
+    : (PRESENCE[info?.presence ?? "connected"] ?? "Connected");
+  return [who, doing.priority ? "has priority" : "", doing.deciding ? "deciding" : ""]
+    .filter(Boolean)
+    .join(", ");
 }
 
 /**
@@ -38,7 +44,8 @@ export function portraitSrc(
   img: string | undefined,
 ): string {
   const p = face?.printingId;
-  if (p && /^[0-9a-f-]{36}$/.test(p)) return `https://cards.scryfall.io/art_crop/front/${p[0]}/${p[1]}/${p}.jpg`;
+  if (p && /^[0-9a-f-]{36}$/.test(p))
+    return `https://cards.scryfall.io/art_crop/front/${p[0]}/${p[1]}/${p}.jpg`;
   return img?.includes("/normal/") ? img.replace("/normal/", "/art_crop/") : "";
 }
 
