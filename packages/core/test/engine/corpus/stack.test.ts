@@ -201,8 +201,7 @@ describe("corpus: stack and priority", () => {
     expect(gy(s, 0)).toEqual(["Lightning Bolt"]);
   });
 
-  // GAP: the countered spell's controller isn't found after the counter (LKI), so no Bird is created
-  it.fails("CR 701.6a, 111.2: Swan Song counters Bolt and the Bolt's controller gets the Bird", () => {
+  it("CR 701.6a, 111.2: Swan Song counters Bolt and the Bolt's controller gets the Bird", () => {
     let s = board([
       R({ hand: ["Lightning Bolt"], battlefield: ["Mountain"] }),
       U({ hand: ["Swan Song"], battlefield: ["Island"] }),
@@ -214,6 +213,34 @@ describe("corpus: stack and priority", () => {
     expect(life(s, 1)).toBe(40);
     expect(bf(s, 0)).toContain("Bird");
     expect(bf(s, 1)).not.toContain("Bird");
+  });
+
+  it("CR 608.2h, 701.8a: Beast Within: the destroyed permanent's controller gets the 3/3 Beast", () => {
+    let s = board([
+      {
+        commander: "Kodama of the East Tree",
+        basic: "Forest",
+        hand: ["Beast Within"],
+        battlefield: ["Forest", "Forest", "Forest"],
+      },
+      U({ battlefield: ["Sol Ring"] }),
+    ]);
+    s = cast(s, 0, "Beast Within", { targets: { t0: [{ card: perm(s, 1, "Sol Ring") }] } });
+    s = resolveAll(s);
+    expect(gy(s, 1)).toContain("Sol Ring");
+    expect(bf(s, 1)).toContain("Beast");
+    expect(bf(s, 0)).not.toContain("Beast");
+  });
+
+  it("CR 608.2h: Rapid Hybridization: the destroyed creature's controller gets the 3/3 Lizard", () => {
+    let s = board([
+      U({ hand: ["Rapid Hybridization"], battlefield: ["Island"] }),
+      R({ battlefield: ["Grizzly Bears"] }),
+    ]);
+    s = cast(s, 0, "Rapid Hybridization", { targets: { t0: [{ card: perm(s, 1, "Grizzly Bears") }] } });
+    s = resolveAll(s);
+    expect(gy(s, 1)).toContain("Grizzly Bears");
+    expect(bf(s, 1)).toContain("Frog Lizard");
   });
 
   it("CR 701.6a: Counterspell can't target a triggered ability; Stifle can and the trigger does nothing", () => {

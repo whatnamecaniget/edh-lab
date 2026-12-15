@@ -85,6 +85,33 @@ function planFor(g: GameState, d: StackDetail): Plan | null {
   return { ...p, ctx: { ...p.ctx, ...division }, flags: flagsOf(p.ability) };
 }
 
+/**
+ * CR 608.2h: "its controller" of a targeted spell or ability is read as it last existed on the stack. The
+ * interpreter drops a target once it has left the stack (Swan Song counters it first, then "Its controller
+ * creates a Bird"), so the engine binds those references to the controller now, before the effect runs.
+ */
+function bindStackControllers(g: GameState, d: StackDetail, ability: fx.Ability): fx.Ability {
+  const bound = new Map<number, string>();
+  for (const [key, list] of Object.entries(d.targets)) {
+    const m = /^t(\d+)$/.exec(key);
+    const only = list.length === 1 ? list[0] : undefined;
+    if (!m || !only || !("stack" in only)) continue;
+    const target = g.stack[only.stack];
+    if (target) bound.set(Number(m[1]), pid(target.controller));
+  }
+  if (bound.size === 0) return ability;
+  const walk = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(walk);
+    if (node === null || typeof node !== "object") return node;
+    const o = node as Record<string, unknown>;
+    const of = o.of as { kind?: string; slot?: number } | undefined;
+    if (o.kind === "ControllerOf" && of?.kind === "Target" && of.slot !== undefined && bound.has(of.slot))
+      return { kind: "PlayerId", id: bound.get(of.slot) };
+    return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, walk(v)]));
+  };
+  return walk(ability) as fx.Ability;
+}
+
 function rawPlan(g: GameState, d: StackDetail): Plan | null {
   const card: CompactCard | undefined = Object.hasOwn(g.cards, d.oracleId) ? g.cards[d.oracleId] : undefined;
   if (!card) return null;
@@ -114,7 +141,7 @@ function rawPlan(g: GameState, d: StackDetail): Plan | null {
             text: spells.map((a) => a.text).join(" "),
             partial: spells.some((a) => a.partial),
           };
-    return { ability, ctx: base, name, text: ability.text };
+    return { ability: bindStackControllers(g, d, ability), ctx: base, name, text: ability.text };
   }
   if (d.from === "trigger") {
     const td = d.data as TriggerData | undefined;
@@ -439,7 +466,8 @@ function resolve(state: GameState, d: StackDetail, kit: RuntimeKit): Resolution 
   }
   if (d.kind === "spell" && d.effect === "permanent") return enterWithReplacements(state, d, kit);
   const plan = planFor(state, d);
-  if (!plan || isWhollyManual(plan.ability)) return counterAbility(state, d, kit) ?? kit.defaultResolve(state, d);
+  if (!plan || isWhollyManual(plan.ability))
+    return counterAbility(state, d, kit) ?? kit.defaultResolve(state, d);
   let g = state;
   if (plan.once) {
     // "This ability triggers only once each turn." (its own text; checked when it triggers too, CR 603.2)
@@ -467,21 +495,27 @@ function counterAbility(g: GameState, d: StackDetail, kit: RuntimeKit): Resoluti
   if (d.kind !== "spell" || !g.turn) return null;
   const text = d.text.replace(/\s*\([^)]*\)/g, "").trim();
   if (!/^counter target [^.]*\b(?:activated|triggered) abilit(?:y|ies)[^.]*\.$/i.test(text)) return null;
-  const chosen = Object.values(d.targets).flatMap((list) => list.flatMap((ch) => ("stack" in ch ? [ch.stack] : [])));
+  const chosen = Object.values(d.targets).flatMap((list) =>
+    list.flatMap((ch) => ("stack" in ch ? [ch.stack] : [])),
+  );
   if (chosen.length === 0) return null;
   let state = g;
   const events: EventDraft[] = [];
   for (const sid of chosen) {
     const target = state.stack[sid];
     const t = state.turn;
-    if (!target || !t || !t.stack.some((o) => o.id === sid)) continue;
+    if (!target || !t?.stack.some((o) => o.id === sid)) continue;
     if (target.kind === "ability") {
       const { [sid]: _gone, ...rest } = state.stack;
       state = { ...state, turn: turn.counterObject(t, sid).state, stack: rest };
     } else {
       const w = locate(state.table, target.card);
       if (w?.zone !== "stack") continue;
-      state = kit.table(state, { type: "move", cards: [target.card], to: { zone: "graveyard" } }, d.controller);
+      state = kit.table(
+        state,
+        { type: "move", cards: [target.card], to: { zone: "graveyard" } },
+        d.controller,
+      );
     }
     events.push({ kind: "counter", text: `${target.name} is countered.`, seat: d.controller, cr: "701.6a" });
   }
