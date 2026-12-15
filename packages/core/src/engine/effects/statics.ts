@@ -2,7 +2,8 @@
  * A minimal continuous-effects pass (T-172; CR 613 layers 6 and 7c only) for the static abilities the T-166
  * parser reads as data with clear semantics: anthems (P/T and keywords, also "for each"), pumps from resolved
  * effects, cost increases and reductions (CR 601.2f, fed to rules.mana applyCostModifiers by the engine) and
- * flash grants (CR 702.8a). Doublers (CR 614.1a) are applied as tokens and counters are made. Everything else
+ * flash grants (CR 702.8a), self cost reductions counted over the battlefield. Doublers are in replacements.ts.
+ * Everything else
  * (layers 1-5, conditional statics, "can't be blocked" from other permanents) stays with the players.
  */
 import * as fx from "../../rules/effects/index.ts";
@@ -122,6 +123,34 @@ export function continuousMods(g: GameState): ContinuousMods | undefined {
       }
     }
   }
+  // CR 601.2f: "This spell costs {1} less to cast for each creature on the battlefield" (generic mana, counted
+  // over the battlefield) on cards in hands and command zones. Other amounts stay with the players.
+  for (const p of g.table.players) {
+    if (!isLiving(g, p.seat)) continue;
+    for (const card of [...p.zones.hand, ...p.zones.command]) {
+      const data = cardData(g, card);
+      if (!data) continue;
+      for (const a of parsedAbilities(data, 0)) {
+        if (a.kind !== "Static" || a.effect.kind !== "SelfCostReduction" || a.condition !== undefined)
+          continue;
+        const amount = a.effect.amount;
+        if (typeof amount !== "object" || amount.kind !== "Count" || amount.filter.zone !== "battlefield")
+          continue;
+        const ctx: fx.EffectContext = { controller: pid(p.seat), source: String(card.id) };
+        const n = b.world.battlefield.filter((id) =>
+          fx.matchesFilter(b.world, b.world.objects[id] as fx.WObject, amount.filter, ctx),
+        ).length;
+        if (n > 0)
+          costs.push({
+            seats: [p.seat],
+            kind: "reduce",
+            mana: `{${Math.min(n, 99)}}`,
+            card: card.id,
+            source: card.face.name,
+          });
+      }
+    }
+  }
   // Pumps from resolved effects ("gets +3/+3 until end of turn"), CR 613.4c.
   const now = turnNumber(g);
   for (const [id, st] of Object.entries(readData(g).objects)) {
@@ -139,45 +168,4 @@ export function continuousMods(g: GameState): ContinuousMods | undefined {
   )
     return undefined;
   return { pt, keywords, costs, flash };
-}
-
-/** CR 614.1a: tokens created under `seat`'s control: times `factor`, plus `plus` (Doubling Season, …). */
-export function tokenFactor(g: GameState, seat: number): { factor: number; plus: number } {
-  let factor = 1;
-  let plus = 0;
-  for (const card of battlefield(g.table)) {
-    if (card.controller !== seat) continue;
-    for (const a of abilitiesOn(g, card)) {
-      if (a.kind !== "Replacement" || a.replacement.kind !== "Modify" || a.replacement.what !== "tokens")
-        continue;
-      if (a.replacement.mode === "multiply") factor *= a.replacement.factor ?? 2;
-      else plus += 1;
-    }
-  }
-  return { factor: Math.min(factor, 64), plus };
-}
-
-/** CR 614.1a: counters put on `o`: times `factor`, plus `plus` (Doubling Season, Hardened Scales). */
-export function counterFactor(
-  g: GameState,
-  world: fx.EffectWorld,
-  o: fx.WObject,
-  counter: string,
-): { factor: number; plus: number } {
-  let factor = 1;
-  let plus = 0;
-  for (const card of battlefield(g.table)) {
-    if (pid(card.controller) !== o.controller) continue;
-    for (const a of abilitiesOn(g, card)) {
-      if (a.kind !== "Replacement" || a.replacement.kind !== "Modify" || a.replacement.what !== "counters")
-        continue;
-      const r = a.replacement;
-      if (r.counter !== undefined && r.counter !== counter) continue;
-      const ctx: fx.EffectContext = { controller: pid(card.controller), source: String(card.id) };
-      if (r.on && !fx.matchesFilter(world, o, r.on, ctx)) continue;
-      if (r.mode === "multiply") factor *= r.factor ?? 2;
-      else plus += 1;
-    }
-  }
-  return { factor: Math.min(factor, 64), plus };
 }

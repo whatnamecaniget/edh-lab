@@ -23,10 +23,11 @@ export interface Prompted {
 const nums = (ids: readonly string[]): number[] =>
   ids.map(Number).filter((n) => Number.isInteger(n) && n > 0);
 
-const plural = (n: number, one: string, many = `${one}s`): string => (n === 1 ? `a ${one}` : `${n} ${many}`);
-
 /** The engine decision for an interpreter decision (ids are already table ids as strings). */
-export function prompt(d: fx.Decision, ability: { name: string; text: string; card: number }): Prompted {
+export function prompt(
+  d: fx.Decision,
+  ability: { name: string; text: string; card: number; exactDig?: boolean },
+): Prompted {
   const seat = seatOf(d.player);
   const effect = (type: EffectPrompt["type"], title: string, p: Omit<EffectPrompt, "type">, cr?: string) => ({
     draft: { kind: "effect" as const, seat, title, ...(cr ? { cr } : {}), prompt: { type, ...p } },
@@ -68,23 +69,41 @@ export function prompt(d: fx.Decision, ability: { name: string; text: string; ca
       return { ...r, looks: [{ viewer: seat, library: owner, count: "all" }] };
     }
     case "Dig": {
-      const r = effect("dig", `Look at the top ${plural(d.cards.length, "card")}`, {
-        text: `${text} Choose up to ${d.max}.`,
-        cards: nums(d.cards),
-        candidates: nums(d.candidates),
-        min: 0,
-        max: d.max,
-        purpose: d.to,
-      });
+      // "Put one of them into your hand" takes exactly that many (as far as there are candidates).
+      const min = ability.exactDig ? Math.min(d.max, d.candidates.length) : 0;
+      const n = d.cards.length;
+      const r = effect(
+        "dig",
+        n === 1 ? "Look at the top card of your library" : `Look at the top ${n} cards of your library`,
+        {
+          text: `${text} ${min === d.max ? `Choose ${d.max}.` : `Choose up to ${d.max}.`}`,
+          cards: nums(d.cards),
+          candidates: nums(d.candidates),
+          min,
+          max: d.max,
+          purpose: d.to,
+        },
+      );
       return { ...r, looks: [{ viewer: seat, library: seat, count: d.cards.length }] };
     }
-    case "ChooseObjects":
+    case "ChooseObjects": {
+      const verb: Record<string, string> = {
+        Sacrifice: "sacrifice",
+        Discard: "discard",
+        Bounce: "return to hand",
+        PutOntoBattlefield: "put onto the battlefield",
+        Proliferate: "proliferate",
+        Exile: "exile",
+        Tap: "tap",
+      };
+      const count = d.min === d.max ? `${d.min}` : `${d.min} to ${d.max}`;
       return effect(
         "choose",
-        `${d.purpose === "PutOntoBattlefield" ? "Put onto the battlefield" : d.purpose}: choose ${d.min === d.max ? d.min : `${d.min}-${d.max}`}`,
+        `Choose ${count} to ${verb[d.purpose] ?? d.purpose.toLowerCase()}`,
         { text, candidates: nums(d.candidates), min: d.min, max: d.max, purpose: d.purpose },
         d.purpose === "Sacrifice" ? "701.21a" : undefined,
       );
+    }
     case "ChooseMana":
       return effect("mana", "Choose mana", { text, options: d.options, count: d.count }, "106.1");
     case "Optional":
@@ -94,7 +113,7 @@ export function prompt(d: fx.Decision, ability: { name: string; text: string; ca
         "unless",
         `${ability.name}: pay ${d.cost}?`,
         { text: `Pay ${d.cost}, or this happens: ${text}`, cost: d.cost },
-        "118.12",
+        "118.12a",
       );
     case "Pay":
       return effect("pay", `${ability.name}: pay ${d.cost}?`, { text, cost: d.cost }, "118.12");
@@ -139,7 +158,7 @@ function only(ids: readonly number[] | undefined, allowed: readonly string[], wh
 }
 
 /** Checks a seat's answer against the interpreter decision and turns it into an interpreter answer. */
-export function toAnswer(d: fx.Decision, a: EffectAnswer): fx.Answer {
+export function toAnswer(d: fx.Decision, a: EffectAnswer, exactDig = false): fx.Answer {
   switch (d.kind) {
     case "Scry":
     case "Surveil":
@@ -151,7 +170,9 @@ export function toAnswer(d: fx.Decision, a: EffectAnswer): fx.Answer {
     }
     case "Dig": {
       const chosen = only(a.chosen, d.candidates, "cards");
-      if (chosen.length > d.max) refuse("decision", `Choose at most ${d.max}.`);
+      const min = exactDig ? Math.min(d.max, d.candidates.length) : 0;
+      if (chosen.length > d.max || chosen.length < min)
+        refuse("decision", min === d.max ? `Choose ${d.max}.` : `Choose at most ${d.max}.`);
       return { chosen, ...(a.top ? { top: only(a.top, d.cards, "cards") } : {}) };
     }
     case "ChooseObjects": {
@@ -190,6 +211,7 @@ export function toAnswer(d: fx.Decision, a: EffectAnswer): fx.Answer {
 export function declined(d: fx.Decision): fx.Answer {
   if (d.kind === "Scry" || d.kind === "Surveil") return { top: d.cards };
   if (d.kind === "ChooseObjects") return { chosen: d.candidates.slice(0, d.min) };
+  if (d.kind === "Dig") return { chosen: d.candidates.slice(0, d.max) };
   if (d.kind === "Modal") return { modes: Array.from({ length: d.min }, (_, i) => i) };
   return { yes: false, chosen: [] };
 }

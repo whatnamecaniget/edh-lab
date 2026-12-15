@@ -95,7 +95,7 @@ describe("effect runtime: triggers", () => {
     noManual(s);
   });
 
-  it("CR 700.5, 800.4: Gray Merchant of Asphodel drains each of three opponents by its controller's devotion to black", () => {
+  it("CR 700.5, 119.3: Gray Merchant of Asphodel drains each of three opponents by its controller's devotion to black", () => {
     const black = (name: string) => seat(name, "Krenko, Mob Boss", ["Gray Merchant of Asphodel"], "Swamp");
     let s = game([black("Ann"), white([], "Ben"), white([], "Cat"), white([], "Dan")]);
     s = rig(s, 0, "hand", ["Gray Merchant of Asphodel"]);

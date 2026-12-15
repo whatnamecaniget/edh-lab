@@ -23,6 +23,22 @@ JSON, in undo snapshots, never in a view). If the deciding seat leaves the game,
 the choice declined. "Unless … pays" and "may pay" are paid on "yes" through `kit.pay` (rules.mana auto-pay from
 the payer's pool and untapped sources, CR 118.12); the prompt says whether the seat can pay (`payable`).
 
+## Safety net (effects/replacements.ts)
+
+Wrong automation is worse than manual. Before an interpreter result is written to the table, the runtime looks at
+what it would do (zone changes to each zone, tokens, counters, life gained or lost, damage, draws, countering) and
+at every permanent on the battlefield. Clear modifiers are applied: token doublers (scoped: "under your control"
+or every player), counter doublers and "plus one" by each one's own filter (also on "enters with N counters",
+CR 614.1c, 122.6), damage multipliers (Fiery Emancipation), "you gain twice that much life" (Boon Reflection) and
+"can't gain life" (Erebos, CR 101.2). Any other replacement or static ability whose text could change those events
+(Manual ones such as Rest in Peace, Primal Vigor, Xorn; parsed ones the runtime doesn't apply), a doubler plus a
+"plus one" together (their order is chosen, CR 616.1e), or a damage multiplier with infect, wither or lifelink
+turns the event into a manual window naming the card and its text. Triggers under Torpor Orb, Hushbringer or
+Panharmonicon-style statics become reminders on the stack instead of automatic resolutions.
+
+Spells run every spell ability of the face in order (Opt, Ponder, Electrolyze, Ice). Damage divided among two or
+more targets (CR 601.2d) is resolved by hand until the engine takes a division; with one target it all goes there.
+
 ## Triggers (effects/triggers.ts)
 
 Parsed triggered abilities of permanents (and of a spell itself for "when you cast"): enters (landfall
@@ -31,7 +47,11 @@ you attack", combat damage (to a player, an opponent, any), upkeep / draw / begi
 (yours, each, opponents'), cast (caster, spell filter, "Nth spell"), draws (once per card). Intervening "if" is
 checked when the event happens and again on resolution (CR 603.4). Targets come from the targeting parser
 (chosen per CR 603.3d; no legal target removes the trigger); a trigger with targets the parser couldn't read
-resolves by hand. "Only once each turn" (CR 603.2h) is kept per source and ability. APNAP ordering and
+resolves by hand. "Only once each turn" (the ability's own text) is checked when it triggers (resolved, waiting or on the stack this
+turn) and again on resolution. "Nth spell each turn" counts only spells matching the filter, read from this
+turn's log (Esper Sentinel); "from anywhere other than your hand" covers every zone; "from exile" and triggers the
+parser couldn't read (Manual) put a short "check whether this triggers" reminder on the stack when the event's
+words match. Abilities that work from the command zone (their text says so: Eminence) count there. APNAP ordering and
 `orderTriggers` are the engine's (rules.turn). `oneOrMore` batch damage triggers, "Nth card drawn", "first time
 each turn" attacks, life-gained, counters-put, sacrificed and the other T-166 trigger shapes don't trigger yet.
 
@@ -44,10 +64,10 @@ A minimal continuous-effects pass, recomputed by the engine on every reconcile a
   SBAs (toughness) and targeting. Pumps from resolved effects ("+3/+3 until end of turn") last to the end of the
   turn they were made in (an approximation of CR 514.2 cleanup).
 - Cost increases / reductions whose spell filter is card types only (Thalia; CR 601.2f), applied by the engine
-  with rules.mana `applyCostModifiers` in casting and in the cast hints.
+  with rules.mana `applyCostModifiers` in casting and in the cast hints; self cost reductions counted over the
+  battlefield (Blasphemous Act).
 - "You may cast … as though they had flash" (CR 702.8a).
-- Doublers: tokens (Doubling Season, Parallel Lives) and counters (Doubling Season, Hardened Scales) as the
-  runtime makes them (CR 614.1a).
+- Doublers: see the safety net above.
 
 Everything else stays Manual: conditional statics ("as long as"), layers 1-5 (copy, control, text, type changes),
 "can't block / can't be blocked" from other permanents, CantCast, attack taxes, additional land plays.
@@ -73,6 +93,10 @@ token caps skip the action), prompts never name hidden cards, and library cards 
 
 ## Verification
 
+Prompts: "look at the top N … put one of them" takes exactly that many (Dark Confidant, Impulse); a revealed card
+is named in the public log (CR 701.20a); unless-pays cites CR 118.12a. Parsed cards are cached per card data
+object (WeakMap).
+
 Tests (real cards from the data branch, `fixtures/cards.json`): Lightning Bolt (player and creature),
 Counterspell on the stack, Swords to Plowshares (LKI power), Wrath of God, Abrade (modal), Rampant Growth and
 Cultivate (search decisions, looks), Thalia (cost tax), Rhystic Study (cast trigger, unless-pay by the caster,
@@ -82,7 +106,7 @@ players, devotion), Smothering Tithe (draw trigger, optional pay, Manual clause 
 ability), Glorious Anthem (combat damage with the anthem).
 
 **Fuzz with the runtime** (`EFFECTS_FUZZ=30`, 30 seeded 4-player games of the four real decks, 40-turn cap,
-2026-12-15): every engine invariant held after each of 21 487 steps; no deadlock, no engine error, 0 refusals.
-4 999 spells and abilities resolved: **2 147 automated (42.9%)**, 2 852 opened a manual window (57.1%) —
+2026-12-15): every engine invariant held after each of 20 523 steps; no deadlock, no engine error, 0 refusals.
+5 821 spells and abilities resolved: **2 161 automated (37.1%)**, 3 660 opened a manual window (62.9%; after the review's safety net, which sends more events to the players rather than risk a wrong result) —
 mostly unparsed or partial cards and abilities the engine already left to players (Equip-like costs, mana
 abilities with unusual costs on the stack). The default `pnpm test` run plays 4 games.

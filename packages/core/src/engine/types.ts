@@ -236,6 +236,8 @@ export interface CostModData {
   readonly types?: readonly string[];
   readonly anyTypes?: readonly string[];
   readonly notTypes?: readonly string[];
+  /** Only this table card ("This spell costs {1} less for each …", a self cost reduction). */
+  readonly card?: number;
   readonly source: string;
 }
 

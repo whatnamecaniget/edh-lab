@@ -14,7 +14,7 @@ import { info, locate, seatName, seatOf } from "../core.ts";
 import type { EventDraft, RuntimeKit } from "../runtime.ts";
 import type { GameState } from "../types.ts";
 import { type ObjectState, readData, turnNumber, writeData } from "./data.ts";
-import { counterFactor, tokenFactor } from "./statics.ts";
+import { counterMod, tokenMod } from "./replacements.ts";
 
 export interface Committed {
   readonly state: GameState;
@@ -102,6 +102,7 @@ export function commit(
   r: fx.EffectResult,
   actor: number,
   sourceId: string,
+  opts: { readonly reveal?: boolean } = {},
 ): Committed {
   let g = g0;
   const final = r.world;
@@ -115,6 +116,7 @@ export function commit(
   const drawn = new Map<number, number>();
   const now = turnNumber(g);
   let tokensMade = 0;
+  const grouped = new Set<string>();
   // T-141 moves only cards the actor can see: the owner looks at a library the effect changes (opened and
   // closed within this step, so no view ever shows it). A look renumbers the library: follow it by position.
   const touched = final.players
@@ -173,7 +175,9 @@ export function commit(
       const exists = !(w.card.token && to !== "battlefield");
       if (exists) tid.set(e.newId, nextId);
       else tid.delete(e.newId);
-      const hidden = w.zone === "hand" || w.zone === "library" || w.card.faceDown;
+      // CR 701.20a: a revealed card is shown to everyone, so the log names it.
+      const revealed = opts.reveal === true && w.zone === "library" && !w.card.faceDown;
+      const hidden = !revealed && (w.zone === "hand" || w.zone === "library" || w.card.faceDown);
       const name =
         hidden && !PUBLIC.has(to)
           ? "A card"
@@ -187,6 +191,13 @@ export function commit(
           kind: dies ? "dies" : "leaves",
           text: dies ? `${name} dies.` : `${name} goes from the battlefield to ${where(to, false)}.`,
           cr: dies ? "700.4" : "400.7",
+        });
+      } else if (revealed && e.cause !== "draw") {
+        lines.push({
+          kind: "reveal",
+          text: `${seatName(g, w.card.owner)} reveals ${name} and puts it into ${where(to, false)}.`,
+          seat: w.card.owner,
+          cr: "701.20a",
         });
       } else if (e.cause === "draw" && w.zone === "library") {
         drawn.set(w.card.owner, (drawn.get(w.card.owner) ?? 0) + 1);
@@ -207,9 +218,19 @@ export function commit(
     if (e.kind === "Created") {
       const o = final.objects[chainEnd(next, e.id)] ?? final.objects[e.id];
       if (!o) continue;
+      // One creating event (CR 614.1a: "plus one" counts per event): the run of tokens made alike in a row.
+      if (grouped.has(e.id)) continue;
+      const group = [e.id];
+      for (const x of r.events.slice(r.events.indexOf(e) + 1)) {
+        if (x.kind !== "Created") break;
+        const y = final.objects[chainEnd(next, x.id)] ?? final.objects[x.id];
+        if (!y || y.controller !== o.controller || y.name !== o.name) break;
+        group.push(x.id);
+      }
+      for (const id of group) grouped.add(id);
       const seat = seatOf(o.controller);
-      const { factor, plus } = tokenFactor(g, seat);
-      const count = 1 * factor + plus;
+      const { factor, plus } = tokenMod(g, seat);
+      const count = group.length * factor + plus;
       const made = tokenFace(g, o);
       if (made.data && !Object.hasOwn(g.cards, made.data.oid))
         g = { ...g, cards: { ...g.cards, [made.data.oid]: made.data } };
@@ -223,7 +244,8 @@ export function commit(
         );
         if (after === g) break;
         g = after;
-        if (k === 0) tid.set(e.id, nextId);
+        const wid = group[k];
+        if (wid !== undefined && k < group.length) tid.set(wid, nextId);
         entered.push(nextId);
         tokensMade++;
       }
@@ -277,7 +299,7 @@ export function commit(
       if (k === "damage" || k === "deathtouch") continue;
       let delta = (o.counters[k] ?? 0) - (card.counters[k] ?? 0);
       if (delta > 0) {
-        const f = counterFactor(g, before, o, k);
+        const f = counterMod(g, before, o, k);
         delta = delta * f.factor + f.plus;
       }
       if (delta !== 0) g = safeTable(kit, g, { type: "counter", target: { card: t }, kind: k, delta }, actor);

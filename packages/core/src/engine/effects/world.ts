@@ -159,11 +159,12 @@ function uncounterable(g: GameState, card: TableCard): boolean {
   );
 }
 
-const parseMemo = new Map<string, fx.ParsedCard>();
+/** Keyed by the card data object: a game's `cards` record keeps its objects, and dropped games free theirs. */
+const parseMemo = new WeakMap<CompactCard, fx.ParsedCard>();
 
-/** parseCard, cached per oracle id (T-166 parses are pure). */
+/** parseCard, cached per card data object (T-166 parses are pure). */
 export function parsedCard(card: CompactCard): fx.ParsedCard {
-  const hit = parseMemo.get(card.oid);
+  const hit = parseMemo.get(card);
   if (hit) return hit;
   let parsed: fx.ParsedCard;
   try {
@@ -171,7 +172,7 @@ export function parsedCard(card: CompactCard): fx.ParsedCard {
   } catch {
     parsed = { name: card.name, faces: [], partial: true, manual: [card.text] };
   }
-  parseMemo.set(card.oid, parsed);
+  parseMemo.set(card, parsed);
   return parsed;
 }
 

@@ -23,6 +23,12 @@ export interface ObjectState {
   readonly shieldTurn?: number;
 }
 
+/** What prompts need to know about the whole ability: "put one of them" (exact picks), a public reveal. */
+export interface Flags {
+  readonly exactDig: boolean;
+  readonly reveal: boolean;
+}
+
 /** An effect that stopped at a decision; resumed with the answer (resolveDecision). */
 export interface PendingEffect {
   readonly pending: fx.Pending;
@@ -30,6 +36,7 @@ export interface PendingEffect {
   /** The ability or spell text, shown with the prompt. */
   readonly text: string;
   readonly name: string;
+  readonly flags?: Flags;
   /** Libraries opened for the deciding seat to look at (closed after the answer). */
   readonly looks: readonly { readonly viewer: number; readonly library: number }[];
   /** The decision was a Manual clause: a manual window is open for it. */

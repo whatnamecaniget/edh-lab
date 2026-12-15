@@ -16,8 +16,16 @@ import type { CompactCard } from "../card.ts";
 import * as fx from "../rules/effects/index.ts";
 import { locate, pid, refuse, seatOf } from "./core.ts";
 import { commit, safeTable } from "./effects/commit.ts";
-import { type PendingEffect, readData, turnNumber, writeData } from "./effects/data.ts";
+import { type Flags, type PendingEffect, readData, turnNumber, writeData } from "./effects/data.ts";
 import { declined, prompt, toAnswer } from "./effects/prompts.ts";
+import {
+  adjustLifeAndDamage,
+  counterMod,
+  eventKinds,
+  type Hazard,
+  hazards,
+  tokenMod,
+} from "./effects/replacements.ts";
 import { continuousMods } from "./effects/statics.ts";
 import { norm, type TriggerData, triggersFor } from "./effects/triggers.ts";
 import { parsedAbilities, toWorld } from "./effects/world.ts";
@@ -37,6 +45,7 @@ interface Plan {
   readonly name: string;
   readonly text: string;
   readonly once?: string;
+  readonly flags?: Flags;
 }
 
 const afterColon = (s: string): string => {
@@ -68,6 +77,14 @@ const seedOf = (g: GameState): number =>
 
 /** Which parsed ability a stack object is, with the context it resolves in; null: the engine's default. */
 function planFor(g: GameState, d: StackDetail): Plan | null {
+  const p = rawPlan(g, d);
+  if (!p) return null;
+  const division = divisionOf(p.ability, p.ctx);
+  if (division === null) return null;
+  return { ...p, ctx: { ...p.ctx, ...division }, flags: flagsOf(p.ability) };
+}
+
+function rawPlan(g: GameState, d: StackDetail): Plan | null {
   const card: CompactCard | undefined = Object.hasOwn(g.cards, d.oracleId) ? g.cards[d.oracleId] : undefined;
   if (!card) return null;
   const base: fx.EffectContext = {
@@ -81,8 +98,22 @@ function planFor(g: GameState, d: StackDetail): Plan | null {
   };
   const name = d.name;
   if (d.kind === "spell") {
-    const ability = parsedAbilities(card, d.face).find((a) => a.kind === "Spell");
-    return ability ? { ability, ctx: base, name, text: ability.text } : null;
+    // Every spell ability of the face, in order (Opt: scry, then draw; CR 608.2c).
+    const spells = parsedAbilities(card, d.face).filter((a) => a.kind === "Spell");
+    if (spells.length === 0) return null;
+    const ability: fx.Ability =
+      spells.length === 1
+        ? (spells[0] as fx.Ability)
+        : {
+            kind: "Spell",
+            effect: {
+              kind: "Sequence",
+              steps: spells.map((a) => (a.kind === "Spell" ? a.effect : a)) as fx.Effect[],
+            },
+            text: spells.map((a) => a.text).join(" "),
+            partial: spells.some((a) => a.partial),
+          };
+    return { ability, ctx: base, name, text: ability.text };
   }
   if (d.from === "trigger") {
     const td = d.data as TriggerData | undefined;
@@ -109,6 +140,59 @@ function planFor(g: GameState, d: StackDetail): Plan | null {
   );
   if (!ability) return null;
   return { ability, ctx: base, name, text: ability.text };
+}
+
+/**
+ * CR 601.2d: damage divided among targets is announced on casting. With one target the whole amount goes to it;
+ * the engine doesn't take a division for more targets yet, so such a spell resolves by hand (null).
+ */
+function divisionOf(a: fx.Ability, ctx: fx.EffectContext): { division?: Record<string, number> } | null {
+  const found: { slot: number; amount: number }[] = [];
+  const walk = (v: unknown): void => {
+    if (!v || typeof v !== "object") return;
+    if (Array.isArray(v)) {
+      for (const x of v) walk(x);
+      return;
+    }
+    const o = v as Record<string, unknown>;
+    if (o.kind === "DealDamage" && o.divided === true) {
+      const to = o.to as { kind?: string; slot?: number } | undefined;
+      found.push({
+        slot: to?.kind === "Target" ? (to.slot ?? -1) : -1,
+        amount: typeof o.amount === "number" ? o.amount : -1,
+      });
+    }
+    for (const x of Object.values(o)) walk(x);
+  };
+  walk(a);
+  if (found.length === 0) return {};
+  const division: Record<string, number> = {};
+  for (const f of found) {
+    const chosen = f.slot >= 0 ? (ctx.targets?.[f.slot] ?? []) : [];
+    if (f.amount < 0 || chosen.length !== 1) return null;
+    division[chosen[0] as string] = f.amount;
+  }
+  return { division };
+}
+
+/** What the prompts need to know about the ability as a whole. */
+export function flagsOf(a: fx.Ability): Flags {
+  let exactDig = false;
+  let reveal = false;
+  const walk = (v: unknown): void => {
+    if (!v || typeof v !== "object") return;
+    if (Array.isArray(v)) {
+      for (const x of v) walk(x);
+      return;
+    }
+    const o = v as Record<string, unknown>;
+    if (o.kind === "Dig" && o.upTo === false && o.take !== 0) exactDig = true;
+    if ((o.kind === "Dig" || o.kind === "SearchLibrary") && o.reveal === true) reveal = true;
+    if (o.kind === "Reveal" && o.private === false) reveal = true;
+    for (const x of Object.values(o)) walk(x);
+  };
+  walk(a);
+  return { exactDig, reveal };
 }
 
 function isWhollyManual(a: fx.Ability): boolean {
@@ -180,6 +264,74 @@ function describeAction(e: fx.Effect): string {
   return names[e.kind] ?? e.kind;
 }
 
+function safetyNet(
+  g: GameState,
+  before: fx.EffectWorld,
+  r: fx.EffectResult,
+): { hazards: Hazard[]; world: fx.EffectWorld } {
+  const moved = new Set(r.events.flatMap((e) => (e.kind === "ZoneChange" ? [e.id] : [])));
+  const found: Hazard[] = hazards(g, eventKinds(before, r), moved);
+  const order = {
+    name: "Replacement effects",
+    text: 'a doubler and a "plus one" both apply: their order is chosen (CR 616.1e)',
+  };
+  for (const e of r.events) {
+    const o = e.kind === "Created" ? r.world.objects[e.id] : undefined;
+    if (o && tokenMod(g, seatOf(o.controller)).mixed) found.push(order);
+  }
+  for (const id of r.world.battlefield) {
+    const o = r.world.objects[id];
+    if (!o) continue;
+    const was = before.objects[id]?.counters ?? {};
+    for (const [k, n] of Object.entries(o.counters))
+      if (n > (was[k] ?? 0) && counterMod(g, before, o, k).mixed) found.push(order);
+  }
+  const adjusted = adjustLifeAndDamage(g, before, r);
+  found.push(...adjusted.hazards);
+  const seen = new Set<string>();
+  const unique = found.filter((h) => {
+    const k = `${h.name}|${h.text}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  return { hazards: unique, world: adjusted.world };
+}
+
+/** The event is left to the players: a manual window naming the cards that could change it. */
+function hazardWindow(
+  g: GameState,
+  d: StackDetail,
+  hz: readonly Hazard[],
+  meta: { name: string; text: string },
+): Resolution {
+  const rt = readData(g);
+  const { [d.id]: _gone, ...pending } = rt.pending;
+  const why = hz.map((h) => `${h.name}: "${h.text}"`).join("; ");
+  return {
+    state: writeData(g, { ...rt, pending }),
+    decisions: [
+      {
+        kind: "manual",
+        seat: d.controller,
+        reason: "resolve",
+        cr: "616.1",
+        title: `Resolve by hand: ${meta.name}`,
+        text: `${why} may change this. Resolve by hand: ${meta.text}`,
+        card: { id: d.card, name: meta.name },
+      },
+    ],
+    events: [
+      {
+        kind: "manual",
+        text: `${meta.name} is resolved by hand: ${hz.map((h) => h.name).join(", ")} may change it.`,
+        seat: d.controller,
+        cr: "616.1",
+      },
+    ],
+  };
+}
+
 /**
  * One interpreter step taken into the game: commit the result, then ask the next decision (or open a manual
  * window for engine actions the table can't do by itself, like copies and extra turns).
@@ -189,18 +341,23 @@ function step(
   kit: RuntimeKit,
   d: StackDetail,
   before: fx.EffectWorld,
-  r: fx.EffectResult,
+  r0: fx.EffectResult,
   ctx: fx.EffectContext,
-  meta: { name: string; text: string },
+  meta: { name: string; text: string; flags?: Flags },
 ): Resolution {
-  const done = commit(g, kit, before, r, d.controller, ctx.source);
+  // Safety net (CR 614, 616): an unapplied replacement or static ability that could change these events means
+  // the event is resolved by hand, never automated around it.
+  const hz = safetyNet(g, before, r0);
+  if (hz.hazards.length > 0) return hazardWindow(g, d, hz.hazards, meta);
+  const r: fx.EffectResult = { ...r0, world: hz.world };
+  const done = commit(g, kit, before, r, d.controller, ctx.source, { reveal: meta.flags?.reveal === true });
   let state = done.state;
   const events: EventDraft[] = done.lines.map((l) => ({ ...l, seat: l.seat ?? d.controller }));
   const decisions: DecisionDraft[] = [];
   const rt = readData(state);
   const { [d.id]: _old, ...pendingRest } = rt.pending;
   let pending: Record<string, PendingEffect> = pendingRest;
-  const ability = { name: meta.name, text: meta.text, card: d.card };
+  const ability = { name: meta.name, text: meta.text, card: d.card, exactDig: meta.flags?.exactDig === true };
   const newCtx = rekey(ctx, done.ids);
   if (r.actions.length > 0) {
     const what = r.actions.map(describeAction).join("; ");
@@ -226,6 +383,7 @@ function step(
         ctx: newCtx,
         text: meta.text,
         name: meta.name,
+        ...(meta.flags ? { flags: meta.flags } : {}),
         looks: [],
         manual: true,
         ...(r.pending ? { present: true } : {}),
@@ -261,6 +419,7 @@ function step(
         ctx: newCtx,
         text: meta.text,
         name: meta.name,
+        ...(meta.flags ? { flags: meta.flags } : {}),
         looks: asked.looks.map((l) => ({ viewer: l.viewer, library: l.library })),
         ...(asked.manual ? { manual: true } : {}),
       },
@@ -282,13 +441,13 @@ function resolve(state: GameState, d: StackDetail, kit: RuntimeKit): Resolution 
   if (!plan || isWhollyManual(plan.ability)) return kit.defaultResolve(state, d);
   let g = state;
   if (plan.once) {
-    // CR 603.2h: "This ability triggers only once each turn."
+    // "This ability triggers only once each turn." (its own text; checked when it triggers too, CR 603.2)
     const now = turnNumber(g);
     if (rt.once[plan.once] === now)
       return {
         state,
         decisions: [],
-        events: [{ kind: "trigger", text: `${plan.name}: only once each turn.`, cr: "603.2h" }],
+        events: [{ kind: "trigger", text: `${plan.name}: only once each turn.`, cr: "603.2" }],
       };
     g = writeData(g, { ...rt, once: { ...rt.once, [plan.once]: now } });
   }
@@ -310,14 +469,25 @@ function enterWithReplacements(state: GameState, d: StackDetail, kit: RuntimeKit
   const id = r.state.table.players[d.controller]?.zones.battlefield.at(-1)?.id;
   if (id === undefined || locate(r.state.table, id)?.card.face.oracleId !== d.oracleId) return r;
   let g = r.state;
+  // An unapplied counter replacement (Primal Vigor) leaves the "enters with" window to the players.
+  if (hazards(g, new Set(["counters"]), new Set()).length > 0) return r;
+  const w = locate(g.table, id);
+  if (!w) return r;
+  const world = toWorld(g);
+  const obj = world.objects[String(id)];
+  if (!obj) return r;
   for (const rep of counters) {
     const n = typeof rep.amount === "number" ? rep.amount : rep.amount.kind === "X" ? d.x : null;
     if (n === null) return r;
-    if (n > 0)
+    // CR 614.1c, 122.6: entering with counters is counters being put on it: doublers apply (Hardened Scales).
+    const f = counterMod(g, world, obj, rep.counter);
+    if (f.mixed) return r;
+    const total = n > 0 ? n * f.factor + f.plus : 0;
+    if (total > 0)
       g = safeTable(
         kit,
         g,
-        { type: "counter", target: { card: id }, kind: rep.counter, delta: n },
+        { type: "counter", target: { card: id }, kind: rep.counter, delta: total },
         d.controller,
       );
   }
@@ -376,13 +546,13 @@ export const effectsRuntime: AbilityRuntime = {
     }
     if (!("effect" in answer)) return null;
     if (entry.manual) return null;
-    const ans = toAnswer(entry.pending.decision, answer.effect);
+    const ans = toAnswer(entry.pending.decision, answer.effect, entry.flags?.exactDig === true);
     let g = state;
     const pd = entry.pending.decision;
     if ((pd.kind === "UnlessPays" || pd.kind === "Pay") && ans.yes === true) {
-      // CR 118.12: the cost is paid now, from the payer's pool and untapped sources.
+      // CR 118.12a: the cost is paid now, from the payer's pool and untapped sources.
       const paid = kit.pay(g, seatOf(pd.player), pd.cost);
-      if (!paid) refuse("cost", `You can't pay ${pd.cost} now.`, "118.3");
+      if (!paid) refuse("cost", `You can't pay ${pd.cost} now.`, "118.12a");
       g = paid;
     }
     return answerPending(g, d, entry, ans, kit);

@@ -12,6 +12,8 @@ import { cardData, faceAbilities } from "../cards.ts";
 import { battlefield, info, isLiving, locate, pid } from "../core.ts";
 import type { TriggerEvent, TriggerInstance } from "../runtime.ts";
 import type { GameState } from "../types.ts";
+import { readData, turnNumber } from "./data.ts";
+import { onField } from "./replacements.ts";
 import { parsedAbilities, toWorld, wobject } from "./world.ts";
 
 /** What a trigger instance carries to its resolution (plain JSON). */
@@ -46,6 +48,7 @@ export function specsFor(card: CompactCard, face: number, text: string): readonl
 const hasTargets = (e: unknown): boolean => JSON.stringify(e).includes('"kind":"Target"');
 
 interface Source {
+  readonly commandZone?: boolean;
   readonly card: TableCard;
   /** The object as the trigger sees it (CR 603.10a: as it last existed, for a source that left). */
   readonly self: fx.WObject;
@@ -86,6 +89,92 @@ function relation(who: "you" | "opponent" | "any" | "each", controller: string, 
   return who === "you" ? controller === player : controller !== player;
 }
 
+/** Events whose triggers static abilities like Torpor Orb or Panharmonicon change. */
+const CHECKED = new Set(["enters", "leaves", "attacks", "cast", "step", "combatDamage", "draw"]);
+
+function triggerChecks(g: GameState): { name: string; text: string }[] {
+  const out: { name: string; text: string }[] = [];
+  for (const f of onField(g))
+    for (const a of f.abilities)
+      if (
+        a.kind === "Static" &&
+        ((a.effect.kind === "Manual" && /\btrigger/i.test(a.text)) ||
+          a.effect.kind === "TriggerAdditional" ||
+          a.effect.kind === "TriggerAdditionalFrom")
+      )
+        out.push({ name: f.card.face.name, text: a.text });
+  return out;
+}
+
+function reminder(src: Source, oracleId: string, text: string): TriggerInstance {
+  return { controller: src.card.controller, source: src.card.id, name: src.card.face.name, text, oracleId };
+}
+
+/** Whether an "only once each turn" trigger already triggered this turn (resolved, waiting or on the stack). */
+function onceUsed(g: GameState, key: string): boolean {
+  if (readData(g).once[key] === turnNumber(g)) return true;
+  const has = (data: unknown): boolean => (data as { once?: string } | undefined)?.once === key;
+  if (Object.values(g.stack).some((d) => has(d.data))) return true;
+  return (g.turn?.pendingTriggers ?? []).some((p) =>
+    has((p.payload as { data?: unknown } | undefined)?.data),
+  );
+}
+
+/** Does an unparsed trigger condition plausibly match this event (by its words)? */
+function manualMatch(event: TriggerEvent, text: string): boolean {
+  const t = text.toLowerCase();
+  switch (event.kind) {
+    case "enters":
+      return /\benters?\b/.test(t);
+    case "leaves":
+      return /leaves the battlefield/.test(t) || (event.dies && /\bdies\b/.test(t));
+    case "attacks":
+      return /\battacks?\b/.test(t);
+    case "combatDamage":
+      return /combat damage/.test(t);
+    case "step": {
+      const words: Record<string, RegExp> = {
+        upkeep: /upkeep/,
+        draw: /draw step/,
+        beginCombat: /beginning of combat/,
+        end: /end step/,
+      };
+      return /at the beginning of/.test(t) && (words[event.step]?.test(t) ?? false);
+    }
+    case "cast":
+      return /\bcasts?\b/.test(t);
+    case "draw":
+      return /\bdraws?\b/.test(t);
+  }
+}
+
+/** Spells `seat` cast this turn whose card types match a type-only filter, from the log (null: can't tell). */
+function castsThisTurn(g: GameState, seat: number, f: fx.Filter | undefined): number | null {
+  if (f && Object.keys(f).some((k) => !["zone", "types", "anyTypes", "notTypes", "text"].includes(k)))
+    return null;
+  const turn = g.turn?.turn.number ?? 0;
+  const byName = new Map(Object.values(g.cards).map((c) => [c.name.split(" // ")[0] as string, c]));
+  const prefix = `${g.names[seat] ?? ""} casts `;
+  let n = 0;
+  for (const e of g.log) {
+    if (e.kind !== "cast" || e.turn !== turn || e.seat !== seat || !e.text.startsWith(prefix)) continue;
+    const rest = e.text.slice(prefix.length);
+    let card: (typeof g.cards)[string] | undefined;
+    for (const [name, c] of byName)
+      if (rest.startsWith(name) && (!card || name.length > card.name.length)) card = c;
+    if (!card) return null;
+    const types = card.type.split(/[\s—]+/);
+    if (!f) n++;
+    else if (
+      (f.types ?? []).every((x) => types.includes(x)) &&
+      (f.anyTypes === undefined || f.anyTypes.some((x) => types.includes(x))) &&
+      !(f.notTypes ?? []).some((x) => types.includes(x))
+    )
+      n++;
+  }
+  return n;
+}
+
 const STEP: Readonly<Record<string, fx.Step>> = {
   upkeep: "Upkeep",
   draw: "Draw",
@@ -105,6 +194,13 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       if (isLiving(g, card.controller) && !card.faceDown)
         sources.push({ card, self: wobject(g, card, "battlefield", 0), left: true });
   }
+  // Eminence and similar: abilities that work from the command zone (their text says so).
+  for (const p of g.table.players)
+    for (const card of p.zones.command)
+      if (card.commander !== null && isLiving(g, card.owner))
+        sources.push({ card, self: wobject(g, card, "command", 0), left: false, commandZone: true });
+  // Torpor Orb, Hushbringer, Panharmonicon …: the runtime doesn't apply these, so the trigger is left to players.
+  const checks = triggerChecks(g);
   let world: fx.EffectWorld | null = null;
   const W = (): fx.EffectWorld => {
     world ??= toWorld(g);
@@ -117,9 +213,34 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
     const face = src.left ? 0 : (info(g, src.card.id)?.face ?? 0);
     parsedAbilities(data, face).forEach((a, index) => {
       if (a.kind !== "Triggered") return;
+      if (src.commandZone && !/command zone/i.test(a.text)) return;
       let times = 0;
-      for (const t of triggersOf(a.trigger)) times = Math.max(times, fires(t));
-      if (times <= 0) return;
+      let unsure = false;
+      for (const t of triggersOf(a.trigger)) {
+        // A trigger the parser couldn't read, or one this event can't settle: a reminder, never silence.
+        const n = t.kind === "Manual" ? (manualMatch(event, t.text) ? -1 : 0) : fires(t);
+        if (n < 0) unsure = true;
+        else times = Math.max(times, n);
+      }
+      if (times <= 0 && !unsure) return;
+      if (times <= 0) {
+        out.push(reminder(src, data.oid, `Check whether this triggers: ${a.text}`));
+        return;
+      }
+      const onceKey = a.oncePerTurn ? `${src.card.id}:${index}` : undefined;
+      // "This ability triggers only once each turn" (its own text, CR 603.2): not again this turn.
+      if (onceKey && onceUsed(g, onceKey)) return;
+      if (onceKey) times = 1;
+      if (checks.length > 0 && CHECKED.has(event.kind)) {
+        out.push(
+          reminder(
+            src,
+            data.oid,
+            `${checks.map((c) => `${c.name}: "${c.text}"`).join("; ")} — check this trigger: ${a.text}`,
+          ),
+        );
+        return;
+      }
       const ctx: fx.EffectContext = {
         controller: src.self.controller,
         source: src.self.id,
@@ -138,7 +259,7 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
         ability: index,
         ...extra,
         ...(src.left ? { sourceLki: src.self } : {}),
-        ...(a.oncePerTurn ? { once: `${src.card.id}:${index}` } : {}),
+        ...(onceKey ? { once: onceKey } : {}),
       };
       for (let i = 0; i < Math.min(times, 20); i++)
         out.push({
@@ -230,19 +351,26 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       if (w?.zone !== "stack") return [];
       const spell = wobject(g, w.card, "stack", g.stack[event.stack]?.face ?? 0);
       const caster = pid(event.controller);
-      const cast = g.turn.turn.spellsCast[caster] ?? 0;
       const from = g.stack[event.stack]?.from;
-      const fitsCast = (t: fx.Trigger, src: Source): boolean =>
-        t.kind === "Cast" &&
-        relation(t.caster, src.self.controller, caster) &&
-        (t.nth === undefined || t.nth === cast) &&
-        (t.from === undefined || (t.from === "notHand" && from === "command")) &&
-        (t.filter === undefined || fits(W(), t.filter, spell, src));
+      const fitsCast = (t: fx.Trigger, src: Source): number => {
+        if (t.kind !== "Cast" || t.self || !relation(t.caster, src.self.controller, caster)) return 0;
+        if (t.filter !== undefined && !fits(W(), t.filter, spell, src)) return 0;
+        // "from anywhere other than your hand": every zone but the hand; "from exile": the engine records other
+        // zones as "other", so it can't tell (a reminder).
+        if (t.from === "notHand" && from === "hand") return 0;
+        if (t.from === "exile" && from !== "other") return 0;
+        if (t.from === "exile") return -1;
+        if (t.nth !== undefined) {
+          // "their first noncreature spell each turn": count only spells that match the filter (Esper Sentinel).
+          const n = castsThisTurn(g, event.controller, t.filter);
+          if (n === null) return -1;
+          if (n !== t.nth) return 0;
+        }
+        return 1;
+      };
       for (const src of sources)
-        consider(src, { triggerObject: spell.id, triggerPlayer: caster }, (t) =>
-          !(t.kind === "Cast" && t.self) && fitsCast(t, src) ? 1 : 0,
-        );
-      // "When you cast this spell" (CR 603.6? 601.2i): the spell's own abilities.
+        consider(src, { triggerObject: spell.id, triggerPlayer: caster }, (t) => fitsCast(t, src));
+      // "When you cast this spell" (CR 601.2i): the spell's own abilities.
       const self: Source = { card: w.card, self: spell, left: false };
       consider(self, { triggerObject: spell.id, triggerPlayer: caster }, (t) =>
         t.kind === "Cast" && t.self ? 1 : 0,

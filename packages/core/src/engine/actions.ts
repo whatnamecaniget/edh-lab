@@ -215,12 +215,15 @@ function modsApply(
     readonly types?: readonly string[];
     readonly anyTypes?: readonly string[];
     readonly notTypes?: readonly string[];
+    readonly card?: number;
   },
   seat: number,
   types: readonly string[],
+  card?: number,
 ): boolean {
   return (
     m.seats.includes(seat) &&
+    (m.card === undefined || m.card === card) &&
     (m.types ?? []).every((t) => types.includes(t)) &&
     (m.anyTypes === undefined || m.anyTypes.some((t) => types.includes(t))) &&
     !(m.notTypes ?? []).some((t) => types.includes(t))
@@ -319,7 +322,7 @@ function castable(
   }
   // CR 601.2f: cost increases and reductions from continuous effects (an effect runtime computes them).
   const spellTypes = typesOf(data, face).types;
-  const mods = (g.mods?.costs ?? []).filter((m) => modsApply(m, seat, spellTypes));
+  const mods = (g.mods?.costs ?? []).filter((m) => modsApply(m, seat, spellTypes, w.card.id));
   if (mods.length > 0)
     cost = mana.applyCostModifiers(
       cost,
