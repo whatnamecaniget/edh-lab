@@ -386,6 +386,11 @@ export interface PermanentInfo {
   readonly damage: number;
   /** Dealt damage by a deathtouch source since the last SBA check (CR 704.5h). */
   readonly deathtouched: boolean;
+  /**
+   * The permanent has had loyalty counters: when the last one is removed (the table drops a counter kind at 0)
+   * its loyalty is 0, not unknown, and it goes to the graveyard (CR 704.5i, 306.5c).
+   */
+  readonly hadLoyalty?: boolean;
 }
 
 export interface CombatRecord {

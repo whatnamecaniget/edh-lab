@@ -55,7 +55,11 @@ function permanentOf(g: GameState, card: TableCard): sba.SbaPermanent {
     damage: rec?.damage ?? 0,
     ...(rec?.deathtouched ? { deathtouchDamaged: true } : {}),
     ...(traits?.indestructible ? { indestructible: true } : {}),
-    counters: card.counters,
+    // CR 306.5c, 704.5i: the table drops a counter kind at 0; a planeswalker that had loyalty now has 0.
+    counters:
+      rec?.hadLoyalty && card.counters.loyalty === undefined
+        ? { ...card.counters, loyalty: 0 }
+        : card.counters,
     ...(traits?.counterLimits ? { counterLimits: traits.counterLimits } : {}),
     ...(attachedTo !== undefined ? { attachedTo } : {}),
     ...(traits?.enchant && !enchantsPlayer ? { enchant: traits.enchant } : {}),

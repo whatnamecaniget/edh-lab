@@ -122,6 +122,7 @@ export function seatName(g: GameState, seat: number): string {
 
 /** Runs a T-141 action as the engine (`allowed`); a refusal is an engine bug. */
 export function tbl(c: Ctx, action: TableAction, actor: number): void {
+  markLoyalty(c, action);
   const leaving = leavingBattlefield(c.g, action);
   const nextId = c.g.table.nextId;
   const r = apply(c.g.table, action, actor, { allowed: true });
@@ -129,6 +130,17 @@ export function tbl(c: Ctx, action: TableAction, actor: number): void {
   c.g = { ...c.g, table: r.state };
   c.tableEntries++;
   if (leaving.length > 0 && action.type === "move") firedLeaving(c, leaving, action.to.zone, nextId);
+}
+
+/** CR 704.5i: remember that a permanent had loyalty before the engine removes it (the table drops a kind at 0). */
+function markLoyalty(c: Ctx, action: TableAction): void {
+  if (action.type !== "counter" || action.kind !== "loyalty" || action.delta >= 0) return;
+  const t = action.target as { card?: number } | undefined;
+  if (typeof t?.card !== "number") return;
+  const w = locate(c.g.table, t.card);
+  if (w?.zone !== "battlefield" || (w.card.counters.loyalty ?? 0) <= 0 || info(c.g, t.card)?.hadLoyalty)
+    return;
+  setInfo(c, t.card, { hadLoyalty: true });
 }
 
 /** Permanents a move takes off the battlefield (for leaves-the-battlefield triggers, CR 603.6c; T-172). */
@@ -301,6 +313,11 @@ export function reconcile(c: Ctx): void {
       next[key] = { ...old, controller: card.controller, since: tick };
       changed = true;
     } else next[key] = old;
+    const rec = next[key];
+    if (rec && !rec.hadLoyalty && (card.counters.loyalty ?? 0) > 0) {
+      next[key] = { ...rec, hadLoyalty: true };
+      changed = true;
+    }
   }
   if (!changed && Object.keys(g.permanents).length !== Object.keys(next).length) changed = true;
   if (changed) set(c, { permanents: next, tick });
