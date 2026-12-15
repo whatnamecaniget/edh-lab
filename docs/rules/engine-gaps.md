@@ -35,6 +35,9 @@ Priorities:
 | Multiplayer | The monarch was stored but never drew (CR 726.2)                                                                                                                                                                         | an end-step reminder on the stack (now C)                                                          |
 | Control     | Control Magic leaving: nothing said its control effect ended (B)                                                                                                                                                         | a reminder on the stack (now C)                                                                    |
 
+Verification (2026-12-15): `ENGINE_FUZZ=100` green; `EFFECTS_FUZZ=30` green, 31 592 steps, 4 882 resolutions,
+**62.4% automated** (37.1% before: most of the difference is mana abilities no longer offered as stack abilities).
+
 Engine hooks added (all additive): `PermanentInfo.hadLoyalty`, `CostModData.colours`,
 `ContinuousMods.preventCombatDamage`, `TriggerEvent` kinds `life` and `blocks`, `AbilityRuntime.endOfTurn`,
 `core.triggersAround`.
