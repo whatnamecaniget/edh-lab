@@ -562,7 +562,7 @@ export function parseFace(face: OracleFaceInput, keywords: readonly string[] = [
   let level = 1;
   for (const p of paragraphs) {
     if (spree.length > 0 && isSpell && /^\+ \{/.test(p) && abilities.length > 0) continue;
-    // CR 716.2a: "{2}{U}: Level 2" gains the next level as a sorcery; the abilities after it are that level's
+    // CR 717.2a: "{2}{U}: Level 2" gains the next level as a sorcery; the abilities after it are that level's
     const lv = isClass ? /^((?:\{[^}]+\})+): Level (\d)$/.exec(p) : null;
     if (lv) {
       level = Number(lv[2]);

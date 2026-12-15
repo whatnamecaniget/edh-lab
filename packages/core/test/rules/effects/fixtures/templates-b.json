@@ -700,5 +700,11 @@
     "type": "Legendary Planeswalker — Freyalise",
     "text": "+2: Create a 1/1 green Elf Druid creature token with \"{T}: Add {G}.\"\n−2: Destroy target artifact or enchantment.\n−6: Draw a card for each green creature you control.\nFreyalise, Llanowar's Fury can be your commander.",
     "kw": []
+  },
+  {
+    "name": "Icon of Ancestry",
+    "type": "Artifact",
+    "text": "As this artifact enters, choose a creature type.\nCreatures you control of the chosen type get +1/+1.\n{3}, {T}: Look at the top three cards of your library. You may reveal a creature card of the chosen type from among them and put it into your hand. Put the rest on the bottom of your library in a random order.",
+    "kw": []
   }
 ]

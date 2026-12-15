@@ -187,11 +187,11 @@ function parseWhen(cond: string, ctx: ParseCtx): Trigger | null {
     ctx.it = { kind: "Self" };
     return { kind: "BecomesUntapped", subject: SELF };
   }
-  if (cond === "you create a token") return { kind: "TokensCreated" };
+  if (cond === "you create a token") return { kind: "TokensCreated", creator: "you" };
   m = /^you create one or more (.+ tokens)$/.exec(cond);
   if (m) {
     const f = parseFilter(m[1] as string);
-    if (f !== null) return { kind: "TokensCreated", filter: f };
+    if (f !== null) return { kind: "TokensCreated", creator: "you", filter: f };
   }
   m = /^~ becomes level (\d)$/.exec(cond);
   if (m) return { kind: "ClassLevel", level: Number(m[1]) };

@@ -119,7 +119,7 @@ function triggerAdditional(text: string): StaticPart | null {
   const f = parseFilter(m[1] as string);
   const event = TRIGGER_EVENTS[m[2] as string];
   if (f === null || event === undefined || f.controller !== undefined) return null;
-  return st({ kind: "TriggerAdditional", event, filter: f });
+  return st({ kind: "TriggerAdditional", event, filter: f, controller: "you" });
 }
 
 /** CR 614.1a doublers and the other "If … would … instead" lines this module reads. */
@@ -130,7 +130,7 @@ function modify(text: string): StaticPart | null {
     text ===
       "If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead"
   )
-    return rep({ kind: "Modify", what: "tokens", mode: "multiply", factor: 2 });
+    return rep({ kind: "Modify", what: "tokens", mode: "multiply", factor: 2, controller: "you" });
   if (
     text ===
     "If an effect would put one or more counters on a permanent you control, it puts twice that many of those counters on that permanent instead"
@@ -285,7 +285,7 @@ function simple(text: string): StaticPart | null {
   if (m) {
     const f = parseFilter(m[1] as string);
     if (f !== null && f.zone === "battlefield")
-      return st({ kind: "ActivatedAbilities", of: f, reduce: Number(m[2]) });
+      return st({ kind: "ActivatedAbilities", of: f, reduce: Number(m[2]), floorOne: true });
   }
   m = /^(Creatures your opponents control) lose ([a-z]+) and can't have or gain \2$/.exec(text);
   if (m) {

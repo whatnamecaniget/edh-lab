@@ -473,7 +473,7 @@ export type Effect =
   | { readonly kind: "Populate" }
   /** CR 702.26: the objects phase out (an engine action; phasing is a status the engine keeps). */
   | { readonly kind: "PhaseOut"; readonly what: Ref }
-  /** CR 716.2a: "Level N": the Class becomes level N (an engine action; the engine tracks the level). */
+  /** CR 717.2a: "Level N": the Class becomes level N (an engine action; the engine tracks the level). */
   | { readonly kind: "GainClassLevel"; readonly level: number }
   /** CR 701.46a: adapt N: if this permanent has no +1/+1 counters on it, put N +1/+1 counters on it. */
   | { readonly kind: "Adapt"; readonly amount: Amount }
@@ -602,8 +602,8 @@ export type Trigger =
   /** "Whenever ~ becomes untapped". */
   | { readonly kind: "BecomesUntapped"; readonly subject: TriggerSubject }
   /** "Whenever you create a token" / "one or more creature tokens" (`filter`); once per creating event (CR 603.2c). */
-  | { readonly kind: "TokensCreated"; readonly filter?: Filter }
-  /** CR 716.2b: "When this Class becomes level N". */
+  | { readonly kind: "TokensCreated"; readonly creator: "you"; readonly filter?: Filter }
+  /** CR 717.2b: "When this Class becomes level N". */
   | { readonly kind: "ClassLevel"; readonly level: number }
   /** "Whenever ~ is dealt damage". */
   | { readonly kind: "DealtDamage"; readonly subject: TriggerSubject }
@@ -715,7 +715,7 @@ export type StaticEffect =
   | { readonly kind: "BeginGameOnBattlefield" }
   /** CR 305.1 (Crucible of Worlds): "You may play lands from your graveyard." */
   | { readonly kind: "PlayLandsFromGraveyard" }
-  /** CR 401.3 exception (Bolas's Citadel): "You may look at the top card of your library any time." */
+  /** CR 401.2 exception (Bolas's Citadel): "You may look at the top card of your library any time." */
   | { readonly kind: "LookAtTopAnyTime" }
   /**
    * CR 508.1d, 508.1h (Ghostly Prison): "Creatures can't attack you [or planeswalkers you control] unless their
@@ -728,6 +728,8 @@ export type StaticEffect =
    */
   | {
       readonly kind: "TriggerAdditional";
+      /** Only triggered abilities of permanents this player controls ("a permanent you control"). */
+      readonly controller: "you";
       readonly event: "EntersBattlefield" | "Dies" | "Attacks";
       readonly filter: Filter;
     }
@@ -749,6 +751,8 @@ export type StaticEffect =
       readonly of: Filter;
       readonly cantActivate?: boolean;
       readonly reduce?: number;
+      /** With `reduce`: the cost can't go below one mana ("can't reduce … to less than one mana"). */
+      readonly floorOne?: boolean;
     }
   /** "Creatures your opponents control lose flying and can't have or gain flying." (layer 6, CR 613.1f) */
   | { readonly kind: "LoseKeyword"; readonly what: Ref; readonly keyword: string }
@@ -794,6 +798,8 @@ export type Replacement =
   | {
       readonly kind: "Modify";
       readonly what: "tokens" | "counters" | "lifeGain" | "damage";
+      /** For `tokens`: only tokens created under this player's control. */
+      readonly controller?: "you";
       readonly mode: "multiply" | "plusOne";
       readonly factor?: number;
       readonly counter?: string;
@@ -833,7 +839,7 @@ interface AbilityBase {
   readonly text: string;
   /** True when anything in the ability is Manual. */
   readonly partial: boolean;
-  /** CR 716.2c: a Class ability that exists only while the Class is at this level or higher. */
+  /** CR 717.2c: a Class ability that exists only while the Class is at this level or higher. */
   readonly classLevel?: number;
 }
 

@@ -171,8 +171,9 @@ export function matchesFilter(world: EffectWorld, o: WObject, f: Filter, ctx: Ef
   )
     return false;
   if (f.chosenType === true || f.chosenColour === true) {
-    // "of the chosen type/color": what the source's controller chose as it entered (CR 614.12)
-    const chosen = world.objects[ctx.source]?.chosen;
+    // "of the chosen type/color": what the source's controller chose as it entered (CR 614.12); if the
+    // source has left the battlefield, its last known information (CR 113.7a)
+    const chosen = world.objects[ctx.source]?.chosen ?? ctx.sourceLki?.chosen;
     if (f.chosenColour === true && (chosen?.colour === undefined || !o.colours.includes(chosen.colour)))
       return false;
     if (f.chosenType === true) {
@@ -729,7 +730,8 @@ function addMana(run: Run, m: ManaProduction): Decision | null {
       };
     }
     case "ChosenColour": {
-      const colour = run.w.objects[run.ctx.source]?.chosen?.colour;
+      // CR 113.7a: a source that left the battlefield uses its last known information
+      const colour = (run.w.objects[run.ctx.source]?.chosen ?? run.ctx.sourceLki?.chosen)?.colour;
       if (colour === undefined) {
         // no colour was chosen (CR 614.12): only the fixed alternative, if any
         if (m.plus !== undefined) you.manaPool += m.plus;
@@ -1060,7 +1062,7 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
         e.kind === "RemoveCounters" && e.amount === "all"
           ? Number.MAX_SAFE_INTEGER
           : amountOf(run, e.amount as Amount);
-      // "Double the number of +1/+1 counters on each creature you control": each doubles its own (CR 122.7)
+      // "Double the number of +1/+1 counters on each creature you control": each doubles its own (CR 701.10e)
       const perObject =
         e.kind === "AddCounters" &&
         typeof e.amount === "object" &&

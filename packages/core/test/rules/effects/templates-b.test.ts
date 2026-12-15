@@ -118,7 +118,7 @@ describe("replacement doublers (CR 614.1a)", () => {
   it("CR 614.1a: Doubling Season doubles tokens and every kind of counter on permanents you control", () => {
     const [tokens, counters] = fully("Doubling Season");
     expect(tokens).toMatchObject({
-      replacement: { kind: "Modify", what: "tokens", mode: "multiply", factor: 2 },
+      replacement: { kind: "Modify", what: "tokens", mode: "multiply", factor: 2, controller: "you" },
     });
     expect(counters).toMatchObject({
       replacement: { kind: "Modify", what: "counters", factor: 2, on: { controller: "you" } },
@@ -168,7 +168,9 @@ describe("trigger doublers (CR 603.2d)", () => {
   });
 
   it("CR 603.2d: Teysa Karlov doubles death triggers", () => {
-    expect(fully("Teysa Karlov")[0]).toMatchObject({ effect: { kind: "TriggerAdditional", event: "Dies" } });
+    expect(fully("Teysa Karlov")[0]).toMatchObject({
+      effect: { kind: "TriggerAdditional", event: "Dies", controller: "you" },
+    });
   });
 });
 
@@ -310,7 +312,7 @@ describe("other statics", () => {
     expect(top).toMatchObject({ effect: { kind: "PlayFromTop", lands: true } });
   });
 
-  it("CR 401.3: Bolas's Citadel lets you look at the top card of your library any time", () => {
+  it("CR 401.2: Bolas's Citadel lets you look at the top card of your library any time", () => {
     expect(abilities("Bolas's Citadel")[0]).toMatchObject({
       kind: "Static",
       effect: { kind: "LookAtTopAnyTime" },
@@ -406,7 +408,7 @@ describe("other statics", () => {
     expect(a[0]?.partial).toBe(true);
   });
 
-  it("CR 716.2: Wizard Class levels up as a sorcery and its later abilities carry their level", () => {
+  it("CR 717.2: Wizard Class levels up as a sorcery and its later abilities carry their level", () => {
     const a = fully("Wizard Class");
     expect(a[1]).toMatchObject({
       kind: "Activated",
@@ -563,7 +565,7 @@ describe("effects and triggers", () => {
     });
     expect(fully("Key to the City")[1]).toMatchObject({ trigger: { kind: "BecomesUntapped" } });
     expect(fully("Staff of the Storyteller")[1]).toMatchObject({
-      trigger: { kind: "TokensCreated", filter: { types: ["Creature"] } },
+      trigger: { kind: "TokensCreated", creator: "you", filter: { types: ["Creature"] } },
     });
     expect(fully("Vega, the Watcher")[0]).toMatchObject({ trigger: { kind: "Cast", from: "notHand" } });
     expect(fully("Aurelia, the Warleader")[0]).toMatchObject({
@@ -773,7 +775,7 @@ describe("interpreter support (T-166b)", () => {
     expect(r.world.objects.src?.attachedTo).toBe("bear");
   });
 
-  it("CR 122.7: doubling counters on each creature doubles each one's own counters", () => {
+  it("CR 701.10e: doubling counters on each creature doubles each one's own counters", () => {
     const e = parseEffect(
       "Double the number of +1/+1 counters on each creature you control.",
       newCtx({ kind: "Self" }),
@@ -926,7 +928,7 @@ describe("copies, mana triggers and ability statics (T-166b, second pass)", () =
       effect: { kind: "Anthem", power: 2, toughness: 2, goaded: true },
     });
     expect(fully("Training Grounds")[0]).toMatchObject({
-      effect: { kind: "ActivatedAbilities", reduce: 2, of: { controller: "you" } },
+      effect: { kind: "ActivatedAbilities", reduce: 2, floorOne: true, of: { controller: "you" } },
     });
     expect(fully("Linvala, Keeper of Silence")[0]).toMatchObject({
       effect: { kind: "ActivatedAbilities", cantActivate: true, of: { controller: "opponent" } },
@@ -1005,5 +1007,40 @@ describe("third pass (T-166b)", () => {
 
   it("CR 903.3d: Freyalise can be your commander", () => {
     expect(fully("Freyalise, Llanowar's Fury")[3]).toMatchObject({ effect: { kind: "CanBeCommander" } });
+  });
+});
+
+describe("review fixes (T-166b)", () => {
+  it("CR 113.7a: chosen-type filters and chosen-colour mana use the source's last known information after it left (Icon of Ancestry destroyed in response)", () => {
+    const icon = abilities("Icon of Ancestry").find((a) => a.kind === "Activated") as
+      | { effect: Effect }
+      | undefined;
+    if (icon === undefined) throw new Error("no ability");
+    const lki = obj("src", "p1", { types: ["Artifact"], chosen: { creatureType: "Elf" } });
+    const elfCard = obj("elf", "p1", { zone: "library", subtypes: ["Elf"] });
+    const bearCard = obj("bear", "p1", { zone: "library", subtypes: ["Bear"] });
+    const w = world([elfCard, bearCard]);
+    const lib = {
+      ...w,
+      players: w.players.map((p) => (p.id === "p1" ? { ...p, library: ["bear", "elf"] } : p)),
+    };
+    const r = applyEffect(lib, icon.effect, ctx({ sourceLki: lki }));
+    expect(r.pending?.decision).toMatchObject({ kind: "Dig", candidates: ["elf"] });
+    const mana: Effect = { kind: "AddMana", mana: { kind: "ChosenColour", count: 1 } };
+    const gone = applyEffect(
+      world([]),
+      mana,
+      ctx({ sourceLki: obj("src", "p1", { chosen: { colour: "R" } }) }),
+    );
+    expect(pool(gone.world)).toBe("{R}");
+  });
+
+  it("CR 603.2d / 614.1a: implied scopes are explicit (your permanents' triggers, tokens created under your control)", () => {
+    expect(fully("Panharmonicon")[0]).toMatchObject({
+      effect: { kind: "TriggerAdditional", controller: "you" },
+    });
+    expect(fully("Anointed Procession")[0]).toMatchObject({
+      replacement: { what: "tokens", controller: "you" },
+    });
   });
 });
