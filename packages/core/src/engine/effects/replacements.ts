@@ -12,7 +12,7 @@ import type { TableCard } from "../../table/types.ts";
 import { cardData } from "../cards.ts";
 import { battlefield, info, isLiving, pid, seatOf } from "../core.ts";
 import type { GameState } from "../types.ts";
-import { parsedAbilities } from "./world.ts";
+import { abilityActive, parsedAbilities } from "./world.ts";
 
 type Mut<T> = { -readonly [K in keyof T]: Mut<T[K]> };
 
@@ -31,7 +31,14 @@ export function onField(g: GameState): OnField[] {
   for (const card of battlefield(g.table)) {
     if (card.faceDown || !isLiving(g, card.controller)) continue;
     const data = cardData(g, card);
-    if (data) out.push({ card, abilities: parsedAbilities(data, info(g, card.id)?.face ?? 0) });
+    // CR 717.2a: a Class's higher-level abilities only once it has that level (T-182a).
+    if (data)
+      out.push({
+        card,
+        abilities: parsedAbilities(data, info(g, card.id)?.face ?? 0).filter((a) =>
+          abilityActive(g, card.id, a),
+        ),
+      });
   }
   return out;
 }

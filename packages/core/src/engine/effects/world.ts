@@ -184,3 +184,13 @@ export function parsedAbilities(card: CompactCard, face = 0): readonly fx.Abilit
   const p = parsedCard(card);
   return (p.faces[face] ?? p.faces[0])?.abilities ?? [];
 }
+
+/** A permanent's Class level (CR 717.2b): what it gained, kept in the runtime's data; 1 otherwise (CR 717.2d). */
+export function classLevelOf(g: GameState, id: number): number {
+  return readData(g).objects[String(id)]?.classLevel ?? 1;
+}
+
+/** CR 717.2a: an ability under a class level bar works only while the Class is at that level or higher. */
+export function abilityActive(g: GameState, id: number, a: fx.Ability): boolean {
+  return a.classLevel === undefined || a.classLevel <= classLevelOf(g, id);
+}

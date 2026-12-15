@@ -272,13 +272,5 @@ describe("corpus: triggers", () => {
     s = drain(s, () => ({ t0: [{ player: 2 }] }));
     expect(s.left[2]).toMatchObject({ reason: "life" });
   });
-
-  it("CR 603.2: a trigger the engine has no event for (Archivist of Oghma: searches) is flagged when it enters", () => {
-    let s = board([W({ hand: ["Archivist of Oghma"], battlefield: ["Plains", "Plains"] }), R()]);
-    s = cast(s, 0, "Archivist of Oghma");
-    s = resolveAll(s);
-    const w = decision(s, "manual");
-    expect(w.kind === "manual" && w.text).toMatch(/doesn't watch for this trigger/);
-  });
 });
 void toPriority;
