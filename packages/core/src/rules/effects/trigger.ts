@@ -58,6 +58,8 @@ function subject(text: string, ctx: ParseCtx): TriggerSubject | null {
     return { kind: "Filter", filter, oneOrMore: true };
   }
   ctx.it = { kind: "TriggerObject" };
+  // "Whenever a creature an opponent controls enters, … that player": the opponent who controls it
+  if (filter.controller === "opponent") ctx.player = { kind: "ControllerOf", of: { kind: "TriggerObject" } };
   return { kind: "Filter", filter };
 }
 
@@ -83,6 +85,8 @@ function parseAt(cond: string, ctx: ParseCtx): Trigger | null {
     if (whose !== "you") ctx.player = { kind: "TriggerPlayer" };
     return { kind: "Step", step, whose };
   }
+  if (/^the beginning of (?:each of )?your (?:postcombat|second) main phases?$/.test(cond))
+    return { kind: "Step", step: "PostcombatMain", whose: "you" };
   if (/^the beginning of combat on your turn$/.test(cond))
     return { kind: "Step", step: "BeginningOfCombat", whose: "you" };
   if (/^the beginning of each combat$/.test(cond))
@@ -121,6 +125,14 @@ function parseWhen(cond: string, ctx: ParseCtx): Trigger | null {
   let m: RegExpExecArray | null;
   if (/^you cast (?:~|this spell)$/.test(cond)) return { kind: "Cast", caster: "you", self: true };
   if (/^you cycle (?:~|this card)$/.test(cond)) return { kind: "Cycled" };
+  if (cond === "~ attacks for the first time each turn") {
+    ctx.it = { kind: "Self" };
+    return { kind: "Attacks", subject: SELF, firstEachTurn: true };
+  }
+  if (cond === "~ enters untapped") {
+    ctx.it = { kind: "Self" };
+    return { kind: "EntersBattlefield", subject: SELF, untapped: true };
+  }
   if (cond === "~ becomes tapped") {
     ctx.it = { kind: "Self" };
     return { kind: "BecomesTapped", subject: SELF };
@@ -142,6 +154,64 @@ function parseWhen(cond: string, ctx: ParseCtx): Trigger | null {
       return { kind: "Discards", player };
     }
   }
+  m = /^(you|an opponent|a player) discards? an? (.+ card)$/.exec(cond);
+  if (m) {
+    const player = who(m[1] as string);
+    const f = parseFilter(m[2] as string, "hand");
+    if (player !== null && f !== null && f.zone === "hand") {
+      if (player !== "you") ctx.player = { kind: "TriggerPlayer" };
+      ctx.it = { kind: "TriggerObject" };
+      return { kind: "Discards", player, filter: f };
+    }
+  }
+  m = /^(you|an opponent|a player) (searches (?:their|your) library|search your library|plays? a land)$/.exec(
+    cond,
+  );
+  if (m) {
+    const player = who(m[1] as string);
+    if (player !== null) {
+      if (player !== "you") ctx.player = { kind: "TriggerPlayer" };
+      return /search/.test(m[2] as string) ? { kind: "Searches", player } : { kind: "PlaysLand", player };
+    }
+  }
+  if (/^enchanted (?:land|Forest|Plains|Island|Swamp|Mountain) is tapped for mana$/.test(cond)) {
+    ctx.it = { kind: "Attached" };
+    return { kind: "TappedForMana", subject: { kind: "Attached" } };
+  }
+  m = /^you tap an? (Plains|Island|Swamp|Mountain|Forest|land) for mana$/.exec(cond);
+  if (m) {
+    const f = parseFilter(`${m[1] as string} you control`);
+    if (f !== null) return { kind: "TappedForMana", subject: { kind: "Filter", filter: f } };
+  }
+  if (cond === "~ becomes untapped") {
+    ctx.it = { kind: "Self" };
+    return { kind: "BecomesUntapped", subject: SELF };
+  }
+  if (cond === "you create a token") return { kind: "TokensCreated", creator: "you" };
+  m = /^you create one or more (.+ tokens)$/.exec(cond);
+  if (m) {
+    const f = parseFilter(m[1] as string);
+    if (f !== null) return { kind: "TokensCreated", creator: "you", filter: f };
+  }
+  m = /^~ becomes level (\d)$/.exec(cond);
+  if (m) return { kind: "ClassLevel", level: Number(m[1]) };
+  m = /^(you|an opponent|a player) casts? a spell from (exile|anywhere other than (?:your|their) hand)$/.exec(
+    cond,
+  );
+  if (m) {
+    const caster = who(m[1] as string);
+    if (caster !== null) {
+      ctx.it = { kind: "TriggerObject" };
+      if (caster !== "you") ctx.player = { kind: "TriggerPlayer" };
+      return {
+        kind: "Cast",
+        caster,
+        filter: { zone: "stack", text: "spell" },
+        self: false,
+        from: m[2] === "exile" ? "exile" : "notHand",
+      };
+    }
+  }
   m = new RegExp(`^(.+?) (${EVENT_VERBS})(?: or (${EVENT_VERBS}))?$`).exec(cond);
   if (m) {
     const subj = subject(m[1] as string, ctx);
@@ -153,7 +223,7 @@ function parseWhen(cond: string, ctx: ParseCtx): Trigger | null {
     }
   }
   m =
-    /^(.+?) deals? (combat )?damage to (a player|an opponent|a creature|a player or planeswalker|one or more players)$/.exec(
+    /^(.+?) deals? (combat )?damage to (a player|an opponent|one of your opponents|a creature|a player or planeswalker|one or more players)$/.exec(
       cond,
     );
   if (m) {
@@ -161,7 +231,7 @@ function parseWhen(cond: string, ctx: ParseCtx): Trigger | null {
     if (subj !== null) {
       const target = m[3] as string;
       const to =
-        target === "an opponent"
+        target === "an opponent" || target === "one of your opponents"
           ? "opponent"
           : target === "a creature"
             ? "creature"

@@ -259,11 +259,22 @@ export function parseEqualTo(text: string, ctx: ParseCtx): Amount | null {
       colours: (COLOUR_WORDS[m[1] as string] ?? "") + (m[2] ? (COLOUR_WORDS[m[2]] ?? "") : ""),
     };
   }
+  m = /^the total (power|mana value) of (.+)$/.exec(t);
+  if (m) {
+    const f = parseFilter(m[2] as string);
+    return f === null ? null : { kind: "Total", stat: m[1] === "power" ? "power" : "manaValue", filter: f };
+  }
   m = /^the greatest power among (.+)$/.exec(t);
   if (m) {
     const f = parseFilter(m[1] as string);
     return f === null ? null : { kind: "GreatestPower", filter: f };
   }
+  m = /^the sacrificed (?:creature|artifact|permanent)'s (power|toughness|mana value)$/.exec(t);
+  if (m)
+    return {
+      kind: "Sacrificed",
+      stat: m[1] === "mana value" ? "manaValue" : (m[1] as "power" | "toughness"),
+    };
   m = /^the number of (\S+) counters on (~|it|that creature)$/.exec(t);
   if (m) {
     const what = m[2] === "~" ? ({ kind: "Self" } as Ref) : ctx.it;

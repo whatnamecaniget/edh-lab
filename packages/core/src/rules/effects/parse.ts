@@ -5,8 +5,9 @@
  */
 import { looksLikeCost, parseCost } from "./cost.ts";
 import { parseCondition, parseEffect } from "./effect.ts";
-import { parseFilter } from "./filter.ts";
+import { parseFilter, subtypeOf } from "./filter.ts";
 import { newCtx, type ParseCtx, parseAmount, parseEqualTo, parseObjectRef } from "./refs.ts";
+import { activationReduction, parseMoreStatics } from "./statics.ts";
 import { ABILITY_WORDS, LAND_TYPES } from "./subtypes.ts";
 import {
   normaliseText,
@@ -19,6 +20,7 @@ import { parseTriggerCondition } from "./trigger.ts";
 import type {
   Ability,
   ActivationLimit,
+  Amount,
   Condition,
   Effect,
   ParsedCard,
@@ -106,10 +108,20 @@ function keywordAbilities(p: string, keywords: readonly string[]): Ability[] | n
 }
 
 /** Splits off "Activate only …" sentences from an activated ability's effect. */
-function activationLimits(effectText: string): { text: string; limits: ActivationLimit[] } {
+function activationLimits(effectText: string): {
+  text: string;
+  limits: ActivationLimit[];
+  reducedBy?: Amount;
+} {
   const limits: ActivationLimit[] = [];
   const kept: string[] = [];
+  let reducedBy: Amount | undefined;
   for (const s of splitSentences(effectText)) {
+    const reduction = reducedBy === undefined ? activationReduction(s) : null;
+    if (reduction !== null) {
+      reducedBy = reduction;
+      continue;
+    }
     const m = /^Activate (?:this ability )?only (.+)$/.exec(s);
     if (!m) {
       kept.push(s);
@@ -118,6 +130,8 @@ function activationLimits(effectText: string): { text: string; limits: Activatio
     for (const part of (m[1] as string).split(/ and only | and /)) {
       const q = part.replace(/^only /, "");
       if (q === "as a sorcery") limits.push({ kind: "SorcerySpeed" });
+      // CR 602.5d-style wording with no effect: an activated ability can be activated any time its controller has priority
+      else if (q === "as an instant") continue;
       else if (q === "once each turn") limits.push({ kind: "OncePerTurn" });
       else if (q === "during your turn") limits.push({ kind: "YourTurnOnly" });
       else if (/^if /.test(q))
@@ -125,7 +139,8 @@ function activationLimits(effectText: string): { text: string; limits: Activatio
       else limits.push({ kind: "Manual", text: `Activate only ${q}` });
     }
   }
-  return { text: kept.map((s) => `${s}.`).join(" "), limits };
+  const text = kept.map((s) => `${s}.`).join(" ");
+  return reducedBy === undefined ? { text, limits } : { text, limits, reducedBy };
 }
 
 /** CR 605.1a: an activated mana ability adds mana, has no target and is not a loyalty ability. */
@@ -139,16 +154,20 @@ function isManaEffect(e: Effect): boolean {
 function parseActivated(costText: string, effectText: string): Ability {
   const ctx = newCtx({ kind: "Self" });
   const cost = parseCost(costText, ctx);
-  const { text, limits } = activationLimits(effectText);
+  const { text, limits, reducedBy } = activationLimits(effectText);
   const effect = parseEffect(text, ctx);
   const loyalty = cost.loyalty !== undefined;
   const fromGraveyard = /from your graveyard/.test(costText) && /Exile ~/.test(costText);
-  const fromHand = /^Discard ~|, Discard ~/.test(costText) || /Reveal ~ from your hand/.test(costText);
+  const fromHand =
+    /^Discard ~|, Discard ~/.test(costText) ||
+    /Reveal ~ from your hand/.test(costText) ||
+    /^Put ~ from your hand onto the battlefield/.test(effectText);
   return finish({
     kind: "Activated",
     cost,
     effect,
     limits,
+    ...(reducedBy !== undefined ? { reducedBy } : {}),
     manaAbility: !loyalty && isManaEffect(effect),
     loyalty,
     zone: fromGraveyard ? "graveyard" : fromHand ? "hand" : "battlefield",
@@ -205,7 +224,9 @@ function anthem(
   if (s === "~") what = { kind: "Self" };
   else if (/^(?:enchanted|equipped) (?:creature|permanent|land)$/.test(s)) what = { kind: "Attached" };
   else {
-    const f = parseFilter(s);
+    // "Goblins you control have haste": a subtype subject keeps its capital
+    const f =
+      parseFilter(s) ?? (subtypeOf(subjectText.split(" ")[0] as string) ? parseFilter(subjectText) : null);
     if (f !== null && (f.controller !== undefined || /s$/.test(s))) what = { kind: "All", filter: f };
     else what = parseObjectRef(s, ctx);
   }
@@ -234,6 +255,30 @@ function parseStaticLine(p: string): Ability | null {
         text: p,
       });
   }
+  m = /^~ enters with an? (\S+) counter on it for each (.+)$/.exec(text);
+  if (m) {
+    const f = parseFilter(m[2] as string);
+    if (f !== null)
+      return finish({
+        kind: "Replacement",
+        replacement: {
+          kind: "EntersWithCounters",
+          counter: m[1] as string,
+          amount: { kind: "Count", filter: f },
+        },
+        text: p,
+      });
+  }
+  m = /^~ enters with X (\S+) counters on it, where X is (.+)$/.exec(text);
+  if (m) {
+    const amount = parseEqualTo(m[2] as string, newCtx({ kind: "Self" }));
+    if (amount !== null)
+      return finish({
+        kind: "Replacement",
+        replacement: { kind: "EntersWithCounters", counter: m[1] as string, amount },
+        text: p,
+      });
+  }
   m = /^As ~ enters, you may pay (\d+) life\. If you don't, it enters tapped$/.exec(text);
   if (m) {
     const unlessPay = parseCost(`Pay ${m[1]} life`, newCtx());
@@ -254,6 +299,16 @@ function parseStaticLine(p: string): Ability | null {
     return finish({ kind: "Static", effect: { kind: "CantBlock", what: { kind: "Self" } }, text: p });
   if (text === "~ can't be blocked")
     return finish({ kind: "Static", effect: { kind: "CantBeBlocked", what: { kind: "Self" } }, text: p });
+  // CR 701.15a: "Enchanted creature gets +2/+2 [, has deathtouch,] and is goaded"
+  m = /^((?:Enchanted|Equipped) creature) gets ([+-]\d+)\/([+-]\d+)(?:, has ([a-z ]+),)? and is goaded$/.exec(
+    text,
+  );
+  if (m) {
+    const kws = m[4] === undefined ? [] : parseKeywordList(m[4]);
+    const eff = kws === null ? null : anthem(m[1] as string, Number(m[2]) || 0, Number(m[3]) || 0, kws);
+    if (eff !== null && eff.kind === "Anthem")
+      return finish({ kind: "Static", effect: { ...eff, goaded: true }, text: p });
+  }
   m = /^(.+?) gets? ([+-]\d+)\/([+-]\d+)(?: and (?:has|have) (.+))?$/.exec(text);
   if (m) {
     const kws = m[4] === undefined ? [] : parseKeywordList(m[4]);
@@ -279,6 +334,15 @@ function parseStaticLine(p: string): Ability | null {
     const amount = parseEqualTo(m[1] as string, newCtx());
     if (amount !== null)
       return finish({ kind: "Static", effect: { kind: "SelfCostReduction", amount }, text: p });
+  }
+  m = /^(.+?) gets? ([+-]\d+)\/([+-]\d+) and (?:has|have) (?:(.+?) and )?"([^"]+)"$/.exec(text);
+  if (m) {
+    const kws = m[4] === undefined ? [] : parseKeywordList(m[4]);
+    if (kws !== null) {
+      const eff = anthem(m[1] as string, Number(m[2]) || 0, Number(m[3]) || 0, kws);
+      if (eff !== null && eff.kind === "Anthem")
+        return finish({ kind: "Static", effect: { ...eff, abilities: [m[5] as string] }, text: p });
+    }
   }
   m = /^(.+?) (?:has|have) (?:(.+?) and )?"([^"]+)"$/.exec(text);
   if (m) {
@@ -365,6 +429,48 @@ function parseSpree(paragraphs: readonly string[]): Ability | null {
   });
 }
 
+/**
+ * "As long as you control four or more artifacts, ~ has hexproof" / "~ gets +2/+2 as long as you have 25 or more
+ * life": a static ability that applies only while the condition holds. Null unless both halves parse fully.
+ */
+function conditionalStatic(p: string): Ability | null {
+  const t = p.replace(/\.$/, "");
+  if (/ for as long as /.test(t)) return null;
+  let condText: string;
+  let inner: string;
+  const lead = /^As long as (.+?), (.+)$/.exec(t);
+  const trail = /^(.+) as long as (.+)$/.exec(t);
+  if (lead) {
+    condText = lead[1] as string;
+    inner = lead[2] as string;
+  } else if (trail) {
+    inner = trail[1] as string;
+    condText = trail[2] as string;
+  } else return null;
+  if (/as long as/i.test(inner) || /as long as/i.test(condText)) return null;
+  // "it" in either half is the source: "~ has trample as long as it has ten or more +1/+1 counters on it"
+  const selfCond =
+    /^(?:~|it) (?:has|is) /.test(condText) || condText === "it's untapped" || condText === "it's tapped";
+  condText = condText.replace(/^it's /, "~ is ").replace(/^it /, "~ ");
+  if (selfCond || /^~ /.test(inner)) inner = inner.replace(/^it /, "~ ");
+  else if (/^it /.test(inner)) return null;
+  const condition = parseCondition(condText, newCtx({ kind: "Self" }));
+  if (condition.kind === "Manual") return null;
+  const parts = parseMoreStatics(inner);
+  const effects: StaticEffect[] = [];
+  if (parts !== null) {
+    for (const part of parts) if (part.kind === "Static") effects.push(part.effect);
+    if (effects.length !== parts.length) return null;
+  } else {
+    const st = parseStaticLine(`${inner}.`);
+    if (st === null || st.kind !== "Static" || st.partial) return null;
+    effects.push(st.effect);
+  }
+  const effect = effects[0];
+  if (effects.length !== 1 || effect === undefined || manualTexts(effect).length > 0) return null;
+  return finish({ kind: "Static", effect, condition, text: p });
+}
+
 /** One paragraph of a face → abilities. */
 export function parseParagraph(paragraph: string, isSpell: boolean, keywords: readonly string[]): Ability[] {
   const chapter = parseChapter(paragraph);
@@ -381,12 +487,19 @@ export function parseParagraph(paragraph: string, isSpell: boolean, keywords: re
     if (t !== null) return [t];
   }
   if (!isSpell) {
+    const conditional = conditionalStatic(p);
+    if (conditional !== null) return [conditional];
+    const more = parseMoreStatics(p.replace(/\.$/, ""));
+    if (more !== null) return more.map((part) => finish({ ...part, text: p }));
     const st = parseStaticLine(p);
     if (st !== null) return [st];
     return [finish({ kind: "Static", effect: { kind: "Manual", text: p }, text: p })];
   }
+  const spellStatics = ["AdditionalCost", "CantBeCountered", "SelfCostReduction", "AlternativeCost"];
+  const more = parseMoreStatics(p.replace(/\.$/, ""));
+  if (more?.every((x) => x.kind === "Static" && spellStatics.includes(x.effect.kind)))
+    return more.map((part) => finish({ ...part, text: p }));
   const st = parseStaticLine(p);
-  const spellStatics = ["AdditionalCost", "CantBeCountered", "SelfCostReduction"];
   if (st !== null && st.kind === "Static" && spellStatics.includes(st.effect.kind)) return [st];
   const ctx = newCtx(null, null, true);
   return [finish({ kind: "Spell", effect: parseEffect(p, ctx), text: p })];
@@ -445,9 +558,29 @@ export function parseFace(face: OracleFaceInput, keywords: readonly string[] = [
     const s = parseSpree(spree);
     if (s !== null) abilities.push(s);
   }
+  const isClass = /\bClass\b/.test(face.type);
+  let level = 1;
   for (const p of paragraphs) {
     if (spree.length > 0 && isSpell && /^\+ \{/.test(p) && abilities.length > 0) continue;
-    abilities.push(...parseParagraph(p, isSpell, keywords));
+    // CR 717.2a: "{2}{U}: Level 2" gains the next level as a sorcery; the abilities after it are that level's
+    const lv = isClass ? /^((?:\{[^}]+\})+): Level (\d)$/.exec(p) : null;
+    if (lv) {
+      level = Number(lv[2]);
+      abilities.push({
+        kind: "Activated",
+        cost: parseCost(lv[1] as string, newCtx()),
+        effect: { kind: "GainClassLevel", level },
+        limits: [{ kind: "SorcerySpeed" }],
+        manaAbility: false,
+        loyalty: false,
+        zone: "battlefield",
+        text: p,
+        partial: false,
+      });
+      continue;
+    }
+    const parsed = parseParagraph(p, isSpell, keywords);
+    abilities.push(...(level > 1 ? parsed.map((a) => ({ ...a, classLevel: level })) : parsed));
   }
   for (const a of intrinsicManaAbilities(face.type))
     if (!abilities.some((b) => b.text === a.text)) abilities.push(a);

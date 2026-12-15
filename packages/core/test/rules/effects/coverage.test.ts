@@ -39,7 +39,7 @@ describe("parser coverage", () => {
     if (process.env.EDH_REPORT) writeFileSync(process.env.EDH_REPORT, JSON.stringify({ ...r, ms }, null, 1));
     expect(top).toHaveLength(3000);
     // recorded in docs/rules/effects.md; fail loudly if the parser regresses
-    expect(r.percent).toBeGreaterThanOrEqual(43);
+    expect(r.percent).toBeGreaterThanOrEqual(57);
     expect(ms).toBeLessThan(20000);
   });
 });

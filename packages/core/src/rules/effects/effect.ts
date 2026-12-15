@@ -3,6 +3,7 @@
  * that matches none becomes Manual. Templates must consume the whole clause, so an unexpected word never
  * produces a wrong parse (a false positive is worse than Manual).
  */
+import { parseCopyExcept } from "./copy.ts";
 import { parseCost } from "./cost.ts";
 import { parseFilter, subtypeOf } from "./filter.ts";
 import { type ParseCtx, parseAmount, parseEqualTo, parseObjectRef, parsePlayerRef } from "./refs.ts";
@@ -36,6 +37,7 @@ const BASE: Readonly<Record<string, string>> = {
   proliferates: "proliferate",
   destroys: "destroy",
   looks: "look",
+  takes: "take",
 };
 
 const PLAYER_SUBJECTS = [
@@ -127,7 +129,8 @@ function parseTokenWith(text: string): { keywords: string[]; abilities: string[]
 
 /** "1/1 white Soldier creature" → spec (without count). */
 function parseCreatureTokenBody(body: string, ctx: ParseCtx): TokenSpec | null {
-  const m = /^(\d+|X)\/(\d+|X) (.+?) ((?:legendary )?(?:artifact )?(?:enchantment )?creature)$/.exec(body);
+  const m =
+    /^(\d+|X)\/(\d+|X) (.+?) ((?:legendary )?(?:artifact )?(?:enchantment )?(?:land )?creature)$/.exec(body);
   if (!m) return null;
   const power = parsePT(m[1] as string, ctx);
   const toughness = parsePT(m[2] as string, ctx);
@@ -177,6 +180,18 @@ function parseCreatureTokenBody(body: string, ctx: ParseCtx): TokenSpec | null {
 
 /** The phrase after "create": "two 1/1 white Soldier creature tokens with flying", "a Treasure token". */
 function parseCreate(text: string, controller: Ref, ctx: ParseCtx): Effect | null {
+  // "a number of 1/1 colorless Gnome artifact creature tokens equal to its power"
+  const numberOf = /^a number of (.+? tokens(?: with [^"]+?)?) equal to (.+)$/.exec(text);
+  if (numberOf) {
+    const count = parseEqualTo(numberOf[2] as string, ctx);
+    if (count === null) return null;
+    const one = parseCreateCounted(`a ${numberOf[1] as string}`, controller, ctx);
+    return one === null || one.kind !== "CreateToken" ? null : { ...one, count };
+  }
+  return parseCreateCounted(text, controller, ctx);
+}
+
+function parseCreateCounted(text: string, controller: Ref, ctx: ParseCtx): Effect | null {
   const m =
     /^(.+?) tokens?(?: with (.+?))?(?: named ([A-Z][^,]+))?( that's tapped and attacking| that are tapped and attacking| tapped and attacking)?(?: for each (.+))?$/.exec(
       text,
@@ -213,7 +228,11 @@ function parseCreate(text: string, controller: Ref, ctx: ParseCtx): Effect | nul
     };
   }
   if (name !== undefined) spec = { ...spec, name };
-  if (forEach !== undefined) {
+  const perCounter = forEach === undefined ? null : /^(\S+) counter on ~$/.exec(forEach);
+  if (perCounter) {
+    if (count !== 1) return null;
+    count = { kind: "CountersOn", what: { kind: "Self" }, counter: perCounter[1] as string };
+  } else if (forEach !== undefined) {
     if (count !== 1) return null;
     const f = parseFilter(forEach);
     if (f === null) return null;
@@ -245,6 +264,14 @@ export function parseMana(text: string, ctx: ParseCtx): ManaProduction | null {
   const t = text.trim();
   if (new RegExp(`^${SYMBOLS}$`).test(t)) return { kind: "Fixed", symbols: t };
   const each = new RegExp(`^(${SYMBOLS}) for each (.+)$`).exec(t);
+  const eachCounter = each === null ? null : /^(\S+) counter on ~$/.exec(each[2] as string);
+  if (each && eachCounter) {
+    return {
+      kind: "Fixed",
+      symbols: each[1] as string,
+      times: { kind: "CountersOn", what: { kind: "Self" }, counter: eachCounter[1] as string },
+    };
+  }
   if (each) {
     const f = parseFilter(each[2] as string);
     if (f !== null) return { kind: "Fixed", symbols: each[1] as string, times: { kind: "Count", filter: f } };
@@ -265,11 +292,31 @@ export function parseMana(text: string, ctx: ParseCtx): ManaProduction | null {
     if (count === null) return null;
     return { kind: "AnyColour", count, sameColour: count === 1 || m[2] !== undefined };
   }
+  m = new RegExp(
+    `^(one|two|three|four|five) mana in any combination of (${SYMBOLS}(?:, ${SYMBOLS})*),? and/or (${SYMBOLS})$`,
+  ).exec(t);
+  if (m) {
+    const count = parseNumber(m[1] as string) ?? 1;
+    const options = [...(m[2] as string).split(", "), m[3] as string];
+    if (options.every((o) => /^\{[WUBRGC]\}$/.test(o))) return { kind: "OneOf", options, count };
+  }
+  m = /^an amount of (\{[WUBRGC]\}) equal to (.+)$/.exec(t);
+  if (m) {
+    const times = parseEqualTo(m[2] as string, ctx);
+    if (times !== null) return { kind: "Fixed", symbols: m[1] as string, times };
+  }
   m = /^(one|two|three|four|five|X) mana in any combination of colou?rs$/.exec(t);
   if (m) {
     const count = parseAmount(m[1] as string, ctx);
     if (count === null) return null;
     return { kind: "AnyColour", count, sameColour: false };
+  }
+  m = new RegExp(`^(?:(${SYMBOLS}) or )?(one|two|three|four) mana of the chosen colou?r$`).exec(t);
+  if (m) {
+    const count = parseNumber(m[2] as string) ?? 1;
+    return m[1] !== undefined
+      ? { kind: "ChosenColour", count, plus: m[1] as string }
+      : { kind: "ChosenColour", count };
   }
   m = /^(one|two) mana of any colou?r in your commander's colou?r identity$/.exec(t);
   if (m) {
@@ -291,6 +338,23 @@ export function parseCondition(text: string, ctx: ParseCtx): Condition {
     const f = parseFilter(m[1] as string, "library");
     if (f !== null) return { kind: "ItMatches", filter: f };
   }
+  m = /^your opponents control (\w+) or more (.+)$/.exec(t);
+  if (m) {
+    const n = parseNumber(m[1] as string);
+    const f = parseFilter(m[2] as string);
+    if (n !== undefined && f !== null && f.zone === "battlefield" && f.controller === undefined)
+      return { kind: "OpponentsControlAtLeast", filter: f, value: n };
+  }
+  m = /^you have (\w+) or more cards in your hand$/.exec(t);
+  if (m) {
+    const n = parseNumber(m[1] as string);
+    if (n !== undefined) return { kind: "HandSizeAtLeast", value: n };
+  }
+  m = /^~ has (\w+) or more (\S+) counters on it$/.exec(t);
+  if (m) {
+    const n = parseNumber(m[1] as string);
+    if (n !== undefined) return { kind: "SelfCountersAtLeast", counter: m[2] as string, value: n };
+  }
   if (t === "~ is tapped") return { kind: "SelfTapped", tapped: true };
   if (t === "~ is untapped") return { kind: "SelfTapped", tapped: false };
   if (t === "you're the monarch" || t === "you are the monarch") return { kind: "YouAreMonarch" };
@@ -303,6 +367,13 @@ export function parseCondition(text: string, ctx: ParseCtx): Condition {
   }
   m = /^you have (\d+) or more life$/.exec(t);
   if (m) return { kind: "LifeAtLeast", value: Number(m[1]) };
+  m = /^you have (\w+) or more (.+? cards) in your graveyard$/.exec(t);
+  if (m) {
+    const n = parseNumber(m[1] as string);
+    const f = parseFilter(`${m[2] as string} in your graveyard`);
+    if (n !== undefined && f !== null && f.zone === "graveyard")
+      return { kind: "CardsInGraveyardAtLeast", value: n, filter: f };
+  }
   m = /^there are (\w+) or more cards in your graveyard$/.exec(t);
   if (m) {
     const n = parseNumber(m[1] as string);
@@ -322,6 +393,35 @@ export function parseCondition(text: string, ctx: ParseCtx): Condition {
   if (m) {
     const f = parseFilter(m[1] as string);
     if (f !== null) return { kind: "YouControl", filter: f, count: { op: "==", value: 0 } };
+  }
+  m = /^you gained (?:(\w+) or more )?life this turn$/.exec(t);
+  if (m) {
+    const n = m[1] === undefined ? 1 : parseNumber(m[1]);
+    if (n !== undefined) return { kind: "ThisTurn", what: "lifeGained", atLeast: n };
+  }
+  if (t === "you attacked this turn") return { kind: "ThisTurn", what: "attacked", atLeast: 1 };
+  if (t === "a creature died this turn") return { kind: "ThisTurn", what: "creatureDied", atLeast: 1 };
+  if (t === "you created a token this turn") return { kind: "ThisTurn", what: "tokenCreated", atLeast: 1 };
+  if (t === "an opponent controls more lands than you") return { kind: "OpponentMoreLands" };
+  if (t === "you have the city's blessing") return { kind: "CityBlessing" };
+  if (t === "it's the first combat phase of the turn") return { kind: "FirstCombatPhase" };
+  m = /^it was an? (creature|artifact|enchantment|land)$/.exec(t);
+  // the source's last known information (CR 603.10a), so only when "it" is the source
+  if (m && ctx.it?.kind === "Self") {
+    const type = (m[1] as string).charAt(0).toUpperCase() + (m[1] as string).slice(1);
+    return { kind: "SourceWas", type: type as CardType };
+  }
+  if (t === "the gift was promised") return { kind: "GiftPromised", promised: true };
+  if (t === "the gift wasn't promised") return { kind: "GiftPromised", promised: false };
+  m = /^X is (\w+) or more$/.exec(t);
+  if (m) {
+    const n = parseNumber(m[1] as string);
+    if (n !== undefined) return { kind: "XAtLeast", value: n };
+  }
+  m = /^there are (\w+) or more card types among cards in your graveyard$/.exec(t);
+  if (m) {
+    const n = parseNumber(m[1] as string);
+    if (n !== undefined) return { kind: "CardTypesInGraveyardAtLeast", value: n };
   }
   m = /^you have (\w+) or more opponents$/.exec(t);
   if (m) {
@@ -349,6 +449,10 @@ function parseRecipients(text: string, ctx: ParseCtx): Ref | null {
   const parts = text.split(/, and |, | and /);
   if (parts.length < 2) return null;
   const refs: Ref[] = [];
+  // "each opponent and each creature they control": "they" are the opponents
+  if (parts[0] === "each opponent")
+    for (let i = 1; i < parts.length; i++)
+      parts[i] = (parts[i] as string).replace(/ they control$/, " your opponents control");
   for (const p of parts) {
     const fixed = /^each (\w+)$/.test(p) || /^(?:target|any|each|all|up to|~|you)/.test(p) ? p : null;
     if (fixed === null) return null;
@@ -473,6 +577,27 @@ function parseObjectClause(s: string, ctx: ParseCtx): Effect | null {
       return pump.negative ? { ...out, negative: true } : out;
     }
   }
+  m =
+    /^(.+?) gains? ([a-z ,]+?) and gets? ([+-][\dX]+\/[+-][\dX]+)( until end of turn| until your next turn)$/.exec(
+      s,
+    );
+  if (m) {
+    const what = parseObjectRef(m[1] as string, ctx);
+    const pump = parsePump(m[3] as string, ctx);
+    const kws = parseKeywordList(m[2] as string);
+    const dur = duration(m[4]);
+    if (what !== null && pump !== null && kws !== null && dur !== null) {
+      const out: Effect = {
+        kind: "Pump",
+        what,
+        power: pump.power,
+        toughness: pump.toughness,
+        keywords: kws,
+        duration: dur,
+      };
+      return pump.negative ? { ...out, negative: true } : out;
+    }
+  }
   m = /^(.+?) gains? (.+?)( until end of turn| until your next turn)$/.exec(s);
   if (m) {
     const what = parseObjectRef(m[1] as string, ctx);
@@ -487,6 +612,64 @@ function parseObjectClause(s: string, ctx: ParseCtx): Effect | null {
     const kws = parseKeywordList(m[2] as string);
     if (what !== null && kws !== null && what.kind !== "Target" && what.kind !== "All") {
       return { kind: "Pump", what, power: 0, toughness: 0, keywords: kws, duration: "Permanent" };
+    }
+  }
+  // CR 701.10d: "double its power" gives +X/+0 where X is its power; only for a single object
+  m = /^double (~'s|its|target creature's) power( and toughness)? until end of turn$/.exec(s);
+  const dbl =
+    m ??
+    /^double the power( and toughness)? of (target creature|target creature you control|~) until end of turn$/.exec(
+      s,
+    );
+  if (dbl) {
+    const whoText = m
+      ? m[1] === "~'s"
+        ? "~"
+        : m[1] === "its"
+          ? "it"
+          : "target creature"
+      : (dbl[2] as string);
+    const what = parseObjectRef(whoText, ctx);
+    const both = (m ? m[2] : dbl[1]) !== undefined;
+    if (what !== null && (what.kind === "Self" || what.kind === "Target" || what.kind === "TriggerObject")) {
+      return {
+        kind: "Pump",
+        what,
+        power: { kind: "PowerOf", of: what },
+        toughness: both ? { kind: "ToughnessOf", of: what } : 0,
+        keywords: [],
+        duration: "EndOfTurn",
+      };
+    }
+  }
+  m = /^(.+?) phases? out$/.exec(s);
+  if (m) {
+    const what = parseObjectRef(m[1] as string, ctx);
+    if (
+      what !== null &&
+      (what.kind === "Target" ||
+        what.kind === "Self" ||
+        what.kind === "Previous" ||
+        what.kind === "TriggerObject")
+    )
+      return { kind: "PhaseOut", what };
+  }
+  // "Target creature gets -1/-1 until end of turn for each Swamp you control"
+  m = /^(.+?) gets? ([+-])1\/([+-])1 until end of turn for each (.+)$/.exec(s);
+  if (m && m[2] === m[3]) {
+    const what = parseObjectRef(m[1] as string, ctx);
+    const f = parseFilter(m[4] as string);
+    if (what !== null && f !== null) {
+      const per: Amount = { kind: "Count", filter: f };
+      const out: Effect = {
+        kind: "Pump",
+        what,
+        power: per,
+        toughness: per,
+        keywords: [],
+        duration: "EndOfTurn",
+      };
+      return m[2] === "-" ? { ...out, negative: true } : out;
     }
   }
   m = /^(.+?) can't (be blocked|block) this turn$/.exec(s);
@@ -534,7 +717,10 @@ function searchDestination(
 
 /** "search your library for up to two basic land cards, reveal them, put them into your hand, then shuffle" */
 function parseSearch(vp: string, player: Ref): Effect | null {
-  const tutor = /^search your library for (a|an) (.+?), then shuffle and put that card on top$/.exec(vp);
+  const tutor =
+    /^search your library for (a|an) (.+?)(, reveal it)?, then shuffle and put (?:that|the) card on top$/.exec(
+      vp,
+    );
   if (tutor) {
     const filter = parseFilter(tutor[2] as string, "library");
     if (filter === null || filter.zone !== "library") return null;
@@ -545,7 +731,7 @@ function parseSearch(vp: string, player: Ref): Effect | null {
       count: 1,
       to: "top",
       tapped: false,
-      reveal: false,
+      reveal: tutor[3] !== undefined,
       shuffle: true,
     };
   }
@@ -674,10 +860,16 @@ function parseVerbPhrase(vp: string, player: Ref, ctx: ParseCtx, imperative = fa
   }
   m = /^create (.+)$/.exec(v);
   if (m) {
-    const copy = /^a token that's a copy of (.+)$/.exec(m[1] as string);
+    const copy = /^a token that's a copy of (.+?)(?:, except (.+))?$/.exec(m[1] as string);
     if (copy) {
       const what = parseObjectRef(copy[1] as string, ctx);
-      if (what !== null) return { kind: "Copy", what, object: "Permanent", newTargets: false };
+      const except = copy[2] === undefined ? undefined : parseCopyExcept(copy[2]);
+      // the engine creates the token: later "it" / "that token" has no referent here (stays Manual)
+      ctx.it = null;
+      if (what !== null && except !== null) {
+        const out: Effect = { kind: "Copy", what, object: "Permanent", newTargets: false };
+        return except === undefined ? out : { ...out, except };
+      }
     }
     const e = parseCreate(m[1] as string, player, ctx);
     if (e !== null) return e;
@@ -777,6 +969,12 @@ function parseVerbPhrase(vp: string, player: Ref, ctx: ParseCtx, imperative = fa
       if (zone === "battlefield") return { kind: "Bounce", what };
     }
   }
+  if (/^shuffle (?:your|their) graveyard into (?:your|their) library$/.test(v))
+    return {
+      kind: "PutIntoLibrary",
+      what: { kind: "ZoneOf", zone: "graveyard", player },
+      position: "shuffle",
+    };
   m = /^shuffle (?:your|their) library$/.exec(v);
   if (m || v === "shuffle") return { kind: "Shuffle", player };
   m = /^shuffle (.+?) into (?:its owner's|their owners'|your|their) library$/.exec(v);
@@ -784,15 +982,47 @@ function parseVerbPhrase(vp: string, player: Ref, ctx: ParseCtx, imperative = fa
     const what = parseObjectRef(m[1] as string, ctx, "graveyard");
     if (what !== null) return { kind: "PutIntoLibrary", what, position: "shuffle" };
   }
+  // "Destroy target artifact, target creature, target enchantment, and target land": several targets
+  m = /^destroy (target .+(?:, | and )target .+)$/.exec(v);
+  if (m) {
+    const parts = (m[1] as string).split(/, and |, | and /);
+    if (parts.every((p) => /^target [a-z]+$/.test(p))) {
+      const refs: Ref[] = [];
+      for (const p of parts) {
+        const r = parseObjectRef(p, ctx);
+        if (r === null || r.kind !== "Target") return null;
+        refs.push(r);
+      }
+      ctx.it = null;
+      return { kind: "Destroy", what: { kind: "Union", refs } };
+    }
+  }
   m = /^destroy (.+)$/.exec(v);
   if (m) {
     const what = parseObjectRef(m[1] as string, ctx);
     if (what !== null) return { kind: "Destroy", what };
   }
-  m = /^exile (.+)$/.exec(v);
+  m = /^exile (.+) until ~ leaves the battlefield$/.exec(v);
   if (m) {
     const what = parseObjectRef(m[1] as string, ctx);
+    if (what !== null && (what.kind === "Target" || what.kind === "All"))
+      return { kind: "Exile", what, until: "SourceLeaves" };
+  }
+  m = /^exile (.+)$/.exec(v);
+  if (m && !/ until /.test(v)) {
+    const what = parseObjectRef(m[1] as string, ctx);
     if (what !== null) return { kind: "Exile", what };
+  }
+  // "you may have that player lose 1 life": the player loses the life (no choice of theirs)
+  m = /^have (that player|target player|target opponent|each opponent) lose (\d+) life$/.exec(v);
+  if (m) {
+    const who = parsePlayerRef(m[1] as string, ctx);
+    if (who !== null) return { kind: "LoseLife", player: who, amount: Number(m[2]) };
+  }
+  m = /^have (~ deal \d+ damage to .+)$/.exec(v);
+  if (m) {
+    const dmg = parseObjectClause(m[1] as string, ctx);
+    if (dmg !== null && dmg.kind === "DealDamage") return dmg;
   }
   m = /^tap (.+)$/.exec(v);
   if (m) {
@@ -807,7 +1037,7 @@ function parseVerbPhrase(vp: string, player: Ref, ctx: ParseCtx, imperative = fa
     if (count !== undefined && f !== null)
       return { kind: "Untap", what: { kind: "Choose", filter: f, count, upTo: true } };
   }
-  m = /^double the number of (\S+) counters on (~|it|target creature)$/.exec(v);
+  m = /^double the number of (\S+) counters on (~|it|target creature|each creature you control)$/.exec(v);
   if (m) {
     const what = parseObjectRef(m[2] as string, ctx);
     if (what !== null)
@@ -840,6 +1070,27 @@ function parseVerbPhrase(vp: string, player: Ref, ctx: ParseCtx, imperative = fa
     if (mana !== null) return { kind: "AddMana", mana };
   }
   if (v === "proliferate") return { kind: "Proliferate" };
+  if (v === "populate") return { kind: "Populate" };
+  // CR 605.1b: "Its controller adds an additional {G}" / "Add an additional {B}" in a mana trigger
+  m = /^adds? an additional (.+)$/.exec(v);
+  if (m) {
+    const mana = parseMana(m[1] as string, ctx);
+    if (mana !== null)
+      return player.kind === "You" ? { kind: "AddMana", mana } : { kind: "AddMana", mana, player };
+  }
+  m = /^look at (target player's|target opponent's) hand$/.exec(v);
+  if (m) {
+    const who = parsePlayerRef((m[1] as string).replace(/'s$/, ""), ctx);
+    if (who !== null)
+      return { kind: "Reveal", what: { kind: "ZoneOf", zone: "hand", player: who }, private: true };
+  }
+  m = /^discover (\d+|X)$/.exec(v);
+  if (m) {
+    const amount = parseAmount(m[1] as string, ctx);
+    if (amount !== null) return { kind: "Discover", player, amount };
+  }
+  m = /^adapt (\d+)$/.exec(v);
+  if (m && imperative) return { kind: "Adapt", amount: Number(m[1]) };
   m = /^(reveal|look at) the top card of your library$/.exec(v);
   if (m) {
     const what: Ref = { kind: "TopOfLibrary", player, count: 1 };
@@ -877,6 +1128,12 @@ function parseVerbPhrase(vp: string, player: Ref, ctx: ParseCtx, imperative = fa
       kind: "Exile",
       what: { kind: "ZoneOf", zone: "graveyard", player: { kind: "Players", who: "each" } },
     };
+  }
+  m = /^attach (it|~|that Equipment|that Aura) to (.+)$/.exec(v);
+  if (m) {
+    const what = m[1] === "~" ? ({ kind: "Self" } as Ref) : parseObjectRef(m[1] as string, ctx);
+    const to = parseObjectRef(m[2] as string, ctx);
+    if (what !== null && to !== null && to.kind === "Target") return { kind: "Attach", what, to };
   }
   m = /^goad (.+)$/.exec(v);
   if (m) {
@@ -963,6 +1220,12 @@ function parseClauseInner(s: string, ctx: ParseCtx, subject?: Ref): Effect | nul
   }
   const obj = attempt(ctx, () => parseObjectClause(lower, ctx));
   if (obj !== null) return obj;
+  // "Elves you control get +2/+2 …": a subtype subject keeps its capital
+  const firstWord = s.split(" ")[0] as string;
+  if (subtypeOf(firstWord) !== undefined) {
+    const objCap = attempt(ctx, () => parseObjectClause(s, ctx));
+    if (objCap !== null) return objCap;
+  }
   const viaSubject = attempt(ctx, () => {
     const split = splitSubject(s, ctx);
     if (split === null) return null;
@@ -1032,11 +1295,32 @@ function addSentence(sentence: string, steps: Effect[], ctx: ParseCtx): void {
     steps[steps.length - 1] = { ...prev, ifDone: parseSentence(m[1] as string, ctx) };
     return;
   }
-  m = /^Spend this mana only to cast (?:a|an) (.+? spell)$/.exec(s);
+  m =
+    /^Spend this mana only to cast (?:a |an )?(.+? spells?)( of the chosen type)? or activate (?:abilities|an ability) of (?:a |an )?(.+)$/.exec(
+      s,
+    );
   if (m && prev?.kind === "AddMana" && prev.spendOnly === undefined) {
-    const f = parseFilter(m[1] as string, "stack");
-    if (f !== null) {
-      steps[steps.length - 1] = { ...prev, spendOnly: f };
+    const f = parseFilter(`${m[1] as string}${m[2] ?? ""}`, "stack");
+    // "creature sources" are creatures; "a creature source of the chosen type" is a creature of that type
+    const src = (m[3] as string).replace(/ sources\b/, "s").replace(/ source\b/, "");
+    const g = parseFilter(src);
+    if (f !== null && f.zone === "stack" && g !== null && g.zone === "battlefield") {
+      steps[steps.length - 1] = { ...prev, spendOnly: f, spendOnlyAbilities: g };
+      return;
+    }
+  }
+  m =
+    /^Spend this mana only to cast (?:a |an )?(.+? spells?)( of the chosen type)?(, and that spell can't be countered)?$/.exec(
+      s,
+    );
+  if (m && prev?.kind === "AddMana" && prev.spendOnly === undefined) {
+    const f = parseFilter(`${m[1] as string}${m[2] ?? ""}`, "stack");
+    if (f !== null && f.zone === "stack") {
+      steps[steps.length - 1] = {
+        ...prev,
+        spendOnly: f,
+        ...(m[3] !== undefined ? { uncounterable: true } : {}),
+      };
       return;
     }
   }
@@ -1046,6 +1330,16 @@ function addSentence(sentence: string, steps: Effect[], ctx: ParseCtx): void {
       ...prev,
       ifDone: { kind: "Reflexive", effect: parseSentence(m[1] as string, ctx) },
     };
+    return;
+  }
+  m = /^When you do, (.+)$/.exec(s);
+  if (m && prev !== undefined && prev.kind !== "Optional" && prev.kind !== "Conditional") {
+    // CR 603.12: a reflexive trigger after a step that may not happen (a sacrifice of a permanent that left)
+    steps.push({
+      kind: "Conditional",
+      condition: { kind: "DidPrevious" },
+      ifTrue: { kind: "Reflexive", effect: parseSentence(m[1] as string, ctx) },
+    });
     return;
   }
   m = /^If you do, (.+)$/.exec(s);
@@ -1083,7 +1377,60 @@ function addSentence(sentence: string, steps: Effect[], ctx: ParseCtx): void {
     };
     return;
   }
-  m = /^(?:It|They) can't be regenerated$/.exec(s);
+  m = /^(?:It has|They have|Those tokens have|The tokens have) "([^"]+)"$/.exec(s);
+  const tokenStep =
+    prev?.kind === "CreateToken"
+      ? prev
+      : prev?.kind === "Optional" &&
+          prev.effect.kind === "CreateToken" &&
+          prev.ifDone === undefined &&
+          prev.ifNotDone === undefined
+        ? prev.effect
+        : null;
+  if (m && tokenStep !== null && prev !== undefined) {
+    // "It has \"Sacrifice this token: Add {C}.\"": the created tokens have the quoted ability (CR 111.4)
+    const created: Effect = {
+      ...tokenStep,
+      token: { ...tokenStep.token, abilities: [...tokenStep.token.abilities, m[1] as string] },
+    };
+    steps[steps.length - 1] = prev.kind === "Optional" ? { ...prev, effect: created } : created;
+    return;
+  }
+  m = /^It's an? (enchantment|artifact)$/.exec(s);
+  if (m && prev?.kind === "ReturnFromGraveyard" && prev.to === "battlefield" && prev.types === undefined) {
+    const type = (m[1] as string).charAt(0).toUpperCase() + (m[1] as string).slice(1);
+    steps[steps.length - 1] = { ...prev, types: [type as CardType] };
+    return;
+  }
+  m = /^If (.+?), instead (.+)$/.exec(s);
+  if (m && prev !== undefined) {
+    const condition = parseCondition(m[1] as string, ctx);
+    steps[steps.length - 1] = {
+      kind: "Conditional",
+      condition,
+      ifTrue: parseSentence((m[2] as string).charAt(0).toUpperCase() + (m[2] as string).slice(1), ctx),
+      otherwise: prev,
+    };
+    return;
+  }
+  m = /^(You gain 1 life|Draw a card|You draw a card) for each creature destroyed this way$/.exec(s);
+  if (
+    m &&
+    prev?.kind === "Destroy" &&
+    prev.what.kind === "All" &&
+    JSON.stringify(prev.what.filter.types) === '["Creature"]' &&
+    prev.what.filter.anyTypes === undefined
+  ) {
+    // the previous step's count: every object it destroyed is a creature
+    const amount: Amount = { kind: "PreviousResult" };
+    steps.push(
+      /life/.test(m[1] as string)
+        ? { kind: "GainLife", player: { kind: "You" }, amount }
+        : { kind: "Draw", player: { kind: "You" }, amount },
+    );
+    return;
+  }
+  m = /^(?:It|They|A creature destroyed this way|Creatures destroyed this way) can't be regenerated$/.exec(s);
   if (m && prev?.kind === "Destroy") {
     steps[steps.length - 1] = { ...prev, noRegenerate: true };
     return;
@@ -1158,6 +1505,36 @@ function parseSentence(sentence: string, ctx: ParseCtx): Effect {
       return { kind: "UnlessPays", payer, cost, effect };
     }
     return manual(s);
+  }
+  if (s === "Your opponents can't cast spells this turn")
+    return { kind: "CantCastThisTurn", who: "opponents" };
+  m = /^Your opponents can't cast (\w+) spells this turn$/.exec(s);
+  if (m) {
+    const f = parseFilter(`${m[1] as string} spells`, "stack");
+    if (f !== null && f.zone === "stack") return { kind: "CantCastThisTurn", who: "opponents", spells: f };
+  }
+  m = /^You get an emblem with "([^"]+)"$/.exec(s);
+  if (m) return { kind: "CreateEmblem", player: { kind: "You" }, abilities: [m[1] as string] };
+  m = /^You and (target opponent|target player) each (draw (?:a card|\w+ cards))$/.exec(s);
+  if (m) {
+    const other = parsePlayerRef(m[1] as string, ctx);
+    const you = parseVerbPhrase(m[2] as string, { kind: "You" }, ctx);
+    const them = other === null ? null : parseVerbPhrase(m[2] as string, other, ctx);
+    if (you !== null && them !== null) return { kind: "Sequence", steps: [you, them] };
+  }
+  // "search …, then shuffle and you gain 1 life" (the bridge lands)
+  m = /^(.+, then shuffle) and (you gain \d+ life)$/.exec(s);
+  if (m) {
+    const first = parseBody(m[1] as string, ctx);
+    const second = parseBody(m[2] as string, ctx);
+    if (first.kind !== "Manual" && second.kind !== "Manual")
+      return { kind: "Sequence", steps: [first, second] };
+  }
+  m = /^You may cast (?:(.+?) )?spells this turn as though they had flash$/.exec(s);
+  if (m) {
+    const f = parseFilter(`${m[1] === undefined ? "" : `${m[1]} `}spells`, "stack");
+    if (f !== null && f.zone === "stack")
+      return { kind: "FlashThisTurn", player: { kind: "You" }, spells: f };
   }
   m = MAY.exec(s);
   if (m) {

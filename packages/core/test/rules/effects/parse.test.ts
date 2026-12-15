@@ -257,12 +257,10 @@ describe("triggered abilities", () => {
   });
 
   it("CR 603.1: an unknown trigger condition is Manual but the effect still parses", () => {
-    const a = only(
-      "Whenever you tap a land for mana, add one mana of any type that land produced.",
-      "Enchantment",
-    );
+    const a = only("Whenever an opponent commits a crime, draw a card.", "Enchantment");
     if (a.kind !== "Triggered") throw new Error(a.kind);
     expect(a.trigger.kind).toBe("Manual");
+    expect(a.effect.kind).toBe("Draw");
     expect(a.partial).toBe(true);
   });
 });
@@ -784,12 +782,13 @@ describe("review fixes: who acts, how many modes, what X is", () => {
     });
   });
 
-  it("CR 107.3: X from a sacrificed creature's power is not guessed (Ghoulcaller Gisa stays Manual)", () => {
+  it("CR 107.3 / 608.2h: X from a sacrificed creature's power is bound to that creature, never guessed (Ghoulcaller Gisa)", () => {
     const a = only(
       "{B}, {T}, Sacrifice another creature: Create X 2/2 black Zombie creature tokens, where X is the sacrificed creature's power.",
       "Legendary Creature — Human Wizard",
     );
-    expect(a.partial).toBe(true);
+    // the engine passes the sacrificed creature's last known information as EffectContext.paidLki (T-166b)
+    expect(a).toMatchObject({ partial: false, effect: { count: { kind: "Sacrificed", stat: "power" } } });
   });
 
   it("CR 107.3: {X} in an 'unless' cost is bound to its definition (Esper Sentinel)", () => {
