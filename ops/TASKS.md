@@ -1585,3 +1585,37 @@ done = merged to main and reviewed by a different agent. Docs: docs/rules/*.md, 
 - T-143 session layer; T-175 engine + bots in the session (lobby rule mode, add bots, away/stand-in); T-142 table screen /lab/table (the old connection test is now /lab/table/check): done. Visual review: independent score 7.6 before the last fix round, no independent re-score after it; CI axe/Lighthouse results for /lab/table not yet seen.
 - T-147, T-150, T-152, T-157, T-170 (brackets), T-173 (builder fixes + bracket picker, no screenshots of the two selects), T-178 (903.5e/903.11a deck validation), T-179 (CI fixes): done.
 - Open: T-181 independent visual re-review of /lab/table at 390/768/1440 both themes + Lighthouse; T-182 engine gaps list (docs/rules/engine-gaps.md B/C items: triggers with no engine event, alternative costs/convoke/delve, spell copies, extra combats); T-183 effects coverage beyond 58%; T-184 dedicated scry/search/may screens and engine refusal messages with CR numbers in the UI; T-185 spectators and host transfer; T-186 engine-vs-Forge cross-check; T-187 T-152 real-data gate (Meren 1000 vs 50 EUR +0.14 turns) and Thrasios 50 EUR 54 lands.
+
+
+### Cards, session 2026-12-15b
+
+### T-188 Flaky e2e on main (stale-deploy reload count, table target tap)
+phase: P8b · priority: 1 · deps: none · model: sonnet/medium · status: todo
+paths: apps/web/e2e/stale-deploy.spec.ts, apps/web/e2e/table.spec.ts, apps/web/playwright.config.ts (only if needed)
+goal: CI run 49501020858 on main failed two tests that passed one commit earlier (same code): `stale-deploy.spec.ts:94` (expected 2 page loads, got 1) and `table.spec.ts:296` (`targetTapped` false: the random game never offered a targeted spell). Make both deterministic, not retried.
+acceptance:
+- stale-deploy: find the race (read apps/web/src/lib stale-deploy code + the route handler in the test) and fix the test or the code so the reload count is stable; 10 consecutive local runs green.
+- table.spec: the phone-width target tap no longer depends on what the random game deals (seeded game, a fixed first hand, or a dedicated step that sets up a targeted spell); 5 consecutive local runs green.
+commands: PW_CHANNEL=chrome, hand-started preview (BASE_PATH=/edh-lab vite preview --port N), `pnpm --filter @edh-lab/web exec playwright test e2e/stale-deploy.spec.ts --repeat-each=10`; then pnpm check && pnpm test && pnpm build.
+notes: see ops/HANDOFF.md gotchas (Windows Playwright). Do not add blanket retries.
+
+### T-181 Visual re-review of /lab/table (independent)
+phase: P8b · priority: 1 · deps: none · model: sonnet/high (review) then sonnet/medium (fixes) · status: todo
+paths: review only: apps/web/src/lib/table/ui/**, apps/web/src/routes/lab/table/**; fixes: same plus apps/web/e2e/table.spec.ts
+goal: Score /lab/table (lobby, mulligan, board, stack, decision dialog, manual window, blockers, zone dialog, card sheet) at 390/768/1440, dark and light, with real art. 1-10 on hierarchy, typography, spacing/alignment, colour and MTG authenticity, states, responsiveness, polish. Pass = average >= 8, none < 7. Also axe (no serious/critical) and Lighthouse perf >= 90 / a11y >= 95 on the table route (CI only measures the home page: run Lighthouse locally on /lab/table lobby and on a started game, and extend scripts/ci/lighthouse.mjs to include /lab/table if cheap).
+acceptance:
+- written scores and a numbered issue list in docs/visual-review-table.md
+- all issues scoring < 8 fixed by a different agent, re-reviewed by a third pass
+commands: see T-188 commands for the Windows Playwright setup.
+
+### T-182a Engine: trigger events that have none (B items)
+phase: P8b · priority: 2 · deps: none · model: opus/high · status: todo
+paths: packages/core/src/engine/** (not bots/), packages/core/test/engine/**, docs/rules/engine-gaps.md, docs/rules/engine.md
+goal: docs/rules/engine-gaps.md open B items: engine events for discards, searches (library search), tapped/untapped, tapped for mana, cycled, counters put, class level, so triggers like "whenever you discard a card" (Archivist of Oghma-style, Waste Not, Rattlechains) fire at the moment of the event, not as a reminder when the permanent enters; and the monarch passing by combat damage (CR 726.2) updating the runtime's record.
+acceptance:
+- each new trigger event has a test whose title names its CR number (e.g. CR 701.8 discard, CR 701.19 search)
+- the old "reminder when it enters" path remains only for events still without an engine event
+- ENGINE_FUZZ=100 and EFFECTS_FUZZ=30 stay green; automated-resolution percentage in the fuzz does not drop
+- engine-gaps.md updated (items moved to Fixed)
+commands: pnpm --filter @edh-lab/core test; ENGINE_FUZZ=100 pnpm --filter @edh-lab/core test fuzz; pnpm check && pnpm test && pnpm build
+notes: real cards for tests: git fetch origin data --depth 1. Work additive; do not break the web adapter (apps/web/src/lib/table/engine) types.
