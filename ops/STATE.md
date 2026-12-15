@@ -15,7 +15,6 @@ Phase 4 done (Gate P4 PASSED 2026-12-06, nightly 47586012116). Phase 3 follow-up
 
 - F6: do one live Cardmarket Wants import with a double-faced card to confirm the export format (Gate P2 partial, non-blocking).
 
-- F13 (Phase 5): add the repository secret `CLAUDE_CODE_OAUTH_TOKEN` (repo Settings > Secrets > Actions) before the play guide can run in Actions (T-097). Non-blocking: code is built and tested with a mocked SDK.
 - T-029: need a real Delver Lens and Archidekt CSV export (or tell Claude where to find them) to confirm importer headers. Non-blocking.
 - Node 20 action deprecation warnings in workflows (non-blocking).
 
