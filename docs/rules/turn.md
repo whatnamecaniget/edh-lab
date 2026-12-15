@@ -26,7 +26,7 @@ their own turn is **800.4j**.
 | Untap        | no priority; runs straight into upkeep                                                                                                                      | 502.4                                      |
 | First draw   | two-player: starting player skips; multiplayer: nobody skips. `firstDraw: "startingPlayerSkips"` is a house-rule switch                                     | 103.8a, 103.8c                             |
 | Priority     | AP first each step and after each resolution; passes go clockwise; all pass in succession → resolve top or end step; any action resets the succession       | 117.3a–d, 117.4, 500.2                     |
-| Stack        | LIFO; caster keeps priority; `fizzle` when every target is illegal, partial illegality reported                                                             | 405.2, 405.5, 117.3c, 608.2b               |
+| Stack        | LIFO; two-step resolution; caster keeps priority; `fizzle` when every target is illegal, partial illegality reported                                        | 405.2, 405.5, 117.3c, 608.2b               |
 | Counter      | `counterObject` removes from the stack                                                                                                                      | 701.6a                                     |
 | Triggers     | wait until a player would get priority; nobody can act while they wait; APNAP order, each player orders their own                                           | 117.5, 603.3b, 405.3                       |
 | Timing       | sorcery speed = own turn + main phase + empty stack + priority; instants/flash with priority; split second; mana abilities                                  | 117.1a, 307.1, 702.8a, 702.61a–b, 605.3a–b |
@@ -52,17 +52,45 @@ their own turn is **800.4j**.
 
 ## Public API (`rules/turn/index.ts`)
 
-- Setup: `createTurnState({ seats, startingPlayer?, seed?, firstDraw?, maxHandSize? })`, `startGame`.
-- Priority/stack: `passPriority`, `pushToStack`, `castSpell`, `activateAbility`, `playLand`,
-  `resolveTop`, `counterObject`, `queueTriggers`, `stackPendingTriggers`, `advanceStep`.
-- Turn-based choices: `declareAttackers`, `declareBlockers`, `finishCleanup`; players: `eliminatePlayer`.
-- Hooks: `addExtraTurn`, `addExtraPhases`, `addSkip`/`removeSkip`, `grantExtraLandDrop`,
-  `setMaxHandSize`, `markAttacking`, `setCombatFirstStrike`, `addMana`, `spendMana`, `setManaRetention`.
-- Queries: `canCastNow`, `canPlayLand`, `canActivate`, `whoActs`, `currentStep`, `isMainPhase`,
-  `isPrecombatMain`, `apnapOrder`, `livingPlayers`, `nextPlayerAfter`, `topOfStack`,
-  `triggerOrderNeeded`, `defendingPlayers`, `manaPool`.
-- Cards: `castSpeedsOf(card)` gives each castable face's timing (instant/sorcery/land, conditional flash
-  flagged) from real oracle text; `faceHasFlash(text)`.
+Every exported function throws only `TurnRuleError` (`rule` = CR number, or `""` for malformed input),
+whatever it is given: the state's shape is checked first, every argument is validated (whole non-negative
+counts, known enum values, seated player ids, plain-JSON payloads, ids like `__proto__` refused, records
+read with `Object.hasOwn`), and a fuzz test drives every function with garbage.
+
+**Player actions** act for one player and check that this player may act now. The engine calls them for a
+relayed message only after authenticating its sender, passing the sender as `player`:
+`passPriority`, `castCard` (timing read from the card with `castSpeedsOf`, so the speed never comes from the
+message), `castSpell` (timing supplied by the engine), `activateAbility`, `playLand`, `pushToStack` (owner
+always = controller), `declareAttackers`, `declareBlockers`, `submitTriggerOrder`.
+
+**Engine functions** are the engine's own steps and must never take values from a relayed message:
+`createTurnState`, `startGame`, `advanceStep`, `resolveTop`, `finishResolution`, `putOnStack` (copies,
+storm, cascade, cast-without-paying during a resolution, for any player; owner trusted), `counterObject`,
+`queueTriggers`, `stackPendingTriggers`, `finishCleanup`, `eliminatePlayer`, and the effect hooks
+`addExtraTurn`, `addExtraPhases`, `addSkip`/`removeSkip`, `grantExtraLandDrop`, `setMaxHandSize`,
+`markAttacking`, `setCombatFirstStrike`, `addMana`, `spendMana`, `setManaRetention`.
+
+**Queries:** `canCastNow`, `canPlayLand`, `canActivate` (verdicts with CR numbers), `whoActs`,
+`triggerOrderNeeded`, `currentStep`, `currentPhase`, `isMainPhase`, `isPrecombatMain`, `apnapOrder`,
+`livingPlayers`, `isInGame`, `nextPlayerAfter`, `topOfStack`, `defendingPlayers`, `manaPool`, `manaTotal`,
+`castSpeedsOf`, `faceHasFlash`.
+
+## Engine loop
+
+1. Apply the events each call returns.
+2. **Resolution is two steps.** When all players pass (or `resolveTop`), the top object leaves the stack and
+   `awaiting` becomes `{ kind: "resolving", object, fizzled }`; nobody has priority (CR 117.2e). The engine
+   applies the effect, may `putOnStack` copies or cast spells for any player (CR 707.10), may `counterObject`,
+   queues triggers, then calls `finishResolution`: only then does the active player get priority (CR 117.3b).
+3. **Triggers.** `queueTriggers` as they trigger. Each player with two or more orders their own with
+   `submitTriggerOrder` (stored in `triggerOrders`; a new trigger for that player asks again). `whoActs`
+   reports `orderTriggers` with those players, then `stackTriggers`; the engine calls
+   `stackPendingTriggers` (APNAP, CR 603.3b). Targets and modes for each trigger are chosen as it goes on
+   the stack (CR 603.3c, 603.3d): the engine asks the controller before calling, and passes them in.
+4. **Cleanup.** Perform the discard and damage removal, queue triggers, then `finishCleanup`.
+5. **Leaving.** `eliminatePlayer` reports each removed stack object with its CR 800.4a fate: `leftGame`
+   (a card the leaver owns), `ceasedToExist` (their abilities and copies), `exiled` (spells they controlled
+   but didn't own). If the leaver held priority, the next player in the game gets it and the passes start over.
 
 ## Known gaps
 

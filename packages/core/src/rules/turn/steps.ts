@@ -3,7 +3,7 @@
  * in turn order with extra turns and skips (CR 500.7–500.11, 103.8), and the data hooks effects use.
  */
 import { createRng } from "../../sim/rng.ts";
-import { TurnRuleError } from "./errors.ts";
+import { malformed, TurnRuleError } from "./errors.ts";
 import { emptyManaPools } from "./mana.ts";
 import { firstToAct, inApnapOrder, isInGame, nextPlayerAfter } from "./order.ts";
 import type {
@@ -21,6 +21,7 @@ import type {
   TurnResult,
   TurnState,
 } from "./types.ts";
+import { checkCount, checkCtx, checkId, checkPlayer, checkStringArray, isRecord, own } from "./validate.ts";
 
 /** CR 500.1, 501–514: the steps of each phase, in order. */
 export const PHASE_STEPS: Readonly<Record<PhaseKind, readonly StepKind[]>> = {
@@ -70,15 +71,22 @@ function blankTurn(active: PlayerId): TurnInfo {
 
 /** A new game, before the first turn. Call startGame to begin it. */
 export function createTurnState(opts: CreateTurnStateOptions): TurnState {
-  const seats = [...opts.seats];
-  if (seats.length < 2) throw new TurnRuleError("A game needs at least two players", "102.1");
+  if (!isRecord(opts)) malformed("options must be an object");
+  const seats = checkStringArray(opts.seats, "seats");
+  if (seats.length < 2 || seats.length > 16) throw new TurnRuleError("A game needs 2 to 16 players", "102.1");
   if (new Set(seats).size !== seats.length) throw new TurnRuleError("Seat ids must be distinct", "102.1");
+  if (opts.seed !== undefined && (typeof opts.seed !== "number" || !Number.isFinite(opts.seed)))
+    malformed("seed must be a finite number");
   let starting = opts.startingPlayer;
   if (starting === undefined) starting = seats[createRng(opts.seed ?? 0).int(seats.length)] as PlayerId;
+  starting = checkId(starting, "startingPlayer");
   if (!seats.includes(starting)) throw new TurnRuleError(`${starting} is not seated`, "103.1");
+  const firstDraw = opts.firstDraw ?? "auto";
+  if (firstDraw !== "auto" && firstDraw !== "startingPlayerSkips" && firstDraw !== "nobodySkips")
+    malformed("firstDraw must be auto, startingPlayerSkips or nobodySkips");
   const options: TurnOptions = {
-    firstDraw: opts.firstDraw ?? "auto",
-    defaultMaxHandSize: opts.maxHandSize ?? 7,
+    firstDraw,
+    defaultMaxHandSize: opts.maxHandSize === undefined ? 7 : checkCount(opts.maxHandSize, "maxHandSize"),
   };
   return {
     v: 1,
@@ -94,6 +102,7 @@ export function createTurnState(opts: CreateTurnStateOptions): TurnState {
     passed: [],
     stack: [],
     pendingTriggers: [],
+    triggerOrders: {},
     awaiting: null,
     extraTurns: [],
     skips: [],
@@ -106,7 +115,8 @@ export function createTurnState(opts: CreateTurnStateOptions): TurnState {
 }
 
 /** CR 103.8: the starting player takes their first turn. Runs untap and stops in upkeep with priority. */
-export function startGame(state: TurnState, ctx: TurnContext = {}): TurnResult {
+export function startGame(state: TurnState, context?: TurnContext): TurnResult {
+  const ctx = checkCtx(context);
   if (state.turn.number !== 0) throw new TurnRuleError("The game has already started", "103.8");
   const events: TurnEvent[] = [{ type: "gameStart", startingPlayer: state.startingPlayer }];
   const s = beginNextTurn(state, events, ctx);
@@ -212,8 +222,8 @@ function givePriority(state: TurnState, events: TurnEvent[]): TurnState {
 }
 
 function maxHandSizeOf(state: TurnState, player: PlayerId): number | null {
-  const own = state.maxHandSize[player];
-  return own === undefined ? state.options.defaultMaxHandSize : own;
+  const mine = own(state.maxHandSize, player);
+  return mine === undefined ? state.options.defaultMaxHandSize : mine;
 }
 
 /**
@@ -260,7 +270,7 @@ function enterStep(
       return { state: givePriority(s, events), stop: true };
     case "cleanup": {
       const maxHandSize = here ? maxHandSizeOf(s, active) : null;
-      const hand = ctx.handSizes?.[active];
+      const hand = ctx.handSizes ? own(ctx.handSizes, active) : undefined;
       const discard = !here
         ? 0
         : hand === undefined
@@ -391,7 +401,7 @@ function beginNextTurn(state: TurnState, events: TurnEvent[], ctx: TurnContext):
     s = {
       ...s,
       turn: { ...blankTurn(player), number, extra, phaseIndex: 0, step: "untap" },
-      turnsTaken: { ...s.turnsTaken, [player]: (s.turnsTaken[player] ?? 0) + 1 },
+      turnsTaken: { ...s.turnsTaken, [player]: (own(s.turnsTaken, player) ?? 0) + 1 },
       priority: null,
       passed: [],
       awaiting: null,
@@ -418,7 +428,8 @@ export function endStepAndAdvance(state: TurnState, events: TurnEvent[], ctx: Tu
  * Ends the current step on demand (e.g. the table agreed to move on, or a "resolve manually" flow).
  * Refused while anything is on the stack, a choice is awaited, or triggers wait (CR 500.2, 117.5).
  */
-export function advanceStep(state: TurnState, ctx: TurnContext = {}): TurnResult {
+export function advanceStep(state: TurnState, context?: TurnContext): TurnResult {
+  const ctx = checkCtx(context);
   if (state.gameOver) throw new TurnRuleError("The game is over", "104.1");
   if (state.turn.number === 0) throw new TurnRuleError("The game hasn't started", "103.8");
   if (state.stack.length > 0)
@@ -447,10 +458,12 @@ export function addExtraTurn(
   players: PlayerId | readonly PlayerId[],
   source?: string,
 ): TurnState {
-  const list = typeof players === "string" ? [players] : inApnapOrder(state, players);
+  const given = typeof players === "string" ? [players] : checkStringArray(players, "players");
+  for (const p of given) checkPlayer(state, p);
+  if (source !== undefined && typeof source !== "string") malformed("source must be a string");
+  const list = inApnapOrder(state, given);
   let s = state;
   for (const player of list) {
-    if (!isInGame(s, player)) continue;
     const [id, next] = newId(s, "x");
     s = { ...next, extraTurns: [...next.extraTurns, source ? { id, player, source } : { id, player }] };
   }
@@ -459,6 +472,12 @@ export function addExtraTurn(
 
 /** CR 500.8: adds phases directly after the current phase; the most recently added comes first. */
 export function addExtraPhases(state: TurnState, phases: readonly PhaseKind[]): TurnState {
+  if (!Array.isArray(phases) || phases.length === 0 || phases.length > 10)
+    malformed("phases must be a list of 1 to 10 phases");
+  for (const p of phases)
+    if (!(PHASES as readonly unknown[]).includes(p)) malformed(`unknown phase ${String(p)}`);
+  if (state.turn.phases.length + phases.length > 60)
+    throw new TurnRuleError("Too many extra phases", "500.8");
   const { phases: now, phaseIndex } = state.turn;
   const next = [...now.slice(0, phaseIndex + 1), ...phases, ...now.slice(phaseIndex + 1)];
   return withTurn(state, { phases: next });
@@ -466,33 +485,51 @@ export function addExtraPhases(state: TurnState, phases: readonly PhaseKind[]): 
 
 /** CR 500.11: registers a skip effect ("skip your next untap step", Necropotence's "skip your draw step"). */
 export function addSkip(state: TurnState, skip: Omit<SkipEffect, "id">): TurnState {
-  if (skip.uses !== "always" && (!Number.isInteger(skip.uses) || skip.uses < 1))
-    throw new TurnRuleError("A skip must apply at least once", "500.11");
+  if (!isRecord(skip)) malformed("skip must be an object");
+  const player = checkPlayer(state, skip.player);
+  if (!(SKIP_TARGETS as readonly unknown[]).includes(skip.what)) malformed("unknown skip target");
+  if (skip.uses !== "always") checkCount(skip.uses, "uses", 1);
+  if (skip.source !== undefined && typeof skip.source !== "string") malformed("source must be a string");
   if (skip.what === "turn" && skip.uses === "always")
     throw new TurnRuleError("An always-on turn skip would stop the game", "500.11");
   const [id, s] = newId(state, "k");
-  return { ...s, skips: [...s.skips, { ...skip, id }] };
+  const clean: SkipEffect =
+    skip.source === undefined
+      ? { id, player, what: skip.what, uses: skip.uses }
+      : { id, player, what: skip.what, uses: skip.uses, source: skip.source };
+  return { ...s, skips: [...s.skips, clean] };
 }
 
 export function removeSkip(state: TurnState, id: string): TurnState {
+  checkId(id, "skip id");
   return { ...state, skips: state.skips.filter((k) => k.id !== id) };
 }
 
 /** CR 305.2: "you may play an additional land this turn" (one-shot; continuous ones go in canPlayLand). */
 export function grantExtraLandDrop(state: TurnState, player: PlayerId, count = 1): TurnState {
-  const now = state.turn.extraLandDrops[player] ?? 0;
-  return withTurn(state, { extraLandDrops: { ...state.turn.extraLandDrops, [player]: now + count } });
+  const p = checkPlayer(state, player);
+  const n = checkCount(count, "count", 1);
+  const now = own(state.turn.extraLandDrops, p) ?? 0;
+  return withTurn(state, {
+    extraLandDrops: { ...state.turn.extraLandDrops, [p]: checkCount(now + n, "land drops") },
+  });
 }
 
 /** CR 402.2: a player's maximum hand size; null = no maximum hand size. */
 export function setMaxHandSize(state: TurnState, player: PlayerId, size: number | null): TurnState {
-  return { ...state, maxHandSize: { ...state.maxHandSize, [player]: size } };
+  const p = checkPlayer(state, player);
+  const n = size === null ? null : checkCount(size, "maximum hand size");
+  return { ...state, maxHandSize: { ...state.maxHandSize, [p]: n } };
 }
 
 /** CR 508.8: creatures put onto the battlefield attacking count as attackers for skipping purposes. */
 export function markAttacking(state: TurnState, defenders: readonly PlayerId[]): TurnState {
   const combat = state.turn.combat;
   if (!combat) throw new TurnRuleError("Not in combat", "506.1");
+  for (const d of checkStringArray(defenders, "defenders")) {
+    checkPlayer(state, d, "defender");
+    if (d === state.turn.active) throw new TurnRuleError("The active player can't be attacked", "506.2");
+  }
   const all = inApnapOrder(state, [...combat.defenders, ...defenders]);
   return withTurn(state, { combat: { ...combat, attackers: true, defenders: all } });
 }
@@ -501,7 +538,11 @@ export function markAttacking(state: TurnState, defenders: readonly PlayerId[]):
 export function setCombatFirstStrike(state: TurnState, firstStrike: boolean): TurnState {
   const combat = state.turn.combat;
   if (!combat) throw new TurnRuleError("Not in combat", "506.1");
+  if (typeof firstStrike !== "boolean") malformed("firstStrike must be true or false");
   return withTurn(state, { combat: { ...combat, firstStrike } });
 }
+
+const PHASES: readonly PhaseKind[] = ["beginning", "main", "combat", "ending"];
+const SKIP_TARGETS: readonly SkipTarget[] = [...PHASES, ...Object.values(PHASE_STEPS).flat(), "turn"];
 
 export { givePriority, newId, withTurn };

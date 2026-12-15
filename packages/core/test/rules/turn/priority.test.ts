@@ -4,14 +4,18 @@ import {
   activateAbility,
   castSpell,
   counterObject,
+  finishResolution,
   passPriority,
   playLand,
   pushToStack,
+  putOnStack,
   queueTriggers,
   resolveTop,
   stackPendingTriggers,
+  submitTriggerOrder,
   topOfStack,
   triggerOrderNeeded,
+  whoActs,
 } from "../../../src/rules/turn/index.ts";
 import { game, passRound, passUntil } from "./helpers.ts";
 
@@ -34,11 +38,10 @@ describe("priority and the stack", () => {
     expect(r.events[0]).toMatchObject({ type: "pushed" });
   });
 
-  it("CR 405.5, 117.4: responding with an instant; the stack resolves last in, first out", () => {
+  it("CR 405.5, 117.4, 608.1: responding with an instant; the stack resolves last in, first out", () => {
     let s = castSpell(mainA(), "A", { speed: "sorcery" }, spell("A", "Rampant Growth")).state;
     s = passPriority(s, "A").state;
     expect(s.priority).toBe("B");
-    // B responds: Counterspell targeting Rampant Growth.
     const target = s.stack[0]?.id as string;
     s = castSpell(
       s,
@@ -48,22 +51,78 @@ describe("priority and the stack", () => {
     ).state;
     expect(s.priority).toBe("B");
     expect(s.passed).toEqual([]);
-    // B, C, D, A pass in succession: the top object (Counterspell) resolves first.
-    const r = passRound(s);
-    const resolved = r.events.find((e) => e.type === "resolve");
-    expect(resolved).toMatchObject({ type: "resolve", object: { name: "Counterspell" } });
-    expect(
-      r.events.filter((e) => e.type === "priority").map((e) => e.type === "priority" && e.player),
-    ).toEqual(["C", "D", "A", "A"]);
-    // CR 117.3b: the active player gets priority after a resolution.
-    expect(r.state.priority).toBe("A");
-    // The engine applies Counterspell's effect.
+    for (const p of ["B", "C", "D"]) s = passPriority(s, p).state;
+    // The fourth pass in succession: the top object (Counterspell) starts resolving and nobody has priority.
+    const r = passPriority(s, "A");
+    expect(r.events).toEqual([
+      { type: "resolve", object: expect.objectContaining({ name: "Counterspell" }), illegalTargets: [] },
+    ]);
+    expect(r.state.priority).toBeNull();
+    expect(whoActs(r.state)).toMatchObject({ kind: "resolving", object: { name: "Counterspell" } });
+    expect(() => passPriority(r.state, "A")).toThrow(/resolving/);
+    // The engine applies Counterspell's effect, then finishes the resolution.
     const countered = counterObject(r.state, target);
     expect(countered.events).toEqual([
       { type: "countered", object: expect.objectContaining({ name: "Rampant Growth" }) },
     ]);
-    expect(countered.state.stack).toEqual([]);
-    expect(countered.state.turn.step).toBe("main");
+    const done = finishResolution(countered.state);
+    // CR 117.3b: the active player gets priority, after the effect was applied.
+    expect(done.events).toEqual([{ type: "priority", player: "A" }]);
+    expect(done.state.stack).toEqual([]);
+    expect(done.state.turn.step).toBe("main");
+  });
+
+  it("CR 707.10: during a resolution the engine can put copies on the stack for a non-active player", () => {
+    let s = mainA();
+    s = queueTriggers(s, [{ controller: "B", source: "storm", name: "Storm (Grapeshot)" }]).state;
+    s = stackPendingTriggers(s).state;
+    for (const p of ["A", "B", "C"]) s = passPriority(s, p).state;
+    s = passPriority(s, "D").state;
+    expect(s.awaiting?.kind).toBe("resolving");
+    // A player can't sneak a spell in while it resolves; the engine can add the storm copies.
+    expect(() => pushToStack(s, spell("B", "Bolt"))).toThrow();
+    for (let i = 0; i < 2; i++)
+      s = putOnStack(s, {
+        ...spell("B", "Grapeshot"),
+        copy: true,
+        targets: [{ kind: "player", id: "C" }],
+      }).state;
+    expect(s.stack.map((o) => [o.controller, o.owner, o.copy])).toEqual([
+      ["B", "B", true],
+      ["B", "B", true],
+    ]);
+    const done = finishResolution(s);
+    expect(done.state.priority).toBe("A");
+    expect(done.state.stack).toHaveLength(2);
+    expect(() => putOnStack(done.state, spell("Z", "x"))).toThrow(/800.4b/);
+  });
+
+  it("CR 608.2b: a fizzled object also waits for finishResolution before anyone gets priority", () => {
+    const s = castSpell(
+      mainA(),
+      "A",
+      { speed: "instant" },
+      spell("A", "Bolt", { targets: [{ kind: "object", id: "x" }] }),
+    ).state;
+    const r = resolveTop(s, { isTargetLegal: () => false });
+    expect(r.events).toEqual([{ type: "fizzle", object: expect.objectContaining({ name: "Bolt" }) }]);
+    expect(r.state.awaiting).toMatchObject({ kind: "resolving", fizzled: true });
+    expect(finishResolution(r.state).state.priority).toBe("A");
+  });
+
+  it("CR 108.3, 405.4: a player-side push can't choose an owner; the engine can for a stolen card", () => {
+    const pushed = pushToStack(mainA(), { ...spell("A", "Bolt"), owner: "C" });
+    expect(pushed.state.stack[0]?.owner).toBe("A");
+    const stolen = castSpell(mainA(), "A", { speed: "instant" }, spell("A", "Bolt"), { owner: "C" });
+    expect(stolen.state.stack[0]?.owner).toBe("C");
+  });
+
+  it("CR 117.4: activating a mana ability is an action, so it restarts the passes", () => {
+    let s = passPriority(mainA(), "A").state;
+    expect(s.passed).toEqual(["A"]);
+    s = activateAbility(s, "B", { speed: "instant", mana: true, source: "sol-ring" }, null).state;
+    expect(s.passed).toEqual([]);
+    expect(s.priority).toBe("B");
   });
 
   it("CR 117.4: an action between passes resets the succession, so the step does not end early", () => {
@@ -126,15 +185,51 @@ describe("priority and the stack", () => {
       { controller: "C", source: "c1", name: "C trigger" },
       { controller: "A", source: "a1", name: "A first" },
       { controller: "A", source: "a2", name: "A second" },
-      { controller: "B", source: "b1", name: "B trigger" },
+      { controller: "B", source: "b1", name: "B first" },
+      { controller: "B", source: "b2", name: "B second" },
     ]).state;
-    expect(triggerOrderNeeded(s)).toEqual(["A"]);
-    const ids = s.pendingTriggers.filter((t) => t.controller === "A").map((t) => t.id);
-    // A chooses to put "A second" on the stack first (bottom).
-    const r = stackPendingTriggers(s, { A: [ids[1] as string, ids[0] as string] });
-    expect(r.state.stack.map((o) => o.name)).toEqual(["A second", "A first", "B trigger", "C trigger"]);
+    expect(triggerOrderNeeded(s)).toEqual(["A", "B"]);
+    expect(whoActs(s)).toEqual({ kind: "orderTriggers", players: ["A", "B"] });
+    expect(() => stackPendingTriggers(s)).toThrow(/order/);
+    const idsOf = (p: string) => s.pendingTriggers.filter((t) => t.controller === p).map((t) => t.id);
+    const [a1, a2] = idsOf("A") as [string, string];
+    expect(() => submitTriggerOrder(s, "A", [a1])).toThrow(/order/);
+    expect(() => submitTriggerOrder(s, "D", [a1])).toThrow(/no waiting triggers/);
+    // Each player orders their own, separately: B first here, then A.
+    s = submitTriggerOrder(s, "B", idsOf("B")).state;
+    expect(whoActs(s)).toEqual({ kind: "orderTriggers", players: ["A"] });
+    s = submitTriggerOrder(s, "A", [a2, a1]).state;
+    expect(whoActs(s)).toEqual({ kind: "stackTriggers" });
+    const r = stackPendingTriggers(s);
+    expect(r.state.stack.map((o) => o.name)).toEqual([
+      "A second",
+      "A first",
+      "B first",
+      "B second",
+      "C trigger",
+    ]);
     expect(topOfStack(r.state)?.name).toBe("C trigger");
-    expect(() => stackPendingTriggers(s, { A: [ids[0] as string] })).toThrow(/order/);
+    expect(r.state.triggerOrders).toEqual({});
+  });
+
+  it("CR 603.3b: a new trigger for a player who already ordered asks them to order again", () => {
+    let s = queueTriggers(mainA(), [
+      { controller: "A", source: "a1", name: "one" },
+      { controller: "A", source: "a2", name: "two" },
+    ]).state;
+    s = submitTriggerOrder(
+      s,
+      "A",
+      s.pendingTriggers.map((t) => t.id),
+    ).state;
+    expect(triggerOrderNeeded(s)).toEqual([]);
+    s = queueTriggers(s, [{ controller: "A", source: "a3", name: "three" }]).state;
+    expect(triggerOrderNeeded(s)).toEqual(["A"]);
+    expect(stackPendingTriggers(s, { defaultOrder: true }).state.stack.map((o) => o.name)).toEqual([
+      "one",
+      "two",
+      "three",
+    ]);
   });
 
   it("CR 603.3b: APNAP order starts from the active player even when it is not the first seat", () => {

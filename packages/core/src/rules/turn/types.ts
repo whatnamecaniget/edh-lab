@@ -128,7 +128,12 @@ export type Awaiting =
       readonly player: PlayerId;
       readonly maxHandSize: number | null;
       readonly discard: number | null;
-    };
+    }
+  /**
+   * CR 608.2: the top object left the stack and is resolving. Nobody has priority (CR 117.2e). The engine applies
+   * its effect (and may put copies or cast spells with putOnStack, CR 707.10), then calls finishResolution.
+   */
+  | { readonly kind: "resolving"; readonly object: StackObject; readonly fizzled: boolean };
 
 export interface CombatInfo {
   /** CR 508.8: whether any creature was declared as an attacker (or put onto the battlefield attacking). */
@@ -155,7 +160,7 @@ export interface TurnInfo {
   /** Activations this turn by key "source#ability" (CR 602.5b, 606.3). */
   readonly activations: Readonly<Record<string, number>>;
   readonly combat: CombatInfo | null;
-  /** CR 514.3b: how many cleanup steps this turn has had. */
+  /** CR 514.3a: how many cleanup steps this turn has had. */
   readonly cleanupCount: number;
 }
 
@@ -189,6 +194,8 @@ export interface TurnState {
   /** Index 0 = bottom, last = top (CR 405.2). */
   readonly stack: readonly StackObject[];
   readonly pendingTriggers: readonly PendingTrigger[];
+  /** CR 603.3b: trigger orders players have submitted (bottom first), kept until the triggers are stacked. */
+  readonly triggerOrders: Readonly<Record<PlayerId, readonly string[]>>;
   readonly awaiting: Awaiting | null;
   readonly extraTurns: readonly ExtraTurn[];
   readonly skips: readonly SkipEffect[];
@@ -233,8 +240,17 @@ export type TurnEvent =
   | { readonly type: "fizzle"; readonly object: StackObject }
   /** CR 701.6a */
   | { readonly type: "countered"; readonly object: StackObject }
-  /** CR 800.4a: the object left the stack because its owner or controller left the game. */
-  | { readonly type: "removedFromStack"; readonly object: StackObject; readonly reason: "playerLeft" }
+  /**
+   * CR 800.4a: the object left the stack because its owner or controller left the game: a card the leaver owns
+   * leaves the game; an object not represented by a card (ability, copy) ceases to exist; anything else they
+   * controlled is exiled.
+   */
+  | {
+      readonly type: "removedFromStack";
+      readonly object: StackObject;
+      readonly reason: "playerLeft";
+      readonly fate: "leftGame" | "ceasedToExist" | "exiled";
+    }
   | { readonly type: "landPlayed"; readonly player: PlayerId }
   | { readonly type: "attackersDeclared"; readonly player: PlayerId; readonly defenders: readonly PlayerId[] }
   | { readonly type: "blockersDeclared"; readonly player: PlayerId }

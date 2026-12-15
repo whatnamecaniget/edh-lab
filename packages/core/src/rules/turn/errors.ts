@@ -1,10 +1,13 @@
 import type { Verdict } from "./types.ts";
 
-/** Thrown by a transition the rules don't allow. `rule` is the Comprehensive Rules number that forbids it. */
+/**
+ * Thrown by a transition the rules (or the input's shape) don't allow. `rule` is the Comprehensive Rules number
+ * that forbids it, or "" for malformed input that no rule covers.
+ */
 export class TurnRuleError extends Error {
   readonly rule: string;
   constructor(reason: string, rule: string) {
-    super(`${reason} (CR ${rule})`);
+    super(rule === "" ? reason : `${reason} (CR ${rule})`);
     this.name = "TurnRuleError";
     this.rule = rule;
   }
@@ -19,4 +22,9 @@ export function no(reason: string, rule: string): Verdict {
 /** Throws the verdict's reason when it is a no. */
 export function enforce(v: Verdict): void {
   if (!v.ok) throw new TurnRuleError(v.reason, v.rule);
+}
+
+/** Malformed input: a TurnRuleError with no rule number. */
+export function malformed(what: string): never {
+  throw new TurnRuleError(`Malformed input: ${what}`, "");
 }

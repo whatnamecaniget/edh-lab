@@ -9,6 +9,7 @@ import {
   createTurnState,
   declareAttackers,
   finishCleanup,
+  finishResolution,
   passPriority,
   startGame,
 } from "../../../src/rules/turn/index.ts";
@@ -30,7 +31,15 @@ export function passRound(state: TurnState, ctx?: TurnContext): TurnResult {
     const r = passPriority(s, p, ctx);
     s = r.state;
     events.push(...r.events);
-    if (r.events.some((e) => e.type !== "priority")) break;
+    if (r.events.some((e) => e.type !== "priority")) {
+      // The engine applies the resolving object here, then hands priority back (CR 117.3b).
+      if (s.awaiting?.kind === "resolving") {
+        const f = finishResolution(s);
+        s = f.state;
+        events.push(...f.events);
+      }
+      break;
+    }
   }
   return { state: s, events };
 }
@@ -40,6 +49,7 @@ export function autoGate(state: TurnState, ctx?: TurnContext): TurnResult | null
   const a = state.awaiting;
   if (a?.kind === "declareAttackers") return declareAttackers(state, a.player, { defenders: [] });
   if (a?.kind === "cleanup") return finishCleanup(state, {}, ctx);
+  if (a?.kind === "resolving") return finishResolution(state);
   return null;
 }
 

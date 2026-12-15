@@ -4,7 +4,9 @@
  */
 import type { CardFace, CompactCard } from "../../card.ts";
 import { cardFaces, rulesLines } from "../../card-helpers.ts";
+import { malformed } from "./errors.ts";
 import type { Speed } from "./types.ts";
+import { isRecord } from "./validate.ts";
 
 export interface FaceSpeed {
   readonly face: string;
@@ -19,6 +21,7 @@ const EVERY_FACE = new Set(["split", "modal_dfc", "adventure", "prepare"]);
 
 /** CR 702.8a: whether a face has the flash keyword itself (a keyword line, not "Flashback", not "have flash"). */
 export function faceHasFlash(text: string): boolean {
+  if (typeof text !== "string") malformed("text must be a string");
   return rulesLines(text).some((line) =>
     line
       .split(/[,;]/)
@@ -41,7 +44,19 @@ function faceSpeed(face: CardFace): FaceSpeed {
  * 712.8b, 712.9, 716.3).
  */
 export function castSpeedsOf(card: CompactCard): FaceSpeed[] {
+  checkCard(card);
   const faces = cardFaces(card);
   const castable = EVERY_FACE.has(card.layout) ? faces : faces.slice(0, 1);
   return castable.map(faceSpeed);
+}
+
+const isFace = (f: unknown): boolean =>
+  isRecord(f) && typeof f.name === "string" && typeof f.type === "string" && typeof f.text === "string";
+
+/** Enough of the CompactCard shape for timing (name, layout, type, text, faces). */
+function checkCard(card: unknown): asserts card is CompactCard {
+  if (!isRecord(card) || !isFace(card) || typeof card.layout !== "string" || typeof card.mc !== "string")
+    malformed("not a card");
+  if (card.faces !== undefined && !(Array.isArray(card.faces) && card.faces.every(isFace)))
+    malformed("card faces have the wrong shape");
 }

@@ -2,10 +2,11 @@
  * Timing legality (CR 117.1, 304.1, 305, 307.1, 602.5, 605.3, 606.3, 702.8, 702.61): who may cast, play a land
  * or activate right now. Queries only; the matching transitions in priority.ts enforce the same verdicts.
  */
-import { no, OK } from "./errors.ts";
+import { malformed, no, OK } from "./errors.ts";
 import { isInGame } from "./order.ts";
 import { isMainPhase } from "./steps.ts";
 import type { PlayerId, Speed, TurnState, Verdict } from "./types.ts";
+import { checkCount, checkId, isRecord, own } from "./validate.ts";
 
 /** How a spell may be cast. "instant" covers instants, flash and "as though it had flash" effects. */
 export interface SpellTiming {
@@ -28,12 +29,46 @@ export interface AbilityTiming {
   readonly maxPerTurn?: number;
 }
 
+function checkSpeed(x: unknown): Speed {
+  if (x !== "instant" && x !== "sorcery") malformed("speed must be instant or sorcery");
+  return x;
+}
+
+export function checkSpellTiming(x: unknown): SpellTiming {
+  if (!isRecord(x)) malformed("spell timing must be an object");
+  return { speed: checkSpeed(x.speed) };
+}
+
+export function checkAbilityTiming(x: unknown): AbilityTiming {
+  if (!isRecord(x)) malformed("ability timing must be an object");
+  const out: { -readonly [K in keyof AbilityTiming]: AbilityTiming[K] } = {
+    speed: checkSpeed(x.speed),
+    source: checkId(x.source, "source"),
+  };
+  if (x.key !== undefined) out.key = checkId(x.key, "key");
+  for (const k of ["mana", "loyalty"] as const) {
+    if (x[k] === undefined) continue;
+    if (typeof x[k] !== "boolean") malformed(`${k} must be true or false`);
+    out[k] = x[k];
+  }
+  if (x.maxPerTurn !== undefined) out.maxPerTurn = checkCount(x.maxPerTurn, "maxPerTurn", 1);
+  return out;
+}
+
+export function checkLandOptions(x: unknown): LandOptions {
+  if (x === undefined) return {};
+  if (!isRecord(x)) malformed("land options must be an object");
+  return x.landsPerTurn === undefined ? {} : { landsPerTurn: checkCount(x.landsPerTurn, "landsPerTurn") };
+}
+
 export function activationKey(ability: AbilityTiming): string {
   return ability.loyalty ? `${ability.source}#loyalty` : `${ability.source}#${ability.key ?? "ability"}`;
 }
 
 /** The checks shared by every action that needs priority. */
 export function priorityGate(state: TurnState, player: PlayerId): Verdict {
+  checkId(player, "player");
+  if (!state.seats.includes(player)) malformed(`${player} is not seated at this table`);
   if (state.gameOver) return no("The game is over", "104.1");
   if (state.turn.number === 0) return no("The game hasn't started", "103.8");
   if (!isInGame(state, player)) return no(`${player} has left the game`, "800.4a");
@@ -41,6 +76,7 @@ export function priorityGate(state: TurnState, player: PlayerId): Verdict {
   if (a?.kind === "declareAttackers") return no("Attackers are being declared", "508.1");
   if (a?.kind === "declareBlockers") return no("Blockers are being declared", "509.1");
   if (a?.kind === "cleanup") return no("Nobody gets priority during cleanup", "514.3");
+  if (a?.kind === "resolving") return no("Nobody has priority while a spell or ability resolves", "117.2e");
   if (state.pendingTriggers.length > 0)
     return no("Waiting triggered abilities must go on the stack first", "117.5");
   if (state.priority === null) return no("Nobody has priority in the untap step", "502.4");
@@ -61,7 +97,8 @@ function sorceryTiming(state: TurnState, player: PlayerId, rule: string, what: s
 }
 
 /** CR 117.1a, 304.1, 307.1, 702.8a, 702.61a: can `player` cast a spell of this timing now? */
-export function canCastNow(state: TurnState, player: PlayerId, spell: SpellTiming): Verdict {
+export function canCastNow(state: TurnState, player: PlayerId, timing: SpellTiming): Verdict {
+  const spell = checkSpellTiming(timing);
   const gate = priorityGate(state, player);
   if (!gate.ok) return gate;
   if (splitSecondOnStack(state)) return no("A spell with split second is on the stack", "702.61a");
@@ -76,25 +113,27 @@ export interface LandOptions {
 }
 
 /** CR 305.1, 305.2, 505.6b: can `player` play a land now? (Special action: split second doesn't stop it.) */
-export function canPlayLand(state: TurnState, player: PlayerId, opts: LandOptions = {}): Verdict {
+export function canPlayLand(state: TurnState, player: PlayerId, options?: LandOptions): Verdict {
+  const opts = checkLandOptions(options);
   const gate = priorityGate(state, player);
   if (!gate.ok) return gate;
   const timing = sorceryTiming(state, player, "305.1", "Lands can be played");
   if (!timing.ok) return timing;
-  const allowed = (opts.landsPerTurn ?? 1) + (state.turn.extraLandDrops[player] ?? 0);
-  const played = state.turn.landsPlayed[player] ?? 0;
+  const allowed = (opts.landsPerTurn ?? 1) + (own(state.turn.extraLandDrops, player) ?? 0);
+  const played = own(state.turn.landsPlayed, player) ?? 0;
   if (played >= allowed)
     return no(`${player} has already played ${played} of ${allowed} land(s) this turn`, "305.2");
   return OK;
 }
 
 /** CR 117.1b, 602.5, 605.3a, 606.3, 702.61: can `player` activate this ability now? */
-export function canActivate(state: TurnState, player: PlayerId, ability: AbilityTiming): Verdict {
+export function canActivate(state: TurnState, player: PlayerId, timing: AbilityTiming): Verdict {
+  const ability = checkAbilityTiming(timing);
   const gate = priorityGate(state, player);
   if (!gate.ok) return gate;
   if (ability.mana) return OK;
   if (splitSecondOnStack(state)) return no("A spell with split second is on the stack", "702.61a");
-  const used = state.turn.activations[activationKey(ability)] ?? 0;
+  const used = own(state.turn.activations, activationKey(ability)) ?? 0;
   if (ability.loyalty) {
     const t = sorceryTiming(state, player, "606.3", "Loyalty abilities can be activated");
     if (!t.ok) return t;

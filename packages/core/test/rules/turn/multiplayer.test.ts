@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { NewStackObject, PlayerId, TurnEvent, TurnState } from "../../../src/rules/turn/index.ts";
 import {
+  activateAbility,
   addExtraTurn,
   apnapOrder,
   castSpell,
@@ -58,6 +59,7 @@ describe("four-player pod", () => {
       type: "removedFromStack",
       object: expect.objectContaining({ name: "Swan Song" }),
       reason: "playerLeft",
+      fate: "leftGame",
     });
     expect(r.state.stack.map((o) => o.name)).toEqual(["Blasphemous Act"]);
     expect(r.state.pendingTriggers).toEqual([]);
@@ -77,16 +79,47 @@ describe("four-player pod", () => {
     expect(turnStarts(next.events)).toEqual(["D"]);
   });
 
-  it("CR 800.4a: if everyone left to act has already passed when a player leaves, the top object resolves", () => {
+  it("CR 800.4a: when the player holding priority leaves, the next player gets it and the passes start over", () => {
+    let s = passUntil(game().state, "main", "B").state;
+    s = castSpell(s, "B", { speed: "sorcery" }, spell("B", "Cultivate")).state;
+    for (const p of ["B", "C", "D"]) s = passPriority(s, p).state;
+    expect(s.priority).toBe("A");
+    const r = eliminatePlayer(s, "A");
+    expect(r.events.some((e) => e.type === "resolve")).toBe(false);
+    expect(r.events).toContainEqual({ type: "priority", player: "B" });
+    expect(r.state.priority).toBe("B");
+    expect(r.state.passed).toEqual([]);
+    expect(r.state.stack.map((o) => o.name)).toEqual(["Cultivate"]);
+    // B, C and D must pass again before Cultivate resolves.
+    let t = passPriority(r.state, "B").state;
+    t = passPriority(t, "C").state;
+    expect(passPriority(t, "D").events.some((e) => e.type === "resolve")).toBe(true);
+  });
+
+  it("CR 800.4a: a leaving player's abilities cease to exist and spells they control but don't own are exiled", () => {
     let s = passUntil(game().state, "main", "A").state;
-    s = castSpell(s, "A", { speed: "sorcery" }, spell("A", "Cultivate")).state;
-    s = passPriority(s, "A").state;
-    s = passPriority(s, "B").state;
-    s = passPriority(s, "C").state;
-    expect(s.priority).toBe("D");
-    const r = eliminatePlayer(s, "D");
-    expect(r.events.some((e) => e.type === "resolve")).toBe(true);
-    expect(r.state.priority).toBe("A");
+    s = castSpell(s, "A", { speed: "instant" }, spell("A", "Stolen Bolt"), { owner: "B" }).state;
+    s = activateAbility(
+      s,
+      "A",
+      { speed: "instant", source: "jace" },
+      {
+        kind: "ability",
+        controller: "A",
+        source: "jace",
+        name: "Unsummon ability",
+        targets: [],
+      },
+    ).state;
+    s = castSpell(s, "A", { speed: "instant" }, spell("A", "Own Bolt")).state;
+    const fates = eliminatePlayer(s, "A").events.flatMap((e) =>
+      e.type === "removedFromStack" ? [[e.object.name, e.fate]] : [],
+    );
+    expect(fates).toEqual([
+      ["Stolen Bolt", "exiled"],
+      ["Unsummon ability", "ceasedToExist"],
+      ["Own Bolt", "leftGame"],
+    ]);
   });
 
   it("CR 800.4j: when the active player leaves during their own turn the turn finishes without them", () => {
@@ -121,7 +154,8 @@ describe("four-player pod", () => {
       { controller: "B", source: "b", name: "Here" },
     ]).state;
     expect(s.pendingTriggers.map((t) => t.name)).toEqual(["Here"]);
-    expect(whoActs(s)).toEqual({ kind: "orderTriggers", players: ["B"] });
+    // A single trigger needs no ordering: the engine just stacks it.
+    expect(whoActs(s)).toEqual({ kind: "stackTriggers" });
   });
 
   it("CR 800.4k: an extra turn of a player who left doesn't begin", () => {
