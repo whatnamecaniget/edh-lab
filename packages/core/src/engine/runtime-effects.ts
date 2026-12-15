@@ -14,6 +14,7 @@
  */
 import type { CompactCard } from "../card.ts";
 import * as fx from "../rules/effects/index.ts";
+import * as turn from "../rules/turn/index.ts";
 import { locate, pid, refuse, seatOf } from "./core.ts";
 import { commit, safeTable } from "./effects/commit.ts";
 import { type Flags, type PendingEffect, readData, turnNumber, writeData } from "./effects/data.ts";
@@ -438,7 +439,7 @@ function resolve(state: GameState, d: StackDetail, kit: RuntimeKit): Resolution 
   }
   if (d.kind === "spell" && d.effect === "permanent") return enterWithReplacements(state, d, kit);
   const plan = planFor(state, d);
-  if (!plan || isWhollyManual(plan.ability)) return kit.defaultResolve(state, d);
+  if (!plan || isWhollyManual(plan.ability)) return counterAbility(state, d, kit) ?? kit.defaultResolve(state, d);
   let g = state;
   if (plan.once) {
     // "This ability triggers only once each turn." (its own text; checked when it triggers too, CR 603.2)
@@ -454,6 +455,37 @@ function resolve(state: GameState, d: StackDetail, kit: RuntimeKit): Resolution 
   const before = toWorld(g);
   const r = fx.resolveAbility(before, plan.ability, plan.ctx);
   return step(g, kit, d, before, r, plan.ctx, plan);
+}
+
+/**
+ * CR 701.6a: "Counter target activated or triggered ability." (Stifle, Tale's End, Disallow) — a spell whose
+ * whole text is that one sentence. The interpreter leaves it Manual and a manual window can't take an
+ * ability off the stack, so the engine counters the chosen stack objects itself (a spell: its card goes to
+ * its owner's graveyard and the engine removes it). Null: not such a spell.
+ */
+function counterAbility(g: GameState, d: StackDetail, kit: RuntimeKit): Resolution | null {
+  if (d.kind !== "spell" || !g.turn) return null;
+  const text = d.text.replace(/\s*\([^)]*\)/g, "").trim();
+  if (!/^counter target [^.]*\b(?:activated|triggered) abilit(?:y|ies)[^.]*\.$/i.test(text)) return null;
+  const chosen = Object.values(d.targets).flatMap((list) => list.flatMap((ch) => ("stack" in ch ? [ch.stack] : [])));
+  if (chosen.length === 0) return null;
+  let state = g;
+  const events: EventDraft[] = [];
+  for (const sid of chosen) {
+    const target = state.stack[sid];
+    const t = state.turn;
+    if (!target || !t || !t.stack.some((o) => o.id === sid)) continue;
+    if (target.kind === "ability") {
+      const { [sid]: _gone, ...rest } = state.stack;
+      state = { ...state, turn: turn.counterObject(t, sid).state, stack: rest };
+    } else {
+      const w = locate(state.table, target.card);
+      if (w?.zone !== "stack") continue;
+      state = kit.table(state, { type: "move", cards: [target.card], to: { zone: "graveyard" } }, d.controller);
+    }
+    events.push({ kind: "counter", text: `${target.name} is countered.`, seat: d.controller, cr: "701.6a" });
+  }
+  return { state, decisions: [], events };
 }
 
 /** A permanent spell enters (engine), then its "enters with counters" replacements (CR 614.1c, 122.6). */

@@ -216,8 +216,7 @@ describe("corpus: stack and priority", () => {
     expect(bf(s, 1)).not.toContain("Bird");
   });
 
-  // GAP: countering an ability is a manual clause and the window can't remove an ability from the stack
-  it.fails("CR 701.6a: Counterspell can't target a triggered ability; Stifle can and the trigger does nothing", () => {
+  it("CR 701.6a: Counterspell can't target a triggered ability; Stifle can and the trigger does nothing", () => {
     let s = board([
       {
         commander: "Meren of Clan Nel Toth",
@@ -293,8 +292,7 @@ describe("corpus: stack and priority", () => {
     expect(gy(s, 1)).toEqual(["Unsummon"]);
   });
 
-  // GAP: countering an ability is a manual clause and the window can't remove an ability from the stack
-  it.fails("CR 701.6a: Tale's End counters an activated ability (Prodigal Sorcerer's ping)", () => {
+  it("CR 701.6a: Tale's End counters an activated ability (Prodigal Sorcerer's ping)", () => {
     let s = board([
       U({ battlefield: ["Prodigal Sorcerer"] }),
       U({ hand: ["Tale's End"], battlefield: ["Island", "Island"] }),
