@@ -20,10 +20,12 @@ export interface ParseCtx {
   x: Amount | null;
   /** The player subject of the last clause, carried into "…, then discards two cards" / "… and loses 2 life". */
   subject: Ref | null;
+  /** Who an imperative clause addresses: "you" normally, "that player" inside "Its controller may …". */
+  actor: Ref | null;
 }
 
 export function newCtx(it: Ref | null = null, player: Ref | null = null, spell = false): ParseCtx {
-  return { nextSlot: 0, it, player, spell, x: null, subject: null };
+  return { nextSlot: 0, it, player, spell, x: null, subject: null, actor: null };
 }
 
 /** "any number of" targets. */
@@ -223,7 +225,6 @@ function possessive(word: string, ctx: ParseCtx): Ref | null {
   if (word === "~'s") return { kind: "Self" };
   if (word === "its" || word === "that creature's" || word === "that card's" || word === "that spell's")
     return ctx.it;
-  if (word === "the sacrificed creature's") return ctx.it;
   return null;
 }
 
@@ -231,10 +232,7 @@ function possessive(word: string, ctx: ParseCtx): Ref | null {
 export function parseEqualTo(text: string, ctx: ParseCtx): Amount | null {
   const t = text.trim();
   let m: RegExpExecArray | null;
-  m =
-    /^(~'s|its|that creature's|that card's|that spell's|the sacrificed creature's) (power|toughness|mana value)$/.exec(
-      t,
-    );
+  m = /^(~'s|its|that creature's|that card's|that spell's) (power|toughness|mana value)$/.exec(t);
   if (m) {
     const of = possessive(m[1] as string, ctx);
     if (of === null) return null;

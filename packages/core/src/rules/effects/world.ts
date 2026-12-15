@@ -2,7 +2,7 @@
  * The small structural world the effect interpreter works on (T-166). An engine adapts its table state to
  * this shape and back. Everything is plain JSON; nothing is mutated (every change returns a new world).
  */
-import type { CardType, Duration, Effect, Zone } from "./types.ts";
+import type { CardType, Duration, Effect, Filter, Zone } from "./types.ts";
 
 export interface WPump {
   readonly power: number;
@@ -12,6 +12,7 @@ export interface WPump {
 }
 
 export interface WObject {
+  /** Changes on every zone change (CR 400.7); see the ZoneChange event. */
   readonly id: string;
   readonly name: string;
   readonly owner: string;
@@ -54,6 +55,11 @@ export interface WObject {
   /** Impulse draw: the player may play this card from exile until the given time. */
   readonly playableBy?: { readonly player: string; readonly until: "EndOfTurn" | "NextTurn" };
   readonly uncounterable?: boolean;
+  /**
+   * Set by the engine while a prevention shield covers this permanent ("prevent all damage that would be dealt
+   * to …", CR 615). The interpreter prevents all damage to it; other prevention is the engine's job.
+   */
+  readonly preventDamage?: boolean;
 }
 
 export interface WPlayer {
@@ -75,6 +81,10 @@ export interface WPlayer {
   readonly drewFromEmpty?: boolean;
   /** Has left the game (CR 800.4a). */
   readonly lost?: boolean;
+  /** Player keywords from effects: "hexproof", "shroud", "protection from everything" (CR 702.11c, 702.16b). */
+  readonly keywords?: readonly string[];
+  /** Set by the engine while all damage to this player is prevented (CR 615). */
+  readonly preventDamage?: boolean;
 }
 
 export interface EffectWorld {
@@ -111,12 +121,23 @@ export interface EffectContext {
   readonly division?: Readonly<Record<string, number>>;
   /** Seed for random choices (random discard, shuffles). */
   readonly seed?: number;
+  /**
+   * The amount of the trigger event ("Whenever you gain life, … loses that much life": the life gained; damage
+   * dealt; counters put). "that much" in the first step reads it.
+   */
+  readonly eventAmount?: number;
 }
 
 export type GameEvent =
   | {
       readonly kind: "ZoneChange";
+      /** The id before the move; it no longer exists in the world. */
       readonly id: string;
+      /**
+       * CR 400.7: the object in the new zone is a new object with this new id. The engine owns ids: it should
+       * re-key anything that tracks the card (its own maps, pending triggers that look back) by this event.
+       */
+      readonly newId: string;
       readonly from: Zone;
       readonly to: Zone;
       readonly cause: string;
@@ -178,6 +199,12 @@ export type Decision =
       readonly min: number;
       readonly max: number;
       readonly tapped?: boolean;
+      /** Batch choices (CR 101.4): objects earlier players chose; nothing happens until the last player chooses. */
+      readonly held?: readonly string[];
+      /** Players still to choose after this one, in APNAP order. */
+      readonly remaining?: readonly string[];
+      readonly filter?: Filter;
+      readonly count?: number;
     }
   | {
       readonly kind: "ChooseMana";

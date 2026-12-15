@@ -798,11 +798,10 @@ function parseVerbPhrase(vp: string, player: Ref, ctx: ParseCtx, imperative = fa
   m = /^untap up to (one|two|three|four|five) (.+)$/.exec(v);
   if (m && !/target/.test(v)) {
     const count = parseNumber(m[1] as string);
-    const f = parseFilter((m[2] as string).replace(/^(?:other )?/, (x) => x));
-    if (count !== undefined && f !== null) {
-      const filter = f.controller === undefined ? { ...f, controller: "you" as const } : f;
-      return { kind: "Untap", what: { kind: "Choose", filter, count, upTo: true } };
-    }
+    const f = parseFilter(m[2] as string);
+    // "Untap up to three lands": any lands, not only yours (CR 701.26b)
+    if (count !== undefined && f !== null)
+      return { kind: "Untap", what: { kind: "Choose", filter: f, count, upTo: true } };
   }
   m = /^double the number of (\S+) counters on (~|it|target creature)$/.exec(v);
   if (m) {
@@ -967,8 +966,9 @@ function parseClauseInner(s: string, ctx: ParseCtx, subject?: Ref): Effect | nul
     return parseVerbPhrase(split.vp, split.player, ctx);
   });
   if (viaSubject !== null) return viaSubject;
-  ctx.subject = { kind: "You" };
-  return attempt(ctx, () => parseVerbPhrase(lower, { kind: "You" }, ctx, true));
+  const actor: Ref = ctx.actor ?? { kind: "You" };
+  ctx.subject = actor;
+  return attempt(ctx, () => parseVerbPhrase(lower, actor, ctx, true));
 }
 
 /** A continuation clause ("discards two cards"): its own subject, else the previous clause's subject. */
@@ -1144,6 +1144,11 @@ function parseSentence(sentence: string, ctx: ParseCtx): Effect {
     if (payer !== null) {
       const costText = m[3] as string;
       const cost = parseCost(/life$/.test(costText) ? `Pay ${costText}` : costText, ctx);
+      if (cost.mana.includes("{X}")) {
+        // X in an "unless" cost must be defined by the text ("where X is …"); never a chosen X
+        if (ctx.x === null) return manual(s);
+        return { kind: "UnlessPays", payer, cost, effect, x: ctx.x };
+      }
       return { kind: "UnlessPays", payer, cost, effect };
     }
     return manual(s);
@@ -1151,16 +1156,23 @@ function parseSentence(sentence: string, ctx: ParseCtx): Effect {
   m = MAY.exec(s);
   if (m) {
     const who = parsePlayerRef((m[1] as string).toLowerCase(), ctx);
-    if (who !== null) {
-      const effect = parseBody((m[2] as string).trim(), ctx);
-      return { kind: "Optional", who, effect };
-    }
+    const body = (m[2] as string).trim();
+    // "each player may …" asks every player: not modelled, so Manual
+    if (who === null || who.kind === "Players") return manual(s);
+    if (who.kind === "You") return { kind: "Optional", who, effect: parseBody(body, ctx) };
+    // "Its controller may search their library …": the imperative addresses that player; "you" would be ambiguous
+    if (/\b(?:you|your)\b/i.test(body)) return manual(s);
+    const saved = ctx.actor;
+    ctx.actor = who;
+    const effect = parseBody(body, ctx);
+    ctx.actor = saved;
+    return { kind: "Optional", who, effect };
   }
   return parseBody(s, ctx);
 }
 
 const MODAL =
-  /^[Cc]hoose (one|two|three|one or both|one or more|any number|up to one|up to two|up to three)(?: or more)? —\s*\n?((?:•[^\n]*\n?)+)$/;
+  /^[Cc]hoose (one or both|one or more|any number|up to one|up to two|up to three|one|two|three) —\s*\n?((?:•[^\n]*\n?)+)$/;
 
 function modalRange(word: string): { min: number; max: number } {
   switch (word) {
@@ -1178,7 +1190,10 @@ function modalRange(word: string): { min: number; max: number } {
       return { min: 0, max: 2 };
     case "up to three":
       return { min: 0, max: 3 };
+    case "any number":
+      return { min: 0, max: Number.MAX_SAFE_INTEGER };
     default:
+      // "one or more"
       return { min: 1, max: Number.MAX_SAFE_INTEGER };
   }
 }
@@ -1344,7 +1359,7 @@ export function parseEffect(text: string, ctx: ParseCtx): Effect {
       ctx.player = saved.player;
       return e;
     });
-    return { kind: "Modal", min, max, modes, texts };
+    return { kind: "Modal", min, max: Math.min(max, modes.length), modes, texts };
   }
   const sentences = splitSentences(t);
   const steps: Effect[] = [];

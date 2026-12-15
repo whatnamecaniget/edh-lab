@@ -8,12 +8,16 @@ export { type CoverageReport, foldPhrase, parserCoverage } from "./coverage.ts";
 export { parseCondition, parseEffect, parseMana, predefinedToken } from "./effect.ts";
 export { parseFilter } from "./filter.ts";
 export {
+  type ActivationState,
   apnapOrder,
   applyEffect,
+  canActivate,
+  conditionHolds,
   endTurnCleanup,
   keywordsOf,
   matchesFilter,
   powerOf,
+  resolveAbility,
   resolveDecision,
   toughnessOf,
 } from "./interpret.ts";

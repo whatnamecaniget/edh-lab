@@ -5,7 +5,17 @@
  * Effects outside the world model (copy a spell, transform, extra turns) are returned as actions.
  */
 import { createRng } from "../../sim/rng.ts";
-import type { Amount, Condition, Effect, Filter, ManaProduction, Ref, TokenSpec, Zone } from "./types.ts";
+import type {
+  Ability,
+  Amount,
+  Condition,
+  Effect,
+  Filter,
+  ManaProduction,
+  Ref,
+  TokenSpec,
+  Zone,
+} from "./types.ts";
 import type {
   Answer,
   Decision,
@@ -168,11 +178,12 @@ function allObjectsIn(run: Run, zone: Zone): MObject[] {
  * The object as the effect should see it: its last known information if it left the battlefield or the stack
  * during this effect (CR 608.2h), else its current state.
  */
-function known(run: Run, id: string): WObject {
-  const now = run.w.objects[id] as WObject;
+function known(run: Run, id: string): WObject | undefined {
+  const now = run.w.objects[id];
   const before = run.lki[id];
+  if (now === undefined) return before;
   if (before !== undefined && now.zone !== "battlefield" && now.zone !== "stack") return before;
-  return now;
+  return now as WObject;
 }
 
 function targetIds(
@@ -188,7 +199,8 @@ function targetIds(
       const ok =
         p.lost !== true &&
         ref.spec.players !== undefined &&
-        (ref.spec.players === "any" || id !== run.ctx.controller);
+        (ref.spec.players === "any" || id !== run.ctx.controller) &&
+        !untargetable(run, p.keywords ?? [], id === run.ctx.controller);
       if (ok) players.push(id);
       else run.log.push(`Target ${id} is no longer legal (CR 608.2b).`);
       continue;
@@ -197,12 +209,39 @@ function targetIds(
     if (
       o !== undefined &&
       ref.spec.filter !== undefined &&
-      matchesFilter(run.w as EffectWorld, o as WObject, ref.spec.filter, run.ctx)
+      matchesFilter(run.w as EffectWorld, o as WObject, ref.spec.filter, run.ctx) &&
+      !(
+        o.zone === "battlefield" &&
+        untargetable(run, keywordsOf(o as WObject), o.controller === run.ctx.controller)
+      )
     )
       objects.push(id);
     else run.log.push(`Target ${o?.name ?? id} is no longer legal (CR 608.2b).`);
   }
   return { objects, players };
+}
+
+/** The source's colours (its last known information if it has left its zone). */
+function sourceColours(run: Run): string {
+  return known(run, run.ctx.source)?.colours ?? "";
+}
+
+/** Protection from a colour or everything covers the source (CR 702.16a). */
+function protectedFrom(run: Run, keywords: readonly string[]): boolean {
+  if (keywords.includes("protection from everything")) return true;
+  const colours = sourceColours(run);
+  const names: Readonly<Record<string, string>> = { W: "white", U: "blue", B: "black", R: "red", G: "green" };
+  return [...colours].some((c) => keywords.includes("protection from " + (names[c] ?? "")));
+}
+
+/**
+ * CR 608.2b: on resolution a target is illegal if it can no longer be targeted: shroud (CR 702.18a),
+ * hexproof against an opponent's source (CR 702.11b), protection from the source (CR 702.16b).
+ */
+function untargetable(run: Run, keywords: readonly string[], ownedByController: boolean): boolean {
+  if (keywords.includes("shroud")) return true;
+  if (keywords.includes("hexproof") && !ownedByController) return true;
+  return protectedFrom(run, keywords);
 }
 
 function objectsOf(run: Run, ref: Ref): string[] {
@@ -262,7 +301,13 @@ function playersOf(run: Run, ref: Ref): string[] {
     case "DefendingPlayer":
       return run.ctx.defendingPlayer ? [run.ctx.defendingPlayer] : [];
     case "ControllerOf":
-      return [...new Set(objectsOf(run, ref.of).map((id) => known(run, id).controller))];
+      return [
+        ...new Set(
+          objectsOf(run, ref.of)
+            .map((id) => known(run, id)?.controller)
+            .filter((c): c is string => c !== undefined),
+        ),
+      ];
     case "OwnerOf":
       return [...new Set(objectsOf(run, ref.of).map((id) => (run.w.objects[id] as MObject).owner))];
     case "PlayerId":
@@ -328,7 +373,7 @@ function amountOf(run: Run, a: Amount): number {
 }
 
 /** Evaluates a condition; null for a Manual condition a person must judge. */
-function conditionHolds(run: Run, c: Condition): boolean | null {
+function holds(run: Run, c: Condition): boolean | null {
   const you = player(run, run.ctx.controller);
   switch (c.kind) {
     case "YouControl": {
@@ -394,12 +439,21 @@ function move(
   to: Zone,
   cause: string,
   opts: { tapped?: boolean; controller?: string; position?: "top" | "bottom" } = {},
-): void {
+): string {
   const o = run.w.objects[id];
-  if (o === undefined) return;
+  if (o === undefined) return id;
   const from = o.zone;
-  if (from === "battlefield" || from === "stack") run.lki[id] = clone(o) as WObject;
+  // CR 400.7: the object in the new zone is a new object with a new id; old ids (and targets) stop resolving
+  const newId = newObjectId(run, id);
+  if (from === "battlefield" || from === "stack") {
+    const snapshot = clone(o) as WObject;
+    run.lki[id] = snapshot;
+    run.lki[newId] = snapshot;
+  }
   removeFromZone(run, o);
+  delete run.w.objects[id];
+  o.id = newId;
+  run.w.objects[newId] = o;
   o.zone = to;
   o.tapped = to === "battlefield" ? opts.tapped === true : false;
   if (from === "battlefield" || to === "battlefield") {
@@ -415,16 +469,26 @@ function move(
     delete o.restrictions;
   }
   o.controller = to === "battlefield" ? (opts.controller ?? o.owner) : o.owner;
-  if (to === "battlefield") run.w.battlefield.push(id);
-  else if (to === "stack") run.w.stack.push(id);
+  if (to === "battlefield") run.w.battlefield.push(newId);
+  else if (to === "stack") run.w.stack.push(newId);
   else if (to === "library" || to === "hand" || to === "graveyard" || to === "exile") {
     const owner = player(run, o.owner);
     if (owner) {
-      if (to === "library" && opts.position !== "bottom") owner.library.unshift(id);
-      else owner[to].push(id);
+      if (to === "library" && opts.position !== "bottom") owner.library.unshift(newId);
+      else owner[to].push(newId);
     }
   }
-  run.events.push({ kind: "ZoneChange", id, from, to, cause });
+  run.events.push({ kind: "ZoneChange", id, newId, from, to, cause });
+  return newId;
+}
+
+/** A fresh id for an object after a zone change: the card's base id plus a counter ("bear" → "bear#7"). */
+function newObjectId(run: Run, id: string): string {
+  const base = id.split("#")[0] as string;
+  let n = run.w.nextId;
+  while (run.w.objects[base + "#" + n] !== undefined) n += 1;
+  run.w.nextId = n + 1;
+  return base + "#" + n;
 }
 
 // ------------------------------------------------------------------ damage
@@ -436,6 +500,21 @@ function dealDamage(run: Run, sourceId: string, to: string, amount: number): num
   const infect = kws.includes("infect");
   const wither = kws.includes("wither");
   const p = player(run, to);
+  const target = p === undefined ? run.w.objects[to] : undefined;
+  const shield = p !== undefined ? p.preventDamage === true : target?.preventDamage === true;
+  const protection = p !== undefined ? (p.keywords ?? []) : target ? keywordsOf(target as WObject) : [];
+  const srcColours = src?.colours ?? sourceColours(run);
+  const names: Readonly<Record<string, string>> = { W: "white", U: "blue", B: "black", R: "red", G: "green" };
+  const prot =
+    protection.includes("protection from everything") ||
+    [...srcColours].some((c) => protection.includes("protection from " + (names[c] ?? "")));
+  if (shield || prot) {
+    // CR 702.16e: protection prevents the damage; CR 615: an engine-set prevention shield does too
+    run.log.push(
+      "Damage to " + (target?.name ?? to) + " is prevented (" + (prot ? "CR 702.16e" : "CR 615") + ").",
+    );
+    return 0;
+  }
   if (p !== undefined) {
     if (p.lost === true) return 0;
     if (infect) p.counters.poison = (p.counters.poison ?? 0) + amount;
@@ -576,10 +655,12 @@ function toHandOrLibrary(
         );
       return { kind: "CommanderZone", player: o.owner, id, to, position };
     }
-    move(run, id, to, to === "hand" ? "bounce" : "library", {
+    const owner = o.owner;
+    const moved = move(run, id, to, to === "hand" ? "bounce" : "library", {
       position: position === "bottom" ? "bottom" : "top",
     });
-    if (to === "library" && position === "shuffle") shuffleLibrary(run, o.owner);
+    run.memo.previous.push(moved);
+    if (to === "library" && position === "shuffle") shuffleLibrary(run, owner);
   }
   return null;
 }
@@ -600,22 +681,75 @@ function draw(run: Run, pid: string, n: number): number {
       run.log.push(`${pid} tried to draw from an empty library (CR 704.5b).`);
       break;
     }
-    move(run, top, "hand", "draw");
-    run.events.push({ kind: "Drew", player: pid, id: top });
+    const drawnId = move(run, top, "hand", "draw");
+    run.events.push({ kind: "Drew", player: pid, id: drawnId });
     drawn += 1;
   }
   return drawn;
 }
 
-function discardIds(run: Run, pid: string, ids: readonly string[]): void {
-  for (const id of ids) {
-    move(run, id, "graveyard", "discard");
-    run.events.push({ kind: "Discarded", player: pid, id });
-  }
+function discardIds(run: Run, pid: string, ids: readonly string[]): string[] {
+  return ids.map((id) => {
+    const newId = move(run, id, "graveyard", "discard");
+    run.events.push({ kind: "Discarded", player: pid, id: newId });
+    return newId;
+  });
 }
 
-function sacrifice(run: Run, ids: readonly string[]): void {
-  for (const id of ids) move(run, id, "graveyard", "sacrifice");
+function sacrifice(run: Run, ids: readonly string[]): string[] {
+  return ids.map((id) => move(run, id, "graveyard", "sacrifice"));
+}
+
+/**
+ * "Each player sacrifices a creature" / "each opponent discards a card": every player chooses in APNAP order,
+ * then all chosen objects are sacrificed or discarded at the same time (CR 101.4). Players with no more
+ * candidates than required choose nothing. Returns the next player's decision, or null once all is done.
+ */
+function batchChoice(
+  run: Run,
+  purpose: "Sacrifice" | "Discard",
+  players: readonly string[],
+  filter: Filter | null,
+  n: number,
+  held: readonly string[],
+): Decision | null {
+  const chosen = [...held];
+  for (let i = 0; i < players.length; i++) {
+    const pid = players[i] as string;
+    const candidates =
+      purpose === "Discard"
+        ? [...(player(run, pid)?.hand ?? [])]
+        : allObjectsIn(run, "battlefield")
+            .filter(
+              (o) =>
+                o.controller === pid &&
+                filter !== null &&
+                matchesFilter(run.w as EffectWorld, o as WObject, filter, { ...run.ctx, controller: pid }),
+            )
+            .map((o) => o.id);
+    if (candidates.length <= n) {
+      chosen.push(...candidates);
+      continue;
+    }
+    const d: Decision = {
+      kind: "ChooseObjects",
+      player: pid,
+      purpose,
+      candidates,
+      min: n,
+      max: n,
+      held: chosen,
+      remaining: players.slice(i + 1),
+      count: n,
+    };
+    return filter === null ? d : { ...d, filter };
+  }
+  const acted =
+    purpose === "Sacrifice"
+      ? sacrifice(run, chosen)
+      : chosen.flatMap((id) => discardIds(run, run.w.objects[id]?.owner ?? "", [id]));
+  run.memo = { last: acted.length, previous: acted, did: acted.length > 0 };
+  return null;
 }
 
 /** Runs one effect. Pushes follow-up effects to the front of the queue; returns a decision to stop for one. */
@@ -629,13 +763,13 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
       q.unshift(...e.steps);
       return null;
     case "Conditional": {
-      const holds = conditionHolds(run, e.condition);
-      if (holds === null) {
+      const ok = holds(run, e.condition);
+      if (ok === null) {
         const text = e.condition.kind === "Manual" ? e.condition.text : e.condition.kind;
         const d: Decision = { kind: "Confirm", player: run.ctx.controller, text, ifTrue: e.ifTrue };
         return e.otherwise ? { ...d, otherwise: e.otherwise } : d;
       }
-      if (holds) q.unshift(e.ifTrue);
+      if (ok) q.unshift(e.ifTrue);
       else if (e.otherwise) q.unshift(e.otherwise);
       return null;
     }
@@ -650,14 +784,23 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
     }
     case "UnlessPays": {
       const payer = playersOf(run, e.payer)[0];
-      if (payer === undefined) {
-        q.unshift(e.effect);
-        return null;
-      }
-      return { kind: "UnlessPays", player: payer, cost: e.cost.text, effect: e.effect };
+      // no payer found (the object left and nobody is known): a person decides, never a silent resolution
+      if (payer === undefined)
+        return { kind: "Manual", player: run.ctx.controller, text: e.cost.text + " — who may pay?" };
+      const x = e.x === undefined ? undefined : amountOf(run, e.x);
+      const cost = x === undefined ? e.cost.text : e.cost.text.replace("{X}", "{" + x + "}");
+      return { kind: "UnlessPays", player: payer, cost, effect: e.effect };
     }
     case "Modal": {
-      if (run.ctx.modes !== undefined) {
+      const valid =
+        run.ctx.modes !== undefined &&
+        new Set(run.ctx.modes).size === run.ctx.modes.length &&
+        run.ctx.modes.length >= e.min &&
+        run.ctx.modes.length <= e.max &&
+        run.ctx.modes.every((i) => Number.isInteger(i) && i >= 0 && i < e.modes.length);
+      if (run.ctx.modes !== undefined && !valid)
+        run.log.push("Chosen modes are not legal for this spell (CR 700.2); asking again.");
+      if (run.ctx.modes !== undefined && valid) {
         const chosen = [...run.ctx.modes].sort((a, b) => a - b);
         q.unshift(...chosen.map((i) => e.modes[i]).filter((m): m is Effect => m !== undefined));
         return null;
@@ -697,30 +840,15 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
     case "Discard": {
       const pids = playersOf(run, e.player);
       const n = amountOf(run, e.amount);
-      for (let i = 0; i < pids.length; i++) {
-        const pid = pids[i] as string;
+      if (e.mode === "choice") return batchChoice(run, "Discard", pids, null, n, []);
+      let total = 0;
+      for (const pid of pids) {
         const p = player(run, pid);
         if (!p) continue;
-        if (e.mode === "hand" || p.hand.length <= n) discardIds(run, pid, [...p.hand]);
-        else if (e.mode === "random") discardIds(run, pid, shuffleIds(run, [...p.hand]).slice(0, n));
-        else {
-          const rest = pids.slice(i + 1);
-          if (rest.length > 0)
-            q.unshift({
-              ...e,
-              player: { kind: "Union", refs: rest.map((id) => ({ kind: "PlayerId", id }) as Ref) },
-            });
-          return {
-            kind: "ChooseObjects",
-            player: pid,
-            purpose: "Discard",
-            candidates: [...p.hand],
-            min: n,
-            max: n,
-          };
-        }
+        const ids = e.mode === "hand" ? [...p.hand] : shuffleIds(run, [...p.hand]).slice(0, n);
+        total += discardIds(run, pid, ids).length;
       }
-      done(n);
+      done(total);
       return null;
     }
     case "GainLife":
@@ -748,23 +876,21 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
           run.log.push(`${o.name} regenerates (CR 701.19a).`);
           continue;
         }
-        move(run, id, "graveyard", "destroy");
-        moved.push(id);
+        moved.push(move(run, id, "graveyard", "destroy"));
       }
       done(moved.length, moved, moved.length > 0);
       return null;
     }
     case "Exile": {
       if (e.what.kind === "Choose") return chooseFor(run, e.what, "Exile", q, e);
-      const ids = objectsOf(run, e.what);
-      for (const id of ids) move(run, id, "exile", "exile");
+      const ids = objectsOf(run, e.what).map((id) => move(run, id, "exile", "exile"));
       done(ids.length, ids, ids.length > 0);
       return null;
     }
     case "Bounce": {
       if (e.what.kind === "Choose") return chooseFor(run, e.what, "Bounce", q, e);
       const ids = objectsOf(run, e.what);
-      done(ids.length, ids, ids.length > 0);
+      done(ids.length, [], ids.length > 0);
       return toHandOrLibrary(run, ids, "hand", "top", q);
     }
     case "PutIntoLibrary": {
@@ -779,48 +905,24 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
           const o = run.w.objects[id];
           return o !== undefined && o.zone === "battlefield" && pids.includes(o.controller);
         });
-        sacrifice(run, ids);
-        done(ids.length, ids, ids.length > 0);
+        const gone = sacrifice(run, ids);
+        done(gone.length, gone, gone.length > 0);
         return null;
       }
-      const n = amountOf(run, e.what.count);
-      const sacrificed: string[] = [];
-      for (let i = 0; i < pids.length; i++) {
-        const pid = pids[i] as string;
-        const f: Filter = { ...e.what.filter, controller: undefined, zone: "battlefield" };
-        const candidates = allObjectsIn(run, "battlefield")
-          .filter(
-            (o) =>
-              o.controller === pid &&
-              matchesFilter(run.w as EffectWorld, o as WObject, f, { ...run.ctx, controller: pid }),
-          )
-          .map((o) => o.id);
-        if (candidates.length <= n) {
-          sacrifice(run, candidates);
-          sacrificed.push(...candidates);
-          continue;
-        }
-        const rest = pids.slice(i + 1);
-        if (rest.length > 0)
-          q.unshift({
-            ...e,
-            player: { kind: "Union", refs: rest.map((id) => ({ kind: "PlayerId", id }) as Ref) },
-          });
-        return { kind: "ChooseObjects", player: pid, purpose: "Sacrifice", candidates, min: n, max: n };
-      }
-      done(sacrificed.length, sacrificed, sacrificed.length > 0);
-      return null;
+      const f: Filter = { ...e.what.filter, controller: undefined, zone: "battlefield" };
+      return batchChoice(run, "Sacrifice", pids, f, amountOf(run, e.what.count), []);
     }
     case "Counter": {
       const ids = objectsOf(run, e.what).filter((id) => run.w.objects[id]?.zone === "stack");
+      const moved: string[] = [];
       for (const id of ids) {
         if (run.w.objects[id]?.uncounterable === true) {
           run.log.push(`${run.w.objects[id]?.name ?? id} can't be countered (CR 101.2).`);
           continue;
         }
-        move(run, id, "graveyard", "counter");
+        moved.push(move(run, id, "graveyard", "counter"));
       }
-      done(ids.length, ids, ids.length > 0);
+      done(moved.length, moved, moved.length > 0);
       return null;
     }
     case "CreateToken": {
@@ -903,8 +1005,7 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
         const p = player(run, pid);
         if (!p) continue;
         for (const id of p.library.slice(0, n)) {
-          move(run, id, "graveyard", "mill");
-          milled.push(id);
+          milled.push(move(run, id, "graveyard", "mill"));
           total += 1;
         }
       }
@@ -959,15 +1060,14 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
       };
     }
     case "ReturnFromGraveyard": {
-      const ids = objectsOf(run, e.what);
-      for (const id of ids) {
-        if (e.to === "hand") move(run, id, "hand", "return");
-        else
-          move(run, id, "battlefield", "return", {
-            tapped: e.tapped === true,
-            controller: e.underYourControl ? run.ctx.controller : undefined,
-          });
-      }
+      const ids = objectsOf(run, e.what).map((id) =>
+        e.to === "hand"
+          ? move(run, id, "hand", "return")
+          : move(run, id, "battlefield", "return", {
+              tapped: e.tapped === true,
+              controller: e.underYourControl ? run.ctx.controller : undefined,
+            }),
+      );
       done(ids.length, ids, ids.length > 0);
       return null;
     }
@@ -1083,9 +1183,8 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
       const pid = playersOf(run, e.player)[0];
       const p = pid === undefined ? undefined : player(run, pid);
       if (!p) return null;
-      const ids = p.library.slice(0, amountOf(run, e.amount));
+      const ids = p.library.slice(0, amountOf(run, e.amount)).map((id) => move(run, id, "exile", "impulse"));
       for (const id of ids) {
-        move(run, id, "exile", "impulse");
         const o = run.w.objects[id];
         if (o) o.playableBy = { player: p.id, until: e.until };
       }
@@ -1177,7 +1276,8 @@ function result(run: Run, pending: Pending | null): EffectResult {
 
 /** Applies an effect to a world. Pure: the input world is not changed. */
 export function applyEffect(world: EffectWorld, effect: Effect, ctx: EffectContext): EffectResult {
-  return runQueue(newRun(world, ctx, START), [effect]);
+  // "that much" in the first step reads the trigger event's amount (life gained, damage dealt)
+  return runQueue(newRun(world, ctx, { ...START, last: ctx.eventAmount ?? 0 }), [effect]);
 }
 
 /** Applies a player's answer to a pending decision, then runs the rest of the effect. */
@@ -1210,23 +1310,24 @@ export function resolveDecision(
     }
     case "Search": {
       const picked = chosen.slice(0, d.max);
-      picked.forEach((id, i) => {
-        if (d.to === "hand" || (d.to === "split" && i > 0)) move(run, id, "hand", "search");
-        else if (d.to === "battlefield" || d.to === "split")
-          move(run, id, "battlefield", "search", { tapped: d.tapped });
-        else if (d.to === "graveyard") move(run, id, "graveyard", "search");
+      let found = picked.map((id, i) => {
+        if (d.to === "hand" || (d.to === "split" && i > 0)) return move(run, id, "hand", "search");
+        if (d.to === "battlefield" || d.to === "split")
+          return move(run, id, "battlefield", "search", { tapped: d.tapped });
+        if (d.to === "graveyard") return move(run, id, "graveyard", "search");
+        return id;
       });
       if (d.shuffle) shuffleLibrary(run, d.library);
       if (d.to === "top")
-        for (const id of [...picked].reverse()) move(run, id, "library", "search", { position: "top" });
-      run.memo = { last: picked.length, previous: picked, did: picked.length > 0 };
+        found = [...found].reverse().map((id) => move(run, id, "library", "search", { position: "top" }));
+      run.memo = { last: found.length, previous: found, did: found.length > 0 };
       break;
     }
     case "Dig": {
       const p = player(run, d.player);
       if (!p) break;
       const picked = chosen.slice(0, d.max);
-      for (const id of picked) move(run, id, d.to, "dig", { tapped: d.tapped });
+      const taken = picked.map((id) => move(run, id, d.to, "dig", { tapped: d.tapped }));
       const rest = d.cards.filter((id) => !picked.includes(id));
       const order = (answer.top ?? rest).filter((id) => rest.includes(id));
       const restOrdered = [...order, ...rest.filter((id) => !order.includes(id))];
@@ -1234,16 +1335,27 @@ export function resolveDecision(
       if (d.rest === "top") p.library = [...restOrdered, ...p.library];
       else if (d.rest === "bottom") p.library = [...p.library, ...restOrdered];
       else for (const id of restOrdered) move(run, id, "graveyard", "dig");
-      run.memo = { last: picked.length, previous: picked, did: picked.length > 0 };
+      run.memo = { last: taken.length, previous: taken, did: taken.length > 0 };
       break;
     }
     case "ChooseObjects": {
+      // a player must choose exactly min..max objects; a short answer is filled from the candidates
       const picked = chosen.slice(0, d.max);
-      if (d.purpose === "Sacrifice") sacrifice(run, picked);
-      else if (d.purpose === "Discard") discardIds(run, d.player, picked);
-      else if (d.purpose === "PutOntoBattlefield")
-        for (const id of picked)
-          move(run, id, "battlefield", "put", { tapped: d.tapped === true, controller: d.player });
+      for (const id of d.candidates) if (picked.length < d.min && !picked.includes(id)) picked.push(id);
+      if (d.purpose === "Sacrifice" || d.purpose === "Discard") {
+        const next = batchChoice(run, d.purpose, d.remaining ?? [], d.filter ?? null, d.count ?? d.max, [
+          ...(d.held ?? []),
+          ...picked,
+        ]);
+        if (next !== null)
+          return result(run, { decision: next, queue: q, memo: { ...run.memo, lki: run.lki } });
+        break;
+      }
+      let moved = picked;
+      if (d.purpose === "PutOntoBattlefield")
+        moved = picked.map((id) =>
+          move(run, id, "battlefield", "put", { tapped: d.tapped === true, controller: d.player }),
+        );
       else if (d.purpose === "Proliferate") {
         for (const id of picked) {
           const holder = run.w.objects[id] ?? player(run, id);
@@ -1255,7 +1367,7 @@ export function resolveDecision(
         const next = q.shift();
         if (next !== undefined) q.unshift({ ...next, what: { kind: "ObjectIds", ids: picked } } as Effect);
       }
-      run.memo = { last: picked.length, previous: picked, did: picked.length > 0 };
+      run.memo = { last: moved.length, previous: moved, did: moved.length > 0 };
       break;
     }
     case "ChooseMana": {
@@ -1322,4 +1434,82 @@ export function endTurnCleanup(world: EffectWorld): EffectWorld {
   }
   delete w.combatDamagePrevented;
   return w as EffectWorld;
+}
+
+/** Whether a condition holds now (null: a Manual condition a person must judge). */
+export function conditionHolds(
+  world: EffectWorld,
+  condition: Condition,
+  ctx: EffectContext,
+  memo: Memo = START,
+): boolean | null {
+  return holds(newRun(world, ctx, memo), condition);
+}
+
+/**
+ * Resolves a parsed ability (CR 608.2). A triggered ability's intervening "if" is checked again first: if it
+ * no longer holds, the ability does nothing (CR 603.4); a Manual condition is asked of a person. Static,
+ * keyword and replacement abilities have nothing to resolve.
+ */
+export function resolveAbility(world: EffectWorld, ability: Ability, ctx: EffectContext): EffectResult {
+  if (ability.kind === "Triggered" && ability.condition !== undefined) {
+    const ok = conditionHolds(world, ability.condition, ctx);
+    if (ok === false) {
+      return {
+        world,
+        log: ["The trigger's condition is no longer true; it does nothing (CR 603.4)."],
+        events: [],
+        actions: [],
+        pending: null,
+      };
+    }
+    if (ok === null)
+      return applyEffect(
+        world,
+        { kind: "Conditional", condition: ability.condition, ifTrue: ability.effect },
+        ctx,
+      );
+  }
+  if (ability.kind === "Triggered" || ability.kind === "Activated" || ability.kind === "Spell") {
+    return applyEffect(world, ability.effect, ctx);
+  }
+  return { world, log: [], events: [], actions: [], pending: null };
+}
+
+/** What the engine knows about an activation attempt. */
+export interface ActivationState {
+  /** The player could cast a sorcery now: their main phase, empty stack (CR 307.1, 602.5d). */
+  readonly sorceryTiming: boolean;
+  /** Times this ability of this object was activated this turn (CR 602.5b). */
+  readonly activationsThisTurn: number;
+}
+
+/**
+ * Checks an activated ability's limits ("Activate only as a sorcery", "only once each turn", "only during your
+ * turn", "only if …"). allowed is null when a limit is Manual and a person must judge.
+ */
+export function canActivate(
+  world: EffectWorld,
+  ability: Ability,
+  ctx: EffectContext,
+  state: ActivationState,
+): { allowed: boolean | null; reasons: string[] } {
+  if (ability.kind !== "Activated") return { allowed: false, reasons: ["not an activated ability"] };
+  const reasons: string[] = [];
+  let unknown = false;
+  for (const l of ability.limits) {
+    if (l.kind === "SorcerySpeed" && !state.sorceryTiming) reasons.push("only as a sorcery (CR 602.5d)");
+    if (l.kind === "OncePerTurn" && state.activationsThisTurn > 0)
+      reasons.push("only once each turn (CR 602.5b)");
+    if (l.kind === "YourTurnOnly" && world.activePlayer !== ctx.controller)
+      reasons.push("only during your turn");
+    if (l.kind === "Condition") {
+      const ok = conditionHolds(world, l.condition, ctx);
+      if (ok === false) reasons.push("its condition is not met");
+      if (ok === null) unknown = true;
+    }
+    if (l.kind === "Manual") unknown = true;
+  }
+  if (reasons.length > 0) return { allowed: false, reasons };
+  return { allowed: unknown ? null : true, reasons };
 }

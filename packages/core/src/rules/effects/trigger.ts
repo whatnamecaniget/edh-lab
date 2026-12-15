@@ -52,6 +52,11 @@ function subject(text: string, ctx: ParseCtx): TriggerSubject | null {
   let filter: Filter = f;
   if (m[1] === "another" || (m[1] as string).endsWith("other")) filter = { ...filter, other: true };
   if (controller !== undefined) filter = { ...filter, controller };
+  if ((m[1] as string).startsWith("one or more")) {
+    // a batch: "it" / "that creature" has no single referent, so anaphora stays unparsed (Manual)
+    ctx.it = null;
+    return { kind: "Filter", filter, oneOrMore: true };
+  }
   ctx.it = { kind: "TriggerObject" };
   return { kind: "Filter", filter };
 }

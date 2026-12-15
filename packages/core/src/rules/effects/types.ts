@@ -401,7 +401,14 @@ export type Effect =
       readonly ifNotDone?: Effect;
     }
   /** "… unless [player] pays [cost]": `payer` may pay `cost`; if not, `effect` happens. */
-  | { readonly kind: "UnlessPays"; readonly payer: Ref; readonly cost: Cost; readonly effect: Effect }
+  | {
+      readonly kind: "UnlessPays";
+      readonly payer: Ref;
+      readonly cost: Cost;
+      readonly effect: Effect;
+      /** The value of {X} in the cost ("unless that player pays {X}, where X is ~'s power"). */
+      readonly x?: Amount;
+    }
   /** "Choose one —" (CR 700.2). */
   | {
       readonly kind: "Modal";
@@ -411,6 +418,8 @@ export type Effect =
       readonly texts: readonly string[];
       /** Spree (CR 702.172): the additional mana cost of each chosen mode. */
       readonly modeCosts?: readonly string[];
+      /** Escalate (CR 702.120a): this cost is paid once for each mode beyond the first. */
+      readonly escalate?: string;
     }
   /** Text the parser could not turn into data. The engine asks a human to resolve it. */
   | { readonly kind: "Manual"; readonly text: string };
@@ -419,7 +428,16 @@ export type TriggerSubject =
   | { readonly kind: "Self" }
   | { readonly kind: "Attached" }
   /** \`orSelf\`: "~ or another creature you control" — the source itself, or another object matching the filter. */
-  | { readonly kind: "Filter"; readonly filter: Filter; readonly orSelf?: boolean };
+  | {
+      readonly kind: "Filter";
+      readonly filter: Filter;
+      readonly orSelf?: boolean;
+      /**
+       * "one or more creatures … deal combat damage / attack / enter / die": a batch trigger that triggers once
+       * per event however many objects take part (CR 603.2c), not once per object.
+       */
+      readonly oneOrMore?: boolean;
+    };
 
 export type Step = "Upkeep" | "Draw" | "PrecombatMain" | "BeginningOfCombat" | "EndOfCombat" | "End";
 

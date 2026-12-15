@@ -419,6 +419,16 @@ function intrinsicManaAbilities(typeLine: string): Ability[] {
   return out;
 }
 
+/** CR 702.120a: an escalate keyword's cost goes onto the face's modal spell ability. */
+function withEscalate(abilities: Ability[]): Ability[] {
+  const esc = abilities.find((a) => a.kind === "Keyword" && a.keyword === "Escalate");
+  if (esc === undefined || esc.kind !== "Keyword" || esc.param === undefined) return abilities;
+  const cost = esc.param;
+  return abilities.map((a) =>
+    a.kind === "Spell" && a.effect.kind === "Modal" ? { ...a, effect: { ...a.effect, escalate: cost } } : a,
+  );
+}
+
 /** Parses one face. */
 export function parseFace(face: OracleFaceInput, keywords: readonly string[] = []): ParsedFace {
   const legendary = /\bLegendary\b/.test(face.type);
@@ -437,7 +447,7 @@ export function parseFace(face: OracleFaceInput, keywords: readonly string[] = [
   }
   for (const a of intrinsicManaAbilities(face.type))
     if (!abilities.some((b) => b.text === a.text)) abilities.push(a);
-  return { name: face.name, abilities };
+  return { name: face.name, abilities: withEscalate(abilities) };
 }
 
 /** Parses a card (every face). Deterministic; never throws on odd text. */

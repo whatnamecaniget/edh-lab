@@ -2,14 +2,17 @@ import { describe, expect, it } from "vitest";
 import {
   type Answer,
   applyEffect,
+  canActivate,
   type Effect,
   type EffectContext,
   type EffectResult,
   type EffectWorld,
   endTurnCleanup,
   newCtx,
+  parseCard,
   parseEffect,
   powerOf,
+  resolveAbility,
   resolveDecision,
   type WObject,
   type WPlayer,
@@ -94,6 +97,11 @@ const ctx = (over: Partial<EffectContext> = {}): EffectContext => ({
 const eff = (text: string): Effect => parseEffect(text, newCtx({ kind: "Self" }));
 const life = (r: EffectResult, p: string) => r.world.players.find((x) => x.id === p)?.life;
 const playerOf = (r: EffectResult, p: string) => r.world.players.find((x) => x.id === p) as WPlayer;
+/** The card's base id: zone changes give a new id "base#n" (CR 400.7). */
+const base = (id: string) => id.split("#")[0] as string;
+/** The current object for a card, wherever it went. */
+const find = (w: EffectWorld, card: string): WObject | undefined =>
+  Object.values(w.objects).find((o) => base(o.id) === card);
 const src = card("src", "p1", {
   types: ["Instant"],
   zone: "stack",
@@ -119,7 +127,7 @@ describe("damage (CR 120.3)", () => {
       eff("~ deals 1 damage to target creature."),
       ctx({ targets: { 0: ["bear"] } }),
     );
-    expect(r.world.objects.bear?.damage).toBe(1);
+    expect(find(r.world, "bear")?.damage).toBe(1);
   });
 
   it("CR 120.3c: damage to a planeswalker removes loyalty counters", () => {
@@ -134,7 +142,7 @@ describe("damage (CR 120.3)", () => {
       eff("~ deals 3 damage to any target."),
       ctx({ targets: { 0: ["pw"] } }),
     );
-    expect(r.world.objects.pw?.counters.loyalty).toBe(2);
+    expect(find(r.world, "pw")?.counters.loyalty).toBe(2);
   });
 
   it("CR 120.3b / 120.3d: infect gives poison to players and -1/-1 counters to creatures", () => {
@@ -146,7 +154,7 @@ describe("damage (CR 120.3)", () => {
     );
     for (const p of ["p2", "p3", "p4"]) expect(playerOf(r, p).counters.poison).toBe(2);
     expect(life(r, "p2")).toBe(40);
-    expect(r.world.objects.bear?.counters["-1/-1"]).toBe(2);
+    expect(find(r.world, "bear")?.counters["-1/-1"]).toBe(2);
   });
 
   it("CR 702.15b: lifelink damage gains its controller life", () => {
@@ -162,7 +170,7 @@ describe("damage (CR 120.3)", () => {
       eff("~ deals 1 damage to target creature."),
       ctx({ targets: { 0: ["big"] } }),
     );
-    expect(r.world.objects.big?.deathtouched).toBe(true);
+    expect(find(r.world, "big")?.deathtouched).toBe(true);
   });
 
   it("CR 601.2d: divided damage uses the announced division", () => {
@@ -171,8 +179,8 @@ describe("damage (CR 120.3)", () => {
       eff("~ deals 4 damage divided as you choose among any number of targets."),
       ctx({ targets: { 0: ["a", "b", "p4"] }, division: { a: 1, b: 2, p4: 1 } }),
     );
-    expect(r.world.objects.a?.damage).toBe(1);
-    expect(r.world.objects.b?.damage).toBe(2);
+    expect(find(r.world, "a")?.damage).toBe(1);
+    expect(find(r.world, "b")?.damage).toBe(2);
     expect(life(r, "p4")).toBe(39);
   });
 });
@@ -181,7 +189,7 @@ describe("targets on resolution (CR 608.2b)", () => {
   it("CR 608.2b: a target that left the battlefield is not affected", () => {
     const w = pod([src, card("bear", "p2", { zone: "graveyard" })]);
     const r = applyEffect(w, eff("Destroy target creature."), ctx({ targets: { 0: ["bear"] } }));
-    expect(r.world.objects.bear?.zone).toBe("graveyard");
+    expect(find(r.world, "bear")?.zone).toBe("graveyard");
     expect(r.log.join(" ")).toContain("CR 608.2b");
   });
 
@@ -191,7 +199,7 @@ describe("targets on resolution (CR 608.2b)", () => {
       eff("Destroy target creature an opponent controls."),
       ctx({ targets: { 0: ["mine"] } }),
     );
-    expect(r.world.objects.mine?.zone).toBe("battlefield");
+    expect(find(r.world, "mine")?.zone).toBe("battlefield");
   });
 
   it("CR 115.1: 'target opponent' can't be the controller", () => {
@@ -203,13 +211,13 @@ describe("targets on resolution (CR 608.2b)", () => {
 describe("cards, life and zones", () => {
   it("CR 121.1: drawing moves the top card to hand; CR 704.5b: drawing from an empty library is flagged", () => {
     const r = applyEffect(pod([src]), eff("Draw two cards."), ctx());
-    expect(playerOf(r, "p1").hand).toEqual(["Lp1-0", "Lp1-1"]);
+    expect(playerOf(r, "p1").hand.map(base)).toEqual(["Lp1-0", "Lp1-1"]);
     const empty = {
       ...pod([src]),
       players: pod([src]).players.map((p) => (p.id === "p1" ? { ...p, library: ["Lp1-0"] } : p)),
     };
     const r2 = applyEffect(empty, eff("Draw two cards."), ctx());
-    expect(playerOf(r2, "p1").hand).toEqual(["Lp1-0"]);
+    expect(playerOf(r2, "p1").hand.map(base)).toEqual(["Lp1-0"]);
     expect(playerOf(r2, "p1").drewFromEmpty).toBe(true);
   });
 
@@ -240,23 +248,23 @@ describe("cards, life and zones", () => {
       eff("Destroy all creatures."),
       ctx(),
     );
-    expect(r.world.objects.a?.zone).toBe("battlefield");
-    expect(r.world.objects.b?.zone).toBe("graveyard");
+    expect(find(r.world, "a")?.zone).toBe("battlefield");
+    expect(find(r.world, "b")?.zone).toBe("graveyard");
   });
 
   it("CR 701.19a: a regeneration shield replaces destruction, unless it can't be regenerated", () => {
     const w = pod([src, card("a", "p2", { regenerationShields: 1, damage: 1 })]);
     const r = applyEffect(w, eff("Destroy target creature."), ctx({ targets: { 0: ["a"] } }));
-    expect(r.world.objects.a).toMatchObject({ zone: "battlefield", tapped: true, damage: 0 });
+    expect(find(r.world, "a")).toMatchObject({ zone: "battlefield", tapped: true, damage: 0 });
     const r2 = applyEffect(w, eff("Destroy all creatures. They can't be regenerated."), ctx());
-    expect(r2.world.objects.a?.zone).toBe("graveyard");
+    expect(find(r2.world, "a")?.zone).toBe("graveyard");
   });
 
   it("CR 400.7: a permanent that changes zones loses counters and damage", () => {
     const w = pod([src, card("a", "p2", { counters: { "+1/+1": 3 }, damage: 1 })]);
     const r = applyEffect(w, eff("Exile target creature."), ctx({ targets: { 0: ["a"] } }));
-    expect(r.world.objects.a).toMatchObject({ zone: "exile", counters: {}, damage: 0 });
-    expect(playerOf(r, "p2").exile).toEqual(["a"]);
+    expect(find(r.world, "a")).toMatchObject({ zone: "exile", counters: {}, damage: 0 });
+    expect(playerOf(r, "p2").exile.map(base)).toEqual(["a"]);
   });
 
   it("CR 608.2h: Swords to Plowshares gains life equal to the exiled creature's last known power", () => {
@@ -269,7 +277,7 @@ describe("cards, life and zones", () => {
     expect(life(r, "p2")).toBe(45);
   });
 
-  it("CR 701.21a: sacrificing makes each player choose among their own permanents, in APNAP order (CR 101.4)", () => {
+  it("CR 101.4: each opponent chooses in APNAP order, then all chosen creatures are sacrificed at once (CR 701.21a)", () => {
     const w = pod([
       src,
       card("a2", "p2"),
@@ -278,9 +286,9 @@ describe("cards, life and zones", () => {
       card("a4", "p4"),
       card("b4", "p4"),
     ]);
+    // p3 is active, but p1 (the controller) is the one casting: opponents are p3 (one creature), p4, p2
     const r = applyEffect({ ...w, activePlayer: "p3" }, eff("Each opponent sacrifices a creature."), ctx());
-    // p3 is active: p3 has one creature (sacrificed automatically), then p4 chooses, then p2
-    expect(r.world.objects.a3?.zone).toBe("graveyard");
+    expect(find(r.world, "a3")?.zone).toBe("battlefield");
     expect(r.pending?.decision).toMatchObject({
       kind: "ChooseObjects",
       player: "p4",
@@ -293,8 +301,22 @@ describe("cards, life and zones", () => {
       { chosen: ["b4"] },
       ctx(),
     );
-    expect(r2.world.objects.b4?.zone).toBe("graveyard");
+    // nothing is sacrificed until the last player has chosen
+    expect(find(r2.world, "b4")?.zone).toBe("battlefield");
     expect(r2.pending?.decision).toMatchObject({ player: "p2", candidates: ["a2", "b2"] });
+    const r3 = resolveDecision(
+      r2.world,
+      r2.pending as NonNullable<typeof r2.pending>,
+      { chosen: ["a2"] },
+      ctx(),
+    );
+    expect(["a3", "b4", "a2"].map((c) => find(r3.world, c)?.zone)).toEqual([
+      "graveyard",
+      "graveyard",
+      "graveyard",
+    ]);
+    expect(["a4", "b2"].map((c) => find(r3.world, c)?.zone)).toEqual(["battlefield", "battlefield"]);
+    expect(r3.pending).toBeNull();
   });
 
   it("CR 903.9b: a commander bounced to hand may go to the command zone instead", () => {
@@ -312,9 +334,9 @@ describe("cards, life and zones", () => {
       position: "top",
     });
     const yes = resolveDecision(r.world, r.pending as NonNullable<typeof r.pending>, { yes: true }, ctx());
-    expect(yes.world.objects.cmd?.zone).toBe("command");
+    expect(find(yes.world, "cmd")?.zone).toBe("command");
     const no = resolveDecision(r.world, r.pending as NonNullable<typeof r.pending>, { yes: false }, ctx());
-    expect(playerOf(no, "p2").hand).toContain("cmd");
+    expect(playerOf(no, "p2").hand.map(base)).toContain("cmd");
   });
 
   it("CR 704.5d: a destroyed token goes to the graveyard (state-based actions then remove it)", () => {
@@ -323,6 +345,7 @@ describe("cards, life and zones", () => {
     expect(r.events).toContainEqual({
       kind: "ZoneChange",
       id: "tok",
+      newId: expect.stringMatching(/^tok#\d+$/),
       from: "battlefield",
       to: "graveyard",
       cause: "destroy",
@@ -352,7 +375,7 @@ describe("tokens, counters, pumps", () => {
       eff("Put a +1/+1 counter on target creature. It gets +2/+0 until end of turn."),
       ctx({ targets: { 0: ["a"] } }),
     );
-    const a = r.world.objects.a as WObject;
+    const a = find(r.world, "a") as WObject;
     expect(powerOf(a)).toBe(5);
     const after = endTurnCleanup(r.world);
     expect(powerOf(after.objects.a as WObject)).toBe(3);
@@ -381,7 +404,7 @@ describe("tokens, counters, pumps", () => {
       { chosen: ["a", "p2"] },
       ctx(),
     );
-    expect(r2.world.objects.a?.counters["+1/+1"]).toBe(2);
+    expect(find(r2.world, "a")?.counters["+1/+1"]).toBe(2);
     expect(playerOf(r2, "p2").counters.poison).toBe(4);
   });
 
@@ -396,8 +419,8 @@ describe("tokens, counters, pumps", () => {
       eff("Target creature you control fights target creature you don't control."),
       ctx({ targets: { 0: ["mine"], 1: ["theirs"] } }),
     );
-    expect(r.world.objects.mine?.damage).toBe(3);
-    expect(r.world.objects.theirs?.damage).toBe(4);
+    expect(find(r.world, "mine")?.damage).toBe(3);
+    expect(find(r.world, "theirs")?.damage).toBe(4);
   });
 
   it("CR 514.2: control gained until end of turn reverts at cleanup", () => {
@@ -409,7 +432,7 @@ describe("tokens, counters, pumps", () => {
       ),
       ctx({ targets: { 0: ["a"] } }),
     );
-    expect(r.world.objects.a?.controller).toBe("p1");
+    expect(find(r.world, "a")?.controller).toBe("p1");
     expect(endTurnCleanup(r.world).objects.a?.controller).toBe("p2");
   });
 });
@@ -425,14 +448,14 @@ describe("decisions", () => {
       ctx(),
     );
     // Lp1-1 kept on top and drawn; Lp1-0 on the bottom
-    expect(playerOf(r2, "p1").hand).toEqual(["Lp1-1"]);
-    expect(playerOf(r2, "p1").library.at(-1)).toBe("Lp1-0");
+    expect(playerOf(r2, "p1").hand.map(base)).toEqual(["Lp1-1"]);
+    expect(base(playerOf(r2, "p1").library.at(-1) ?? "")).toBe("Lp1-0");
   });
 
   it("CR 701.25a: surveil puts the rest into the graveyard", () => {
     const r = applyEffect(pod([src]), eff("Surveil 2."), ctx());
     const r2 = resolveDecision(r.world, r.pending as NonNullable<typeof r.pending>, { top: [] }, ctx());
-    expect(playerOf(r2, "p1").graveyard).toEqual(["Lp1-0", "Lp1-1"]);
+    expect(playerOf(r2, "p1").graveyard.map(base)).toEqual(["Lp1-0", "Lp1-1"]);
   });
 
   it("CR 701.23b: a search may fail to find; found basic lands go onto the battlefield tapped", () => {
@@ -453,7 +476,7 @@ describe("decisions", () => {
       { chosen: ["Lp1-4"] },
       ctx({ seed: 3 }),
     );
-    expect(r2.world.objects["Lp1-4"]).toMatchObject({ zone: "battlefield", tapped: true });
+    expect(find(r2.world, "Lp1-4")).toMatchObject({ zone: "battlefield", tapped: true });
     expect(playerOf(r2, "p1").library).toHaveLength(9);
     const none = resolveDecision(
       r.world,
@@ -475,8 +498,8 @@ describe("decisions", () => {
       { chosen: ["Lp1-2", "Lp1-6"] },
       ctx(),
     );
-    expect(r2.world.objects["Lp1-2"]).toMatchObject({ zone: "battlefield", tapped: true });
-    expect(playerOf(r2, "p1").hand).toEqual(["Lp1-6"]);
+    expect(find(r2.world, "Lp1-2")).toMatchObject({ zone: "battlefield", tapped: true });
+    expect(playerOf(r2, "p1").hand.map(base)).toEqual(["Lp1-6"]);
   });
 
   it("CR 118.12: 'you may … if you do' runs the follow-up only when accepted", () => {
@@ -485,10 +508,10 @@ describe("decisions", () => {
     const r = applyEffect(w, e, ctx());
     expect(r.pending?.decision.kind).toBe("Optional");
     const yes = resolveDecision(r.world, r.pending as NonNullable<typeof r.pending>, { yes: true }, ctx());
-    expect(yes.world.objects.a?.zone).toBe("graveyard");
-    expect(playerOf(yes, "p1").hand).toHaveLength(2);
+    expect(find(yes.world, "a")?.zone).toBe("graveyard");
+    expect(playerOf(yes, "p1").hand.map(base)).toHaveLength(2);
     const no = resolveDecision(r.world, r.pending as NonNullable<typeof r.pending>, { yes: false }, ctx());
-    expect(playerOf(no, "p1").hand).toHaveLength(0);
+    expect(playerOf(no, "p1").hand.map(base)).toHaveLength(0);
   });
 
   it("CR 118.12: 'unless … pays' lets the payer stop the effect (Rhystic Study, Mana Leak)", () => {
@@ -502,14 +525,14 @@ describe("decisions", () => {
       { yes: true },
       ctx({ targets: { 0: ["sp"] } }),
     );
-    expect(paid.world.objects.sp?.zone).toBe("stack");
+    expect(find(paid.world, "sp")?.zone).toBe("stack");
     const not = resolveDecision(
       r.world,
       r.pending as NonNullable<typeof r.pending>,
       { yes: false },
       ctx({ targets: { 0: ["sp"] } }),
     );
-    expect(not.world.objects.sp?.zone).toBe("graveyard");
+    expect(find(not.world, "sp")?.zone).toBe("graveyard");
   });
 
   it("CR 700.2a: modes chosen on casting run in printed order; otherwise the controller is asked", () => {
@@ -517,7 +540,7 @@ describe("decisions", () => {
     const r = applyEffect(pod([src]), e, ctx({ modes: [2, 0] }));
     expect(life(r, "p1")).toBe(43);
     expect(life(r, "p2")).toBe(39);
-    expect(playerOf(r, "p1").hand).toHaveLength(0);
+    expect(playerOf(r, "p1").hand.map(base)).toHaveLength(0);
     const ask = applyEffect(pod([src]), e, ctx());
     expect(ask.pending?.decision).toMatchObject({ kind: "Modal", min: 2, max: 2 });
   });
@@ -548,7 +571,7 @@ describe("decisions", () => {
     const r = applyEffect(pod([src]), e, ctx());
     expect(r.pending?.decision).toEqual({ kind: "Manual", player: "p1", text: "Do the weird thing" });
     const r2 = resolveDecision(r.world, r.pending as NonNullable<typeof r.pending>, {} as Answer, ctx());
-    expect(playerOf(r2, "p1").hand).toHaveLength(1);
+    expect(playerOf(r2, "p1").hand.map(base)).toHaveLength(1);
   });
 
   it("CR 608.2c: effects outside the world model are handed to the engine as actions", () => {
@@ -565,20 +588,148 @@ describe("decisions", () => {
       steps: [{ kind: "Reveal" }, { kind: "Conditional", condition: { kind: "ItMatches" } }],
     });
     const r = applyEffect(pod([src]), e, ctx());
-    expect(r.world.objects["Lp1-0"]?.zone).toBe("battlefield");
+    expect(find(r.world, "Lp1-0")?.zone).toBe("battlefield");
     const w = pod([src]);
     const creatureOnTop = {
       ...w,
       players: w.players.map((p) => (p.id === "p1" ? { ...p, library: p.library.slice(1) } : p)),
     };
     const r2 = applyEffect(creatureOnTop, e, ctx());
-    expect(playerOf(r2, "p1").hand).toEqual(["Lp1-1"]);
+    expect(playerOf(r2, "p1").hand.map(base)).toEqual(["Lp1-1"]);
   });
 
   it("CR 104.3e / 104.2b: 'you lose the game' is handed to the engine", () => {
     expect(applyEffect(pod([src]), eff("You lose the game."), ctx()).actions).toEqual([
       { kind: "GameResult", player: { kind: "You" }, result: "lose" },
     ]);
+  });
+
+  it("CR 400.7: a flickered creature is a new object; its old id is no longer a legal target", () => {
+    const w = pod([src, card("bear", "p2")]);
+    const r = applyEffect(
+      w,
+      eff("Exile target creature. Return it to the battlefield under its owner's control."),
+      ctx({ targets: { 0: ["bear"] } }),
+    );
+    const back = find(r.world, "bear");
+    expect(back).toMatchObject({ zone: "battlefield", controller: "p2" });
+    expect(back?.id).not.toBe("bear");
+    const again = applyEffect(r.world, eff("Destroy target creature."), ctx({ targets: { 0: ["bear"] } }));
+    expect(find(again.world, "bear")?.zone).toBe("battlefield");
+    expect(
+      r.events.filter((x) => x.kind === "ZoneChange").map((x) => (x.kind === "ZoneChange" ? x.to : "")),
+    ).toEqual(["exile", "battlefield"]);
+  });
+
+  it("CR 702.16e / 702.16b: protection prevents damage and makes the target illegal; CR 702.11b hexproof too", () => {
+    const red = card("src", "p1", {
+      types: ["Instant"],
+      zone: "stack",
+      colours: "R",
+      power: undefined,
+      toughness: undefined,
+    });
+    const w = pod([
+      red,
+      card("pro", "p2", { keywords: ["protection from red"] }),
+      card("hex", "p2", { keywords: ["hexproof"] }),
+    ]);
+    const sweep = applyEffect(w, eff("~ deals 2 damage to each creature."), ctx());
+    expect(find(sweep.world, "pro")?.damage).toBe(0);
+    expect(find(sweep.world, "hex")?.damage).toBe(2);
+    const bolt = applyEffect(w, eff("~ deals 3 damage to any target."), ctx({ targets: { 0: ["hex"] } }));
+    expect(find(bolt.world, "hex")?.damage).toBe(0);
+    expect(bolt.log.join(" ")).toContain("CR 608.2b");
+  });
+
+  it("CR 615.1: a prevention shield set by the engine prevents the damage", () => {
+    const w = pod([src]);
+    const shielded = {
+      ...w,
+      players: w.players.map((p) => (p.id === "p2" ? { ...p, preventDamage: true } : p)),
+    };
+    const r = applyEffect(shielded, eff("~ deals 3 damage to each opponent."), ctx());
+    expect([life(r, "p2"), life(r, "p3")]).toEqual([40, 37]);
+  });
+
+  it("CR 608.2c: 'Its controller may search their library' searches the exiled creature's controller's library", () => {
+    const w = pod([src, card("bear", "p2")]);
+    const e = eff(
+      "Exile target creature. Its controller may search their library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+    );
+    const r = applyEffect(w, e, ctx({ targets: { 0: ["bear"] } }));
+    expect(r.pending?.decision).toMatchObject({ kind: "Optional", player: "p2" });
+    const r2 = resolveDecision(r.world, r.pending as NonNullable<typeof r.pending>, { yes: true }, ctx());
+    expect(r2.pending?.decision).toMatchObject({ kind: "Search", player: "p2", library: "p2" });
+  });
+
+  it("CR 107.3: Esper Sentinel asks for {X} equal to its power", () => {
+    const e = parseEffect(
+      "Draw a card unless that player pays {X}, where X is ~'s power.",
+      newCtx({ kind: "Self" }, { kind: "TriggerPlayer" }),
+    );
+    const w = pod([card("es", "p1", { power: 3 })]);
+    const r = applyEffect(w, e, ctx({ source: "es", triggerPlayer: "p2" }));
+    expect(r.pending?.decision).toMatchObject({ kind: "UnlessPays", player: "p2", cost: "{3}" });
+  });
+
+  it("CR 118.12: an 'unless' with no payer left asks a person instead of resolving", () => {
+    const e: Effect = {
+      kind: "UnlessPays",
+      payer: { kind: "TriggerPlayer" },
+      cost: { mana: "{3}", tap: false, untap: false, parts: [], text: "{3}" },
+      effect: { kind: "Draw", player: { kind: "You" }, amount: 1 },
+    };
+    const r = applyEffect(pod([src]), e, ctx());
+    expect(r.pending?.decision.kind).toBe("Manual");
+    expect(playerOf(r, "p1").hand).toHaveLength(0);
+  });
+
+  it("CR 603.2: 'that much' reads the trigger event's amount (Sanguine Bond)", () => {
+    const e = parseEffect("Target opponent loses that much life.", newCtx());
+    const r = applyEffect(pod([src]), e, ctx({ targets: { 0: ["p2"] }, eventAmount: 4 }));
+    expect(life(r, "p2")).toBe(36);
+  });
+
+  it("CR 700.2a: illegal chosen modes are not used; the controller is asked again", () => {
+    const e = eff("Choose one —\n• You gain 3 life.\n• Draw a card.");
+    const r = applyEffect(pod([src]), e, ctx({ modes: [0, 1] }));
+    expect(life(r, "p1")).toBe(40);
+    expect(r.pending?.decision).toMatchObject({ kind: "Modal", min: 1, max: 1 });
+  });
+
+  it("CR 603.4: an intervening 'if' is checked again on resolution", () => {
+    const parsed = parseCard({
+      name: "T",
+      type: "Artifact",
+      text: "At the beginning of your upkeep, if you control three or more artifacts, draw a card.",
+    });
+    const ability = parsed.faces[0]?.abilities[0];
+    if (ability === undefined) throw new Error("no ability");
+    const none = resolveAbility(pod([src]), ability, ctx());
+    expect(playerOf(none, "p1").hand).toHaveLength(0);
+    expect(none.log.join(" ")).toContain("CR 603.4");
+    const arts = [1, 2, 3].map((i) => card("art" + i, "p1", { types: ["Artifact"] }));
+    expect(playerOf(resolveAbility(pod([src, ...arts]), ability, ctx()), "p1").hand).toHaveLength(1);
+  });
+
+  it("CR 602.5b / 602.5d: activation limits are checked by canActivate", () => {
+    const parsed = parseCard({
+      name: "T",
+      type: "Artifact",
+      text: "{1}: Draw a card. Activate only as a sorcery and only once each turn.",
+    });
+    const ability = parsed.faces[0]?.abilities[0];
+    if (ability === undefined) throw new Error("no ability");
+    expect(
+      canActivate(pod([src]), ability, ctx(), { sorceryTiming: true, activationsThisTurn: 0 }).allowed,
+    ).toBe(true);
+    expect(
+      canActivate(pod([src]), ability, ctx(), { sorceryTiming: false, activationsThisTurn: 0 }).allowed,
+    ).toBe(false);
+    expect(
+      canActivate(pod([src]), ability, ctx(), { sorceryTiming: true, activationsThisTurn: 1 }).allowed,
+    ).toBe(false);
   });
 
   it("CR 608.2c: applyEffect does not mutate its input world", () => {

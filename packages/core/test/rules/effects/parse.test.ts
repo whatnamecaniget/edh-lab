@@ -744,13 +744,80 @@ describe("more templates", () => {
   it("CR 701.26b: 'untap up to two lands' lets you choose", () => {
     expect(spell("Untap up to two lands.")).toMatchObject({
       kind: "Untap",
-      what: { kind: "Choose", count: 2, upTo: true, filter: { types: ["Land"], controller: "you" } },
+      what: { kind: "Choose", count: 2, upTo: true, filter: { types: ["Land"] } },
+    });
+    // any lands, not only yours
+    const e = spell("Untap up to two lands.");
+    expect(e.kind === "Untap" && e.what.kind === "Choose" && e.what.filter.controller).toBeUndefined();
+  });
+});
+
+describe("review fixes: who acts, how many modes, what X is", () => {
+  it("CR 608.2c: 'Its controller may search their library' searches that player's library (Path to Exile)", () => {
+    const e = spell(
+      "Exile target creature. Its controller may search their library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+    );
+    if (e.kind !== "Sequence") throw new Error(e.kind);
+    const controllerOf = { kind: "ControllerOf", of: { kind: "Previous" } };
+    expect(e.steps[1]).toMatchObject({
+      kind: "Optional",
+      who: controllerOf,
+      effect: { kind: "SearchLibrary", player: controllerOf, tapped: true },
+    });
+  });
+
+  it("CR 608.2c: 'that player may … your …' is ambiguous and stays Manual; 'each player may' is Manual", () => {
+    expect(spell("Target opponent may draw a card. If they do, you draw a card.").kind).not.toBe("Optional");
+    expect(spell("Each player may draw a card.").kind).toBe("Manual");
+  });
+
+  it("CR 700.2: 'Choose one or more' allows every mode; escalate is kept (CR 702.120a)", () => {
+    const e = spell(
+      "Choose one or more —\n• Exile all artifacts.\n• Exile all creatures.\n• Exile all enchantments.\n• Exile all graveyards.",
+    );
+    expect(e).toMatchObject({ kind: "Modal", min: 1, max: 4 });
+    const a = abilities("Escalate {1}\nChoose one or both —\n• Draw a card.\n• Scry 2.", "Instant", "Test", [
+      "Escalate",
+    ]);
+    expect(a.find((x) => x.kind === "Spell")).toMatchObject({
+      effect: { kind: "Modal", min: 1, max: 2, escalate: "{1}" },
+    });
+  });
+
+  it("CR 107.3: X from a sacrificed creature's power is not guessed (Ghoulcaller Gisa stays Manual)", () => {
+    const a = only(
+      "{B}, {T}, Sacrifice another creature: Create X 2/2 black Zombie creature tokens, where X is the sacrificed creature's power.",
+      "Legendary Creature — Human Wizard",
+    );
+    expect(a.partial).toBe(true);
+  });
+
+  it("CR 107.3: {X} in an 'unless' cost is bound to its definition (Esper Sentinel)", () => {
+    const a = only(
+      "Whenever an opponent casts their first noncreature spell each turn, draw a card unless that player pays {X}, where X is this creature's power.",
+      "Artifact Creature — Human Soldier",
+      "Esper Sentinel",
+    );
+    expect(a).toMatchObject({
+      partial: false,
+      effect: { kind: "UnlessPays", cost: { mana: "{X}" }, x: { kind: "PowerOf", of: { kind: "Self" } } },
+    });
+    expect(spell("Draw a card unless target opponent pays {X}.").kind).toBe("Manual");
+  });
+
+  it("CR 603.2c: 'one or more creatures … deal combat damage' is a batch trigger", () => {
+    const a = only(
+      "Whenever one or more creatures you control deal combat damage to a player, draw a card.",
+      "Enchantment",
+    );
+    expect(a).toMatchObject({
+      trigger: { kind: "DealsDamage", subject: { kind: "Filter", oneOrMore: true }, combatOnly: true },
     });
   });
 });
 
 describe("no false positives: unknown words stay Manual", () => {
-  it("CR 109.2: an unknown object word fails the whole description", () => {
+  it("CR 205.3m: a word that is no card type, subtype or known qualifier fails the whole description", () => {
     expect(parseFilter("creature with the chosen name")).toBeNull();
     expect(parseFilter("artifact, enchantment, or nonbasic land")).toBeNull();
   });
