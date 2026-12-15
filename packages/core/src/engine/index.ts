@@ -7,6 +7,7 @@
  * `engineDiff(previousView, viewForSeat(next, seat))`.
  */
 
+export * as bots from "./bots/index.ts";
 export { createGame } from "./game.ts";
 export { parseIntent } from "./intents.ts";
 export type {
