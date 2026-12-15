@@ -4,6 +4,8 @@ import type { ManaCost } from "../sim/types.ts";
 import type { TableCard, TableFace, TablePlayer, TableSetup, TableState, Zones } from "./types.ts";
 
 export const STARTING_LIFE = 40;
+/** Seed stream for the order library ids are handed out in, apart from the shuffle streams. */
+const ID_STREAM = 0x1d5eed;
 export const OPENING_HAND = 7;
 export const MAX_PLAYERS = 8;
 export const UNDO_LIMIT = 50;
@@ -69,8 +71,10 @@ const newCard = (id: number, owner: number, face: TableFace, commander: number |
 
 /**
  * A new game: commanders in the command zone (CR 903.6), libraries shuffled (CR 103.3), 40 life and seven
- * cards each (CR 903.7), before the first turn (`turn` 0, the mulligan stage). Library ids follow deck
- * order and are given before the shuffle, so an id says nothing about where a card lies.
+ * cards each (CR 903.7), before the first turn (`turn` 0, the mulligan stage). Each player's library ids
+ * are handed out in an order of their own (a separate seeded stream), so an id tells neither where a card
+ * lies nor where it was in the deck list. Throws on a setup the host should never build (no players, more
+ * than `MAX_PLAYERS`, a first player who is not a seat).
  */
 export function createTable(setup: TableSetup): TableState {
   const n = setup.players.length;
@@ -81,8 +85,14 @@ export function createTable(setup: TableSetup): TableState {
   let shuffles = 0;
   const players = setup.players.map((p, seat): TablePlayer => {
     const command = p.commanders.map((face, i) => newCard(nextId++, seat, face, i));
-    const ordered = p.deck.map((face) => newCard(nextId++, seat, face, null));
-    const library = seededShuffle(ordered, setup.seed, shuffles++);
+    const faces = seededShuffle(p.deck, setup.seed, shuffles++);
+    const ids = seededShuffle(
+      faces.map((_, i) => nextId + i),
+      deriveSeed(setup.seed, ID_STREAM),
+      seat,
+    );
+    nextId += faces.length;
+    const library = faces.map((face, i) => newCard(ids[i] as number, seat, face, null));
     const hand = library.splice(0, OPENING_HAND).map((c) => ({ ...c, id: nextId++ }));
     const zones: Zones = { library, hand, battlefield: [], graveyard: [], exile: [], command };
     return {

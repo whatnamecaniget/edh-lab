@@ -1,5 +1,7 @@
+import { revert, tableChange } from "./history.ts";
 import { hasLost, mulliganBottomCount, OPENING_HAND, seededShuffle, UNDO_LIMIT } from "./state.ts";
 import type {
+  ApplyOptions,
   ApplyResult,
   Destination,
   PlayerZone,
@@ -9,7 +11,6 @@ import type {
   TableFace,
   TableLook,
   TablePlayer,
-  TableSnapshot,
   TableState,
   TableZone,
 } from "./types.ts";
@@ -23,8 +24,10 @@ const MAX_COUNTER_KIND = 30;
 
 /** A refused action; `apply` turns it into `{ ok: false, error: code }`. */
 class Refusal extends Error {
-  constructor(readonly code: TableError) {
+  readonly code: TableError;
+  constructor(code: TableError) {
     super(code);
+    this.code = code;
   }
 }
 
@@ -142,13 +145,31 @@ function locate(d: Draft, id: number): Found | null {
 const isLookedAt = (d: Draft, viewer: number, f: Found): boolean =>
   d.looks.some((l) => l.viewer === viewer && l.library === f.side && l.ids.includes(f.card.id));
 
-/** The card `id`, checked: in one of `zones`, the actor's (or allowed), and seen if it is in a library. */
-function touch(ctx: Ctx, id: unknown, zones?: readonly TableZone[]): Found {
+/**
+ * Whether the actor can see that the card exists: not in another player's hand, and not in a library unless
+ * they are looking at it. `allowed` does not change this.
+ */
+function visible(ctx: Ctx, f: Found): boolean {
+  if (f.zone === "hand") return f.side === ctx.actor;
+  if (f.zone === "library") return isLookedAt(ctx.d, ctx.actor, f);
+  return true;
+}
+
+/**
+ * The card `id`, if the actor can see it. A hidden card is refused exactly like an id that does not exist,
+ * before any other check, so no refusal tells them apart.
+ */
+function find(ctx: Ctx, id: unknown): Found {
   const f = isId(id) ? locate(ctx.d, id) : null;
-  if (!f) return refuse("no-card");
+  if (!f || !visible(ctx, f)) return refuse("no-card");
+  return f;
+}
+
+/** The card `id`, checked: visible to the actor, in one of `zones`, and the actor's (or allowed). */
+function touch(ctx: Ctx, id: unknown, zones?: readonly TableZone[]): Found {
+  const f = find(ctx, id);
   if (zones && !zones.includes(f.zone)) refuse("wrong-zone");
   if (sideOf(f.card, f.zone) !== ctx.actor && !ctx.allowed) refuse("not-yours");
-  if (f.zone === "library" && !ctx.allowed && !isLookedAt(ctx.d, ctx.actor, f)) refuse("look-first");
   return f;
 }
 
@@ -257,11 +278,17 @@ function move(ctx: Ctx, cards: unknown, to: Destination, faceDown: unknown): boo
   const cursor = new Map<TableCard[], number | "last">();
   for (const f of sources) {
     const old = f.card;
-    const controller = controlled ? (to.player ?? (f.zone === dest ? old.controller : old.owner)) : old.owner;
+    // CR 110.2: a permanent's controller is the player under whose control it entered; a spell resolving or a
+    // permanent moved about keeps its controller. Other zones are the owner's (CR 400.3).
+    const staysControlled = f.zone === "battlefield" || f.zone === "stack";
+    const controller = controlled ? (to.player ?? (staysControlled ? old.controller : ctx.actor)) : old.owner;
     const target = pile(d, dest, controller);
     const changesZone = f.zone !== dest;
+    // A face-down card stays face down when it moves within a zone or resolves (CR 708.4); otherwise it turns
+    // face up unless the move says face down.
+    const keepsFace = !changesZone || (f.zone === "stack" && dest === "battlefield");
     const down =
-      FACE_DOWN_ZONES.includes(dest) && ((faceDown as boolean | undefined) ?? (!changesZone && old.faceDown));
+      FACE_DOWN_ZONES.includes(dest) && ((faceDown as boolean | undefined) ?? (keepsFace && old.faceDown));
     let next: TableCard;
     if (!changesZone) {
       next = { ...old, controller, faceDown: down };
@@ -296,8 +323,8 @@ function move(ctx: Ctx, cards: unknown, to: Destination, faceDown: unknown): boo
 function attach(ctx: Ctx, card: unknown, to: unknown): void {
   const f = touch(ctx, card, ["battlefield"]);
   if (to !== null) {
-    const host = isId(to) ? locate(ctx.d, to) : null;
-    if (host?.zone !== "battlefield") refuse("wrong-zone");
+    const host = find(ctx, to);
+    if (host.zone !== "battlefield") refuse("wrong-zone");
     // No loops: the host may not be attached, directly or through others, to this card.
     for (let at: TableCard | undefined = host.card; at; ) {
       if (at.id === f.card.id) refuse("attach-loop");
@@ -352,7 +379,12 @@ function run(ctx: Ctx, a: TableAction): boolean {
       if (!isInt(count, 0, Number.MAX_SAFE_INTEGER)) refuse("bad-action");
       d.looks = d.looks.filter((l) => !(l.viewer === ctx.actor && l.library === p.seat));
       if (count > 0)
-        d.looks.push({ viewer: ctx.actor, library: p.seat, ids: lib.slice(0, count).map((c) => c.id) });
+        d.looks.push({
+          viewer: ctx.actor,
+          library: p.seat,
+          ids: lib.slice(0, count).map((c) => c.id),
+          inOrder: a.count !== "all",
+        });
       return count > 0;
     }
     case "move":
@@ -452,40 +484,44 @@ function run(ctx: Ctx, a: TableAction): boolean {
 
 /**
  * Applies `action` by `actor` (a seat). Pure and deterministic: the input state is not changed, and the
- * same state, action and actor always give the same result. A refused action changes nothing, and `apply`
- * never throws: a bad action comes back as `{ ok: false, error }` with a `TableError` code.
+ * same state, action, actor and options always give the same result. A refused action changes nothing, and
+ * `apply` never throws: a bad action comes back as `{ ok: false, error }` with a `TableError` code.
  *
+ * Only the host runs this, on the full state; guests never get the state (see `viewFor` and `viewDiff`).
  * Players act on their own things: cards they control on the battlefield or the stack, cards they own
- * elsewhere, their own life, counters and library. Anything else needs `action.allowed`. Library cards can be
- * moved by id only while the actor is looking at them (`look`).
+ * elsewhere, their own life, counters and library. Anything else needs `options.allowed`, which the host
+ * sets itself; an `allowed` field inside the action is ignored. Cards a player cannot see (another hand, a
+ * library they are not looking at) do not exist for them, allowed or not.
  *
- * Undo is one global history of snapshots (the state before each action, at most `UNDO_LIMIT`, most recent
- * last), not one per player: only the latest action can be taken back, and only by the player who did it, so
- * an undo never rewrites what someone else did after it. One that showed hidden cards (a draw, say) needs
- * `allowed`. Snapshots share unchanged card objects with the live state. Undo restores the shuffle count, so
- * shuffling again after an undo gives the same order (undo cannot reroll a draw), but not `nextId`: ids only
- * grow, so no id is ever handed out twice.
+ * Undo is one global history (at most `UNDO_LIMIT` entries, most recent last), not one per player: only the
+ * latest action can be taken back, and only by the player who did it, so an undo never rewrites what someone
+ * else did after it. One that showed hidden cards (a draw, say) needs `allowed`. Each entry stores only what
+ * its action changed (`TableChange`: the piles and player fields as they were). Undo restores the shuffle
+ * count, so shuffling again after an undo gives the same order (undo cannot reroll a draw), but not
+ * `nextId`: ids only grow, so no id is ever handed out twice.
  */
-export function apply(state: TableState, action: TableAction, actor: number): ApplyResult {
+export function apply(
+  state: TableState,
+  action: TableAction,
+  actor: number,
+  options: ApplyOptions = {},
+): ApplyResult {
   try {
-    return applyChecked(state, action, actor);
+    return applyChecked(state, action, actor, options.allowed === true);
   } catch (e) {
     // Anything other than a refusal (an action object that throws when read) is a bad action too.
     return { ok: false, error: e instanceof Refusal ? e.code : "bad-action" };
   }
 }
 
-function applyChecked(state: TableState, action: TableAction, actor: number): ApplyResult {
+function applyChecked(state: TableState, action: TableAction, actor: number, allowed: boolean): ApplyResult {
   if (!isInt(actor, 0, state.players.length - 1)) refuse("not-seated");
   if (typeof action !== "object" || action === null) refuse("bad-action");
-  const allowed = action.allowed === true;
   if (action.type === "undo") return { ok: true, state: undoLast(state, actor, allowed) };
   const ctx: Ctx = { d: draft(state), actor, allowed };
   const reveals = run(ctx, action);
-  const { undo, ...before } = state;
-  const snapshot: TableSnapshot = before;
-  const entry = { actor, type: action.type, reveals, before: snapshot };
-  return { ok: true, state: { ...ctx.d, undo: [...undo, entry].slice(-UNDO_LIMIT) } };
+  const entry = { actor, type: action.type, reveals, before: tableChange(state, ctx.d) };
+  return { ok: true, state: { ...ctx.d, undo: [...state.undo, entry].slice(-UNDO_LIMIT) } };
 }
 
 function undoLast(state: TableState, actor: number, allowed: boolean): TableState {
@@ -493,5 +529,5 @@ function undoLast(state: TableState, actor: number, allowed: boolean): TableStat
   if (!last) return refuse("nothing-to-undo");
   if (last.actor !== actor && !allowed) refuse("not-your-undo");
   if (last.reveals && !allowed) refuse("undo-reveals");
-  return { ...last.before, nextId: state.nextId, undo: state.undo.slice(0, -1) };
+  return { ...revert(state, last.before), undo: state.undo.slice(0, -1) };
 }

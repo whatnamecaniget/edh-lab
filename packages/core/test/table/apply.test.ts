@@ -47,15 +47,21 @@ describe("apply: determinism", () => {
     const s = table(2, 7);
     const once = ok(s, { type: "shuffle" }, 0);
     expect(names(nth(once.players, 0).zones.library)).not.toEqual(names(nth(s.players, 0).zones.library));
-    const back = ok(once, { type: "undo", allowed: true }, 0);
+    const back = ok(once, { type: "undo" }, 0, true);
     expect(back).toEqual(s);
     expect(ok(back, { type: "shuffle" }, 0)).toEqual(once);
   });
 });
 
 describe("apply: who may act", () => {
-  const s = table(3);
-  const theirs = nth(nth(s.players, 1).zones.hand, 0).id;
+  const s0 = table(3);
+  // Seat 1 has one permanent out, so other seats can see it.
+  const s = ok(
+    s0,
+    { type: "move", cards: [nth(nth(s0.players, 1).zones.hand, 0).id], to: { zone: "battlefield" } },
+    1,
+  );
+  const theirs = nth(nth(s.players, 1).zones.battlefield, 0).id;
   const cases: TableAction[] = [
     { type: "move", cards: [theirs], to: { zone: "graveyard" } },
     { type: "draw", player: 1 },
@@ -71,7 +77,7 @@ describe("apply: who may act", () => {
   ];
   it.each(cases.map((a) => [a.type, a] as const))("%s on another player needs allowed", (_t, a) => {
     expect(refused(s, a, 0)).toBe("not-yours");
-    expect(apply(s, { ...a, allowed: true }, 0).ok).toBe(true);
+    expect(apply(s, a, 0, { allowed: true }).ok).toBe(true);
   });
 
   it("tap, counters, attach and face on another player's permanents need allowed", () => {
@@ -88,7 +94,7 @@ describe("apply: who may act", () => {
       { type: "move", cards: [perm], to: { zone: "battlefield", player: 0 } },
     ] as TableAction[]) {
       expect(refused(s2, a, 0)).toBe("not-yours");
-      expect(apply(s2, { ...a, allowed: true }, 0).ok).toBe(true);
+      expect(apply(s2, a, 0, { allowed: true }).ok).toBe(true);
     }
     // Attaching your own Aura to their creature only touches your card.
     expect(apply(s2, { type: "attach", card: own, to: perm }, 0).ok).toBe(true);
@@ -106,12 +112,12 @@ describe("apply: who may act", () => {
     expect(refused(s, { type: "passTurn" }, 1)).toBe("not-your-turn");
     expect(refused(s, { type: "passTurn" }, 3)).toBe("not-seated");
     expect(refused(s, { type: "passTurn" }, -1)).toBe("not-seated");
-    expect(apply(s, { type: "passTurn", allowed: true }, 1).ok).toBe(true);
+    expect(apply(s, { type: "passTurn" }, 1, { allowed: true }).ok).toBe(true);
   });
 
-  it("a library card moves by id only while its owner is looking at it", () => {
+  it("a library card moves by id only while its owner is looking at it; otherwise it does not exist", () => {
     const top = nth(nth(s.players, 0).zones.library, 0).id;
-    expect(refused(s, { type: "move", cards: [top], to: { zone: "hand" } }, 0)).toBe("look-first");
+    expect(refused(s, { type: "move", cards: [top], to: { zone: "hand" } }, 0)).toBe("no-card");
     const looking = ok(s, { type: "look", count: "all" }, 0);
     const moved = ok(looking, { type: "move", cards: [top], to: { zone: "hand" } }, 0);
     expect(nth(nth(moved.players, 0).zones.hand, -1).face).toEqual(
@@ -120,7 +126,7 @@ describe("apply: who may act", () => {
     // A shuffle ends the look.
     const shuffled = ok(looking, { type: "shuffle" }, 0);
     expect(shuffled.looks).toEqual([]);
-    expect(refused(shuffled, { type: "move", cards: [top], to: { zone: "hand" } }, 0)).toBe("look-first");
+    expect(refused(shuffled, { type: "move", cards: [top], to: { zone: "hand" } }, 0)).toBe("no-card");
   });
 });
 
@@ -234,6 +240,55 @@ describe("apply: actions", () => {
   });
 });
 
+describe("apply: where a moved card goes", () => {
+  it("CR 110.2: a card put onto the battlefield from elsewhere enters under the actor's control", () => {
+    let s = table(2);
+    const c = nth(nth(s.players, 1).zones.hand, 0).id;
+    s = ok(s, { type: "move", cards: [c], to: { zone: "graveyard" } }, 1);
+    const dead = nth(nth(s.players, 1).zones.graveyard, 0).id;
+    // Reanimating another player's creature (with their say-so) puts it under the actor's control.
+    s = ok(s, { type: "move", cards: [dead], to: { zone: "battlefield" } }, 0, true);
+    expect(nth(nth(s.players, 0).zones.battlefield, 0)).toMatchObject({ owner: 1, controller: 0 });
+  });
+
+  it("CR 110.2: a resolving spell and a permanent moved on the battlefield keep their controller", () => {
+    let s = table(2);
+    s = ok(s, { type: "move", cards: [nth(nth(s.players, 1).zones.hand, 0).id], to: { zone: "stack" } }, 1);
+    const spell = nth(s.stack, 0).id;
+    s = ok(s, { type: "move", cards: [spell], to: { zone: "battlefield" } }, 0, true);
+    const perm = nth(nth(s.players, 1).zones.battlefield, 0);
+    expect(perm).toMatchObject({ owner: 1, controller: 1 });
+    s = ok(s, { type: "move", cards: [perm.id], to: { zone: "battlefield", at: 0 } }, 0, true);
+    expect(nth(nth(s.players, 1).zones.battlefield, 0)).toMatchObject({ id: perm.id, controller: 1 });
+  });
+
+  it("CR 400.3: hand, library, graveyard and exile are always the owner's, whatever player is named", () => {
+    let s = table(2);
+    s = ok(
+      s,
+      { type: "move", cards: [nth(nth(s.players, 1).zones.hand, 0).id], to: { zone: "battlefield" } },
+      1,
+    );
+    const perm = nth(nth(s.players, 1).zones.battlefield, 0).id;
+    s = ok(s, { type: "move", cards: [perm], to: { zone: "exile", player: 0 } }, 0, true);
+    expect(nth(s.players, 1).zones.exile).toHaveLength(1);
+    expect(nth(s.players, 0).zones.exile).toHaveLength(0);
+  });
+
+  it("CR 708.4: a face-down spell resolves to a face-down permanent unless told otherwise", () => {
+    let s = table(2);
+    const [x, y] = nth(s.players, 0).zones.hand;
+    if (!x || !y) throw new Error("no hand");
+    s = ok(s, { type: "move", cards: [x.id, y.id], to: { zone: "stack" }, faceDown: true }, 0);
+    const [sx, sy] = s.stack;
+    if (!sx || !sy) throw new Error("no stack");
+    s = ok(s, { type: "move", cards: [sx.id], to: { zone: "battlefield" } }, 0);
+    expect(nth(nth(s.players, 0).zones.battlefield, 0).faceDown).toBe(true);
+    s = ok(s, { type: "move", cards: [sy.id], to: { zone: "battlefield" }, faceDown: false }, 0);
+    expect(nth(nth(s.players, 0).zones.battlefield, 1).faceDown).toBe(false);
+  });
+});
+
 describe("apply: undo", () => {
   it("takes back the last action, only for the player who did it", () => {
     const s = table(2);
@@ -246,7 +301,32 @@ describe("apply: undo", () => {
   it("an action that showed hidden cards needs allowed to undo", () => {
     const s1 = ok(table(2), { type: "draw" }, 0);
     expect(refused(s1, { type: "undo" }, 0)).toBe("undo-reveals");
-    expect(apply(s1, { type: "undo", allowed: true }, 0).ok).toBe(true);
+    expect(apply(s1, { type: "undo" }, 0, { allowed: true }).ok).toBe(true);
+  });
+
+  it("history stays small: under 600 kB for 4 players with 99 cards after 50 actions", () => {
+    const start = table(4);
+    let s = start;
+    for (let i = 0; i < 50; i++) {
+      const p = s.active;
+      const me = nth(s.players, p);
+      const step = i % 7;
+      if (step === 0) s = ok(s, { type: "draw" }, p);
+      else if (step === 1 && me.zones.hand.length > 0)
+        s = ok(s, { type: "move", cards: [nth(me.zones.hand, 0).id], to: { zone: "battlefield" } }, p);
+      else if (step === 2 && me.zones.battlefield.length > 0)
+        s = ok(s, { type: "tap", cards: [nth(me.zones.battlefield, 0).id], tapped: true }, p);
+      else if (step === 3) s = ok(s, { type: "life", player: (p + 1) % 4, delta: -2 }, p, true);
+      else if (step === 4) s = ok(s, { type: i < 7 ? "mulligan" : "shuffle" }, p);
+      else if (step === 5) s = ok(s, { type: "counter", target: { player: p }, kind: "energy", delta: 1 }, p);
+      else s = ok(s, { type: "passTurn" }, p);
+    }
+    expect(s.undo).toHaveLength(50);
+    expect(JSON.stringify(s.undo).length).toBeLessThan(600_000);
+    // And every step still undoes, back to the start (ids keep growing).
+    let u = s;
+    for (let i = 0; i < 50; i++) u = ok(u, { type: "undo" }, 0, true);
+    expect({ ...u, nextId: 0 }).toEqual({ ...start, nextId: 0 });
   });
 
   it(`keeps at most ${UNDO_LIMIT} steps`, () => {

@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { createRng, type Rng } from "../../src/sim/rng.ts";
 import { apply } from "../../src/table/apply.ts";
-import type { CardView, TableAction, TableState, TableView, TableZone } from "../../src/table/types.ts";
+import type {
+  CardView,
+  TableAction,
+  TableCard,
+  TableState,
+  TableView,
+  TableZone,
+} from "../../src/table/types.ts";
 import { viewFor } from "../../src/table/view.ts";
 import { nth, ok, table } from "./fixtures.ts";
 
@@ -16,18 +23,16 @@ function randomAction(rng: Rng, state: TableState, actor: number): TableAction {
   const mine = [...(me.hand.cards ?? []), ...me.library.seen, ...anyPublic, ...v.stack].map((c) => c.id);
   const bf = v.players.flatMap((p) => p.battlefield).map((c) => c.id);
   const other = rng.int(state.players.length);
-  // Sometimes ask on someone else's behalf, as the host would after the owner agreed.
-  const allowed = rng.next() < 0.15 ? { allowed: true } : {};
   const ids = () => Array.from(new Set(Array.from({ length: 1 + rng.int(3) }, () => pick(rng, mine) ?? 1)));
   switch (rng.int(14)) {
     case 0:
-      return { type: "draw", count: 1 + rng.int(3), ...allowed, player: rng.next() < 0.8 ? actor : other };
+      return { type: "draw", count: 1 + rng.int(3), player: rng.next() < 0.8 ? actor : other };
     case 1:
       return { type: "mulligan" };
     case 2:
-      return { type: "shuffle", ...allowed, player: rng.next() < 0.8 ? actor : other };
+      return { type: "shuffle", player: rng.next() < 0.8 ? actor : other };
     case 3:
-      return { type: "look", count: nth([0, 1, 3, "all"] as const, rng.int(4)), ...allowed, player: other };
+      return { type: "look", count: nth([0, 1, 3, "all"] as const, rng.int(4)), player: other };
     case 4:
     case 5:
     case 6:
@@ -40,12 +45,11 @@ function randomAction(rng: Rng, state: TableState, actor: number): TableAction {
           at: pick(rng, [0, 2, "last", undefined]),
         },
         faceDown: pick(rng, [true, false, undefined]),
-        ...allowed,
       };
     case 7:
-      return { type: "tap", cards: ids(), tapped: rng.next() < 0.5, ...allowed };
+      return { type: "tap", cards: ids(), tapped: rng.next() < 0.5 };
     case 8:
-      return { type: "face", cards: ids(), faceDown: rng.next() < 0.5, ...allowed };
+      return { type: "face", cards: ids(), faceDown: rng.next() < 0.5 };
     case 9:
       return { type: "attach", card: pick(rng, bf) ?? 1, to: rng.next() < 0.2 ? null : (pick(rng, bf) ?? 1) };
     case 10:
@@ -57,10 +61,17 @@ function randomAction(rng: Rng, state: TableState, actor: number): TableAction {
         ? { type: "life", delta: rng.int(11) - 5 }
         : { type: "commanderDamage", from: other, commander: 0, delta: rng.int(5) };
     case 12:
-      return { type: "passTurn", ...allowed };
+      return { type: "passTurn" };
     default:
-      return { type: "undo", ...allowed };
+      return { type: "undo" };
   }
+}
+
+/** The library with the cards the viewer has not seen in reverse order; seen cards keep their places. */
+function reverseUnseen(library: readonly TableCard[], seen: (c: TableCard) => boolean): TableCard[] {
+  const unseen = library.filter((c) => !seen(c)).reverse();
+  let i = 0;
+  return library.map((c) => (seen(c) ? c : (unseen[i++] as TableCard)));
 }
 
 function cardsIn(v: TableView): CardView[] {
@@ -102,11 +113,17 @@ function checkView(state: TableState, viewer: number, stats: { hidden: number })
   // Every oracle id anywhere in the text; commanders' faces are public through the designation.
   const oracles = new Set(json.match(/oracle-\d+-\d+/g) ?? []);
   for (const oracle of hidden.values()) if (oracles.has(oracle)) bad.push(`hidden face ${oracle} in text`);
-  // Library: only the size, plus the looked-at cards sorted by name, never in library order.
+  // Library: only the size, plus the looked-at cards: a search sorted by name, a look at the top in library order.
   for (const p of v.players) {
-    const names = p.library.seen.map((c) => `${c.face?.name}|${String(c.id).padStart(9, "0")}`);
-    if (names.join() !== [...names].sort().join()) bad.push(`library ${p.seat} seen out of name order`);
     const real = nth(state.players, p.seat).zones;
+    if (p.library.inOrder) {
+      const want = real.library.filter((c) => looked.has(`${p.seat}:${c.id}`)).map((c) => c.id);
+      if (p.library.seen.map((c) => c.id).join() !== want.join())
+        bad.push(`library ${p.seat} look out of order`);
+    } else {
+      const names = p.library.seen.map((c) => `${c.face?.name}|${String(c.id).padStart(9, "0")}`);
+      if (names.join() !== [...names].sort().join()) bad.push(`library ${p.seat} seen out of name order`);
+    }
     if (p.library.count !== real.library.length || p.hand.count !== real.hand.length)
       bad.push("wrong counts");
     if (p.seat !== viewer && p.hand.cards !== null) bad.push(`hand ${p.seat} shown`);
@@ -118,7 +135,7 @@ function checkView(state: TableState, viewer: number, stats: { hidden: number })
       ...p,
       zones: {
         ...p.zones,
-        library: [...p.zones.library].reverse(),
+        library: reverseUnseen(p.zones.library, (c) => looked.has(`${p.seat}:${c.id}`)),
         hand:
           p.seat === viewer
             ? p.zones.hand
@@ -152,7 +169,8 @@ describe("viewFor", () => {
       let s = table(players, game);
       for (let step = 0; step < 120; step++) {
         const actor = rng.next() < 0.6 ? s.active : rng.int(players);
-        const r = apply(s, randomAction(rng, s, actor), actor);
+        // Sometimes on someone else's behalf, as the host would after the owner agreed.
+        const r = apply(s, randomAction(rng, s, actor), actor, { allowed: rng.next() < 0.15 });
         if (r.ok) {
           s = r.state;
           applied++;
@@ -177,26 +195,36 @@ describe("viewFor", () => {
     const s = table(3);
     const own = nth(viewFor(s, 0).players, 0);
     expect((own.hand.cards ?? []).map((c) => c.id)).toEqual(nth(s.players, 0).zones.hand.map((c) => c.id));
-    expect(own.library).toEqual({ count: 92, seen: [] });
+    expect(own.library).toEqual({ count: 92, seen: [], inOrder: false });
     expect(nth(viewFor(s, 1).players, 0).hand).toEqual({ count: 7, cards: null });
     expect(viewFor(s, -1).players.every((p) => p.hand.cards === null)).toBe(true);
   });
 
-  it("a look shows the chosen cards sorted by name, and only to the player looking", () => {
+  it("a look at the top shows those cards in library order, and only to the player looking", () => {
     let s = table(2, 5);
     s = ok(s, { type: "look", count: 5 }, 0);
     const top5 = nth(s.players, 0).zones.library.slice(0, 5);
-    const seen = nth(viewFor(s, 0).players, 0).library.seen;
-    expect(seen.map((c) => c.face?.name)).toEqual(top5.map((c) => c.face.name).sort());
+    const lib = nth(viewFor(s, 0).players, 0).library;
+    expect(lib.inOrder).toBe(true);
+    expect(lib.seen.map((c) => c.id)).toEqual(top5.map((c) => c.id));
     expect(nth(viewFor(s, 1).players, 0).library.seen).toEqual([]);
-    // Moving one away does not reveal the sixth card.
+    // Putting the top card on the bottom keeps it seen there, and does not reveal the sixth card.
     s = ok(s, { type: "move", cards: [nth(top5, 0).id], to: { zone: "library", at: "last" } }, 0);
     expect(nth(viewFor(s, 0).players, 0).library.seen).toHaveLength(5);
     s = ok(s, { type: "move", cards: [nth(top5, 1).id], to: { zone: "hand" } }, 0);
     expect(nth(viewFor(s, 0).players, 0).library.seen).toHaveLength(4);
   });
 
-  it("CR 708.6: a face-down permanent shows its face to its controller only", () => {
+  it("a search (look at all) shows the library sorted by name, never in library order", () => {
+    const s = ok(table(2, 5), { type: "look", count: "all" }, 0);
+    const lib = nth(viewFor(s, 0).players, 0).library;
+    expect(lib.inOrder).toBe(false);
+    const names = lib.seen.map((c) => c.face?.name ?? "");
+    expect(names).toEqual([...names].sort());
+    expect(names).toHaveLength(nth(s.players, 0).zones.library.length);
+  });
+
+  it("CR 708.5: a face-down permanent shows its face to its controller only", () => {
     let s = table(2);
     const c = nth(nth(s.players, 0).zones.hand, 0);
     s = ok(s, { type: "move", cards: [c.id], to: { zone: "battlefield" }, faceDown: true }, 0);

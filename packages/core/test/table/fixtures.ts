@@ -57,14 +57,14 @@ export function cardOf(state: TableState, id: number): TableCard {
 }
 
 /** Applies and fails the test when refused. */
-export function ok(state: TableState, action: TableAction, actor: number): TableState {
-  const r = apply(state, action, actor);
+export function ok(state: TableState, action: TableAction, actor: number, allowed = false): TableState {
+  const r = apply(state, action, actor, { allowed });
   if (!r.ok) throw new Error(`refused: ${r.error}`);
   return r.state;
 }
 
-export function refused(state: TableState, action: TableAction, actor: number): TableError {
-  const r = apply(state, action, actor);
+export function refused(state: TableState, action: TableAction, actor: number, allowed = false): TableError {
+  const r = apply(state, action, actor, { allowed });
   if (r.ok) throw new Error(`expected a refusal for ${action.type}`);
   return r.error;
 }

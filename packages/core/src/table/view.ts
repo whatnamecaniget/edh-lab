@@ -11,9 +11,13 @@ import type {
 
 /**
  * What `viewer` may see (CR 400.2): no library order, no other player's hand, no face of a face-down card the
- * viewer does not control (CR 708.6; face-down exile shows to its owner), no seed and no undo history. A
- * library shows its size, plus the cards the viewer is looking at, sorted by name. Any number that is not a
- * seat views as a spectator. The result shares nothing mutable with `state`.
+ * viewer does not control (CR 708.5; face-down exile shows to its owner), no seed and no undo history. A
+ * library shows its size, plus the cards the viewer is looking at: after a look at the top N in library order
+ * (the viewer saw it), after a search sorted by name. Any number that is not a seat views as a spectator. The
+ * result shares nothing mutable with `state`.
+ *
+ * This is the only thing the host sends a guest: each seat's own view, or a `viewDiff` between two of them.
+ * Never raw state or another player's actions.
  */
 export function viewFor(state: TableState, viewer: number): TableView {
   const card = (c: TableCard, zone: TableZone): CardView => {
@@ -33,14 +37,13 @@ export function viewFor(state: TableState, viewer: number): TableView {
     };
   };
   const pile = (cards: readonly TableCard[], zone: TableZone): CardView[] => cards.map((c) => card(c, zone));
-  const seen = (p: TablePlayer): CardView[] => {
-    const ids = new Set(
-      state.looks.filter((l) => l.viewer === viewer && l.library === p.seat).flatMap((l) => l.ids),
-    );
-    return p.zones.library
-      .filter((c) => ids.has(c.id))
-      .map((c) => card(c, "library"))
-      .sort((a, b) => byName(a, b) || a.id - b.id);
+  const library = (p: TablePlayer): PlayerView["library"] => {
+    const looks = state.looks.filter((l) => l.viewer === viewer && l.library === p.seat);
+    const ids = new Set(looks.flatMap((l) => l.ids));
+    const inOrder = looks.length > 0 && looks.every((l) => l.inOrder);
+    const seen = p.zones.library.filter((c) => ids.has(c.id)).map((c) => card(c, "library"));
+    if (!inOrder) seen.sort((a, b) => byName(a, b) || a.id - b.id);
+    return { count: p.zones.library.length, seen, inOrder };
   };
   const player = (p: TablePlayer): PlayerView => ({
     seat: p.seat,
@@ -52,7 +55,7 @@ export function viewFor(state: TableState, viewer: number): TableView {
     counters: { ...p.counters },
     mulligans: p.mulligans,
     lost: hasLost(p),
-    library: { count: p.zones.library.length, seen: seen(p) },
+    library: library(p),
     hand: { count: p.zones.hand.length, cards: p.seat === viewer ? pile(p.zones.hand, "hand") : null },
     battlefield: pile(p.zones.battlefield, "battlefield"),
     graveyard: pile(p.zones.graveyard, "graveyard"),

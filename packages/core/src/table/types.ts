@@ -36,7 +36,7 @@ export interface TableCard {
   /** Index into the owner's commanders, or null. The designation survives zone changes (CR 903.3). */
   readonly commander: number | null;
   readonly tapped: boolean;
-  /** Face-down cards show no face to players other than their controller (CR 708.2, 708.6). */
+  /** Face-down cards show no face to players other than their controller (CR 708.2, 708.5). */
   readonly faceDown: boolean;
   /** Counter kind → count (only positive counts are kept). */
   readonly counters: Readonly<Record<string, number>>;
@@ -72,6 +72,45 @@ export interface TableLook {
   readonly library: number;
   /** The cards seen when the look started; only those still in that library are shown. */
   readonly ids: readonly number[];
+  /**
+   * A look at the top N shows those cards in library order (the looker knows it); a search ("all") shows
+   * them sorted by name, so it never gives away the order of a whole library.
+   */
+  readonly inOrder: boolean;
+}
+
+/**
+ * How one pile changed, splice style: in the newer pile, `count` cards from `at` replaced `cards`. Undo puts
+ * `cards` back. A draw stores one card, not the library.
+ */
+export interface PileChange {
+  readonly at: number;
+  readonly count: number;
+  readonly cards: readonly TableCard[];
+}
+
+/** The player fields an action can change, apart from the zones. */
+export type PlayerFields = Pick<
+  TablePlayer,
+  "life" | "commanderCasts" | "commanderDamage" | "counters" | "mulligans" | "drewFromEmpty"
+>;
+
+export interface PlayerChange {
+  readonly seat: number;
+  /** The fields before the action, when any of them changed. */
+  readonly fields?: PlayerFields;
+  readonly zones?: Partial<Readonly<Record<PlayerZone, PileChange>>>;
+}
+
+/** What one action changed, as the values before it: enough to undo it, and no more. */
+export interface TableChange {
+  readonly shuffles: number;
+  readonly turn: number;
+  readonly active: number;
+  readonly stack?: PileChange;
+  /** The looks before the action, when they changed. */
+  readonly looks?: readonly TableLook[];
+  readonly players: readonly PlayerChange[];
 }
 
 /** Everything `apply` needs to undo one action. */
@@ -80,7 +119,7 @@ export interface UndoEntry {
   readonly type: TableAction["type"];
   /** The action showed hidden cards to someone (draw, mulligan, shuffle, look, moves out of a library). */
   readonly reveals: boolean;
-  readonly before: TableSnapshot;
+  readonly before: TableChange;
 }
 
 export interface TableState {
@@ -102,66 +141,61 @@ export interface TableState {
   readonly undo: readonly UndoEntry[];
 }
 
-export type TableSnapshot = Omit<TableState, "undo">;
-
 /** Where a moved card goes. */
 export interface Destination {
   zone: TableZone;
   /**
-   * Battlefield and stack: the new controller (default: the actor). Other zones always belong to the card's
-   * owner (CR 400.3), so this is ignored there.
+   * Battlefield and stack: the controller. By default a card already on the battlefield or the stack keeps its
+   * controller (a spell resolving, a permanent moved about), and a card from any other zone comes under the
+   * actor's control (CR 110.2: the player under whose control it entered). Hand, library, graveyard, exile and
+   * command zone always belong to the card's owner (CR 400.3), so this is ignored there.
    */
   player?: number;
   /** Position in the pile: 0 = first (the top of a library), "last" = the end (bottom of a library). */
   at?: number | "last";
 }
 
-/** Fields every action may carry. */
-interface ActionBase {
-  /**
-   * Lets the actor touch another player's cards, life or library, or undo what someone else did. Only the host
-   * may set it, after the affected player agreed: a parser of guest messages must drop it.
-   */
-  allowed?: boolean;
-}
-
-export type TableAction = ActionBase &
-  (
-    | { type: "draw"; player?: number; count?: number }
-    | { type: "mulligan"; player?: number }
-    | { type: "shuffle"; player?: number }
-    /** Look at the top `count` cards of a library, or all of it (a search); 0 stops looking at it. */
-    | { type: "look"; player?: number; count: number | "all" }
-    | {
-        type: "move";
-        /** Card ids, or the top `count` cards of `library`'s library (top card first). */
-        cards: readonly number[] | { library: number; count: number };
-        to: Destination;
-        faceDown?: boolean;
-      }
-    | { type: "tap"; cards: readonly number[]; tapped: boolean }
-    | { type: "face"; cards: readonly number[]; faceDown: boolean }
-    | { type: "attach"; card: number; to: number | null }
-    | { type: "counter"; target: { card: number } | { player: number }; kind: string; delta: number }
-    | { type: "token"; face: TableFace; player?: number; count?: number; tapped?: boolean }
-    | { type: "life"; player?: number; delta: number }
-    | { type: "commanderDamage"; player?: number; from: number; commander: number; delta: number }
-    | { type: "tax"; player?: number; commander: number; delta: number }
-    | { type: "passTurn" }
-    | { type: "undo" }
-  );
+/**
+ * What a player asks for. Plain data from the wire: `apply` checks every field. Whether the actor may touch
+ * another player's things is not part of the action (see `ApplyOptions`), so a guest cannot grant it.
+ */
+export type TableAction =
+  | { type: "draw"; player?: number; count?: number }
+  | { type: "mulligan"; player?: number }
+  | { type: "shuffle"; player?: number }
+  /** Look at the top `count` cards of a library, or all of it (a search); 0 stops looking at it. */
+  | { type: "look"; player?: number; count: number | "all" }
+  | {
+      type: "move";
+      /** Card ids, or the top `count` cards of `library`'s library (top card first). */
+      cards: readonly number[] | { library: number; count: number };
+      to: Destination;
+      faceDown?: boolean;
+    }
+  | { type: "tap"; cards: readonly number[]; tapped: boolean }
+  | { type: "face"; cards: readonly number[]; faceDown: boolean }
+  | { type: "attach"; card: number; to: number | null }
+  | { type: "counter"; target: { card: number } | { player: number }; kind: string; delta: number }
+  | { type: "token"; face: TableFace; player?: number; count?: number; tapped?: boolean }
+  | { type: "life"; player?: number; delta: number }
+  | { type: "commanderDamage"; player?: number; from: number; commander: number; delta: number }
+  | { type: "tax"; player?: number; commander: number; delta: number }
+  | { type: "passTurn" }
+  | { type: "undo" };
 
 /**
  * Why `apply` refused an action; the UI maps each code to its own copy.
  * - not-seated: the actor is not a seat (a spectator).
  * - bad-action: unknown type, or a field of the wrong type or out of range.
- * - no-player, no-card, no-commander: the action names something that is not there.
+ * - no-player, no-card, no-commander: the action names something that is not there. A card the actor cannot
+ *   see (another player's hand, a library card they are not looking at) is "no-card" too, checked before
+ *   anything else about it, so a refusal never tells hidden cards from missing ones.
  * - wrong-zone: the card is not where the action works (tap off the battlefield, attach to a card in hand).
  * - not-yours: it touches another player's cards, life, counters or library without `allowed`.
- * - look-first: a library card moved by id while its owner is not looking at it.
  * - attach-loop: an attachment would end up attached to itself.
  * - not-your-turn: pass turn by someone other than the active player.
- * - mulligan-started, mulligan-limit: a mulligan after turn 0, or one that would leave no cards to keep.
+ * - mulligan-started, mulligan-limit: a mulligan after turn 0, or one more after the hand to keep is already
+ *   down to zero cards (seven to put on the bottom).
  * - nothing-to-undo, not-your-undo, undo-reveals: see `apply` on undo.
  */
 export const TABLE_ERRORS = [
@@ -172,7 +206,6 @@ export const TABLE_ERRORS = [
   "no-commander",
   "wrong-zone",
   "not-yours",
-  "look-first",
   "attach-loop",
   "not-your-turn",
   "mulligan-started",
@@ -182,6 +215,15 @@ export const TABLE_ERRORS = [
   "undo-reveals",
 ] as const;
 export type TableError = (typeof TABLE_ERRORS)[number];
+
+export interface ApplyOptions {
+  /**
+   * Lets the actor touch another player's cards, life or library, pass the turn for someone, or undo what
+   * someone else did or what showed hidden cards. Only the host sets it, after the affected player agreed;
+   * it is never read from a guest's message. Only `true` counts.
+   */
+  allowed?: boolean;
+}
 
 export type ApplyResult = { ok: true; state: TableState } | { ok: false; error: TableError };
 
@@ -223,8 +265,11 @@ export interface PlayerView {
   counters: Record<string, number>;
   mulligans: number;
   lost: boolean;
-  /** Size only; `seen` lists the cards the viewer is looking at, sorted by name (never in library order). */
-  library: { count: number; seen: CardView[] };
+  /**
+   * Size, plus the cards the viewer is looking at: in library order (top first) after a look at the top,
+   * sorted by name after a search (`inOrder` false), never the order of the whole library.
+   */
+  library: { count: number; seen: CardView[]; inOrder: boolean };
   /** `cards` only in the viewer's own view, otherwise null. */
   hand: { count: number; cards: CardView[] | null };
   battlefield: CardView[];

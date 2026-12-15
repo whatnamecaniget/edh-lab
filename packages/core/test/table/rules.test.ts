@@ -185,7 +185,7 @@ describe("losing and mulligans", () => {
     expect([0, 1, 2, 3, 8].map(mulliganBottomCount)).toEqual([0, 0, 1, 2, 7]);
   });
 
-  it("CR 103.5: mulligans only before the first turn, and none once the kept hand would be empty", () => {
+  it("CR 103.5: mulligans only before the first turn, down to a hand of zero and no further", () => {
     let s = table(2);
     for (let i = 0; i < 8; i++) s = ok(s, { type: "mulligan" }, 0);
     expect(refused(s, { type: "mulligan" }, 0)).toBe("mulligan-limit");
