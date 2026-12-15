@@ -1,0 +1,1371 @@
+[
+ {
+  "oid": "dbbf6379-01b4-400d-a277-5887e6be1d0f",
+  "name": "Seluma, Light of Aysen",
+  "layout": "normal",
+  "mc": "{4}{W}",
+  "mv": 5,
+  "type": "Legendary Creature — Angel Warrior",
+  "text": "Rulebreaker — A deck with this commander can have Angel cards of any color identity and any basic land cards.\nFlying\nWhenever Seluma deals combat damage to a player, return target Angel creature card from your graveyard to the battlefield.",
+  "ci": "W",
+  "colors": "W",
+  "kw": [
+   "Flying",
+   "Rulebreaker"
+  ],
+  "leg": "lnnllnnnnnnnn",
+  "set": "mbc",
+  "pow": "4",
+  "tou": "4"
+ },
+ {
+  "oid": "214f4e0a-eba7-4a08-86b2-d490d6ae1048",
+  "name": "Maular, the Next Evolution",
+  "layout": "normal",
+  "mc": "{5}{G}{G}",
+  "mv": 7,
+  "type": "Legendary Creature — Dinosaur Mutant",
+  "text": "Rulebreaker — A deck with this commander can have creature cards with mana value 7 or greater of any color identity and any basic land cards.\nWhenever a creature you control with mana value 7 or greater attacks, double its power and toughness until end of turn.",
+  "ci": "G",
+  "colors": "G",
+  "kw": [
+   "Rulebreaker",
+   "Double"
+  ],
+  "leg": "lnnllnnnnnnnn",
+  "set": "mbc",
+  "pow": "10",
+  "tou": "10"
+ },
+ {
+  "oid": "3f5db55a-8bae-4e97-86bd-f2a2dacf07a4",
+  "name": "Grizzlegom, Hurloon Hero",
+  "layout": "normal",
+  "mc": "{5}{R}{G}",
+  "mv": 7,
+  "type": "Legendary Creature — Minotaur Warrior",
+  "text": "Rulebreaker — A deck with this commander can have any land cards.\nWhenever Grizzlegom attacks, create a 1/1 white Soldier creature token for each Plains you control. Draw a card for each Island you control. Each opponent loses 1 life for each Swamp you control. Put a +1/+1 counter on Grizzlegom for each Mountain you control. You gain 1 life for each Forest you control.",
+  "ci": "RG",
+  "colors": "RG",
+  "kw": [
+   "Rulebreaker"
+  ],
+  "leg": "lnnllnnnnnnnn",
+  "set": "mbc",
+  "pow": "4",
+  "tou": "4"
+ },
+ {
+  "oid": "56d71eda-4037-45fb-9e98-1725147af6fc",
+  "name": "Tolabow, Loch Rascal",
+  "layout": "normal",
+  "mc": "{2}{U}{U}",
+  "mv": 4,
+  "type": "Legendary Creature — Otter",
+  "text": "Rulebreaker — If Tolabow, Loch Rascal is your commander, the color identity of instant and sorcery cards in your deck can include one color of your choice not in your commander's color identity, and your deck can have any basic land cards.\nWhenever you cast an instant or sorcery spell, create a 1/1 blue and red Otter creature token with prowess. (Whenever you cast a noncreature spell, it gets +1/+1 until end of turn.)",
+  "ci": "U",
+  "colors": "U",
+  "kw": [
+   "Rulebreaker"
+  ],
+  "leg": "lnnllnnnnnnnn",
+  "set": "mbc",
+  "pow": "3",
+  "tou": "2"
+ },
+ {
+  "oid": "73ba7ed0-0f08-4ba4-9f51-42c48f1b62ea",
+  "name": "Whtz, the Bibliophile",
+  "layout": "normal",
+  "mc": "{1}{W}{U}",
+  "mv": 3,
+  "type": "Legendary Creature — Homunculus",
+  "text": "Rulebreaker — A deck with this commander has no maximum deck size.\n{3}, {T}: You draw a card and gain 1 life. This ability costs {3} less to activate if you had 200 or more cards in your starting deck.",
+  "ci": "WU",
+  "colors": "WU",
+  "kw": [
+   "Rulebreaker"
+  ],
+  "leg": "lnnllnnnnnnnn",
+  "set": "mbc",
+  "pow": "1",
+  "tou": "3"
+ },
+ {
+  "oid": "8023d419-8fd2-4b92-b6ea-f25fd67e6410",
+  "name": "Valko Indorian",
+  "layout": "normal",
+  "mc": "{3}{B}",
+  "mv": 4,
+  "type": "Legendary Creature — Human Wizard",
+  "text": "Rulebreaker — A deck with this commander can have Phyrexian cards of any color identity and any basic land cards.\nPhyrexian creatures you control have menace and lifelink.",
+  "ci": "B",
+  "colors": "B",
+  "kw": [
+   "Rulebreaker"
+  ],
+  "leg": "lnnllnnnnnnnn",
+  "set": "mbc",
+  "pow": "2",
+  "tou": "4"
+ },
+ {
+  "oid": "b8354ac6-5285-43dd-9ba5-93064def2e96",
+  "name": "The Everforger",
+  "layout": "normal",
+  "mc": "{6}",
+  "mv": 6,
+  "type": "Legendary Artifact Creature — Construct",
+  "text": "Rulebreaker — A deck with this commander can have artifact creature and Equipment cards of any color identity and any basic land cards.\nWhenever you cast an artifact creature or Equipment spell, you may copy that spell. Do this only once each turn. (The copy becomes a token.)",
+  "ci": "",
+  "colors": "",
+  "kw": [
+   "Rulebreaker"
+  ],
+  "leg": "lnnllnnnnnnnn",
+  "set": "mbc",
+  "pow": "4",
+  "tou": "5"
+ },
+ {
+  "oid": "c7ea2ce7-f684-44a2-94b2-d4aa7353f6fc",
+  "name": "The Unluckiest Planeswalker",
+  "layout": "normal",
+  "mc": "{2}{R}",
+  "mv": 3,
+  "type": "Legendary Planeswalker",
+  "text": "Rulebreaker — A deck with this commander can have Aura cards of any color identity and any basic land cards.\n+1: Add one mana of any color. When you spend this mana to cast an Aura spell this turn, create a 1/1 red Gremlin creature token.\n−3: Discard your hand, then draw cards equal to twice the number of Auras you control. For each Aura attached to you, attach it to an opponent of your choice.\nThe Unluckiest Planeswalker can be your commander.",
+  "ci": "R",
+  "colors": "R",
+  "kw": [
+   "Rulebreaker"
+  ],
+  "leg": "lnnllnnnnnnnn",
+  "set": "mbc",
+  "loy": "4"
+ },
+ {
+  "oid": "8e9629e2-f131-446b-80bf-12f2f2e9b26a",
+  "name": "The Paradise Bird",
+  "layout": "normal",
+  "mc": "{2}{G}",
+  "mv": 3,
+  "type": "Legendary Creature — Bird",
+  "text": "Flying\nOther Birds you control get +1/+1.\n{G}, {T}: Create a Birds of Paradise token.\nIf The Paradise Bird is your commander, your deck can include cards of any color identity.",
+  "ci": "G",
+  "colors": "G",
+  "kw": [
+   "Flying"
+  ],
+  "leg": "nnnnnnnnnnnnn",
+  "set": "unk",
+  "pow": "1",
+  "tou": "1"
+ },
+ {
+  "oid": "a9b72adf-61a4-41ea-85b3-b92f243ca545",
+  "name": "The Waffle Restaurant",
+  "layout": "normal",
+  "mc": "",
+  "mv": 0,
+  "type": "Legendary Land",
+  "text": "The Waffle Restaurant can be your commander. If it is, your deck can contain any basic land cards and cards of any color identity that can create Food tokens.\n{T}: Add {C}.\n{3}, {T}: Target opponent gains control of any number of Foods you control. You draw that many cards and create that many Treasure tokens.",
+  "ci": "WUBRG",
+  "colors": "",
+  "kw": [
+   "Treasure"
+  ],
+  "leg": "nnnnnnnnnnnnn",
+  "set": "unk"
+ },
+ {
+  "oid": "c51a0ccb-220d-46f6-9813-62f2d36356a5",
+  "name": "The Covert Blue Mage",
+  "layout": "normal",
+  "mc": "{2}{U}",
+  "mv": 3,
+  "type": "Legendary Creature — Human Rogue",
+  "text": "If The Covert Blue Mage is your commander, your starting deck can contain any number of cards beyond the maximum deck size. (For example, your deck can be 120 cards.)\nWhen The Covert Blue Mage enters, create a colorless Equipment artifact token named Covert Sunglasses. It has \"Equipped creature can't be blocked\" and equip {2}{W/U}.",
+  "ci": "WU",
+  "colors": "U",
+  "kw": [],
+  "leg": "nnnnnnnnnnnnn",
+  "set": "unk",
+  "pow": "1",
+  "tou": "1"
+ },
+ {
+  "oid": "409fc553-a5e2-44fa-87eb-cd88eded5a75",
+  "name": "The Generational Historian",
+  "layout": "normal",
+  "mc": "{1}{G}",
+  "mv": 2,
+  "type": "Legendary Creature — Human Druid",
+  "text": "Before the game begins, if The Generational Historian is your commander, choose a year. Your deck can contain only cards released in that year. (Legal text, for once, is a great place to check. Specific versions matter.)\nSpells released in the chosen year cost {1} less to cast. If the chosen year is in the 1990s, they also cost {W}{U}{B}{R}{G} less to cast, reducing only the amount of colored mana you pay.",
+  "ci": "WUBRG",
+  "colors": "G",
+  "kw": [],
+  "leg": "nnnnnnnnnnnnn",
+  "set": "unk",
+  "pow": "1",
+  "tou": "2"
+ },
+ {
+  "oid": "892abda5-f2c4-478c-ab43-938785abb5a6",
+  "name": "Byode, Inverse Sun",
+  "layout": "normal",
+  "mc": "{2}{U}{B}",
+  "mv": 4,
+  "type": "Legendary Universewalker — Byode",
+  "text": "+2: Mill three cards, then return any number of cards from different Universes milled this way from your graveyard to your hand.\n-X: Choose a Universe you haven't chosen this way this game. You may cast a spell from that Universe with mana value X or less from your hand without paying its mana cost.\nByode, Inverse Sun can be your commander.\nYour deck can include Universes Beyond cards of any color identity.",
+  "ci": "UB",
+  "colors": "UB",
+  "kw": [
+   "Mill"
+  ],
+  "leg": "nnnnnnnnnnnnn",
+  "set": "ph21",
+  "loy": "4"
+ },
+ {
+  "oid": "87050537-99c9-4993-a770-4329b2e749e4",
+  "name": "Cid, Timeless Artificer",
+  "layout": "normal",
+  "mc": "{2}{W}{U}",
+  "mv": 4,
+  "type": "Legendary Creature — Human Artificer",
+  "text": "Artifact creatures and Heroes you control get +1/+1 for each Artificer you control and each Artificer card in your graveyard.\nA deck can have any number of cards named Cid, Timeless Artificer.\nCycling {W}{U} ({W}{U}, Discard this card: Draw a card.)",
+  "ci": "WU",
+  "colors": "WU",
+  "kw": [
+   "Cycling"
+  ],
+  "leg": "lllllnnllllln",
+  "set": "fin",
+  "pow": "4",
+  "tou": "4"
+ },
+ {
+  "oid": "7e6b9b59-cd68-4e3c-827b-38833c92d6eb",
+  "name": "Atraxa, Praetors' Voice",
+  "layout": "normal",
+  "mc": "{G}{W}{U}{B}",
+  "mv": 4,
+  "type": "Legendary Creature — Phyrexian Angel Horror",
+  "text": "Flying, vigilance, deathtouch, lifelink\nAt the beginning of your end step, proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)",
+  "ci": "WUBG",
+  "colors": "WUBG",
+  "kw": [
+   "Deathtouch",
+   "Flying",
+   "Lifelink",
+   "Vigilance",
+   "Proliferate"
+  ],
+  "leg": "llnllnnllnnnn",
+  "set": "2xm",
+  "pow": "4",
+  "tou": "4"
+ },
+ {
+  "oid": "3c1619bd-db5e-4df6-a196-0a9d62374f6d",
+  "name": "Hare Apparent",
+  "layout": "normal",
+  "mc": "{1}{W}",
+  "mv": 2,
+  "type": "Creature — Rabbit Noble",
+  "text": "When this creature enters, create a number of 1/1 white Rabbit creature tokens equal to the number of other creatures you control named Hare Apparent.\nA deck can have any number of cards named Hare Apparent.",
+  "ci": "W",
+  "colors": "W",
+  "kw": [],
+  "leg": "llllllnllllll",
+  "set": "fdn",
+  "pow": "2",
+  "tou": "2"
+ },
+ {
+  "oid": "104ea189-14cd-420f-afdc-57b0f827ab8e",
+  "name": "Relentless Rats",
+  "layout": "normal",
+  "mc": "{1}{B}{B}",
+  "mv": 3,
+  "type": "Creature — Rat",
+  "text": "This creature gets +1/+1 for each other creature on the battlefield named Relentless Rats.\nA deck can have any number of cards named Relentless Rats.",
+  "ci": "B",
+  "colors": "B",
+  "kw": [],
+  "leg": "llnlllllllnnl",
+  "set": "a25",
+  "pow": "2",
+  "tou": "2"
+ },
+ {
+  "oid": "595a15f0-77f3-4544-8acc-10630e12cc14",
+  "name": "Shadowborn Apostle",
+  "layout": "normal",
+  "mc": "{B}",
+  "mv": 1,
+  "type": "Creature — Human Cleric",
+  "text": "A deck can have any number of cards named Shadowborn Apostle.\n{B}, Sacrifice six creatures named Shadowborn Apostle: Search your library for a Demon creature card, put it onto the battlefield, then shuffle.",
+  "ci": "B",
+  "colors": "B",
+  "kw": [],
+  "leg": "llnlllnllllnl",
+  "set": "2x2",
+  "pow": "1",
+  "tou": "1"
+ },
+ {
+  "oid": "b53597f4-1a0f-4fa8-9c17-29178cdc4d2b",
+  "name": "Slime Against Humanity",
+  "layout": "normal",
+  "mc": "{2}{G}",
+  "mv": 3,
+  "type": "Sorcery",
+  "text": "Create a 0/0 green Ooze creature token with trample. Put X +1/+1 counters on it, where X is two plus the total number of cards you own in exile and in your graveyard that are Oozes or are named Slime Against Humanity.\nA deck can have any number of cards named Slime Against Humanity.",
+  "ci": "G",
+  "colors": "G",
+  "kw": [],
+  "leg": "llllllnllllll",
+  "set": "mkm"
+ },
+ {
+  "oid": "0e488c6c-aae2-450f-b969-7bb5a1b37a66",
+  "name": "Persistent Petitioners",
+  "layout": "normal",
+  "mc": "{1}{U}",
+  "mv": 2,
+  "type": "Creature — Human Advisor",
+  "text": "{1}, {T}: Target player mills a card. (They put the top card of their library into their graveyard.)\nTap four untapped Advisors you control: Target player mills twelve cards.\nA deck can have any number of cards named Persistent Petitioners.",
+  "ci": "U",
+  "colors": "U",
+  "kw": [
+   "Mill"
+  ],
+  "leg": "llnlllnllllnl",
+  "set": "rvr",
+  "pow": "1",
+  "tou": "3"
+ },
+ {
+  "oid": "47e191f7-6314-4875-b5ee-57e5daf089c4",
+  "name": "Dragon's Approach",
+  "layout": "normal",
+  "mc": "{2}{R}",
+  "mv": 3,
+  "type": "Sorcery",
+  "text": "Dragon's Approach deals 3 damage to each opponent. You may exile this spell and four cards named Dragon's Approach from your graveyard. If you do, search your library for a Dragon creature card, put it onto the battlefield, then shuffle.\nA deck can have any number of cards named Dragon's Approach.",
+  "ci": "R",
+  "colors": "R",
+  "kw": [],
+  "leg": "llnlllnllllnl",
+  "set": "stx"
+ },
+ {
+  "oid": "ec77d23b-0165-450d-9aae-73b755163753",
+  "name": "Rat Colony",
+  "layout": "normal",
+  "mc": "{1}{B}",
+  "mv": 2,
+  "type": "Creature — Rat",
+  "text": "This creature gets +1/+0 for each other Rat you control.\nA deck can have any number of cards named Rat Colony.",
+  "ci": "B",
+  "colors": "B",
+  "kw": [],
+  "leg": "llnlllnllllnl",
+  "set": "dom",
+  "pow": "2",
+  "tou": "1"
+ },
+ {
+  "oid": "526ca4a9-3f50-4f7a-8169-2bda95792401",
+  "name": "Seven Dwarves",
+  "layout": "normal",
+  "mc": "{1}{R}",
+  "mv": 2,
+  "type": "Creature — Dwarf",
+  "text": "This creature gets +1/+1 for each other creature named Seven Dwarves you control.\nA deck can have up to seven cards named Seven Dwarves.",
+  "ci": "R",
+  "colors": "R",
+  "kw": [],
+  "leg": "llnlllnllllnl",
+  "set": "eld",
+  "pow": "2",
+  "tou": "2"
+ },
+ {
+  "oid": "48a62778-7c11-486f-a0e1-020c283a7ef9",
+  "name": "Nazgûl",
+  "layout": "normal",
+  "mc": "{2}{B}",
+  "mv": 3,
+  "type": "Creature — Wraith Knight",
+  "text": "Deathtouch\nWhen this creature enters, the Ring tempts you.\nWhenever the Ring tempts you, put a +1/+1 counter on each Wraith you control.\nA deck can have up to nine cards named Nazgûl.",
+  "ci": "B",
+  "colors": "B",
+  "kw": [
+   "Deathtouch"
+  ],
+  "leg": "llnllnnlllnnn",
+  "set": "ltr",
+  "pow": "1",
+  "tou": "2"
+ },
+ {
+  "oid": "f9453fe2-fadf-4cd4-8d2c-0eaa0e2d78d6",
+  "name": "Templar Knight",
+  "layout": "normal",
+  "mc": "{1}{W}",
+  "mv": 2,
+  "type": "Creature — Human Knight",
+  "text": "Vigilance\n{W}, Tap five untapped attacking creatures you control named Templar Knight: Search your library for a legendary artifact card, put it onto the battlefield, then shuffle.\nA deck can have any number of cards named Templar Knight.",
+  "ci": "W",
+  "colors": "W",
+  "kw": [
+   "Vigilance"
+  ],
+  "leg": "lnnllnnlllnnn",
+  "set": "acr",
+  "pow": "3",
+  "tou": "1"
+ },
+ {
+  "oid": "25eaa977-ca85-4f8d-8be5-9297a3edb14f",
+  "name": "Gyruda, Doom of Depths",
+  "layout": "normal",
+  "mc": "{4}{U/B}{U/B}",
+  "mv": 6,
+  "type": "Legendary Creature — Demon Kraken",
+  "text": "Companion — Your starting deck contains only cards with even mana values. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nWhen Gyruda enters, each player mills four cards. Put a creature card with an even mana value from among the milled cards onto the battlefield under your control.",
+  "ci": "UB",
+  "colors": "UB",
+  "kw": [
+   "Companion",
+   "Mill"
+  ],
+  "leg": "llnllnnllllnn",
+  "set": "iko",
+  "pow": "6",
+  "tou": "6"
+ },
+ {
+  "oid": "35428c77-9731-4d4d-8f75-e939a491cf86",
+  "name": "Kaheera, the Orphanguard",
+  "layout": "normal",
+  "mc": "{1}{G/W}{G/W}",
+  "mv": 3,
+  "type": "Legendary Creature — Cat Beast",
+  "text": "Companion — Each creature card in your starting deck is a Cat, Elemental, Nightmare, Dinosaur, or Beast card. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nVigilance\nEach other creature you control that's a Cat, Elemental, Nightmare, Dinosaur, or Beast gets +1/+1 and has vigilance.",
+  "ci": "WG",
+  "colors": "WG",
+  "kw": [
+   "Vigilance",
+   "Companion"
+  ],
+  "leg": "llnllnnllllnn",
+  "set": "iko",
+  "pow": "3",
+  "tou": "2"
+ },
+ {
+  "oid": "3bc757c1-3adb-4321-8832-8e1cc9e687f7",
+  "name": "Lurrus of the Dream-Den",
+  "layout": "normal",
+  "mc": "{1}{W/B}{W/B}",
+  "mv": 3,
+  "type": "Legendary Creature — Cat Nightmare",
+  "text": "Companion — Each permanent card in your starting deck has mana value 2 or less. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nLifelink\nOnce during each of your turns, you may cast a permanent spell with mana value 2 or less from your graveyard.",
+  "ci": "WB",
+  "colors": "WB",
+  "kw": [
+   "Lifelink",
+   "Companion"
+  ],
+  "leg": "llnllnnlbbbnn",
+  "set": "iko",
+  "pow": "3",
+  "tou": "2"
+ },
+ {
+  "oid": "6985c8a9-9299-461b-8bef-bd2b2c739c11",
+  "name": "Obosh, the Preypiercer",
+  "layout": "normal",
+  "mc": "{3}{B/R}{B/R}",
+  "mv": 5,
+  "type": "Legendary Creature — Hellion Horror",
+  "text": "Companion — Your starting deck contains only cards with odd mana values and land cards. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nIf a source you control with an odd mana value would deal damage to a permanent or player, it deals double that damage to that permanent or player instead.",
+  "ci": "BR",
+  "colors": "BR",
+  "kw": [
+   "Companion",
+   "Double"
+  ],
+  "leg": "llnllnnllllnn",
+  "set": "iko",
+  "pow": "3",
+  "tou": "5"
+ },
+ {
+  "oid": "7b515c56-7b1e-42a8-82b0-1b30201fb162",
+  "name": "Zirda, the Dawnwaker",
+  "layout": "normal",
+  "mc": "{1}{R/W}{R/W}",
+  "mv": 3,
+  "type": "Legendary Creature — Elemental Fox",
+  "text": "Companion — Each permanent card in your starting deck has an activated ability. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nAbilities you activate that aren't mana abilities cost {2} less to activate. This effect can't reduce the mana in that cost to less than one mana.\n{1}, {T}: Target creature can't block this turn.",
+  "ci": "WR",
+  "colors": "WR",
+  "kw": [
+   "Companion"
+  ],
+  "leg": "llnllnnlbllnn",
+  "set": "iko",
+  "pow": "3",
+  "tou": "3"
+ },
+ {
+  "oid": "913383a1-9c0d-40a1-8c5a-b0a8a95c09a6",
+  "name": "Umori, the Collector",
+  "layout": "normal",
+  "mc": "{2}{B/G}{B/G}",
+  "mv": 4,
+  "type": "Legendary Creature — Ooze",
+  "text": "Companion — Each nonland card in your starting deck shares a card type. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nAs Umori enters, choose a card type.\nSpells you cast of the chosen type cost {1} less to cast.",
+  "ci": "BG",
+  "colors": "BG",
+  "kw": [
+   "Companion"
+  ],
+  "leg": "llnllnnllllnn",
+  "set": "iko",
+  "pow": "4",
+  "tou": "5"
+ },
+ {
+  "oid": "ca5121b2-e6d9-40bc-a2d2-05852c4efbe8",
+  "name": "Keruga, the Macrosage",
+  "layout": "normal",
+  "mc": "{3}{G/U}{G/U}",
+  "mv": 5,
+  "type": "Legendary Creature — Dinosaur Hippo",
+  "text": "Companion — Your starting deck contains only cards with mana value 3 or greater and land cards. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nWhen Keruga enters, draw a card for each other permanent you control with mana value 3 or greater.",
+  "ci": "UG",
+  "colors": "UG",
+  "kw": [
+   "Companion"
+  ],
+  "leg": "llnllnnllllnn",
+  "set": "iko",
+  "pow": "5",
+  "tou": "4"
+ },
+ {
+  "oid": "e15504a7-2b67-4185-b916-172145f10b19",
+  "name": "Yorion, Sky Nomad",
+  "layout": "normal",
+  "mc": "{3}{W/U}{W/U}",
+  "mv": 5,
+  "type": "Legendary Creature — Bird Serpent",
+  "text": "Companion — Your starting deck contains at least twenty cards more than the minimum deck size. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nFlying\nWhen Yorion enters, exile any number of other nonland permanents you own and control. Return those cards to the battlefield at the beginning of the next end step.",
+  "ci": "WU",
+  "colors": "WU",
+  "kw": [
+   "Flying",
+   "Companion"
+  ],
+  "leg": "llnllnnllblnn",
+  "set": "iko",
+  "pow": "4",
+  "tou": "5"
+ },
+ {
+  "oid": "f0587c55-06c1-4930-a62e-668f37464ce9",
+  "name": "Jegantha, the Wellspring",
+  "layout": "normal",
+  "mc": "{4}{R/G}",
+  "mv": 5,
+  "type": "Legendary Creature — Elemental Elk",
+  "text": "Companion — No card in your starting deck has more than one of the same mana symbol in its mana cost. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\n{T}: Add {W}{U}{B}{R}{G}. This mana can't be spent to pay generic mana costs.",
+  "ci": "WUBRG",
+  "colors": "RG",
+  "kw": [
+   "Companion"
+  ],
+  "leg": "llnllnnllbbnn",
+  "set": "ecc",
+  "pow": "5",
+  "tou": "5"
+ },
+ {
+  "oid": "158a6225-a246-4fd6-aa57-0df8067b4383",
+  "name": "Lutri, the Spellchaser",
+  "layout": "normal",
+  "mc": "{1}{U/R}{U/R}",
+  "mv": 3,
+  "type": "Legendary Creature — Elemental Otter",
+  "text": "Companion — Each nonland card in your starting deck has a different name. (If this card is your chosen companion, you may put it into your hand from outside the game for {3} as a sorcery.)\nFlash\nWhen Lutri enters, if you cast it, copy target instant or sorcery spell you control. You may choose new targets for the copy.",
+  "ci": "UR",
+  "colors": "UR",
+  "kw": [
+   "Companion",
+   "Flash"
+  ],
+  "leg": "lbnllnnllllnn",
+  "set": "iko",
+  "pow": "3",
+  "tou": "2"
+ },
+ {
+  "oid": "87d5b9d0-3fb3-4554-a27c-0862d59dd59d",
+  "name": "Treizeci, Sun of Serra",
+  "layout": "normal",
+  "mc": "{3}{W}",
+  "mv": 4,
+  "type": "Legendary Creature — Human Knight",
+  "text": "Companion — Your starting deck contains only nostalgic cards. (Retro frames, legends, and artifacts are nostalgic.)\nVigilance\nWhenever you cast a nostalgic spell, you may pay {2}. If you do, put a +1/+1 counter on Treizeci, then for each +1/+1 counter on it, create a Serra Angel token.",
+  "ci": "W",
+  "colors": "W",
+  "kw": [
+   "Vigilance",
+   "Companion"
+  ],
+  "leg": "nnnnnnnnnnnnn",
+  "set": "ph22",
+  "pow": "3",
+  "tou": "3"
+ },
+ {
+  "oid": "6ad8011d-3471-4369-9d68-b264cc027487",
+  "name": "Sol Ring",
+  "layout": "normal",
+  "mc": "{1}",
+  "mv": 1,
+  "type": "Artifact",
+  "text": "{T}: Add {C}{C}.",
+  "ci": "",
+  "colors": "",
+  "kw": [],
+  "leg": "lnnbbnlrbnnnn",
+  "set": "trc"
+ },
+ {
+  "oid": "8b755881-a72d-4e21-a369-d2924eb4585a",
+  "name": "Cultivate",
+  "layout": "normal",
+  "mc": "{2}{G}",
+  "mv": 3,
+  "type": "Sorcery",
+  "text": "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.",
+  "ci": "G",
+  "colors": "G",
+  "kw": [],
+  "leg": "llnllllllllnl",
+  "set": "trc"
+ },
+ {
+  "oid": "cc187110-1148-4090-bbb8-e205694a39f5",
+  "name": "Counterspell",
+  "layout": "normal",
+  "mc": "{U}{U}",
+  "mv": 2,
+  "type": "Instant",
+  "text": "Counter target spell.",
+  "ci": "U",
+  "colors": "U",
+  "kw": [],
+  "leg": "llnlllllllnnl",
+  "set": "dsc"
+ },
+ {
+  "oid": "b1544f21-7e98-461b-aed5-e748b0168c52",
+  "name": "Swords to Plowshares",
+  "layout": "normal",
+  "mc": "{W}",
+  "mv": 1,
+  "type": "Instant",
+  "text": "Exile target creature. Its controller gains life equal to its power.",
+  "ci": "W",
+  "colors": "W",
+  "kw": [],
+  "leg": "llnllnlllnnnn",
+  "set": "frc"
+ },
+ {
+  "oid": "4457ed35-7c10-48c8-9776-456485fdf070",
+  "name": "Lightning Bolt",
+  "layout": "normal",
+  "mc": "{R}",
+  "mv": 1,
+  "type": "Instant",
+  "text": "Lightning Bolt deals 3 damage to any target.",
+  "ci": "R",
+  "colors": "R",
+  "kw": [],
+  "leg": "llnlllllllnnl",
+  "set": "msc"
+ },
+ {
+  "oid": "36cd2364-d113-47d1-b2c4-b088d9eb88dd",
+  "name": "Brainstorm",
+  "layout": "normal",
+  "mc": "{U}",
+  "mv": 1,
+  "type": "Instant",
+  "text": "Draw three cards, then put two cards from your hand on top of your library in any order.",
+  "ci": "U",
+  "colors": "U",
+  "kw": [],
+  "leg": "llnllllrlnnnl",
+  "set": "trc"
+ },
+ {
+  "oid": "bc71ebf6-2056-41f7-be35-b2e5c34afa99",
+  "name": "Plains",
+  "layout": "normal",
+  "mc": "",
+  "mv": 0,
+  "type": "Basic Land — Plains",
+  "text": "({T}: Add {W}.)",
+  "ci": "W",
+  "colors": "",
+  "kw": [],
+  "leg": "lllllllllllll",
+  "set": "mdd"
+ },
+ {
+  "oid": "b2c6aa39-2d2a-459c-a555-fb48ba993373",
+  "name": "Island",
+  "layout": "normal",
+  "mc": "",
+  "mv": 0,
+  "type": "Basic Land — Island",
+  "text": "({T}: Add {U}.)",
+  "ci": "U",
+  "colors": "",
+  "kw": [],
+  "leg": "lllllllllllll",
+  "set": "mdd"
+ },
+ {
+  "oid": "56719f6a-1a6c-4c0a-8d21-18f7d7350b68",
+  "name": "Swamp",
+  "layout": "normal",
+  "mc": "",
+  "mv": 0,
+  "type": "Basic Land — Swamp",
+  "text": "({T}: Add {B}.)",
+  "ci": "B",
+  "colors": "",
+  "kw": [],
+  "leg": "lllllllllllll",
+  "set": "mdd"
+ },
+ {
+  "oid": "a3fb7228-e76b-4e96-a40e-20b5fed75685",
+  "name": "Mountain",
+  "layout": "normal",
+  "mc": "",
+  "mv": 0,
+  "type": "Basic Land — Mountain",
+  "text": "({T}: Add {R}.)",
+  "ci": "R",
+  "colors": "",
+  "kw": [],
+  "leg": "lllllllllllll",
+  "set": "mdd"
+ },
+ {
+  "oid": "b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6",
+  "name": "Forest",
+  "layout": "normal",
+  "mc": "",
+  "mv": 0,
+  "type": "Basic Land — Forest",
+  "text": "({T}: Add {G}.)",
+  "ci": "G",
+  "colors": "",
+  "kw": [],
+  "leg": "lllllllllllll",
+  "set": "mdd"
+ },
+ {
+  "oid": "05d24b0c-904a-46b6-b42a-96a4d91a0dd4",
+  "name": "Wastes",
+  "layout": "normal",
+  "mc": "",
+  "mv": 0,
+  "type": "Basic Land",
+  "text": "{T}: Add {C}.",
+  "ci": "",
+  "colors": "",
+  "kw": [],
+  "leg": "llllllnllllll",
+  "set": "eoc"
+ },
+ {
+  "oid": "0895c9b7-ae7d-4bb3-af17-3b75deb50a25",
+  "name": "Command Tower",
+  "layout": "normal",
+  "mc": "",
+  "mv": 0,
+  "type": "Land",
+  "text": "{T}: Add one mana of any color in your commander's color identity.",
+  "ci": "",
+  "colors": "",
+  "kw": [],
+  "leg": "llllllnllllnl",
+  "set": "trc"
+ },
+ {
+  "oid": "5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d",
+  "name": "Snow-Covered Forest",
+  "layout": "normal",
+  "mc": "",
+  "mv": 0,
+  "type": "Basic Snow Land — Forest",
+  "text": "({T}: Add {G}.)",
+  "ci": "G",
+  "colors": "",
+  "kw": [],
+  "leg": "llnllllllllnl",
+  "set": "khm"
+ },
+ {
+  "oid": "16052b52-ade1-406f-a06b-ce7ea607fb63",
+  "name": "Stomping Ground",
+  "layout": "normal",
+  "mc": "",
+  "mv": 0,
+  "type": "Land — Mountain Forest",
+  "text": "({T}: Add {R} or {G}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.",
+  "ci": "RG",
+  "colors": "",
+  "kw": [],
+  "leg": "lllllnlllllln",
+  "set": "trk"
+ },
+ {
+  "oid": "1869a326-8b48-4331-b969-5ce83cf4ff8a",
+  "name": "Fallen Angel",
+  "layout": "normal",
+  "mc": "{3}{B}{B}",
+  "mv": 5,
+  "type": "Creature — Angel",
+  "text": "Flying\nSacrifice a creature: This creature gets +2/+1 until end of turn.",
+  "ci": "B",
+  "colors": "B",
+  "kw": [
+   "Flying"
+  ],
+  "leg": "lnnllnllllnnn",
+  "set": "a25",
+  "pow": "3",
+  "tou": "3"
+ },
+ {
+  "oid": "4b7ac066-e5c7-43e6-9e7e-2739b24a905d",
+  "name": "Serra Angel",
+  "layout": "normal",
+  "mc": "{3}{W}{W}",
+  "mv": 5,
+  "type": "Creature — Angel",
+  "text": "Flying\nVigilance (Attacking doesn't cause this creature to tap.)",
+  "ci": "W",
+  "colors": "W",
+  "kw": [
+   "Flying",
+   "Vigilance"
+  ],
+  "leg": "lllllllllllll",
+  "set": "fdn",
+  "pow": "4",
+  "tou": "4"
+ },
+ {
+  "oid": "4854a41e-db49-462f-ae57-0ba4005bae75",
+  "name": "Cacophony Scamp",
+  "layout": "normal",
+  "mc": "{R}",
+  "mv": 1,
+  "type": "Creature — Phyrexian Goblin Warrior",
+  "text": "Whenever this creature deals combat damage to a player, you may sacrifice it. If you do, proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)\nWhen this creature dies, it deals damage equal to its power to any target.",
+  "ci": "R",
+  "colors": "R",
+  "kw": [
+   "Proliferate"
+  ],
+  "leg": "llnllnnllllnn",
+  "set": "one",
+  "pow": "1",
+  "tou": "1"
+ },
+ {
+  "oid": "020225db-5623-49c2-8cdf-1ec2a05b8b0a",
+  "name": "Compulsory Rest",
+  "layout": "normal",
+  "mc": "{1}{W}",
+  "mv": 2,
+  "type": "Enchantment — Aura",
+  "text": "Enchant creature\nEnchanted creature can't attack or block.\nEnchanted creature has \"{2}, Sacrifice this creature: You gain 2 life.\"",
+  "ci": "W",
+  "colors": "W",
+  "kw": [
+   "Enchant"
+  ],
+  "leg": "llnlllnllllnl",
+  "set": "akh"
+ },
+ {
+  "oid": "022b42a6-ee0f-4080-b973-c1b68938c3be",
+  "name": "Phyrexian Dragon Engine",
+  "layout": "meld",
+  "mc": "{3}",
+  "mv": 3,
+  "type": "Artifact Creature — Phyrexian Dragon",
+  "text": "Double strike\nWhen this creature enters from your graveyard, you may discard your hand. If you do, draw three cards.\nUnearth {3}{R}{R}\n(Melds with Mishra, Claimed by Gix.)",
+  "ci": "R",
+  "colors": "",
+  "kw": [
+   "Unearth",
+   "Double strike"
+  ],
+  "leg": "llnllnnllllnn",
+  "set": "bro",
+  "pow": "2",
+  "tou": "2"
+ },
+ {
+  "oid": "09342fd7-3dad-431e-8b87-de8a9287e757",
+  "name": "Fractal Harness",
+  "layout": "normal",
+  "mc": "{X}{2}{G}",
+  "mv": 3,
+  "type": "Artifact — Equipment",
+  "text": "When this Equipment enters, create a 0/0 green and blue Fractal creature token. Put X +1/+1 counters on it and attach this Equipment to it.\nWhenever equipped creature attacks, double the number of +1/+1 counters on it.\nEquip {2}",
+  "ci": "G",
+  "colors": "G",
+  "kw": [
+   "Equip",
+   "Double"
+  ],
+  "leg": "lnnllnnllnnnn",
+  "set": "soc"
+ },
+ {
+  "oid": "04e7f739-fe50-440d-aa3d-e547295044a8",
+  "name": "Eye of Duskmantle",
+  "layout": "normal",
+  "mc": "{5}{B}{B}",
+  "mv": 7,
+  "type": "Creature — Eye",
+  "text": "Flying, lifelink\nYou may play lands and cast spells from among cards in your graveyard you've surveilled this turn. If you cast a spell this way, you pay life equal to its mana value rather than paying its mana cost.",
+  "ci": "B",
+  "colors": "B",
+  "kw": [
+   "Flying",
+   "Lifelink"
+  ],
+  "leg": "lnnllnnllnnnn",
+  "set": "mkc",
+  "pow": "3",
+  "tou": "8"
+ },
+ {
+  "oid": "049d8b06-db90-4b9c-8195-d987b3ef1005",
+  "name": "Courier of Comestibles",
+  "layout": "normal",
+  "mc": "{1}{G}",
+  "mv": 2,
+  "type": "Creature — Human Citizen",
+  "text": "When this creature enters, you may search your library for a Food card, reveal it, put it into your hand, then shuffle. If you don't put a card into your hand this way, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")",
+  "ci": "G",
+  "colors": "G",
+  "kw": [
+   "Food"
+  ],
+  "leg": "lllllnnllllln",
+  "set": "tmt",
+  "pow": "1",
+  "tou": "2"
+ },
+ {
+  "oid": "00ba0c24-a671-493e-ba46-13e45d1818f1",
+  "name": "Ogre Battlecaster",
+  "layout": "normal",
+  "mc": "{2}{R}",
+  "mv": 3,
+  "type": "Creature — Ogre Shaman",
+  "text": "First strike\nWhenever this creature attacks, you may cast target instant or sorcery card from your graveyard by paying {R}{R} in addition to its other costs. If that spell would be put into a graveyard, exile it instead. When you cast that spell, this creature gets +X/+0 until end of turn, where X is that spell's mana value.",
+  "ci": "R",
+  "colors": "R",
+  "kw": [
+   "First strike"
+  ],
+  "leg": "lnnllnnllnnnn",
+  "set": "j22",
+  "pow": "3",
+  "tou": "3"
+ },
+ {
+  "oid": "68954295-54e3-4303-a6bc-fc4547a4e3a3",
+  "name": "Llanowar Elves",
+  "layout": "normal",
+  "mc": "{G}",
+  "mv": 1,
+  "type": "Creature — Elf Druid",
+  "text": "{T}: Add {G}.",
+  "ci": "G",
+  "colors": "G",
+  "kw": [],
+  "leg": "lllllllllllll",
+  "set": "fdn",
+  "pow": "1",
+  "tou": "1"
+ },
+ {
+  "oid": "8c52bd39-0586-48ca-b263-17210cf9feb6",
+  "name": "Craterhoof Behemoth",
+  "layout": "normal",
+  "mc": "{5}{G}{G}{G}",
+  "mv": 8,
+  "type": "Creature — Beast",
+  "text": "Haste\nWhen this creature enters, creatures you control gain trample and get +X/+X until end of turn, where X is the number of creatures you control.",
+  "ci": "G",
+  "colors": "G",
+  "kw": [
+   "Haste"
+  ],
+  "leg": "lllllnnllllln",
+  "set": "tdm",
+  "pow": "5",
+  "tou": "5"
+ },
+ {
+  "oid": "0e11792b-7fe5-4208-aa0b-e5d09b2b65fe",
+  "name": "Baneslayer Angel",
+  "layout": "normal",
+  "mc": "{3}{W}{W}",
+  "mv": 5,
+  "type": "Creature — Angel",
+  "text": "Flying, first strike, lifelink, protection from Demons and from Dragons",
+  "ci": "W",
+  "colors": "W",
+  "kw": [
+   "Flying",
+   "Lifelink",
+   "First strike",
+   "Protection"
+  ],
+  "leg": "llnllnlllllnn",
+  "set": "m21",
+  "pow": "5",
+  "tou": "5"
+ },
+ {
+  "oid": "5f5e0b10-c8cf-450c-bfd3-bcb0528ec330",
+  "name": "Pacifism",
+  "layout": "normal",
+  "mc": "{1}{W}",
+  "mv": 2,
+  "type": "Enchantment — Aura",
+  "text": "Enchant creature\nEnchanted creature can't attack or block.",
+  "ci": "W",
+  "colors": "W",
+  "kw": [
+   "Enchant"
+  ],
+  "leg": "lllllllllllll",
+  "set": "msc"
+ },
+ {
+  "oid": "ca204b66-8d0c-431a-8d34-282f7c2d17da",
+  "name": "Lightning Greaves",
+  "layout": "normal",
+  "mc": "{2}",
+  "mv": 2,
+  "type": "Artifact — Equipment",
+  "text": "Equipped creature has haste and shroud. (It can't be the target of spells or abilities.)\nEquip {0}",
+  "ci": "",
+  "colors": "",
+  "kw": [
+   "Equip"
+  ],
+  "leg": "llnllnllllnnn",
+  "set": "trc"
+ },
+ {
+  "oid": "2ccdc60a-49a9-44b9-a7af-0ebf18b26785",
+  "name": "Sword of Fire and Ice",
+  "layout": "normal",
+  "mc": "{3}",
+  "mv": 3,
+  "type": "Artifact — Equipment",
+  "text": "Equipped creature gets +2/+2 and has protection from red and from blue.\nWhenever equipped creature deals combat damage to a player, this Equipment deals 2 damage to any target and you draw a card.\nEquip {2}",
+  "ci": "",
+  "colors": "",
+  "kw": [
+   "Equip"
+  ],
+  "leg": "llnllnllllnnn",
+  "set": "2xm"
+ },
+ {
+  "oid": "008eda1f-b913-4f04-8c29-5e87c270149e",
+  "name": "Tinybones, Trinket Thief",
+  "layout": "normal",
+  "mc": "{1}{B}",
+  "mv": 2,
+  "type": "Legendary Creature — Skeleton Rogue",
+  "text": "At the beginning of each end step, if an opponent discarded a card this turn, you draw a card and you lose 1 life.\n{4}{B}{B}: Each opponent with no cards in hand loses 10 life.",
+  "ci": "B",
+  "colors": "B",
+  "kw": [],
+  "leg": "llnllnnllnnnn",
+  "set": "jmp",
+  "pow": "1",
+  "tou": "2"
+ },
+ {
+  "oid": "00ed7aca-b3c1-4d48-acd5-b1596daeb4c3",
+  "name": "Whiplash, Vengeful Engineer",
+  "layout": "normal",
+  "mc": "{B}",
+  "mv": 1,
+  "type": "Legendary Creature — Human Artificer Villain",
+  "text": "Whiplash enters tapped.\nWhenever Whiplash attacks, if he's equipped, each opponent loses X life and you gain X life, where X is the number of Equipment attached to him.",
+  "ci": "B",
+  "colors": "B",
+  "kw": [],
+  "leg": "lllllnnllllln",
+  "set": "msh",
+  "pow": "2",
+  "tou": "2"
+ },
+ {
+  "oid": "5f1d3d22-18f7-42b7-8039-ef7aa5d29856",
+  "name": "Flamescroll Celebrant // Revel in Silence",
+  "layout": "modal_dfc",
+  "mc": "{1}{R}",
+  "mv": 2,
+  "type": "Creature — Human Shaman // Instant",
+  "text": "Whenever an opponent activates an ability that isn't a mana ability, this creature deals 1 damage to that player.\n{1}{R}: This creature gets +2/+0 until end of turn.\n//\nYour opponents can't cast spells or activate planeswalkers' loyalty abilities this turn.\nExile Revel in Silence.",
+  "ci": "WR",
+  "colors": "R",
+  "kw": [],
+  "leg": "llnllnnllllnn",
+  "set": "stx",
+  "faces": [
+   {
+    "name": "Flamescroll Celebrant",
+    "mc": "{1}{R}",
+    "type": "Creature — Human Shaman",
+    "text": "Whenever an opponent activates an ability that isn't a mana ability, this creature deals 1 damage to that player.\n{1}{R}: This creature gets +2/+0 until end of turn.",
+    "colors": "R"
+   },
+   {
+    "name": "Revel in Silence",
+    "mc": "{W}{W}",
+    "type": "Instant",
+    "text": "Your opponents can't cast spells or activate planeswalkers' loyalty abilities this turn.\nExile Revel in Silence.",
+    "colors": "W"
+   }
+  ],
+  "pow": "2",
+  "tou": "1"
+ },
+ {
+  "oid": "ae92942b-919c-4ea9-b693-85fcef765d5a",
+  "name": "Fire // Ice",
+  "layout": "split",
+  "mc": "{1}{R} // {1}{U}",
+  "mv": 4,
+  "type": "Instant // Instant",
+  "text": "Fire deals 2 damage divided as you choose among one or two targets.\n//\nTap target permanent.\nDraw a card.",
+  "ci": "UR",
+  "colors": "UR",
+  "kw": [],
+  "leg": "lnnlllllllnnl",
+  "set": "dmr",
+  "faces": [
+   {
+    "name": "Fire",
+    "mc": "{1}{R}",
+    "type": "Instant",
+    "text": "Fire deals 2 damage divided as you choose among one or two targets."
+   },
+   {
+    "name": "Ice",
+    "mc": "{1}{U}",
+    "type": "Instant",
+    "text": "Tap target permanent.\nDraw a card."
+   }
+  ]
+ },
+ {
+  "oid": "4507d35a-f7f3-4abe-b06b-90c5331b533a",
+  "name": "Selfless Glyphweaver // Deadly Vanity",
+  "layout": "modal_dfc",
+  "mc": "{2}{W}",
+  "mv": 3,
+  "type": "Creature — Human Cleric // Sorcery",
+  "text": "Exile this creature: Creatures you control gain indestructible until end of turn.\n//\nChoose a creature or planeswalker, then destroy all other creatures and planeswalkers.",
+  "ci": "WB",
+  "colors": "W",
+  "kw": [],
+  "leg": "llnllnnllllnn",
+  "set": "stx",
+  "faces": [
+   {
+    "name": "Selfless Glyphweaver",
+    "mc": "{2}{W}",
+    "type": "Creature — Human Cleric",
+    "text": "Exile this creature: Creatures you control gain indestructible until end of turn.",
+    "colors": "W"
+   },
+   {
+    "name": "Deadly Vanity",
+    "mc": "{5}{B}{B}{B}",
+    "type": "Sorcery",
+    "text": "Choose a creature or planeswalker, then destroy all other creatures and planeswalkers.",
+    "colors": "B"
+   }
+  ],
+  "pow": "2",
+  "tou": "3"
+ },
+ {
+  "oid": "043370fd-9cfe-47ce-8019-e915cee1ae95",
+  "name": "Breaking // Entering",
+  "layout": "split",
+  "mc": "{U}{B} // {4}{B}{R}",
+  "mv": 8,
+  "type": "Sorcery // Sorcery",
+  "text": "Target player mills eight cards.\nFuse (You may cast one or both halves of this card from your hand.)\n//\nPut a creature card from a graveyard onto the battlefield under your control. It gains haste until end of turn.\nFuse (You may cast one or both halves of this card from your hand.)",
+  "ci": "UBR",
+  "colors": "UBR",
+  "kw": [
+   "Mill",
+   "Fuse"
+  ],
+  "leg": "llnllnnllllnn",
+  "set": "dgm",
+  "faces": [
+   {
+    "name": "Breaking",
+    "mc": "{U}{B}",
+    "type": "Sorcery",
+    "text": "Target player mills eight cards.\nFuse (You may cast one or both halves of this card from your hand.)"
+   },
+   {
+    "name": "Entering",
+    "mc": "{4}{B}{R}",
+    "type": "Sorcery",
+    "text": "Put a creature card from a graveyard onto the battlefield under your control. It gains haste until end of turn.\nFuse (You may cast one or both halves of this card from your hand.)"
+   }
+  ]
+ },
+ {
+  "oid": "03d3fee8-f7de-4152-8c18-6d279cc6c125",
+  "name": "Heaven // Earth",
+  "layout": "split",
+  "mc": "{X}{G} // {X}{R}{R}",
+  "mv": 3,
+  "type": "Instant // Sorcery",
+  "text": "Heaven deals X damage to each creature with flying.\n//\nAftermath (Cast this spell only from your graveyard. Then exile it.)\nEarth deals X damage to each creature without flying.",
+  "ci": "RG",
+  "colors": "RG",
+  "kw": [
+   "Aftermath"
+  ],
+  "leg": "llnllnnllllnn",
+  "set": "otc",
+  "faces": [
+   {
+    "name": "Heaven",
+    "mc": "{X}{G}",
+    "type": "Instant",
+    "text": "Heaven deals X damage to each creature with flying."
+   },
+   {
+    "name": "Earth",
+    "mc": "{X}{R}{R}",
+    "type": "Sorcery",
+    "text": "Aftermath (Cast this spell only from your graveyard. Then exile it.)\nEarth deals X damage to each creature without flying."
+   }
+  ]
+ },
+ {
+  "oid": "542eae01-058d-4959-92a8-49d6b1e33ecd",
+  "name": "Clara Oswald",
+  "layout": "normal",
+  "mc": "{6}",
+  "mv": 6,
+  "type": "Legendary Creature — Human Advisor",
+  "text": "Impossible Girl — If Clara Oswald is your commander, choose a color before the game begins. Clara Oswald is the chosen color.\nIf a triggered ability of a Doctor you control triggers, that ability triggers an additional time.\nDoctor's companion (You can have two commanders if the other is the Doctor.)",
+  "ci": "",
+  "colors": "",
+  "kw": [
+   "Impossible Girl",
+   "Doctor's companion"
+  ],
+  "leg": "lnnllnnllnnnn",
+  "set": "who",
+  "pow": "2",
+  "tou": "6"
+ },
+ {
+  "oid": "b2aeee90-7b8d-47a6-9167-cc21f7fbfd43",
+  "name": "The Prismatic Piper",
+  "layout": "normal",
+  "mc": "{5}",
+  "mv": 5,
+  "type": "Legendary Creature — Shapeshifter",
+  "text": "If The Prismatic Piper is your commander, choose a color before the game begins. The Prismatic Piper is the chosen color.\nPartner (You can have two commanders if both have partner.)",
+  "ci": "",
+  "colors": "",
+  "kw": [
+   "Partner"
+  ],
+  "leg": "lnnllnnllnnnn",
+  "set": "cmm",
+  "pow": "3",
+  "tou": "3"
+ },
+ {
+  "oid": "ef220170-c01a-4ca5-b887-f248c50227ee",
+  "name": "Faceless One",
+  "layout": "normal",
+  "mc": "{5}",
+  "mv": 5,
+  "type": "Legendary Enchantment Creature — Background",
+  "text": "If Faceless One is your commander, choose a color before the game begins. Faceless One is the chosen color.\nChoose a Background (You can have a Background as a second commander.)",
+  "ci": "",
+  "colors": "",
+  "kw": [
+   "Choose a background"
+  ],
+  "leg": "lnnllnnllnnnn",
+  "set": "clb",
+  "pow": "3",
+  "tou": "3"
+ },
+ {
+  "oid": "d15642e4-e61c-4d29-af48-de837991245e",
+  "name": "Tymna the Weaver",
+  "layout": "normal",
+  "mc": "{1}{W}{B}",
+  "mv": 3,
+  "type": "Legendary Creature — Human Cleric",
+  "text": "Lifelink\nAt the beginning of each of your postcombat main phases, you may pay X life, where X is the number of opponents that were dealt combat damage this turn. If you do, draw X cards.\nPartner (You can have two commanders if both have partner.)",
+  "ci": "WB",
+  "colors": "WB",
+  "kw": [
+   "Lifelink",
+   "Partner"
+  ],
+  "leg": "llnllnnllnnnn",
+  "set": "c16",
+  "pow": "2",
+  "tou": "2"
+ }
+]

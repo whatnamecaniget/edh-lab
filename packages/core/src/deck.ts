@@ -1,11 +1,31 @@
 /**
- * Commander deck validation (CR 903.3, 903.5, 702.124 partners, 702.139 companions) plus deck stats.
+ * Commander deck validation (CR 903.3, 903.5, 903.5e commander deck-construction abilities, 903.11a, 702.124
+ * partners, 702.139 companions) plus deck stats.
  * Uses Scryfall's `ci` for colour identity and `leg.commander` for the ban list.
  */
 import type { ColourString, CompactCard } from "./card.ts";
-import { basicLandTypeColours, cardRulesLines, copyLimit, isLand } from "./card-helpers.ts";
+import {
+  basicLandTypeColours,
+  cardFaces,
+  cardRulesLines,
+  copyLimit,
+  frontType,
+  hasType,
+  isBasicLand,
+  isLand,
+  parseTypeLine,
+} from "./card-helpers.ts";
 import { computeColourIdentity, isSubsetIdentity, normaliseColours } from "./colour.ts";
-import { canBeCommander, combinedColourIdentity, validateCommanderPair } from "./commander.ts";
+import {
+  canBeCommander,
+  choosesColour,
+  commanderColourIdentity,
+  type DeckConstruction,
+  deckConstruction,
+  NO_DECK_CONSTRUCTION,
+  singleColour,
+  validateCommanderPair,
+} from "./commander.ts";
 
 export interface DeckEntry {
   card: CompactCard;
@@ -19,6 +39,16 @@ export interface CommanderDeckInput {
   cards: DeckEntry[];
   /** Companion, outside the 100 (CR 702.139a). */
   companion?: CompactCard;
+  /**
+   * Colour chosen for each commander that says "choose a color before the game begins" (CR 903.4b), by
+   * commander name: "W", "U", "B", "R" or "G". It becomes part of the deck's colour identity.
+   */
+  chosenColours?: Record<string, string>;
+  /**
+   * The one extra colour the player picked for instants and sorceries under a Tolabow-style commander
+   * (CR 903.5e). Without it the colour most such cards use is assumed.
+   */
+  chosenExtraColour?: string;
 }
 
 export type IssueCode =
@@ -37,7 +67,10 @@ export type IssueCode =
   | "INVALID_PAIR"
   | "NOT_A_COMPANION"
   | "COMPANION_CONDITION"
-  | "COMPANION_UNVERIFIED";
+  | "COMPANION_UNVERIFIED"
+  | "COMPANION_IN_DECK"
+  | "COLOUR_CHOICE"
+  | "CONSTRUCTION_UNVERIFIED";
 
 export interface ValidationIssue {
   code: IssueCode;
@@ -105,7 +138,7 @@ function checkCommanders(commanders: readonly CompactCard[]): ValidationIssue[] 
     return [
       issue(
         "TOO_MANY_COMMANDERS",
-        "702.124a",
+        "702.124g",
         `A deck can have at most two commanders; this one has ${commanders.length}.`,
         commanders.map((c) => c.name),
       ),
@@ -118,7 +151,7 @@ function checkCommanders(commanders: readonly CompactCard[]): ValidationIssue[] 
           issue(
             "INVALID_COMMANDER",
             "903.3",
-            `${a.name} is not a legendary creature and cannot be your commander.`,
+            `${a.name} cannot be your commander: it must be a legendary creature, a legendary Vehicle, a legendary Spacecraft with power and toughness, or say it can be your commander.`,
             [a.name],
           ),
         ];
@@ -127,7 +160,7 @@ function checkCommanders(commanders: readonly CompactCard[]): ValidationIssue[] 
   return pair.ok ? [] : [issue("INVALID_PAIR", pair.rule, pair.message, [a.name, b.name])];
 }
 
-function checkSize(entries: readonly DeckEntry[]): ValidationIssue[] {
+function checkSize(entries: readonly DeckEntry[], noMaximumSize: boolean): ValidationIssue[] {
   const out: ValidationIssue[] = [];
   const bad = entries.filter((e) => !Number.isInteger(e.qty) || e.qty < 1);
   if (bad.length > 0) {
@@ -141,7 +174,15 @@ function checkSize(entries: readonly DeckEntry[]): ValidationIssue[] {
     );
   }
   const total = entries.reduce((n, e) => n + e.qty, 0);
-  if (total !== DECK_SIZE) {
+  if (noMaximumSize && total < DECK_SIZE) {
+    out.push(
+      issue(
+        "DECK_SIZE",
+        "903.5e",
+        `A deck with this commander has no maximum size but needs at least ${DECK_SIZE} cards including its commander; this one has ${total}.`,
+      ),
+    );
+  } else if (!noMaximumSize && total !== DECK_SIZE) {
     out.push(
       issue(
         "DECK_SIZE",
@@ -164,6 +205,57 @@ function checkSingleton(entries: readonly DeckEntry[]): ValidationIssue[] {
   return out;
 }
 
+/** Whether a commander's deck-construction ability (CR 903.5e) lets this card ignore 903.5c and 903.5d. */
+function exemptFromIdentity(card: CompactCard, c: DeckConstruction): boolean {
+  if (c.anyColourIdentity) return true;
+  // Instants and sorceries are checked as a group by checkSpellExtraColour.
+  if (c.spellExtraColour && (hasType(card, "Instant") || hasType(card, "Sorcery"))) return true;
+  if (c.anyLand && isLand(card)) return true;
+  if (c.anyBasicLand && isBasicLand(card)) return true;
+  return c.anyIdentityCards.some((k) => k.test(card));
+}
+
+/** Colours of `card` outside the commander's identity, in WUBRG order. */
+function colourExcess(card: CompactCard, identity: ColourString): string {
+  return [...normaliseColours(card.ci)].filter((c) => !identity.includes(c)).join("");
+}
+
+/**
+ * CR 903.5e, Tolabow-style: instant and sorcery cards may use one extra colour, the same one for the whole
+ * deck. The colour used by most such cards is taken as the player's choice; cards outside it are errors.
+ */
+function checkSpellExtraColour(
+  entries: readonly DeckEntry[],
+  identity: ColourString,
+  commanders: readonly CompactCard[],
+  picked: ColourString,
+): ValidationIssue[] {
+  const spells = new Map<string, CompactCard>();
+  for (const { card } of entries) {
+    if (commanders.includes(card) || spells.has(card.name)) continue;
+    if (hasType(card, "Instant") || hasType(card, "Sorcery")) spells.set(card.name, card);
+  }
+  const uses = new Map<string, number>();
+  for (const card of spells.values())
+    for (const c of colourExcess(card, identity)) uses.set(c, (uses.get(c) ?? 0) + 1);
+  const chosen =
+    picked || [...uses].sort((a, b) => b[1] - a[1] || "WUBRG".indexOf(a[0]) - "WUBRG".indexOf(b[0]))[0]?.[0];
+  const out: ValidationIssue[] = [];
+  for (const card of spells.values()) {
+    const excess = colourExcess(card, identity);
+    if (excess === "" || excess === chosen) continue;
+    out.push(
+      issue(
+        "COLOUR_IDENTITY",
+        "903.5e",
+        `${card.name} (${normaliseColours(card.ci)}) is outside the commander's colour identity (${identity === "" ? "colourless" : identity}) by more than the one extra colour that instants and sorceries may use${chosen ? ` (${chosen})` : ""}.`,
+        [card.name],
+      ),
+    );
+  }
+  return out;
+}
+
 /**
  * CR 903.5c (colour identity) and 903.5d (basic land types) for one card, one error per cause.
  * Scryfall's `ci` counts basic land types (Bayou is BG), but under CR 903.4 a land's basic land types add
@@ -171,7 +263,12 @@ function checkSingleton(entries: readonly DeckEntry[]): ValidationIssue[] {
  * explained only by basic land types are reported once, under 903.5d (Dryad Arbor's green colour indicator
  * still counts under 903.5c).
  */
-function checkIdentity(card: CompactCard, identity: ColourString): ValidationIssue[] {
+function checkIdentity(
+  card: CompactCard,
+  identity: ColourString,
+  construction: DeckConstruction = NO_DECK_CONSTRUCTION,
+): ValidationIssue[] {
+  if (exemptFromIdentity(card, construction)) return [];
   const out: ValidationIssue[] = [];
   const shown = identity === "" ? "colourless" : identity;
   const landColours = normaliseColours(basicLandTypeColours(card));
@@ -239,8 +336,134 @@ function companionCondition(card: CompactCard): string | undefined {
   return undefined;
 }
 
-const LUTRI_CONDITION = /^each nonland card in your starting deck has a different name\.?$/i;
+/**
+ * Card types in the library (lower case): the front face (CR 712.6a), except a split card, which has each
+ * type of either half (CR 709.4c).
+ */
+function cardTypes(card: CompactCard): string[] {
+  const types = (card.layout === "split" ? cardFaces(card).map((f) => f.type) : [frontType(card)]).flatMap(
+    (t) => parseTypeLine(t).types,
+  );
+  return [...new Set(types.map((t) => t.toLowerCase()))];
+}
 
+const PERMANENT_TYPES = ["artifact", "creature", "enchantment", "land", "planeswalker", "battle"];
+const isPermanentCard = (card: CompactCard): boolean =>
+  cardTypes(card).some((t) => PERMANENT_TYPES.includes(t));
+const isNonland = (card: CompactCard): boolean => !cardTypes(card).includes("land");
+
+const KAHEERA_TYPES = ["cat", "elemental", "nightmare", "dinosaur", "beast"];
+
+function isKaheeraCreature(card: CompactCard): boolean {
+  const t = parseTypeLine(frontType(card));
+  if (!t.types.includes("Creature")) return true;
+  if (cardRulesLines(card).some((l) => /^changeling\b/i.test(l)) || card.kw.includes("Changeling"))
+    return true;
+  return t.subtypes.some((s) => KAHEERA_TYPES.includes(s.toLowerCase()));
+}
+
+/**
+ * Jegantha: the card's mana cost repeats a mana symbol. In the library only the front face has a mana cost
+ * (CR 712.6a), except a split card, whose cost is both halves combined (CR 709.4b: Fire // Ice has {1} twice).
+ * Hybrid and Phyrexian symbols are distinct symbols.
+ */
+function repeatsManaSymbol(card: CompactCard): boolean {
+  const faces = cardFaces(card);
+  const costs = card.layout === "split" ? faces.map((f) => f.mc) : [faces[0]?.mc ?? card.mc];
+  const symbols = costs.flatMap((mc) => mc.match(/\{[^}]+\}/g) ?? []);
+  return new Set(symbols).size < symbols.length;
+}
+
+interface ConditionCheck {
+  /** Names of the starting-deck cards that break the condition; empty when it holds. */
+  failing: string[];
+  /** Why the condition fails when no card is to blame (a count). */
+  reason?: string;
+}
+
+const normCondition = (s: string): string => s.toLowerCase().replace(/\.$/, "").trim();
+
+/**
+ * The checkable companion conditions (CR 702.139a), keyed by their normalised text. The starting deck is the
+ * whole deck including the commander (702.139b), not the companion. Zirda (activated abilities) and the
+ * nostalgic and expansion-symbol conditions need data this app does not have: they stay "not verified".
+ */
+const COMPANION_CONDITIONS: ReadonlyMap<string, (cards: readonly CompactCard[]) => ConditionCheck> = new Map([
+  [
+    "each creature card in your starting deck is a cat, elemental, nightmare, dinosaur, or beast card",
+    (cards) => ({ failing: cards.filter((c) => !isKaheeraCreature(c)).map((c) => c.name) }),
+  ],
+  [
+    "each permanent card in your starting deck has mana value 2 or less",
+    (cards) => ({ failing: cards.filter((c) => isPermanentCard(c) && c.mv > 2).map((c) => c.name) }),
+  ],
+  [
+    "your starting deck contains only cards with even mana values",
+    (cards) => ({ failing: cards.filter((c) => c.mv % 2 !== 0).map((c) => c.name) }),
+  ],
+  [
+    "your starting deck contains only cards with odd mana values and land cards",
+    (cards) => ({ failing: cards.filter((c) => !isLand(c) && c.mv % 2 !== 1).map((c) => c.name) }),
+  ],
+  [
+    "your starting deck contains only cards with mana value 3 or greater and land cards",
+    (cards) => ({ failing: cards.filter((c) => !isLand(c) && c.mv < 3).map((c) => c.name) }),
+  ],
+  [
+    "each nonland card in your starting deck shares a card type",
+    (cards) => {
+      const spells = cards.filter(isNonland);
+      const [first, ...rest] = spells.map(cardTypes);
+      const shared = (first ?? []).filter((t) => rest.every((types) => types.includes(t)));
+      return shared.length > 0 || spells.length === 0
+        ? { failing: [] }
+        : { failing: [], reason: "no card type is shared by every nonland card" };
+    },
+  ],
+  [
+    "your starting deck contains at least twenty cards more than the minimum deck size",
+    (cards) =>
+      cards.length >= DECK_SIZE + 20
+        ? { failing: [] }
+        : {
+            failing: [],
+            reason: `it needs at least ${DECK_SIZE + 20} cards (${DECK_SIZE} is the minimum deck size) and this deck has ${cards.length}`,
+          },
+  ],
+  [
+    "no card in your starting deck has more than one of the same mana symbol in its mana cost",
+    (cards) => ({ failing: cards.filter(repeatsManaSymbol).map((c) => c.name) }),
+  ],
+  [
+    "each nonland card in your starting deck has a different name",
+    (cards) => {
+      const seen = new Set<string>();
+      const dupes = new Set<string>();
+      for (const c of cards.filter((card) => !isLand(card))) {
+        if (seen.has(c.name)) dupes.add(c.name);
+        seen.add(c.name);
+      }
+      return { failing: [...dupes] };
+    },
+  ],
+]);
+
+/** Starting-deck cards, one per copy. */
+function startingDeck(entries: readonly DeckEntry[]): CompactCard[] {
+  return entries.flatMap(({ card, qty }) => (Number.isInteger(qty) && qty > 0 ? Array(qty).fill(card) : []));
+}
+
+function listNames(names: readonly string[]): string {
+  const shown = names.slice(0, 5).join(", ");
+  return names.length > 5 ? `${shown} and ${names.length - 5} more` : shown;
+}
+
+/**
+ * Companion checks. CR 903.11a lets a card from outside the game into the game only if its name differs from
+ * every card in the starting deck and its colour identity fits the commander's. The commander's own
+ * deck-construction abilities (903.5e) do not change that: they alter deck construction, not colour identity.
+ * CR 702.139a: the companion's condition must hold for the starting deck (702.139b: it includes the commander).
+ */
 function checkCompanion(
   companion: CompactCard,
   entries: readonly DeckEntry[],
@@ -266,35 +489,48 @@ function checkCompanion(
     );
     return;
   }
-  // CR 903.11a: a card brought in from outside the game must fit the commander's colour identity.
-  // Not implemented: the 903.11a same-name-as-a-starting-deck-card check (follow-up).
-  if (hasCommander)
-    errors.push(...checkIdentity(companion, identity).map((i) => ({ ...i, rule: "903.11a" })));
-  if (LUTRI_CONDITION.test(condition)) {
-    // CR 702.139b: the starting deck, which in Commander includes the commander.
-    const dupes = [...countByName(entries)]
-      .filter(([, { card, qty }]) => qty > 1 && !isLand(card))
-      .map(([name]) => name);
-    if (dupes.length > 0) {
-      errors.push(
-        issue(
-          "COMPANION_CONDITION",
-          "702.139a",
-          `${companion.name}'s condition fails: more than one ${dupes.join(", ")}.`,
-          dupes,
-        ),
-      );
-    }
+  if (entries.some((e) => e.card.name === companion.name))
+    errors.push(
+      issue(
+        "COMPANION_IN_DECK",
+        "903.11a",
+        `${companion.name} is also in the deck, so it cannot be brought in from outside the game as a companion.`,
+        [companion.name],
+      ),
+    );
+  if (hasCommander) {
+    errors.push(
+      ...checkIdentity(companion, identity)
+        .filter((i) => i.code === "COLOUR_IDENTITY")
+        .map((i) => ({ ...i, rule: "903.11a" })),
+    );
+  }
+  const check = COMPANION_CONDITIONS.get(normCondition(condition));
+  if (!check) {
+    warnings.push(
+      issue(
+        "COMPANION_UNVERIFIED",
+        "702.139a",
+        `${companion.name}: companion condition not verified ("${condition}").`,
+        [companion.name],
+      ),
+    );
     return;
   }
-  warnings.push(
-    issue(
-      "COMPANION_UNVERIFIED",
-      "702.139a",
-      `${companion.name}: companion condition not verified ("${condition}").`,
-      [companion.name],
-    ),
-  );
+  const result = check(startingDeck(entries));
+  const failing = [...new Set(result.failing)];
+  if (failing.length > 0 || result.reason) {
+    const why =
+      failing.length > 0 ? `${listNames(failing)} break${failing.length === 1 ? "s" : ""} it` : result.reason;
+    errors.push(
+      issue(
+        "COMPANION_CONDITION",
+        "702.139a",
+        `${companion.name}'s condition fails: ${why}.`,
+        failing.length > 0 ? failing : [companion.name],
+      ),
+    );
+  }
 }
 
 function computeStats(entries: readonly DeckEntry[], identity: ColourString): DeckStats {
@@ -309,16 +545,58 @@ function computeStats(entries: readonly DeckEntry[], identity: ColourString): De
   return { total, colourIdentity: identity, gameChangers, lands };
 }
 
+/**
+ * CR 903.4b: commanders that make the player choose their colour before the game. The choice is part of the
+ * deck's colour identity; without a valid one the identity is unknown, which is a warning (or an error if
+ * a choice was given but is not a single colour).
+ */
+function checkColourChoices(
+  commanders: readonly CompactCard[],
+  choices: Readonly<Record<string, string>> = {},
+): { known: boolean; errors: ValidationIssue[]; warnings: ValidationIssue[] } {
+  const errors: ValidationIssue[] = [];
+  const warnings: ValidationIssue[] = [];
+  for (const c of commanders.filter(choosesColour)) {
+    const given = choices[c.name];
+    if (singleColour(given) !== "") continue;
+    if (given === undefined)
+      warnings.push(
+        issue(
+          "COLOUR_CHOICE",
+          "903.4b",
+          `${c.name} is the colour its player chooses before the game; none was given, so colour identity was not checked.`,
+          [c.name],
+        ),
+      );
+    else
+      errors.push(
+        issue(
+          "COLOUR_CHOICE",
+          "903.4b",
+          `${c.name}'s chosen colour must be one of W, U, B, R or G, not "${given}".`,
+          [c.name],
+        ),
+      );
+  }
+  return { known: errors.length === 0 && warnings.length === 0, errors, warnings };
+}
+
 /** Validates a Commander deck. Errors make the deck illegal; warnings are things not checked or unknown. */
 export function validateCommanderDeck(input: CommanderDeckInput): DeckValidation {
   const errors: ValidationIssue[] = [];
   const warnings: ValidationIssue[] = [];
   const entries = allEntries(input);
-  const identity = combinedColourIdentity(input.commanders);
+  const identity = commanderColourIdentity(input.commanders, input.chosenColours);
   const hasCommander = input.commanders.length > 0;
+  const choice = checkColourChoices(input.commanders, input.chosenColours);
+  errors.push(...choice.errors);
+  warnings.push(...choice.warnings);
+  // With a colour still to choose (CR 903.4b) the identity is not known, so no card is called outside it.
+  const identityKnown = hasCommander && choice.known;
 
   errors.push(...checkCommanders(input.commanders));
-  errors.push(...checkSize(entries));
+  const construction = deckConstruction(input.commanders);
+  errors.push(...checkSize(entries, construction.noMaximumSize));
   errors.push(...checkSingleton(entries));
   const seen = new Set<string>();
   for (const { card } of entries) {
@@ -326,15 +604,38 @@ export function validateCommanderDeck(input: CommanderDeckInput): DeckValidation
     seen.add(card.name);
     checkLegality(card, errors, warnings);
   }
-  if (hasCommander) {
+  if (identityKnown) {
     const checked = new Set<string>();
     for (const { card } of input.cards) {
       if (checked.has(card.name)) continue;
       checked.add(card.name);
-      errors.push(...checkIdentity(card, identity));
+      errors.push(...checkIdentity(card, identity, construction));
+    }
+    if (construction.spellExtraColour) {
+      const picked = singleColour(input.chosenExtraColour);
+      if (input.chosenExtraColour !== undefined && picked === "")
+        errors.push(
+          issue(
+            "COLOUR_CHOICE",
+            "903.5e",
+            `The extra colour for instants and sorceries must be one colour (W, U, B, R or G), not "${input.chosenExtraColour}".`,
+          ),
+        );
+      errors.push(...checkSpellExtraColour(input.cards, identity, input.commanders, picked));
     }
   }
-  if (input.companion) checkCompanion(input.companion, entries, identity, hasCommander, errors, warnings);
+  if (hasCommander) {
+    for (const u of construction.unchecked)
+      warnings.push(
+        issue(
+          "CONSTRUCTION_UNVERIFIED",
+          "903.5e",
+          `${u.card}: deck construction ability not checked ("${u.text}").`,
+          [u.card],
+        ),
+      );
+  }
+  if (input.companion) checkCompanion(input.companion, entries, identity, identityKnown, errors, warnings);
 
   return {
     ok: errors.length === 0,

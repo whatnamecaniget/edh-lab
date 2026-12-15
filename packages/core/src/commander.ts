@@ -1,5 +1,6 @@
 /**
- * Who can be a commander (CR 903.3) and which two cards can share the command zone (CR 702.124).
+ * Who can be a commander (CR 903.3), which two cards can share the command zone (CR 702.124) and what a
+ * commander's own deck-construction abilities change (CR 903.5e).
  */
 import type { ColourString, CompactCard } from "./card.ts";
 import { cardRulesLines, frontType, hasType, isLegendary, parseTypeLine } from "./card-helpers.ts";
@@ -170,7 +171,192 @@ export function validateCommanderPair(a: CompactCard, b: CompactCard): PairResul
   return fail("702.124f", `${pair} have different partner abilities, which cannot be combined.`);
 }
 
+/**
+ * CR 903.4b: "If X is your commander, choose a color before the game begins. X is the chosen color."
+ * (Clara Oswald, The Prismatic Piper, Faceless One.) Scryfall gives these cards an empty `ci`.
+ */
+export function choosesColour(card: CompactCard): boolean {
+  return cardRulesLines(card).some((l) =>
+    /\bis your commander, choose a colou?r before the game begins\b/i.test(l),
+  );
+}
+
+/** A choice that is exactly one colour letter (W, U, B, R or G), or "" if it is not. */
+export function singleColour(choice: string | undefined): ColourString {
+  return choice !== undefined && /^[WUBRG]$/i.test(choice.trim()) ? normaliseColours(choice) : "";
+}
+
+/**
+ * Colour identity of the commanders with the colours chosen under CR 903.4b added (`choices` maps a commander's
+ * name to its colour). The choice applies during deck construction (903.4b); a missing or invalid choice adds
+ * nothing, so callers should check `choosesColour` for a commander that needs one.
+ */
+export function commanderColourIdentity(
+  commanders: readonly CompactCard[],
+  choices: Readonly<Record<string, string>> = {},
+): ColourString {
+  const chosen = commanders
+    .filter(choosesColour)
+    .map((c) => singleColour(choices[c.name]))
+    .join("");
+  return normaliseColours(commanders.map((c) => c.ci).join("") + chosen);
+}
+
 /** Combined colour identity of one or two commanders (CR 702.124c), from Scryfall `ci`. */
 export function combinedColourIdentity(commanders: readonly CompactCard[]): ColourString {
   return normaliseColours(commanders.map((c) => c.ci).join(""));
+}
+
+/** A predicate over cards with a short description for messages. */
+export interface CardClass {
+  describe: string;
+  test: (card: CompactCard) => boolean;
+}
+
+/**
+ * What a commander's deck-construction abilities change (CR 903.5e, 113.6n, 903.3a): abilities such as
+ * "Rulebreaker — A deck with this commander can have Angel cards of any color identity and any basic land
+ * cards." They apply only while the card is designated as a commander and work before the game begins.
+ * They never change legality (113.6n): the banned list still applies.
+ */
+export interface DeckConstruction {
+  /** Every card may have any colour identity (The Paradise Bird). */
+  anyColourIdentity: boolean;
+  /** Basic land cards are allowed whatever colours they produce (CR 903.5d lifted). */
+  anyBasicLand: boolean;
+  /** Any land card is allowed (Grizzlegom, Hurloon Hero). */
+  anyLand: boolean;
+  /** Cards allowed whatever their colour identity (Angels for Seluma, Aura cards, Food makers…). */
+  anyIdentityCards: CardClass[];
+  /** Instant and sorcery cards may add one colour of the player's choice (Tolabow, Loch Rascal). */
+  spellExtraColour: boolean;
+  /** The deck has a minimum of 100 cards but no maximum (Whtz, The Covert Blue Mage). */
+  noMaximumSize: boolean;
+  /** Deck-construction abilities that were recognised but cannot be checked from card data. */
+  unchecked: { card: string; text: string }[];
+}
+
+export const NO_DECK_CONSTRUCTION: DeckConstruction = Object.freeze({
+  anyColourIdentity: false,
+  anyBasicLand: false,
+  anyLand: false,
+  anyIdentityCards: [],
+  spellExtraColour: false,
+  noMaximumSize: false,
+  unchecked: [],
+});
+
+/** Copy limits ("A deck can have any number of cards named…") are the card's own rule, see copyLimit. */
+const COPY_LIMIT_LINE = /^(?:DCI ruling\s*[—–-]\s*)?a deck can have (?:any number of|up to|only one)\b/i;
+
+const DECK_CONSTRUCTION_LINE =
+  /\b(?:a|your) (?:starting )?deck (?:with this commander (?:or companion )?)?(?:can|may|has) (?:have|contain|include|no maximum)\b|\bduring deck construction\b/i;
+
+/** Front-face type words (card types, supertypes and subtypes), lower case. */
+function typeWords(card: CompactCard): string[] {
+  const t = parseTypeLine(frontType(card));
+  return [...t.supertypes, ...t.types, ...t.subtypes].map((w) => w.toLowerCase());
+}
+
+/** "Angel", "artifact creature and Equipment", with an optional mana value floor. */
+function cardClassFromNoun(noun: string, minMv: number | undefined): CardClass {
+  const alternatives = noun.split(/\s+and\s+/i).map((alt) => alt.trim().toLowerCase().split(/\s+/));
+  return {
+    describe: `${noun} cards${minMv === undefined ? "" : ` with mana value ${minMv} or greater`}`,
+    test: (card) => {
+      if (minMv !== undefined && card.mv < minMv) return false;
+      const words = typeWords(card);
+      return alternatives.some((alt) => alt.every((w) => words.includes(w)));
+    },
+  };
+}
+
+const FOOD_MAKER: CardClass = {
+  describe: "cards that can create Food tokens",
+  test: (card) => cardRulesLines(card).some((l) => /\bcreates?\b[^.]*\bFood\b/i.test(l)),
+};
+
+/** Reads one rules line; returns false if it is a deck-construction ability it cannot interpret. */
+function readConstructionLine(line: string, out: DeckConstruction): boolean {
+  const text = line
+    .replace(/[’‘]/g, "'")
+    .replace(/^Rulebreaker(?: companion)?\s*[—–-]\s*/i, "")
+    .trim();
+
+  if (
+    /^if .+ is your commander, your starting deck can contain any number of cards beyond the maximum deck size/i.test(
+      text,
+    )
+  ) {
+    out.noMaximumSize = true;
+    return true;
+  }
+  if (/^if .+ is your commander, your deck can include cards of any colou?r identity\.?$/i.test(text)) {
+    out.anyColourIdentity = true;
+    return true;
+  }
+  if (
+    /^if .+ is your commander, the colou?r identity of instant and sorcery cards in your deck can include one colou?r of your choice not in your commander's colou?r identity/i.test(
+      text,
+    )
+  ) {
+    out.spellExtraColour = true;
+    if (/your deck can have any basic land cards\.?$/i.test(text)) out.anyBasicLand = true;
+    return true;
+  }
+  if (
+    /\bif it is, your deck can contain any basic land cards and cards of any colou?r identity that can create food tokens\.?$/i.test(
+      text,
+    )
+  ) {
+    out.anyBasicLand = true;
+    out.anyIdentityCards.push(FOOD_MAKER);
+    return true;
+  }
+  if (/^a deck with this commander has no maximum deck size\.?$/i.test(text)) {
+    out.noMaximumSize = true;
+    return true;
+  }
+  const body = /^a deck with this commander can have (.+?)\.?$/i.exec(text)?.[1];
+  if (body === undefined) return false;
+  let rest = body;
+  const basics = /(?:^|\s+and\s+)any basic land cards$/i.exec(rest);
+  if (basics) {
+    out.anyBasicLand = true;
+    rest = rest.slice(0, basics.index).trim();
+    if (rest === "") return true;
+  }
+  if (/^any land cards$/i.test(rest)) {
+    out.anyLand = true;
+    return true;
+  }
+  const m = /^(.+?) cards(?: with mana value (\d+) or greater)? of any colou?r identity$/i.exec(rest);
+  if (!m?.[1]) return false;
+  out.anyIdentityCards.push(cardClassFromNoun(m[1], m[2] === undefined ? undefined : Number(m[2])));
+  return true;
+}
+
+/**
+ * Deck-construction abilities of the designated commanders (CR 903.5e). Unrecognised abilities that look like
+ * deck-construction rules end up in `unchecked` so the validator can say it did not check them.
+ */
+export function deckConstruction(commanders: readonly CompactCard[]): DeckConstruction {
+  const out: DeckConstruction = {
+    anyColourIdentity: false,
+    anyBasicLand: false,
+    anyLand: false,
+    anyIdentityCards: [],
+    spellExtraColour: false,
+    noMaximumSize: false,
+    unchecked: [],
+  };
+  for (const commander of commanders) {
+    for (const line of cardRulesLines(commander)) {
+      if (COPY_LIMIT_LINE.test(line)) continue;
+      const text = line.replace(/[’‘]/g, "'");
+      if (!/^Rulebreaker\b/i.test(text) && !DECK_CONSTRUCTION_LINE.test(text)) continue;
+      if (!readConstructionLine(line, out)) out.unchecked.push({ card: commander.name, text: line });
+    }
+  }
+  return out;
 }
