@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   type CardView,
   changedPT,
+  chunkRows,
   commanderDamageTaken,
   errorText,
   type GameView,
@@ -12,6 +13,7 @@ import {
   logPages,
   needsConfirm,
   pileLands,
+  pileTokens,
   poolCounts,
   rowOf,
   shortName,
@@ -102,6 +104,31 @@ describe("battlefield rows", () => {
       lookup,
     ).lands;
     expect(pileLands(lands).map((p) => p.items.map((i) => i.card.id))).toEqual([[1, 2], [3], [4]]);
+  });
+
+  it("CR 111.1: identical tokens share a pile with a count; cards and anything set apart stay single", () => {
+    const row = groupBattlefield(
+      [
+        card(1, "goblin", { token: true }),
+        card(2, "bear"),
+        card(3, "goblin", { token: true }),
+        card(4, "goblin", { token: true, tapped: true }),
+        card(5, "goblin", { token: true }),
+        card(6, "bear"),
+        card(7, "goblin", { token: true, counters: { "+1/+1": 1 } }),
+      ],
+      lookup,
+    ).creatures;
+    // Token 5 attacks: it stands apart from the pile.
+    const piles = pileTokens(row, (c) => c.id === 5);
+    expect(piles.map((p) => p.items.map((i) => i.card.id))).toEqual([[1, 3], [2], [4], [5], [6], [7]]);
+    expect(pileTokens(row).find((p) => p.items.length === 3)?.items.map((i) => i.card.id)).toEqual([1, 3, 5]);
+  });
+
+  it("rows of piles: at most `max` in a row, balanced, never a lone last one", () => {
+    expect(chunkRows([1, 2, 3], 5)).toEqual([[1, 2, 3]]);
+    expect(chunkRows([1, 2, 3, 4, 5, 6, 7], 6)).toEqual([[1, 2, 3, 4], [5, 6, 7]]);
+    expect(chunkRows([], 4)).toEqual([]);
   });
 });
 

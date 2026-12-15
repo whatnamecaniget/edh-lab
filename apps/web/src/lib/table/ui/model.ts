@@ -86,6 +86,44 @@ export function pileLands(lands: readonly Permanent[]): { key: string; items: Pe
   return out;
 }
 
+/**
+ * Identical tokens share a pile with a count (CR 111.1): same name, same tapped state, nothing attached, no
+ * counters. A card (not a token) is never piled, and neither is anything `apart` says must stand alone (an
+ * attacker, a target). A pile sits where its first token is.
+ */
+export function pileTokens(
+  row: readonly Permanent[],
+  apart: (card: CardView) => boolean = () => false,
+): { key: string; items: Permanent[] }[] {
+  const out: { key: string; items: Permanent[] }[] = [];
+  const at = new Map<string, number>();
+  for (const p of row) {
+    const plain =
+      p.card.token &&
+      p.attached.length === 0 &&
+      Object.keys(p.card.counters).length === 0 &&
+      !p.card.faceDown &&
+      !apart(p.card);
+    const key = plain
+      ? `${p.card.face?.oracleId ?? "?"}:${p.card.face?.name ?? ""}:${p.card.tapped ? "t" : "u"}`
+      : `id:${p.card.id}`;
+    const i = at.get(key);
+    if (i === undefined) {
+      at.set(key, out.length);
+      out.push({ key, items: [p] });
+    } else out[i]?.items.push(p);
+  }
+  return out;
+}
+
+/** Cuts a row into as few rows as fit `max` each, balanced (seven at six a row is four and three). */
+export function chunkRows<T>(items: readonly T[], max: number): T[][] {
+  if (items.length === 0) return [];
+  const rows = Math.ceil(items.length / Math.max(1, max));
+  const per = Math.ceil(items.length / rows);
+  return Array.from({ length: rows }, (_, i) => items.slice(i * per, (i + 1) * per));
+}
+
 /* ---------- names ---------- */
 
 export const cardName = (card: CardView | null | undefined): string =>
