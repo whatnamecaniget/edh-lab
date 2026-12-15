@@ -32,3 +32,10 @@ Sources: Wizards 2026-12-14 Brackets Beta Update and Banned/Restricted posts, 20
 ## 4. CR 903 (2026-11-06) vs app
 
 Nothing in 903.1-903.11 conflicts. 903.4b (commander colour choice) and 903.5e unhandled (above). Hybrid colour identity change was shelved by Wizards in Feb 2026, so `ci` use is right.
+
+## Resolved (T-178, 2026-12-15)
+
+- CR 903.5e: `deckConstruction()` in `commander.ts` reads the commander's Rulebreaker-style abilities (Seluma, Maular, Grizzlegom, Tolabow, Valko Indorian, The Everforger, The Unluckiest Planeswalker, The Paradise Bird, The Waffle Restaurant, Whtz, The Covert Blue Mage) and `validateCommanderDeck` applies them: colour identity and basic-land-type exceptions, Tolabow's one extra colour for instants and sorceries, no maximum size (still minimum 100). Abilities it cannot check from card data (The Generational Historian's year, Byode's Universes Beyond) give a `CONSTRUCTION_UNVERIFIED` warning citing 903.5e. Banned and legality checks are unchanged (113.6n). Copy limits ("any number of", "up to N") were already correct and now have real-card tests.
+- CR 903.11a: a companion with the same name as any starting-deck card (commander included) is an error (`COMPANION_IN_DECK`); its colour identity is checked against the commander's own identity (a Rulebreaker ability does not widen it). Conditions are now verified for Gyruda, Kaheera, Lurrus, Obosh, Umori, Keruga, Yorion (needs 120 cards, so only a no-maximum commander can use it), Jegantha and Lutri. Zirda (activated abilities), Treizeci (nostalgic) and Lutri, Pauper Otter (expansion symbols) stay "not verified" warnings.
+- Citations: more than two commanders now cites 702.124g; the invalid-commander message lists Vehicle, Spacecraft and "can be your commander".
+- Still open: 903.5b interchangeable names (CR 201.3) are not merged (low).

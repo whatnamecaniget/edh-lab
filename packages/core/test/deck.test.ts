@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CompactCard } from "../src/card.ts";
 import { type DeckEntry, type ValidationIssue, validateCommanderDeck } from "../src/deck.ts";
 import * as F from "./fixtures/cards.ts";
+import { real } from "./fixtures/real.ts";
 
 /** Pads `cards` with the given basics (round robin) until commanders + cards = `size`. */
 function deck(
@@ -317,7 +318,7 @@ describe("validateCommanderDeck: commanders", () => {
   it("CR 702.124a: three commanders is an error", () => {
     const r = validateCommanderDeck(deck([F.thrasios, F.tymna, F.rograkh], [], WUBG_BASICS));
     const issue = r.errors.find((i) => i.code === "TOO_MANY_COMMANDERS");
-    expect(issue?.rule).toBe("702.124a");
+    expect(issue?.rule).toBe("702.124g");
   });
 
   it("CR 702.124f: an invalid pair of commanders is an error (Pir + Thrasios)", () => {
@@ -448,10 +449,9 @@ describe("validateCommanderDeck: companion", () => {
     expect(issue?.rule).toBe("903.11a");
   });
 
-  it("CR 702.139a: other companion conditions produce a 'not verified' warning (Keruga)", () => {
-    const input = { ...deck([F.atraxa], [], WUBG_BASICS), companion: F.keruga };
+  it("CR 702.139a: a condition the card data cannot decide produces a 'not verified' warning (Zirda)", () => {
+    const input = { ...deck([F.atraxa], [], WUBG_BASICS), companion: real("Zirda, the Dawnwaker") };
     const r = validateCommanderDeck(input);
-    expect(r.ok).toBe(true);
     const w = r.warnings.find((i) => i.code === "COMPANION_UNVERIFIED");
     expect(w?.message).toMatch(/companion condition not verified/);
   });
