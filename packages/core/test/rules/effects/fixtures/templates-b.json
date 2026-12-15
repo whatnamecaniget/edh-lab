@@ -676,5 +676,29 @@
     "type": "Creature — Bird Bard",
     "text": "Flying\nYou may have this creature enter as a copy of any creature on the battlefield with mana value less than or equal to the amount of mana spent to cast this creature, except it's a Bird in addition to its other types and it has flying.",
     "kw": ["Flying"]
+  },
+  {
+    "name": "Goreclaw, Terror of Qal Sisma",
+    "type": "Legendary Creature — Bear",
+    "text": "Creature spells you cast with power 4 or greater cost {2} less to cast.\nWhenever Goreclaw attacks, each creature you control with power 4 or greater gets +1/+1 and gains trample until end of turn.",
+    "kw": []
+  },
+  {
+    "name": "Decimate",
+    "type": "Sorcery",
+    "text": "Destroy target artifact, target creature, target enchantment, and target land. (You can't cast this spell unless you have legal choices for all its targets.)",
+    "kw": []
+  },
+  {
+    "name": "Turbulent Springs",
+    "type": "Land — Island Mountain",
+    "text": "({T}: Add {U} or {R}.)\nThis land enters tapped unless your opponents control eight or more lands.",
+    "kw": []
+  },
+  {
+    "name": "Freyalise, Llanowar's Fury",
+    "type": "Legendary Planeswalker — Freyalise",
+    "text": "+2: Create a 1/1 green Elf Druid creature token with \"{T}: Add {G}.\"\n−2: Destroy target artifact or enchantment.\n−6: Draw a card for each green creature you control.\nFreyalise, Llanowar's Fury can be your commander.",
+    "kw": []
   }
 ]

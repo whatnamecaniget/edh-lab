@@ -489,6 +489,13 @@ function holds(run: Run, c: Condition): boolean | null {
       return run.ctx.sourceLki === undefined ? null : run.ctx.sourceLki.types.includes(c.type);
     case "GiftPromised":
       return (run.ctx.giftPromised === true) === c.promised;
+    case "OpponentsControlAtLeast": {
+      const f: Filter = { ...c.filter, controller: "opponent" };
+      const n = allObjectsIn(run, "battlefield").filter((o) =>
+        matchesFilter(run.w as EffectWorld, o as WObject, f, run.ctx),
+      ).length;
+      return n >= c.value;
+    }
     case "HandSizeAtLeast":
       return (you?.hand.length ?? 0) >= c.value;
     case "XAtLeast":

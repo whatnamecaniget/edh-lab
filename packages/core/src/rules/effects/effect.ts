@@ -338,6 +338,13 @@ export function parseCondition(text: string, ctx: ParseCtx): Condition {
     const f = parseFilter(m[1] as string, "library");
     if (f !== null) return { kind: "ItMatches", filter: f };
   }
+  m = /^your opponents control (\w+) or more (.+)$/.exec(t);
+  if (m) {
+    const n = parseNumber(m[1] as string);
+    const f = parseFilter(m[2] as string);
+    if (n !== undefined && f !== null && f.zone === "battlefield" && f.controller === undefined)
+      return { kind: "OpponentsControlAtLeast", filter: f, value: n };
+  }
   m = /^you have (\w+) or more cards in your hand$/.exec(t);
   if (m) {
     const n = parseNumber(m[1] as string);
@@ -974,6 +981,21 @@ function parseVerbPhrase(vp: string, player: Ref, ctx: ParseCtx, imperative = fa
   if (m) {
     const what = parseObjectRef(m[1] as string, ctx, "graveyard");
     if (what !== null) return { kind: "PutIntoLibrary", what, position: "shuffle" };
+  }
+  // "Destroy target artifact, target creature, target enchantment, and target land": several targets
+  m = /^destroy (target .+(?:, | and )target .+)$/.exec(v);
+  if (m) {
+    const parts = (m[1] as string).split(/, and |, | and /);
+    if (parts.every((p) => /^target [a-z]+$/.test(p))) {
+      const refs: Ref[] = [];
+      for (const p of parts) {
+        const r = parseObjectRef(p, ctx);
+        if (r === null || r.kind !== "Target") return null;
+        refs.push(r);
+      }
+      ctx.it = null;
+      return { kind: "Destroy", what: { kind: "Union", refs } };
+    }
   }
   m = /^destroy (.+)$/.exec(v);
   if (m) {

@@ -965,3 +965,43 @@ describe("copies, mana triggers and ability statics (T-166b, second pass)", () =
     expect(r.world.players[0]?.life).toBe(47);
   });
 });
+
+describe("third pass (T-166b)", () => {
+  it("CR 601.2f: Goreclaw discounts creature spells with power 4 or greater", () => {
+    expect(fully("Goreclaw, Terror of Qal Sisma")[0]).toMatchObject({
+      effect: {
+        kind: "CostReduction",
+        spells: { types: ["Creature"], power: { op: ">=", value: 4 } },
+        amount: 2,
+        who: "you",
+      },
+    });
+  });
+
+  it("CR 115.1: Decimate destroys four different targets", () => {
+    const d = fully("Decimate")[0] as { effect: { what: { kind: string; refs: { slot: number }[] } } };
+    expect(d.effect.what.kind).toBe("Union");
+    expect(d.effect.what.refs.map((r) => r.slot)).toEqual([0, 1, 2, 3]);
+  });
+
+  it("CR 614.1c: Turbulent Springs enters tapped unless your opponents control eight or more lands", () => {
+    expect(fully("Turbulent Springs")[0]).toMatchObject({
+      replacement: {
+        kind: "EntersTapped",
+        unless: { kind: "OpponentsControlAtLeast", value: 8, filter: { types: ["Land"] } },
+      },
+    });
+    const lands = Array.from({ length: 8 }, (_, i) => obj(`l${i}`, "p2", { types: ["Land"] }));
+    const c = {
+      kind: "OpponentsControlAtLeast",
+      filter: { zone: "battlefield", types: ["Land"], text: "lands" },
+      value: 8,
+    } as const;
+    expect(conditionHolds(world(lands), c, ctx())).toBe(true);
+    expect(conditionHolds(world(lands.slice(1)), c, ctx())).toBe(false);
+  });
+
+  it("CR 903.3d: Freyalise can be your commander", () => {
+    expect(fully("Freyalise, Llanowar's Fury")[3]).toMatchObject({ effect: { kind: "CanBeCommander" } });
+  });
+});

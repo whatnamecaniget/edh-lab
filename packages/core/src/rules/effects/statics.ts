@@ -56,7 +56,7 @@ function chooseAsEnters(text: string): StaticPart | null {
 /** "Spells your opponents cast cost {1} more to cast", "Creature spells you cast of the chosen type cost {1} less". */
 function costChange(text: string): StaticPart | null {
   const m =
-    /^(?:(.+?) )?[Ss]pells(?: (you cast|your opponents cast))?( of the chosen type)?(?: (you cast|your opponents cast))? cost \{(\d+)\} (more|less) to cast$/.exec(
+    /^(?:(.+?) )?[Ss]pells(?: (you cast|your opponents cast))?( of the chosen type| with (?:power|mana value) \d+ or (?:greater|less))?(?: (you cast|your opponents cast))? cost \{(\d+)\} (more|less) to cast$/.exec(
       text,
     );
   if (!m) return null;
@@ -293,6 +293,7 @@ function simple(text: string): StaticPart | null {
     if (what !== null && GRANTABLE_KEYWORDS.has(m[2] as string))
       return st({ kind: "LoseKeyword", what, keyword: m[2] as string });
   }
+  if (text === "~ can be your commander") return st({ kind: "CanBeCommander" });
   if (text === "Play with the top card of your library revealed") return st({ kind: "TopCardRevealed" });
   if (text === "If ~ is in your opening hand, you may begin the game with it on the battlefield")
     return st({ kind: "BeginGameOnBattlefield" });

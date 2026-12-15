@@ -222,6 +222,8 @@ export type Condition =
   | { readonly kind: "SourceWas"; readonly type: CardType }
   /** CR 702.174 (gift): "the gift was promised" (`promised`) or "wasn't promised", from `EffectContext.giftPromised`. */
   | { readonly kind: "GiftPromised"; readonly promised: boolean }
+  /** "your opponents control eight or more lands": counted over all opponents together. */
+  | { readonly kind: "OpponentsControlAtLeast"; readonly filter: Filter; readonly value: number }
   /** "you have seven or more cards in your hand" (threshold-style hand size). */
   | { readonly kind: "HandSizeAtLeast"; readonly value: number }
   /** "~ has ten or more +1/+1 counters on it" (counters on the source). */
@@ -707,6 +709,8 @@ export type StaticEffect =
   | { readonly kind: "TopCardRevealed" }
   /** CR 302.6 exception: "You may activate abilities of creatures you control as though those creatures had haste." */
   | { readonly kind: "ActivateAsThoughHaste"; readonly what: Filter }
+  /** CR 903.3d: "~ can be your commander." */
+  | { readonly kind: "CanBeCommander" }
   /** CR 103.6a (leylines): "If ~ is in your opening hand, you may begin the game with it on the battlefield." */
   | { readonly kind: "BeginGameOnBattlefield" }
   /** CR 305.1 (Crucible of Worlds): "You may play lands from your graveyard." */
