@@ -147,6 +147,25 @@ export const STEPS: readonly { step: string; label: string; short: string }[] = 
   { step: "cleanup", label: "Cleanup", short: "Clean" },
 ];
 
+/** The five phases (CR 500.1) with their steps, for the tracker. */
+export const PHASES: readonly { label: string; steps: readonly string[] }[] = [
+  { label: "Beginning", steps: ["untap", "upkeep", "draw"] },
+  { label: "Main 1", steps: ["main1"] },
+  {
+    label: "Combat",
+    steps: [
+      "beginCombat",
+      "declareAttackers",
+      "declareBlockers",
+      "firstStrikeDamage",
+      "combatDamage",
+      "endCombat",
+    ],
+  },
+  { label: "Main 2", steps: ["main2"] },
+  { label: "End", steps: ["end", "cleanup"] },
+];
+
 const COMBAT = new Set([
   "beginCombat",
   "declareAttackers",

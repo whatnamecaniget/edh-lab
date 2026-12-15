@@ -52,7 +52,10 @@ async function playLand(): Promise<void> {
 								Cast {c.name}{c.from === "command" ? " from the command zone" : ""}
 							</Button>
 							{#if c.cost}<span class="cost"><ManaCost cost={c.cost} size="sm" /></span>{/if}
-							{#if c.castable && c.preview.length}<p class="why">Auto-pay taps {previewNames(c.preview)}.</p>{/if}
+							{#if c.castable && c.preview.length}
+								<p class="why">Auto-pay taps {previewNames(c.preview)}.</p>
+								<Button size="sm" variant="ghost" onclick={() => ctx.startCast(c, true)}>Choose what to tap</Button>
+							{/if}
 							{#if !c.castable}<p class="why no">{reasonText(c.reasons) || "Not now."}</p>{/if}
 						</div>
 					{/each}

@@ -163,7 +163,8 @@ export class BoardCtx {
     return out;
   });
 
-  startCast(hint: CastHint): void {
+  /** `chooseSources`: the player taps the mana sources by hand instead of auto-pay. */
+  startCast(hint: CastHint, chooseSources = false): void {
     this.sheet = null;
     this.building = {
       kind: "cast",
@@ -173,9 +174,9 @@ export class BoardCtx {
       modes: [],
       x: 0,
       targets: {},
-      sources: null,
+      sources: chooseSources ? [] : null,
     };
-    if (this.ready() && !hint.modes && !hint.hasX && hint.targets.length === 0) void this.finish();
+    if (!chooseSources && !hint.modes && !hint.hasX && hint.targets.length === 0) void this.finish();
   }
 
   startAbility(hint: AbilityHint): void {

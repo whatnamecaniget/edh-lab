@@ -55,6 +55,8 @@ function fakeTransport(): void {
             for (const h of peers) h(data.from, data.kind === "bye" ? "leave" : "join");
           };
           channel.postMessage({ kind: "hello", from: id });
+          // A closed tab drops its connections, as WebRTC peers notice.
+          addEventListener("pagehide", () => channel?.postMessage({ kind: "bye", from: id }));
         },
         async leave() {
           channel?.postMessage({ kind: "bye", from: id });
@@ -80,9 +82,9 @@ function fakeTransport(): void {
 
 const gz = (x: unknown) => gzipSync(Buffer.from(JSON.stringify(x)));
 
-test.beforeEach(async ({ context, page }) => {
+test.beforeEach(async ({ context }) => {
   await context.addInitScript(fakeTransport);
-  await page.route(/\/data\/(meta\.json|cards\.json\.gz|prints\.json\.gz)$/, async (route) => {
+  await context.route(/\/data\/(meta\.json|cards\.json\.gz|prints\.json\.gz)$/, async (route) => {
     const name = route.request().url().split("/").pop() as string;
     if (name === "meta.json")
       await route.fulfill({
@@ -100,8 +102,8 @@ test.beforeEach(async ({ context, page }) => {
   });
   // Card images come from the Scryfall CDN; tests never depend on it (SHOT_IMAGES=1 lets screenshots load them).
   if (!process.env.SHOT_IMAGES) {
-    await page.route("https://cards.scryfall.io/**", (r) => r.abort());
-    await page.route("https://api.scryfall.com/**", (r) => r.abort());
+    await context.route("https://cards.scryfall.io/**", (r) => r.abort());
+    await context.route("https://api.scryfall.com/**", (r) => r.abort());
   }
 });
 
@@ -117,6 +119,8 @@ async function review(page: Page, name: string): Promise<void> {
   mkdirSync(SHOTS, { recursive: true });
   for (const theme of ["dark", "light"] as const) {
     await setTheme(page, theme);
+    // Colours transition for 0.15 s after a theme change; axe must see the settled ones.
+    await page.waitForTimeout(400);
     const { violations } = await new AxeBuilder({ page }).analyze();
     const bad = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
     expect(bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
@@ -280,7 +284,7 @@ test("keyboard: the hand, a card's actions and the log are reachable without a p
   await expect(page.getByTestId("card-sheet")).toHaveCount(0);
   await page.getByRole("tab", { name: /Chat/ }).focus();
   await page.keyboard.press("Enter");
-  await page.getByLabel("Message").fill("gl hf");
+  await page.getByRole("textbox", { name: "Message" }).fill("gl hf");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("chat-lines")).toContainText("gl hf");
 });
@@ -291,4 +295,47 @@ test("states: a broken invite link says so, and the start screen explains the pr
   await expect(page.getByText("This invite link is incomplete")).toBeVisible();
   await expect(page.getByText(/see\s+your IP address/)).toBeVisible();
   await review(page, "start");
+});
+
+test("a guest joins by link, plays from their own seat, reloads into it, and sees when the host is gone", async ({
+  context,
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await openTable(page);
+  const link = await page.getByLabel("Invite link").inputValue();
+  expect(new URL(link).hash).toMatch(/&h=[\w-]{87}$/);
+  await page.locator("#mine-text").fill(deckText(0));
+  await page.getByRole("button", { name: "Use this deck" }).click();
+
+  const guest = await context.newPage();
+  await guest.goto(link);
+  await hydrated(guest);
+  await guest.getByLabel("Your name").fill("Robin");
+  await expect(guest.getByRole("button", { name: "Join the table" })).toBeEnabled({ timeout: 15_000 });
+  await guest.getByRole("button", { name: "Join the table" }).click();
+  await expect(guest.getByTestId("lobby")).toBeVisible({ timeout: 15_000 });
+  await guest.locator("#mine-text").fill(deckText(1));
+  await guest.getByRole("button", { name: "Use this deck" }).click();
+  await expect(guest.getByTestId("lobby-seat-1")).toContainText("Legal");
+  await guest.getByRole("button", { name: "I'm ready" }).click();
+  await expect(page.getByTestId("lobby-seat-1")).toContainText("Ready");
+
+  await page.locator("#bot-text").fill(deckText(2));
+  await page.getByRole("button", { name: "Add bot" }).click();
+  await page.getByRole("button", { name: "Start the game" }).click();
+  await expect(guest.getByTestId("setup")).toBeVisible({ timeout: 15_000 });
+  // CR 400.2: the guest sees seven cards of its own and only a count of the host's hand.
+  await expect(guest.getByTestId("setup").getByTestId("card")).toHaveCount(7);
+  await expect(guest.getByTestId("seat-0")).toContainText(/Hand\s*7/);
+
+  // A reload keeps the seat: the stored token takes it back without asking.
+  await guest.reload();
+  await hydrated(guest);
+  await expect(guest.getByTestId("setup")).toBeVisible({ timeout: 20_000 });
+  await expect(guest.getByTestId("setup").getByTestId("card")).toHaveCount(7);
+
+  // The host leaves: the guest is told, and nobody takes over.
+  await page.close({ runBeforeUnload: true });
+  await expect(guest.getByText("The host is gone")).toBeVisible({ timeout: 20_000 });
 });

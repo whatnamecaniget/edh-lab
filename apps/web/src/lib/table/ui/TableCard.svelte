@@ -20,7 +20,7 @@ let { ctx, card, w = 5.2, attached = [], count = 1, hint = null, onactivate }: P
 const info = $derived(ctx.infoOf(card));
 const name = $derived(cardName(card));
 const mark = $derived(ctx.markOf(card));
-const sick = $derived(ctx.isSick(card));
+const sick = $derived(ctx.byId.get(card.id)?.zone === "battlefield" && ctx.isSick(card));
 const badges = $derived(counterBadges(card.counters));
 const damage = $derived(card.counters.damage ?? 0);
 /** The printing's own image on the Scryfall CDN when the deck named one; the card data's otherwise. */

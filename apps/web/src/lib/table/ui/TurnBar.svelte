@@ -1,6 +1,6 @@
 <script lang="ts">
 import type { BoardCtx } from "./board.svelte";
-import { poolCounts, STEPS, seatName, stepLabel, trackerStep } from "./model";
+import { PHASES, poolCounts, seatName, stepLabel, trackerStep } from "./model";
 
 let { ctx, onstops }: { ctx: BoardCtx; onstops: () => void } = $props();
 
@@ -14,31 +14,35 @@ const pool = $derived(view && view.you >= 0 ? poolCounts(view.pools[view.you] ??
 
 <section class="turn" aria-label="Turn">
 	{#if t && view}
-		<div class="line">
-			<p class="who">
-				<span class="n">Turn {t.number}</span>
-				<strong>{active === "You" ? "Your turn" : `${active}'s turn`}</strong>
-			</p>
+		<div class="head">
+			<p class="who"><span class="n">Turn {t.number}</span> <strong>{active === "You" ? "Your turn" : `${active}'s turn`}</strong></p>
+			<button type="button" class="stops" onclick={onstops}>Stops</button>
+		</div>
+		<div class="now">
 			<p class="step" data-testid="step">{stepLabel(step)}</p>
 			<p class="prio" class:mine={priority === "You"} data-testid="priority">
 				{#if priority === "You"}You have priority{:else if priority}{priority} has priority{:else}Turn-based action{/if}
 			</p>
-			{#if pool.length}
-				<p class="pool" aria-label="Your mana pool">
-					{#each pool as m (m.symbol)}<span class="m"><i class="ms ms-{m.symbol.toLowerCase()} ms-cost ms-shadow" aria-hidden="true"></i><span class="sr">{m.symbol}</span>{#if m.count > 1}×{m.count}{/if}</span>{/each}
-				</p>
-			{/if}
-			<button type="button" class="stops" onclick={onstops}>Stops</button>
 		</div>
-		<ol class="steps" aria-label="Steps of the turn">
-			{#each STEPS as s (s.step)}
-				<li class:now={s.step === step} aria-current={s.step === step ? "step" : undefined} title={s.label}>
-					<span aria-hidden="true">{s.short}</span><span class="sr">{s.label}</span>
+		<ol class="phases" aria-label="Phases of the turn">
+			{#each PHASES as p (p.label)}
+				{@const here = p.steps.includes(step)}
+				<li class:here aria-current={here ? "step" : undefined}>
+					<span class="label">{p.label}</span>
+					<span class="dots" aria-hidden="true">
+						{#each p.steps as s (s)}<span class="dot" class:on={s === step} title={stepLabel(s)}></span>{/each}
+					</span>
 				</li>
 			{/each}
 		</ol>
+		{#if pool.length}
+			<p class="pool"><span class="n">Your mana pool</span>
+				{#each pool as m (m.symbol)}<span class="m"><i class="ms ms-{m.symbol.toLowerCase()} ms-cost ms-shadow" aria-hidden="true"></i><span class="sr">{m.symbol}</span>{#if m.count > 1}×{m.count}{/if}</span>{/each}
+			</p>
+		{/if}
 	{:else if view?.phase === "setup"}
-		<p class="who"><strong>Opening hands</strong> <span class="n">Mulligans (CR 103.5)</span></p>
+		<p class="who"><strong>Opening hands</strong></p>
+		<p class="n">Everyone keeps or takes a mulligan, starting with the first player (CR 103.5).</p>
 	{/if}
 </section>
 
@@ -46,24 +50,24 @@ const pool = $derived(view && view.you >= 0 ? poolCounts(view.pools[view.you] ??
 	.turn {
 		display: grid;
 		gap: var(--space-2);
-		padding: var(--space-2) var(--space-3);
+		padding: var(--space-3);
 		border-radius: var(--radius-lg);
 		background: var(--surface);
 		border: 1px solid var(--line);
 	}
-	.line {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.3rem var(--space-4);
-	}
 	p {
 		margin: 0;
 	}
-	.who {
+	.head,
+	.now {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: baseline;
-		gap: var(--space-2);
+		justify-content: space-between;
+		gap: 0.2rem var(--space-3);
+	}
+	.head {
+		align-items: center;
 	}
 	.n {
 		font-size: var(--text-xs);
@@ -76,7 +80,7 @@ const pool = $derived(view && view.you >= 0 ? poolCounts(view.pools[view.you] ??
 		font-size: var(--text-lg);
 	}
 	.step {
-		font-weight: 650;
+		font-weight: 700;
 		color: var(--accent-strong);
 	}
 	.prio {
@@ -97,21 +101,9 @@ const pool = $derived(view && view.you >= 0 ? poolCounts(view.pools[view.you] ??
 		background: var(--accent);
 		box-shadow: 0 0 8px var(--accent);
 	}
-	.pool {
-		display: flex;
-		gap: 0.4rem;
-		font-weight: 700;
-		font-size: var(--text-sm);
-	}
-	.m {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.1rem;
-	}
 	.stops {
-		margin-left: auto;
 		min-height: 2.25rem;
-		padding: 0.25rem 0.75rem;
+		padding: 0.25rem 0.8rem;
 		font: inherit;
 		font-size: var(--text-sm);
 		color: var(--text);
@@ -124,33 +116,61 @@ const pool = $derived(view && view.you >= 0 ? poolCounts(view.pools[view.you] ??
 		outline: 3px solid var(--focus);
 		outline-offset: 2px;
 	}
-	.steps {
+	.phases {
 		list-style: none;
 		margin: 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: repeat(13, minmax(0, 1fr));
-		gap: 2px;
+		grid-template-columns: 1.1fr 0.9fr 1.6fr 0.9fr 0.8fr;
+		gap: 3px;
 	}
-	.steps li {
-		padding: 0.2rem 0;
-		text-align: center;
-		font-size: 0.62rem;
-		color: var(--muted);
+	.phases li {
+		display: grid;
+		gap: 0.25rem;
+		justify-items: center;
+		padding: 0.3rem 0.15rem;
 		background: var(--surface-2);
-		overflow: hidden;
-		white-space: nowrap;
+		font-size: 0.7rem;
+		color: var(--muted);
 	}
-	.steps li:first-child {
-		border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+	.phases li:first-child {
+		border-radius: var(--radius-md) 0 0 var(--radius-md);
 	}
-	.steps li:last-child {
-		border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+	.phases li:last-child {
+		border-radius: 0 var(--radius-md) var(--radius-md) 0;
 	}
-	.steps li.now {
-		color: var(--accent-ink);
+	.phases li.here {
+		color: var(--surface);
 		background: var(--accent);
 		font-weight: 700;
+	}
+	.dots {
+		display: flex;
+		gap: 3px;
+	}
+	.dot {
+		width: 0.38rem;
+		height: 0.38rem;
+		border-radius: 50%;
+		background: currentColor;
+		opacity: 0.35;
+	}
+	.dot.on {
+		opacity: 1;
+		transform: scale(1.3);
+	}
+	.pool {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+		font-weight: 700;
+		font-size: var(--text-sm);
+	}
+	.m {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.1rem;
 	}
 	.sr {
 		position: absolute;
