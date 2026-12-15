@@ -45,7 +45,7 @@ export const requiredGamesFor = (keys) => designFor(keys, null)?.requiredGamesPe
 
 const TOTALS = "forge/optimise-totals.json.gz";
 const BRACKET = /\[\[([^\]]*)\]\]/g;
-const pct = (x, d = 1) => (x * 100).toFixed(d) + "%";
+const pct = (x, d = 1) => `${(x * 100).toFixed(d)}%`;
 const NIGHT_FILE = /^forge\/optimise-\d{4}-\d{2}-\d{2}-[^/]+\.json\.gz$/;
 
 // ---- pure checks (exported for the test) -----------------------------------------------------------------------
@@ -70,8 +70,8 @@ export function checkF12(totals, runs, { alpha = 0.05, minGames, experiment } = 
   const byExp = new Map();
   const covered = new Set();
   for (const r of runs) {
-    if (r.inTotals === false || !held.has(r.date + "/" + r.experiment)) continue;
-    covered.add(r.date + "/" + r.experiment);
+    if (r.inTotals === false || !held.has(`${r.date}/${r.experiment}`)) continue;
+    covered.add(`${r.date}/${r.experiment}`);
     const e = byExp.get(r.experiment) ?? {
       baseline: r.baseline,
       arms: r.arms,
@@ -103,8 +103,8 @@ export function checkF12(totals, runs, { alpha = 0.05, minGames, experiment } = 
         status: "FAIL",
         detail:
           ids.length === 0
-            ? "no experiment " + experiment + " in the totals (have: " + [...byExp.keys()].join(", ") + ")"
-            : "--experiment " + experiment + " matches " + ids.length + " experiments; give more of the id",
+            ? `no experiment ${experiment} in the totals (have: ${[...byExp.keys()].join(", ")})`
+            : `--experiment ${experiment} matches ${ids.length} experiments; give more of the id`,
       };
     }
   }
@@ -143,7 +143,7 @@ export function checkF12(totals, runs, { alpha = 0.05, minGames, experiment } = 
     });
   }
   const lines = rows.map((r) => {
-    if (r.error) return "- " + r.experiment.slice(0, 8) + ": ERROR " + r.error;
+    if (r.error) return `- ${r.experiment.slice(0, 8)}: ERROR ${r.error}`;
     const b = r.judgement.baseline;
     const vs = r.judgement.variants
       .map(
@@ -204,10 +204,10 @@ export function checkF12(totals, runs, { alpha = 0.05, minGames, experiment } = 
     detail: hasError
       ? "an experiment has decks missing from the totals"
       : anyBetter
-        ? "at least one variant is better than its baseline at adjusted p < " + alpha
+        ? `at least one variant is better than its baseline at adjusted p < ${alpha}`
         : unfinished
           ? "no verdict yet: no variant has the games the full design needs (run the experiment again)"
-          : "no variant is better than its baseline at adjusted p < " + alpha,
+          : `no variant is better than its baseline at adjusted p < ${alpha}`,
     lines,
   };
 }
@@ -235,13 +235,13 @@ export function checkOneGuide(file, oracleNames, deck) {
     return { ok: false, mode: "none", problems: ["not a guide file"] };
   if (deck) {
     const r = checkGuide(file.guide, deck, oracleNames);
-    return { ok: r.ok, mode: "full", problems: (r.issues ?? []).map((i) => i.code + ": " + i.message) };
+    return { ok: r.ok, mode: "full", problems: (r.issues ?? []).map((i) => `${i.code}: ${i.message}`) };
   }
   const known = new Set([...oracleNames].map(normaliseCardName));
   const problems = [];
-  if (!file.check || file.check.ok !== true) problems.push("the recorded check is not ok");
+  if (file.check?.ok !== true) problems.push("the recorded check is not ok");
   for (const n of [...bracketNames(file.guide), ...(file.check?.cards ?? [])]) {
-    if (!known.has(normaliseCardName(n))) problems.push('"' + n + '" is not a card name');
+    if (!known.has(normaliseCardName(n))) problems.push(`"${n}" is not a card name`);
   }
   return { ok: problems.length === 0, mode: "recorded", problems: [...new Set(problems)] };
 }
@@ -264,15 +264,15 @@ export function checkF13(guides, oracleNames, decks = new Map()) {
         ? "PARTIAL, only card names were checked for the guides without a deck (pass --request for the real gate): "
         : ""
     }${results.length - failed.length} of ${results.length} guides pass (${full} checked against the full deck, ${results.length - full} from the file alone)`,
-    lines: failed.map((r) => "- " + r.name + ": " + r.problems.slice(0, 5).join("; ")),
+    lines: failed.map((r) => `- ${r.name}: ${r.problems.slice(0, 5).join("; ")}`),
   };
 }
 
 export function renderReport(rows, overall) {
   const out = ["# Gate P5 (optimise)", "", "| Row | Status | Detail |", "| --- | --- | --- |"];
-  for (const r of rows) out.push("| " + r.id + " | " + r.status + " | " + r.detail + " |");
-  for (const r of rows) if (r.lines?.length) out.push("", "**" + r.id + "**", "", ...r.lines);
-  out.push("", "Gate: " + overall);
+  for (const r of rows) out.push(`| ${r.id} | ${r.status} | ${r.detail} |`);
+  for (const r of rows) if (r.lines?.length) out.push("", `**${r.id}**`, "", ...r.lines);
+  out.push("", `Gate: ${overall}`);
   return out.join("\n");
 }
 
@@ -286,27 +286,27 @@ export function overallStatus(rows) {
 function makeSource(opts) {
   if (opts.data) {
     if (!existsSync(opts.data) || !statSync(opts.data).isDirectory()) {
-      throw new Error("--data " + opts.data + " is not a directory");
+      throw new Error(`--data ${opts.data} is not a directory`);
     }
     const walk = (rel) =>
       readdirSync(join(opts.data, rel)).flatMap((n) => {
-        const r = rel + "/" + n;
+        const r = `${rel}/${n}`;
         return statSync(join(opts.data, r)).isDirectory() ? walk(r) : [r];
       });
     return {
-      label: "directory " + opts.data,
+      label: `directory ${opts.data}`,
       read: (p) => (existsSync(join(opts.data, p)) ? readFileSync(join(opts.data, p)) : null),
       list: (dir) => (existsSync(join(opts.data, dir)) ? walk(dir) : []),
     };
   }
   try {
-    execFileSync("git", ["rev-parse", "--verify", "--quiet", opts.ref + "^{commit}"], {
+    execFileSync("git", ["rev-parse", "--verify", "--quiet", `${opts.ref}^{commit}`], {
       cwd: REPO,
       stdio: "ignore",
     });
   } catch {
     throw new Error(
-      opts.ref + " is not a git ref here (run: git fetch origin data --depth 1, or use --data <dir>)",
+      `${opts.ref} is not a git ref here (run: git fetch origin data --depth 1, or use --data <dir>)`,
     );
   }
   const git = (args) => {
@@ -321,10 +321,10 @@ function makeSource(opts) {
     }
   };
   return {
-    label: "git ref " + opts.ref,
-    read: (p) => git(["show", opts.ref + ":" + p]),
+    label: `git ref ${opts.ref}`,
+    read: (p) => git(["show", `${opts.ref}:${p}`]),
     list: (dir) =>
-      (git(["ls-tree", "-r", "--name-only", opts.ref, dir + "/"])?.toString("utf8") ?? "")
+      (git(["ls-tree", "-r", "--name-only", opts.ref, `${dir}/`])?.toString("utf8") ?? "")
         .split("\n")
         .filter(Boolean),
   };
@@ -343,7 +343,7 @@ export function parseArgv(argv) {
       const v = argv[++i];
       o[k.slice(2).replace(/-(\w)/g, (_, c) => c.toUpperCase())] =
         k === "--min-games" || k === "--alpha" ? Number(v) : v;
-    } else throw new Error("bad argument: " + k);
+    } else throw new Error(`bad argument: ${k}`);
   }
   if (o.minGames !== undefined && !(Number.isFinite(o.minGames) && o.minGames >= 0)) {
     throw new Error("--min-games must be a number >= 0");
@@ -412,14 +412,13 @@ async function main() {
       : { id: "F13", ...checkF13(guides, oracleNames, decks) };
   const rows = [f12, f13];
   const overall = overallStatus(rows);
-  const report = renderReport(rows, overall) + "\n\nData: " + source.label + "\n";
+  const report = `${renderReport(rows, overall)}\n\nData: ${source.label}\n`;
   console.log(report);
-  for (const r of rows)
-    console.log(r.status + " " + r.id + (r.partial ? " (names only)" : "") + ": " + r.detail);
+  for (const r of rows) console.log(`${r.status} ${r.id}${r.partial ? " (names only)" : ""}: ${r.detail}`);
   const pending = rows.filter((r) => r.status === "PENDING").map((r) => r.id);
   if (overall === "pending run")
     console.log(
-      "Gate status: pending run (" + pending.join(", ") + " waiting for real data; see docs/gate-p5.md).",
+      `Gate status: pending run (${pending.join(", ")} waiting for real data; see docs/gate-p5.md).`,
     );
   if (opts.out) writeFileSync(opts.out, report);
   if (opts.strict && overall === "FAILED") process.exit(1);

@@ -20,7 +20,7 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const IS_MAIN = process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url;
 const POLICY_FILE = /^policy\/[^/]+\.json$/;
 const num = (x, d = 3) => (Number.isFinite(x) ? (x >= 0 ? "+" : "") + x.toFixed(d) : "?");
-const ci = (i, d = 3) => (i ? num(i.mean, d) + " (" + num(i.lo, d) + ".." + num(i.hi, d) + ")" : "?");
+const ci = (i, d = 3) => (i ? `${num(i.mean, d)} (${num(i.lo, d)}..${num(i.hi, d)})` : "?");
 
 // ---- pure checks (exported for the test) ---------------------------------------------------------------------------
 
@@ -42,9 +42,9 @@ export function checkAI1(notesText) {
  * mean <= 0. A disagreement with the file's own improved flag is named, in either direction.
  */
 export function policyProblems(file, minGames = 1000) {
-  if (file?.unreadable) return ["unreadable: " + file.unreadable];
+  if (file?.unreadable) return [`unreadable: ${file.unreadable}`];
   const h = file?.heldOut;
-  if (!h || !h.before || !h.after || !h.difference || !h.keyTurnDifference) return ["no held-out comparison"];
+  if (!h?.before || !h.after || !h.difference || !h.keyTurnDifference) return ["no held-out comparison"];
   const out = [];
   const minEffect = file.objective?.minEffect;
   const hasMin = typeof minEffect === "number" && Number.isFinite(minEffect);
@@ -54,14 +54,14 @@ export function policyProblems(file, minGames = 1000) {
   const enough = hasMin && gain >= minEffect;
   const keyOk = h.keyTurnDifference.mean <= 0;
   if (!belowZero) out.push("the 95% interval of the objective difference includes zero");
-  if (hasMin && !enough) out.push("gain under minEffect (" + gain.toFixed(4) + " < " + minEffect + ")");
+  if (hasMin && !enough) out.push(`gain under minEffect (${gain.toFixed(4)} < ${minEffect})`);
   if (!keyOk) out.push("the key turn is later on average");
   if (!(h.after.objective < h.before.objective)) out.push("after does not beat before on the objective");
-  if (!(h.games >= minGames)) out.push("only " + h.games + " held-out games (need " + minGames + ")");
+  if (!(h.games >= minGames)) out.push(`only ${h.games} held-out games (need ${minGames})`);
   if (hasMin) {
     const claim = belowZero && enough && keyOk;
     if (claim && file.improved !== true)
-      out.push("file says improved " + file.improved + " but claimImprovement says true (disagreement)");
+      out.push(`file says improved ${file.improved} but claimImprovement says true (disagreement)`);
     if (!claim && file.improved === true)
       out.push("file says improved true but claimImprovement says false (disagreement)");
   }
@@ -94,7 +94,7 @@ export function checkAI2(files, { minGames = 1000 } = {}) {
       "; held-out games " +
       (h?.games ?? "?") +
       "; " +
-      (problems.length === 0 ? "COUNTS" : "does not count: " + problems.join(", ")) +
+      (problems.length === 0 ? "COUNTS" : `does not count: ${problems.join(", ")}`) +
       "; " +
       (h?.tradeOff ?? "no trade-off sentence")
     );
@@ -109,16 +109,16 @@ export function checkAI2(files, { minGames = 1000 } = {}) {
           " tuned policies beat the default on held-out games (interval below zero, key turn not later, at least " +
           minGames +
           " games)"
-        : "none of " + files.length + " policy files has a real held-out improvement",
+        : `none of ${files.length} policy files has a real held-out improvement`,
     lines,
   };
 }
 
 export function renderReport(rows, overall) {
   const out = ["# Gate P7 (tuning)", "", "| Row | Status | Detail |", "| --- | --- | --- |"];
-  for (const r of rows) out.push("| " + r.id + " | " + r.status + " | " + r.detail + " |");
-  for (const r of rows) if (r.lines?.length) out.push("", "**" + r.id + "**", "", ...r.lines);
-  out.push("", "Gate: " + overall);
+  for (const r of rows) out.push(`| ${r.id} | ${r.status} | ${r.detail} |`);
+  for (const r of rows) if (r.lines?.length) out.push("", `**${r.id}**`, "", ...r.lines);
+  out.push("", `Gate: ${overall}`);
   return out.join("\n");
 }
 
@@ -132,23 +132,23 @@ export function overallStatus(rows) {
 function makeSource(opts) {
   if (opts.data) {
     if (!existsSync(opts.data) || !statSync(opts.data).isDirectory()) {
-      throw new Error("--data " + opts.data + " is not a directory");
+      throw new Error(`--data ${opts.data} is not a directory`);
     }
     return {
-      label: "directory " + opts.data,
+      label: `directory ${opts.data}`,
       list: (dir) =>
-        existsSync(join(opts.data, dir)) ? readdirSync(join(opts.data, dir)).map((n) => dir + "/" + n) : [],
+        existsSync(join(opts.data, dir)) ? readdirSync(join(opts.data, dir)).map((n) => `${dir}/${n}`) : [],
       read: (p) => (existsSync(join(opts.data, p)) ? readFileSync(join(opts.data, p)) : null),
     };
   }
   try {
-    execFileSync("git", ["rev-parse", "--verify", "--quiet", opts.ref + "^{commit}"], {
+    execFileSync("git", ["rev-parse", "--verify", "--quiet", `${opts.ref}^{commit}`], {
       cwd: REPO,
       stdio: "ignore",
     });
   } catch {
     throw new Error(
-      opts.ref + " is not a git ref here (run: git fetch origin data --depth 1, or use --data <dir>)",
+      `${opts.ref} is not a git ref here (run: git fetch origin data --depth 1, or use --data <dir>)`,
     );
   }
   const git = (args) => {
@@ -163,10 +163,10 @@ function makeSource(opts) {
     }
   };
   return {
-    label: "git ref " + opts.ref,
-    read: (p) => git(["show", opts.ref + ":" + p]),
+    label: `git ref ${opts.ref}`,
+    read: (p) => git(["show", `${opts.ref}:${p}`]),
     list: (dir) =>
-      (git(["ls-tree", "-r", "--name-only", opts.ref, dir + "/"])?.toString("utf8") ?? "")
+      (git(["ls-tree", "-r", "--name-only", opts.ref, `${dir}/`])?.toString("utf8") ?? "")
         .split("\n")
         .filter(Boolean),
   };
@@ -185,7 +185,7 @@ export function parseArgv(argv) {
       const v = argv[++i];
       if (k === "--ref") explicitRef = true;
       o[k.slice(2).replace(/-(\w)/g, (_, c) => c.toUpperCase())] = k === "--min-games" ? Number(v) : v;
-    } else throw new Error("bad argument: " + k);
+    } else throw new Error(`bad argument: ${k}`);
   }
   if (o.data && explicitRef) throw new Error("--ref and --data cannot be used together");
   if (!(Number.isFinite(o.minGames) && o.minGames >= 0)) throw new Error("--min-games must be a number >= 0");
@@ -215,11 +215,11 @@ function main() {
         try {
           return JSON.parse(source.read(p).toString("utf8"));
         } catch (e) {
-          return { unreadable: p + " (" + e.message + ")" };
+          return { unreadable: `${p} (${e.message})` };
         }
       });
   } catch (e) {
-    console.error("cannot read policy files: " + e.message);
+    console.error(`cannot read policy files: ${e.message}`);
     process.exit(2);
   }
   const notes = existsSync(opts.notes) ? readFileSync(opts.notes, "utf8") : null;
@@ -228,7 +228,7 @@ function main() {
     { id: "AI2", ...checkAI2(files, { minGames: opts.minGames }) },
   ];
   const overall = overallStatus(rows);
-  const report = renderReport(rows, overall) + "\n\nData: " + source.label + "\n";
+  const report = `${renderReport(rows, overall)}\n\nData: ${source.label}\n`;
   console.log(report);
   for (const r of rows)
     console.log(
@@ -237,7 +237,7 @@ function main() {
         r.id +
         (r.id === "AI1" && r.status === "PASS"
           ? " (closed by documented STOP, docs/forge-ai-notes.md)"
-          : ": " + r.detail),
+          : `: ${r.detail}`),
     );
   if (opts.out) writeFileSync(opts.out, report);
   if (opts.strict && overall === "FAILED") process.exit(1);

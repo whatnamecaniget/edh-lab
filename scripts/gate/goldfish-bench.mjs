@@ -54,7 +54,7 @@ if (!pick) {
 }
 
 const pct = (e) => `${(e.p * 100).toFixed(1)}%`;
-const lowerPct = (e) => (e.p === undefined ? "n/a" : pct(e));
+const _lowerPct = (e) => (e.p === undefined ? "n/a" : pct(e));
 
 const built = buildDeck(pick.card, [], cards, edhrec, roles, {}, { seed: 1, budgetEur: 100 });
 const deck = { commanders: [pick.card], cards: built.picks.map((p) => ({ card: p.card, qty: p.qty })) };

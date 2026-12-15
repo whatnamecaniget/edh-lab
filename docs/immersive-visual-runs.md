@@ -72,9 +72,11 @@ anything else. Run 6 (interface) follows. Run 7 (review and tidy) is last and ma
 if a visual run trips over a real bug, fix that bug there and then, without doing the whole tidy.
 
 ### Run 1: holospot test on the focused card
+
 Question to answer: does the MIT kit `dmitrykurash/holospot` (three.js foil materials and foil cards; built on our
 three.js version; its guide: https://raw.githubusercontent.com/dmitrykurash/holospot/main/AGENTS.md) give a
 clearly better foil than our shader on the card that flies to the camera in Collection (`Focus` in stations.ts)?
+
 - It wants `holo.render(scene, camera)` in place of the frame's render call; ours goes through two composers and
   a wordmark pass (`World.loop`). Find the least invasive way (for example: draw the focused card with the kit in
   its own pass over the finished frame, as the wordmark does).
@@ -85,6 +87,7 @@ clearly better foil than our shader on the card that flies to the camera in Coll
 - Either way, write the verdict in "Log" with the pictures' paths: the owner asked for this test by name.
 
 ### Run 2: cards
+
 Our own shader (cards.ts), for every card in all sections, written from scratch on standard techniques:
 thickness with a visible edge and a proper back; a sheen that moves across the face as the card tilts; foil that
 follows the artwork's brightness instead of a flat rainbow wash; a soft shadow or contact darkening so cards sit in
@@ -92,6 +95,7 @@ space; the sharper image when a card is close. 560 cards are drawn at once in Co
 vortex smooth on the desktop and usable with `lite`.
 
 ### Run 2b: the Collection vortex reads poorly
+
 Today the vortex (`collectionStation` in stations.ts, mode "vortex") is a dense ball of overlapping cards with a few
 arms: busy, hard to read, and most cards are edge-on or hidden. Make it readable without losing the "storm of your
 cards" idea. The owner has NOT given direction on this, so: keep the three views (Vortex, Wall, Curve) and their
@@ -101,26 +105,31 @@ between them; depth fade so far cards recede; the core gyroscope visible through
 clearly better than today's, leave today's and say so in the Log: this one is his call.
 
 ### Run 3: the five sections get the hall's atmosphere
+
 They sit in a black void with old ember dots (`stageBase` in stations.ts). Give each the same family of look as
 the hall (room.ts): dim stone, warm dust haze, the shaped sparkles and embers, real runes on the floor circle.
 Reuse Room's pieces; do not copy-paste them. Each section may differ in tone but must feel like one place.
 Remove the old ember dots from the sections.
 
 ### Run 4: Pod and Lab placeholders
+
 Pod: plain light columns, flat confetti rectangles and box seats. Lab: plain glowing bars and box stones.
 Replace with things of the hall's quality made from what exists (carved pillar texture `hall-pillar*.webp`, the
 painted element sheets `fx-*.webp`, runes, the gyroscope model, gems as in hall.ts). The Lab chart must stay
 readable as a chart. No new image generation.
 
 ### Run 5: whole-picture polish
+
 Depth of field that softens the far hall and keeps the subject sharp (off or cheaper with `lite`); a final colour
 grade that ties hall and sections together; check the break flash (it whitens the whole frame for an instant: tame
 it if it clips); the travel between the hall and a section is still a plain colour flash over a camera cut
 (`World.go`, `World.home`, `.flash` in the page): make it feel like passing through the gem. Do not change the approved things listed in "Rules".
 
 ### Run 6: interface
+
 A strict UI pass over `+page.svelte`, no 3D changes. Goal: top-shelf, production-looking, nothing that reads as
 a template.
+
 - Audit first, at 1440, 1920, 768 and 390: spacing rhythm, type scale, alignment, contrast, focus states, hit
   areas (44 px on touch), states (hover, pressed, disabled, empty, loading), motion (timing and easing consistent),
   and copy. List the gaps, then fix them.
@@ -134,8 +143,10 @@ a template.
   interface motion (not the 3D).
 
 ### Run 7 (last, lower priority): review and tidy what session 6 left
+
 Session 6 wrote most of chaos.ts, room.ts, shell.ts, the entry in world.ts, the gems in hall.ts, the touch handling
 and sound.ts in one long sitting, and only the phone layout got an independent review.
+
 - A reviewer agent reads those files for real bugs (not style): state that can get stuck, work done every frame
   that could be done once, objects created per frame in the loop, anything that leaks on `dispose`, resize and
   orientation changes, the `lite` path. Fix what is confirmed.

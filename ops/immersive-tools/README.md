@@ -21,9 +21,26 @@ Record with an `eval` action before pressing Space, read back after 11.5 s:
 
 ```js
 // before
-(()=>{window.__dt=[];let last=performance.now();const f=()=>{const n=performance.now();window.__dt.push([Math.round(n-window.__t0),Math.round((n-last)*10)/10]);last=n;if(n-window.__t0<11000)requestAnimationFrame(f)};window.__t0=performance.now();requestAnimationFrame(f);return 1})()
-// after
-(()=>{const d=window.__dt;const s=[...d.map(x=>x[1])].sort((a,b)=>a-b);return {median:s[s.length>>1], worst:s[s.length-1], slow:d.filter(x=>x[1]>25)}})()
+(() => {
+  window.__dt = [];
+  let last = performance.now();
+  const f = () => {
+    const n = performance.now();
+    window.__dt.push([Math.round(n - window.__t0), Math.round((n - last) * 10) / 10]);
+    last = n;
+    if (n - window.__t0 < 11000) requestAnimationFrame(f);
+  };
+  window.__t0 = performance.now();
+  requestAnimationFrame(f);
+  return 1;
+})()(
+  // after
+  () => {
+    const d = window.__dt;
+    const s = [...d.map((x) => x[1])].sort((a, b) => a - b);
+    return { median: s[s.length >> 1], worst: s[s.length - 1], slow: d.filter((x) => x[1] > 25) };
+  },
+)();
 ```
 
 Healthy on the owner's desktop: median about 4 ms, one frame near 50 ms at the key press, nothing else over 25 ms.

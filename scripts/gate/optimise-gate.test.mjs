@@ -30,7 +30,7 @@ const card = (oid, name, type, mc, mv, ci = "B") => ({
 const cards = [
   card("cmdr", "Gate Commander", "Legendary Creature — Human", "{4}", 4),
   card("swamp", "Swamp", "Basic Land — Swamp", "", 0),
-  ...Array.from({ length: 60 }, (_, i) => card("c" + i, "Gate Card " + i, "Artifact", "{3}", 3, "")),
+  ...Array.from({ length: 60 }, (_, i) => card(`c${i}`, `Gate Card ${i}`, "Artifact", "{3}", 3, "")),
   card("other", "Stray Real Card", "Instant", "{B}", 1),
 ];
 const ref = (c) => ({ oid: c.oid, name: c.name });
@@ -67,8 +67,8 @@ const night = (experiment, date, arms, groups, gamesPerPod = 1) => ({
   baseline: arms[0],
   arms: arms.map((a, i) => ({
     key: a,
-    id: "d" + i,
-    name: "Deck " + i,
+    id: `d${i}`,
+    name: `Deck ${i}`,
     role: i === 0 ? "baseline" : "variant",
   })),
   gamesPerPod,

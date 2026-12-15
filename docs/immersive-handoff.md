@@ -35,6 +35,7 @@ State: the 3D wordmark is in the draft hall on `t/T-158-proto`, with the owner's
 without asking.
 
 Where it is:
+
 - Scene: edh-lab-art/blender/wordmark2.blend, scene "wm2". Since 2026-12-10 D:/Claude/edh-lab-art is its own git repo,
   pushed to the PRIVATE GitHub repo edh-lab-art (same account as edh-lab): commit and push there after Blender work.
   Not tracked there: *.blend1, c42.npy, *.pkl. A copy of the scripts only is also in ops/wordmark-build/ in this repo.
@@ -55,6 +56,7 @@ Where it is:
   and poll for the output file (keep samples at 110 or below per call).
 
 Export (done 2026-12-10):
+
 - Run: from `blender/wordmark`, `blender -b ../wordmark2.blend --python export_web.py` (headless, about 3 min on the RTX 5070
   with OptiX, never saves the .blend), then system Python `to_webp.py D:/Claude/edh-lab-proto/apps/web/static/proto`.
 - Output: `wordmark.glb` (Draco, about 146k tris), `wordmark.json`, `wm-*.webp`; about 3 MB in all. Textures are 2048
@@ -73,6 +75,7 @@ Export (done 2026-12-10):
 - Not tested: frame rate on a phone (240 fps on the owner's desktop GPU).
 
 Known gaps the owner has seen and accepted for now (fix only if asked):
+
 - From a strong side angle the unpainted side faces look plainer.
 - EDH carving and the painted EDH letters do not line up exactly (faint double edge up close).
 - The ring cage stands further off the slab than in views/sheet2.png (closer would need a dish carved in the slab).
@@ -294,7 +297,7 @@ what is still off; he reviews in short rounds and corrects by eye, so check zoom
   - slab: build_slab.py (outline traced from C4-2's stone, glyphs.json "slab"; 12 cm deep, 3.5 cm chisel chamfer);
   - tablet: build_tablet.py (body, raised frame with 3 panels, panel floors boolean-carved, EDH and rune wells);
   - camera/lights: cam_setup.py (camera wm_cam, near-frontal from slightly below, 85 mm).
-  Shared helpers: wm_helpers.py (curve_from_paths closes paths that end with Z; px-to-metre mapping m()).
+    Shared helpers: wm_helpers.py (curve_from_paths closes paths that end with Z; px-to-metre mapping m()).
 - Done since: gyroscope O placed (build_o.py: instance of collection gyro_asset, core sphere wm_core, point light
   core_light 90 W), materials pass 1 (hammer normal flipped, vertex-colour "shade" gradient on gold faces, slab chamfer
   faces get wm_stone_edge), view transform set to Standard (AgX washed the gold out). Side-by-side:
@@ -356,10 +359,10 @@ what is still off; he reviews in short rounds and corrects by eye, so check zoom
     their start (H, D hole...), which made Blender's fill fail: closures are snapped now.
     Tablet colour matched to C4-2 by measurement (stone mean equal, carved mean equal).
   - Renders: edh-lab-art/blender/wordmark-C-v4.png (+ -EDH, -O, -LAYG).
-  Open: dents still read as pits (C4-2: soft cloudy hammering); bevel should glow more evenly; ortho front view hides
-  vertical steps, so the tablet frame, chips and notches must be sloped chamfers to read; slab outline bottom,
-  chisel rim and cracks; core sphere blows out white (needs bloom/glare, smaller hot centre); ask owner whether the O
-  should copy C4-2's all-gold atom mark (rivets, finials) or keep the approved gyroscope materials.
+    Open: dents still read as pits (C4-2: soft cloudy hammering); bevel should glow more evenly; ortho front view hides
+    vertical steps, so the tablet frame, chips and notches must be sloped chamfers to read; slab outline bottom,
+    chisel rim and cracks; core sphere blows out white (needs bloom/glare, smaller hot centre); ask owner whether the O
+    should copy C4-2's all-gold atom mark (rivets, finials) or keep the approved gyroscope materials.
 - Found on the way, owner to decide: C4-2 shows thick side walls (6-12 px) on letter sides that face the image
   centre and under every foot; the 3D letters are only 3.5 cm deep and the camera is near-orthographic, so the
   walls barely show. Outlines now follow the bevel edge (walls excluded). To match C4-2 the walls likely need an
@@ -386,6 +389,7 @@ owner will redo the wordmark in a new session on Fable. Don't continue tuning th
 method below (also in memory: feedback-wordmark-structure-first).
 
 Method:
+
 1. First agree the layer cross-section with the owner (draw it: heights and angles), using the views below.
 2. Build ONE letter (the D) plus its piece of slab to final quality, judged in a PERSPECTIVE render lit like C4-2
    (key from top-left front, orange glow, shadows). Never judge in the orthographic camera; it hides all depth.
@@ -395,6 +399,7 @@ Method:
 5. Also offer the 2.5D option (C4-2 itself + depth/normal maps, gyroscope in 3D in the O) if 1:1 matters most.
 
 Consistent reference views (Nano Banana Pro, C4-2 + sheet as references; edh-lab-art/blender/views/):
+
 - sheet2.png: front, three-quarter from below-left, true side profile. Use this one. sheet1.png: its "side" view is a
   skewed three-quarter, ignore that panel. closeD.png: layer stack at the D. closeEDH.png: the plate.
 - Ignore invented details: beaded rim on the D face and green patina (closeD), pinkish plate colour (closeEDH).
@@ -402,6 +407,7 @@ Consistent reference views (Nano Banana Pro, C4-2 + sheet as references; edh-lab
   Image-to-3D costs 9 (Tripo H3.1) to 11 (Hunyuan3D v3) credits per try; not tried yet.
 
 More Higgsfield assets (2026-12-10, 37 credits, left 83.69), all in edh-lab-art/blender/assets2/:
+
 - albedo.png / depth.png: C4-2 de-lit and as a depth map, 5504x3072, framing identical to C4-2 (gold-mask overlap
   best at zero shift). albedo is a clean flat-colour ID map (gold / slate / plate / carved), not a texture; depth is
   plausible (faces brightest, slab mid, carved EDH darker): use for relative heights and the 2.5D option.
@@ -418,6 +424,7 @@ More Higgsfield assets (2026-12-10, 37 credits, left 83.69), all in edh-lab-art/
   The open Blender has a scene "tripo_test" with it (not saved).
 
 Layer reading from the views (to confirm with the owner):
+
 - Slab: dark blue-grey slate BLOCK, deep (about a quarter of the letter height, roughly 0.2-0.3 m at our scale; ours
   is 0.12), front edge chiselled into irregular facets, rough broken sides.
 - Letter, back to front: thick bronze/copper SIDE WALL rising out of the slab (deep, roughly a third to half of the
@@ -520,12 +527,12 @@ lost the gl_* letters after a failed build_letters4 run (not saved). Revert the 
   - stats (C4-2 vs ours, mean sRGB): slab 0.16-0.17 vs 0.19-0.21, plate field 0.48/0.41/0.35 vs 0.44/0.37/0.30,
     face D top 0.86/0.71/0.40 vs 0.86/0.67/0.38, mid 0.62/0.42/0.24 vs 0.68/0.47/0.24, bottom 0.37/0.22/0.17 vs
     0.44/0.24/0.11, glow under G 0.20/0.15/0.09 vs 0.22/0.15/0.07.
-  Known gaps, in order of how much they show: (1) hammer facets are more angular than C4-2's round dents and the
-  pits read as beads in places; (2) chisel edge is an even band, C4-2's is chipped and irregular; (3) plate is
-  softer and lower-contrast than C4-2's (letter floors lighter); (4) slab cracks outside the D are placed by eye;
-  (5) gyro proportions: hoop is wider than C4-2's to carry the runes, core has no fiery corona; (6) P L A Y read
-  slightly brighter than C4-2's; (7) glow sprite is a flat disc, wrong from the side. Not started: export for the
-  site (about 2.6 M faces now: needs normal-map bake to low-poly) and the hall.ts swap.
+    Known gaps, in order of how much they show: (1) hammer facets are more angular than C4-2's round dents and the
+    pits read as beads in places; (2) chisel edge is an even band, C4-2's is chipped and irregular; (3) plate is
+    softer and lower-contrast than C4-2's (letter floors lighter); (4) slab cracks outside the D are placed by eye;
+    (5) gyro proportions: hoop is wider than C4-2's to carry the runes, core has no fiery corona; (6) P L A Y read
+    slightly brighter than C4-2's; (7) glow sprite is a flat disc, wrong from the side. Not started: export for the
+    site (about 2.6 M faces now: needs normal-map bake to low-poly) and the hall.ts swap.
 - Night run, last pass (about 07:05): renders wordmark2-full-v2-compare.png, wordmark2-full-v2.png, wordmark2-full-v2-34.png
   replace the v1 set. Changes after v1: pits shallower (2.4-4 mm) and only lightly darkened, so they stop reading as
   beads; chisel edge gets random chipped bites and more jitter (block_part.py); plate uses matgen/tablet1_tile, its
@@ -553,8 +560,8 @@ lost the gl_* letters after a failed build_letters4 run (not saved). Revert the 
     on the top edges of slab and plate": gold tone ramp now (1,1,0.97) at the cap line to (0.21,0.085,0.085) at the
     feet; slate() has "over" (pale emission on faces that look up) next to "under" (orange on faces that look down),
     used on both edge materials; plate has a small warm point light "wm2_plateglow" linked to it.
-  Still to judge with the owner: plate colours ("painted nicer" in C4-2: more grey-brown with warm centre), gyro
-  brass is brighter and shinier than C4-2's antique brass, the corona is noise-based, not flame-shaped.
+    Still to judge with the owner: plate colours ("painted nicer" in C4-2: more grey-brown with warm centre), gyro
+    brass is brighter and shinier than C4-2's antique brass, the corona is noise-based, not flame-shaped.
 - Correction (owner, 2026-12-10): the orbit rings are NOT flat. The generated side view (views/sheet2.png, right
   panel) shows curved band hoops forming a ball-shaped cage; my flat-washer reading of C4-2 was wrong. v4
   (wordmark2-full-v4-compare.png, wordmark2-v4-gyro-compare.png): bands again (40 mm wide, 9 mm thick, runes on outer
@@ -574,7 +581,7 @@ lost the gl_* letters after a failed build_letters4 run (not saved). Revert the 
   - Gyro: rings are rounded bars 0.165 x 0.05 of the hoop's inner radius, radii 0.925/0.89/0.855, brass darker and
     more matte (roughness 0.66-0.85), rune glow 0.9. Core: sun-textured ball 0.165 R (emission 1.9), flame-fringe
     sprite behind it (0.40 R), plus a soft orange-brown halo card on the stone behind the rings (0.74 R, wm2_corehalo).
-  Open: core centre could be whiter; plate still calmer than C4-2 (no pale rims on the frame panel); export.
+    Open: core centre could be whiter; plate still calmer than C4-2 (no pale rims on the frame panel); export.
 - v6 (2026-12-10, round 4; wordmark2-full-v6-compare.png, -v6-plate-compare.png, -v6-gyro-compare.png). Four more
   Higgsfield close-ups (8 credits, about 71.7 left) in blender/views: close_jointFront.png, close_jointLow.png,
   close_plateFront.png, close_plateCorner.png (made from 4x crops of C4-2 plus the C4-2 upload as references).
