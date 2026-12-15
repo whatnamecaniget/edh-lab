@@ -84,7 +84,7 @@ describe("commander tax", () => {
     expect(nth(s.players, 1).commanderCasts).toEqual([2]);
     s = ok(s, { type: "tax", commander: 0, delta: -5 }, 1);
     expect(nth(s.players, 1).commanderCasts).toEqual([0]);
-    refused(s, { type: "tax", commander: 1, delta: 1 }, 1);
+    expect(refused(s, { type: "tax", commander: 1, delta: 1 }, 1)).toBe("no-commander");
   });
 
   it("CR 903.3: the commander designation follows the card through zone changes", () => {
@@ -188,9 +188,9 @@ describe("losing and mulligans", () => {
   it("CR 103.5: mulligans only before the first turn, and none once the kept hand would be empty", () => {
     let s = table(2);
     for (let i = 0; i < 8; i++) s = ok(s, { type: "mulligan" }, 0);
-    expect(refused(s, { type: "mulligan" }, 0)).toMatch(/No cards/);
+    expect(refused(s, { type: "mulligan" }, 0)).toBe("mulligan-limit");
     s = ok(s, { type: "passTurn" }, 0);
-    expect(refused(s, { type: "mulligan" }, 1)).toMatch(/before the first turn/);
+    expect(refused(s, { type: "mulligan" }, 1)).toBe("mulligan-started");
   });
 
   it("CR 103.5: bottoming after a mulligan is a move to the bottom of the library", () => {

@@ -111,6 +111,22 @@ function checkView(state: TableState, viewer: number, stats: { hidden: number })
       bad.push("wrong counts");
     if (p.seat !== viewer && p.hand.cards !== null) bad.push(`hand ${p.seat} shown`);
   }
+  // The same view, to the byte, whatever the library order and whatever the other hands hold.
+  const scrambled: TableState = {
+    ...state,
+    players: state.players.map((p) => ({
+      ...p,
+      zones: {
+        ...p.zones,
+        library: [...p.zones.library].reverse(),
+        hand:
+          p.seat === viewer
+            ? p.zones.hand
+            : p.zones.hand.map((c) => ({ ...c, face: { oracleId: "swapped", name: "Swapped" } })),
+      },
+    })),
+  };
+  if (JSON.stringify(viewFor(scrambled, viewer)) !== json) bad.push("view depends on hidden cards");
   // A face-down card shows its face only to the player it belongs to.
   const controlled = new Set(
     [...state.stack, ...state.players.flatMap((p) => p.zones.battlefield)].map((c) => c.id),

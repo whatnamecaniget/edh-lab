@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { createRng, type Rng } from "../../src/sim/rng.ts";
 import { apply } from "../../src/table/apply.ts";
 import { UNDO_LIMIT } from "../../src/table/state.ts";
-import type { TableAction } from "../../src/table/types.ts";
+import { TABLE_ERRORS, type TableAction, type TableState } from "../../src/table/types.ts";
 import { cardOf, deepFreeze, first, nth, ok, refused, table } from "./fixtures.ts";
 
 const names = (cards: readonly { face: { name: string } }[]) => cards.map((c) => c.face.name);
@@ -69,7 +70,7 @@ describe("apply: who may act", () => {
     { type: "move", cards: { library: 1, count: 2 }, to: { zone: "exile" } },
   ];
   it.each(cases.map((a) => [a.type, a] as const))("%s on another player needs allowed", (_t, a) => {
-    expect(refused(s, a, 0)).toMatch(/another player/);
+    expect(refused(s, a, 0)).toBe("not-yours");
     expect(apply(s, { ...a, allowed: true }, 0).ok).toBe(true);
   });
 
@@ -86,7 +87,7 @@ describe("apply: who may act", () => {
       { type: "attach", card: perm, to: own },
       { type: "move", cards: [perm], to: { zone: "battlefield", player: 0 } },
     ] as TableAction[]) {
-      expect(refused(s2, a, 0)).toMatch(/another player/);
+      expect(refused(s2, a, 0)).toBe("not-yours");
       expect(apply(s2, { ...a, allowed: true }, 0).ok).toBe(true);
     }
     // Attaching your own Aura to their creature only touches your card.
@@ -98,19 +99,19 @@ describe("apply: who may act", () => {
     const stolen = nth(nth(s1.players, 0).zones.battlefield, 0);
     expect(stolen).toMatchObject({ owner: 1, controller: 0 });
     s1 = ok(s1, { type: "tap", cards: [stolen.id], tapped: true }, 0);
-    expect(refused(s1, { type: "tap", cards: [stolen.id], tapped: false }, 1)).toMatch(/another player/);
+    expect(refused(s1, { type: "tap", cards: [stolen.id], tapped: false }, 1)).toBe("not-yours");
   });
 
   it("only the active player passes the turn; spectators cannot act", () => {
-    expect(refused(s, { type: "passTurn" }, 1)).toMatch(/not your turn/);
-    expect(apply(s, { type: "passTurn" }, 3).ok).toBe(false);
-    expect(apply(s, { type: "passTurn" }, -1).ok).toBe(false);
+    expect(refused(s, { type: "passTurn" }, 1)).toBe("not-your-turn");
+    expect(refused(s, { type: "passTurn" }, 3)).toBe("not-seated");
+    expect(refused(s, { type: "passTurn" }, -1)).toBe("not-seated");
     expect(apply(s, { type: "passTurn", allowed: true }, 1).ok).toBe(true);
   });
 
   it("a library card moves by id only while its owner is looking at it", () => {
     const top = nth(nth(s.players, 0).zones.library, 0).id;
-    expect(refused(s, { type: "move", cards: [top], to: { zone: "hand" } }, 0)).toMatch(/Look/);
+    expect(refused(s, { type: "move", cards: [top], to: { zone: "hand" } }, 0)).toBe("look-first");
     const looking = ok(s, { type: "look", count: "all" }, 0);
     const moved = ok(looking, { type: "move", cards: [top], to: { zone: "hand" } }, 0);
     expect(nth(nth(moved.players, 0).zones.hand, -1).face).toEqual(
@@ -119,7 +120,7 @@ describe("apply: who may act", () => {
     // A shuffle ends the look.
     const shuffled = ok(looking, { type: "shuffle" }, 0);
     expect(shuffled.looks).toEqual([]);
-    expect(refused(shuffled, { type: "move", cards: [top], to: { zone: "hand" } }, 0)).toMatch(/Look/);
+    expect(refused(shuffled, { type: "move", cards: [top], to: { zone: "hand" } }, 0)).toBe("look-first");
   });
 });
 
@@ -178,8 +179,8 @@ describe("apply: actions", () => {
     s = ok(s, { type: "move", cards: [a.id, b.id], to: { zone: "battlefield" } }, 0);
     const [x, y] = first(nth(s.players, 0).zones.battlefield, 2);
     s = ok(s, { type: "attach", card: x.id, to: y.id }, 0);
-    expect(refused(s, { type: "attach", card: y.id, to: x.id }, 0)).toMatch(/itself/);
-    expect(refused(s, { type: "attach", card: y.id, to: y.id }, 0)).toMatch(/itself/);
+    expect(refused(s, { type: "attach", card: y.id, to: x.id }, 0)).toBe("attach-loop");
+    expect(refused(s, { type: "attach", card: y.id, to: y.id }, 0)).toBe("attach-loop");
     s = ok(s, { type: "move", cards: [y.id], to: { zone: "battlefield", player: 1 } }, 0);
     expect(cardOf(s, x.id).attachedTo).toBe(y.id);
     s = ok(s, { type: "attach", card: x.id, to: null }, 0);
@@ -220,7 +221,16 @@ describe("apply: actions", () => {
       { type: "nonsense" },
       null,
     ] as unknown as TableAction[];
-    for (const a of bad) expect(apply(s, a, 0)).toMatchObject({ ok: false });
+    for (const a of bad) {
+      const r = apply(s, a, 0);
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(TABLE_ERRORS).toContain(r.error);
+    }
+    expect(refused(s, { type: "move", cards: [999999], to: { zone: "hand" } }, 0)).toBe("no-card");
+    expect(refused(s, { type: "draw", player: 7 }, 0)).toBe("no-player");
+    expect(refused(s, { type: "tap", cards: [h], tapped: true }, 0)).toBe("wrong-zone");
+    expect(refused(s, { type: "tax", commander: 3, delta: 1 }, 0)).toBe("no-commander");
+    expect(refused(s, { type: "nonsense" } as unknown as TableAction, 0)).toBe("bad-action");
   });
 });
 
@@ -228,14 +238,14 @@ describe("apply: undo", () => {
   it("takes back the last action, only for the player who did it", () => {
     const s = table(2);
     const s1 = ok(s, { type: "life", delta: -5 }, 0);
-    expect(refused(s1, { type: "undo" }, 1)).toMatch(/who did it/);
+    expect(refused(s1, { type: "undo" }, 1)).toBe("not-your-undo");
     expect(ok(s1, { type: "undo" }, 0)).toEqual(s);
-    expect(refused(s, { type: "undo" }, 0)).toMatch(/Nothing/);
+    expect(refused(s, { type: "undo" }, 0)).toBe("nothing-to-undo");
   });
 
   it("an action that showed hidden cards needs allowed to undo", () => {
     const s1 = ok(table(2), { type: "draw" }, 0);
-    expect(refused(s1, { type: "undo" }, 0)).toMatch(/Ask the table/);
+    expect(refused(s1, { type: "undo" }, 0)).toBe("undo-reveals");
     expect(apply(s1, { type: "undo", allowed: true }, 0).ok).toBe(true);
   });
 
@@ -246,5 +256,104 @@ describe("apply: undo", () => {
     for (let i = 0; i < UNDO_LIMIT; i++) s = ok(s, { type: "undo" }, 0);
     expect(nth(s.players, 0).life).toBe(50);
     expect(apply(s, { type: "undo" }, 0).ok).toBe(false);
+  });
+});
+
+describe("apply: hostile input", () => {
+  const JUNK: unknown[] = [
+    null,
+    undefined,
+    true,
+    -1,
+    0,
+    1,
+    2.5,
+    1e300,
+    Number.NaN,
+    "",
+    "x",
+    "__proto__",
+    "constructor",
+    "toString",
+    "hand",
+    "last",
+    [],
+    [1, 2],
+    [-1],
+    {},
+    { zone: "hand" },
+    { zone: "battlefield", player: "__proto__" },
+    { library: 0, count: 1 },
+    { card: "constructor" },
+    { player: 0 },
+  ];
+  const TYPES = ["draw", "mulligan", "shuffle", "look", "move", "tap", "face", "attach", "counter", "token"];
+  const MORE = ["life", "commanderDamage", "tax", "passTurn", "undo", "constructor", "__proto__", 7];
+  const FIELDS = ["player", "count", "cards", "to", "faceDown", "tapped", "card", "target", "kind", "delta"];
+  const FIELDS2 = ["face", "from", "commander", "allowed", "__proto__", "constructor"];
+
+  function junk(rng: Rng, s: TableState): Record<string, unknown> {
+    const ids = s.players.flatMap((p) => Object.values(p.zones).flat()).map((c) => c.id);
+    const value = (): unknown => {
+      const r = rng.next();
+      if (r < 0.3 && ids.length > 0) return [nth(ids, rng.int(ids.length))];
+      if (r < 0.4 && ids.length > 0) return nth(ids, rng.int(ids.length));
+      return JUNK[rng.int(JUNK.length)];
+    };
+    const types = [...TYPES, ...MORE];
+    const fields = [...FIELDS, ...FIELDS2];
+    const action: Record<string, unknown> = { type: types[rng.int(types.length)] };
+    for (let i = rng.int(5); i > 0; i--) action[nth(fields, rng.int(fields.length))] = value();
+    return action;
+  }
+
+  it("never throws and keeps the state plain JSON (2000 seeded junk actions)", () => {
+    const rng = createRng(20261215);
+    let s = table(3);
+    let applied = 0;
+    for (let i = 0; i < 2000; i++) {
+      const actor = rng.int(5) - 1;
+      const r = apply(s, junk(rng, s) as unknown as TableAction, actor);
+      if (r.ok) {
+        s = r.state;
+        applied++;
+      } else {
+        expect(TABLE_ERRORS).toContain(r.error);
+      }
+    }
+    expect(applied).toBeGreaterThan(50);
+    const { undo: _undo, ...rest } = s;
+    expect(JSON.parse(JSON.stringify(rest))).toEqual(rest);
+  });
+
+  it("counter names that are also Object.prototype keys are plain names", () => {
+    let s = ok(table(2), { type: "counter", target: { player: 0 }, kind: "constructor", delta: 2 }, 0);
+    s = ok(s, { type: "counter", target: { player: 0 }, kind: "toString", delta: 1 }, 0);
+    expect(nth(s.players, 0).counters).toEqual({ constructor: 2, toString: 1 });
+    expect(refused(s, { type: "counter", target: { player: 0 }, kind: "__proto__", delta: 1 }, 0)).toBe(
+      "bad-action",
+    );
+  });
+
+  it("an action that throws when read is refused, not thrown", () => {
+    const evil = {
+      type: "draw",
+      get count(): number {
+        throw new Error("boom");
+      },
+    } as unknown as TableAction;
+    expect(apply(table(2), evil, 0)).toEqual({ ok: false, error: "bad-action" });
+  });
+});
+
+describe("apply: ids", () => {
+  it("undo never hands out an id again (ids only grow)", () => {
+    const s = table(2);
+    const c = nth(nth(s.players, 0).zones.hand, 0);
+    const moved = ok(s, { type: "move", cards: [c.id], to: { zone: "battlefield" } }, 0);
+    const used = nth(nth(moved.players, 0).zones.battlefield, 0).id;
+    const back = ok(moved, { type: "undo" }, 0);
+    const again = ok(back, { type: "move", cards: [c.id], to: { zone: "battlefield" } }, 0);
+    expect(nth(nth(again.players, 0).zones.battlefield, 0).id).toBeGreaterThan(used);
   });
 });

@@ -5,6 +5,7 @@ import type {
   PlayerZone,
   TableAction,
   TableCard,
+  TableError,
   TableFace,
   TableLook,
   TablePlayer,
@@ -20,11 +21,15 @@ const MAX_BATCH = 200;
 const MAX_TEXT = 200;
 const MAX_COUNTER_KIND = 30;
 
-/** A refused action; `apply` turns it into `{ ok: false }`. */
-class Refusal extends Error {}
+/** A refused action; `apply` turns it into `{ ok: false, error: code }`. */
+class Refusal extends Error {
+  constructor(readonly code: TableError) {
+    super(code);
+  }
+}
 
-function refuse(message: string): never {
-  throw new Refusal(message);
+function refuse(code: TableError): never {
+  throw new Refusal(code);
 }
 
 interface MutPlayer extends Omit<TablePlayer, "zones" | "commanderCasts" | "commanderDamage" | "counters"> {
@@ -101,13 +106,13 @@ interface Ctx {
 
 function seat(ctx: Ctx, raw: unknown): number {
   const p = raw ?? ctx.actor;
-  return isSeat(ctx.d, p) ? p : refuse("No such player");
+  return isSeat(ctx.d, p) ? p : refuse("no-player");
 }
 
 /** The player whose life, library or counters the action touches: the actor, unless allowed. */
 function ownSeat(ctx: Ctx, raw: unknown): MutPlayer {
   const p = seat(ctx, raw);
-  if (p !== ctx.actor && !ctx.allowed) refuse("That belongs to another player");
+  if (p !== ctx.actor && !ctx.allowed) refuse("not-yours");
   return ctx.d.players[p] as MutPlayer;
 }
 
@@ -140,11 +145,10 @@ const isLookedAt = (d: Draft, viewer: number, f: Found): boolean =>
 /** The card `id`, checked: in one of `zones`, the actor's (or allowed), and seen if it is in a library. */
 function touch(ctx: Ctx, id: unknown, zones?: readonly TableZone[]): Found {
   const f = isId(id) ? locate(ctx.d, id) : null;
-  if (!f) return refuse("No such card");
-  if (zones && !zones.includes(f.zone)) refuse(`That card is not in ${zones.join(" or ")}`);
-  if (sideOf(f.card, f.zone) !== ctx.actor && !ctx.allowed) refuse("That card belongs to another player");
-  if (f.zone === "library" && !ctx.allowed && !isLookedAt(ctx.d, ctx.actor, f))
-    refuse("Look at the library first");
+  if (!f) return refuse("no-card");
+  if (zones && !zones.includes(f.zone)) refuse("wrong-zone");
+  if (sideOf(f.card, f.zone) !== ctx.actor && !ctx.allowed) refuse("not-yours");
+  if (f.zone === "library" && !ctx.allowed && !isLookedAt(ctx.d, ctx.actor, f)) refuse("look-first");
   return f;
 }
 
@@ -154,8 +158,8 @@ function replace(d: Draft, f: Found, next: TableCard): void {
 }
 
 function idList(raw: unknown): unknown[] {
-  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_BATCH) return refuse("Pick 1 to 200 cards");
-  if (new Set(raw).size !== raw.length) refuse("A card is listed twice");
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_BATCH) return refuse("bad-action");
+  if (new Set(raw).size !== raw.length) refuse("bad-action");
   return raw;
 }
 
@@ -163,8 +167,8 @@ const isText = (x: unknown): x is string => typeof x === "string" && x.length > 
 
 function checkFace(raw: unknown): TableFace {
   const f = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
-  if (!isText(f.oracleId) || !isText(f.name)) return refuse("A token needs a name");
-  if (f.printingId !== undefined && !isText(f.printingId)) refuse("Bad printing id");
+  if (!isText(f.oracleId) || !isText(f.name)) return refuse("bad-action");
+  if (f.printingId !== undefined && !isText(f.printingId)) refuse("bad-action");
   return {
     oracleId: f.oracleId,
     name: f.name,
@@ -172,13 +176,16 @@ function checkFace(raw: unknown): TableFace {
   };
 }
 
-const delta = (raw: unknown): number =>
-  isInt(raw, -MAX_DELTA, MAX_DELTA) ? raw : refuse("Use a whole number");
+const delta = (raw: unknown): number => (isInt(raw, -MAX_DELTA, MAX_DELTA) ? raw : refuse("bad-action"));
 
 const clampTotal = (n: number): number => Math.max(-MAX_DELTA, Math.min(MAX_DELTA, n));
 
+/** A counter count; only own keys, so "constructor" or "toString" are plain counter names. */
+const countOf = (counters: Readonly<Record<string, number>>, kind: string): number =>
+  Object.hasOwn(counters, kind) ? (counters[kind] as number) : 0;
+
 function bump(counters: Record<string, number>, kind: string, by: number): void {
-  const next = Math.min(MAX_DELTA, Math.max(0, (counters[kind] ?? 0) + by));
+  const next = Math.min(MAX_DELTA, Math.max(0, countOf(counters, kind) + by));
   if (next === 0) delete counters[kind];
   else counters[kind] = next;
 }
@@ -190,7 +197,9 @@ const isControl = (ch: string): boolean => {
 
 function counterKind(raw: unknown): string {
   const kind = typeof raw === "string" ? raw.trim() : "";
-  if (!kind || kind.length > MAX_COUNTER_KIND || [...kind].some(isControl)) refuse("Bad counter name");
+  // "__proto__" cannot be an own key of a plain object, so it would be lost on assignment.
+  if (!kind || kind === "__proto__" || kind.length > MAX_COUNTER_KIND || [...kind].some(isControl))
+    refuse("bad-action");
   return kind;
 }
 
@@ -214,7 +223,7 @@ function moveSources(ctx: Ctx, cards: unknown): Found[] {
   if (Array.isArray(cards)) return idList(cards).map((id) => touch(ctx, id));
   const top = (typeof cards === "object" && cards !== null ? cards : {}) as Record<string, unknown>;
   const p = ownSeat(ctx, top.library ?? -1);
-  if (!isInt(top.count, 1, MAX_BATCH)) refuse("Pick 1 to 200 cards");
+  if (!isInt(top.count, 1, MAX_BATCH)) refuse("bad-action");
   return p.zones.library
     .slice(0, top.count as number)
     .map((card) => ({ card, zone: "library" as const, side: p.seat }));
@@ -231,11 +240,11 @@ function detachFrom(d: Draft, id: number, moving: ReadonlySet<number>): void {
 
 function move(ctx: Ctx, cards: unknown, to: Destination, faceDown: unknown): boolean {
   const { d } = ctx;
-  if (typeof to !== "object" || to === null || !isZone(to.zone)) refuse("No such zone");
-  if (to.player !== undefined && !isSeat(d, to.player)) refuse("No such player");
+  if (typeof to !== "object" || to === null || !isZone(to.zone)) refuse("bad-action");
+  if (to.player !== undefined && !isSeat(d, to.player)) refuse("no-player");
   if (to.at !== undefined && to.at !== "last" && !isInt(to.at, 0, Number.MAX_SAFE_INTEGER))
-    refuse("Bad position");
-  if (faceDown !== undefined && typeof faceDown !== "boolean") refuse("Bad face-down flag");
+    refuse("bad-action");
+  if (faceDown !== undefined && typeof faceDown !== "boolean") refuse("bad-action");
   const sources = moveSources(ctx, cards);
   const dest = to.zone;
   const controlled = dest === "battlefield" || dest === "stack";
@@ -288,10 +297,10 @@ function attach(ctx: Ctx, card: unknown, to: unknown): void {
   const f = touch(ctx, card, ["battlefield"]);
   if (to !== null) {
     const host = isId(to) ? locate(ctx.d, to) : null;
-    if (host?.zone !== "battlefield") refuse("Attach it to a permanent");
+    if (host?.zone !== "battlefield") refuse("wrong-zone");
     // No loops: the host may not be attached, directly or through others, to this card.
     for (let at: TableCard | undefined = host.card; at; ) {
-      if (at.id === f.card.id) refuse("That would attach a card to itself");
+      if (at.id === f.card.id) refuse("attach-loop");
       at = at.attachedTo === null ? undefined : locate(ctx.d, at.attachedTo)?.card;
     }
   }
@@ -314,7 +323,7 @@ function run(ctx: Ctx, a: TableAction): boolean {
     case "draw": {
       const p = ownSeat(ctx, a.player);
       const count = a.count ?? 1;
-      if (!isInt(count, 1, MAX_BATCH)) refuse("Draw 1 to 200 cards");
+      if (!isInt(count, 1, MAX_BATCH)) refuse("bad-action");
       for (let i = 0; i < count; i++) {
         // CR 704.5b: a player who tried to draw from an empty library loses.
         if (!drawOne(d, p)) p.drewFromEmpty = true;
@@ -323,8 +332,8 @@ function run(ctx: Ctx, a: TableAction): boolean {
     }
     case "mulligan": {
       const p = ownSeat(ctx, a.player);
-      if (d.turn !== 0) refuse("Mulligans happen before the first turn");
-      if (mulliganBottomCount(p.mulligans + 1) > OPENING_HAND) refuse("No cards would be left");
+      if (d.turn !== 0) refuse("mulligan-started");
+      if (mulliganBottomCount(p.mulligans + 1) > OPENING_HAND) refuse("mulligan-limit");
       // CR 103.5: shuffle the hand into the library, then draw seven again.
       p.zones.library.push(...p.zones.hand.map((c) => ({ ...c, id: d.nextId++ })));
       p.zones.hand = [];
@@ -340,7 +349,7 @@ function run(ctx: Ctx, a: TableAction): boolean {
       const p = ownSeat(ctx, a.player);
       const lib = p.zones.library;
       const count = a.count === "all" ? lib.length : a.count;
-      if (!isInt(count, 0, Number.MAX_SAFE_INTEGER)) refuse("Look at a number of cards");
+      if (!isInt(count, 0, Number.MAX_SAFE_INTEGER)) refuse("bad-action");
       d.looks = d.looks.filter((l) => !(l.viewer === ctx.actor && l.library === p.seat));
       if (count > 0)
         d.looks.push({ viewer: ctx.actor, library: p.seat, ids: lib.slice(0, count).map((c) => c.id) });
@@ -349,14 +358,14 @@ function run(ctx: Ctx, a: TableAction): boolean {
     case "move":
       return move(ctx, a.cards, a.to, a.faceDown);
     case "tap": {
-      if (typeof a.tapped !== "boolean") refuse("Bad flag");
+      if (typeof a.tapped !== "boolean") refuse("bad-action");
       for (const f of idList(a.cards).map((id) => touch(ctx, id, ["battlefield"]))) {
         replace(d, f, { ...f.card, tapped: a.tapped });
       }
       return false;
     }
     case "face": {
-      if (typeof a.faceDown !== "boolean") refuse("Bad flag");
+      if (typeof a.faceDown !== "boolean") refuse("bad-action");
       for (const f of idList(a.cards).map((id) => touch(ctx, id, FACE_DOWN_ZONES))) {
         replace(d, f, { ...f.card, faceDown: a.faceDown });
       }
@@ -386,8 +395,8 @@ function run(ctx: Ctx, a: TableAction): boolean {
       const p = ownSeat(ctx, a.player);
       const face = checkFace(a.face);
       const count = a.count ?? 1;
-      if (!isInt(count, 1, MAX_BATCH)) refuse("Make 1 to 200 tokens");
-      if (a.tapped !== undefined && typeof a.tapped !== "boolean") refuse("Bad flag");
+      if (!isInt(count, 1, MAX_BATCH)) refuse("bad-action");
+      if (a.tapped !== undefined && typeof a.tapped !== "boolean") refuse("bad-action");
       for (let i = 0; i < count; i++) {
         // CR 111.2: a token's owner is the player under whose control it was created.
         p.zones.battlefield.push({
@@ -413,7 +422,7 @@ function run(ctx: Ctx, a: TableAction): boolean {
     case "commanderDamage": {
       const p = ownSeat(ctx, a.player);
       const row = p.commanderDamage[seat(ctx, a.from)] as number[];
-      if (!isInt(a.commander, 0, row.length - 1)) refuse("No such commander");
+      if (!isInt(a.commander, 0, row.length - 1)) refuse("no-commander");
       const before = row[a.commander] as number;
       const after = Math.min(MAX_DELTA, Math.max(0, before + delta(a.delta)));
       row[a.commander] = after;
@@ -423,13 +432,13 @@ function run(ctx: Ctx, a: TableAction): boolean {
     }
     case "tax": {
       const p = ownSeat(ctx, a.player);
-      if (!isInt(a.commander, 0, p.commanderCasts.length - 1)) refuse("No such commander");
+      if (!isInt(a.commander, 0, p.commanderCasts.length - 1)) refuse("no-commander");
       const casts = p.commanderCasts[a.commander] as number;
       p.commanderCasts[a.commander] = Math.min(MAX_DELTA, Math.max(0, casts + delta(a.delta)));
       return false;
     }
     case "passTurn": {
-      if (ctx.actor !== d.active && !ctx.allowed) refuse("It is not your turn");
+      if (ctx.actor !== d.active && !ctx.allowed) refuse("not-your-turn");
       // Turn 0 is the mulligan stage: passing it starts turn 1 for the first player.
       if (d.turn > 0) d.active = nextSeat(d);
       d.turn += 1;
@@ -437,42 +446,52 @@ function run(ctx: Ctx, a: TableAction): boolean {
       return false;
     }
     default:
-      return refuse("Unknown action");
+      return refuse("bad-action");
   }
 }
 
 /**
  * Applies `action` by `actor` (a seat). Pure and deterministic: the input state is not changed, and the
- * same state, action and actor always give the same result. A refused action changes nothing.
+ * same state, action and actor always give the same result. A refused action changes nothing, and `apply`
+ * never throws: a bad action comes back as `{ ok: false, error }` with a `TableError` code.
  *
  * Players act on their own things: cards they control on the battlefield or the stack, cards they own
  * elsewhere, their own life, counters and library. Anything else needs `action.allowed`. Library cards can be
- * moved by id only while the actor is looking at them (`look`). `undo` takes back the last action, if the
- * actor did it; one that showed hidden cards (a draw, say) needs `allowed`.
+ * moved by id only while the actor is looking at them (`look`).
+ *
+ * Undo is one global history of snapshots (the state before each action, at most `UNDO_LIMIT`, most recent
+ * last), not one per player: only the latest action can be taken back, and only by the player who did it, so
+ * an undo never rewrites what someone else did after it. One that showed hidden cards (a draw, say) needs
+ * `allowed`. Snapshots share unchanged card objects with the live state. Undo restores the shuffle count, so
+ * shuffling again after an undo gives the same order (undo cannot reroll a draw), but not `nextId`: ids only
+ * grow, so no id is ever handed out twice.
  */
 export function apply(state: TableState, action: TableAction, actor: number): ApplyResult {
-  if (!isInt(actor, 0, state.players.length - 1)) return { ok: false, error: "Only seated players can act" };
-  if (typeof action !== "object" || action === null) return { ok: false, error: "Unknown action" };
-  const allowed = action.allowed === true;
-  if (action.type === "undo") {
-    const last = state.undo[state.undo.length - 1];
-    if (!last) return { ok: false, error: "Nothing to undo" };
-    if (last.actor !== actor && !allowed)
-      return { ok: false, error: "Only the player who did it can undo it" };
-    if (last.reveals && !allowed)
-      return { ok: false, error: "Ask the table: this would hide cards already seen" };
-    return { ok: true, state: { ...last.before, undo: state.undo.slice(0, -1) } };
-  }
-  const ctx: Ctx = { d: draft(state), actor, allowed };
-  let reveals: boolean;
   try {
-    reveals = run(ctx, action);
+    return applyChecked(state, action, actor);
   } catch (e) {
-    if (e instanceof Refusal) return { ok: false, error: e.message };
-    throw e;
+    // Anything other than a refusal (an action object that throws when read) is a bad action too.
+    return { ok: false, error: e instanceof Refusal ? e.code : "bad-action" };
   }
+}
+
+function applyChecked(state: TableState, action: TableAction, actor: number): ApplyResult {
+  if (!isInt(actor, 0, state.players.length - 1)) refuse("not-seated");
+  if (typeof action !== "object" || action === null) refuse("bad-action");
+  const allowed = action.allowed === true;
+  if (action.type === "undo") return { ok: true, state: undoLast(state, actor, allowed) };
+  const ctx: Ctx = { d: draft(state), actor, allowed };
+  const reveals = run(ctx, action);
   const { undo, ...before } = state;
   const snapshot: TableSnapshot = before;
   const entry = { actor, type: action.type, reveals, before: snapshot };
   return { ok: true, state: { ...ctx.d, undo: [...undo, entry].slice(-UNDO_LIMIT) } };
+}
+
+function undoLast(state: TableState, actor: number, allowed: boolean): TableState {
+  const last = state.undo[state.undo.length - 1];
+  if (!last) return refuse("nothing-to-undo");
+  if (last.actor !== actor && !allowed) refuse("not-your-undo");
+  if (last.reveals && !allowed) refuse("undo-reveals");
+  return { ...last.before, nextId: state.nextId, undo: state.undo.slice(0, -1) };
 }

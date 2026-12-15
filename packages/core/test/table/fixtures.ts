@@ -1,6 +1,13 @@
 import { apply } from "../../src/table/apply.ts";
 import { createTable } from "../../src/table/state.ts";
-import type { TableAction, TableCard, TableFace, TableState, TableZone } from "../../src/table/types.ts";
+import type {
+  TableAction,
+  TableCard,
+  TableError,
+  TableFace,
+  TableState,
+  TableZone,
+} from "../../src/table/types.ts";
 
 /** A unique face per seat and slot, so a leaked card can be recognised by its oracle id or name. */
 export const face = (seat: number, i: number): TableFace => ({
@@ -56,7 +63,7 @@ export function ok(state: TableState, action: TableAction, actor: number): Table
   return r.state;
 }
 
-export function refused(state: TableState, action: TableAction, actor: number): string {
+export function refused(state: TableState, action: TableAction, actor: number): TableError {
   const r = apply(state, action, actor);
   if (r.ok) throw new Error(`expected a refusal for ${action.type}`);
   return r.error;

@@ -151,7 +151,39 @@ export type TableAction = ActionBase &
     | { type: "undo" }
   );
 
-export type ApplyResult = { ok: true; state: TableState } | { ok: false; error: string };
+/**
+ * Why `apply` refused an action; the UI maps each code to its own copy.
+ * - not-seated: the actor is not a seat (a spectator).
+ * - bad-action: unknown type, or a field of the wrong type or out of range.
+ * - no-player, no-card, no-commander: the action names something that is not there.
+ * - wrong-zone: the card is not where the action works (tap off the battlefield, attach to a card in hand).
+ * - not-yours: it touches another player's cards, life, counters or library without `allowed`.
+ * - look-first: a library card moved by id while its owner is not looking at it.
+ * - attach-loop: an attachment would end up attached to itself.
+ * - not-your-turn: pass turn by someone other than the active player.
+ * - mulligan-started, mulligan-limit: a mulligan after turn 0, or one that would leave no cards to keep.
+ * - nothing-to-undo, not-your-undo, undo-reveals: see `apply` on undo.
+ */
+export const TABLE_ERRORS = [
+  "not-seated",
+  "bad-action",
+  "no-player",
+  "no-card",
+  "no-commander",
+  "wrong-zone",
+  "not-yours",
+  "look-first",
+  "attach-loop",
+  "not-your-turn",
+  "mulligan-started",
+  "mulligan-limit",
+  "nothing-to-undo",
+  "not-your-undo",
+  "undo-reveals",
+] as const;
+export type TableError = (typeof TABLE_ERRORS)[number];
+
+export type ApplyResult = { ok: true; state: TableState } | { ok: false; error: TableError };
 
 export interface TablePlayerSetup {
   name: string;
