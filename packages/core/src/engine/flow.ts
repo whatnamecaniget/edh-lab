@@ -393,11 +393,17 @@ export function makeKit(c: Ctx): RuntimeKit {
 }
 
 /** CR 608: the top object resolves through the runtime; a manual window keeps it resolving. */
-function resolveTop(c: Ctx, o: turn.StackObject, fizzled: boolean): void {
+function resolveTop(c: Ctx, o: turn.StackObject, announcedFizzle: boolean): void {
+  let fizzled = announcedFizzle;
   const d = c.g.stack[o.id];
   if (!d) {
     runTurn(c, (t) => turn.finishResolution(t));
     return;
+  }
+  if (!fizzled && d.kind === "ability" && d.abilityKind === "triggered") {
+    // Trigger targets are chosen after the trigger is on the stack (CR 603.3d), so the engine checks them here.
+    const chosen = Object.values(d.targets).flat();
+    if (chosen.length > 0 && chosen.every((ch) => !targetStillLegal(c.g, toTurnRef(ch), o))) fizzled = true;
   }
   if (fizzled) {
     emit(c, "fizzle", `${d.name} doesn't resolve: every target is illegal.`, {
