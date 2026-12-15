@@ -1,8 +1,10 @@
 <script lang="ts">
 import Button from "$lib/components/Button.svelte";
+import Card from "$lib/components/Card.svelte";
 import Dialog from "$lib/components/Dialog.svelte";
 import type { BoardCtx } from "./board.svelte";
 import {
+  cardImageSrc,
   cardName,
   type Decision,
   quickAnswer,
@@ -87,7 +89,15 @@ const hand = $derived(ctx.me?.hand.cards ?? []);
 				<p>Discard {decision.count} card{decision.count === 1 ? "" : "s"} down to your maximum hand size.</p>
 				<ul class="pick">
 					{#each hand as c (c.id)}
-						<li><label><input type="checkbox" checked={picked.includes(c.id)} onchange={(e) => (picked = e.currentTarget.checked ? [...picked, c.id] : picked.filter((x) => x !== c.id))} /> {cardName(c)}</label></li>
+						{@const info = ctx.infoOf(c)}
+						{@const on = picked.includes(c.id)}
+						<li>
+							<label class:on>
+								<input type="checkbox" checked={on} onchange={(e) => (picked = e.currentTarget.checked ? [...picked, c.id] : picked.filter((x) => x !== c.id))} />
+								<span class="face"><Card name={cardName(c)} type={info?.type ?? ""} src={cardImageSrc(c, info)} /></span>
+								<span class="nm" aria-hidden="true">{cardName(c)}</span>
+							</label>
+						</li>
 					{/each}
 				</ul>
 				<Button variant="primary" disabled={picked.length !== decision.count} onclick={() => void send({ cards: picked })}>Discard {picked.length} of {decision.count}</Button>
@@ -171,17 +181,53 @@ const hand = $derived(ctx.me?.hand.cards ?? []);
 		display: grid;
 		gap: 0.3rem;
 	}
-	.pick label {
-		display: flex;
+	/* The choices are the cards themselves; the checkbox covers each one, so a click or a key toggles it. */
+	.pick {
+		grid-template-columns: repeat(auto-fill, minmax(5.2rem, 1fr));
 		gap: var(--space-3);
-		align-items: center;
-		min-height: 2.75rem;
+	}
+	.pick label {
+		position: relative;
+		display: grid;
+		gap: 0.3rem;
+		justify-items: center;
 		cursor: pointer;
 	}
 	.pick input {
-		width: 1.25rem;
-		height: 1.25rem;
-		accent-color: var(--accent);
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		margin: 0;
+		opacity: 0;
+		cursor: pointer;
+		z-index: 1;
+	}
+	.face {
+		display: block;
+		width: 100%;
+		border-radius: 0.45rem;
+		transition: transform 0.15s;
+	}
+	.pick input:focus-visible ~ .face {
+		outline: 3px solid var(--focus);
+		outline-offset: 3px;
+	}
+	.pick label.on .face {
+		outline: 3px solid var(--accent);
+		outline-offset: 2px;
+		box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 50%, transparent);
+		transform: translateY(-0.2rem);
+	}
+	.nm {
+		max-width: 100%;
+		font-size: var(--text-xs);
+		line-height: 1.25;
+		text-align: center;
+		color: var(--text);
+	}
+	.pick label.on .nm {
+		font-weight: 700;
 	}
 	.order li {
 		display: flex;

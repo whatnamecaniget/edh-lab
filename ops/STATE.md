@@ -23,3 +23,5 @@ Phase 4 done (Gate P4 PASSED 2026-12-06, nightly 47586012116). Phase 3 follow-up
 - 2026-12-03: plan, skeleton, ops playbook; Scryfall pipeline; rules validator; web shell; CI/deploy/intake; local orchestrator sessions merged T-013..T-035 (see TASKS.md).
 
 2026-12-15 (swarm session): rules-enforced pod table built (engine, 6 rules modules, effects parser, session layer, bots, brackets, builder fixes); see ops/HANDOFF.md and the Phase 8b list in ops/TASKS.md.
+
+2026-12-15 (T-181 fixes): all 19 defects of the first visual review of /lab/table fixed on branch t/T-181-fix (compact capped opponent seats, fixed-height turn bar, tablet layout, card art in stack and discard dialogs, mana symbols in the card sheet, lobby polish); third-pass review pending, see docs/visual-review-table.md.

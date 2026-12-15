@@ -1,16 +1,22 @@
 <script lang="ts">
 import { scryfallImage } from "$lib/cards";
 import type { BoardCtx } from "./board.svelte";
-import { type CardView, cardName, counterBadges } from "./model";
+import { type CardView, cardName, changedPT, counterBadges } from "./model";
 
 /** An opponent's permanent as a compact, readable row: art crop, name, state. Tap: target, block or zoom. */
-let { ctx, card, count = 1 }: { ctx: BoardCtx; card: CardView; count?: number } = $props();
+let {
+  ctx,
+  card,
+  count = 1,
+  compact = false,
+}: { ctx: BoardCtx; card: CardView; count?: number; compact?: boolean } = $props();
 
 const info = $derived(ctx.infoOf(card));
 const name = $derived(cardName(card));
 const mark = $derived(ctx.markOf(card));
 const badges = $derived(counterBadges(card.counters));
 const pt = $derived(info?.pow !== undefined && info?.tou !== undefined ? `${info.pow}/${info.tou}` : "");
+const nowPt = $derived(changedPT(card, info));
 /** The art crop of the same Scryfall image (the CDN serves every version under the same path). */
 const art = $derived.by(() => {
   if (!card.face) return "";
@@ -40,22 +46,24 @@ const label = $derived(
 );
 </script>
 
-<button type="button" class="perm {mark ?? ''}" class:tapped={card.tapped} data-card={card.id} data-testid="opp-card" title={name} onclick={() => ctx.tapCard(card)}
+<button type="button" class="perm {mark ?? ''}" class:compact class:tapped={card.tapped} data-card={card.id} data-testid="opp-card" title={name} onclick={() => ctx.tapCard(card)}
 	oncontextmenu={(e) => {
 		e.preventDefault();
 		ctx.zoom = { card, info, name };
 	}}>
 	<span class="sr">{label}</span>
+	{#if !compact}
 	<span class="art" aria-hidden="true">
 		{#if art && failed !== art}<img src={art} alt="" loading="lazy" onerror={() => (failed = art)} />{:else}<span class="ph">{name.slice(0, 1)}</span>{/if}
 	</span>
+	{/if}
 	<span class="txt" aria-hidden="true">
-		<span class="name">{count > 1 ? `${count}× ` : ""}{name}</span>
-		<span class="meta">
-			{#if card.tapped}<span class="b tap">Tapped</span>{/if}
+		<span class="name">{count > 1 ? `${count}× ` : ""}{name}{#if compact && card.tapped}<span class="tapnote"> tapped</span>{/if}</span>
+		<span class="meta" class:none={compact && !card.token && !badges.length}>
+			{#if card.tapped && !compact}<span class="b tap">Tapped</span>{/if}
 			{#if card.token}<span class="b">Token</span>{/if}
 			{#each badges as b (b.kind)}<span class="b ctr">{b.text}</span>{/each}
-			{#if pt}<span class="b pt">{pt}</span>{/if}
+			{#if nowPt}<span class="b pt">{nowPt}</span>{:else if pt && !compact}<span class="b pt">{pt}</span>{/if}
 		</span>
 	</span>
 </button>
@@ -94,6 +102,24 @@ const label = $derived(
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
+	}
+	/* A land pile: one chip, "8× Forest", no art. */
+	.perm.compact {
+		display: inline-flex;
+		width: auto;
+		min-height: 2.25rem;
+		padding: 0.15rem 0.6rem;
+	}
+	.perm.compact.tapped {
+		background: color-mix(in srgb, var(--warn) 14%, var(--surface-2));
+	}
+	.tapnote {
+		margin-left: 0.3em;
+		font-weight: 500;
+		color: var(--muted);
+	}
+	.meta.none {
+		display: none;
 	}
 	.tapped .art {
 		opacity: 0.5;

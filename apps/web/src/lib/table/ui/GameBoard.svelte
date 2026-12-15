@@ -11,7 +11,7 @@ import DecisionDialog from "./DecisionDialog.svelte";
 import HandTray from "./HandTray.svelte";
 import LogChat from "./LogChat.svelte";
 import ManualWindow from "./ManualWindow.svelte";
-import { commanderDamageTaken, commanderTax, errorText, LEFT_TEXT, seatName } from "./model";
+import { commanderDamageTaken, commanderTax, errorText, LEFT_TEXT, rowOf, seatName } from "./model";
 import OpponentSeat from "./OpponentSeat.svelte";
 import SetupPanel from "./SetupPanel.svelte";
 import StackPanel from "./StackPanel.svelte";
@@ -43,6 +43,15 @@ $effect(() => {
   q.addEventListener("change", on);
   return () => q.removeEventListener("change", on);
 });
+/** Desktop: the board and the side column sit next to each other. */
+let wide = $state(false);
+$effect(() => {
+  const q = matchMedia("(min-width: 1100px)");
+  wide = q.matches;
+  const on = () => (wide = q.matches);
+  q.addEventListener("change", on);
+  return () => q.removeEventListener("change", on);
+});
 /** Phone: opponents fold into one summary row; tapping one opens its board (no sideways scrolling). */
 let focusSeat = $state<number | null>(null);
 /** Something of this seat (the player or a permanent) is a legal target right now. */
@@ -69,6 +78,30 @@ const others = $derived.by(() => {
 });
 const seats = $derived(cs.room?.seats ?? []);
 const shownOpp = $derived(others.find((p) => p.seat === focusSeat));
+
+/** Your cards grow when there are few of them, so the table never looks half empty. */
+const fewPermanents = $derived(
+  (me?.battlefield.filter((c) => rowOf(ctx.infoOf(c)) !== "lands").length ?? 0) <= 4,
+);
+const fieldW = $derived(narrow ? 5.6 : wide ? (fewPermanents ? 6.6 : 5.8) : 6.2);
+const landScale = $derived(narrow ? 0.85 : 0.66);
+
+/**
+ * Choosing targets: the first one that can be chosen comes into view above the bottom sheet (on a phone the
+ * sheet would otherwise cover the lower half of it).
+ */
+$effect(() => {
+  const picking = ctx.building !== null && ctx.specs.length > 0;
+  void focusSeat;
+  void narrow;
+  if (!picking) return;
+  const id = requestAnimationFrame(() => {
+    document
+      .querySelector<HTMLElement>(".tile.target, .perm.target, .otabs button.target")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
+  return () => cancelAnimationFrame(id);
+});
 
 const request = $derived(cs.request);
 const myVote = $derived(request?.votes.find((v) => v.seat === you));
@@ -211,12 +244,12 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 					{#each me?.command ?? [] as c (c.id)}
 						{@const castable = (ctx.casts.get(c.id) ?? []).some((h) => h.castable)}
 						<div class="cmd">
-							<TableCard {ctx} card={c} w={4.6} hint={castable ? "castable" : null} onactivate={() => (ctx.sheet = c.id)} />
+							<TableCard {ctx} card={c} w={narrow ? 4.4 : 5.6} hint={castable ? "castable" : null} onactivate={() => (ctx.sheet = c.id)} />
 							<span class="tax">Tax {myTax[c.commander ?? 0] ?? 0}</span>
 						</div>
 					{/each}
 				</div>
-				{#if me}<Battlefield {ctx} player={me} w={5.4} mine />{/if}
+				{#if me}<Battlefield {ctx} player={me} w={fieldW} {landScale} mine />{/if}
 				</div>
 			</section>
 			<HandTray {ctx} />
@@ -384,14 +417,108 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 			position: static;
 		}
 	}
-	@media (min-width: 1024px) and (max-width: 1099px) {
-		.sticky {
-			left: var(--rail-w);
-		}
-	}
-	@media (max-width: 1099px) {
+	/* Phone: the page leaves room for the sheet, and a target scrolled into view stops above it. */
+	@media (max-width: 767px) {
 		:global(html.table-game .page) {
 			padding-bottom: calc(var(--sheet-h, 8rem) + 1.5rem);
+		}
+		:global(html.table-game .tile),
+		:global(html.table-game .perm),
+		:global(html.table-game .otabs button) {
+			scroll-margin-bottom: calc(var(--sheet-h, 8rem) + 1rem);
+		}
+	}
+	/* In a game the board gets the width: slimmer page padding, and the background covers the whole document. */
+	@media (min-width: 768px) and (max-width: 1023px) {
+		:global(html.table-game .page) {
+			padding-bottom: 2rem;
+		}
+	}
+	@media (min-width: 1024px) {
+		:global(html.table-game .page) {
+			padding: 1.25rem clamp(1rem, 2vw, 2rem) 2rem;
+		}
+		:global(html.table-game .page-inner) {
+			max-width: 96rem;
+		}
+	}
+	/* Ghost buttons read as buttons here (a border), and a disabled primary keeps a readable label. */
+	:global(html.table-game .btn.ghost) {
+		background: var(--surface-2);
+		border-color: var(--line-strong);
+	}
+	:global(html.table-game .btn.ghost:disabled) {
+		background: transparent;
+		border-color: var(--line);
+	}
+	:global(html.table-game .btn.primary:disabled) {
+		opacity: 1;
+		color: var(--muted);
+		background: var(--surface-3);
+		border-color: var(--line-strong);
+		box-shadow: none;
+	}
+	/* Tablet: turn bar and actions side by side on top, then the table at full width. Its own layout, not the phone's. */
+	@media (min-width: 768px) and (max-width: 1099px) {
+		.board {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			grid-template-areas:
+				"manual manual"
+				"turn actions"
+				"top top"
+				"stack stack"
+				"mat mat"
+				"log log"
+				"leave leave";
+			align-items: start;
+		}
+		.board.setup {
+			grid-template-areas:
+				"manual manual"
+				"mat mat"
+				"turn turn"
+				"top top"
+				"log log"
+				"leave leave";
+		}
+		.s-manual {
+			grid-area: manual;
+			order: 0;
+		}
+		.s-turn {
+			grid-area: turn;
+			order: 0;
+		}
+		.sticky {
+			grid-area: actions;
+			position: static;
+			max-height: none;
+			overflow: visible;
+			padding: 0;
+			order: 0;
+		}
+		.top {
+			grid-area: top;
+			order: 0;
+		}
+		.s-stack {
+			grid-area: stack;
+			order: 0;
+		}
+		.mat {
+			grid-area: mat;
+			order: 0;
+		}
+		.s-log {
+			grid-area: log;
+			order: 0;
+		}
+		.s-leave {
+			grid-area: leave;
+			order: 0;
+		}
+		.sticky :global(.bar) {
+			box-shadow: var(--shadow);
 		}
 	}
 	.otabs {
@@ -471,7 +598,7 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 	}
 	.mine {
 		display: grid;
-		gap: var(--space-3);
+		gap: var(--space-2);
 		padding: var(--space-3);
 		border-radius: var(--radius-lg);
 		/* The playmat: your side of the table. */
@@ -554,20 +681,17 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		display: grid;
 		gap: var(--space-3);
 	}
-	@media (min-width: 768px) {
-		.mine-body {
-			grid-template-columns: auto minmax(0, 1fr);
-			align-items: start;
-		}
-		.cz {
-			flex-direction: column;
-			padding-right: var(--space-3);
-			border-right: 1px dashed var(--line);
-		}
+	/* The command zone sits beside the battlefield at every width: the hand stays near the top of a phone. */
+	.mine-body {
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: start;
 	}
 	.cz {
 		display: flex;
+		flex-direction: column;
 		gap: var(--space-3);
+		padding-right: var(--space-3);
+		border-right: 1px dashed var(--line);
 	}
 	.cmd {
 		display: grid;
@@ -612,13 +736,14 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 	.opt {
 		display: flex;
 		align-items: center;
-		gap: var(--space-2);
-		min-height: 2.3rem;
+		gap: var(--space-3);
+		min-height: 2.75rem;
 		color: var(--text);
 	}
 	.opt input {
-		width: 1.1rem;
-		height: 1.1rem;
+		flex: none;
+		width: 1.25rem;
+		height: 1.25rem;
 		accent-color: var(--accent);
 	}
 	fieldset {
@@ -646,13 +771,15 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 	@media (min-width: 768px) {
 		.opps {
 			grid-auto-flow: row;
-			grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+			grid-auto-columns: auto;
+			grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
 			overflow: visible;
+			scroll-snap-type: none;
 		}
 	}
 	@media (min-width: 1100px) {
 		.board {
-			grid-template-columns: minmax(0, 1fr) 21rem;
+			grid-template-columns: minmax(0, 1fr) 20rem;
 			align-items: start;
 		}
 		.main,
@@ -680,9 +807,6 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		}
 		.sticky :global(.bar) {
 			box-shadow: var(--shadow);
-		}
-		.opps {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
 		}
 	}
 </style>

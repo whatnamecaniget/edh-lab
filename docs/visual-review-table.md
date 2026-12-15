@@ -78,3 +78,27 @@ CI change in this review: `scripts/ci/lighthouse.mjs` now also measures `/lab/ta
 ## What the re-review (third pass) should check
 
 Fix at least defects 1-5 (they hold the scores under 7), then 6-13; re-capture with the harness above. Add e2e coverage for an eliminated seat and for the attackers state at 1440, so axe and the screenshots reach what this review found.
+
+## Fixes (builder, branch t/T-181-fix)
+
+Numbers are the defects above. Verified by re-capturing 20 states at 390, 768 and 1440 px in both themes with real art, and axe on each (0 violations of any impact, including a table with two eliminated seats).
+
+1. Eliminated seat: no opacity. The seat gets a dashed border and a flat surface, the name and life use the muted token, art is greyscale. New e2e: a guest concedes and the host's table runs axe in both themes.
+2. Turn bar: the step name used the class `.step`, which the app stylesheet also defines (a flex card with padding), so the row was 59 px high. Renamed; head and step rows are one line each (cut with an ellipsis, full text in a title), so the bar is 154 px high at every step. "Turn-based action" is now "No one has priority". Opponent names drop the bot level ("Bot 3's turn").
+3. Desktop: page padding is slimmer in a game (board column 800 px at 1440), opponent seats are compact (two-line header, one row of zones, lands as "4x Forest" chips first, permanents in a box capped at 9 rem that scrolls inside the seat). At 1440 x 900 the battlefield starts at about y 355 and the hand is on screen (new e2e assertion).
+4. Phone: command zone beside the battlefield, shorter empty state, so the first row of the hand is above the sheet. "Resolve manually" moves into More actions at 480 px and below, so the sheet is one row. A target asked for is scrolled into view above the sheet (scroll margin from the sheet height).
+5. Sizes: hand cards fill the row (seven across, four on a phone, a small hand gets bigger cards up to 8.4 rem); opening hand is four and three centred (three across on a phone), up to 12.5 rem; battlefield cards grow when there are few permanents.
+6. P/T chip only on the battlefield, only when +1/+1 or -1/-1 counters change it, over the frame's own P/T box. Counter, token, damage, commander, summoning-sick and count/attachment badges sit on the art under the title bar.
+7. Card sheet and ability buttons draw {T}, {2}, {W/U} with mana-font (RulesText.svelte).
+8. Ghost buttons in a game have a border and surface; More actions is a bordered button; a disabled primary keeps a readable label. Lobby Remove and Leave are secondary buttons.
+9. Chat pane: single `minmax(0, 1fr)` column, Send stays inside its card.
+10. Seat header is two fixed lines with ellipsis, so seats line up.
+11. 768 to 1099: turn bar and actions side by side on top (actions are no longer a floating sheet), opponents in three columns, hand wraps. Phone keeps the bottom sheet.
+12. Discard decision shows the cards (the checkbox covers each card); disabled primary button restyled.
+13. Stack items show the source card's art when the source is still in sight (spells always; abilities while the permanent is on the table).
+14. Lobby: Start stays on screen on a phone (above the bottom nav), seats+deck left and rules+bots right at 900 px and up, visible radios and checkboxes, a seat-dot legend; start screen cards line up with the title and have equal height.
+15. Log: the CR tag has a left margin, every row reserves the override border.
+16. "Where to stop": checkboxes stay 20 px, rows 44 px high.
+17. Opponent names are h2.
+18. Action bar titles are "Choose attackers" and "Choose blockers" (no duplicate of the step name).
+19. The glow moves to the page canvas on the table route, so full-page pictures have no hard edge at the viewport height. The fixed left rail still ends at the viewport height in a full-page capture (it is a fixed element).

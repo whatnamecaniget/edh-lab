@@ -1,6 +1,7 @@
 <script lang="ts">
+import Card from "$lib/components/Card.svelte";
 import type { BoardCtx } from "./board.svelte";
-import { seatName, targetText } from "./model";
+import { cardImageSrc, cardName, seatName, targetText } from "./model";
 
 let { ctx }: { ctx: BoardCtx } = $props();
 const view = $derived(ctx.view);
@@ -14,7 +15,13 @@ const items = $derived(view ? [...view.stack].reverse() : []);
 			{#each items as s, i (s.id)}
 				{@const target = ctx.candidates.has(`s${s.id}`)}
 				{@const picked = ctx.isPicked({ stack: s.id })}
+				{@const source = s.card ?? ctx.byId.get(s.source)?.card ?? null}
+				{@const info = ctx.infoOf(source)}
 				<li class:top={i === 0} class:resolving={s.resolving}>
+					{#if source?.face}
+						<div class="art" aria-hidden="true"><Card name={cardName(source)} type={info?.type ?? ""} src={cardImageSrc(source, info)} /></div>
+					{/if}
+					<div class="item">
 					<div class="head">
 						<strong>{s.name}</strong>
 						<span class="by">{s.kind === "ability" ? "Ability" : "Spell"} by {seatName(view, s.controller)}{s.resolving ? ", resolving" : i === 0 ? ", resolves next" : ""}</span>
@@ -28,6 +35,7 @@ const items = $derived(view ? [...view.stack].reverse() : []);
 					{#if target || picked}
 						<button type="button" class="pick" class:picked aria-pressed={picked} onclick={() => ctx.pick({ stack: s.id })}>{picked ? "Targeted" : "Target this"}</button>
 					{/if}
+					</div>
 				</li>
 			{/each}
 		</ol>
@@ -60,12 +68,23 @@ const items = $derived(view ? [...view.stack].reverse() : []);
 		gap: var(--space-2);
 	}
 	li {
-		display: grid;
-		gap: 0.25rem;
+		display: flex;
+		align-items: flex-start;
+		gap: var(--space-3);
 		padding: var(--space-2) var(--space-3);
 		border-radius: var(--radius-md);
 		background: var(--surface-2);
 		border-left: 3px solid var(--line-strong);
+	}
+	.art {
+		flex: none;
+		width: 3.6rem;
+	}
+	.item {
+		display: grid;
+		gap: 0.25rem;
+		flex: 1;
+		min-width: 0;
 	}
 	li.top {
 		border-left-color: var(--info);

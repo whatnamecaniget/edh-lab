@@ -41,7 +41,7 @@ async function send(e: SubmitEvent): Promise<void> {
 				{#each lines as e (e.seq)}
 					<li class:ov={e.override}>
 						<span class="t">T{e.turn}</span>
-						<span>{e.text}{#if e.cr}<span class="cr"> (CR {e.cr})</span>{/if}{#if e.override}<span class="cr"> override</span>{/if}</span>
+						<span class="what">{e.text}{#if e.cr}<span class="cr">(CR {e.cr})</span>{/if}{#if e.override}<span class="cr">override</span>{/if}</span>
 					</li>
 				{:else}
 					<li class="none">Nothing has happened yet.</li>
@@ -110,6 +110,7 @@ async function send(e: SubmitEvent): Promise<void> {
 	}
 	.pane {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-2);
 	}
 	.lines {
@@ -125,9 +126,23 @@ async function send(e: SubmitEvent): Promise<void> {
 		display: flex;
 		gap: var(--space-2);
 	}
-	.lines li.ov {
-		border-left: 2px solid var(--warn);
+	/* Every row reserves the override marker's border, so the turn numbers line up. */
+	.lines li {
+		border-left: 2px solid transparent;
 		padding-left: 0.4rem;
+	}
+	.lines li.ov {
+		border-left-color: var(--warn);
+	}
+	.cr {
+		margin-left: 0.4rem;
+		white-space: nowrap;
+	}
+	@media (min-width: 1100px) {
+		.lines {
+			max-height: 17rem;
+			overflow-y: auto;
+		}
 	}
 	.t {
 		flex: none;
@@ -151,6 +166,7 @@ async function send(e: SubmitEvent): Promise<void> {
 	form {
 		display: flex;
 		gap: var(--space-2);
+		min-width: 0;
 	}
 	input {
 		flex: 1;

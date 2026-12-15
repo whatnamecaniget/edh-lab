@@ -1,7 +1,7 @@
 <script lang="ts">
 import Card from "$lib/components/Card.svelte";
 import type { BoardCtx } from "./board.svelte";
-import { type CardView, cardName, counterBadges } from "./model";
+import { type CardView, cardImageSrc, cardName, changedPT, counterBadges } from "./model";
 
 type Props = {
   ctx: BoardCtx;
@@ -34,14 +34,9 @@ const mark = $derived(ctx.markOf(card));
 const sick = $derived(ctx.byId.get(card.id)?.zone === "battlefield" && ctx.isSick(card));
 const badges = $derived(counterBadges(card.counters));
 const damage = $derived(card.counters.damage ?? 0);
-/** The printing's own image on the Scryfall CDN when the deck named one; the card data's otherwise. */
-const src = $derived.by(() => {
-  const p = card.face?.printingId;
-  if (p && /^[0-9a-f-]{36}$/.test(p))
-    return `https://cards.scryfall.io/normal/front/${p[0]}/${p[1]}/${p}.jpg`;
-  return info?.img || undefined;
-});
-const pt = $derived(info?.pow !== undefined && info?.tou !== undefined ? `${info.pow}/${info.tou}` : "");
+const src = $derived(cardImageSrc(card, info));
+/** Only a battlefield card whose counters changed its power and toughness gets a chip, over the printed box. */
+const pt = $derived(ctx.byId.get(card.id)?.zone === "battlefield" ? changedPT(card, info) : "");
 const MARKS: Record<string, string> = {
   target: "can be targeted",
   picked: "chosen as target",
@@ -58,6 +53,7 @@ const label = $derived(
     count > 1 ? `${count} ${name}` : name,
     card.tapped ? "tapped" : "",
     sick ? "summoning sick" : "",
+    pt ? `power and toughness ${pt}` : "",
     card.token ? "token" : "",
     card.commander !== null ? "commander" : "",
     ...badges.map((b) => `${b.kind} counters ${card.counters[b.kind]}`),
@@ -134,12 +130,12 @@ function click(): void {
 	</span>
 	{#if count > 1}<span class="count" aria-hidden="true">×{count}</span>{/if}
 	<span class="badges" aria-hidden="true">
+		{#if sick}<span class="b sick" title="Summoning sick">zz</span>{/if}
 		{#if card.commander !== null}<span class="b cmd" title="Commander">★</span>{/if}
 		{#if card.token}<span class="b">token</span>{/if}
 		{#each badges as b (b.kind)}<span class="b ctr" class:loyal={b.kind === 'loyalty'}>{b.text}</span>{/each}
 		{#if damage}<span class="b dmg">{damage} dmg</span>{/if}
 	</span>
-	{#if sick}<span class="sick" aria-hidden="true" title="Summoning sick">zz</span>{/if}
 	{#if pt && !card.faceDown}<span class="pt" aria-hidden="true">{pt}</span>{/if}
 	{#if attached.length}<span class="att" aria-hidden="true">+{attached.length}</span>{/if}
 </button>
@@ -246,19 +242,20 @@ function click(): void {
 		border-color: var(--success);
 		border-style: dotted;
 	}
+	/* Badges sit on the art, under the title bar: never over the rules text or the printed power and toughness. */
 	.badges {
 		position: absolute;
 		left: 0.2rem;
-		right: 0.2rem;
-		bottom: 0.2rem;
+		top: 11.5%;
 		display: flex;
-		flex-wrap: wrap;
+		flex-direction: column;
+		align-items: flex-start;
 		gap: 0.15rem;
+		max-width: 80%;
 		pointer-events: none;
 	}
 	.b,
 	.count,
-	.sick,
 	.pt,
 	.att {
 		font-size: 0.75rem;
@@ -286,28 +283,26 @@ function click(): void {
 	}
 	.count {
 		position: absolute;
-		top: 0.25rem;
+		top: 11.5%;
 		right: 0.25rem;
 	}
-	.sick {
-		position: absolute;
-		top: 0.25rem;
-		left: 0.25rem;
+	.b.sick {
 		font-style: italic;
 		color: #cfe6ff;
 		background: rgb(16 34 58 / 0.9);
 	}
+	/* Over the card's own power and toughness box, replacing what it prints. */
 	.pt {
 		position: absolute;
 		right: 0.2rem;
-		bottom: 1.25rem;
+		bottom: 0.3rem;
 		color: #111;
 		background: #f1eee4;
 		border-color: #111;
 	}
 	.att {
 		position: absolute;
-		top: 0.25rem;
+		top: 11.5%;
 		right: 0.25rem;
 		background: #4e3a0d;
 	}

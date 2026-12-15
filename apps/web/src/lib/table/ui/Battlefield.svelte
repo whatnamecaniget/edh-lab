@@ -7,8 +7,9 @@ let {
   ctx,
   player,
   w = 5.2,
+  landScale = 0.85,
   mine = false,
-}: { ctx: BoardCtx; player: PlayerView; w?: number; mine?: boolean } = $props();
+}: { ctx: BoardCtx; player: PlayerView; w?: number; landScale?: number; mine?: boolean } = $props();
 
 const rows = $derived(groupBattlefield(player.battlefield, ctx.cards));
 const lands = $derived(pileLands(rows.lands));
@@ -18,8 +19,9 @@ const who = $derived(mine ? "Your" : `${player.name}'s`);
 
 <div class="field" class:mine data-testid={mine ? "my-battlefield" : `battlefield-${player.seat}`}>
 	{#if empty}
-		<p class="none">{mine ? "Your battlefield is empty. Play a land from your hand." : "No permanents yet."}</p>
+		<p class="none">{mine ? "Nothing here yet. Play a land from your hand." : "No permanents yet."}</p>
 	{:else}
+		<div class="main">
 		{#if rows.creatures.length}
 			<ul class="row" aria-label="{who} creatures">
 				{#each rows.creatures as p (p.card.id)}
@@ -40,6 +42,7 @@ const who = $derived(mine ? "Your" : `${player.name}'s`);
 				{/each}
 			</ul>
 		{/if}
+		</div>
 		{#if lands.length}
 			<ul class="row lands" aria-label="{who} lands">
 				{#each lands as pile (pile.key)}
@@ -47,9 +50,9 @@ const who = $derived(mine ? "Your" : `${player.name}'s`);
 					{#if top}
 						<li class="stack">
 							{#if pile.items.length > 1 && w < 4.5}
-								<TableCard {ctx} card={top.card} w={w * 0.85} count={pile.items.length} />
+								<TableCard {ctx} card={top.card} w={w * landScale} count={pile.items.length} />
 							{:else}
-								{#each pile.items as p (p.card.id)}<TableCard {ctx} card={p.card} w={w * 0.85} attached={p.attached} />{/each}
+								{#each pile.items as p (p.card.id)}<TableCard {ctx} card={p.card} w={w * landScale} attached={p.attached} />{/each}
 							{/if}
 						</li>
 					{/if}
@@ -64,6 +67,13 @@ const who = $derived(mine ? "Your" : `${player.name}'s`);
 		display: grid;
 		gap: var(--space-2);
 		min-width: 0;
+	}
+	/* Creatures, then the other permanents, in one wrapping row: no half-empty rows when there are few of them. */
+	.main {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		column-gap: var(--space-3);
 	}
 	.row {
 		list-style: none;
@@ -88,12 +98,16 @@ const who = $derived(mine ? "Your" : `${player.name}'s`);
 	}
 	.none {
 		margin: 0;
-		padding: var(--space-4) var(--space-3);
+		padding: var(--space-3);
 		font-size: var(--text-sm);
 		color: var(--muted);
-		text-align: center;
+		text-align: left;
 	}
 	@media (max-width: 599px) {
+		.main {
+			flex-direction: column;
+			flex-wrap: nowrap;
+		}
 		.mine .row {
 			flex-wrap: nowrap;
 			overflow-x: auto;

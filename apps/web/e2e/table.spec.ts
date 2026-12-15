@@ -458,6 +458,12 @@ test("one person and three bots play several turns; the host reloads and the gam
   expect(targetTapped).toBe(true);
   // The person played at least one land on the way (CR 305.1).
   expect(landTurn).toBeGreaterThan(0);
+  // At 1440 x 900 your own side is on the screen: the opponents' boards are capped, not as tall as their permanents.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(page.getByTestId("my-battlefield")).toBeInViewport();
+  await expect(page.getByTestId("hand").getByRole("heading")).toBeInViewport();
+  await page.setViewportSize({ width: 1440, height: 1000 });
   const before = await turnNumber(page);
   await review(page, "board");
 
@@ -481,6 +487,42 @@ test("conceding a two-player game ends it with a result for everyone", async ({ 
   await expect(page.getByTestId("game-over")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId("game-over")).toContainText(/Bot 2 \(basic\) won/);
   await review(page, "gameover");
+});
+
+test("a seat that conceded stays readable on everyone else's table (axe, both themes)", async ({
+  context,
+  page,
+}) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await openTable(page);
+  const link = await page.getByLabel("Invite link").inputValue();
+  await page.locator("#mine-text").fill(deckText(0));
+  await page.getByRole("button", { name: "Use this deck" }).click();
+  const guest = await context.newPage();
+  await guest.goto(link);
+  await hydrated(guest);
+  await guest.getByLabel("Your name").fill("Robin");
+  await expect(guest.getByRole("button", { name: "Join the table" })).toBeEnabled({ timeout: 15_000 });
+  await guest.getByRole("button", { name: "Join the table" }).click();
+  await expect(guest.getByTestId("lobby")).toBeVisible({ timeout: 15_000 });
+  await guest.locator("#mine-text").fill(deckText(1));
+  await guest.getByRole("button", { name: "Use this deck" }).click();
+  await expect(guest.getByTestId("lobby-seat-1")).toContainText("Legal");
+  await guest.getByRole("button", { name: "I'm ready" }).click();
+  await expect(page.getByTestId("lobby-seat-1")).toContainText("Ready");
+  await page.locator("#bot-text").fill(deckText(2));
+  await page.getByRole("button", { name: "Add bot" }).click();
+  await page.getByRole("button", { name: "Start the game" }).click();
+  for (const p of [page, guest])
+    await p.getByRole("button", { name: "Keep this hand" }).click({ timeout: 15_000 });
+  // The guest leaves the game (CR 104.3a); the host's table shows that seat as out.
+  await expect(guest.getByTestId("action-bar")).toBeVisible({ timeout: 60_000 });
+  await guest.getByText("More actions").click();
+  await guest.getByRole("button", { name: "Concede" }).click();
+  await guest.getByRole("dialog").getByRole("button", { name: "Concede" }).click();
+  await expect(page.getByTestId("seat-1")).toContainText("conceded", { timeout: 15_000 });
+  await review(page, "eliminated-seat");
 });
 
 test("keyboard: the hand, a card's actions and the log are reachable without a pointer", async ({ page }) => {

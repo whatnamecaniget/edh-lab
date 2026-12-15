@@ -48,6 +48,16 @@ function setBlock(blocker: number, value: string): void {
 }
 /** Phone: the sheet stays a slim strip so the table stays visible; the lists open on demand. */
 let expanded = $state(false);
+/** A narrow phone and the half-width tablet bar keep one row of buttons: "Resolve manually" moves into More actions. */
+let tight = $state(false);
+$effect(() => {
+  const q = matchMedia("(max-width: 480px), (min-width: 768px) and (max-width: 1099px)");
+  tight = q.matches;
+  const on = () => (tight = q.matches);
+  q.addEventListener("change", on);
+  return () => q.removeEventListener("change", on);
+});
+let moreOpen = $state(false);
 const pickedCount = $derived(Object.values(b?.targets ?? {}).reduce((n, l) => n + l.length, 0));
 const attackCount = $derived(Object.keys(ctx.attackers).length);
 const blockCount = $derived(Object.keys(ctx.blocks).length);
@@ -114,7 +124,7 @@ const passLabel = $derived(
 	{:else if legal?.attack}
 		<div class="build" data-testid="attacking">
 			<div class="strip">
-				<p class="title"><strong>Declare attackers</strong></p>
+				<p class="title"><strong>Choose attackers</strong></p>
 				<p class="cue">Tap your highlighted creatures to attack with them ({attackCount} chosen).</p>
 			</div>
 			<ul class="list details" class:open={expanded} id="attack-details">
@@ -138,7 +148,7 @@ const passLabel = $derived(
 	{:else if legal?.block}
 		<div class="build" data-testid="blocking">
 			<div class="strip">
-				<p class="title"><strong>Declare blockers</strong></p>
+				<p class="title"><strong>Choose blockers</strong></p>
 				<p class="cue">Tap a highlighted blocker, then the attacker it blocks ({blockCount} chosen).</p>
 			</div>
 			<ul class="list details" class:open={expanded} id="block-details">
@@ -172,7 +182,7 @@ const passLabel = $derived(
 	{:else if legal?.pass}
 		<div class="row main">
 			<Button variant="primary" disabled={ctx.busy} onclick={() => void ctx.send({ type: "passPriority" })}>{passLabel}</Button>
-			{#if legal.requestManual}<Button variant="secondary" disabled={ctx.busy} onclick={() => void ctx.send({ type: "requestManual" })}>Resolve manually</Button>{/if}
+			{#if legal.requestManual && !tight}<Button variant="secondary" disabled={ctx.busy} onclick={() => void ctx.send({ type: "requestManual" })}>Resolve manually</Button>{/if}
 		</div>
 	{:else}
 		<div class="row">
@@ -181,10 +191,11 @@ const passLabel = $derived(
 		</div>
 	{/if}
 
-	{#if legal && !b && (legal.undo.request || legal.concede)}
-		<details class="more">
+	{#if legal && !b && (legal.undo.request || legal.concede || (tight && legal.pass && legal.requestManual))}
+		<details class="more" bind:open={moreOpen}>
 			<summary>More actions</summary>
 			<div class="more-row">
+				{#if tight && legal.pass && legal.requestManual}<Button variant="secondary" disabled={ctx.busy} onclick={() => { moreOpen = false; void ctx.send({ type: "requestManual" }); }}>Resolve manually</Button>{/if}
 				{#if legal.undo.request}<Button variant="ghost" onclick={() => void ctx.client.requestUndo()}>Ask to undo</Button>{/if}
 				{#if legal.concede}<Button variant="ghost" onclick={onconcede}>Concede</Button>{/if}
 			</div>
@@ -315,6 +326,16 @@ const passLabel = $derived(
 		align-items: center;
 		gap: var(--space-2);
 	}
+	/* Pass and Resolve manually share a row in the 20rem side column. */
+	.row.main :global(.btn) {
+		padding: 0 1rem;
+	}
+	/* On a phone Pass is the main button: it takes the room the others leave. */
+	@media (max-width: 767px) {
+		.row.main :global(.btn.primary) {
+			flex: 1 1 auto;
+		}
+	}
 	.wait {
 		color: var(--muted);
 		font-size: var(--text-sm);
@@ -385,9 +406,13 @@ const passLabel = $derived(
 		display: inline-flex;
 		align-items: center;
 		min-height: 2.75rem;
+		padding: 0 0.9rem;
 		font-size: var(--text-sm);
 		font-weight: 600;
-		color: var(--muted);
+		color: var(--text);
+		background: var(--surface-2);
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-md);
 		cursor: pointer;
 	}
 	.more summary:focus-visible {
