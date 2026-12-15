@@ -1,24 +1,11 @@
-# Handoff (swarm session, 2026-12-15 ~05:40; usage limit reached, owner asleep)
+# Handoff (swarm session, 2026-12-15 morning; owner asleep)
 
-Goal: shared pod table plays like a real Commander game with rules enforcement (manual fallback only for unparsed text); also improve builder/rank content. No visuals in this run.
+All of Phase 8b is on main (see the Phase 8b list in ops/TASKS.md). No agents are running. Worktrees of finished agents remain in .claude/worktrees (safe to remove).
 
-## On main (reviewed by a separate agent each)
+What exists: rules-enforced Commander table: packages/core/src/engine (+ rules/*, table/), bots (engine.bots), session layer (apps/web/src/lib/table/session, engine adapter apps/web/src/lib/table/engine), UI at /lab/table. Brackets updated (T-170), builder fixes (T-173), validation (T-178).
 
-T-141 table state; rules modules (namespace `rules`, docs/rules/*.md): combat T-160, turn T-161, mana T-162, sba T-163, setup T-164, targeting T-165, effects parser+interpreter T-166 (45% of top-3000 cards fully parsed; Manual fallback); T-147 combos "Ready" accuracy; T-170 bracket model (docs/bracket-model.md); T-143 session layer (apps/web/src/lib/table/session: host/guest, seat tokens, host-key proof, caps, byte budget; the Playwright table.spec.ts waits for T-142); T-152 big-budget fixes (3 of 60 budget pairs still slower; builds ~200 ms); audits docs/audit/{rules-currency,deck-quality}.md. Data nightly + weekly were dispatched to refresh Game Changers (59) and Spellbook requirements: check they finished.
+Check first next session: 1) CI on main after the last push (c3acb24b: includes the new /lab/table route in screenshots/axe/Lighthouse: perf >= 90, a11y >= 95 are required); 2) data-nightly/weekly runs dispatched 2026-12-15 finished (Game Changers 59, Spellbook requirements); 3) visual re-review of /lab/table (open T-181).
 
-## Branches/agents still running when the limit hit (may be cut off; their commits are on the branches)
+Next, in order: T-181 visual re-review and fixes; T-182 engine gaps B/C; T-184 dedicated scry/search/may screens; real playtest with the owner's group, then collect gaps; T-183 effects coverage; T-185 spectators/host transfer; T-186 Forge cross-check.
 
-- t/T-171 rules engine (packages/core/src/engine): 2 commits so far (state, intents, setup, turns, casting, combat, SBA, views, trigger runtime stub, scenarios). Needs: fuzz harness, review (opus/high adversarial), merge. Do not merge unreviewed.
-- t/T-166b effects coverage push (target >=65% cards, zero mis-parses in self-audit).
-- t/T-173 builder fixes from the deck-quality audit (lands after budget, fetchlands, Karsten basics/land count, role minimums, bracket option).
-- t/T-150 (branch worktree-agent-abe89db4e8b2fc7c0): review said CHANGES: tab close never prompts (drop the !nav.to guard so type "leave" cancels), add tests for tab close/back, handle external links; rebase on main.
-
-## Next
-
-1. Re-run review on engine, merge; wire effects into the engine runtime (AbilityRuntime) = T-172.
-2. Bots (random-legal then heuristic) to fill seats; engine+session 4-player fake-transport test.
-3. T-142 table screen (phone first; screenshots/axe) on engine views.
-4. Rules-currency audit leftovers: 903.5e deck-construction commander abilities, 903.11a companion check.
-5. Update ops/TASKS.md with cards T-160..T-173 (not done: only this file records them) and ops/STATE.md.
-
-Gotchas: shallow clone; run `pnpm exec biome check --write` before pushing (docs/ops files are format-checked; rules/index.ts exports must stay sorted); Windows Playwright needs PW_CHANNEL=chrome and a hand-started preview server (stop it by PID); agents' worktrees are in .claude/worktrees.
+Gotchas: shallow clone; run `pnpm exec biome check --write` before pushing (docs/ops/test files are format-checked; rules/index.ts exports sorted); Windows Playwright: PW_CHANNEL=chrome and a hand-started preview (BASE_PATH=/edh-lab vite preview --port N), stop it by PID; rules numbers: use the current CR text (builders used D:\Temp\claude\s\683042612673\scratchpad\cr\cr.txt: mana emptying is 500.5 there); an independent reviewer for every module caught real bugs each time (leaks, hostile input, wrong automation): keep doing that.

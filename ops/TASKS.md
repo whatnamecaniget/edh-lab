@@ -1578,14 +1578,10 @@ notes: Use the frontend-design skill. Read only docs/immersive-3d.md ยง2-3 and ย
 
 ## Phase 8b: rules-enforced pod table (owner request 2026-12-15, swarm session)
 
-Status key: done = merged to main and reviewed by a different agent. Docs for each module: docs/rules/*.md.
+done = merged to main and reviewed by a different agent. Docs: docs/rules/*.md, docs/table-session.md, docs/bracket-model.md.
 
-- T-141 table state model: done (t/T-141-v2; hidden info, diff undo, view diffs).
-- T-160 combat rules, T-161 turn/priority/stack, T-162 mana and payment, T-163 state-based actions and commander rules, T-164 setup and mulligans, T-165 targeting: done (packages/core/src/rules/*, exported as `rules.*`).
-- T-166 oracle-text effects parser + interpreter: done; T-166b coverage push: done (57.7% of the top 3000 cards fully parsed, 75% of abilities; rest falls back to Manual).
-- T-143 session layer (host/guest, seat tokens, host proof, caps, byte budget, chat, undo consent): done. Playwright table.spec.ts waits for T-142.
-- T-147 combos "Ready to play" accuracy: done. T-150 unsaved deck guard: done. T-152 big-budget follow-ups: done (3 of 60 budget pairs still slower; build ~200 ms). T-157: done.
-- T-170 bracket model (Exhibition..Unlimited, GC limits, fast mana): done. T-173 builder fixes from the deck-quality audit + bracket picker: done (no screenshots taken for the two new selects; T-152 real-data gate fails on Meren 1000 vs 50 EUR by 0.14 turns).
-- T-171 rules engine (packages/core/src/engine): done (fuzz 100 games clean). T-174 bot seats (random/basic/threat-aware; basic wins 81% vs 3 random): done.
-- T-172 effect runtime into the engine: in progress (branch t/T-172). T-175 engine + bots as a session GameKind: in progress (branch t/T-175).
-- T-142 table screen (phone first, engine views, screenshots/axe): todo. T-176 engine-vs-Forge rules cross-check, T-177 spectators/host transfer, T-178 deck-construction commander abilities (903.5e) and companion check (903.11a): todo.
+- T-141 table state; T-160 combat; T-161 turn/priority/stack; T-162 mana; T-163 state-based actions; T-164 setup; T-165 targeting; T-166 and T-166b effects parser + interpreter (57.7% of the top-3000 cards fully parsed, rest Manual): done.
+- T-171 rules engine (strict/assist/off, manual-resolution windows, fuzz 100 games); T-172 effects runtime (58% of resolutions automated in the fuzz, a safety net opens manual windows for unapplied replacement/static effects); T-174 bot seats (basic bot wins 81% vs 3 random); T-180 scenario corpus (148 rules scenarios, 18 engine bugs fixed; open gaps in docs/rules/engine-gaps.md): done.
+- T-143 session layer; T-175 engine + bots in the session (lobby rule mode, add bots, away/stand-in); T-142 table screen /lab/table (the old connection test is now /lab/table/check): done. Visual review: independent score 7.6 before the last fix round, no independent re-score after it; CI axe/Lighthouse results for /lab/table not yet seen.
+- T-147, T-150, T-152, T-157, T-170 (brackets), T-173 (builder fixes + bracket picker, no screenshots of the two selects), T-178 (903.5e/903.11a deck validation), T-179 (CI fixes): done.
+- Open: T-181 independent visual re-review of /lab/table at 390/768/1440 both themes + Lighthouse; T-182 engine gaps list (docs/rules/engine-gaps.md B/C items: triggers with no engine event, alternative costs/convoke/delve, spell copies, extra combats); T-183 effects coverage beyond 58%; T-184 dedicated scry/search/may screens and engine refusal messages with CR numbers in the UI; T-185 spectators and host transfer; T-186 engine-vs-Forge cross-check; T-187 T-152 real-data gate (Meren 1000 vs 50 EUR +0.14 turns) and Thrasios 50 EUR 54 lands.
