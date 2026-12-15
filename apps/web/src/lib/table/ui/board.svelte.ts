@@ -27,6 +27,7 @@ import {
   toggleTarget,
   trackSickness,
 } from "./model";
+import { type RefusalInfo, refusalInfo } from "./refusals";
 
 /** A spell or ability being put together: modes, X, targets, then how to pay. */
 export interface Building {
@@ -62,6 +63,8 @@ export class BoardCtx {
   sheet = $state<number | null>(null);
   zoom = $state<{ card: CardView | null; info: CompactCard | undefined; name: string } | null>(null);
   error = $state("");
+  /** The last refusal with its rule number (T-184); `error` is the same sentence on its own. */
+  refusal = $state.raw<RefusalInfo | null>(null);
   confirm = $state<{ intent: Record<string, unknown>; code: string } | null>(null);
   busy = $state(false);
 
@@ -122,11 +125,20 @@ export class BoardCtx {
   async send(intent: Record<string, unknown>): Promise<Outcome> {
     this.busy = true;
     this.error = "";
+    this.refusal = null;
     const r = await this.client.act(intent);
     this.busy = false;
     if (!r.ok) {
       if (needsConfirm(r.error)) this.confirm = { intent, code: r.error };
-      else this.error = errorText(r.error);
+      else {
+        this.error = errorText(r.error);
+        // An answer to a decision falls back to the decision's own rule ("decision" stands for many).
+        const asked =
+          intent.type === "answerDecision"
+            ? this.legal?.decisions.find((d) => d.id === intent.decision)
+            : undefined;
+        this.refusal = refusalInfo(r.error, asked?.cr);
+      }
     }
     return r;
   }

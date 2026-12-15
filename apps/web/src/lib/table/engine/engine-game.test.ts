@@ -1,7 +1,7 @@
 import { engine } from "@edh-lab/core";
 import { describe, expect, it } from "vitest";
 import type { JsonValue } from "../session/wire";
-import { type EngineHost, engineGame, engineView, LOG_PAGE, REACT_MS } from "./engine-game";
+import { type EngineHost, engineGame, engineView, LOG_PAGE, REACT_MS, RUNTIME } from "./engine-game";
 import { fixtureDeck } from "./test-world";
 
 const players = [0, 1, 2, 3].map((i) => ({ name: `P${i}`, deck: fixtureDeck(i) }));
@@ -60,7 +60,9 @@ describe("engineGame", () => {
       else expect(g.prompt(seat)).toBeNull();
     }
     expect(g.answer((d.seat + 1) % 4, { done: true })).toMatchObject({ ok: false, error: "no-prompt" });
-    const answer = engine.bots.botChoose(g.state, d.seat, "basic", engine.bots.createRng(1));
+    // A manual window ranks table actions first (the bot makes the token by hand): take its answer to the window.
+    const ranked = engine.bots.botRank(g.state, d.seat, "basic", engine.bots.createRng(1), RUNTIME);
+    const answer = ranked.intents.find((i) => i.type === "answerDecision");
     if (answer?.type !== "answerDecision") throw new Error("the bot did not answer");
     expect(g.answer(d.seat, { decision: answer.decision, answer: answer.answer })).toEqual({ ok: true });
   });

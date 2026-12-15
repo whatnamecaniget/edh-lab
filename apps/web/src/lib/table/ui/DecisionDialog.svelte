@@ -3,6 +3,8 @@ import Button from "$lib/components/Button.svelte";
 import Card from "$lib/components/Card.svelte";
 import Dialog from "$lib/components/Dialog.svelte";
 import type { BoardCtx } from "./board.svelte";
+import { isEffect } from "./decisions";
+import EffectScreen from "./EffectScreen.svelte";
 import {
   cardImageSrc,
   cardName,
@@ -13,6 +15,7 @@ import {
   targetText,
   toggleTarget,
 } from "./model";
+import Refusal from "./Refusal.svelte";
 
 let { ctx, open = $bindable(false) }: { ctx: BoardCtx; open?: boolean } = $props();
 
@@ -24,6 +27,16 @@ let order = $state<string[]>([]);
 let targets = $state<Record<string, TargetChoice[]>>({});
 let damage = $state<Record<string, number>>({});
 let shownId = "";
+const effectDecision = $derived(isEffect(decision) ? decision : null);
+/** The small dialog is for the older kinds; effect decisions have their own screens. */
+const smallOpen = () => open && !effectDecision;
+const setSmall = (v: boolean) => {
+  open = v;
+};
+/** An answer went through: close, unless the engine already asks the next thing (the next screen stays open). */
+function answered(id: string): void {
+  if (decision?.id === id || !decision) open = false;
+}
 
 // Each new decision starts from a clean slate (and the engine's suggestion for damage).
 $effect(() => {
@@ -45,7 +58,7 @@ async function send(answer: unknown): Promise<void> {
   const d = decision;
   if (!d) return;
   const r = await ctx.answer(d.id, answer);
-  if (r.ok) open = false;
+  if (r.ok) answered(d.id);
 }
 
 function move(i: number, by: number): void {
@@ -70,7 +83,11 @@ function assignments(d: Extract<Decision, { kind: "combatDamage" }>) {
 const hand = $derived(ctx.me?.hand.cards ?? []);
 </script>
 
-<Dialog bind:open title={decision?.title ?? "Decision"}>
+{#if effectDecision}
+	{#key effectDecision.id}<EffectScreen {ctx} decision={effectDecision} bind:open onanswered={answered} />{/key}
+{/if}
+
+<Dialog bind:open={smallOpen, setSmall} title={decision?.title ?? "Decision"}>
 	{#if decision}
 		<div class="d" data-testid="decision">
 			{#if decision.cr}<p class="cr">Rule {decision.cr}</p>{/if}
@@ -86,7 +103,7 @@ const hand = $derived(ctx.me?.hand.cards ?? []);
 					<Button onclick={() => void send({ move: false })}>Leave it in the {decision.from}</Button>
 				</div>
 			{:else if decision.kind === "discard"}
-				<p>Discard {decision.count} card{decision.count === 1 ? "" : "s"} down to your maximum hand size.</p>
+				<p>Discard {decision.count} card{decision.count === 1 ? "" : "s"} down to your maximum hand size (CR 402.2).</p>
 				<ul class="pick">
 					{#each hand as c (c.id)}
 						{@const info = ctx.infoOf(c)}
@@ -147,7 +164,7 @@ const hand = $derived(ctx.me?.hand.cards ?? []);
 				{@const quick = quickAnswer(decision)}
 				{#if quick}<Button variant="primary" onclick={() => void send(quick)}>Done</Button>{/if}
 			{/if}
-			{#if ctx.error}<p class="err" role="alert">{ctx.error}</p>{/if}
+			<Refusal refusal={ctx.refusal} />
 		</div>
 	{/if}
 	{#snippet actions()}
@@ -275,9 +292,5 @@ const hand = $derived(ctx.me?.hand.cards ?? []);
 	.chip.on {
 		border-style: solid;
 		border-color: var(--accent);
-	}
-	.err {
-		color: var(--danger);
-		font-size: var(--text-sm);
 	}
 </style>

@@ -11,8 +11,10 @@ import DecisionDialog from "./DecisionDialog.svelte";
 import HandTray from "./HandTray.svelte";
 import LogChat from "./LogChat.svelte";
 import ManualWindow from "./ManualWindow.svelte";
-import { commanderDamageTaken, commanderTax, errorText, LEFT_TEXT, rowOf, seatName } from "./model";
+import { commanderDamageTaken, commanderTax, LEFT_TEXT, rowOf, seatName } from "./model";
 import OpponentSeat from "./OpponentSeat.svelte";
+import Refusal from "./Refusal.svelte";
+import { refusalInfo } from "./refusals";
 import SetupPanel from "./SetupPanel.svelte";
 import StackPanel from "./StackPanel.svelte";
 import TableCard from "./TableCard.svelte";
@@ -272,7 +274,8 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 <ZoomView {ctx} />
 
 <Dialog bind:open={confirmOpen, setConfirmOpen} title="The rules say no">
-	<p>{ctx.confirm ? errorText(ctx.confirm.code) : ""} The table plays in assist mode, so you can do it anyway. Everyone sees it marked as an override in the log.</p>
+	{#if ctx.confirm}<Refusal refusal={refusalInfo(ctx.confirm.code)} />{/if}
+	<p>The table plays in assist mode, so you can do it anyway. Everyone sees it marked as an override in the log.</p>
 	{#snippet actions()}
 		<Button onclick={() => (ctx.confirm = null)}>Cancel</Button>
 		<Button variant="primary" onclick={() => void ctx.confirmAnyway()}>Do it anyway</Button>

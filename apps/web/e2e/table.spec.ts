@@ -245,6 +245,86 @@ async function setUpGame(
   }
 }
 
+/**
+ * Answers an effect decision screen (T-184: scry, search, "you may", modes, mana) the simple way: keep every
+ * card on top, find nothing, say no, take the first mode, the first mana.
+ */
+async function answerEffect(page: Page): Promise<void> {
+  const screen = page.getByTestId("effect-decision");
+  const press = async (name: string | RegExp) => {
+    const b = screen.getByRole("button", { name }).first();
+    if (!(await b.isVisible().catch(() => false)) || !(await b.isEnabled().catch(() => false))) return false;
+    await b.click({ timeout: 2_000 }).catch(() => undefined);
+    return true;
+  };
+  if (
+    await screen
+      .getByTestId("look-top")
+      .isVisible()
+      .catch(() => false)
+  ) {
+    await press(/^Confirm:/);
+  } else if (
+    await screen
+      .getByTestId("card-pick")
+      .isVisible()
+      .catch(() => false)
+  ) {
+    if (await press(/^(Find nothing|Take nothing)$/)) return;
+    const need = Number(
+      /exactly (\d+)/.exec((await screen.getByTestId("chosen").textContent()) ?? "")?.[1] ?? 1,
+    );
+    const rows = screen.getByTestId("pick-list").getByRole("button");
+    for (let i = 0; i < need; i++)
+      await rows
+        .nth(i)
+        .click({ timeout: 2_000 })
+        .catch(() => undefined);
+    await screen
+      .getByRole("button")
+      .last()
+      .click({ timeout: 2_000 })
+      .catch(() => undefined);
+  } else if (
+    await screen
+      .getByTestId("may-choice")
+      .isVisible()
+      .catch(() => false)
+  ) {
+    await screen
+      .getByTestId("answer-no")
+      .click({ timeout: 2_000 })
+      .catch(() => undefined);
+  } else if (
+    await screen
+      .getByTestId("mode-choice")
+      .isVisible()
+      .catch(() => false)
+  ) {
+    await screen
+      .getByRole("checkbox")
+      .or(screen.getByRole("radio"))
+      .first()
+      .check({ timeout: 2_000 })
+      .catch(() => undefined);
+    await press(/^Use /);
+  } else if (
+    await screen
+      .getByTestId("mana-choice")
+      .isVisible()
+      .catch(() => false)
+  ) {
+    const syms = screen.getByRole("group").first().getByRole("button");
+    const count = Number(/of (\d+) chosen/.exec((await screen.textContent()) ?? "")?.[1] ?? 1);
+    for (let i = 0; i < count; i++)
+      await syms
+        .first()
+        .click({ timeout: 2_000 })
+        .catch(() => undefined);
+    await press("Add the mana");
+  }
+}
+
 /** Plays whatever the screen asks of the person, the simple way, until `done` says stop. */
 async function play(
   page: Page,
@@ -266,6 +346,15 @@ async function play(
   };
   while (!(await done())) {
     if (Date.now() > end) throw new Error("the game did not get there in time");
+    if (
+      await page
+        .getByTestId("effect-decision")
+        .isVisible()
+        .catch(() => false)
+    ) {
+      await answerEffect(page);
+      continue;
+    }
     const dialog = page.getByRole("dialog");
     if (await dialog.isVisible().catch(() => false)) {
       const discard = dialog.getByRole("button", { name: /^Discard \d+ of (\d+)$/ });

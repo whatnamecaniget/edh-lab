@@ -3,6 +3,7 @@ import Button from "$lib/components/Button.svelte";
 import Chip from "$lib/components/Chip.svelte";
 import type { BoardCtx } from "./board.svelte";
 import { cardName, seatName, targetKey, targetText } from "./model";
+import Refusal from "./Refusal.svelte";
 
 let { ctx, ondecide, onconcede }: { ctx: BoardCtx; ondecide: () => void; onconcede: () => void } = $props();
 
@@ -67,7 +68,7 @@ const passLabel = $derived(
 </script>
 
 <section class="bar" aria-label="Your actions" data-testid="action-bar">
-	{#if ctx.error}<p class="err" role="alert">{ctx.error}</p>{/if}
+	{#if ctx.refusal}<div class="err"><Refusal refusal={ctx.refusal} /></div>{/if}
 
 	{#if b}
 		<div class="build" data-testid="building">
