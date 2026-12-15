@@ -14,7 +14,7 @@ import type { TriggerEvent, TriggerInstance } from "../runtime.ts";
 import type { GameState } from "../types.ts";
 import { readData, turnNumber } from "./data.ts";
 import { onField } from "./replacements.ts";
-import { parsedAbilities, toWorld, wobject } from "./world.ts";
+import { abilityActive, parsedAbilities, toWorld, wobject } from "./world.ts";
 
 /** What a trigger instance carries to its resolution (plain JSON). */
 export interface TriggerData {
@@ -30,6 +30,16 @@ export interface TriggerData {
   readonly sourceLki?: fx.WObject;
   /** The source's id when it triggered ("source:ability" for "only once each turn"). */
   readonly once?: string;
+}
+
+/**
+ * The monarch's inherent triggers (CR 726.2; T-182a): "draw" at the monarch's end step; "take": a creature's
+ * controller (`seat` when it triggered) becomes the monarch after it dealt combat damage to the monarch.
+ */
+export interface MonarchData {
+  readonly monarch: "draw" | "take";
+  readonly creature?: number;
+  readonly seat?: number;
 }
 
 export const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9{}+~/-]/g, "");
@@ -89,27 +99,36 @@ function relation(who: "you" | "opponent" | "any" | "each", controller: string, 
   return who === "you" ? controller === player : controller !== player;
 }
 
-/**
- * Trigger kinds no engine event reports (T-180): a permanent with one gets a reminder when it enters, so the
- * players know to trigger it by hand ("resolve manually") instead of it never triggering.
- */
-const UNWATCHED = new Set<fx.Trigger["kind"]>([
-  "Discards",
-  "Searches",
-  "TappedForMana",
-  "BecomesTapped",
-  "BecomesUntapped",
-  "Cycled",
-  "CountersPut",
-  "ClassLevel",
-]);
+/** Events whose triggers static abilities like Torpor Orb or Panharmonicon change (T-182a: not the newer ones). */
+const CHECKED = new Set(["enters", "leaves", "attacks", "cast", "step", "combatDamage", "draw"]);
 
-function unwatched(t: fx.Trigger): boolean {
-  return triggersOf(t).every((x) => UNWATCHED.has(x.kind));
+/**
+ * T-182a: frequent events (every land tapped, every untap step) and the trigger kinds they can trigger. When no
+ * source has one of these (or an unparsed trigger), the event is skipped without building the world.
+ */
+const WATCHED: Partial<Record<TriggerEvent["kind"], ReadonlySet<fx.Trigger["kind"]>>> = {
+  discard: new Set(["Discards", "Cycled"]),
+  search: new Set(["Searches"]),
+  tap: new Set(["BecomesTapped", "BecomesUntapped"]),
+  tappedForMana: new Set(["TappedForMana"]),
+  counters: new Set(["CountersPut"]),
+  classLevel: new Set(["ClassLevel"]),
+};
+
+function watches(g: GameState, card: TableCard, kinds: ReadonlySet<fx.Trigger["kind"]>): boolean {
+  const data = cardData(g, card);
+  if (!data) return false;
+  return parsedAbilities(data, info(g, card.id)?.face ?? 0).some(
+    (a) =>
+      a.kind === "Triggered" && triggersOf(a.trigger).some((t) => kinds.has(t.kind) || t.kind === "Manual"),
+  );
 }
 
-/** Events whose triggers static abilities like Torpor Orb or Panharmonicon change. */
-const CHECKED = new Set(["enters", "leaves", "attacks", "cast", "step", "combatDamage", "draw"]);
+/** CR 605.1b: the effect only adds mana (a triggered mana ability when a mana ability triggered it). */
+function addsManaOnly(e: fx.Effect): boolean {
+  if (e.kind === "AddMana") return true;
+  return e.kind === "Sequence" && e.steps.length > 0 && e.steps.every(addsManaOnly);
+}
 
 function triggerChecks(g: GameState): { name: string; text: string }[] {
   const out: { name: string; text: string }[] = [];
@@ -168,6 +187,18 @@ function manualMatch(event: TriggerEvent, text: string): boolean {
       return /\bblocks?\b|becomes blocked/.test(t);
     case "life":
       return event.delta > 0 ? /\bgains? life\b/.test(t) : /\bloses? life\b/.test(t);
+    case "discard":
+      return /\bdiscards?\b|\bcycles?\b/.test(t);
+    case "search":
+      return /\bsearch(?:es)?\b/.test(t);
+    case "tap":
+      return event.tapped ? /becomes tapped|\bis tapped\b(?! for mana)/.test(t) : /becomes untapped/.test(t);
+    case "tappedForMana":
+      return /\bfor mana\b/.test(t);
+    case "counters":
+      return /counters? (?:is|are) put\b/.test(t);
+    case "classLevel":
+      return /becomes level\b/.test(t);
   }
 }
 
@@ -260,6 +291,15 @@ const STEP: Readonly<Record<string, fx.Step>> = {
 /** CR 603.2: abilities that trigger on this event. */
 export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[] {
   if (!g.turn) return [];
+  // Frequent events: nothing on the battlefield or in a command zone can trigger on them (cheap check first).
+  const watched = WATCHED[event.kind];
+  if (watched && !(event.kind === "discard" && event.byHand)) {
+    const cards = [
+      ...battlefield(g.table).filter((c) => !c.faceDown && isLiving(g, c.controller)),
+      ...g.table.players.flatMap((p) => p.zones.command.filter((c) => c.commander !== null)),
+    ];
+    if (!cards.some((c) => watches(g, c, watched))) return [];
+  }
   const sources: Source[] = battlefield(g.table)
     .filter((c) => isLiving(g, c.controller) && !c.faceDown)
     .map((card) => ({ card, self: wobject(g, card, "battlefield"), left: false }));
@@ -275,31 +315,59 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       if (card.commander !== null && isLiving(g, card.owner))
         sources.push({ card, self: wobject(g, card, "command", 0), left: false, commandZone: true });
   // Torpor Orb, Hushbringer, Panharmonicon …: the runtime doesn't apply these, so the trigger is left to players.
-  const checks = triggerChecks(g);
+  let checked: { name: string; text: string }[] | null = null;
+  const checks = (): { name: string; text: string }[] => {
+    checked ??= triggerChecks(g);
+    return checked;
+  };
+  /**
+   * "Check whether this triggers" reminders made in this event: one per source ability, saying how many of the
+   * event's objects may have triggered it (T-182a).
+   */
+  const reminded = new Map<string, { at: number; n: number }>();
   let world: fx.EffectWorld | null = null;
   const W = (): fx.EffectWorld => {
     world ??= toWorld(g);
     return world;
   };
   const out: TriggerInstance[] = [];
-  const consider = (src: Source, extra: Partial<TriggerData>, fires: (t: fx.Trigger) => number) => {
+  const consider = (
+    src: Source,
+    extra: Partial<TriggerData>,
+    fires: (t: fx.Trigger, a: fx.Ability) => number,
+    opts: { readonly mana?: boolean } = {},
+  ) => {
     const data = cardData(g, src.card);
     if (!data) return;
     const face = src.left ? 0 : (info(g, src.card.id)?.face ?? 0);
     parsedAbilities(data, face).forEach((a, index) => {
       if (a.kind !== "Triggered") return;
       if (src.commandZone && !/command zone/i.test(a.text)) return;
+      // CR 717.2a: a Class's higher-level abilities only once it has that level (T-182a).
+      if (!src.left && !abilityActive(g, src.card.id, a)) return;
       let times = 0;
       let unsure = false;
       for (const t of triggersOf(a.trigger)) {
         // A trigger the parser couldn't read, or one this event can't settle: a reminder, never silence.
-        const fired = t.kind === "Manual" ? (manualMatch(event, t.text) ? -1 : 0) : fires(t);
+        const fired = t.kind === "Manual" ? (manualMatch(event, t.text) ? -1 : 0) : fires(t, a);
         const n = fired === 0 ? unhandled(g, W, event, t, src) : fired;
         if (n < 0) unsure = true;
         else times = Math.max(times, n);
       }
       if (times <= 0 && !unsure) return;
       if (times <= 0) {
+        const key = `${src.card.id}:${index}`;
+        const seen = reminded.get(key);
+        if (seen) {
+          seen.n++;
+          out[seen.at] = reminder(
+            src,
+            data.oid,
+            `Check whether this triggers (up to ${seen.n} times): ${a.text}`,
+          );
+          return;
+        }
+        reminded.set(key, { at: out.length, n: 1 });
         out.push(reminder(src, data.oid, `Check whether this triggers: ${a.text}`));
         return;
       }
@@ -307,12 +375,14 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       // "This ability triggers only once each turn" (its own text, CR 603.2): not again this turn.
       if (onceKey && onceUsed(g, onceKey)) return;
       if (onceKey) times = 1;
-      if (checks.length > 0 && CHECKED.has(event.kind)) {
+      if (CHECKED.has(event.kind) && checks().length > 0) {
         out.push(
           reminder(
             src,
             data.oid,
-            `${checks.map((c) => `${c.name}: "${c.text}"`).join("; ")} — check this trigger: ${a.text}`,
+            `${checks()
+              .map((c) => `${c.name}: "${c.text}"`)
+              .join("; ")} — check this trigger: ${a.text}`,
           ),
         );
         return;
@@ -328,6 +398,9 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       if (a.condition && fx.conditionHolds(W(), a.condition, ctx) === false) return;
       const specs = specsFor(data, face, a.text);
       const manual = specs === null && hasTargets(a.effect);
+      // CR 605.1b: no target, triggered by a mana ability, adds mana: resolved at once (CR 605.4a; T-182a).
+      const manaAbility =
+        opts.mana === true && !manual && !(specs && specs.length > 0) && addsManaOnly(a.effect);
       const td: TriggerData = {
         t172: 1,
         oracleId: data.oid,
@@ -346,6 +419,7 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
           oracleId: data.oid,
           ...(specs && specs.length > 0 ? { targets: specs } : {}),
           ...(manual ? {} : { data: td }),
+          ...(manaAbility ? { manaAbility: true } : {}),
         });
     });
   };
@@ -354,17 +428,6 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       const w = locate(g.table, event.card);
       if (w?.zone !== "battlefield") return [];
       const obj = wobject(g, w.card, "battlefield");
-      const data = w.card.faceDown ? undefined : cardData(g, w.card);
-      if (data)
-        for (const a of parsedAbilities(data, info(g, w.card.id)?.face ?? 0))
-          if (a.kind === "Triggered" && unwatched(a.trigger))
-            out.push({
-              controller: w.card.controller,
-              source: w.card.id,
-              name: w.card.face.name,
-              text: `The engine doesn't watch for this trigger: when it happens, resolve it by hand. ${a.text}`,
-              oracleId: data.oid,
-            });
       for (const src of sources)
         consider(src, { triggerObject: obj.id, triggerPlayer: obj.controller }, (t) =>
           t.kind === "EntersBattlefield" &&
@@ -418,21 +481,26 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
     case "combatDamage": {
       const w = locate(g.table, event.source);
       if (!w) return [];
-      // CR 726.2: combat damage to the monarch makes the creature's controller the monarch. The runtime's
-      // record of the monarch can't follow that (T-180): a reminder says so.
+      // CR 726.2: "Whenever a creature deals combat damage to the monarch, its controller becomes the monarch":
+      // an inherent trigger with no source, controlled by the monarch; it updates the runtime's record (T-182a).
       const monarch = readData(g).monarch;
       if (
         monarch !== undefined &&
         event.player !== null &&
+        event.amount > 0 &&
         pid(event.player) === monarch &&
-        event.controller !== event.player
-      )
+        event.controller !== event.player &&
+        isLiving(g, event.player)
+      ) {
+        const data: MonarchData = { monarch: "take", creature: event.source, seat: event.controller };
         out.push({
-          controller: event.controller,
-          source: event.source,
+          controller: event.player,
+          source: -1,
           name: "The monarch",
-          text: "A creature dealt combat damage to the monarch: its controller becomes the monarch (CR 726.2). Draw at the new monarch's end step by hand.",
+          text: "Whenever a creature deals combat damage to the monarch, its controller becomes the monarch (CR 726.2).",
+          data,
         });
+      }
       const obj = wobject(g, w.card, "battlefield");
       const victim = event.player === null ? null : pid(event.player);
       for (const src of sources)
@@ -453,15 +521,17 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       const step = STEP[event.step];
       if (!step) return [];
       const active = pid(event.active);
-      // CR 726.2: the monarch draws a card at the beginning of their end step. The engine has no monarch
-      // trigger of its own: a reminder on the stack resolves by hand (T-180).
-      if (event.step === "end" && readData(g).monarch === active && isLiving(g, event.active))
+      // CR 726.2: the monarch draws a card at the beginning of their end step (an inherent trigger; T-182a).
+      if (event.step === "end" && readData(g).monarch === active && isLiving(g, event.active)) {
+        const data: MonarchData = { monarch: "draw" };
         out.push({
           controller: event.active,
           source: -1,
           name: "The monarch",
           text: "At the beginning of the monarch's end step, that player draws a card (CR 726.2).",
+          data,
         });
+      }
       for (const src of sources)
         consider(src, { triggerPlayer: active }, (t) =>
           t.kind === "Step" && t.step === step && relation(t.whose, src.self.controller, active) ? 1 : 0,
@@ -546,6 +616,102 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
           t.kind === "Draws" && t.nth === undefined && relation(t.player, src.self.controller, who)
             ? event.count
             : 0,
+        );
+      break;
+    }
+    case "discard": {
+      // CR 701.9a: "whenever a player discards a card" triggers once per card (CR 603.2c); T-182a.
+      const who = pid(event.player);
+      for (const id of event.cards) {
+        const w = locate(g.table, id);
+        if (!w || w.zone === "stack") continue;
+        const obj = wobject(g, w.card, w.zone, 0);
+        for (const src of sources)
+          consider(src, { triggerObject: obj.id, triggerPlayer: who }, (t) =>
+            t.kind === "Discards" &&
+            relation(t.player, src.self.controller, who) &&
+            (t.filter === undefined || fits(W(), t.filter, obj, src))
+              ? 1
+              : 0,
+          );
+        // CR 702.29c: "When you cycle this card" triggers from the zone the card ends up in. Cycling is done by
+        // hand, so a card with cycling discarded in a manual window may have been cycled: a reminder.
+        const data = event.byHand ? cardData(g, w.card) : undefined;
+        if (data && /cycling\b/i.test(data.text))
+          consider({ card: w.card, self: obj, left: false }, {}, (t) => (t.kind === "Cycled" ? -1 : 0));
+      }
+      break;
+    }
+    case "search": {
+      // CR 701.23a: "whenever an opponent searches their library" (their own library only); T-182a.
+      if (event.library !== event.player) break;
+      const who = pid(event.player);
+      for (const src of sources)
+        consider(src, { triggerPlayer: who }, (t) =>
+          t.kind === "Searches" && relation(t.player, src.self.controller, who) ? 1 : 0,
+        );
+      break;
+    }
+    case "tap": {
+      // CR 701.26: "whenever ~ becomes tapped / untapped" (not on entering tapped, CR 603.2e); T-182a.
+      const kind = event.tapped ? "BecomesTapped" : "BecomesUntapped";
+      for (const id of event.cards) {
+        const w = locate(g.table, id);
+        if (w?.zone !== "battlefield") continue;
+        const obj = wobject(g, w.card, "battlefield");
+        for (const src of sources)
+          consider(src, { triggerObject: obj.id, triggerPlayer: obj.controller }, (t) =>
+            t.kind === kind && subjectFits(W(), t.subject, src, obj, src.card.id === id) ? 1 : 0,
+          );
+      }
+      break;
+    }
+    case "tappedForMana": {
+      // CR 605.1b: "whenever enchanted land is tapped for mana" (Wild Growth), "whenever you tap a Swamp for
+      // mana" (Crypt Ghast): mana abilities, resolved at once (CR 605.4a); T-182a.
+      const w = locate(g.table, event.card);
+      // A source a cost also sacrificed (Treasure) is seen as it was tapped (last known information, CR 608.2h).
+      const tapped = w?.zone === "battlefield" ? w.card : event.lki;
+      if (!tapped) break;
+      const obj = wobject(g, tapped, "battlefield", w?.zone === "battlefield" ? undefined : 0);
+      for (const src of sources)
+        consider(
+          src,
+          { triggerObject: obj.id, triggerPlayer: obj.controller },
+          (t) =>
+            t.kind === "TappedForMana" && subjectFits(W(), t.subject, src, obj, src.card.id === event.card)
+              ? 1
+              : 0,
+          { mana: true },
+        );
+      break;
+    }
+    case "counters": {
+      // CR 122.6: "whenever one or more +1/+1 counters are put on ~" triggers once per event; "whenever a +1/+1
+      // counter is put on ~" once per counter (CR 603.2c); T-182a.
+      const w = locate(g.table, event.card);
+      if (w?.zone !== "battlefield") break;
+      const obj = wobject(g, w.card, "battlefield");
+      for (const src of sources)
+        consider(
+          src,
+          { triggerObject: obj.id, triggerPlayer: obj.controller, eventAmount: event.amount },
+          (t, a) =>
+            t.kind === "CountersPut" &&
+            (t.counter === undefined || t.counter === event.counter) &&
+            subjectFits(W(), t.subject, src, obj, src.card.id === event.card)
+              ? /\bone or more\b/i.test(a.text)
+                ? 1
+                : event.amount
+              : 0,
+        );
+      break;
+    }
+    case "classLevel": {
+      // CR 717.2a: "When this Class becomes level N"; T-182a.
+      for (const src of sources)
+        consider(src, {}, (t) =>
+          t.kind === "ClassLevel" && t.level === event.level && src.card.id === event.card ? 1 : 0,
         );
       break;
     }

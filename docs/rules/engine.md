@@ -188,9 +188,19 @@ interface AbilityRuntime {
   engine's own steps, all pure: `defaultResolve`, `enterBattlefield`, `equip`, `manualWindow`,
   `table(state, action, actor)` (T-141 as the engine) and `targetLegal` (608.2b). A runtime that throws falls
   back to a manual window.
-- `triggersFor` is called on: a permanent entering (land too: landfall), leaving/dying, attacks, combat damage,
-  upkeep/draw/beginning of combat/end step, casting, drawing. Instances are queued (T-161 `queueTriggers`),
+- `triggersFor` is called on: a permanent entering (land too: landfall), leaving/dying, attacks, blocks, combat
+  damage, upkeep/draw/beginning of combat/end step, casting, drawing, life gained or lost, and (T-182a) discards
+  (CR 701.9a: cleanup, effects, a hand-to-graveyard move in a manual window), library searches (CR 701.23a: an
+  effect's search, or looking at a whole library in a manual window), permanents becoming tapped or untapped
+  (CR 701.26; not when entering tapped, CR 603.2e), a permanent tapped for mana (CR 605.1b), counters put on a
+  permanent (CR 122.6) and a Class gaining a level (CR 717.2a). Instances are queued (T-161 `queueTriggers`),
   ordered per 603.3b through decisions, stacked APNAP, targets chosen per 603.3d, and checked on resolution.
+- A `TriggerInstance` with `manaAbility: true` (a triggered mana ability, CR 605.1b) doesn't go on the stack: it
+  resolves through the runtime at once (CR 605.4a); one that needs a choice (a colour) goes on the stack, where its
+  prompt adds the mana, and one that would add nothing (a colour chosen by hand isn't recorded) goes on the stack
+  to be resolved by hand. Triggers set off while paying for a spell wait until it is cast (CR 601.2i).
+- Optional `activationProblem(state, card, ability)`: a restriction only the runtime knows, checked with the
+  engine's own (the effects runtime: a Class's "Level N" needs level N-1, CR 717.2a).
 - The T-166 interpreter plugs in as `submit(state, intent, seat, { runtime })` (usually wrapping
   `defaultRuntime` and calling `kit.defaultResolve` for what it can't read). `legalIntents` and
   `viewForSeat` take the same runtime. No engine change is needed.
@@ -241,7 +251,9 @@ submit, ~30 ms legalIntents.
   morph/disguise, alternative costs, convoke/delve/improvise as payment: manual or assist overrides.
 - Commander to hand or library (903.9b replacement) is done by hand in the window; 903.9a is enforced.
 - Countering an ability (Stifle), extra turns and extra phases from effects, control-changing durations,
-  phasing, day/night, monarch, initiative, battles, dungeons: no engine support (table actions only).
+  phasing, day/night, initiative, battles, dungeons: no engine support (table actions only). The monarch lives in
+  the effects runtime (CR 726.2: the end-step draw and the steal by combat damage), except 726.4 (the monarch
+  leaving the game).
 - Combat: attack taxes, "must attack" from other cards, banding, damage redirection; blockers blocking
   several attackers use the automatic division.
 - Back faces of transforming permanents use the front face's combat stats; tokens made by hand are read

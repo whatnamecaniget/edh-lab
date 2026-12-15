@@ -288,6 +288,8 @@ export type Decision =
       readonly card?: { readonly id: number; readonly name: string };
       readonly stack?: string;
       readonly targets?: TargetChoices;
+      /** T-182a: libraries searched by hand in this window (one search each, CR 701.23a). */
+      readonly searched?: readonly number[];
     })
   | (DecisionBase & { readonly kind: "legend"; readonly name: string; readonly options: readonly number[] })
   | (DecisionBase & {

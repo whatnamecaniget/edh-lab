@@ -15,7 +15,7 @@
 import type { CompactCard } from "../card.ts";
 import * as fx from "../rules/effects/index.ts";
 import * as turn from "../rules/turn/index.ts";
-import { locate, pid, refuse, seatOf } from "./core.ts";
+import { isLiving, locate, pid, refuse, seatName, seatOf } from "./core.ts";
 import { commit, safeTable } from "./effects/commit.ts";
 import { type Flags, type PendingEffect, readData, turnNumber, writeData } from "./effects/data.ts";
 import { declined, prompt, toAnswer } from "./effects/prompts.ts";
@@ -28,8 +28,8 @@ import {
   tokenMod,
 } from "./effects/replacements.ts";
 import { continuousMods } from "./effects/statics.ts";
-import { norm, type TriggerData, triggersFor } from "./effects/triggers.ts";
-import { parsedAbilities, toWorld } from "./effects/world.ts";
+import { type MonarchData, norm, type TriggerData, triggersFor } from "./effects/triggers.ts";
+import { classLevelOf, parsedAbilities, toWorld } from "./effects/world.ts";
 import {
   type AbilityRuntime,
   type DecisionDraft,
@@ -400,13 +400,24 @@ function step(
   // the event is resolved by hand, never automated around it.
   const hz = safetyNet(g, before, r0);
   if (hz.hazards.length > 0) return hazardWindow(g, d, hz.hazards, meta);
-  const r: fx.EffectResult = { ...r0, world: hz.world };
+  // CR 717.2a: "Level N" is done by the engine (the runtime keeps the level), not in a manual window (T-182a).
+  const levels = r0.actions.flatMap((a) => (a.kind === "GainClassLevel" ? [a.level] : []));
+  const r: fx.EffectResult = {
+    ...r0,
+    world: hz.world,
+    actions: r0.actions.filter((a) => a.kind !== "GainClassLevel"),
+  };
   const done = commit(g, kit, before, r, d.controller, ctx.source, {
     reveal: meta.flags?.reveal === true,
     lastingControl: "ability" in meta ? lastingControl((meta as Plan).ability, ctx) : [],
   });
   let state = done.state;
   const events: EventDraft[] = done.lines.map((l) => ({ ...l, seat: l.seat ?? d.controller }));
+  for (const level of levels) {
+    const gained = gainLevel(state, kit, done.ids.get(ctx.source) ?? Number(ctx.source), level);
+    state = gained.state;
+    events.push(...gained.events);
+  }
   const decisions: DecisionDraft[] = [];
   const rt = readData(state);
   const { [d.id]: _old, ...pendingRest } = rt.pending;
@@ -483,7 +494,71 @@ function step(
   return { state, decisions, events };
 }
 
+/**
+ * CR 717.2a: a Class's level becomes N. Kept in the runtime's data (the table has no level), so its
+ * higher-level abilities start to work; "When this Class becomes level N" triggers (T-182a).
+ */
+function gainLevel(
+  g: GameState,
+  kit: RuntimeKit,
+  id: number,
+  level: number,
+): { state: GameState; events: EventDraft[] } {
+  const w = locate(g.table, id);
+  if (w?.zone !== "battlefield" || classLevelOf(g, id) === level) return { state: g, events: [] };
+  const rt = readData(g);
+  const key = String(id);
+  let state = writeData(g, {
+    ...rt,
+    objects: { ...rt.objects, [key]: { ...rt.objects[key], classLevel: level } },
+  });
+  state = kit.fire(state, { kind: "classLevel", card: id, controller: w.card.controller, level });
+  return {
+    state,
+    events: [
+      {
+        kind: "level",
+        text: `${w.card.face.name} becomes level ${level}.`,
+        seat: w.card.controller,
+        cr: "717.2a",
+      },
+    ],
+  };
+}
+
+/**
+ * CR 726.2: the monarch's two inherent triggered abilities (no source; controlled by the monarch when they
+ * triggered): the end-step draw, and a creature's controller becoming the monarch after it dealt combat damage
+ * to the monarch (T-182a). Null: not a monarch trigger.
+ */
+function monarchTrigger(g: GameState, d: StackDetail, kit: RuntimeKit): Resolution | null {
+  const m = d.from === "trigger" ? (d.data as Partial<MonarchData> | undefined) : undefined;
+  if (m?.monarch === "draw") {
+    if (!isLiving(g, d.controller)) return { state: g, decisions: [], events: [] };
+    // A draw replacement or a static that cares about draws (Notion Thief, Laboratory Maniac): by hand.
+    if (hazards(g, new Set(["draw"]), new Set()).length > 0)
+      return { state: g, decisions: [kit.manualWindow(g, d)], events: [] };
+    let state = safeTable(kit, g, { type: "draw", player: d.controller, count: 1 }, d.controller);
+    state = kit.fire(state, { kind: "draw", player: d.controller, count: 1 });
+    const text = `${seatName(state, d.controller)} draws a card (the monarch).`;
+    return { state, decisions: [], events: [{ kind: "draw", text, seat: d.controller, cr: "726.2" }] };
+  }
+  if (m?.monarch !== "take" || typeof m.seat !== "number") return null;
+  // "Its controller": the creature's controller now, or as it last existed if it left (CR 608.2h).
+  const w = typeof m.creature === "number" ? locate(g.table, m.creature) : null;
+  const seat = w?.zone === "battlefield" ? w.card.controller : m.seat;
+  const rt = readData(g);
+  if (!isLiving(g, seat) || rt.monarch === pid(seat)) return { state: g, decisions: [], events: [] };
+  return {
+    state: writeData(g, { ...rt, monarch: pid(seat) }),
+    decisions: [],
+    events: [{ kind: "monarch", text: `${seatName(g, seat)} becomes the monarch.`, seat, cr: "726.2" }],
+  };
+}
+
 function resolve(state: GameState, d: StackDetail, kit: RuntimeKit): Resolution {
+  const monarch = monarchTrigger(state, d, kit);
+  if (monarch) return monarch;
   const rt = readData(state);
   const waiting = rt.pending[d.id];
   if (waiting) {
@@ -575,13 +650,16 @@ function enterWithReplacements(state: GameState, d: StackDetail, kit: RuntimeKit
     const f = counterMod(g, world, obj, rep.counter);
     if (f.mixed) return r;
     const total = n > 0 ? n * f.factor + f.plus : 0;
-    if (total > 0)
+    if (total > 0) {
       g = safeTable(
         kit,
         g,
         { type: "counter", target: { card: id }, kind: rep.counter, delta: total },
         d.controller,
       );
+      // CR 122.6: entering with counters is counters being put on it (T-182a).
+      g = kit.fire(g, { kind: "counters", card: id, counter: rep.counter, amount: total });
+    }
   }
   return {
     state: g,
@@ -617,7 +695,17 @@ function answerPending(
   }
   const before = toWorld(g);
   const r = fx.resolveDecision(before, entry.pending, answer, entry.ctx);
-  return step(g, kit, d, before, r, entry.ctx, entry);
+  const done = step(g, kit, d, before, r, entry.ctx, entry);
+  const asked = entry.pending.decision;
+  // Not when the searching seat left the game and its choice was declined for it (CR 800.4a).
+  if (asked.kind !== "Search" || !isLiving(done.state, seatOf(asked.player))) return done;
+  // CR 701.23a: the player searched the library ("whenever an opponent searches their library"; T-182a).
+  const searched = kit.fire(done.state, {
+    kind: "search",
+    player: seatOf(asked.player),
+    library: seatOf(asked.library),
+  });
+  return { ...done, state: searched };
 }
 
 /** The oracle-text effect runtime. */
@@ -647,6 +735,16 @@ export const effectsRuntime: AbilityRuntime = {
       );
     }
     return changed ? writeData(g, { ...readData(g), objects }) : g;
+  },
+  activationProblem(state, card, ability) {
+    // CR 717.2a: "Level N" may be activated only while the Class is level N-1 (T-182a).
+    const m = /^Level (\d+)$/.exec(ability.text.trim());
+    if (!m) return null;
+    const n = Number(m[1]);
+    const now = classLevelOf(state, card.id);
+    return now === n - 1
+      ? null
+      : { reason: `${card.face.name} is level ${now}: Level ${n} needs level ${n - 1}.`, cr: "717.2a" };
   },
   answer(state, decision, answer, kit) {
     const stackId = decision.kind === "effect" || decision.kind === "manual" ? decision.stack : undefined;

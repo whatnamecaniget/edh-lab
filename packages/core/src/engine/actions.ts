@@ -186,6 +186,8 @@ function carryOut(
   if (live.length > 0) tbl(c, { type: "tap", cards: live, tapped: true }, seat);
   const relive = untap.filter((id) => locate(c.g.table, id)?.zone === "battlefield");
   if (relive.length > 0) tbl(c, { type: "tap", cards: relive, tapped: false }, seat);
+  // The tapped permanents as they were tapped, for a source a cost also sacrificed (Treasure; T-182a).
+  const asTapped = new Map(live.map((id) => [id, locate(c.g.table, id)?.card]));
   const sac = plan.sacrificed.map(Number).filter((id) => locate(c.g.table, id)?.zone === "battlefield");
   if (sac.length > 0) tbl(c, { type: "move", cards: sac, to: { zone: "graveyard" } }, seat);
   const lose = plan.life + plan.damage;
@@ -194,7 +196,36 @@ function carryOut(
     fireTriggers(c, { kind: "life", player: seat, delta: -lose });
   }
   set(c, { pools: c.g.pools.map((p, i) => (i === seat ? plan.pool : p)) });
+  // CR 605.1b: tapping a permanent for mana may trigger (Wild Growth, Crypt Ghast); convoke and improvise taps
+  // aren't mana abilities. Their extra mana comes after the payment and floats (T-182a).
+  const forMana = new Set(
+    plan.activations.flatMap((act) =>
+      sources.find((s) => s.id === act.source)?.abilities[act.ability]?.tap ? [Number(act.source)] : [],
+    ),
+  );
+  for (const id of live) {
+    if (!forMana.has(id)) continue;
+    const gone = locate(c.g.table, id)?.zone !== "battlefield";
+    const lki = gone ? asTapped.get(id) : undefined;
+    fireTriggers(c, { kind: "tappedForMana", card: id, controller: seat, ...(lki ? { lki } : {}) });
+  }
   return { cost, tapped: live, sacrificed: sac, life: lose, mana: letters(plan.spent.map((s) => s.type)) };
+}
+
+/** Takes the triggers queued after the first `keep` out of the turn state, to be put back by releaseTriggers. */
+function holdTriggers(c: Ctx, keep: number): turn.PendingTrigger[] {
+  const t = turnState(c);
+  if (t.pendingTriggers.length <= keep) return [];
+  set(c, { turn: { ...t, pendingTriggers: t.pendingTriggers.slice(0, keep) } });
+  return t.pendingTriggers.slice(keep);
+}
+
+function releaseTriggers(c: Ctx, held: readonly turn.PendingTrigger[]): void {
+  if (held.length === 0) return;
+  const t = turnState(c);
+  const triggerOrders = { ...t.triggerOrders };
+  for (const x of held) delete triggerOrders[x.controller];
+  set(c, { turn: { ...t, pendingTriggers: [...t.pendingTriggers, ...held], triggerOrders } });
 }
 
 /**
@@ -459,8 +490,12 @@ export function castSpell(c: Ctx, seat: number, intent: CastIntent): void {
   // CR 601.2g-h: costs are paid (here before the card moves, which changes nothing the payment reads);
   // CR 601.2a: the card moves to the stack (the table counts a commander cast, CR 903.8).
   let payment: PaymentRecord | undefined;
+  const waiting = turnState(c).pendingTriggers.length;
   if (pay?.ok && !intent.alternativeCost && !intent.faceDown)
     payment = carryOut(c, seat, pay.plan, sources, costText(plan.cost));
+  // Triggers the payment set off (a land tapped for mana, life paid) wait until the spell is cast (CR 601.2i),
+  // then go on the stack above it; the turn module refuses a cast while triggers wait (T-182a).
+  const held = holdTriggers(c, waiting);
   const newId = c.g.table.nextId;
   tbl(
     c,
@@ -505,6 +540,7 @@ export function castSpell(c: Ctx, seat: number, intent: CastIntent): void {
       }),
     );
   }
+  releaseTriggers(c, held);
   const sid = stackIdAfter(before, turnState(c));
   const card = locate(c.g.table, newId)?.card as TableCard;
   const detail: StackDetail = {
@@ -736,6 +772,7 @@ function checkAbility(
   a: Ability,
   x: number,
   only?: readonly number[],
+  runtime?: AbilityRuntime,
 ): AbilityCheck {
   const t = g.turn as turn.TurnState;
   const reasons: string[] = [];
@@ -756,6 +793,17 @@ function checkAbility(
   if (!v.ok) {
     reasons.push(v.reason);
     cr = v.rule;
+  }
+  // T-182a: a restriction only the runtime knows (a Class's "Level N" needs level N-1, CR 717.2a).
+  let problem: { readonly reason: string; readonly cr: string } | null = null;
+  try {
+    problem = runtime?.activationProblem?.(g, card, a) ?? null;
+  } catch {
+    problem = null;
+  }
+  if (problem) {
+    reasons.push(problem.reason);
+    cr = problem.cr;
   }
   const m = a.kind === "mana" ? a.mana : undefined;
   const parsed = abilityCost(a, x);
@@ -847,7 +895,7 @@ export function activateAbility(c: Ctx, seat: number, intent: ActivateIntent): v
     emit(c, "manual", `${seatName(c.g, seat)} uses ${w.card.face.name} by hand: ${a.text}`, { seat });
     return;
   }
-  const check = checkAbility(c.g, seat, w.card, a, x, intent.payment?.sources);
+  const check = checkAbility(c.g, seat, w.card, a, x, intent.payment?.sources, c.runtime);
   const overridden = rule(
     c,
     check.ok,
@@ -1082,6 +1130,7 @@ function activateMana(c: Ctx, seat: number, card: TableCard, a: Ability, intent:
     })),
   );
   set(c, { pools: c.g.pools.map((p, i) => (i === seat ? added : p)) });
+  const asTapped = locate(c.g.table, card.id)?.card;
   if (m.sacrificeSelf && locate(c.g.table, card.id)?.zone === "battlefield")
     tbl(c, { type: "move", cards: [card.id], to: { zone: "graveyard" } }, seat);
   reconcile(c);
@@ -1091,6 +1140,16 @@ function activateMana(c: Ctx, seat: number, card: TableCard, a: Ability, intent:
     `${seatName(c.g, seat)} adds ${units.length > 0 ? units.map((u) => `{${u}}`).join("") : "no mana"} with ${card.face.name}.`,
     { seat, cr: "605.3b" },
   );
+  // CR 605.1b, 605.4a: "whenever … is tapped for mana" triggers resolve right after this one (T-182a).
+  if (m.tap) {
+    const gone = locate(c.g.table, card.id)?.zone !== "battlefield";
+    fireTriggers(c, {
+      kind: "tappedForMana",
+      card: card.id,
+      controller: seat,
+      ...(gone && asTapped ? { lki: asTapped } : {}),
+    });
+  }
 }
 
 // ----------------------------------------------------------------------------------------------- hints
@@ -1233,7 +1292,7 @@ export function abilityHints(
         });
         continue;
       }
-      const check = checkAbility(g, seat, card, a, 0);
+      const check = checkAbility(g, seat, card, a, 0, undefined, runtime);
       const reasons = [...check.reasons];
       const source = sourceFor(g, {
         controller: seat,

@@ -12,7 +12,7 @@ import { cardData } from "../cards.ts";
 import { battlefield, info, isLiving, living, pid } from "../core.ts";
 import type { ContinuousMods, CostModData, GameState } from "../types.ts";
 import { readData, turnNumber } from "./data.ts";
-import { parsedAbilities, wobject } from "./world.ts";
+import { abilityActive, parsedAbilities, wobject } from "./world.ts";
 
 interface Board {
   readonly world: fx.EffectWorld;
@@ -49,7 +49,10 @@ function board(g: GameState): Board {
 function abilitiesOn(g: GameState, card: TableCard): readonly fx.Ability[] {
   if (card.faceDown) return [];
   const data = cardData(g, card);
-  return data ? parsedAbilities(data, info(g, card.id)?.face ?? 0) : [];
+  // CR 717.2a: a Class's higher-level abilities only once it has that level (T-182a).
+  return data
+    ? parsedAbilities(data, info(g, card.id)?.face ?? 0).filter((a) => abilityActive(g, card.id, a))
+    : [];
 }
 
 /** Objects a static ability's reference covers. */

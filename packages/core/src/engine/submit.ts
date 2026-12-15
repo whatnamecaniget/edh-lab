@@ -393,8 +393,18 @@ function answerDecision(c: Ctx, id: string, answer: DecisionAnswer): void {
       if (detail && t.awaiting?.kind === "resolving" && t.awaiting.object.id === detail.id) {
         // T-172: a window the effect runtime opened in the middle of a resolution: the rest of the effect goes on.
         const r = runtimeAnswer(c, d, answer);
-        if (r) applyResolution(c, detail, r, c.g.seq);
-        else finishResolving(c, detail);
+        if (r) {
+          applyResolution(c, detail, r, c.g.seq);
+          return;
+        }
+        finishResolving(c, detail);
+      }
+      // T-182a: a library searched by hand ("Search library": looked at in full) closes with the window, so it
+      // isn't left open to its viewer (a window the effect runtime goes on with keeps its own looks).
+      for (const l of c.g.table.looks) {
+        const size = c.g.table.players[l.library]?.zones.library.length ?? 0;
+        if (l.viewer === seat && size > 0 && l.ids.length >= size)
+          tbl(c, { type: "look", player: l.library, count: 0 }, seat);
       }
       return;
     }
@@ -448,8 +458,9 @@ function answerDecision(c: Ctx, id: string, answer: DecisionAnswer): void {
         refuse("decision", `Choose exactly ${d.count} different card(s) from your hand.`, "514.1");
       dropDecision(c, d.id);
       const names = ids.map((x) => hand.find((h) => h.id === x)?.face.name ?? "a card");
-      tbl(c, { type: "move", cards: ids, to: { zone: "graveyard" } }, seat);
       emit(c, "discard", `${seatName(c.g, seat)} discards ${names.join(", ")}.`, { seat, cr: "514.1" });
+      // CR 701.9a: a discard that may trigger abilities (Megrim, Waste Not; T-182a).
+      tbl(c, { type: "move", cards: ids, to: { zone: "graveyard" } }, seat, { discard: true });
       return;
     }
     case "orderTriggers": {
