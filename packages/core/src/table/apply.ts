@@ -1,5 +1,13 @@
 import { revert, tableChange } from "./history.ts";
-import { hasLost, mulliganBottomCount, OPENING_HAND, seededShuffle, UNDO_LIMIT } from "./state.ts";
+import {
+  hasLost,
+  issueLibraryIds,
+  mulliganBottomCount,
+  OPENING_HAND,
+  REVEAL_LIMIT,
+  seededShuffle,
+  UNDO_LIMIT,
+} from "./state.ts";
 import type {
   ApplyOptions,
   ApplyResult,
@@ -11,6 +19,7 @@ import type {
   TableFace,
   TableLook,
   TablePlayer,
+  TableReveal,
   TableState,
   TableZone,
 } from "./types.ts";
@@ -56,6 +65,7 @@ interface Draft {
   players: MutPlayer[];
   stack: TableCard[];
   looks: TableLook[];
+  revealed: TableReveal[];
 }
 
 /** A copy whose arrays and records may be changed; card objects are shared and replaced, never mutated. */
@@ -84,6 +94,7 @@ function draft(s: TableState): Draft {
     })),
     stack: s.stack.slice(),
     looks: s.looks.slice(),
+    revealed: s.revealed.slice(),
   };
 }
 
@@ -232,9 +243,40 @@ function drawOne(d: Draft, p: MutPlayer): boolean {
   return true;
 }
 
+/**
+ * Gives `seat`'s library fresh ids (`issueLibraryIds`), keeping every look at it pointed at the same cards.
+ * Undo restores the old ids from the history.
+ */
+function renumberLibrary(d: Draft, seat: number): void {
+  const p = d.players[seat] as MutPlayer;
+  const old = p.zones.library;
+  if (old.length === 0) return;
+  const fresh = issueLibraryIds(old, d.seed, d.nextId);
+  d.nextId += fresh.length;
+  const newId = new Map(old.map((c, i) => [c.id, (fresh[i] as TableCard).id]));
+  p.zones.library = fresh;
+  d.looks = d.looks.map((l) =>
+    l.library !== seat
+      ? l
+      : { ...l, ids: l.ids.map((id) => newId.get(id)).filter((id): id is number => id !== undefined) },
+  );
+}
+
 function doShuffle(d: Draft, p: MutPlayer): void {
   p.zones.library = seededShuffle(p.zones.library, d.seed, d.shuffles++);
   d.looks = d.looks.filter((l) => l.library !== p.seat);
+  renumberLibrary(d, p.seat);
+}
+
+/** Face down in exile, the card remembers who exiled it (CR 708.5); anywhere else it forgets. */
+function withExiler(card: TableCard, zone: TableZone, actor: number): TableCard {
+  const { exiledBy, ...rest } = card;
+  return zone === "exile" && card.faceDown ? { ...rest, exiledBy: exiledBy ?? actor } : rest;
+}
+
+/** CR 708.9: shows a face-down card to everyone as it leaves the battlefield, or the stack other than by resolving. */
+function reveal(d: Draft, card: TableCard): void {
+  d.revealed = [...d.revealed, { owner: card.owner, face: { ...card.face } }].slice(-REVEAL_LIMIT);
 }
 
 const FACE_DOWN_ZONES: readonly TableZone[] = ["battlefield", "exile", "stack"];
@@ -276,6 +318,8 @@ function move(ctx: Ctx, cards: unknown, to: Destination, faceDown: unknown): boo
   }
   const moving = new Set(sources.map((f) => f.card.id));
   const cursor = new Map<TableCard[], number | "last">();
+  const refilled = new Set<number>();
+  let revealed = false;
   for (const f of sources) {
     const old = f.card;
     // CR 110.2: a permanent's controller is the player under whose control it entered; a spell resolving or a
@@ -291,21 +335,30 @@ function move(ctx: Ctx, cards: unknown, to: Destination, faceDown: unknown): boo
       FACE_DOWN_ZONES.includes(dest) && ((faceDown as boolean | undefined) ?? (keepsFace && old.faceDown));
     let next: TableCard;
     if (!changesZone) {
-      next = { ...old, controller, faceDown: down };
+      next = withExiler({ ...old, controller, faceDown: down }, dest, ctx.actor);
     } else {
+      if (old.faceDown && (f.zone === "battlefield" || (f.zone === "stack" && dest !== "battlefield"))) {
+        reveal(d, old);
+        revealed = true;
+      }
       if (f.zone === "battlefield") detachFrom(d, old.id, moving);
       // CR 111.7, 704.5d: a token that leaves the battlefield ceases to exist.
       if (old.token && dest !== "battlefield") continue;
       // CR 400.7: a card that changes zones is a new object, with no memory of its past.
-      next = {
-        ...old,
-        id: d.nextId++,
-        controller,
-        tapped: false,
-        faceDown: down,
-        counters: {},
-        attachedTo: null,
-      };
+      const { exiledBy: _past, ...card } = old;
+      next = withExiler(
+        {
+          ...card,
+          id: d.nextId++,
+          controller,
+          tapped: false,
+          faceDown: down,
+          counters: {},
+          attachedTo: null,
+        },
+        dest,
+        ctx.actor,
+      );
       // CR 903.8: casting a commander from the command zone raises its tax.
       if (old.commander !== null && f.zone === "command" && dest === "stack") {
         const casts = (d.players[old.owner] as MutPlayer).commanderCasts;
@@ -316,8 +369,11 @@ function move(ctx: Ctx, cards: unknown, to: Destination, faceDown: unknown): boo
     const at = start === "last" ? target.length : Math.min(start, target.length);
     target.splice(at, 0, next);
     cursor.set(target, start === "last" ? "last" : at + 1);
+    if (dest === "library") refilled.add(next.owner);
   }
-  return sources.some((f) => f.zone === "library");
+  // A card put into a library must not be recognisable there by its id.
+  for (const seat of refilled) renumberLibrary(d, seat);
+  return revealed || sources.some((f) => f.zone === "library");
 }
 
 function attach(ctx: Ctx, card: unknown, to: unknown): void {
@@ -374,10 +430,12 @@ function run(ctx: Ctx, a: TableAction): boolean {
       return true;
     case "look": {
       const p = ownSeat(ctx, a.player);
-      const lib = p.zones.library;
-      const count = a.count === "all" ? lib.length : a.count;
+      const count = a.count === "all" ? p.zones.library.length : a.count;
       if (!isInt(count, 0, Number.MAX_SAFE_INTEGER)) refuse("bad-action");
       d.looks = d.looks.filter((l) => !(l.viewer === ctx.actor && l.library === p.seat));
+      // Fresh ids as a look starts, so the looker cannot match them with ids seen before.
+      if (count > 0) renumberLibrary(d, p.seat);
+      const lib = p.zones.library;
       if (count > 0)
         d.looks.push({
           viewer: ctx.actor,
@@ -399,7 +457,7 @@ function run(ctx: Ctx, a: TableAction): boolean {
     case "face": {
       if (typeof a.faceDown !== "boolean") refuse("bad-action");
       for (const f of idList(a.cards).map((id) => touch(ctx, id, FACE_DOWN_ZONES))) {
-        replace(d, f, { ...f.card, faceDown: a.faceDown });
+        replace(d, f, withExiler({ ...f.card, faceDown: a.faceDown }, f.zone, ctx.actor));
       }
       return false;
     }

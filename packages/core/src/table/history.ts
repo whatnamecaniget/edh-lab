@@ -73,12 +73,14 @@ export function tableChange(before: TableState, after: Omit<TableState, "undo">)
   });
   const stack = pileChange(before.stack, after.stack);
   const looksChanged = !sameJson(before.looks, after.looks);
+  const revealedChanged = !sameJson(before.revealed, after.revealed);
   return {
     shuffles: before.shuffles,
     turn: before.turn,
     active: before.active,
     ...(stack && { stack }),
     ...(looksChanged && { looks: before.looks }),
+    ...(revealedChanged && { revealed: before.revealed }),
     players,
   };
 }
@@ -93,6 +95,7 @@ export function revert(state: TableState, change: TableChange): TableState {
     active: change.active,
     stack: revertPile(state.stack, change.stack),
     looks: change.looks ?? state.looks,
+    revealed: change.revealed ?? state.revealed,
     players: state.players.map((p) => {
       const c = bySeat.get(p.seat);
       if (!c) return p;

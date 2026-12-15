@@ -11,7 +11,7 @@ import type {
 
 /**
  * What `viewer` may see (CR 400.2): no library order, no other player's hand, no face of a face-down card the
- * viewer does not control (CR 708.5; face-down exile shows to its owner), no seed and no undo history. A
+ * viewer does not control (CR 708.5; face-down exile shows to the player who exiled it), no seed and no undo history. A
  * library shows its size, plus the cards the viewer is looking at: after a look at the top N in library order
  * (the viewer saw it), after a search sorted by name. Any number that is not a seat views as a spectator. The
  * result shares nothing mutable with `state`.
@@ -21,7 +21,13 @@ import type {
  */
 export function viewFor(state: TableState, viewer: number): TableView {
   const card = (c: TableCard, zone: TableZone): CardView => {
-    const side = zone === "battlefield" || zone === "stack" ? c.controller : c.owner;
+    // CR 708.5: a face-down card shows to its controller; in exile, to the player who exiled it.
+    const side =
+      zone === "battlefield" || zone === "stack"
+        ? c.controller
+        : zone === "exile"
+          ? (c.exiledBy ?? c.owner)
+          : c.owner;
     const shown = !c.faceDown || side === viewer;
     return {
       id: c.id,
@@ -70,6 +76,7 @@ export function viewFor(state: TableState, viewer: number): TableView {
     firstPlayer: state.firstPlayer,
     players: state.players.map(player),
     stack: pile(state.stack, "stack"),
+    revealed: state.revealed.map((r) => ({ owner: r.owner, face: { ...r.face } })),
     undo: last ? { actor: last.actor, type: last.type } : null,
   };
 }

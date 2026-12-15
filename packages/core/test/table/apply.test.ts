@@ -48,8 +48,10 @@ describe("apply: determinism", () => {
     const once = ok(s, { type: "shuffle" }, 0);
     expect(names(nth(once.players, 0).zones.library)).not.toEqual(names(nth(s.players, 0).zones.library));
     const back = ok(once, { type: "undo" }, 0, true);
-    expect(back).toEqual(s);
-    expect(ok(back, { type: "shuffle" }, 0)).toEqual(once);
+    // Undo restores everything but nextId (ids only grow); a shuffle again gives the same order, new ids.
+    expect({ ...back, nextId: 0 }).toEqual({ ...s, nextId: 0 });
+    const again = ok(back, { type: "shuffle" }, 0);
+    expect(names(nth(again.players, 0).zones.library)).toEqual(names(nth(once.players, 0).zones.library));
   });
 });
 
@@ -119,14 +121,17 @@ describe("apply: who may act", () => {
     const top = nth(nth(s.players, 0).zones.library, 0).id;
     expect(refused(s, { type: "move", cards: [top], to: { zone: "hand" } }, 0)).toBe("no-card");
     const looking = ok(s, { type: "look", count: "all" }, 0);
-    const moved = ok(looking, { type: "move", cards: [top], to: { zone: "hand" } }, 0);
+    // The look handed out fresh ids: the old one is gone, the card is found under its new id.
+    expect(refused(looking, { type: "move", cards: [top], to: { zone: "hand" } }, 0)).toBe("no-card");
+    const topNow = nth(nth(looking.players, 0).zones.library, 0).id;
+    const moved = ok(looking, { type: "move", cards: [topNow], to: { zone: "hand" } }, 0);
     expect(nth(nth(moved.players, 0).zones.hand, -1).face).toEqual(
       nth(nth(s.players, 0).zones.library, 0).face,
     );
     // A shuffle ends the look.
     const shuffled = ok(looking, { type: "shuffle" }, 0);
     expect(shuffled.looks).toEqual([]);
-    expect(refused(shuffled, { type: "move", cards: [top], to: { zone: "hand" } }, 0)).toBe("no-card");
+    expect(refused(shuffled, { type: "move", cards: [topNow], to: { zone: "hand" } }, 0)).toBe("no-card");
   });
 });
 

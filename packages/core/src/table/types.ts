@@ -42,6 +42,17 @@ export interface TableCard {
   readonly counters: Readonly<Record<string, number>>;
   /** Id of the permanent this one is attached to (Aura, Equipment, Fortification), or null. */
   readonly attachedTo: number | null;
+  /**
+   * Face down in exile only: the player who exiled it, who may look at it (hideaway, foretell, Gonti). CR 708.5
+   * lets nobody else see it, its owner included.
+   */
+  readonly exiledBy?: number;
+}
+
+/** A card shown to every player (CR 708.9: a face-down card leaving the battlefield or the stack). */
+export interface TableReveal {
+  readonly owner: number;
+  readonly face: TableFace;
 }
 
 export type Zones = Readonly<Record<PlayerZone, readonly TableCard[]>>;
@@ -110,6 +121,8 @@ export interface TableChange {
   readonly stack?: PileChange;
   /** The looks before the action, when they changed. */
   readonly looks?: readonly TableLook[];
+  /** The reveals before the action, when they changed. */
+  readonly revealed?: readonly TableReveal[];
   readonly players: readonly PlayerChange[];
 }
 
@@ -137,6 +150,11 @@ export interface TableState {
   /** Top of the stack is the last card. */
   readonly stack: readonly TableCard[];
   readonly looks: readonly TableLook[];
+  /**
+   * Public reveals, most recent last, at most `REVEAL_LIMIT`. Face and owner only: never the card's id, since
+   * a revealed card may now be in a hidden zone.
+   */
+  readonly revealed: readonly TableReveal[];
   /** Most recent last; at most `UNDO_LIMIT` entries. */
   readonly undo: readonly UndoEntry[];
 }
@@ -286,6 +304,8 @@ export interface TableView {
   firstPlayer: number;
   players: PlayerView[];
   stack: CardView[];
+  /** Cards revealed to everyone (CR 708.9), most recent last; no ids. */
+  revealed: TableReveal[];
   /** What undo would take back, or null. */
   undo: { actor: number; type: TableAction["type"] } | null;
 }

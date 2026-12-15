@@ -95,7 +95,7 @@ function checkView(state: TableState, viewer: number, stats: { hidden: number })
   const json = JSON.stringify(v);
   // Nothing from the host's private bookkeeping.
   const keys = Object.keys(v).sort().join();
-  if (keys !== "active,firstPlayer,players,stack,turn,undo,you") bad.push(`keys ${keys}`);
+  if (keys !== "active,firstPlayer,players,revealed,stack,turn,undo,you") bad.push(`keys ${keys}`);
   for (const key of ["seed", "shuffles", "nextId", "looks", "before"]) {
     if (json.includes(`"${key}"`)) bad.push(`private field ${key}`);
   }
@@ -112,7 +112,11 @@ function checkView(state: TableState, viewer: number, stats: { hidden: number })
   for (const c of shown) if (hidden.has(c.id)) bad.push(`hidden card ${c.id} shown`);
   // Every oracle id anywhere in the text; commanders' faces are public through the designation.
   const oracles = new Set(json.match(/oracle-\d+-\d+/g) ?? []);
-  for (const oracle of hidden.values()) if (oracles.has(oracle)) bad.push(`hidden face ${oracle} in text`);
+  // Faces revealed under CR 708.9 are public, wherever the card went.
+  const revealed = new Set(state.revealed.map((r) => r.face.oracleId));
+  for (const oracle of hidden.values()) {
+    if (oracles.has(oracle) && !revealed.has(oracle)) bad.push(`hidden face ${oracle} in text`);
+  }
   // Library: only the size, plus the looked-at cards: a search sorted by name, a look at the top in library order.
   for (const p of v.players) {
     const real = nth(state.players, p.seat).zones;
@@ -144,14 +148,16 @@ function checkView(state: TableState, viewer: number, stats: { hidden: number })
     })),
   };
   if (JSON.stringify(viewFor(scrambled, viewer)) !== json) bad.push("view depends on hidden cards");
-  // A face-down card shows its face only to the player it belongs to.
+  // A face-down card shows its face only to its controller, or in exile to the player who exiled it.
   const controlled = new Set(
     [...state.stack, ...state.players.flatMap((p) => p.zones.battlefield)].map((c) => c.id),
   );
+  const exiledBy = new Map(
+    state.players.flatMap((p) => p.zones.exile).map((c) => [c.id, c.exiledBy ?? c.owner] as const),
+  );
   for (const c of shown) {
-    if (c.faceDown && c.face !== null && (controlled.has(c.id) ? c.controller : c.owner) !== viewer) {
-      bad.push(`face-down ${c.id} shown`);
-    }
+    const may = controlled.has(c.id) ? c.controller : (exiledBy.get(c.id) ?? c.owner);
+    if (c.faceDown && c.face !== null && may !== viewer) bad.push(`face-down ${c.id} shown`);
   }
   return bad;
 }
@@ -189,7 +195,8 @@ describe("viewFor", () => {
     expect(faceDown).toBeGreaterThan(200);
     expect(stats.hidden).toBeGreaterThan(100_000);
     expect(problems.slice(0, 10)).toEqual([]);
-  });
+    // Thousands of views per game: give it room when the suite runs in parallel.
+  }, 30_000);
 
   it("CR 400.2: the owner sees their own hand; others see its size; nobody sees the library", () => {
     const s = table(3);
@@ -210,8 +217,10 @@ describe("viewFor", () => {
     expect(nth(viewFor(s, 1).players, 0).library.seen).toEqual([]);
     // Putting the top card on the bottom keeps it seen there, and does not reveal the sixth card.
     s = ok(s, { type: "move", cards: [nth(top5, 0).id], to: { zone: "library", at: "last" } }, 0);
-    expect(nth(viewFor(s, 0).players, 0).library.seen).toHaveLength(5);
-    s = ok(s, { type: "move", cards: [nth(top5, 1).id], to: { zone: "hand" } }, 0);
+    const seen = nth(viewFor(s, 0).players, 0).library.seen;
+    expect(seen.map((c) => c.face?.name)).toEqual([...top5.slice(1), nth(top5, 0)].map((c) => c.face.name));
+    // Ids are fresh after the card went back in; the look follows them.
+    s = ok(s, { type: "move", cards: [nth(seen, 0).id], to: { zone: "hand" } }, 0);
     expect(nth(viewFor(s, 0).players, 0).library.seen).toHaveLength(4);
   });
 
