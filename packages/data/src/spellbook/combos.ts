@@ -7,20 +7,28 @@ export const SPELLBOOK_PAGE_SIZE = 100;
 /** Keep only the most popular combos (the list is ordered by -popularity); sized so combos.json.gz stays well under 3 MB. */
 export const MAX_COMBOS = 10_000;
 
-/** Subset of the Spellbook backend `Variant` object that we read. */
+/** Where a piece must be and in what state; shared by `uses` and `requires`. */
+interface SpellbookPlacement {
+  zoneLocations?: string[];
+  battlefieldCardState?: string;
+  exileCardState?: string;
+  graveyardCardState?: string;
+  libraryCardState?: string;
+  mustBeCommander?: boolean;
+  /** Copies needed (1 if absent). */
+  quantity?: number;
+}
+
+/**
+ * Subset of the Spellbook backend `Variant` object that we read. Checked against the live API on 2026-12-15:
+ * `uses[].quantity` and `requires[]` ({ quantity, template: { name, scryfallQuery }, zoneLocations, ... }).
+ */
 export interface SpellbookVariant {
   id: string;
   status?: string;
-  uses?: {
-    card?: { name?: string; oracleId?: string | null };
-    zoneLocations?: string[];
-    battlefieldCardState?: string;
-    exileCardState?: string;
-    graveyardCardState?: string;
-    libraryCardState?: string;
-    mustBeCommander?: boolean;
-    quantity?: number;
-  }[];
+  uses?: (SpellbookPlacement & { card?: { name?: string; oracleId?: string | null } })[];
+  /** Cards described by a template ("Persist Creature") rather than named: any card that fits. */
+  requires?: (SpellbookPlacement & { template?: { name?: string; scryfallQuery?: string } })[];
   produces?: { feature?: { name?: string } }[];
   identity?: string;
   popularity?: number | null;
@@ -45,11 +53,27 @@ export interface ComboCard {
   /** Required card state text, e.g. "tapped", when present. */
   state?: string;
   commander?: true;
+  /** Copies needed, only when more than one (a singleton deck rarely allows it, CR 903.5b). */
+  qty?: number;
+}
+
+/** An extra piece described by a template ("Persist Creature"), not a named card. */
+export interface ComboRequirement {
+  /** Template name, e.g. "Creature with Morph or Megamorph" (<= 120 chars). */
+  name: string;
+  /** Copies needed, only when more than one. */
+  qty?: number;
+  zone?: string;
+  state?: string;
+  /** The template must be your commander. */
+  commander?: true;
 }
 
 export interface Combo {
   id: string;
   cards: ComboCard[];
+  /** Extra pieces beyond the named cards; absent when there are none. */
+  requires?: ComboRequirement[];
   produces: string[];
   /** WUBRG-ordered colour identity, "" = colourless. */
   identity: string;
@@ -63,6 +87,7 @@ export interface Combo {
 
 const MAX_PREREQ = 300;
 const MAX_STEPS = 600;
+const MAX_REQUIREMENT = 120;
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const clean = (s: string | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
@@ -78,6 +103,21 @@ export function normaliseIdentity(raw: string | undefined): string {
         .join("");
 }
 
+/** Zone, state, commander flag and a quantity above one, in the compact shape. */
+function placement(p: SpellbookPlacement): Pick<ComboCard, "zone" | "state" | "commander" | "qty"> {
+  const out: Pick<ComboCard, "zone" | "state" | "commander" | "qty"> = {};
+  if (p.zoneLocations?.length) out.zone = p.zoneLocations.join("");
+  const state =
+    clean(p.battlefieldCardState) ||
+    clean(p.graveyardCardState) ||
+    clean(p.exileCardState) ||
+    clean(p.libraryCardState);
+  if (state) out.state = state;
+  if (p.mustBeCommander) out.commander = true;
+  if (typeof p.quantity === "number" && Number.isInteger(p.quantity) && p.quantity > 1) out.qty = p.quantity;
+  return out;
+}
+
 /** Returns null for variants that are not legal in Commander or are malformed. */
 export function parseVariant(v: SpellbookVariant): Combo | null {
   if (!v.id) return null;
@@ -88,20 +128,19 @@ export function parseVariant(v: SpellbookVariant): Combo | null {
     if (!name) return null;
     const c: ComboCard = { name };
     if (u.card?.oracleId) c.oracleId = u.card.oracleId;
-    if (u.zoneLocations?.length) c.zone = u.zoneLocations.join("");
-    const state =
-      clean(u.battlefieldCardState) ||
-      clean(u.graveyardCardState) ||
-      clean(u.exileCardState) ||
-      clean(u.libraryCardState);
-    if (state) c.state = state;
-    if (u.mustBeCommander) c.commander = true;
-    cards.push(c);
+    cards.push(Object.assign(c, placement(u)));
   }
   if (cards.length === 0) return null;
+  const requires: ComboRequirement[] = [];
+  for (const r of v.requires ?? []) {
+    const name = clean(r.template?.name);
+    if (!name) return null;
+    requires.push({ name: clip(name, MAX_REQUIREMENT), ...placement(r) });
+  }
   const combo: Combo = {
     id: v.id,
     cards,
+    ...(requires.length > 0 ? { requires } : {}),
     produces: (v.produces ?? []).map((p) => p.feature?.name).filter((n): n is string => !!n),
     identity: normaliseIdentity(v.identity),
   };

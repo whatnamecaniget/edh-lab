@@ -195,6 +195,28 @@ describe("rankCommanders on the real-data sample", () => {
     ]);
   });
 
+  it("CR 903.3: Krenko's combo is ready with Krenko owned, and names Krenko to buy without him", () => {
+    const name = "Krenko, Mob Boss + Skirk Prospector + Goblin Warchief";
+    const find = (r: RankedCommander) =>
+      r.breakdown.combos.complete.find((c) => c.pieces.join(" + ") === name);
+    const owned = find(byName("Krenko, Mob Boss"));
+    expect(owned).toMatchObject({ ready: true, commanderToBuy: [], extras: [] });
+    expect(owned?.have).toEqual(["Krenko, Mob Boss", "Skirk Prospector", "Goblin Warchief"]);
+    const krenko = card("Krenko, Mob Boss");
+    const without = rankCommanders(
+      collection.filter((c) => c.oid !== krenko.oid),
+      sample.cards,
+      sample.edhrec,
+      sample.combos,
+      sample.roles,
+    ).find((r) => r.name === "Krenko, Mob Boss");
+    const combo = without && find(without);
+    expect(combo?.ready).toBe(false);
+    expect(combo?.missing).toEqual([]);
+    expect(combo?.commanderToBuy.map((m) => m.name)).toEqual(["Krenko, Mob Boss"]);
+    expect(without?.breakdown.combos.readyCount).toBe(0);
+  });
+
   it("prices the missing high-inclusion cards (Edgar: Bloodline Keeper is missing)", () => {
     const edgar = byName("Edgar Markov");
     const missing = edgar.breakdown.cost.cards.map((c) => c.name);

@@ -26,9 +26,14 @@
  *               contains Sol Ring is not); variants with the same piece set count once (the most
  *               popular one is shown);
  *               w_c = m_c · (2 if the commander is a piece, else 1);
- *               m_c = 1 (complete), 0.25 (1 missing), 0.1 (2 missing). The commander is always available.
+ *               m_c = 1 (complete), 0.25 (1 missing), 0.1 (2 missing). The commander is always available
+ *               to the score (cost prices it when not owned). A combo is `ready` (the only "Ready to play")
+ *               when it is complete, you own the commander if it is a piece, and it has no extras: no
+ *               Spellbook template requirement ("Persist Creature", never matched against the collection)
+ *               and no piece needed in more than one copy (CR 903.5b). Extras do not change the score.
+ *               Merged variants keep the one with the fewest extras, then the most popular.
  *   cost      = costScaleEur / (costScaleEur + scoredEur)
- *               buyEur = EUR of the missingToPrice (30) most-included list cards you do not own (inclusion
+ *               buyEur ("About X to finish") = EUR of the missingToPrice (30) most-included list cards you do not own (inclusion
  *               ≥ minPricedInclusion, default 10 %), plus the commander if not owned. A card with no known price is
  *               estimated at the median of the priced ones (so unpriced cards never look free).
  *               scoredEur = the same sum with each missing card (known or estimated) capped at maxCardEur
@@ -36,6 +41,7 @@
  *               (a EUR 160 dual land at 21 % inclusion) cannot decide a ranking; buyEur still reports it.
  *               Pricing the top N rather than only cards above a fixed inclusion keeps flat lists
  *               (five-colour "good stuff" commanders with few >40 % cards) from looking free.
+ *               It is a yardstick, not the deck builder's shopping list.
  *   viability = 0.6 · min(1, P / minNonlandPlayables) + 0.4 · mean_r min(1, R_r / target_r)
  *               P = owned nonland cards legal in the identity (not the commander, not basics);
  *               R_r = owned cards tagged r (roleTargets) in the identity; without any known role tag
@@ -78,6 +84,7 @@ import { colourMask } from "../search/values.ts";
 import { splitPairKey } from "./pair.ts";
 import type {
   ColourCoverage,
+  ComboExtra,
   ComboInput,
   ComboMatch,
   ComboMissingPiece,
@@ -326,6 +333,30 @@ interface PreparedCombo {
   missing: string[];
   /** Spellbook variants with this piece set (merged into one). */
   variants: number;
+  /** Template requirements and extra copies of `combo`. */
+  extras: ComboExtra[];
+}
+
+/** Placeholder for a requirement the (untrusted) combos file names badly; it still blocks "ready". */
+const UNNAMED_REQUIREMENT = "Another card (see Commander Spellbook)";
+
+const copiesOf = (qty: unknown): number =>
+  typeof qty === "number" && Number.isInteger(qty) && qty > 1 ? qty : 1;
+
+/** What a variant needs beyond one copy of each named piece (`names` aligned with `combo.cards`). */
+function comboExtras(combo: ComboInput, names: readonly string[]): ComboExtra[] {
+  const extras: ComboExtra[] = [];
+  combo.cards.forEach((p, i) => {
+    const qty = copiesOf(p.qty);
+    if (qty > 1) extras.push({ kind: "copies", name: names[i] ?? p.name, qty });
+  });
+  const requires: readonly unknown[] = Array.isArray(combo.requires) ? combo.requires : [];
+  for (const r of requires) {
+    const req = (typeof r === "object" && r !== null ? r : {}) as Partial<Record<string, unknown>>;
+    const name = typeof req.name === "string" && req.name.trim() ? req.name.trim() : UNNAMED_REQUIREMENT;
+    extras.push({ kind: "template", name, qty: copiesOf(req.qty), commander: req.commander === true });
+  }
+  return extras;
 }
 
 /** Resolves pieces to oracle ids and keeps combos within reach (≤ max missing, one more if the commander may cover it). */
@@ -355,6 +386,7 @@ function prepareCombos(
   const bySet = new Map<string, PreparedCombo>();
   for (const combo of combos) {
     const oids: string[] = [];
+    const pieceNames: string[] = [];
     let needsCommander: string | undefined;
     let mask = colourMask(combo.identity);
     let ok = combo.cards.length > 0;
@@ -365,6 +397,7 @@ function prepareCombos(
         ok = false;
         break;
       }
+      pieceNames.push(f.card.name);
       if (!oids.includes(oid)) oids.push(oid);
       if (p.commander) {
         // Two required commanders (a partner pair) can never be met by one commander: skip.
@@ -379,17 +412,32 @@ function prepareCombos(
     if (!ok) continue;
     const missing = oids.filter((o) => !owned.has(o));
     if (missing.length > cfg.maxMissingComboPieces + 1) continue;
-    // Spellbook lists many variants of one piece set (different results or steps): keep one, the most
-    // popular (then lowest id), and count the others.
+    // Spellbook lists many variants of one piece set (different results, steps or extra requirements): keep
+    // one, the one with the fewest extras (so the pieces alone can make it ready), then the most popular
+    // (then lowest id), and count the others.
+    const extras = comboExtras(combo, pieceNames);
     const key = `${[...oids].sort(cmp).join("|")}#${needsCommander ?? ""}`;
     const prev = bySet.get(key);
     if (prev) {
       prev.variants++;
-      if (byPopularity(combo, prev.combo) < 0) prev.combo = combo;
+      const better = extras.length - prev.extras.length || byPopularity(combo, prev.combo);
+      if (better < 0) {
+        prev.combo = combo;
+        prev.extras = extras;
+      }
       continue;
     }
     const names = oids.map((o) => facts(o)?.card.name ?? o);
-    const prepared: PreparedCombo = { combo, oids, names, mask, needsCommander, missing, variants: 1 };
+    const prepared: PreparedCombo = {
+      combo,
+      oids,
+      names,
+      mask,
+      needsCommander,
+      missing,
+      variants: 1,
+      extras,
+    };
     bySet.set(key, prepared);
     out.push(prepared);
   }
@@ -529,6 +577,7 @@ function scoreCombos(
   const near: ComboMatch[] = [];
   const completeW: number[] = [];
   let nearW = 0;
+  let readyCount = 0;
   // Relevant combos contain the commander or a positive-synergy list card: gather them from the piece
   // index, in prepared order (most popular first).
   const synergetic = (oid: string): boolean => (listed.get(oid) ?? 0) > 0;
@@ -553,13 +602,18 @@ function scoreCombos(
       for (const o of p.oids) if (synergetic(o)) onPlan++;
       if (onPlan < Math.min(2, p.oids.length)) continue;
     }
+    // For the score the commander is always available (cost prices it when not owned); for "ready" it is not.
     const missingOids = usesCommander ? p.missing.filter((o) => !cmdOids.has(o)) : p.missing;
     if (missingOids.length > ctx.cfg.maxMissingComboPieces) continue;
-    const missing: ComboMissingPiece[] = missingOids.map((oid) => ({
+    const toPiece = (oid: string): ComboMissingPiece => ({
       oid,
       name: ctx.facts(oid)?.card.name ?? oid,
       eur: ctx.price(oid),
-    }));
+    });
+    const missing = missingOids.map(toPiece);
+    const commanderToBuy = p.missing.filter((o) => cmdOids.has(o)).map(toPiece);
+    const ready = missing.length === 0 && commanderToBuy.length === 0 && p.extras.length === 0;
+    if (ready) readyCount++;
     const missingEur = missing.some((m) => m.eur === null)
       ? null
       : missing.reduce((sum, m) => sum + (m.eur ?? 0), 0);
@@ -571,7 +625,11 @@ function scoreCombos(
       pieces: p.names,
       produces: [...p.combo.produces],
       usesCommander,
+      have: p.names.filter((_, k) => ctx.owned.has(p.oids[k] as string)),
       missing,
+      commanderToBuy,
+      extras: p.extras.map((e) => ({ ...e })),
+      ready,
       missingEur,
       weight,
       variants: p.variants,
@@ -584,7 +642,12 @@ function scoreCombos(
   completeW.sort((a, b) => b - a);
   const raw =
     completeW.slice(0, ctx.cfg.comboTopN).reduce((s, w) => s + w, 0) + NEAR_CAP * (1 - Math.exp(-nearW));
-  complete.sort((a, b) => Number(b.usesCommander) - Number(a.usesCommander) || byPopularity(a, b));
+  complete.sort(
+    (a, b) =>
+      Number(b.ready) - Number(a.ready) ||
+      Number(b.usesCommander) - Number(a.usesCommander) ||
+      byPopularity(a, b),
+  );
   near.sort(
     (a, b) =>
       a.missing.length - b.missing.length ||
@@ -595,6 +658,7 @@ function scoreCombos(
     score: 1 - Math.exp(-raw / ctx.cfg.comboSaturation),
     raw,
     completeCount: complete.length,
+    readyCount,
     nearCount: near.length,
     complete: complete.slice(0, ctx.cfg.maxListed),
     near: near.slice(0, ctx.cfg.maxListed),
@@ -777,6 +841,8 @@ function scoreCost(
     maxCardEur: cap,
     missingStaplesEur,
     missingCount: priced.length,
+    maxPriced: cfg.missingToPrice,
+    minInclusion: cfg.minPricedInclusion,
     unpricedCount,
     estimatedEur,
     cards: priced.slice(0, cfg.maxListed),

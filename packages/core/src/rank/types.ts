@@ -57,12 +57,25 @@ export interface ComboPieceInput {
   oracleId?: string;
   /** The combo needs this card to be your commander. */
   commander?: boolean;
+  /** Copies needed, when more than one (Commander is singleton, CR 903.5b). */
+  qty?: number;
+}
+
+/** An extra piece Spellbook describes by a template ("Persist Creature"): any card that fits. */
+export interface ComboRequirementInput {
+  name: string;
+  /** Copies needed; 1 if absent. */
+  qty?: number;
+  /** The template must be your commander. */
+  commander?: boolean;
 }
 
 /** One Commander Spellbook variant from `combos.json.gz`. */
 export interface ComboInput {
   id: string;
   cards: readonly ComboPieceInput[];
+  /** Extra pieces beyond the named cards (older data has none). */
+  requires?: readonly ComboRequirementInput[];
   produces: readonly string[];
   /** WUBRG order, "" = colourless. */
   identity: ColourString;
@@ -153,16 +166,34 @@ export interface ComboMissingPiece {
   eur: number | null;
 }
 
+/**
+ * Something the named pieces do not cover. A template is any card that fits ("Persist Creature"), not checked
+ * against the collection; copies means the combo needs more than one of a card, which a singleton deck allows
+ * only for cards that say so (CR 903.5b).
+ */
+export type ComboExtra =
+  | { kind: "template"; name: string; qty: number; commander: boolean }
+  | { kind: "copies"; name: string; qty: number };
+
 export interface ComboMatch {
   id: string;
   /** Piece names, in Spellbook order. */
   pieces: string[];
   produces: string[];
   popularity?: number;
-  /** The commander is one of the pieces (it is always available, owned or not). */
+  /** The commander is one of the pieces (for the score it is always available, owned or not). */
   usesCommander: boolean;
+  /** Pieces you own, in Spellbook order (the commander only when you own it). */
+  have: string[];
+  /** Pieces you would need to buy, the commander excluded (see commanderToBuy). */
   missing: ComboMissingPiece[];
-  /** EUR to buy the missing pieces; null if any missing piece has no price. 0 when complete. */
+  /** The commander, when it is a piece of this combo and you do not own it. */
+  commanderToBuy: ComboMissingPiece[];
+  /** Template requirements and extra copies; shown with the combo, never treated as owned. */
+  extras: ComboExtra[];
+  /** You can play it now: every piece owned (the commander too), no extras. Only this earns "Ready to play". */
+  ready: boolean;
+  /** EUR to buy the missing pieces (not the commander); null if any missing piece has no price. 0 when complete. */
   missingEur: number | null;
   /** This combo's weight; complete combos: the comboTopN largest weights sum into the raw combo score; near-misses are capped below 1 (see rank.ts). */
   weight: number;
@@ -203,7 +234,10 @@ export interface CommanderBreakdown {
     score: number;
     /** Top complete-combo weights plus the capped near-miss term (see rank.ts). */
     raw: number;
+    /** Pieces all available, the commander counted as available (what the score uses). */
     completeCount: number;
+    /** Complete combos that are also `ready`: commander owned, no extra requirement, one copy each. */
+    readyCount: number;
     nearCount: number;
     complete: ComboMatch[];
     near: ComboMatch[];
@@ -223,6 +257,10 @@ export interface CommanderBreakdown {
     missingStaplesEur: number;
     /** Missing cards priced (at most missingToPrice). */
     missingCount: number;
+    /** missingToPrice: the most missing cards priced. */
+    maxPriced: number;
+    /** minPricedInclusion: missing cards below this EDHREC inclusion % are not priced. */
+    minInclusion: number;
     /** Priced cards (and the commander) with no known price. */
     unpricedCount: number;
     /** unpricedCount x the median known price of the priced cards. */
