@@ -290,6 +290,114 @@ describe("corpus: trigger events (T-182a)", () => {
     expect(hand(s, 0).length).toBe(before);
   });
 
+  it("CR 601.2i, 605.1b: a trigger set off while paying for a spell (Fertile Ground's land) waits and goes on the stack above it", () => {
+    let s = board([
+      G({
+        hand: ["Llanowar Elves"],
+        battlefield: ["Forest", "Fertile Ground"],
+        attach: [["Fertile Ground", "Forest"]],
+        autoPass: false,
+      }),
+      R(),
+    ]);
+    s = cast(s, 0, "Llanowar Elves");
+    s = settleTriggers(s);
+    expect(stackNames(s)).toEqual(["Llanowar Elves", "Fertile Ground"]);
+  });
+
+  it("CR 601.2i: casting is not refused when paying sets off reminders (Psychic Venom, Zhur-Taa Druid, an opponent's Heartbeat of Spring)", () => {
+    let s = board([
+      G({
+        hand: ["Llanowar Elves", "Grizzly Bears"],
+        battlefield: ["Forest", "Psychic Venom", "Zhur-Taa Druid"],
+        attach: [["Psychic Venom", "Forest"]],
+        autoPass: false,
+      }),
+      R({ battlefield: ["Heartbeat of Spring"] }),
+    ]);
+    s = cast(s, 0, "Grizzly Bears");
+    s = settleTriggers(s);
+    const names = stackNames(s);
+    expect(names[0]).toBe("Grizzly Bears");
+    expect(names).toEqual(expect.arrayContaining(["Psychic Venom", "Zhur-Taa Druid", "Heartbeat of Spring"]));
+  });
+
+  it("CR 605.4a: Utopia Sprawl's colour, chosen by hand, isn't recorded: its trigger goes on the stack to be resolved by hand, not lost", () => {
+    let s = board([
+      G({ battlefield: ["Forest", "Utopia Sprawl"], attach: [["Utopia Sprawl", "Forest"]], autoPass: false }),
+      R(),
+    ]);
+    s = activate(s, 0, "Forest", 0);
+    expect((s.pools[0]?.units ?? []).map((u) => u.type)).toEqual(["G"]);
+    expect(stackNames(s)).toEqual(["Utopia Sprawl"]);
+    s = resolveAll(s);
+    const w = decision(s, "manual");
+    expect(w.kind === "manual" && w.text).toMatch(/chosen color/);
+  });
+
+  it("CR 701.23a: Search library, stop looking, search again in one manual window is one search", () => {
+    let s = board([G({ autoPass: false }), W({ battlefield: ["Archivist of Oghma"] })]);
+    s = submit(s, 0, { type: "requestManual" });
+    s = byHand(s, 0, { type: "look", count: "all" });
+    s = byHand(s, 0, { type: "look", count: 0 });
+    s = byHand(s, 0, { type: "look", count: "all" });
+    s = submit(s, 0, { type: "answerDecision", decision: decision(s, "manual").id, answer: { done: true } });
+    s = drain(s);
+    expect(life(s, 1)).toBe(41);
+  });
+
+  it("CR 701.23a: a search by hand while resolving a spell by hand counts, and so does the next window's", () => {
+    let s = board([
+      R({
+        hand: ["Relentless Assault"],
+        battlefield: ["Mountain", "Mountain", "Mountain", "Mountain"],
+        autoPass: false,
+      }),
+      W({ battlefield: ["Archivist of Oghma"] }),
+    ]);
+    s = cast(s, 0, "Relentless Assault");
+    s = resolveAll(s);
+    const w = decision(s, "manual");
+    expect(w.kind === "manual" && w.reason).toBe("resolve");
+    s = byHand(s, 0, { type: "look", count: "all" });
+    s = submit(s, 0, { type: "answerDecision", decision: w.id, answer: { done: true } });
+    // Relentless Assault's extra combat is another window by hand.
+    for (let i = 0; i < 3 && manuals(s).length > 0; i++)
+      s = submit(s, 0, {
+        type: "answerDecision",
+        decision: decision(s, "manual").id,
+        answer: { done: true },
+      });
+    s = drain(s);
+    expect(life(s, 1)).toBe(41);
+    s = submit(s, 0, { type: "requestManual" });
+    s = byHand(s, 0, { type: "look", count: "all" });
+    s = submit(s, 0, { type: "answerDecision", decision: decision(s, "manual").id, answer: { done: true } });
+    s = drain(s);
+    expect(life(s, 1)).toBe(42);
+  });
+
+  it("CR 601.2i, 119.4: paying life for a spell (Gitaxian Probe's Phyrexian mana) with Exquisite Blood out: the trigger waits until it is cast", () => {
+    let s = board([
+      W({ hand: ["Gitaxian Probe"], autoPass: false }),
+      B({ battlefield: ["Exquisite Blood"] }),
+    ]);
+    s = cast(s, 0, "Gitaxian Probe", { targets: { t0: [{ player: 1 }] } });
+    expect(life(s, 0)).toBe(38);
+    s = drain(s);
+    expect(life(s, 1)).toBe(42);
+  });
+
+  it("CR 605.4a: Panharmonicon changes only enters triggers: Wild Growth's extra mana still comes at once", () => {
+    let s = board([
+      G({ battlefield: ["Forest", "Wild Growth", "Panharmonicon"], attach: [["Wild Growth", "Forest"]] }),
+      R(),
+    ]);
+    s = activate(s, 0, "Forest", 0);
+    expect((s.pools[0]?.units ?? []).map((u) => u.type)).toEqual(["G", "G"]);
+    expect(stackNames(s)).toEqual([]);
+  });
+
   it("CR 605.1b: Crypt Ghast: paying for a spell with Swamps adds an additional {B} for each", () => {
     let s = board([B({ hand: ["Demonic Tutor"], battlefield: ["Swamp", "Swamp", "Crypt Ghast"] }), R()]);
     s = cast(s, 0, "Demonic Tutor");

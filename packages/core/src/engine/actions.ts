@@ -212,6 +212,22 @@ function carryOut(
   return { cost, tapped: live, sacrificed: sac, life: lose, mana: letters(plan.spent.map((s) => s.type)) };
 }
 
+/** Takes the triggers queued after the first `keep` out of the turn state, to be put back by releaseTriggers. */
+function holdTriggers(c: Ctx, keep: number): turn.PendingTrigger[] {
+  const t = turnState(c);
+  if (t.pendingTriggers.length <= keep) return [];
+  set(c, { turn: { ...t, pendingTriggers: t.pendingTriggers.slice(0, keep) } });
+  return t.pendingTriggers.slice(keep);
+}
+
+function releaseTriggers(c: Ctx, held: readonly turn.PendingTrigger[]): void {
+  if (held.length === 0) return;
+  const t = turnState(c);
+  const triggerOrders = { ...t.triggerOrders };
+  for (const x of held) delete triggerOrders[x.controller];
+  set(c, { turn: { ...t, pendingTriggers: [...t.pendingTriggers, ...held], triggerOrders } });
+}
+
 /**
  * Pays a mana cost ("{2}", "{1}{U}") for a seat from its pool and untapped mana sources (T-172: an "unless …
  * pays" or "may pay" while an effect resolves). False, with nothing changed, when it can't be paid.
@@ -474,8 +490,12 @@ export function castSpell(c: Ctx, seat: number, intent: CastIntent): void {
   // CR 601.2g-h: costs are paid (here before the card moves, which changes nothing the payment reads);
   // CR 601.2a: the card moves to the stack (the table counts a commander cast, CR 903.8).
   let payment: PaymentRecord | undefined;
+  const waiting = turnState(c).pendingTriggers.length;
   if (pay?.ok && !intent.alternativeCost && !intent.faceDown)
     payment = carryOut(c, seat, pay.plan, sources, costText(plan.cost));
+  // Triggers the payment set off (a land tapped for mana, life paid) wait until the spell is cast (CR 601.2i),
+  // then go on the stack above it; the turn module refuses a cast while triggers wait (T-182a).
+  const held = holdTriggers(c, waiting);
   const newId = c.g.table.nextId;
   tbl(
     c,
@@ -520,6 +540,7 @@ export function castSpell(c: Ctx, seat: number, intent: CastIntent): void {
       }),
     );
   }
+  releaseTriggers(c, held);
   const sid = stackIdAfter(before, turnState(c));
   const card = locate(c.g.table, newId)?.card as TableCard;
   const detail: StackDetail = {

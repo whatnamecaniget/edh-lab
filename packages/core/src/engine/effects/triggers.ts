@@ -99,22 +99,8 @@ function relation(who: "you" | "opponent" | "any" | "each", controller: string, 
   return who === "you" ? controller === player : controller !== player;
 }
 
-/** Events whose triggers static abilities like Torpor Orb or Panharmonicon change. */
-const CHECKED = new Set([
-  "enters",
-  "leaves",
-  "attacks",
-  "cast",
-  "step",
-  "combatDamage",
-  "draw",
-  "discard",
-  "search",
-  "tap",
-  "tappedForMana",
-  "counters",
-  "classLevel",
-]);
+/** Events whose triggers static abilities like Torpor Orb or Panharmonicon change (T-182a: not the newer ones). */
+const CHECKED = new Set(["enters", "leaves", "attacks", "cast", "step", "combatDamage", "draw"]);
 
 /**
  * T-182a: frequent events (every land tapped, every untap step) and the trigger kinds they can trigger. When no
@@ -684,7 +670,7 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       // CR 605.1b: "whenever enchanted land is tapped for mana" (Wild Growth), "whenever you tap a Swamp for
       // mana" (Crypt Ghast): mana abilities, resolved at once (CR 605.4a); T-182a.
       const w = locate(g.table, event.card);
-      // A source a cost also sacrificed (Treasure) is seen as it was tapped (CR 603.10a look-back).
+      // A source a cost also sacrificed (Treasure) is seen as it was tapped (last known information, CR 608.2h).
       const tapped = w?.zone === "battlefield" ? w.card : event.lki;
       if (!tapped) break;
       const obj = wobject(g, tapped, "battlefield", w?.zone === "battlefield" ? undefined : 0);

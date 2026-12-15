@@ -192,12 +192,7 @@ function tableEvents(
       if (!opts.byHand || action.count !== "all") return [];
       const library = action.player ?? actor;
       if (!Number.isInteger(library) || !isLiving(g, library)) return [];
-      // Looking again at a library already open in full is the same search, not a new one.
-      const size = g.table.players[library]?.zones.library.length ?? 0;
-      const open = g.table.looks.some(
-        (l) => l.viewer === actor && l.library === library && size > 0 && l.ids.length >= size,
-      );
-      return open ? [] : [{ kind: "search", player: actor, library }];
+      return [{ kind: "search", player: actor, library }];
     }
     default:
       return [];
@@ -215,15 +210,28 @@ export function triggersAround(c: Ctx, action: TableAction): () => void {
   // "enters" window (a shockland not paid for) is entering tapped, not becoming tapped (CR 603.2e).
   const window = c.g.decisions.find((d) => d.kind === "manual" && d.seat === c.actor);
   const entering = window?.kind === "manual" && window.reason === "enter" ? window.card?.id : undefined;
-  const events = tableEvents(c.g, action, c.actor, { discard: true, byHand: true }).flatMap((e) => {
-    if (e.kind !== "tap" || entering === undefined) return [e];
-    const cards = e.cards.filter((id) => id !== entering);
-    return cards.length > 0 ? [{ ...e, cards }] : [];
-  });
+  // One search per library per window: "Search library", "Stop looking", "Search library" is one search.
+  const searched = window?.kind === "manual" ? (window.searched ?? []) : [];
+  const events = tableEvents(c.g, action, c.actor, { discard: true, byHand: true }).flatMap(
+    (e): TriggerEvent[] => {
+      if (e.kind === "search") return searched.includes(e.library) ? [] : [e];
+      if (e.kind !== "tap" || entering === undefined) return [e];
+      const cards = e.cards.filter((id) => id !== entering);
+      return cards.length > 0 ? [{ ...e, cards }] : [];
+    },
+  );
   const nextId = c.g.table.nextId;
   const before = new Set(battlefield(c.g.table).map((card) => card.id));
   return () => {
-    for (const e of events) fireTriggers(c, e);
+    for (const e of events) {
+      if (e.kind === "search" && window)
+        set(c, {
+          decisions: c.g.decisions.map((d) =>
+            d.id === window.id && d.kind === "manual" ? { ...d, searched: [...searched, e.library] } : d,
+          ),
+        });
+      fireTriggers(c, e);
+    }
     if (action.type !== "move") return;
     if (leaving.length > 0) firedLeaving(c, leaving, action.to.zone, nextId);
     if (action.to.zone !== "battlefield" || !c.g.turn || c.g.ruleMode === "off") return;
