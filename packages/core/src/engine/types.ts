@@ -121,7 +121,44 @@ export type IntentBody =
   | { readonly type: "concede" }
   | { readonly type: "requestUndo" }
   | { readonly type: "answerUndo"; readonly accept: boolean }
-  | { readonly type: "setAutoPass"; readonly on: boolean };
+  /** The requester withdraws their undo request. */
+  | { readonly type: "cancelUndo" }
+  /**
+   * A seat that can't vote (disconnected, skipped) abstains, which declines the request. Only the host session
+   * may send it: `submit` refuses it unless `SubmitOptions.host` is true (never set it for a relayed message).
+   */
+  | { readonly type: "abstainUndo"; readonly seat: number }
+  | { readonly type: "setAutoPass"; readonly on: boolean; readonly stops?: Partial<AutoPassStops> }
+  /** Stop at this seat's next priority whatever the auto-pass settings (to reach manual or unread actions). */
+  | { readonly type: "holdPriority" };
+
+/**
+ * Where auto-pass stops for a seat (when it is on). A stop happens only at one of these points and only if the
+ * seat has something to do there (a land, a castable spell, an activatable ability).
+ */
+export interface AutoPassStops {
+  /** Your own main phases. Default on. */
+  readonly ownMain: boolean;
+  /** Something is on the stack (a spell or ability to respond to). Default on. */
+  readonly stack: boolean;
+  /** An opponent's end step. Default on. */
+  readonly opponentEndStep: boolean;
+  /** The declare attackers step of any combat with attackers. Default on. */
+  readonly attackers: boolean;
+  /** Every priority while you have something castable (the old behaviour). Default off. */
+  readonly always: boolean;
+  /** Abilities the engine can't read (resolved by hand) count as something to do. Default on. */
+  readonly manualOptions: boolean;
+}
+
+export const DEFAULT_STOPS: AutoPassStops = {
+  ownMain: true,
+  stack: true,
+  opponentEndStep: true,
+  attackers: true,
+  always: false,
+  manualOptions: true,
+};
 
 export type IntentType = IntentBody["type"];
 
@@ -169,6 +206,8 @@ export interface EffectPrompt {
   readonly count?: number;
   /** The cost to pay (unless, pay). */
   readonly cost?: string;
+  /** unless / pay: whether the seat can pay the cost now (answering yes otherwise is refused). */
+  readonly payable?: boolean;
   /** What the choice is for (choose: "Sacrifice", "Discard", …; search: "hand", "battlefield", …). */
   readonly purpose?: string;
 }
@@ -411,6 +450,10 @@ export interface GameState {
   /** Floating mana per seat (CR 106.4). */
   readonly pools: readonly Mana.ManaPoolState[];
   readonly autoPass: readonly boolean[];
+  /** Per seat: where auto-pass stops (missing in older states: DEFAULT_STOPS). */
+  readonly autoPassStops?: readonly AutoPassStops[];
+  /** Per seat: stop at the next priority regardless (holdPriority). */
+  readonly holds?: readonly boolean[];
   readonly left: readonly (LeftInfo | null)[];
   readonly result: GameResult | null;
   /** Monotonic counter used as a timestamp. */
@@ -570,7 +613,9 @@ export interface LegalIntents {
   readonly manual: boolean;
   readonly requestManual: boolean;
   readonly concede: boolean;
-  readonly undo: { readonly request: boolean; readonly answer: boolean };
+  readonly undo: { readonly request: boolean; readonly answer: boolean; readonly cancel?: boolean };
+  /** holdPriority is useful now (auto-pass would skip this seat's next priority). */
+  readonly hold?: boolean;
 }
 
 export interface GameView {
@@ -594,6 +639,8 @@ export interface GameView {
   readonly left: readonly (LeftInfo | null)[];
   readonly result: GameResult | null;
   readonly autoPass: boolean;
+  /** The viewer's auto-pass stops (null for spectators). */
+  readonly autoPassStops?: AutoPassStops | null;
   readonly undoRequest: UndoRequest | null;
   readonly log: readonly GameEvent[];
   readonly legal: LegalIntents | null;

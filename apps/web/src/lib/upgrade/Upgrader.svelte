@@ -3,6 +3,7 @@ import {
   type BuiltDeck,
   type ComboInput,
   type CompactCard,
+  deckBracket,
   EASE_FROM_EUR,
   type EdhrecExpensiveInput,
   expensiveWeightFor,
@@ -26,7 +27,7 @@ import Panel from "$lib/components/Panel.svelte";
 import Skeleton from "$lib/components/Skeleton.svelte";
 import { cardData } from "$lib/data/cardData.svelte";
 import { type BuildData, getBuildData, getCombos, getExpensive } from "$lib/deckbuild/data";
-import { eur } from "$lib/deckbuild/model";
+import { BRACKET_OPTIONS, eur, toBracket } from "$lib/deckbuild/model";
 import { restoreDeck } from "$lib/deckbuild/session";
 import { DeckStore, type SavedDeck } from "$lib/deckbuild/store";
 import {
@@ -60,6 +61,8 @@ let expensiveLoad: Promise<void> | null = null;
 
 let deckId = $state<string>("");
 let budget = $state(25);
+/** Bracket picked for the upgrades; "auto": the deck's own, at least 3 (T-173). */
+let bracketChoice = $state("auto");
 let capText = $state("");
 const CAP_DELAY_MS = 400;
 let copied = $state(false);
@@ -108,7 +111,15 @@ $effect(() => {
     else expensiveLoad = null;
   });
 });
-// One plan per deck, card limit and expensive weight: moving the budget reuses its work.
+const autoBracket = $derived(deck ? Math.max(3, deckBracket(deck, combos ?? undefined).bracket) : 3);
+const bracket = $derived(
+  bracketChoice === "auto" ? toBracket(String(autoBracket)) : toBracket(bracketChoice),
+);
+const bracketOptions = $derived([
+  { value: "auto", label: `Auto: the deck's own, at least 3 (now ${autoBracket})` },
+  ...BRACKET_OPTIONS,
+]);
+// One plan per deck, card limit, bracket and expensive weight: moving the budget reuses its work.
 const plan = $derived.by(() => {
   if (!deck || !data) return null;
   return planUpgrades(
@@ -121,6 +132,7 @@ const plan = $derived.by(() => {
     {
       lands: true,
       power: true,
+      bracket,
       combos: combos ?? [],
       ...(expensive && expensiveWeight > 0 ? { expensive, expensiveWeight } : {}),
       ...(cap !== null ? { maxCardEur: cap } : {}),
@@ -288,6 +300,7 @@ const fileBase = $derived(slug(savedDeck?.name ?? "deck"));
 					</div>
 				</div>
 				<Field label="Most for one card (EUR, optional)" kind="number" bind:value={capText} placeholder="No limit" />
+				<Field label="Bracket" kind="select" bind:value={bracketChoice} options={bracketOptions} hint="Upgrades keep the deck inside it." />
 			</div>
 			{#if deck && result}
 				<div class="spend" data-testid="spend">

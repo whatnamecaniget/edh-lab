@@ -13,13 +13,22 @@ import * as turn from "../rules/turn/index.ts";
 import type { TableCard } from "../table/types.ts";
 import type { GameState } from "./types.ts";
 
-const memo = new Map<string, unknown>();
+/**
+ * Parsed facts per card object: keyed by the card data's identity (not its oracle id), so a new card
+ * version is parsed afresh, and released with the card data when a game is dropped.
+ */
+const memo = new WeakMap<CompactCard, Map<string, unknown>>();
 
-function cached<T>(key: string, make: () => T): T {
-  const hit = memo.get(key);
+function cached<T>(card: CompactCard, key: string, make: () => T): T {
+  let per = memo.get(card);
+  if (!per) {
+    per = new Map();
+    memo.set(card, per);
+  }
+  const hit = per.get(key);
   if (hit !== undefined) return hit as T;
   const value = make();
-  memo.set(key, value);
+  per.set(key, value);
   return value;
 }
 
@@ -40,7 +49,7 @@ export function faceCount(card: CompactCard): number {
 
 /** Type line of the face that is up. */
 export function typesOf(card: CompactCard, face: number): TypeLine {
-  return cached(`types:${card.oid}#${face}`, () => parseTypeLine(faceOf(card, face).type));
+  return cached(card, `types#${face}`, () => parseTypeLine(faceOf(card, face).type));
 }
 
 export function textOf(card: CompactCard, face: number): string {
@@ -48,27 +57,27 @@ export function textOf(card: CompactCard, face: number): string {
 }
 
 export function linesOf(card: CompactCard, face: number): string[] {
-  return cached(`lines:${card.oid}#${face}`, () => rulesLines(faceOf(card, face).text));
+  return cached(card, `lines#${face}`, () => rulesLines(faceOf(card, face).text));
 }
 
 export function manaProfile(card: CompactCard, face: number): mana.ManaSourceProfile {
-  return cached(`mana:${card.oid}#${face}`, () => mana.parseManaSource(card, { face }));
+  return cached(card, `mana#${face}`, () => mana.parseManaSource(card, { face }));
 }
 
 export function combatProfile(card: CompactCard): combat.CombatProfile {
-  return cached(`combat:${card.oid}`, () => combat.combatProfileFromCard(card));
+  return cached(card, `combat`, () => combat.combatProfileFromCard(card));
 }
 
 export function sbaTraits(card: CompactCard, face: number): sba.SbaCardTraits {
-  return cached(`sba:${card.oid}#${face}`, () => sba.sbaTraitsFromCard(card, face));
+  return cached(card, `sba#${face}`, () => sba.sbaTraitsFromCard(card, face));
 }
 
 export function castSpeeds(card: CompactCard): readonly turn.FaceSpeed[] {
-  return cached(`speeds:${card.oid}`, () => turn.castSpeedsOf(card));
+  return cached(card, `speeds`, () => turn.castSpeedsOf(card));
 }
 
 export function parsedTargets(card: CompactCard): targeting.ParsedCardTargets {
-  return cached(`targets:${card.oid}`, () => targeting.parseCardTargets(card));
+  return cached(card, `targets`, () => targeting.parseCardTargets(card));
 }
 
 /** The parsed abilities of one face (by face name; the parser numbers faces in card order). */
@@ -90,7 +99,7 @@ export function spellAbility(card: CompactCard, face: number): targeting.ParsedA
 }
 
 export function costsOf(card: CompactCard, face: number, x: number): mana.CardCosts {
-  if (x === 0) return cached(`costs:${card.oid}#${face}`, () => mana.cardCosts(card, { face, x: 0 }));
+  if (x === 0) return cached(card, `costs#${face}`, () => mana.cardCosts(card, { face, x: 0 }));
   return mana.cardCosts(card, { face, x });
 }
 
@@ -152,7 +161,7 @@ function tokenCharacteristics(c: TableCard): Characteristics {
 
 export function characteristics(card: CompactCard | null, c: TableCard, face: number): Characteristics {
   if (!card) return tokenCharacteristics(c);
-  return cached(`chars:${card.oid}#${face}`, () => {
+  return cached(card, `chars#${face}`, () => {
     const f = faceOf(card, face) as CardFace & { pow?: string; tou?: string; loy?: string };
     const t = typesOf(card, face);
     const front = face === 0;
@@ -173,7 +182,7 @@ export function characteristics(card: CompactCard | null, c: TableCard, face: nu
 
 /** Lines with the card's own name replaced by "~" (for self-referential templates). */
 export function selfLines(card: CompactCard, face: number): readonly string[] {
-  return cached(`self:${card.oid}#${face}`, () => {
+  return cached(card, `self#${face}`, () => {
     const f = faceOf(card, face);
     const legendary = typesOf(card, face).supertypes.includes("Legendary");
     return rulesLines(targeting.normaliseNames(f.text, f.name, legendary));
@@ -182,7 +191,7 @@ export function selfLines(card: CompactCard, face: number): readonly string[] {
 
 /** How a permanent enters (CR 614.1c-d): tapped always, or a choice/condition the players resolve. */
 export function entersTapped(card: CompactCard, face: number): "always" | "maybe" | "no" {
-  return cached(`etb:${card.oid}#${face}`, () => {
+  return cached(card, `etb#${face}`, () => {
     const lines = selfLines(card, face).map((l) => l.toLowerCase());
     let out: "always" | "maybe" | "no" = "no";
     for (const l of lines) {
@@ -205,7 +214,7 @@ export function entersTapped(card: CompactCard, face: number): "always" | "maybe
 
 /** Replacement or choice text on entering that the engine leaves to the players (CR 614.1c, 614.12). */
 export function entersWithChoice(card: CompactCard, face: number): string | null {
-  return cached(`etbchoice:${card.oid}#${face}`, () => {
+  return cached(card, `etbchoice#${face}`, () => {
     const line = selfLines(card, face).find(
       (l) =>
         /^(?:~|this [a-z]+(?: [a-z]+)?) enters with\b/i.test(l) ||
@@ -218,7 +227,7 @@ export function entersWithChoice(card: CompactCard, face: number): string | null
 
 /** CR 502.3 exception: "~ doesn't untap during your untap step" on the permanent itself. */
 export function noUntap(card: CompactCard, face: number): boolean {
-  return cached(`nountap:${card.oid}#${face}`, () =>
+  return cached(card, `nountap#${face}`, () =>
     selfLines(card, face).some((l) =>
       /^(?:~|this [a-z]+(?: [a-z]+)?) doesn't untap during (?:your|its controller's) untap step\.?$/i.test(l),
     ),

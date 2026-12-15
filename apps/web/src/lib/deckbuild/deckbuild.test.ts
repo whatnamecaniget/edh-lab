@@ -231,9 +231,16 @@ describe("T-149: combos", () => {
     };
     const plain = generate(cmdr, params, { ...inputs, edhrec: e, owned: [] });
     expect(plain.picks.some((p) => p.card.oid === piece.oid)).toBe(false);
-    const withCombos = generate(
+    // A two-card combo needs bracket 4 or 5 (T-173); the default bracket, 3, leaves it out.
+    const bracket3 = generate(
       cmdr,
       { ...params, budgetEur: 10 },
+      { ...inputs, edhrec: e, owned: [], combos },
+    );
+    expect(bracket3.picks.some((p) => p.card.oid === piece.oid)).toBe(false);
+    const withCombos = generate(
+      cmdr,
+      { ...params, budgetEur: 10, bracket: 4 },
       { ...inputs, edhrec: e, owned: [], combos },
     );
     const pick = withCombos.picks.find((p) => p.card.oid === piece.oid);

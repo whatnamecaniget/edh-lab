@@ -37,6 +37,103 @@ export function landColours(card: CompactCard, identity: ColourString): ColourSt
   return [...made].filter((c) => identity.includes(c)).join("");
 }
 
+const SEARCH = /\bsearch your library for ([^,.]*)/i;
+const ANY_TYPE = /\bmana of any type\b/i;
+const BASIC_TYPES: readonly [string, Colour][] = [
+  ["Plains", "W"],
+  ["Island", "U"],
+  ["Swamp", "B"],
+  ["Mountain", "R"],
+  ["Forest", "G"],
+];
+
+/**
+ * Colours of the identity a land's basic-land search can find by type (CR 701.23, CR 305.6): "a Plains or
+ * Swamp card" gives WB. "" for a land that searches for any basic land (Evolving Wilds) or for none.
+ */
+export function fetchedTypes(card: CompactCard, identity: ColourString): ColourString {
+  if (!isLand(card)) return "";
+  const search = cardRulesLines(card)
+    .map((l) => SEARCH.exec(l))
+    .find((m) => m !== null);
+  if (!search) return "";
+  let found = "";
+  for (const [name, c] of BASIC_TYPES) if (new RegExp(`\\b${name}\\b`).test(search[1] ?? "")) found += c;
+  return [...normaliseColours(found)].filter((c) => identity.includes(c)).join("");
+}
+
+/**
+ * Colours of the identity a land is a source of (T-173: the builder, the stats and the upgrader count the same
+ * way): what it makes (landColours), what a fetchland can fetch (CR 701.23: a "Swamp or Forest card" by its
+ * basic land types, a "basic land card" any colour of the identity), and "mana of any type" lands (Reflecting
+ * Pool) as the whole identity.
+ */
+export function landSources(card: CompactCard, identity: ColourString): ColourString {
+  if (!isLand(card)) return "";
+  const made = landColours(card, identity);
+  if (made !== "") return made;
+  const lines = cardRulesLines(card);
+  if (lines.some((l) => ANY_TYPE.test(l))) return identity;
+  const search = lines.map((l) => SEARCH.exec(l)).find((m) => m !== null);
+  if (!search) return "";
+  const typed = fetchedTypes(card, identity);
+  if (typed !== "") return typed;
+  return /\bbasic land\b/i.test(search[1] ?? "") ? identity : "";
+}
+
+/**
+ * Frank Karsten's coloured sources for a 99-card deck ("How many sources do you need to consistently cast your
+ * spells?", 2022 update for Commander): by coloured pips of one colour (1, 2, 3+) and mana value. A card is
+ * castable on curve about 90 % of the time with this many lands making the colour.
+ */
+const KARSTEN: Readonly<Record<1 | 2 | 3, readonly number[]>> = {
+  1: [19, 19, 18, 16, 15, 14, 13],
+  2: [30, 30, 30, 28, 26, 24, 23],
+  3: [36, 36, 36, 36, 33, 31, 29],
+};
+
+/** Sources of a colour a card with `pips` symbols of it at mana value `mv` wants (0 for no pips). */
+export function karstenSources(pips: number, mv: number): number {
+  if (!(pips > 0)) return 0;
+  const row = KARSTEN[Math.min(3, Math.ceil(pips)) as 1 | 2 | 3];
+  return row[Math.max(0, Math.min(row.length - 1, Math.floor(Number.isFinite(mv) ? mv : 0)))] ?? 0;
+}
+
+/** Spells of a colour that set its need: the need is the Nth most demanding, so one odd card does not. */
+export const NEED_RANK = 3;
+
+/**
+ * Sources each identity colour wants (Karsten): the most demanding commander, or the NEED_RANKth most
+ * demanding of `spells`, whichever is higher. Hybrid pips count for neither colour (either pays them).
+ */
+export function colourNeeds(
+  commanders: readonly CompactCard[],
+  spells: readonly CompactCard[],
+  identity: ColourString,
+): Record<Colour, number> {
+  const out = zeroColours();
+  for (const c of COLOUR_ORDER) {
+    if (!identity.includes(c)) continue;
+    const of = (card: CompactCard): number => karstenSources(strictPips(card)[c], card.mv);
+    const ranked = spells.map(of).sort((a, b) => b - a);
+    out[c] = Math.max(0, ...commanders.map(of), ranked[NEED_RANK - 1] ?? 0);
+  }
+  return out;
+}
+
+/** Coloured symbols of one colour only (no hybrid) in a card's mana cost. */
+function strictPips(card: CompactCard): Record<Colour, number> {
+  const out = zeroColours();
+  if (isLand(card)) return out;
+  for (const m of card.mc.matchAll(/\{([^}]+)\}/g)) {
+    const parts = (m[1] ?? "").toUpperCase().split("/");
+    const c = parts[0] as Colour;
+    if ((COLOUR_ORDER as readonly string[]).includes(c) && (parts.length === 1 || parts[1] === "P"))
+      out[c] += 1;
+  }
+  return out;
+}
+
 /**
  * Coloured mana symbols in a card's mana cost, a hybrid symbol split evenly between its colours
  * ({W/U} = ½ W + ½ U; {2/W} and {W/P} = 1 W). A nonland card with no mana cost data counts one per colour
@@ -75,7 +172,7 @@ export function deckStats(
     for (const r of p.roles) (p.land ? landRoleCounts : roleCounts)[r] += p.qty;
     if (p.land) {
       lands += p.qty;
-      for (const c of landColours(p.card, identity)) colourSources[c as Colour] += p.qty;
+      for (const c of landSources(p.card, identity)) colourSources[c as Colour] += p.qty;
       continue;
     }
     nonlands += p.qty;

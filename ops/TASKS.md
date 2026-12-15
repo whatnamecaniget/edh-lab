@@ -1575,3 +1575,17 @@ acceptance:
 
 commands: pnpm check && pnpm test && pnpm build && pnpm --filter web e2e
 notes: Use the frontend-design skill. Read only docs/immersive-3d.md §2-3 and §6. Card images are Scryfall CDN, unaltered (CORS is open). pokemon-cards-css is GPL-3.0: do not copy it. Escalate to Fable if the nucleus or dissolve shader fails review twice.
+
+## Phase 8b: rules-enforced pod table (owner request 2026-12-15, swarm session)
+
+Status key: done = merged to main and reviewed by a different agent. Docs for each module: docs/rules/*.md.
+
+- T-141 table state model: done (t/T-141-v2; hidden info, diff undo, view diffs).
+- T-160 combat rules, T-161 turn/priority/stack, T-162 mana and payment, T-163 state-based actions and commander rules, T-164 setup and mulligans, T-165 targeting: done (packages/core/src/rules/*, exported as `rules.*`).
+- T-166 oracle-text effects parser + interpreter: done; T-166b coverage push: done (57.7% of the top 3000 cards fully parsed, 75% of abilities; rest falls back to Manual).
+- T-143 session layer (host/guest, seat tokens, host proof, caps, byte budget, chat, undo consent): done. Playwright table.spec.ts waits for T-142.
+- T-147 combos "Ready to play" accuracy: done. T-150 unsaved deck guard: done. T-152 big-budget follow-ups: done (3 of 60 budget pairs still slower; build ~200 ms). T-157: done.
+- T-170 bracket model (Exhibition..Unlimited, GC limits, fast mana): done. T-173 builder fixes from the deck-quality audit + bracket picker: done (no screenshots taken for the two new selects; T-152 real-data gate fails on Meren 1000 vs 50 EUR by 0.14 turns).
+- T-171 rules engine (packages/core/src/engine): done (fuzz 100 games clean). T-174 bot seats (random/basic/threat-aware; basic wins 81% vs 3 random): done.
+- T-172 effect runtime into the engine: in progress (branch t/T-172). T-175 engine + bots as a session GameKind: in progress (branch t/T-175).
+- T-142 table screen (phone first, engine views, screenshots/axe): todo. T-176 engine-vs-Forge rules cross-check, T-177 spectators/host transfer, T-178 deck-construction commander abilities (903.5e) and companion check (903.11a): todo.

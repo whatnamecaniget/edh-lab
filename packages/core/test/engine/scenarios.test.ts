@@ -99,7 +99,7 @@ describe("lands and mana", () => {
     expect(s.turn?.stack.length).toBe(0);
   });
 
-  it("CR 302.6: a creature cast this turn can't use {T} abilities", () => {
+  it("CR 302.6, 602.5a: a creature cast this turn can't use {T} abilities", () => {
     let s = keepAll(four());
     s = rig(s, 0, "battlefield", ["Forest", "Plains"]);
     s = rig(s, 0, "hand", ["Llanowar Elves"]);
@@ -115,7 +115,7 @@ describe("lands and mana", () => {
       card: id(s, 0, "battlefield", "Llanowar Elves"),
       ability: 0,
     });
-    expect(e).toMatchObject({ code: "cost", cr: "302.6" });
+    expect(e).toMatchObject({ code: "cost", cr: "602.5a" });
   });
 });
 
@@ -175,7 +175,10 @@ describe("targets and the stack", () => {
     s = rig(s, 0, "battlefield", ["Sigarda, Host of Herons"]);
     s = rig(s, 1, "battlefield", ["Mountain"]);
     s = rig(s, 1, "hand", ["Lightning Bolt"]);
+    // Ben's auto-pass wouldn't stop in Ana's main phase with an empty stack: he holds priority to act there.
+    s = act(s, 1, { type: "holdPriority" });
     s = passUntil(s, (x) => x.turn?.priority === "p1");
+    expect(s.turn?.turn.step).toBe("main");
     const bolt = id(s, 1, "hand", "Lightning Bolt");
     const hint = engine.legalIntents(s, 1).casts.find((c) => c.card === bolt);
     const sigarda = id(s, 0, "battlefield", "Sigarda, Host of Herons");

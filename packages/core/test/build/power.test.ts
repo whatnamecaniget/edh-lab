@@ -16,6 +16,7 @@ import {
   POWER_CARDS,
   powerCardsFor,
 } from "../../src/build/index.ts";
+import { basicFloor } from "../../src/build/targets.ts";
 import type { CompactCard } from "../../src/card.ts";
 import { isLand } from "../../src/card-helpers.ts";
 import type { ComboInput, EdhrecInput, OwnedCard, RolesInput } from "../../src/rank/types.ts";
@@ -96,6 +97,7 @@ const build = (
     combos?: ComboInput[];
     targets?: object;
     upgrades?: boolean;
+    bracket?: 1 | 2 | 3 | 4 | 5;
   } = {},
 ): BuiltDeck =>
   buildDeck(zethi, opts.collection ?? collection, world, opts.edhrec ?? edhrec, roles, opts.targets ?? {}, {
@@ -103,6 +105,7 @@ const build = (
     budgetEur,
     combos: opts.combos ?? combos,
     upgrades: opts.upgrades ?? true,
+    ...(opts.bracket ? { bracket: opts.bracket } : {}),
   });
 /** The foundation alone (stage 1), without the upgrades bought with what it leaves. */
 const foundation = (budgetEur: number): BuiltDeck => build(budgetEur, { combos: [], upgrades: false });
@@ -130,19 +133,22 @@ describe("T-149: the power card list", () => {
 
 describe("T-149: combos with the commander", () => {
   it("Zethi + Teferi's Protection: in the deck when the card is owned", () => {
-    const deck = build(0, { collection: [...collection, { oid: tp.oid, qty: 1 }] });
+    // Commander Brackets: a two-card combo needs bracket 4 or 5 (T-173); the default, 3, leaves it out.
+    const deck = build(0, { collection: [...collection, { oid: tp.oid, qty: 1 }], bracket: 4 });
     expect(has(deck, tp)).toBe(true);
     expect(deck.picks.find((p) => p.card.oid === tp.oid)?.reason).toMatch(/combo/i);
+    expect(has(build(0, { collection: [...collection, { oid: tp.oid, qty: 1 }] }), tp)).toBe(false);
   });
 
   it("Zethi + Teferi's Protection: bought when the budget can pay for it", () => {
-    const deck = build(50);
+    const deck = build(50, { bracket: 4 });
     expect(has(deck, tp)).toBe(true);
     const pick = deck.picks.find((p) => p.card.oid === tp.oid);
     expect(pick?.source).toBe("buy");
     expect(pick?.reason).toMatch(/Combo with Zethi, Arcane Blademaster/);
     expect(deck.buys.totalEur).toBeLessThanOrEqual(50);
-    expect(has(build(30), tp)).toBe(false);
+    expect(has(build(30, { bracket: 4 }), tp)).toBe(false);
+    expect(has(build(50), tp)).toBe(false);
   });
 
   it("never forced: not when the commander's page barely plays the piece, or without combo data", () => {
@@ -281,13 +287,13 @@ describe("T-149: power cards", () => {
   });
 
   it("the bracket counts Game Changers and the combos in the deck", () => {
-    const owned = build(0, { collection: [...collection, { oid: tp.oid, qty: 1 }] });
+    const owned = build(0, { collection: [...collection, { oid: tp.oid, qty: 1 }], bracket: 4 });
     const b = deckBracket(owned, combos);
     expect(b.gameChangers).toBe(1);
     expect(b.combos).toBe(1);
     expect(b.bracket).toBeGreaterThanOrEqual(3);
     expect(deckBracket(build(0), combos).combos).toBe(0);
-    expect(deckBracket(build(2000, { edhrec: plainPage }), combos).gameChangers).toBeGreaterThan(
+    expect(deckBracket(build(2000, { edhrec: plainPage, bracket: 4 }), combos).gameChangers).toBeGreaterThan(
       b.gameChangers,
     );
   });
@@ -458,6 +464,7 @@ describe("T-149: bought lands leave basics for the cards that search for them (r
     );
     const basicCount = deck.picks.filter((p) => p.source === "basic").reduce((n, p) => n + p.qty, 0);
     expect(deck.picks.filter((p) => p.land && p.source === "buy").length).toBeGreaterThan(20);
-    expect(basicCount).toBe(6);
+    // T-173: and never fewer than the floor of basics the upgrader keeps too (basicFloor).
+    expect(basicCount).toBe(Math.max(6, basicFloor(deck.targets.lands)));
   });
 });

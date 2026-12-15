@@ -5,6 +5,7 @@
 import type { TableAction } from "../table/types.ts";
 import type {
   AttackTargetChoice,
+  AutoPassStops,
   DamageAssignmentChoice,
   DecisionAnswer,
   EffectAnswer,
@@ -200,6 +201,7 @@ function tableAction(x: unknown): TableAction {
 }
 
 const COMMON = ["type", "confirm"];
+const STOP_KEYS = ["ownMain", "stack", "opponentEndStep", "attackers", "always", "manualOptions"];
 
 /** The intent, checked; or the reason it is malformed. Never throws. */
 export function parseIntent(raw: unknown): Intent | string {
@@ -359,8 +361,22 @@ function parse(raw: unknown): Intent {
       return { type: "answerUndo", accept: bool(o.accept, "accept"), ...c };
     }
     case "setAutoPass": {
-      const o = f(["on"]);
-      return { type: "setAutoPass", on: bool(o.on, "on"), ...c };
+      const o = f(["on", "stops"]);
+      const stops = opt(o.stops, (v) => {
+        const s = obj(v, STOP_KEYS, "stops");
+        const out: Record<string, boolean> = {};
+        for (const k of Object.keys(s)) out[k] = bool(s[k], k);
+        return out as Partial<AutoPassStops>;
+      });
+      return { type: "setAutoPass", on: bool(o.on, "on"), ...(stops ? { stops } : {}), ...c };
+    }
+    case "cancelUndo":
+    case "holdPriority":
+      f([]);
+      return { type: raw.type, ...c };
+    case "abstainUndo": {
+      const o = f(["seat"]);
+      return { type: "abstainUndo", seat: int(o.seat, 0, 15, "seat"), ...c };
     }
     default:
       return bad("unknown intent type");

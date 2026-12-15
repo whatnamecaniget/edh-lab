@@ -61,6 +61,9 @@ function effectAnswers(rng: Rng, p: EffectPrompt): Record<string, unknown>[] {
       const idx = (p.options ?? []).map((_, i) => i);
       return [{ modes: pickSome(rng, idx, p.min ?? 1, p.max ?? 1).sort((a, b) => a - b) }];
     }
+    case "unless":
+    case "pay":
+      return p.payable === false ? [{ yes: false }] : [{ yes: false }, { yes: true }];
     default:
       return [{ yes: false }, { yes: true }];
   }
@@ -90,7 +93,7 @@ function answers(rng: Rng, state: GameState, seat: number, d: Decision): Intent[
       const others = state.table.players
         .flatMap((q) => q.zones.battlefield)
         .filter((c) => !c.token && c.controller !== seat);
-      if (others.length > 0 && rng.int(10) === 0)
+      if (others.length > 0 && d.reason !== "request" && rng.int(10) === 0)
         out.push({
           type: "manual",
           action: {
@@ -155,8 +158,9 @@ export function concreteIntents(
     }
     return out;
   }
-  if (L.undo.answer) {
-    out.push({ type: "answerUndo", accept: true }, { type: "answerUndo", accept: false });
+  if (L.undo.answer || L.undo.cancel) {
+    if (L.undo.answer) out.push({ type: "answerUndo", accept: true }, { type: "answerUndo", accept: false });
+    if (L.undo.cancel) out.push({ type: "cancelUndo" });
     return out;
   }
   for (const d of L.decisions.slice(0, 1)) out.push(...answers(rng, state, seat, d));

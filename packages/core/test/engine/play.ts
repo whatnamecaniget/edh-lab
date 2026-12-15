@@ -63,15 +63,18 @@ export async function playGame(
         ? { type: "concede" as const }
         : roll < 25 && engine.legalIntents(s, actor, runtime).requestManual
           ? { type: "requestManual" as const }
-          : options[rng.int(options.length)];
+          : roll < 35 && engine.legalIntents(s, actor, runtime).undo.request
+            ? { type: "requestUndo" as const }
+            : roll < 60 && engine.legalIntents(s, actor, runtime).hold
+              ? { type: "holdPriority" as const }
+              : options[rng.int(options.length)];
     const res = engine.submit(s, intent, actor, opts);
     if (!res.ok) {
-      if (res.error.code === "internal")
-        throw new Error(
-          `engine error (seed ${seed}, step ${steps}): ${res.error.message} for ${JSON.stringify(intent)}`,
-        );
+      // Every intent the bot sends came from the hints (or is always legal): a refusal is a hint bug.
       refusals++;
-      continue;
+      throw new Error(
+        `refused (seed ${seed}, step ${steps}): ${res.error.code}: ${res.error.message} for ${JSON.stringify(intent)}`,
+      );
     }
     if (res.state.decisions.some((d) => d.kind === "manual") && !s.decisions.some((d) => d.kind === "manual"))
       manualWindows++;

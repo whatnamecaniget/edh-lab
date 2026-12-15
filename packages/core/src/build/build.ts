@@ -42,22 +42,49 @@ import { basicLandTypeColours, isBasicLand, isLand, parseTypeLine } from "../car
 import { COLOUR_ORDER, type Colour } from "../colour.ts";
 import { combinedColourIdentity } from "../commander.ts";
 import { DECK_SIZE } from "../deck.ts";
+import {
+  BRACKET_LIMITS,
+  type Bracket,
+  type BracketLimits,
+  isExtraTurn,
+  isGameChangerFastMana,
+  isMassLandDenial,
+} from "../pod/bracket.ts";
 import { edhrecPagesFor } from "../rank/pair.ts";
 import type { ComboInput, EdhrecInput, OwnedCard, RolesInput } from "../rank/types.ts";
 import { profileCard } from "../sim/profile.ts";
 import { alwaysTapped, searchesForBasic } from "../upgrade/swaps.ts";
-import { COMBO_MIN_INCLUSION, type ComboLink, comboLinks, comboText, completedCombo } from "./combos.ts";
+import {
+  bracketPartners,
+  COMBO_MIN_INCLUSION,
+  type ComboLink,
+  comboLinks,
+  comboText,
+  completedCombo,
+  isBracketLink,
+} from "./combos.ts";
 import { lastingSource } from "./mana.ts";
 import { type CardPool, PoolCache } from "./pool.ts";
 import { fitsIdentity, isDeckLegal, isPowerCard, POWER_QUALITY } from "./power.ts";
-import { finaliseDeck, landColours, manaPips, roleLabel, rolesWithData } from "./stats.ts";
+import {
+  colourNeeds,
+  fetchedTypes,
+  finaliseDeck,
+  landColours,
+  landSources,
+  roleLabel,
+  rolesWithData,
+} from "./stats.ts";
 import {
   BUILD_ROLES,
+  basicFloor,
+  CHEAP_MV,
   CURVE_BUCKETS,
   cleanRoles,
   curveBucket,
   DEFAULT_ROLE_TAGS,
   easeTargets,
+  landsFor,
   resolveTargets,
 } from "./targets.ts";
 import type {
@@ -69,6 +96,7 @@ import type {
   PickWhy,
   ResolvedTargets,
   Shortfall,
+  ShortfallCause,
 } from "./types.ts";
 import { upgradeDeck } from "./upgrades.ts";
 
@@ -116,8 +144,34 @@ export const RAMP_FLOOR_SLACK = 1;
 const FULL_BUCKET_FACTOR = 0.6;
 const FIXING_BONUS = 0.15;
 const MAX_COLOURLESS_LANDS = 4;
-const MIN_COLOUR_SHARE = 0.15;
 const SYNERGY_REASON = 0.3;
+/** The bracket a deck is built for when none is given (T-173): 3, "Clash". */
+export const DEFAULT_BRACKET: Bracket = 3;
+/**
+ * T-173: a first-pass buy costs at most this many times the budget left per open nonland slot, so a few dear
+ * cards cannot leave the deck to basic lands (Thrasios and Tymna at 200 EUR had 47). Dearer cards are what the
+ * upgrade stage is for.
+ */
+export const PRICE_CEILING_FACTOR = 3;
+/**
+ * The ceiling for a card that fills a role minimum (T-173 review): looser, since a role card is a need, not a
+ * nice-to-have (Thrasios and Tymna's 50 EUR deck had 3 of 10 card draw with the plain ceiling).
+ */
+export const ROLE_CEILING_FACTOR = 5;
+/**
+ * T-173 review: in a deck of two or more colours, the land reserve also covers lands up to this many times the
+ * budget per card (99 cards): shock lands at 200 EUR (about 8 EUR), fetchlands at 500.
+ */
+export const RESERVE_LAND_SHARE = 4;
+/** T-173: lands under this price (Command Tower, cheap duals) have their money kept before spells are bought. */
+export const RESERVE_LAND_EUR = 1;
+/** The same for decks of three or more colours, which need the fixing more. */
+export const RESERVE_LAND_EUR_MULTI = 3;
+/** Basics a typed fetchland wants of each type it fetches (4 when it fetches one type only): its targets. */
+const FETCH_TARGETS = 4;
+/** T-173: lowest inclusion % for a buy to fill a role minimum, and for the last fill pass before basics. */
+export const ROLE_MIN_INCLUSION = 1;
+const FETCH_TYPE_MIN = 2;
 
 interface Config {
   seed: number;
@@ -131,7 +185,11 @@ interface Config {
   combos: readonly ComboInput[];
   exclude: ReadonlySet<string>;
   roleTags: Record<BuildRole, readonly string[]>;
+  bracket: Bracket;
+  limits: BracketLimits;
 }
+
+const isBracket = (b: unknown): b is Bracket => b === 1 || b === 2 || b === 3 || b === 4 || b === 5;
 
 const finiteAtLeast = (v: number | undefined, fallback: number, min: number): number =>
   typeof v === "number" && Number.isFinite(v) && v >= min ? v : fallback;
@@ -163,6 +221,8 @@ function resolveOptions(opts: BuildOptions): Config {
     combos: opts.combos ?? [],
     exclude: new Set(opts.exclude ?? []),
     roleTags,
+    bracket: isBracket(opts.bracket) ? opts.bracket : DEFAULT_BRACKET,
+    limits: BRACKET_LIMITS[isBracket(opts.bracket) ? opts.bracket : DEFAULT_BRACKET],
   };
 }
 
@@ -200,8 +260,15 @@ interface Candidate {
    * the ramp minimum.
    */
   source: boolean;
-  /** A combo it completes with the commanders alone, when the page shows it fits. */
+  /** A combo it completes with the commanders alone, when the page shows it fits (and the bracket allows). */
   combo?: ComboLink;
+  /** A Game Changer (Scryfall's flag, or a Permanent Fast Mana one by name); `fast`: one of those. */
+  gc: boolean;
+  fast: boolean;
+  /** Grants an extra turn (CR 500.7). */
+  extra: boolean;
+  /** Cards it makes a two-card bracket combo with (combos.ts isBracketLink). */
+  partners: readonly string[];
   score: number;
   tie: number;
 }
@@ -327,10 +394,24 @@ interface BuildState {
   sources: number;
   curve: number[];
   spentCents: number;
+  /** Money kept for cheap lands (T-173): spells may not spend it. */
+  reserveCents: number;
   taken: Set<string>;
+  commanders: ReadonlySet<string>;
+  /** Game Changers, Permanent Fast Mana Game Changers and extra-turn cards taken (bracket limits). */
+  gc: number;
+  fast: number;
+  extra: number;
+  /** T-173: roles whose minimum met a card the price ("price") or the bracket ("bracket") kept out. */
+  skipped: Map<BuildRole, Set<"price" | "bracket">>;
 }
 
-function newState(cfg: Config, targets: ResolvedTargets, hasData: Record<BuildRole, boolean>): BuildState {
+function newState(
+  cfg: Config,
+  targets: ResolvedTargets,
+  hasData: Record<BuildRole, boolean>,
+  commanders: ReadonlySet<string> = new Set(),
+): BuildState {
   return {
     cfg,
     targets,
@@ -339,14 +420,42 @@ function newState(cfg: Config, targets: ResolvedTargets, hasData: Record<BuildRo
     sources: 0,
     curve: new Array<number>(CURVE_BUCKETS).fill(0),
     spentCents: 0,
+    reserveCents: 0,
     taken: new Set(),
+    commanders,
+    gc: 0,
+    fast: 0,
+    extra: 0,
+    skipped: new Map(),
   };
 }
 
 function affordable(st: BuildState, c: Candidate): boolean {
   if (c.owned) return true;
   if (c.eur === null || c.eur > st.cfg.maxCardEur) return false;
-  return st.spentCents + Math.round(c.eur * 100) <= Math.round(st.cfg.budgetEur * 100);
+  return st.spentCents + Math.round(c.eur * 100) <= Math.round(st.cfg.budgetEur * 100) - st.reserveCents;
+}
+
+/**
+ * T-173: a buy for one of `open` nonland slots costs at most PRICE_CEILING_FACTOR times the money left per
+ * slot (the land reserve not counted). Owned cards are free.
+ */
+function underCeiling(st: BuildState, c: Candidate, open: number, factor = PRICE_CEILING_FACTOR): boolean {
+  if (c.owned || c.eur === null) return true;
+  const left = Math.max(0, Math.round(st.cfg.budgetEur * 100) - st.reserveCents - st.spentCents);
+  return Math.round(c.eur * 100) <= (factor * left) / Math.max(1, open);
+}
+
+/**
+ * The card keeps the deck inside its bracket (pod/bracket.ts BRACKET_LIMITS): Game Changers, fast mana Game
+ * Changers and extra-turn cards under their caps, and no two-card combo where the bracket allows none.
+ */
+function bracketOk(st: BuildState, c: Candidate): boolean {
+  const l = st.cfg.limits;
+  if (c.gc && st.gc + 1 > l.gameChangers) return false;
+  if (c.fast && st.fast + 1 > l.fastMana) return false;
+  if (c.extra && st.extra + 1 > l.extraTurnCards) return false;
+  return l.twoCardCombos || !c.partners.some((o) => st.taken.has(o) || st.commanders.has(o));
 }
 
 /** Taking the card keeps every role (with data) at or under its maximum. */
@@ -360,6 +469,9 @@ function take(st: BuildState, c: Candidate): void {
   if (c.source) st.sources += 1;
   if (!c.land) st.curve[c.bucket] = (st.curve[c.bucket] ?? 0) + 1;
   if (!c.owned && c.eur !== null) st.spentCents += Math.round(c.eur * 100);
+  if (c.gc) st.gc += 1;
+  if (c.fast) st.fast += 1;
+  if (c.extra) st.extra += 1;
 }
 
 /** Oracle ids with a positive owned quantity (several entries per card are summed). */
@@ -381,6 +493,7 @@ function collectCandidates(
   const commanderOids = new Set(commanders.map((c) => c.oid));
   const commanderNames = new Set(commanders.map((c) => c.name));
   const links = comboLinks(cfg.combos, identity, commanderOids);
+  const partners = bracketPartners(links);
   const oids = new Set(owned);
   if (cfg.budgetEur > 0) for (const oid of list.keys()) oids.add(oid);
   const byName = new Map<string, Candidate>();
@@ -388,13 +501,15 @@ function collectCandidates(
     const card = cardMap.get(oid);
     if (!card || commanderOids.has(oid) || commanderNames.has(card.name) || cfg.exclude.has(oid)) continue;
     if (!isDeckLegal(card) || !fitsIdentity(card, identity) || isBasicLand(card)) continue;
+    // Commander Brackets: mass land denial only in bracket 5.
+    if (!cfg.limits.massLandDenial && isMassLandDenial(card)) continue;
     const isOwned = owned.has(oid);
     const eur = cfg.prices?.has(oid) ? (cfg.prices.get(oid) ?? null) : card.eur;
     const entry = list.get(oid);
     if (!isOwned && (entry === undefined || entry.inclusion <= 0)) continue;
     const land = isLand(card);
     const roles = cleanRoles(rolesOf.get(oid) ?? [], land, card);
-    const makes = land ? landColours(card, identity) : "";
+    const makes = land ? landSources(card, identity) : "";
     const tie = hashUnit(cfg.seed, oid);
     // A power card counts as a staple in at least half the decks: its price, not its strength, keeps it rare.
     const power = isPowerCard(card, entry?.inclusion);
@@ -418,6 +533,10 @@ function collectCandidates(
       makes,
       tapped: land && entersTapped(card),
       power,
+      gc: card.gc === true || isGameChangerFastMana(card),
+      fast: isGameChangerFastMana(card),
+      extra: !land && isExtraTurn(card),
+      partners: partners.get(oid) ?? [],
       // A card whose text is not known keeps the benefit of the doubt, as cleanRoles gives it.
       source: !land && roles.includes("ramp") && (card.text === "" || lastingSource(card, roles)),
       score,
@@ -425,7 +544,9 @@ function collectCandidates(
     };
     // A combo with the commander fits when the page plays the piece (never forced in from off the page).
     const combo = land ? undefined : completedCombo(links, oid, (o) => commanderOids.has(o));
-    if (combo && (entry?.inclusion ?? 0) >= COMBO_MIN_INCLUSION) c.combo = combo;
+    if (combo && (entry?.inclusion ?? 0) >= COMBO_MIN_INCLUSION) {
+      if (cfg.limits.twoCardCombos || !isBracketLink(combo)) c.combo = combo;
+    }
     if (entry) {
       c.inclusion = entry.inclusion;
       c.synergy = entry.synergy;
@@ -462,22 +583,50 @@ const landEdge = (c: Candidate, identity: ColourString): number =>
   0.3 * (c.synergy ?? 0) +
   (identity.length >= 2 && c.makes.length >= 2 ? FIXING_BONUS * (c.makes.length - 1) : 0);
 
-/** Step 3: nonbasic lands. Role caps do not apply: a land never displaces a spell, only a basic. */
+/**
+ * A fetchland (no mana of its own, it searches for a basic land): the identity colours it fetches by type
+ * (fetchedTypes), "*" for one that finds any basic land, "" for one with nothing to fetch in this deck.
+ */
+function fetchKind(card: CompactCard, identity: ColourString): string | undefined {
+  if (!searchesForBasic(card) || landColours(card, identity) !== "") return undefined;
+  const typed = fetchedTypes(card, identity);
+  if (typed !== "") return typed;
+  return landSources(card, identity) === "" ? "" : "*";
+}
+
+/**
+ * Step 3: nonbasic lands. Role caps do not apply: a land never displaces a spell, only a basic. Returns the
+ * fewest basics of each colour the fetchlands taken need (FETCH_TYPE_MIN each, FETCH_TARGETS for one that
+ * fetches one type only), for pickBasics.
+ */
 function pickLands(
   st: BuildState,
   lands: readonly Candidate[],
   identity: ColourString,
   picks: BuildPick[],
   searchers: number,
-): void {
+): Partial<Record<Colour, number>> {
   let colourless = 0;
   let count = 0;
   let tapped = 0;
-  // Cards that search for a basic land (Cultivate, Farseek, fetchlands) need basics to find: a bought land
-  // never takes the deck below one basic per searcher (owned lands come first, as before).
+  // Cards that search for a basic land (Cultivate, Farseek, fetchlands) need basics to find: no land takes the
+  // deck below one basic per searcher, nor below the floor of basics the upgrader keeps too (T-173).
   let wanted = searchers;
-  // Owned lands first: a bought land only replaces a basic, never an owned land.
-  const ordered = [...lands.filter((c) => c.owned), ...lands.filter((c) => !c.owned)];
+  const floor = basicFloor(st.targets.lands);
+  const fetched: Partial<Record<Colour, number>> = {};
+  // Nonbasic lands with basic land types (shocks, triomes, original duals) are fetch targets too (CR 305.6).
+  const typed: Partial<Record<Colour, number>> = {};
+  const basicsWanted = (f: Partial<Record<Colour, number>>, t: Partial<Record<Colour, number>>) =>
+    Object.fromEntries(
+      Object.entries(f).map(([k, v]) => [k, Math.max(0, (v ?? 0) - (t[k as Colour] ?? 0))]),
+    ) as Partial<Record<Colour, number>>;
+  const fetchNeed = (f: Partial<Record<Colour, number>>, t: Partial<Record<Colour, number>>): number =>
+    Object.values(basicsWanted(f, t)).reduce((a, b) => a + (b ?? 0), 0);
+  // Owned lands first: a bought land only replaces a basic, never an owned land. Bought ones untapped first,
+  // then lands that enter tapped, and lands that fetch any basic (Evolving Wilds) only as a fallback (T-173).
+  const order = (c: Candidate): number =>
+    c.owned ? 0 : fetchKind(c.card, identity) === "*" ? 3 : c.tapped ? 2 : 1;
+  const ordered = [...lands].sort((a, b) => order(a) - order(b));
   for (const c of ordered) {
     if (count >= st.targets.lands) break;
     const fixing = identity.length >= 2 && c.makes.length >= 2;
@@ -493,17 +642,33 @@ function pickLands(
       continue;
     const none = identity.length > 0 && c.makes === "";
     if (none && colourless >= MAX_COLOURLESS_LANDS) continue;
+    // CR 701.23: a fetchland with nothing to fetch is not played; a typed one comes with basics of its types.
+    const kind = fetchKind(c.card, identity);
+    if (kind === "") continue;
+    const next = { ...fetched };
+    if (kind !== undefined && kind !== "*") {
+      const each = kind.length === 1 ? FETCH_TARGETS : FETCH_TYPE_MIN;
+      for (const x of kind) next[x as Colour] = Math.max(next[x as Colour] ?? 0, each);
+    }
     const searches = searchesForBasic(c.card) ? 1 : 0;
-    if (!c.owned && st.targets.lands - count - 1 < wanted + searches) continue;
-    if (!affordable(st, c)) continue;
+    const nextTyped = { ...typed };
+    for (const x of basicLandTypeColours(c.card)) {
+      if (identity.includes(x)) nextTyped[x as Colour] = (nextTyped[x as Colour] ?? 0) + 1;
+    }
+    if (st.targets.lands - count - 1 < Math.max(floor, wanted + searches, fetchNeed(next, nextTyped)))
+      continue;
+    if (!affordable(st, c) || !bracketOk(st, c)) continue;
     take(st, c);
     count += 1;
     wanted += searches;
+    Object.assign(fetched, next);
+    Object.assign(typed, nextTyped);
     if (none) colourless += 1;
     if (c.tapped) tapped += 1;
     const lead = c.makes.length >= 2 ? `Land that makes ${colourList(c.makes)}.` : "Land.";
     picks.push(toPick(c, "land", lead));
   }
+  return basicsWanted(fetched, typed);
 }
 
 /**
@@ -520,7 +685,8 @@ function pickCombos(
   const names = commanders.map((c) => c.name);
   for (const c of nonlands) {
     if (picks.length >= slots) return;
-    if (!c.combo || st.taken.has(c.card.oid) || !affordable(st, c)) continue;
+    // No price ceiling here: the bracket asked for combos, and a combo piece is what the deck is built around.
+    if (!c.combo || st.taken.has(c.card.oid) || !affordable(st, c) || !bracketOk(st, c)) continue;
     take(st, c);
     const what = comboText(c.combo.produces);
     picks.push(toPick(c, "combo", `Combo with ${names.join(" and ")}: ${what}.`));
@@ -539,7 +705,20 @@ function pickRoles(st: BuildState, nonlands: readonly Candidate[], slots: number
     for (const c of nonlands) {
       if (count() >= min || picks.length >= slots) break;
       if (st.taken.has(c.card.oid) || !c.roles.includes(role) || (role === "ramp" && !c.source)) continue;
-      if (!affordable(st, c) || !underRoleMax(st, c)) continue;
+      // T-173: a buy fills a role only when some decks play it (Nyota Uhura at 0 % was a draw spell).
+      if (!c.owned && !c.power && (c.inclusion ?? 0) < ROLE_MIN_INCLUSION) continue;
+      const why = !bracketOk(st, c)
+        ? "bracket"
+        : !affordable(st, c) || !underCeiling(st, c, slots - picks.length, ROLE_CEILING_FACTOR)
+          ? "price"
+          : undefined;
+      if (why) {
+        const set = st.skipped.get(role) ?? new Set();
+        set.add(why);
+        st.skipped.set(role, set);
+        continue;
+      }
+      if (!underRoleMax(st, c)) continue;
       take(st, c);
       const lead = `${roleLabel(role)[0]?.toUpperCase()}${roleLabel(role).slice(1)}, ${count()} of ${min}.`;
       picks.push(toPick(c, "role", lead));
@@ -557,6 +736,8 @@ function pickFill(
   slots: number,
   picks: BuildPick[],
   liftCaps = false,
+  minInclusion = st.cfg.minBuyInclusion,
+  ceiling = true,
 ): number {
   let over = 0;
   while (picks.length < slots) {
@@ -566,8 +747,9 @@ function pickFill(
       // Sorted by score: once the raw score cannot beat the best adjusted one, stop.
       if (c.score < bestScore || (c.score === bestScore && best !== undefined)) break;
       if (st.taken.has(c.card.oid)) continue;
-      if (!c.owned && !c.power && (c.inclusion ?? 0) < st.cfg.minBuyInclusion) continue;
+      if (!c.owned && !c.power && (c.inclusion ?? 0) < minInclusion) continue;
       if (!affordable(st, c) || (!liftCaps && !underRoleMax(st, c))) continue;
+      if ((ceiling && !underCeiling(st, c, slots - picks.length)) || !bracketOk(st, c)) continue;
       const full = (st.curve[c.bucket] ?? 0) >= (st.targets.curve[c.bucket] ?? 0);
       const s = full ? c.score * FULL_BUCKET_FACTOR : c.score;
       if (s > bestScore) {
@@ -595,13 +777,18 @@ function pickFill(
   return over;
 }
 
-/** Step 4: basic lands, split by pips net of the nonbasic lands' colour sources. */
+/**
+ * Step 4: basic lands (T-173). First the basics the fetchlands need (`minimums`), then each basic to the colour
+ * furthest below its Karsten need (stats.ts colourNeeds: the commanders and the spells' most demanding costs),
+ * counting what the nonbasic lands already make (fetchlands included); ties to the colour that needs more.
+ */
 function pickBasics(
   count: number,
   identity: ColourString,
   basics: ReadonlyMap<Colour | "C", CompactCard>,
   picks: readonly BuildPick[],
-  landSlots: number,
+  commanders: readonly CompactCard[],
+  minimums: Partial<Record<Colour, number>>,
 ): BuildPick[] {
   if (count <= 0) return [];
   const colours = COLOUR_ORDER.filter((c) => identity.includes(c) && basics.has(c));
@@ -609,35 +796,35 @@ function pickBasics(
   if (colours.length === 0) {
     if (basics.has("C")) qty.set("C", count);
   } else {
-    const pips: Record<string, number> = {};
     const sources: Record<string, number> = {};
-    for (const c of colours) {
-      pips[c] = 0;
-      sources[c] = 0;
-    }
+    for (const c of colours) sources[c] = 0;
     for (const p of picks) {
-      if (p.land) for (const c of landColours(p.card, identity)) sources[c] = (sources[c] ?? 0) + 1;
-      else {
-        const cardPips = manaPips(p.card);
-        for (const c of colours) pips[c] = (pips[c] ?? 0) + cardPips[c];
-      }
+      if (p.land) for (const c of landSources(p.card, identity)) sources[c] = (sources[c] ?? 0) + p.qty;
     }
-    const total = colours.reduce((n, c) => n + (pips[c] ?? 0), 0);
-    const raw = colours.map((c) => Math.max(MIN_COLOUR_SHARE, total > 0 ? (pips[c] ?? 0) / total : 1));
-    const rawSum = raw.reduce((a, b) => a + b, 0);
-    const share = new Map(colours.map((c, i) => [c, (raw[i] ?? 0) / rawSum]));
-    for (let k = 0; k < count; k++) {
-      let best: Colour = colours[0] as Colour;
-      let bestDeficit = Number.NEGATIVE_INFINITY;
+    const need = colourNeeds(
+      commanders,
+      picks.filter((p) => !p.land).map((p) => p.card),
+      identity,
+    );
+    const add = (c: Colour): void => {
+      sources[c] = (sources[c] ?? 0) + 1;
+      qty.set(c, (qty.get(c) ?? 0) + 1);
+    };
+    let left = count;
+    for (const c of colours) {
+      for (let k = 0; k < (minimums[c] ?? 0) && left > 0; k++, left--) add(c);
+    }
+    for (; left > 0; left--) {
+      let best = colours[0] as Colour;
+      let bestRatio = Number.POSITIVE_INFINITY;
       for (const c of colours) {
-        const deficit = (share.get(c) ?? 0) * landSlots - (sources[c] ?? 0);
-        if (deficit > bestDeficit) {
+        const ratio = (sources[c] ?? 0) / Math.max(1, need[c]);
+        if (ratio < bestRatio - 1e-12 || (Math.abs(ratio - bestRatio) <= 1e-12 && need[c] > need[best])) {
           best = c;
-          bestDeficit = deficit;
+          bestRatio = ratio;
         }
       }
-      sources[best] = (sources[best] ?? 0) + 1;
-      qty.set(best, (qty.get(best) ?? 0) + 1);
+      add(best);
     }
   }
   const out: BuildPick[] = [];
@@ -684,53 +871,110 @@ export function buildDeck(
   const owned = ownedOids(collection);
   const list = mergeEdhrec(cmds, edhrec);
   const rolesOf = roleIndex(roles, cfg.roleTags);
-  const plain = resolveTargets(targets, slots);
-  const nonlandSlots = slots - plain.lands;
+  const commanderOids = new Set(cmds.map((c) => c.oid));
+  const cmdSearchers = cmds.filter(searchesForBasic).length;
   const spells = (c: Config, tt: ResolvedTargets) => {
     const candidates = collectCandidates(cmds, identity, owned, cardMap, list, rolesOf, c);
-    const st = newState(c, tt, hasData);
+    const nonlandSlots = slots - tt.lands;
+    // T-173: the money the land step would spend on cheap lands (Command Tower, duals under RESERVE_LAND_EUR)
+    // is kept before spells are bought: before, 50 EUR decks spent it all on spells and ran 41 basics.
+    const dry = newState(c, tt, hasData, commanderOids);
+    // Three or more colours: duals, triomes and tri-lands up to RESERVE_LAND_EUR_MULTI too (T-173 review).
+    const reserveEur = Math.max(
+      identity.length >= 3 ? RESERVE_LAND_EUR_MULTI : RESERVE_LAND_EUR,
+      identity.length >= 2 ? (RESERVE_LAND_SHARE * c.budgetEur) / DECK_SIZE : 0,
+    );
+    const cheapLands = candidates.filter(
+      (x) => x.land && (x.owned || (x.eur !== null && x.eur < reserveEur)),
+    );
+    pickLands(dry, cheapLands, identity, [], cmdSearchers);
+    const st = newState(c, tt, hasData, commanderOids);
+    st.reserveCents = dry.spentCents;
     const nonlandCands = candidates.filter((x) => !x.land);
     const picks: BuildPick[] = [];
     pickCombos(st, nonlandCands, nonlandSlots, cmds, picks);
     pickRoles(st, nonlandCands, nonlandSlots, picks);
     pickFill(st, nonlandCands, nonlandSlots, picks);
     // Slots still open would go to basic lands: a playable card over a role cap is better.
-    const overCaps = pickFill(st, nonlandCands, nonlandSlots, picks, true);
-    return { candidates, st, picks, overCaps };
-  };
-  let t = easeTargets(plain, targets, budgetEase(cfg.budgetEur));
-  // T-152: a bigger budget plays no fewer mana sources than a build at EASE_FROM_EUR, the last budget that
-  // builds as before (an eased price penalty let dear spells push cheap ramp out, so 2000 EUR decks were
-  // slower in the goldfish than 200 EUR ones), less RAMP_FLOOR_SLACK (one source may go for a better spell) and
-  // at most RAMP_FLOOR_EXTRA above the base minimum: past that, the 100 EUR count is an artefact of its budget,
-  // not what the deck needs. The caller's own ramp minimum stands. On the six report decks it binds only Meren's.
-  if (cfg.budgetEur > EASE_FROM_EUR && hasData.ramp && targets.roles?.ramp?.min === undefined) {
-    const probe = spells(resolveOptions({ ...opts, budgetEur: EASE_FROM_EUR }), plain);
-    const floor = Math.min(
-      t.roles.ramp.max,
-      plain.roles.ramp.min + RAMP_FLOOR_EXTRA,
-      probe.st.sources - RAMP_FLOOR_SLACK,
+    let overCaps = pickFill(st, nonlandCands, nonlandSlots, picks, true);
+    // T-173: before basic lands take spell slots, any card some decks play (Thrasios and Tymna's page has few
+    // cheap cards above the buy floor: its 50 EUR deck had 66 lands).
+    overCaps += pickFill(
+      st,
+      nonlandCands,
+      nonlandSlots,
+      picks,
+      true,
+      Math.min(c.minBuyInclusion, ROLE_MIN_INCLUSION),
     );
-    if (floor > t.roles.ramp.min) t = { ...t, roles: { ...t.roles, ramp: { ...t.roles.ramp, min: floor } } };
+    // Nothing under the ceiling is left: a dearer spell still beats a basic land (the money would go to lands).
+    overCaps += pickFill(
+      st,
+      nonlandCands,
+      nonlandSlots,
+      picks,
+      true,
+      Math.min(c.minBuyInclusion, ROLE_MIN_INCLUSION),
+      false,
+    );
+    st.reserveCents = 0;
+    return { candidates, st, picks, overCaps, nonlandSlots };
+  };
+  const foundationFor = (given: BuildTargets) => {
+    const plain = resolveTargets(given, slots);
+    let t = easeTargets(plain, given, budgetEase(cfg.budgetEur));
+    // T-152: a bigger budget plays no fewer mana sources than a build at EASE_FROM_EUR, the last budget that
+    // builds as before (an eased price penalty let dear spells push cheap ramp out, so 2000 EUR decks were
+    // slower in the goldfish than 200 EUR ones), less RAMP_FLOOR_SLACK (one source may go for a better spell)
+    // and at most RAMP_FLOOR_EXTRA above the base minimum: past that, the 100 EUR count is an artefact of its
+    // budget, not what the deck needs. The caller's own ramp minimum stands.
+    if (cfg.budgetEur > EASE_FROM_EUR && hasData.ramp && given.roles?.ramp?.min === undefined) {
+      const probe = spells(resolveOptions({ ...opts, budgetEur: EASE_FROM_EUR }), plain);
+      const floor = Math.min(
+        t.roles.ramp.max,
+        plain.roles.ramp.min + RAMP_FLOOR_EXTRA,
+        probe.st.sources - RAMP_FLOOR_SLACK,
+      );
+      if (floor > t.roles.ramp.min)
+        t = { ...t, roles: { ...t.roles, ramp: { ...t.roles.ramp, min: floor } } };
+    }
+    return { t, ...spells(cfg, t) };
+  };
+  let run = foundationFor(targets);
+  // T-173: the land count from the spells (Karsten, targets.ts landsFor) unless the caller set one; judged on
+  // the first pass's spells when it found at least half of them.
+  if (targets.lands === undefined && run.picks.length * 2 >= run.nonlandSlots && run.picks.length > 0) {
+    const mv = run.picks.reduce((n, p) => n + p.card.mv, 0) / run.picks.length;
+    const cheap = run.picks.filter(
+      (p) => p.card.mv <= CHEAP_MV && (p.roles.includes("ramp") || p.roles.includes("draw")),
+    ).length;
+    const lands = Math.min(slots, landsFor(mv, cheap));
+    if (lands !== run.t.lands) run = foundationFor({ ...targets, lands });
   }
-  const { candidates, st, picks: nonlandPicks, overCaps } = spells(cfg, t);
+  const { t, candidates, st, picks: nonlandPicks, overCaps, nonlandSlots } = run;
   const landCands = candidates.filter((c) => c.land);
   const nonlandCands = candidates.filter((c) => !c.land);
   const landPicks: BuildPick[] = [];
   const searchers = [...cmds, ...nonlandPicks.map((p) => p.card)].filter(searchesForBasic).length;
-  pickLands(st, landCands, identity, landPicks, searchers);
+  const fetched = pickLands(st, landCands, identity, landPicks, searchers);
 
   const basicsByColour = facts.basics;
   const hasBasic =
     basicsByColour.has("C") || COLOUR_ORDER.some((c) => identity.includes(c) && basicsByColour.has(c));
   const extra: Shortfall[] = [];
+  const moneyLeft = Math.round(cfg.budgetEur * 100) - st.spentCents;
   if (nonlandPicks.length < nonlandSlots) {
     const caps = overCaps > 0 ? `, even with role caps lifted for ${overCaps}` : "";
+    // T-173: say what ran out. The budget, when a listed card that was not bought costs more than what is left.
+    const unbought = nonlandCands.filter((c) => !c.owned && !st.taken.has(c.card.oid) && c.eur !== null);
+    const budget = cfg.budgetEur > 0 && unbought.some((c) => Math.round((c.eur ?? 0) * 100) > moneyLeft);
+    const cause = budget ? "the budget ran out" : "not enough cards in your collection";
     extra.push({
       kind: "nonland",
+      cause: budget ? "budget" : "collection",
       wanted: nonlandSlots,
       got: nonlandPicks.length,
-      message: `Only ${nonlandPicks.length} of ${nonlandSlots} nonland cards${caps}${hasBasic ? ": filled with basic lands" : ""}.`,
+      message: `Only ${nonlandPicks.length} of ${nonlandSlots} nonland cards${caps}: ${cause}${hasBasic ? ", so basic lands fill the rest" : ""}.`,
     });
   }
   const open = slots - landPicks.length - nonlandPicks.length;
@@ -744,7 +988,14 @@ export function buildDeck(
     }
   }
   const pickedSoFar = [...landPicks, ...nonlandPicks, ...fallback];
-  const basicPicks = pickBasics(slots - pickedSoFar.length, identity, basicsByColour, pickedSoFar, t.lands);
+  const basicPicks = pickBasics(
+    slots - pickedSoFar.length,
+    identity,
+    basicsByColour,
+    pickedSoFar,
+    cmds,
+    fetched,
+  );
   const picks = [...nonlandPicks, ...fallback, ...landPicks, ...basicPicks];
   const lands = picks.reduce((n, p) => n + (p.land ? p.qty : 0), 0);
   if (lands < t.lands) {
@@ -755,14 +1006,31 @@ export function buildDeck(
       message: `Only ${lands} of ${t.lands} lands: no basic land for this colour identity in the card data.`,
     });
   }
+  // T-173: why a role is short. The budget, when a card with the role was on offer but not bought (the price,
+  // or the ceiling on one buy); otherwise the collection (and the page) had no more.
+  const causes: Partial<Record<BuildRole, { cause: ShortfallCause; text: string }>> = {};
+  for (const role of BUILD_ROLES) {
+    const skipped = st.skipped.get(role);
+    causes[role] = skipped?.has("price")
+      ? { cause: "budget", text: "the budget ran out" }
+      : skipped?.has("bracket")
+        ? { cause: "bracket", text: `bracket ${cfg.bracket} keeps the others out` }
+        : {
+            cause: "collection",
+            text:
+              cfg.budgetEur > 0
+                ? "not enough in your collection or on the commander's EDHREC page"
+                : "not enough in your collection",
+          };
+  }
   const foundation = finaliseDeck(
     { commanders: cmds, colourIdentity: identity, picks, targets: t, seed: cfg.seed },
     hasData,
     extra,
   );
   // Stage 2: what the foundation left goes on swaps that are clearly better (see upgrades.ts).
-  if (opts.upgrades === false) return foundation;
-  return upgradeDeck(foundation, collection, cardMap, edhrec, roles, {
+  if (opts.upgrades === false) return explainShortfalls(foundation, foundation, causes);
+  const upgraded = upgradeDeck(foundation, collection, cardMap, edhrec, roles, {
     budgetEur: cfg.budgetEur - foundation.buys.totalEur,
     maxCardEur: cfg.maxCardEur,
     prices: cfg.prices,
@@ -774,5 +1042,44 @@ export function buildDeck(
     ...(opts.expensive
       ? { expensive: opts.expensive, expensiveWeight: expensiveWeightFor(cfg.budgetEur) }
       : {}),
+    bracket: cfg.bracket,
   });
+  return explainShortfalls(upgraded, foundation, causes);
+}
+
+/**
+ * T-173: role shortfalls say their cause: an upgrade that swapped a card of the role out (the role was not short
+ * in the first pass), else what the first pass ran out of (`causes`).
+ */
+function explainShortfalls(
+  deck: BuiltDeck,
+  foundation: BuiltDeck,
+  causes: Partial<Record<BuildRole, { cause: ShortfallCause; text: string }>>,
+): BuiltDeck {
+  const before = new Map(foundation.roles.map((r) => [r.role, r.count]));
+  const shortfalls = deck.shortfalls.map((s) => {
+    // The first pass's own nonland and land messages, while the counts still hold.
+    const own = foundation.shortfalls.find((f) => f.kind === s.kind && f.kind !== "role");
+    if (own && own.got === s.got) return own;
+    // Upgrades changed the count: the same cause, said for the deck as it is now.
+    if (own?.cause && s.kind === "nonland") {
+      const text = own.cause === "budget" ? "the budget ran out" : "not enough cards in your collection";
+      return {
+        ...s,
+        cause: own.cause,
+        message: `Only ${s.got} of ${s.wanted} nonland cards: ${text}, so basic lands fill the rest.`,
+      };
+    }
+    if (s.kind !== "role" || !s.role) return s;
+    const why: { cause: ShortfallCause; text: string } =
+      (before.get(s.role) ?? 0) > s.got
+        ? { cause: "upgrade", text: "an upgrade swapped one out" }
+        : (causes[s.role] ?? { cause: "collection", text: "not enough in your collection" });
+    return {
+      ...s,
+      cause: why.cause,
+      message: `Only ${s.got} of ${s.wanted} ${roleLabel(s.role)}: ${why.text}.`,
+    };
+  });
+  return { ...deck, shortfalls };
 }

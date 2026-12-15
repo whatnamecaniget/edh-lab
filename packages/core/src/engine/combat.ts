@@ -498,21 +498,25 @@ export function dealDamage(
       lines.push(`${name} deals ${e.dealt} to ${target.face.name}`);
     } else if (e.target.kind === "player") {
       const seat = seatOf(e.target.id);
-      if (e.result === "poison")
-        tbl(c, { type: "counter", target: { player: seat }, kind: "poison", delta: e.dealt }, seat);
-      else if (e.commander && src.commander !== null)
+      const commander = e.commander && src.commander !== null;
+      // CR 903.10a: any combat damage a commander deals counts, infect included.
+      if (commander)
         tbl(
           c,
           {
             type: "commanderDamage",
             player: seat,
             from: src.owner,
-            commander: src.commander,
+            commander: src.commander as number,
             delta: e.dealt,
           },
           seat,
         );
-      else tbl(c, { type: "life", player: seat, delta: -e.dealt }, seat);
+      if (e.result === "poison") {
+        tbl(c, { type: "counter", target: { player: seat }, kind: "poison", delta: e.dealt }, seat);
+        // CR 702.90b: infect damage gives poison, not life loss; the table's commander-damage tally moved life.
+        if (commander) tbl(c, { type: "life", player: seat, delta: e.dealt }, seat);
+      } else if (!commander) tbl(c, { type: "life", player: seat, delta: -e.dealt }, seat);
       lines.push(
         `${name} deals ${e.dealt} to ${seatName(c.g, seat)}${e.commander ? " (commander damage)" : ""}`,
       );

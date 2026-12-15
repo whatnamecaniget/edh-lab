@@ -18,6 +18,8 @@ export interface BuildParams {
   seed: number;
   variety: number;
   budgetEur: number;
+  /** Commander bracket to build for (T-173, core BRACKET_LIMITS); the core's default, 3, when left out. */
+  bracket?: 1 | 2 | 3 | 4 | 5;
 }
 
 export interface BuildInputs {
@@ -49,6 +51,7 @@ export function generate(
       seed: p.seed,
       variety: p.variety,
       budgetEur: Math.max(0, p.budgetEur),
+      ...(p.bracket ? { bracket: p.bracket } : {}),
       ...(inp.combos ? { combos: inp.combos } : {}),
       ...(inp.expensive ? { expensive: inp.expensive } : {}),
     },

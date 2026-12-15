@@ -58,6 +58,8 @@ export interface Ctx {
   readonly actor: number;
   /** Set when an override was used (assist). */
   overrides: number;
+  /** The intent comes from the host's own session (SubmitOptions.host). */
+  host?: boolean;
 }
 
 export function newCtx(g: GameState, runtime: AbilityRuntime, actor: number, confirm: boolean): Ctx {
@@ -442,10 +444,13 @@ export function emptyPools(c: Ctx, endOfTurn: boolean): void {
  * controlled but don't own go back to their owners, their decisions and mana vanish. Last player standing
  * wins (CR 104.2a).
  */
-export function eliminate(c: Ctx, seat: number, why: LeftInfo): void {
+export function eliminate(c: Ctx, seat: number, why: LeftInfo, together = false): void {
   if (!isLiving(c.g, seat)) return;
   const t = turnState(c);
-  const r = turn.eliminatePlayer(t, pid(seat), turnCtx(c));
+  // Leaving together with others (CR 104.4a): the turn module may already have ended its game.
+  const r: turn.TurnResult = t.gameOver
+    ? { state: { ...t, eliminated: [...t.eliminated, pid(seat)] }, events: [] }
+    : turn.eliminatePlayer(t, pid(seat), turnCtx(c));
   set(c, { turn: r.state, left: c.g.left.map((l, i) => (i === seat ? why : l)) });
   const label = {
     life: "has 0 or less life",
@@ -499,7 +504,26 @@ export function eliminate(c: Ctx, seat: number, why: LeftInfo): void {
   }
   reconcile(c);
   const final = turnState(c);
-  if (final.gameOver) endGame(c, final.winner === null ? null : seatOf(final.winner), "last player standing");
+  if (final.gameOver && !together)
+    endGame(c, final.winner === null ? null : seatOf(final.winner), "last player standing");
+}
+
+/**
+ * Players who lose at the same time leave together (CR 800.4a). If nobody is left, the game is a draw
+ * (CR 104.4a); if one player is left, they win (CR 104.2a).
+ */
+export function eliminateTogether(c: Ctx, losers: readonly { seat: number; why: LeftInfo }[]): void {
+  const going = losers.filter((l) => isLiving(c.g, l.seat));
+  if (going.length === 0) return;
+  const remaining = living(c.g).filter((s) => !going.some((l) => l.seat === s));
+  if (remaining.length > 0) {
+    for (const l of going) eliminate(c, l.seat, l.why);
+    return;
+  }
+  for (const l of going) eliminate(c, l.seat, l.why, true);
+  const t = turnState(c);
+  set(c, { turn: { ...t, gameOver: true, winner: null, priority: null, awaiting: null } });
+  endGame(c, null, "every remaining player lost at the same time");
 }
 
 export function endGame(c: Ctx, winner: number | null, reason: string): void {

@@ -80,6 +80,23 @@ export function combosInDeck(
   );
 }
 
+/**
+ * A two-card line the Commander Brackets limit (T-173): one other piece, producing an infinite loop, a win or a
+ * lock (as bracketCombos counts them). Brackets 1 to 3 allow none.
+ */
+export const isBracketLink = (l: ComboLink): boolean =>
+  l.others.length === 1 && l.produces.some((p) => BRACKET_RESULT.test(p));
+
+/** Per piece, the pieces it makes a two-card bracket combo with (isBracketLink). */
+export function bracketPartners(links: ReadonlyMap<string, readonly ComboLink[]>): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const [oid, ls] of links) {
+    const others = ls.filter(isBracketLink).map((l) => l.others[0] as string);
+    if (others.length > 0) out.set(oid, others);
+  }
+  return out;
+}
+
 /** One short phrase for what a combo does: its first result. */
 export const comboText = (produces: readonly string[]): string => produces[0] ?? "a combo";
 

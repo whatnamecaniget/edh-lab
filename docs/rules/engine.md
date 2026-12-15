@@ -62,22 +62,23 @@ face for images.
 A closed JSON union; unknown types and unknown fields are refused (`bad-intent`), numbers are bounded, lists
 capped. Every intent may carry `confirm: true` (assist mode).
 
-| Intent                                                                                                 | When / what                                                                                   |
-| ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `keepHand {bottom?}`, `mulligan`, `pregameAction {play}`                                               | setup (CR 103.5 London mulligan, first free in multiplayer; 103.6 Leylines, Chancellors)      |
-| `playLand {card, face?}`                                                                               | CR 305.1/305.2/505.6b via turn; ETB tapped from text; MDFC land faces                         |
-| `castSpell {card, from?, face?, targets?, modes?, x?, kicked?, payment?, alternativeCost?, faceDown?}` | hand or command zone; timing, targets, modes, cost                                            |
-| `activateAbility {card, ability, targets?, x?, payment?, mana?}`                                       | mana (no stack, CR 605.3b), loyalty (606), activated (602), unreadable → manual window        |
-| `passPriority`                                                                                         | CR 117.3d                                                                                     |
-| `declareAttackers {attackers: {card, target: {player}                                                  | {planeswalker}}[]}`                                                                           | CR 508.1 via rules.combat `validateAttackers` |
-| `declareBlockers {blockers: {card, attackers}[]}`                                                      | CR 509.1, each defending player in APNAP order                                                |
-| `assignCombatDamage {assignments}`                                                                     | only when a division is needed (CR 510.1c), checked by `validateDamageAssignment`             |
-| `answerDecision {decision, answer}`                                                                    | see Decisions                                                                                 |
-| `manual {action: TableAction}`                                                                         | raw T-141 action, only by the owner of an open manual window (or anyone in `off` mode)        |
-| `requestManual {reason?}`                                                                              | the "resolve manually" button: opens a manual window for the priority holder, logged override |
-| `concede`                                                                                              | any time (CR 104.3a)                                                                          |
-| `requestUndo`, `answerUndo {accept}`                                                                   | all players still in the game must agree                                                      |
-| `setAutoPass {on}`                                                                                     | per player; default on                                                                        |
+| Intent                                                                                                 | When / what                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `keepHand {bottom?}`, `mulligan`, `pregameAction {play}`                                               | setup (CR 103.5 London mulligan, first free in multiplayer; 103.6 Leylines, Chancellors)                                                                                                                       |
+| `playLand {card, face?}`                                                                               | CR 305.1/305.2/505.6b via turn; ETB tapped from text; MDFC land faces                                                                                                                                          |
+| `castSpell {card, from?, face?, targets?, modes?, x?, kicked?, payment?, alternativeCost?, faceDown?}` | hand or command zone; timing, targets, modes, cost                                                                                                                                                             |
+| `activateAbility {card, ability, targets?, x?, payment?, mana?}`                                       | mana (no stack, CR 605.3b), loyalty (606), activated (602), unreadable → manual window                                                                                                                         |
+| `passPriority`                                                                                         | CR 117.3d                                                                                                                                                                                                      |
+| `declareAttackers {attackers: {card, target: {player}                                                  | {planeswalker}}[]}`                                                                                                                                                                                            | CR 508.1 via rules.combat `validateAttackers` |
+| `declareBlockers {blockers: {card, attackers}[]}`                                                      | CR 509.1, each defending player in APNAP order                                                                                                                                                                 |
+| `assignCombatDamage {assignments}`                                                                     | only when a division is needed (CR 510.1c), checked by `validateDamageAssignment`                                                                                                                              |
+| `answerDecision {decision, answer}`                                                                    | see Decisions                                                                                                                                                                                                  |
+| `manual {action: TableAction}`                                                                         | raw T-141 action, only by the owner of an open manual window (or anyone in `off` mode)                                                                                                                         |
+| `requestManual {reason?}`                                                                              | the "resolve manually" button: a manual window for the priority holder, logged override; it reaches only the requester's own cards, life, counters, tokens and library (strict; assist: others need `confirm`) |
+| `concede`                                                                                              | any time (CR 104.3a)                                                                                                                                                                                           |
+| `requestUndo`, `answerUndo {accept}`, `cancelUndo`, `abstainUndo {seat}`                               | all players still in the game must agree; the requester can cancel; the host records an abstention for a seat that can't answer (declines it)                                                                  |
+| `setAutoPass {on, stops?}`                                                                             | per player; default on, with stop points (see Auto-pass)                                                                                                                                                       |
+| `holdPriority`                                                                                         | stop at this seat's next priority whatever the settings (to reach flashback, cycling, `requestManual`)                                                                                                         |
 
 Targets are `{player: seat} | {card: id} | {stack: "s12"}`, grouped by the targeting parser's spec id
 (`t0`, `t1`, `t0@p2` for "for each opponent"). `payment.sources` restricts auto-pay to those permanents.
@@ -114,6 +115,28 @@ graveyard (CR 608.2n) and priority goes on.
   refused.
 - **off**: the plain T-141 table: only `manual` (with T-141's own ownership checks), concede, undo, auto-pass.
 
+## Auto-pass
+
+On by default. A seat holding priority is passed for automatically unless the game is at one of its stop
+points **and** it has something to do there (a land, a castable spell, an activatable ability; with
+`manualOptions`, also an ability the engine can't read). Stop points (`AutoPassStops`, `DEFAULT_STOPS`):
+`ownMain` (on), `stack` (something on the stack, on), `opponentEndStep` (on), `attackers` (declare attackers
+step of a combat with attackers, on), `manualOptions` (on), `always` (every priority, off). A Bolt in hand
+stops its holder at a handful of points per round instead of every step (`review.test.ts` counts them).
+`setAutoPass { on, stops }` changes them per seat; `holdPriority` stops once at the seat's next priority;
+`on: false` stops at every priority. Declaring no attackers or blockers is also automatic when the seat
+has no creature that could.
+
+## Undo
+
+`requestUndo` takes back the latest engine step once every player still in the game agrees (T-141 undo for
+the table, a snapshot for the rest). While a request is open every other intent except `answerUndo`,
+`cancelUndo` (the requester only), `abstainUndo`, `concede`, `setAutoPass` and `holdPriority` is refused with
+a message saying so: the table waits for the vote. A seat that disconnects or is skipped can't block it: the
+host's session submits `abstainUndo { seat }` with `SubmitOptions.host = true` (never set for a relayed
+message; the session layer decides who the host is), which declines and closes the request. A step where a
+player left the game (concession or loss) can't be undone.
+
 ## Enforced vs manual
 
 Enforced (default runtime):
@@ -138,8 +161,12 @@ Enforced (default runtime):
 - SBAs after every action and resolution (704.5a–z, 704.6c–d): life, poison, empty library, 21 commander
   damage, toughness, lethal damage, deathtouch, planeswalkers, legend rule, Auras/Equipment, +1/-1 counters,
   Sagas; losers leave the game (800.4a: their cards leave, borrowed permanents return, stack objects leave);
-  last player standing wins.
-- Undo: one engine step at a time, all living players agree; a step where someone left can't be undone.
+  players who lose at the same time leave together: the last player standing wins (104.2a), nobody left is a
+  draw (104.4a).
+- Commander damage counts any combat damage a commander deals, infect included (903.10a: poison and the
+  commander tally, no life loss).
+- Face-down casting (assist) keeps the card secret: name, text and cost never reach other seats (708.5).
+- Undo: one engine step at a time, all living players agree (see Undo).
 
 Manual (a window opens, the engine shows the text): every spell and ability effect that isn't a permanent
 entering, Equip or a mana ability; triggered abilities only through a runtime (the default runtime has none);
@@ -171,7 +198,8 @@ interface AbilityRuntime {
 ## Host, session and UI
 
 1. Host: `createGame` once; keep the state (IndexedDB).
-2. A guest sends an intent; the host calls `submit(state, intent, seatOfSender)`.
+2. A guest sends an intent; the host calls `submit(state, intent, seatOfSender)`. Only intents from the host's
+   own session may carry `{ host: true }` (for `abstainUndo` when a seat drops out of an undo vote).
 3. On `ok`: for every seat, `patch = engineDiff(lastView[seat], viewForSeat(next, seat))`, send it; guests
    `applyEngineDiff`. On a refusal: send the error to the sender only (codes never reveal hidden cards).
 4. The UI renders `view.legal`: pass, lands, castable cards (with reasons, cost, payment preview, legal
@@ -189,16 +217,18 @@ round trip (every step for two seeds, every tenth otherwise), SBA fixpoint, turn
 stack details, no decision for a player who left, hidden hands/libraries absent from every view, no engine
 error, and that someone can always act (no deadlock).
 
-**Fuzz run** (`ENGINE_FUZZ=100 ENGINE_FUZZ_TURNS=120`, 100 seeded 4-player games, strict mode, 2026-12-15):
-every invariant held after every one of ~199 000 steps; no deadlock, no engine error, no refused hint
-(0 refusals). 69 games ended with a winner, 31 reached the 120-turn cap. Average 106 turns and 1 989 steps per
-game (finished games ≈ 99 turns, about 25 rounds); 432 manual windows per game (most spells resolve by hand
-until T-166). Eliminations: 199 by life (CR 704.5a), 51 concessions (the bot concedes 1 time in 4 000),
-5 by 21 commander damage (CR 704.6c). The default `pnpm test` run plays 6 games with a 40-turn cap (~25 s).
+**Fuzz run** (`ENGINE_FUZZ=100 ENGINE_FUZZ_TURNS=120`, 100 seeded 4-player games, strict mode, after the
+review fixes): every invariant held after every one of ~168 000 steps (JSON check over the whole state, card
+data included); no deadlock, no engine error, and no refused intent: the harness fails on any refusal of a
+hinted intent (that is how a discard-cost hint bug was found and fixed). All 100 games ended with a winner,
+on average after 81 turns (about 20 rounds) and 1 675 steps, with 413 manual windows per game (most spells
+resolve by hand until T-166). Eliminations: 250 by life (CR 704.5a), 40 concessions (the bot concedes 1 time in
+4 000), 10 by 21 commander damage (CR 704.6c). The bot also asks for manual windows, undo and holdPriority
+now and then. The default `pnpm test` run plays 6 games with a 40-turn cap.
 
-**Speed** (`engine.perf.test.ts`, 3 random games of real decks up to turn 40, 2 219 steps, shared dev
-machine): `submit` median 0.48 ms, p95 3.4 ms, max 18.7 ms (a pass that auto-passes through several turns);
-`legalIntents` median 0.16 ms, p95 0.8 ms, max 4.4 ms (0.41 ms median when the seat has priority and gets
+**Speed** (`engine.perf.test.ts`, 3 random games of real decks up to turn 40, 2 396 steps, shared dev
+machine): `submit` median 0.35 ms, p95 1.7 ms, max 10.8 ms (a pass that auto-passes through several steps);
+`legalIntents` median 0.14 ms, p95 0.7 ms, max 6.5 ms (0.30 ms median when the seat has priority and gets
 full cast hints with payment previews and target lists); `viewForSeat` median 0.02 ms. Budgets: ~5 ms
 submit, ~30 ms legalIntents.
 
@@ -216,5 +246,6 @@ submit, ~30 ms legalIntents.
   several attackers use the automatic division.
 - Back faces of transforming permanents use the front face's combat stats; tokens made by hand are read
   from their name ("Goblin 1/1"; Treasure and other predefined mana tokens work).
-- Auto-pass stops only for spells, lands and non-mana abilities the hints find castable; a player who wants to
-  act at instant speed with an unreadable ability should turn auto-pass off.
+- Auto-pass stops are per seat and coarse (no "stop when a specific player casts"); unreadable abilities of
+  cards outside the battlefield need `holdPriority` + `requestManual`.
+- Parsed card facts are memoised per card object (WeakMaps), so they are dropped with the card data.

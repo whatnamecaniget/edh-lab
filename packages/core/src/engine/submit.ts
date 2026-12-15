@@ -26,6 +26,7 @@ import {
   Refusal,
   reconcile,
   refuse,
+  rule,
   seatName,
   seeCard,
   set,
@@ -47,10 +48,16 @@ import type {
   SubmitResult,
   UndoEntry,
 } from "./types.ts";
+import { DEFAULT_STOPS } from "./types.ts";
 
 export interface SubmitOptions {
   /** The effect runtime; default: manual windows for everything the engine doesn't automate. */
   readonly runtime?: AbilityRuntime;
+  /**
+   * The intent comes from the host's own session (not relayed from a guest). Only then is `abstainUndo`
+   * accepted. Like T-141's `allowed`, the session layer sets it; it is never read from a message.
+   */
+  readonly host?: boolean;
 }
 
 /** Engine undo steps kept (each needs its T-141 entries, at most `UNDO_LIMIT` in total). */
@@ -63,7 +70,7 @@ export function submit(
   options: SubmitOptions = {},
 ): SubmitResult {
   try {
-    return run(state, intent, actor, options.runtime ?? defaultRuntime);
+    return run(state, intent, actor, options.runtime ?? defaultRuntime, options.host === true);
   } catch (e) {
     if (e instanceof Refusal) return { ok: false, error: e.error };
     if (e instanceof turn.TurnRuleError) {
@@ -74,9 +81,31 @@ export function submit(
   }
 }
 
-const NO_HISTORY = new Set(["requestUndo", "answerUndo", "setAutoPass"]);
+const NO_HISTORY = new Set([
+  "requestUndo",
+  "answerUndo",
+  "cancelUndo",
+  "abstainUndo",
+  "setAutoPass",
+  "holdPriority",
+]);
+/** While an undo request is open only these go through; everything else waits (refused with a message). */
+const DURING_UNDO = new Set([
+  "answerUndo",
+  "cancelUndo",
+  "abstainUndo",
+  "concede",
+  "setAutoPass",
+  "holdPriority",
+]);
 
-function run(state: GameState, raw: unknown, actor: number, runtime: AbilityRuntime): SubmitResult {
+function run(
+  state: GameState,
+  raw: unknown,
+  actor: number,
+  runtime: AbilityRuntime,
+  host: boolean,
+): SubmitResult {
   if (typeof actor !== "number" || !Number.isInteger(actor) || actor < 0 || actor >= state.names.length)
     return refuse("not-seated", "You are not seated at this table.");
   const parsed = parseIntent(raw);
@@ -85,13 +114,12 @@ function run(state: GameState, raw: unknown, actor: number, runtime: AbilityRunt
   if (state.phase === "ended") refuse("game-over", "The game is over.", "104.1");
   if (state.left[actor]) refuse("left-game", "You have left the game.", "800.4a");
   const c = newCtx(state, runtime, actor, intent.confirm === true);
-  if (
-    state.undoRequest &&
-    intent.type !== "answerUndo" &&
-    intent.type !== "concede" &&
-    intent.type !== "setAutoPass"
-  )
-    refuse("not-now", "Waiting for everyone to answer the undo request.");
+  c.host = host;
+  if (state.undoRequest && !DURING_UNDO.has(intent.type))
+    refuse(
+      "not-now",
+      `${seatName(state, state.undoRequest.by)} asked to undo the last step: answer the request first (the requester can cancel it).`,
+    );
   dispatch(c, intent);
   if (c.g.phase === "playing") continuousPass(c);
   const changes = !NO_HISTORY.has(intent.type) && c.g !== state;
@@ -104,8 +132,17 @@ function dispatch(c: Ctx, intent: Intent): void {
   const seat = c.actor;
   const g = c.g;
   if (intent.type === "setAutoPass") {
-    set(c, { autoPass: g.autoPass.map((v, i) => (i === seat ? intent.on : v)) });
-    if (g.phase === "playing") settle(c);
+    const stops = g.autoPassStops ?? g.names.map(() => DEFAULT_STOPS);
+    set(c, {
+      autoPass: g.autoPass.map((v, i) => (i === seat ? intent.on : v)),
+      autoPassStops: stops.map((s, i) => (i === seat && intent.stops ? { ...s, ...intent.stops } : s)),
+    });
+    if (g.phase === "playing" && !g.undoRequest) settle(c);
+    return;
+  }
+  if (intent.type === "holdPriority") {
+    const holds = g.holds ?? g.names.map(() => false);
+    set(c, { holds: holds.map((h, i) => (i === seat ? true : h)) });
     return;
   }
   if (intent.type === "concede") {
@@ -129,6 +166,26 @@ function dispatch(c: Ctx, intent: Intent): void {
   }
   if (intent.type === "answerUndo") {
     answerUndo(c, intent.accept);
+    return;
+  }
+  if (intent.type === "cancelUndo") {
+    const req = g.undoRequest;
+    if (!req) refuse("undo", "Nobody asked to undo.");
+    if (req.by !== seat) refuse("not-yours", "Only the player who asked can cancel the undo request.");
+    set(c, { undoRequest: null });
+    emit(c, "undo", `${seatName(c.g, seat)} cancels the undo request.`, { seat });
+    return;
+  }
+  if (intent.type === "abstainUndo") {
+    if (!c.host) refuse("not-yours", "Only the host can record an abstention.");
+    const req = g.undoRequest;
+    if (!req) refuse("undo", "Nobody asked to undo.");
+    if (!isLiving(g, intent.seat) || req.approvals.includes(intent.seat))
+      refuse("undo", "That seat has no vote to cast.");
+    set(c, { undoRequest: null });
+    emit(c, "undo", `${seatName(c.g, intent.seat)} can't answer: the undo request lapses.`, {
+      seat: intent.seat,
+    });
     return;
   }
   if (g.ruleMode === "off") {
@@ -257,13 +314,25 @@ const MANUAL_REFUSED = new Set<TableAction["type"]>(["passTurn", "undo", "mullig
 function manualAction(c: Ctx, action: TableAction): void {
   const seat = c.actor;
   const window = c.g.decisions.find((d) => d.kind === "manual" && d.seat === seat);
-  if (!window) refuse("manual-only", "Table actions are for manual windows: the engine handles this.");
+  if (window?.kind !== "manual")
+    refuse("manual-only", "Table actions are for manual windows: the engine handles this.");
   if (MANUAL_REFUSED.has(action.type))
     refuse("manual-only", "That table action isn't part of resolving by hand.");
-  const r = apply(c.g.table, action, seat, { allowed: true });
+  // A window the player asked for (no spell or ability resolving) only reaches their own cards, life,
+  // counters, tokens and library, like the plain table. Anything else needs consent: an assist-mode override.
+  let r = apply(c.g.table, action, seat, { allowed: window.reason !== "request" });
+  if (!r.ok && r.error === "not-yours" && window.reason === "request") {
+    rule(
+      c,
+      false,
+      "not-yours",
+      "A manual action you asked for can only touch your own cards, life, counters and library.",
+    );
+    r = apply(c.g.table, action, seat, { allowed: true });
+  }
   if (!r.ok)
     refuse(
-      r.error === "no-card" ? "no-card" : "table",
+      r.error === "no-card" ? "no-card" : r.error === "not-yours" ? "not-yours" : "table",
       r.error === "no-card" ? "There is no such card." : `The table refused that: ${r.error}.`,
     );
   set(c, { table: r.state });
@@ -539,5 +608,3 @@ export function poolText(g: GameState, seat: number): string {
 }
 
 export type { TableView };
-
-void isLiving;

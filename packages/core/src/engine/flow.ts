@@ -52,6 +52,7 @@ import {
   toTurnRef,
 } from "./targets.ts";
 import type { GameState, StackDetail, TargetChoice } from "./types.ts";
+import { DEFAULT_STOPS } from "./types.ts";
 
 /** Safety cap on loop rounds in one submit (an auto-passed game can run many turns). */
 const SETTLE_LIMIT = 50_000;
@@ -531,6 +532,23 @@ function cleanupStep(c: Ctx, a: { player: string; maxHandSize: number | null }):
 
 // ------------------------------------------------------------------------------------------- the loop
 
+/**
+ * Auto-pass: whether `seat` (holding priority, auto-pass on) stops here. Only at the seat's stop points
+ * (own main phases, a non-empty stack, an opponent's end step, the declare attackers step with attackers, or
+ * everywhere with `always`) and only when it has something to do.
+ */
+function stopsHere(c: Ctx, seat: number, t: turn.TurnState): boolean {
+  const stops = c.g.autoPassStops?.[seat] ?? DEFAULT_STOPS;
+  const own = t.turn.active === pid(seat);
+  const point =
+    stops.always ||
+    (stops.stack && t.stack.length > 0) ||
+    (stops.ownMain && own && turn.isMainPhase(t)) ||
+    (stops.opponentEndStep && !own && t.turn.step === "end") ||
+    (stops.attackers && t.turn.step === "declareAttackers" && t.turn.combat?.attackers === true);
+  return point && hasAction(c.g, seat, c.runtime, { manual: stops.manualOptions });
+}
+
 /** Runs the game forward until some player has to act. */
 export function settle(c: Ctx): void {
   for (let guard = 0; guard < SETTLE_LIMIT; guard++) {
@@ -594,11 +612,14 @@ export function settle(c: Ctx): void {
       case "priority": {
         const seat = seatOf(who.player);
         if (t.priority === null) return;
-        if (c.g.autoPass[seat] && !hasAction(c.g, seat, c.runtime)) {
-          runTurn(c, (s) => turn.passPriority(s, who.player, turnCtx(c)));
-          continue;
+        if (c.g.holds?.[seat]) {
+          // holdPriority: stop here once, whatever the settings.
+          set(c, { holds: (c.g.holds ?? []).map((h, i) => (i === seat ? false : h)) });
+          return;
         }
-        return;
+        if (!c.g.autoPass[seat] || stopsHere(c, seat, t)) return;
+        runTurn(c, (s) => turn.passPriority(s, who.player, turnCtx(c)));
+        continue;
       }
     }
   }

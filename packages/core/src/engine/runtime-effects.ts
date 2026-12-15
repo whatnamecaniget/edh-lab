@@ -233,6 +233,15 @@ function step(
       asked = prompt(p.decision, ability);
       pending = rekeyAll(pending, moved);
     }
+    const pd = p.decision;
+    if (asked.draft.kind === "effect" && (pd.kind === "UnlessPays" || pd.kind === "Pay"))
+      asked = {
+        ...asked,
+        draft: {
+          ...asked.draft,
+          prompt: { ...asked.draft.prompt, payable: kit.pay(state, seatOf(pd.player), pd.cost) !== null },
+        },
+      };
     decisions.push(asked.draft);
     pending = {
       ...pending,
