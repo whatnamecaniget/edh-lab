@@ -8,11 +8,16 @@
  * requests that need the other players' consent (undo, or touching their things), prompts for one seat,
  * rate limits, size caps and a byte budget per seat, a ban list, answers to repeated message ids, and the
  * save that a host reload restores.
+ *
+ * With a game that has them (the rules engine): the rule mode picked in the lobby, bot seats the host drives
+ * after every change (never a person's seat, unless the host's stand-in policy plays for someone away), and the
+ * game's own undo vote shown as the session's request.
  */
 import type { PeerId, RoomKey, Transport } from "../net/transport";
 import type { TurnServer } from "../net/turn";
 import { createHostKey, createSigner, type HostKey, type Signer } from "./auth";
 import type {
+  BotMove,
   DeckChecker,
   DeckOffer,
   DeckVerdict,
@@ -20,6 +25,7 @@ import type {
   GameKind,
   GameOutcome,
   GameResult,
+  GameVote,
 } from "./game";
 import {
   type Bucket,
@@ -85,6 +91,24 @@ export interface HostOptions<D> {
   random?: (bytes: number) => Uint8Array;
   limits?: Partial<HostLimits>;
   transferHost?: HostTransferHook;
+  /** Runs `fn` after `ms` (bots' thinking time, the away timeout); returns a cancel. Default: setTimeout. */
+  schedule?: Scheduler;
+}
+
+export type Scheduler = (fn: () => void, ms: number) => () => void;
+
+const timeout: Scheduler = (fn, ms) => {
+  const id = setTimeout(fn, ms);
+  return () => clearTimeout(id);
+};
+
+export interface HostRules {
+  trusted?: boolean;
+  allowIllegal?: boolean;
+  /** Lobby only: one of the game's `ruleModes`. */
+  ruleMode?: string;
+  /** A bot level that plays for a player who has been disconnected `awayMs`; null: nobody does (default). */
+  standIn?: string | null;
 }
 
 export type HostStatus = "starting" | "open" | "failed" | "closed";
@@ -114,7 +138,11 @@ export interface HostSession {
   state(): HostState;
   subscribe(listener: (state: HostState) => void): () => void;
   chooseDeck(offer: DeckOffer): Outcome;
-  setRules(rules: { trusted?: boolean; allowIllegal?: boolean }): void;
+  setRules(rules: HostRules): void;
+  /** Lobby only: fills the next free seat with a bot at `level` playing `deck`. */
+  addBot(level: string, deck: DeckOffer): Outcome;
+  /** Marks a disconnected player away now, without waiting for `awayMs`. */
+  markAway(seat: number): Outcome;
   /** Lobby only: frees a guest's seat; its token and connection cannot come back. */
   kick(seat: number): Outcome;
   /** Clears a seat's strikes so its player can sign in again. */
@@ -158,6 +186,12 @@ interface Seat<D> {
   /** JSON of the prompt that connection has. */
   prompt: string;
   lastResync: number;
+  /** Bot level when the host filled the seat with a bot; null for a person. */
+  bot: string | null;
+  /** Disconnected for `awayMs` during the game: shown away (a stand-in bot may play). */
+  idle: boolean;
+  /** Cancels the pending away timer. */
+  awayTimer: (() => void) | null;
 }
 
 /** A connection, kept after it leaves (bounded) so its strikes and bans survive a rejoin with the same id. */
@@ -180,6 +214,8 @@ interface Pending {
   intent: JsonValue;
   label: string;
   votes: Map<number, boolean>;
+  /** Mirrors the game's own vote (`GameHost.vote`): votes go to the game as intents. */
+  game?: boolean;
 }
 
 /** Connections remembered after they leave. */
@@ -195,6 +231,7 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
   const now = options.now ?? Date.now;
   const random = options.random ?? cryptoBytes;
   const limits: HostLimits = { ...DEFAULT_LIMITS, ...options.limits };
+  const schedule = options.schedule ?? timeout;
   const listeners = new Set<(state: HostState) => void>();
   const peers = new Map<PeerId, Peer<D>>();
   const work = new Set<Promise<unknown>>();
@@ -206,6 +243,10 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
   let phase: Phase = "lobby";
   let trusted = false;
   let allowIllegal = false;
+  let ruleMode: string | null = kind.ruleModes?.[0] ?? null;
+  let standIn: string | null = null;
+  /** The bot move waiting for its thinking time. */
+  let botTimer: { seat: number; cancel: () => void } | null = null;
   let seats: Seat<D>[] = [];
   let game: GameHost | null = null;
   let outcome: GameOutcome = noOutcome;
@@ -238,6 +279,9 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
     sent: null,
     prompt: "null",
     lastResync: Number.NEGATIVE_INFINITY,
+    bot: null,
+    idle: false,
+    awayTimer: null,
   });
 
   const track = <T>(p: Promise<T>): Promise<T> => {
@@ -260,6 +304,8 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
           phase,
           trusted,
           allowIllegal,
+          ruleMode,
+          standIn,
           key,
           seats: seats.map((s) => ({
             token: s.token,
@@ -268,6 +314,7 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
             ready: s.ready,
             strikes: s.strikes,
             acks: [...s.acks],
+            ...(s.bot ? { bot: s.bot } : {}),
           })),
           game: game?.serialise() ?? null,
           chat,
@@ -308,9 +355,17 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
 
   const presence = (i: number): Presence => {
     const s = seats[i];
-    if (i === 0) return "connected";
-    if (!s?.peer) return "disconnected";
+    if (i === 0 || s?.bot) return "connected";
+    if (!s?.peer) return s?.idle ? "away" : "disconnected";
     return s.away ? "away" : "connected";
+  };
+
+  /** The bot level that plays seat `i` now: its own, or the stand-in for an away player; null for a person. */
+  const botOf = (i: number): string | null => {
+    const s = seats[i];
+    if (!s || i === 0) return null;
+    if (s.bot) return s.bot;
+    return standIn && s.idle && s.peer === null ? standIn : null;
   };
 
   const roomFor = (you: number): RoomInfo => ({
@@ -321,6 +376,8 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
     eliminated: outcome.eliminated.slice(),
     over: outcome.over,
     winners: outcome.winners.slice(),
+    ...(ruleMode ? { ruleMode } : {}),
+    ...(standIn ? { standIn } : {}),
     seats: seats.map((s, i) => ({
       seat: i,
       name: s.name,
@@ -330,12 +387,31 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
         : null,
       ready: i === 0 || s.ready,
       presence: presence(i),
+      ...(s.bot ? { bot: s.bot } : {}),
     })),
   });
 
-  /** Whose yes a request needs: connected players still in the game, apart from the one asking. */
+  /** The game's own vote, if the game has one open. */
+  const gameVote = (): GameVote | null => {
+    try {
+      return game?.vote?.() ?? null;
+    } catch {
+      return null;
+    }
+  };
+
+  /**
+   * Whose yes a request needs: connected people still in the game, apart from the one asking (bots agree,
+   * see `checkVotes`). The game's own vote needs whoever the game says.
+   */
   const voters = (p: Pending): number[] =>
-    seats.map((_, i) => i).filter((i) => i !== p.by && presence(i) !== "disconnected" && !eliminated(i));
+    p.game
+      ? (gameVote()?.voters ?? [])
+      : seats
+          .map((_, i) => i)
+          .filter(
+            (i) => i !== p.by && !seats[i]?.bot && (i === 0 || seats[i]?.peer != null) && !eliminated(i),
+          );
 
   const requestInfo = (): RequestInfo | null =>
     pending && {
@@ -515,11 +591,33 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
     return ok;
   };
 
+  const addBot = (level: string, offer: DeckOffer): Outcome => {
+    if (phase !== "lobby") return fail("started");
+    if (!kind.botLevels?.includes(level)) return fail("no-bots");
+    if (seats.length >= MAX_SEATS) return fail("full");
+    const seat = newSeat(`Bot ${seats.length + 1} (${level})`);
+    seat.bot = level;
+    seats.push(seat);
+    const out = deckFor(seats.length - 1, offer);
+    if (!out.ok) {
+      seats.pop();
+      return out;
+    }
+    seat.ready = playable(seat);
+    addLine(null, `${seat.name} joined`);
+    sendRoom();
+    persist();
+    return ok;
+  };
+
   const canStart = (): Outcome => {
     if (phase !== "lobby") return fail("started");
     if (seats.length < MIN_SEATS) return fail("too-few");
     if (!seats.every(playable)) return fail("deck-missing");
     if (!seats.every((s, i) => i === 0 || s.ready)) return fail("not-ready");
+    const botModes = kind.botRuleModes;
+    if (seats.some((s) => s.bot) && botModes && !botModes.includes(ruleMode ?? ""))
+      return fail("bots-need-rules");
     return ok;
   };
 
@@ -532,6 +630,7 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
       game = kind.create(
         seats.map((s) => ({ name: s.name, deck: s.deck?.payload as D })),
         seed,
+        { ...(ruleMode ? { ruleMode } : {}), allowIllegal },
       );
     } catch {
       return fail("cannot-start");
@@ -547,6 +646,7 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
     addLine(null, "The game started");
     sendRoom();
     persist();
+    driveBots();
     return ok;
   };
 
@@ -579,16 +679,22 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
       // The log line is a courtesy: never let it break the move.
     }
     addLine(actor, `${nameOf(actor)} ${text}`);
-    closeRequest(pending ? "The request was dropped: the game moved on" : null);
+    if (pending && !pending.game) closeRequest("The request was dropped: the game moved on");
+    syncVote(true);
     checkOutcome();
     persist();
+    // Whatever changed, the bot to move next thinks again from here.
+    botTimer?.cancel();
+    botTimer = null;
+    driveBots();
     return ok;
   };
 
   const refusal = (result: GameResult): Outcome =>
     result.ok ? ok : result.consent ? { ok: false, error: result.error, consent: true } : fail(result.error);
 
-  const actAs = (i: number, intent: unknown, byConsent = false): Outcome => {
+  /** `host`: the host session's own bookkeeping (an abstention), never set for a guest's message. */
+  const actAs = (i: number, intent: unknown, byConsent = false, host = false): Outcome => {
     const current = game;
     if (phase !== "playing" || !current) return fail("not-playing");
     if (intent === null) return fail("bad-action");
@@ -596,7 +702,7 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
     const checkpoint = current.checkpoint();
     let result: GameResult;
     try {
-      result = current.apply(intent, i, { allowed });
+      result = current.apply(intent, i, host ? { allowed, host } : { allowed });
     } catch {
       current.rollback(checkpoint);
       result = { ok: false, error: "bad-action", consent: false };
@@ -631,12 +737,79 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
     persist();
   };
 
+  /** A person who cannot answer the game's vote now: disconnected, and no stand-in bot plays for them. */
+  const cannotVote = (i: number): boolean =>
+    i !== 0 && !seats[i]?.bot && seats[i]?.peer === null && botOf(i) === null;
+
+  /** The host abstains for `seat`, who cannot answer the game's vote: the game declines the request. */
+  const abstain = (seat: number): Outcome => {
+    const intent = game?.voteIntent?.(seat, "abstain");
+    return intent === undefined ? fail("no-request") : actAs(seat, intent, false, true);
+  };
+
+  /** A voter of the game's vote who has not said yes yet and cannot answer, if any. */
+  const absentVoter = (gv: GameVote): number | undefined =>
+    gv.voters.find((i) => !gv.yes.includes(i) && cannotVote(i));
+
+  let sentRequest = "null";
+
+  /**
+   * Mirrors the game's own vote (the engine's undo request) as the session's request: the same `request`
+   * messages, votes and host override, but every answer goes to the game as an intent. `fresh`: right after a
+   * change, so a vote that has just opened does not wait for someone who cannot answer (the host abstains).
+   */
+  function syncVote(fresh = false): void {
+    if (!game?.vote) return;
+    const gv = gameVote();
+    if (!gv) {
+      if (pending?.game) {
+        pending = null;
+        sentRequest = "null";
+        toAll({ v, t: "request", request: null });
+        notify();
+      }
+      return;
+    }
+    const votes = new Map(gv.yes.map((i) => [i, true] as const));
+    const opened = !pending?.game;
+    if (pending?.game) pending.votes = votes;
+    else
+      pending = {
+        id: randomToken(9, random),
+        by: gv.by,
+        kind: "undo",
+        intent: null,
+        label: logText(`${nameOf(gv.by)} asks to undo the last step (${gv.label})`),
+        votes,
+        game: true,
+      };
+    const info = requestInfo();
+    const text = JSON.stringify(info);
+    if (text !== sentRequest) {
+      sentRequest = text;
+      toAll({ v, t: "request", request: info });
+      notify();
+    }
+    const away = opened && fresh ? absentVoter(gv) : undefined;
+    if (away !== undefined) abstain(away);
+  }
+
   /** Resolves an open request once every player it needs has said yes (players may leave meanwhile). */
   function checkVotes(): void {
     const p = pending;
     if (!p) return;
+    if (p.game) {
+      // Someone who just dropped out cannot hold the table up: the host abstains for them.
+      const gv = gameVote();
+      const away = gv ? absentVoter(gv) : undefined;
+      if (away !== undefined) abstain(away);
+      else syncVote();
+      return;
+    }
     const need = voters(p);
-    if (need.length > 0 && need.every((i) => p.votes.get(i) === true)) {
+    // Bots agree to every request; with only bots to ask, it goes through.
+    const bots = seats.some((s, i) => s.bot && i !== p.by && !eliminated(i));
+    if ((need.length > 0 || bots) && need.every((i) => p.votes.get(i) === true)) {
       addLine(null, "Everyone agreed");
       resolve();
     } else {
@@ -669,6 +842,8 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
     };
     toAll({ v, t: "request", request: requestInfo() });
     addLine(i, pending.label);
+    // Bots agree at once: with nobody else to ask, it goes through now.
+    checkVotes();
     persist();
     return ok;
   };
@@ -677,6 +852,11 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
     if (!pending || pending.id !== id) return fail("no-request");
     if (i === pending.by) return fail("own-request");
     if (!voters(pending).includes(i)) return fail("not-voting");
+    if (pending.game) {
+      if (pending.votes.get(i)) return fail("voted");
+      const intent = game?.voteIntent?.(i, yes ? "yes" : "no");
+      return intent === undefined ? fail("no-request") : actAs(i, intent);
+    }
     pending.votes.set(i, yes);
     if (!yes) closeRequest(`${nameOf(i)} said no`);
     else checkVotes();
@@ -687,10 +867,101 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
   const cancelAs = (i: number, id: string): Outcome => {
     if (!pending || pending.id !== id) return fail("no-request");
     if (pending.by !== i && i !== 0) return fail("not-yours");
+    if (pending.game) return decideGame(i, false);
     closeRequest(`${nameOf(i)} withdrew the request`);
     persist();
     return ok;
   };
+
+  /**
+   * The game's vote, settled by the one who asked (withdraw) or by the host (override): yes for every voter
+   * who has not answered, or an abstention, which declines it.
+   */
+  const decideGame = (i: number, approve: boolean): Outcome => {
+    const gv = gameVote();
+    const current = game;
+    if (!gv || !current?.voteIntent) return fail("no-request");
+    if (!approve && i === gv.by) return actAs(i, current.voteIntent(i, "cancel"));
+    addLine(0, `${nameOf(0)} ${approve ? "approved" : "refused"} it as host`);
+    if (!approve) {
+      const seat = gv.voters.find((s) => !gv.yes.includes(s));
+      return seat === undefined ? fail("no-request") : abstain(seat);
+    }
+    for (const s of gv.voters) {
+      if (gv.yes.includes(s)) continue;
+      const out = actAs(s, current.voteIntent(s, "yes"));
+      if (!out.ok) return out;
+    }
+    return ok;
+  };
+
+  // Bots.
+
+  /** Schedules the next bot move: the first seat the game waits on that a bot plays, after its thinking time. */
+  function driveBots(): void {
+    const current = game;
+    if (botTimer || status !== "open" || phase !== "playing" || !current?.botMove || !current.waitingOn)
+      return;
+    let seat: number | undefined;
+    let delay = 0;
+    try {
+      for (const i of current.waitingOn()) {
+        const level = botOf(i);
+        if (level === null) continue;
+        seat = i;
+        delay = current.botDelay?.(i, level) ?? 0;
+        break;
+      }
+    } catch {
+      return;
+    }
+    if (seat === undefined) return;
+    const i = seat;
+    botTimer = {
+      seat: i,
+      cancel: schedule(
+        () => {
+          botTimer = null;
+          botTurn(i);
+        },
+        Math.max(0, delay),
+      ),
+    };
+  }
+
+  /** One bot move for seat `i`, through the same checks, views, log and save as a person's move. */
+  function botTurn(i: number): void {
+    const current = game;
+    const level = botOf(i);
+    if (status !== "open" || phase !== "playing" || !current?.botMove) return;
+    if (level === null) {
+      driveBots();
+      return;
+    }
+    const checkpoint = current.checkpoint();
+    let move: BotMove | null = null;
+    try {
+      move = current.botMove(i, level);
+    } catch {
+      current.rollback(checkpoint);
+    }
+    if (!move) {
+      // Not its turn after all (someone moved meanwhile): find who is. Stuck: wait for the next change.
+      if (!(current.waitingOn?.() ?? []).includes(i)) driveBots();
+      else addLine(i, `${nameOf(i)} cannot move`);
+      return;
+    }
+    const { intent, note } = move;
+    const out = commit(
+      checkpoint,
+      () => {
+        const words = current.describe(intent, i);
+        return note ? `${words} (${note.replace(/\.$/, "")})` : words;
+      },
+      i,
+    );
+    if (!out.ok) addLine(i, `${nameOf(i)} cannot move (${out.error})`);
+  }
 
   const say = (i: number, text: string): Outcome => {
     const line: ChatLine = { n: lines++, seat: i, text, at: now() };
@@ -729,10 +1000,26 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
     return peer;
   };
 
+  /** A player disconnected `awayMs` ago: shown away, and the stand-in bot (if the host set one) plays. */
+  const markIdle = (seat: Seat<D>): void => {
+    seat.awayTimer = null;
+    if (seat.peer !== null || seat.idle || seat.bot || phase !== "playing" || !seats.includes(seat)) return;
+    seat.idle = true;
+    addLine(null, standIn ? `${seat.name} is away: a bot plays for them` : `${seat.name} is away`);
+    sendRoom();
+    driveBots();
+  };
+
+  const startAwayTimer = (seat: Seat<D>): void => {
+    seat.awayTimer?.();
+    seat.awayTimer = schedule(() => markIdle(seat), limits.awayMs);
+  };
+
   const unbind = (seat: Seat<D>, quiet = false): void => {
     seat.peer = null;
     seat.sent = null;
     seat.away = false;
+    if (phase === "playing" && !seat.bot) startAwayTimer(seat);
     if (!quiet) addLine(null, `${seat.name} disconnected`);
     sendRoom();
     // A request waits for nobody who has left.
@@ -769,7 +1056,8 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
       return;
     }
     if (token !== null) {
-      const seat = seats.find((s, i) => i > 0 && sameSecret(s.token, token));
+      // A bot's seat has no player to come back.
+      const seat = seats.find((s, i) => i > 0 && !s.bot && sameSecret(s.token, token));
       if (!seat) {
         // Guessing tokens: a few tries and the connection is ignored.
         strike(peer, Math.ceil(limits.strikes / 4));
@@ -788,6 +1076,14 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
       peer.seat = seat;
       seat.peer = peer.id;
       seat.away = false;
+      // Back in time, or back from away: the seat is theirs again, and no stand-in plays it.
+      seat.awayTimer?.();
+      seat.awayTimer = null;
+      seat.idle = false;
+      if (botTimer?.seat === seats.indexOf(seat)) {
+        botTimer.cancel();
+        botTimer = null;
+      }
       seat.seq = 0;
       seat.sent = null;
       seat.prompt = "null";
@@ -801,6 +1097,7 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
       addLine(null, `${seat.name} is back`);
       sendRoom();
       checkVotes();
+      driveBots();
       return;
     }
     if (phase !== "lobby" || seats.length >= MAX_SEATS) {
@@ -972,6 +1269,8 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
     phase = saved.phase;
     trusted = saved.trusted;
     allowIllegal = saved.allowIllegal;
+    ruleMode = saved.ruleMode ?? ruleMode;
+    standIn = saved.standIn ?? null;
     chat = saved.chat;
     log = saved.log;
     lines = saved.lines;
@@ -982,6 +1281,7 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
       ready: s.ready,
       strikes: s.strikes,
       acks: new Map(s.acks),
+      bot: s.bot ?? null,
     }));
     pending = saved.request && { ...saved.request, votes: new Map(saved.request.votes) };
     let data = saved.game;
@@ -1021,6 +1321,14 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
       track(store.prune(KEEP_GAMES, room.roomId).catch(() => undefined));
       unsubscribe = [transport.onMessage(onMessage), transport.onPeer(onPeer)];
       status = "open";
+      if (restored && phase === "playing") {
+        // Nobody is connected yet: people who do not come back show as away in time; bots carry on.
+        seats.forEach((s, i) => {
+          if (i > 0 && !s.bot) startAwayTimer(s);
+        });
+        syncVote();
+        driveBots();
+      }
       persist();
       notify();
       try {
@@ -1032,6 +1340,12 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
     },
     async stop() {
       status = "closed";
+      botTimer?.cancel();
+      botTimer = null;
+      for (const s of seats) {
+        s.awayTimer?.();
+        s.awayTimer = null;
+      }
       for (const off of unsubscribe) off();
       unsubscribe = [];
       peers.clear();
@@ -1053,10 +1367,25 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
     setRules(rules) {
       if (rules.trusted !== undefined) trusted = rules.trusted;
       if (rules.allowIllegal !== undefined) allowIllegal = rules.allowIllegal;
+      if (phase === "lobby" && rules.ruleMode !== undefined && kind.ruleModes?.includes(rules.ruleMode))
+        ruleMode = rules.ruleMode;
+      if (rules.standIn === null || (rules.standIn && kind.botLevels?.includes(rules.standIn)))
+        standIn = rules.standIn;
       if (phase === "lobby") for (const s of seats) if (s.ready && !playable(s)) s.ready = false;
       sendRoom();
       persist();
+      driveBots();
     },
+    addBot: local(addBot),
+    markAway: local((i: number) => {
+      const seat = seats[i];
+      if (!seat || i === 0 || seat.bot) return fail("no-seat");
+      if (phase !== "playing") return fail("not-playing");
+      if (seat.peer !== null) return fail("connected");
+      seat.awayTimer?.();
+      markIdle(seat);
+      return ok;
+    }),
     kick: local((seat: number) => removeSeat(seat, "kicked")),
     pardon: local((i: number) => {
       const seat = seats[i];
@@ -1080,6 +1409,7 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
     vote: local((id: string, yes: boolean) => voteAs(0, id, yes)),
     decide: local((id: string, approve: boolean) => {
       if (!pending || pending.id !== id) return fail("no-request");
+      if (pending.game) return decideGame(0, approve);
       if (approve) {
         addLine(0, `${nameOf(0)} approved it as host`);
         resolve();

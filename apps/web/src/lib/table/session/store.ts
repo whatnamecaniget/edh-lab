@@ -21,6 +21,8 @@ export interface SavedSeat {
   strikes: number;
   /** Recent answers by message id, oldest first: a message delivered again after a reload is not applied twice. */
   acks: [string, Ack][];
+  /** Bot level of a seat the host filled with a bot (missing: a person). */
+  bot?: string | null;
 }
 
 export interface SavedRequest {
@@ -30,6 +32,8 @@ export interface SavedRequest {
   intent: JsonValue;
   label: string;
   votes: [number, boolean][];
+  /** The game's own vote (mirrored, not the session's). */
+  game?: boolean;
 }
 
 export interface SavedHost {
@@ -42,6 +46,10 @@ export interface SavedHost {
   phase: Phase;
   trusted: boolean;
   allowIllegal: boolean;
+  /** Rule mode picked in the lobby (games that have them). */
+  ruleMode?: string | null;
+  /** Bot level that plays for a player who is away; null: nobody does. */
+  standIn?: string | null;
   key: HostKey;
   seats: SavedSeat[];
   game: JsonValue | null;

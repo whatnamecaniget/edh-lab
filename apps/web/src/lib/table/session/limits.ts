@@ -66,6 +66,8 @@ export interface HostLimits {
   strikes: number;
   /** Answers kept per seat for repeated message ids. */
   acks: number;
+  /** A player disconnected this long during a game shows as away (and a stand-in bot may play for them). */
+  awayMs: number;
 }
 
 export const DEFAULT_LIMITS: HostLimits = {
@@ -81,4 +83,5 @@ export const DEFAULT_LIMITS: HostLimits = {
   resyncMs: 5_000,
   strikes: 20,
   acks: 200,
+  awayMs: 60_000,
 };
