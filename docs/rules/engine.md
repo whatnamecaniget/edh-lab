@@ -217,16 +217,18 @@ round trip (every step for two seeds, every tenth otherwise), SBA fixpoint, turn
 stack details, no decision for a player who left, hidden hands/libraries absent from every view, no engine
 error, and that someone can always act (no deadlock).
 
-**Fuzz run** (`ENGINE_FUZZ=100 ENGINE_FUZZ_TURNS=120`, 100 seeded 4-player games, strict mode, 2026-12-15):
-every invariant held after every one of ~199 000 steps; no deadlock, no engine error, no refused hint
-(0 refusals). 69 games ended with a winner, 31 reached the 120-turn cap. Average 106 turns and 1 989 steps per
-game (finished games ≈ 99 turns, about 25 rounds); 432 manual windows per game (most spells resolve by hand
-until T-166). Eliminations: 199 by life (CR 704.5a), 51 concessions (the bot concedes 1 time in 4 000),
-5 by 21 commander damage (CR 704.6c). The default `pnpm test` run plays 6 games with a 40-turn cap (~25 s).
+**Fuzz run** (`ENGINE_FUZZ=100 ENGINE_FUZZ_TURNS=120`, 100 seeded 4-player games, strict mode, after the
+review fixes): every invariant held after every one of ~168 000 steps (JSON check over the whole state, card
+data included); no deadlock, no engine error, and no refused intent: the harness fails on any refusal of a
+hinted intent (that is how a discard-cost hint bug was found and fixed). All 100 games ended with a winner,
+on average after 81 turns (about 20 rounds) and 1 675 steps, with 413 manual windows per game (most spells
+resolve by hand until T-166). Eliminations: 250 by life (CR 704.5a), 40 concessions (the bot concedes 1 time in
+4 000), 10 by 21 commander damage (CR 704.6c). The bot also asks for manual windows, undo and holdPriority
+now and then. The default `pnpm test` run plays 6 games with a 40-turn cap.
 
-**Speed** (`engine.perf.test.ts`, 3 random games of real decks up to turn 40, 2 219 steps, shared dev
-machine): `submit` median 0.48 ms, p95 3.4 ms, max 18.7 ms (a pass that auto-passes through several turns);
-`legalIntents` median 0.16 ms, p95 0.8 ms, max 4.4 ms (0.41 ms median when the seat has priority and gets
+**Speed** (`engine.perf.test.ts`, 3 random games of real decks up to turn 40, 2 396 steps, shared dev
+machine): `submit` median 0.35 ms, p95 1.7 ms, max 10.8 ms (a pass that auto-passes through several steps);
+`legalIntents` median 0.14 ms, p95 0.7 ms, max 6.5 ms (0.30 ms median when the seat has priority and gets
 full cast hints with payment previews and target lists); `viewForSeat` median 0.02 ms. Budgets: ~5 ms
 submit, ~30 ms legalIntents.
 
