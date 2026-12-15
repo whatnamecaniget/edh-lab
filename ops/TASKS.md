@@ -1642,3 +1642,20 @@ goal: from docs/visual-review-table.md pass 6: (1) a busy battlefield (8+ perman
 acceptance:
 
 - re-score >= 8 on every group by an independent reviewer
+
+### T-190 Four-player table: Arena-style board, motion and friends-first UX
+
+phase: P8b · priority: 1 · deps: T-181 · model: fable/high · status: in-progress
+paths: apps/web/src/lib/table/ui/**, apps/web/src/lib/components/** (only new shared bits), apps/web/e2e/table*.spec.ts, docs/table-4p-design.md
+goal: the owner will play /lab/table with three friends. Make a 4-seat game look and feel like MTG Arena's board (references: C:\Users\kamil\Downloads\mtg-arena-1.jpg, magic-the-gathering-final-fantasy-1-1920x1080-5e721ef41dea.png, mtg-arena-gameplay-attack-target.webp): one shared themed mat, a glowing portrait medallion with the life total per player, stacked lands and tokens (x4 badges), tapped-card turns, attack lines, target arrows, big hover zoom, hand fan. Then add motion. Keep every rule, prompt and refusal working: this is presentation only (do not touch packages/core or the session code).
+acceptance:
+
+- 1100px and wider: all four boards are on screen at once with the viewer at the bottom and the three opponents across the top (or a cross layout if it reads better); each seat has a medallion (commander art crop, name, life, hand/library counts, poison, commander damage received per source); the active player has a spotlight, the player holding priority a ring, the seat the game waits on a pulse; an eliminated seat greys out with a skull.
+- opponents' lands and same-name tokens stack with an xN badge (like Arena); creatures in front, lands behind; opponent boards stay readable at 8+ permanents.
+- a human friend is told apart from bots at a glance; each seat has a colour plus a name (not colour alone); the log lines carry the seat colour.
+- 768-1099 and phone: opponents fold to summary rows (T-189 items 1-4 folded in: your zone and hand reach the first screen, manual sheet does not cover your board).
+- motion (all off under prefers-reduced-motion, and cheap: transform/opacity only, no layout thrash): life total ticks with a red/green flash, turn banner ("Your turn" / "<name>'s turn"), cards fly from hand/library to the battlefield or the stack, resolved spells leave the stack, destroyed permanents dissolve toward the graveyard, tapped cards rotate smoothly, attackers lunge and an SVG attack line runs from each attacker to the defender's medallion, targets get an arrow from the source, damage numbers float up, eliminated seat animation, game-over banner.
+- docs/table-4p-design.md records the layout and motion decisions with the references used.
+- visual review by an independent agent >= 8 average and no score < 7 at 390/768/1100/1440, both themes, with 4 seats (3 bots) and a busy board (8+ permanents each); axe 0 serious/critical; Lighthouse table perf >= 90, a11y >= 95; table e2e still passes and takes under 6 min.
+  commands: pnpm check && pnpm test && pnpm build; PW_CHANNEL=chrome pnpm --filter @edh-lab/web exec playwright test table (see HANDOFF gotchas)
+  notes: docs/visual-review-table.md has the pass 6 scores and open issues; docs/table-session.md the session model. Seats come from the engine view (up to 4). Folds in T-189.
