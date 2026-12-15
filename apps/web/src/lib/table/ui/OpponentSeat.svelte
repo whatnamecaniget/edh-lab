@@ -11,6 +11,14 @@ type Props = {
   onzone: (seat: number, zone: "graveyard" | "exile" | "command" | "library") => void;
 };
 let { ctx, player, seatInfo, onzone }: Props = $props();
+let wide = $state(false);
+$effect(() => {
+  const q = matchMedia("(min-width: 1100px)");
+  wide = q.matches;
+  const on = () => (wide = q.matches);
+  q.addEventListener("change", on);
+  return () => q.removeEventListener("change", on);
+});
 
 const view = $derived(ctx.view);
 const active = $derived(view?.turn?.active === player.seat);
@@ -35,7 +43,7 @@ const presenceText: Record<string, string> = {
 	<header>
 		<div class="who">
 			<h3><bdi>{player.name}</bdi></h3>
-			<p class="pres {presence}"><span class="dot" aria-hidden="true"></span>{presenceText[presence]}{seatInfo?.bot ? ` (${seatInfo.bot})` : ""}{priority ? " · priority" : ""}{waiting ? " · deciding" : ""}</p>
+			<p class="pres {presence}"><span class="dot" aria-hidden="true"></span>{presenceText[presence]}{seatInfo?.bot ? ` (${seatInfo.bot})` : ""}{priority ? ", has priority" : ""}{waiting ? ", deciding" : ""}</p>
 		</div>
 		<p class="life" aria-label="Life {player.life}"><span>{player.life}</span></p>
 	</header>
@@ -49,14 +57,14 @@ const presenceText: Record<string, string> = {
 		{#each cmd as c (c.from + c.name)}<div class:warn={c.amount >= 15}><dt>From {c.name}</dt><dd>{c.amount}</dd></div>{/each}
 	</dl>
 	<div class="zones">
-		<button type="button" onclick={() => onzone(player.seat, "command")}>Command{tax.some((t) => t > 0) ? ` · tax ${tax.join("/")}` : ""}</button>
+		<button type="button" onclick={() => onzone(player.seat, "command")}>Command{tax.some((t) => t > 0) ? `, tax ${tax.join("/")}` : ""}</button>
 		<button type="button" onclick={() => onzone(player.seat, "graveyard")}>Graveyard {player.graveyard.length}</button>
 		<button type="button" onclick={() => onzone(player.seat, "exile")}>Exile {player.exile.length}</button>
 		{#if targetable || picked}
 			<button type="button" class="tgt" class:picked aria-pressed={picked} onclick={() => ctx.pick({ player: player.seat })}>{picked ? "Targeted" : "Target"}</button>
 		{/if}
 	</div>
-	<Battlefield {ctx} {player} w={3.1} />
+	<Battlefield {ctx} {player} w={wide ? 3.7 : 3.1} />
 </article>
 
 <style>

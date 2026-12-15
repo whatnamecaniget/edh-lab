@@ -52,6 +52,12 @@ const hintOf = (id: number): "castable" | "blocked" | null => {
 	li {
 		scroll-snap-align: start;
 	}
+	@media (min-width: 1100px) {
+		ul {
+			flex-wrap: wrap;
+			overflow: visible;
+		}
+	}
 	.none {
 		margin: 0;
 		font-size: var(--text-sm);

@@ -148,11 +148,12 @@ const passLabel = $derived(
 		</div>
 	{/if}
 
-	{#if legal && !b}
-		<div class="more">
-			{#if legal.undo.request}<Button size="sm" variant="ghost" onclick={() => void ctx.client.requestUndo()}>Ask to undo</Button>{/if}
-			{#if legal.concede}<Button size="sm" variant="ghost" onclick={onconcede}>Concede</Button>{/if}
-		</div>
+	{#if legal && !b && (legal.undo.request || legal.concede)}
+		<details class="more">
+			<summary>More actions</summary>
+			<div class="more-row">{#if legal.undo.request}<Button size="sm" variant="ghost" onclick={() => void ctx.client.requestUndo()}>Ask to undo</Button>{/if}
+			{#if legal.concede}<Button size="sm" variant="ghost" onclick={onconcede}>Concede</Button>{/if}</div>
+		</details>
 	{/if}
 </section>
 
@@ -283,12 +284,23 @@ const passLabel = $derived(
 		color: var(--muted);
 		font-size: var(--text-sm);
 	}
-	.more {
+	.more summary {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.25rem;
+		font-size: var(--text-sm);
+		font-weight: 600;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.more summary:focus-visible {
+		outline: 3px solid var(--focus);
+		outline-offset: 2px;
+	}
+	.more-row {
 		display: flex;
 		flex-wrap: wrap;
-		justify-content: flex-end;
 		gap: var(--space-2);
-		border-top: 1px solid var(--line);
 		padding-top: var(--space-2);
 	}
 </style>
