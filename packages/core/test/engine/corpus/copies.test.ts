@@ -10,15 +10,14 @@ import {
   cast,
   decision,
   gy,
+  hand,
   life,
   noManual,
   pass,
-  priority,
   refusal,
   resolveAll,
   settleTriggers,
   stackNames,
-  submit,
   toPriority,
 } from "./helpers.ts";
 
@@ -168,7 +167,98 @@ describe("corpus: copies of spells", () => {
     s = resolveAll(s);
     expect(life(s, 1)).toBe(39);
   });
+
+  it("CR 707.10a, 701.6a: Disallow on a copy counters the copy, not the spell it copies", () => {
+    let s = boardWithCounter("Disallow");
+    s = cast(s, 1, "Disallow", { targets: { t0: [{ stack: stackId(s, "Copy of Lightning Bolt") }] } });
+    s = resolveAll(s);
+    expect(life(s, 1)).toBe(37);
+    expect(gy(s, 0).filter((n) => n === "Lightning Bolt")).toHaveLength(1);
+  });
+
+  it("CR 707.10a, 118.12: Mana Leak on a copy: unpaid, the copy is countered (the resolution waits for the answer)", () => {
+    let s = boardWithCounter("Mana Leak");
+    s = cast(s, 1, "Mana Leak", { targets: { t0: [{ stack: stackId(s, "Copy of Lightning Bolt") }] } });
+    for (let i = 0; i < 6 && s.decisions.length === 0; i++) s = pass(s);
+    const d = decision(s, "effect");
+    expect(d.seat).toBe(0);
+    s = answer(s, d, { effect: { yes: false } });
+    s = resolveAll(s);
+    expect(stackNames(s)).toEqual([]);
+    expect(life(s, 1)).toBe(37);
+  });
+
+  it("CR 101.2, 707.10: a copy of Dovin's Veto can't be countered either", () => {
+    let s = board([
+      UR({ hand: ["Lightning Bolt"], battlefield: lands, autoPass: false }),
+      U({
+        hand: ["Dovin's Veto", "Twincast"],
+        battlefield: ["Island", "Island", "Island", "Plains"],
+        autoPass: false,
+      }),
+      U({ hand: ["Counterspell"], battlefield: ["Island", "Island"], autoPass: false }),
+    ]);
+    s = cast(s, 0, "Lightning Bolt", { targets: { t0: [{ player: 1 }] } });
+    s = toPriority(s, 1);
+    s = cast(s, 1, "Dovin's Veto", { targets: { t0: [{ stack: stackId(s, "Lightning Bolt") }] } });
+    s = cast(s, 1, "Twincast", { targets: { t0: [{ stack: stackId(s, "Dovin's Veto") }] } });
+    for (let i = 0; i < 10 && s.decisions.length === 0 && stackNames(s).includes("Twincast"); i++)
+      s = pass(s);
+    s = answer(s, copyDecision(s), { targets: { t0: [{ stack: stackId(s, "Lightning Bolt") }] } });
+    s = toPriority(s, 2);
+    s = cast(s, 2, "Counterspell", { targets: { t0: [{ stack: stackId(s, "Copy of Dovin's Veto") }] } });
+    s = pass(s);
+    for (let i = 0; i < 4 && stackNames(s).includes("Counterspell"); i++) s = pass(s);
+    expect(stackNames(s)).toContain("Copy of Dovin's Veto");
+  });
+
+  it("CR 707.10, 608.2: a copy whose resolution waits for a choice (Opt's scry) finishes with that choice", () => {
+    let s = board([
+      U({ hand: ["Opt", "Twincast"], battlefield: ["Island", "Island", "Island"], autoPass: false }),
+      UR({ autoPass: false }),
+    ]);
+    s = cast(s, 0, "Opt");
+    s = cast(s, 0, "Twincast", { targets: { t0: [{ stack: stackId(s, "Opt") }] } });
+    let scries = 0;
+    for (let i = 0; i < 20 && (stackNames(s).length > 0 || s.decisions.length > 0); i++) {
+      const d = s.decisions[0];
+      if (d?.kind === "effect") {
+        const p = d.prompt;
+        if (p.type === "scry") scries++;
+        const pick = (p.candidates ?? p.cards ?? []).slice(0, p.min ?? 0);
+        s = answer(s, d, { effect: { chosen: pick, top: pick } });
+      } else if (d) throw new Error(`unexpected ${d.kind}: ${d.title}`);
+      else s = pass(s);
+    }
+    noManual(s);
+    // Two Opts (the copy, then the spell): each scries 1 and draws a card.
+    expect(hand(s, 0)).toHaveLength(2);
+    expect(scries).toBe(2);
+    expect(s.log.some((e) => /NaN/.test(e.text))).toBe(false);
+  });
+
+  it("CR 702.40a: storm past the engine's limit makes the rest of the copies by hand, never silently", () => {
+    let s = board([UR({ hand: ["Grapeshot"], battlefield: lands, autoPass: false }), U({ autoPass: false })]);
+    const t = s.turn as NonNullable<GameState["turn"]>;
+    s = { ...s, turn: { ...t, turn: { ...t.turn, spellsCast: { p0: 70 } } } };
+    s = cast(s, 0, "Grapeshot", { targets: { t0: [{ player: 1 }] } });
+    for (let i = 0; i < 10 && s.decisions.length === 0 && stackNames(s).includes("Storm (Grapeshot)"); i++)
+      s = pass(s);
+    expect(stackNames(s).filter((n) => n === "Copy of Grapeshot")).toHaveLength(60);
+    const rest = s.decisions.find((d) => d.kind === "manual");
+    expect(rest?.kind === "manual" && /10 more/.test(rest.text)).toBe(true);
+  });
 });
 
-void submit;
-void priority;
+/** Ann's Bolt and a kept Twincast copy on the stack; Ben holds `counter` with three Islands and has priority. */
+function boardWithCounter(counter: string): GameState {
+  let s = board([
+    UR({ hand: ["Lightning Bolt", "Twincast"], battlefield: lands, autoPass: false }),
+    U({ hand: [counter], battlefield: ["Island", "Island", "Island"], autoPass: false }),
+  ]);
+  s = cast(s, 0, "Lightning Bolt", { targets: { t0: [{ player: 1 }] } });
+  s = cast(s, 0, "Twincast", { targets: { t0: [{ stack: stackId(s, "Lightning Bolt") }] } });
+  for (let i = 0; i < 10 && s.decisions.length === 0 && stackNames(s).includes("Twincast"); i++) s = pass(s);
+  s = answer(s, copyDecision(s), { targets: { t0: [{ player: 1 }] } });
+  return toPriority(s, 1);
+}

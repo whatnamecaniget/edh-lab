@@ -210,6 +210,12 @@ export interface AbilityRuntime {
    */
   endOfTurn?(state: GameState, kit: RuntimeKit): GameState;
   /**
+   * Optional (T-182b): statics the runtime doesn't apply that change whether abilities trigger (Torpor Orb,
+   * Hushbringer, Panharmonicon). The engine's own triggers (evoke's sacrifice) become a "check this trigger"
+   * reminder while any is on the battlefield, like the runtime's.
+   */
+  triggerChecks?(state: GameState): readonly { readonly name: string; readonly text: string }[];
+  /**
    * Optional (T-182a): a restriction on activating this ability that only the runtime knows (a Class's
    * "Level N" needs level N-1, CR 717.2a). Null when it may be activated.
    */

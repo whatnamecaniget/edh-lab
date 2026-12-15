@@ -190,6 +190,8 @@ export function sourceFor(
     abilityKind?: string;
     face: number;
     stackId?: string;
+    /** A copy's colours when a copy effect changed them (Fork; T-182b). */
+    colours?: string;
   },
 ): targeting.TargetSource {
   const w = locate(g.table, s.card);
@@ -201,7 +203,7 @@ export function sourceFor(
     kind: s.kind === "spell" ? "spell" : s.abilityKind === "triggered" ? "triggered" : "activated",
     ...(s.stackId ? { stackId: s.stackId } : {}),
     name: ch?.name ?? "",
-    colours: ch?.colours ?? "",
+    colours: s.colours ?? ch?.colours ?? "",
     types: ch?.types ?? [],
     subtypes: ch?.subtypes ?? [],
     supertypes: ch?.supertypes ?? [],
@@ -365,6 +367,7 @@ export function targetStillLegal(
     face: d.face,
     stackId: d.id,
     ...(d.abilityKind ? { abilityKind: d.abilityKind } : {}),
+    ...(d.colours !== undefined ? { colours: d.colours } : {}),
   });
   const verdict = targeting.isLegalTarget(spec, cand, targetCtx(g, source, { x: d.x, kicked: d.kicked }), {
     phase: "resolve",

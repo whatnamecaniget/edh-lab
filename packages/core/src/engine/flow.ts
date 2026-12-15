@@ -389,18 +389,26 @@ function enter(c: Ctx, d: StackDetail): DecisionDraft[] {
   }
   fireTriggers(c, { kind: "enters", card: newId, controller: d.controller, land: false });
   // CR 702.74a: "When this permanent enters, if its evoke cost was paid, its controller sacrifices it." (T-182b)
-  if (d.alternative === "evoke" && !card.faceDown) {
+  if (d.alternative === "evoke" && !card.faceDown && c.g.ruleMode !== "off") {
+    const text = "When this permanent enters, if its evoke cost was paid, its controller sacrifices it.";
+    // Torpor Orb, Hushbringer, Panharmonicon: the runtime doesn't apply them, so this trigger is a reminder too.
+    let checks: readonly { readonly name: string; readonly text: string }[] = [];
+    try {
+      checks = c.runtime.triggerChecks?.(c.g) ?? [];
+    } catch {
+      checks = [];
+    }
+    const why = checks.map((x) => `${x.name}: "${x.text}"`).join("; ");
     runTurn(c, (t) =>
       turn.queueTriggers(t, [
         {
           controller: pid(d.controller),
           source: String(newId),
           name: `${card.face.name} (evoke)`,
-          payload: {
-            text: "When this permanent enters, if its evoke cost was paid, its controller sacrifices it.",
-            specs: [],
-            data: { engine: "evoke", card: newId },
-          },
+          payload:
+            checks.length > 0
+              ? { text: `${why} — check this trigger: ${text}`, specs: [] }
+              : { text, specs: [], data: { engine: "evoke", card: newId } },
         },
       ]),
     );
@@ -589,7 +597,7 @@ function engineTrigger(c: Ctx, d: StackDetail): boolean {
     return true;
   }
   if (data?.engine === "storm") {
-    const s = data as { copies?: unknown; of?: unknown };
+    const s = data as { copies?: unknown; wanted?: unknown; of?: unknown };
     const of = s.of as StackDetail | undefined;
     const n = typeof s.copies === "number" ? Math.max(0, Math.min(MAX_COPIES, Math.floor(s.copies))) : 0;
     const asks: DecisionDraft[] = [];
@@ -602,6 +610,22 @@ function engineTrigger(c: Ctx, d: StackDetail): boolean {
     }
     finishResolving(c, d);
     for (const ask of asks) addDecision(c, ask);
+    // The engine makes at most MAX_COPIES copies: the rest are made by hand, never silently dropped.
+    const wanted = typeof s.wanted === "number" ? Math.floor(s.wanted) : n;
+    if (wanted > n && isLiving(c.g, d.controller)) {
+      emit(c, "copy", `Storm: the engine made ${n} copies; ${wanted - n} more are made by hand.`, {
+        seat: d.controller,
+        cr: "702.40a",
+      });
+      addDecision(c, {
+        kind: "manual",
+        seat: d.controller,
+        reason: "request",
+        cr: "702.40a",
+        title: "Storm: the rest of the copies",
+        text: `Copy ${of?.name ?? "the spell"} ${wanted - n} more time(s) by hand (the engine makes at most ${MAX_COPIES}).`,
+      });
+    }
     return true;
   }
   return false;

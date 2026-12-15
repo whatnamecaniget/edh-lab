@@ -594,9 +594,13 @@ export function castSpell(c: Ctx, seat: number, intent: CastIntent): void {
       "118.9",
     );
   }
+  // A condition overridden in assist mode (no commander for Fierce Guardianship): the cost is paid by hand, like an
+  // alternative cost the engine can't pay, never skipped.
+  let byHand = manualAlt;
   if (alt) {
     const why = altConditionProblem(c.g, seat, alt);
-    if (why) rule(c, false, "cost", why, alt.condition?.kind === "commander" ? "903.3d" : "118.9");
+    if (why && rule(c, false, "cost", why, alt.condition?.kind === "commander" ? "903.3d" : "118.9"))
+      byHand = true;
   }
   // CR 708.4: a face-down spell is a 2/2 creature spell with no name, text or cost: sorcery speed, no targets.
   const faceDown = intent.faceDown === true;
@@ -682,12 +686,12 @@ export function castSpell(c: Ctx, seat: number, intent: CastIntent): void {
         : "";
   // An alternative cost the engine can't pay, or a face-down cast, is paid by hand: never silently skipped.
   const manualCost =
-    rule(c, payOk || manualAlt || faceDown, "cost", reason, "601.2h") || !payOk || manualAlt || faceDown;
+    rule(c, payOk || byHand || faceDown, "cost", reason, "601.2h") || !payOk || byHand || faceDown;
   // CR 601.2g-h: costs are paid (here before the card moves, which changes nothing the payment reads);
   // CR 601.2a: the card moves to the stack (the table counts a commander cast, CR 903.8).
   let payment: PaymentRecord | undefined;
   const waiting = turnState(c).pendingTriggers.length;
-  if (pay?.ok && payOk && !manualAlt && !intent.faceDown) {
+  if (pay?.ok && payOk && !byHand && !intent.faceDown) {
     payment = carryOut(c, seat, pay.plan, sources, costText(cost));
     // CR 702.66a: the cards delve exiled (named, or the oldest in the graveyard).
     const yard = c.g.table.players[seat]?.zones.graveyard ?? [];
@@ -860,7 +864,7 @@ function stormTrigger(c: Ctx, d: StackDetail, data: CompactCard, counted: boolea
         JSON.stringify({
           text: `Storm: copy ${d.name} for each other spell cast before it this turn (${before}).`,
           specs: [],
-          data: { engine: "storm", copies: Math.min(before, MAX_COPIES), of },
+          data: { engine: "storm", copies: Math.min(before, MAX_COPIES), wanted: before, of },
         }),
       ),
     },

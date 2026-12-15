@@ -8,7 +8,7 @@ import * as fx from "../../rules/effects/index.ts";
 import { PLAYER_ZONES, type TableCard } from "../../table/types.ts";
 import { cardData, characteristics, faceOf, modsOf } from "../cards.ts";
 import { info, pid } from "../core.ts";
-import type { GameState } from "../types.ts";
+import type { GameState, StackDetail } from "../types.ts";
 import { readData, turnNumber } from "./data.ts";
 
 const CARD_TYPES = new Set<string>([
@@ -155,7 +155,13 @@ export function toWorld(g: GameState): fx.EffectWorld {
       attachedTo: null,
     };
     const o = wobject(g, pseudo, "stack", d.face);
-    objects[d.id] = { ...o, id: d.id, ...(d.colours !== undefined ? { colours: d.colours } : {}) };
+    // CR 707.10: the copy has the copied spell's abilities, "This spell can't be countered" too.
+    objects[d.id] = {
+      ...o,
+      id: d.id,
+      ...(d.colours !== undefined ? { colours: d.colours } : {}),
+      ...(uncounterable(g, pseudo) ? { uncounterable: true } : {}),
+    };
     stack.push(d.id);
   }
   const active = g.turn ? g.turn.turn.active : pid(g.table.active);
@@ -171,6 +177,18 @@ export function toWorld(g: GameState): fx.EffectWorld {
       ? { combatDamagePrevented: true }
       : {}),
   };
+}
+
+/** CR 101.2: a spell on the stack (a copy included, T-182b) that says "This spell can't be countered." */
+export function stackUncounterable(g: GameState, d: StackDetail): boolean {
+  if (d.kind !== "spell" || !Object.hasOwn(g.cards, d.oracleId)) return false;
+  const data = g.cards[d.oracleId];
+  return (
+    data !== undefined &&
+    parsedAbilities(data).some(
+      (a) => a.kind === "Static" && a.effect.kind === "CantBeCountered" && a.effect.spells === undefined,
+    )
+  );
 }
 
 /** CR 101.2: "This spell can't be countered." on the spell itself. */

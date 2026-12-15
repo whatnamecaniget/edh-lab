@@ -130,7 +130,7 @@ function addsManaOnly(e: fx.Effect): boolean {
   return e.kind === "Sequence" && e.steps.length > 0 && e.steps.every(addsManaOnly);
 }
 
-function triggerChecks(g: GameState): { name: string; text: string }[] {
+export function triggerChecks(g: GameState): { name: string; text: string }[] {
   const out: { name: string; text: string }[] = [];
   for (const f of onField(g))
     for (const a of f.abilities)

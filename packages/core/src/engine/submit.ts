@@ -535,6 +535,7 @@ function copyTargets(c: Ctx, decision: string, detail: StackDetail, chosen: Targ
       kind: "spell",
       face: detail.face,
       stackId: detail.id,
+      ...(detail.colours !== undefined ? { colours: detail.colours } : {}),
     });
     const picks = Object.fromEntries(changed.map((s) => [s.id, chosen[s.id] ?? []]));
     const problem = checkTargets(c.g, changed, picks, source, { x: detail.x, kicked: detail.kicked });

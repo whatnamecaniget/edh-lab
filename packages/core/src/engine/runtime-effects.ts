@@ -29,8 +29,8 @@ import {
   tokenMod,
 } from "./effects/replacements.ts";
 import { continuousMods } from "./effects/statics.ts";
-import { type MonarchData, norm, type TriggerData, triggersFor } from "./effects/triggers.ts";
-import { classLevelOf, parsedAbilities, toWorld } from "./effects/world.ts";
+import { type MonarchData, norm, type TriggerData, triggerChecks, triggersFor } from "./effects/triggers.ts";
+import { classLevelOf, parsedAbilities, stackUncounterable, toWorld } from "./effects/world.ts";
 import {
   type AbilityRuntime,
   type DecisionDraft,
@@ -766,7 +766,17 @@ function counterAbility(g: GameState, d: StackDetail, kit: RuntimeKit): Resoluti
     const target = state.stack[sid];
     const t = state.turn;
     if (!target || !t?.stack.some((o) => o.id === sid)) continue;
-    if (target.kind === "ability") {
+    if (stackUncounterable(state, target)) {
+      events.push({
+        kind: "counter",
+        text: `${target.name} can't be countered.`,
+        seat: d.controller,
+        cr: "101.2",
+      });
+      continue;
+    }
+    // A copy of a spell (T-182b) has no card: it leaves the stack and ceases to exist (CR 707.10a).
+    if (target.kind === "ability" || target.copy) {
       const { [sid]: _gone, ...rest } = state.stack;
       state = { ...state, turn: turn.counterObject(t, sid).state, stack: rest };
     } else {
@@ -874,6 +884,7 @@ export const effectsRuntime: AbilityRuntime = {
   resolve,
   triggersFor,
   continuous: continuousMods,
+  triggerChecks,
   endOfTurn(state, kit) {
     // CR 514.2: "gain control … until end of turn" ends: each such permanent goes back to its controller.
     const data = readData(state);

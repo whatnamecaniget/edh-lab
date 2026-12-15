@@ -16,6 +16,7 @@ import {
   hand,
   id,
   life,
+  manuals,
   noManual,
   perm,
   refusal,
@@ -131,6 +132,24 @@ describe("corpus: alternative costs", () => {
     expect(exile(s, 1)).toContain("Grizzly Bears");
   });
 
+  it("CR 118.9, 903.3d: in assist, overriding Fierce Guardianship's condition opens a window to pay by hand", () => {
+    let s = boltAt({ hand: ["Fierce Guardianship"], battlefield: ["Island", "Island", "Island"] });
+    s = { ...s, ruleMode: "assist" };
+    const intent = castIntent(s, 1, "Fierce Guardianship", {
+      alternativeCost: true,
+      targets: { t0: [{ stack: stackId(s, "Lightning Bolt") }] },
+    });
+    const warned = engine.submit(s, intent, 1, { runtime });
+    expect(warned.ok === false && warned.error).toMatchObject({
+      code: "cost",
+      confirmable: true,
+      cr: "903.3d",
+    });
+    s = submit(s, 1, { ...intent, confirm: true });
+    expect(tapped(s, 1)).toEqual([]);
+    expect(s.decisions.some((d) => d.kind === "manual" && d.reason === "cost")).toBe(true);
+  });
+
   it("CR 118.9: Snuff Out costs 4 life while you control a Swamp, and can't be cast that way without one", () => {
     let s = board([
       B({ hand: ["Snuff Out"], battlefield: ["Swamp"] }),
@@ -164,6 +183,24 @@ describe("corpus: alternative costs", () => {
     expect(gy(s, 0)).toContain("Mulldrifter");
     expect(bf(s, 0)).not.toContain("Mulldrifter");
     expect(s.log.some((e) => e.cr === "702.74a" && /sacrifices Mulldrifter/.test(e.text))).toBe(true);
+  });
+
+  it("CR 702.74a, 603.2: with Torpor Orb or Hushbringer out, evoke's sacrifice is a trigger to check by hand", () => {
+    for (const stopper of ["Torpor Orb", "Hushbringer"]) {
+      let s = board([
+        U({ hand: ["Mulldrifter"], battlefield: ["Island", "Island", "Island", stopper], autoPass: false }),
+        R(),
+      ]);
+      s = cast(s, 0, "Mulldrifter", { alternativeCost: true });
+      s = resolveAll(s);
+      s = settleTriggers(s);
+      const evoke = s.stack[stackId(s, "Mulldrifter (evoke)")];
+      expect(evoke?.text).toMatch(new RegExp(`^${stopper}: .*check this trigger`));
+      expect(evoke?.data).toBeUndefined();
+      s = resolveAll(s);
+      expect(manuals(s).length).toBeGreaterThan(0);
+      expect(bf(s, 0)).toContain("Mulldrifter");
+    }
   });
 
   it("CR 702.74a: Mulldrifter cast for its mana cost stays", () => {
@@ -393,5 +430,3 @@ describe("corpus: convoke, delve and auto-pay", () => {
     expect(tapped(s, 0).sort()).toEqual(["Forest", "Llanowar Elves"]);
   });
 });
-
-void submit;

@@ -84,9 +84,18 @@ also casts for alternative costs). A new fuzz with decks built from these cards 
 `COSTS_FUZZ=10`) is green; in 10 such games the engine cast 44 spells for alternative costs, evoked and sacrificed 12
 permanents, delved 9 times, made 15 copies and added 21 combat phases.
 
+Review fixes (T-182b): a copy targeted by Disallow (an ability counter) is the one removed, not the spell it
+copies; a copy keeps its stack id through a resolution that waits for an answer (Mana Leak's "unless pays" on a
+copy, a copy's own scry); copies keep "This spell can't be countered" (CR 101.2, 707.10), and an ability counter
+respects it too; with Torpor Orb, Hushbringer or Panharmonicon out, evoke's sacrifice is a "check this trigger"
+reminder like every other trigger; overriding a free cast's condition in assist opens a "pay by hand" window;
+storm past 60 copies makes the rest in a manual window; new targets for a recoloured copy (Fork) are checked with
+its own colour.
+
 Engine hooks added (all additive): intent fields `castSpell.exile` and `castSpell.delve`; `CastHint.alternatives`
 (`AlternativeCostHint`); `StackDetail.alternative`, `.copy`, `.colours`; `triggerTargets` decision fields `copy` and
-`current`; `GameState.combats` (`CombatLog`); `RuntimeKit.copySpell`.
+`current`; `GameState.combats` (`CombatLog`); `RuntimeKit.copySpell`;
+`AbilityRuntime.triggerChecks` (optional).
 
 ## Open gaps
 

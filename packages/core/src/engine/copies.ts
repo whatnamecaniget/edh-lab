@@ -65,7 +65,14 @@ export function copySpell(
     cr: "707.10",
   });
   if (opts.newTargets && specs.length > 0) {
-    const source = sourceFor(c.g, { controller, card: of.card, kind: "spell", face: of.face, stackId: sid });
+    const source = sourceFor(c.g, {
+      controller,
+      card: of.card,
+      kind: "spell",
+      face: of.face,
+      stackId: sid,
+      ...(opts.colours !== undefined ? { colours: opts.colours } : {}),
+    });
     return {
       id: sid,
       ask: {
