@@ -161,7 +161,7 @@ const zoom = zoomGestures(show, () => {
 	.name {
 		flex: none;
 		padding: 0.12rem 0.3rem 0.1rem;
-		font-size: 0.72rem;
+		font-size: 0.75rem;
 		font-weight: 650;
 		line-height: 1.15;
 		text-align: left;
@@ -181,7 +181,7 @@ const zoom = zoomGestures(show, () => {
 		right: 0;
 		bottom: 0;
 		padding: 0.08rem 0.25rem;
-		font-size: 0.68rem;
+		font-size: 0.72rem;
 		background: rgb(8 14 12 / 0.82);
 	}
 	.art {
@@ -212,7 +212,7 @@ const zoom = zoomGestures(show, () => {
 	}
 	.back .ph {
 		font-family: var(--font-body);
-		font-size: 0.72rem;
+		font-size: 0.75rem;
 		font-weight: 650;
 	}
 	/* Tapped: dimmed under a tap sign, as on a real table at a glance. */
@@ -251,7 +251,7 @@ const zoom = zoomGestures(show, () => {
 	.pt,
 	.count,
 	.hit {
-		font-size: 0.72rem;
+		font-size: 0.75rem;
 		font-weight: 700;
 		line-height: 1;
 		padding: 0.14rem 0.26rem;
@@ -312,7 +312,7 @@ const zoom = zoomGestures(show, () => {
 		border-left: 1px solid #1c1505;
 	}
 	.some i {
-		font-size: 0.68rem;
+		font-size: 0.72rem;
 	}
 	.perm:has(.count) .body {
 		box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14), 2px 2px 0 0 #1b2a25, 4px 4px 0 0 #121d19, 0 6px 10px -4px rgb(0 0 0 / 0.75);
