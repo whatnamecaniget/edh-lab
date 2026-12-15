@@ -64,13 +64,14 @@ function covered(b: Board, ref: fx.Ref, source: TableCard, ctx: fx.EffectContext
 }
 
 /** A spell filter the engine can apply from card types alone, or null (left to the players). */
-function typeFilter(f: fx.Filter): Pick<CostModData, "types" | "anyTypes" | "notTypes"> | null {
-  const known = new Set(["zone", "types", "anyTypes", "notTypes", "text", "controller"]);
+function typeFilter(f: fx.Filter): Pick<CostModData, "types" | "anyTypes" | "notTypes" | "colours"> | null {
+  const known = new Set(["zone", "types", "anyTypes", "notTypes", "text", "controller", "colours"]);
   if (Object.keys(f).some((k) => !known.has(k))) return null;
   return {
     ...(f.types ? { types: f.types } : {}),
     ...(f.anyTypes ? { anyTypes: f.anyTypes } : {}),
     ...(f.notTypes ? { notTypes: f.notTypes } : {}),
+    ...(f.colours ? { colours: f.colours } : {}),
   };
 }
 
@@ -160,12 +161,14 @@ export function continuousMods(g: GameState): ContinuousMods | undefined {
       add(id, p.power, p.toughness, p.keywords);
     }
   }
+  const prevent = readData(g).combatPrevented === now;
   if (
     Object.keys(pt).length === 0 &&
     Object.keys(keywords).length === 0 &&
     costs.length === 0 &&
-    flash.length === 0
+    flash.length === 0 &&
+    !prevent
   )
     return undefined;
-  return { pt, keywords, costs, flash };
+  return { pt, keywords, costs, flash, ...(prevent ? { preventCombatDamage: true } : {}) };
 }

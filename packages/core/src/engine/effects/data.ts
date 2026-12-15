@@ -21,6 +21,8 @@ export interface ObjectState {
   readonly goadedBy?: readonly string[];
   readonly regenerationShields?: number;
   readonly shieldTurn?: number;
+  /** Control gained "until end of turn" (Act of Treason): the seat it goes back to in cleanup (CR 514.2). */
+  readonly controlRevertsTo?: number;
 }
 
 /** What prompts need to know about the whole ability: "put one of them" (exact picks), a public reveal. */
@@ -49,6 +51,8 @@ export interface RuntimeData {
   readonly pending: Readonly<Record<string, PendingEffect>>;
   readonly objects: Readonly<Record<string, ObjectState>>;
   readonly monarch?: string;
+  /** The turn a "prevent all combat damage that would be dealt this turn" resolved in (Fog, CR 615.1; T-180). */
+  readonly combatPrevented?: number;
   /** "source:ability" → the turn an "only once each turn" trigger last resolved (CR 603.2h). */
   readonly once: Readonly<Record<string, number>>;
 }
@@ -63,6 +67,7 @@ export function readData(g: GameState): RuntimeData {
     objects: d.objects ?? {},
     once: d.once ?? {},
     ...(d.monarch !== undefined ? { monarch: d.monarch } : {}),
+    ...(d.combatPrevented !== undefined ? { combatPrevented: d.combatPrevented } : {}),
   };
 }
 

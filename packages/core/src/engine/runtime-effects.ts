@@ -14,6 +14,7 @@
  */
 import type { CompactCard } from "../card.ts";
 import * as fx from "../rules/effects/index.ts";
+import * as turn from "../rules/turn/index.ts";
 import { locate, pid, refuse, seatOf } from "./core.ts";
 import { commit, safeTable } from "./effects/commit.ts";
 import { type Flags, type PendingEffect, readData, turnNumber, writeData } from "./effects/data.ts";
@@ -84,6 +85,33 @@ function planFor(g: GameState, d: StackDetail): Plan | null {
   return { ...p, ctx: { ...p.ctx, ...division }, flags: flagsOf(p.ability) };
 }
 
+/**
+ * CR 608.2h: "its controller" of a targeted spell or ability is read as it last existed on the stack. The
+ * interpreter drops a target once it has left the stack (Swan Song counters it first, then "Its controller
+ * creates a Bird"), so the engine binds those references to the controller now, before the effect runs.
+ */
+function bindStackControllers(g: GameState, d: StackDetail, ability: fx.Ability): fx.Ability {
+  const bound = new Map<number, string>();
+  for (const [key, list] of Object.entries(d.targets)) {
+    const m = /^t(\d+)$/.exec(key);
+    const only = list.length === 1 ? list[0] : undefined;
+    if (!m || !only || !("stack" in only)) continue;
+    const target = g.stack[only.stack];
+    if (target) bound.set(Number(m[1]), pid(target.controller));
+  }
+  if (bound.size === 0) return ability;
+  const walk = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(walk);
+    if (node === null || typeof node !== "object") return node;
+    const o = node as Record<string, unknown>;
+    const of = o.of as { kind?: string; slot?: number } | undefined;
+    if (o.kind === "ControllerOf" && of?.kind === "Target" && of.slot !== undefined && bound.has(of.slot))
+      return { kind: "PlayerId", id: bound.get(of.slot) };
+    return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, walk(v)]));
+  };
+  return walk(ability) as fx.Ability;
+}
+
 function rawPlan(g: GameState, d: StackDetail): Plan | null {
   const card: CompactCard | undefined = Object.hasOwn(g.cards, d.oracleId) ? g.cards[d.oracleId] : undefined;
   if (!card) return null;
@@ -113,7 +141,7 @@ function rawPlan(g: GameState, d: StackDetail): Plan | null {
             text: spells.map((a) => a.text).join(" "),
             partial: spells.some((a) => a.partial),
           };
-    return { ability, ctx: base, name, text: ability.text };
+    return { ability: bindStackControllers(g, d, ability), ctx: base, name, text: ability.text };
   }
   if (d.from === "trigger") {
     const td = d.data as TriggerData | undefined;
@@ -298,6 +326,29 @@ function safetyNet(
   return { hazards: unique, world: adjusted.world };
 }
 
+/** Objects a "gain control" without a duration in this ability reaches (CR 613.7: it outlasts earlier ones). */
+function lastingControl(ability: fx.Ability, ctx: fx.EffectContext): string[] {
+  const out: string[] = [];
+  const walk = (node: unknown): void => {
+    if (Array.isArray(node)) {
+      for (const n of node) walk(n);
+      return;
+    }
+    if (node === null || typeof node !== "object") return;
+    const o = node as Record<string, unknown>;
+    if (o.kind === "GainControl" && o.duration !== "EndOfTurn") {
+      const what = o.what as { kind?: string; slot?: number; ids?: readonly string[] } | undefined;
+      if (what?.kind === "Target" && what.slot !== undefined) out.push(...(ctx.targets?.[what.slot] ?? []));
+      else if (what?.kind === "Self") out.push(ctx.source);
+      else if (what?.kind === "TriggerObject" && ctx.triggerObject) out.push(ctx.triggerObject);
+      else if (what?.kind === "ObjectIds") out.push(...(what.ids ?? []));
+    }
+    for (const v of Object.values(o)) walk(v);
+  };
+  walk(ability);
+  return out;
+}
+
 /** The event is left to the players: a manual window naming the cards that could change it. */
 function hazardWindow(
   g: GameState,
@@ -350,7 +401,10 @@ function step(
   const hz = safetyNet(g, before, r0);
   if (hz.hazards.length > 0) return hazardWindow(g, d, hz.hazards, meta);
   const r: fx.EffectResult = { ...r0, world: hz.world };
-  const done = commit(g, kit, before, r, d.controller, ctx.source, { reveal: meta.flags?.reveal === true });
+  const done = commit(g, kit, before, r, d.controller, ctx.source, {
+    reveal: meta.flags?.reveal === true,
+    lastingControl: "ability" in meta ? lastingControl((meta as Plan).ability, ctx) : [],
+  });
   let state = done.state;
   const events: EventDraft[] = done.lines.map((l) => ({ ...l, seat: l.seat ?? d.controller }));
   const decisions: DecisionDraft[] = [];
@@ -438,7 +492,8 @@ function resolve(state: GameState, d: StackDetail, kit: RuntimeKit): Resolution 
   }
   if (d.kind === "spell" && d.effect === "permanent") return enterWithReplacements(state, d, kit);
   const plan = planFor(state, d);
-  if (!plan || isWhollyManual(plan.ability)) return kit.defaultResolve(state, d);
+  if (!plan || isWhollyManual(plan.ability))
+    return counterAbility(state, d, kit) ?? kit.defaultResolve(state, d);
   let g = state;
   if (plan.once) {
     // "This ability triggers only once each turn." (its own text; checked when it triggers too, CR 603.2)
@@ -454,6 +509,43 @@ function resolve(state: GameState, d: StackDetail, kit: RuntimeKit): Resolution 
   const before = toWorld(g);
   const r = fx.resolveAbility(before, plan.ability, plan.ctx);
   return step(g, kit, d, before, r, plan.ctx, plan);
+}
+
+/**
+ * CR 701.6a: "Counter target activated or triggered ability." (Stifle, Tale's End, Disallow) — a spell whose
+ * whole text is that one sentence. The interpreter leaves it Manual and a manual window can't take an
+ * ability off the stack, so the engine counters the chosen stack objects itself (a spell: its card goes to
+ * its owner's graveyard and the engine removes it). Null: not such a spell.
+ */
+function counterAbility(g: GameState, d: StackDetail, kit: RuntimeKit): Resolution | null {
+  if (d.kind !== "spell" || !g.turn) return null;
+  const text = d.text.replace(/\s*\([^)]*\)/g, "").trim();
+  if (!/^counter target [^.]*\b(?:activated|triggered) abilit(?:y|ies)[^.]*\.$/i.test(text)) return null;
+  const chosen = Object.values(d.targets).flatMap((list) =>
+    list.flatMap((ch) => ("stack" in ch ? [ch.stack] : [])),
+  );
+  if (chosen.length === 0) return null;
+  let state = g;
+  const events: EventDraft[] = [];
+  for (const sid of chosen) {
+    const target = state.stack[sid];
+    const t = state.turn;
+    if (!target || !t?.stack.some((o) => o.id === sid)) continue;
+    if (target.kind === "ability") {
+      const { [sid]: _gone, ...rest } = state.stack;
+      state = { ...state, turn: turn.counterObject(t, sid).state, stack: rest };
+    } else {
+      const w = locate(state.table, target.card);
+      if (w?.zone !== "stack") continue;
+      state = kit.table(
+        state,
+        { type: "move", cards: [target.card], to: { zone: "graveyard" } },
+        d.controller,
+      );
+    }
+    events.push({ kind: "counter", text: `${target.name} is countered.`, seat: d.controller, cr: "701.6a" });
+  }
+  return { state, decisions: [], events };
 }
 
 /** A permanent spell enters (engine), then its "enters with counters" replacements (CR 614.1c, 122.6). */
@@ -534,6 +626,28 @@ export const effectsRuntime: AbilityRuntime = {
   resolve,
   triggersFor,
   continuous: continuousMods,
+  endOfTurn(state, kit) {
+    // CR 514.2: "gain control … until end of turn" ends: each such permanent goes back to its controller.
+    const data = readData(state);
+    let g = state;
+    const objects = { ...data.objects };
+    let changed = false;
+    for (const [key, st] of Object.entries(data.objects)) {
+      if (st.controlRevertsTo === undefined) continue;
+      const { controlRevertsTo: back, ...rest } = st;
+      if (Object.keys(rest).length > 0) objects[key] = rest;
+      else delete objects[key];
+      changed = true;
+      const w = locate(g.table, Number(key));
+      if (w?.zone !== "battlefield" || w.card.controller === back || g.left[back] !== null) continue;
+      g = kit.table(
+        g,
+        { type: "move", cards: [Number(key)], to: { zone: "battlefield", player: back } },
+        back,
+      );
+    }
+    return changed ? writeData(g, { ...readData(g), objects }) : g;
+  },
   answer(state, decision, answer, kit) {
     const stackId = decision.kind === "effect" || decision.kind === "manual" ? decision.stack : undefined;
     if (!stackId) return null;

@@ -528,6 +528,13 @@ function cleanupStep(c: Ctx, a: { player: string; maxHandSize: number | null }):
     return false;
   }
   clearDamage(c);
+  if (c.runtime.endOfTurn) {
+    try {
+      c.g = c.runtime.endOfTurn(c.g, makeKit(c));
+    } catch {
+      // A runtime failure leaves the effect to the players (like a failed resolution).
+    }
+  }
   let did = false;
   for (let i = 0; i < 100 && checkSba(c); i++) did = true;
   runTurn(c, (t) => turn.finishCleanup(t, { stateBasedActions: did }, turnCtx(c)));
@@ -543,6 +550,14 @@ function cleanupStep(c: Ctx, a: { player: string; maxHandSize: number | null }):
  */
 function stopsHere(c: Ctx, seat: number, t: turn.TurnState): boolean {
   const stops = c.g.autoPassStops?.[seat] ?? DEFAULT_STOPS;
+  // Mana floating in the pool that empties at the end of this step (CR 500.5) is not passed away while the
+  // seat could still spend it; mana that stays (Upwelling, Omnath) doesn't stop the seat.
+  const pool = c.g.pools[seat];
+  if (pool && pool.units.length > 0) {
+    const kept = mana.emptyManaPool(pool, { endOfTurn: t.turn.step === "cleanup" }).pool.units.length;
+    if (kept < pool.units.length && hasAction(c.g, seat, c.runtime, { manual: stops.manualOptions }))
+      return true;
+  }
   const own = t.turn.active === pid(seat);
   const point =
     stops.always ||

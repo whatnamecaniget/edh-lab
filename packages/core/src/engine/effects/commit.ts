@@ -95,6 +95,21 @@ export function renumbered(before: GameState, after: GameState): Map<number, num
 }
 
 /** Writes an interpreter result onto the game. `before` is the world the effect ran on. */
+/** The seat a temporarily stolen permanent goes back to after this resolution, as an ObjectState patch. */
+function controlNow(
+  prev: number | undefined,
+  temporary: string | undefined,
+  changed: boolean,
+  lasting: boolean,
+): { controlRevertsTo?: number } {
+  // CR 613.7: a later control effect without a duration wins over the earlier "until end of turn" one.
+  if (lasting) return {};
+  if (!changed) return prev !== undefined ? { controlRevertsTo: prev } : {};
+  // A new control change: "until end of turn" keeps (or starts) the way back; a lasting one ends it.
+  if (temporary === undefined) return {};
+  return { controlRevertsTo: prev ?? seatOf(temporary) };
+}
+
 export function commit(
   g0: GameState,
   kit: RuntimeKit,
@@ -102,7 +117,11 @@ export function commit(
   r: fx.EffectResult,
   actor: number,
   sourceId: string,
-  opts: { readonly reveal?: boolean } = {},
+  opts: {
+    readonly reveal?: boolean;
+    /** World ids a control change without a duration reached this resolution (CR 613.7; T-180). */
+    readonly lastingControl?: readonly string[];
+  } = {},
 ): Committed {
   let g = g0;
   const final = r.world;
@@ -326,10 +345,17 @@ export function commit(
         actor,
       );
     const prev = objects[String(t)] ?? {};
-    const pumps = [...(prev.pumps ?? []), ...(o.pumps ?? []).map((x) => ({ ...x, turn: now }))];
+    // The world already held this object's pumps and restrictions (effects/world.ts): only the ones this
+    // resolution added are new; appending the whole list again doubled every pump on each resolution.
+    const had = sameObject ? before.objects[id] : undefined;
+    const added = <T>(list: readonly T[] | undefined, old: readonly T[] | undefined): T[] =>
+      (list ?? []).slice(old?.length ?? 0);
+    const live = <T extends { duration: fx.Duration; turn: number }>(list: readonly T[] | undefined): T[] =>
+      (list ?? []).filter((x) => x.duration !== "EndOfTurn" || x.turn === now);
+    const pumps = [...live(prev.pumps), ...added(o.pumps, had?.pumps).map((x) => ({ ...x, turn: now }))];
     const restrictions = [
-      ...(prev.restrictions ?? []),
-      ...(o.restrictions ?? []).map((x) => ({ ...x, turn: now })),
+      ...live(prev.restrictions),
+      ...added(o.restrictions, had?.restrictions).map((x) => ({ ...x, turn: now })),
     ];
     const goadedBy = [...new Set([...(prev.goadedBy ?? []), ...(o.goadedBy ?? [])])];
     const st: ObjectState = {
@@ -337,6 +363,14 @@ export function commit(
       ...(restrictions.length > 0 ? { restrictions } : {}),
       ...(goadedBy.length > 0 ? { goadedBy } : {}),
       ...(o.regenerationShields ? { regenerationShields: o.regenerationShields, shieldTurn: now } : {}),
+      // CR 514.2, 613.7: control gained until end of turn goes back in cleanup (runtime endOfTurn) to the
+      // controller before the first such change; a later control change without a duration replaces it.
+      ...controlNow(
+        prev.controlRevertsTo,
+        o.controlRevertsTo,
+        seatOf(o.controller) !== card.controller,
+        (opts.lastingControl ?? []).includes(id),
+      ),
     };
     if (Object.keys(st).length > 0) objects[String(t)] = st;
     else delete objects[String(t)];
@@ -347,12 +381,14 @@ export function commit(
 
   // Players: life, counters, empty-library draws, mana.
   let pools = g.pools;
+  const lifeChanges: [number, number][] = [];
   for (const p of final.players) {
     const seat = seatOf(p.id);
     const tp = g.table.players[seat];
     if (!tp || g.left[seat]) continue;
     const delta = p.life - tp.life;
     if (delta !== 0) {
+      lifeChanges.push([seat, delta]);
       g = safeTable(kit, g, { type: "life", player: seat, delta }, actor);
       lines.push({
         kind: "life",
@@ -388,6 +424,8 @@ export function commit(
     ...readData(g),
     objects,
     ...(final.monarch !== undefined ? { monarch: final.monarch } : {}),
+    // CR 615.1: "prevent all combat damage that would be dealt this turn" (Fog) reaches combat via the mods.
+    ...(final.combatDamagePrevented ? { combatPrevented: now } : {}),
   });
 
   // CR 603.2: what happened may trigger abilities (leaving ones look back in time, CR 603.10a).
@@ -410,5 +448,6 @@ export function commit(
     g = kit.fire(g, { kind: "enters", card: id, controller: w.card.controller, land });
   }
   for (const [seat, count] of drawn) g = kit.fire(g, { kind: "draw", player: seat, count });
+  for (const [seat, delta] of lifeChanges) g = kit.fire(g, { kind: "life", player: seat, delta });
   return { state: g, ids: tid, lines };
 }

@@ -334,6 +334,12 @@ export function declareBlockers(c: Ctx, seat: number, intent: BlockIntent): void
       )
       .join("; ");
     emit(c, "block", `${seatName(c.g, seat)}: ${text}.`, { seat, cr: "509.1" });
+    // CR 509.1i, 509.3: blocking triggers ("whenever ~ blocks", "whenever ~ becomes blocked").
+    fireTriggers(c, {
+      kind: "blocks",
+      controller: seat,
+      blocks: intent.blockers.map((b) => ({ card: b.card, attackers: [...b.attackers] })),
+    });
   }
 }
 
@@ -361,6 +367,7 @@ function damageInput(
     attacks: attackDeclarations(record).filter((a) => alive.has(a.attackerId)),
     blocks: record.blocks.map((b) => ({ blockerId: String(b.card), attackerIds: b.attackers.map(String) })),
     ...(step === "regular" ? { firstStrikeDealers: record.firstStrikeDealers.map(String) } : {}),
+    ...(g.mods?.preventCombatDamage ? { preventAllCombatDamage: true } : {}),
   };
 }
 
@@ -469,6 +476,7 @@ export function dealDamage(
   const events =
     out.errors.length > 0 ? combat.resolveCombatDamageStep(input, step, {}).result.events : out.result.events;
   const gains = new Map<number, number>();
+  const lifeChanges: [number, number][] = [];
   const lines: string[] = [];
   for (const e of events) {
     if (e.dealt <= 0) continue;
@@ -517,6 +525,7 @@ export function dealDamage(
         // CR 702.90b: infect damage gives poison, not life loss; the table's commander-damage tally moved life.
         if (commander) tbl(c, { type: "life", player: seat, delta: e.dealt }, seat);
       } else if (!commander) tbl(c, { type: "life", player: seat, delta: -e.dealt }, seat);
+      if (e.result !== "poison") lifeChanges.push([seat, -e.dealt]);
       lines.push(
         `${name} deals ${e.dealt} to ${seatName(c.g, seat)}${e.commander ? " (commander damage)" : ""}`,
       );
@@ -530,7 +539,9 @@ export function dealDamage(
     if (e.lifelink) gains.set(src.controller, (gains.get(src.controller) ?? 0) + e.dealt);
   }
   for (const [seat, n] of gains) {
-    if (isLiving(c.g, seat)) tbl(c, { type: "life", player: seat, delta: n }, seat);
+    if (!isLiving(c.g, seat)) continue;
+    tbl(c, { type: "life", player: seat, delta: n }, seat);
+    lifeChanges.push([seat, n]);
   }
   const dealers = combat.damageDealers(input, step).map((cr) => Number(cr.id));
   set(c, {
@@ -552,6 +563,9 @@ export function dealDamage(
       controller: src.controller,
       player: e.target.kind === "player" ? seatOf(e.target.id) : null,
       amount: e.dealt,
+      ...(e.target.kind !== "player" ? { target: Number(e.target.id) } : {}),
     });
   }
+  // CR 120.3a, 702.15b: life lost to combat damage and gained through lifelink ("whenever you gain life", 119.9).
+  for (const [seat, delta] of lifeChanges) fireTriggers(c, { kind: "life", player: seat, delta });
 }

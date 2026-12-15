@@ -108,6 +108,8 @@ export type TriggerEvent =
       readonly controller: number;
       readonly player: number | null;
       readonly amount: number;
+      /** The creature or planeswalker dealt the damage, when it isn't a player (T-180). */
+      readonly target?: number;
     }
   | {
       readonly kind: "step";
@@ -115,7 +117,15 @@ export type TriggerEvent =
       readonly active: number;
     }
   | { readonly kind: "cast"; readonly stack: string; readonly card: number; readonly controller: number }
-  | { readonly kind: "draw"; readonly player: number; readonly count: number };
+  | { readonly kind: "draw"; readonly player: number; readonly count: number }
+  /** Blockers were declared (CR 509.1; T-180: "whenever ~ blocks" / "becomes blocked"). */
+  | {
+      readonly kind: "blocks";
+      readonly controller: number;
+      readonly blocks: readonly { readonly card: number; readonly attackers: readonly number[] }[];
+    }
+  /** A player gained (delta > 0) or lost life (CR 119.3, 119.4; triggers: 119.9; T-180). */
+  | { readonly kind: "life"; readonly player: number; readonly delta: number };
 
 /** A triggered ability that triggered (CR 603.2); it waits, is ordered (603.3b), gets targets (603.3d). */
 export interface TriggerInstance {
@@ -144,6 +154,11 @@ export interface AbilityRuntime {
   answer?(state: GameState, decision: Decision, answer: DecisionAnswer, kit: RuntimeKit): Resolution | null;
   /** Optional (T-172): continuous effects for the current board (CR 613), recomputed as the board changes. */
   continuous?(state: GameState): ContinuousMods | undefined;
+  /**
+   * Optional (T-180): "until end of turn" effects the runtime keeps end in the cleanup step (CR 514.2), e.g.
+   * control gained until end of turn goes back. Returns the state with them undone.
+   */
+  endOfTurn?(state: GameState, kit: RuntimeKit): GameState;
 }
 
 const LOYALTY = /^([+−-]?)(\d+|X)$/;
@@ -187,7 +202,14 @@ export function defaultAbilities(card: CompactCard, face: number): readonly Abil
     // Equip and Fortify come from the targeting parser as "Attach to … target …" with the cost (CR 702.6a).
     const equip = a.kind === "keyword" && a.cost !== undefined && /^(?:Equip\b|Attach to\b)/i.test(a.text);
     if (a.kind !== "activated" && !equip) continue;
-    const parsedMana = a.kind === "activated" ? mana.parseManaAbilityLine(a.text) : undefined;
+    // The targeting parser keeps the cost apart from the text: the mana reading needs the whole line, or every
+    // mana ability would also be offered as a stack ability (CR 605.3b).
+    const parsedMana =
+      a.kind === "activated"
+        ? mana.parseManaAbilityLine(
+            a.cost !== undefined && !a.text.includes(":") ? `${a.cost}: ${a.text}` : a.text,
+          )
+        : undefined;
     if (parsedMana && "ability" in parsedMana) continue;
     const rawCost = a.cost ?? /\{[^}]+\}(?:\{[^}]+\})*/.exec(a.text)?.[0] ?? "";
     const cost = selfCost(rawCost, name);

@@ -89,6 +89,25 @@ function relation(who: "you" | "opponent" | "any" | "each", controller: string, 
   return who === "you" ? controller === player : controller !== player;
 }
 
+/**
+ * Trigger kinds no engine event reports (T-180): a permanent with one gets a reminder when it enters, so the
+ * players know to trigger it by hand ("resolve manually") instead of it never triggering.
+ */
+const UNWATCHED = new Set<fx.Trigger["kind"]>([
+  "Discards",
+  "Searches",
+  "TappedForMana",
+  "BecomesTapped",
+  "BecomesUntapped",
+  "Cycled",
+  "CountersPut",
+  "ClassLevel",
+]);
+
+function unwatched(t: fx.Trigger): boolean {
+  return triggersOf(t).every((x) => UNWATCHED.has(x.kind));
+}
+
 /** Events whose triggers static abilities like Torpor Orb or Panharmonicon change. */
 const CHECKED = new Set(["enters", "leaves", "attacks", "cast", "step", "combatDamage", "draw"]);
 
@@ -145,6 +164,62 @@ function manualMatch(event: TriggerEvent, text: string): boolean {
       return /\bcasts?\b/.test(t);
     case "draw":
       return /\bdraws?\b/.test(t);
+    case "blocks":
+      return /\bblocks?\b|becomes blocked/.test(t);
+    case "life":
+      return event.delta > 0 ? /\bgains? life\b/.test(t) : /\bloses? life\b/.test(t);
+  }
+}
+
+/**
+ * Parsed trigger kinds the engine raises no event for (T-180). Where an event plausibly matches one, the
+ * trigger becomes a "check whether this triggers" reminder instead of silently not triggering (-1); else 0.
+ */
+function unhandled(
+  g: GameState,
+  world: () => fx.EffectWorld,
+  event: TriggerEvent,
+  t: fx.Trigger,
+  src: Source,
+): number {
+  const fitsObj = (subject: fx.TriggerSubject, card: TableCard): boolean => {
+    try {
+      return subjectFits(world(), subject, src, wobject(g, card, "battlefield", 0), src.card.id === card.id);
+    } catch {
+      return true;
+    }
+  };
+  switch (t.kind) {
+    case "Sacrificed":
+    case "PutIntoGraveyard":
+      return event.kind === "leaves" && event.to === "graveyard" && event.lki && fitsObj(t.subject, event.lki)
+        ? -1
+        : 0;
+    case "TokensCreated": {
+      if (event.kind !== "enters" || pid(event.controller) !== src.self.controller) return 0;
+      return locate(g.table, event.card)?.card.token ? -1 : 0;
+    }
+    case "PlaysLand":
+      return event.kind === "enters" && event.land ? -1 : 0;
+    case "BecomesTarget": {
+      if (event.kind !== "cast") return 0;
+      const chosen = Object.values(g.stack[event.stack]?.targets ?? {}).flat();
+      return chosen.some((ch) => {
+        if (!("card" in ch)) return false;
+        const w = locate(g.table, ch.card);
+        return w?.zone === "battlefield" && fitsObj(t.subject, w.card);
+      })
+        ? -1
+        : 0;
+    }
+    case "DealtDamage": {
+      // Only the permanent that was actually dealt the damage (CR 120.3).
+      if (event.kind !== "combatDamage" || event.target === undefined) return 0;
+      const w = locate(g.table, event.target);
+      return w?.zone === "battlefield" && fitsObj(t.subject, w.card) ? -1 : 0;
+    }
+    default:
+      return 0;
   }
 }
 
@@ -218,7 +293,8 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       let unsure = false;
       for (const t of triggersOf(a.trigger)) {
         // A trigger the parser couldn't read, or one this event can't settle: a reminder, never silence.
-        const n = t.kind === "Manual" ? (manualMatch(event, t.text) ? -1 : 0) : fires(t);
+        const fired = t.kind === "Manual" ? (manualMatch(event, t.text) ? -1 : 0) : fires(t);
+        const n = fired === 0 ? unhandled(g, W, event, t, src) : fired;
         if (n < 0) unsure = true;
         else times = Math.max(times, n);
       }
@@ -278,6 +354,17 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       const w = locate(g.table, event.card);
       if (w?.zone !== "battlefield") return [];
       const obj = wobject(g, w.card, "battlefield");
+      const data = w.card.faceDown ? undefined : cardData(g, w.card);
+      if (data)
+        for (const a of parsedAbilities(data, info(g, w.card.id)?.face ?? 0))
+          if (a.kind === "Triggered" && unwatched(a.trigger))
+            out.push({
+              controller: w.card.controller,
+              source: w.card.id,
+              name: w.card.face.name,
+              text: `The engine doesn't watch for this trigger: when it happens, resolve it by hand. ${a.text}`,
+              oracleId: data.oid,
+            });
       for (const src of sources)
         consider(src, { triggerObject: obj.id, triggerPlayer: obj.controller }, (t) =>
           t.kind === "EntersBattlefield" &&
@@ -291,6 +378,17 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
     case "leaves": {
       if (!event.lki) return [];
       const obj = wobject(g, event.lki, "battlefield", 0);
+      // A control-changing Aura (Control Magic) left: its control effect ends; the engine didn't make the
+      // change (an entering window did), so it can't undo it either (T-180).
+      const lkiData = event.lki.faceDown ? undefined : cardData(g, event.lki);
+      if (lkiData && /(?:^|\n)You control enchanted\b/.test(lkiData.text))
+        out.push({
+          controller: event.controller,
+          source: event.card,
+          name: event.lki.face.name,
+          text: `${event.lki.face.name} left the battlefield: its control effect ends. Give the permanent it controlled back by hand (CR 611.3a, 613.1b).`,
+          oracleId: lkiData.oid,
+        });
       const now = event.card > 0 ? String(event.card) : obj.id;
       for (const src of sources)
         consider(src, { triggerObject: now, triggerPlayer: obj.controller }, (t) =>
@@ -320,6 +418,21 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
     case "combatDamage": {
       const w = locate(g.table, event.source);
       if (!w) return [];
+      // CR 726.2: combat damage to the monarch makes the creature's controller the monarch. The runtime's
+      // record of the monarch can't follow that (T-180): a reminder says so.
+      const monarch = readData(g).monarch;
+      if (
+        monarch !== undefined &&
+        event.player !== null &&
+        pid(event.player) === monarch &&
+        event.controller !== event.player
+      )
+        out.push({
+          controller: event.controller,
+          source: event.source,
+          name: "The monarch",
+          text: "A creature dealt combat damage to the monarch: its controller becomes the monarch (CR 726.2). Draw at the new monarch's end step by hand.",
+        });
       const obj = wobject(g, w.card, "battlefield");
       const victim = event.player === null ? null : pid(event.player);
       for (const src of sources)
@@ -340,6 +453,15 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       const step = STEP[event.step];
       if (!step) return [];
       const active = pid(event.active);
+      // CR 726.2: the monarch draws a card at the beginning of their end step. The engine has no monarch
+      // trigger of its own: a reminder on the stack resolves by hand (T-180).
+      if (event.step === "end" && readData(g).monarch === active && isLiving(g, event.active))
+        out.push({
+          controller: event.active,
+          source: -1,
+          name: "The monarch",
+          text: "At the beginning of the monarch's end step, that player draws a card (CR 726.2).",
+        });
       for (const src of sources)
         consider(src, { triggerPlayer: active }, (t) =>
           t.kind === "Step" && t.step === step && relation(t.whose, src.self.controller, active) ? 1 : 0,
@@ -375,6 +497,46 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       consider(self, { triggerObject: spell.id, triggerPlayer: caster }, (t) =>
         t.kind === "Cast" && t.self ? 1 : 0,
       );
+      break;
+    }
+    case "blocks": {
+      const blocked = new Set<number>();
+      for (const b of event.blocks) {
+        const bw = locate(g.table, b.card);
+        if (bw?.zone !== "battlefield") continue;
+        const blocker = { ...wobject(g, bw.card, "battlefield"), combat: "blocking" as const };
+        const first = b.attackers[0];
+        for (const src of sources)
+          consider(src, first !== undefined ? { triggerObject: String(first) } : {}, (t) =>
+            t.kind === "Blocks" && subjectFits(W(), t.subject, src, blocker, src.card.id === b.card) ? 1 : 0,
+          );
+        for (const a of b.attackers) {
+          // CR 509.3c: an attacker becomes blocked once, however many creatures block it.
+          if (blocked.has(a)) continue;
+          blocked.add(a);
+          const aw = locate(g.table, a);
+          if (aw?.zone !== "battlefield") continue;
+          const attacker = { ...wobject(g, aw.card, "battlefield"), combat: "attacking" as const };
+          for (const src of sources)
+            consider(src, { triggerObject: String(b.card) }, (t) =>
+              t.kind === "BecomesBlocked" && subjectFits(W(), t.subject, src, attacker, src.card.id === a)
+                ? 1
+                : 0,
+            );
+        }
+      }
+      break;
+    }
+    case "life": {
+      // CR 119.9: "whenever you gain life" / "whenever an opponent loses life" (T-180).
+      const who = pid(event.player);
+      for (const src of sources)
+        consider(src, { triggerPlayer: who, eventAmount: Math.abs(event.delta) }, (t) =>
+          ((t.kind === "GainLife" && event.delta > 0) || (t.kind === "LosesLife" && event.delta < 0)) &&
+          relation(t.player, src.self.controller, who)
+            ? 1
+            : 0,
+        );
       break;
     }
     case "draw": {

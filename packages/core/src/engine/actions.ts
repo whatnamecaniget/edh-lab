@@ -13,6 +13,7 @@ import type { TableCard, TableState } from "../table/types.ts";
 import {
   cardData,
   castSpeeds,
+  characteristics,
   combatProfile,
   costsOf,
   isPermanentFace,
@@ -188,7 +189,10 @@ function carryOut(
   const sac = plan.sacrificed.map(Number).filter((id) => locate(c.g.table, id)?.zone === "battlefield");
   if (sac.length > 0) tbl(c, { type: "move", cards: sac, to: { zone: "graveyard" } }, seat);
   const lose = plan.life + plan.damage;
-  if (lose > 0) tbl(c, { type: "life", player: seat, delta: -lose }, seat);
+  if (lose > 0) {
+    tbl(c, { type: "life", player: seat, delta: -lose }, seat);
+    fireTriggers(c, { kind: "life", player: seat, delta: -lose });
+  }
   set(c, { pools: c.g.pools.map((p, i) => (i === seat ? plan.pool : p)) });
   return { cost, tapped: live, sacrificed: sac, life: lose, mana: letters(plan.spent.map((s) => s.type)) };
 }
@@ -215,14 +219,17 @@ function modsApply(
     readonly types?: readonly string[];
     readonly anyTypes?: readonly string[];
     readonly notTypes?: readonly string[];
+    readonly colours?: string;
     readonly card?: number;
   },
   seat: number,
   types: readonly string[],
   card?: number,
+  colours = "",
 ): boolean {
   return (
     m.seats.includes(seat) &&
+    (m.colours === undefined || [...m.colours].some((ch) => colours.includes(ch))) &&
     (m.card === undefined || m.card === card) &&
     (m.types ?? []).every((t) => types.includes(t)) &&
     (m.anyTypes === undefined || m.anyTypes.some((t) => types.includes(t))) &&
@@ -322,14 +329,15 @@ function castable(
   }
   // CR 601.2f: cost increases and reductions from continuous effects (an effect runtime computes them).
   const spellTypes = typesOf(data, face).types;
-  const mods = (g.mods?.costs ?? []).filter((m) => modsApply(m, seat, spellTypes, w.card.id));
+  const spellColours = characteristics(data, w.card, face).colours;
+  const mods = (g.mods?.costs ?? []).filter((m) => modsApply(m, seat, spellTypes, w.card.id, spellColours));
   if (mods.length > 0)
     cost = mana.applyCostModifiers(
       cost,
       mods.map((m) => ({ kind: m.kind, mana: m.mana, source: m.source })),
     );
   // CR 702.8a: cast as though it had flash.
-  const flash = (g.mods?.flash ?? []).some((m) => modsApply(m, seat, spellTypes));
+  const flash = (g.mods?.flash ?? []).some((m) => modsApply(m, seat, spellTypes, undefined, spellColours));
   const raw = ability ? (ability.modes ? [] : ability.targets) : [];
   const specs = expandSpecs(raw, seat, g, kicked);
   return { data, face, from, speed: flash ? "instant" : speed.speed, ability, specs, cost };
@@ -911,7 +919,10 @@ export function activateAbility(c: Ctx, seat: number, intent: ActivateIntent): v
       },
       seat,
     );
-  if (cost.life > 0) tbl(c, { type: "life", player: seat, delta: -cost.life }, seat);
+  if (cost.life > 0) {
+    tbl(c, { type: "life", player: seat, delta: -cost.life }, seat);
+    fireTriggers(c, { kind: "life", player: seat, delta: -cost.life });
+  }
   let payment: PaymentRecord | undefined;
   if (check.pay?.ok) payment = carryOut(c, seat, check.pay.plan, check.sources, a.cost);
   if (cost.sacrificeSelf && locate(c.g.table, id)?.zone === "battlefield")
@@ -1056,7 +1067,10 @@ function activateMana(c: Ctx, seat: number, card: TableCard, a: Ability, intent:
       seat,
     );
   const lose = (m.life ?? 0) + (m.damage ?? 0);
-  if (lose > 0) tbl(c, { type: "life", player: seat, delta: -lose }, seat);
+  if (lose > 0) {
+    tbl(c, { type: "life", player: seat, delta: -lose }, seat);
+    fireTriggers(c, { kind: "life", player: seat, delta: -lose });
+  }
   const snow = profileOf(c.g, card)?.snow === true;
   const added = mana.addMana(
     pool,

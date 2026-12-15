@@ -236,6 +236,8 @@ export interface CostModData {
   readonly types?: readonly string[];
   readonly anyTypes?: readonly string[];
   readonly notTypes?: readonly string[];
+  /** The spell must have at least one of these colours, WUBRG letters ("Green spells you cast", T-180). */
+  readonly colours?: string;
   /** Only this table card ("This spell costs {1} less for each …", a self cost reduction). */
   readonly card?: number;
   readonly source: string;
@@ -253,6 +255,8 @@ export interface ContinuousMods {
   readonly costs: readonly CostModData[];
   /** CR 702.8a: spells these seats may cast as though they had flash (types as in CostModData). */
   readonly flash: readonly Omit<CostModData, "kind" | "mana">[];
+  /** CR 615.1: all combat damage this turn is prevented (Fog, Holy Day; T-180). */
+  readonly preventCombatDamage?: boolean;
 }
 
 /** Why a manual-resolution window is open. */
@@ -386,6 +390,11 @@ export interface PermanentInfo {
   readonly damage: number;
   /** Dealt damage by a deathtouch source since the last SBA check (CR 704.5h). */
   readonly deathtouched: boolean;
+  /**
+   * The permanent has had loyalty counters: when the last one is removed (the table drops a counter kind at 0)
+   * its loyalty is 0, not unknown, and it goes to the graveyard (CR 704.5i, 306.5c).
+   */
+  readonly hadLoyalty?: boolean;
 }
 
 export interface CombatRecord {

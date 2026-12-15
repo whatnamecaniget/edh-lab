@@ -122,6 +122,7 @@ export function seatName(g: GameState, seat: number): string {
 
 /** Runs a T-141 action as the engine (`allowed`); a refusal is an engine bug. */
 export function tbl(c: Ctx, action: TableAction, actor: number): void {
+  markLoyalty(c, action);
   const leaving = leavingBattlefield(c.g, action);
   const nextId = c.g.table.nextId;
   const r = apply(c.g.table, action, actor, { allowed: true });
@@ -129,6 +130,39 @@ export function tbl(c: Ctx, action: TableAction, actor: number): void {
   c.g = { ...c.g, table: r.state };
   c.tableEntries++;
   if (leaving.length > 0 && action.type === "move") firedLeaving(c, leaving, action.to.zone, nextId);
+}
+
+/**
+ * T-180: a table action applied outside `tbl` (a player's action in a manual window) still causes triggers:
+ * leaves-the-battlefield (Blood Artist when a creature is sacrificed by hand, CR 603.6c) and enters
+ * (CR 603.6a). Call before applying; the returned function fires them once the action is on the table.
+ */
+export function triggersAround(c: Ctx, action: TableAction): () => void {
+  const leaving = leavingBattlefield(c.g, action);
+  const nextId = c.g.table.nextId;
+  const before = new Set(battlefield(c.g.table).map((card) => card.id));
+  return () => {
+    if (action.type !== "move") return;
+    if (leaving.length > 0) firedLeaving(c, leaving, action.to.zone, nextId);
+    if (action.to.zone !== "battlefield" || !c.g.turn || c.g.ruleMode === "off") return;
+    for (const card of battlefield(c.g.table)) {
+      if (before.has(card.id)) continue;
+      const data = cardData(c.g, card);
+      const land = !card.faceDown && data ? typesOf(data, 0).types.includes("Land") : false;
+      fireTriggers(c, { kind: "enters", card: card.id, controller: card.controller, land });
+    }
+  };
+}
+
+/** CR 704.5i: remember that a permanent had loyalty before the engine removes it (the table drops a kind at 0). */
+function markLoyalty(c: Ctx, action: TableAction): void {
+  if (action.type !== "counter" || action.kind !== "loyalty" || action.delta >= 0) return;
+  const t = action.target as { card?: number } | undefined;
+  if (typeof t?.card !== "number") return;
+  const w = locate(c.g.table, t.card);
+  if (w?.zone !== "battlefield" || (w.card.counters.loyalty ?? 0) <= 0 || info(c.g, t.card)?.hadLoyalty)
+    return;
+  setInfo(c, t.card, { hadLoyalty: true });
 }
 
 /** Permanents a move takes off the battlefield (for leaves-the-battlefield triggers, CR 603.6c; T-172). */
@@ -301,6 +335,11 @@ export function reconcile(c: Ctx): void {
       next[key] = { ...old, controller: card.controller, since: tick };
       changed = true;
     } else next[key] = old;
+    const rec = next[key];
+    if (rec && !rec.hadLoyalty && (card.counters.loyalty ?? 0) > 0) {
+      next[key] = { ...rec, hadLoyalty: true };
+      changed = true;
+    }
   }
   if (!changed && Object.keys(g.permanents).length !== Object.keys(next).length) changed = true;
   if (changed) set(c, { permanents: next, tick });

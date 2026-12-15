@@ -55,7 +55,11 @@ function permanentOf(g: GameState, card: TableCard): sba.SbaPermanent {
     damage: rec?.damage ?? 0,
     ...(rec?.deathtouched ? { deathtouchDamaged: true } : {}),
     ...(traits?.indestructible ? { indestructible: true } : {}),
-    counters: card.counters,
+    // CR 306.5c, 704.5i: the table drops a counter kind at 0; a planeswalker that had loyalty now has 0.
+    counters:
+      rec?.hadLoyalty && card.counters.loyalty === undefined
+        ? { ...card.counters, loyalty: 0 }
+        : card.counters,
     ...(traits?.counterLimits ? { counterLimits: traits.counterLimits } : {}),
     ...(attachedTo !== undefined ? { attachedTo } : {}),
     ...(traits?.enchant && !enchantsPlayer ? { enchant: traits.enchant } : {}),
@@ -68,6 +72,16 @@ function permanentOf(g: GameState, card: TableCard): sba.SbaPermanent {
     ...(traits?.legendRuleExemptionUnparsed ? { exemptFromLegendRule: true } : {}),
     tapped: card.tapped,
   };
+}
+
+/** A permanent its controller controls that says "You can't lose the game." (T-180), or null. */
+function cantLose(g: GameState, seat: number): string | null {
+  for (const card of battlefield(g.table)) {
+    if (card.controller !== seat || card.faceDown) continue;
+    const data = cardData(g, card);
+    if (data && /(?:^|\n)You can't lose the game\b/.test(data.text)) return card.face.name;
+  }
+  return null;
 }
 
 /** The SBA module's picture of the game: living players, permanents, commanders in graveyards and exile. */
@@ -89,6 +103,9 @@ export function sbaView(g: GameState): sba.SbaView {
         poison: p?.counters.poison ?? 0,
         ...(p?.drewFromEmpty ? { drewFromEmptyLibrary: true } : {}),
         commanderDamage,
+        // CR 101.2: "You can't lose the game" (Platinum Angel): the SBA module reports no loss at all, so the
+        // check is a no-op instead of a loss the engine would have to skip on every check (T-180).
+        ...(cantLose(g, s) ? { cantLose: true } : {}),
       };
     });
   const permanents = battlefield(g.table)

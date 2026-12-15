@@ -31,6 +31,7 @@ import {
   seeCard,
   set,
   tbl,
+  triggersAround,
   turnCtx,
   turnState,
 } from "./core.ts";
@@ -320,6 +321,7 @@ function manualAction(c: Ctx, action: TableAction): void {
     refuse("manual-only", "That table action isn't part of resolving by hand.");
   // A window the player asked for (no spell or ability resolving) only reaches their own cards, life,
   // counters, tokens and library, like the plain table. Anything else needs consent: an assist-mode override.
+  const fire = triggersAround(c, action);
   let r = apply(c.g.table, action, seat, { allowed: window.reason !== "request" });
   if (!r.ok && r.error === "not-yours" && window.reason === "request") {
     rule(
@@ -341,6 +343,7 @@ function manualAction(c: Ctx, action: TableAction): void {
     seat,
     override: true,
   });
+  fire();
 }
 
 function describe(table: TableState, a: TableAction): string {

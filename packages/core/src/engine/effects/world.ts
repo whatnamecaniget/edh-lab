@@ -147,6 +147,9 @@ export function toWorld(g: GameState): fx.EffectWorld {
     activePlayer: active,
     nextId: 1,
     ...(rt.monarch !== undefined ? { monarch: rt.monarch } : {}),
+    ...(rt.combatPrevented !== undefined && rt.combatPrevented === now
+      ? { combatDamagePrevented: true }
+      : {}),
   };
 }
 

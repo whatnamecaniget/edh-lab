@@ -95,7 +95,14 @@ export function spellAbility(card: CompactCard, face: number): targeting.ParsedA
     // CR 303.4a: an Aura spell targets what its enchant ability allows.
     return abilities.find((a) => a.targets.some((t) => t.fromEnchant)) ?? null;
   }
-  return abilities.find((a) => a.kind === "spell") ?? null;
+  // A spell's first paragraph may be a rule about the spell itself ("This spell can't be countered.", "Split
+  // second", an alternative cost): its targets and modes are in the paragraph that has them (CR 601.2c).
+  const spells = abilities.filter((a) => a.kind === "spell");
+  return (
+    spells.find((a) => a.targets.length > 0 || a.modes !== undefined || a.unparsed.length > 0) ??
+    spells[0] ??
+    null
+  );
 }
 
 export function costsOf(card: CompactCard, face: number, x: number): mana.CardCosts {
@@ -219,7 +226,11 @@ export function entersWithChoice(card: CompactCard, face: number): string | null
       (l) =>
         /^(?:~|this [a-z]+(?: [a-z]+)?) enters with\b/i.test(l) ||
         /^as (?:~|this [a-z]+(?: [a-z]+)?) enters\b/i.test(l) ||
-        /^(?:~|this [a-z]+(?: [a-z]+)?) enters as a copy\b/i.test(l),
+        /^(?:~|this [a-z]+(?: [a-z]+)?) enters as a copy\b/i.test(l) ||
+        // T-180: Clone ("You may have ~ enter as a copy of …") and Auras that steal ("You control enchanted
+        // creature.", CR 613.1b) are left to the players instead of a silent 0/0 or no control change.
+        /\benters? as a copy of\b/i.test(l) ||
+        /^you control enchanted\b/i.test(l),
     );
     return line ?? null;
   });
