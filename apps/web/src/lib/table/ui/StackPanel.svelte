@@ -20,7 +20,7 @@ const items = $derived(view ? [...view.stack].reverse() : []);
 				{@const picked = ctx.isPicked({ stack: s.id })}
 				{@const source = s.card ?? ctx.byId.get(s.source)?.card ?? null}
 				{@const info = ctx.infoOf(source)}
-				<li class:top={i === 0} class:resolving={s.resolving} style:--tone="var(--seat-{seatTone(s.controller)})" data-stack={s.id} out:resolveOut={{ fx: ctx.fx }}>
+				<li class:top={i === 0} class:resolving={s.resolving} style:--tone="var(--seat-{seatTone(s.controller)})" data-stack={s.id} out:resolveOut|global={{ fx: ctx.fx }}>
 					{#if source?.face}
 						<div class="art" aria-hidden="true" data-spell={s.card?.id}><Card name={cardName(source)} type={info?.type ?? ""} src={cardImageSrc(source, info)} /></div>
 					{/if}

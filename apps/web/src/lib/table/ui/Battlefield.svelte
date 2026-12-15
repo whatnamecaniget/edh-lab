@@ -37,7 +37,7 @@ const who = $derived(mine ? "Your" : `${player.name}'s`);
 	{#each list as pile (pile.key)}
 		{@const top = pile.items[0]}
 		{#if top}
-			<li class="stack" out:depart={{ fx: ctx.fx, ids: pile.items.map((i) => i.card.id) }}>
+			<li class="stack" out:depart|global={{ fx: ctx.fx, ids: pile.items.map((i) => i.card.id) }}>
 				<TableCard {ctx} card={top.card} w={width} count={pile.items.length} attached={top.attached} />
 				{#each top.attached as a (a.id)}<span class="under"><TableCard {ctx} card={a} w={width * 0.62} /></span>{/each}
 			</li>

@@ -126,14 +126,14 @@ const art = $derived(portraitSrc(commander, commander ? ctx.cards.get(commander.
 			{#each backRows as row, r (r)}
 				<ul class="row back" aria-label="{player.name}'s lands and other permanents{backRows.length > 1 ? `, row ${r + 1}` : ''}">
 					{#each row as pile (pile.key)}
-						{#if pile.items[0]}<li class:up={ctx.markOf(pile.items[0].card) !== null} out:depart={{ fx: ctx.fx, ids: pile.items.map((i) => i.card.id) }}><OppPermanent {ctx} card={pile.items[0].card} count={pile.items.length} tappedCount={pile.tapped} back /></li>{/if}
+						{#if pile.items[0]}<li class:up={ctx.markOf(pile.items[0].card) !== null} out:depart|global={{ fx: ctx.fx, ids: pile.items.map((i) => i.card.id) }}><OppPermanent {ctx} card={pile.items[0].card} count={pile.items.length} tappedCount={pile.tapped} back /></li>{/if}
 					{/each}
 				</ul>
 			{/each}
 			{#each frontRows as row, r (r)}
 				<ul class="row front" aria-label="{player.name}'s creatures{frontRows.length > 1 ? `, row ${r + 1}` : ''}">
 					{#each row as pile (pile.key)}
-						{#if pile.items[0]}<li class:up={ctx.markOf(pile.items[0].card) !== null} out:depart={{ fx: ctx.fx, ids: pile.items.map((i) => i.card.id) }}><OppPermanent {ctx} card={pile.items[0].card} count={pile.items.length} /></li>{/if}
+						{#if pile.items[0]}<li class:up={ctx.markOf(pile.items[0].card) !== null} out:depart|global={{ fx: ctx.fx, ids: pile.items.map((i) => i.card.id) }}><OppPermanent {ctx} card={pile.items[0].card} count={pile.items.length} /></li>{/if}
 					{/each}
 				</ul>
 			{/each}

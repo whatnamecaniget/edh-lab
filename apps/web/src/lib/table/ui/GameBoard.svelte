@@ -228,7 +228,7 @@ const overText = $derived(
 
 <div class="live" aria-live="polite" aria-atomic="true">{announce}</div>
 
-<div class="board" class:setup={view?.phase === "setup"} class:wide style:--k={k} bind:this={boardEl}>
+<div class="board" class:setup={view?.phase === "setup"} style:--k={k} bind:this={boardEl}>
 	<div class="main">
 		{#if hasTop}
 		<div class="top">

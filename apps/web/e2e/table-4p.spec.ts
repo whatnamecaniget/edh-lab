@@ -622,6 +622,12 @@ test("motion: life ticks and floats, the turn sweeps by, cards come and go, and 
   await expect(page.locator('[data-card="91101"]')).toHaveCount(0, { timeout: 5_000 });
   await expect(page.getByTestId("seat-1")).toContainText(/Graveyard\s*4/);
 
+  // CR 608.2n: what has resolved leaves the stack (the last item slides out with its panel).
+  await expect(page.getByTestId("stack")).toBeVisible();
+  await scene(page, { stack: false });
+  await expect(page.getByTestId("stack")).toHaveCount(0, { timeout: 5_000 });
+  await expect(page.getByTestId("fx-lines").locator("g[data-tone=target]")).toHaveCount(0);
+
   // CR 104.3b: a seat that is out shakes once, turns grey and shows a skull; the words say why.
   await scene(page, { out: [3] });
   await expect(page.getByTestId("medallion-3")).toHaveClass(/out/);

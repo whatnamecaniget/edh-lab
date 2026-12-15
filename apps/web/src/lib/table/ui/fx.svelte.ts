@@ -158,7 +158,7 @@ export function depart(node: Element, { fx, ids }: { fx: Fx; ids: readonly numbe
   };
 }
 
-/** Out transition of a stack item: it slides aside and fades as it resolves. */
+/** Out transition of a stack item: it slides aside and fades as it resolves (also the last one on the stack). */
 export function resolveOut(_node: Element, { fx }: { fx: Fx }): TransitionConfig {
   if (!fx.motion) return { duration: 0 };
   return {
