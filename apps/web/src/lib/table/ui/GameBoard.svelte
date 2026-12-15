@@ -46,7 +46,7 @@ $effect(() => {
 /** Desktop: the board and the side column sit next to each other. */
 let wide = $state(false);
 $effect(() => {
-  const q = matchMedia("(min-width: 1100px)");
+  const q = matchMedia("(min-width: 1300px)");
   wide = q.matches;
   const on = () => (wide = q.matches);
   q.addEventListener("change", on);
@@ -80,11 +80,12 @@ const seats = $derived(cs.room?.seats ?? []);
 const shownOpp = $derived(others.find((p) => p.seat === focusSeat));
 
 /** Your cards grow when there are few of them, so the table never looks half empty. */
-const fewPermanents = $derived(
-  (me?.battlefield.filter((c) => rowOf(ctx.infoOf(c)) !== "lands").length ?? 0) <= 4,
+const nonLands = $derived(me?.battlefield.filter((c) => rowOf(ctx.infoOf(c)) !== "lands").length ?? 0);
+const landCount = $derived((me?.battlefield.length ?? 0) - nonLands);
+const fieldW = $derived(
+  narrow ? 5.6 : (nonLands <= 3 ? 7.6 : nonLands <= 5 ? 6.8 : nonLands <= 8 ? 6 : 5.4) - (wide ? 0 : 0.4),
 );
-const fieldW = $derived(narrow ? 5.6 : wide ? (fewPermanents ? 6.6 : 5.8) : 6.2);
-const landScale = $derived(narrow ? 0.85 : 0.66);
+const landScale = $derived(narrow ? 0.85 : landCount <= 7 ? 0.78 : 0.68);
 
 /**
  * Choosing targets: the first one that can be chosen comes into view above the bottom sheet (on a phone the
@@ -164,7 +165,6 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 
 <div class="board" class:setup={view?.phase === "setup"}>
 	<div class="main">
-		{#if view?.phase !== "setup"}<div class="s-manual"><ManualWindow {ctx} /></div>{/if}
 		<div class="top">
 		{#if cs.status === "host-lost"}
 			<Banner tone="warn" title="The host is gone">Waiting for the host to come back. The game is saved in their browser; nobody else can take over.</Banner>
@@ -239,7 +239,8 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 					</div>
 				</header>
 				{#if left}<p class="gone">You are out: {LEFT_TEXT[left.reason] ?? left.reason}. You can keep watching.</p>{/if}
-				<div class="mine-body">
+				<div class="mine-body" class:nocz={!me?.command.length}>
+				{#if me?.command.length}
 				<div class="cz" role="group" aria-label="Your command zone">
 					{#each me?.command ?? [] as c (c.id)}
 						{@const castable = (ctx.casts.get(c.id) ?? []).some((h) => h.castable)}
@@ -249,7 +250,8 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 						</div>
 					{/each}
 				</div>
-				{#if me}<Battlefield {ctx} player={me} w={fieldW} {landScale} mine />{/if}
+				{/if}
+				{#if me}<Battlefield {ctx} player={me} w={fieldW} {landScale} out={!!left} mine />{/if}
 				</div>
 			</section>
 			<HandTray {ctx} />
@@ -260,6 +262,7 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 	<aside class="side" aria-label="Turn, actions and log">
 		<div class="s-turn"><TurnBar {ctx} onstops={() => (stopsOpen = true)} /></div>
 		{#if view?.phase !== "setup"}<div class="sticky" bind:clientHeight={sheetH}><ActionBar {ctx} ondecide={() => (decideOpen = true)} onconcede={() => (concedeOpen = true)} /></div>{/if}
+		{#if view?.phase !== "setup"}<div class="s-manual"><ManualWindow {ctx} /></div>{/if}
 		<div class="s-stack"><StackPanel {ctx} /></div>
 		<div class="s-log"><LogChat {ctx} chat={cs.chat} names={[...(view?.names ?? [])]} /></div>
 		<div class="s-leave"><Button variant="ghost" onclick={onleave}>Leave the table</Button></div>
@@ -459,7 +462,7 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		box-shadow: none;
 	}
 	/* Tablet: turn bar and actions side by side on top, then the table at full width. Its own layout, not the phone's. */
-	@media (min-width: 768px) and (max-width: 1099px) {
+	@media (min-width: 768px) and (max-width: 1299px) {
 		.board {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			grid-template-areas:
@@ -686,6 +689,9 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		grid-template-columns: auto minmax(0, 1fr);
 		align-items: start;
 	}
+	.mine-body.nocz {
+		grid-template-columns: minmax(0, 1fr);
+	}
 	.cz {
 		display: flex;
 		flex-direction: column;
@@ -777,7 +783,7 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 			scroll-snap-type: none;
 		}
 	}
-	@media (min-width: 1100px) {
+	@media (min-width: 1300px) {
 		.board {
 			grid-template-columns: minmax(0, 1fr) 20rem;
 			align-items: start;

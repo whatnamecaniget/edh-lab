@@ -84,33 +84,44 @@ async function measure(path) {
 
 try {
   const summaries = {};
-  for (const route of ROUTES) {
-    console.log(`${route.name} (${route.path})`);
-    const runs = [];
-    for (let i = 0; i < BATCH; i++) runs.push(await once(route.path));
-    let retried = false;
-    if (medianOf(runs, "perf") < THRESHOLD) {
-      retried = true;
-      console.log(`median perf ${medianOf(runs, "perf")} < ${THRESHOLD}: taking ${BATCH} more runs`);
-      for (let i = 0; i < BATCH; i++) runs.push(await once(route.path));
-    }
-    summaries[route.name] = {
-      perf: medianOf(runs, "perf"),
-      a11y: medianOf(runs, "a11y"),
-      lcp: medianOf(runs, "lcp"),
-      tbt: medianOf(runs, "tbt"),
-      cls: medianOf(runs, "cls"),
-      retried,
-      runs,
-    };
-    const s = summaries[route.name];
-    console.log(
-      `lighthouse ${route.name} perf=${s.perf} a11y=${s.a11y} lcp=${s.lcp} tbt=${s.tbt} cls=${s.cls} runs=${runs.length}`,
+  // The file is written after each route, so a failing table run keeps the home numbers (and the other way round).
+  const save = () =>
+    writeFile(
+      resolve(outDir, "lighthouse.json"),
+      `${JSON.stringify({ ...summaries.home, ...(summaries.table ? { table: summaries.table } : {}) })}\n`,
     );
+  for (const route of ROUTES) {
+    try {
+      console.log(`${route.name} (${route.path})`);
+      const runs = [];
+      for (let i = 0; i < BATCH; i++) runs.push(await once(route.path));
+      let retried = false;
+      if (medianOf(runs, "perf") < THRESHOLD) {
+        retried = true;
+        console.log(`median perf ${medianOf(runs, "perf")} < ${THRESHOLD}: taking ${BATCH} more runs`);
+        for (let i = 0; i < BATCH; i++) runs.push(await once(route.path));
+      }
+      summaries[route.name] = {
+        perf: medianOf(runs, "perf"),
+        a11y: medianOf(runs, "a11y"),
+        lcp: medianOf(runs, "lcp"),
+        tbt: medianOf(runs, "tbt"),
+        cls: medianOf(runs, "cls"),
+        retried,
+        runs,
+      };
+      const s = summaries[route.name];
+      console.log(
+        `lighthouse ${route.name} perf=${s.perf} a11y=${s.a11y} lcp=${s.lcp} tbt=${s.tbt} cls=${s.cls} runs=${runs.length}`,
+      );
+      await save();
+    } catch (error) {
+      console.error(`${route.name} route failed: ${error instanceof Error ? error.message : error}`);
+      process.exitCode = 1;
+    }
   }
-  const { table, home } = summaries;
-  await writeFile(resolve(outDir, "lighthouse.json"), `${JSON.stringify({ ...home, table })}\n`);
-  if (table.perf < THRESHOLD || table.a11y < A11Y_THRESHOLD) {
+  const { table } = summaries;
+  if (table && (table.perf < THRESHOLD || table.a11y < A11Y_THRESHOLD)) {
     console.error(`table route below the bar (perf >= ${THRESHOLD}, a11y >= ${A11Y_THRESHOLD})`);
     process.exitCode = 1;
   }

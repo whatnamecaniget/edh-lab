@@ -9,7 +9,8 @@ let {
   w = 5.2,
   landScale = 0.85,
   mine = false,
-}: { ctx: BoardCtx; player: PlayerView; w?: number; landScale?: number; mine?: boolean } = $props();
+  out = false,
+}: { ctx: BoardCtx; player: PlayerView; w?: number; landScale?: number; mine?: boolean; out?: boolean } = $props();
 
 const rows = $derived(groupBattlefield(player.battlefield, ctx.cards));
 const lands = $derived(pileLands(rows.lands));
@@ -19,7 +20,7 @@ const who = $derived(mine ? "Your" : `${player.name}'s`);
 
 <div class="field" class:mine data-testid={mine ? "my-battlefield" : `battlefield-${player.seat}`}>
 	{#if empty}
-		<p class="none">{mine ? "Nothing here yet. Play a land from your hand." : "No permanents yet."}</p>
+		<p class="none">{mine ? (out ? "Your permanents left with you." : "Nothing here yet. Play a land from your hand.") : "No permanents yet."}</p>
 	{:else}
 		<div class="main">
 		{#if rows.creatures.length}
@@ -65,6 +66,7 @@ const who = $derived(mine ? "Your" : `${player.name}'s`);
 <style>
 	.field {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-2);
 		min-width: 0;
 	}
@@ -104,12 +106,17 @@ const who = $derived(mine ? "Your" : `${player.name}'s`);
 		text-align: left;
 	}
 	@media (max-width: 599px) {
+		/* The row is as wide as its panel and scrolls inside it (it used to grow to its content and push the page wide). */
 		.main {
 			flex-direction: column;
 			flex-wrap: nowrap;
+			align-items: stretch;
+			min-width: 0;
 		}
 		.mine .row {
 			flex-wrap: nowrap;
+			max-width: 100%;
+			min-width: 0;
 			overflow-x: auto;
 			scrollbar-width: thin;
 		}
