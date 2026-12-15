@@ -68,14 +68,14 @@ const alive = (page: Page) =>
  */
 const MARKER = "Run simulation";
 
-async function failLabChunk(page: Page, times: number) {
+async function failLabChunk(page: Page, times: number, failWhile: () => boolean = () => true) {
   const seen = { requested: 0, failed: 0 };
   await page.route(/\/_app\/immutable\/chunks\/.*\.js$/, async (route) => {
     const res = await route.fetch();
     const body = await res.text();
     if (!body.includes(MARKER)) return route.fulfill({ response: res, body });
     seen.requested++;
-    if (seen.failed >= times) return route.fulfill({ response: res, body });
+    if (seen.failed >= times || !failWhile()) return route.fulfill({ response: res, body });
     seen.failed++;
     return route.fulfill({ status: 404, body: "not found" });
   });
@@ -92,15 +92,17 @@ const countLoads = (page: Page) => {
 };
 
 test("a missing chunk reloads the page once and never shows the raw error", async ({ page }) => {
-  const lab = await failLabChunk(page, 1);
   const n = countLoads(page);
+  // The chunk is fetched more than once per page (a preload hint and the import itself) and in no fixed order, so
+  // "fail the first request" can hit only the hint and leave the import working. Fail every request until the
+  // reload has started, then serve it: the reload is then the only way through, whatever the request order.
+  const lab = await failLabChunk(page, Number.POSITIVE_INFINITY, () => n.loads < 2);
   await page.goto(`${BASE}/lab/goldfish/`);
   // The first load fails the lab's chunk; the page reloads once and then the lab works.
   await expect(page.getByLabel("Paste a decklist")).toBeVisible();
   await expect(page.getByRole("heading", { name: /goldfish/i }).first()).toBeVisible();
   await expect.poll(() => n.loads).toBe(2);
-  expect(lab.failed).toBe(1);
-  expect(lab.requested).toBe(2);
+  expect(lab.failed).toBeGreaterThan(0);
   await page.waitForTimeout(500);
   expect(n.loads).toBe(2); // exactly one reload
   await expect(page.getByText(RAW)).toHaveCount(0);
