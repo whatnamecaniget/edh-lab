@@ -252,7 +252,7 @@ const clear = () => {
 							<span class="tags">
 								{#if r.commander.owned}<Chip tone="success">Owned</Chip>{/if}
 								{#if isPlayable(r)}<Chip tone="info">Playable</Chip>{/if}
-								{#if r.breakdown.combos.completeCount > 0}<Chip tone="accent">{r.breakdown.combos.completeCount} {r.breakdown.combos.completeCount === 1 ? 'combo' : 'combos'}</Chip>{/if}
+								{#if r.breakdown.combos.readyCount > 0}<Chip tone="accent">{r.breakdown.combos.readyCount} ready {r.breakdown.combos.readyCount === 1 ? 'combo' : 'combos'}</Chip>{/if}
 							</span>
 						</span>
 					</button>
