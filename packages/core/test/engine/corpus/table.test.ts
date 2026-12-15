@@ -39,7 +39,7 @@ function closeManuals(state: GameState): GameState {
 }
 
 describe("corpus: copy and control", () => {
-  it("CR 707.2, 706.1: Clone never enters as a silent 0/0: a choice or a manual window opens", () => {
+  it("CR 707.2: Clone never enters as a silent 0/0: a choice or a manual window opens", () => {
     let s = board([
       U({ hand: ["Clone"], battlefield: ["Island", "Island", "Island", "Island"] }),
       W({ battlefield: ["Serra Angel"] }),
@@ -107,7 +107,72 @@ describe("corpus: copy and control", () => {
 });
 
 describe("corpus: multiplayer", () => {
-  it("CR 611.2b: when Control Magic leaves, a reminder says the stolen creature goes back", () => {
+  it("CR 613.7, 514.2: a lasting steal after Act of Treason (Agent of Treachery) keeps the permanent at cleanup", () => {
+    let s = board([
+      R({
+        hand: ["Act of Treason", "Agent of Treachery"],
+        battlefield: [
+          "Mountain",
+          "Mountain",
+          "Mountain",
+          "Island",
+          "Island",
+          "Island",
+          "Island",
+          "Island",
+          "Island",
+          "Island",
+        ],
+        autoPass: false,
+      }),
+      W({ battlefield: ["Serra Angel"] }),
+    ]);
+    const angel = perm(s, 1, "Serra Angel");
+    s = cast(s, 0, "Act of Treason", { targets: { t0: [{ card: angel }] } });
+    s = resolveAll(s);
+    expect(bf(s, 0)).toContain("Serra Angel");
+    s = cast(s, 0, "Agent of Treachery");
+    s = resolveAll(s);
+    for (let i = 0; i < 4 && s.decisions.length; i++) {
+      const d = s.decisions[0];
+      if (d?.kind === "triggerTargets")
+        s = answer(s, d, { targets: { t0: [{ card: perm(s, 0, "Serra Angel") }] } });
+      else if (d) s = answer(s, d, { done: true });
+      s = resolveAll(s);
+    }
+    expect(
+      (s.runtimeData as { objects?: Record<string, { controlRevertsTo?: number }> }).objects?.[
+        String(perm(s, 0, "Serra Angel"))
+      ]?.controlRevertsTo,
+    ).toBeUndefined();
+    // On through cleanup (Agent's own end-step check is answered "no").
+    for (let i = 0; i < 6 && s.turn?.turn.active !== "p1"; i++) {
+      s = toStep(s, "upkeep", 1);
+      const d = s.decisions[0];
+      if (d?.kind === "effect") s = answerEffect(s, d, { yes: false });
+    }
+    expect(s.turn?.turn.active).toBe("p1");
+    expect(bf(s, 0)).toContain("Serra Angel");
+    expect(bf(s, 1)).not.toContain("Serra Angel");
+  });
+
+  it("CR 701.6a, 903.9a: Tale's End counters a commander spell (a legendary spell); its owner may move it to the command zone", () => {
+    let s = board([
+      { commander: "Isamaru, Hound of Konda", basic: "Plains", battlefield: ["Plains"] },
+      U({ hand: ["Tale's End"], battlefield: ["Island", "Island"], autoPass: false }),
+    ]);
+    s = cast(s, 0, "Isamaru, Hound of Konda", { from: "command" });
+    s = toPriority(s, 1);
+    const spell = s.turn?.stack[0]?.id as string;
+    s = cast(s, 1, "Tale's End", { targets: { t0: [{ stack: spell }] } });
+    s = resolveAll(s);
+    expect(stackNames(s)).toEqual([]);
+    expect(bf(s, 0)).not.toContain("Isamaru, Hound of Konda");
+    const d = s.decisions.find((x) => x.kind === "commanderZone");
+    expect(d?.seat).toBe(0);
+  });
+
+  it("CR 611.3a, 613.1b: when Control Magic leaves, a reminder says the stolen creature goes back", () => {
     let s = board([
       U({ hand: ["Control Magic"], battlefield: ["Island", "Island", "Island", "Island"], autoPass: false }),
       {
@@ -250,7 +315,7 @@ describe("corpus: multiplayer", () => {
 });
 
 describe("corpus: undo and hidden information", () => {
-  it("CR 728 (house rule: undo): every player agrees and a resolved Bolt is taken back", () => {
+  it("undo (a table house rule, no CR): every player agrees and a resolved Bolt is taken back", () => {
     let s = board([R({ hand: ["Lightning Bolt"], battlefield: ["Mountain"], autoPass: false }), W(), U()]);
     s = cast(s, 0, "Lightning Bolt", { targets: { t0: [{ player: 1 }] } });
     s = resolveAll(s);

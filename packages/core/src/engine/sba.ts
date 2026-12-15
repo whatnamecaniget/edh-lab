@@ -16,7 +16,6 @@ import {
   isLiving,
   locate,
   pid,
-  seatName,
   seatOf,
   set,
   tbl,
@@ -104,6 +103,9 @@ export function sbaView(g: GameState): sba.SbaView {
         poison: p?.counters.poison ?? 0,
         ...(p?.drewFromEmpty ? { drewFromEmptyLibrary: true } : {}),
         commanderDamage,
+        // CR 101.2: "You can't lose the game" (Platinum Angel): the SBA module reports no loss at all, so the
+        // check is a no-op instead of a loss the engine would have to skip on every check (T-180).
+        ...(cantLose(g, s) ? { cantLose: true } : {}),
       };
     });
   const permanents = battlefield(g.table)
@@ -260,19 +262,7 @@ function perform(c: Ctx, events: readonly sba.SbaEvent[]): void {
       );
     } else if (e.type === "player-lost") {
       const reason = LOSS[e.reasons[0] ?? "life"] ?? "life";
-      const seat = seatOf(e.player);
-      // CR 101.2: "You can't lose the game" (Platinum Angel) beats the state-based action.
-      const angel = cantLose(c.g, seat);
-      if (angel) {
-        const turnNo = c.g.turn?.turn.number ?? 0;
-        if (!c.g.log.some((l) => l.kind === "cant-lose" && l.seat === seat && l.turn === turnNo))
-          emit(c, "cant-lose", `${seatName(c.g, seat)} can't lose the game (${angel}).`, {
-            seat,
-            cr: "101.2",
-          });
-        continue;
-      }
-      losers.push({ seat, reason, cr: e.rules[0] ?? "704.5a" });
+      losers.push({ seat: seatOf(e.player), reason, cr: e.rules[0] ?? "704.5a" });
     }
   }
   if (toGraveyard.length > 0) tbl(c, { type: "move", cards: toGraveyard, to: { zone: "graveyard" } }, 0);

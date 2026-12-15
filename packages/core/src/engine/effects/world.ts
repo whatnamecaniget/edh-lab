@@ -107,7 +107,6 @@ export function toWorld(g: GameState): fx.EffectWorld {
             ...(pumps.length > 0 ? { pumps: pumps.map(({ turn: _t, ...x }) => x) } : {}),
             ...(restrictions.length > 0 ? { restrictions: restrictions.map(({ turn: _t, ...x }) => x) } : {}),
             ...(st?.goadedBy?.length ? { goadedBy: st.goadedBy } : {}),
-            ...(st?.controlRevertsTo !== undefined ? { controlRevertsTo: pid(st.controlRevertsTo) } : {}),
             ...(st?.regenerationShields && st.shieldTurn === now
               ? { regenerationShields: st.regenerationShields }
               : {}),

@@ -549,9 +549,15 @@ function cleanupStep(c: Ctx, a: { player: string; maxHandSize: number | null }):
  * everywhere with `always`) and only when it has something to do.
  */
 function stopsHere(c: Ctx, seat: number, t: turn.TurnState): boolean {
-  // Mana floating in the pool was made to be spent: never pass it away (it empties at the step's end, CR 500.5).
-  if ((c.g.pools[seat]?.units.length ?? 0) > 0) return true;
   const stops = c.g.autoPassStops?.[seat] ?? DEFAULT_STOPS;
+  // Mana floating in the pool that empties at the end of this step (CR 500.5) is not passed away while the
+  // seat could still spend it; mana that stays (Upwelling, Omnath) doesn't stop the seat.
+  const pool = c.g.pools[seat];
+  if (pool && pool.units.length > 0) {
+    const kept = mana.emptyManaPool(pool, { endOfTurn: t.turn.step === "cleanup" }).pool.units.length;
+    if (kept < pool.units.length && hasAction(c.g, seat, c.runtime, { manual: stops.manualOptions }))
+      return true;
+  }
   const own = t.turn.active === pid(seat);
   const point =
     stops.always ||

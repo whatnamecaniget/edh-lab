@@ -563,8 +563,9 @@ export function dealDamage(
       controller: src.controller,
       player: e.target.kind === "player" ? seatOf(e.target.id) : null,
       amount: e.dealt,
+      ...(e.target.kind !== "player" ? { target: Number(e.target.id) } : {}),
     });
   }
-  // CR 119.3: life lost to combat damage and gained through lifelink ("whenever you gain life").
+  // CR 120.3a, 702.15b: life lost to combat damage and gained through lifelink ("whenever you gain life", 119.9).
   for (const [seat, delta] of lifeChanges) fireTriggers(c, { kind: "life", player: seat, delta });
 }

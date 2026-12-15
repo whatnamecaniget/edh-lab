@@ -95,6 +95,21 @@ export function renumbered(before: GameState, after: GameState): Map<number, num
 }
 
 /** Writes an interpreter result onto the game. `before` is the world the effect ran on. */
+/** The seat a temporarily stolen permanent goes back to after this resolution, as an ObjectState patch. */
+function controlNow(
+  prev: number | undefined,
+  temporary: string | undefined,
+  changed: boolean,
+  lasting: boolean,
+): { controlRevertsTo?: number } {
+  // CR 613.7: a later control effect without a duration wins over the earlier "until end of turn" one.
+  if (lasting) return {};
+  if (!changed) return prev !== undefined ? { controlRevertsTo: prev } : {};
+  // A new control change: "until end of turn" keeps (or starts) the way back; a lasting one ends it.
+  if (temporary === undefined) return {};
+  return { controlRevertsTo: prev ?? seatOf(temporary) };
+}
+
 export function commit(
   g0: GameState,
   kit: RuntimeKit,
@@ -102,7 +117,11 @@ export function commit(
   r: fx.EffectResult,
   actor: number,
   sourceId: string,
-  opts: { readonly reveal?: boolean } = {},
+  opts: {
+    readonly reveal?: boolean;
+    /** World ids a control change without a duration reached this resolution (CR 613.7; T-180). */
+    readonly lastingControl?: readonly string[];
+  } = {},
 ): Committed {
   let g = g0;
   const final = r.world;
@@ -344,12 +363,14 @@ export function commit(
       ...(restrictions.length > 0 ? { restrictions } : {}),
       ...(goadedBy.length > 0 ? { goadedBy } : {}),
       ...(o.regenerationShields ? { regenerationShields: o.regenerationShields, shieldTurn: now } : {}),
-      // CR 514.2: control gained until end of turn goes back in cleanup (runtime endOfTurn).
-      ...(o.controlRevertsTo !== undefined
-        ? { controlRevertsTo: seatOf(o.controlRevertsTo) }
-        : prev.controlRevertsTo !== undefined
-          ? { controlRevertsTo: prev.controlRevertsTo }
-          : {}),
+      // CR 514.2, 613.7: control gained until end of turn goes back in cleanup (runtime endOfTurn) to the
+      // controller before the first such change; a later control change without a duration replaces it.
+      ...controlNow(
+        prev.controlRevertsTo,
+        o.controlRevertsTo,
+        seatOf(o.controller) !== card.controller,
+        (opts.lastingControl ?? []).includes(id),
+      ),
     };
     if (Object.keys(st).length > 0) objects[String(t)] = st;
     else delete objects[String(t)];

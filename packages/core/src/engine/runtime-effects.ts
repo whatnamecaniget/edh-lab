@@ -326,6 +326,29 @@ function safetyNet(
   return { hazards: unique, world: adjusted.world };
 }
 
+/** Objects a "gain control" without a duration in this ability reaches (CR 613.7: it outlasts earlier ones). */
+function lastingControl(ability: fx.Ability, ctx: fx.EffectContext): string[] {
+  const out: string[] = [];
+  const walk = (node: unknown): void => {
+    if (Array.isArray(node)) {
+      for (const n of node) walk(n);
+      return;
+    }
+    if (node === null || typeof node !== "object") return;
+    const o = node as Record<string, unknown>;
+    if (o.kind === "GainControl" && o.duration !== "EndOfTurn") {
+      const what = o.what as { kind?: string; slot?: number; ids?: readonly string[] } | undefined;
+      if (what?.kind === "Target" && what.slot !== undefined) out.push(...(ctx.targets?.[what.slot] ?? []));
+      else if (what?.kind === "Self") out.push(ctx.source);
+      else if (what?.kind === "TriggerObject" && ctx.triggerObject) out.push(ctx.triggerObject);
+      else if (what?.kind === "ObjectIds") out.push(...(what.ids ?? []));
+    }
+    for (const v of Object.values(o)) walk(v);
+  };
+  walk(ability);
+  return out;
+}
+
 /** The event is left to the players: a manual window naming the cards that could change it. */
 function hazardWindow(
   g: GameState,
@@ -378,7 +401,10 @@ function step(
   const hz = safetyNet(g, before, r0);
   if (hz.hazards.length > 0) return hazardWindow(g, d, hz.hazards, meta);
   const r: fx.EffectResult = { ...r0, world: hz.world };
-  const done = commit(g, kit, before, r, d.controller, ctx.source, { reveal: meta.flags?.reveal === true });
+  const done = commit(g, kit, before, r, d.controller, ctx.source, {
+    reveal: meta.flags?.reveal === true,
+    lastingControl: "ability" in meta ? lastingControl((meta as Plan).ability, ctx) : [],
+  });
   let state = done.state;
   const events: EventDraft[] = done.lines.map((l) => ({ ...l, seat: l.seat ?? d.controller }));
   const decisions: DecisionDraft[] = [];

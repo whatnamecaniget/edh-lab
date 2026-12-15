@@ -57,7 +57,7 @@ describe("corpus: mana", () => {
     expect(life(s, 1)).toBe(37);
   });
 
-  it("CR 903.4, 106.7: Arcane Signet makes only colours in its controller's commander identity", () => {
+  it("CR 903.4: Arcane Signet makes only colours in its controller's commander identity", () => {
     let s = board([R({ battlefield: ["Arcane Signet"] }), U()]);
     s = submit(s, 0, { type: "activateAbility", card: perm(s, 0, "Arcane Signet"), ability: 0 });
     expect(pool(s, 0)).toBe("{R}");
@@ -227,6 +227,19 @@ describe("corpus: mana", () => {
     s = submit(s, 0, { type: "activateAbility", card: perm(s, 0, "Lotus Petal"), ability: 0, mana: ["U"] });
     expect(pool(s, 0)).toBe("{U}");
     expect(gy(s, 0)).toContain("Lotus Petal");
+  });
+
+  it("CR 500.5: floating mana with nothing to spend it on doesn't stop auto-pass (no stop at every priority)", () => {
+    let s = board([R({ battlefield: ["Mountain"], autoPass: false }), U()]);
+    // Ann holds priority once, then turns auto-pass on: she has priority and nothing to do.
+    s = submit(s, 0, { type: "holdPriority" });
+    s = submit(s, 0, { type: "setAutoPass", on: true });
+    expect(s.turn?.priority).toBe("p0");
+    expect(engine.legalIntents(s, 0, runtime).lands).toEqual([]);
+    s = submit(s, 0, { type: "activateAbility", card: perm(s, 0, "Mountain"), ability: 0 });
+    // Nothing castable: auto-pass goes on and the mana empties with the step.
+    expect(s.turn?.turn.active).not.toBe("p0");
+    expect(pool(s, 0)).toBe("");
   });
 });
 void decision;

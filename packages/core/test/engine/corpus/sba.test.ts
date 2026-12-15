@@ -211,7 +211,7 @@ describe("corpus: state-based actions", () => {
     expect(gy(s, 0)).toContain("Pacifism");
   });
 
-  it("CR 704.5n, 301.5c: Equipment stays on the battlefield unattached when its creature dies", () => {
+  it("CR 704.5n: Equipment stays on the battlefield unattached when its creature dies", () => {
     let s = board([
       R({
         hand: ["Lightning Bolt"],
@@ -291,5 +291,25 @@ describe("corpus: state-based actions", () => {
     s = { ...s, table: { ...s.table, players } };
     s = submit(s, 0, { type: "setAutoPass", on: true });
     expect(s.left[2]).toMatchObject({ reason: "poison", cr: "704.5c" });
+  });
+
+  it("CR 101.2, 104.3b: under Platinum Angel the game goes on at 0 life: triggers go on the stack, priority passes, turns end", () => {
+    let s = board([
+      R({ hand: ["Lightning Bolt"], battlefield: ["Mountain"] }),
+      B({ battlefield: ["Platinum Angel", "Phyrexian Arena"], life: 2, autoPass: false }),
+    ]);
+    s = cast(s, 0, "Lightning Bolt", { targets: { t0: [{ player: 1 }] } });
+    s = resolveAll(s);
+    expect(s.table.players[1]?.life).toBe(-1);
+    expect(s.left[1]).toBeNull();
+    // On to Ben's turn: Phyrexian Arena's upkeep trigger goes on the stack and resolves; Ben reaches his main.
+    s = toStep(s, "main", 1);
+    expect(s.turn?.turn.active).toBe("p1");
+    expect(s.turn?.turn.step).toBe("main");
+    expect(s.turn?.stack).toEqual([]);
+    expect(s.table.players[1]?.life).toBe(-2);
+    expect(s.log.some((e) => e.text === "Phyrexian Arena resolves.")).toBe(true);
+    s = submit(s, 1, { type: "passPriority" });
+    expect(s.left[1]).toBeNull();
   });
 });

@@ -108,6 +108,8 @@ export type TriggerEvent =
       readonly controller: number;
       readonly player: number | null;
       readonly amount: number;
+      /** The creature or planeswalker dealt the damage, when it isn't a player (T-180). */
+      readonly target?: number;
     }
   | {
       readonly kind: "step";
@@ -122,7 +124,7 @@ export type TriggerEvent =
       readonly controller: number;
       readonly blocks: readonly { readonly card: number; readonly attackers: readonly number[] }[];
     }
-  /** A player gained (delta > 0) or lost life (CR 119.3, 119.4; T-180: "whenever you gain life"). */
+  /** A player gained (delta > 0) or lost life (CR 119.3, 119.4; triggers: 119.9; T-180). */
   | { readonly kind: "life"; readonly player: number; readonly delta: number };
 
 /** A triggered ability that triggered (CR 603.2); it waits, is ordered (603.3b), gets targets (603.3d). */

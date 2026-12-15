@@ -235,7 +235,7 @@ describe("corpus: triggers", () => {
     expect(hand(s, 0).length).toBe(before + 2);
   });
 
-  it("CR 603.2, 119.3: Ajani's Pridemate gets a +1/+1 counter when its controller gains life (Soul Warden)", () => {
+  it("CR 603.2, 119.9: Ajani's Pridemate gets a +1/+1 counter when its controller gains life (Soul Warden)", () => {
     let s = board([
       W({ hand: ["Grizzly Bears"], battlefield: ["Plains", "Forest", "Soul Warden", "Ajani's Pridemate"] }),
       R(),

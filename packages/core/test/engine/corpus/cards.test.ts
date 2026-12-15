@@ -116,7 +116,7 @@ describe("corpus: popular cards", () => {
     expect(bf(s, 1)).toContain("Darksteel Myr");
   });
 
-  it("CR 608.2, 119.4: Reanimate returns a creature from any graveyard; its caster loses life equal to its mana value", () => {
+  it("CR 608.2, 119.3: Reanimate returns a creature from any graveyard; its caster loses life equal to its mana value", () => {
     let s = board([
       B({ hand: ["Reanimate"], battlefield: ["Swamp"] }),
       G({ graveyard: ["Colossal Dreadmaw"] }),
@@ -206,7 +206,7 @@ describe("corpus: popular cards", () => {
     else expect(["not-automated", "cost", "target"]).toContain(r.error.code);
   });
 
-  it("CR 702.104a: Teferi's Protection (phasing, protection) is left to a manual window", () => {
+  it("CR 702.26a, 702.16a: Teferi's Protection (phasing, protection) is left to a manual window", () => {
     let s = board([W({ hand: ["Teferi's Protection"], battlefield: ["Plains", "Plains", "Plains"] }), R()]);
     s = cast(s, 0, "Teferi's Protection");
     s = resolveAll(s);
@@ -214,7 +214,7 @@ describe("corpus: popular cards", () => {
     expect(exile(s, 0)).not.toContain("Teferi's Protection");
   });
 
-  it("CR 120.3, 119.3: Night's Whisper: draw two, lose 2 life", () => {
+  it("CR 121.1, 119.3: Night's Whisper: draw two, lose 2 life", () => {
     let s = board([B({ hand: ["Night's Whisper"], battlefield: ["Swamp", "Swamp"] }), R()]);
     s = cast(s, 0, "Night's Whisper");
     s = play(s);

@@ -212,8 +212,12 @@ function unhandled(
         ? -1
         : 0;
     }
-    case "DealtDamage":
-      return event.kind === "combatDamage" ? -1 : 0;
+    case "DealtDamage": {
+      // Only the permanent that was actually dealt the damage (CR 120.3).
+      if (event.kind !== "combatDamage" || event.target === undefined) return 0;
+      const w = locate(g.table, event.target);
+      return w?.zone === "battlefield" && fitsObj(t.subject, w.card) ? -1 : 0;
+    }
     default:
       return 0;
   }
@@ -382,7 +386,7 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
           controller: event.controller,
           source: event.card,
           name: event.lki.face.name,
-          text: `${event.lki.face.name} left the battlefield: its control effect ends. Give the permanent it controlled back by hand (CR 611.2b).`,
+          text: `${event.lki.face.name} left the battlefield: its control effect ends. Give the permanent it controlled back by hand (CR 611.3a, 613.1b).`,
           oracleId: lkiData.oid,
         });
       const now = event.card > 0 ? String(event.card) : obj.id;
@@ -414,7 +418,7 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
     case "combatDamage": {
       const w = locate(g.table, event.source);
       if (!w) return [];
-      // CR 726.3: combat damage to the monarch makes the creature's controller the monarch. The runtime's
+      // CR 726.2: combat damage to the monarch makes the creature's controller the monarch. The runtime's
       // record of the monarch can't follow that (T-180): a reminder says so.
       const monarch = readData(g).monarch;
       if (
@@ -427,7 +431,7 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
           controller: event.controller,
           source: event.source,
           name: "The monarch",
-          text: "A creature dealt combat damage to the monarch: its controller becomes the monarch (CR 726.3). Draw at the new monarch's end step by hand.",
+          text: "A creature dealt combat damage to the monarch: its controller becomes the monarch (CR 726.2). Draw at the new monarch's end step by hand.",
         });
       const obj = wobject(g, w.card, "battlefield");
       const victim = event.player === null ? null : pid(event.player);
@@ -524,7 +528,7 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       break;
     }
     case "life": {
-      // CR 119.3, 119.4: "whenever you gain life" / "whenever an opponent loses life" (T-180).
+      // CR 119.9: "whenever you gain life" / "whenever an opponent loses life" (T-180).
       const who = pid(event.player);
       for (const src of sources)
         consider(src, { triggerPlayer: who, eventAmount: Math.abs(event.delta) }, (t) =>

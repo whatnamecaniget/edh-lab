@@ -146,7 +146,7 @@ describe("corpus: commanders", () => {
     expect(life(s, 1)).toBe(41);
   });
 
-  it("CR 702.124, 903.3c: partners each have their own tax", () => {
+  it("CR 702.124d, 903.8: partners each have their own tax", () => {
     let s = board([
       {
         commander: ["Thrasios, Triton Hero", "Tymna the Weaver"],
@@ -262,7 +262,12 @@ describe("corpus: commanders", () => {
 
   it("CR 903.4: Command Tower adds only colours of its controller's commander identity", () => {
     let s = board([
-      { commander: "Krenko, Mob Boss", basic: "Mountain", battlefield: ["Command Tower"] },
+      {
+        commander: "Krenko, Mob Boss",
+        basic: "Mountain",
+        hand: ["Lightning Bolt"],
+        battlefield: ["Command Tower"],
+      },
       G(),
     ]);
     const ab = engine
@@ -278,7 +283,7 @@ describe("corpus: commanders", () => {
     });
     expect(engine.viewForSeat(blue, 0).pools[0]).toBe("{R}");
     s = submit(s, 0, { type: "activateAbility", card: perm(s, 0, "Command Tower"), ability: 0, mana: ["R"] });
-    // CR 106.4, 500.5: the mana floats until the step ends; auto-pass doesn't pass it away.
+    // CR 106.4, 500.5: the mana floats until the step ends; auto-pass doesn't pass it away while it can be spent.
     expect(engine.viewForSeat(s, 0).pools[0]).toBe("{R}");
     expect(s.turn?.turn.step).toBe("main");
     expect(s.turn?.priority).toBe("p0");
@@ -328,7 +333,7 @@ describe("corpus: commanders", () => {
     expect(r.ok).toBe(false);
   });
 
-  it("CR 702.124c: two commanders without partner are refused", () => {
+  it("CR 702.124a, 903.3: two commanders without partner are refused", () => {
     const r = engine.createGame(
       [
         {

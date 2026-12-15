@@ -69,7 +69,7 @@ describe("corpus: combat", () => {
     expect(bf(s, 0)).toContain("Boros Swiftblade");
   });
 
-  it("CR 702.2c, 702.19c: deathtouch and trample: 1 damage is lethal to the blocker, the rest tramples over", () => {
+  it("CR 702.2c, 702.19b: deathtouch and trample: 1 damage is lethal to the blocker, the rest tramples over", () => {
     let s = board([
       {
         commander: "Meren of Clan Nel Toth",
@@ -95,7 +95,7 @@ describe("corpus: combat", () => {
     expect(life(s, 1)).toBe(38);
   });
 
-  it("CR 702.110b: a creature with menace can't be blocked by just one creature (Boggart Brute)", () => {
+  it("CR 702.111b: a creature with menace can't be blocked by just one creature (Boggart Brute)", () => {
     let s = board([
       R({ battlefield: ["Boggart Brute"] }),
       G({ battlefield: ["Grizzly Bears", "Llanowar Elves"] }),
@@ -234,7 +234,7 @@ describe("corpus: combat", () => {
     expect(bf(s, 0)).toContain("Grizzly Bears");
   });
 
-  it("CR 702.19e: a trampler whose only blocker is gone assigns all its damage to the player", () => {
+  it("CR 702.19d: a trampler whose only blocker is gone assigns all its damage to the player", () => {
     let s = board([
       G({ battlefield: ["Colossal Dreadmaw"] }),
       R({ hand: ["Lightning Bolt"], battlefield: ["Mountain", "Savannah Lions"], autoPass: false }),
@@ -346,7 +346,7 @@ describe("corpus: combat", () => {
     expect(life(s, 1)).toBe(40);
   });
 
-  it("CR 702.19c, 510.1c: a trampler blocked by two creatures must assign lethal to both before the player", () => {
+  it("CR 702.19b, 510.1c: a trampler blocked by two creatures must assign lethal to both before the player", () => {
     let s = board([
       G({ battlefield: ["Colossal Dreadmaw"] }),
       R({ battlefield: ["Savannah Lions", "Grizzly Bears"] }),
@@ -408,6 +408,34 @@ describe("corpus: combat", () => {
     s = answer(s, d, { auto: true });
     expect(bf(s, 0)).toContain("Razorclaw Bear");
     expect(gy(s, 1).sort()).toEqual(["Ornithopter", "Savannah Lions"]);
+  });
+
+  it("CR 120.3, 603.2: an 'is dealt damage' trigger (Boros Reckoner) is flagged only when that permanent is dealt damage", () => {
+    let s = board([
+      G({ battlefield: ["Grizzly Bears", "Savannah Lions"] }),
+      R({ battlefield: ["Boros Reckoner"] }),
+      W(),
+    ]);
+    const reckonerWindows = (x: GameState) =>
+      x.decisions.filter((d) => d.kind === "manual" && /Boros Reckoner/.test(d.text)).length +
+      Object.values(x.stack).filter((o) => o.name === "Boros Reckoner").length;
+    // Bears attack Cat, Lions attack Ben, nobody blocks: Boros Reckoner isn't dealt damage.
+    s = attack(s, 0, [
+      ["Grizzly Bears", 2],
+      ["Savannah Lions", 1],
+    ]);
+    s = finishCombat(s);
+    expect(life(s, 2)).toBe(38);
+    expect(reckonerWindows(s)).toBe(0);
+    expect(s.log.some((e) => e.text === "Boros Reckoner triggers.")).toBe(false);
+  });
+
+  it("CR 120.3, 603.2: Boros Reckoner blocking and dealt damage gets its reminder", () => {
+    let s = board([G({ battlefield: ["Colossal Dreadmaw"] }), R({ battlefield: ["Boros Reckoner"] })]);
+    s = attack(s, 0, [["Colossal Dreadmaw", 1]]);
+    s = block(s, 1, [["Boros Reckoner", 0, "Colossal Dreadmaw"]]);
+    s = finishCombat(s);
+    expect(s.log.some((e) => e.text === "Boros Reckoner triggers.")).toBe(true);
   });
 });
 void castIntent;
