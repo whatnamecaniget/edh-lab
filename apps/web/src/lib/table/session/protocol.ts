@@ -48,6 +48,8 @@ const ID = /^[A-Za-z0-9_-]{1,40}$/;
 const NONCE = /^[A-Za-z0-9_-]{16,64}$/;
 const TOKEN = /^[A-Za-z0-9_-]{16,64}$/;
 const SIG = /^[A-Za-z0-9_-]{16,200}$/;
+/** A rule mode or bot level. */
+const WORD = /^[a-z][a-z-]{0,19}$/;
 
 export type Presence = "connected" | "away" | "disconnected";
 export type Phase = "lobby" | "playing" | "ended";
@@ -82,6 +84,8 @@ export interface SeatInfo {
   deck: { name: string; commanders: string[]; status: DeckStatus } | null;
   ready: boolean;
   presence: Presence;
+  /** The bot level when the host filled this seat with a bot; null for a person. */
+  bot: string | null;
 }
 
 export interface RoomInfo {
@@ -97,6 +101,10 @@ export interface RoomInfo {
   eliminated: number[];
   over: boolean;
   winners: number[];
+  /** The rule mode the host picked (rules engine: strict, assist or off). */
+  ruleMode?: string;
+  /** Bot level that plays for a player who has been away a while; missing: nobody does. */
+  standIn?: string;
 }
 
 export type RequestKind = "undo" | "intent";
@@ -278,7 +286,9 @@ function parseSeat(raw: unknown): SeatInfo | null {
       status,
     };
   }
-  return { seat, name, host: raw.host, deck, ready: raw.ready, presence };
+  const bot = str(raw.bot, WORD);
+  if (raw.bot !== undefined && raw.bot !== null && bot === null) return null;
+  return { seat, name, host: raw.host, deck, ready: raw.ready, presence, bot };
 }
 
 function parseRoom(raw: unknown): RoomInfo | null {
@@ -296,6 +306,9 @@ function parseRoom(raw: unknown): RoomInfo | null {
   const eliminated = seatList(raw.eliminated);
   const winners = seatList(raw.winners);
   if (!eliminated || !winners) return null;
+  const ruleMode = str(raw.ruleMode, WORD);
+  const standIn = str(raw.standIn, WORD);
+  if ((raw.ruleMode !== undefined && !ruleMode) || (raw.standIn !== undefined && !standIn)) return null;
   return {
     phase,
     you,
@@ -305,6 +318,8 @@ function parseRoom(raw: unknown): RoomInfo | null {
     eliminated,
     over: raw.over,
     winners,
+    ...(ruleMode ? { ruleMode } : {}),
+    ...(standIn ? { standIn } : {}),
   };
 }
 

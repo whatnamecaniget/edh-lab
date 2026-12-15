@@ -1,8 +1,8 @@
 /**
  * What the session needs from a game. The session never looks inside the state: it passes intents to
  * `apply`, sends each seat `viewFor(seat)` (then diffs of it) and its own `prompt`, and stores `serialise()`.
- * Today the T-141 table implements it (`table-game.ts`); the rules engine (packages/core/src/engine) will
- * implement it next.
+ * The T-141 table implements it (`table-game.ts`), and so does the rules engine (`../engine/engine-game.ts`),
+ * which adds the optional parts: seats it waits on, bots, and a vote the game holds itself (undo).
  */
 import type { JsonValue } from "./wire";
 
@@ -12,6 +12,22 @@ import type { JsonValue } from "./wire";
  *   accepted with `allowed` (it touches another player's things): the player may ask the table for it.
  */
 export type GameResult = { ok: true } | { ok: false; error: string; consent: boolean };
+
+/** A vote the game holds itself (the rules engine's undo): the session shows it as its request. */
+export interface GameVote {
+  by: number;
+  label: string;
+  /** Seats whose yes it needs (every player still in the game but the one asking). */
+  voters: number[];
+  /** Voters who said yes so far. */
+  yes: number[];
+}
+
+/** A move a bot made, for the log: the intent and the bot's reason in plain words. */
+export interface BotMove {
+  intent: JsonValue;
+  note: string;
+}
 
 /** Who is out and whether the game is over. Derived by the game; the session only reports it. */
 export interface GameOutcome {
@@ -29,9 +45,10 @@ export interface GameHost {
   readonly seats: number;
   /**
    * Applies `intent` (untrusted JSON from the wire) as `actor`. `allowed` comes from the session only:
-   * after the table agreed, or at a table the host set to trusted. Never throws.
+   * after the table agreed, or at a table the host set to trusted. `host` is true only for the host session's
+   * own bookkeeping (an abstention for a seat that cannot vote), never for a relayed message. Never throws.
    */
-  apply(intent: unknown, actor: number, options: { allowed: boolean }): GameResult;
+  apply(intent: unknown, actor: number, options: { allowed: boolean; host?: boolean }): GameResult;
   /** What `seat` may see; plain JSON. */
   viewFor(seat: number): JsonValue;
   /**
@@ -52,6 +69,24 @@ export interface GameHost {
   isUndo(intent: unknown): boolean;
   /** Plain words for the event log, after `apply` accepted it. Public information only. */
   describe(intent: unknown, actor: number): string;
+  /** Seats the game waits on now. Games without it wait on nobody in particular (bots never move). */
+  waitingOn?(): number[];
+  /** The game's own open vote, or null. */
+  vote?(): GameVote | null;
+  /** The intent that answers the game's vote for `seat` (abstain: the host's, for a seat that cannot answer). */
+  voteIntent?(seat: number, answer: "yes" | "no" | "cancel" | "abstain"): JsonValue;
+  /** How long a bot at `level` would think before its next move for `seat` (ms), or null when not its turn. */
+  botDelay?(seat: number, level: string): number | null;
+  /** Plays the bot's next move for `seat` (one intent, as that seat), or null when it could not. */
+  botMove?(seat: number, level: string): BotMove | null;
+}
+
+/** What the host chose in the lobby. */
+export interface GameSettings {
+  /** One of `GameKind.ruleModes`. */
+  ruleMode?: string;
+  /** Decks that fail the legality check may play. */
+  allowIllegal?: boolean;
 }
 
 /** A player's deck as the game needs it, from `DeckChecker`. */
@@ -64,7 +99,13 @@ export interface GameKind<D> {
   readonly kind: string;
   /** Version of `serialise()`'s format; stored with the save. */
   readonly version: number;
-  create(players: readonly SeatSetup<D>[], seed: number): GameHost;
+  create(players: readonly SeatSetup<D>[], seed: number, settings?: GameSettings): GameHost;
+  /** Rule modes the host can pick in the lobby, the default first. */
+  readonly ruleModes?: readonly string[];
+  /** Bot levels the host can seat in the lobby (none: no bots). */
+  readonly botLevels?: readonly string[];
+  /** Rule modes bots can play in (all when absent). */
+  readonly botRuleModes?: readonly string[];
   /** The game from `serialise()` of this version, or null when the save does not fit. */
   restore(saved: JsonValue): GameHost | null;
   /** A save of an older version brought up to `version`, or null when it cannot be. */
