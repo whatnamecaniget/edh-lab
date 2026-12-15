@@ -4,11 +4,12 @@
  * Every template consumes the whole line; anything else falls through to the older templates or Manual.
  */
 
+import { parseCopyExcept } from "./copy.ts";
 import { parseCost } from "./cost.ts";
 import { parseCondition } from "./effect.ts";
 import { parseFilter } from "./filter.ts";
 import { newCtx, parseEqualTo, parseObjectRef } from "./refs.ts";
-import { COLOUR_WORDS } from "./text.ts";
+import { COLOUR_WORDS, GRANTABLE_KEYWORDS } from "./text.ts";
 import type { Amount, Filter, Replacement, StaticEffect } from "./types.ts";
 
 /** One parsed line part: a static effect or a replacement effect. */
@@ -199,6 +200,21 @@ function alternativeCost(text: string): StaticPart | null {
   return st({ kind: "AlternativeCost", cost, condition: parseCondition(m[1], newCtx()) });
 }
 
+/** CR 707.9 clones: "You may have ~ enter [tapped] as a copy of any creature on the battlefield [, except …]". */
+function enterAsCopy(text: string): StaticPart | null {
+  const m =
+    /^You may have ~ enter( tapped)? as a copy of (any .+? on the battlefield|any .+? in a graveyard|an? .+? you control|a creature an opponent controls)(?:, except (.+))?$/.exec(
+      text,
+    );
+  if (!m) return null;
+  const of = parseFilter((m[2] as string).replace(/^(?:any|an?) /, ""));
+  if (of === null || of.mv !== undefined || of.power !== undefined) return null;
+  const except = m[3] === undefined ? undefined : parseCopyExcept(m[3]);
+  if (except === null) return null;
+  const base = { kind: "EnterAsCopy" as const, of, tapped: m[1] !== undefined };
+  return rep(except === undefined ? base : { ...base, except });
+}
+
 /** Lines that are one sentence of data. */
 function simple(text: string): StaticPart | null {
   let m: RegExpExecArray | null;
@@ -243,6 +259,39 @@ function simple(text: string): StaticPart | null {
     const f = parseFilter(subj.charAt(0).toLowerCase() + subj.slice(1));
     if (f !== null && f.controller === "you")
       return st({ kind: "CantBeBlocked", what: { kind: "All", filter: f } });
+  }
+  m =
+    /^If a triggered ability of (an? .+?|equipped creature|another .+?) triggers, (?:that ability|it) triggers an additional time$/.exec(
+      text,
+    );
+  if (m && !/ or another /.test(m[1] as string)) {
+    const desc = m[1] as string;
+    if (desc === "equipped creature")
+      return st({ kind: "TriggerAdditionalFrom", source: { kind: "Attached" } });
+    const f = parseFilter(desc.replace(/^an? /, "").replace(/^another /, "other "));
+    if (f !== null && f.zone === "battlefield")
+      return st({ kind: "TriggerAdditionalFrom", source: { kind: "All", filter: f } });
+  }
+  m = /^Activated abilities of (.+?) can't be activated$/.exec(text);
+  if (m) {
+    const f = parseFilter(m[1] as string);
+    if (f !== null && f.zone === "battlefield")
+      return st({ kind: "ActivatedAbilities", of: f, cantActivate: true });
+  }
+  m =
+    /^Activated abilities of (.+?) cost \{(\d)\} less to activate\. This effect can't reduce the mana in that cost to less than one mana$/.exec(
+      text,
+    );
+  if (m) {
+    const f = parseFilter(m[1] as string);
+    if (f !== null && f.zone === "battlefield")
+      return st({ kind: "ActivatedAbilities", of: f, reduce: Number(m[2]) });
+  }
+  m = /^(Creatures your opponents control) lose ([a-z]+) and can't have or gain \2$/.exec(text);
+  if (m) {
+    const what = parseObjectRef("creatures your opponents control", newCtx());
+    if (what !== null && GRANTABLE_KEYWORDS.has(m[2] as string))
+      return st({ kind: "LoseKeyword", what, keyword: m[2] as string });
   }
   if (text === "Play with the top card of your library revealed") return st({ kind: "TopCardRevealed" });
   if (text === "If ~ is in your opening hand, you may begin the game with it on the battlefield")
@@ -330,6 +379,7 @@ export function parseMoreStatics(text: string): StaticPart[] | null {
     triggerAdditional,
     modify,
     alternativeCost,
+    enterAsCopy,
     simple,
   ]) {
     const r = f(text);

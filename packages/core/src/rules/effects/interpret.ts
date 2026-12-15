@@ -385,6 +385,12 @@ function amountOf(run: Run, a: Amount): number {
       return allObjectsIn(run, a.filter.zone)
         .filter((o) => matchesFilter(run.w as EffectWorld, o as WObject, a.filter, run.ctx))
         .reduce((m, o) => Math.max(m, powerOf(o as WObject)), 0);
+    case "Total": {
+      const objs = allObjectsIn(run, a.filter.zone).filter((o) =>
+        matchesFilter(run.w as EffectWorld, o as WObject, a.filter, run.ctx),
+      );
+      return objs.reduce((n, o) => n + (a.stat === "power" ? Math.max(0, powerOf(o as WObject)) : o.mv), 0);
+    }
     case "CountersOn": {
       const id = objectsOf(run, a.what)[0];
       const o = id === undefined ? undefined : known(run, id);
@@ -1218,6 +1224,12 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
       if (e.spendOnly !== undefined)
         run.log.push(`This mana can only be spent on: ${e.spendOnly.text} (CR 106.6).`);
       if (e.uncounterable === true) run.log.push("A spell this mana is spent on can't be countered.");
+      if (e.player !== undefined) {
+        // "its controller adds …": the mana goes to that player (CR 106.4)
+        const pid = playersOf(run, e.player)[0];
+        if (pid === undefined) return null;
+        return addMana({ ...run, ctx: { ...run.ctx, controller: pid } }, e.mana);
+      }
       return addMana(run, e.mana);
     case "GainControl": {
       const ids = objectsOf(run, e.what);

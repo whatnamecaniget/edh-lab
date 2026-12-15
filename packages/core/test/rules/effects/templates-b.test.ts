@@ -854,3 +854,114 @@ describe("interpreter support (T-166b)", () => {
     expect(r.actions[0]).toMatchObject({ kind: "PhaseOut", what: { kind: "ObjectIds", ids: ["x"] } });
   });
 });
+
+describe("copies, mana triggers and ability statics (T-166b, second pass)", () => {
+  it("CR 707.9b: Phyrexian Metamorph and Vesuva enter as copies; Mockingbird's mana-value limit stays Manual", () => {
+    expect(fully("Phyrexian Metamorph")[0]).toMatchObject({
+      replacement: {
+        kind: "EnterAsCopy",
+        of: { anyTypes: ["Artifact", "Creature"] },
+        tapped: false,
+        except: { addTypes: ["Artifact"] },
+      },
+    });
+    expect(fully("Vesuva")[0]).toMatchObject({
+      replacement: { kind: "EnterAsCopy", of: { types: ["Land"] }, tapped: true },
+    });
+    expect(parsed("Mockingbird").partial).toBe(true);
+  });
+
+  it("CR 707.9b: token copies keep their exceptions (Irenicus's Vile Duplication, Miirym)", () => {
+    expect(fully("Irenicus's Vile Duplication")[0]).toMatchObject({
+      effect: { kind: "Copy", object: "Permanent", except: { keywords: ["flying"], nonLegendary: true } },
+    });
+    expect(fully("Miirym, Sentinel Wyrm")[0]).toMatchObject({
+      effect: { kind: "Copy", except: { nonLegendary: true } },
+    });
+  });
+
+  it('CR 707.9: after a token copy, "it" is not the original (Kiki-Jiki and Molten Echoes stay Manual)', () => {
+    expect(parsed("Kiki-Jiki, Mirror Breaker").manual.join(" ")).toContain("Sacrifice it");
+    expect(parsed("Molten Echoes").partial).toBe(true);
+  });
+
+  it("CR 605.1b: Utopia Sprawl's controller adds the chosen colour; Crypt Ghast adds {B} for each Swamp tapped", () => {
+    expect(fully("Utopia Sprawl")[1]).toMatchObject({
+      trigger: { kind: "TappedForMana", subject: { kind: "Attached" } },
+      effect: {
+        kind: "AddMana",
+        mana: { kind: "ChosenColour" },
+        player: { kind: "ControllerOf", of: { kind: "Attached" } },
+      },
+    });
+    expect(fully("Crypt Ghast")[0]).toMatchObject({
+      trigger: {
+        kind: "TappedForMana",
+        subject: { kind: "Filter", filter: { subtypes: ["Swamp"], controller: "you" } },
+      },
+      effect: { kind: "AddMana", mana: { kind: "Fixed", symbols: "{B}" } },
+    });
+  });
+
+  it("CR 106.6: Gwenna's mana pays for creature spells or abilities of creatures", () => {
+    expect(fully("Gwenna, Eyes of Gaea")[0]).toMatchObject({
+      effect: {
+        spendOnly: { zone: "stack", types: ["Creature"] },
+        spendOnlyAbilities: { zone: "battlefield", types: ["Creature"] },
+      },
+    });
+  });
+
+  it("CR 601.2f: Ghalta costs {X} less where X is the total power of your creatures", () => {
+    expect(fully("Ghalta, Primal Hunger")[0]).toMatchObject({
+      effect: {
+        kind: "SelfCostReduction",
+        amount: { kind: "Total", stat: "power", filter: { types: ["Creature"], controller: "you" } },
+      },
+    });
+  });
+
+  it("CR 701.15a / 602.5 / 613.1f / 603.2d: goad Auras, activated-ability statics, keyword loss, trigger doubling", () => {
+    expect(fully("Shiny Impetus")[0]).toMatchObject({
+      effect: { kind: "Anthem", power: 2, toughness: 2, goaded: true },
+    });
+    expect(fully("Training Grounds")[0]).toMatchObject({
+      effect: { kind: "ActivatedAbilities", reduce: 2, of: { controller: "you" } },
+    });
+    expect(fully("Linvala, Keeper of Silence")[0]).toMatchObject({
+      effect: { kind: "ActivatedAbilities", cantActivate: true, of: { controller: "opponent" } },
+    });
+    expect(fully("Archetype of Imagination")[1]).toMatchObject({
+      effect: { kind: "LoseKeyword", keyword: "flying" },
+    });
+    expect(fully("Wizard's Staff")[1]).toMatchObject({
+      effect: { kind: "TriggerAdditionalFrom", source: { kind: "Attached" } },
+    });
+  });
+
+  it('CR 106.4: mana added by "its controller" goes to that player\'s pool', () => {
+    const land = obj("land", "p2", { types: ["Land"], subtypes: ["Forest"] });
+    const aura = obj("src", "p1", { types: ["Enchantment"], attachedTo: "land" });
+    const e: Effect = {
+      kind: "AddMana",
+      mana: { kind: "Fixed", symbols: "{G}" },
+      player: { kind: "ControllerOf", of: { kind: "Attached" } },
+    };
+    const r = applyEffect(world([land, aura]), e, ctx());
+    expect(r.world.players.find((p) => p.id === "p2")?.manaPool).toBe("{G}");
+    expect(pool(r.world)).toBe("");
+  });
+
+  it("CR 601.2f: a Total amount sums power over the filter", () => {
+    const e = parseEffect(
+      "You gain life equal to the total power of creatures you control.",
+      newCtx({ kind: "Self" }),
+    );
+    const r = applyEffect(
+      world([obj("a", "p1", { power: 3 }), obj("b", "p1", { power: 4 }), obj("c", "p2", { power: 9 })]),
+      e,
+      ctx(),
+    );
+    expect(r.world.players[0]?.life).toBe(47);
+  });
+});

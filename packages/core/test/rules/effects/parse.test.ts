@@ -258,11 +258,12 @@ describe("triggered abilities", () => {
 
   it("CR 603.1: an unknown trigger condition is Manual but the effect still parses", () => {
     const a = only(
-      "Whenever you tap a land for mana, add one mana of any type that land produced.",
+      "Whenever an opponent commits a crime, draw a card.",
       "Enchantment",
     );
     if (a.kind !== "Triggered") throw new Error(a.kind);
     expect(a.trigger.kind).toBe("Manual");
+    expect(a.effect.kind).toBe("Draw");
     expect(a.partial).toBe(true);
   });
 });

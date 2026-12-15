@@ -299,6 +299,16 @@ function parseStaticLine(p: string): Ability | null {
     return finish({ kind: "Static", effect: { kind: "CantBlock", what: { kind: "Self" } }, text: p });
   if (text === "~ can't be blocked")
     return finish({ kind: "Static", effect: { kind: "CantBeBlocked", what: { kind: "Self" } }, text: p });
+  // CR 701.15a: "Enchanted creature gets +2/+2 [, has deathtouch,] and is goaded"
+  m = /^((?:Enchanted|Equipped) creature) gets ([+-]\d+)\/([+-]\d+)(?:, has ([a-z ]+),)? and is goaded$/.exec(
+    text,
+  );
+  if (m) {
+    const kws = m[4] === undefined ? [] : parseKeywordList(m[4]);
+    const eff = kws === null ? null : anthem(m[1] as string, Number(m[2]) || 0, Number(m[3]) || 0, kws);
+    if (eff !== null && eff.kind === "Anthem")
+      return finish({ kind: "Static", effect: { ...eff, goaded: true }, text: p });
+  }
   m = /^(.+?) gets? ([+-]\d+)\/([+-]\d+)(?: and (?:has|have) (.+))?$/.exec(text);
   if (m) {
     const kws = m[4] === undefined ? [] : parseKeywordList(m[4]);

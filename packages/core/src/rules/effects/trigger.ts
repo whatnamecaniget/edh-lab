@@ -174,6 +174,15 @@ function parseWhen(cond: string, ctx: ParseCtx): Trigger | null {
       return /search/.test(m[2] as string) ? { kind: "Searches", player } : { kind: "PlaysLand", player };
     }
   }
+  if (/^enchanted (?:land|Forest|Plains|Island|Swamp|Mountain) is tapped for mana$/.test(cond)) {
+    ctx.it = { kind: "Attached" };
+    return { kind: "TappedForMana", subject: { kind: "Attached" } };
+  }
+  m = /^you tap an? (Plains|Island|Swamp|Mountain|Forest|land) for mana$/.exec(cond);
+  if (m) {
+    const f = parseFilter(`${m[1] as string} you control`);
+    if (f !== null) return { kind: "TappedForMana", subject: { kind: "Filter", filter: f } };
+  }
   if (cond === "~ becomes untapped") {
     ctx.it = { kind: "Self" };
     return { kind: "BecomesUntapped", subject: SELF };

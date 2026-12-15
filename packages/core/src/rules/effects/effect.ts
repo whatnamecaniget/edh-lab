@@ -3,6 +3,7 @@
  * that matches none becomes Manual. Templates must consume the whole clause, so an unexpected word never
  * produces a wrong parse (a false positive is worse than Manual).
  */
+import { parseCopyExcept } from "./copy.ts";
 import { parseCost } from "./cost.ts";
 import { parseFilter, subtypeOf } from "./filter.ts";
 import { type ParseCtx, parseAmount, parseEqualTo, parseObjectRef, parsePlayerRef } from "./refs.ts";
@@ -128,7 +129,8 @@ function parseTokenWith(text: string): { keywords: string[]; abilities: string[]
 
 /** "1/1 white Soldier creature" → spec (without count). */
 function parseCreatureTokenBody(body: string, ctx: ParseCtx): TokenSpec | null {
-  const m = /^(\d+|X)\/(\d+|X) (.+?) ((?:legendary )?(?:artifact )?(?:enchantment )?creature)$/.exec(body);
+  const m =
+    /^(\d+|X)\/(\d+|X) (.+?) ((?:legendary )?(?:artifact )?(?:enchantment )?(?:land )?creature)$/.exec(body);
   if (!m) return null;
   const power = parsePT(m[1] as string, ctx);
   const toughness = parsePT(m[2] as string, ctx);
@@ -851,10 +853,16 @@ function parseVerbPhrase(vp: string, player: Ref, ctx: ParseCtx, imperative = fa
   }
   m = /^create (.+)$/.exec(v);
   if (m) {
-    const copy = /^a token that's a copy of (.+)$/.exec(m[1] as string);
+    const copy = /^a token that's a copy of (.+?)(?:, except (.+))?$/.exec(m[1] as string);
     if (copy) {
       const what = parseObjectRef(copy[1] as string, ctx);
-      if (what !== null) return { kind: "Copy", what, object: "Permanent", newTargets: false };
+      const except = copy[2] === undefined ? undefined : parseCopyExcept(copy[2]);
+      // the engine creates the token: later "it" / "that token" has no referent here (stays Manual)
+      ctx.it = null;
+      if (what !== null && except !== null) {
+        const out: Effect = { kind: "Copy", what, object: "Permanent", newTargets: false };
+        return except === undefined ? out : { ...out, except };
+      }
     }
     const e = parseCreate(m[1] as string, player, ctx);
     if (e !== null) return e;
@@ -1041,6 +1049,13 @@ function parseVerbPhrase(vp: string, player: Ref, ctx: ParseCtx, imperative = fa
   }
   if (v === "proliferate") return { kind: "Proliferate" };
   if (v === "populate") return { kind: "Populate" };
+  // CR 605.1b: "Its controller adds an additional {G}" / "Add an additional {B}" in a mana trigger
+  m = /^adds? an additional (.+)$/.exec(v);
+  if (m) {
+    const mana = parseMana(m[1] as string, ctx);
+    if (mana !== null)
+      return player.kind === "You" ? { kind: "AddMana", mana } : { kind: "AddMana", mana, player };
+  }
   m = /^look at (target player's|target opponent's) hand$/.exec(v);
   if (m) {
     const who = parsePlayerRef((m[1] as string).replace(/'s$/, ""), ctx);
@@ -1257,6 +1272,20 @@ function addSentence(sentence: string, steps: Effect[], ctx: ParseCtx): void {
   if (m && prev?.kind === "Optional" && prev.ifDone === undefined) {
     steps[steps.length - 1] = { ...prev, ifDone: parseSentence(m[1] as string, ctx) };
     return;
+  }
+  m =
+    /^Spend this mana only to cast (?:a |an )?(.+? spells?)( of the chosen type)? or activate (?:abilities|an ability) of (?:a |an )?(.+)$/.exec(
+      s,
+    );
+  if (m && prev?.kind === "AddMana" && prev.spendOnly === undefined) {
+    const f = parseFilter(`${m[1] as string}${m[2] ?? ""}`, "stack");
+    // "creature sources" are creatures; "a creature source of the chosen type" is a creature of that type
+    const src = (m[3] as string).replace(/ sources\b/, "s").replace(/ source\b/, "");
+    const g = parseFilter(src);
+    if (f !== null && f.zone === "stack" && g !== null && g.zone === "battlefield") {
+      steps[steps.length - 1] = { ...prev, spendOnly: f, spendOnlyAbilities: g };
+      return;
+    }
   }
   m =
     /^Spend this mana only to cast (?:a |an )?(.+? spells?)( of the chosen type)?(, and that spell can't be countered)?$/.exec(

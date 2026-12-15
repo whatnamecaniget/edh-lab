@@ -259,6 +259,11 @@ export function parseEqualTo(text: string, ctx: ParseCtx): Amount | null {
       colours: (COLOUR_WORDS[m[1] as string] ?? "") + (m[2] ? (COLOUR_WORDS[m[2]] ?? "") : ""),
     };
   }
+  m = /^the total (power|mana value) of (.+)$/.exec(t);
+  if (m) {
+    const f = parseFilter(m[2] as string);
+    return f === null ? null : { kind: "Total", stat: m[1] === "power" ? "power" : "manaValue", filter: f };
+  }
   m = /^the greatest power among (.+)$/.exec(t);
   if (m) {
     const f = parseFilter(m[1] as string);

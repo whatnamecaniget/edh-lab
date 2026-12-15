@@ -580,5 +580,101 @@
     "type": "Legendary Artifact",
     "text": "You may look at the top card of your library any time.\nYou may play lands and cast spells from the top of your library. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost.\n{T}, Sacrifice ten nonland permanents: Each opponent loses 10 life.",
     "kw": []
+  },
+  {
+    "name": "Utopia Sprawl",
+    "type": "Enchantment — Aura",
+    "text": "Enchant Forest\nAs this Aura enters, choose a color.\nWhenever enchanted Forest is tapped for mana, its controller adds an additional one mana of the chosen color.",
+    "kw": ["Enchant"]
+  },
+  {
+    "name": "Crypt Ghast",
+    "type": "Creature — Spirit",
+    "text": "Extort (Whenever you cast a spell, you may pay {W/B}. If you do, each opponent loses 1 life and you gain that much life.)\nWhenever you tap a Swamp for mana, add an additional {B}.",
+    "kw": ["Extort"]
+  },
+  {
+    "name": "Ghalta, Primal Hunger",
+    "type": "Legendary Creature — Elder Dinosaur",
+    "text": "This spell costs {X} less to cast, where X is the total power of creatures you control.\nTrample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)",
+    "kw": ["Trample"]
+  },
+  {
+    "name": "Gwenna, Eyes of Gaea",
+    "type": "Legendary Creature — Elf Druid Scout",
+    "text": "{T}: Add two mana in any combination of colors. Spend this mana only to cast creature spells or activate abilities of creature sources.\nWhenever you cast a creature spell with power 5 or greater, put a +1/+1 counter on Gwenna and untap it.",
+    "kw": []
+  },
+  {
+    "name": "Shiny Impetus",
+    "type": "Enchantment — Aura",
+    "text": "Enchant creature\nEnchanted creature gets +2/+2 and is goaded. (It attacks each combat if able and attacks a player other than you if able.)\nWhenever enchanted creature attacks, you create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+    "kw": ["Goad", "Treasure", "Enchant"]
+  },
+  {
+    "name": "Training Grounds",
+    "type": "Enchantment",
+    "text": "Activated abilities of creatures you control cost {2} less to activate. This effect can't reduce the mana in that cost to less than one mana.",
+    "kw": []
+  },
+  {
+    "name": "Linvala, Keeper of Silence",
+    "type": "Legendary Creature — Angel",
+    "text": "Flying\nActivated abilities of creatures your opponents control can't be activated.",
+    "kw": ["Flying"]
+  },
+  {
+    "name": "Phyrexian Metamorph",
+    "type": "Artifact Creature — Phyrexian Shapeshifter",
+    "text": "({U/P} can be paid with either {U} or 2 life.)\nYou may have this creature enter as a copy of any artifact or creature on the battlefield, except it's an artifact in addition to its other types.",
+    "kw": []
+  },
+  {
+    "name": "Vesuva",
+    "type": "Land",
+    "text": "You may have this land enter tapped as a copy of any land on the battlefield.",
+    "kw": []
+  },
+  {
+    "name": "Irenicus's Vile Duplication",
+    "type": "Sorcery",
+    "text": "Create a token that's a copy of target creature you control, except the token has flying and it isn't legendary.",
+    "kw": []
+  },
+  {
+    "name": "Archetype of Imagination",
+    "type": "Enchantment Creature — Human Wizard",
+    "text": "Creatures you control have flying.\nCreatures your opponents control lose flying and can't have or gain flying.",
+    "kw": []
+  },
+  {
+    "name": "Wizard's Staff",
+    "type": "Artifact — Equipment",
+    "text": "Equipped creature has prowess. (Whenever its controller casts a noncreature spell, that creature gets +1/+1 until end of turn.)\nIf a triggered ability of equipped creature triggers, that ability triggers an additional time.\nEquip Wizard {1}\nEquip {3}",
+    "kw": ["Equip"]
+  },
+  {
+    "name": "Miirym, Sentinel Wyrm",
+    "type": "Legendary Creature — Dragon Spirit",
+    "text": "Flying, ward {2}\nWhenever another nontoken Dragon you control enters, create a token that's a copy of it, except the token isn't legendary.",
+    "kw": ["Flying", "Ward"]
+  },
+  {
+    "name": "Molten Echoes",
+    "type": "Enchantment",
+    "text": "As this enchantment enters, choose a creature type.\nWhenever a nontoken creature you control of the chosen type enters, create a token that's a copy of that creature. That token gains haste. Exile it at the beginning of the next end step.",
+    "kw": []
+  },
+  {
+    "name": "Kiki-Jiki, Mirror Breaker",
+    "type": "Legendary Creature — Goblin Shaman",
+    "text": "Haste\n{T}: Create a token that's a copy of target nonlegendary creature you control, except it has haste. Sacrifice it at the beginning of the next end step.",
+    "kw": ["Haste"]
+  },
+  {
+    "name": "Mockingbird",
+    "type": "Creature — Bird Bard",
+    "text": "Flying\nYou may have this creature enter as a copy of any creature on the battlefield with mana value less than or equal to the amount of mana spent to cast this creature, except it's a Bird in addition to its other types and it has flying.",
+    "kw": ["Flying"]
   }
 ]

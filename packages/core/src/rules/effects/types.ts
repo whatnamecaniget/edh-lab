@@ -143,6 +143,8 @@ export type Amount =
   | { readonly kind: "Devotion"; readonly colours: string }
   /** "the greatest power among creatures you control" (0 when there are none). */
   | { readonly kind: "GreatestPower"; readonly filter: Filter }
+  /** "the total power of creatures you control" / "the total mana value of artifacts you control". */
+  | { readonly kind: "Total"; readonly stat: "power" | "manaValue"; readonly filter: Filter }
   /** "the number of +1/+1 counters on ~". */
   | { readonly kind: "CountersOn"; readonly what: Ref; readonly counter: string }
   /**
@@ -258,6 +260,17 @@ export interface Cost {
 }
 
 export type Duration = "EndOfTurn" | "Permanent" | "UntilYourNextTurn";
+
+/**
+ * CR 707.9b: exceptions to a copy effect, which become part of the copiable values: "except it isn't legendary",
+ * "except it has haste", "except it's an artifact in addition to its other types".
+ */
+export interface CopyExcept {
+  readonly nonLegendary?: boolean;
+  readonly addTypes?: readonly CardType[];
+  readonly addSubtypes?: readonly string[];
+  readonly keywords?: readonly string[];
+}
 
 export type Effect =
   | {
@@ -379,7 +392,11 @@ export type Effect =
       readonly kind: "AddMana";
       readonly mana: ManaProduction;
       readonly spendOnly?: Filter;
+      /** "… or activate abilities of artifacts": the sources whose activated abilities this mana may pay for. */
+      readonly spendOnlyAbilities?: Filter;
       readonly uncounterable?: boolean;
+      /** Who adds the mana ("its controller adds an additional {G}", Wild Growth); default the controller. */
+      readonly player?: Ref;
     }
   /**
    * A delayed triggered ability (CR 603.7): "Exile it at the beginning of the next end step." The engine
@@ -405,6 +422,8 @@ export type Effect =
       readonly what: Ref;
       readonly object: "Spell" | "Permanent";
       readonly newTargets: boolean;
+      /** For a token copy: the "except …" changes to the copiable values (CR 707.9b). */
+      readonly except?: CopyExcept;
     }
   /** CR 701.14a: each deals damage equal to its power to the other. */
   | { readonly kind: "Fight"; readonly a: Ref; readonly b: Ref }
@@ -573,6 +592,11 @@ export type Trigger =
   | { readonly kind: "Searches"; readonly player: "you" | "opponent" | "any" }
   /** "Whenever an opponent plays a land" (CR 305.1; not "puts onto the battlefield"). */
   | { readonly kind: "PlaysLand"; readonly player: "you" | "opponent" | "any" }
+  /**
+   * CR 605.1b triggered mana abilities: "Whenever enchanted land is tapped for mana" (`Attached`), "Whenever you
+   * tap a Swamp for mana" (a filter of permanents you control).
+   */
+  | { readonly kind: "TappedForMana"; readonly subject: TriggerSubject }
   /** "Whenever ~ becomes untapped". */
   | { readonly kind: "BecomesUntapped"; readonly subject: TriggerSubject }
   /** "Whenever you create a token" / "one or more creature tokens" (`filter`); once per creating event (CR 603.2c). */
@@ -613,6 +637,8 @@ export type StaticEffect =
        * counted continuously (layer 7c, CR 613.4c).
        */
       readonly per?: Filter;
+      /** CR 701.15a: "and is goaded" (Impetus Auras): the creature is goaded by the source's controller. */
+      readonly goaded?: boolean;
     }
   | { readonly kind: "NoMaximumHandSize" }
   /** "Spells you cast cost {1} less" style; kept as data for display, applied by the cost engine. */
@@ -704,6 +730,25 @@ export type StaticEffect =
   /** "~ is the chosen type in addition to its other types" (layer 4, CR 613.1d). */
   | { readonly kind: "IsChosenType" }
   /**
+   * CR 603.2d (Annie Joins Up, Wizard's Staff): "If a triggered ability of a legendary creature you control
+   * triggers, that ability triggers an additional time": abilities of permanents matching `source`
+   * (`Attached` for "equipped creature").
+   */
+  | { readonly kind: "TriggerAdditionalFrom"; readonly source: Ref }
+  /**
+   * CR 602.5 (Collector Ouphe, Linvala): "Activated abilities of artifacts can't be activated"; with `reduce`:
+   * "Activated abilities of creatures you control cost {2} less to activate. This effect can't reduce the mana in
+   * that cost to less than one mana." (Training Grounds: generic mana only, never below one mana).
+   */
+  | {
+      readonly kind: "ActivatedAbilities";
+      readonly of: Filter;
+      readonly cantActivate?: boolean;
+      readonly reduce?: number;
+    }
+  /** "Creatures your opponents control lose flying and can't have or gain flying." (layer 6, CR 613.1f) */
+  | { readonly kind: "LoseKeyword"; readonly what: Ref; readonly keyword: string }
+  /**
    * CR 118.9: "[If …,] you may [pay 1 life and exile a blue card from your hand] rather than pay ~'s mana cost";
    * "If you control a commander, you may cast ~ without paying its mana cost" (`cost` with no mana and no parts).
    * `condition` must hold as the spell is cast.
@@ -756,6 +801,16 @@ export type Replacement =
     }
   /** "If ~ would be put into a graveyard from anywhere, reveal ~ and shuffle it into its owner's library instead." */
   | { readonly kind: "ShuffleInsteadOfGraveyard" }
+  /**
+   * CR 707.9, 614.1c (clones): "You may have ~ enter [tapped] as a copy of any creature on the battlefield
+   * [, except …]". The engine offers the objects matching `of` as the permanent enters; choosing none is allowed.
+   */
+  | {
+      readonly kind: "EnterAsCopy";
+      readonly of: Filter;
+      readonly tapped: boolean;
+      readonly except?: CopyExcept;
+    }
   /** "If you would draw a card while your library has no cards in it, you win the game instead." (CR 614.1a) */
   | { readonly kind: "EmptyLibraryDrawWins" }
   | { readonly kind: "Manual"; readonly text: string };
