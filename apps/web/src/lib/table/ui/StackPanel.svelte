@@ -1,0 +1,110 @@
+<script lang="ts">
+import type { BoardCtx } from "./board.svelte";
+import { seatName, targetText } from "./model";
+
+let { ctx }: { ctx: BoardCtx } = $props();
+const view = $derived(ctx.view);
+const items = $derived(view ? [...view.stack].reverse() : []);
+</script>
+
+{#if view && items.length}
+	<section class="stack" aria-labelledby="stack-h" data-testid="stack">
+		<h2 id="stack-h">Stack <span class="n">{items.length}</span></h2>
+		<ol>
+			{#each items as s, i (s.id)}
+				{@const target = ctx.candidates.has(`s${s.id}`)}
+				{@const picked = ctx.isPicked({ stack: s.id })}
+				<li class:top={i === 0} class:resolving={s.resolving}>
+					<div class="head">
+						<strong>{s.name}</strong>
+						<span class="by">{s.kind === "ability" ? "Ability" : "Spell"} by {seatName(view, s.controller)}{s.resolving ? ", resolving" : i === 0 ? ", resolves next" : ""}</span>
+					</div>
+					{#if s.text}<p class="text">{s.text}</p>{/if}
+					{#if Object.keys(s.targets).length}
+						<p class="tg">Targets: {Object.values(s.targets).flat().map((t) => targetText(view, t, ctx.byId)).join(", ")}</p>
+					{/if}
+					{#if s.x}<p class="tg">X = {s.x}</p>{/if}
+					{#if target || picked}
+						<button type="button" class="pick" class:picked aria-pressed={picked} onclick={() => ctx.pick({ stack: s.id })}>{picked ? "Targeted" : "Target this"}</button>
+					{/if}
+				</li>
+			{/each}
+		</ol>
+	</section>
+{/if}
+
+<style>
+	.stack {
+		display: grid;
+		gap: var(--space-2);
+		padding: var(--space-3);
+		border-radius: var(--radius-lg);
+		background: color-mix(in srgb, var(--info) 8%, var(--surface));
+		border: 1px solid color-mix(in srgb, var(--info) 40%, var(--line));
+	}
+	h2 {
+		margin: 0;
+		font-size: var(--text-base);
+		font-weight: 650;
+	}
+	.n {
+		font-size: var(--text-xs);
+		color: var(--muted);
+	}
+	ol {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: var(--space-2);
+	}
+	li {
+		display: grid;
+		gap: 0.25rem;
+		padding: var(--space-2) var(--space-3);
+		border-radius: var(--radius-md);
+		background: var(--surface-2);
+		border-left: 3px solid var(--line-strong);
+	}
+	li.top {
+		border-left-color: var(--info);
+	}
+	li.resolving {
+		border-left-color: var(--accent);
+	}
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.2rem var(--space-2);
+	}
+	.by,
+	.tg {
+		font-size: var(--text-xs);
+		color: var(--muted);
+	}
+	p {
+		margin: 0;
+	}
+	.text {
+		font-size: var(--text-sm);
+		white-space: pre-line;
+		max-height: 6.5rem;
+		overflow: auto;
+	}
+	.pick {
+		justify-self: start;
+		min-height: 2.25rem;
+		padding: 0.2rem 0.7rem;
+		font: inherit;
+		font-size: var(--text-sm);
+		color: var(--info);
+		background: transparent;
+		border: 1px dashed var(--info);
+		border-radius: var(--radius-pill);
+		cursor: pointer;
+	}
+	.pick.picked {
+		border-style: solid;
+	}
+</style>

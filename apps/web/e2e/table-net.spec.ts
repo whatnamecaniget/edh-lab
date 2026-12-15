@@ -5,7 +5,8 @@ import { hydrated } from "./hydrated";
 
 const BASE = process.env.BASE_PATH ?? "/edh-lab";
 const SHOTS = process.env.SHOT_DIR ?? "test-results/screens";
-const TABLE = `${BASE}/lab/table/`;
+/** The T-140 connection test; the table itself (T-142) is one level up, see table.spec.ts. */
+const TABLE = `${BASE}/lab/table/check/`;
 
 /**
  * Stands in for the WebRTC adapter: pages of one browser context reach each other over a BroadcastChannel, so CI

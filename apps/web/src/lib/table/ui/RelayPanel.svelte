@@ -17,7 +17,7 @@ let { saved, invited, rejected, onchange }: Props = $props();
 
 const RESULTS: Record<TurnCheck, string> = {
   works: "The relay works: it gave this browser a relay address.",
-  refused: "The relay refused the login. Copy the array from the dashboard again.",
+  refused: "The relay refused the login. Copy the configuration snippet from the dashboard again.",
   "turned-away": "The relay turned this login away. Check the quota in the relay's dashboard.",
   "no-relay": "The relay gave no relay address. Check the login, or this network may block the relay.",
   timeout: "No answer from the relay in 10 seconds. This network may block it.",
@@ -71,7 +71,7 @@ async function check(): Promise<void> {
 	<h2 id="relay-h">Relay</h2>
 	<p class="state" class:on={inUse.length > 0 && !rejected} data-testid="relay-state">
 		{#if rejected}
-			This browser refuses the relay at {turnHosts(inUse)}, so it is not used. {invited.length ? "Ask the host to check it." : "Copy the array from the dashboard again."}
+			This browser refuses the relay at {turnHosts(inUse)}, so it is not used. {invited.length ? "Ask the host to check it." : "Copy the configuration snippet from the dashboard again."}
 		{:else if invited.length}
 			This invite brings the host's relay: {turnHosts(invited)}. {saved.length ? "Your own saved relay is kept, and not used here." : "You have nothing to set up."}
 		{:else if saved.length}
@@ -95,8 +95,8 @@ async function check(): Promise<void> {
 			<form onsubmit={save}>
 				<ol>
 					<li>In your Metered dashboard (the free plan will do), open "TURN Server &amp; SFU", then "Credentials".</li>
-					<li>Press "Create Credential". Copy the array with the "ICE" button, or with "Get credential" and then "Show ICE Servers Array".</li>
-					<li>Paste it here. Only the host needs to do this; the invite link carries it to the others.</li>
+					<li>Press "Create Credential", open it and press "Copy configuration snippet".</li>
+					<li>Paste the whole snippet here. Only the host needs to do this; the invite link carries it to the others.</li>
 				</ol>
 				<label for="relay-paste">Relay ICE servers</label>
 				<textarea

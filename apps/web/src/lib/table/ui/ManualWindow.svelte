@@ -1,0 +1,195 @@
+<script lang="ts">
+import Button from "$lib/components/Button.svelte";
+import type { BoardCtx } from "./board.svelte";
+import { cardName, seatName, targetText } from "./model";
+import TableCard from "./TableCard.svelte";
+
+let { ctx }: { ctx: BoardCtx } = $props();
+
+const view = $derived(ctx.view);
+const mine = $derived(ctx.legal?.decisions.find((d) => d.kind === "manual"));
+const anyManual = $derived(view?.decisions.find((d) => d.kind === "manual"));
+const off = $derived(view?.ruleMode === "off" && view.phase === "playing");
+const detail = $derived(mine ?? (anyManual?.detail?.kind === "manual" ? anyManual.detail : undefined));
+const sel = $derived(ctx.manualCard !== null ? ctx.byId.get(ctx.manualCard) : undefined);
+const you = $derived(view?.you ?? 0);
+const seen = $derived(ctx.me?.library.seen ?? []);
+
+let player = $state(-1);
+let counter = $state("+1/+1");
+let token = $state("");
+let tokens = $state(1);
+let look = $state(3);
+const who = $derived(player < 0 ? you : player);
+
+const act = (action: Record<string, unknown>) => ctx.send({ type: "manual", action });
+const moveSel = (zone: string, at?: number | "last") =>
+  ctx.manualCard !== null &&
+  act({ type: "move", cards: [ctx.manualCard], to: { zone, ...(at !== undefined ? { at } : {}) } });
+</script>
+
+{#if mine || off}
+	<section class="manual" aria-labelledby="manual-h" data-testid="manual-window">
+		<header>
+			<h2 id="manual-h">{off ? "Table actions" : "Resolve by hand"}</h2>
+			{#if mine}<Button variant="primary" disabled={ctx.busy} onclick={() => void ctx.answer(mine.id, { done: true })}>Done</Button>{/if}
+		</header>
+		{#if detail}
+			<p class="what"><strong>{detail.title}</strong>{detail.cr ? ` (rule ${detail.cr})` : ""}</p>
+			{#if detail.text}<p class="text">{detail.text}</p>{/if}
+			{#if detail.targets && view && Object.keys(detail.targets).length}
+				<p class="hint">Targets: {Object.values(detail.targets).flat().map((t) => targetText(view, t, ctx.byId)).join(", ")}</p>
+			{/if}
+		{/if}
+		<p class="hint">Carry out the text with the actions below, then press Done. Tap a card on the table to act on it.</p>
+
+		<div class="group" aria-label="Selected card">
+			<p class="label">{sel ? `Selected: ${cardName(sel.card)} (${sel.zone})` : "No card selected"}</p>
+			{#if sel}
+				<div class="btns">
+					{#if sel.zone === "battlefield"}<Button size="sm" onclick={() => void act({ type: "tap", cards: [sel.card.id], tapped: !sel.card.tapped })}>{sel.card.tapped ? "Untap" : "Tap"}</Button>{/if}
+					<Button size="sm" onclick={() => void moveSel("graveyard")}>To graveyard</Button>
+					<Button size="sm" onclick={() => void moveSel("exile")}>Exile</Button>
+					<Button size="sm" onclick={() => void moveSel("hand")}>To hand</Button>
+					<Button size="sm" onclick={() => void moveSel("battlefield")}>To battlefield</Button>
+					<Button size="sm" onclick={() => void moveSel("library", 0)}>Library top</Button>
+					<Button size="sm" onclick={() => void moveSel("library", "last")}>Library bottom</Button>
+				</div>
+				<div class="btns">
+					<label class="inline">Counter <input bind:value={counter} maxlength="20" /></label>
+					<Button size="sm" onclick={() => void act({ type: "counter", target: { card: sel.card.id }, kind: counter, delta: 1 })}>Add</Button>
+					<Button size="sm" onclick={() => void act({ type: "counter", target: { card: sel.card.id }, kind: counter, delta: -1 })}>Remove</Button>
+					<Button size="sm" onclick={() => void act({ type: "counter", target: { card: sel.card.id }, kind: "damage", delta: 1 })}>1 damage</Button>
+				</div>
+			{/if}
+		</div>
+
+		<div class="group">
+			<label class="inline">Player
+				<select bind:value={player}>
+					<option value={-1}>You</option>
+					{#each view?.names ?? [] as n, i (i)}{#if i !== you}<option value={i}>{n}</option>{/if}{/each}
+				</select>
+			</label>
+			<div class="btns">
+				<Button size="sm" onclick={() => void act({ type: "life", player: who, delta: -1 })}>Life −1</Button>
+				<Button size="sm" onclick={() => void act({ type: "life", player: who, delta: 1 })}>Life +1</Button>
+				<Button size="sm" onclick={() => void act({ type: "life", player: who, delta: -5 })}>Life −5</Button>
+				<Button size="sm" onclick={() => void act({ type: "draw", player: who, count: 1 })}>Draw 1</Button>
+				<Button size="sm" onclick={() => void act({ type: "counter", target: { player: who }, kind: "poison", delta: 1 })}>Poison +1</Button>
+			</div>
+		</div>
+
+		<div class="group">
+			<div class="btns">
+				<label class="inline">Token <input bind:value={token} placeholder="Goblin 1/1" maxlength="60" /></label>
+				<label class="inline">× <input type="number" min="1" max="20" bind:value={tokens} class="num" /></label>
+				<Button size="sm" disabled={!token.trim()} onclick={() => void act({ type: "token", face: { oracleId: `token:${token.trim()}`, name: token.trim() }, count: tokens })}>Create</Button>
+			</div>
+			<div class="btns">
+				<label class="inline">Look at top <input type="number" min="1" max="20" bind:value={look} class="num" /></label>
+				<Button size="sm" onclick={() => void act({ type: "look", count: look })}>Look</Button>
+				<Button size="sm" onclick={() => void act({ type: "look", count: "all" })}>Search library</Button>
+				<Button size="sm" onclick={() => void act({ type: "shuffle" })}>Shuffle</Button>
+			</div>
+		</div>
+
+		{#if seen.length}
+			<div class="group" aria-label="Cards you are looking at">
+				<p class="label">{ctx.me?.library.inOrder ? "Top of your library, top first" : "Your library, by name"} (only you see these)</p>
+				<ul class="seen">
+					{#each seen as c (c.id)}<li><TableCard {ctx} card={c} w={4.2} /></li>{/each}
+				</ul>
+				<Button size="sm" variant="ghost" onclick={() => void act({ type: "look", count: 0 })}>Stop looking</Button>
+			</div>
+		{/if}
+	</section>
+{:else if anyManual && view}
+	<p class="others" role="status">{seatName(view, anyManual.seat)} {anyManual.seat === view.you ? "are" : "is"} resolving by hand: {anyManual.title}</p>
+{/if}
+
+<style>
+	.manual {
+		display: grid;
+		gap: var(--space-3);
+		padding: var(--space-3) var(--space-4);
+		border-radius: var(--radius-lg);
+		background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+		border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--line));
+	}
+	header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
+	}
+	h2 {
+		margin: 0;
+		font-family: var(--font-display);
+		font-size: var(--text-lg);
+		font-weight: 600;
+	}
+	p {
+		margin: 0;
+	}
+	.text {
+		white-space: pre-line;
+		font-size: var(--text-sm);
+		padding: var(--space-2) var(--space-3);
+		background: var(--surface-2);
+		border-radius: var(--radius-md);
+	}
+	.hint,
+	.label {
+		font-size: var(--text-xs);
+		color: var(--muted);
+	}
+	.group {
+		display: grid;
+		gap: var(--space-2);
+		padding-top: var(--space-2);
+		border-top: 1px solid var(--line);
+	}
+	.btns {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.35rem;
+	}
+	.inline {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		font-size: var(--text-sm);
+	}
+	input,
+	select {
+		min-height: 2.3rem;
+		padding: 0.2rem 0.5rem;
+		font: inherit;
+		font-size: var(--text-sm);
+		color: var(--text);
+		background: var(--surface-2);
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-md);
+		max-width: 11rem;
+	}
+	.num {
+		width: 4rem;
+	}
+	.seen {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+	}
+	.others {
+		padding: var(--space-2) var(--space-3);
+		font-size: var(--text-sm);
+		border-left: 3px solid var(--accent);
+		background: var(--surface);
+		border-radius: var(--radius-sm);
+	}
+</style>

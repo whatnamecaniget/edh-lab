@@ -1,0 +1,103 @@
+<script lang="ts">
+import type { BoardCtx } from "./board.svelte";
+import { groupBattlefield, type PlayerView, pileLands } from "./model";
+import TableCard from "./TableCard.svelte";
+
+let {
+  ctx,
+  player,
+  w = 5.2,
+  mine = false,
+}: { ctx: BoardCtx; player: PlayerView; w?: number; mine?: boolean } = $props();
+
+const rows = $derived(groupBattlefield(player.battlefield, ctx.cards));
+const lands = $derived(pileLands(rows.lands));
+const empty = $derived(player.battlefield.length === 0);
+const who = $derived(mine ? "Your" : `${player.name}'s`);
+</script>
+
+<div class="field" class:mine data-testid={mine ? "my-battlefield" : `battlefield-${player.seat}`}>
+	{#if empty}
+		<p class="none">{mine ? "Your battlefield is empty. Play a land from your hand." : "No permanents yet."}</p>
+	{:else}
+		{#if rows.creatures.length}
+			<ul class="row" aria-label="{who} creatures">
+				{#each rows.creatures as p (p.card.id)}
+					<li class="stack">
+						<TableCard {ctx} card={p.card} {w} attached={p.attached} />
+						{#each p.attached as a (a.id)}<span class="under"><TableCard {ctx} card={a} w={w * 0.62} /></span>{/each}
+					</li>
+				{/each}
+			</ul>
+		{/if}
+		{#if rows.other.length}
+			<ul class="row" aria-label="{who} other permanents">
+				{#each rows.other as p (p.card.id)}
+					<li class="stack">
+						<TableCard {ctx} card={p.card} {w} attached={p.attached} />
+						{#each p.attached as a (a.id)}<span class="under"><TableCard {ctx} card={a} w={w * 0.62} /></span>{/each}
+					</li>
+				{/each}
+			</ul>
+		{/if}
+		{#if lands.length}
+			<ul class="row lands" aria-label="{who} lands">
+				{#each lands as pile (pile.key)}
+					{@const top = pile.items[0]}
+					{#if top}
+						<li class="stack">
+							{#if pile.items.length > 1 && w < 4.5}
+								<TableCard {ctx} card={top.card} w={w * 0.85} count={pile.items.length} />
+							{:else}
+								{#each pile.items as p (p.card.id)}<TableCard {ctx} card={p.card} w={w * 0.85} attached={p.attached} />{/each}
+							{/if}
+						</li>
+					{/if}
+				{/each}
+			</ul>
+		{/if}
+	{/if}
+</div>
+
+<style>
+	.field {
+		display: grid;
+		gap: var(--space-2);
+		min-width: 0;
+	}
+	.row {
+		list-style: none;
+		margin: 0;
+		padding: 0.25rem 0.2rem;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem;
+	}
+	.lands {
+		padding-top: var(--space-2);
+		border-top: 1px dashed var(--line);
+	}
+	.stack {
+		display: flex;
+		align-items: flex-end;
+		gap: 0.2rem;
+	}
+	.under {
+		margin-left: -0.9rem;
+	}
+	.none {
+		margin: 0;
+		padding: var(--space-4) var(--space-3);
+		font-size: var(--text-sm);
+		color: var(--muted);
+		text-align: center;
+	}
+	@media (max-width: 599px) {
+		.mine .row {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			scrollbar-width: thin;
+		}
+	}
+</style>

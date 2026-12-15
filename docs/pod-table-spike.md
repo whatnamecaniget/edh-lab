@@ -49,10 +49,11 @@ mint short-lived logins.
 Setup, once, by the host:
 
 1. In the Metered dashboard open "TURN Server & SFU", then "Credentials".
-2. Press "Create Credential", then copy the server array. Depending on the dashboard layout that is the "ICE" button,
-   or "Get credential" and then "Show ICE Servers Array". The whole `new RTCPeerConnection({ iceServers: ... })`
-   snippet from Metered's docs can be pasted too.
-3. On `/edh-lab/lab/table/` open "Add your relay", paste, press "Save relay", then "Check relay".
+2. Press "Create Credential", open it and press "Copy configuration snippet". The snippet is the whole
+   `new RTCPeerConnection({ iceServers: [...] })` code; paste all of it (the server array on its own works too).
+   There is no "ICE" button in the current dashboard.
+3. On `/edh-lab/lab/table/` open "Add your relay", paste, press "Save relay", then "Check relay". The connection test
+   from this spike now lives at `/edh-lab/lab/table/check/`.
 
 How it is handled:
 

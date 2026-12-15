@@ -1,0 +1,166 @@
+<script lang="ts">
+import Button from "$lib/components/Button.svelte";
+import type { ChatLine } from "../session/protocol";
+import { MAX_CHAT_CHARS } from "../session/protocol";
+import type { BoardCtx } from "./board.svelte";
+import { logPages } from "./model";
+
+let { ctx, chat, names }: { ctx: BoardCtx; chat: ChatLine[]; names: string[] } = $props();
+
+let tab = $state<"log" | "chat">("log");
+let page = $state(0);
+let draft = $state("");
+const PAGE = 12;
+const log = $derived(ctx.view?.log ?? []);
+const pages = $derived(logPages(log, PAGE));
+const lines = $derived(pages[Math.min(page, pages.length - 1)] ?? []);
+let seenChat = $state(0);
+const unread = $derived(tab === "chat" ? 0 : Math.max(0, chat.length - seenChat));
+$effect(() => {
+  if (tab === "chat") seenChat = chat.length;
+});
+
+async function send(e: SubmitEvent): Promise<void> {
+  e.preventDefault();
+  const text = draft.trim();
+  if (!text) return;
+  const r = await ctx.client.chat(text);
+  if (r.ok) draft = "";
+}
+</script>
+
+<section class="lc" aria-label="Game log and chat">
+	<div class="tabs" role="tablist" aria-label="Log or chat">
+		<button type="button" role="tab" id="tab-log" aria-selected={tab === "log"} aria-controls="pane-log" onclick={() => (tab = "log")}>Log</button>
+		<button type="button" role="tab" id="tab-chat" aria-selected={tab === "chat"} aria-controls="pane-chat" onclick={() => (tab = "chat")}>Chat{unread ? ` (${unread})` : ""}</button>
+	</div>
+	{#if tab === "log"}
+		<div id="pane-log" role="tabpanel" aria-labelledby="tab-log" class="pane">
+			<ol class="lines" data-testid="game-log">
+				{#each lines as e (e.seq)}
+					<li class:ov={e.override}>
+						<span class="t">T{e.turn}</span>
+						<span>{e.text}{#if e.cr}<span class="cr"> (CR {e.cr})</span>{/if}{#if e.override}<span class="cr"> override</span>{/if}</span>
+					</li>
+				{:else}
+					<li class="none">Nothing has happened yet.</li>
+				{/each}
+			</ol>
+			{#if pages.length > 1}
+				<div class="pager">
+					<Button size="sm" variant="ghost" disabled={page >= pages.length - 1} onclick={() => (page += 1)}>Older</Button>
+					<span>Page {pages.length - page} of {pages.length}</span>
+					<Button size="sm" variant="ghost" disabled={page === 0} onclick={() => (page -= 1)}>Newer</Button>
+				</div>
+			{/if}
+		</div>
+	{:else}
+		<div id="pane-chat" role="tabpanel" aria-labelledby="tab-chat" class="pane">
+			<ol class="lines" data-testid="chat-lines">
+				{#each chat.slice(-30) as c (c.n)}
+					<li><strong><bdi>{names[c.seat] ?? `Seat ${c.seat + 1}`}</bdi></strong> <bdi>{c.text}</bdi></li>
+				{:else}
+					<li class="none">No messages yet.</li>
+				{/each}
+			</ol>
+			<form onsubmit={send}>
+				<input aria-label="Message" placeholder="Say something" maxlength={MAX_CHAT_CHARS} autocomplete="off" bind:value={draft} />
+				<Button type="submit" size="sm">Send</Button>
+			</form>
+		</div>
+	{/if}
+</section>
+
+<style>
+	.lc {
+		display: grid;
+		gap: var(--space-2);
+		padding: var(--space-3);
+		border-radius: var(--radius-lg);
+		background: var(--surface);
+		border: 1px solid var(--line);
+		min-width: 0;
+	}
+	.tabs {
+		display: flex;
+		gap: 0.3rem;
+	}
+	.tabs button {
+		min-height: 2.25rem;
+		padding: 0.2rem 0.9rem;
+		font: inherit;
+		font-size: var(--text-sm);
+		color: var(--muted);
+		background: transparent;
+		border: 1px solid transparent;
+		border-radius: var(--radius-pill);
+		cursor: pointer;
+	}
+	.tabs button[aria-selected="true"] {
+		color: var(--text);
+		font-weight: 650;
+		background: var(--surface-2);
+		border-color: var(--line-strong);
+	}
+	.tabs button:focus-visible {
+		outline: 3px solid var(--focus);
+		outline-offset: 2px;
+	}
+	.pane {
+		display: grid;
+		gap: var(--space-2);
+	}
+	.lines {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 0.3rem;
+		max-height: 16rem;
+		overflow: auto;
+		font-size: var(--text-sm);
+		overflow-wrap: anywhere;
+	}
+	.lines li {
+		display: flex;
+		gap: var(--space-2);
+	}
+	.lines li.ov {
+		border-left: 2px solid var(--warn);
+		padding-left: 0.4rem;
+	}
+	.t {
+		flex: none;
+		width: 2.2rem;
+		font-size: var(--text-xs);
+		color: var(--muted);
+		font-variant-numeric: tabular-nums;
+	}
+	.cr,
+	.none {
+		color: var(--muted);
+		font-size: var(--text-xs);
+	}
+	.pager {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		font-size: var(--text-xs);
+		color: var(--muted);
+	}
+	form {
+		display: flex;
+		gap: var(--space-2);
+	}
+	input {
+		flex: 1;
+		min-width: 0;
+		min-height: 2.4rem;
+		padding: 0.3rem 0.7rem;
+		font: inherit;
+		color: var(--text);
+		background: var(--surface-2);
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-md);
+	}
+</style>
