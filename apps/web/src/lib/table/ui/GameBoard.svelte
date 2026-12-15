@@ -43,9 +43,18 @@ let stopsOpen = $state(false);
 let zone = $state<ZoneOpen>(null);
 let overOpen = $state(false);
 
+let overShown = false;
 $effect(() => {
-  if (view?.phase === "ended" || cs.status === "ended") overOpen = true;
+  // Once: after that the player can look at the final table.
+  if (!overShown && (view?.phase === "ended" || cs.status === "ended")) {
+    overShown = true;
+    overOpen = true;
+  }
 });
+const confirmOpen = () => ctx.confirm !== null;
+const setConfirmOpen = (v: boolean) => {
+  if (!v) ctx.confirm = null;
+};
 
 const result = $derived(view?.result ?? null);
 const winner = $derived(result && result.winner !== null && view ? seatName(view, result.winner) : null);
@@ -171,7 +180,7 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 <ZoneDialog {ctx} bind:zone />
 <ZoomView {ctx} />
 
-<Dialog open={ctx.confirm !== null} title="The rules say no">
+<Dialog bind:open={confirmOpen, setConfirmOpen} title="The rules say no">
 	<p>{ctx.confirm ? errorText(ctx.confirm.code) : ""} The table plays in assist mode, so you can do it anyway. Everyone sees it marked as an override in the log.</p>
 	{#snippet actions()}
 		<Button onclick={() => (ctx.confirm = null)}>Cancel</Button>

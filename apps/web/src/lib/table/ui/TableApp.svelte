@@ -163,10 +163,24 @@ async function leave(forget = true): Promise<void> {
   await current?.stop();
 }
 
+/** Leaves the screen; the link stays, so the host can reopen the table and a guest can join again. */
 async function leaveTable(): Promise<void> {
-  await leave(true);
+  await leave(false);
+}
+
+/** After a refusal: a token the host no longer knows is dropped, so the next join asks for a new seat. */
+async function forgetAndLeave(): Promise<void> {
+  if (cs?.denied === "bad-token" && invite) localStorage.removeItem(seatTokenKey(invite.roomId));
+  await leave(false);
+}
+
+/** Forgets this table on this tab and starts over. */
+function newTable(): void {
+  if (invite) sessionStorage.removeItem(hostMark(invite));
   invite = null;
   hosting = false;
+  hostKey = null;
+  brokenLink = false;
   link = "";
   replaceState(location.pathname, {});
 }
@@ -222,7 +236,7 @@ const status = $derived(cs?.status ?? null);
 		<div class="row"><Button variant="primary" onclick={() => void retry()}>Try again</Button><Button onclick={() => void leaveTable()}>Leave</Button></div>
 	{:else if status === "denied"}
 		<Banner tone="error" title="You can't take a seat">{DENIED[cs.denied ?? "left"]}</Banner>
-		<div class="row"><Button onclick={() => void leaveTable()}>Back</Button></div>
+		<div class="row"><Button onclick={() => void forgetAndLeave()}>Back</Button></div>
 	{:else if status === "closed"}
 		<Banner tone="info" title="Table closed">The table was closed.</Banner>
 		<div class="row"><Button onclick={() => void leaveTable()}>Back</Button></div>
@@ -249,7 +263,10 @@ const status = $derived(cs?.status ?? null);
 				<strong>Before you connect:</strong> your browser talks to the other players directly. Everyone at the table can see
 				your IP address, and so can the public servers that introduce you. Share the invite link only with people you trust.
 			</p>
-			<Button variant="primary" disabled={!ready || !cardData.index || (brokenLink && !!invite)} loading={entering} onclick={() => void enter()}>{action}</Button>
+			<div class="row">
+				<Button variant="primary" disabled={!ready || !cardData.index || (brokenLink && !!invite)} loading={entering} onclick={() => void enter()}>{action}</Button>
+				{#if invite}<Button variant="ghost" onclick={newTable}>Start a new table instead</Button>{/if}
+			</div>
 		</Panel>
 		{#if ready}
 			<RelayPanel saved={savedTurn} invited={invitedTurn} rejected={turnRejected} onchange={(next) => (savedTurn = next)} />

@@ -132,6 +132,7 @@ const PRESENCE = { connected: "Connected", away: "Away", disconnected: "Not conn
 			</label>
 		</Panel>
 
+		{#if room.seats.length < MAX_SEATS}
 		<Panel as="section" class="bots" aria-labelledby="bots-h">
 			<h2 id="bots-h">Add a bot</h2>
 			<label class="sel" for="bot-level">Level</label>
@@ -140,6 +141,7 @@ const PRESENCE = { connected: "Connected", away: "Away", disconnected: "Not conn
 			</select>
 			<DeckPicker id="bot" {saved} {cards} {index} action="Add bot" onoffer={addBot} />
 		</Panel>
+		{/if}
 	{/if}
 
 	<div class="go">
