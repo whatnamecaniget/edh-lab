@@ -64,8 +64,16 @@ export class Fx {
     const enters: { e: Enter; from: DOMRect | null }[] = [];
     const left: number[] = [];
     for (const e of events) {
-      if (e.kind === "life") this.life = { ...this.life, [e.seat]: { id: ++this.n, delta: e.delta } };
-      else if (e.kind === "damage") {
+      if (e.kind === "life") {
+        const id = ++this.n;
+        this.life = { ...this.life, [e.seat]: { id, delta: e.delta } };
+        // Gone once it has floated away: a medallion drawn later (another width, an opened seat) starts clean.
+        setTimeout(() => {
+          if (this.life[e.seat]?.id !== id) return;
+          const { [e.seat]: _, ...rest } = this.life;
+          this.life = rest;
+        }, 1400);
+      } else if (e.kind === "damage") {
         const id = ++this.n;
         this.damage = { ...this.damage, [e.card]: { id, amount: e.amount } };
         setTimeout(() => {

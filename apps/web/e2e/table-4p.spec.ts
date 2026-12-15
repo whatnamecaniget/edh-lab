@@ -593,6 +593,13 @@ test("motion: life ticks and floats, the turn sweeps by, cards come and go, and 
   await expect(page.getByTestId("seat-3").getByTestId("life-delta")).toHaveText("+3");
   await expect(page.getByTestId("life-1")).toHaveText("33");
   await expect(page.getByTestId("life-3")).toHaveText("30");
+  // The difference floats once: it is gone afterwards, also from a medallion that is drawn anew (another width).
+  await expect(page.getByTestId("life-delta")).toHaveCount(0, { timeout: 5_000 });
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expect(page.locator(".otabs button")).toHaveCount(3);
+  await expect(page.getByTestId("life-delta")).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByTestId("seat-1")).toBeVisible();
 
   // CR 500.1: a new turn sweeps across the middle of the mat, then goes.
   await scene(page, { turn: 13, active: 2, attack: false });
