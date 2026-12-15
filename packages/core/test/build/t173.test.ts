@@ -10,6 +10,7 @@ import { colourNeeds, deckStats, karstenSources, landSources } from "../../src/b
 import { basicFloor, landsFor } from "../../src/build/targets.ts";
 import type { CompactCard } from "../../src/card.ts";
 import type { ComboInput, EdhrecInput, OwnedCard, RolesInput } from "../../src/rank/types.ts";
+import { fetchWants } from "../../src/upgrade/swaps.ts";
 import { suggestUpgrades } from "../../src/upgrade/upgrade.ts";
 import { basics, commander, mk } from "./fixtures.ts";
 
@@ -218,6 +219,35 @@ describe("T-173 fetchlands and the floor of basic lands", () => {
     );
     expect(basicCount(d)).toBeGreaterThanOrEqual(basicFloor(d.targets.lands));
     expect(basicFloor(37)).toBe(10);
+  });
+});
+
+describe("T-173 upgrader and fetchlands", () => {
+  it("CR 701.23: a typed fetchland wants 2 basics of each type it fetches, 4 of its only one", () => {
+    expect(fetchWants(STRAND, "BG")).toEqual({ W: Number.POSITIVE_INFINITY });
+    expect(fetchWants(VERDANT, "BG")).toEqual({ B: 2, G: 2 });
+    expect(fetchWants(MARSH_FLATS, "BG")).toEqual({ B: 4 });
+    expect(fetchWants(TOWER, "BG")).toBeUndefined();
+  });
+
+  it("CR 701.23: the upgrader never brings in a fetchland with nothing to fetch", () => {
+    const cmd = spell("Meren", "BG", "{2}{B}{G}", 4, { type: "Legendary Creature — Human" });
+    const mine = range(62).map((i) => spell(`Black ${i}`, "B", "{B}{B}", 2));
+    const list: Listing[] = [...mine.map((card) => ({ card, inc: 40 })), { card: STRAND, inc: 60 }];
+    const deck = buildDeck(
+      cmd,
+      own(mine),
+      pool([cmd], list),
+      page(cmd, list),
+      {},
+      { lands: 37 },
+      { budgetEur: 0 },
+    );
+    const r = suggestUpgrades(deck, own(mine), pool([cmd], list), page(cmd, list), {}, new Map(), {
+      budgetEur: 50,
+      lands: true,
+    });
+    expect(r.buys.map((b) => b.card.name)).not.toContain("Flooded Strand");
   });
 });
 

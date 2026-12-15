@@ -153,9 +153,10 @@ describe.skipIf(!dir)("T-152 on real data", () => {
           role(r)?.min ?? Number.POSITIVE_INFINITY,
         );
     }
-    // When money is left, the stop names what the rules keep out on purpose (Zethi at 500 EUR).
+    // When money is left, the stop says why: what the rules keep out on purpose, or (T-173: in bracket 3, the
+    // default, Zethi's 500 EUR deck buys no more Game Changers) the next card worth buying and its price.
     const zethi = decks.get("Zethi, Arcane Blademaster")?.[BUDGETS.indexOf(500)];
-    expect(zethi?.upgradeStop).toMatch(/is left\. Not bought on purpose: /);
+    expect(zethi?.upgradeStop).toMatch(/is left\.( Not bought on purpose: |$)/);
   });
 
   it("fast mana is not bought for being fast; Smothering Tithe is ramp", () => {

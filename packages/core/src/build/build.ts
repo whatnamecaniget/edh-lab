@@ -679,12 +679,11 @@ function pickRoles(st: BuildState, nonlands: readonly Candidate[], slots: number
       if (st.taken.has(c.card.oid) || !c.roles.includes(role) || (role === "ramp" && !c.source)) continue;
       // T-173: a buy fills a role only when some decks play it (Nyota Uhura at 0 % was a draw spell).
       if (!c.owned && !c.power && (c.inclusion ?? 0) < ROLE_MIN_INCLUSION) continue;
-      const why =
-        !affordable(st, c) || !underCeiling(st, c, slots - picks.length)
+      const why = !bracketOk(st, c)
+        ? "bracket"
+        : !affordable(st, c) || !underCeiling(st, c, slots - picks.length)
           ? "price"
-          : !bracketOk(st, c)
-            ? "bracket"
-            : undefined;
+          : undefined;
       if (why) {
         const set = st.skipped.get(role) ?? new Set();
         set.add(why);
@@ -710,6 +709,7 @@ function pickFill(
   picks: BuildPick[],
   liftCaps = false,
   minInclusion = st.cfg.minBuyInclusion,
+  ceiling = true,
 ): number {
   let over = 0;
   while (picks.length < slots) {
@@ -721,7 +721,7 @@ function pickFill(
       if (st.taken.has(c.card.oid)) continue;
       if (!c.owned && !c.power && (c.inclusion ?? 0) < minInclusion) continue;
       if (!affordable(st, c) || (!liftCaps && !underRoleMax(st, c))) continue;
-      if (!underCeiling(st, c, slots - picks.length) || !bracketOk(st, c)) continue;
+      if ((ceiling && !underCeiling(st, c, slots - picks.length)) || !bracketOk(st, c)) continue;
       const full = (st.curve[c.bucket] ?? 0) >= (st.targets.curve[c.bucket] ?? 0);
       const s = full ? c.score * FULL_BUCKET_FACTOR : c.score;
       if (s > bestScore) {
@@ -873,6 +873,16 @@ export function buildDeck(
       picks,
       true,
       Math.min(c.minBuyInclusion, ROLE_MIN_INCLUSION),
+    );
+    // Nothing under the ceiling is left: a dearer spell still beats a basic land (the money would go to lands).
+    overCaps += pickFill(
+      st,
+      nonlandCands,
+      nonlandSlots,
+      picks,
+      true,
+      Math.min(c.minBuyInclusion, ROLE_MIN_INCLUSION),
+      false,
     );
     st.reserveCents = 0;
     return { candidates, st, picks, overCaps, nonlandSlots };

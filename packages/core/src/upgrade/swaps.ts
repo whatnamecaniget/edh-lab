@@ -35,7 +35,7 @@
 import { COMBO_BONUS, type ComboLink } from "../build/combos.ts";
 import { lastingSource, manaPace } from "../build/mana.ts";
 import { isPowerCard } from "../build/power.ts";
-import { landSources, manaPips } from "../build/stats.ts";
+import { fetchedTypes, landColours, landSources, manaPips } from "../build/stats.ts";
 import { basicFloor, MIN_BASICS } from "../build/targets.ts";
 import type { BuildPick, BuildRole, BuiltDeck } from "../build/types.ts";
 import type { ColourString, CompactCard } from "../card.ts";
@@ -361,6 +361,8 @@ export class DeckState {
   gc: number;
   fast: number;
   extra: number;
+  /** Typed fetchlands in the deck and the basics of each type they want (fetchWants), by oracle id. */
+  fetches: Map<string, Partial<Record<Colour, number>>>;
 
   constructor(from?: DeckState) {
     this.counts = { ...(from?.counts ?? ({} as Record<BuildRole, number>)) };
@@ -379,6 +381,7 @@ export class DeckState {
     this.gc = from?.gc ?? 0;
     this.fast = from?.fast ?? 0;
     this.extra = from?.extra ?? 0;
+    this.fetches = new Map(from?.fetches ?? []);
   }
 
   clone(): DeckState {
@@ -420,6 +423,8 @@ export function startState(
     if (searchesForBasic(c)) st.searchers += 1;
   }
   for (const p of deck.picks) {
+    const wants = fetchWants(p.card, identity);
+    if (wants) st.fetches.set(p.card.oid, wants);
     if (searchesForBasic(p.card)) st.searchers += p.qty;
     const land = p.land || isLand(p.card);
     if (land) {
@@ -745,6 +750,41 @@ function bracketAllows(c: InCard, o: OutCard, st: DeckState, eng: Engine): boole
   return !(eng.partners?.get(c.card.oid) ?? []).some((p) => p !== o.card.oid && present(st, eng, p));
 }
 
+/**
+ * T-173, CR 701.23: the basics a typed fetchland wants of each type it fetches (2, or 4 when it fetches one
+ * type only), as the builder's first pass keeps them; undefined for a card that is no fetchland. A fetchland
+ * with nothing to fetch in this deck wants an impossible number (it never comes in).
+ */
+export function fetchWants(
+  card: CompactCard,
+  identity: ColourString,
+): Partial<Record<Colour, number>> | undefined {
+  if (!isLand(card) || !searchesForBasic(card) || landColours(card, identity) !== "") return undefined;
+  const typed = fetchedTypes(card, identity);
+  if (typed === "") return landSources(card, identity) === "" ? { W: Number.POSITIVE_INFINITY } : undefined;
+  const each = typed.length === 1 ? 4 : 2;
+  return Object.fromEntries([...typed].map((c) => [c, each]));
+}
+
+/** After `c` replaces `o`, every typed fetchland in the deck still has the basics it wants (fetchWants). */
+function fetchSound(c: InCard, o: OutCard, st: DeckState, eng: Engine): boolean {
+  const incoming = fetchWants(c.card, eng.identity);
+  if (!incoming && !o.basic) return true;
+  const need: Partial<Record<Colour, number>> = {};
+  const add = (w: Partial<Record<Colour, number>>): void => {
+    for (const [k, v] of Object.entries(w)) need[k as Colour] = Math.max(need[k as Colour] ?? 0, v ?? 0);
+  };
+  for (const [oid, w] of st.fetches) if (oid !== o.card.oid) add(w);
+  if (incoming) add(incoming);
+  for (const [k, v] of Object.entries(need)) {
+    let have = 0;
+    for (const { out, qty } of st.basics.values()) if (out.makes === k) have += qty;
+    if (o.basic && o.makes === k) have -= 1;
+    if (have < (v ?? 0)) return false;
+  }
+  return true;
+}
+
 /** Taking `o` out for `c` leaves a role (with data) below its minimum that `c` does not fill. */
 const belowMin = (c: InCard, o: OutCard, st: DeckState, eng: Engine): boolean =>
   o.roles.some((r) => {
@@ -797,6 +837,7 @@ function pairFor(
       // T-173: no swap takes a role below its minimum, unless the card coming in fills it (Yuriko's 500 EUR
       // deck lost both its board wipes to better-rated spells).
       if (belowMin(c, o.out, st, eng) || !bracketAllows(c, o.out, st, eng)) continue;
+      if (o.out.basic && !fetchSound(c, o.out, st, eng)) continue;
       // Power mode: a lasting mana source leaves only for another one, and one the goldfish plays only for one
       // at least as quick (T-152: a Talisman is not traded for a mox, Mana Echoes or a dork; the deck stays as
       // fast as the goldfish measured it).
@@ -816,6 +857,7 @@ function pairFor(
   if (landMayComeIn(c, outs, st, eng) && basicsSound(st, eng, 1, Number(c.searches))) {
     for (const o of outs.basics) {
       if (!coloursSound(st, eng, o.mask, c.mask) || !bracketAllows(c, o, st, eng)) continue;
+      if (!fetchSound(c, o, st, eng)) continue;
       const gain = topBase(c) - o.base;
       if (!best || gain > best.gain + 1e-12) best = { out: o, gain, spare: false };
     }
@@ -825,6 +867,7 @@ function pairFor(
     // Weakest first: once even the best case cannot win, nothing later can.
     if (best && topBase(c) - o.worth <= best.gain + 1e-12) break;
     if (!coloursSound(st, eng, o.out.mask, c.mask) || !bracketAllows(c, o.out, st, eng)) continue;
+    if (!fetchSound(c, o.out, st, eng)) continue;
     if (c.tapped && !o.out.tapped && st.tapped >= MAX_TAPPED_LANDS) continue;
     if (!basicsSound(st, eng, 0, searchDelta(c, o.out))) continue;
     best = { out: o.out, gain: topBase(c) - o.worth, spare: false };
@@ -1067,6 +1110,9 @@ export function applySwap(st: DeckState, eng: Engine, s: Swap): void {
   if (o.tapped) st.tapped -= 1;
   st.searchers += searchDelta(s.in, o);
   st.theme += Number(s.in.theme) - Number(o.theme);
+  if (!o.basic) st.fetches.delete(o.card.oid);
+  const wants = fetchWants(s.in.card, eng.identity);
+  if (wants) st.fetches.set(s.in.card.oid, wants);
   const fi = bracketFacts(s.in.card);
   const fo = bracketFacts(o.card);
   st.gc += Number(fi.gc) - Number(fo.gc);
