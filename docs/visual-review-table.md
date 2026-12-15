@@ -283,3 +283,66 @@ Thresholds (perf >= 90, a11y >= 95) are met everywhere. `scripts/ci/lighthouse.m
 ### What the next pass needs
 
 Defect 1 (blocking in practice: a user with More actions open cannot press the main button), then 2 and 3; 4 to 7 are small. Re-run the same harness; add an e2e that opens More actions at 390 and 768 and asserts the primary button is wider than, say, 80 px.
+
+## Pass 5 (independent fifth-pass review of the pass-4 fixes)
+
+Reviewer: independent agent (did not write the screen, the fixes or the earlier reviews). Build: `t/T-181-fix2` at `bf455df1`, fresh `pnpm install && pnpm build`, hand-started `vite preview`, Windows system Chrome, real Scryfall art. Same harness as before (the table e2e flow driven to each state, bot timers frozen while shooting) at 390 x 844, 768 x 1024, 1250 and 1440 x 900 for all 21 states, both themes; extra runs at 1099 / 1100 / 1299 / 1300 / 1380 / 1439 / 1440 / 1600 for the mulligan, a mid-game board and the manual window open; a card-images-blocked run (placeholders) at 390, 768 and 1440; a hover-zoom run at 768 / 1100 / 1250 / 1440 / 1600 / 1920 for the first, last and command-zone card; `document.scrollWidth` in every capture. Pictures (not committed): `D:\Temp\claude\s\157093307495\scratchpad\p5a` to `p5h`.
+
+### Verdict
+
+**FAIL (just).** Average 7.9 (needs >= 8); no score below 7. All 7 pass-4 defects are fixed, the e2e is green and axe and Lighthouse are clean. What holds it under 8: one visible seat overflow at 768, and at 768 to 1439 px the first screen no longer shows your own hand (it did at 1250 in pass 4), either because of the opponents above it or, while resolving by hand, because the new bottom sheet covers it.
+
+### Scores (1-10)
+
+| Group          | Hierarchy | Typography | Spacing / alignment | Colour and MTG authenticity | States | Responsiveness | Polish | Avg     |
+| -------------- | --------- | ---------- | ------------------- | --------------------------- | ------ | -------------- | ------ | ------- |
+| 390 dark/light | 8         | 8          | 8                   | 8                           | 8      | 8              | 8      | 8.0     |
+| 768 dark/light | 8         | 8          | 7                   | 8                           | 8      | 7              | 7      | 7.6     |
+| 1100 / 1250    | 8         | 8          | 8                   | 8                           | 8      | 7              | 8      | 7.9     |
+| 1300 to 1439   | 8         | 8          | 8                   | 8                           | 8      | 7              | 7      | 7.7     |
+| 1440 and up    | 9         | 8          | 8                   | 8                           | 8      | 8              | 8      | 8.1     |
+| **Overall**    | 8.2       | 8          | 7.8                 | 8                           | 8      | 7.4            | 7.6    | **7.9** |
+
+Light and dark scored the same everywhere. Pass 4 was 7.8; the 390 group went from 7.7 to 8.0 and 1440 from 7.9 to 8.1.
+
+### The 7 pass-4 defects, verified one by one
+
+1. **More actions collapsed the primary button: fixed.** The open menu now floats: above the bottom sheet at 390 (`moreactions-390-*`), under the bar at 768, 1250 and below 1440 (`moreactions-768-light`, `moreactions-1250-dark`). "Pass priority" keeps its full width, a tap elsewhere or Escape closes it, and Concede and Ask to undo close it (the concede dialog opens cleanly, `concede-dialog-768-dark`). New e2e asserts the main button is at least 120 px and pressable at 390 and 768.
+2. **1300 to 1400 px too narrow: fixed, by moving the side-by-side threshold to 1440.** 1439 and 1300 now use the full-width layout (three opponent columns, turn bar and actions on top, an 8-card hand in one row of about 130 px cards). At 1440 the original three-column board plus side column returns and looks good. New cost: see defect 2.
+3. **Manual window above everything at 768 to 1299 px: fixed in a way that creates new problems.** It is now a bottom sheet (40% of the screen height, scrolls inside, title and Done sticky) at 768 to 1439 and docked in the side column at 1440 and up (`manual-1440-dark`: Done on top, your battlefield and hand fully visible, turn bar still reachable under it). See defect 3 for 768 to 1439.
+4. **Raw braces: fixed.** "Equip {1}", "{T}: Add {G}." now draw mana symbols in the stack text and the hover zoom (`stack-*`, `hover-*`).
+5. **Commander placeholder title under the badge: fixed.** With images blocked the title reads "Sigarda, Host of Herons" on two lines and the star badge sits below it (`w-board-390-dark`, `w-board-1440-dark` in `p5c`); opponent thumbnails show a letter tile.
+6. **Hover zoom: fixed.** It now opens beside the hovered card, on the side with room, inside the screen, and not over the turn bar or actions (`hover-*`: first, last and command-zone cards at 768 to 1920 px). It never opens at under 768 px or on touch. It still covers the neighbouring hand cards and, at 1440, part of the log, which is unavoidable for a 260 px card.
+7. **Small leftovers:** the stack panel no longer pushes the hand off the screen at 1100 (it sits under the actions at 768 and above); the phone battlefield now fills lines (creatures and other permanents share the rows), no half-empty right column (`target-390-dark`, `board-390-light-full`); at 1440 the manual window pushes the turn bar down only about 10 px because it is capped at 58% of the height and scrolls inside.
+
+### New and remaining defects (the ones that keep scores below 8)
+
+1. **768: an opponent seat sticks out of its column** (`stack-768-dark`, `blockers-768-*`, `attack-768-*`): the highlighted seat with priority is wider than its column, its permanent rows run 15 px past its border over the neighbouring seat and its life total "40" is half hidden behind Bot 4's card; the three seats have different widths. GameBoard.svelte:833 (`grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr))` has a min-content floor, so a long no-wrap row wins) and the `white-space: nowrap` rows in OppPermanent.svelte:152 and :196. Fix: `minmax(min(13.5rem, 100%), 1fr)` plus `min-width: 0` on `.opps li` (GameBoard.svelte:650) and ellipsis on the name.
+2. **768 to 1439: your hand is below the first screen.** With the new full-width layout, the top bar (180 px), three opponent seats (about 300 px of mid-game board) and your own zone (about 220 px) come first, so on a 900 px high screen the hand starts at y 790 to 870 (`w-board-1300-*`, `w-board-1380-*`, `w-board-1100-dark`; at 1439 it starts at y 760 and the cards are cut at the fold). In pass 4 at 1250 it started at about y 730. At 1440 the same game has the hand fully on screen at y 610 to 760. Fix: shrink your own battlefield panel when it is empty ("Nothing here yet" takes 150 px) or cap the opponent boxes at two rows below 1440, or compact the opponents' zone chips into one row. GameBoard.svelte:833 and the `.mine` zone styles.
+3. **768 to 1439 while resolving by hand: the sheet covers the table.** The 40% sheet (GameBoard.svelte:499-510) leaves only the turn bar and the opponents on screen; your battlefield, hand and the stack are under or below it, and the instruction in the window says "Tap a card on the table to act on it". You can scroll the page (it gets 40% bottom padding, :522) and tap a card above the sheet, but the first view with the window open shows none of your cards. At 768 x 1024 the sheet is 410 px and about half of the page remains visible above it, which works; at 1250 x 900 only about 540 px remain and the sheet itself needs an inner scroll to reach "Search library" and "Shuffle". Suggest a collapsed state (title, Done and a "Show actions" toggle) when a card is selected or on request, or limit the sheet to 30% above 1024 px.
+4. **768 and 1250: empty hole under the turn bar when the stack panel is shown** (`stack-768-dark`, `stack-1250-light`): the turn bar is on the left, actions and the stack on the right and the left column below the turn bar is empty for about 150 px. GameBoard.svelte:475-486 (the grid areas `"turn actions" "turn stack"`); let the stack span both columns or put the turn bar over both rows with `align-self: start` and a smaller row gap.
+5. **Hover zoom covers the cards beside the hovered one** and, near the right edge, part of the log or the side column (`hover-last-1440`, `hover-first-1250`): the placement is sound but the caption box adds another 100 px; consider the caption only for small text or lowering its opacity. peek.ts:30-50 (no preference for a side with empty space such as the right of the hand row). Minor.
+6. **The phone sheet covers the second row of the hand and the lower battlefield** at 390 (`main-390-*`, `board-390-*`): expected for a bottom sheet, and the page has bottom padding, but there is no cue that there is more behind it. Minor.
+
+### axe
+
+`@axe-core/playwright`, all rules, 21 states x 2 themes x 2 widths (1440 and 390), including the table with two eliminated seats and a conceded me, the battlefield card sheet and More actions: **0 violations of any impact** (no serious, critical or moderate). `document.scrollWidth` equals the viewport in every capture (21 states x 4 widths, and 42 extra captures at 1100 to 1600): nothing sticks out sideways.
+
+### Lighthouse (version 12.8, Scryfall hosts blocked, devtools throttling, same machine)
+
+| Page                                                  | Perf | A11y | Notes                                                |
+| ----------------------------------------------------- | ---- | ---- | ---------------------------------------------------- |
+| `/` home (median of 5, `scripts/ci/lighthouse.mjs`)   | 98   | 100  | LCP 0.92 s, TBT 96 ms                                |
+| `/lab/table/` start screen (median of 5, same script) | 100  | 100  | LCP 1.15 s, TBT 75 ms, CLS 0                         |
+| Started game, 1350 px, snapshot / timespan (3 runs)   | 100  | 100  | TBT 7 to 13 ms, CLS 0 to 0.005, INP 74 to 83 ms      |
+| Started game, 390 px mobile (2 runs)                  | 100  | 100  | TBT 17 to 28 ms, CLS 0.011 to 0.028, INP 87 to 92 ms |
+
+(One further 1350 px run failed in the harness because a discard dialog opened in front of the hand card it clicks; that is the harness, not the page.) Thresholds (perf >= 90, a11y >= 95) are met everywhere.
+
+### e2e (hand-started preview, 2 workers)
+
+`design.spec.ts`, `app.spec.ts`, `table-net.spec.ts`, `table.spec.ts`: **49 of 49 pass**, including the new More-actions test and the conceded-seat axe test.
+
+### What the next pass needs
+
+Defect 1 (a plain overflow bug), then 2 and 3 (the first screen between 768 and 1439 px); 4 to 6 are polish. Re-run the same harness plus 1100 / 1300 / 1380 / 1439 and check that the hand's top edge is above y 700 on a 900 px screen with an empty battlefield and a full hand of 8. An e2e that asserts `hand.top < innerHeight - 200` at 1250 x 900 and 1380 x 900 would keep it from regressing.
