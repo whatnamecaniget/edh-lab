@@ -89,6 +89,25 @@ function relation(who: "you" | "opponent" | "any" | "each", controller: string, 
   return who === "you" ? controller === player : controller !== player;
 }
 
+/**
+ * Trigger kinds no engine event reports (T-180): a permanent with one gets a reminder when it enters, so the
+ * players know to trigger it by hand ("resolve manually") instead of it never triggering.
+ */
+const UNWATCHED = new Set<fx.Trigger["kind"]>([
+  "Discards",
+  "Searches",
+  "TappedForMana",
+  "BecomesTapped",
+  "BecomesUntapped",
+  "Cycled",
+  "CountersPut",
+  "ClassLevel",
+]);
+
+function unwatched(t: fx.Trigger): boolean {
+  return triggersOf(t).every((x) => UNWATCHED.has(x.kind));
+}
+
 /** Events whose triggers static abilities like Torpor Orb or Panharmonicon change. */
 const CHECKED = new Set(["enters", "leaves", "attacks", "cast", "step", "combatDamage", "draw"]);
 
@@ -331,6 +350,17 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       const w = locate(g.table, event.card);
       if (w?.zone !== "battlefield") return [];
       const obj = wobject(g, w.card, "battlefield");
+      const data = w.card.faceDown ? undefined : cardData(g, w.card);
+      if (data)
+        for (const a of parsedAbilities(data, info(g, w.card.id)?.face ?? 0))
+          if (a.kind === "Triggered" && unwatched(a.trigger))
+            out.push({
+              controller: w.card.controller,
+              source: w.card.id,
+              name: w.card.face.name,
+              text: `The engine doesn't watch for this trigger: when it happens, resolve it by hand. ${a.text}`,
+              oracleId: data.oid,
+            });
       for (const src of sources)
         consider(src, { triggerObject: obj.id, triggerPlayer: obj.controller }, (t) =>
           t.kind === "EntersBattlefield" &&
