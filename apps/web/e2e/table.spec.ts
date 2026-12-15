@@ -603,6 +603,51 @@ test("conceding a two-player game ends it with a result for everyone", async ({ 
   await review(page, "gameover");
 });
 
+test("phone and tablet: More actions opens over the table and the main button keeps its width", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setUpGame(page, 3, [[1, "basic"]]);
+  const start = page.getByRole("button", { name: "Start the game" });
+  await start.scrollIntoViewIfNeeded();
+  await start.click();
+  const bar = page.getByTestId("action-bar");
+  const pass = bar.getByRole("button", { name: /^Pass/ });
+  // The game waits on you while your Pass button shows.
+  await play(page, async () => pass.isVisible());
+  for (const [width, height] of [
+    [390, 844],
+    [768, 1024],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const summary = bar.locator("details.more > summary");
+    await summary.click();
+    const concede = bar.getByRole("button", { name: "Concede" });
+    await expect(concede).toBeInViewport();
+    expect((await pass.boundingBox())?.width ?? 0, `main button at ${width} px`).toBeGreaterThanOrEqual(120);
+    // Still pressable: nothing covers it (a trial click checks what is under the pointer).
+    await pass.click({ trial: true, timeout: 3_000 });
+    await summary.click();
+    await expect(concede).toBeHidden();
+  }
+});
+
+test("1100 to 1440 px on a 900 px high screen: your hand is on the first screen", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1250, height: 900 });
+  await setUpGame(page);
+  await page.getByRole("button", { name: "Start the game" }).click();
+  const hand = page.getByTestId("hand");
+  await play(page, async () => hand.getByTestId("card").first().isVisible());
+  for (const width of [1100, 1250, 1380, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const top = await hand.evaluate((e) => e.getBoundingClientRect().top);
+    expect(top, `hand at ${width} px`).toBeLessThan(900 - 200);
+  }
+});
+
 test("a seat that conceded stays readable on everyone else's table (axe, both themes)", async ({
   context,
   page,

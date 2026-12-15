@@ -113,14 +113,17 @@ const who = $derived(mine ? "Your" : `${player.name}'s`);
 		text-align: left;
 	}
 	@media (max-width: 599px) {
-		/* The row is as wide as its panel and scrolls inside it (it used to grow to its content and push the page wide). */
+		/* Phone: creatures and the other permanents share the lines, so a line is full before the next starts. */
 		.main {
-			flex-direction: column;
-			flex-wrap: nowrap;
-			align-items: stretch;
+			gap: 0.4rem;
+			padding: 0.25rem 0.2rem;
 			min-width: 0;
 		}
-		.mine .row {
+		.main > .row {
+			display: contents;
+		}
+		/* The lands stay one line that scrolls inside the panel (never wider than the page). */
+		.mine .lands {
 			flex-wrap: nowrap;
 			max-width: 100%;
 			min-width: 0;

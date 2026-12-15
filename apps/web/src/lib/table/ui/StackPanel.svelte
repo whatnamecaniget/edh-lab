@@ -2,6 +2,7 @@
 import Card from "$lib/components/Card.svelte";
 import type { BoardCtx } from "./board.svelte";
 import { cardImageSrc, cardName, seatName, targetText } from "./model";
+import RulesText from "./RulesText.svelte";
 
 let { ctx }: { ctx: BoardCtx } = $props();
 const view = $derived(ctx.view);
@@ -26,7 +27,7 @@ const items = $derived(view ? [...view.stack].reverse() : []);
 						<strong>{s.name}</strong>
 						<span class="by">{s.kind === "ability" ? "Ability" : "Spell"} by {seatName(view, s.controller)}{s.resolving ? ", resolving" : i === 0 ? ", resolves next" : ""}</span>
 					</div>
-					{#if s.text}<p class="text">{s.text}</p>{/if}
+					{#if s.text}<p class="text"><RulesText text={s.text} /></p>{/if}
 					{#if Object.keys(s.targets).length}
 						<p class="tg">Targets: {Object.values(s.targets).flat().map((t) => targetText(view, t, ctx.byId)).join(", ")}</p>
 					{/if}
@@ -43,6 +44,7 @@ const items = $derived(view ? [...view.stack].reverse() : []);
 
 <style>
 	.stack {
+		container-type: inline-size;
 		display: grid;
 		gap: var(--space-2);
 		padding: var(--space-3);
@@ -123,5 +125,18 @@ const items = $derived(view ? [...view.stack].reverse() : []);
 	}
 	.pick.picked {
 		border-style: solid;
+	}
+	/* A narrow panel (the side column, or beside the turn bar): smaller art and text, so it stays short. */
+	@container (max-width: 34rem) {
+		li {
+			gap: var(--space-2);
+		}
+		.art {
+			width: 2.6rem;
+		}
+		.text {
+			font-size: var(--text-xs);
+			line-height: 1.45;
+		}
 	}
 </style>

@@ -5,9 +5,9 @@ import TableCard from "./TableCard.svelte";
 
 let { ctx }: { ctx: BoardCtx } = $props();
 const hand = $derived(ctx.me?.hand.cards ?? []);
-/** The row's width, so the cards are as wide as the space allows (at least 90 px; a phone keeps four across). */
+/** The row's width, so the cards are as wide as the space allows (at least 80 px; a phone keeps four across). */
 let width = $state(0);
-const cols = $derived(width >= 500 ? handColumns(hand.length, width - 8, 90, 7) : undefined);
+const cols = $derived(width >= 500 ? handColumns(hand.length, width - 8, 80, 7) : undefined);
 const hintOf = (id: number): "castable" | "blocked" | null => {
   if (ctx.lands.has(id) || (ctx.casts.get(id) ?? []).some((c) => c.castable)) return "castable";
   if (!ctx.legal?.pass) return null;
