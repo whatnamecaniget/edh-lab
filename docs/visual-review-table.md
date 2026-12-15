@@ -346,3 +346,63 @@ Light and dark scored the same everywhere. Pass 4 was 7.8; the 390 group went fr
 ### What the next pass needs
 
 Defect 1 (a plain overflow bug), then 2 and 3 (the first screen between 768 and 1439 px); 4 to 6 are polish. Re-run the same harness plus 1100 / 1300 / 1380 / 1439 and check that the hand's top edge is above y 700 on a 900 px screen with an empty battlefield and a full hand of 8. An e2e that asserts `hand.top < innerHeight - 200` at 1250 x 900 and 1380 x 900 would keep it from regressing.
+
+## Pass 6 (independent sixth-pass review of the pass-5 fixes)
+
+Reviewer: independent agent (did not write the screen, the fixes or the earlier reviews). Build: `t/T-181-fix2` at `d9d9dc1d`, fresh `pnpm install && pnpm build`, hand-started `vite preview`, Windows system Chrome, real Scryfall art. Same harness as before (the table e2e flow driven to each state, bot timers frozen while shooting): all 21 states at 390, 768, 1100, 1250 and 1440 in both themes; extra runs at 1099 / 1100 / 1300 / 1380 / 1439 / 1600 (mulligan, mid-game board, manual window open); a card-images-blocked run at 390 / 768 / 1100 / 1440; hover zoom at 768 / 1100 / 1250 / 1440 (first and last hand card); the manual sheet open and folded at 768 and 1099; leaving the table at 1250 (the rail comes back); `document.scrollWidth` and the hand's top edge in every capture. Pictures (not committed): `D:\Temp\claude\s\157093307495\scratchpad\p6a` to `p6i`.
+
+### Verdict
+
+**PASS (marginal).** Average 8.0 (7.97 before rounding; every cell is an integer score), no score below 7. All six pass-5 defects are fixed, the new layout from 1100 px is clearly better than the 1100 to 1439 full-width one (hand on the first screen in a normal main phase, no empty holes, no seat overflow), axe is clean, Lighthouse is 100/100 and all 50 e2e tests pass. The score is held at 8 by a busy-board hand that is still below the fold and by a few small things listed below. Fixing defect 1 would make it a comfortable pass.
+
+### Scores (1-10, dark and light the same)
+
+| Group        | Hierarchy | Typography | Spacing / alignment | Colour and MTG authenticity | States | Responsiveness | Polish | Avg     |
+| ------------ | --------- | ---------- | ------------------- | --------------------------- | ------ | -------------- | ------ | ------- |
+| 390          | 8         | 8          | 8                   | 8                           | 8      | 8              | 8      | 8.0     |
+| 768 to 1099  | 8         | 8          | 8                   | 8                           | 8      | 7              | 8      | 7.9     |
+| 1100 to 1249 | 8         | 8          | 8                   | 8                           | 8      | 7              | 8      | 7.9     |
+| 1250 to 1439 | 8         | 8          | 8                   | 8                           | 8      | 8              | 8      | 8.0     |
+| 1440 and up  | 9         | 8          | 8                   | 8                           | 8      | 8              | 8      | 8.1     |
+| **Overall**  | 8.2       | 8          | 8                   | 8                           | 8      | 7.6            | 8      | **8.0** |
+
+Pass 5 was 7.9 (768: 7.6, 1300 to 1439: 7.7). Spacing and polish are now 8 everywhere.
+
+### The 6 pass-5 defects, verified one by one
+
+1. **768 seat overflow: fixed.** The three seats are equal width at 768 and 1100, rows and the life total stay inside their borders, including the seat with priority (`stack-768-dark`, `blockers-1100-dark`).
+2. **Hand below the first screen at 768 to 1439: fixed for a normal turn, with the new 1100 px side-by-side layout.** With an empty battlefield and 8 cards the hand's top edge is y 622 at 1100, 1300 and 1380, y 614 at 1439 and y 562 at 1600 on a 900 px high screen (`overflow.txt` in `p6b`); the cards are 80 to 90 px at 1100 and about 140 px at 1380. The 768 to 1099 range is a single column and the hand is still below the fold there, as it is on a phone (y 788 at 1099). The new e2e covers the empty-battlefield case only; see defect 1.
+3. **Manual window covering the table at 768 to 1439: fixed.** From 1100 px it is docked in the side column, under the turn bar, and your battlefield and hand stay fully on screen (`manual-1100-dark`, `w-manual-1380-light`; the window needs a page scroll for its last row at 900 px, which is fine). From 768 to 1099 it is a bottom sheet with "Hide actions" / "Show actions": folded it is a 60 px bar and you can see and reach the table (`sheet-folded-768`, `sheet-folded-1099`); open it covers the lower half, as expected.
+4. **Empty hole under the turn bar: fixed.** The tablet layout is turn bar and actions on the top row and everything else full width in order; the stack panel is a full-width strip (`stack-768-dark`), and at 1100 it sits in the side column (`stack-1100-dark`, docked window plus a stack item are fine).
+5. **Hover zoom: fixed.** It opens beside the hovered card, no longer over the hand row, never under 768 px (`hover-first-1100`, `hover-last-1250`). It still covers part of your own zone at 1100, which is unavoidable.
+6. **Phone sheet cuts the hand without a cue: fixed.** The table fades out above the sheet (`main-390-dark`, `board-390-dark`).
+
+Also checked: the site's left rail is hidden in a game from 1024 to 1439 px, the header is a plain top bar (`w-board-1100-dark`, `w-board-1439-light`) and the rail is back after "Leave the table" (`after-leave-1250`); the 1099 / 1100 boundary switches cleanly (`w-board-1099-*` tablet layout, `w-board-1100-*` side column, no overflow either side); More actions at 1100 opens inline in the side column (it pushes the log down, which is fine there), at 768 it floats under the bar, at 390 above the sheet; concede, game over and the eliminated-seat table at 1100 are clean (`concede-dialog-1100-dark`, `gameover-1100-dark`, `ended-table-1100-light`); with images blocked the placeholder titles and letter tiles are readable at 390, 768, 1100 and 1440 (`p6i`).
+
+### Remaining defects (scores below 8, or worth fixing)
+
+1. **A busy battlefield pushes the hand below the first screen at every width from 1100 to 1440.** In an attack with 8 permanents the hand's top is at y 967 at 1440 (`attack-1440-dark`, the full-page capture is 1223 px high on a 900 px screen) and below y 900 at 1100 and 1250 (`attack-1100-dark`, `blockers-1100-dark`, `attack-1250-light`); the battlefield uses up to four rows of 100 to 120 px cards. At 1440 the opponent boxes (up to 400 px) and your zone together leave about 260 px. The e2e "your hand is on the first screen" (table.spec.ts:547) uses an empty battlefield and so cannot see this. Cap your battlefield's height and let it scroll inside, or shrink the cards as the permanent count grows (GameBoard.svelte `fieldW` and the `.mine` zone), and add an e2e with 8 permanents.
+2. **1100 to 1250: the hand cards are 80 to 90 px wide** (HandTray.svelte, the new 80 px minimum). The art reads but the rules text does not (`main-1100-dark`); the hover zoom helps with a mouse but there is none on touch (tablet in landscape at 1100 to 1250 has no hover). Consider two rows of larger cards there, or a tap-to-enlarge.
+3. **768 to 1099: your zone and hand are below the first screen** (single column; opponents first, about 600 px). On a 1024 px high tablet your battlefield starts at about y 780 and the hand is off screen in a mid-game state. This is the same as on a phone and acceptable, but opponents could fold to a summary row there as on the phone.
+4. **768 to 1099: the open manual sheet covers your battlefield and hand** (`sheet-open-768`): use "Hide actions" to get at them. A scrolling hint or opening the sheet folded when a card on the table is tapped would help. Minor.
+5. **1100 with the docked window: "Pass priority" is hidden** while it is open (the bar shows only More actions); intended, but the turn is blocked until Done. Minor.
+6. **Hover zoom at 1100 covers your own command zone and zone text** (`hover-first-1100`). Minor.
+
+### axe
+
+`@axe-core/playwright`, all rules, 21 states x 2 themes x 2 widths (1440 and 390), including the eliminated seats, the battlefield card sheet and More actions: **0 violations of any impact**. `document.scrollWidth` equals the viewport in every capture (21 states x 5 widths x 2 themes, and the 1099 to 1600 runs).
+
+### Lighthouse (version 12.8, Scryfall hosts blocked, devtools throttling, same machine)
+
+| Page                                                  | Perf | A11y | Notes                                                   |
+| ----------------------------------------------------- | ---- | ---- | ------------------------------------------------------- |
+| `/` home (median of 5, `scripts/ci/lighthouse.mjs`)   | 98   | 100  | LCP 0.97 s, TBT 95 ms                                   |
+| `/lab/table/` start screen (median of 5, same script) | 100  | 100  | LCP 1.17 s, TBT 75 ms, CLS 0                            |
+| Started game, 1350 px, snapshot / timespan (2 runs)   | 100  | 100  | TBT 24 ms, CLS 0.005 to 0.011, INP 92 and 94 ms         |
+| Started game, 390 px mobile (2 runs)                  | 100  | 100  | TBT 10 and 25 ms, CLS 0.033 and 0.038, INP 74 and 93 ms |
+
+Thresholds (perf >= 90, a11y >= 95) are met everywhere.
+
+### e2e (hand-started preview, 2 workers)
+
+`design.spec.ts`, `app.spec.ts`, `table-net.spec.ts`, `table.spec.ts`: **50 of 50 pass**, including the new "1100 to 1440 px on a 900 px high screen: your hand is on the first screen" test and the More-actions and conceded-seat tests.
