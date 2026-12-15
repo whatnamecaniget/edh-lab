@@ -38,9 +38,11 @@ export function problems(state: GameState, initial: readonly number[], opts: { j
     seen.add(c.id);
   }
   if (opts.json) {
-    const { cards: _c, ...rest } = state;
-    const copy = JSON.parse(JSON.stringify(rest));
-    if (JSON.stringify(copy) !== JSON.stringify(rest)) out.push("state does not survive a JSON round trip");
+    // The whole state, card data included: plain JSON values only, and equal after a round trip.
+    const bad = jsonProblem(state, "state");
+    if (bad) out.push(`state is not plain JSON: ${bad}`);
+    else if (!sameJson(JSON.parse(JSON.stringify(state)), state))
+      out.push("state does not survive a JSON round trip");
   }
   if (state.phase === "playing" && state.turn) {
     const t = state.turn;
@@ -95,4 +97,43 @@ export function problems(state: GameState, initial: readonly number[], opts: { j
     }
   }
   return out;
+}
+
+/** The first value that JSON can't carry unchanged (undefined in a list, NaN, a class instance, a function). */
+export function jsonProblem(x: unknown, path: string): string | null {
+  if (x === null || typeof x === "string" || typeof x === "boolean") return null;
+  if (typeof x === "number") return Number.isFinite(x) ? null : `${path} is ${x}`;
+  if (Array.isArray(x)) {
+    for (let i = 0; i < x.length; i++) {
+      if (x[i] === undefined) return `${path}[${i}] is undefined`;
+      const p = jsonProblem(x[i], `${path}[${i}]`);
+      if (p) return p;
+    }
+    return null;
+  }
+  if (typeof x === "object" && Object.getPrototypeOf(x) === Object.prototype) {
+    for (const [k, v] of Object.entries(x)) {
+      if (v === undefined) continue;
+      const p = jsonProblem(v, `${path}.${k}`);
+      if (p) return p;
+    }
+    return null;
+  }
+  return `${path} is a ${typeof x}`;
+}
+
+/** Deep equality of JSON data (a key holding undefined counts as absent). */
+function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) && Array.isArray(b))
+    return a.length === b.length && a.every((v, i) => sameJson(v, b[i]));
+  if (a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b)) {
+    const ka = Object.keys(a).filter((k) => (a as Record<string, unknown>)[k] !== undefined);
+    const kb = Object.keys(b).filter((k) => (b as Record<string, unknown>)[k] !== undefined);
+    return (
+      ka.length === kb.length &&
+      ka.every((k) => sameJson((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
+    );
+  }
+  return false;
 }

@@ -59,7 +59,7 @@ function answers(rng: Rng, state: GameState, seat: number, d: Decision): Intent[
       const others = state.table.players
         .flatMap((q) => q.zones.battlefield)
         .filter((c) => !c.token && c.controller !== seat);
-      if (others.length > 0 && rng.int(10) === 0)
+      if (others.length > 0 && d.reason !== "request" && rng.int(10) === 0)
         out.push({
           type: "manual",
           action: {
@@ -117,8 +117,9 @@ export function concreteIntents(rng: Rng, state: GameState, seat: number): Inten
     }
     return out;
   }
-  if (L.undo.answer) {
-    out.push({ type: "answerUndo", accept: true }, { type: "answerUndo", accept: false });
+  if (L.undo.answer || L.undo.cancel) {
+    if (L.undo.answer) out.push({ type: "answerUndo", accept: true }, { type: "answerUndo", accept: false });
+    if (L.undo.cancel) out.push({ type: "cancelUndo" });
     return out;
   }
   for (const d of L.decisions.slice(0, 1)) out.push(...answers(rng, state, seat, d));

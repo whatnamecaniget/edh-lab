@@ -14,6 +14,7 @@ import { isLiving, pid, seatOf } from "./core.ts";
 import { type AbilityRuntime, defaultRuntime } from "./runtime.ts";
 import { poolText } from "./submit.ts";
 import type { DecisionView, GameState, GameView, LegalIntents, StackItemView, TurnView } from "./types.ts";
+import { DEFAULT_STOPS } from "./types.ts";
 
 const LOG_IN_VIEW = 60;
 
@@ -49,6 +50,7 @@ export function legalIntents(
   const undo = {
     request: state.phase === "playing" && state.history.length > 0 && state.undoRequest === null,
     answer: state.undoRequest !== null && !state.undoRequest.approvals.includes(seat),
+    cancel: state.undoRequest !== null && state.undoRequest.by === seat,
   };
   if (state.phase === "setup") {
     const s = state.setup;
@@ -102,6 +104,7 @@ export function legalIntents(
     requestManual: priority,
     concede: true,
     undo,
+    hold: !priority && state.autoPass[seat] === true && !(state.holds?.[seat] ?? false),
   };
 }
 
@@ -181,7 +184,7 @@ export function viewForSeat(
     id: d.id,
     seat: d.seat,
     kind: d.kind,
-    title: d.kind === "discard" || d.seat === seat || d.kind === "manual" ? d.title : d.title,
+    title: d.title,
     ...(d.cr ? { cr: d.cr } : {}),
     detail:
       d.seat === seat || d.kind === "manual" || d.kind === "legend" || d.kind === "commanderZone" ? d : null,
@@ -209,6 +212,7 @@ export function viewForSeat(
     left: [...state.left],
     result: state.result,
     autoPass: isSeat ? (state.autoPass[seat] ?? true) : false,
+    autoPassStops: isSeat ? (state.autoPassStops?.[seat] ?? DEFAULT_STOPS) : null,
     undoRequest: state.undoRequest,
     log: state.log.slice(-LOG_IN_VIEW),
     legal: isSeat ? legalIntents(state, seat, runtime) : null,

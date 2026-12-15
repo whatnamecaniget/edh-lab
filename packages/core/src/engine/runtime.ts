@@ -130,12 +130,17 @@ function selfCost(cost: string, name: string): string {
   return cost.split(name).join("~").split(short).join("~").replace(SELF, "~").trim();
 }
 
-const abilityCache = new Map<string, readonly Ability[]>();
+/** Per card object (identity, not oracle id), released with the card data. */
+const abilityCache = new WeakMap<CompactCard, Map<number, readonly Ability[]>>();
 
 /** The default reading of a face's abilities: mana abilities, loyalty, activated abilities and Equip. */
 export function defaultAbilities(card: CompactCard, face: number): readonly Ability[] {
-  const key = `${card.oid}#${face}`;
-  const hit = abilityCache.get(key);
+  let perCard = abilityCache.get(card);
+  if (!perCard) {
+    perCard = new Map();
+    abilityCache.set(card, perCard);
+  }
+  const hit = perCard.get(face);
   if (hit) return hit;
   const out: Ability[] = [];
   const name = card.name.split(" // ")[face] ?? card.name;
@@ -184,7 +189,7 @@ export function defaultAbilities(card: CompactCard, face: number): readonly Abil
       out.push({ ...base, kind: "activated", effect: equip ? "equip" : "manual" });
     }
   }
-  abilityCache.set(key, out);
+  perCard.set(face, out);
   return out;
 }
 

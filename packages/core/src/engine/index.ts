@@ -22,5 +22,5 @@ export type {
 export { defaultAbilities, defaultRuntime } from "./runtime.ts";
 export { type SubmitOptions, submit } from "./submit.ts";
 export type * from "./types.ts";
-export { ENGINE_ERRORS } from "./types.ts";
+export { DEFAULT_STOPS, ENGINE_ERRORS } from "./types.ts";
 export { applyEngineDiff, engineDiff, legalIntents, pendingActors, viewForSeat } from "./view.ts";

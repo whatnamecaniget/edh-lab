@@ -73,7 +73,7 @@ describe("permanents", () => {
     }
   });
 
-  it("CR 303.4a, 303.4f: an Aura spell targets as its enchant ability says and enters attached", () => {
+  it("CR 303.4a, 608.3: an Aura spell targets as its enchant ability says and enters attached", () => {
     let s = game();
     s = rig(s, 0, "battlefield", ["Forest", "Grizzly Bears"]);
     s = rig(s, 0, "hand", ["Rancor"]);
@@ -132,17 +132,16 @@ describe("permanents", () => {
 
   it("CR 120.3e, 704.5g: damage marked by hand (damage counters) kills a creature with lethal damage", () => {
     let s = game();
-    s = rig(s, 0, "battlefield", ["Forest"]);
-    s = rig(s, 1, "battlefield", ["Grizzly Bears"]);
-    s = act(s, 0, { type: "requestManual", reason: "Lightning Bolt the bear" });
+    s = rig(s, 0, "battlefield", ["Forest", "Grizzly Bears"]);
+    s = act(s, 0, { type: "requestManual", reason: "Pyroclasm hits my own bear" });
     const w = s.decisions[0];
-    const bear = id(s, 1, "battlefield", "Grizzly Bears");
+    const bear = id(s, 0, "battlefield", "Grizzly Bears");
     s = act(s, 0, {
       type: "manual",
       action: { type: "counter", target: { card: bear }, kind: "damage", delta: 3 },
     });
     expect(s.permanents[String(bear)]?.damage).toBe(3);
     s = act(s, 0, { type: "answerDecision", decision: w?.id, answer: { done: true } });
-    expect(ids(s, 1, "graveyard", "Grizzly Bears").length).toBe(1);
+    expect(ids(s, 0, "graveyard", "Grizzly Bears").length).toBe(1);
   });
 });

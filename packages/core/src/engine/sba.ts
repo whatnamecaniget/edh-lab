@@ -10,14 +10,12 @@ import {
   addDecision,
   battlefield,
   type Ctx,
-  eliminate,
+  eliminateTogether,
   emit,
   info,
   isLiving,
-  living,
   locate,
   pid,
-  seatName,
   seatOf,
   set,
   tbl,
@@ -170,7 +168,7 @@ export function checkSba(c: Ctx): boolean {
   let did = false;
   if (plain.length > 0) {
     const r = sba.applySbaActions(view, plain);
-    perform(c, r.events, plain);
+    perform(c, r.events);
     did = true;
   }
   for (const ch of choices) {
@@ -208,7 +206,7 @@ export function checkSba(c: Ctx): boolean {
 }
 
 /** Carries out the SBA module's events on the table; losses go through the engine's leaving procedure. */
-function perform(c: Ctx, events: readonly sba.SbaEvent[], actions: readonly sba.SbaAction[]): void {
+function perform(c: Ctx, events: readonly sba.SbaEvent[]): void {
   const toGraveyard: number[] = [];
   const losers: { seat: number; reason: LeftInfo["reason"]; cr: string }[] = [];
   for (const e of events) {
@@ -252,11 +250,10 @@ function perform(c: Ctx, events: readonly sba.SbaEvent[], actions: readonly sba.
   }
   if (toGraveyard.length > 0) tbl(c, { type: "move", cards: toGraveyard, to: { zone: "graveyard" } }, 0);
   const turnNo = c.g.turn?.turn.number ?? 0;
-  for (const l of losers) {
-    if (c.g.phase !== "playing") break;
-    eliminate(c, l.seat, { reason: l.reason, turn: turnNo, cr: l.cr });
-  }
-  void actions;
-  void living;
-  void seatName;
+  // CR 704.3: they lose at the same time; with nobody left it is a draw (CR 104.4a).
+  if (c.g.phase === "playing")
+    eliminateTogether(
+      c,
+      losers.map((l) => ({ seat: l.seat, why: { reason: l.reason, turn: turnNo, cr: l.cr } })),
+    );
 }

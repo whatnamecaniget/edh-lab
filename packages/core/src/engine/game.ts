@@ -14,6 +14,7 @@ import type { TableCard, TableFace, TablePlayer, TableState } from "../table/typ
 import { type Ctx, emit, endGame, pid, set, turnCtx } from "./core.ts";
 import { handleTurnEvents } from "./flow.ts";
 import type { CreateGameOptions, CreateGameResult, GameSeatInput, GameState } from "./types.ts";
+import { DEFAULT_STOPS } from "./types.ts";
 
 /** Seed stream of the table's own shuffles and library ids, apart from the setup module's streams. */
 const TABLE_STREAM = 0x7ab1e;
@@ -148,6 +149,8 @@ function create(seats: readonly GameSeatInput[], opts: CreateGameOptions): Creat
     combat: null,
     pools: Array.from({ length: n }, () => ({ units: [] })),
     autoPass: Array.from({ length: n }, () => true),
+    autoPassStops: Array.from({ length: n }, () => DEFAULT_STOPS),
+    holds: Array.from({ length: n }, () => false),
     left: Array.from({ length: n }, () => null),
     result: null,
     tick: 0,

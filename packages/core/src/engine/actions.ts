@@ -358,7 +358,11 @@ export function castSpell(c: Ctx, seat: number, intent: CastIntent): void {
       "118.9",
     );
   }
-  const timing = turn.canCastNow(t, pid(seat), { speed: plan.speed });
+  // CR 708.4: a face-down spell is a 2/2 creature spell with no name, text or cost: sorcery speed, no targets.
+  const faceDown = intent.faceDown === true;
+  if (faceDown && ((intent.modes?.length ?? 0) > 0 || Object.keys(intent.targets ?? {}).length > 0))
+    refuse("bad-intent", "A face-down spell has no modes or targets.", "708.4");
+  const timing = turn.canCastNow(t, pid(seat), { speed: faceDown ? "sorcery" : plan.speed });
   const lateTiming = rule(
     c,
     timing.ok,
@@ -367,12 +371,14 @@ export function castSpell(c: Ctx, seat: number, intent: CastIntent): void {
     timing.ok ? undefined : timing.rule,
   );
   const source = sourceFor(c.g, { controller: seat, card: w.card.id, kind: "spell", face });
-  const modes = checkModes(c, plan, intent.modes ?? [], seat, source);
-  const specs = plan.ability?.modes
-    ? expandSpecs(targeting.targetsForModes(plan.ability, modes), seat, c.g, kicked)
-    : plan.specs;
+  const modes = faceDown ? [] : checkModes(c, plan, intent.modes ?? [], seat, source);
+  const specs = faceDown
+    ? []
+    : plan.ability?.modes
+      ? expandSpecs(targeting.targetsForModes(plan.ability, modes), seat, c.g, kicked)
+      : plan.specs;
   const chosen: TargetChoices = intent.targets ?? {};
-  const unparsed = (plan.ability?.unparsed.length ?? 0) > 0;
+  const unparsed = !faceDown && (plan.ability?.unparsed.length ?? 0) > 0;
   if (!unparsed) {
     const problem = checkTargets(c.g, specs, chosen, source, { x, kicked });
     if (problem) rule(c, false, "target", problem.message, problem.cr);
@@ -394,8 +400,7 @@ export function castSpell(c: Ctx, seat: number, intent: CastIntent): void {
       ? pay.reasons.map((r) => r.message).join(" ")
       : "";
   const manualCost =
-    rule(c, payOk || intent.alternativeCost === true || intent.faceDown === true, "cost", reason, "601.2g") ||
-    !payOk;
+    rule(c, payOk || intent.alternativeCost === true || faceDown, "cost", reason, "601.2h") || !payOk;
   // CR 601.2g-h: costs are paid (here before the card moves, which changes nothing the payment reads);
   // CR 601.2a: the card moves to the stack (the table counts a commander cast, CR 903.8).
   let payment: PaymentRecord | undefined;
@@ -414,8 +419,17 @@ export function castSpell(c: Ctx, seat: number, intent: CastIntent): void {
   );
   const refs = Object.values(chosen).flat().map(toTurnRef);
   const before = turnState(c);
-  const name = plan.data.name.split(" // ")[face] ?? plan.data.name;
-  if (!lateTiming) {
+  const name = faceDown ? "Face-down spell" : (plan.data.name.split(" // ")[face] ?? plan.data.name);
+  if (faceDown && !lateTiming) {
+    runTurn(c, (s) =>
+      turn.castSpell(
+        s,
+        pid(seat),
+        { source: String(newId), targets: [] },
+        { speed: "sorcery", name, owner: pid(w.card.owner) },
+      ),
+    );
+  } else if (!lateTiming) {
     runTurn(c, (s) =>
       turn.castCard(
         s,
@@ -474,9 +488,12 @@ export function castSpell(c: Ctx, seat: number, intent: CastIntent): void {
       reason: "cost",
       cr: "601.2h",
       title: `Pay for ${detail.name}`,
-      text: manualCost
-        ? `Pay ${costText(plan.cost)}${intent.alternativeCost ? " or the alternative cost" : ""} by hand.`
-        : extra.map(describeCost).join("; "),
+      // Face down, the cost would tell the table what the card is (CR 708.5): the text stays generic.
+      text: faceDown
+        ? "Pay the cost of casting it face down by hand."
+        : manualCost
+          ? `Pay ${costText(plan.cost)}${intent.alternativeCost ? " or the alternative cost" : ""} by hand.`
+          : extra.map(describeCost).join("; "),
       card: { id: newId, name: detail.name },
     });
   }
@@ -531,7 +548,7 @@ function restrictSources(
   for (const id of only) {
     const w = seeCard(c, id, seat);
     if (w.zone !== "battlefield" || w.card.controller !== seat)
-      refuse("cost", "You can only pay with permanents you control.", "601.2g");
+      refuse("cost", "You can only pay with permanents you control.", "601.2h");
   }
   return sources.filter((s) => only.includes(Number(s.id)));
 }
@@ -700,15 +717,15 @@ function checkAbility(
     : parsed;
   if (cost.tap && card.tapped) {
     reasons.push("It's tapped.");
-    cr = "602.5a";
+    cr = "107.5";
   }
   if (cost.untap && !card.tapped) {
     reasons.push("It's untapped.");
-    cr = "602.5a";
+    cr = "107.6";
   }
   if ((cost.tap || cost.untap) && isCreature(g, card) && summoningSick(g, card) && !hasHaste(g, card)) {
     reasons.push("It has summoning sickness.");
-    cr = "302.6";
+    cr = "602.5a";
   }
   const life = g.table.players[seat]?.life ?? 0;
   if (cost.life > 0 && life < cost.life) {
@@ -717,7 +734,7 @@ function checkAbility(
   }
   if (cost.removeCounters && (card.counters[cost.removeCounters.counter] ?? 0) < cost.removeCounters.count) {
     reasons.push(`It needs ${cost.removeCounters.count} ${cost.removeCounters.counter} counter(s).`);
-    cr = "602.2b";
+    cr = "601.2h";
   }
   if (a.kind === "loyalty") {
     const delta = a.loyalty === "X" ? -x : (a.loyalty ?? 0);
@@ -739,7 +756,7 @@ function checkAbility(
     : null;
   if (pay && !pay.ok) {
     reasons.push(...pay.reasons.map((r) => r.message));
-    cr = "602.2b";
+    cr = "601.2h";
   }
   return { ok: reasons.length === 0, reasons, cr, cost, pay, sources };
 }
@@ -951,14 +968,14 @@ function activateMana(c: Ctx, seat: number, card: TableCard, a: Ability, intent:
   if (m.otherCosts && m.otherCosts.length > 0)
     refuse("not-automated", "This mana ability has a cost paid by hand: ask for a manual action.", "605.3");
   if (m.condition) refuse("not-automated", `${m.condition}: check it and use a manual action.`, "605.3");
-  if (m.tap && card.tapped) refuse("cost", "It's tapped.", "602.5a");
-  if (m.untap && !card.tapped) refuse("cost", "It's untapped.", "602.5a");
+  if (m.tap && card.tapped) refuse("cost", "It's tapped.", "107.5");
+  if (m.untap && !card.tapped) refuse("cost", "It's untapped.", "107.6");
   if ((m.tap || m.untap) && isCreature(c.g, card) && summoningSick(c.g, card) && !hasHaste(c.g, card))
-    refuse("cost", "It has summoning sickness.", "302.6");
+    refuse("cost", "It has summoning sickness.", "602.5a");
   if (m.life && (c.g.table.players[seat]?.life ?? 0) < m.life)
     refuse("cost", `You need ${m.life} life.`, "119.4");
   if (m.removeCounters && (card.counters[m.removeCounters.counter] ?? 0) < m.removeCounters.count)
-    refuse("cost", "Not enough counters.", "602.2b");
+    refuse("cost", "Not enough counters.", "601.2h");
   const units = produce(c.g, seat, m, intent.mana ?? []);
   if (units === null)
     refuse(
@@ -973,7 +990,7 @@ function activateMana(c: Ctx, seat: number, card: TableCard, a: Ability, intent:
       manaSources(c.g, seat).filter((s) => s.id !== String(card.id)),
       payOptions(c.g, seat, { purpose: { kind: "ability" }, exclude: [String(card.id)] }),
     );
-    if (!pay.ok) refuse("cost", pay.reasons.map((r) => r.message).join(" "), "602.2b");
+    if (!pay.ok) refuse("cost", pay.reasons.map((r) => r.message).join(" "), "601.2h");
     carryOut(c, seat, pay.plan, manaSources(c.g, seat), mana.formatRequirement(m.manaCost));
     pool = c.g.pools[seat] ?? mana.EMPTY_MANA_POOL;
   }
@@ -1191,11 +1208,18 @@ export function abilityHints(
 }
 
 /** Whether the seat holding priority has anything to do but pass (for auto-pass): lands, spells, abilities. */
-export function hasAction(g: GameState, seat: number, runtime: AbilityRuntime): boolean {
+export function hasAction(
+  g: GameState,
+  seat: number,
+  runtime: AbilityRuntime,
+  opts: { manual?: boolean } = {},
+): boolean {
   if (landHints(g, seat).length > 0) return true;
   if (castHints(g, seat, false).some((h) => h.castable)) return true;
   return abilityHints(g, seat, runtime, false).some(
-    (h) => h.activatable && (h.kind === "activated" || h.kind === "loyalty"),
+    (h) =>
+      h.activatable &&
+      (h.kind === "activated" || h.kind === "loyalty" || (opts.manual === true && h.kind === "manual")),
   );
 }
 
