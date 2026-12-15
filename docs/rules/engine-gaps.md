@@ -1,6 +1,6 @@
 # Rules engine: known gaps (T-180 scenario corpus)
 
-The scenario corpus (`packages/core/test/engine/corpus/`, 141 scenarios with real cards from the data branch,
+The scenario corpus (`packages/core/test/engine/corpus/`, 142 scenarios with real cards from the data branch,
 each named with its Comprehensive Rules number) plays well-known Commander interactions through the engine with
 the oracle-text effects runtime. Every bug it found was fixed (below) or is listed here.
 
