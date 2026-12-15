@@ -1014,7 +1014,8 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
     }
     case "PutIntoLibrary": {
       const ids = objectsOf(run, e.what);
-      done(ids.length, ids, ids.length > 0);
+      // `previous` collects the moved ids (as for Bounce); passing `ids` itself made the loop grow forever.
+      done(ids.length, [], ids.length > 0);
       return toHandOrLibrary(run, ids, "library", e.position, q);
     }
     case "Sacrifice": {
