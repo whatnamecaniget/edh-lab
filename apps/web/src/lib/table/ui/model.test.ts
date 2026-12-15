@@ -220,7 +220,7 @@ describe("words", () => {
     expect(handColumns(7, 800, 90, 7)).toBe(7);
     expect(handColumns(8, 800, 90, 7)).toBe(8);
     expect(handColumns(8, 470, 90, 7)).toBe(4);
-    expect(handColumns(9, 470, 90, 7)).toBe(5);
+    expect(handColumns(9, 470, 90, 7)).toBe(3);
     expect(handColumns(3, 800, 90, 7)).toBe(3);
   });
 });

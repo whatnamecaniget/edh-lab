@@ -188,7 +188,10 @@ async function review(page: Page, name: string): Promise<void> {
       await page.setViewportSize({ width: w, height: w === 390 ? 844 : w === 768 ? 1024 : 1000 });
       await page.waitForTimeout(200);
       // Nothing sticks out sideways: the page is never wider than the screen.
-      expect(await page.evaluate(() => document.documentElement.scrollWidth), `${name} at ${w} px`).toBeLessThanOrEqual(w);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        `${name} at ${w} px`,
+      ).toBeLessThanOrEqual(w);
       const base = `${SHOTS}/table-${name}-${w}-${theme}`;
       // No stray focus ring (the skip link) in the pictures.
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -212,7 +215,10 @@ async function review(page: Page, name: string): Promise<void> {
   for (const w of [600, 1100, 1250]) {
     await page.setViewportSize({ width: w, height: 900 });
     await page.waitForTimeout(150);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth), `${name} at ${w} px`).toBeLessThanOrEqual(w);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      `${name} at ${w} px`,
+    ).toBeLessThanOrEqual(w);
   }
   await setTheme(page, "dark");
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -539,7 +545,8 @@ test("a seat that conceded stays readable on everyone else's table (axe, both th
     if (done.every(Boolean)) break;
     for (const p of [page, guest]) {
       const keep = p.getByRole("button", { name: "Keep this hand" });
-      if ((await keep.isVisible()) && (await keep.isEnabled())) await keep.click({ timeout: 2_000 }).catch(() => undefined);
+      if ((await keep.isVisible()) && (await keep.isEnabled()))
+        await keep.click({ timeout: 2_000 }).catch(() => undefined);
     }
     await page.waitForTimeout(250);
   }

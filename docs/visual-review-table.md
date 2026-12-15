@@ -192,3 +192,21 @@ Thresholds (perf >= 90, a11y >= 95) are met everywhere. Home perf varies 88 to 9
 ### What the next pass needs
 
 Fix defects 1 and 2 (blocking), 3, 4, 5, then 6 to 10; re-run the same harness plus the 1100 / 1180 / 1250 widths and `document.scrollWidth` at 390 in every state (add a scrollWidth assertion to the e2e review helper so it cannot come back).
+
+## Fixes after pass 3 (builder, branch t/T-181-fix)
+
+Numbers are the pass-3 defects. Re-captured at 390, 768, 1100, 1250 and 1440 px in both themes (and a run with card images blocked); axe 0 violations in 14 states x 2 themes x 2 widths; `document.scrollWidth` is now asserted in the e2e `review()` helper at 390, 768 and 1440 (and 600, 1100, 1250) for every state.
+
+1. The phone battlefield row is a flex item of a grid that sized to its content; it now has `max-width: 100%; min-width: 0` (and `align-items: stretch` in the column), so it scrolls inside its panel. No state overflows at any width.
+2. The conceded-seat e2e acts for whichever seat is asked to keep (the first player is not always the host); 3 of 3 runs pass.
+3. The side-by-side layout (board column plus 20 rem side column) starts at 1300 px; from 768 to 1299 px the turn bar and actions sit on top and the table has the full width. The hand sizes from its measured width (cards at least 90 px, balanced rows), the opening hand from its width (at least 96 px).
+4. Opponent permanents: the box shows three whole rows (five when something attacks or can be chosen), creatures first, attackers and targets before the rest, a fade when more is below; lands are chips under it. (Scroll-snap was removed: it left the box scrolled by part of a row.)
+5. Stack text is no longer cut; the log has no height cap.
+6. A hand of eight is one row from about 800 px of width; larger hands get balanced rows.
+7. Battlefield cards: 7.6 rem with up to three non-land permanents, 6.8 up to five, 6.0 up to eight; lands 0.78 of that (0.68 above seven lands).
+8. At 1300 px and up the manual window is in the side column, so your battlefield and hand stay in the first screen.
+9. After conceding: "Your permanents left with you."; an empty command zone no longer takes a column.
+10. The opponent thumbnail checks for a failed image on mount (placeholder letter); the card placeholder name is smaller and the badges sit lower, so the commander's name is readable.
+11. INP: a started game measured with the pass-1 Lighthouse flow gives 128 ms at 1350 px and 110 ms at 390 px (a11y 100). The pass-1 UI measured as slow as the new one in the same noisy local test, so the 268 ms was largely machine load; the one change that clearly helps is no blurred backdrop on the table dialogs (the whole table repaints under it when a dialog opens).
+
+Also: the sticky Start bar in the lobby is opaque; `scripts/ci/lighthouse.mjs` writes the JSON after each route, so a failing table run keeps the home numbers. The battlefield card sheet opens by click and by Enter at 390, 768 and 1440 (in the review harness its state was a declare-blockers step, where tapping a creature chooses a blocker instead; the sheet is reachable there by long press or right click).

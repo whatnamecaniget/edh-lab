@@ -10,7 +10,14 @@ let {
   landScale = 0.85,
   mine = false,
   out = false,
-}: { ctx: BoardCtx; player: PlayerView; w?: number; landScale?: number; mine?: boolean; out?: boolean } = $props();
+}: {
+  ctx: BoardCtx;
+  player: PlayerView;
+  w?: number;
+  landScale?: number;
+  mine?: boolean;
+  out?: boolean;
+} = $props();
 
 const rows = $derived(groupBattlefield(player.battlefield, ctx.cards));
 const lands = $derived(pileLands(rows.lands));

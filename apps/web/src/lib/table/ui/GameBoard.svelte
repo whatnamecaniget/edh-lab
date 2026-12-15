@@ -445,6 +445,11 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 			max-width: 96rem;
 		}
 	}
+	/* The dialogs' blurred backdrop repaints the whole table when one opens (about 90 ms of the first interaction on a slow device). */
+	:global(html.table-game dialog::backdrop) {
+		backdrop-filter: none;
+		background: rgb(4 10 8 / 0.72);
+	}
 	/* Ghost buttons read as buttons here (a border), and a disabled primary keeps a readable label. */
 	:global(html.table-game .btn.ghost) {
 		background: var(--surface-2);
