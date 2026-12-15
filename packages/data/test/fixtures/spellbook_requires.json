@@ -1,0 +1,309 @@
+{
+  "count": null,
+  "next": null,
+  "previous": null,
+  "results": [
+    {
+      "id": "5283-5660--57",
+      "status": "OK",
+      "uses": [
+        {
+          "card": {
+            "name": "Inexorable Tide",
+            "oracleId": "40ec0a47-badf-4074-b0a8-749bb7c17b95"
+          },
+          "zoneLocations": [
+            "B"
+          ],
+          "quantity": 1,
+          "mustBeCommander": false,
+          "battlefieldCardState": "",
+          "exileCardState": "",
+          "graveyardCardState": "",
+          "libraryCardState": ""
+        },
+        {
+          "card": {
+            "name": "Evolution Witness",
+            "oracleId": "0e07f1af-5ff6-4da5-8683-aea4cc390975"
+          },
+          "zoneLocations": [
+            "B"
+          ],
+          "quantity": 1,
+          "mustBeCommander": false,
+          "battlefieldCardState": "",
+          "exileCardState": "",
+          "graveyardCardState": "",
+          "libraryCardState": ""
+        }
+      ],
+      "requires": [
+        {
+          "quantity": 2,
+          "template": {
+            "id": 57,
+            "name": "Creature with MV=0 and toughness=0",
+            "scryfallQuery": "mv=0 tou=0 t:creature"
+          },
+          "zoneLocations": [
+            "H",
+            "G"
+          ],
+          "mustBeCommander": false,
+          "battlefieldCardState": "",
+          "exileCardState": "",
+          "graveyardCardState": "",
+          "libraryCardState": ""
+        }
+      ],
+      "produces": [
+        {
+          "feature": {
+            "id": 3,
+            "name": "Infinite creature LTB"
+          },
+          "quantity": 1
+        },
+        {
+          "feature": {
+            "id": 4,
+            "name": "Infinite creature ETB"
+          },
+          "quantity": 1
+        },
+        {
+          "feature": {
+            "id": 7,
+            "name": "Infinite death triggers"
+          },
+          "quantity": 1
+        },
+        {
+          "feature": {
+            "id": 17,
+            "name": "Infinite storm count"
+          },
+          "quantity": 1
+        },
+        {
+          "feature": {
+            "id": 314,
+            "name": "Infinite proliferate"
+          },
+          "quantity": 1
+        },
+        {
+          "feature": {
+            "id": 2244,
+            "name": "Infinite +1/+1 counters on a creature"
+          },
+          "quantity": 1
+        }
+      ],
+      "identity": "GU",
+      "popularity": 17612,
+      "bracketTag": "E",
+      "easyPrerequisites": "",
+      "notablePrerequisites": "Evolution Witness has a +1/+1 counter on it.\nOne of the creatures with mana value 0 must be in your hand, with the other in your graveyard.",
+      "description": "Cast the creature with mana value 0 from your hand by paying {0}.\nInexorable Tide triggers, putting a +1/+1 counter on Evolution Witness.\nEvolution Witness triggers, returning the other creature with mana value 0 from your graveyard to your hand.\nResolve the creature spell cast in step 1.\nThe creature enters the battlefield and dies as a state-based action due to having 0 toughness.\nRepeat.",
+      "legalities": {
+        "commander": true
+      }
+    },
+    {
+      "id": "2232-3771--10",
+      "status": "OK",
+      "uses": [
+        {
+          "card": {
+            "name": "Animar, Soul of Elements",
+            "oracleId": "725880b2-1675-414f-b61b-cf6533797dbf"
+          },
+          "zoneLocations": [
+            "B"
+          ],
+          "quantity": 1,
+          "mustBeCommander": false,
+          "battlefieldCardState": "",
+          "exileCardState": "",
+          "graveyardCardState": "",
+          "libraryCardState": ""
+        },
+        {
+          "card": {
+            "name": "Cloudstone Curio",
+            "oracleId": "5cd2fd32-4da2-40eb-b003-c0b9a9ec91c1"
+          },
+          "zoneLocations": [
+            "B"
+          ],
+          "quantity": 1,
+          "mustBeCommander": false,
+          "battlefieldCardState": "",
+          "exileCardState": "",
+          "graveyardCardState": "",
+          "libraryCardState": ""
+        }
+      ],
+      "requires": [
+        {
+          "quantity": 2,
+          "template": {
+            "id": 10,
+            "name": "Creature with Morph or Megamorph",
+            "scryfallQuery": "t:creature (keyword:morph or keyword:megamorph)"
+          },
+          "zoneLocations": [
+            "H",
+            "B"
+          ],
+          "mustBeCommander": false,
+          "battlefieldCardState": "",
+          "exileCardState": "",
+          "graveyardCardState": "",
+          "libraryCardState": ""
+        }
+      ],
+      "produces": [
+        {
+          "feature": {
+            "id": 3,
+            "name": "Infinite creature LTB"
+          },
+          "quantity": 1
+        },
+        {
+          "feature": {
+            "id": 4,
+            "name": "Infinite creature ETB"
+          },
+          "quantity": 1
+        },
+        {
+          "feature": {
+            "id": 17,
+            "name": "Infinite storm count"
+          },
+          "quantity": 1
+        },
+        {
+          "feature": {
+            "id": 2244,
+            "name": "Infinite +1/+1 counters on a creature"
+          },
+          "quantity": 1
+        }
+      ],
+      "identity": "GUR",
+      "popularity": 5626,
+      "bracketTag": "E",
+      "easyPrerequisites": "",
+      "notablePrerequisites": "Animar has at least three +1/+1 counters on it.\nOne of the morph or megamorph cards must be in your hand, with the other on the battlefield.",
+      "description": "Cast the morph creature card in your hand for its morph or megamorph cost by paying {0} due to Animar.\nAnimar triggers, putting a +1/+1 counter on it.\nWhen the morph creature enters the battlefield, Cloudstone Curio triggers, returning the other morph creature from the battlefield to your hand.\nRepeat.",
+      "legalities": {
+        "commander": true
+      }
+    },
+    {
+      "id": "628-2034--5",
+      "status": "OK",
+      "uses": [
+        {
+          "card": {
+            "name": "Mikaeus, the Unhallowed",
+            "oracleId": "5d27c63e-d1ef-48af-b51d-01ebc6daeac9"
+          },
+          "zoneLocations": [
+            "B"
+          ],
+          "quantity": 1,
+          "mustBeCommander": false,
+          "battlefieldCardState": "",
+          "exileCardState": "",
+          "graveyardCardState": "",
+          "libraryCardState": ""
+        },
+        {
+          "card": {
+            "name": "Ashnod's Altar",
+            "oracleId": "4d18bcba-a346-445e-a182-6cc30b7e066d"
+          },
+          "zoneLocations": [
+            "B"
+          ],
+          "quantity": 1,
+          "mustBeCommander": false,
+          "battlefieldCardState": "",
+          "exileCardState": "",
+          "graveyardCardState": "",
+          "libraryCardState": ""
+        }
+      ],
+      "requires": [
+        {
+          "quantity": 1,
+          "template": {
+            "id": 5,
+            "name": "Persist Creature",
+            "scryfallQuery": "keyword:persist t:creature"
+          },
+          "zoneLocations": [
+            "B"
+          ],
+          "mustBeCommander": false,
+          "battlefieldCardState": "",
+          "exileCardState": "",
+          "graveyardCardState": "",
+          "libraryCardState": ""
+        }
+      ],
+      "produces": [
+        {
+          "feature": {
+            "id": 11,
+            "name": "Infinite colorless mana"
+          },
+          "quantity": 1
+        },
+        {
+          "feature": {
+            "id": 4,
+            "name": "Infinite creature ETB"
+          },
+          "quantity": 1
+        },
+        {
+          "feature": {
+            "id": 3,
+            "name": "Infinite creature LTB"
+          },
+          "quantity": 1
+        },
+        {
+          "feature": {
+            "id": 6,
+            "name": "Infinite creature sacrifice triggers"
+          },
+          "quantity": 1
+        },
+        {
+          "feature": {
+            "id": 7,
+            "name": "Infinite death triggers"
+          },
+          "quantity": 1
+        }
+      ],
+      "identity": "B",
+      "popularity": 49282,
+      "bracketTag": "S",
+      "easyPrerequisites": "",
+      "notablePrerequisites": "",
+      "description": "Activate Ashnod's Altar by sacrificing the creature with persist, adding {C}{C}.\nWhen that creature dies, its persist ability triggers, returning it from your graveyard to the battlefield with a -1/-1 counter on it.\nActivate Ashnod's Altar by sacrificing the persist creature, adding {C}{C}.\nWhen the persist creature dies, its undying ability triggers, returning it from your graveyard to the battlefield with a +1/+1 counter on it.\nRepeat.",
+      "legalities": {
+        "commander": true
+      }
+    }
+  ]
+}

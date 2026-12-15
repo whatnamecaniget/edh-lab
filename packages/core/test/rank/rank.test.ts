@@ -115,6 +115,18 @@ describe("rankCommanders: cost of the missing cards", () => {
     expect(r.breakdown.cost.score).toBeCloseTo(50 / 60);
   });
 
+  it("reports what the total counts: the top missingToPrice cards at minPricedInclusion or more", () => {
+    const r = only(rankCommanders(own(bolt), cards, edhrec, [], {}));
+    expect(r.breakdown.cost).toMatchObject({ maxPriced: 30, minInclusion: 10, missingCount: 2 });
+    const o = only(
+      rankCommanders(own(bolt), cards, edhrec, [], {}, undefined, {
+        missingToPrice: 5,
+        minPricedInclusion: 25,
+      }),
+    );
+    expect(o.breakdown.cost).toMatchObject({ maxPriced: 5, minInclusion: 25, missingCount: 1 });
+  });
+
   it("uses the price map over CompactCard.eur and estimates unknown prices at the median known price", () => {
     const prices = new Map<string, number | null>([
       [rock.oid, null],
@@ -337,6 +349,122 @@ describe("rankCommanders: combos", () => {
     const combos = [combo("two", [piece(bolt), piece(engine), piece(extra)], "R")];
     const r = only(rankCommanders(own(bolt), world, ed, combos, {}, undefined, { maxMissingComboPieces: 1 }));
     expect(r.breakdown.combos.nearCount).toBe(0);
+  });
+});
+
+// T-147: "Ready to play" must be true. The score still treats the commander as available (cost prices it),
+// but the label needs every piece owned, the commander included, no template requirement and one copy each.
+describe("rankCommanders: ready combos", () => {
+  const piece = (c: CompactCard, cmd = false) =>
+    cmd ? { name: c.name, oracleId: c.oid, commander: true as const } : { name: c.name, oracleId: c.oid };
+  const engine = mk({ name: "Engine", ci: "R", type: "Creature", eur: 4 });
+  const world = [...cards, engine];
+  const list = [...alphaList, entry(engine, 30, 0.6)];
+  const ed: EdhrecInput = { commanders: { [alpha.oid]: page(list) } };
+  const combo = (id: string, pieces: ComboInput["cards"], extra: Partial<ComboInput> = {}): ComboInput => ({
+    id,
+    cards: pieces,
+    produces: ["Infinite damage"],
+    identity: "R",
+    popularity: 100,
+    ...extra,
+  });
+  const combos = (owned: CompactCard[], cs: ComboInput[]) =>
+    only(rankCommanders(own(...owned), world, ed, cs, {})).breakdown.combos;
+
+  it("CR 903.3: a combo with your commander as a piece is ready only when you own the commander", () => {
+    const cs = [combo("c1", [piece(alpha, true), piece(bolt)])];
+    const without = combos([bolt], cs);
+    // Still complete for the score: the commander is always available to the deck you would build.
+    expect(without.completeCount).toBe(1);
+    expect(without.raw).toBeCloseTo(2);
+    expect(without.readyCount).toBe(0);
+    expect(without.complete[0]).toMatchObject({
+      ready: false,
+      missing: [],
+      have: ["Bolt"],
+      commanderToBuy: [{ oid: alpha.oid, name: "Alpha", eur: 5 }],
+      extras: [],
+    });
+    const withIt = combos([alpha, bolt], cs);
+    expect(withIt.readyCount).toBe(1);
+    expect(withIt.complete[0]).toMatchObject({ ready: true, have: ["Alpha", "Bolt"], commanderToBuy: [] });
+  });
+
+  it("CR 903.3: a near miss also names an unowned commander separately from the missing pieces", () => {
+    const cs = [combo("n1", [piece(alpha, true), piece(bolt), piece(engine)])];
+    const c = combos([bolt], cs).near[0];
+    expect(c?.missing.map((m) => m.name)).toEqual(["Engine"]);
+    expect(c?.commanderToBuy.map((m) => m.name)).toEqual(["Alpha"]);
+    expect(c?.have).toEqual(["Bolt"]);
+    expect(c?.ready).toBe(false);
+  });
+
+  it("a combo with a template requirement is not ready, and the requirement is listed", () => {
+    const cs = [
+      combo("persist", [piece(bolt), piece(engine)], {
+        requires: [{ name: "Persist Creature" }, { name: "Creature with Morph", qty: 2 }],
+      }),
+    ];
+    const c = combos([bolt, engine], cs);
+    expect(c.completeCount).toBe(1);
+    expect(c.readyCount).toBe(0);
+    expect(c.complete[0]?.ready).toBe(false);
+    expect(c.complete[0]?.extras).toEqual([
+      { kind: "template", name: "Persist Creature", qty: 1, commander: false },
+      { kind: "template", name: "Creature with Morph", qty: 2, commander: false },
+    ]);
+  });
+
+  it("CR 903.5b: a combo needing more than one copy of a card is not ready (singleton), and says how many", () => {
+    const cs = [combo("two", [{ ...piece(bolt), qty: 2 }, piece(engine)])];
+    const c = combos([bolt, engine], cs).complete[0];
+    expect(c?.ready).toBe(false);
+    expect(c?.extras).toEqual([{ kind: "copies", name: "Bolt", qty: 2 }]);
+  });
+
+  it("a requirement that must be your commander is listed with that flag", () => {
+    const cs = [
+      combo("cmdreq", [piece(bolt), piece(engine)], {
+        requires: [{ name: "Partner commander", commander: true }],
+      }),
+    ];
+    expect(combos([bolt, engine], cs).complete[0]?.extras).toEqual([
+      { kind: "template", name: "Partner commander", qty: 1, commander: true },
+    ]);
+  });
+
+  it("an unreadable requirement from the file is never ignored: the combo is not ready", () => {
+    const cs = [
+      combo("bad", [piece(bolt), piece(engine)], { requires: [{} as never, { name: 7 } as never] }),
+    ];
+    const c = combos([bolt, engine], cs).complete[0];
+    expect(c?.ready).toBe(false);
+    expect(c?.extras).toHaveLength(2);
+    expect(c?.extras.every((e) => e.kind === "template" && e.name.length > 0)).toBe(true);
+  });
+
+  it("merging variants of one piece set prefers the one with no extra requirement", () => {
+    const plain = { ...combo("plain", [piece(bolt), piece(engine)]), popularity: 5 };
+    const more = {
+      ...combo("more", [piece(engine), piece(bolt)], { requires: [{ name: "Sac outlet" }] }),
+      popularity: 9,
+    };
+    const c = combos([bolt, engine], [more, plain]);
+    expect(c.completeCount).toBe(1);
+    expect(c.complete[0]).toMatchObject({ id: "plain", ready: true, variants: 2 });
+  });
+
+  it("lists ready combos before complete ones that still need something", () => {
+    const cs = [
+      { ...combo("cmd", [piece(alpha, true), piece(bolt)]), popularity: 900 },
+      { ...combo("own", [piece(bolt), piece(engine)]), popularity: 1 },
+    ];
+    const c = combos([bolt, engine], cs);
+    expect(c.complete.map((m) => [m.id, m.ready])).toEqual([
+      ["own", true],
+      ["cmd", false],
+    ]);
   });
 });
 

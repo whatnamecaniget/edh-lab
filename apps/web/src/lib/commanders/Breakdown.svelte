@@ -1,6 +1,6 @@
 
 <script lang="ts">
-import type { CompactCard, RankedCommander } from "@edh-lab/core";
+import type { ComboExtra, ComboMatch, CompactCard, RankedCommander } from "@edh-lab/core";
 import { base } from "$app/paths";
 import { formatEur, pipsOf } from "$lib/collection-view/pipeline";
 import Button from "$lib/components/Button.svelte";
@@ -37,6 +37,44 @@ const pct = (n: number) => `${Math.round(n * 100)}%`;
 const eur = (n: number | null) => (n === null ? "no price" : formatEur(n));
 const incl = (n: number) => `${Math.round(n)}%`;
 const b = $derived(r?.breakdown);
+
+/** What "About X to finish" counts, in the owner's words (T-147): a yardstick, not the builder's list. */
+function buyExplain(rc: RankedCommander): string {
+  const c = rc.breakdown.cost;
+  const commander = rc.commander.owned
+    ? ""
+    : rc.pair
+      ? ", plus the commanders you do not own"
+      : ", plus the commander";
+  return `Counts up to ${c.maxPriced} of the most played cards on this commander's page that you do not own (in ${c.minInclusion}% of decks or more)${commander}. It is not what the deck builder would buy.`;
+}
+
+/** Short chip text for a combo that is not ready to play. */
+function notReady(c: ComboMatch): string {
+  const parts: string[] = [];
+  if (c.commanderToBuy.length) parts.push("Commander not owned");
+  if (c.missing.length) parts.push(`${c.missing.length} ${c.missing.length === 1 ? "card" : "cards"} to buy`);
+  if (c.extras.length)
+    parts.push(`${c.extras.length} extra ${c.extras.length === 1 ? "requirement" : "requirements"}`);
+  return parts.join(" · ") || "Not ready";
+}
+
+/** Everything to buy for one combo: missing pieces, then the commander. Total null if a price is unknown. */
+function toBuy(c: ComboMatch): { list: string; total: number | null } {
+  const items = [
+    ...c.missing.map((m) => ({ ...m, cmd: false })),
+    ...c.commanderToBuy.map((m) => ({ ...m, cmd: true })),
+  ];
+  const list = items.map((m) => `${m.name}${m.cmd ? " (your commander)" : ""} ${eur(m.eur)}`).join(", ");
+  const total = items.some((m) => m.eur === null) ? null : items.reduce((s, m) => s + (m.eur ?? 0), 0);
+  return { list, total };
+}
+
+function extraText(e: ComboExtra): string {
+  if (e.kind === "copies") return `${e.qty} copies of ${e.name} (a Commander deck allows one)`;
+  if (e.commander) return `your commander must be: ${e.name}`;
+  return e.qty > 1 ? `${e.qty} cards that fit: ${e.name}` : `a card that fits: ${e.name}`;
+}
 </script>
 
 <dialog bind:this={el} aria-labelledby="{uid}-t" onclose={() => (open = false)} onclick={(e) => e.target === el && (open = false)}>
@@ -69,6 +107,7 @@ const b = $derived(r?.breakdown);
 							{:else}About <strong data-testid="buy-total">{formatEur(b.cost.buyEur)}</strong> to finish{/if}
 							{#if !r.commander.owned}<br /><span class="muted">{r.pair ? 'A commander is not owned' : 'Commander not owned'}{r.commander.eur !== null ? `, ${formatEur(r.commander.eur)}` : ''}</span>{/if}
 						</p>
+						<p class="muted buyhow" data-testid="buy-explain">{buyExplain(r)}</p>
 					</div>
 				</div>
 			</header>
@@ -117,6 +156,7 @@ const b = $derived(r?.breakdown);
 
 			<div class="cols">
 				<section aria-labelledby="{uid}-own">
+					<p class="kicker">You have these</p>
 					<h3 id="{uid}-own">Owned staples</h3>
 					<p class="sub"><strong>{b.staples.owned}</strong> of {b.staples.listed} listed cards owned</p>
 					{#if b.staples.cards.length}
@@ -130,34 +170,17 @@ const b = $derived(r?.breakdown);
 					{/if}
 				</section>
 
-				<section aria-labelledby="{uid}-cmb">
-					<h3 id="{uid}-cmb">Combos</h3>
-					<p class="sub"><strong>{b.combos.completeCount}</strong> ready · {b.combos.nearCount} within two cards</p>
-					{#if b.combos.complete.length + b.combos.near.length}
-						<ul class="combos" data-testid="combo-list">
-							{#each [...b.combos.complete, ...b.combos.near].slice(0, 6) as c (c.id)}
-								<li>
-									<p class="cp">{c.pieces.join(' + ')}</p>
-									{#if c.produces.length}<p class="muted">{c.produces.slice(0, 2).join(', ')}</p>{/if}
-									<p class="cm">
-										{#if c.missing.length === 0}<Chip tone="success">Ready to play</Chip>
-										{:else}<Chip tone="warn">Missing {c.missing.map((m) => m.name).join(', ')}{c.missingEur !== null ? ` · ${formatEur(c.missingEur)}` : ''}</Chip>{/if}
-									</p>
-								</li>
-							{/each}
-						</ul>
-					{:else}
-						<p class="muted">No Commander Spellbook combos are in reach for this commander.</p>
-					{/if}
-				</section>
-
 				<section aria-labelledby="{uid}-mis">
-					<h3 id="{uid}-mis">Missing cost</h3>
+					<p class="kicker">You would need to buy</p>
+					<h3 id="{uid}-mis">Missing staples</h3>
 					<p class="sub">
-						<strong>{formatEur(b.cost.buyEur)}</strong> for the {b.cost.missingCount} most played cards you lack
+						<strong>{formatEur(b.cost.buyEur)}</strong> for the {b.cost.missingCount} most played cards you lack{r.commander.owned ? '' : r.pair ? ' and the commanders you do not own' : ' and the commander'}
 					</p>
-					{#if b.cost.cards.length}
+					{#if b.cost.cards.length || (!r.commander.owned && !r.pair)}
 						<ul class="rows" data-testid="missing-list">
+							{#if !r.commander.owned && !r.pair}
+								<li><span class="nm">{r.name} <span class="tag">commander</span></span><span class="num">{eur(r.commander.eur)}</span></li>
+							{/if}
 							{#each b.cost.cards.slice(0, 10) as c (c.oid)}
 								<li><span class="nm">{c.name}</span><span class="num">{eur(c.eur)}</span></li>
 							{/each}
@@ -170,7 +193,37 @@ const b = $derived(r?.breakdown);
 					{/if}
 				</section>
 
-				<section aria-labelledby="{uid}-fit">
+
+				<section class="wide" aria-labelledby="{uid}-cmb">
+					<h3 id="{uid}-cmb">Combos</h3>
+					<p class="sub"><strong>{b.combos.readyCount}</strong> ready to play · {b.combos.completeCount - b.combos.readyCount + b.combos.nearCount} need more</p>
+					{#if b.combos.complete.length + b.combos.near.length}
+						<ul class="combos" data-testid="combo-list">
+							{#each [...b.combos.complete, ...b.combos.near].slice(0, 6) as c (c.id)}
+								<li>
+									<p class="cp">{c.pieces.join(' + ')}</p>
+									{#if c.produces.length}<p class="muted">{c.produces.slice(0, 2).join(', ')}</p>{/if}
+									<p class="cm">
+										{#if c.ready}<Chip tone="success">Ready to play</Chip>
+										{:else}<Chip tone="warn">{notReady(c)}</Chip>{/if}
+									</p>
+									{#if !c.ready}
+										{@const buy = toBuy(c)}
+										<dl class="split" data-testid="combo-split">
+											{#if c.have.length}<div><dt>You have</dt><dd>{c.have.join(', ')}</dd></div>{/if}
+											{#if buy.list}<div><dt>You would need to buy</dt><dd>{buy.list}{buy.total !== null && c.missing.length + c.commanderToBuy.length > 1 ? ` · ${formatEur(buy.total)} in all` : ''}</dd></div>{/if}
+											{#if c.extras.length}<div><dt>Also needs</dt><dd>{c.extras.map(extraText).join('; ')}</dd></div>{/if}
+										</dl>
+									{/if}
+								</li>
+							{/each}
+						</ul>
+					{:else}
+						<p class="muted">No Commander Spellbook combos are in reach for this commander.</p>
+					{/if}
+				</section>
+
+				<section class="wide" aria-labelledby="{uid}-fit">
 					<h3 id="{uid}-fit">Cards you can play</h3>
 					<p class="sub">
 						<strong>{b.viability.nonlandPlayables}</strong> of {b.viability.minNonlandPlayables} nonland cards needed
@@ -432,6 +485,7 @@ const b = $derived(r?.breakdown);
 	}
 	.combos li {
 		display: grid;
+		align-content: start;
 		gap: 0.2rem;
 		padding: var(--space-3) 0;
 		border-top: 1px solid var(--line);
@@ -448,6 +502,54 @@ const b = $derived(r?.breakdown);
 	}
 	.cm {
 		margin: 0.15rem 0 0;
+	}
+	.kicker {
+		margin: 0 0 var(--space-1);
+		font-size: var(--text-xs);
+		font-weight: 650;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--accent);
+	}
+	.buyhow {
+		flex-basis: 100%;
+		max-width: 38rem;
+		font-size: var(--text-xs);
+	}
+	.tag {
+		margin-left: var(--space-1);
+		font-size: var(--text-xs);
+		color: var(--muted);
+	}
+	.split {
+		display: grid;
+		gap: 0.2rem;
+		margin: var(--space-2) 0 0;
+		font-size: var(--text-sm);
+	}
+	.split dt {
+		font-size: var(--text-xs);
+	}
+	.cols .wide {
+		grid-column: 1 / -1;
+	}
+	@media (min-width: 1024px) {
+		.combos {
+			grid-template-columns: 1fr 1fr;
+			gap: 0 var(--space-5);
+		}
+		.combos li:nth-child(2) {
+			border-top: 0;
+			padding-top: 0;
+		}
+	}
+	.split dt {
+		color: var(--muted);
+	}
+	.split dd {
+		margin: 0;
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 	.foot {
 		display: flex;
