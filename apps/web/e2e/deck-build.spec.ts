@@ -709,6 +709,55 @@ test("builder: an unsaved deck is not thrown away without asking", async ({ page
   await expect(page.getByLabel("Search commanders")).toBeVisible();
 });
 
+test("builder: leaving through a link asks while the deck is unsaved", async ({ page }) => {
+  await serve(page);
+  await fill(page);
+  await page.getByRole("button", { name: "New deck" }).click();
+  await pairDeck(page);
+  const dialog = page.getByRole("dialog");
+  await page.getByRole("link", { name: "Your decks (1)" }).click();
+  await expect(dialog).toContainText("not saved");
+  await page.getByRole("button", { name: "Keep editing" }).click();
+  await expect(page.getByTestId("commander-row")).toContainText("Ruby Partner");
+  await page.getByRole("link", { name: "Your decks (1)" }).click();
+  await page.getByRole("button", { name: "Discard deck" }).click();
+  await expect(page).toHaveURL(new RegExp(`${BASE}/decks/$`));
+});
+
+test("builder: closing the tab or going back with an unsaved deck prompts", async ({ page }) => {
+  await serve(page);
+  await fill(page);
+  await page.getByRole("button", { name: "New deck" }).click();
+  await pairDeck(page);
+  const prompted = page.waitForEvent("dialog");
+  await page.close({ runBeforeUnload: true });
+  const dialog = await prompted;
+  expect(dialog.type()).toBe("beforeunload");
+  await dialog.dismiss();
+});
+
+test("builder: browser back with an unsaved deck asks first", async ({ page }) => {
+  await serve(page);
+  await fill(page);
+  await page.getByRole("link", { name: "Your decks (1)" }).click();
+  await page.getByRole("link", { name: "Open Goblin pile" }).click();
+  await page.getByRole("button", { name: "New deck" }).click();
+  await pairDeck(page);
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toContainText("not saved");
+  await page.getByRole("button", { name: "Keep editing" }).click();
+  await expect(page.getByTestId("commander-row")).toContainText("Ruby Partner");
+});
+
+test("builder: deleting the open deck, then leaving, asks", async ({ page }) => {
+  await serve(page);
+  await fill(page);
+  await page.getByRole("button", { name: "Delete Goblin pile" }).click();
+  await page.getByRole("button", { name: "Delete deck" }).click();
+  await page.getByRole("link", { name: /Your decks/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("not saved");
+});
+
 test("builder: a name typed on a saved deck is kept without pressing save", async ({ page }) => {
   await serve(page);
   await fill(page);

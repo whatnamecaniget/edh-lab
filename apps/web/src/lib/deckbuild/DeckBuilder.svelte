@@ -10,6 +10,7 @@ import {
   swapCards,
 } from "@edh-lab/core";
 import { onMount, tick } from "svelte";
+import { beforeNavigate, goto, replaceState } from "$app/navigation";
 import { base } from "$app/paths";
 import { CollectionStore } from "$lib/collection/store";
 import { pipsOf } from "$lib/collection-view/pipeline";
@@ -166,7 +167,7 @@ const syncUrl = (id: string | null): void => {
     url.searchParams.delete("partner");
     url.searchParams.set("deck", id);
   } else url.searchParams.delete("deck");
-  history.replaceState(history.state, "", url);
+  replaceState(url, {});
 };
 
 const nameAfterLeaders = (): void => {
@@ -220,10 +221,24 @@ const reroll = (): void => {
 };
 
 /** Runs `leave`, which replaces the deck on screen, asking first if that would lose work. */
+const unsaved = (): boolean => !!deck && dirty && !deckId;
 const guard = (leave: () => void): void => {
-  if (deck && dirty) pendingLeave = leave;
+  if (unsaved()) pendingLeave = leave;
   else leave();
 };
+/** Links and the browser's back button ask first; closing the tab gets the browser's own prompt. */
+beforeNavigate((nav) => {
+  if (!unsaved()) return;
+  nav.cancel();
+  // Tab close, reload, full-page loads and external links: cancelling lets the browser prompt.
+  if (nav.type === "leave" || nav.willUnload || !nav.to) return;
+  const url = nav.to.url;
+  // Discard replays the navigation as a plain goto (back/forward arrive as a new entry).
+  pendingLeave = () => {
+    dirty = false;
+    void goto(url);
+  };
+});
 const discard = (): void => {
   const leave = pendingLeave;
   pendingLeave = null;
@@ -239,7 +254,7 @@ const newDeck = (): void => {
   dirty = false;
   notice = "";
   showSetup = true;
-  history.replaceState(history.state, "", location.pathname);
+  replaceState(location.pathname, {});
 };
 
 const open = (s: SavedDeck): void => {
@@ -310,6 +325,8 @@ const removeSaved = async (id: string): Promise<void> => {
     saved = await (store?.all() ?? Promise.resolve([]));
     if (deckId === id) {
       deckId = null;
+      // The deck on screen is no longer stored anywhere, so leaving it loses it.
+      if (deck) dirty = true;
       syncUrl(null);
     }
     // With nothing left the list under the deck goes away, and focus would fall to the page.
