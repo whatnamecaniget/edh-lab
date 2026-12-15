@@ -19,7 +19,7 @@ import {
   suggestUpgrades,
   type UpgradeOptions,
 } from "../../src/upgrade/index.ts";
-import { THEME_KEEP } from "../../src/upgrade/swaps.ts";
+import { PREMIUM_EUR, THEME_KEEP } from "../../src/upgrade/swaps.ts";
 import { basics, commander, mk } from "../build/fixtures.ts";
 
 // Synchronous upgrader runs: pause between tests so the worker answers vitest (see budget.test.ts).
@@ -359,12 +359,13 @@ describe("T-154: power cards and lands", () => {
 });
 
 describe("T-154: the deck's theme stays (T-152)", () => {
-  it("synergy cards leave for generic staples only down to THEME_KEEP of what the deck had", () => {
+  /** 40 theme cards (synergy 0.3) and 22 plain ones, owned; 40 generic staples at `stapleEur` that expensive decks love. */
+  function themeWorld(stapleEur: number) {
     const cmd = commander("Theme Boss", "B");
     const theme = Array.from({ length: 40 }, (_, i) => spell(`Theme ${String(i).padStart(2, "0")}`, "B", 1));
     const plain = Array.from({ length: 22 }, (_, i) => spell(`Plain ${String(i).padStart(2, "0")}`, "B", 1));
     const staples = Array.from({ length: 40 }, (_, i) =>
-      spell(`Staple ${String(i).padStart(2, "0")}`, "B", 30),
+      spell(`Staple ${String(i).padStart(2, "0")}`, "B", stapleEur),
     );
     const better = spell("Better Theme", "B", 5);
     const pool = [cmd, ...theme, ...plain, ...staples, better, ...basics()];
@@ -388,20 +389,40 @@ describe("T-154: the deck's theme stays (T-152)", () => {
     const own = [...theme, ...plain].map((c) => ({ oid: c.oid, qty: 1 }));
     const deck = buildDeck(cmd, own, pool, edhrec, {}, {}, { seed: 1 });
     const themeOids = new Set([...theme, better].map((c) => c.oid));
-    const inDeck = deck.picks.filter((p) => themeOids.has(p.card.oid)).length;
-    expect(inDeck).toBe(40);
     const r = suggestUpgrades(deck, own, pool, edhrec, {}, new Map(), {
       budgetEur: 5000,
       power: true,
       expensive,
     });
-    const cut = r.buys.filter((b) => themeOids.has(b.replaces?.oid ?? "")).length;
-    const added = r.buys.filter((b) => themeOids.has(b.card.oid)).length;
+    return {
+      inDeck: deck.picks.filter((p) => themeOids.has(p.card.oid)).length,
+      r,
+      cut: r.buys.filter((b) => themeOids.has(b.replaces?.oid ?? "")).length,
+      added: r.buys.filter((b) => themeOids.has(b.card.oid)).length,
+    };
+  }
+
+  it("cheap generic staples replace synergy cards only down to THEME_KEEP of what the deck had", () => {
+    const { inDeck, r, cut, added } = themeWorld(5);
+    expect(inDeck).toBe(40);
     // Every plain card goes first, then theme cards down to ceil(0.8 x 40) = 32; Better Theme replaces one more.
     expect(r.buys.filter((b) => b.replaces?.name.startsWith("Plain")).length).toBe(22);
     expect(inDeck - cut + added).toBe(Math.ceil(THEME_KEEP * 40));
     expect(names(r)).toContain("Better Theme");
     expect(cut).toBe(9);
+  });
+
+  it("T-152: premium generic staples (PREMIUM_EUR and more) never replace a synergy card", () => {
+    // Atraxa at 2000 EUR traded infect cards for tutors and tax engines: premium cards are extras on top of the theme.
+    const { inDeck, r, cut, added } = themeWorld(PREMIUM_EUR);
+    expect(r.buys.filter((b) => b.replaces?.name.startsWith("Plain")).length).toBe(22);
+    expect(inDeck - cut + added).toBe(40);
+    // Better Theme replaces a theme card (theme for theme is always fine); no staple does.
+    expect(cut).toBe(1);
+    for (const b of r.buys) if (b.card.name.startsWith("Staple")) expect(b.replaces?.name).toMatch(/^Plain/);
+    expect(r.stop.message).toMatch(
+      /Not bought on purpose: Staple \d\d, Staple \d\d and 16 more would each cut a card of the deck's theme\.$/,
+    );
   });
 });
 

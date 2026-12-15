@@ -32,7 +32,8 @@
  */
 
 import { COMBO_MIN_INCLUSION, type ComboLink, comboLinks } from "../build/combos.ts";
-import { lastingSource } from "../build/mana.ts";
+import { lastingSource, manaPace } from "../build/mana.ts";
+import { type CardPool, PoolCache } from "../build/pool.ts";
 import {
   fitsIdentity,
   isDeckLegal,
@@ -68,6 +69,8 @@ import {
   colourBits,
   type DeckState,
   effectiveInclusion,
+  type HoldRule,
+  heldBack,
   type InCard,
   isTheme,
   type Limits,
@@ -84,8 +87,6 @@ import {
   startState,
   worthwhile,
 } from "./swaps.ts";
-
-type CardPool = ReadonlyMap<string, CompactCard> | readonly CompactCard[];
 
 export interface UpgradeOptions {
   /** EUR to spend on cards you do not own. Default 25. */
@@ -170,6 +171,29 @@ export interface StopMoney {
   next?: { name: string; eur: number };
   /** "no-better": the sentence before ", so €X stays unspent." */
   lead?: string;
+  /** "no-better", power mode: what is not bought on purpose, said after the money (T-152). */
+  tail?: string;
+}
+
+/** "A, B and 3 more": at most MAX_NAMED names. */
+const MAX_NAMED = 2;
+function nameList(names: readonly string[]): string {
+  const shown = names.slice(0, MAX_NAMED);
+  const more = names.length - shown.length;
+  if (more > 0) return `${shown.join(", ")} and ${more} more`;
+  return shown.length <= 1 ? shown.join("") : `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`;
+}
+
+/** What power mode keeps out on purpose (heldBack), in one sentence; "" for nothing. */
+function heldText(held: readonly { c: InCard; rule: HoldRule }[]): string {
+  const names = (rule: HoldRule): string[] => held.filter((h) => h.rule === rule).map((h) => h.c.card.name);
+  const theme = names("theme");
+  const mana = names("mana");
+  const parts: string[] = [];
+  const each = (n: string[]): string => (n.length > 1 ? " each" : "");
+  if (theme.length > 0) parts.push(`${nameList(theme)} would${each(theme)} cut a card of the deck's theme`);
+  if (mana.length > 0) parts.push(`${nameList(mana)} would${each(mana)} replace a steadier mana source`);
+  return parts.length > 0 ? `Not bought on purpose: ${parts.join("; ")}.` : "";
 }
 
 /** EUR as the app shows it: "€1,918.34" (en-IE). */
@@ -178,7 +202,10 @@ const euro = (x: number): string =>
 
 function moneyText(m: StopMoney): string {
   const left = Math.max(0, Math.round(m.leftEur * 100) / 100);
-  if (m.lead !== undefined) return `${m.lead}${left > 0 ? `, so ${euro(left)} stays unspent` : ""}.`;
+  if (m.lead !== undefined) {
+    const tail = left > 0 && m.tail ? ` ${m.tail}` : "";
+    return `${m.lead}${left > 0 ? `, so ${euro(left)} stays unspent` : ""}.${tail}`;
+  }
   if (m.next && Math.round(m.next.eur * 100) > Math.round(left * 100)) {
     return `The next card worth buying, ${m.next.name}, costs ${euro(m.next.eur)}; ${euro(left)} is left.`;
   }
@@ -230,15 +257,28 @@ const SMALL_BUDGET_EUR = 50;
 /** Safety bound on those runs' steps; the enumeration is the same for every budget, so the bound is too. */
 const MAX_SMALL_STEPS = 4000;
 
-/** Nonbasic lands legal in Commander, worked out once per card pool. */
-const landsByPool = new WeakMap<object, CompactCard[]>();
-function nonbasicLands(key: CardPool, pool: readonly CompactCard[]): CompactCard[] {
-  let out = landsByPool.get(key);
-  if (!out) {
-    out = pool.filter((c) => isLand(c) && !isBasicLand(c) && isDeckLegal(c));
-    landsByPool.set(key, out);
-  }
-  return out;
+/** What planUpgrades needs of a card pool, worked out once per pool (T-152: and again if it changes). */
+interface PoolIndex {
+  pool: readonly CompactCard[];
+  byOid: ReadonlyMap<string, CompactCard>;
+  /** Nonbasic lands legal in Commander, worked out on first use. */
+  lands?: CompactCard[];
+}
+
+const indexes = new PoolCache<PoolIndex>();
+
+/** The pool as a list and by oracle id (a map pool is its own index). */
+const poolIndex = (cards: CardPool): PoolIndex =>
+  indexes.get(cards, (list) => ({
+    pool: list,
+    byOid: Array.isArray(cards)
+      ? new Map(list.map((c) => [c.oid, c]))
+      : (cards as ReadonlyMap<string, CompactCard>),
+  }));
+
+function nonbasicLands(index: PoolIndex): CompactCard[] {
+  index.lands ??= index.pool.filter((c) => isLand(c) && !isBasicLand(c) && isDeckLegal(c));
+  return index.lands;
 }
 
 const round = (x: number, d: number): number => Math.round(x * 10 ** d) / 10 ** d;
@@ -362,16 +402,14 @@ export function planUpgrades(
   const power = opts.power === true;
   const tags: Record<BuildRole, readonly string[]> = { ...DEFAULT_ROLE_TAGS, ...opts.roleTags };
   const roleOf = roleIndex(roles, tags);
+  const index = poolIndex(cards);
+  const { pool, byOid: poolByOid } = index;
   const listed = mergeList(
     deck.commanders,
     edhrec,
     power ? opts.expensive : undefined,
     finite(opts.expensiveWeight) ? opts.expensiveWeight : 1,
   );
-  const pool: readonly CompactCard[] = Array.isArray(cards)
-    ? (cards as readonly CompactCard[])
-    : [...(cards as ReadonlyMap<string, CompactCard>).values()];
-  const poolByOid = new Map(pool.map((c) => [c.oid, c]));
   const qty = new Map<string, number>();
   for (const e of collection) qty.set(e.oid, (qty.get(e.oid) ?? 0) + e.qty);
   const owned = new Set([...qty].filter(([, n]) => n > 0).map(([oid]) => oid));
@@ -405,7 +443,7 @@ export function planUpgrades(
   if (power) {
     offPage.push(...powerCardsFor(pool, deck.colourIdentity));
     if (lands && deck.colourIdentity.length >= 2) {
-      for (const c of nonbasicLands(cards, pool)) {
+      for (const c of nonbasicLands(index)) {
         if (!fitsIdentity(c, deck.colourIdentity)) continue;
         // Only lands that tap alone for the colours they name (CR 605.1a): no {1} filters, energy or "any color".
         if (
@@ -455,6 +493,7 @@ export function planUpgrades(
       searches: searchesForBasic(c),
       need: minGain,
       lasting: lastingSource(c, roles),
+      pace: manaPace(c),
       theme: isTheme(l, land),
     };
     if (strong) {
@@ -548,10 +587,14 @@ export function planUpgrades(
   const extend = (o: Run, budgetCents: number, maxLen: number): void => {
     while (!o.done && o.steps.length < maxLen && (o.cents[o.steps.length] ?? 0) <= budgetCents) {
       const limit = o.tiers[o.tier] ?? Number.POSITIVE_INFINITY;
+      // A cheap-first run looks only at what the money left can pay for: a dearer next step would not fit this
+      // budget anyway, and the run goes on from here for a larger one (the steps do not depend on the budget).
+      const left = (budgetCents - (o.cents[o.steps.length] ?? 0)) / 100;
       const s =
         o.score === cheapFirst
-          ? cheapestSwap(o.state, engine, byPrice, buyable, valid)
+          ? cheapestSwap(o.state, engine, byPrice, buyable, valid, left)
           : bestSwap(o.state, engine, candidates, (c) => buyable(c) && c.eur <= limit, o.score, valid);
+      if (s === "beyond") return;
       if (!s) {
         if (o.tier < o.tiers.length - 1) o.tier += 1;
         else o.done = true;
@@ -712,12 +755,16 @@ export function planUpgrades(
           message: `Nothing else this budget can buy is clearly better. With more money, other swaps add more, such as ${extra.join(", ")}.`,
         };
       }
-      // Unspent money is fine when nothing is worth it (owner, 2026-12-09): say how much and why.
+      // Unspent money is fine when nothing is worth it (owner, 2026-12-09): say how much and why, and what the
+      // deck keeps on purpose (T-152).
+      const held = heldBack(st, engine, candidates, buyable).filter((h) => valid(h.c, h.out));
+      const tail = heldText(held);
       const money: StopMoney = {
         leftEur: Math.max(0, Math.round(budgetEur * 100) - spentCents) / 100,
         lead: power
           ? "Nothing else is clearly better than a card in the deck, at any price"
           : "Nothing else on the commander's EDHREC page is clearly better than a card in the deck",
+        ...(tail ? { tail } : {}),
       };
       return { kind: "no-better", message: moneyText(money), money };
     }

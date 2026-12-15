@@ -90,17 +90,18 @@ const partnerB = card({
   img: "https://cards.scryfall.io/normal/front/test/pb.jpg",
 });
 const forest = card({ oid: "basic-G", name: "Forest", type: "Basic Land — Forest", ci: "G", eur: 0.05 });
-// T-149: two power cards (both Game Changers) that the commander's page does not list.
-const vault = card({
-  oid: "power-vault",
-  name: "Mana Vault",
-  mc: "{1}",
-  mv: 1,
-  type: "Artifact",
+// T-149: two power cards that the commander's page does not list. T-152: fast mana (Mana Vault) is no power card
+// any more (T-157's Forge games), so the Game Changer here is an engine.
+const ring = card({
+  oid: "power-ring",
+  name: "The One Ring",
+  mc: "{4}",
+  mv: 4,
+  type: "Legendary Artifact",
   eur: 61.85,
   gc: true,
   rank: 150,
-  img: "https://cards.scryfall.io/normal/front/test/vault.jpg",
+  img: "https://cards.scryfall.io/normal/front/test/ring.jpg",
 });
 const swat = card({
   oid: "power-swat",
@@ -114,7 +115,7 @@ const swat = card({
   rank: 400,
   img: "https://cards.scryfall.io/normal/front/test/swat.jpg",
 });
-const world = [cmdr, partnerA, partnerB, ...reds, tower, ...basics, forest, vault, swat];
+const world = [cmdr, partnerA, partnerB, ...reds, tower, ...basics, forest, ring, swat];
 
 const roles = {
   ramp: [...reds.slice(0, 14).map((c) => c.oid), tower.oid],
@@ -130,14 +131,14 @@ const edhrec = {
       n: 3,
       deckCount: 5000,
       themes: ["Goblins"],
-      cards: [...reds.map((c, i) => [c.oid, Math.max(2, 85 - i), i < 12 ? 0.4 : 0.05]), [tower.oid, 60, 0.1]],
+      cards: [...reds.map((c, i) => [c.oid, Math.max(2, 85 - i), i < 12 ? 0.4 : 0]), [tower.oid, 60, 0.1]],
     },
     // Pair key: the two oracle ids sorted and joined by "+" (see packages/core/src/rank/pair.ts).
     [`${partnerA.oid}+${partnerB.oid}`]: {
       n: 9,
       deckCount: 900,
       themes: ["Value"],
-      cards: [...reds.map((c, i) => [c.oid, Math.max(2, 80 - i), i < 12 ? 0.4 : 0.05])],
+      cards: [...reds.map((c, i) => [c.oid, Math.max(2, 80 - i), i < 12 ? 0.4 : 0])],
     },
   },
 };
@@ -279,11 +280,11 @@ test("T-149: a big budget lists its upgrades with what each replaces, the price 
   await page.getByRole("button", { name: "Build again" }).click();
   const rows = page.getByTestId("upgrade-row");
   await expect(rows.first()).toBeVisible();
-  await expect(page.getByTestId("upgrades")).toContainText("Mana Vault");
+  await expect(page.getByTestId("upgrades")).toContainText("The One Ring");
   await expect(page.getByTestId("upgrades")).toContainText("Deflecting Swat");
-  await expect(rows.filter({ hasText: "Mana Vault" })).toContainText(/replaces Red Card \d\d €61\.85/);
+  await expect(rows.filter({ hasText: "The One Ring" })).toContainText(/replaces Red Card \d\d €61\.85/);
   // A power card says what it is in a few words.
-  await expect(rows.filter({ hasText: "Mana Vault" })).toContainText("Fast mana. Game Changer.");
+  await expect(rows.filter({ hasText: "The One Ring" })).toContainText("Card engine. Game Changer.");
   await expect(rows.filter({ hasText: "Deflecting Swat" })).toContainText("Cheap interaction.");
   await expect(page.getByTestId("upgrades")).toContainText("Price only decides what fits the budget.");
   await expect(page.getByTestId("upgrades")).not.toContainText("left out on purpose");

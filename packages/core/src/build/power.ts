@@ -21,9 +21,9 @@ import type { BuiltDeck } from "./types.ts";
 export type PowerGroup = "fastMana" | "tutors" | "interaction" | "engines" | "protection";
 
 export const POWER_CARDS: Readonly<Record<PowerGroup, readonly string[]>> = {
-  // Fast mana: a turn or two ahead from the first turns, in any deck. Ancient Tomb is a land. Chrome Mox
-  // and Mox Diamond are left off: each costs a card from hand, and the goldfish cannot play them.
-  fastMana: ["Sol Ring", "Arcane Signet", "Mana Vault", "Grim Monolith", "Ancient Tomb"],
+  // Fast mana that lasts and costs nothing but its mana: in almost every deck at any budget. The rest of the
+  // fast mana (FAST_MANA) is no power card: in Forge it lost games (T-157), so it competes on its page alone.
+  fastMana: ["Sol Ring", "Arcane Signet"],
   // Tutors: find the best card (a combo piece, a wipe, the protection) for little mana.
   // The narrow ones count only when the deck has enough to find (TUTOR_TARGETS); Gamble's random discard
   // keeps it off the list.
@@ -87,8 +87,38 @@ export function powerGroup(card: CompactCard): PowerGroup | undefined {
   return undefined;
 }
 
-/** Fast mana on the power list (Sol Ring, Mana Vault, Chrome Mox, Ancient Tomb, ...). */
-export const isFastMana = (card: CompactCard): boolean => POWER_CARDS.fastMana.includes(card.name);
+/**
+ * Fast mana that pays for its speed with a card (the moxen, Lotus Petal, the Spirit Guides), with life (Mana
+ * Vault, Ancient Tomb) or with later turns (rocks that do not untap). T-157: in Forge, the 500 EUR decks of Edgar
+ * Markov and Atraxa with eight of these cards in place of their weakest ramp won about 8 points less (both 95 %
+ * intervals below zero), and the goldfish cannot play the moxen. So these cards are never power cards (not even as
+ * Game Changers): no quality floor, no "Fast mana" reason, no protection from leaving. They compete like any other
+ * card, on the commander's page and on what its expensive decks play (Krenko's play Ancient Tomb in 67 %), and in
+ * power mode they never replace a mana source the goldfish plays (upgrade/swaps.ts). Mana Crypt and Jeweled Lotus
+ * are banned; the legality check drops them.
+ */
+export const FAST_MANA: readonly string[] = [
+  "Mana Vault",
+  "Grim Monolith",
+  "Basalt Monolith",
+  "Ancient Tomb",
+  "Chrome Mox",
+  "Mox Diamond",
+  "Mox Opal",
+  "Mox Amber",
+  "Lotus Petal",
+  "Gemstone Caverns",
+  "Lion's Eye Diamond",
+  "Simian Spirit Guide",
+  "Elvish Spirit Guide",
+  "Mana Crypt",
+  "Jeweled Lotus",
+];
+
+const FAST_MANA_NAMES: ReadonlySet<string> = new Set(FAST_MANA);
+
+/** Fast mana that is bought only on its page (FAST_MANA): Mana Vault, Chrome Mox, Ancient Tomb, ... */
+export const isFastMana = (card: CompactCard): boolean => FAST_MANA_NAMES.has(card.name);
 
 /** The front face's type line (a double-faced card joins its faces with " // "). */
 const frontTypeLine = (card: CompactCard): string => card.type.split(" // ")[0] ?? card.type;
@@ -117,8 +147,12 @@ export const GC_MIN_INCLUSION = 5;
 
 const POWER_NAMES: ReadonlySet<string> = new Set(Object.values(POWER_CARDS).flat());
 
-/** On the power list, or a Game Changer the commander's page plays (`inclusion` in %, undefined: not listed). */
+/**
+ * On the power list, or a Game Changer the commander's page plays (`inclusion` in %, undefined: not listed).
+ * Fast mana (FAST_MANA) never is, Game Changer or not (T-157, T-152).
+ */
 export function isPowerCard(card: CompactCard, inclusion: number | undefined): boolean {
+  if (isFastMana(card)) return false;
   return POWER_NAMES.has(card.name) || (card.gc === true && (inclusion ?? 0) >= GC_MIN_INCLUSION);
 }
 

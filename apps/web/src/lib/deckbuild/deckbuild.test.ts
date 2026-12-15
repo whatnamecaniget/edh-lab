@@ -141,6 +141,43 @@ describe("swap suggestions", () => {
     expect(suggestSwaps(deck, { ...ctx(deck, 5), edhrec: { commanders: {} } })).toEqual([]);
   });
 
+  it("T-152: a card Tagger tags ramp that makes no lasting mana (a ritual) never stands in for ramp at its minimum", () => {
+    const ritual = card({
+      oid: "ritual",
+      name: "Test Ritual",
+      type: "Instant",
+      mc: "{R}",
+      mv: 1,
+      text: "Add {R}{R}{R}.",
+      eur: 0.5,
+    });
+    const base = generate(cmdr, params, inputs);
+    // Ramp sits at its minimum, and the ramp cards are the deck's weakest.
+    const roles2: RolesInput = { ...roles, ramp: [...(roles.ramp ?? []), ritual.oid] };
+    const deck: BuiltDeck = {
+      ...base,
+      picks: base.picks.map((p) => (p.roles.includes("ramp") ? { ...p, inclusion: 0, synergy: 0 } : p)),
+      roles: base.roles.map((r) => (r.role === "ramp" ? { ...r, count: r.min } : r)),
+    };
+    const e: EdhrecInput = {
+      commanders: {
+        cmd: {
+          ...(edhrec.commanders.cmd as EdhrecInput["commanders"][string]),
+          cards: [[ritual.oid, 99, 0.5]],
+        },
+      },
+    };
+    const s = suggestSwaps(deck, {
+      ...ctx(deck, 50),
+      cards: new Map([...cards, [ritual.oid, ritual]]),
+      edhrec: e,
+      roles: roles2,
+    });
+    const r = s.find((x) => x.card.oid === ritual.oid);
+    // It may replace a card with no role at its minimum, never a ramp card.
+    expect(r?.out.roles ?? []).not.toContain("ramp");
+  });
+
   it("T-149: never suggests cutting an upgrade, a combo piece or a power card", () => {
     const base = generate(cmdr, params, inputs);
     const ring = card({

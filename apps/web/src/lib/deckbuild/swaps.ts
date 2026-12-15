@@ -4,6 +4,7 @@ import {
   type BuildRole,
   type BuiltDeck,
   type CompactCard,
+  cleanRoles,
   DEFAULT_ROLE_TAGS,
   type EdhrecInput,
   edhrecPagesFor,
@@ -39,8 +40,13 @@ const MARGIN = 0.08;
 const score = (inclusion: number | undefined, synergy: number | undefined): number =>
   (inclusion ?? 0) / 100 + 0.5 * Math.max(0, synergy ?? 0);
 
-function rolesOf(oid: string, roles: RolesInput): BuildRole[] {
-  return BUILD_ROLES.filter((r) => DEFAULT_ROLE_TAGS[r].some((t) => roles[t]?.includes(oid)));
+/**
+ * A card's roles as the builder reads them (cleanRoles): Tagger's ramp tag on Mana Drain, rituals, altars or
+ * one-shot Treasure does not make them ramp (T-152), so they never stand in for a ramp card at its minimum.
+ */
+function rolesOf(card: CompactCard, roles: RolesInput): BuildRole[] {
+  const tagged = BUILD_ROLES.filter((r) => DEFAULT_ROLE_TAGS[r].some((t) => roles[t]?.includes(card.oid)));
+  return cleanRoles(tagged, false, card);
 }
 
 /**
@@ -102,7 +108,7 @@ export function suggestSwaps(deck: BuiltDeck, ctx: SwapContext): SwapSuggestion[
   for (const c of candidates) {
     if (out.length >= (ctx.limit ?? 8)) break;
     if (!c.owned && (c.card.eur ?? Number.POSITIVE_INFINITY) > budget) continue;
-    const cRoles = rolesOf(c.card.oid, ctx.roles);
+    const cRoles = rolesOf(c.card, ctx.roles);
     const target = weak.find(({ p, s }) => {
       if (used.has(p.card.oid) || s + MARGIN > c.s) return false;
       return p.roles.every((r) => {

@@ -3,13 +3,16 @@
  * so the builder and the goldfish agree. Tagger's `ramp` tag also covers cards that make no lasting mana for
  * you; those are recognised by their Oracle text. The rule: a card keeps the ramp role unless it is known
  * not to make lasting mana. A card neither the profile nor these patterns can read keeps Tagger's tag.
- * - lasting: the profile reads a rock or a dork that taps for mana every turn, land ramp or extra land drops;
+ * - lasting: the profile reads a rock or a dork that taps for mana every turn, land ramp or extra land drops,
+ *   or a permanent that makes a Treasure every turn by itself (T-152: Smothering Tithe, Tireless Provisioner
+ *   and Black Market Connections, which the goldfish plays as one mana a turn, so builder and goldfish agree);
  * - burst: known not to make lasting mana (CR 605.1a mana abilities that use the card or another permanent
  *   up, CR 111.10a Treasure): mana once (rituals and other instants and sorceries that add mana, Lotus
- *   Petal, the Spirit Guides, Mana Vault and Basalt Monolith, which do not untap for free, mana when it
- *   enters), Treasure, Gold and Eldrazi Spawn or Scion makers (Smothering Tithe, Storm-Kiln Artist),
- *   sacrifice outlets that make mana (Ashnod's Altar, Skirk Prospector), and removal that gives the
- *   opponent a land (Path to Exile, Imprisoned in the Moon);
+ *   Petal, the Spirit Guides, Mana Vault and Grim and Basalt Monolith, which do not untap for free: paying to
+ *   untap them makes no mana, mana when it enters), Treasure, Gold and Eldrazi Spawn or Scion made once or on
+ *   events the deck must supply (Galazeth Prismari, Storm-Kiln Artist, Pitiless Plunderer; Bootleggers' Stash
+ *   turns a land's mana into a Treasure, no mana more), sacrifice outlets that make mana (Ashnod's Altar, Skirk
+ *   Prospector), and removal that gives the opponent a land (Path to Exile, Imprisoned in the Moon);
  * - unread: anything else: mana "for each Elf" (Priest of Titania), triggered or doubled mana (Lotus Cobra,
  *   Utopia Sprawl, Mana Reflection), activated land searches (Wayfarer's Bauble), counters (Everflowing
  *   Chalice, Runaway Steam-Kin), tapping creatures (Springleaf Drum). Lands are left to the land rules.
@@ -116,10 +119,11 @@ function classify(card: CompactCard, lines: readonly string[]): ManaKind {
   if (isLand(card)) return "unread";
   const p = profileCard(card, WUBRG, []);
   if ((p.rampLands?.battlefield ?? 0) > 0 || (p.extraLandDrops ?? 0) > 0) return "lasting";
-  // Treasure is spent once and needs something to make more: no lasting source, though Smothering Tithe's
-  // hand model gives the goldfish one a turn. A card with its own "{T}: Add" (Savvy Profiteer) is one.
+  // A Treasure is spent once, but a card the goldfish plays as mana every turn makes a new one each turn
+  // (T-152): Smothering Tithe's and Tireless Provisioner's profiles give one mana a turn. Other Treasure makers
+  // need something to make more: no lasting source. A card with its own "{T}: Add" (Savvy Profiteer) is one.
+  if (p.mana && !p.mana.once) return "lasting";
   const tokens = !repeatableMana(lines) && lines.some((l) => ONE_SHOT_TOKENS.test(l));
-  if (p.mana && !p.mana.once && !tokens) return "lasting";
   const gives = lines.filter(givesLand);
   if (lines.some((l) => !gives.includes(l) && LAND_RAMP.test(l))) return "unread";
   if (p.mana?.once || tokens || gives.length > 0 || oneShotText(card, lines)) return "burst";
@@ -140,6 +144,21 @@ function reading(card: CompactCard): Reading {
 }
 
 export const manaKind = (card: CompactCard): ManaKind => reading(card).kind;
+
+/**
+ * How soon a mana source the goldfish plays (manaKind "lasting"; lands never) makes mana, as its profile reads
+ * it: 2 the turn it enters (a Talisman, Nature's Lore's untapped Forest), 1 a turn later (a dork, a rock or a
+ * land that enters tapped, extra land drops), 0 not a source the goldfish plays (a mox, Mana Echoes). In power
+ * mode a card leaves only for one at least as quick (T-152), so the deck stays as fast as the goldfish
+ * measured it.
+ */
+export function manaPace(card: CompactCard): 0 | 1 | 2 {
+  if (isLand(card) || reading(card).kind !== "lasting") return 0;
+  const p = profileCard(card, WUBRG, []);
+  if (p.mana && !p.mana.once) return p.mana.sick ? 1 : 2;
+  if (p.rampLands && p.rampLands.battlefield > 0) return p.rampLands.tapped ? 1 : 2;
+  return 1;
+}
 
 /**
  * A lasting mana source, which in power mode leaves only for another one (upgrade/swaps.ts): what the goldfish
