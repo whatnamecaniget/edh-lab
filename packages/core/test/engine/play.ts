@@ -14,6 +14,8 @@ export interface GameStats {
   turns: number;
   steps: number;
   end: string;
+  /** Why each player who left the game left. */
+  eliminations: string[];
   refusals: number;
   manualWindows: number;
 }
@@ -66,19 +68,17 @@ export function playGame(seed: number, mode: engine.RuleMode = "strict"): GameSt
     s.phase === "ended"
       ? s.result?.winner === null
         ? "draw"
-        : (s.left.find((l) => l)?.reason ?? "won")
+        : "won"
       : steps >= STEP_CAP
         ? "step cap"
         : "turn cap";
-  const reasons = s.left
-    .filter((l) => l)
-    .map((l) => l?.reason)
-    .join("+");
+  const eliminations = s.left.filter((l) => l !== null).map((l) => l?.reason ?? "");
   return {
     seed,
     turns: s.turn?.turn.number ?? 0,
     steps,
-    end: s.phase === "ended" ? `won (${reasons})` : end,
+    end,
+    eliminations,
     refusals,
     manualWindows,
   };

@@ -166,6 +166,14 @@ export function concreteIntents(rng: Rng, state: GameState, seat: number): Inten
       })),
     });
     out.push({ type: "declareAttackers", attackers: [] });
+    // Everything attacks, each at a random target: keeps games moving towards an end.
+    out.push({
+      type: "declareAttackers",
+      attackers: L.attack.candidates.map((c) => ({
+        card: c.card,
+        target: c.targets[rng.int(c.targets.length)] ?? { player: 0 },
+      })),
+    });
   }
   if (L.block) {
     const chosen = pickSome(rng, L.block.candidates, 0, L.block.candidates.length);

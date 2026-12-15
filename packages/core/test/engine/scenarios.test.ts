@@ -365,6 +365,38 @@ describe("combat across a 4-player table", () => {
   });
 });
 
+describe("commander dies in combat", () => {
+  it("CR 704.5g, 903.9a: a commander destroyed by combat damage may go to the command zone", () => {
+    let s = keepAll(
+      create(
+        [
+          customSeat("Isamaru, Hound of Konda", [], "Plains", "Ana"),
+          customSeat("Akroma, Angel of Wrath", ["Grizzly Bears"], "Plains", "Ben"),
+        ],
+        { skipDeckValidation: true },
+      ),
+    );
+    s = rig(s, 0, "battlefield", ["Isamaru, Hound of Konda"]);
+    s = rig(s, 1, "battlefield", ["Grizzly Bears"]);
+    s = passUntil(s, (x) => x.turn?.awaiting?.kind === "declareAttackers");
+    const isamaru = id(s, 0, "battlefield", "Isamaru, Hound of Konda");
+    s = act(s, 0, { type: "declareAttackers", attackers: [{ card: isamaru, target: { player: 1 } }] });
+    s = passUntil(s, (x) => x.turn?.awaiting?.kind === "declareBlockers");
+    s = act(s, 1, {
+      type: "declareBlockers",
+      blockers: [{ card: id(s, 1, "battlefield", "Grizzly Bears"), attackers: [isamaru] }],
+    });
+    s = passUntil(s, (x) => x.decisions.length > 0, 20);
+    expect(ids(s, 0, "graveyard", "Isamaru, Hound of Konda").length).toBe(1);
+    const d = s.decisions.find((x) => x.kind === "commanderZone");
+    expect(d).toMatchObject({ seat: 0, from: "graveyard", cr: "903.9a" });
+    s = act(s, 0, { type: "answerDecision", decision: d?.id, answer: { move: true } });
+    expect(ids(s, 0, "command", "Isamaru, Hound of Konda").length).toBe(1);
+    // Answered once: the option isn't offered again (CR 704.6d "since the last check").
+    expect(s.decisions.some((x) => x.kind === "commanderZone")).toBe(false);
+  });
+});
+
 describe("decisions", () => {
   it("CR 704.5j: the legend rule lets the controller choose which one to keep", () => {
     let s = keepAll(
@@ -420,6 +452,13 @@ describe("leaving, undo, modes", () => {
     s = act(s, 3, { type: "concede" });
     expect(s.phase).toBe("ended");
     expect(s.result).toMatchObject({ winner: 0 });
+  });
+
+  it("CR 104.3a: a concession can't be undone", () => {
+    let s = keepAll(four());
+    s = act(s, 3, { type: "concede" });
+    expect(s.history).toEqual([]);
+    expect(err(s, 0, { type: "requestUndo" }).code).toBe("undo");
   });
 
   it("undo needs every player still in the game to agree (T-141 undo underneath)", () => {

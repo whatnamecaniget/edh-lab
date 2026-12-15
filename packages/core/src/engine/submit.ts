@@ -416,7 +416,9 @@ function snapshotOf(g: GameState): GameSnapshot {
 
 function record(c: Ctx, before: GameState, label: string): void {
   const n = addedEntries(before.table, c.g.table);
-  if (n === null) {
+  // CR 104.3a, 800.4a: a player leaving (conceding or losing) can't be taken back.
+  const someoneLeft = c.g.left.some((l, i) => l !== null && before.left[i] === null);
+  if (n === null || someoneLeft) {
     set(c, { history: [] });
     return;
   }

@@ -251,8 +251,27 @@ export function reconcile(c: Ctx): void {
   }
   if (!changed && Object.keys(g.permanents).length !== Object.keys(next).length) changed = true;
   if (changed) set(c, { permanents: next, tick });
+  foldDamageCounters(c);
   reconcileStack(c);
   reconcileCombat(c);
+}
+
+/**
+ * The table has no damage field: by hand, damage is marked with "damage" counters (and "deathtouch" for damage
+ * from a deathtouch source). The engine moves them into its own record (CR 120.3e), cleared in cleanup.
+ */
+function foldDamageCounters(c: Ctx): void {
+  for (const card of battlefield(c.g.table)) {
+    const dmg = card.counters.damage ?? 0;
+    const dt = card.counters.deathtouch ?? 0;
+    if (dmg === 0 && dt === 0) continue;
+    if (dmg > 0)
+      tbl(c, { type: "counter", target: { card: card.id }, kind: "damage", delta: -dmg }, card.controller);
+    if (dt > 0)
+      tbl(c, { type: "counter", target: { card: card.id }, kind: "deathtouch", delta: -dt }, card.controller);
+    const rec = info(c.g, card.id);
+    if (rec) setInfo(c, card.id, { damage: rec.damage + dmg, deathtouched: rec.deathtouched || dt > 0 });
+  }
 }
 
 function reconcileStack(c: Ctx): void {

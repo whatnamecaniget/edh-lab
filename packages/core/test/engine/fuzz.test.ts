@@ -1,24 +1,38 @@
 /**
  * RANDOM-LEGAL-PLAY FUZZ: a bot picks uniformly among the legal intents of whoever must act, in seeded
  * 4-player games of real 99-card Commander decks, to the end or a turn cap. After every step: invariants.
- * ENGINE_FUZZ=<games> runs more games (the docs' numbers come from ENGINE_FUZZ=100).
+ * ENGINE_FUZZ=<games> runs more games, ENGINE_FUZZ_TURNS=<turns> sets the cap (docs: 100 games, 80 turns).
  */
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { type GameStats, playGame } from "./play.ts";
 
 const GAMES = Number(process.env.ENGINE_FUZZ ?? 6);
+const seeds = Array.from({ length: GAMES }, (_, i) => i + 1);
+const stats: GameStats[] = [];
 
 describe("engine fuzz: random legal play", () => {
-  it(`plays ${GAMES} seeded 4-player games of real decks with every invariant after every step`, () => {
-    const stats: GameStats[] = [];
-    for (let seed = 1; seed <= GAMES; seed++) stats.push(playGame(seed));
+  it.each(seeds)(
+    "game %i: every invariant holds after every step, no deadlock, no engine error",
+    (seed) => {
+      const g = playGame(seed);
+      stats.push(g);
+      expect(g.steps).toBeGreaterThan(0);
+    },
+    300_000,
+  );
+
+  afterAll(() => {
+    if (stats.length === 0) return;
     const avg = (f: (g: GameStats) => number) =>
       (stats.reduce((a, g) => a + f(g), 0) / stats.length).toFixed(1);
     const ends: Record<string, number> = {};
-    for (const g of stats) ends[g.end] = (ends[g.end] ?? 0) + 1;
+    const left: Record<string, number> = {};
+    for (const g of stats) {
+      ends[g.end] = (ends[g.end] ?? 0) + 1;
+      for (const r of g.eliminations) left[r] = (left[r] ?? 0) + 1;
+    }
     console.log(
-      `games ${stats.length}: avg turns ${avg((g) => g.turns)}, avg steps ${avg((g) => g.steps)}, avg refusals ${avg((g) => g.refusals)}, avg manual windows ${avg((g) => g.manualWindows)}\nends ${JSON.stringify(ends)}`,
+      `games ${stats.length}: avg turns ${avg((g) => g.turns)}, avg steps ${avg((g) => g.steps)}, avg refusals ${avg((g) => g.refusals)}, avg manual windows ${avg((g) => g.manualWindows)}\nends ${JSON.stringify(ends)}\neliminations ${JSON.stringify(left)}`,
     );
-    expect(stats.length).toBe(GAMES);
-  }, 600_000);
+  });
 });

@@ -201,8 +201,9 @@ export function checkSba(c: Ctx): boolean {
       did = true;
     }
   }
-  // Marks "since the last check" as checked, so a commander left in the graveyard isn't asked about again.
-  set(c, { commandersSeen: commandersInGraveyardOrExile(c.g) });
+  // "Since the last check" (CR 704.6d): commanders this check saw are now seen; one put there by this very
+  // check (a commander destroyed just now) has a new id and is asked about at the next check.
+  set(c, { commandersSeen: view.cards.map((x) => Number(x.id)) });
   return did;
 }
 

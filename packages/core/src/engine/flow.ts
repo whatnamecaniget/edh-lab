@@ -89,6 +89,7 @@ export function handleTurnEvents(c: Ctx, events: readonly turn.TurnEvent[]): voi
       case "stepStart":
         if (e.step === "upkeep" || e.step === "end" || e.step === "beginCombat" || e.step === "draw")
           fireTriggers(c, { kind: "step", step: e.step, active: seatOf(e.player) });
+        if (e.step === "main" && e.precombatMain) sagaLore(c, seatOf(e.player));
         break;
       case "skipped":
         if (e.what === "draw" && e.rule !== "500.11")
@@ -112,6 +113,33 @@ export function handleTurnEvents(c: Ctx, events: readonly turn.TurnEvent[]): voi
       default:
         break;
     }
+  }
+}
+
+/** CR 714.3b: as the precombat main phase begins, the active player puts a lore counter on each Saga. */
+function sagaLore(c: Ctx, seat: number): void {
+  if (c.g.ruleMode === "off" || !isLiving(c.g, seat)) return;
+  for (const card of c.g.table.players[seat]?.zones.battlefield ?? []) {
+    if (card.controller !== seat || card.faceDown) continue;
+    const data = cardData(c.g, card);
+    if (!data) continue;
+    const face = info(c.g, card.id)?.face ?? 0;
+    const ch = characteristics(data, card, face);
+    if (!ch.subtypes.includes("Saga")) continue;
+    tbl(c, { type: "counter", target: { card: card.id }, kind: "lore", delta: 1 }, seat);
+    const lore = locate(c.g.table, card.id)?.card.counters.lore ?? 0;
+    const roman = ["I", "II", "III", "IV", "V", "VI"][lore - 1] ?? String(lore);
+    const line = ch.lines.find((l) => new RegExp(`^(?:[IVX]+, )*${roman}\\b`).test(l));
+    if (!line) continue;
+    addDecision(c, {
+      kind: "manual",
+      seat,
+      reason: "resolve",
+      cr: "714.2b",
+      title: `${ch.name}: chapter ${roman}`,
+      text: line,
+      card: { id: card.id, name: ch.name },
+    });
   }
 }
 

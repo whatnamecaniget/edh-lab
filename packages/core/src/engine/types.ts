@@ -447,6 +447,8 @@ export interface AbilityHint {
   readonly ability: number;
   readonly kind: "mana" | "loyalty" | "activated" | "manual";
   readonly text: string;
+  /** The cost before the colon ("+1", "{2}, {T}"). */
+  readonly cost: string;
   readonly activatable: boolean;
   readonly reasons: readonly string[];
   readonly targets: readonly TargetSpecHint[];

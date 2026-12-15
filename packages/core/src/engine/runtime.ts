@@ -154,11 +154,12 @@ export function defaultAbilities(card: CompactCard, face: number): readonly Abil
   }
   const planeswalker = typesOf(card, face).types.includes("Planeswalker");
   for (const a of faceAbilities(card, face)) {
-    const equip = a.kind === "keyword" && /^Equip\b/i.test(a.text);
+    // Equip and Fortify come from the targeting parser as "Attach to … target …" with the cost (CR 702.6a).
+    const equip = a.kind === "keyword" && a.cost !== undefined && /^(?:Equip\b|Attach to\b)/i.test(a.text);
     if (a.kind !== "activated" && !equip) continue;
     const parsedMana = a.kind === "activated" ? mana.parseManaAbilityLine(a.text) : undefined;
     if (parsedMana && "ability" in parsedMana) continue;
-    const rawCost = equip ? (/\{[^}]+\}(?:\{[^}]+\})*/.exec(a.text)?.[0] ?? "") : (a.cost ?? "");
+    const rawCost = a.cost ?? /\{[^}]+\}(?:\{[^}]+\})*/.exec(a.text)?.[0] ?? "";
     const cost = selfCost(rawCost, name);
     const loyalty = planeswalker ? LOYALTY.exec(cost.trim()) : null;
     const unparsed = a.unparsed.length > 0;
