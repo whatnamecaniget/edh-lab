@@ -1,0 +1,264 @@
+/**
+ * The small structural world the effect interpreter works on (T-166). An engine adapts its table state to
+ * this shape and back. Everything is plain JSON; nothing is mutated (every change returns a new world).
+ */
+import type { CardType, Duration, Effect, Zone } from "./types.ts";
+
+export interface WPump {
+  readonly power: number;
+  readonly toughness: number;
+  readonly keywords: readonly string[];
+  readonly duration: Duration;
+}
+
+export interface WObject {
+  readonly id: string;
+  readonly name: string;
+  readonly owner: string;
+  readonly controller: string;
+  readonly zone: Zone;
+  readonly types: readonly CardType[];
+  readonly subtypes: readonly string[];
+  readonly supertypes: readonly string[];
+  /** WUBRG letters; "" colourless. */
+  readonly colours: string;
+  readonly manaCost: string;
+  readonly mv: number;
+  /** Printed (base) power and toughness, creatures only. */
+  readonly power?: number;
+  readonly toughness?: number;
+  /** Keyword abilities, lower case ("flying", "deathtouch"). */
+  readonly keywords: readonly string[];
+  readonly tapped: boolean;
+  /** Damage marked this turn (CR 120.3e). */
+  readonly damage: number;
+  /** Dealt damage by a source with deathtouch since the last SBA check (CR 702.2b, 704.5h). */
+  readonly deathtouched?: boolean;
+  readonly counters: Readonly<Record<string, number>>;
+  readonly token: boolean;
+  /** A commander (CR 903.3), for the command-zone choices of CR 903.9. */
+  readonly commander: boolean;
+  readonly attachedTo?: string;
+  readonly combat?: "attacking" | "blocking";
+  readonly pumps?: readonly WPump[];
+  /** Regeneration shields this turn (CR 701.19a). */
+  readonly regenerationShields?: number;
+  /** Players who goaded it, until their next turn (CR 701.15a). */
+  readonly goadedBy?: readonly string[];
+  /** Control changes that end at cleanup: the controller to return to. */
+  readonly controlRevertsTo?: string;
+  readonly restrictions?: readonly {
+    readonly restriction: "CantBeBlocked" | "CantBlock";
+    readonly duration: Duration;
+  }[];
+  /** Impulse draw: the player may play this card from exile until the given time. */
+  readonly playableBy?: { readonly player: string; readonly until: "EndOfTurn" | "NextTurn" };
+  readonly uncounterable?: boolean;
+}
+
+export interface WPlayer {
+  readonly id: string;
+  readonly life: number;
+  /** Counters on the player: "poison", "energy", "experience" … */
+  readonly counters: Readonly<Record<string, number>>;
+  /** Object ids, top of library first. */
+  readonly library: readonly string[];
+  readonly hand: readonly string[];
+  /** Object ids, oldest first. */
+  readonly graveyard: readonly string[];
+  readonly exile: readonly string[];
+  /** Unspent mana, as symbols ("{G}{G}{C}"). */
+  readonly manaPool: string;
+  /** The commander's colour identity (CR 903.4), for "commander's color identity" mana. */
+  readonly commanderIdentity?: string;
+  /** Tried to draw from an empty library since the last SBA check (CR 704.5b). */
+  readonly drewFromEmpty?: boolean;
+  /** Has left the game (CR 800.4a). */
+  readonly lost?: boolean;
+}
+
+export interface EffectWorld {
+  /** Seating (turn) order. */
+  readonly players: readonly WPlayer[];
+  readonly objects: Readonly<Record<string, WObject>>;
+  /** Battlefield object ids in timestamp order. */
+  readonly battlefield: readonly string[];
+  /** Stack object ids, bottom first. */
+  readonly stack: readonly string[];
+  readonly activePlayer: string;
+  /** Counter for new object ids (tokens). */
+  readonly nextId: number;
+  readonly monarch?: string;
+  /** A Fog resolved this turn (CR 615.1). */
+  readonly combatDamagePrevented?: boolean;
+}
+
+/** What the controller chose when the spell or ability was put on the stack. */
+export interface EffectContext {
+  readonly controller: string;
+  /** The source object id (the permanent or spell). */
+  readonly source: string;
+  /** Chosen targets per slot: object or player ids (CR 601.2c). */
+  readonly targets?: Readonly<Record<number, readonly string[]>>;
+  readonly x?: number;
+  readonly kicked?: boolean;
+  /** Chosen modes, 0-based, for Modal effects chosen on casting (CR 700.2a). */
+  readonly modes?: readonly number[];
+  readonly triggerObject?: string;
+  readonly triggerPlayer?: string;
+  readonly defendingPlayer?: string;
+  /** Division of damage among targets (CR 601.2d): id → amount. */
+  readonly division?: Readonly<Record<string, number>>;
+  /** Seed for random choices (random discard, shuffles). */
+  readonly seed?: number;
+}
+
+export type GameEvent =
+  | {
+      readonly kind: "ZoneChange";
+      readonly id: string;
+      readonly from: Zone;
+      readonly to: Zone;
+      readonly cause: string;
+    }
+  | {
+      readonly kind: "Damage";
+      readonly source: string;
+      readonly to: string;
+      readonly amount: number;
+      readonly combat: false;
+    }
+  | { readonly kind: "LifeGained"; readonly player: string; readonly amount: number }
+  | { readonly kind: "LifeLost"; readonly player: string; readonly amount: number }
+  | { readonly kind: "Drew"; readonly player: string; readonly id: string }
+  | { readonly kind: "Discarded"; readonly player: string; readonly id: string }
+  | { readonly kind: "Created"; readonly id: string }
+  | { readonly kind: "CountersPut"; readonly on: string; readonly counter: string; readonly amount: number }
+  | { readonly kind: "Tapped"; readonly id: string }
+  | { readonly kind: "Untapped"; readonly id: string };
+
+/** A choice the interpreter needs from a player before it can go on. */
+export type Decision =
+  /** CR 701.22a: put any number on the bottom, the rest on top in any order. */
+  | { readonly kind: "Scry"; readonly player: string; readonly cards: readonly string[] }
+  /** CR 701.25a: any number into the graveyard, the rest on top in any order. */
+  | { readonly kind: "Surveil"; readonly player: string; readonly cards: readonly string[] }
+  | {
+      readonly kind: "Search";
+      readonly player: string;
+      readonly candidates: readonly string[];
+      readonly max: number;
+      readonly to: "hand" | "battlefield" | "top" | "graveyard" | "split";
+      readonly tapped: boolean;
+      readonly shuffle: boolean;
+      readonly library: string;
+    }
+  | {
+      readonly kind: "Dig";
+      readonly player: string;
+      readonly cards: readonly string[];
+      readonly candidates: readonly string[];
+      readonly max: number;
+      readonly to: "hand" | "battlefield";
+      readonly tapped: boolean;
+      readonly rest: "bottom" | "graveyard" | "top";
+    }
+  | {
+      readonly kind: "ChooseObjects";
+      readonly player: string;
+      readonly purpose:
+        | "Sacrifice"
+        | "Discard"
+        | "Bounce"
+        | "PutOntoBattlefield"
+        | "Proliferate"
+        | "Exile"
+        | "Tap";
+      readonly candidates: readonly string[];
+      readonly min: number;
+      readonly max: number;
+      readonly tapped?: boolean;
+    }
+  | {
+      readonly kind: "ChooseMana";
+      readonly player: string;
+      readonly options: readonly string[];
+      readonly count: number;
+    }
+  | {
+      readonly kind: "Optional";
+      readonly player: string;
+      readonly effect: Effect;
+      readonly ifDone?: Effect;
+      readonly ifNotDone?: Effect;
+    }
+  | { readonly kind: "UnlessPays"; readonly player: string; readonly cost: string; readonly effect: Effect }
+  | { readonly kind: "Pay"; readonly player: string; readonly cost: string }
+  | {
+      readonly kind: "Modal";
+      readonly player: string;
+      readonly min: number;
+      readonly max: number;
+      readonly texts: readonly string[];
+      readonly modes: readonly Effect[];
+    }
+  /** CR 903.9b: a commander would go to its owner's hand or library; the owner may put it in the command zone. */
+  | {
+      readonly kind: "CommanderZone";
+      readonly player: string;
+      readonly id: string;
+      readonly to: "hand" | "library";
+      readonly position: "top" | "bottom" | "shuffle";
+    }
+  /** A condition the parser could not read: a person decides whether it holds. */
+  | {
+      readonly kind: "Confirm";
+      readonly player: string;
+      readonly text: string;
+      readonly ifTrue: Effect;
+      readonly otherwise?: Effect;
+    }
+  /** Text the parser could not read: a person does it by hand, then continues. */
+  | { readonly kind: "Manual"; readonly player: string; readonly text: string };
+
+export interface Answer {
+  /** Scry: cards to keep on top (in order, top first); the rest go to the bottom. Surveil: same, the rest to the graveyard. */
+  readonly top?: readonly string[];
+  /** Search / Dig / ChooseObjects: chosen ids. Search "split": the first goes onto the battlefield. */
+  readonly chosen?: readonly string[];
+  /** ChooseMana: the symbols chosen ("{G}{G}"). */
+  readonly mana?: string;
+  /** Optional, UnlessPays, Pay, CommanderZone, Confirm: yes / no. Optional: accept. UnlessPays/Pay: paid. */
+  readonly yes?: boolean;
+  /** Modal: chosen mode indexes. */
+  readonly modes?: readonly number[];
+}
+
+/** Interpreter memory across steps (and across a pending decision). */
+export interface Memo {
+  /** Numeric result of the last step ("that much", "the life lost this way"). */
+  readonly last: number;
+  /** Objects the last step created or moved ("it", "them"). */
+  readonly previous: readonly string[];
+  /** Whether the last step happened ("If you do"). */
+  readonly did: boolean;
+  /** Last known information of objects that left the battlefield or stack during this effect (CR 608.2h). */
+  readonly lki?: Readonly<Record<string, WObject>>;
+}
+
+export interface Pending {
+  readonly decision: Decision;
+  /** Effects still to run after the decision, in order. */
+  readonly queue: readonly Effect[];
+  readonly memo: Memo;
+}
+
+export interface EffectResult {
+  readonly world: EffectWorld;
+  readonly log: readonly string[];
+  readonly events: readonly GameEvent[];
+  /** Effects outside this world model that the engine must carry out (copy a spell, transform, extra turn). */
+  readonly actions: readonly Effect[];
+  /** Set when a player must decide; call resolveDecision with the answer to continue. */
+  readonly pending: Pending | null;
+}

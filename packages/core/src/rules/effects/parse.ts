@@ -1,0 +1,450 @@
+/**
+ * Card-level parser: oracle text, type line and Scryfall keywords → typed abilities per face (T-166).
+ * Paragraph kinds, in order: Saga chapters, keyword lines, activated (cost: effect), triggered
+ * (When/Whenever/At), replacement and static templates, and for instants/sorceries the spell ability.
+ */
+import { looksLikeCost, parseCost } from "./cost.ts";
+import { parseCondition, parseEffect } from "./effect.ts";
+import { parseFilter } from "./filter.ts";
+import { newCtx, type ParseCtx, parseAmount, parseEqualTo, parseObjectRef } from "./refs.ts";
+import { ABILITY_WORDS, LAND_TYPES } from "./subtypes.ts";
+import {
+  normaliseText,
+  parseKeywordList,
+  splitOutsideQuotes,
+  splitParagraphs,
+  splitSentences,
+} from "./text.ts";
+import { parseTriggerCondition } from "./trigger.ts";
+import type {
+  Ability,
+  ActivationLimit,
+  Condition,
+  Effect,
+  ParsedCard,
+  ParsedFace,
+  Ref,
+  StaticEffect,
+  Trigger,
+} from "./types.ts";
+
+/** The card fields the parser reads (a CompactCard fits). */
+export interface OracleFaceInput {
+  readonly name: string;
+  readonly type: string;
+  readonly text: string;
+}
+
+export interface OracleCardInput extends OracleFaceInput {
+  /** Scryfall "keywords": keyword abilities and actions on the card, any face. */
+  readonly kw?: readonly string[];
+  readonly faces?: readonly OracleFaceInput[];
+}
+
+/** Every Manual text inside a parsed structure (effects, costs, conditions, triggers, limits). */
+export function manualTexts(node: unknown, out: string[] = []): string[] {
+  if (Array.isArray(node)) {
+    for (const n of node) manualTexts(n, out);
+    return out;
+  }
+  if (node !== null && typeof node === "object") {
+    const rec = node as Record<string, unknown>;
+    if (rec.kind === "Manual" && typeof rec.text === "string") out.push(rec.text);
+    for (const [k, v] of Object.entries(rec)) if (k !== "text") manualTexts(v, out);
+  }
+  return out;
+}
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+type AbilityDraft = DistributiveOmit<Ability, "partial">;
+
+/** Adds "partial" (true when any part is Manual). */
+function finish(a: AbilityDraft): Ability {
+  return { ...a, partial: manualTexts(a).length > 0 } as Ability;
+}
+
+const ROMAN: Readonly<Record<string, number>> = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7 };
+
+/** Strips an ability word or flavor word ("Landfall — ", CR 207.2c). Keeps keyword lines and modal headers. */
+function stripAbilityWord(p: string, keywords: readonly string[]): string {
+  const m = /^([A-Za-z][A-Za-z' ,!-]*?) — ([\s\S]+)$/.exec(p);
+  if (!m) return p;
+  const left = m[1] as string;
+  const lower = left.toLowerCase();
+  if (ABILITY_WORDS.has(lower)) return m[2] as string;
+  if (/^choose\b/i.test(left) || /^(?:When|Whenever|At) /.test(left)) return p;
+  if (left.split(" ").length > 5) return p;
+  const rest = m[2] as string;
+  // Scryfall lists some ability words as keywords ("Corrupted"); a real keyword's text after " — " is not an
+  // ability of its own (Companion — "Your starting deck …").
+  const abilityLike = /^(?:When|Whenever|At|As|If|\{|[+-]?\d+:)/.test(rest) || /^[^"]*?: /.test(rest);
+  if (keywords.some((k) => k.toLowerCase() === lower) && !abilityLike) return p;
+  return rest;
+}
+
+/** A line made only of keyword abilities from the card's Scryfall keywords ("Flying, ward {2}"). */
+function keywordAbilities(p: string, keywords: readonly string[]): Ability[] | null {
+  if (keywords.length === 0) return null;
+  const sorted = [...keywords].sort((a, b) => b.length - a.length);
+  const parts = /—/.test(p) ? [p] : p.split(/, |; /);
+  const out: Ability[] = [];
+  for (const part of parts) {
+    const kw = sorted.find((k) => part.toLowerCase().startsWith(k.toLowerCase()));
+    if (kw === undefined) return null;
+    const rest = part.slice(kw.length);
+    if (rest.length > 0 && !/^[ —]/.test(rest)) return null;
+    const param = rest.replace(/^[ —]+/, "").trim();
+    if (!/—/.test(part) && /\.$/.test(param)) return null;
+    const base = { kind: "Keyword" as const, keyword: kw, text: part, partial: false };
+    out.push(param.length > 0 ? { ...base, param } : base);
+  }
+  return out;
+}
+
+/** Splits off "Activate only …" sentences from an activated ability's effect. */
+function activationLimits(effectText: string): { text: string; limits: ActivationLimit[] } {
+  const limits: ActivationLimit[] = [];
+  const kept: string[] = [];
+  for (const s of splitSentences(effectText)) {
+    const m = /^Activate (?:this ability )?only (.+)$/.exec(s);
+    if (!m) {
+      kept.push(s);
+      continue;
+    }
+    for (const part of (m[1] as string).split(/ and only | and /)) {
+      const q = part.replace(/^only /, "");
+      if (q === "as a sorcery") limits.push({ kind: "SorcerySpeed" });
+      else if (q === "once each turn") limits.push({ kind: "OncePerTurn" });
+      else if (q === "during your turn") limits.push({ kind: "YourTurnOnly" });
+      else if (/^if /.test(q))
+        limits.push({ kind: "Condition", condition: parseCondition(q.slice(3), newCtx()) });
+      else limits.push({ kind: "Manual", text: `Activate only ${q}` });
+    }
+  }
+  return { text: kept.map((s) => `${s}.`).join(" "), limits };
+}
+
+/** CR 605.1a: an activated mana ability adds mana, has no target and is not a loyalty ability. */
+function isManaEffect(e: Effect): boolean {
+  if (e.kind === "AddMana") return true;
+  if (e.kind === "Sequence")
+    return e.steps.some(isManaEffect) && !JSON.stringify(e).includes('"kind":"Target"');
+  return false;
+}
+
+function parseActivated(costText: string, effectText: string): Ability {
+  const ctx = newCtx({ kind: "Self" });
+  const cost = parseCost(costText, ctx);
+  const { text, limits } = activationLimits(effectText);
+  const effect = parseEffect(text, ctx);
+  const loyalty = cost.loyalty !== undefined;
+  const fromGraveyard = /from your graveyard/.test(costText) && /Exile ~/.test(costText);
+  const fromHand = /^Discard ~|, Discard ~/.test(costText) || /Reveal ~ from your hand/.test(costText);
+  return finish({
+    kind: "Activated",
+    cost,
+    effect,
+    limits,
+    manaAbility: !loyalty && isManaEffect(effect),
+    loyalty,
+    zone: fromGraveyard ? "graveyard" : fromHand ? "hand" : "battlefield",
+    text: `${costText}: ${effectText}`,
+  });
+}
+
+function parseTriggered(p: string): Ability | null {
+  const m = /^(When|Whenever|At) ([\s\S]+)$/.exec(p);
+  if (!m) return null;
+  const word = m[1] as string;
+  const body = m[2] as string;
+  const commas = splitOutsideQuotes(body, ", ");
+  for (let i = 1; i < commas.length; i++) {
+    const cond = commas.slice(0, i).join(", ");
+    const ctx = newCtx();
+    const trigger = parseTriggerCondition(word, cond, ctx);
+    if (trigger === null) continue;
+    return buildTriggered(p, trigger, commas.slice(i).join(", "), ctx);
+  }
+  const first = commas[0] as string;
+  if (commas.length < 2) return finish({ kind: "Static", effect: { kind: "Manual", text: p }, text: p });
+  const ctx = newCtx();
+  return buildTriggered(p, { kind: "Manual", text: `${word} ${first}` }, commas.slice(1).join(", "), ctx);
+}
+
+function buildTriggered(p: string, trigger: Trigger, rest: string, ctx: ParseCtx): Ability {
+  let effectText = rest;
+  let oncePerTurn = false;
+  effectText = effectText.replace(/ This ability triggers only once each turn\.$/, () => {
+    oncePerTurn = true;
+    return "";
+  });
+  const ifm = /^if (.+?), ([\s\S]+)$/.exec(effectText);
+  let condition: Condition | undefined;
+  if (ifm) {
+    condition = parseCondition(ifm[1] as string, ctx);
+    effectText = ifm[2] as string;
+  }
+  const effect = parseEffect(effectText.charAt(0).toUpperCase() + effectText.slice(1), ctx);
+  const base = { kind: "Triggered" as const, trigger, effect, oncePerTurn, text: p };
+  return finish(condition === undefined ? base : { ...base, condition });
+}
+
+function anthem(
+  subjectText: string,
+  power: number,
+  toughness: number,
+  keywords: string[],
+): StaticEffect | null {
+  const s = subjectText.charAt(0).toLowerCase() + subjectText.slice(1);
+  const ctx = newCtx();
+  let what: Ref | null = null;
+  if (s === "~") what = { kind: "Self" };
+  else if (/^(?:enchanted|equipped) (?:creature|permanent|land)$/.test(s)) what = { kind: "Attached" };
+  else {
+    const f = parseFilter(s);
+    if (f !== null && (f.controller !== undefined || /s$/.test(s))) what = { kind: "All", filter: f };
+    else what = parseObjectRef(s, ctx);
+  }
+  if (what === null) return null;
+  return { kind: "Anthem", what, power, toughness, keywords };
+}
+
+/** Statics and replacements a permanent's line may be. Null → Manual static. */
+function parseStaticLine(p: string): Ability | null {
+  const text = p.replace(/\.$/, "");
+  let m: RegExpExecArray | null;
+  if (text === "~ enters tapped")
+    return finish({ kind: "Replacement", replacement: { kind: "EntersTapped" }, text: p });
+  m = /^~ enters tapped unless (.+)$/.exec(text);
+  if (m) {
+    const unless = parseCondition((m[1] as string).replace(/ or an? /g, " or "), newCtx());
+    return finish({ kind: "Replacement", replacement: { kind: "EntersTapped", unless }, text: p });
+  }
+  m = /^~ enters with (a|an|one|two|three|four|five|six|X|\d+) (\S+) counters? on it$/.exec(text);
+  if (m) {
+    const amount = parseAmount(m[1] as string, newCtx());
+    if (amount !== null)
+      return finish({
+        kind: "Replacement",
+        replacement: { kind: "EntersWithCounters", counter: m[2] as string, amount },
+        text: p,
+      });
+  }
+  m = /^As ~ enters, you may pay (\d+) life\. If you don't, it enters tapped$/.exec(text);
+  if (m) {
+    const unlessPay = parseCost(`Pay ${m[1]} life`, newCtx());
+    return finish({ kind: "Replacement", replacement: { kind: "EntersTapped", unlessPay }, text: p });
+  }
+  if (/^(?:If|As) .*(?:would|enters)/.test(text))
+    return finish({ kind: "Replacement", replacement: { kind: "Manual", text: p }, text: p });
+  if (text === "~ can't be countered")
+    return finish({ kind: "Static", effect: { kind: "CantBeCountered" }, text: p });
+  if (text === "You may play an additional land on each of your turns") {
+    return finish({ kind: "Static", effect: { kind: "AdditionalLand", count: 1 }, text: p });
+  }
+  if (text === "You have no maximum hand size")
+    return finish({ kind: "Static", effect: { kind: "NoMaximumHandSize" }, text: p });
+  if (text === "~ doesn't untap during your untap step")
+    return finish({ kind: "Static", effect: { kind: "DoesntUntap", what: { kind: "Self" } }, text: p });
+  if (text === "~ can't block")
+    return finish({ kind: "Static", effect: { kind: "CantBlock", what: { kind: "Self" } }, text: p });
+  if (text === "~ can't be blocked")
+    return finish({ kind: "Static", effect: { kind: "CantBeBlocked", what: { kind: "Self" } }, text: p });
+  m = /^(.+?) gets? ([+-]\d+)\/([+-]\d+)(?: and (?:has|have) (.+))?$/.exec(text);
+  if (m) {
+    const kws = m[4] === undefined ? [] : parseKeywordList(m[4]);
+    if (kws !== null) {
+      // "|| 0" folds "-0" to 0 so parses stay JSON-stable
+      const eff = anthem(m[1] as string, Number(m[2]) || 0, Number(m[3]) || 0, kws);
+      if (eff !== null) return finish({ kind: "Static", effect: eff, text: p });
+    }
+  }
+  m = /^~ costs \{(\d+)\} less to cast for each (.+)$/.exec(text);
+  if (m) {
+    const f = parseFilter(m[2] as string);
+    const per = Number(m[1]);
+    if (f !== null && per === 1)
+      return finish({
+        kind: "Static",
+        effect: { kind: "SelfCostReduction", amount: { kind: "Count", filter: f } },
+        text: p,
+      });
+  }
+  m = /^~ costs \{X\} less to cast, where X is (.+)$/.exec(text);
+  if (m) {
+    const amount = parseEqualTo(m[1] as string, newCtx());
+    if (amount !== null)
+      return finish({ kind: "Static", effect: { kind: "SelfCostReduction", amount }, text: p });
+  }
+  m = /^(.+?) (?:has|have) (?:(.+?) and )?"([^"]+)"$/.exec(text);
+  if (m) {
+    const kws = m[2] === undefined ? [] : parseKeywordList(m[2]);
+    if (kws !== null) {
+      const eff = anthem(m[1] as string, 0, 0, kws);
+      if (eff !== null && eff.kind === "Anthem")
+        return finish({ kind: "Static", effect: { ...eff, abilities: [m[3] as string] }, text: p });
+    }
+  }
+  m = /^(.+?) (?:has|have) (.+)$/.exec(text);
+  if (m) {
+    const kws = parseKeywordList(m[2] as string);
+    if (kws !== null) {
+      const eff = anthem(m[1] as string, 0, 0, kws);
+      if (eff !== null) return finish({ kind: "Static", effect: eff, text: p });
+    }
+  }
+  m = /^(.+?) spells (you cast|your opponents cast) cost \{(\d+)\} (less|more) to cast$/.exec(text);
+  if (m) {
+    const desc = (m[1] as string).replace(/ and /g, " or ");
+    const f =
+      parseFilter(`${desc} spells`, "stack") ??
+      parseFilter(`${desc.charAt(0).toLowerCase() + desc.slice(1)} spells`, "stack");
+    if (f !== null && m[4] === "less") {
+      return finish({
+        kind: "Static",
+        effect: {
+          kind: "CostReduction",
+          spells: f,
+          amount: Number(m[3]),
+          who: m[2] === "you cast" ? "you" : "opponents",
+        },
+        text: p,
+      });
+    }
+  }
+  m = /^As an additional cost to cast (?:~|this spell), (.+)$/.exec(text);
+  if (m) {
+    const costText = (m[1] as string).charAt(0).toUpperCase() + (m[1] as string).slice(1);
+    const cost = parseCost(costText, newCtx());
+    return finish({ kind: "Static", effect: { kind: "AdditionalCost", cost }, text: p });
+  }
+  return null;
+}
+
+function parseChapter(p: string): Ability | null {
+  const m = /^((?:I|II|III|IV|V|VI|VII)(?:, (?:I|II|III|IV|V|VI|VII))*) — ([\s\S]+)$/.exec(p);
+  if (!m) return null;
+  const chapters = (m[1] as string).split(", ").map((r) => ROMAN[r] as number);
+  const ctx = newCtx({ kind: "Self" });
+  const effect = parseEffect(m[2] as string, ctx);
+  return finish({
+    kind: "Triggered",
+    trigger: { kind: "Chapter", chapters },
+    effect,
+    oncePerTurn: false,
+    text: p,
+  });
+}
+
+/** Spree (CR 702.172a): "+ {1} — mode" lines become one modal spell ability with a cost per mode. */
+function parseSpree(paragraphs: readonly string[]): Ability | null {
+  const modes: Effect[] = [];
+  const texts: string[] = [];
+  const costs: string[] = [];
+  const ctx = newCtx(null, null, true);
+  for (const p of paragraphs) {
+    const m = /^\+ ((?:\{[^}]+\})+) — ([\s\S]+)$/.exec(p);
+    if (!m) return null;
+    costs.push(m[1] as string);
+    texts.push(m[2] as string);
+    const saved = { it: ctx.it, player: ctx.player };
+    modes.push(parseEffect(m[2] as string, ctx));
+    ctx.it = saved.it;
+    ctx.player = saved.player;
+  }
+  if (modes.length === 0) return null;
+  const text = paragraphs.join("\n");
+  return finish({
+    kind: "Spell",
+    effect: { kind: "Modal", min: 1, max: modes.length, modes, texts, modeCosts: costs },
+    text,
+  });
+}
+
+/** One paragraph of a face → abilities. */
+export function parseParagraph(paragraph: string, isSpell: boolean, keywords: readonly string[]): Ability[] {
+  const chapter = parseChapter(paragraph);
+  if (chapter !== null) return [chapter];
+  const p = stripAbilityWord(paragraph, keywords);
+  const kws = keywordAbilities(p, keywords);
+  if (kws !== null) return kws;
+  const colon = splitOutsideQuotes(p, ": ");
+  if (colon.length > 1 && looksLikeCost(colon[0] as string)) {
+    return [parseActivated(colon[0] as string, colon.slice(1).join(": "))];
+  }
+  if (/^(?:When|Whenever|At) /.test(p)) {
+    const t = parseTriggered(p);
+    if (t !== null) return [t];
+  }
+  if (!isSpell) {
+    const st = parseStaticLine(p);
+    if (st !== null) return [st];
+    return [finish({ kind: "Static", effect: { kind: "Manual", text: p }, text: p })];
+  }
+  const st = parseStaticLine(p);
+  const spellStatics = ["AdditionalCost", "CantBeCountered", "SelfCostReduction"];
+  if (st !== null && st.kind === "Static" && spellStatics.includes(st.effect.kind)) return [st];
+  const ctx = newCtx(null, null, true);
+  return [finish({ kind: "Spell", effect: parseEffect(p, ctx), text: p })];
+}
+
+const BASIC_MANA: Readonly<Record<string, string>> = {
+  Plains: "{W}",
+  Island: "{U}",
+  Swamp: "{B}",
+  Mountain: "{R}",
+  Forest: "{G}",
+};
+
+/** CR 305.6: a land with a basic land type has "{T}: Add [mana]" for that type. */
+function intrinsicManaAbilities(typeLine: string): Ability[] {
+  const [left = "", right = ""] = typeLine.split(/\s+—\s+/);
+  if (!/\bLand\b/.test(left)) return [];
+  const out: Ability[] = [];
+  for (const sub of right.split(/\s+/)) {
+    const sym = BASIC_MANA[sub];
+    if (sym === undefined || !LAND_TYPES.has(sub)) continue;
+    out.push({
+      kind: "Activated",
+      cost: { mana: "", tap: true, untap: false, parts: [], text: "{T}" },
+      effect: { kind: "AddMana", mana: { kind: "Fixed", symbols: sym } },
+      limits: [],
+      manaAbility: true,
+      loyalty: false,
+      zone: "battlefield",
+      text: `{T}: Add ${sym}.`,
+      partial: false,
+    });
+  }
+  return out;
+}
+
+/** Parses one face. */
+export function parseFace(face: OracleFaceInput, keywords: readonly string[] = []): ParsedFace {
+  const legendary = /\bLegendary\b/.test(face.type);
+  const text = normaliseText(face.text, face.name, legendary);
+  const isSpell = /\b(?:Instant|Sorcery)\b/.test(face.type);
+  const abilities: Ability[] = [];
+  const paragraphs = splitParagraphs(text);
+  const spree = paragraphs.filter((p) => /^\+ \{/.test(p));
+  if (spree.length > 0 && isSpell) {
+    const s = parseSpree(spree);
+    if (s !== null) abilities.push(s);
+  }
+  for (const p of paragraphs) {
+    if (spree.length > 0 && isSpell && /^\+ \{/.test(p) && abilities.length > 0) continue;
+    abilities.push(...parseParagraph(p, isSpell, keywords));
+  }
+  for (const a of intrinsicManaAbilities(face.type))
+    if (!abilities.some((b) => b.text === a.text)) abilities.push(a);
+  return { name: face.name, abilities };
+}
+
+/** Parses a card (every face). Deterministic; never throws on odd text. */
+export function parseCard(card: OracleCardInput): ParsedCard {
+  const kw = card.kw ?? [];
+  const faces = card.faces && card.faces.length > 0 ? card.faces : [card];
+  const parsed = faces.map((f) => parseFace(f, kw));
+  const manual = manualTexts(parsed.map((f) => f.abilities));
+  return { name: card.name, faces: parsed, partial: manual.length > 0, manual };
+}
