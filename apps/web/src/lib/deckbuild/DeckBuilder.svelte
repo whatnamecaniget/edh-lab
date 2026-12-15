@@ -221,16 +221,19 @@ const reroll = (): void => {
 };
 
 /** Runs `leave`, which replaces the deck on screen, asking first if that would lose work. */
+const unsaved = (): boolean => !!deck && dirty && !deckId;
 const guard = (leave: () => void): void => {
-  if (deck && dirty) pendingLeave = leave;
+  if (unsaved()) pendingLeave = leave;
   else leave();
 };
 /** Links and the browser's back button ask first; closing the tab gets the browser's own prompt. */
 beforeNavigate((nav) => {
-  if (!deck || !dirty || !nav.to) return;
+  if (!unsaved()) return;
   nav.cancel();
-  if (nav.type === "leave") return;
+  // Tab close, reload, full-page loads and external links: cancelling lets the browser prompt.
+  if (nav.type === "leave" || nav.willUnload || !nav.to) return;
   const url = nav.to.url;
+  // Discard replays the navigation as a plain goto (back/forward arrive as a new entry).
   pendingLeave = () => {
     dirty = false;
     void goto(url);
