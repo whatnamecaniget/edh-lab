@@ -69,6 +69,12 @@ function parsePart(raw: string, ctx: ParseCtx): CostPart {
   }
   m = /^Exile ~(?: from your (?:graveyard|hand))?$/.exec(p);
   if (m) return { kind: "Exile", what: { kind: "Self" } };
+  m = /^Exile (a|an|one|two) (.+?) from your hand$/.exec(p);
+  if (m) {
+    const what = chooseObjects(`${m[1] as string} ${m[2] as string} from your hand`, "hand");
+    if (what !== null && what.kind === "Choose" && what.filter.zone === "hand")
+      return { kind: "Exile", what };
+  }
   m = /^Exile (.+) from your graveyard$/.exec(p);
   if (m) {
     const what = chooseObjects(`${m[1] as string} from your graveyard`, "graveyard");

@@ -1,0 +1,584 @@
+[
+  {
+    "name": "Cavern of Souls",
+    "type": "Land",
+    "text": "As this land enters, choose a creature type.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type, and that spell can't be countered.",
+    "kw": []
+  },
+  {
+    "name": "Thriving Isle",
+    "type": "Land",
+    "text": "This land enters tapped. As it enters, choose a color other than blue.\n{T}: Add {U} or one mana of the chosen color.",
+    "kw": []
+  },
+  {
+    "name": "Heraldic Banner",
+    "type": "Artifact",
+    "text": "As this artifact enters, choose a color.\nCreatures you control of the chosen color get +1/+0.\n{T}: Add one mana of the chosen color.",
+    "kw": []
+  },
+  {
+    "name": "Vanquisher's Banner",
+    "type": "Artifact",
+    "text": "As this artifact enters, choose a creature type.\nCreatures you control of the chosen type get +1/+1.\nWhenever you cast a creature spell of the chosen type, draw a card.",
+    "kw": []
+  },
+  {
+    "name": "Hardened Scales",
+    "type": "Enchantment",
+    "text": "If one or more +1/+1 counters would be put on a creature you control, that many plus one +1/+1 counters are put on it instead.",
+    "kw": []
+  },
+  {
+    "name": "Doubling Season",
+    "type": "Enchantment",
+    "text": "If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead.\nIf an effect would put one or more counters on a permanent you control, it puts twice that many of those counters on that permanent instead.",
+    "kw": []
+  },
+  {
+    "name": "Anointed Procession",
+    "type": "Enchantment",
+    "text": "If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead.",
+    "kw": []
+  },
+  {
+    "name": "Rhox Faithmender",
+    "type": "Creature — Rhino Monk",
+    "text": "Lifelink (Damage dealt by this creature also causes you to gain that much life.)\nIf you would gain life, you gain twice that much life instead.",
+    "kw": ["Lifelink"]
+  },
+  {
+    "name": "Fiery Emancipation",
+    "type": "Enchantment",
+    "text": "If a source you control would deal damage to a permanent or player, it deals triple that damage to that permanent or player instead.",
+    "kw": ["Triple"]
+  },
+  {
+    "name": "Solphim, Mayhem Dominus",
+    "type": "Legendary Creature — Phyrexian Horror",
+    "text": "If a source you control would deal noncombat damage to an opponent or a permanent an opponent controls, it deals double that damage to that player or permanent instead.\n{1}{R/P}{R/P}, Discard two cards: Put an indestructible counter on Solphim. ({R/P} can be paid with either {R} or 2 life.)",
+    "kw": ["Double"]
+  },
+  {
+    "name": "Panharmonicon",
+    "type": "Artifact",
+    "text": "If an artifact or creature entering causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.",
+    "kw": []
+  },
+  {
+    "name": "Teysa Karlov",
+    "type": "Legendary Creature — Human Advisor",
+    "text": "If a creature dying causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.\nCreature tokens you control have vigilance and lifelink.",
+    "kw": []
+  },
+  {
+    "name": "Thalia, Guardian of Thraben",
+    "type": "Legendary Creature — Human Soldier",
+    "text": "First strike\nNoncreature spells cost {1} more to cast.",
+    "kw": ["First strike"]
+  },
+  {
+    "name": "Grand Arbiter Augustin IV",
+    "type": "Legendary Creature — Human Advisor",
+    "text": "White spells you cast cost {1} less to cast.\nBlue spells you cast cost {1} less to cast.\nSpells your opponents cast cost {1} more to cast.",
+    "kw": []
+  },
+  {
+    "name": "Helm of Awakening",
+    "type": "Artifact",
+    "text": "Spells cost {1} less to cast.",
+    "kw": []
+  },
+  {
+    "name": "Urza's Incubator",
+    "type": "Artifact",
+    "text": "As this artifact enters, choose a creature type.\nCreature spells of the chosen type cost {2} less to cast.",
+    "kw": []
+  },
+  {
+    "name": "Psychosis Crawler",
+    "type": "Artifact Creature — Phyrexian Horror",
+    "text": "Psychosis Crawler's power and toughness are each equal to the number of cards in your hand.\nWhenever you draw a card, each opponent loses 1 life.",
+    "kw": []
+  },
+  {
+    "name": "Haughty Djinn",
+    "type": "Creature — Djinn",
+    "text": "Flying\nHaughty Djinn's power is equal to the number of instant and sorcery cards in your graveyard.\nInstant and sorcery spells you cast cost {1} less to cast.",
+    "kw": ["Flying"]
+  },
+  {
+    "name": "Nettlecyst",
+    "type": "Artifact — Equipment",
+    "text": "Living weapon (When this Equipment enters, create a 0/0 black Phyrexian Germ creature token, then attach this to it.)\nEquipped creature gets +1/+1 for each artifact and/or enchantment you control.\nEquip {2}",
+    "kw": ["Equip", "Living weapon"]
+  },
+  {
+    "name": "Storm-Kiln Artist",
+    "type": "Creature — Dwarf Shaman",
+    "text": "This creature gets +1/+0 for each artifact you control.\nMagecraft — Whenever you cast or copy an instant or sorcery spell, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+    "kw": ["Treasure", "Magecraft"]
+  },
+  {
+    "name": "Seedborn Muse",
+    "type": "Creature — Spirit",
+    "text": "Untap all permanents you control during each other player's untap step.",
+    "kw": []
+  },
+  {
+    "name": "High Fae Trickster",
+    "type": "Creature — Faerie Wizard",
+    "text": "Flash (You may cast this spell any time you could cast an instant.)\nFlying\nYou may cast spells as though they had flash.",
+    "kw": ["Flying", "Flash"]
+  },
+  {
+    "name": "Borne Upon a Wind",
+    "type": "Instant",
+    "text": "You may cast spells this turn as though they had flash.\nDraw a card.",
+    "kw": []
+  },
+  {
+    "name": "Dragonlord Dromoka",
+    "type": "Legendary Creature — Elder Dragon",
+    "text": "This spell can't be countered.\nFlying, lifelink\nYour opponents can't cast spells during your turn.",
+    "kw": ["Flying", "Lifelink"]
+  },
+  {
+    "name": "Grand Abolisher",
+    "type": "Creature — Human Cleric",
+    "text": "During your turn, your opponents can't cast spells or activate abilities of artifacts, creatures, or enchantments.",
+    "kw": []
+  },
+  {
+    "name": "Crucible of Worlds",
+    "type": "Artifact",
+    "text": "You may play lands from your graveyard.",
+    "kw": []
+  },
+  {
+    "name": "Courser of Kruphix",
+    "type": "Enchantment Creature — Centaur",
+    "text": "Play with the top card of your library revealed.\nYou may play lands from the top of your library.\nLandfall — Whenever a land you control enters, you gain 1 life.",
+    "kw": ["Landfall"]
+  },
+  {
+    "name": "Ghostly Prison",
+    "type": "Enchantment",
+    "text": "Creatures can't attack you unless their controller pays {2} for each creature they control that's attacking you.",
+    "kw": []
+  },
+  {
+    "name": "Propaganda",
+    "type": "Enchantment",
+    "text": "Creatures can't attack you unless their controller pays {2} for each creature they control that's attacking you.",
+    "kw": []
+  },
+  {
+    "name": "Choked Estuary",
+    "type": "Land",
+    "text": "As this land enters, you may reveal an Island or Swamp card from your hand. If you don't, this land enters tapped.\n{T}: Add {U} or {B}.",
+    "kw": []
+  },
+  {
+    "name": "Authority of the Consuls",
+    "type": "Enchantment",
+    "text": "Creatures your opponents control enter tapped.\nWhenever a creature an opponent controls enters, you gain 1 life.",
+    "kw": []
+  },
+  {
+    "name": "Blightsteel Colossus",
+    "type": "Artifact Creature — Phyrexian Golem",
+    "text": "Trample, infect, indestructible\nIf Blightsteel Colossus would be put into a graveyard from anywhere, reveal Blightsteel Colossus and shuffle it into its owner's library instead.",
+    "kw": ["Indestructible", "Trample", "Infect"]
+  },
+  {
+    "name": "Laboratory Maniac",
+    "type": "Creature — Human Wizard",
+    "text": "If you would draw a card while your library has no cards in it, you win the game instead.",
+    "kw": []
+  },
+  {
+    "name": "Otawara, Soaring City",
+    "type": "Legendary Land",
+    "text": "{T}: Add {U}.\nChannel — {3}{U}, Discard this card: Return target artifact, creature, enchantment, or planeswalker to its owner's hand. This ability costs {1} less to activate for each legendary creature you control.",
+    "kw": ["Channel"]
+  },
+  {
+    "name": "Force of Will",
+    "type": "Instant",
+    "text": "You may pay 1 life and exile a blue card from your hand rather than pay this spell's mana cost.\nCounter target spell.",
+    "kw": []
+  },
+  {
+    "name": "Fierce Guardianship",
+    "type": "Instant",
+    "text": "If you control a commander, you may cast this spell without paying its mana cost.\nCounter target noncreature spell.",
+    "kw": []
+  },
+  {
+    "name": "Daze",
+    "type": "Instant",
+    "text": "You may return an Island you control to its owner's hand rather than pay this spell's mana cost.\nCounter target spell unless its controller pays {1}.",
+    "kw": []
+  },
+  {
+    "name": "Land Tax",
+    "type": "Enchantment",
+    "text": "At the beginning of your upkeep, if an opponent controls more lands than you, you may search your library for up to three basic land cards, reveal them, put them into your hand, then shuffle.",
+    "kw": []
+  },
+  {
+    "name": "The Gaffer",
+    "type": "Legendary Creature — Halfling Peasant",
+    "text": "At the beginning of each end step, if you gained 3 or more life this turn, draw a card.",
+    "kw": []
+  },
+  {
+    "name": "Karlach, Fury of Avernus",
+    "type": "Legendary Creature — Tiefling Barbarian",
+    "text": "Whenever you attack, if it's the first combat phase of the turn, untap all attacking creatures. They gain first strike until end of turn. After this phase, there is an additional combat phase.\nChoose a Background (You can have a Background as a second commander.)",
+    "kw": ["Choose a background"]
+  },
+  {
+    "name": "Twilight Prophet",
+    "type": "Creature — Vampire Cleric",
+    "text": "Flying\nAscend (If you control ten or more permanents, you get the city's blessing for the rest of the game.)\nAt the beginning of your upkeep, if you have the city's blessing, reveal the top card of your library and put it into your hand. Each opponent loses X life and you gain X life, where X is that card's mana value.",
+    "kw": ["Flying", "Ascend"]
+  },
+  {
+    "name": "Enduring Vitality",
+    "type": "Enchantment Creature — Elk Glimmer",
+    "text": "Vigilance\nCreatures you control have \"{T}: Add one mana of any color.\"\nWhen Enduring Vitality dies, if it was a creature, return it to the battlefield under its owner's control. It's an enchantment. (It's not a creature.)",
+    "kw": ["Vigilance"]
+  },
+  {
+    "name": "Wear Down",
+    "type": "Sorcery",
+    "text": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nDestroy target artifact or enchantment. If the gift was promised, instead destroy two target artifacts and/or enchantments.",
+    "kw": ["Gift"]
+  },
+  {
+    "name": "Martial Coup",
+    "type": "Sorcery",
+    "text": "Create X 1/1 white Soldier creature tokens. If X is 5 or more, destroy all other creatures.",
+    "kw": []
+  },
+  {
+    "name": "Kozilek, Butcher of Truth",
+    "type": "Legendary Creature — Eldrazi",
+    "text": "When you cast this spell, draw four cards.\nAnnihilator 4 (Whenever this creature attacks, defending player sacrifices four permanents of their choice.)\nWhen Kozilek is put into a graveyard from anywhere, its owner shuffles their graveyard into their library.",
+    "kw": ["Annihilator"]
+  },
+  {
+    "name": "Suture Priest",
+    "type": "Creature — Phyrexian Cleric",
+    "text": "Whenever another creature you control enters, you may gain 1 life.\nWhenever a creature an opponent controls enters, you may have that player lose 1 life.",
+    "kw": []
+  },
+  {
+    "name": "Pawn of Ulamog",
+    "type": "Creature — Vampire Shaman",
+    "text": "Whenever this creature or another nontoken creature you control dies, you may create a 0/1 colorless Eldrazi Spawn creature token. It has \"Sacrifice this token: Add {C}.\"",
+    "kw": []
+  },
+  {
+    "name": "Mystic Sanctuary",
+    "type": "Land — Island",
+    "text": "({T}: Add {U}.)\nThis land enters tapped unless you control three or more other Islands.\nWhen this land enters untapped, you may put target instant or sorcery card from your graveyard on top of your library.",
+    "kw": []
+  },
+  {
+    "name": "Ghoulcaller Gisa",
+    "type": "Legendary Creature — Human Wizard",
+    "text": "{B}, {T}, Sacrifice another creature: Create X 2/2 black Zombie creature tokens, where X is the sacrificed creature's power.",
+    "kw": []
+  },
+  {
+    "name": "Banishing Light",
+    "type": "Enchantment",
+    "text": "When this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield.",
+    "kw": []
+  },
+  {
+    "name": "Craterhoof Behemoth",
+    "type": "Creature — Beast",
+    "text": "Haste\nWhen this creature enters, creatures you control gain trample and get +X/+X until end of turn, where X is the number of creatures you control.",
+    "kw": ["Haste"]
+  },
+  {
+    "name": "Damn",
+    "type": "Sorcery",
+    "text": "Destroy target creature. A creature destroyed this way can't be regenerated.\nOverload {2}{W}{W} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")",
+    "kw": ["Overload"]
+  },
+  {
+    "name": "Silence",
+    "type": "Instant",
+    "text": "Your opponents can't cast spells this turn.",
+    "kw": []
+  },
+  {
+    "name": "Ranger-Captain of Eos",
+    "type": "Creature — Human Soldier Ranger",
+    "text": "When this creature enters, you may search your library for a creature card with mana value 1 or less, reveal it, put it into your hand, then shuffle.\nSacrifice this creature: Your opponents can't cast noncreature spells this turn.",
+    "kw": []
+  },
+  {
+    "name": "Loran of the Third Path",
+    "type": "Legendary Creature — Human Artificer",
+    "text": "Vigilance\nWhen Loran enters, destroy up to one target artifact or enchantment.\n{T}: You and target opponent each draw a card.",
+    "kw": ["Vigilance"]
+  },
+  {
+    "name": "Elspeth, Sun's Champion",
+    "type": "Legendary Planeswalker — Elspeth",
+    "text": "+1: Create three 1/1 white Soldier creature tokens.\n−3: Destroy all creatures with power 4 or greater.\n−7: You get an emblem with \"Creatures you control get +2/+2 and have flying.\"",
+    "kw": []
+  },
+  {
+    "name": "Wizard Class",
+    "type": "Enchantment — Class",
+    "text": "(Gain the next level as a sorcery to add its ability.)\nYou have no maximum hand size.\n{2}{U}: Level 2\nWhen this Class becomes level 2, draw two cards.\n{4}{U}: Level 3\nWhenever you draw a card, put a +1/+1 counter on target creature you control.",
+    "kw": []
+  },
+  {
+    "name": "Waste Not",
+    "type": "Enchantment",
+    "text": "Whenever an opponent discards a creature card, create a 2/2 black Zombie creature token.\nWhenever an opponent discards a land card, add {B}{B}.\nWhenever an opponent discards a noncreature, nonland card, draw a card.",
+    "kw": []
+  },
+  {
+    "name": "Burgeoning",
+    "type": "Enchantment",
+    "text": "Whenever an opponent plays a land, you may put a land card from your hand onto the battlefield.",
+    "kw": []
+  },
+  {
+    "name": "Archivist of Oghma",
+    "type": "Creature — Halfling Cleric",
+    "text": "Flash\nWhenever an opponent searches their library, you gain 1 life and draw a card.",
+    "kw": ["Flash"]
+  },
+  {
+    "name": "Key to the City",
+    "type": "Artifact",
+    "text": "{T}, Discard a card: Up to one target creature can't be blocked this turn.\nWhenever this artifact becomes untapped, you may pay {2}. If you do, draw a card.",
+    "kw": []
+  },
+  {
+    "name": "Staff of the Storyteller",
+    "type": "Artifact",
+    "text": "When this artifact enters, create a 1/1 white Spirit creature token with flying.\nWhenever you create one or more creature tokens, put a story counter on this artifact.\n{W}, {T}, Remove a story counter from this artifact: Draw a card.",
+    "kw": []
+  },
+  {
+    "name": "Vega, the Watcher",
+    "type": "Legendary Creature — Bird Spirit",
+    "text": "Flying\nWhenever you cast a spell from anywhere other than your hand, draw a card.",
+    "kw": ["Flying"]
+  },
+  {
+    "name": "Aurelia, the Warleader",
+    "type": "Legendary Creature — Angel",
+    "text": "Flying, vigilance, haste\nWhenever Aurelia attacks for the first time each turn, untap all creatures you control. After this phase, there is an additional combat phase.",
+    "kw": ["Flying", "Vigilance", "Haste"]
+  },
+  {
+    "name": "Jhoira, Weatherlight Captain",
+    "type": "Legendary Creature — Human Artificer",
+    "text": "Whenever you cast a historic spell, draw a card. (Artifacts, legendaries, and Sagas are historic.)",
+    "kw": []
+  },
+  {
+    "name": "Brokers Hideout",
+    "type": "Land",
+    "text": "When this land enters, sacrifice it. When you do, search your library for a basic Forest, Plains, or Island card, put it onto the battlefield tapped, then shuffle and you gain 1 life.",
+    "kw": []
+  },
+  {
+    "name": "Serra Ascendant",
+    "type": "Creature — Human Monk",
+    "text": "Lifelink (Damage dealt by this creature also causes you to gain that much life.)\nAs long as you have 30 or more life, this creature gets +5/+5 and has flying.",
+    "kw": ["Lifelink"]
+  },
+  {
+    "name": "Voice of the Blessed",
+    "type": "Creature — Spirit Cleric",
+    "text": "Whenever you gain life, put a +1/+1 counter on this creature.\nAs long as this creature has four or more +1/+1 counters on it, it has flying and vigilance.\nAs long as this creature has ten or more +1/+1 counters on it, it has indestructible.",
+    "kw": []
+  },
+  {
+    "name": "Bear Umbra",
+    "type": "Enchantment — Aura",
+    "text": "Enchant creature\nEnchanted creature gets +2/+2 and has \"Whenever this creature attacks, untap all lands you control.\"\nUmbra armor (If enchanted creature would be destroyed, instead remove all damage from it and destroy this Aura.)",
+    "kw": ["Umbra armor", "Enchant"]
+  },
+  {
+    "name": "Sword of Fire and Ice",
+    "type": "Artifact — Equipment",
+    "text": "Equipped creature gets +2/+2 and has protection from red and from blue.\nWhenever equipped creature deals combat damage to a player, this Equipment deals 2 damage to any target and you draw a card.\nEquip {2}",
+    "kw": ["Equip"]
+  },
+  {
+    "name": "Goblin Warchief",
+    "type": "Creature — Goblin Warrior",
+    "text": "Goblin spells you cast cost {1} less to cast.\nGoblins you control have haste.",
+    "kw": []
+  },
+  {
+    "name": "Urborg, Tomb of Yawgmoth",
+    "type": "Legendary Land",
+    "text": "Each land is a Swamp in addition to its other land types.",
+    "kw": []
+  },
+  {
+    "name": "Toski, Bearer of Secrets",
+    "type": "Legendary Creature — Squirrel",
+    "text": "This spell can't be countered.\nIndestructible\nToski attacks each combat if able.\nWhenever a creature you control deals combat damage to a player, draw a card.",
+    "kw": ["Indestructible"]
+  },
+  {
+    "name": "Golgari Grave-Troll",
+    "type": "Creature — Troll Skeleton",
+    "text": "This creature enters with a +1/+1 counter on it for each creature card in your graveyard.\n{1}, Remove a +1/+1 counter from this creature: Regenerate this creature.\nDredge 6 (If you would draw a card, you may mill six cards instead. If you do, return this card from your graveyard to your hand.)",
+    "kw": ["Dredge", "Regenerate", "Mill"]
+  },
+  {
+    "name": "Embercleave",
+    "type": "Legendary Artifact — Equipment",
+    "text": "Flash\nThis spell costs {1} less to cast for each attacking creature you control.\nWhen Embercleave enters, attach it to target creature you control.\nEquipped creature gets +1/+1 and has double strike and trample.\nEquip {3}",
+    "kw": ["Equip", "Flash"]
+  },
+  {
+    "name": "Tifa Lockhart",
+    "type": "Legendary Creature — Human Monk",
+    "text": "Trample\nLandfall — Whenever a land you control enters, double Tifa Lockhart's power until end of turn.",
+    "kw": ["Trample", "Double", "Landfall"]
+  },
+  {
+    "name": "Time Warp",
+    "type": "Sorcery",
+    "text": "Target player takes an extra turn after this one.",
+    "kw": []
+  },
+  {
+    "name": "Gitaxian Probe",
+    "type": "Sorcery",
+    "text": "({U/P} can be paid with either {U} or 2 life.)\nLook at target player's hand.\nDraw a card.",
+    "kw": []
+  },
+  {
+    "name": "Fumigate",
+    "type": "Sorcery",
+    "text": "Destroy all creatures. You gain 1 life for each creature destroyed this way.",
+    "kw": []
+  },
+  {
+    "name": "Clever Concealment",
+    "type": "Instant",
+    "text": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nAny number of target nonland permanents you control phase out. (Treat them and anything attached to them as though they don't exist until your next turn.)",
+    "kw": ["Convoke"]
+  },
+  {
+    "name": "Krenko, Tin Street Kingpin",
+    "type": "Legendary Creature — Goblin",
+    "text": "Whenever Krenko attacks, put a +1/+1 counter on it, then create a number of 1/1 red Goblin creature tokens equal to Krenko's power.",
+    "kw": []
+  },
+  {
+    "name": "Evolution Witness",
+    "type": "Creature — Elf Shaman Mutant",
+    "text": "{1}{G}: Adapt 2. (If this creature has no +1/+1 counters on it, put two +1/+1 counters on it.)\nWhenever one or more +1/+1 counters are put on this creature, return target permanent card from your graveyard to your hand.",
+    "kw": ["Adapt"]
+  },
+  {
+    "name": "Trumpeting Carnosaur",
+    "type": "Creature — Dinosaur",
+    "text": "Trample\nWhen this creature enters, discover 5.\n{2}{R}, Discard this card: It deals 3 damage to target creature or planeswalker.",
+    "kw": ["Discover", "Trample"]
+  },
+  {
+    "name": "Bristly Bill, Spine Sower",
+    "type": "Legendary Creature — Plant Druid",
+    "text": "Landfall — Whenever a land you control enters, put a +1/+1 counter on target creature.\n{3}{G}{G}: Double the number of +1/+1 counters on each creature you control.",
+    "kw": ["Double", "Landfall"]
+  },
+  {
+    "name": "Elenda, the Dusk Rose",
+    "type": "Legendary Creature — Vampire Knight",
+    "text": "Lifelink\nWhenever another creature dies, put a +1/+1 counter on Elenda.\nWhen Elenda dies, create X 1/1 white Vampire creature tokens with lifelink, where X is Elenda's power.",
+    "kw": ["Lifelink"]
+  },
+  {
+    "name": "Koma, World-Eater",
+    "type": "Legendary Creature — Serpent",
+    "text": "This spell can't be countered.\nTrample, ward {4}\nWhenever Koma deals combat damage to a player, create four 3/3 blue Serpent creature tokens named Koma's Coil.",
+    "kw": ["Trample", "Ward"]
+  },
+  {
+    "name": "Paradise Druid",
+    "type": "Creature — Elf Druid",
+    "text": "This creature has hexproof as long as it's untapped. (It can't be the target of spells or abilities your opponents control.)\n{T}: Add one mana of any color.",
+    "kw": []
+  },
+  {
+    "name": "Coldsteel Heart",
+    "type": "Snow Artifact",
+    "text": "This artifact enters tapped.\nAs this artifact enters, choose a color.\n{T}: Add one mana of the chosen color.",
+    "kw": []
+  },
+  {
+    "name": "Leyline of Anticipation",
+    "type": "Enchantment",
+    "text": "If this card is in your opening hand, you may begin the game with it on the battlefield.\nYou may cast spells as though they had flash.",
+    "kw": []
+  },
+  {
+    "name": "Thousand-Year Elixir",
+    "type": "Artifact",
+    "text": "You may activate abilities of creatures you control as though those creatures had haste.\n{1}, {T}: Untap target creature.",
+    "kw": []
+  },
+  {
+    "name": "Hexing Squelcher",
+    "type": "Creature — Goblin Sorcerer",
+    "text": "This spell can't be countered.\nWard—Pay 2 life.\nSpells you control can't be countered.\nOther creatures you control have \"Ward—Pay 2 life.\"",
+    "kw": ["Ward"]
+  },
+  {
+    "name": "Talon Gates of Madara",
+    "type": "Land — Gate",
+    "text": "When this land enters, up to one target creature phases out.\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color.\n{4}: Put this card from your hand onto the battlefield.",
+    "kw": []
+  },
+  {
+    "name": "Massacre Wurm",
+    "type": "Creature — Phyrexian Wurm",
+    "text": "When this creature enters, creatures your opponents control get -2/-2 until end of turn.\nWhenever a creature an opponent controls dies, that player loses 2 life.",
+    "kw": []
+  },
+  {
+    "name": "Azusa, Lost but Seeking",
+    "type": "Legendary Creature — Human Monk",
+    "text": "You may play two additional lands on each of your turns.",
+    "kw": []
+  },
+  {
+    "name": "Oversold Cemetery",
+    "type": "Enchantment",
+    "text": "At the beginning of your upkeep, if you have four or more creature cards in your graveyard, you may return target creature card from your graveyard to your hand.",
+    "kw": []
+  },
+  {
+    "name": "Delighted Halfling",
+    "type": "Creature — Halfling Citizen",
+    "text": "{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a legendary spell, and that spell can't be countered.",
+    "kw": []
+  },
+  {
+    "name": "Bolas's Citadel",
+    "type": "Legendary Artifact",
+    "text": "You may look at the top card of your library any time.\nYou may play lands and cast spells from the top of your library. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost.\n{T}, Sacrifice ten nonland permanents: Each opponent loses 10 life.",
+    "kw": []
+  }
+]

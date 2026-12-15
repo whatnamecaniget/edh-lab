@@ -64,6 +64,15 @@ export interface Filter {
   readonly withoutKeyword?: string;
   /** Has a counter of this kind on it ("with a +1/+1 counter on it"). */
   readonly withCounter?: string;
+  /**
+   * "of the chosen type": has the creature type (or card type) chosen as the source entered, read from the
+   * source's `chosen` record (a changeling has every creature type, CR 702.73a).
+   */
+  readonly chosenType?: boolean;
+  /** "of the chosen color": has the colour chosen as the source entered. */
+  readonly chosenColour?: boolean;
+  /** CR 700.6: "historic" (an artifact, a legendary or a Saga). */
+  readonly historic?: boolean;
   readonly text: string;
 }
 
@@ -135,7 +144,12 @@ export type Amount =
   /** "the greatest power among creatures you control" (0 when there are none). */
   | { readonly kind: "GreatestPower"; readonly filter: Filter }
   /** "the number of +1/+1 counters on ~". */
-  | { readonly kind: "CountersOn"; readonly what: Ref; readonly counter: string };
+  | { readonly kind: "CountersOn"; readonly what: Ref; readonly counter: string }
+  /**
+   * "the sacrificed creature's power": a characteristic of the object sacrificed to pay the cost, from its last
+   * known information (CR 608.2h) in `EffectContext.paidLki`.
+   */
+  | { readonly kind: "Sacrificed"; readonly stat: "power" | "toughness" | "manaValue" };
 
 export interface TokenSpec {
   /** Token name (CR 111.4: the subtypes plus "Token" if none given; predefined tokens keep their name). */
@@ -159,7 +173,12 @@ export type ManaProduction =
   /** `count` mana in any one colour (`sameColour`) or any combination of colours. */
   | { readonly kind: "AnyColour"; readonly count: Amount; readonly sameColour: boolean }
   /** CR 903.4f: a colour in your commander's colour identity; none → no mana. */
-  | { readonly kind: "CommanderIdentity"; readonly count: number };
+  | { readonly kind: "CommanderIdentity"; readonly count: number }
+  /**
+   * `count` mana of the colour chosen as the source entered ("Add one mana of the chosen color", Coldsteel
+   * Heart). `plus`: or that fixed symbol instead ("Add {U} or one mana of the chosen color", Thriving lands).
+   */
+  | { readonly kind: "ChosenColour"; readonly count: number; readonly plus?: string };
 
 export type Condition =
   /** "you control a Forest", "you control two or more other lands", "you control no creatures". */
@@ -179,7 +198,36 @@ export type Condition =
   /** "If you do, …" after a step that may not happen (a sacrifice, a discard): the previous step was performed (CR 118.12). */
   | { readonly kind: "DidPrevious" }
   | { readonly kind: "LifeAtLeast"; readonly value: number }
-  | { readonly kind: "CardsInGraveyardAtLeast"; readonly value: number }
+  /** "there are seven or more cards in your graveyard"; `filter`: "you have four or more creature cards in your graveyard". */
+  | { readonly kind: "CardsInGraveyardAtLeast"; readonly value: number; readonly filter?: Filter }
+  /**
+   * Something that happened this turn, read from `EffectWorld.turn` (the engine keeps it): life you gained
+   * ("you gained 3 or more life this turn"), whether you attacked, whether a creature died, whether you created
+   * a token. `atLeast` is the minimum (1 for "you gained life this turn").
+   */
+  | {
+      readonly kind: "ThisTurn";
+      readonly what: "lifeGained" | "attacked" | "creatureDied" | "tokenCreated";
+      readonly atLeast: number;
+    }
+  /** "an opponent controls more lands than you" (Land Tax). */
+  | { readonly kind: "OpponentMoreLands" }
+  /** CR 702.131c: "you have the city's blessing" (a player designation the engine keeps). */
+  | { readonly kind: "CityBlessing" }
+  /** "it's the first combat phase of the turn" (CR 506.1, extra combats). Read from `EffectWorld.turn`. */
+  | { readonly kind: "FirstCombatPhase" }
+  /** "if it was a creature" in a leaves-the-battlefield trigger: the source's last known types (CR 603.10a). */
+  | { readonly kind: "SourceWas"; readonly type: CardType }
+  /** CR 702.174 (gift): "the gift was promised" (`promised`) or "wasn't promised", from `EffectContext.giftPromised`. */
+  | { readonly kind: "GiftPromised"; readonly promised: boolean }
+  /** "you have seven or more cards in your hand" (threshold-style hand size). */
+  | { readonly kind: "HandSizeAtLeast"; readonly value: number }
+  /** "~ has ten or more +1/+1 counters on it" (counters on the source). */
+  | { readonly kind: "SelfCountersAtLeast"; readonly counter: string; readonly value: number }
+  /** "X is 5 or more": the announced X (CR 107.3). */
+  | { readonly kind: "XAtLeast"; readonly value: number }
+  /** "there are four or more card types among cards in your graveyard" (delirium, CR 207.2c). */
+  | { readonly kind: "CardTypesInGraveyardAtLeast"; readonly value: number }
   | { readonly kind: "Manual"; readonly text: string };
 
 /** One part of a cost other than mana, tap and loyalty (CR 118, 602.1). */
@@ -231,7 +279,11 @@ export type Effect =
   | { readonly kind: "GainLife"; readonly player: Ref; readonly amount: Amount }
   | { readonly kind: "LoseLife"; readonly player: Ref; readonly amount: Amount }
   | { readonly kind: "Destroy"; readonly what: Ref; readonly noRegenerate?: boolean }
-  | { readonly kind: "Exile"; readonly what: Ref }
+  /**
+   * `until` SourceLeaves: "exile … until ~ leaves the battlefield" (CR 610.3): the interpreter exiles and returns
+   * the effect as an action with the exiled ids (`ObjectIds`); the engine returns them when the source leaves.
+   */
+  | { readonly kind: "Exile"; readonly what: Ref; readonly until?: "SourceLeaves" }
   /** Return to the owner's hand (CR 400.7). */
   | { readonly kind: "Bounce"; readonly what: Ref }
   | { readonly kind: "PutIntoLibrary"; readonly what: Ref; readonly position: "top" | "bottom" | "shuffle" }
@@ -305,6 +357,8 @@ export type Effect =
       readonly to: "hand" | "battlefield";
       readonly tapped?: boolean;
       readonly underYourControl?: boolean;
+      /** "It's an enchantment. (It's not a creature.)": its card types on the battlefield (layer 4, CR 613.1d). */
+      readonly types?: readonly CardType[];
     }
   /** Put cards from a hand onto the battlefield ("You may put a land card from your hand onto the battlefield"). */
   | {
@@ -316,8 +370,17 @@ export type Effect =
     }
   /** Pay a cost as part of resolving ("you may pay {2}. If you do, …"). */
   | { readonly kind: "Pay"; readonly player: Ref; readonly cost: Cost }
-  /** "Spend this mana only to cast a creature spell": the spells this mana may pay for (CR 106.6). */
-  | { readonly kind: "AddMana"; readonly mana: ManaProduction; readonly spendOnly?: Filter }
+  /**
+   * "Spend this mana only to cast a creature spell": the spells this mana may pay for (CR 106.6).
+   * `uncounterable`: "…, and that spell can't be countered" (Cavern of Souls): a spell this mana pays for
+   * can't be countered (CR 101.2). The engine's mana pool tracks both.
+   */
+  | {
+      readonly kind: "AddMana";
+      readonly mana: ManaProduction;
+      readonly spendOnly?: Filter;
+      readonly uncounterable?: boolean;
+    }
   /**
    * A delayed triggered ability (CR 603.7): "Exile it at the beginning of the next end step." The engine
    * schedules \`effect\` for the next \`step\` (of \`whose\` turn).
@@ -375,6 +438,24 @@ export type Effect =
   | { readonly kind: "ExtraCombat"; readonly untap: boolean }
   /** CR 615: prevent all combat damage that would be dealt this turn (a Fog). */
   | { readonly kind: "PreventCombatDamage" }
+  /** CR 702.8a: "You may cast spells this turn as though they had flash" (an engine action for this turn). */
+  | { readonly kind: "FlashThisTurn"; readonly player: Ref; readonly spells: Filter }
+  /** "Your opponents can't cast [noncreature] spells this turn" (Silence; an engine action for this turn, CR 101.2). */
+  | { readonly kind: "CantCastThisTurn"; readonly who: "opponents"; readonly spells?: Filter }
+  /** CR 114.1: "You get an emblem with \"…\"": the emblem's abilities as text (an engine action). */
+  | { readonly kind: "CreateEmblem"; readonly player: Ref; readonly abilities: readonly string[] }
+  /** CR 701.57a: discover N (an engine action: exile until a nonland card with mana value N or less, cast it or put it into your hand). */
+  | { readonly kind: "Discover"; readonly player: Ref; readonly amount: Amount }
+  /** CR 701.3a: attach an Aura or Equipment (`what`) to an object (`to`, the first one). */
+  | { readonly kind: "Attach"; readonly what: Ref; readonly to: Ref }
+  /** CR 701.36a: populate (an engine action: create a token that's a copy of a creature token you control). */
+  | { readonly kind: "Populate" }
+  /** CR 702.26: the objects phase out (an engine action; phasing is a status the engine keeps). */
+  | { readonly kind: "PhaseOut"; readonly what: Ref }
+  /** CR 716.2a: "Level N": the Class becomes level N (an engine action; the engine tracks the level). */
+  | { readonly kind: "GainClassLevel"; readonly level: number }
+  /** CR 701.46a: adapt N: if this permanent has no +1/+1 counters on it, put N +1/+1 counters on it. */
+  | { readonly kind: "Adapt"; readonly amount: Amount }
   /**
    * Exile the top N cards of a library; the player may play them until `until` (an "impulse draw").
    * `until` EndOfTurn: "this turn"; NextTurn: "until the end of your next turn".
@@ -439,16 +520,27 @@ export type TriggerSubject =
       readonly oneOrMore?: boolean;
     };
 
-export type Step = "Upkeep" | "Draw" | "PrecombatMain" | "BeginningOfCombat" | "EndOfCombat" | "End";
+export type Step =
+  | "Upkeep"
+  | "Draw"
+  | "PrecombatMain"
+  | "BeginningOfCombat"
+  | "EndOfCombat"
+  | "PostcombatMain"
+  | "End";
 
 export type Trigger =
-  /** CR 603.6a: enters the battlefield. Landfall is a land entering under your control. */
-  | { readonly kind: "EntersBattlefield"; readonly subject: TriggerSubject }
+  /**
+   * CR 603.6a: enters the battlefield. Landfall is a land entering under your control. `untapped`: "When ~ enters
+   * untapped" triggers only if it entered untapped.
+   */
+  | { readonly kind: "EntersBattlefield"; readonly subject: TriggerSubject; readonly untapped?: boolean }
   /** CR 700.4: "dies" means put into a graveyard from the battlefield. */
   | { readonly kind: "Dies"; readonly subject: TriggerSubject }
   /** CR 603.6c: leaves-the-battlefield abilities "look back in time" (CR 603.10a). */
   | { readonly kind: "LeavesBattlefield"; readonly subject: TriggerSubject }
-  | { readonly kind: "Attacks"; readonly subject: TriggerSubject }
+  /** `firstEachTurn`: "Whenever ~ attacks for the first time each turn". */
+  | { readonly kind: "Attacks"; readonly subject: TriggerSubject; readonly firstEachTurn?: boolean }
   /** CR 508.3: "Whenever you attack" triggers once per combat when you declare one or more attackers. */
   | { readonly kind: "YouAttack" }
   | { readonly kind: "Blocks"; readonly subject: TriggerSubject }
@@ -471,9 +563,22 @@ export type Trigger =
       readonly orCopy?: boolean;
       /** "their first/second … spell each turn": only the Nth such spell that player casts in a turn. */
       readonly nth?: number;
+      /** "a spell from exile" / "from anywhere other than your hand": the zone it was cast from (CR 601.2a). */
+      readonly from?: "exile" | "notHand";
     }
   | { readonly kind: "Draws"; readonly player: "you" | "opponent" | "any"; readonly nth?: number }
-  | { readonly kind: "Discards"; readonly player: "you" | "opponent" | "any" }
+  /** `filter`: "discards a creature card". */
+  | { readonly kind: "Discards"; readonly player: "you" | "opponent" | "any"; readonly filter?: Filter }
+  /** "Whenever an opponent searches their library" (CR 701.23). */
+  | { readonly kind: "Searches"; readonly player: "you" | "opponent" | "any" }
+  /** "Whenever an opponent plays a land" (CR 305.1; not "puts onto the battlefield"). */
+  | { readonly kind: "PlaysLand"; readonly player: "you" | "opponent" | "any" }
+  /** "Whenever ~ becomes untapped". */
+  | { readonly kind: "BecomesUntapped"; readonly subject: TriggerSubject }
+  /** "Whenever you create a token" / "one or more creature tokens" (`filter`); once per creating event (CR 603.2c). */
+  | { readonly kind: "TokensCreated"; readonly filter?: Filter }
+  /** CR 716.2b: "When this Class becomes level N". */
+  | { readonly kind: "ClassLevel"; readonly level: number }
   /** "Whenever ~ is dealt damage". */
   | { readonly kind: "DealtDamage"; readonly subject: TriggerSubject }
   /** "Whenever ~ becomes tapped". */
@@ -503,6 +608,11 @@ export type StaticEffect =
       readonly keywords: readonly string[];
       /** Quoted abilities granted ("Creatures you control have \"{T}: Add {G}.\""), as text the engine parses. */
       readonly abilities?: readonly string[];
+      /**
+       * "gets +1/+1 for each artifact you control": `power` and `toughness` are per object matching `per`,
+       * counted continuously (layer 7c, CR 613.4c).
+       */
+      readonly per?: Filter;
     }
   | { readonly kind: "NoMaximumHandSize" }
   /** "Spells you cast cost {1} less" style; kept as data for display, applied by the cost engine. */
@@ -510,20 +620,95 @@ export type StaticEffect =
       readonly kind: "CostReduction";
       readonly spells: Filter;
       readonly amount: number;
-      readonly who: "you" | "opponents";
+      /** Whose spells: "each" for every player's ("Spells cost {1} less to cast"). */
+      readonly who: "you" | "opponents" | "each";
     }
   | { readonly kind: "CantBlock"; readonly what: Ref }
   | { readonly kind: "CantBeBlocked"; readonly what: Ref }
   /** "This spell costs {1} less to cast for each creature on the battlefield" (generic mana only, CR 601.2f). */
   | { readonly kind: "SelfCostReduction"; readonly amount: Amount }
-  /** "This spell can't be countered." (CR 101.2: "can't" wins over a counter effect.) */
-  | { readonly kind: "CantBeCountered" }
-  /** CR 305.2: "You may play an additional land on each of your turns." */
-  | { readonly kind: "AdditionalLand"; readonly count: number }
+  /**
+   * "This spell can't be countered." (CR 101.2: "can't" wins over a counter effect.) With `spells`: "Creature
+   * spells you control can't be countered" (the spells matching it).
+   */
+  | { readonly kind: "CantBeCountered"; readonly spells?: Filter }
+  /** CR 305.2: "You may play an additional land on each of your turns." `each`: every player may. */
+  | { readonly kind: "AdditionalLand"; readonly count: number; readonly each?: boolean }
+  /** Layer 4 (CR 613.1d): "Each land is a Swamp in addition to its other land types" (Urborg). */
+  | { readonly kind: "AddSubtypes"; readonly what: Ref; readonly subtypes: readonly string[] }
+  /** "Players can't gain life" / "Your opponents can't gain life" (CR 101.2). */
+  | { readonly kind: "CantGainLife"; readonly who: "each" | "opponents" }
+  /** CR 508.1d: "~ attacks each combat if able". */
+  | { readonly kind: "AttacksEachCombat"; readonly what: Ref }
   /** "~ doesn't untap during your untap step." (CR 502.3 lists what untaps.) */
   | { readonly kind: "DoesntUntap"; readonly what: Ref }
   /** CR 601.2b, 601.2f: an additional cost to cast this spell. */
   | { readonly kind: "AdditionalCost"; readonly cost: Cost }
+  /**
+   * "Spells your opponents cast cost {1} more to cast" (CR 601.2f). For rules/mana `applyCostModifiers`:
+   * `{ kind: "increase", mana: "{amount}" }` on each matching spell its `who` casts ("each": every player).
+   */
+  | {
+      readonly kind: "CostIncrease";
+      readonly spells: Filter;
+      readonly amount: number;
+      readonly who: "you" | "opponents" | "each";
+    }
+  /**
+   * Characteristic-defining P/T (CR 604.3, layer 7a): "~'s power and toughness are each equal to the number of
+   * lands you control". A missing side keeps the printed value.
+   */
+  | { readonly kind: "CharacteristicPT"; readonly power?: Amount; readonly toughness?: Amount }
+  /** CR 502.3: "Untap all creatures you control during each other player's untap step" (Seedborn Muse). */
+  | { readonly kind: "UntapDuringOthersUntap"; readonly what: Ref }
+  /** CR 702.8a: "You may cast [artifact] spells as though they had flash." */
+  | { readonly kind: "CastAsThoughFlash"; readonly spells: Filter }
+  /**
+   * "Your opponents can't cast spells during your turn." (CR 101.2) `orActivateOf`: "or activate abilities of
+   * artifacts, creatures, or enchantments" (Grand Abolisher).
+   */
+  | {
+      readonly kind: "CantCast";
+      readonly who: "opponents";
+      readonly during: "yourTurn";
+      readonly orActivateOf?: readonly CardType[];
+    }
+  /**
+   * "You may play lands [and cast creature spells] from the top of your library" (`lands`, `spells`), and "Play
+   * with the top card of your library revealed" (`revealed`).
+   */
+  | { readonly kind: "PlayFromTop"; readonly lands: boolean; readonly spells?: Filter }
+  | { readonly kind: "TopCardRevealed" }
+  /** CR 302.6 exception: "You may activate abilities of creatures you control as though those creatures had haste." */
+  | { readonly kind: "ActivateAsThoughHaste"; readonly what: Filter }
+  /** CR 103.6a (leylines): "If ~ is in your opening hand, you may begin the game with it on the battlefield." */
+  | { readonly kind: "BeginGameOnBattlefield" }
+  /** CR 305.1 (Crucible of Worlds): "You may play lands from your graveyard." */
+  | { readonly kind: "PlayLandsFromGraveyard" }
+  /** CR 401.3 exception (Bolas's Citadel): "You may look at the top card of your library any time." */
+  | { readonly kind: "LookAtTopAnyTime" }
+  /**
+   * CR 508.1d, 508.1h (Ghostly Prison): "Creatures can't attack you [or planeswalkers you control] unless their
+   * controller pays {2} for each …": `cost` is paid per attacking creature.
+   */
+  | { readonly kind: "AttackTax"; readonly cost: string; readonly planeswalkers: boolean }
+  /**
+   * CR 603.2d (Panharmonicon, Teysa Karlov): an event involving an object matching `filter` (`event`: it entering,
+   * dying or attacking) makes a triggered ability of a permanent you control trigger an additional time.
+   */
+  | {
+      readonly kind: "TriggerAdditional";
+      readonly event: "EntersBattlefield" | "Dies" | "Attacks";
+      readonly filter: Filter;
+    }
+  /** "~ is the chosen type in addition to its other types" (layer 4, CR 613.1d). */
+  | { readonly kind: "IsChosenType" }
+  /**
+   * CR 118.9: "[If …,] you may [pay 1 life and exile a blue card from your hand] rather than pay ~'s mana cost";
+   * "If you control a commander, you may cast ~ without paying its mana cost" (`cost` with no mana and no parts).
+   * `condition` must hold as the spell is cast.
+   */
+  | { readonly kind: "AlternativeCost"; readonly cost: Cost; readonly condition?: Condition }
   | { readonly kind: "Manual"; readonly text: string };
 
 export type Replacement =
@@ -531,6 +716,48 @@ export type Replacement =
   | { readonly kind: "EntersTapped"; readonly unless?: Condition; readonly unlessPay?: Cost }
   /** CR 614.1c / 122.6: "[this] enters with N [kind] counters on it". */
   | { readonly kind: "EntersWithCounters"; readonly counter: string; readonly amount: Amount }
+  /**
+   * CR 614.12, 614.1c: "As ~ enters, you may reveal a Forest or Island card from your hand. If you don't, ~ enters
+   * tapped." The land enters tapped unless its controller reveals a card matching `reveal`.
+   */
+  | { readonly kind: "EntersTappedUnlessReveal"; readonly reveal: Filter }
+  /** CR 614.1c (Authority of the Consuls): permanents matching `filter` (other players') enter tapped. */
+  | { readonly kind: "OthersEnterTapped"; readonly filter: Filter }
+  /**
+   * CR 614.12, 614.1c: "As ~ enters, choose a color / creature type / player …". The engine asks the controller
+   * as the permanent enters and stores the answer in `WObject.chosen`; `options` lists the allowed answers when
+   * the text names them ("choose artifact, creature, …"), `except` a colour that may not be chosen
+   * ("a color other than blue", WUBRG letter).
+   */
+  | {
+      readonly kind: "ChooseAsEnters";
+      readonly choice: "colour" | "creatureType" | "cardType" | "basicLandType" | "player" | "opponent";
+      readonly options?: readonly string[];
+      readonly except?: string;
+    }
+  /**
+   * CR 614.1a doublers: "If one or more tokens would be created under your control, twice that many …"
+   * (`tokens`); "If one or more +1/+1 counters would be put on a creature you control, twice that many / that
+   * many plus one …" (`counters` on `on`); "If you would gain life, you gain twice that much" (`lifeGain`);
+   * "If a source you control would deal damage to …, it deals double/triple that damage …" (`damage`, from
+   * sources matching `on` to `to`). `multiply`: the amount times `factor`; `plusOne`: the amount plus one.
+   */
+  | {
+      readonly kind: "Modify";
+      readonly what: "tokens" | "counters" | "lifeGain" | "damage";
+      readonly mode: "multiply" | "plusOne";
+      readonly factor?: number;
+      readonly counter?: string;
+      readonly on?: Filter;
+      readonly to?: "any" | "opponents";
+      /** For `damage`: from sources you control, or any source. */
+      readonly sources?: "yours" | "any";
+      readonly noncombatOnly?: boolean;
+    }
+  /** "If ~ would be put into a graveyard from anywhere, reveal ~ and shuffle it into its owner's library instead." */
+  | { readonly kind: "ShuffleInsteadOfGraveyard" }
+  /** "If you would draw a card while your library has no cards in it, you win the game instead." (CR 614.1a) */
+  | { readonly kind: "EmptyLibraryDrawWins" }
   | { readonly kind: "Manual"; readonly text: string };
 
 export type ActivationLimit =
@@ -547,6 +774,8 @@ interface AbilityBase {
   readonly text: string;
   /** True when anything in the ability is Manual. */
   readonly partial: boolean;
+  /** CR 716.2c: a Class ability that exists only while the Class is at this level or higher. */
+  readonly classLevel?: number;
 }
 
 export type Ability =
@@ -560,6 +789,12 @@ export type Ability =
       readonly cost: Cost;
       readonly effect: Effect;
       readonly limits: readonly ActivationLimit[];
+      /**
+       * "This ability costs {1} less to activate for each legendary creature you control": generic mana taken
+       * off the activation cost (CR 601.2f, 602.2b); for rules/mana `applyCostModifiers` as a reduction of that
+       * many {1}.
+       */
+      readonly reducedBy?: Amount;
       readonly manaAbility: boolean;
       readonly loyalty: boolean;
       /** Zone the ability works from (CR 113.6): "from your graveyard" abilities, cycling-like hand abilities. */
@@ -573,7 +808,8 @@ export type Ability =
       readonly effect: Effect;
       readonly oncePerTurn: boolean;
     })
-  | (AbilityBase & { readonly kind: "Static"; readonly effect: StaticEffect })
+  /** `condition`: "As long as …" — the effect applies only while the condition holds (the engine checks it). */
+  | (AbilityBase & { readonly kind: "Static"; readonly effect: StaticEffect; readonly condition?: Condition })
   /** CR 614: replacement effects (entering tapped, entering with counters, "if … would …"). */
   | (AbilityBase & { readonly kind: "Replacement"; readonly replacement: Replacement });
 

@@ -60,6 +60,17 @@ export interface WObject {
    * to …", CR 615). The interpreter prevents all damage to it; other prevention is the engine's job.
    */
   readonly preventDamage?: boolean;
+  /**
+   * What the controller chose as this permanent entered (CR 614.12, the ChooseAsEnters replacement): a colour
+   * (WUBRG letter), a creature or card type, a basic land type, or a player id. The engine sets it.
+   */
+  readonly chosen?: {
+    readonly colour?: string;
+    readonly creatureType?: string;
+    readonly cardType?: string;
+    readonly basicLandType?: string;
+    readonly player?: string;
+  };
 }
 
 export interface WPlayer {
@@ -85,6 +96,22 @@ export interface WPlayer {
   readonly keywords?: readonly string[];
   /** Set by the engine while all damage to this player is prevented (CR 615). */
   readonly preventDamage?: boolean;
+  /** CR 702.131c: the player has the city's blessing (ascend). */
+  readonly cityBlessing?: boolean;
+}
+
+/** What happened this turn, kept by the engine for "this turn" conditions. Missing: a person confirms. */
+export interface TurnRecord {
+  /** Life gained this turn, per player id. */
+  readonly lifeGained: Readonly<Record<string, number>>;
+  /** Players who attacked with one or more creatures this turn. */
+  readonly attacked: readonly string[];
+  /** Creatures that died this turn (any controller). */
+  readonly creaturesDied: number;
+  /** Tokens created this turn, per controller id. */
+  readonly tokensCreated: Readonly<Record<string, number>>;
+  /** Combat phases begun this turn, the current one included (CR 506.1). */
+  readonly combatPhases: number;
 }
 
 export interface EffectWorld {
@@ -101,6 +128,8 @@ export interface EffectWorld {
   readonly monarch?: string;
   /** A Fog resolved this turn (CR 615.1). */
   readonly combatDamagePrevented?: boolean;
+  /** This turn's history for "this turn" conditions (the engine keeps it). */
+  readonly turn?: TurnRecord;
 }
 
 /** What the controller chose when the spell or ability was put on the stack. */
@@ -131,6 +160,13 @@ export interface EffectContext {
    * counters on ~", CR 603.10a, 608.2h). The engine passes it for leaves-the-battlefield triggers.
    */
   readonly sourceLki?: WObject;
+  /**
+   * Last known information of the objects sacrificed to pay the cost ("the sacrificed creature's power",
+   * CR 608.2h). The engine passes it for abilities and spells with a sacrifice cost.
+   */
+  readonly paidLki?: readonly WObject[];
+  /** CR 702.174a: the gift was promised as the spell was cast. */
+  readonly giftPromised?: boolean;
 }
 
 export type GameEvent =

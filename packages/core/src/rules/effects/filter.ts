@@ -109,6 +109,9 @@ interface Draft {
   withKeyword?: string;
   withoutKeyword?: string;
   withCounter?: string;
+  chosenType?: boolean;
+  chosenColour?: boolean;
+  historic?: boolean;
   hasNoun: boolean;
 }
 
@@ -125,6 +128,11 @@ function stripSuffix(text: string, d: Draft): string | null {
   m = /^(.+?) (?:that )?you control$/.exec(text);
   if (m) {
     d.controller = "you";
+    return m[1] as string;
+  }
+  m = /^(.+?) you own$/.exec(text);
+  if (m) {
+    d.owner = "you";
     return m[1] as string;
   }
   m = /^(.+?) (?:that )?you don't control$/.exec(text);
@@ -179,6 +187,12 @@ function stripSuffix(text: string, d: Draft): string | null {
     )
       d.owner = "any";
     else return null;
+    return m[1] as string;
+  }
+  m = /^(.+?) of the chosen (type|creature type|color)$/.exec(text);
+  if (m) {
+    if (m[2] === "color") d.chosenColour = true;
+    else d.chosenType = true;
     return m[1] as string;
   }
   m = /^(.+?) on the battlefield$/.exec(text);
@@ -263,6 +277,9 @@ function applyWord(word: string, d: Draft, isLast: boolean): boolean {
     case "colorless":
       d.colourless = true;
       return true;
+    case "historic":
+      d.historic = true;
+      return true;
     case "multicolored":
       d.multicoloured = true;
       return true;
@@ -294,9 +311,10 @@ function applyWord(word: string, d: Draft, isLast: boolean): boolean {
       if (isLast) d.hasNoun = true;
       return isLast;
     case "commander":
+      // "your commander", or "commander creatures" (creatures that are commanders)
       d.commander = true;
       if (isLast) d.hasNoun = true;
-      return isLast;
+      return true;
     default:
       return false;
   }
@@ -331,6 +349,10 @@ export function parseFilter(desc: string, defaultZone: Zone = "battlefield"): Fi
   // "artifacts and enchantments" (plural nouns) means objects of either kind
   if (!/ or /.test(head) && /^[\w-]+s(?:, [\w-]+s)*,? and [\w-]+s$/.test(head))
     head = head.replace(/,? and /, ", or ");
+  // "instant and sorcery cards": cards of either type
+  const pair = /^(\w+) and (\w+) (cards|spells|permanents)$/.exec(head);
+  if (!/ or /.test(head) && pair && TYPE_WORDS[pair[1] as string] && TYPE_WORDS[pair[2] as string])
+    head = head.replace(" and ", " or ");
   if (/ or /.test(head)) {
     const parts = head.split(/, or |, | or /).map((p) => p.trim());
     const last = (parts.pop() as string).split(" ");
@@ -392,5 +414,8 @@ function toFilter(d: Draft, text: string, defaultZone: Zone): Filter {
   if (d.withKeyword !== undefined) out.withKeyword = d.withKeyword;
   if (d.withoutKeyword !== undefined) out.withoutKeyword = d.withoutKeyword;
   if (d.withCounter !== undefined) out.withCounter = d.withCounter;
+  if (d.chosenType !== undefined) out.chosenType = d.chosenType;
+  if (d.chosenColour !== undefined) out.chosenColour = d.chosenColour;
+  if (d.historic !== undefined) out.historic = d.historic;
   return out;
 }

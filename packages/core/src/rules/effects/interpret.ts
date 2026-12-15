@@ -163,6 +163,27 @@ export function matchesFilter(world: EffectWorld, o: WObject, f: Filter, ctx: Ef
   if (f.withKeyword && !keywordsOf(o).includes(f.withKeyword)) return false;
   if (f.withoutKeyword && keywordsOf(o).includes(f.withoutKeyword)) return false;
   if (f.withCounter && counter(o, f.withCounter) <= 0) return false;
+  if (
+    f.historic === true &&
+    !o.types.includes("Artifact") &&
+    !o.supertypes.includes("Legendary") &&
+    !o.subtypes.includes("Saga")
+  )
+    return false;
+  if (f.chosenType === true || f.chosenColour === true) {
+    // "of the chosen type/color": what the source's controller chose as it entered (CR 614.12)
+    const chosen = world.objects[ctx.source]?.chosen;
+    if (f.chosenColour === true && (chosen?.colour === undefined || !o.colours.includes(chosen.colour)))
+      return false;
+    if (f.chosenType === true) {
+      const t = chosen?.creatureType ?? chosen?.cardType;
+      if (t === undefined) return false;
+      const isType = o.subtypes.includes(t) || o.types.includes(t as WObject["types"][number]);
+      // CR 702.73a: a changeling is every creature type
+      const viaChangeling = chosen?.creatureType !== undefined && changeling && o.types.includes("Creature");
+      if (!isType && !viaChangeling) return false;
+    }
+  }
   return true;
 }
 
@@ -230,6 +251,7 @@ function sourceColours(run: Run): string {
 function protectedFrom(run: Run, keywords: readonly string[]): boolean {
   if (keywords.includes("protection from everything")) return true;
   const colours = sourceColours(run);
+  if (keywords.includes("protection from each color") && colours.length > 0) return true;
   const names: Readonly<Record<string, string>> = { W: "white", U: "blue", B: "black", R: "red", G: "green" };
   return [...colours].some((c) => keywords.includes("protection from " + (names[c] ?? "")));
 }
@@ -368,6 +390,16 @@ function amountOf(run: Run, a: Amount): number {
       const o = id === undefined ? undefined : known(run, id);
       return o === undefined ? 0 : counter(o, a.counter);
     }
+    case "Sacrificed": {
+      const o = run.ctx.paidLki?.[0];
+      if (o === undefined) {
+        run.log.push("No sacrificed object passed (EffectContext.paidLki): the amount is 0.");
+        return 0;
+      }
+      if (a.stat === "power") return Math.max(0, powerOf(o));
+      if (a.stat === "toughness") return Math.max(0, toughnessOf(o));
+      return o.mv;
+    }
     default:
       return 0;
   }
@@ -408,8 +440,62 @@ function holds(run: Run, c: Condition): boolean | null {
       return run.memo.did;
     case "LifeAtLeast":
       return (you?.life ?? 0) >= c.value;
-    case "CardsInGraveyardAtLeast":
-      return (you?.graveyard.length ?? 0) >= c.value;
+    case "CardsInGraveyardAtLeast": {
+      const f = c.filter;
+      const ids = you?.graveyard ?? [];
+      const n =
+        f === undefined
+          ? ids.length
+          : ids.filter((id) => {
+              const o = run.w.objects[id];
+              return o !== undefined && matchesFilter(run.w as EffectWorld, o as WObject, f, run.ctx);
+            }).length;
+      return n >= c.value;
+    }
+    case "ThisTurn": {
+      const t = run.w.turn;
+      if (t === undefined) return null;
+      const me = run.ctx.controller;
+      const n =
+        c.what === "lifeGained"
+          ? (t.lifeGained[me] ?? 0)
+          : c.what === "attacked"
+            ? t.attacked.includes(me)
+              ? 1
+              : 0
+            : c.what === "creatureDied"
+              ? t.creaturesDied
+              : (t.tokensCreated[me] ?? 0);
+      return n >= c.atLeast;
+    }
+    case "OpponentMoreLands": {
+      const lands = (pid: string) =>
+        allObjectsIn(run, "battlefield").filter((o) => o.controller === pid && o.types.includes("Land"))
+          .length;
+      const mine = lands(run.ctx.controller);
+      return apnapOrder(run.w as EffectWorld).some((id) => id !== run.ctx.controller && lands(id) > mine);
+    }
+    case "CityBlessing":
+      return you?.cityBlessing === true;
+    case "FirstCombatPhase":
+      return run.w.turn === undefined ? null : run.w.turn.combatPhases === 1;
+    case "SourceWas":
+      return run.ctx.sourceLki === undefined ? null : run.ctx.sourceLki.types.includes(c.type);
+    case "GiftPromised":
+      return (run.ctx.giftPromised === true) === c.promised;
+    case "HandSizeAtLeast":
+      return (you?.hand.length ?? 0) >= c.value;
+    case "XAtLeast":
+      return (run.ctx.x ?? 0) >= c.value;
+    case "SelfCountersAtLeast": {
+      const self = run.w.objects[run.ctx.source] ?? run.ctx.sourceLki;
+      return self === undefined ? null : counter(self, c.counter) >= c.value;
+    }
+    case "CardTypesInGraveyardAtLeast": {
+      const types = new Set<string>();
+      for (const id of you?.graveyard ?? []) for (const t of run.w.objects[id]?.types ?? []) types.add(t);
+      return types.size >= c.value;
+    }
     default:
       return null;
   }
@@ -628,6 +714,20 @@ function addMana(run: Run, m: ManaProduction): Decision | null {
         options: [...ci].map((c) => `{${c}}`),
         count: m.count,
       };
+    }
+    case "ChosenColour": {
+      const colour = run.w.objects[run.ctx.source]?.chosen?.colour;
+      if (colour === undefined) {
+        // no colour was chosen (CR 614.12): only the fixed alternative, if any
+        if (m.plus !== undefined) you.manaPool += m.plus;
+        else run.log.push("No colour was chosen as it entered: no mana.");
+        return null;
+      }
+      const sym = `{${colour}}`;
+      if (m.plus !== undefined && m.plus !== sym)
+        return { kind: "ChooseMana", player: you.id, options: [m.plus, sym], count: m.count };
+      you.manaPool += sym.repeat(m.count);
+      return null;
     }
     default:
       return null;
@@ -886,6 +986,9 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
       if (e.what.kind === "Choose") return chooseFor(run, e.what, "Exile", q, e);
       const ids = objectsOf(run, e.what).map((id) => move(run, id, "exile", "exile"));
       done(ids.length, ids, ids.length > 0);
+      // CR 610.3: the engine returns these when the source leaves the battlefield
+      if (e.until !== undefined && ids.length > 0)
+        run.actions.push({ kind: "Exile", what: { kind: "ObjectIds", ids }, until: e.until });
       return null;
     }
     case "Bounce": {
@@ -944,12 +1047,25 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
         e.kind === "RemoveCounters" && e.amount === "all"
           ? Number.MAX_SAFE_INTEGER
           : amountOf(run, e.amount as Amount);
+      // "Double the number of +1/+1 counters on each creature you control": each doubles its own (CR 122.7)
+      const perObject =
+        e.kind === "AddCounters" &&
+        typeof e.amount === "object" &&
+        e.amount.kind === "CountersOn" &&
+        JSON.stringify(e.amount.what) === JSON.stringify(e.what);
+      let total = 0;
       for (const id of r.objects) {
         const o = run.w.objects[id];
         if (o?.zone !== "battlefield") continue;
         const cur = o.counters[e.counter] ?? 0;
-        o.counters[e.counter] = add ? cur + n : Math.max(0, cur - n);
-        if (add) run.events.push({ kind: "CountersPut", on: id, counter: e.counter, amount: n });
+        const k = perObject ? cur : n;
+        total += k;
+        o.counters[e.counter] = add ? cur + k : Math.max(0, cur - k);
+        if (add && k > 0) run.events.push({ kind: "CountersPut", on: id, counter: e.counter, amount: k });
+      }
+      if (perObject) {
+        done(total);
+        return null;
       }
       for (const pid of r.players) {
         const p = player(run, pid);
@@ -1069,6 +1185,12 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
               controller: e.underYourControl ? run.ctx.controller : undefined,
             }),
       );
+      // "It's an enchantment. (It's not a creature.)": the returned permanent's card types (layer 4)
+      if (e.types !== undefined && e.to === "battlefield")
+        for (const id of ids) {
+          const o = run.w.objects[id];
+          if (o !== undefined && o.zone === "battlefield") o.types = [...e.types];
+        }
       done(ids.length, ids, ids.length > 0);
       return null;
     }
@@ -1095,6 +1217,7 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
     case "AddMana":
       if (e.spendOnly !== undefined)
         run.log.push(`This mana can only be spent on: ${e.spendOnly.text} (CR 106.6).`);
+      if (e.uncounterable === true) run.log.push("A spell this mana is spent on can't be countered.");
       return addMana(run, e.mana);
     case "GainControl": {
       const ids = objectsOf(run, e.what);
@@ -1148,6 +1271,41 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
         max: candidates.length,
       };
     }
+    case "Attach": {
+      const to = recipients(run, e.to);
+      const target = to.objects[0] ?? to.players[0];
+      const ids = objectsOf(run, e.what).filter((id) => run.w.objects[id]?.zone === "battlefield");
+      // CR 701.3b: an object that can't be attached stays where it is; no target left means nothing happens
+      if (target === undefined || ids.length === 0) {
+        done(0, [], false);
+        return null;
+      }
+      for (const id of ids) {
+        const o = run.w.objects[id];
+        if (o !== undefined && id !== target) o.attachedTo = target;
+      }
+      done(ids.length, ids, true);
+      return null;
+    }
+    case "PhaseOut": {
+      const ids = objectsOf(run, e.what).filter((id) => run.w.objects[id]?.zone === "battlefield");
+      if (ids.length > 0) run.actions.push({ kind: "PhaseOut", what: { kind: "ObjectIds", ids } });
+      done(ids.length, ids, ids.length > 0);
+      return null;
+    }
+    case "Adapt": {
+      // CR 701.46a: only if it has no +1/+1 counters on it as this resolves
+      const self = run.w.objects[run.ctx.source];
+      if (self === undefined || self.zone !== "battlefield" || counter(self, "+1/+1") > 0) {
+        done(0, [], false);
+        return null;
+      }
+      return step(
+        run,
+        { kind: "AddCounters", what: { kind: "Self" }, counter: "+1/+1", amount: e.amount },
+        q,
+      );
+    }
     case "Goad": {
       for (const id of objectsOf(run, e.what)) {
         const o = run.w.objects[id];
@@ -1199,6 +1357,12 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
     case "Delayed":
     case "AdditionalLandPlay":
     case "GameResult":
+    case "FlashThisTurn":
+    case "CantCastThisTurn":
+    case "CreateEmblem":
+    case "GainClassLevel":
+    case "Populate":
+    case "Discover":
       run.actions.push(e);
       return null;
     case "Reveal": {

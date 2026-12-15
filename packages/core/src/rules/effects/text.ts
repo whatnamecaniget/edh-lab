@@ -12,6 +12,9 @@ function escapeRegExp(s: string): string {
 const SELF_NOUNS =
   "creature|artifact|enchantment|land|permanent|spell|card|Equipment|Aura|Vehicle|planeswalker|token|Saga|battle|Class|Case|Room|Spacecraft|Background|Siege|Fortification|Curse|Shrine|Planet";
 
+/** The end of a self-reference: no word character follows, and an apostrophe only as the possessive "'s" before a lower-case word ("Krenko's power", not "Koma's Coil"). */
+const SELF_END = "(?!\\w)(?!'(?!s [a-z]))";
+
 /**
  * Normalises one face's oracle text. "name" is the face's name; "legendary" enables the short name
  * ("Krenko" for "Krenko, Mob Boss"), which legendary cards use to refer to themselves.
@@ -24,10 +27,10 @@ export function normaliseText(text: string, name: string, legendary: boolean): s
     .replace(/enters the battlefield/g, "enters")
     .replace(/[ \t]+/g, " ");
   if (name.length > 0) {
-    out = out.replace(new RegExp(`\\b${escapeRegExp(name)}(?![\\w'])`, "g"), "~");
+    out = out.replace(new RegExp(`\\b${escapeRegExp(name)}${SELF_END}`, "g"), "~");
     const short = legendary ? name.split(/,| of the | the /)[0]?.trim() : undefined;
     if (short && short !== name && short.length >= 3) {
-      out = out.replace(new RegExp(`\\b${escapeRegExp(short)}(?![\\w'])`, "g"), "~");
+      out = out.replace(new RegExp(`\\b${escapeRegExp(short)}${SELF_END}`, "g"), "~");
     }
   }
   // "this creature" inside quotes is the object that gets the quoted ability, not this card: keep it
@@ -170,6 +173,7 @@ export const GRANTABLE_KEYWORDS: ReadonlySet<string> = new Set([
   "protection from red",
   "protection from green",
   "protection from everything",
+  "protection from each color",
   "hexproof from white",
   "hexproof from blue",
   "hexproof from black",
@@ -197,6 +201,8 @@ export const GRANTABLE_KEYWORDS: ReadonlySet<string> = new Set([
 export function parseKeywordList(text: string): string[] | null {
   const parts = text
     .toLowerCase()
+    // "protection from red and from blue" grants two protections (CR 702.16)
+    .replace(/protection from (\w+) and from (\w+)/g, "protection from $1 and protection from $2")
     .split(/, and |, or | and | or |, /)
     .map((s) => s.trim())
     .filter((s) => s.length > 0);

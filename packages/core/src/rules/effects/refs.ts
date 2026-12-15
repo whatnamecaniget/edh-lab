@@ -264,6 +264,12 @@ export function parseEqualTo(text: string, ctx: ParseCtx): Amount | null {
     const f = parseFilter(m[1] as string);
     return f === null ? null : { kind: "GreatestPower", filter: f };
   }
+  m = /^the sacrificed (?:creature|artifact|permanent)'s (power|toughness|mana value)$/.exec(t);
+  if (m)
+    return {
+      kind: "Sacrificed",
+      stat: m[1] === "mana value" ? "manaValue" : (m[1] as "power" | "toughness"),
+    };
   m = /^the number of (\S+) counters on (~|it|that creature)$/.exec(t);
   if (m) {
     const what = m[2] === "~" ? ({ kind: "Self" } as Ref) : ctx.it;

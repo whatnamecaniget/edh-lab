@@ -784,12 +784,13 @@ describe("review fixes: who acts, how many modes, what X is", () => {
     });
   });
 
-  it("CR 107.3: X from a sacrificed creature's power is not guessed (Ghoulcaller Gisa stays Manual)", () => {
+  it("CR 107.3 / 608.2h: X from a sacrificed creature's power is bound to that creature, never guessed (Ghoulcaller Gisa)", () => {
     const a = only(
       "{B}, {T}, Sacrifice another creature: Create X 2/2 black Zombie creature tokens, where X is the sacrificed creature's power.",
       "Legendary Creature — Human Wizard",
     );
-    expect(a.partial).toBe(true);
+    // the engine passes the sacrificed creature's last known information as EffectContext.paidLki (T-166b)
+    expect(a).toMatchObject({ partial: false, effect: { count: { kind: "Sacrificed", stat: "power" } } });
   });
 
   it("CR 107.3: {X} in an 'unless' cost is bound to its definition (Esper Sentinel)", () => {
