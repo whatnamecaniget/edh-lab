@@ -15,6 +15,7 @@
 import type { CompactCard } from "../card.ts";
 import * as fx from "../rules/effects/index.ts";
 import * as turn from "../rules/turn/index.ts";
+import { overloadText, rewrittenCard } from "./cards.ts";
 import { isLiving, locate, pid, refuse, seatName, seatOf } from "./core.ts";
 import { commit, safeTable } from "./effects/commit.ts";
 import { type Flags, type PendingEffect, readData, turnNumber, writeData } from "./effects/data.ts";
@@ -28,8 +29,8 @@ import {
   tokenMod,
 } from "./effects/replacements.ts";
 import { continuousMods } from "./effects/statics.ts";
-import { type MonarchData, norm, type TriggerData, triggersFor } from "./effects/triggers.ts";
-import { classLevelOf, parsedAbilities, toWorld } from "./effects/world.ts";
+import { type MonarchData, norm, type TriggerData, triggerChecks, triggersFor } from "./effects/triggers.ts";
+import { classLevelOf, parsedAbilities, stackUncounterable, toWorld } from "./effects/world.ts";
 import {
   type AbilityRuntime,
   type DecisionDraft,
@@ -58,7 +59,8 @@ function choiceId(g: GameState, ch: TargetChoice): string {
   if ("player" in ch) return pid(ch.player);
   if ("card" in ch) return String(ch.card);
   const d = g.stack[ch.stack];
-  return d?.kind === "spell" ? String(d.card) : ch.stack;
+  // A spell is its card; a copy of a spell (T-182b, CR 707.10) has no card: the world knows it by its stack id.
+  return d?.kind === "spell" && !d.copy ? String(d.card) : ch.stack;
 }
 
 /** Engine targets per spec id ("t0", "t1@p2") → interpreter targets per slot (CR 601.2c). */
@@ -78,8 +80,9 @@ const seedOf = (g: GameState): number =>
 
 /** Which parsed ability a stack object is, with the context it resolves in; null: the engine's default. */
 function planFor(g: GameState, d: StackDetail): Plan | null {
-  const p = rawPlan(g, d);
-  if (!p) return null;
+  const p0 = rawPlan(g, d);
+  if (!p0) return null;
+  const p = { ...p0, ability: engineClauses(g, p0.ability) };
   const division = divisionOf(p.ability, p.ctx);
   if (division === null) return null;
   return { ...p, ctx: { ...p.ctx, ...division }, flags: flagsOf(p.ability) };
@@ -112,12 +115,56 @@ function bindStackControllers(g: GameState, d: StackDetail, ability: fx.Ability)
   return walk(ability) as fx.Ability;
 }
 
+/**
+ * The card text a spell resolves with (T-182b): overloaded (CR 702.96a: "target" becomes "each"), or a copy
+ * effect's colour change left out ("Copy target … spell, except that the copy is red": the engine gives the copy
+ * its colour, CR 707.9b).
+ */
+function spellCard(card: CompactCard, d: StackDetail): CompactCard {
+  if (d.alternative === "overload") return rewrittenCard(card, "overload", overloadText);
+  if (COPY_COLOUR.test(card.text))
+    return rewrittenCard(card, "copy-colour", (t) => t.replace(COPY_COLOUR_ALL, ""));
+  return card;
+}
+
+const COPY_COLOUR = /, except that the copy is (?:white|blue|black|red|green)\b/i;
+const COPY_COLOUR_ALL = /, except that the copy is (?:white|blue|black|red|green)\b/gi;
+
+/**
+ * Clauses the interpreter leaves to the players but the engine can do from its own records (T-182b): "Untap all
+ * creatures that attacked this turn" (Relentless Assault) from the turn's combat log.
+ */
+function engineClauses(g: GameState, ability: fx.Ability): fx.Ability {
+  const now = g.turn?.turn.number ?? 0;
+  const attacked = g.combats?.turn === now ? [...new Set(g.combats.attacked.flat())] : [];
+  const walk = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(walk);
+    if (node === null || typeof node !== "object") return node;
+    const o = node as Record<string, unknown>;
+    if (
+      o.kind === "Manual" &&
+      typeof o.text === "string" &&
+      /^untap all creatures that attacked this turn$/i.test(o.text)
+    )
+      return {
+        kind: "Untap",
+        what: {
+          kind: "ObjectIds",
+          ids: attacked.filter((id) => locate(g.table, id)?.zone === "battlefield").map(String),
+        },
+      };
+    return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, walk(v)]));
+  };
+  return walk(ability) as fx.Ability;
+}
+
 function rawPlan(g: GameState, d: StackDetail): Plan | null {
-  const card: CompactCard | undefined = Object.hasOwn(g.cards, d.oracleId) ? g.cards[d.oracleId] : undefined;
-  if (!card) return null;
+  const card0: CompactCard | undefined = Object.hasOwn(g.cards, d.oracleId) ? g.cards[d.oracleId] : undefined;
+  if (!card0) return null;
+  const card = d.kind === "spell" ? spellCard(card0, d) : card0;
   const base: fx.EffectContext = {
     controller: pid(d.controller),
-    source: String(d.card),
+    source: d.copy ? d.id : String(d.card),
     targets: slots(g, d),
     ...(d.x > 0 ? { x: d.x } : {}),
     ...(d.kicked > 0 ? { kicked: true } : {}),
@@ -227,6 +274,97 @@ function isWhollyManual(a: fx.Ability): boolean {
   return (
     (a.kind === "Spell" || a.kind === "Activated" || a.kind === "Triggered") && a.effect.kind === "Manual"
   );
+}
+
+interface EngineActs {
+  readonly handled: Set<fx.Effect>;
+  readonly copies: { readonly stack: string; readonly newTargets: boolean; readonly colours?: string }[];
+  readonly phases: turn.PhaseKind[][];
+}
+
+const COLOUR_LETTER: Readonly<Record<string, string>> = {
+  white: "W",
+  blue: "U",
+  black: "B",
+  red: "R",
+  green: "G",
+};
+
+/**
+ * The interpreter's engine actions the engine does itself (T-182b): "copy target instant or sorcery spell"
+ * (CR 707.10; a copy of a permanent spell becomes a token, 707.10f: by hand) and "after this [main] phase, there is
+ * an additional combat phase [followed by an additional main phase]" (CR 500.8). The rest stays manual.
+ */
+function engineActions(
+  g: GameState,
+  actions: readonly fx.Effect[],
+  ctx: fx.EffectContext,
+  text: string,
+  cardText: string,
+): EngineActs {
+  const out: EngineActs = { handled: new Set(), copies: [], phases: [] };
+  for (const a of actions) {
+    if (a.kind === "Copy" && a.object === "Spell" && a.what.kind === "Target") {
+      const ids = ctx.targets?.[a.what.slot] ?? [];
+      const found = ids.map((id) =>
+        Object.values(g.stack).find(
+          (x) => x.kind === "spell" && (x.copy ? x.id === id : String(x.card) === id),
+        ),
+      );
+      if (found.length === 0 || found.some((x) => !x || x.effect === "permanent")) continue;
+      // The colour change was taken out of the text the interpreter read (spellCard): it is in the card's text.
+      const colour = /except that the copy is (white|blue|black|red|green)\b/i
+        .exec(cardText)?.[1]
+        ?.toLowerCase();
+      for (const x of found)
+        if (x)
+          out.copies.push({
+            stack: x.id,
+            newTargets: a.newTargets,
+            ...(colour ? { colours: COLOUR_LETTER[colour] ?? "" } : {}),
+          });
+      out.handled.add(a);
+      continue;
+    }
+    if (a.kind === "ExtraCombat" && !a.untap && g.turn) {
+      const m =
+        /after this (main )?phase, there is an additional combat phase( followed by an additional main phase)?/i.exec(
+          text,
+        );
+      // "After this main phase" only means something during a main phase.
+      if (!m || (m[1] && turn.currentPhase(g.turn) !== "main")) continue;
+      out.phases.push(m[2] ? ["combat", "main"] : ["combat"]);
+      out.handled.add(a);
+    }
+  }
+  return out;
+}
+
+/**
+ * CR 707.10a: a copy of a spell that an effect moved off the stack (countered, bounced) ceases to exist; the
+ * engine takes it off the stack (the table has no card to move).
+ */
+function dropCopies(
+  g: GameState,
+  d: StackDetail,
+  events: readonly fx.GameEvent[],
+  lines: EventDraft[],
+): GameState {
+  let state = g;
+  for (const e of events) {
+    if (e.kind !== "ZoneChange") continue;
+    const cd = Object.hasOwn(state.stack, e.id) ? state.stack[e.id] : undefined;
+    if (!cd?.copy || cd.id === d.id || !state.turn?.stack.some((o) => o.id === cd.id)) continue;
+    const { [cd.id]: _gone, ...rest } = state.stack;
+    state = { ...state, turn: turn.counterObject(state.turn, cd.id).state, stack: rest };
+    lines.push({
+      kind: "counter",
+      text: `${cd.name} leaves the stack and ceases to exist.`,
+      seat: d.controller,
+      cr: "707.10a",
+    });
+  }
+  return state;
 }
 
 /** Deep-rewrites world ids that changed on the table (CR 400.7 new objects) inside a pending decision. */
@@ -402,10 +540,12 @@ function step(
   if (hz.hazards.length > 0) return hazardWindow(g, d, hz.hazards, meta);
   // CR 717.2a: "Level N" is done by the engine (the runtime keeps the level), not in a manual window (T-182a).
   const levels = r0.actions.flatMap((a) => (a.kind === "GainClassLevel" ? [a.level] : []));
+  // T-182b: copies of spells (CR 707.10) and additional combat phases (CR 500.8) are done by the engine too.
+  const acts = engineActions(g, r0.actions, ctx, meta.text, d.text);
   const r: fx.EffectResult = {
     ...r0,
     world: hz.world,
-    actions: r0.actions.filter((a) => a.kind !== "GainClassLevel"),
+    actions: r0.actions.filter((a) => a.kind !== "GainClassLevel" && !acts.handled.has(a)),
   };
   const done = commit(g, kit, before, r, d.controller, ctx.source, {
     reveal: meta.flags?.reveal === true,
@@ -419,6 +559,26 @@ function step(
     events.push(...gained.events);
   }
   const decisions: DecisionDraft[] = [];
+  state = dropCopies(state, d, r0.events, events);
+  for (const phases of acts.phases) {
+    if (!state.turn) break;
+    state = { ...state, turn: turn.addExtraPhases(state.turn, phases) };
+    events.push({
+      kind: "phase",
+      text: `After this phase there is an additional combat phase${phases.length > 1 ? " followed by an additional main phase" : ""}.`,
+      seat: d.controller,
+      cr: "500.8",
+    });
+  }
+  for (const cp of acts.copies) {
+    const made = kit.copySpell(state, cp.stack, seatOf(ctx.controller), {
+      newTargets: cp.newTargets,
+      ...(cp.colours ? { colours: cp.colours } : {}),
+    });
+    if (!made) continue;
+    state = made.state;
+    decisions.push(...made.decisions);
+  }
   const rt = readData(state);
   const { [d.id]: _old, ...pendingRest } = rt.pending;
   let pending: Record<string, PendingEffect> = pendingRest;
@@ -606,7 +766,17 @@ function counterAbility(g: GameState, d: StackDetail, kit: RuntimeKit): Resoluti
     const target = state.stack[sid];
     const t = state.turn;
     if (!target || !t?.stack.some((o) => o.id === sid)) continue;
-    if (target.kind === "ability") {
+    if (stackUncounterable(state, target)) {
+      events.push({
+        kind: "counter",
+        text: `${target.name} can't be countered.`,
+        seat: d.controller,
+        cr: "101.2",
+      });
+      continue;
+    }
+    // A copy of a spell (T-182b) has no card: it leaves the stack and ceases to exist (CR 707.10a).
+    if (target.kind === "ability" || target.copy) {
       const { [sid]: _gone, ...rest } = state.stack;
       state = { ...state, turn: turn.counterObject(t, sid).state, stack: rest };
     } else {
@@ -714,6 +884,7 @@ export const effectsRuntime: AbilityRuntime = {
   resolve,
   triggersFor,
   continuous: continuousMods,
+  triggerChecks,
   endOfTurn(state, kit) {
     // CR 514.2: "gain control … until end of turn" ends: each such permanent goes back to its controller.
     const data = readData(state);

@@ -89,7 +89,16 @@ export type IntentBody =
       readonly x?: number;
       readonly kicked?: number;
       readonly payment?: PaymentChoice;
+      /**
+       * Pay an alternative cost instead of the mana cost (CR 118.9, 601.2b): the card's evoke (702.74a), overload
+       * (702.96a), "rather than pay this spell's mana cost" or "without paying its mana cost" cost, when the
+       * engine can pay it (CastHint.alternatives); otherwise a manual cost window (assist).
+       */
       readonly alternativeCost?: boolean;
+      /** Cards from your hand exiled to pay the alternative cost (Force of Will's blue card; T-182b). */
+      readonly exile?: readonly number[];
+      /** Cards from your graveyard exiled for delve (CR 702.66a); without it auto-pay picks the oldest. */
+      readonly delve?: readonly number[];
       readonly faceDown?: boolean;
     }
   | {
@@ -308,6 +317,12 @@ export type Decision =
       readonly kind: "triggerTargets";
       readonly stack: string;
       readonly specs: readonly TargetSpecHint[];
+      /**
+       * T-182b: new targets for a copy of a spell (CR 707.10c). Its current targets may be kept as they are, even
+       * if illegal (answer with `current`); new ones must be legal.
+       */
+      readonly copy?: boolean;
+      readonly current?: TargetChoices;
     })
   | (DecisionBase & {
       readonly kind: "combatDamage";
@@ -371,7 +386,19 @@ export interface StackDetail {
   readonly specs?: readonly TargetSpec[];
   /** Triggers: what the runtime attached to the trigger instance (plain JSON, T-172). */
   readonly data?: unknown;
+  /** T-182b: the alternative cost it was cast for (CR 118.9): evoke (702.74a), overload (702.96a), other. */
+  readonly alternative?: AlternativeCostKind;
+  /**
+   * T-182b: a copy of a spell (CR 707.10): no card of its own (`card` is the copied spell's card, for its
+   * characteristics); it ceases to exist when it leaves the stack (707.10a).
+   */
+  readonly copy?: boolean;
+  /** T-182b: colours a copy effect gave it ("except that the copy is red", Fork; CR 707.9b). */
+  readonly colours?: string;
 }
+
+/** Kinds of alternative cost the engine pays (T-182b, CR 118.9). */
+export type AlternativeCostKind = "evoke" | "overload" | "alternative" | "free";
 
 export interface PaymentRecord {
   readonly cost: string;
@@ -484,6 +511,17 @@ export interface GameState {
   readonly runtimeData?: unknown;
   /** Continuous effects the effect runtime computed (T-172); absent with the default runtime. */
   readonly mods?: ContinuousMods;
+  /** T-182b: this turn's combat phases (CR 500.8, 506.1); absent before the first one. */
+  readonly combats?: CombatLog;
+}
+
+/**
+ * T-182b: the combat phases of the current turn: how many began, and the creatures declared as attackers in
+ * each (index 0: the first combat). "Attacked this turn" and "for the first time each turn" read it.
+ */
+export interface CombatLog {
+  readonly turn: number;
+  readonly attacked: readonly (readonly number[])[];
 }
 
 export interface EngineError {
@@ -583,6 +621,24 @@ export interface CastHint {
   readonly hasX: boolean;
   /** Permanents auto-pay would tap. */
   readonly preview: readonly number[];
+  /** T-182b: alternative costs the engine can pay (send `alternativeCost: true`, and `exile` when asked). */
+  readonly alternatives?: readonly AlternativeCostHint[];
+}
+
+/** An alternative cost of a spell (CR 118.9) the engine pays itself (T-182b). */
+export interface AlternativeCostHint {
+  readonly kind: AlternativeCostKind;
+  /** The card's line ("Evoke {2}{U}", "You may pay 1 life and exile a blue card …"). */
+  readonly text: string;
+  /** Total mana to pay with this cost, commander tax and cost changes included ("{2}{U}", "{0}"). */
+  readonly cost: string;
+  readonly life: number;
+  /** Cards from your hand to exile: how many, which kind, and the ones that qualify now. */
+  readonly exile?: { readonly count: number; readonly what: string; readonly candidates: readonly number[] };
+  readonly castable: boolean;
+  readonly reasons: readonly string[];
+  /** Overload: the spell has no targets (CR 702.96b). */
+  readonly untargeted?: boolean;
 }
 
 export interface AbilityHint {

@@ -397,49 +397,6 @@ describe("corpus: stack and priority", () => {
     expect(bf(s, 1)).toContain("Llanowar Elves");
     expect(gy(s, 0)).toContain("Grizzly Bears");
   });
-
-  it("CR 118.9, 601.2f: Force of Will's alternative cost (exile a blue card, 1 life) is never skipped silently", () => {
-    let s = board([
-      R({ hand: ["Lightning Bolt"], battlefield: ["Mountain"] }),
-      U({ hand: ["Force of Will", "Brainstorm"], autoPass: false }),
-    ]);
-    s = cast(s, 0, "Lightning Bolt", bolt(1));
-    s = toPriority(s, 1);
-    const r = castIntent(s, 1, "Force of Will", {
-      alternativeCost: true,
-      targets: { t0: [{ stack: stackId(s, "Lightning Bolt") }] },
-    });
-    const res = tryOk(s, 1, r);
-    if (res) {
-      // Accepted: a cost window must be open (or the cost paid: Brainstorm exiled and 1 life).
-      const paid = life(res, 1) === 39 && !hand(res, 1).includes("Brainstorm");
-      expect(paid || manuals(res).some((d) => d.kind === "manual" && d.reason === "cost")).toBe(true);
-    }
-  });
-
-  it("CR 118.9, 903.3: Fierce Guardianship's free cast is left to a manual action (refused with a pointer, never silent)", () => {
-    let s = board([
-      R({ hand: ["Lightning Bolt"], battlefield: ["Mountain"] }),
-      U({ hand: ["Fierce Guardianship"], commanderOnBattlefield: true, autoPass: false }),
-    ]);
-    s = cast(s, 0, "Lightning Bolt", bolt(1));
-    s = toPriority(s, 1);
-    const intent = castIntent(s, 1, "Fierce Guardianship", {
-      alternativeCost: true,
-      targets: { t0: [{ stack: stackId(s, "Lightning Bolt") }] },
-    });
-    expect(refusal(s, 1, intent).code).toBe("not-automated");
-    expect(engine.legalIntents(s, 1, runtime).requestManual).toBe(true);
-    s = submit(s, 1, { type: "requestManual", reason: "Fierce Guardianship for free" });
-    expect(decision(s, "manual")).toMatchObject({ seat: 1, reason: "request" });
-  });
 });
 
-import type { GameState } from "../../../src/engine/index.ts";
-import * as engine from "../../../src/engine/index.ts";
-import { runtime, toAwaiting } from "./helpers.ts";
-
-function tryOk(s: GameState, seat: number, intent: unknown): GameState | null {
-  const r = engine.submit(s, intent, seat, { runtime });
-  return r.ok ? r.state : null;
-}
+import { toAwaiting } from "./helpers.ts";

@@ -68,7 +68,8 @@ canPay, 27 ms autoPay; unpayable Reaper King or ten Phyrexian symbols against 12
   exile from hand (Spirit Guides) — parsed (`otherCosts`, `zone: "hand"`) but never activated by autoPay.
 - "Activate only if …" (Tainted Field): used only when `conditionHolds` says so.
 - Additional costs needing a choice (sacrifice a creature, discard a card, exile …) come back in
-  `plan.choices`; alternative costs (Force of Will) are listed as text in `cardCosts().alternatives`.
+  `plan.choices`; alternative costs (Force of Will) are listed as text in `cardCosts().alternatives`; the engine reads the ones it
+  pays itself (mana, life, cards exiled from the hand, evoke, overload) in `engine/cards.ts` `alternativeCosts` (T-182b).
 - Spells that add mana (Dark Ritual) resolve on the stack (CR 605.5b): the engine adds their mana to the pool.
 
 ## Public API (`rules/mana/index.ts`)

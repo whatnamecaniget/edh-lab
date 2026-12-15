@@ -348,20 +348,17 @@ describe("corpus: trigger events (T-182a)", () => {
 
   it("CR 701.23a: a search by hand while resolving a spell by hand counts, and so does the next window's", () => {
     let s = board([
-      R({
-        hand: ["Relentless Assault"],
-        battlefield: ["Mountain", "Mountain", "Mountain", "Mountain"],
-        autoPass: false,
-      }),
+      // Teferi's Protection resolves by hand (T-182b automated Relentless Assault, used here before).
+      W({ hand: ["Teferi's Protection"], battlefield: ["Plains", "Plains", "Plains"], autoPass: false }),
       W({ battlefield: ["Archivist of Oghma"] }),
     ]);
-    s = cast(s, 0, "Relentless Assault");
+    s = cast(s, 0, "Teferi's Protection");
     s = resolveAll(s);
     const w = decision(s, "manual");
     expect(w.kind === "manual" && w.reason).toBe("resolve");
     s = byHand(s, 0, { type: "look", count: "all" });
     s = submit(s, 0, { type: "answerDecision", decision: w.id, answer: { done: true } });
-    // Relentless Assault's extra combat is another window by hand.
+    // Any further window of the spell is closed too.
     for (let i = 0; i < 3 && manuals(s).length > 0; i++)
       s = submit(s, 0, {
         type: "answerDecision",

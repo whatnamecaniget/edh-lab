@@ -11,6 +11,8 @@ import * as targeting from "../rules/targeting/index.ts";
 import * as turn from "../rules/turn/index.ts";
 import type { TableCard, TableState } from "../table/types.ts";
 import {
+  type AltCost,
+  alternativeCosts,
   cardData,
   castSpeeds,
   characteristics,
@@ -18,6 +20,7 @@ import {
   costsOf,
   isPermanentFace,
   manaProfile,
+  overloadText,
   spellAbility,
   typesOf,
 } from "./cards.ts";
@@ -56,6 +59,7 @@ import {
 } from "./targets.ts";
 import type {
   AbilityHint,
+  AlternativeCostHint,
   CastHint,
   GameState,
   IntentBody,
@@ -237,7 +241,7 @@ export function payMana(c: Ctx, seat: number, cost: string): boolean {
   const req = mana.manaCost(cost, { x: 0 });
   if (mana.requirementSize(mana.resolveX(req)) === 0) return true;
   const sources = manaSources(c.g, seat);
-  const pay = mana.autoPay(req, sources, payOptions(c.g, seat, { purpose: { kind: "ability" } }));
+  const pay = autoPayPreferLands(c.g, req, sources, payOptions(c.g, seat, { purpose: { kind: "ability" } }));
   if (!pay.ok) return false;
   carryOut(c, seat, pay.plan, sources, cost);
   return true;
@@ -329,6 +333,22 @@ interface CastPlan {
   readonly ability: targeting.ParsedAbility | null;
   readonly specs: readonly TargetSpec[];
   readonly cost: mana.Cost;
+  /** T-182b: the alternative cost paid instead of the mana cost (CR 118.9), if any. */
+  readonly alt: AltCost | null;
+}
+
+/**
+ * CR 118.9, 601.2f: the cost to pay with an alternative cost: its mana (or {0}) and life, plus the spell's
+ * additional costs and its keyword payment (convoke, delve: CR 702.51b, 702.66b apply to the total cost).
+ */
+function altBase(cost: mana.Cost, alt: AltCost): mana.Cost {
+  const base = mana.manaCost(alt.mana === "" ? "{0}" : alt.mana);
+  const life: mana.AdditionalCost[] = alt.life > 0 ? [{ kind: "payLife", amount: alt.life }] : [];
+  return {
+    ...base,
+    additional: [...cost.additional, ...life],
+    ...(cost.payWith ? { payWith: cost.payWith } : {}),
+  };
 }
 
 function castable(
@@ -338,6 +358,7 @@ function castable(
   face: number,
   x: number,
   kicked: number,
+  alt: AltCost | null = null,
 ): CastPlan | string {
   const from = w.zone === "command" ? "command" : w.zone === "hand" ? "hand" : null;
   if (!from)
@@ -352,7 +373,8 @@ function castable(
   if (!speed) return "That face can't be cast.";
   if (speed.speed === "land") return "A land is played, not cast.";
   const ability = spellAbility(data, face);
-  const costs = costsOf(data, face, x);
+  const costs0 = costsOf(data, face, x);
+  const costs = alt ? { ...costs0, cost: altBase(costs0.cost, alt) } : costs0;
   let cost = kicked > 0 ? mana.withKicker(costs, kicked) : costs.cost;
   if (from === "command") {
     const casts = g.table.players[seat]?.commanderCasts[w.card.commander ?? 0] ?? 0;
@@ -369,9 +391,127 @@ function castable(
     );
   // CR 702.8a: cast as though it had flash.
   const flash = (g.mods?.flash ?? []).some((m) => modsApply(m, seat, spellTypes, undefined, spellColours));
-  const raw = ability ? (ability.modes ? [] : ability.targets) : [];
+  // CR 702.96b: an overloaded spell has no targets.
+  const raw = ability && alt?.kind !== "overload" ? (ability.modes ? [] : ability.targets) : [];
   const specs = expandSpecs(raw, seat, g, kicked);
-  return { data, face, from, speed: flash ? "instant" : speed.speed, ability, specs, cost };
+  return { data, face, from, speed: flash ? "instant" : speed.speed, ability, specs, cost, alt };
+}
+
+/** Why an alternative cost's condition doesn't hold now (CR 118.9, 903.3d); "" when it does. */
+function altConditionProblem(g: GameState, seat: number, alt: AltCost): string {
+  const cond = alt.condition;
+  if (!cond) return "";
+  const mine = (g.table.players[seat]?.zones.battlefield ?? []).filter((card) => card.controller === seat);
+  if (cond.kind === "commander")
+    return mine.some((card) => card.commander !== null) ? "" : "You don't control a commander.";
+  const has = mine.some((card) => {
+    const data = cardData(g, card);
+    return (
+      !card.faceDown &&
+      data !== null &&
+      characteristics(data, card, info(g, card.id)?.face ?? 0).subtypes.includes(cond.subtype)
+    );
+  });
+  return has ? "" : `You don't control ${/^[AEIOU]/.test(cond.subtype) ? "an" : "a"} ${cond.subtype}.`;
+}
+
+/** Cards in the seat's hand that can be exiled to pay the alternative cost (the spell itself excluded). */
+function exileCandidates(g: GameState, seat: number, spell: number, alt: AltCost): number[] {
+  const want = alt.exile;
+  if (!want) return [];
+  return (g.table.players[seat]?.zones.hand ?? [])
+    .filter((card) => {
+      if (card.id === spell) return false;
+      if (want.colours === "") return true;
+      const data = cardData(g, card);
+      const colours = data ? characteristics(data, card, 0).colours : "";
+      return [...want.colours].every((ch) => colours.includes(ch));
+    })
+    .map((card) => card.id);
+}
+
+/** The alternative cost an intent asks for: the first one the engine can pay (T-182b). */
+function chosenAlternative(g: GameState, card: TableCard, face: number): AltCost | null {
+  const data = cardData(g, card);
+  return data ? (alternativeCosts(data, face)[0] ?? null) : null;
+}
+
+/**
+ * Untapped creatures that can convoke (CR 702.51a) and artifacts that can improvise (702.126a), and the cards in
+ * the graveyard delve can exile (702.66a), for a spell whose cost allows them. A permanent auto-pay can tap for
+ * mana anyway isn't offered twice; summoning sickness doesn't stop convoke (it's not a {T} cost).
+ */
+function keywordHelpers(
+  g: GameState,
+  seat: number,
+  cost: mana.Cost,
+  sources: readonly mana.ManaSourceState[],
+  only: readonly number[] | undefined,
+): Partial<mana.PayOptions> {
+  const pw = cost.payWith ?? [];
+  if (pw.length === 0) return {};
+  const forMana = new Set(sources.filter((s) => !s.tapped && !s.sick).map((s) => s.id));
+  const mine = (g.table.players[seat]?.zones.battlefield ?? []).filter(
+    (card) =>
+      card.controller === seat &&
+      !card.tapped &&
+      !forMana.has(String(card.id)) &&
+      (only === undefined || only.includes(card.id)),
+  );
+  const out: { convoke?: { id: string; colours: string }[]; improvise?: { id: string }[]; delve?: number } =
+    {};
+  if (pw.includes("convoke"))
+    out.convoke = mine
+      .filter((card) => isCreature(g, card))
+      .map((card) => ({
+        id: String(card.id),
+        colours: card.faceDown
+          ? ""
+          : characteristics(cardData(g, card), card, info(g, card.id)?.face ?? 0).colours,
+      }));
+  if (pw.includes("improvise"))
+    out.improvise = mine
+      .filter((card) => {
+        const data = cardData(g, card);
+        return (
+          !card.faceDown &&
+          data !== null &&
+          typesOf(data, info(g, card.id)?.face ?? 0).types.includes("Artifact")
+        );
+      })
+      .map((card) => ({ id: String(card.id) }));
+  if (pw.includes("delve")) out.delve = g.table.players[seat]?.zones.graveyard.length ?? 0;
+  return out as Partial<mana.PayOptions>;
+}
+
+/**
+ * Auto-pay that prefers lands and other non-creature sources (T-182b): when the best plan taps a mana creature
+ * (Llanowar Elves) but the cost can be paid as well without tapping creatures, at no more life, damage or
+ * sacrifices, that plan is taken. `payment.sources` still decides when the player names the sources.
+ */
+export function autoPayPreferLands(
+  g: GameState,
+  cost: mana.Cost,
+  sources: readonly mana.ManaSourceState[],
+  opts: mana.PayOptions,
+): mana.PaymentResult {
+  const full = mana.autoPay(cost, sources, opts);
+  if (!full.ok) return full;
+  const creatures = sources
+    .filter((s) => {
+      const w = locate(g.table, Number(s.id));
+      return w !== null && isCreature(g, w.card);
+    })
+    .map((s) => s.id);
+  const creatureTaps = (p: mana.PaymentPlan): number =>
+    p.activations.filter((a) => creatures.includes(a.source)).length + p.convoked.length;
+  if (creatureTaps(full.plan) === 0) return full;
+  const lands = mana.autoPay(cost, sources, { ...opts, exclude: [...(opts.exclude ?? []), ...creatures] });
+  if (!lands.ok) return full;
+  const hurt = (p: mana.PaymentPlan): number => p.life + p.damage + 1000 * p.sacrificed.length;
+  return creatureTaps(lands.plan) < creatureTaps(full.plan) && hurt(lands.plan) <= hurt(full.plan)
+    ? lands
+    : full;
 }
 
 function spellPurpose(plan: CastPlan, commander: boolean): mana.PaymentPurpose {
@@ -428,14 +568,24 @@ export function castSpell(c: Ctx, seat: number, intent: CastIntent): void {
   const face = intent.face ?? 0;
   const x = intent.x ?? 0;
   const kicked = intent.kicked ?? 0;
-  const got = castable(c.g, w, seat, face, x, kicked);
+  // T-182b: an alternative cost the engine pays (CR 118.9, 601.2b); any other is paid by hand.
+  const alt = intent.alternativeCost && !intent.faceDown ? chosenAlternative(c.g, w.card, face) : null;
+  const manualAlt = intent.alternativeCost === true && alt === null;
+  const got = castable(c.g, w, seat, face, x, kicked, alt);
   if (typeof got === "string")
     refuse(w.zone === "hand" || w.zone === "command" ? "bad-intent" : "wrong-zone", got, "601.2");
   const plan = got;
   if (kicked > 0 && !costsOf(plan.data, face, 0).kicker)
     refuse("bad-intent", "This spell has no kicker.", "702.33");
-  if (x > 0 && plan.cost.mana.x === 0) refuse("bad-intent", "This spell has no X in its cost.", "107.3");
-  if (intent.faceDown || intent.alternativeCost) {
+  if (x > 0 && plan.cost.mana.x === 0) {
+    if (alt) refuse("bad-intent", "X is 0 when you don't pay a cost with X in it.", "107.3b");
+    refuse("bad-intent", "This spell has no X in its cost.", "107.3");
+  }
+  if ((intent.exile?.length ?? 0) > 0 && !alt?.exile)
+    refuse("bad-intent", "This cast doesn't exile cards from your hand.", "601.2b");
+  if ((intent.delve?.length ?? 0) > 0 && !(plan.cost.payWith ?? []).includes("delve"))
+    refuse("bad-intent", "This spell has no delve.", "702.66a");
+  if (intent.faceDown || manualAlt) {
     rule(
       c,
       false,
@@ -444,10 +594,20 @@ export function castSpell(c: Ctx, seat: number, intent: CastIntent): void {
       "118.9",
     );
   }
+  // A condition overridden in assist mode (no commander for Fierce Guardianship): the cost is paid by hand, like an
+  // alternative cost the engine can't pay, never skipped.
+  let byHand = manualAlt;
+  if (alt) {
+    const why = altConditionProblem(c.g, seat, alt);
+    if (why && rule(c, false, "cost", why, alt.condition?.kind === "commander" ? "903.3d" : "118.9"))
+      byHand = true;
+  }
   // CR 708.4: a face-down spell is a 2/2 creature spell with no name, text or cost: sorcery speed, no targets.
   const faceDown = intent.faceDown === true;
   if (faceDown && ((intent.modes?.length ?? 0) > 0 || Object.keys(intent.targets ?? {}).length > 0))
     refuse("bad-intent", "A face-down spell has no modes or targets.", "708.4");
+  if (alt?.kind === "overload" && Object.values(intent.targets ?? {}).some((l) => l.length > 0))
+    refuse("target", "An overloaded spell has no targets.", "702.96b");
   const timing = turn.canCastNow(t, pid(seat), { speed: faceDown ? "sorcery" : plan.speed });
   const lateTiming = rule(
     c,
@@ -463,8 +623,8 @@ export function castSpell(c: Ctx, seat: number, intent: CastIntent): void {
     : plan.ability?.modes
       ? expandSpecs(targeting.targetsForModes(plan.ability, modes), seat, c.g, kicked)
       : plan.specs;
-  const chosen: TargetChoices = intent.targets ?? {};
-  const unparsed = !faceDown && (plan.ability?.unparsed.length ?? 0) > 0;
+  const chosen: TargetChoices = alt?.kind === "overload" ? {} : (intent.targets ?? {});
+  const unparsed = !faceDown && alt?.kind !== "overload" && (plan.ability?.unparsed.length ?? 0) > 0;
   if (!unparsed) {
     const problem = checkTargets(c.g, specs, chosen, source, { x, kicked });
     if (problem) rule(c, false, "target", problem.message, problem.cr);
@@ -472,27 +632,91 @@ export function castSpell(c: Ctx, seat: number, intent: CastIntent): void {
     for (const list of Object.values(chosen))
       for (const ch of list) if ("card" in ch) seeCard(c, ch.card, seat);
   }
+  // CR 601.2b, 601.2h: cards exiled from the hand to pay the alternative cost (Force of Will's blue card).
+  let exiled: number[] = [];
+  let exileProblem = "";
+  if (alt?.exile) {
+    const picks = intent.exile ?? [];
+    for (const id of picks) seeCard(c, id, seat);
+    const can = exileCandidates(c.g, seat, w.card.id, alt);
+    if (
+      picks.length === alt.exile.count &&
+      new Set(picks).size === picks.length &&
+      picks.every((id) => can.includes(id))
+    )
+      exiled = [...picks];
+    else exileProblem = `Choose ${alt.exile.what} to exile (${alt.exile.count}).`;
+  }
+  // CR 702.66a: graveyard cards named for delve each pay {1} of the generic mana.
+  let cost = plan.cost;
+  const delvePicks = intent.delve ?? null;
+  if (delvePicks && delvePicks.length > 0) {
+    const yard = c.g.table.players[seat]?.zones.graveyard ?? [];
+    for (const id of delvePicks) seeCard(c, id, seat);
+    if (
+      new Set(delvePicks).size !== delvePicks.length ||
+      !delvePicks.every((id) => yard.some((y) => y.id === id))
+    )
+      refuse("cost", "Delve exiles different cards from your graveyard.", "702.66a");
+    if (delvePicks.length > mana.resolveX(cost).generic)
+      refuse("cost", "Delve pays only generic mana: too many cards.", "702.66a");
+    cost = mana.applyCostModifiers(cost, [
+      { kind: "reduce", mana: `{${delvePicks.length}}`, source: "Delve" },
+    ]);
+  }
   const commander = plan.from === "command";
   const sources = restrictSources(c, manaSources(c.g, seat), intent.payment?.sources, seat);
   const opts = payOptions(c.g, seat, {
     purpose: spellPurpose(plan, commander),
-    handSize: Math.max(0, (c.g.table.players[seat]?.zones.hand.length ?? 1) - (plan.from === "hand" ? 1 : 0)),
+    handSize: Math.max(
+      0,
+      (c.g.table.players[seat]?.zones.hand.length ?? 1) - (plan.from === "hand" ? 1 : 0) - exiled.length,
+    ),
+    ...keywordHelpers(c.g, seat, cost, sources, intent.payment?.sources),
+    ...(delvePicks ? { delve: 0 } : {}),
   });
-  const pay = plan.cost.unpayable ? null : mana.autoPay(plan.cost, sources, opts);
-  const payOk = pay?.ok === true;
-  const reason = plan.cost.unpayable
+  const pay = cost.unpayable ? null : autoPayPreferLands(c.g, cost, sources, opts);
+  const payOk = pay?.ok === true && exileProblem === "";
+  const reason = cost.unpayable
     ? "This spell has no mana cost and can't be cast normally."
-    : pay && !pay.ok
-      ? pay.reasons.map((r) => r.message).join(" ")
-      : "";
+    : exileProblem
+      ? exileProblem
+      : pay && !pay.ok
+        ? pay.reasons.map((r) => r.message).join(" ")
+        : "";
+  // An alternative cost the engine can't pay, or a face-down cast, is paid by hand: never silently skipped.
   const manualCost =
-    rule(c, payOk || intent.alternativeCost === true || faceDown, "cost", reason, "601.2h") || !payOk;
+    rule(c, payOk || byHand || faceDown, "cost", reason, "601.2h") || !payOk || byHand || faceDown;
   // CR 601.2g-h: costs are paid (here before the card moves, which changes nothing the payment reads);
   // CR 601.2a: the card moves to the stack (the table counts a commander cast, CR 903.8).
   let payment: PaymentRecord | undefined;
   const waiting = turnState(c).pendingTriggers.length;
-  if (pay?.ok && !intent.alternativeCost && !intent.faceDown)
-    payment = carryOut(c, seat, pay.plan, sources, costText(plan.cost));
+  if (pay?.ok && payOk && !byHand && !intent.faceDown) {
+    payment = carryOut(c, seat, pay.plan, sources, costText(cost));
+    // CR 702.66a: the cards delve exiled (named, or the oldest in the graveyard).
+    const yard = c.g.table.players[seat]?.zones.graveyard ?? [];
+    const delved = delvePicks ?? yard.slice(0, pay.plan.delved).map((card) => card.id);
+    if (delved.length > 0) {
+      tbl(c, { type: "move", cards: delved, to: { zone: "exile" } }, seat);
+      emit(
+        c,
+        "delve",
+        `${seatName(c.g, seat)} exiles ${delved.length} card(s) from their graveyard (delve).`,
+        {
+          seat,
+          cr: "702.66a",
+        },
+      );
+    }
+    if (exiled.length > 0) {
+      const names = exiled.map((id) => locate(c.g.table, id)?.card.face.name ?? "a card");
+      tbl(c, { type: "move", cards: exiled, to: { zone: "exile" } }, seat);
+      emit(c, "exile", `${seatName(c.g, seat)} exiles ${names.join(", ")} from their hand to pay for it.`, {
+        seat,
+        cr: "118.9",
+      });
+    }
+  }
   // Triggers the payment set off (a land tapped for mana, life paid) wait until the spell is cast (CR 601.2i),
   // then go on the stack above it; the turn module refuses a cast while triggers wait (T-182a).
   const held = holdTriggers(c, waiting);
@@ -543,6 +767,7 @@ export function castSpell(c: Ctx, seat: number, intent: CastIntent): void {
   releaseTriggers(c, held);
   const sid = stackIdAfter(before, turnState(c));
   const card = locate(c.g.table, newId)?.card as TableCard;
+  const text = plan.data.text.split("\n//\n")[face] ?? plan.data.text;
   const detail: StackDetail = {
     id: sid,
     kind: "spell",
@@ -550,7 +775,7 @@ export function castSpell(c: Ctx, seat: number, intent: CastIntent): void {
     oracleId: plan.data.oid,
     controller: seat,
     name: intent.faceDown ? "Face-down spell" : name,
-    text: plan.data.text.split("\n//\n")[face] ?? plan.data.text,
+    text: alt?.kind === "overload" ? overloadText(text) : text,
     face,
     targets: chosen,
     modes,
@@ -561,17 +786,38 @@ export function castSpell(c: Ctx, seat: number, intent: CastIntent): void {
     effect: intent.faceDown ? "permanent" : spellEffect(c.g, card, face),
     ...(payment ? { payment } : {}),
     ...(lateTiming || c.overrides > 0 ? { override: true } : {}),
+    ...(alt ? { alternative: alt.kind } : {}),
   };
   set(c, { stack: { ...c.g.stack, [sid]: detail } });
   reconcile(c);
   const tax = commander ? (c.g.table.players[seat]?.commanderCasts[card.commander ?? 0] ?? 1) - 1 : 0;
+  const how = !alt
+    ? ""
+    : alt.kind === "evoke"
+      ? " for its evoke cost"
+      : alt.kind === "overload"
+        ? " with overload"
+        : alt.kind === "free"
+          ? " without paying its mana cost"
+          : " for its alternative cost";
   emit(
     c,
     "cast",
-    `${seatName(c.g, seat)} casts ${detail.name}${commander ? ` from the command zone${tax > 0 ? ` (tax {${2 * tax}})` : ""}` : ""}${targetsText(c.g, chosen)}.`,
-    { seat, cr: commander ? "903.8" : "601.2" },
+    `${seatName(c.g, seat)} casts ${detail.name}${commander ? ` from the command zone${tax > 0 ? ` (tax {${2 * tax}})` : ""}` : ""}${how}${targetsText(c.g, chosen)}.`,
+    {
+      seat,
+      cr: !alt
+        ? commander
+          ? "903.8"
+          : "601.2"
+        : alt.kind === "evoke"
+          ? "702.74a"
+          : alt.kind === "overload"
+            ? "702.96a"
+            : "118.9",
+    },
   );
-  const extra = pay?.ok ? pay.plan.choices : [];
+  const extra = pay?.ok && payOk ? pay.plan.choices : [];
   if (manualCost || extra.length > 0) {
     addDecision(c, {
       kind: "manual",
@@ -583,14 +829,51 @@ export function castSpell(c: Ctx, seat: number, intent: CastIntent): void {
       text: faceDown
         ? "Pay the cost of casting it face down by hand."
         : manualCost
-          ? `Pay ${costText(plan.cost)}${intent.alternativeCost ? " or the alternative cost" : ""} by hand.`
+          ? alt
+            ? `Pay "${alt.text}" by hand.`
+            : `Pay ${costText(plan.cost)}${intent.alternativeCost ? " or the alternative cost" : ""} by hand.`
           : extra.map(describeCost).join("; "),
       card: { id: newId, name: detail.name },
     });
   }
   wardCheck(c, detail, specs);
   fireTriggers(c, { kind: "cast", stack: sid, card: newId, controller: seat });
+  if (!faceDown) stormTrigger(c, detail, plan.data, !lateTiming);
 }
+
+/**
+ * CR 702.40a: storm, "When you cast this spell, copy it for each other spell that was cast before it this turn."
+ * The engine's own trigger (T-182b): it carries the spell as it was cast, so the copies are made even if the
+ * spell has left the stack by then.
+ */
+function stormTrigger(c: Ctx, d: StackDetail, data: CompactCard, counted: boolean): void {
+  if (!data.kw.some((k) => k.toLowerCase() === "storm")) return;
+  const t = turnState(c);
+  // Spells cast this turn by every player (copies aren't cast, CR 707.10); this one too, unless it was put on
+  // the stack by an assist override.
+  const cast = Object.values(t.turn.spellsCast).reduce((a, b) => a + b, 0);
+  const before = Math.max(0, cast - (counted ? 1 : 0));
+  if (before === 0) return;
+  const { payment: _p, override: _o, ...of } = d;
+  const triggers = [
+    {
+      controller: pid(d.controller),
+      source: String(d.card),
+      name: `Storm (${d.name})`,
+      payload: JSON.parse(
+        JSON.stringify({
+          text: `Storm: copy ${d.name} for each other spell cast before it this turn (${before}).`,
+          specs: [],
+          data: { engine: "storm", copies: Math.min(before, MAX_COPIES), wanted: before, of },
+        }),
+      ),
+    },
+  ];
+  runTurn(c, (s) => turn.queueTriggers(s, triggers));
+}
+
+/** Copies one effect makes at most (storm counts grow without bound; the stack needs a limit). */
+export const MAX_COPIES = 60;
 
 function describeCost(a: mana.AdditionalCost): string {
   switch (a.kind) {
@@ -645,7 +928,7 @@ function restrictSources(
 }
 
 /** CR 702.21a: targeting a permanent with ward an opponent controls triggers its ward ability. */
-function wardCheck(c: Ctx, d: StackDetail, specs: readonly TargetSpec[]): void {
+export function wardCheck(c: Ctx, d: StackDetail, specs: readonly TargetSpec[]): void {
   const refs: Record<string, targeting.TargetRef[]> = {};
   for (const [k, list] of Object.entries(d.targets)) refs[k] = list.map(toRef);
   if (Object.keys(refs).length === 0) return;
@@ -851,7 +1134,8 @@ function checkAbility(
   if (cost.tap || cost.sacrificeSelf) sources = sources.filter((s) => s.id !== String(card.id));
   const needsMana = mana.requirementSize(mana.resolveX(cost.mana)) > 0;
   const pay = needsMana
-    ? mana.autoPay(
+    ? autoPayPreferLands(
+        g,
         cost.mana,
         sources,
         payOptions(g, seat, { purpose: { kind: "ability" }, exclude: [String(card.id)] }),
@@ -1091,7 +1375,8 @@ function activateMana(c: Ctx, seat: number, card: TableCard, a: Ability, intent:
     );
   let pool = c.g.pools[seat] ?? mana.EMPTY_MANA_POOL;
   if (m.manaCost && mana.requirementSize(m.manaCost) > 0) {
-    const pay = mana.autoPay(
+    const pay = autoPayPreferLands(
+      c.g,
       { mana: m.manaCost, xValue: 0, additional: [] },
       manaSources(c.g, seat).filter((s) => s.id !== String(card.id)),
       payOptions(c.g, seat, { purpose: { kind: "ability" }, exclude: [String(card.id)] }),
@@ -1173,10 +1458,11 @@ function hintCast(
   const source = sourceFor(g, { controller: seat, card: card.id, kind: "spell", face });
   const ctx = targetCtx(g, source);
   let modes: CastHint["modes"];
+  let targetReason: string | null = null;
   if (got.ability?.modes) {
     const legal = targeting.legalModes(got.ability, targetView(g), ctx);
     const mc = got.ability.modes;
-    if (legal.length < mc.min) reasons.push("Not enough modes have legal targets.");
+    if (legal.length < mc.min) targetReason = "Not enough modes have legal targets.";
     modes = {
       min: mc.min,
       max: mc.conditionalMax ?? mc.max,
@@ -1198,14 +1484,16 @@ function hintCast(
     !(got.ability?.unparsed.length ?? 0) &&
     !targeting.canChooseTargets(got.specs, targetView(g), ctx)
   ) {
-    reasons.push("There are no legal targets.");
+    targetReason = "There are no legal targets.";
   }
+  if (targetReason) reasons.push(targetReason);
   if (got.cost.unpayable) reasons.push("It has no mana cost.");
   const sources = reasons.length === 0 || detail ? manaSources(g, seat) : [];
   // CR 601.2a: the spell has left the hand when its costs are paid (discard costs count the rest).
   const opts = payOptions(g, seat, {
     purpose: spellPurpose(got, commander),
     handSize: Math.max(0, (g.table.players[seat]?.zones.hand.length ?? 1) - (zone === "hand" ? 1 : 0)),
+    ...keywordHelpers(g, seat, got.cost, sources, undefined),
   });
   if (
     reasons.length === 0 &&
@@ -1216,9 +1504,10 @@ function hintCast(
   }
   let preview: number[] = [];
   if (detail && reasons.length === 0) {
-    const plan = mana.autoPay(got.cost, sources, opts);
+    const plan = autoPayPreferLands(g, got.cost, sources, opts);
     if (plan.ok) preview = plan.plan.activations.map((a) => Number(a.source));
   }
+  const alternatives = altHints(g, w, seat, face, commander, timing.ok ? [] : [timing.reason], targetReason);
   return {
     card: card.id,
     from: zone,
@@ -1231,7 +1520,62 @@ function hintCast(
     ...(modes ? { modes } : {}),
     hasX: got.cost.mana.x > 0,
     preview,
+    ...(alternatives.length > 0 ? { alternatives } : {}),
   };
+}
+
+/** The alternative costs of a card in hand the engine can pay, with whether they can be paid now (T-182b). */
+function altHints(
+  g: GameState,
+  w: Where,
+  seat: number,
+  face: number,
+  commander: boolean,
+  timingReasons: readonly string[],
+  targetReason: string | null,
+): AlternativeCostHint[] {
+  const data = cardData(g, w.card);
+  if (!data) return [];
+  const out: AlternativeCostHint[] = [];
+  for (const alt of alternativeCosts(data, face).slice(0, 1)) {
+    const got = castable(g, w, seat, face, 0, 0, alt);
+    if (typeof got === "string") continue;
+    const reasons = [...timingReasons];
+    if (targetReason && alt.kind !== "overload") reasons.push(targetReason);
+    const why = altConditionProblem(g, seat, alt);
+    if (why) reasons.push(why);
+    const candidates = exileCandidates(g, seat, w.card.id, alt);
+    if (alt.exile && candidates.length < alt.exile.count)
+      reasons.push(`You need ${alt.exile.what} to exile.`);
+    if (alt.life > 0 && (g.table.players[seat]?.life ?? 0) < alt.life)
+      reasons.push(`You need ${alt.life} life.`);
+    if (reasons.length === 0) {
+      const sources = manaSources(g, seat);
+      const opts = payOptions(g, seat, {
+        purpose: spellPurpose(got, commander),
+        handSize: Math.max(
+          0,
+          (g.table.players[seat]?.zones.hand.length ?? 1) -
+            (w.zone === "hand" ? 1 : 0) -
+            (alt.exile?.count ?? 0),
+        ),
+        ...keywordHelpers(g, seat, got.cost, sources, undefined),
+      });
+      if (!mana.canPayCost(got.cost, opts.pool ?? mana.EMPTY_MANA_POOL, sources, opts))
+        reasons.push("You can't pay for it.");
+    }
+    out.push({
+      kind: alt.kind,
+      text: alt.text,
+      cost: costText(got.cost),
+      life: alt.life,
+      ...(alt.exile ? { exile: { count: alt.exile.count, what: alt.exile.what, candidates } } : {}),
+      castable: reasons.length === 0,
+      reasons,
+      ...(alt.kind === "overload" ? { untargeted: true } : {}),
+    });
+  }
+  return out;
 }
 
 /** Every card the seat could try to cast, with whether it can and why not (CR 601.2, 903.8). */
@@ -1339,7 +1683,8 @@ export function hasAction(
   opts: { manual?: boolean } = {},
 ): boolean {
   if (landHints(g, seat).length > 0) return true;
-  if (castHints(g, seat, false).some((h) => h.castable)) return true;
+  if (castHints(g, seat, false).some((h) => h.castable || (h.alternatives ?? []).some((a) => a.castable)))
+    return true;
   return abilityHints(g, seat, runtime, false).some(
     (h) =>
       h.activatable &&

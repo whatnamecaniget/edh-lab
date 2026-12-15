@@ -236,6 +236,152 @@ export function entersWithChoice(card: CompactCard, face: number): string | null
   });
 }
 
+// ------------------------------------------------------------------------------------------ alternative costs
+
+/** An alternative cost the engine can pay (T-182b, CR 118.9): mana, life and cards exiled from the hand. */
+export interface AltCost {
+  readonly kind: "evoke" | "overload" | "alternative" | "free";
+  /** The card's line, without reminder text. */
+  readonly text: string;
+  /** Mana symbols to pay instead of the mana cost; "" is {0} (CR 118.9: "without paying its mana cost"). */
+  readonly mana: string;
+  readonly life: number;
+  /** Cards to exile from the hand: how many, of which colours (WUBRG letters, "" = any), as worded. */
+  readonly exile: { readonly count: number; readonly colours: string; readonly what: string } | null;
+  /** "If you control a commander" (CR 903.3d), "If you control a Swamp". */
+  readonly condition:
+    | { readonly kind: "commander" }
+    | { readonly kind: "control"; readonly subtype: string }
+    | null;
+}
+
+const COLOUR_WORD: Readonly<Record<string, string>> = {
+  white: "W",
+  blue: "U",
+  black: "B",
+  red: "R",
+  green: "G",
+};
+const COUNT_WORD: Readonly<Record<string, number>> = {
+  a: 1,
+  an: 1,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+};
+const MANA_SYMBOLS = /^(?:\{[^}]+\})+$/;
+
+/** One part of an alternative cost ("pay 1 life", "exile a blue card from your hand", "pay {R}{R}"). */
+function altPart(part: string, into: { mana: string; life: number; exile: AltCost["exile"] }): boolean {
+  const p = part.trim().replace(/\.$/, "");
+  let m = /^pay (\d+|one|two|three|four|five) life$/i.exec(p);
+  if (m) {
+    const n = /^\d+$/.test(m[1] ?? "") ? Number(m[1]) : (COUNT_WORD[(m[1] ?? "").toLowerCase()] ?? 0);
+    into.life += n;
+    return n > 0;
+  }
+  m = /^pay ((?:\{[^}]+\})+)$/i.exec(p);
+  if (m && !/\{X\}/i.test(m[1] ?? "")) {
+    into.mana += m[1] ?? "";
+    return true;
+  }
+  m = /^exile (a|an|one|two|three) (?:(white|blue|black|red|green) )?cards? from your hand$/i.exec(p);
+  if (m && into.exile === null) {
+    const count = COUNT_WORD[(m[1] ?? "").toLowerCase()] ?? 0;
+    const colours = m[2] ? (COLOUR_WORD[m[2].toLowerCase()] ?? "") : "";
+    into.exile = { count, colours, what: p.replace(/^exile /i, "") };
+    return count > 0;
+  }
+  return false;
+}
+
+function altCondition(text: string | undefined): AltCost["condition"] | undefined {
+  if (text === undefined) return null;
+  if (/^you control a commander$/i.test(text)) return { kind: "commander" };
+  const m = /^you control an? (Plains|Island|Swamp|Mountain|Forest)$/i.exec(text);
+  if (m) return { kind: "control", subtype: (m[1] ?? "").replace(/^./, (ch) => ch.toUpperCase()) };
+  return undefined;
+}
+
+/**
+ * The alternative costs of a face the engine can pay itself (T-182b): evoke (CR 702.74a), overload (702.96a),
+ * "[If …,] you may [pay …] [and exile … from your hand] rather than pay this spell's mana cost" and "If you
+ * control a commander, you may cast this spell without paying its mana cost" (CR 118.9). Anything else (return
+ * Islands, sacrifice Mountains, discards, other conditions) is left to the players.
+ */
+export function alternativeCosts(card: CompactCard, face: number): readonly AltCost[] {
+  return cached(card, `alt#${face}`, () => {
+    const out: AltCost[] = [];
+    for (const raw of selfLines(card, face)) {
+      const line = raw.replace(/\s*\([^)]*\)/g, "").trim();
+      let m = /^(Evoke|Overload) ((?:\{[^}]+\})+)$/.exec(line);
+      if (m) {
+        out.push({
+          kind: m[1] === "Evoke" ? "evoke" : "overload",
+          text: line,
+          mana: m[2] ?? "",
+          life: 0,
+          exile: null,
+          condition: null,
+        });
+        continue;
+      }
+      m = /^Evoke—(.+)$/.exec(line);
+      if (m) {
+        const into = { mana: "", life: 0, exile: null as AltCost["exile"] };
+        if ((m[1] ?? "").split(/,? and |, /).every((p) => altPart(p, into)))
+          out.push({ kind: "evoke", text: line, ...into, condition: null });
+        continue;
+      }
+      m = /^(?:If (.+?), )?you may (.+?) rather than pay (?:~'s|this spell's) mana cost\.?$/i.exec(line);
+      if (m) {
+        const condition = altCondition(m[1]);
+        const into = { mana: "", life: 0, exile: null as AltCost["exile"] };
+        if (condition !== undefined && (m[2] ?? "").split(/,? and |, /).every((p) => altPart(p, into)))
+          out.push({ kind: "alternative", text: line, ...into, condition });
+        continue;
+      }
+      m = /^If (.+?), you may cast (?:~|this spell) without paying its mana cost\.?$/i.exec(line);
+      if (m) {
+        const condition = altCondition(m[1]);
+        if (condition) out.push({ kind: "free", text: line, mana: "", life: 0, exile: null, condition });
+      }
+    }
+    return out.filter((a) => a.mana === "" || MANA_SYMBOLS.test(a.mana));
+  });
+}
+
+/**
+ * CR 702.96a: an overloaded spell's text, every "target" replaced with "each" (the overload line itself and
+ * reminder text dropped).
+ */
+export function overloadText(text: string): string {
+  return text
+    .split("\n")
+    .filter((l) => !/^Overload\b/.test(l))
+    .map((l) =>
+      l
+        .replace(/\s*\([^)]*\)/g, "")
+        .replace(/\btarget\b/g, "each")
+        .replace(/\bTarget\b/g, "Each"),
+    )
+    .join("\n");
+}
+
+/** A copy of the card data with its text changed (overload, CR 612): parsed apart, cached per card object. */
+export function rewrittenCard(
+  card: CompactCard,
+  key: string,
+  rewrite: (text: string) => string,
+): CompactCard {
+  return cached(card, `rewrite#${key}`, () => {
+    const faces = card.faces?.map((f) => ({ ...f, text: rewrite(f.text) }));
+    return { ...card, text: rewrite(card.text), ...(faces ? { faces } : {}) };
+  });
+}
+
 /** CR 502.3 exception: "~ doesn't untap during your untap step" on the permanent itself. */
 export function noUntap(card: CompactCard, face: number): boolean {
   return cached(card, `nountap#${face}`, () =>

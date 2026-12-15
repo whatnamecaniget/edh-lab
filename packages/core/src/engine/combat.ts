@@ -256,6 +256,13 @@ export function declareAttackers(c: Ctx, seat: number, intent: AttackIntent): vo
     },
   });
   const ids = intent.attackers.map((a) => a.card);
+  // T-182b: the creatures that attacked in this combat (CR 508.1), for "attacked this turn" and "for the first
+  // time each turn" (Relentless Assault, Aurelia).
+  const now = c.g.turn?.turn.number ?? 0;
+  const log = c.g.combats?.turn === now ? c.g.combats.attacked : [];
+  const done = log.length > 0 ? log.slice(0, -1) : [];
+  const current = log.length > 0 ? (log[log.length - 1] ?? []) : [];
+  set(c, { combats: { turn: now, attacked: [...done, [...current, ...ids]] } });
   runTurn(c, (s) =>
     turn.declareAttackers(
       s,

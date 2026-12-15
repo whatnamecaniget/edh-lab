@@ -127,7 +127,8 @@ export function commit(
   const final = r.world;
   const lines: EventDraft[] = [];
   const tid = new Map<string, number>();
-  for (const id of Object.keys(before.objects)) tid.set(id, Number(id));
+  // Table cards only: a copy of a spell (T-182b) is a world object known by its stack id ("s3"), with no card.
+  for (const id of Object.keys(before.objects)) if (/^\d+$/.test(id)) tid.set(id, Number(id));
   const next = new Map<string, string>();
   for (const e of r.events) if (e.kind === "ZoneChange") next.set(e.id, e.newId);
   const entered: number[] = [];
