@@ -253,8 +253,9 @@ test("a big budget: 5000 is taken, more cards than the old 15, and the page says
   await expect(page.getByText("Takes the slot of a spare Mountain").first()).toBeVisible();
   // T-149: a power card off the commander's page is bought, and the bracket shows the jump.
   await expect(page.getByTestId("buy-row").filter({ hasText: "Mana Vault" })).toContainText("€61.85");
-  await expect(page.getByTestId("bracket")).toContainText("Bracket 2 (Core)");
-  await expect(page.getByTestId("bracket")).toContainText("3 (Upgraded), 1 Game Changer");
+  await expect(page.getByTestId("bracket")).toContainText("Bracket 2 (Battlecruiser)");
+  // T-170: Mana Vault is a Permanent Fast Mana Game Changer, which starts at bracket 4 (2026-12-14 update).
+  await expect(page.getByTestId("bracket")).toContainText("4 (High-Power), 1 Game Changer");
   await expect(page.getByTestId("buy-row").filter({ hasText: "Mana Vault" })).toContainText("Fast mana");
   // T-154: no card is left out for its price alone.
   await expect(page.getByTestId("price-note")).toHaveCount(0);

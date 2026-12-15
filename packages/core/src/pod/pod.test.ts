@@ -2,7 +2,16 @@ import { describe, expect, it } from "vitest";
 import type { CompactCard } from "../card.ts";
 import type { DeckEntry } from "../deck.ts";
 import { archidektDeckId, parseArchidektJson } from "./archidekt.ts";
-import { estimateBracket, isExtraTurn, isMassLandDenial, isTutor } from "./bracket.ts";
+import {
+  BRACKET_LIMITS,
+  BRACKET_NAMES,
+  estimateBracket,
+  GAME_CHANGER_FAST_MANA,
+  isExtraTurn,
+  isGameChangerFastMana,
+  isMassLandDenial,
+  isTutor,
+} from "./bracket.ts";
 import { buildGauntlet } from "./gauntlet.ts";
 
 const c = (name: string, over: Partial<CompactCard> = {}): CompactCard => ({
@@ -50,13 +59,40 @@ describe("tutors, extra turns and land denial", () => {
   });
   it("mass land denial by name or text", () => {
     expect(isMassLandDenial(c("Armageddon"))).toBe(true);
+    expect(isMassLandDenial(c("Blood Moon"))).toBe(true);
     expect(isMassLandDenial(c("Made Up", { text: "Destroy all lands." }))).toBe(true);
+    expect(isMassLandDenial(c("Made Up 2", { text: "Each player sacrifices all lands they control." }))).toBe(
+      true,
+    );
+    expect(isMassLandDenial(c("Made Up 3", { text: "Return all lands to their owners' hands." }))).toBe(true);
     expect(isMassLandDenial(c("Wrath of God", { text: "Destroy all creatures." }))).toBe(false);
+  });
+  it("Permanent Fast Mana Game Changers by name (Wizards, 2026-12-14)", () => {
+    expect(GAME_CHANGER_FAST_MANA).toHaveLength(12);
+    expect(isGameChangerFastMana(c("Mana Vault"))).toBe(true);
+    expect(isGameChangerFastMana(c("Mox Opal"))).toBe(true);
+    expect(isGameChangerFastMana(c("Sol Ring"))).toBe(false);
+  });
+});
+
+describe("bracket table (Commander Brackets beta, 2026-12-14)", () => {
+  it("names the five brackets", () => {
+    expect(BRACKET_NAMES).toEqual({
+      1: "Exhibition",
+      2: "Battlecruiser",
+      3: "Clash",
+      4: "High-Power",
+      5: "Unlimited",
+    });
+  });
+  it("limits Game Changers 0/0/3/6/none and fast mana 0/0/0/3/none", () => {
+    expect([1, 2, 3, 4, 5].map((b) => BRACKET_LIMITS[b as 1].gameChangers)).toEqual([0, 0, 3, 6, Infinity]);
+    expect([1, 2, 3, 4, 5].map((b) => BRACKET_LIMITS[b as 1].fastMana)).toEqual([0, 0, 0, 3, Infinity]);
   });
 });
 
 describe("estimateBracket", () => {
-  it("a deck with no flags is bracket 2 and counts the curve without lands", () => {
+  it("a deck with no flags is bracket 2 (Battlecruiser) and counts the curve without lands", () => {
     const r = estimateBracket({
       entries: [
         e(c("Bear", { mv: 2, type: "Creature" }), 4),
@@ -65,29 +101,69 @@ describe("estimateBracket", () => {
       ],
     });
     expect(r.bracket).toBe(2);
+    expect(r.name).toBe("Battlecruiser");
     expect(r.nonLands).toBe(5);
     expect(r.curve[2]).toBe(4);
     expect(r.curve[7]).toBe(1);
     expect(r.avgMv).toBe(3.4);
     expect(r.reasons).toEqual([]);
   });
-  it("one to three Game Changers is bracket 3, more is bracket 4", () => {
-    expect(estimateBracket({ entries: [e(gc("A"))] }).bracket).toBe(3);
-    expect(estimateBracket({ entries: [e(gc("A")), e(gc("B")), e(gc("C"))] }).bracket).toBe(3);
-    const four = estimateBracket({ entries: ["A", "B", "C", "D"].map((n) => e(gc(n))) });
+  it("a theme-first deck with nothing above bracket 1 is Exhibition", () => {
+    expect(estimateBracket({ entries: [], themeFirst: true }).bracket).toBe(1);
+    expect(estimateBracket({ entries: [e(gc("A"))], themeFirst: true }).bracket).toBe(3);
+  });
+  it("one to three Game Changers is bracket 3, four to six is 4, more is 5", () => {
+    const n = (k: number) =>
+      estimateBracket({ entries: Array.from({ length: k }, (_, i) => e(gc(`G${i}`))) });
+    expect(n(1).bracket).toBe(3);
+    expect(n(3).bracket).toBe(3);
+    const four = estimateBracket({ entries: ["A", "B", "C", "D"].map((x) => e(gc(x))) });
     expect(four.bracket).toBe(4);
+    expect(four.name).toBe("High-Power");
     expect(four.gameChangers).toBe(4);
     expect(four.gameChangerNames).toEqual(["A", "B", "C", "D"]);
+    expect(n(6).bracket).toBe(4);
+    expect(n(7).bracket).toBe(5);
+    expect(n(7).name).toBe("Unlimited");
   });
-  it("mass land denial raises to bracket 4", () => {
-    expect(estimateBracket({ entries: [e(c("Armageddon", { mv: 4 }))] }).bracket).toBe(4);
+  it("any Permanent Fast Mana Game Changer is bracket 4, more than three is 5", () => {
+    const fm = (name: string) => c(name, { gc: true, mv: 0 });
+    const one = estimateBracket({ entries: [e(fm("Mana Vault"))] });
+    expect(one.bracket).toBe(4);
+    expect(one.fastMana).toBe(1);
+    expect(one.fastManaNames).toEqual(["Mana Vault"]);
+    expect(one.reasons).toContain("1 fast mana Game Changer");
+    const three = ["Mana Vault", "Chrome Mox", "Ancient Tomb"].map((x) => e(fm(x)));
+    expect(estimateBracket({ entries: three }).bracket).toBe(4);
+    expect(estimateBracket({ entries: [...three, e(fm("Mox Diamond"))] }).bracket).toBe(5);
   });
-  it("tutors and combos raise the bracket in steps", () => {
+  it("a listed fast mana card counts as a Game Changer even before the data flags it", () => {
+    const r = estimateBracket({ entries: [e(c("Mox Opal", { mv: 0 }))] });
+    expect(r.gameChangers).toBe(1);
+    expect(r.fastMana).toBe(1);
+    expect(r.bracket).toBe(4);
+  });
+  it("mass land denial is barred in brackets 1 to 4, so it is bracket 5", () => {
+    expect(estimateBracket({ entries: [e(c("Armageddon", { mv: 4 }))] }).bracket).toBe(5);
+  });
+  it("one extra-turn card is fine below bracket 4, two or more is bracket 4", () => {
+    const turn = c("Time Warp", { text: "Target player takes an extra turn after this one.", mv: 5 });
+    expect(estimateBracket({ entries: [e(turn)] }).bracket).toBe(2);
+    expect(
+      estimateBracket({ entries: [e(turn), e({ ...turn, name: "Temporal Manipulation" })] }).bracket,
+    ).toBe(4);
+  });
+  it("tutors no longer move the bracket, only the power score", () => {
     const tutor = c("T", { text: "Search your library for a card.", mv: 2 });
-    expect(estimateBracket({ entries: [e(tutor, 3)] }).bracket).toBe(3);
-    expect(estimateBracket({ entries: [e(tutor, 6)] }).bracket).toBe(4);
-    expect(estimateBracket({ entries: [], comboCount: 1 }).bracket).toBe(3);
+    const r = estimateBracket({ entries: [e(tutor, 8)] });
+    expect(r.bracket).toBe(2);
+    expect(r.tutors).toBe(8);
+    expect(r.power).toBeGreaterThan(estimateBracket({ entries: [] }).power);
+  });
+  it("any two-card combo is bracket 4", () => {
+    expect(estimateBracket({ entries: [], comboCount: 1 }).bracket).toBe(4);
     expect(estimateBracket({ entries: [], comboCount: 3 }).bracket).toBe(4);
+    expect(estimateBracket({ entries: [], comboCount: 0 }).bracket).toBe(2);
     expect(estimateBracket({ entries: [] }).combos).toBeUndefined();
   });
   it("power stays between 1 and 10", () => {
