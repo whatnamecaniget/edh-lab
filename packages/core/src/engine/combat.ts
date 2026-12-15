@@ -334,6 +334,12 @@ export function declareBlockers(c: Ctx, seat: number, intent: BlockIntent): void
       )
       .join("; ");
     emit(c, "block", `${seatName(c.g, seat)}: ${text}.`, { seat, cr: "509.1" });
+    // CR 509.1i, 509.3: blocking triggers ("whenever ~ blocks", "whenever ~ becomes blocked").
+    fireTriggers(c, {
+      kind: "blocks",
+      controller: seat,
+      blocks: intent.blockers.map((b) => ({ card: b.card, attackers: [...b.attackers] })),
+    });
   }
 }
 

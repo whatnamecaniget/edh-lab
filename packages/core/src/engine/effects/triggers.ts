@@ -145,6 +145,8 @@ function manualMatch(event: TriggerEvent, text: string): boolean {
       return /\bcasts?\b/.test(t);
     case "draw":
       return /\bdraws?\b/.test(t);
+    case "blocks":
+      return /\bblocks?\b|becomes blocked/.test(t);
     case "life":
       return event.delta > 0 ? /\bgains? life\b/.test(t) : /\bloses? life\b/.test(t);
   }
@@ -180,6 +182,17 @@ function unhandled(
     }
     case "PlaysLand":
       return event.kind === "enters" && event.land ? -1 : 0;
+    case "BecomesTarget": {
+      if (event.kind !== "cast") return 0;
+      const chosen = Object.values(g.stack[event.stack]?.targets ?? {}).flat();
+      return chosen.some((ch) => {
+        if (!("card" in ch)) return false;
+        const w = locate(g.table, ch.card);
+        return w?.zone === "battlefield" && fitsObj(t.subject, w.card);
+      })
+        ? -1
+        : 0;
+    }
     case "DealtDamage":
       return event.kind === "combatDamage" ? -1 : 0;
     default:
@@ -424,6 +437,34 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       consider(self, { triggerObject: spell.id, triggerPlayer: caster }, (t) =>
         t.kind === "Cast" && t.self ? 1 : 0,
       );
+      break;
+    }
+    case "blocks": {
+      const blocked = new Set<number>();
+      for (const b of event.blocks) {
+        const bw = locate(g.table, b.card);
+        if (bw?.zone !== "battlefield") continue;
+        const blocker = { ...wobject(g, bw.card, "battlefield"), combat: "blocking" as const };
+        const first = b.attackers[0];
+        for (const src of sources)
+          consider(src, first !== undefined ? { triggerObject: String(first) } : {}, (t) =>
+            t.kind === "Blocks" && subjectFits(W(), t.subject, src, blocker, src.card.id === b.card) ? 1 : 0,
+          );
+        for (const a of b.attackers) {
+          // CR 509.3c: an attacker becomes blocked once, however many creatures block it.
+          if (blocked.has(a)) continue;
+          blocked.add(a);
+          const aw = locate(g.table, a);
+          if (aw?.zone !== "battlefield") continue;
+          const attacker = { ...wobject(g, aw.card, "battlefield"), combat: "attacking" as const };
+          for (const src of sources)
+            consider(src, { triggerObject: String(b.card) }, (t) =>
+              t.kind === "BecomesBlocked" && subjectFits(W(), t.subject, src, attacker, src.card.id === a)
+                ? 1
+                : 0,
+            );
+        }
+      }
       break;
     }
     case "life": {

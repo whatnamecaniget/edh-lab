@@ -376,5 +376,38 @@ describe("corpus: combat", () => {
     expect(life(s, 1)).toBe(37);
     expect(gy(s, 1).sort()).toEqual(["Grizzly Bears", "Savannah Lions"]);
   });
+
+  it('CR 509.1i, 603.2: Pride Guardian\'s "whenever this creature blocks" triggers (its controller gains 3)', () => {
+    let s = board([G({ battlefield: ["Grizzly Bears"] }), W({ battlefield: ["Pride Guardian"] })]);
+    s = attack(s, 0, [["Grizzly Bears", 1]]);
+    s = block(s, 1, [["Pride Guardian", 0, "Grizzly Bears"]]);
+    s = finishCombat(s);
+    expect(life(s, 1)).toBe(43);
+  });
+
+  it("CR 509.3c, 603.2: Razorclaw Bear becomes blocked once by two blockers: one +2/+2 trigger", () => {
+    let s = board([
+      G({ battlefield: ["Razorclaw Bear"] }),
+      W({ battlefield: ["Savannah Lions", "Ornithopter"] }),
+    ]);
+    s = attack(s, 0, [["Razorclaw Bear", 1]]);
+    s = toAwaiting(s, "declareBlockers");
+    const bear = perm(s, 0, "Razorclaw Bear");
+    s = submit(s, 1, {
+      type: "declareBlockers",
+      blockers: [
+        { card: perm(s, 1, "Savannah Lions"), attackers: [bear] },
+        { card: perm(s, 1, "Ornithopter"), attackers: [bear] },
+      ],
+    });
+    expect(s.log.filter((e) => e.text === "Razorclaw Bear triggers.")).toHaveLength(1);
+    s = resolveAll(s);
+    expect(s.mods?.pt[String(bear)]).toEqual({ power: 2, toughness: 2 });
+    const d = decision(s, "combatDamage");
+    expect(d.kind === "combatDamage" && d.attackers[0]?.power).toBe(5);
+    s = answer(s, d, { auto: true });
+    expect(bf(s, 0)).toContain("Razorclaw Bear");
+    expect(gy(s, 1).sort()).toEqual(["Ornithopter", "Savannah Lions"]);
+  });
 });
 void castIntent;

@@ -116,6 +116,12 @@ export type TriggerEvent =
     }
   | { readonly kind: "cast"; readonly stack: string; readonly card: number; readonly controller: number }
   | { readonly kind: "draw"; readonly player: number; readonly count: number }
+  /** Blockers were declared (CR 509.1; T-180: "whenever ~ blocks" / "becomes blocked"). */
+  | {
+      readonly kind: "blocks";
+      readonly controller: number;
+      readonly blocks: readonly { readonly card: number; readonly attackers: readonly number[] }[];
+    }
   /** A player gained (delta > 0) or lost life (CR 119.3, 119.4; T-180: "whenever you gain life"). */
   | { readonly kind: "life"; readonly player: number; readonly delta: number };
 
