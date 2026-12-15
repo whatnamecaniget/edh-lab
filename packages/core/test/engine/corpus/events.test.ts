@@ -166,6 +166,22 @@ describe("corpus: trigger events (T-182a)", () => {
     expect(life(s, 1)).toBe(41);
   });
 
+  it("CR 701.23a: a search by hand in a second manual window triggers again (the first window's look closed)", () => {
+    let s = board([G({ autoPass: false }), W({ battlefield: ["Archivist of Oghma"] })]);
+    for (let i = 0; i < 2; i++) {
+      s = submit(s, 0, { type: "requestManual" });
+      s = byHand(s, 0, { type: "look", count: "all" });
+      s = submit(s, 0, {
+        type: "answerDecision",
+        decision: decision(s, "manual").id,
+        answer: { done: true },
+      });
+      expect(s.table.looks.filter((l) => l.viewer === 0)).toEqual([]);
+      s = drain(s);
+    }
+    expect(life(s, 1)).toBe(42);
+  });
+
   it("CR 701.23a, 603.2: Archivist of Oghma entering no longer gets a reminder: the engine watches searches", () => {
     let s = board([W({ hand: ["Archivist of Oghma"], battlefield: ["Plains", "Plains"] }), R()]);
     s = cast(s, 0, "Archivist of Oghma");

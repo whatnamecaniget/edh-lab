@@ -395,6 +395,14 @@ function answerDecision(c: Ctx, id: string, answer: DecisionAnswer): void {
         const r = runtimeAnswer(c, d, answer);
         if (r) applyResolution(c, detail, r, c.g.seq);
         else finishResolving(c, detail);
+        return;
+      }
+      // T-182a: a library searched by hand ("Search library": looked at in full) closes with the window, so the
+      // next window's search is a new one (CR 701.23a) and the library isn't left open to its viewer.
+      for (const l of c.g.table.looks) {
+        const size = c.g.table.players[l.library]?.zones.library.length ?? 0;
+        if (l.viewer === seat && size > 0 && l.ids.length >= size)
+          tbl(c, { type: "look", player: l.library, count: 0 }, seat);
       }
       return;
     }
