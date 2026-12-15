@@ -20,7 +20,8 @@ export interface GameStats {
   manualWindows: number;
 }
 
-export function playGame(seed: number, mode: engine.RuleMode = "strict"): GameStats {
+/** Async only to yield to the test runner now and then (a long game would starve its RPC). */
+export async function playGame(seed: number, mode: engine.RuleMode = "strict"): Promise<GameStats> {
   const rng = createRng(seed * 7919 + 1);
   const order = [0, 1, 2, 3].sort(() => 0).map((_, i) => (i + seed) % 4);
   const r = engine.createGame(
@@ -34,6 +35,7 @@ export function playGame(seed: number, mode: engine.RuleMode = "strict"): GameSt
   let refusals = 0;
   let manualWindows = 0;
   for (; steps < STEP_CAP; steps++) {
+    if (steps % 200 === 0) await new Promise((resolve) => setTimeout(resolve, 0));
     if (s.phase === "ended") break;
     if ((s.turn?.turn.number ?? 0) > TURN_CAP) break;
     const actors = engine.pendingActors(s);
@@ -44,8 +46,14 @@ export function playGame(seed: number, mode: engine.RuleMode = "strict"): GameSt
       throw new Error(
         `deadlock at step ${steps}: seat ${actor} has no legal intent (seed ${seed}) ${JSON.stringify(engine.legalIntents(s, actor)).slice(0, 600)}`,
       );
-    // Rarely concede, so some games end that way too.
-    const intent = rng.int(4000) === 0 ? { type: "concede" as const } : options[rng.int(options.length)];
+    // Rarely concede (some games end that way too) or ask for a manual window (the "resolve manually" button).
+    const roll = rng.int(4000);
+    const intent =
+      roll === 0
+        ? { type: "concede" as const }
+        : roll < 25 && engine.legalIntents(s, actor).requestManual
+          ? { type: "requestManual" as const }
+          : options[rng.int(options.length)];
     const res = engine.submit(s, intent, actor);
     if (!res.ok) {
       if (res.error.code === "internal")

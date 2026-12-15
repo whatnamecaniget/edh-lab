@@ -282,7 +282,7 @@ function reconcileStack(c: Ctx): void {
   let details = c.g.stack;
   for (const o of t.stack) {
     const d = details[o.id];
-    if (!d || d.kind !== "spell" || onTable.has(d.card)) continue;
+    if (d?.kind !== "spell" || onTable.has(d.card)) continue;
     state = turn.counterObject(state, o.id).state;
     const { [o.id]: _gone, ...rest } = details;
     details = rest;

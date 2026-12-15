@@ -13,8 +13,8 @@ const stats: GameStats[] = [];
 describe("engine fuzz: random legal play", () => {
   it.each(seeds)(
     "game %i: every invariant holds after every step, no deadlock, no engine error",
-    (seed) => {
-      const g = playGame(seed);
+    async (seed) => {
+      const g = await playGame(seed);
       stats.push(g);
       expect(g.steps).toBeGreaterThan(0);
     },
@@ -25,6 +25,7 @@ describe("engine fuzz: random legal play", () => {
     if (stats.length === 0) return;
     const avg = (f: (g: GameStats) => number) =>
       (stats.reduce((a, g) => a + f(g), 0) / stats.length).toFixed(1);
+    const won = stats.filter((g) => g.end === "won");
     const ends: Record<string, number> = {};
     const left: Record<string, number> = {};
     for (const g of stats) {
@@ -32,7 +33,7 @@ describe("engine fuzz: random legal play", () => {
       for (const r of g.eliminations) left[r] = (left[r] ?? 0) + 1;
     }
     console.log(
-      `games ${stats.length}: avg turns ${avg((g) => g.turns)}, avg steps ${avg((g) => g.steps)}, avg refusals ${avg((g) => g.refusals)}, avg manual windows ${avg((g) => g.manualWindows)}\nends ${JSON.stringify(ends)}\neliminations ${JSON.stringify(left)}`,
+      `games ${stats.length}: avg turns ${avg((g) => g.turns)}, avg steps ${avg((g) => g.steps)}, avg refusals ${avg((g) => g.refusals)}, avg manual windows ${avg((g) => g.manualWindows)}, avg turns of finished games ${(won.reduce((a, g) => a + g.turns, 0) / Math.max(1, won.length)).toFixed(1)}\nends ${JSON.stringify(ends)}\neliminations ${JSON.stringify(left)}`,
     );
   });
 });

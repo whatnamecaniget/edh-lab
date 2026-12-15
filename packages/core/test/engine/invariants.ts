@@ -55,7 +55,7 @@ export function problems(state: GameState, initial: readonly number[], opts: { j
       // SBA fixpoint (CR 704.3): nothing applies when a player is about to act.
       const pending = sba.checkStateBasedActions(sbaView(state)).filter((a) => a.kind !== "set-protector");
       if (pending.length > 0)
-        out.push(`SBA not at fixpoint: ${pending.map((a) => a.kind + ":" + a.rule).join(",")}`);
+        out.push(`SBA not at fixpoint: ${pending.map((a) => `${a.kind}:${a.rule}`).join(",")}`);
       // Every stack object has its detail, every spell its card on the table stack.
       for (const o of t.stack) {
         const d = state.stack[o.id];

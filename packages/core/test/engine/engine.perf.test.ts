@@ -17,6 +17,7 @@ describe("engine performance", () => {
   it("submit and legalIntents stay fast on 4-player boards", () => {
     const submitMs: number[] = [];
     const legalMs: number[] = [];
+    const legalPriorityMs: number[] = [];
     const viewMs: number[] = [];
     for (let seed = 1; seed <= 3; seed++) {
       const r = engine.createGame(
@@ -29,8 +30,10 @@ describe("engine performance", () => {
       for (let i = 0; i < 1500 && s.phase !== "ended" && (s.turn?.turn.number ?? 0) < 40; i++) {
         const actor = engine.pendingActors(s)[0] as number;
         let t = performance.now();
-        engine.legalIntents(s, actor);
-        legalMs.push(performance.now() - t);
+        const legal = engine.legalIntents(s, actor);
+        const took = performance.now() - t;
+        legalMs.push(took);
+        if (legal.pass) legalPriorityMs.push(took);
         t = performance.now();
         engine.viewForSeat(s, (actor + 1) % 4);
         viewMs.push(performance.now() - t);
@@ -45,9 +48,15 @@ describe("engine performance", () => {
     const line = (name: string, xs: number[]) =>
       `${name}: median ${pct(xs, 50).toFixed(2)} ms, p95 ${pct(xs, 95).toFixed(2)} ms, max ${Math.max(...xs).toFixed(1)} ms (n=${xs.length})`;
     console.log(
-      [line("submit", submitMs), line("legalIntents", legalMs), line("viewForSeat", viewMs)].join("\n"),
+      [
+        line("submit", submitMs),
+        line("legalIntents", legalMs),
+        line("legalIntents with priority", legalPriorityMs),
+        line("viewForSeat", viewMs),
+      ].join("\n"),
     );
     expect(pct(submitMs, 50)).toBeLessThan(20);
     expect(pct(legalMs, 50)).toBeLessThan(60);
+    expect(pct(legalPriorityMs, 50)).toBeLessThan(60);
   }, 300_000);
 });

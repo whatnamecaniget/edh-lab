@@ -288,7 +288,7 @@ function moveOne(c: Ctx, id: number, to: TableAction & { type: "move" }, actor: 
 /** A permanent spell enters the battlefield (CR 608.3): tapped, attached, counters, choices. */
 function enter(c: Ctx, d: StackDetail): DecisionDraft[] {
   const w = locate(c.g.table, d.card);
-  if (!w || w.zone !== "stack") return [];
+  if (w?.zone !== "stack") return [];
   const newId = moveOne(
     c,
     d.card,
