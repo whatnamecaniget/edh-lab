@@ -177,7 +177,11 @@ async function review(page: Page, name: string): Promise<void> {
       await page.setViewportSize({ width: w, height: w === 390 ? 844 : w === 768 ? 1024 : 1000 });
       await page.waitForTimeout(200);
       const base = `${SHOTS}/table-${name}-${w}-${theme}`;
+      // No stray focus ring (the skip link) in the pictures.
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       if (w === 1440) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.waitForTimeout(100);
         await imagesIn(page);
         await page.screenshot({ path: `${base}.png`, fullPage: true });
         continue;

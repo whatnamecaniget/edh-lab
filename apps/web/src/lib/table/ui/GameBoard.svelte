@@ -192,6 +192,7 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 					</div>
 				</header>
 				{#if left}<p class="gone">You are out: {LEFT_TEXT[left.reason] ?? left.reason}. You can keep watching.</p>{/if}
+				<div class="mine-body">
 				<div class="cz" role="group" aria-label="Your command zone">
 					{#each me?.command ?? [] as c (c.id)}
 						{@const castable = (ctx.casts.get(c.id) ?? []).some((h) => h.castable)}
@@ -202,6 +203,7 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 					{/each}
 				</div>
 				{#if me}<Battlefield {ctx} player={me} w={5.4} mine />{/if}
+				</div>
 			</section>
 			<HandTray {ctx} />
 		{/if}
@@ -346,6 +348,20 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 	.sticky :global(.bar) {
 		border-radius: var(--radius-lg) var(--radius-lg) var(--radius-md) var(--radius-md);
 		box-shadow: 0 -12px 30px -12px rgb(0 0 0 / 0.55);
+	}
+	/* In a game the board is the page: the lede goes, and on a phone the title only stays for screen readers. */
+	:global(html.table-game .page-lede) {
+		display: none;
+	}
+	@media (max-width: 767px) {
+		:global(html.table-game .page-title) {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip: rect(0 0 0 0);
+			white-space: nowrap;
+		}
 	}
 	@media (max-width: 1023px) {
 		:global(html.table-game .site-nav) {
@@ -506,6 +522,21 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 	.zones .tgt {
 		border: 1px dashed var(--info);
 		color: var(--info);
+	}
+	.mine-body {
+		display: grid;
+		gap: var(--space-3);
+	}
+	@media (min-width: 768px) {
+		.mine-body {
+			grid-template-columns: auto minmax(0, 1fr);
+			align-items: start;
+		}
+		.cz {
+			flex-direction: column;
+			padding-right: var(--space-3);
+			border-right: 1px dashed var(--line);
+		}
 	}
 	.cz {
 		display: flex;

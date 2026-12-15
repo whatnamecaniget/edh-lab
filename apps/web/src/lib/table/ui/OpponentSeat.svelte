@@ -179,7 +179,8 @@ const presenceText: Record<string, string> = {
 	}
 	.zones {
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		/* "Exile" is short: the longer labels get the room. */
+		grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 0.75fr);
 		gap: 0.3rem;
 	}
 	.zones button {
@@ -187,7 +188,7 @@ const presenceText: Record<string, string> = {
 		justify-items: center;
 		align-content: center;
 		min-height: 2.75rem;
-		padding: 0.2rem 0.3rem;
+		padding: 0.2rem 0.1rem;
 		font: inherit;
 		font-size: 0.75rem;
 		line-height: 1.2;
