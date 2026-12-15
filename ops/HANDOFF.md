@@ -1,25 +1,16 @@
-# Handoff (local orchestrator, session 23 -> 24, 2026-12-09)
+# Handoff (swarm session, 2026-12-15 night; owner asleep, wants autonomous work)
 
-Local rules: as in the session 18 handoff (git show 65db881:ops/HANDOFF.md). The PC is the owner's: no artificial load, one heavy agent at a time.
+Goal (owner): the shared pod table plays as close to a real Commander game as possible, with rules enforcement and a manual fallback only for unparsed text; improve content (rank, builder, brackets); use as much of the budget as needed. Visuals are NOT part of this run.
 
-Done in session 23: T-155 (pod table relay) merged bc8d685; the owner connected both ways over mobile data through their Metered relay. T-154 (builder buys expensive cards) merged 2c9cee8, CI green (perf 98, a11y 100, axe 0). No agents running.
+Merged to main (each reviewed by a separate agent): T-141 table state (packages/core/src/table), rules modules under packages/core/src/rules/<m> exported as the `rules` namespace: combat T-160, turn T-161, mana T-162, sba T-163, setup T-164, targeting T-165; T-147 combos ready-to-play; T-170 bracket model (names, GC limits, fast mana; docs/bracket-model.md). Docs for each: docs/rules/*.md. CR text for citations: any session can download the current Comprehensive Rules; builders used D:\Temp\claude\s\683042612673\scratchpad\cr\cr.txt.
 
-The owner has read the summary of the T-154 report (docs/upgrade-budget-report.md; Forge: Edgar 25/28/42/33/36 %, Atraxa 22/33/40/26/31 %, Krenko 6/13/13/16/18 % at 0/200/500/1000/2000 EUR; 1000 does worse than 500 for Edgar and Atraxa). They decided: keep the weight near 500 EUR (T-157).
+In flight (agents, branches not merged unless listed above):
 
-Next:
+- T-171 rules engine (packages/core/src/engine, branch t/T-171): ties table + turn + mana + targeting + combat + sba + setup together, ruleMode strict/assist/off, manual-resolution window for unparsed effects, fuzz harness. NEXT: review (opus/high, adversarial), merge, wire effects.
+- T-166 oracle-text effect parser + interpreter (rules/effects, branch t/T-166): 45.6% of top-3000 cards parse fully; in review for false positives. After merge: plug into engine runtime (AbilityRuntime) and push coverage up (follow-up builder on top unparsed phrases).
+- T-143 session layer (apps/web/src/lib/table/session, branch t/T-143): host/guest protocol, seats+tokens, reconnect, relay byte budget, chat, undo consent.
+- T-152 big-budget deck follow-ups (branch t/T-152), T-150 unsaved deck guard (worktree branch worktree-agent-abe89db4e8b2fc7c0, e2e unrun locally; CI runs them).
 
-0. T-157 first (owner chose to hold the expensive weight near its 500 EUR level; it also tests fast mana in Forge; needs T-156 first or its own result files). Owner asked why fast mana does not raise win rate: answered, the T-154 decks have almost none below 2000 EUR.
-1. T-141 (opus/high builder, opus/high review), then T-142 (also fixes the relay button wording: the Metered dashboard has "Copy configuration snippet", not an "ICE" button), then T-143 (includes the relay data limit and the host-impersonation guard).
-2. T-156 (small: experiment runs overwrote the night's Forge results; check the Forge page after the 04:23 UTC nightly).
-3. T-147, T-152 (re-read it against the T-154 report: some points may be covered), T-150.
-4. Assist layer, targeting, card scripts (docs/future-pod-table.md; the owner confirmed the list): cards after T-143 and a real game.
+Next actions after those: T-172 effect runtime into engine; T-173 bot seats (random-legal + heuristic) to fill pods; T-142 table screen on top of engine views (phone first, screenshots/axe per CLAUDE.md); engine+session e2e with 4 FakeTransport players; deck-quality audit of builder output; Forge-vs-engine rules cross-check (log replay); T-166b coverage push.
 
-Open question to the owner, unanswered: a "Keep this relay" button so a friend who joined can host (would go in T-143).
-
-Gotchas:
-
-- The local clone is shallow: ancestry and "merged" checks lie. Use GIT_SHALLOW_FILE=<empty file> for read-only checks.
-- Long synchronous test files fail on CI with 'Timeout calling "onTaskUpdate"' although all tests pass: yield in afterEach (see packages/core/test/upgrade/budget.test.ts).
-- In a REPL script, sleep() counts against the 30 s script limit; wait for runs with a shell loop and a long .timeout().
-- Do not push ops commits in quick succession: each push cancels the running CI.
-- Kept worktrees: one with uncommitted edits (t/T-049) and several with a commit that is not in main (including the finished t/T-154 and t/T-155 worktrees, safe to remove).
+Gotchas: local clone is shallow; CI on main must stay green (pnpm check includes biome format on docs/ops files: run `pnpm exec biome check --write` before pushing); data nightly dispatched 2026-12-15 to refresh Game Changers (59); rules module exports need biome-sorted order in packages/core/src/rules/index.ts.
