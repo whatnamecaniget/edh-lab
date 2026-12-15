@@ -5,22 +5,24 @@
  *
  * Six commanders, each from a stand-in collection (a seeded random half of the cards under 3 EUR on its EDHREC
  * page, as docs/upgrade-budget-report.md builds them), at 50 to 2000 EUR: a bigger budget is not slower in the
- * goldfish (paired games), a premium card never replaces a theme card, a mana source the goldfish plays leaves
- * only for one as quick, and fast mana is not bought for being fast.
+ * goldfish (paired games), a card outside the theme's core replaces a core card only when clearly better, a mana
+ * source the goldfish plays leaves only for one as quick, the 500 EUR builds keep their role minimums, and fast
+ * mana is not bought for being fast.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { type BuiltDeck, buildDeck, FAST_MANA } from "../../src/build/index.ts";
+import { type BuiltDeck, buildDeck, FAST_MANA, RAMP_FLOOR_EXTRA } from "../../src/build/index.ts";
 import { manaKind, manaPace } from "../../src/build/mana.ts";
 import type { CompactCard } from "../../src/card.ts";
+import { isLand } from "../../src/card-helpers.ts";
 import type { ComboInput, EdhrecInput, OwnedCard, RolesInput } from "../../src/rank/types.ts";
 import { parseEdhrecExpensive } from "../../src/rank/types.ts";
 import { compileDeck } from "../../src/sim/compile.ts";
 import { DEFAULT_POLICY } from "../../src/sim/policy.ts";
 import { resolveOptions } from "../../src/sim/run.ts";
 import { pairedInterval, playPolicy } from "../../src/sim/tune.ts";
-import { PREMIUM_EUR, THEME_SYNERGY } from "../../src/upgrade/swaps.ts";
+import { THEME_MARGIN, THEME_SYNERGY, THEME_TOP } from "../../src/upgrade/swaps.ts";
 import { rng } from "../build/fixtures.ts";
 
 const dir = process.env.EDH_DATA_DIR;
@@ -115,25 +117,45 @@ describe.skipIf(!dir)("T-152 on real data", () => {
     }
   });
 
-  it("a premium card never replaces a theme card; a goldfish mana source leaves only for one as quick", () => {
-    const pages = new Map(
-      COMMANDERS.map((n) => [
-        n,
-        new Map((edhrec.commanders[byName.get(n)?.oid ?? ""]?.cards ?? []).map(([o, , s]) => [o, s])),
-      ]),
+  it("an off-core card replaces a core theme card only when clearly better; a goldfish mana source leaves only for one as quick", () => {
+    const core = new Map(
+      COMMANDERS.map((n) => {
+        const ranked = (edhrec.commanders[byName.get(n)?.oid ?? ""]?.cards ?? [])
+          .filter(([o, , s]) => {
+            const c = byOid.get(o);
+            return c !== undefined && !isLand(c) && s >= THEME_SYNERGY;
+          })
+          .sort((a, b) => b[2] - a[2] || (a[0] < b[0] ? -1 : 1));
+        return [n, new Set(ranked.slice(0, THEME_TOP).map(([o]) => o))];
+      }),
     );
     for (const [name, ds] of decks) {
-      const syn = pages.get(name) as Map<string, number>;
+      const top = core.get(name) as Set<string>;
       for (const d of ds) {
         for (const u of d.upgrades ?? []) {
           const where = `${name}: ${u.card.name} for ${u.replaces.name}`;
-          const outTheme = (syn.get(u.replaces.oid) ?? 0) >= THEME_SYNERGY;
-          const inTheme = (syn.get(u.card.oid) ?? Number.NEGATIVE_INFINITY) >= THEME_SYNERGY;
-          if (u.eur >= PREMIUM_EUR && outTheme) expect(inTheme, where).toBe(true);
+          if (top.has(u.replaces.oid) && !top.has(u.card.oid))
+            expect(u.gain, where).toBeGreaterThanOrEqual(0.1 + THEME_MARGIN - 1e-9);
           expect(manaPace(u.card), where).toBeGreaterThanOrEqual(manaPace(u.replaces));
         }
       }
     }
+  });
+
+  it("at 500 EUR the ramp floor stays small and removal and draw stay at their minimums", () => {
+    for (const [name, ds] of decks) {
+      const d = ds[BUDGETS.indexOf(500)] as BuiltDeck;
+      const role = (r: string) => d.roles.find((x) => x.role === r);
+      expect(d.targets.roles.ramp.min, name).toBeLessThanOrEqual(10 + RAMP_FLOOR_EXTRA);
+      expect(role("ramp")?.count, name).toBeLessThanOrEqual(role("ramp")?.max ?? 0);
+      for (const r of ["removal", "draw"])
+        expect(role(r)?.count, `${name} ${r}`).toBeGreaterThanOrEqual(
+          role(r)?.min ?? Number.POSITIVE_INFINITY,
+        );
+    }
+    // When money is left, the stop names what the rules keep out on purpose (Zethi at 500 EUR).
+    const zethi = decks.get("Zethi, Arcane Blademaster")?.[BUDGETS.indexOf(500)];
+    expect(zethi?.upgradeStop).toMatch(/is left\. Not bought on purpose: /);
   });
 
   it("fast mana is not bought for being fast; Smothering Tithe is ramp", () => {

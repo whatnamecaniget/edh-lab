@@ -3,7 +3,7 @@
  * count and mana curve. All soft except the land count, which the builder meets when it can.
  */
 import type { CompactCard } from "../card.ts";
-import { manaKind } from "./mana.ts";
+import { manaKind, nonUntappingRock } from "./mana.ts";
 import type { BuildRole, BuildTargets, ResolvedTargets, RoleTarget } from "./types.ts";
 
 /** Roles in the order the builder fills their minimums. */
@@ -45,9 +45,10 @@ export const DEFAULT_LANDS = 37;
  * Tagger's `tutor` tag also covers land searchers (Cultivate, Farseek, Evolving Wilds). A card that is a
  * land or also has `ramp` does not count as a tutor, so those never use up the tutor cap. With `card`
  * (and its oracle text known), `ramp` leaves cards known not to make lasting mana (mana.ts): altars, Mana
- * Drain, rituals, one-shot Treasure, Path to Exile and rocks that do not untap (Mana Vault, Grim and Basalt
- * Monolith, T-152) neither fill the ramp minimum nor use up its cap; a card the goldfish cannot read keeps the
- * tag (T-149), though only a mana source fills the ramp minimum (build.ts).
+ * Drain, rituals, one-shot Treasure and Path to Exile neither fill the ramp minimum nor use up its cap. Rocks
+ * that do not untap (Mana Vault, Grim and Basalt Monolith) keep it (T-152): their first turn is real
+ * acceleration, though they are no lasting source. A card the goldfish cannot read keeps the tag (T-149);
+ * only a mana source fills the ramp minimum (build.ts).
  */
 export function cleanRoles(roles: readonly BuildRole[], land: boolean, card?: CompactCard): BuildRole[] {
   let out = land || roles.includes("ramp") ? roles.filter((r) => r !== "tutor") : [...roles];
@@ -57,8 +58,9 @@ export function cleanRoles(roles: readonly BuildRole[], land: boolean, card?: Co
   return out;
 }
 
-/** Counts toward the ramp role: anything but a card known not to make lasting mana. */
-export const rampCounts = (card: CompactCard): boolean => manaKind(card) !== "burst";
+/** Counts toward the ramp role: anything but a card known not to make lasting mana, and rocks that do not untap. */
+export const rampCounts = (card: CompactCard): boolean =>
+  manaKind(card) !== "burst" || nonUntappingRock(card);
 
 /** How much a fully eased budget (budgetEase 1) raises a role's maximum. */
 export const EASED_ROLE_MAX: Readonly<Partial<Record<BuildRole, number>>> = { ramp: 4, tutor: 2 };

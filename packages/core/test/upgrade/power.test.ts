@@ -220,8 +220,8 @@ describe("T-149: swaps respect roles (review round 1)", () => {
     for (const c of [altar, ritual, tithe])
       expect(cleanRoles(["ramp", "draw"], false, c), c.name).toEqual(["draw"]);
     for (const c of [rock(0), betterRock]) expect(cleanRoles(["ramp"], false, c), c.name).toEqual(["ramp"]);
-    // T-152: Mana Vault does not untap for free (paying {4} to untap it makes no mana): mana once, no ramp.
-    expect(cleanRoles(["ramp"], false, vault)).toEqual([]);
+    // T-152: Mana Vault does not untap for free (paying {4} to untap it makes no mana), but keeps the ramp role.
+    expect(cleanRoles(["ramp"], false, vault)).toEqual(["ramp"]);
     const cultivate = withCost(
       mk({
         name: "Test Cultivate",

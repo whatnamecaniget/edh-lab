@@ -66,6 +66,14 @@ export const MAX_TAPPED_LANDS = 4;
  */
 export const THEME_SYNERGY = 0.05;
 export const THEME_KEEP = 0.8;
+/**
+ * Power mode (T-152): the core of the theme, the THEME_TOP nonland cards with the most synergy on the commander's
+ * own page (THEME_SYNERGY or more). A card outside the core replaces a core card only when its gain clears minGain
+ * by THEME_MARGIN as well, at any price. Relative to the page, so it holds a theme whose cards have modest synergy
+ * (Atraxa's infect cards, 0.08 to 0.14, ranks 15 to 41 on its page) and frees typal decks' 0.06 fillers.
+ */
+export const THEME_TOP = 40;
+export const THEME_MARGIN = 0.15;
 
 /** A theme card: a nonland card with THEME_SYNERGY or more on the commander's own page. */
 export const isTheme = (listed: Listed | undefined, land: boolean): boolean =>
@@ -200,6 +208,8 @@ export interface Engine {
   power: boolean;
   /** Power mode: fewest theme cards the deck keeps (THEME_KEEP of those it had, rounded up); 0 otherwise. */
   themeFloor: number;
+  /** Power mode: the core theme cards (THEME_TOP), by oracle id; empty otherwise. */
+  coreTheme: ReadonlySet<string>;
   /** Power mode: buys (not owned cards) per role, cheapest first, for the premium rule (premiumAllowed). */
   roleBuys?: ReadonlyMap<BuildRole, readonly InCard[]>;
   /** Combos by piece (empty without combo data). */
@@ -394,6 +404,8 @@ export function startState(
     minGain: number;
     power?: boolean;
     links?: ReadonlyMap<string, readonly ComboLink[]>;
+    /** Power mode: the core theme cards (see THEME_TOP). */
+    coreTheme?: ReadonlySet<string>;
   },
 ): { engine: Engine; state: DeckState } {
   const identity = deck.colourIdentity;
@@ -461,6 +473,7 @@ export function startState(
       minBasics: Math.max(MIN_BASICS, Math.ceil(BASIC_SHARE * deck.targets.lands)),
       power: opts.power === true,
       themeFloor: opts.power === true ? Math.ceil(THEME_KEEP * st.theme - 1e-9) : 0,
+      coreTheme: opts.power === true ? (opts.coreTheme ?? new Set()) : new Set(),
       links: opts.links ?? new Map(),
       commanders: new Set(deck.commanders.map((c) => c.oid)),
       startIn: new Set(deck.picks.map((p) => p.card.oid)),
@@ -741,12 +754,13 @@ function pairFor(
       // fast as the goldfish measured it).
       if (eng.power && o.out.lasting && !c.lasting) continue;
       if (eng.power && o.out.pace > c.pace && !ignore.has("mana")) continue;
-      // Power mode: a theme card leaves for a card off the theme only above the theme floor, and never for a
-      // premium card (T-152: premium cards are extras on top of a deck that has its theme).
-      if (o.out.theme && !c.theme && !ignore.has("theme")) {
-        if (st.theme - 1 < eng.themeFloor || (eng.power && !c.owned && c.eur >= PREMIUM_EUR)) continue;
-      }
+      // Power mode: a theme card leaves for a card off the theme only above the theme floor (THEME_KEEP), and a
+      // core theme card only for a clearly better card (THEME_MARGIN on top of minGain, T-152).
+      if (o.out.theme && !c.theme && st.theme - 1 < eng.themeFloor && !ignore.has("theme")) continue;
       const gain = inWorth(c, o.out, st, eng) - o.worth;
+      if (!ignore.has("theme") && eng.coreTheme.has(o.out.card.oid) && !eng.coreTheme.has(c.card.oid)) {
+        if (gain < c.need + THEME_MARGIN) continue;
+      }
       if (!best || gain > best.gain) best = { out: o.out, gain, spare: o.spare };
     }
     return best;

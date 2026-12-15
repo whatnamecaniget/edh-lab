@@ -18,12 +18,14 @@ import { colourMask } from "../search/values.ts";
 import { bracketCombos } from "./combos.ts";
 import type { BuiltDeck } from "./types.ts";
 
-export type PowerGroup = "fastMana" | "tutors" | "interaction" | "engines" | "protection";
+export type PowerGroup = "fastMana" | "rocks" | "tutors" | "interaction" | "engines" | "protection";
 
 export const POWER_CARDS: Readonly<Record<PowerGroup, readonly string[]>> = {
-  // Fast mana that lasts and costs nothing but its mana: in almost every deck at any budget. The rest of the
-  // fast mana (FAST_MANA) is no power card: in Forge it lost games (T-157), so it competes on its page alone.
-  fastMana: ["Sol Ring", "Arcane Signet"],
+  // Fast mana that lasts and costs nothing but its mana: in almost every deck at any budget. The other fast
+  // mana (FAST_MANA) is no power card (T-152): it competes on the page and the expensive view like any card.
+  fastMana: ["Sol Ring"],
+  // A two-mana rock of every colour the deck plays: not fast mana, but in almost every deck.
+  rocks: ["Arcane Signet"],
   // Tutors: find the best card (a combo piece, a wipe, the protection) for little mana.
   // The narrow ones count only when the deck has enough to find (TUTOR_TARGETS); Gamble's random discard
   // keeps it off the list.
@@ -63,6 +65,7 @@ export const POWER_CARDS: Readonly<Record<PowerGroup, readonly string[]>> = {
 /** A few words on what a card of each group does, for the reasons the UI shows. */
 export const POWER_TEXT: Readonly<Record<PowerGroup, string>> = {
   fastMana: "Fast mana",
+  rocks: "Mana rock",
   tutors: "Tutor",
   interaction: "Cheap interaction",
   engines: "Card engine",
@@ -88,24 +91,28 @@ export function powerGroup(card: CompactCard): PowerGroup | undefined {
 }
 
 /**
- * Fast mana that pays for its speed with a card (the moxen, Lotus Petal, the Spirit Guides), with life (Mana
- * Vault, Ancient Tomb) or with later turns (rocks that do not untap). T-157: in Forge, the 500 EUR decks of Edgar
- * Markov and Atraxa with eight of these cards in place of their weakest ramp won about 8 points less (both 95 %
- * intervals below zero), and the goldfish cannot play the moxen. So these cards are never power cards (not even as
- * Game Changers): no quality floor, no "Fast mana" reason, no protection from leaving. They compete like any other
- * card, on the commander's page and on what its expensive decks play (Krenko's play Ancient Tomb in 67 %), and in
- * power mode they never replace a mana source the goldfish plays (upgrade/swaps.ts). Mana Crypt and Jeweled Lotus
- * are banned; the legality check drops them.
+ * Fast mana (T-152, after T-157), in two groups. Neither is a power card, Game Changer or not: no quality floor,
+ * no "Fast mana" reason, no protection from leaving.
+ * - REAL_FAST_MANA: a turn ahead for a card, life or later turns (Mana Vault, Grim Monolith, Ancient Tomb, the
+ *   moxen). Ordinary cards: they compete on the commander's page and on what its expensive decks play (Krenko's
+ *   play Ancient Tomb in 67 %), and rocks that do not untap keep the ramp role (targets.ts).
+ * - CEDH_FAST_MANA: mana for one big turn (Lotus Petal, Lion's Eye Diamond, the Spirit Guides, Gemstone
+ *   Caverns): played for cEDH turn patterns, so the expensive view does not lift them either (upgrade.ts).
+ * The evidence is narrow: in T-157's Forge games eight of these cards together, in place of the deck's weakest
+ * ramp (which took out all its coloured rocks), lost about 8 points for Edgar and Atraxa. That does not show any
+ * one card is bad alone; it is why none is bought just for being fast. Mana Crypt and Jeweled Lotus are banned;
+ * the legality check drops them.
  */
-export const FAST_MANA: readonly string[] = [
+export const REAL_FAST_MANA: readonly string[] = [
   "Mana Vault",
   "Grim Monolith",
-  "Basalt Monolith",
   "Ancient Tomb",
   "Chrome Mox",
   "Mox Diamond",
   "Mox Opal",
   "Mox Amber",
+];
+export const CEDH_FAST_MANA: readonly string[] = [
   "Lotus Petal",
   "Gemstone Caverns",
   "Lion's Eye Diamond",
@@ -114,11 +121,17 @@ export const FAST_MANA: readonly string[] = [
   "Mana Crypt",
   "Jeweled Lotus",
 ];
+/** Both groups. */
+export const FAST_MANA: readonly string[] = [...REAL_FAST_MANA, ...CEDH_FAST_MANA];
 
 const FAST_MANA_NAMES: ReadonlySet<string> = new Set(FAST_MANA);
+const CEDH_NAMES: ReadonlySet<string> = new Set(CEDH_FAST_MANA);
 
-/** Fast mana that is bought only on its page (FAST_MANA): Mana Vault, Chrome Mox, Ancient Tomb, ... */
+/** Fast mana of either group (FAST_MANA): never a power card. */
 export const isFastMana = (card: CompactCard): boolean => FAST_MANA_NAMES.has(card.name);
+
+/** cEDH-only fast mana (CEDH_FAST_MANA): not lifted by what expensive decks play. */
+export const isCedhFastMana = (card: CompactCard): boolean => CEDH_NAMES.has(card.name);
 
 /** The front face's type line (a double-faced card joins its faces with " // "). */
 const frontTypeLine = (card: CompactCard): string => card.type.split(" // ")[0] ?? card.type;

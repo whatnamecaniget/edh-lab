@@ -9,7 +9,7 @@
  * - burst: known not to make lasting mana (CR 605.1a mana abilities that use the card or another permanent
  *   up, CR 111.10a Treasure): mana once (rituals and other instants and sorceries that add mana, Lotus
  *   Petal, the Spirit Guides, Mana Vault and Grim and Basalt Monolith, which do not untap for free: paying to
- *   untap them makes no mana, mana when it enters), Treasure, Gold and Eldrazi Spawn or Scion made once or on
+ *   untap them makes no mana, though they keep the ramp role, see nonUntappingRock; mana when it enters), Treasure, Gold and Eldrazi Spawn or Scion made once or on
  *   events the deck must supply (Galazeth Prismari, Storm-Kiln Artist, Pitiless Plunderer; Bootleggers' Stash
  *   turns a land's mana into a Treasure, no mana more), sacrifice outlets that make mana (Ashnod's Altar, Skirk
  *   Prospector), and removal that gives the opponent a land (Path to Exile, Imprisoned in the Moon);
@@ -144,6 +144,16 @@ function reading(card: CompactCard): Reading {
 }
 
 export const manaKind = (card: CompactCard): ManaKind => reading(card).kind;
+
+/**
+ * A permanent that taps for mana but "doesn't untap during your untap step" (Mana Vault, Grim and Basalt
+ * Monolith): mana once (burst), yet a real turn of acceleration, so it keeps Tagger's ramp role (T-152).
+ */
+export function nonUntappingRock(card: CompactCard): boolean {
+  if (isLand(card)) return false;
+  const lines = frontLines(card);
+  return lines.some((l) => /\bdoesn't untap during your untap step\b/i.test(l)) && repeatableMana(lines);
+}
 
 /**
  * How soon a mana source the goldfish plays (manaKind "lasting"; lands never) makes mana, as its profile reads

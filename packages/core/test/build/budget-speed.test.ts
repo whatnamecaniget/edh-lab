@@ -4,7 +4,13 @@
  * price penalty let dear spells push cheap rocks out), and the card-pool caches notice a pool changed in place.
  */
 import { describe, expect, it } from "vitest";
-import { type BuiltDeck, buildDeck, EASE_FROM_EUR } from "../../src/build/index.ts";
+import {
+  type BuiltDeck,
+  buildDeck,
+  EASE_FROM_EUR,
+  RAMP_FLOOR_EXTRA,
+  RAMP_FLOOR_SLACK,
+} from "../../src/build/index.ts";
 import { lastingSource } from "../../src/build/mana.ts";
 import type { CompactCard } from "../../src/card.ts";
 import type { EdhrecInput, OwnedCard, RolesInput } from "../../src/rank/types.ts";
@@ -34,7 +40,7 @@ const sources = (d: BuiltDeck): number =>
   d.picks.filter((p) => !p.land && p.roles.includes("ramp") && lastingSource(p.card, p.roles)).length;
 
 describe("T-152: the ramp minimum takes mana sources", () => {
-  it("CR 605.1a: a card Tagger tags ramp that makes no mana does not fill the ramp minimum", () => {
+  it("a card Tagger tags ramp that makes no mana does not fill the ramp minimum", () => {
     const cmd = commander("Flip Boss", "B");
     const rocks = Array.from({ length: 14 }, (_, i) => rock(`Rock ${String(i).padStart(2, "0")}`, 1));
     const spells = Array.from({ length: 60 }, (_, i) => spell(`Spell ${String(i).padStart(2, "0")}`, 1));
@@ -90,20 +96,38 @@ describe("T-152: a bigger budget keeps the mana of a small one", () => {
         },
       },
     } as unknown as EdhrecInput;
-    const roles: RolesInput = { ramp: rocks.map((c) => c.oid) };
+    // Removal and draw on some cheap spells, to pin that the floor leaves their minimums met.
+    const roles: RolesInput = {
+      ramp: rocks.map((c) => c.oid),
+      removal: cheap.slice(0, 12).map((c) => c.oid),
+      draw: cheap.slice(12, 26).map((c) => c.oid),
+    };
     const build = (budgetEur: number, targets = {}) =>
       buildDeck(cmd, [], pool, edhrec, roles, targets, { seed: 1, budgetEur, upgrades: false });
     return { build };
   }
 
-  it("CR 605.1a: from 100 EUR up the foundation plays at least as many mana sources as at 100 EUR", () => {
+  it("from 100 EUR up the foundation keeps the 100 EUR build's mana sources, less RAMP_FLOOR_SLACK, up to the base minimum + RAMP_FLOOR_EXTRA", () => {
     const w = dearWorld();
     const small = sources(w.build(EASE_FROM_EUR));
     expect(small).toBe(14);
+    const floor = Math.min(10 + RAMP_FLOOR_EXTRA, small - RAMP_FLOOR_SLACK);
+    expect(floor).toBe(12);
     for (const b of [200, 500, 1000, 2000, 5000]) {
       const d = w.build(b);
-      expect(sources(d), `${b} EUR`).toBeGreaterThanOrEqual(small);
-      expect(d.targets.roles.ramp.min, `${b} EUR`).toBe(small);
+      expect(sources(d), `${b} EUR`).toBeGreaterThanOrEqual(floor);
+      expect(d.targets.roles.ramp.min, `${b} EUR`).toBe(floor);
+    }
+  });
+
+  it("at 500 EUR the role counts stay in their targets: ramp at most its maximum, removal and draw at their minimums", () => {
+    const d = dearWorld().build(500);
+    const role = (r: string) => d.roles.find((x) => x.role === r);
+    expect(role("ramp")?.count).toBeLessThanOrEqual(role("ramp")?.max ?? 0);
+    expect(d.targets.roles.ramp.min).toBeLessThanOrEqual(10 + RAMP_FLOOR_EXTRA);
+    for (const r of ["removal", "draw"]) {
+      expect(role(r)?.count, r).toBeGreaterThanOrEqual(role(r)?.min ?? Number.POSITIVE_INFINITY);
+      expect(role(r)?.status, r).not.toBe("short");
     }
   });
 

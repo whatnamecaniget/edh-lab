@@ -109,6 +109,10 @@ export const EXPENSIVE_CAP_EUR = 500;
 export function expensiveWeightFor(budgetEur: number): number {
   return budgetEase(Math.min(budgetEur, EXPENSIVE_CAP_EUR));
 }
+/** Most the ramp floor (T-152) raises the ramp minimum above its base. */
+export const RAMP_FLOOR_EXTRA = 2;
+/** Mana sources of the 100 EUR build a bigger budget may trade for better spells before the floor holds. */
+export const RAMP_FLOOR_SLACK = 1;
 const FULL_BUCKET_FACTOR = 0.6;
 const FIXING_BONUS = 0.15;
 const MAX_COLOURLESS_LANDS = 4;
@@ -139,7 +143,10 @@ function resolveOptions(opts: BuildOptions): Config {
     if (tags) roleTags[role] = tags;
   }
   const budgetEur = finiteAtLeast(opts.budgetEur, 0, 0);
-  const ease = budgetEase(budgetEur);
+  // The foundation's price penalty and inclusion floor ease up to EXPENSIVE_CAP_EUR and hold there (T-152): above
+  // it the foundation stays the 500 EUR one, and the money goes to swaps judged on their gain. Before, every
+  // budget re-picked the foundation, and a dearer one could drop mana sources a cheaper one played.
+  const ease = budgetEase(Math.min(budgetEur, EXPENSIVE_CAP_EUR));
   return {
     seed: Math.floor(finiteAtLeast(opts.seed, 1, Number.NEGATIVE_INFINITY)),
     variety: Math.min(1, finiteAtLeast(opts.variety, 0, 0)),
@@ -692,12 +699,18 @@ export function buildDeck(
     return { candidates, st, picks, overCaps };
   };
   let t = easeTargets(plain, targets, budgetEase(cfg.budgetEur));
-  // T-152: a bigger budget never plays fewer mana sources than a build at EASE_FROM_EUR, the last budget that
+  // T-152: a bigger budget plays no fewer mana sources than a build at EASE_FROM_EUR, the last budget that
   // builds as before (an eased price penalty let dear spells push cheap ramp out, so 2000 EUR decks were
-  // slower in the goldfish than 200 EUR ones). The caller's own ramp minimum stands.
+  // slower in the goldfish than 200 EUR ones), less RAMP_FLOOR_SLACK (one source may go for a better spell) and
+  // at most RAMP_FLOOR_EXTRA above the base minimum: past that, the 100 EUR count is an artefact of its budget,
+  // not what the deck needs. The caller's own ramp minimum stands. On the six report decks it binds only Meren's.
   if (cfg.budgetEur > EASE_FROM_EUR && hasData.ramp && targets.roles?.ramp?.min === undefined) {
     const probe = spells(resolveOptions({ ...opts, budgetEur: EASE_FROM_EUR }), plain);
-    const floor = Math.min(t.roles.ramp.max, probe.st.sources);
+    const floor = Math.min(
+      t.roles.ramp.max,
+      plain.roles.ramp.min + RAMP_FLOOR_EXTRA,
+      probe.st.sources - RAMP_FLOOR_SLACK,
+    );
     if (floor > t.roles.ramp.min) t = { ...t, roles: { ...t.roles, ramp: { ...t.roles.ramp, min: floor } } };
   }
   const { candidates, st, picks: nonlandPicks, overCaps } = spells(cfg, t);

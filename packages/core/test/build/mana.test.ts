@@ -6,7 +6,7 @@
  * it is protected like any other lasting mana source. Real Oracle texts (Scryfall data, December 2026).
  */
 import { describe, expect, it } from "vitest";
-import { lastingSource, manaKind, manaPace } from "../../src/build/mana.ts";
+import { lastingSource, manaKind, manaPace, nonUntappingRock } from "../../src/build/mana.ts";
 import { cleanRoles } from "../../src/build/targets.ts";
 import type { CompactCard } from "../../src/card.ts";
 import { mk } from "./fixtures.ts";
@@ -481,7 +481,6 @@ const NOT_LASTING = [
   "Storm-Kiln Artist",
   "Galazeth Prismari",
   "Bootleggers' Stash",
-  "Grim Monolith",
   "Big Score",
   "Awakening Zone",
   "Curse of Opulence",
@@ -492,7 +491,6 @@ const NOT_LASTING = [
   "Lotus Petal",
   "Elvish Spirit Guide",
   "Lion's Eye Diamond",
-  "Basalt Monolith",
   "Outcaster Trailblazer",
   "Path to Exile",
   "Settle the Wreckage",
@@ -526,15 +524,15 @@ describe("the ramp role (T-149)", () => {
     }
   });
 
-  it("CR 605.1a: rocks and land ramp keep it; Mana Vault, which does not untap for free, loses it (T-152)", () => {
+  it("CR 605.1a: rocks, land ramp and Mana Vault keep it", () => {
     const [sol, signet, vault, cultivate] = cards(["Sol Ring", "Arcane Signet", "Mana Vault", "Cultivate"]);
     for (const c of [sol, signet, cultivate] as CompactCard[]) {
       expect(manaKind(c), c.name).toBe("lasting");
       expect(lastingSource(c, ["ramp"]), c.name).toBe(true);
     }
-    // Paying {4} to untap it makes no mana: mana once, like Basalt Monolith. Fast mana is no power card now.
+    // Paying {4} to untap it makes no mana: mana once, but a real turn of acceleration (T-152).
     expect(manaKind(vault as CompactCard)).toBe("burst");
-    expect(cleanRoles(["ramp"], false, vault)).toEqual([]);
+    expect(cleanRoles(["ramp"], false, vault)).toEqual(["ramp"]);
   });
 
   it("CR 605.1a, 111.10a: Runaway Steam-Kin taps its own counters for mana; Storm-Kiln Artist makes Treasure", () => {
@@ -568,11 +566,15 @@ describe("T-152: repeating Treasure makers, monoliths and how soon a source make
     }
   });
 
-  it("CR 605.1a: a rock that does not untap makes no mana when paid to untap (Grim and Basalt Monolith, Mana Vault)", () => {
+  it("a rock that does not untap (Grim and Basalt Monolith, Mana Vault) keeps the ramp role but is no lasting source", () => {
     for (const c of cards(["Grim Monolith", "Basalt Monolith", "Mana Vault"])) {
       expect(manaKind(c), c.name).toBe("burst");
-      expect(cleanRoles(["ramp"], false, c), c.name).toEqual([]);
+      expect(nonUntappingRock(c), c.name).toBe(true);
+      expect(cleanRoles(["ramp", "draw"], false, c), c.name).toEqual(["ramp", "draw"]);
+      expect(lastingSource(c, ["ramp"]), c.name).toBe(false);
     }
+    for (const c of cards(["Lotus Petal", "Sol Ring", "Dark Ritual"]))
+      expect(nonUntappingRock(c), c.name).toBe(false);
   });
 
   it("CR 302.6, 614.1d: an untapped rock or land is quicker than a dork or a rock that enters tapped; a mox the goldfish cannot play is 0", () => {

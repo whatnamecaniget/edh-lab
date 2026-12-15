@@ -289,8 +289,9 @@ test("T-149: a big budget lists its upgrades with what each replaces, the price 
   await expect(page.getByTestId("upgrades")).toContainText("Price only decides what fits the budget.");
   await expect(page.getByTestId("upgrades")).not.toContainText("left out on purpose");
   await expect(page.getByTestId("upgrade-stop")).toContainText("clearly better");
-  // T-170: Mana Vault is a Permanent Fast Mana Game Changer, which starts at bracket 4 (2026-12-14 update).
-  await expect(page.getByTestId("stat-bracket")).toContainText("4");
+  // T-152: The One Ring is a Game Changer but no Permanent Fast Mana, so one keeps the deck in bracket 3
+  // (2026-12-14 update; Mana Vault, which would start bracket 4, is no power card now).
+  await expect(page.getByTestId("stat-bracket")).toContainText("3");
   await expect(page.getByTestId("stat-bracket")).toContainText("1 Game Changer");
   await expect(page.getByTestId("validation")).toContainText("Legal Commander deck");
 });

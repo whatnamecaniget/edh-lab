@@ -6,9 +6,9 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { buildDeck } from "../../src/build/index.ts";
-import { FAST_MANA, isPowerCard } from "../../src/build/power.ts";
+import { FAST_MANA, isPowerCard, POWER_TEXT, powerGroup } from "../../src/build/power.ts";
 import type { CompactCard } from "../../src/card.ts";
-import type { EdhrecInput, OwnedCard, RolesInput } from "../../src/rank/types.ts";
+import type { EdhrecExpensiveInput, EdhrecInput, OwnedCard, RolesInput } from "../../src/rank/types.ts";
 import { suggestUpgrades } from "../../src/upgrade/index.ts";
 import { basics, commander, mk } from "../build/fixtures.ts";
 
@@ -80,7 +80,7 @@ const rock2 = withCost(
 );
 
 describe("T-152: mana sources leave only for ones at least as quick", () => {
-  it("CR 302.6: an untapped rock is not traded for a dork; CR 605.1a: nor for a mox or Mana Echoes the goldfish cannot play", () => {
+  it("CR 302.6: an untapped rock is not traded for a dork, nor for a mox or Mana Echoes the goldfish cannot play", () => {
     const w = rockWorld(
       [
         [dork, 60],
@@ -119,12 +119,55 @@ describe("T-152: fast mana is not bought for being fast", () => {
       expect(isPowerCard(c, 60), name).toBe(false);
     }
     expect(isPowerCard(mk({ name: "Sol Ring", type: "Artifact" }), undefined)).toBe(true);
+    // "Fast mana" names only the fast mana the list defines; Arcane Signet is a mana rock.
+    const label = (name: string) =>
+      POWER_TEXT[powerGroup(mk({ name, type: "Artifact" })) as keyof typeof POWER_TEXT];
+    expect(label("Sol Ring")).toBe("Fast mana");
+    expect(label("Arcane Signet")).toBe("Mana rock");
+    expect(powerGroup(mk({ name: "Mana Vault", type: "Artifact" }))).toBeUndefined();
     expect(isPowerCard({ ...mk({ name: "Rhystic Study", type: "Enchantment" }), gc: true }, 10)).toBe(true);
   });
 });
 
+describe("T-152: cEDH-only fast mana is not lifted by what expensive decks play", () => {
+  it("Lotus Petal, only in expensive decks, is no candidate; Mana Vault, real fast mana, is lifted like any card", () => {
+    const cmd = commander("Fast Boss", "B");
+    const spells = Array.from({ length: 62 }, (_, i) =>
+      mk({ name: `Own Spell ${String(i).padStart(2, "0")}`, ci: "B", type: "Instant", eur: 1 }),
+    );
+    const petal = withCost(mk({ name: "Lotus Petal", ci: "", type: "Artifact", eur: 5 }), "{0}");
+    const vault = withCost(mk({ name: "Mana Vault", ci: "", type: "Artifact", eur: 60 }), "{1}");
+    const world = [cmd, ...spells, petal, vault, ...basics()];
+    const edhrec = {
+      commanders: { [cmd.oid]: { cards: spells.map((c) => [c.oid, 15, 0]) } },
+    } as unknown as EdhrecInput;
+    const expensive: EdhrecExpensiveInput = {
+      commanders: {
+        [cmd.oid]: {
+          deckCount: 5000,
+          cards: [
+            [petal.oid, 90, 0.3],
+            [vault.oid, 90, 0.3],
+          ],
+        },
+      },
+    };
+    const own: OwnedCard[] = spells.map((c) => ({ oid: c.oid, qty: 1 }));
+    const deck = buildDeck(cmd, own, world, edhrec, {}, {}, { seed: 1 });
+    const r = suggestUpgrades(deck, own, world, edhrec, {}, new Map(), {
+      budgetEur: 500,
+      power: true,
+      expensive,
+    });
+    expect(names(r)).toContain("Mana Vault");
+    expect(names(r)).not.toContain("Lotus Petal");
+    // Neither is a power card: no "Fast mana." reason.
+    for (const b of r.buys) expect(b.reasons.join(" ")).not.toMatch(/Fast mana/);
+  });
+});
+
 describe("T-152: no ramp gap filled by a card that makes no lasting mana", () => {
-  it("CR 605.1a: Mana Drain and Basalt Monolith never show 'Fills a ramp gap', though Tagger tags them ramp", () => {
+  it("CR 605.1a: Mana Drain never shows 'Fills a ramp gap', though Tagger tags it ramp", () => {
     const drain = withCost(
       mk({
         name: "Mana Drain",
@@ -136,33 +179,23 @@ describe("T-152: no ramp gap filled by a card that makes no lasting mana", () =>
       }),
       "{U}{U}",
     );
-    const basalt = withCost(
-      mk({
-        name: "Basalt Monolith",
-        ci: "",
-        type: "Artifact",
-        eur: 5,
-        text: "This artifact doesn't untap during your untap step.\n{T}: Add {C}{C}{C}.\n{3}: Untap this artifact.",
-      }),
-      "{3}",
-    );
     const cmd = commander("Gap Boss", "U");
     const spells = Array.from({ length: 62 }, (_, i) =>
       mk({ name: `Own Spell ${String(i).padStart(2, "0")}`, ci: "U", type: "Instant", eur: 1 }),
     );
-    const world = [cmd, ...spells, drain, basalt, ...basics()];
+    const world = [cmd, ...spells, drain, ...basics()];
     const edhrec = {
       commanders: {
-        [cmd.oid]: { cards: [...spells.map((c) => [c.oid, 15, 0]), [drain.oid, 70, 0], [basalt.oid, 70, 0]] },
+        [cmd.oid]: { cards: [...spells.map((c) => [c.oid, 15, 0]), [drain.oid, 70, 0]] },
       },
     } as unknown as EdhrecInput;
-    const roles: RolesInput = { ramp: [drain.oid, basalt.oid] };
+    const roles: RolesInput = { ramp: [drain.oid] };
     const own: OwnedCard[] = spells.map((c) => ({ oid: c.oid, qty: 1 }));
     const deck = buildDeck(cmd, own, world, edhrec, roles, {}, { seed: 1 });
     // The deck has no ramp at all: a ramp gap.
     expect(deck.roles.find((r) => r.role === "ramp")?.count).toBe(0);
     const r = suggestUpgrades(deck, own, world, edhrec, roles, new Map(), { budgetEur: 500, power: true });
-    expect(names(r)).toEqual(expect.arrayContaining(["Mana Drain", "Basalt Monolith"]));
+    expect(names(r)).toContain("Mana Drain");
     for (const b of r.buys) for (const x of b.reasons) expect(x, b.card.name).not.toMatch(/ramp/);
   });
 });

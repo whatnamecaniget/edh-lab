@@ -36,6 +36,7 @@ import { lastingSource, manaPace } from "../build/mana.ts";
 import { type CardPool, PoolCache } from "../build/pool.ts";
 import {
   fitsIdentity,
+  isCedhFastMana,
   isDeckLegal,
   isPowerCard,
   POWER_QUALITY,
@@ -85,6 +86,8 @@ import {
   sameJob,
   searchesForBasic,
   startState,
+  THEME_SYNERGY,
+  THEME_TOP,
   worthwhile,
 } from "./swaps.ts";
 
@@ -171,7 +174,7 @@ export interface StopMoney {
   next?: { name: string; eur: number };
   /** "no-better": the sentence before ", so €X stays unspent." */
   lead?: string;
-  /** "no-better", power mode: what is not bought on purpose, said after the money (T-152). */
+  /** Power mode: what is not bought on purpose, said after the money (T-152). */
   tail?: string;
 }
 
@@ -202,14 +205,13 @@ const euro = (x: number): string =>
 
 function moneyText(m: StopMoney): string {
   const left = Math.max(0, Math.round(m.leftEur * 100) / 100);
-  if (m.lead !== undefined) {
-    const tail = left > 0 && m.tail ? ` ${m.tail}` : "";
-    return `${m.lead}${left > 0 ? `, so ${euro(left)} stays unspent` : ""}.${tail}`;
-  }
+  // What power mode keeps out on purpose (T-152), said after the money whenever money is left.
+  const tail = left > 0 && m.tail ? ` ${m.tail}` : "";
+  if (m.lead !== undefined) return `${m.lead}${left > 0 ? `, so ${euro(left)} stays unspent` : ""}.${tail}`;
   if (m.next && Math.round(m.next.eur * 100) > Math.round(left * 100)) {
-    return `The next card worth buying, ${m.next.name}, costs ${euro(m.next.eur)}; ${euro(left)} is left.`;
+    return `The next card worth buying, ${m.next.name}, costs ${euro(m.next.eur)}; ${euro(left)} is left.${tail}`;
   }
-  return `${euro(left)} is left.`;
+  return `${euro(left)} is left.${tail}`;
 }
 
 /**
@@ -295,6 +297,7 @@ function mergeList(
   edhrec: EdhrecInput,
   expensive: EdhrecExpensiveInput | undefined,
   weight: number,
+  noLift: (oid: string) => boolean = () => false,
 ): Map<string, Listed> {
   const out = new Map<string, Listed>();
   for (const page of edhrecPagesFor(commanders, edhrec)) {
@@ -309,6 +312,8 @@ function mergeList(
   if (!expensive || !(weight > 0)) return out;
   for (const page of expensivePagesFor(commanders, expensive)) {
     for (const [oid, inc] of page.cards) {
+      // cEDH-only fast mana (build/power.ts CEDH_FAST_MANA) is judged on the commander's own page (T-152).
+      if (noLift(oid)) continue;
       const prev = out.get(oid);
       const normal = prev && !prev.offPage ? prev.inclusion : 0;
       const lift = liftedInclusion(normal, inc, page.deckCount, weight) - normal;
@@ -318,6 +323,28 @@ function mergeList(
         prev.expensive = Math.max(prev.expensive ?? 0, inc);
       } else out.set(oid, { inclusion: 0, synergy: 0, lift, expensive: inc, offPage: true });
     }
+  }
+  return out;
+}
+
+/**
+ * Power mode (T-152): the core of the deck's theme, the THEME_TOP nonland cards with the most synergy (and at
+ * least THEME_SYNERGY) on each of the commanders' pages (see swaps.ts THEME_MARGIN).
+ */
+function coreTheme(
+  commanders: readonly CompactCard[],
+  edhrec: EdhrecInput,
+  pool: ReadonlyMap<string, CompactCard>,
+): Set<string> {
+  const out = new Set<string>();
+  for (const page of edhrecPagesFor(commanders, edhrec)) {
+    const ranked = page.cards
+      .filter(([oid, , syn]) => {
+        const c = pool.get(oid);
+        return c !== undefined && !isLand(c) && syn >= THEME_SYNERGY;
+      })
+      .sort((a, b) => b[2] - a[2] || (a[0] < b[0] ? -1 : 1));
+    for (const [oid] of ranked.slice(0, THEME_TOP)) out.add(oid);
   }
   return out;
 }
@@ -409,6 +436,10 @@ export function planUpgrades(
     edhrec,
     power ? opts.expensive : undefined,
     finite(opts.expensiveWeight) ? opts.expensiveWeight : 1,
+    (oid) => {
+      const c = poolByOid.get(oid);
+      return c !== undefined && isCedhFastMana(c);
+    },
   );
   const qty = new Map<string, number>();
   for (const e of collection) qty.set(e.oid, (qty.get(e.oid) ?? 0) + e.qty);
@@ -430,7 +461,13 @@ export function planUpgrades(
     const kept = ls.filter((l) => l.others.every((o) => reachable.has(o)));
     if (kept.length > 0) links.set(oid, kept);
   }
-  const { engine, state: start } = startState(deck, listed, limits, { lands, minGain, power, links });
+  const { engine, state: start } = startState(deck, listed, limits, {
+    lands,
+    minGain,
+    power,
+    links,
+    coreTheme: power ? coreTheme(deck.commanders, edhrec, poolByOid) : new Set(),
+  });
   const everyone = [...deck.commanders, ...deck.picks.map((p) => p.card)];
   const inDeck = new Set(everyone.map((c) => c.oid));
   const names = new Set(everyone.map((c) => c.name));
@@ -777,9 +814,11 @@ export function planUpgrades(
     }
     if (budgetEur <= 0) return { kind: "budget", message: "Set a budget to see cards to buy." };
     // Every answer is topped up with the cheapest worthwhile cards, so the next one costs more than is left.
+    const tail = heldText(heldBack(st, engine, candidates, buyable).filter((h) => valid(h.c, h.out)));
     const money: StopMoney = {
       leftEur: Math.max(0, Math.round(budgetEur * 100) - spentCents) / 100,
       next: { name: next.c.card.name, eur: next.c.eur },
+      ...(tail ? { tail } : {}),
     };
     return { kind: "budget", message: moneyText(money), money };
   };
