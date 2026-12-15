@@ -1,0 +1,553 @@
+/**
+ * The engine loop: turn-based actions from the turn module's events (untap, draw, combat damage, cleanup),
+ * state-based actions before anyone gets priority, triggered abilities, resolving the stack through the
+ * runtime, and auto-passing players who have nothing to do.
+ */
+import * as mana from "../rules/mana/index.ts";
+import * as targeting from "../rules/targeting/index.ts";
+import * as turn from "../rules/turn/index.ts";
+import { apply } from "../table/apply.ts";
+import type { TableAction } from "../table/types.ts";
+import { hasAction } from "./actions.ts";
+import {
+  cardData,
+  characteristics,
+  entersTapped,
+  entersWithChoice,
+  isPermanentFace,
+  noUntap,
+} from "./cards.ts";
+import { canBlockAny, combatDamageStep, hasAttackCandidates } from "./combat.ts";
+import {
+  addDecision,
+  bumpTick,
+  type Ctx,
+  EngineBug,
+  emit,
+  emptyPools,
+  endGame,
+  info,
+  isLiving,
+  locate,
+  newCtx,
+  pid,
+  reconcile,
+  seatName,
+  seatOf,
+  set,
+  setInfo,
+  tbl,
+  turnCtx,
+  turnState,
+} from "./core.ts";
+import type { DecisionDraft, Resolution, RuntimeKit, TriggerEvent, TriggerInstance } from "./runtime.ts";
+import { checkSba } from "./sba.ts";
+import {
+  expandSpecs,
+  fromRef,
+  sourceFor,
+  specHints,
+  targetCtx,
+  targetStillLegal,
+  toTurnRef,
+} from "./targets.ts";
+import type { GameState, StackDetail, TargetChoice } from "./types.ts";
+
+/** Safety cap on loop rounds in one submit (an auto-passed game can run many turns). */
+const SETTLE_LIMIT = 50_000;
+
+export function runTurn(c: Ctx, f: (t: turn.TurnState) => turn.TurnResult): void {
+  const r = f(turnState(c));
+  set(c, { turn: r.state });
+  handleTurnEvents(c, r.events);
+}
+
+/** Applies what a turn transition says happened (CR 502-514 turn-based actions). */
+export function handleTurnEvents(c: Ctx, events: readonly turn.TurnEvent[]): void {
+  for (const e of events) {
+    switch (e.type) {
+      case "turnStart": {
+        const seat = seatOf(e.player);
+        const tick = bumpTick(c);
+        set(c, {
+          turnStarts: c.g.turnStarts.map((t, i) => (i === seat ? tick : t)),
+          table: { ...c.g.table, turn: e.turn, active: seat },
+          combat: null,
+        });
+        emit(c, "turn", `Turn ${e.turn}: ${seatName(c.g, seat)}${e.extra ? " (extra turn)" : ""}.`, {
+          seat,
+          cr: "500.1",
+        });
+        break;
+      }
+      case "untap":
+        untapStep(c, seatOf(e.player));
+        break;
+      case "draw":
+        drawCards(c, seatOf(e.player), 1, "504.1");
+        break;
+      case "stepStart":
+        if (e.step === "upkeep" || e.step === "end" || e.step === "beginCombat" || e.step === "draw")
+          fireTriggers(c, { kind: "step", step: e.step, active: seatOf(e.player) });
+        break;
+      case "skipped":
+        if (e.what === "draw" && e.rule !== "500.11")
+          emit(c, "skip", `${seatName(c.g, seatOf(e.player))} skips the first draw.`, { cr: e.rule });
+        break;
+      case "combatDamage":
+        combatDamageStep(c, e.firstStrike ? "first-strike" : "regular");
+        break;
+      case "combatEnd":
+        set(c, { combat: null });
+        break;
+      case "cleanupDamage":
+        clearDamage(c);
+        break;
+      case "stepEnd":
+        emptyPools(c, e.step === "cleanup");
+        break;
+      case "gameOver":
+        endGame(c, e.winner === null ? null : seatOf(e.winner), "last player standing");
+        break;
+      default:
+        break;
+    }
+  }
+}
+
+function untapStep(c: Ctx, seat: number): void {
+  const p = c.g.table.players[seat];
+  if (!p) return;
+  const ids = p.zones.battlefield
+    .filter((card) => {
+      if (!card.tapped) return false;
+      const data = cardData(c.g, card);
+      return !(data && !card.faceDown && noUntap(data, info(c.g, card.id)?.face ?? 0));
+    })
+    .map((card) => card.id);
+  for (let i = 0; i < ids.length; i += 150)
+    tbl(c, { type: "tap", cards: ids.slice(i, i + 150), tapped: false }, seat);
+}
+
+export function drawCards(c: Ctx, seat: number, count: number, cr: string): void {
+  const empty = (c.g.table.players[seat]?.zones.library.length ?? 0) < count;
+  tbl(c, { type: "draw", player: seat, count }, seat);
+  emit(
+    c,
+    "draw",
+    `${seatName(c.g, seat)} draws ${count === 1 ? "a card" : `${count} cards`}${empty ? " from an empty library" : ""}.`,
+    { seat, cr },
+  );
+  fireTriggers(c, { kind: "draw", player: seat, count });
+}
+
+function clearDamage(c: Ctx): void {
+  if (!Object.values(c.g.permanents).some((p) => p.damage > 0 || p.deathtouched)) return;
+  const permanents = Object.fromEntries(
+    Object.entries(c.g.permanents).map(([k, v]) => [
+      k,
+      v.damage > 0 || v.deathtouched ? { ...v, damage: 0, deathtouched: false } : v,
+    ]),
+  );
+  set(c, { permanents });
+}
+
+// ------------------------------------------------------------------------------------------- triggers
+
+/** CR 603.2: asks the runtime what triggered and queues it until a player would get priority. */
+export function fireTriggers(c: Ctx, event: TriggerEvent): void {
+  if (c.g.ruleMode === "off" || !c.g.turn || c.g.turn.gameOver) return;
+  let found: readonly TriggerInstance[] = [];
+  try {
+    found = c.runtime.triggersFor(c.g, event);
+  } catch {
+    found = [];
+  }
+  const live = found.filter((t) => isLiving(c.g, t.controller));
+  if (live.length === 0) return;
+  runTurn(c, (t) =>
+    turn.queueTriggers(
+      t,
+      live.map((x) => ({
+        controller: pid(x.controller),
+        source: String(x.source),
+        name: x.name,
+        ...(x.oracleId ? { oracleId: x.oracleId } : {}),
+        payload: JSON.parse(JSON.stringify({ text: x.text, specs: x.targets ?? [] })),
+      })),
+    ),
+  );
+}
+
+/** CR 603.3b, 603.3d: waiting triggers go on the stack in APNAP order, then their targets are chosen. */
+function stackTriggers(c: Ctx): void {
+  const before = new Set(turnState(c).stack.map((o) => o.id));
+  runTurn(c, (t) => turn.stackPendingTriggers(t));
+  const added = turnState(c).stack.filter((o) => !before.has(o.id));
+  let details = c.g.stack;
+  for (const o of added) {
+    const payload = (o.payload ?? {}) as { text?: string; specs?: targeting.TargetSpec[] };
+    const controller = seatOf(o.controller);
+    const source = Number(o.source);
+    const specs = expandSpecs(payload.specs ?? [], controller, c.g, 0);
+    const d: StackDetail = {
+      id: o.id,
+      kind: "ability",
+      abilityKind: "triggered",
+      card: source,
+      oracleId: o.oracleId ?? "",
+      controller,
+      name: o.name,
+      text: payload.text ?? o.name,
+      face: info(c.g, source)?.face ?? 0,
+      targets: {},
+      modes: [],
+      x: 0,
+      kicked: 0,
+      from: "trigger",
+      commander: false,
+      effect: "manual",
+      specs,
+    };
+    details = { ...details, [o.id]: d };
+    emit(c, "trigger", `${o.name} triggers.`, { seat: controller, cr: "603.3" });
+  }
+  set(c, { stack: details });
+  for (const o of added) {
+    const d = c.g.stack[o.id] as StackDetail;
+    if (!d.specs || d.specs.length === 0) continue;
+    const source = sourceFor(c.g, {
+      controller: d.controller,
+      card: d.card,
+      kind: "ability",
+      abilityKind: "triggered",
+      face: d.face,
+      stackId: d.id,
+    });
+    const hints = specHints(c.g, d.specs, targetCtx(c.g, source), d.controller);
+    if (!targeting.canChooseTargets(d.specs, sbaFreeView(c.g), targetCtx(c.g, source))) {
+      // CR 603.3d: no legal targets, the ability is removed from the stack.
+      runTurn(c, (t) => turn.counterObject(t, o.id));
+      const { [o.id]: _gone, ...rest } = c.g.stack;
+      set(c, { stack: rest });
+      emit(c, "removed", `${d.name} has no legal targets and is removed.`, { cr: "603.3d" });
+      continue;
+    }
+    addDecision(c, {
+      kind: "triggerTargets",
+      seat: d.controller,
+      cr: "603.3d",
+      title: `Choose targets for ${d.name}`,
+      stack: o.id,
+      specs: hints,
+    });
+  }
+}
+
+const sbaFreeView = (g: GameState) => targetViewOf(g);
+
+import { targetView as targetViewOf } from "./targets.ts";
+
+// ----------------------------------------------------------------------------------------- resolution
+
+function moveOne(c: Ctx, id: number, to: TableAction & { type: "move" }, actor: number): number {
+  const next = c.g.table.nextId;
+  tbl(c, to, actor);
+  void id;
+  return next;
+}
+
+/** A permanent spell enters the battlefield (CR 608.3): tapped, attached, counters, choices. */
+function enter(c: Ctx, d: StackDetail): DecisionDraft[] {
+  const w = locate(c.g.table, d.card);
+  if (!w || w.zone !== "stack") return [];
+  const newId = moveOne(
+    c,
+    d.card,
+    { type: "move", cards: [d.card], to: { zone: "battlefield", player: d.controller } },
+    d.controller,
+  );
+  const card = locate(c.g.table, newId)?.card;
+  if (!card) return [];
+  reconcile(c);
+  setInfo(c, newId, { face: d.face, controller: d.controller });
+  const data = cardData(c.g, card);
+  const out: DecisionDraft[] = [];
+  emit(c, "enters", `${card.faceDown ? "A face-down permanent" : card.face.name} enters the battlefield.`, {
+    seat: d.controller,
+    cr: "608.3",
+  });
+  if (data && !card.faceDown) {
+    afterEntering(c, newId, d.controller, d.face, out, d);
+  }
+  fireTriggers(c, { kind: "enters", card: newId, controller: d.controller, land: false });
+  return out;
+}
+
+/** ETB tapped, Aura attachment, loyalty and lore counters; choices go to a manual window. */
+export function afterEntering(
+  c: Ctx,
+  id: number,
+  controller: number,
+  face: number,
+  out: DecisionDraft[],
+  d?: StackDetail,
+): void {
+  const w = locate(c.g.table, id);
+  if (!w) return;
+  const data = cardData(c.g, w.card);
+  if (!data) return;
+  const ch = characteristics(data, w.card, face);
+  const tapped = entersTapped(data, face);
+  if (tapped === "always") tbl(c, { type: "tap", cards: [id], tapped: true }, controller);
+  if (ch.types.includes("Planeswalker") && ch.loyalty !== undefined && ch.loyalty > 0) {
+    // CR 306.5b: a planeswalker enters with its printed loyalty.
+    tbl(c, { type: "counter", target: { card: id }, kind: "loyalty", delta: ch.loyalty }, controller);
+  }
+  if (ch.subtypes.includes("Aura") && d) {
+    const target = Object.values(d.targets)[0]?.[0];
+    if (target && "card" in target && locate(c.g.table, target.card)?.zone === "battlefield") {
+      tbl(c, { type: "attach", card: id, to: target.card }, controller);
+    }
+  }
+  const lore = ch.subtypes.includes("Saga");
+  if (lore) tbl(c, { type: "counter", target: { card: id }, kind: "lore", delta: 1 }, controller);
+  const choice = entersWithChoice(data, face);
+  if (tapped === "maybe" || choice || lore) {
+    const text = lore
+      ? `Chapter I: ${ch.lines.find((l) => /^I\b/.test(l)) ?? ch.lines.join(" ")}`
+      : (choice ?? ch.lines.find((l) => /enters/i.test(l)) ?? "");
+    out.push({
+      kind: "manual",
+      seat: controller,
+      reason: "enter",
+      cr: lore ? "714.3a" : "614.12",
+      title: `${ch.name} enters`,
+      text,
+      card: { id, name: ch.name },
+    });
+  }
+}
+
+function manualDraft(_g: GameState, d: StackDetail): DecisionDraft {
+  return {
+    kind: "manual",
+    seat: d.controller,
+    reason: "resolve",
+    cr: "608.2",
+    title: `Resolve ${d.name}`,
+    text: d.text,
+    card: { id: d.card, name: d.name },
+    stack: d.id,
+    targets: d.targets,
+  };
+}
+
+function equip(c: Ctx, d: StackDetail): void {
+  const target = Object.values(d.targets)[0]?.[0];
+  const eq = locate(c.g.table, d.card);
+  if (!target || !("card" in target) || eq?.zone !== "battlefield" || eq.card.controller !== d.controller)
+    return;
+  const host = locate(c.g.table, target.card);
+  if (host?.zone !== "battlefield" || target.card === d.card) return;
+  tbl(c, { type: "attach", card: d.card, to: target.card }, d.controller);
+  emit(
+    c,
+    "equip",
+    `${eq.card.face.name} is attached to ${host.card.faceDown ? "a face-down creature" : host.card.face.name}.`,
+    { seat: d.controller, cr: "702.6a" },
+  );
+}
+
+/** The services a runtime gets: each wraps the engine's own steps on a scratch context. */
+export function makeKit(c: Ctx): RuntimeKit {
+  const scratch = (state: GameState, f: (x: Ctx) => DecisionDraft[]): Resolution => {
+    const x = newCtx(state, c.runtime, c.actor, false);
+    const decisions = f(x);
+    return { state: x.g, decisions, events: [] };
+  };
+  const kit: RuntimeKit = {
+    defaultResolve: (state, d) => {
+      if (d.kind === "spell" && d.effect === "permanent") return kit.enterBattlefield(state, d);
+      if (d.effect === "equip") return kit.equip(state, d);
+      return { state, decisions: [kit.manualWindow(state, d)], events: [] };
+    },
+    enterBattlefield: (state, d) => scratch(state, (x) => enter(x, d)),
+    equip: (state, d) =>
+      scratch(state, (x) => {
+        equip(x, d);
+        return [];
+      }),
+    manualWindow: (state, d) => manualDraft(state, d),
+    table: (state, action, actor) => {
+      const r = apply(state.table, action, actor, { allowed: true });
+      if (!r.ok) throw new EngineBug(`runtime table action refused: ${r.error}`);
+      return { ...state, table: r.state };
+    },
+    targetLegal: (state, _d, choice: TargetChoice) => {
+      const o = state.turn?.awaiting?.kind === "resolving" ? state.turn.awaiting.object : null;
+      return o ? targetStillLegal(state, toTurnRef(choice), o) : false;
+    },
+  };
+  return kit;
+}
+
+/** CR 608: the top object resolves through the runtime; a manual window keeps it resolving. */
+function resolveTop(c: Ctx, o: turn.StackObject, fizzled: boolean): void {
+  const d = c.g.stack[o.id];
+  if (!d) {
+    runTurn(c, (t) => turn.finishResolution(t));
+    return;
+  }
+  if (fizzled) {
+    emit(c, "fizzle", `${d.name} doesn't resolve: every target is illegal.`, {
+      seat: d.controller,
+      cr: "608.2b",
+    });
+    finishResolving(c, d);
+    return;
+  }
+  emit(c, "resolve", `${d.name} resolves.`, { seat: d.controller, cr: "608.2" });
+  const seq0 = c.g.seq;
+  let r: Resolution;
+  try {
+    r = c.runtime.resolve(c.g, d, makeKit(c));
+  } catch (e) {
+    if (e instanceof EngineBug) throw e;
+    // A runtime that fails falls back to the players.
+    r = { state: c.g, decisions: [manualDraft(c.g, d)], events: [] };
+  }
+  set(c, r.state);
+  for (const e of c.g.log) if (e.seq >= seq0) c.events.push(e);
+  for (const e of r.events)
+    emit(c, e.kind, e.text, {
+      ...(e.seat !== undefined ? { seat: e.seat } : {}),
+      ...(e.cr ? { cr: e.cr } : {}),
+    });
+  reconcile(c);
+  let waits = false;
+  for (const draft of r.decisions) {
+    const isWindow = draft.kind === "manual" && draft.reason === "resolve";
+    addDecision(c, isWindow ? { ...draft, stack: d.id } : draft);
+    if (isWindow) waits = true;
+  }
+  if (!waits) finishResolving(c, d);
+}
+
+/** After an object's effect: an instant or sorcery still on the stack goes to the graveyard (CR 608.2n). */
+export function finishResolving(c: Ctx, d: StackDetail): void {
+  if (d.kind === "spell") {
+    const w = locate(c.g.table, d.card);
+    if (w?.zone === "stack")
+      tbl(c, { type: "move", cards: [d.card], to: { zone: "graveyard" } }, w.card.controller);
+  }
+  const { [d.id]: _gone, ...rest } = c.g.stack;
+  set(c, { stack: rest });
+  reconcile(c);
+  const t = turnState(c);
+  if (t.awaiting?.kind === "resolving" && !t.gameOver) runTurn(c, (s) => turn.finishResolution(s));
+}
+
+// --------------------------------------------------------------------------------------------- cleanup
+
+function cleanupStep(c: Ctx, a: { player: string; maxHandSize: number | null }): boolean {
+  const seat = seatOf(a.player);
+  const hand = c.g.table.players[seat]?.zones.hand.length ?? 0;
+  const over = a.maxHandSize === null || !isLiving(c.g, seat) ? 0 : Math.max(0, hand - a.maxHandSize);
+  if (over > 0) {
+    if (!c.g.decisions.some((d) => d.kind === "discard")) {
+      addDecision(c, {
+        kind: "discard",
+        seat,
+        cr: "514.1",
+        title: `Discard ${over === 1 ? "a card" : `${over} cards`} down to ${a.maxHandSize}`,
+        count: over,
+      });
+    }
+    return false;
+  }
+  clearDamage(c);
+  let did = false;
+  for (let i = 0; i < 100 && checkSba(c); i++) did = true;
+  runTurn(c, (t) => turn.finishCleanup(t, { stateBasedActions: did }, turnCtx(c)));
+  return true;
+}
+
+// ------------------------------------------------------------------------------------------- the loop
+
+/** Runs the game forward until some player has to act. */
+export function settle(c: Ctx): void {
+  for (let guard = 0; guard < SETTLE_LIMIT; guard++) {
+    if (c.g.phase !== "playing" || !c.g.turn) return;
+    if (c.g.decisions.length > 0) return;
+    if (c.g.ruleMode === "off") return;
+    const t = c.g.turn;
+    const who = turn.whoActs(t);
+    if (who.kind === "gameOver" || who.kind === "notStarted") return;
+    if (who.kind === "resolving") {
+      const a = t.awaiting;
+      resolveTop(c, who.object, a?.kind === "resolving" ? a.fizzled : false);
+      continue;
+    }
+    if (who.kind !== "cleanup" && checkSba(c)) continue;
+    switch (who.kind) {
+      case "orderTriggers": {
+        for (const p of who.players) {
+          const seat = seatOf(p);
+          const mine = t.pendingTriggers.filter((x) => x.controller === p);
+          addDecision(c, {
+            kind: "orderTriggers",
+            seat,
+            cr: "603.3b",
+            title: "Order your triggered abilities",
+            triggers: mine.map((x) => ({ id: x.id, name: x.name })),
+          });
+        }
+        return;
+      }
+      case "stackTriggers":
+        stackTriggers(c);
+        continue;
+      case "declareAttackers": {
+        const seat = seatOf(who.player);
+        if (c.g.autoPass[seat] && !hasAttackCandidates(c.g, seat)) {
+          runTurn(c, (s) => turn.declareAttackers(s, who.player, { defenders: [] }));
+          continue;
+        }
+        return;
+      }
+      case "declareBlockers": {
+        const seat = seatOf(who.player);
+        if (c.g.autoPass[seat] && !canBlockAny(c.g, seat)) {
+          runTurn(c, (s) =>
+            turn.declareBlockers(s, who.player, { firstStrike: c.g.turn?.turn.combat?.firstStrike ?? false }),
+          );
+          continue;
+        }
+        return;
+      }
+      case "cleanup":
+        if (
+          !cleanupStep(
+            c,
+            t.awaiting?.kind === "cleanup" ? t.awaiting : { player: who.player, maxHandSize: 7 },
+          )
+        )
+          return;
+        continue;
+      case "priority": {
+        const seat = seatOf(who.player);
+        if (t.priority === null) return;
+        if (c.g.autoPass[seat] && !hasAction(c.g, seat, c.runtime)) {
+          runTurn(c, (s) => turn.passPriority(s, who.player, turnCtx(c)));
+          continue;
+        }
+        return;
+      }
+    }
+  }
+}
+
+void mana;
+void isPermanentFace;
+void fromRef;

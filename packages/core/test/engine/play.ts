@@ -1,0 +1,85 @@
+/** One seeded random-legal-play game with invariants after every step (the fuzz harness). */
+
+import type { GameState } from "../../src/engine/index.ts";
+import * as engine from "../../src/engine/index.ts";
+import { concreteIntents, createRng } from "./bot.ts";
+import { seat } from "./helpers.ts";
+import { ownedCounts, problems } from "./invariants.ts";
+
+const TURN_CAP = Number(process.env.ENGINE_FUZZ_TURNS ?? 40);
+const STEP_CAP = 6000;
+
+export interface GameStats {
+  seed: number;
+  turns: number;
+  steps: number;
+  end: string;
+  refusals: number;
+  manualWindows: number;
+}
+
+export function playGame(seed: number, mode: engine.RuleMode = "strict"): GameStats {
+  const rng = createRng(seed * 7919 + 1);
+  const order = [0, 1, 2, 3].sort(() => 0).map((_, i) => (i + seed) % 4);
+  const r = engine.createGame(
+    order.map((d) => seat(d, `Bot${d}`)),
+    { seed, ruleMode: mode },
+  );
+  if (!r.ok) throw new Error(r.errors.join("; "));
+  let s: GameState = r.state;
+  const initial = ownedCounts(s);
+  let steps = 0;
+  let refusals = 0;
+  let manualWindows = 0;
+  for (; steps < STEP_CAP; steps++) {
+    if (s.phase === "ended") break;
+    if ((s.turn?.turn.number ?? 0) > TURN_CAP) break;
+    const actors = engine.pendingActors(s);
+    if (actors.length === 0) throw new Error(`deadlock at step ${steps}: nobody must act (seed ${seed})`);
+    const actor = actors[rng.int(actors.length)] as number;
+    const options = concreteIntents(rng, s, actor);
+    if (options.length === 0)
+      throw new Error(
+        `deadlock at step ${steps}: seat ${actor} has no legal intent (seed ${seed}) ${JSON.stringify(engine.legalIntents(s, actor)).slice(0, 600)}`,
+      );
+    // Rarely concede, so some games end that way too.
+    const intent = rng.int(4000) === 0 ? { type: "concede" as const } : options[rng.int(options.length)];
+    const res = engine.submit(s, intent, actor);
+    if (!res.ok) {
+      if (res.error.code === "internal")
+        throw new Error(
+          `engine error (seed ${seed}, step ${steps}): ${res.error.message} for ${JSON.stringify(intent)}`,
+        );
+      refusals++;
+      continue;
+    }
+    if (res.state.decisions.some((d) => d.kind === "manual") && !s.decisions.some((d) => d.kind === "manual"))
+      manualWindows++;
+    s = res.state;
+    const bad = problems(s, initial, { json: steps % 10 === 0 || seed < 3 });
+    if (bad.length > 0)
+      throw new Error(
+        `invariant broken (seed ${seed}, step ${steps}, after ${JSON.stringify(intent)}): ${bad.join("; ")}`,
+      );
+  }
+  const end =
+    s.phase === "ended"
+      ? s.result?.winner === null
+        ? "draw"
+        : (s.left.find((l) => l)?.reason ?? "won")
+      : steps >= STEP_CAP
+        ? "step cap"
+        : "turn cap";
+  const reasons = s.left
+    .filter((l) => l)
+    .map((l) => l?.reason)
+    .join("+");
+  return {
+    seed,
+    turns: s.turn?.turn.number ?? 0,
+    steps,
+    end: s.phase === "ended" ? `won (${reasons})` : end,
+    refusals,
+    manualWindows,
+  };
+}
