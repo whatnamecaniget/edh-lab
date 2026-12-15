@@ -10,7 +10,7 @@ let { ctx, chat, names }: { ctx: BoardCtx; chat: ChatLine[]; names: string[] } =
 let tab = $state<"log" | "chat">("log");
 let page = $state(0);
 let draft = $state("");
-const PAGE = 12;
+const PAGE = 8;
 const log = $derived(ctx.view?.log ?? []);
 const pages = $derived(logPages(log, PAGE));
 const lines = $derived(pages[Math.min(page, pages.length - 1)] ?? []);
@@ -118,8 +118,6 @@ async function send(e: SubmitEvent): Promise<void> {
 		padding: 0;
 		display: grid;
 		gap: 0.3rem;
-		max-height: 16rem;
-		overflow: auto;
 		font-size: var(--text-sm);
 		overflow-wrap: anywhere;
 	}

@@ -31,7 +31,7 @@ const moveSel = (zone: string, at?: number | "last") =>
 {#if mine || off}
 	<section class="manual" aria-labelledby="manual-h" data-testid="manual-window">
 		<header>
-			<h2 id="manual-h">{off ? "Table actions" : "Resolve by hand"}</h2>
+			<h2 id="manual-h" tabindex="-1">{off ? "Table actions" : "Resolve by hand"}</h2>
 			{#if mine}<Button variant="primary" disabled={ctx.busy} onclick={() => void ctx.answer(mine.id, { done: true })}>Done</Button>{/if}
 		</header>
 		{#if detail}

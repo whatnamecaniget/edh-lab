@@ -3,6 +3,15 @@ import type { BoardCtx } from "./board.svelte";
 import TableCard from "./TableCard.svelte";
 
 let { ctx }: { ctx: BoardCtx } = $props();
+/** Desktop: hand cards wide enough to read (115 px). */
+let wide = $state(false);
+$effect(() => {
+  const q = matchMedia("(min-width: 1100px)");
+  wide = q.matches;
+  const on = () => (wide = q.matches);
+  q.addEventListener("change", on);
+  return () => q.removeEventListener("change", on);
+});
 /** Phone: the whole hand in rows of four, no sideways scrolling. */
 let fluid = $state(false);
 $effect(() => {
@@ -27,7 +36,7 @@ const hintOf = (id: number): "castable" | "blocked" | null => {
 	{:else}
 		<ul>
 			{#each hand as card (card.id)}
-				<li><TableCard {ctx} {card} w={5.6} {fluid} hint={hintOf(card.id)} onactivate={() => (ctx.sheet = card.id)} /></li>
+				<li><TableCard {ctx} {card} w={wide ? 7.2 : 5.6} {fluid} hint={hintOf(card.id)} onactivate={() => (ctx.sheet = card.id)} /></li>
 			{/each}
 		</ul>
 	{/if}

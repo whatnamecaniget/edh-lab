@@ -62,9 +62,13 @@ const pool = $derived(view && view.you >= 0 ? poolCounts(view.pools[view.you] ??
 	.now {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: baseline;
+		align-items: center;
 		justify-content: space-between;
 		gap: 0.2rem var(--space-3);
+	}
+	.now {
+		justify-content: flex-start;
+		line-height: 1.3;
 	}
 	.head {
 		align-items: center;

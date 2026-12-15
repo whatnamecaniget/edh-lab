@@ -60,8 +60,8 @@ const presenceText: Record<string, string> = {
 		{#each cmd as c (c.from + c.name)}<div class:warn={c.amount >= 15}><dt>From {c.name}</dt><dd>{c.amount}</dd></div>{/each}
 	</dl>
 	<div class="zones">
-		<button type="button" onclick={() => onzone(player.seat, "command")}><span>Command</span><span class="c">{tax.some((t) => t > 0) ? `tax ${tax.join("/")}` : "no tax"}</span></button>
-		<button type="button" onclick={() => onzone(player.seat, "graveyard")}><span>Graveyard</span><span class="c">{player.graveyard.length}</span></button>
+		<button type="button" title="Command zone" onclick={() => onzone(player.seat, "command")}><span>Command</span><span class="c">{tax.some((t) => t > 0) ? `tax ${tax.join("/")}` : "no tax"}</span></button>
+		<button type="button" title="Graveyard" onclick={() => onzone(player.seat, "graveyard")}><span>Graveyard</span><span class="c">{player.graveyard.length}</span></button>
 		<button type="button" onclick={() => onzone(player.seat, "exile")}><span>Exile</span><span class="c">{player.exile.length}</span></button>
 		{#if targetable || picked}
 			<button type="button" class="tgt" class:picked aria-pressed={picked} onclick={() => ctx.pick({ player: player.seat })}>{picked ? "Targeted" : "Target this player"}</button>

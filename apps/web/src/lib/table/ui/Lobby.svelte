@@ -88,7 +88,7 @@ const PRESENCE = { connected: "Connected", away: "Away", disconnected: "Not conn
 						{#if s.deck}<Chip tone={TONE[s.deck.status]}>{STATUS[s.deck.status]}</Chip>{/if}
 						{#if !s.host}<Chip tone={s.ready ? "success" : "neutral"}>{s.ready ? "Ready" : "Not ready"}</Chip>{/if}
 					</span>
-					{#if host && s.seat !== 0}<Button variant="ghost" onclick={() => host.kick(s.seat)}>Remove</Button>{/if}
+					{#if host && s.seat !== 0}<span class="rm"><Button variant="ghost" onclick={() => host.kick(s.seat)}>Remove</Button></span>{/if}
 				</li>
 			{/each}
 			{#each { length: Math.max(0, MAX_SEATS - (room?.seats.length ?? 0)) } as _, i (i)}
@@ -213,6 +213,26 @@ const PRESENCE = { connected: "Connected", away: "Away", disconnected: "Not conn
 		border-radius: var(--radius-md);
 		background: var(--surface-2);
 		border: 1px solid var(--line);
+	}
+	/* A seat: the dot, who and their deck, the chips, and Remove on one row. */
+	li:not(.open) {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-template-areas: "dot who rm" "dot tags rm";
+		align-items: center;
+	}
+	li:not(.open) .dot {
+		grid-area: dot;
+	}
+	li:not(.open) .who {
+		grid-area: who;
+		min-width: 0;
+	}
+	li:not(.open) .tags {
+		grid-area: tags;
+	}
+	.rm {
+		grid-area: rm;
 	}
 	li.open {
 		border-style: dashed;

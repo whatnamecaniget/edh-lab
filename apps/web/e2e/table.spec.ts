@@ -298,6 +298,7 @@ test("one person and three bots play several turns; the host reloads and the gam
 }) => {
   test.setTimeout(420_000);
   await page.setViewportSize({ width: 1440, height: 1000 });
+  // Sigarda's list has creatures and Equipment: equipping (CR 702.6a) targets a creature on your side.
   await setUpGame(page);
   await review(page, "lobby");
 
@@ -317,6 +318,45 @@ test("one person and three bots play several turns; the host reloads and the gam
     return true;
   };
   let landTurn = -1;
+  let targetTapped = false;
+  /** A spell or ability being put together: targets on the table (once at phone width), then Cast or Cancel. */
+  const finishBuilding = async () => {
+    const building = page.getByTestId("building");
+    if (await building.isVisible({ timeout: 800 }).catch(() => false)) {
+      const go = building.getByRole("button", { name: /^(Cast|Activate)$/ });
+      if (
+        !targetTapped &&
+        (await page
+          .getByTestId("target-cue")
+          .isVisible()
+          .catch(() => false))
+      ) {
+        // On a phone, with the bottom sheet open: open an opponent that has targets, tap one on the table.
+        await page.setViewportSize({ width: 390, height: 844 });
+        await expect(page.locator(".otabs")).toBeVisible();
+        const strip = page.locator(".otabs button.target").first();
+        if ((await strip.count()) > 0 && (await strip.getAttribute("aria-expanded")) !== "true")
+          await strip.click();
+        const target = page
+          .locator(".tile.target, .perm.target, button.tgt:not([aria-pressed=true])")
+          .filter({ visible: true })
+          .first();
+        if (await target.isVisible({ timeout: 2_000 }).catch(() => false)) {
+          await target.click(); // fails if the sheet covers it
+          await expect(page.getByTestId("target-cue")).toContainText("(1 chosen)");
+          targetTapped = true;
+        }
+        await page.setViewportSize({ width: 1440, height: 1000 });
+      }
+      // Targets are tapped on the table, as a person would.
+      const targets = page.locator(".tile.target, .perm.target");
+      for (let t = 0; t < 4 && !(await go.isEnabled()) && (await targets.count()) > 0; t++)
+        await targets.first().click();
+      if (targetTapped) await once("cast", Promise.resolve(true));
+      if (await go.isEnabled()) await go.click();
+      else await building.getByRole("button", { name: "Cancel" }).click();
+    }
+  };
   await play(
     page,
     async () => {
@@ -354,7 +394,31 @@ test("one person and three bots play several turns; the host reloads and the gam
         // Several plays in one main phase: a land, then spells while any can be cast.
         for (let k = 0; k < 4; k++) {
           let acted = false;
-          for (let i = 0; i < (await castable.count()); i++) {
+          if (!targetTapped) {
+            // Abilities with targets on your permanents (Equip and the like, CR 602.2b).
+            const mine = page.getByTestId("my-battlefield").getByTestId("card");
+            for (let i = 0; i < (await mine.count()) && !acted; i++) {
+              await mine.nth(i).click();
+              const sheet = page.getByTestId("card-sheet");
+              const ability = sheet
+                .getByRole("button")
+                .filter({ hasNotText: /Add|mana|Close|Choose what to tap/ })
+                .filter({ hasText: /:/ });
+              if ((await ability.count()) > 0 && (await ability.first().isEnabled())) {
+                await ability.first().click();
+                if (
+                  await page
+                    .getByTestId("building")
+                    .isVisible({ timeout: 800 })
+                    .catch(() => false)
+                ) {
+                  await finishBuilding();
+                  acted = true;
+                }
+              } else await page.keyboard.press("Escape");
+            }
+          }
+          for (let i = 0; i < (await castable.count()) && !acted; i++) {
             await castable.nth(i).click();
             const playBtn = page.getByRole("button", { name: /^Play / });
             const castBtn = page
@@ -369,17 +433,7 @@ test("one person and three bots play several turns; the host reloads and the gam
             }
             if (await castBtn.isEnabled({ timeout: 300 }).catch(() => false)) {
               await castBtn.click();
-              const building = page.getByTestId("building");
-              if (await building.isVisible({ timeout: 800 }).catch(() => false)) {
-                const go = building.getByRole("button", { name: /^Cast$/ });
-                // Targets are tapped on the table, as a person would.
-                const targets = page.locator(".tile.target, .perm.target");
-                for (let t = 0; t < 4 && !(await go.isEnabled()) && (await targets.count()) > 0; t++)
-                  await targets.first().click();
-                await once("cast", Promise.resolve(true));
-                if (await go.isEnabled()) await go.click();
-                else await building.getByRole("button", { name: "Cancel" }).click();
-              }
+              await finishBuilding();
               acted = true;
               break;
             }
@@ -392,7 +446,7 @@ test("one person and three bots play several turns; the host reloads and the gam
         }
       }
       return (
-        ((seen.has("attack") && seen.has("cast")) || (await turnNumber(page)) >= 24) &&
+        ((seen.has("attack") && targetTapped) || (await turnNumber(page)) >= 44) &&
         (await turnNumber(page)) >= 8
       );
     },
@@ -400,6 +454,8 @@ test("one person and three bots play several turns; the host reloads and the gam
     true,
   );
   expect([...seen]).toEqual(expect.arrayContaining(["decision", "manual"]));
+  // A spell's target was tapped on the table at phone width, with the bottom sheet open (CR 601.2c).
+  expect(targetTapped).toBe(true);
   // The person played at least one land on the way (CR 305.1).
   expect(landTurn).toBeGreaterThan(0);
   const before = await turnNumber(page);
@@ -451,12 +507,32 @@ test("keyboard: the hand, a card's actions and the log are reachable without a p
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("chat-lines")).toContainText("gl hf");
 });
-test("states: a broken invite link says so, and the start screen explains the privacy", async ({ page }) => {
+test("states: the start screen explains the privacy, and a broken invite link says so", async ({ page }) => {
+  await page.goto(TABLE);
+  await hydrated(page);
+  await expect(page.getByText(/see\s+your IP address/)).toBeVisible();
+  await expect(page.getByText("This invite link is incomplete")).toHaveCount(0);
+  await review(page, "start");
   await page.goto(`${TABLE}#r=abc`);
+  await page.reload();
   await hydrated(page);
   await expect(page.getByText("This invite link is incomplete")).toBeVisible();
-  await expect(page.getByText(/see\s+your IP address/)).toBeVisible();
-  await review(page, "start");
+});
+
+test("phone: after Start the opening hand is at the top, with Keep on screen and focused", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setUpGame(page, 0, [[1, "basic"]]);
+  const start = page.getByRole("button", { name: "Start the game" });
+  await start.scrollIntoViewIfNeeded();
+  await start.click();
+  const keep = page.getByRole("button", { name: "Keep this hand" });
+  await expect(keep).toBeInViewport({ timeout: 15_000 });
+  await expect(keep).toBeFocused();
+  // The whole hand fits on the screen.
+  await expect(page.getByTestId("setup").getByTestId("card").last()).toBeInViewport();
 });
 
 test("a guest joins by link, plays from their own seat, reloads into it, and sees when the host is gone", async ({

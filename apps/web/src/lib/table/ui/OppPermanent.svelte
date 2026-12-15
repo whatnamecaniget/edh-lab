@@ -40,7 +40,7 @@ const label = $derived(
 );
 </script>
 
-<button type="button" class="perm {mark ?? ''}" class:tapped={card.tapped} data-card={card.id} data-testid="opp-card" onclick={() => ctx.tapCard(card)}
+<button type="button" class="perm {mark ?? ''}" class:tapped={card.tapped} data-card={card.id} data-testid="opp-card" title={name} onclick={() => ctx.tapCard(card)}
 	oncontextmenu={(e) => {
 		e.preventDefault();
 		ctx.zoom = { card, info, name };

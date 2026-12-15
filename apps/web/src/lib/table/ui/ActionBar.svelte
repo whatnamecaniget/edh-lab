@@ -10,6 +10,12 @@ const view = $derived(ctx.view);
 const legal = $derived(ctx.legal);
 const b = $derived(ctx.building);
 const name = (id: number) => cardName(ctx.byId.get(id)?.card);
+/** The window has the only Done button; this brings it into view and moves focus to it. */
+function showManual(): void {
+  const h = document.getElementById("manual-h");
+  h?.scrollIntoView({ block: "start" });
+  h?.focus();
+}
 const manualMine = $derived(legal?.decisions.find((d) => d.kind === "manual"));
 const myDecisions = $derived(legal?.decisions.filter((d) => d.kind !== "manual") ?? []);
 
@@ -155,7 +161,7 @@ const passLabel = $derived(
 		<div class="row" data-testid="manual-pending">
 			<Chip tone="accent">Resolving by hand</Chip>
 			<p class="title"><strong>{manualMine.title}</strong></p>
-			<Button variant="primary" disabled={ctx.busy} onclick={() => void ctx.answer(manualMine.id, { done: true })}>Done</Button>
+			<Button onclick={showManual}>Show it</Button>
 		</div>
 	{:else if myDecisions.length}
 		<div class="row" data-testid="decision-pending">

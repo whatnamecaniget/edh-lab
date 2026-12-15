@@ -280,6 +280,19 @@ const status = $derived(cs?.status ?? null);
 		display: grid;
 		gap: var(--space-4);
 		max-width: 38rem;
+		align-items: start;
+	}
+	/* Tablet and up: the table and the relay side by side, centred. */
+	@media (min-width: 768px) {
+		.start {
+			max-width: 62rem;
+			margin: 0 auto;
+			grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+		}
+		.start > :global(.banner),
+		.start > .hint {
+			grid-column: 1 / -1;
+		}
 	}
 	.start :global(.panel:not(.relay)) {
 		display: grid;

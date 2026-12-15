@@ -9,6 +9,14 @@ const view = $derived(ctx.view);
 const setup = $derived(ctx.legal?.setup ?? null);
 const hand = $derived(ctx.me?.hand.cards ?? []);
 let bottom = $state<number[]>([]);
+let keepRow = $state<HTMLDivElement>();
+let focused = false;
+// The choice is the first thing to do: Keep gets the focus once it is offered.
+$effect(() => {
+  if (!setup?.keep || !keepRow || focused) return;
+  focused = true;
+  keepRow.querySelector("button")?.focus();
+});
 const need = $derived(setup?.bottom ?? 0);
 const mulls = $derived(view && view.you >= 0 ? (view.setup?.mulligans[view.you] ?? 0) : 0);
 const waiting = $derived(view?.setup?.waitingOn ?? null);
@@ -18,7 +26,7 @@ const waiting = $derived(view?.setup?.waitingOn ?? null);
 	<h2 id="setup-h">Your opening hand <span class="n">{hand.length} cards</span></h2>
 	{#if setup?.keep}
 		{#if need > 0}<p class="hint">You took {mulls} mulligan{mulls === 1 ? "" : "s"}: choose {need} card{need === 1 ? "" : "s"} to put on the bottom ({bottom.length} chosen). The first mulligan is free (CR 103.5c).</p>{/if}
-		<div class="row">
+		<div class="row" bind:this={keepRow}>
 			<Button variant="primary" disabled={bottom.length !== need || ctx.busy} onclick={async () => {
 				const r = await ctx.send({ type: "keepHand", ...(need ? { bottom } : {}) });
 				if (r.ok) bottom = [];
@@ -50,6 +58,8 @@ const waiting = $derived(view?.setup?.waitingOn ?? null);
 <style>
 	.setup {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		min-width: 0;
 		gap: var(--space-3);
 		padding: var(--space-4);
 		border-radius: var(--radius-lg);

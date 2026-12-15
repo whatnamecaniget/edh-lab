@@ -43,8 +43,18 @@ $effect(() => {
   q.addEventListener("change", on);
   return () => q.removeEventListener("change", on);
 });
-/** Phone: one opponent at a time, picked from tabs (no sideways scrolling). */
+/** Phone: opponents fold into one summary row; tapping one opens its board (no sideways scrolling). */
 let focusSeat = $state<number | null>(null);
+/** Something of this seat (the player or a permanent) is a legal target right now. */
+const seatHasTarget = (seat: number): boolean =>
+  ctx.candidates.has(`p${seat}`) ||
+  [...ctx.candidates.keys()].some(
+    (k) => k.startsWith("c") && ctx.byId.get(Number(k.slice(1)))?.card.controller === seat,
+  );
+// Entering the game (or a reload) starts at the top, not at the lobby's scroll position.
+$effect(() => {
+  window.scrollTo(0, 0);
+});
 
 const view = $derived(ctx.view);
 const me = $derived(ctx.me);
@@ -58,6 +68,8 @@ const others = $derived.by(() => {
   );
 });
 const seats = $derived(cs.room?.seats ?? []);
+const shownOpp = $derived(others.find((p) => p.seat === focusSeat));
+
 const request = $derived(cs.request);
 const myVote = $derived(request?.votes.find((v) => v.seat === you));
 
@@ -145,19 +157,21 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		{/if}
 
 		{#if narrow}
-			{@const shown = others.find((p) => p.seat === focusSeat) ?? others[0]}
-			<div class="otabs" role="tablist" aria-label="Opponents">
+			<!-- Phone: one row that sums up the opponents; tap one to open its board. -->
+			<div class="otabs" role="group" aria-label="Opponents">
 				{#each others as p (p.seat)}
-					{@const sel = p.seat === shown?.seat}
-					<button type="button" role="tab" id="otab-{p.seat}" aria-selected={sel} aria-controls="opane" class:prio={view?.turn?.priority === p.seat} class:act={view?.turn?.active === p.seat} onclick={() => (focusSeat = p.seat)}>
+					{@const open = p.seat === focusSeat}
+					{@const target = seatHasTarget(p.seat)}
+					<button type="button" id="otab-{p.seat}" aria-expanded={open} aria-controls="opane" title="{p.name}: {p.life} life, {p.hand.count} in hand" class:prio={view?.turn?.priority === p.seat} class:act={view?.turn?.active === p.seat} class:target onclick={() => (focusSeat = open ? null : p.seat)}>
 						<span class="tn"><bdi>{p.name.replace(/ \(.*\)$/, "")}</bdi></span>
-						<span class="tl">{p.life}</span>
+						<span class="tl">{p.life} <span class="th">{p.hand.count} in hand</span></span>
+						{#if target}<span class="tt">Has targets</span>{/if}
 					</button>
 				{/each}
 			</div>
-			{#if shown}
-				<div id="opane" role="tabpanel" aria-labelledby="otab-{shown.seat}">
-					<OpponentSeat {ctx} player={shown} seatInfo={seats.find((s) => s.seat === shown.seat)} onzone={(seat, z) => (zone = { seat, zone: z })} />
+			{#if shownOpp}
+				<div id="opane" role="region" aria-labelledby="otab-{shownOpp.seat}">
+					<OpponentSeat {ctx} player={shownOpp} seatInfo={seats.find((s) => s.seat === shownOpp.seat)} onzone={(seat, z) => (zone = { seat, zone: z })} />
 				</div>
 			{/if}
 		{:else}
@@ -294,6 +308,7 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 	.top,
 	.mat {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-3);
 		align-content: start;
 		min-width: 0;
@@ -353,15 +368,13 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 	:global(html.table-game .page-lede) {
 		display: none;
 	}
-	@media (max-width: 767px) {
-		:global(html.table-game .page-title) {
+	:global(html.table-game .page-title) {
 			position: absolute;
 			width: 1px;
 			height: 1px;
 			overflow: hidden;
 			clip: rect(0 0 0 0);
 			white-space: nowrap;
-		}
 	}
 	@media (max-width: 1023px) {
 		:global(html.table-game .site-nav) {
@@ -401,10 +414,6 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		cursor: pointer;
 		text-align: left;
 	}
-	.otabs button[aria-selected="true"] {
-		border-color: var(--accent);
-		background: color-mix(in srgb, var(--accent) 12%, var(--surface));
-	}
 	.otabs button.prio {
 		box-shadow: 0 0 0 2px var(--accent);
 	}
@@ -419,6 +428,24 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	.th {
+		font-family: var(--font-body);
+		font-size: 0.75rem;
+		font-weight: 500;
+		color: var(--muted);
+	}
+	.tt {
+		font-size: 0.75rem;
+		font-weight: 700;
+		color: var(--info);
+	}
+	.otabs button.target {
+		border: 2px dashed var(--info);
+	}
+	.otabs button[aria-expanded="true"] {
+		border-color: var(--accent);
+		background: color-mix(in srgb, var(--accent) 12%, var(--surface));
 	}
 	.tl {
 		font-family: var(--font-display);
@@ -631,6 +658,7 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		.main,
 		.side {
 			display: grid;
+			grid-template-columns: minmax(0, 1fr);
 			gap: var(--space-3);
 			align-content: start;
 			min-width: 0;
