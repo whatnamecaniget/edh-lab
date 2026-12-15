@@ -28,6 +28,13 @@ import Panel from "$lib/components/Panel.svelte";
 		</Panel>
 	</li>
 	<li>
+		<Panel href="{base}/lab/table/">
+			<h2 id="tb-h">Pod table</h2>
+			<p>Play a real game with your group, or alone against bots. Turns, priority, the stack, combat and commander rules are enforced; anything else is resolved by hand.</p>
+			<span class="go">Open the table</span>
+		</Panel>
+	</li>
+	<li>
 		<Panel href="{base}/lab/replay/">
 			<h2 id="rp-h">Replay</h2>
 			<p>Watch a nightly Forge game turn by turn, with life totals, boards and the game log. Open a game from the matchups page, or a replay file.</p>

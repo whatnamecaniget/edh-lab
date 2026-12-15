@@ -1,0 +1,189 @@
+<script lang="ts">
+import type { BoardCtx } from "./board.svelte";
+import { PHASES, poolCounts, seatName, stepLabel, trackerStep } from "./model";
+
+let { ctx, onstops }: { ctx: BoardCtx; onstops: () => void } = $props();
+
+const view = $derived(ctx.view);
+const t = $derived(view?.turn ?? null);
+const step = $derived(t ? trackerStep(t.step, t.number, ctx.combatTurn) : "");
+const active = $derived(view && t ? seatName(view, t.active) : "");
+const priority = $derived(view && t && t.priority !== null ? seatName(view, t.priority) : null);
+const pool = $derived(view && view.you >= 0 ? poolCounts(view.pools[view.you] ?? "") : []);
+</script>
+
+<section class="turn" aria-label="Turn">
+	{#if t && view}
+		<div class="head">
+			<p class="who"><span class="n">Turn {t.number}</span> <strong>{active === "You" ? "Your turn" : `${active}'s turn`}</strong></p>
+			<button type="button" class="stops" onclick={onstops}>Stops</button>
+		</div>
+		<div class="now">
+			<p class="step" data-testid="step">{stepLabel(step)}</p>
+			<p class="prio" class:mine={priority === "You"} data-testid="priority">
+				{#if priority === "You"}You have priority{:else if priority}{priority} has priority{:else}Turn-based action{/if}
+			</p>
+		</div>
+		<ol class="phases" aria-label="Phases of the turn">
+			{#each PHASES as p (p.label)}
+				{@const here = p.steps.includes(step)}
+				<li class:here aria-current={here ? "step" : undefined}>
+					<span class="label">{p.label}</span>
+					<span class="dots" aria-hidden="true">
+						{#each p.steps as s (s)}<span class="dot" class:on={s === step} title={stepLabel(s)}></span>{/each}
+					</span>
+				</li>
+			{/each}
+		</ol>
+		{#if pool.length}
+			<p class="pool"><span class="n">Your mana pool</span>
+				{#each pool as m (m.symbol)}<span class="m"><i class="ms ms-{m.symbol.toLowerCase()} ms-cost ms-shadow" aria-hidden="true"></i><span class="sr">{m.symbol}</span>{#if m.count > 1}×{m.count}{/if}</span>{/each}
+			</p>
+		{/if}
+	{:else if view?.phase === "setup"}
+		<p class="who"><strong>Opening hands</strong></p>
+		<p class="n">Everyone keeps or takes a mulligan, starting with the first player (CR 103.5).</p>
+	{/if}
+</section>
+
+<style>
+	.turn {
+		display: grid;
+		gap: var(--space-2);
+		padding: var(--space-3);
+		border-radius: var(--radius-lg);
+		background: var(--surface);
+		border: 1px solid var(--line);
+	}
+	p {
+		margin: 0;
+	}
+	.head,
+	.now {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.2rem var(--space-3);
+	}
+	.now {
+		justify-content: flex-start;
+		line-height: 1.3;
+	}
+	.head {
+		align-items: center;
+	}
+	.n {
+		font-size: var(--text-xs);
+		color: var(--muted);
+		font-variant-numeric: tabular-nums;
+	}
+	strong {
+		font-family: var(--font-display);
+		font-weight: 600;
+		font-size: var(--text-lg);
+	}
+	.step {
+		font-weight: 700;
+		color: var(--accent-strong);
+	}
+	.prio {
+		font-size: var(--text-sm);
+		color: var(--muted);
+	}
+	.prio.mine {
+		color: var(--text);
+		font-weight: 700;
+	}
+	.prio.mine::before {
+		content: "";
+		display: inline-block;
+		width: 0.55rem;
+		height: 0.55rem;
+		margin-right: 0.4rem;
+		border-radius: 50%;
+		background: var(--accent);
+		box-shadow: 0 0 8px var(--accent);
+	}
+	.stops {
+		min-height: 2.75rem;
+		padding: 0.25rem 0.8rem;
+		font: inherit;
+		font-size: var(--text-sm);
+		color: var(--text);
+		background: var(--surface-2);
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-pill);
+		cursor: pointer;
+	}
+	.stops:focus-visible {
+		outline: 3px solid var(--focus);
+		outline-offset: 2px;
+	}
+	.phases {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: 1.1fr 0.9fr 1.6fr 0.9fr 0.8fr;
+		gap: 3px;
+	}
+	.phases li {
+		min-height: 2.75rem;
+		align-content: center;
+		display: grid;
+		gap: 0.25rem;
+		justify-items: center;
+		padding: 0.3rem 0.15rem;
+		background: var(--surface-2);
+		font-size: 0.75rem;
+		color: var(--muted);
+	}
+	.phases li:first-child {
+		border-radius: var(--radius-md) 0 0 var(--radius-md);
+	}
+	.phases li:last-child {
+		border-radius: 0 var(--radius-md) var(--radius-md) 0;
+	}
+	.phases li.here {
+		color: var(--surface);
+		background: var(--accent);
+		font-weight: 700;
+	}
+	.dots {
+		display: flex;
+		gap: 3px;
+	}
+	.dot {
+		width: 0.38rem;
+		height: 0.38rem;
+		border-radius: 50%;
+		background: currentColor;
+		opacity: 0.35;
+	}
+	.dot.on {
+		opacity: 1;
+		transform: scale(1.3);
+	}
+	.pool {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+		font-weight: 700;
+		font-size: var(--text-sm);
+	}
+	.m {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.1rem;
+	}
+	.sr {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+</style>
