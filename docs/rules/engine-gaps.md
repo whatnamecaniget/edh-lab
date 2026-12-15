@@ -30,9 +30,9 @@ Priorities:
 | Mana        | "Green spells you cast cost {1} less" (Emerald Medallion) wasn't applied, so legal casts were refused (B)                                                                                                                | colour filters on cost modifiers (`CostModData.colours`)                                                                                                           |
 | Triggers    | "Whenever you gain / an opponent loses life" never triggered (Ajani's Pridemate; CR 119.9, 603.2)                                                                                                                        | new `life` trigger event from effects, combat damage, lifelink and life payments                                                                                   |
 | Triggers    | Sacrificed, put into a graveyard, tokens created, plays a land, is dealt damage (only the permanent dealt it), becomes the target: never triggered                                                                       | a "check whether this triggers" reminder when an event plausibly matches (now C)                                                                                   |
-| Triggers    | Discards, searches, tapped/untapped, tapped for mana, cycled, counters put, class level: never triggered                                                                                                                 | a reminder when the permanent enters (now B, see below)                                                                                                            |
+| Triggers    | Discards, searches, tapped/untapped, tapped for mana, cycled, counters put, class level: never triggered                                                                                                                 | a reminder when the permanent enters (B; engine events in T-182a, below)                                                                                           |
 | Triggers    | A move made by hand in a manual window (a sacrifice paid by hand, a reanimation by hand) fired no leaves/enters triggers (Viscera Seer + Blood Artist; CR 603.6)                                                         | `core.ts` `triggersAround` for manual actions                                                                                                                      |
-| Multiplayer | The monarch was stored but never drew (CR 726.2)                                                                                                                                                                         | an end-step reminder on the stack (now C)                                                                                                                          |
+| Multiplayer | The monarch was stored but never drew (CR 726.2)                                                                                                                                                                         | an end-step reminder on the stack (C; automated in T-182a)                                                                                                         |
 | Control     | Control Magic leaving: nothing said its control effect ended (B)                                                                                                                                                         | a reminder on the stack (now C)                                                                                                                                    |
 
 Verification (2026-12-15): `ENGINE_FUZZ=100` green; `EFFECTS_FUZZ=30` green after the review fixes, 29 027 steps, 4 677 resolutions,
@@ -41,6 +41,31 @@ Verification (2026-12-15): `ENGINE_FUZZ=100` green; `EFFECTS_FUZZ=30` green afte
 Engine hooks added (all additive): `PermanentInfo.hadLoyalty`, `CostModData.colours`,
 `ContinuousMods.preventCombatDamage`, `TriggerEvent` kinds `life` and `blocks`, `AbilityRuntime.endOfTurn`,
 `core.triggersAround`.
+
+## Fixed in T-182a (engine events for the B trigger items)
+
+| Area        | Gap                                                                                                                                   | Fix                                                                                                                                                                                                 |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Triggers    | Discards had no engine event (B): Megrim, Liliana's Caress, Waste Not got a reminder on entering                                      | `discard` event (CR 701.9a) from effects, the cleanup discard (514.1) and a hand-to-graveyard move in a manual window; once per card (603.2c), filters read the card ("discards a creature card")   |
+| Triggers    | Searches (B): Archivist of Oghma                                                                                                      | `search` event (CR 701.23a) when an effect's search is answered, or a whole library is looked at in a manual window ("Search library"); only a search of the player's own library ("their library") |
+| Triggers    | Tapped / untapped (B): Chrome Companion, Oreskos Sun Guide                                                                            | `tap` event (CR 701.26) from every engine, effect and manual tap or untap (attacking, costs, mana, the untap step); entering tapped isn't one (603.2e)                                              |
+| Triggers    | Tapped for mana (B): Wild Growth, Crypt Ghast                                                                                         | `tappedForMana` event (CR 605.1b) from mana abilities and auto-pay; a trigger that only adds mana is a mana ability, resolved at once without the stack (`TriggerInstance.manaAbility`, 605.4a)     |
+| Triggers    | Counters put (B): Fathom Mage, Herd Baloth                                                                                            | `counters` event (CR 122.6, entering with counters included); "a +1/+1 counter" triggers per counter, "one or more" once (603.2c)                                                                   |
+| Triggers    | Class level (B): "When this Class becomes level N"                                                                                    | the effects runtime does "Level N" itself (no manual window), keeps the level (`ObjectState.classLevel`) and fires `classLevel` (CR 717.2a)                                                         |
+| Triggers    | Cycled (B): "When you cycle ~" (Krosan Tusker)                                                                                        | cycling is a manual action: a card with cycling discarded by hand gets a "check whether this triggers" reminder for its cycle trigger (CR 702.29c; now C)                                           |
+| Triggers    | The "reminder when it enters" for these trigger kinds                                                                                 | removed: every one of them now has an engine event (or the cycling reminder above)                                                                                                                  |
+| Class       | Abilities under a higher class level bar worked at level 1 (Wizard Class's level 3 draw trigger; A)                                   | triggers, statics and replacements of a Class count only up to its level (CR 717.2a, 717.2d)                                                                                                        |
+| Class       | "Level N" was an instant-speed ability that could be activated at any level (A)                                                       | sorcery speed; refused unless the Class is level N-1 (`AbilityRuntime.activationProblem`, CR 717.2a)                                                                                                |
+| Effects     | "Target player discards two cards" (Mind Rot) on another player: the table refused the caster's move and the cards stayed in hand (A) | `effects/commit.ts` moves a card out of a hand as its owner's                                                                                                                                       |
+| Multiplayer | The monarch passing by combat damage didn't change the runtime's record (B)                                                           | CR 726.2's inherent trigger (controlled by the monarch, no source) resolves and makes the creature's controller the monarch; the end-step draw is automated too                                     |
+
+Verification (2026-12-15): `ENGINE_FUZZ=100` green; `EFFECTS_FUZZ=30` green, 29 027 steps, 4 677 resolutions, **58.3%
+automated** (unchanged: the four fuzz decks have none of these triggers). A new fuzz with decks built from these cards
+(`effects/events-fuzz.test.ts`, `EVENTS_FUZZ=20`) is green with every new event triggering abilities in play.
+
+Engine hooks added (all additive): `TriggerEvent` kinds `discard`, `search`, `tap`, `tappedForMana`, `counters`,
+`classLevel`; `TriggerInstance.manaAbility`; `AbilityRuntime.activationProblem`; `core.tbl` options (`entering`,
+`discard`).
 
 ## Open gaps
 
@@ -75,13 +100,14 @@ Engine hooks added (all additive): `PermanentInfo.hadLoyalty`, `CostModData.colo
 
 ### Triggers
 
-| Pri | Gap                                                                                                                                                                                        | Scenario / note                         |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
-| B   | Discards, searches, tapped/untapped, tapped for mana, cycled, counters put, class level: no engine event. A reminder appears when the permanent enters, not when the trigger event happens | `triggers.test.ts` (Archivist of Oghma) |
-| C   | Panharmonicon, Torpor Orb, Hushbringer: the trigger becomes a "check this trigger" reminder                                                                                                | `triggers.test.ts`                      |
-| C   | Sacrificed / put into a graveyard / tokens created / plays a land / dealt damage / becomes the target: reminders, not automated                                                            |                                         |
-| C   | Delayed and reflexive triggers, "first time each turn", "Nth card drawn", batched "one or more" damage triggers: manual or reminders (T-172)                                               |                                         |
-
+| Pri | Gap                                                                                                                                                                             | Scenario / note                  |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| C   | Panharmonicon, Torpor Orb, Hushbringer: the trigger becomes a "check this trigger" reminder                                                                                     | `triggers.test.ts`               |
+| C   | Sacrificed / put into a graveyard / tokens created / plays a land / dealt damage / becomes the target: reminders, not automated                                                 |                                  |
+| C   | Delayed and reflexive triggers, "first time each turn", "Nth card drawn", batched "one or more" damage triggers: manual or reminders (T-172)                                    |                                  |
+| C   | Cycling is done by hand: a card with cycling discarded in a manual window gets a "check whether this triggers" reminder for "When you cycle ~" (CR 702.29c)                     | `events.test.ts` (Krosan Tusker) |
+| C   | A triggered mana ability that needs a choice (Fertile Ground: any colour) opens a manual window; auto-pay doesn't count mana a triggered mana ability adds, so that mana floats | `events.test.ts` (Crypt Ghast)   |
+| C   | A search done by hand counts only when the whole library is looked at ("Search library" in the manual window)                                                                   | `events.test.ts`                 |
 ### Copy and control
 
 | Pri | Gap                                                                                                                                               | Scenario / note |
@@ -91,10 +117,10 @@ Engine hooks added (all additive): `PermanentInfo.hadLoyalty`, `CostModData.colo
 
 ### Multiplayer
 
-| Pri | Gap                                                                                                                                                                                   | Scenario / note |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| B   | The monarch passing by combat damage (CR 726.2): a reminder appears when it happens, but the runtime's record doesn't change, so later end-step reminders still go to the old monarch | `table.test.ts` |
-| C   | Initiative, day/night, dungeons: no engine support (table actions only)                                                                                                               |                 |
+| Pri | Gap                                                                                                                     | Scenario / note |
+| --- | ----------------------------------------------------------------------------------------------------------------------- | --------------- |
+| B   | The monarch leaving the game (CR 726.4): the active player doesn't become the monarch; the game goes on with no monarch |                 |
+| C   | Initiative, day/night, dungeons: no engine support (table actions only)                                                 |                 |
 
 ### Test-harness notes
 

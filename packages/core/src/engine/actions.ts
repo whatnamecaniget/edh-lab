@@ -194,6 +194,15 @@ function carryOut(
     fireTriggers(c, { kind: "life", player: seat, delta: -lose });
   }
   set(c, { pools: c.g.pools.map((p, i) => (i === seat ? plan.pool : p)) });
+  // CR 605.1b: tapping a permanent for mana may trigger (Wild Growth, Crypt Ghast); convoke and improvise taps
+  // aren't mana abilities. Their extra mana comes after the payment and floats (T-182a).
+  const forMana = new Set(
+    plan.activations.flatMap((act) =>
+      sources.find((s) => s.id === act.source)?.abilities[act.ability]?.tap ? [Number(act.source)] : [],
+    ),
+  );
+  for (const id of live)
+    if (forMana.has(id)) fireTriggers(c, { kind: "tappedForMana", card: id, controller: seat });
   return { cost, tapped: live, sacrificed: sac, life: lose, mana: letters(plan.spent.map((s) => s.type)) };
 }
 
@@ -736,6 +745,7 @@ function checkAbility(
   a: Ability,
   x: number,
   only?: readonly number[],
+  runtime?: AbilityRuntime,
 ): AbilityCheck {
   const t = g.turn as turn.TurnState;
   const reasons: string[] = [];
@@ -756,6 +766,17 @@ function checkAbility(
   if (!v.ok) {
     reasons.push(v.reason);
     cr = v.rule;
+  }
+  // T-182a: a restriction only the runtime knows (a Class's "Level N" needs level N-1, CR 717.2a).
+  let problem: { readonly reason: string; readonly cr: string } | null = null;
+  try {
+    problem = runtime?.activationProblem?.(g, card, a) ?? null;
+  } catch {
+    problem = null;
+  }
+  if (problem) {
+    reasons.push(problem.reason);
+    cr = problem.cr;
   }
   const m = a.kind === "mana" ? a.mana : undefined;
   const parsed = abilityCost(a, x);
@@ -847,7 +868,7 @@ export function activateAbility(c: Ctx, seat: number, intent: ActivateIntent): v
     emit(c, "manual", `${seatName(c.g, seat)} uses ${w.card.face.name} by hand: ${a.text}`, { seat });
     return;
   }
-  const check = checkAbility(c.g, seat, w.card, a, x, intent.payment?.sources);
+  const check = checkAbility(c.g, seat, w.card, a, x, intent.payment?.sources, c.runtime);
   const overridden = rule(
     c,
     check.ok,
@@ -1091,6 +1112,9 @@ function activateMana(c: Ctx, seat: number, card: TableCard, a: Ability, intent:
     `${seatName(c.g, seat)} adds ${units.length > 0 ? units.map((u) => `{${u}}`).join("") : "no mana"} with ${card.face.name}.`,
     { seat, cr: "605.3b" },
   );
+  // CR 605.1b, 605.4a: "whenever … is tapped for mana" triggers resolve right after this one (T-182a).
+  if (m.tap && locate(c.g.table, card.id)?.zone === "battlefield")
+    fireTriggers(c, { kind: "tappedForMana", card: card.id, controller: seat });
 }
 
 // ----------------------------------------------------------------------------------------------- hints
@@ -1233,7 +1257,7 @@ export function abilityHints(
         });
         continue;
       }
-      const check = checkAbility(g, seat, card, a, 0);
+      const check = checkAbility(g, seat, card, a, 0, undefined, runtime);
       const reasons = [...check.reasons];
       const source = sourceFor(g, {
         controller: seat,

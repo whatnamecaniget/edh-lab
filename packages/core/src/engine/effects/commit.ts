@@ -133,6 +133,11 @@ export function commit(
   const entered: number[] = [];
   const left: { card: TableCard; newId: number; to: string; dies: boolean }[] = [];
   const drawn = new Map<number, number>();
+  /** T-182a: discards per player (CR 701.9a), taps (CR 701.26) and counters put (CR 122.6), fired at the end. */
+  const discarded = new Map<number, number[]>();
+  const tapped: number[] = [];
+  const untapped: number[] = [];
+  const countersPut: { card: number; counter: string; amount: number }[] = [];
   const now = turnNumber(g);
   let tokensMade = 0;
   const grouped = new Set<string>();
@@ -187,7 +192,9 @@ export function commit(
         kit,
         g,
         { type: "move", cards: [t], to: { zone: to, ...(to === "battlefield" ? { player: seat } : {}) } },
-        w.zone === "library" ? w.seat : actor,
+        // T-141 moves only cards the actor can see: a card leaves a hand or library as its owner's (T-182a:
+        // Mind Rot's discards were refused as the caster's and the cards silently stayed in hand).
+        w.zone === "library" || w.zone === "hand" ? w.seat : actor,
       );
       if (after === g) continue;
       g = after;
@@ -220,6 +227,14 @@ export function commit(
         });
       } else if (e.cause === "draw" && w.zone === "library") {
         drawn.set(w.card.owner, (drawn.get(w.card.owner) ?? 0) + 1);
+      } else if (e.cause === "discard" && w.zone === "hand" && to === "graveyard" && exists) {
+        discarded.set(w.card.owner, [...(discarded.get(w.card.owner) ?? []), nextId]);
+        lines.push({
+          kind: "discard",
+          text: `${seatName(g, w.card.owner)} discards ${name === "A card" ? "a card" : name}.`,
+          seat: w.card.owner,
+          cr: "701.9a",
+        });
       } else if (to === "battlefield") {
         lines.push({ kind: "enters", text: `${name} enters the battlefield.`, cr: "400.7" });
       } else if (w.zone === "stack" && to === "graveyard" && e.cause !== "resolve") {
@@ -312,7 +327,12 @@ export function commit(
     const w = locate(g.table, t);
     if (w?.zone !== "battlefield") continue;
     const card = w.card;
-    if (o.tapped !== card.tapped) g = safeTable(kit, g, { type: "tap", cards: [t], tapped: o.tapped }, actor);
+    if (o.tapped !== card.tapped) {
+      const was = g;
+      g = safeTable(kit, g, { type: "tap", cards: [t], tapped: o.tapped }, actor);
+      // CR 603.2e: a permanent put onto the battlefield tapped doesn't "become tapped".
+      if (g !== was && !entered.includes(t)) (o.tapped ? tapped : untapped).push(t);
+    }
     const kinds = new Set([...Object.keys(o.counters), ...Object.keys(card.counters)]);
     for (const k of kinds) {
       if (k === "damage" || k === "deathtouch") continue;
@@ -321,7 +341,11 @@ export function commit(
         const f = counterMod(g, before, o, k);
         delta = delta * f.factor + f.plus;
       }
-      if (delta !== 0) g = safeTable(kit, g, { type: "counter", target: { card: t }, kind: k, delta }, actor);
+      if (delta !== 0) {
+        const was = g;
+        g = safeTable(kit, g, { type: "counter", target: { card: t }, kind: k, delta }, actor);
+        if (delta > 0 && g !== was) countersPut.push({ card: t, counter: k, amount: delta });
+      }
     }
     const sameObject = before.objects[id] !== undefined;
     const marked = sameObject ? (info(g, t)?.damage ?? 0) : 0;
@@ -363,6 +387,7 @@ export function commit(
       ...(restrictions.length > 0 ? { restrictions } : {}),
       ...(goadedBy.length > 0 ? { goadedBy } : {}),
       ...(o.regenerationShields ? { regenerationShields: o.regenerationShields, shieldTurn: now } : {}),
+      ...(prev.classLevel !== undefined ? { classLevel: prev.classLevel } : {}),
       // CR 514.2, 613.7: control gained until end of turn goes back in cleanup (runtime endOfTurn) to the
       // controller before the first such change; a later control change without a duration replaces it.
       ...controlNow(
@@ -449,5 +474,9 @@ export function commit(
   }
   for (const [seat, count] of drawn) g = kit.fire(g, { kind: "draw", player: seat, count });
   for (const [seat, delta] of lifeChanges) g = kit.fire(g, { kind: "life", player: seat, delta });
+  for (const [seat, cards] of discarded) g = kit.fire(g, { kind: "discard", player: seat, cards });
+  if (tapped.length > 0) g = kit.fire(g, { kind: "tap", cards: tapped, tapped: true });
+  if (untapped.length > 0) g = kit.fire(g, { kind: "tap", cards: untapped, tapped: false });
+  for (const x of countersPut) g = kit.fire(g, { kind: "counters", ...x });
   return { state: g, ids: tid, lines };
 }

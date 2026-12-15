@@ -12,7 +12,7 @@ import type { TableAction, TableCard, TableState, TableZone } from "../table/typ
 import { PLAYER_ZONES } from "../table/types.ts";
 import { cardData, isPermanentFace, typesOf } from "./cards.ts";
 import { fireTriggers } from "./flow.ts";
-import type { AbilityRuntime, DecisionDraft } from "./runtime.ts";
+import type { AbilityRuntime, DecisionDraft, TriggerEvent } from "./runtime.ts";
 import { targetStillLegal } from "./targets.ts";
 import type {
   Decision,
@@ -120,16 +120,80 @@ export function seatName(g: GameState, seat: number): string {
 
 // ------------------------------------------------------------------------------------------------- table
 
+/** How the engine means a table action (T-182a). */
+export interface TblOptions {
+  /** The permanent is entering tapped: it doesn't "become tapped" (CR 603.2e). */
+  readonly entering?: boolean;
+  /** Cards moved from a hand to the graveyard are discarded (CR 701.9a): cleanup, manual windows. */
+  readonly discard?: boolean;
+}
+
 /** Runs a T-141 action as the engine (`allowed`); a refusal is an engine bug. */
-export function tbl(c: Ctx, action: TableAction, actor: number): void {
+export function tbl(c: Ctx, action: TableAction, actor: number, opts: TblOptions = {}): void {
   markLoyalty(c, action);
   const leaving = leavingBattlefield(c.g, action);
+  const events = tableEvents(c.g, action, actor, opts);
   const nextId = c.g.table.nextId;
   const r = apply(c.g.table, action, actor, { allowed: true });
   if (!r.ok) throw new EngineBug(`table refused ${action.type}: ${r.error}`);
   c.g = { ...c.g, table: r.state };
   c.tableEntries++;
   if (leaving.length > 0 && action.type === "move") firedLeaving(c, leaving, action.to.zone, nextId);
+  for (const e of events) fireTriggers(c, e);
+}
+
+/** Engine pseudo-counters: marked damage and deathtouch by hand (folded into the engine's record). */
+const PSEUDO_COUNTERS: ReadonlySet<string> = new Set(["damage", "deathtouch"]);
+
+/**
+ * T-182a: what a table action does that may trigger abilities besides zone changes (CR 603.2), read before it
+ * applies: permanents becoming tapped or untapped (CR 701.26), counters put on a permanent (CR 122.6), discards
+ * (CR 701.9a, with `discard`) and, in a manual window (`byHand`), a whole library looked at: a search (CR 701.23a).
+ */
+function tableEvents(
+  g: GameState,
+  action: TableAction,
+  actor: number,
+  opts: TblOptions & { readonly byHand?: boolean },
+): TriggerEvent[] {
+  if (!g.turn || g.ruleMode === "off") return [];
+  switch (action.type) {
+    case "tap": {
+      if (opts.entering || !Array.isArray(action.cards)) return [];
+      const cards = [...new Set(action.cards as readonly number[])].filter((id) => {
+        const w = locate(g.table, id);
+        return w?.zone === "battlefield" && w.card.tapped !== action.tapped;
+      });
+      return cards.length > 0 ? [{ kind: "tap", cards, tapped: action.tapped }] : [];
+    }
+    case "counter": {
+      const t = action.target as { card?: unknown } | undefined;
+      if (typeof t?.card !== "number" || !(action.delta > 0) || PSEUDO_COUNTERS.has(action.kind)) return [];
+      if (locate(g.table, t.card)?.zone !== "battlefield") return [];
+      return [{ kind: "counters", card: t.card, counter: action.kind, amount: action.delta }];
+    }
+    case "move": {
+      if (!opts.discard || action.to.zone !== "graveyard") return [];
+      const bySeat = new Map<number, number[]>();
+      for (const m of movedCards(g, action))
+        if (m.from === "hand" && m.newId > 0) bySeat.set(m.seat, [...(bySeat.get(m.seat) ?? []), m.newId]);
+      return [...bySeat].map(([player, cards]) => ({
+        kind: "discard" as const,
+        player,
+        cards,
+        ...(opts.byHand ? { byHand: true } : {}),
+      }));
+    }
+    case "look": {
+      if (!opts.byHand || action.count !== "all") return [];
+      const library = action.player ?? actor;
+      return Number.isInteger(library) && isLiving(g, library)
+        ? [{ kind: "search", player: actor, library }]
+        : [];
+    }
+    default:
+      return [];
+  }
 }
 
 /**
@@ -139,9 +203,12 @@ export function tbl(c: Ctx, action: TableAction, actor: number): void {
  */
 export function triggersAround(c: Ctx, action: TableAction): () => void {
   const leaving = leavingBattlefield(c.g, action);
+  // T-182a: taps, counters, discards and searches done by hand trigger too.
+  const events = tableEvents(c.g, action, c.actor, { discard: true, byHand: true });
   const nextId = c.g.table.nextId;
   const before = new Set(battlefield(c.g.table).map((card) => card.id));
   return () => {
+    for (const e of events) fireTriggers(c, e);
     if (action.type !== "move") return;
     if (leaving.length > 0) firedLeaving(c, leaving, action.to.zone, nextId);
     if (action.to.zone !== "battlefield" || !c.g.turn || c.g.ruleMode === "off") return;
@@ -165,11 +232,13 @@ function markLoyalty(c: Ctx, action: TableAction): void {
   setInfo(c, t.card, { hadLoyalty: true });
 }
 
-/** Permanents a move takes off the battlefield (for leaves-the-battlefield triggers, CR 603.6c; T-172). */
-function leavingBattlefield(g: GameState, action: TableAction): { card: TableCard; newId: number }[] {
-  if (action.type !== "move" || !Array.isArray(action.cards) || action.to.zone === "battlefield") return [];
-  if (!g.turn || g.ruleMode === "off") return [];
-  const out: { card: TableCard; newId: number }[] = [];
+/** The cards a move takes, where from, and their ids afterwards (-1: no longer followed). */
+function movedCards(
+  g: GameState,
+  action: TableAction & { type: "move" },
+): { card: TableCard; from: TableZone; seat: number; newId: number }[] {
+  if (!Array.isArray(action.cards)) return [];
+  const out: { card: TableCard; from: TableZone; seat: number; newId: number }[] = [];
   // T-141 numbers the moved cards in order (CR 400.7); tokens leaving the battlefield cease to exist (CR 111.7).
   let next = g.table.nextId;
   for (const id of action.cards as readonly number[]) {
@@ -177,9 +246,18 @@ function leavingBattlefield(g: GameState, action: TableAction): { card: TableCar
     if (!w) continue;
     const changes = w.zone !== action.to.zone;
     const newId = !changes ? id : w.card.token || action.to.zone === "library" ? -1 : next++;
-    if (w.zone === "battlefield") out.push({ card: w.card, newId });
+    out.push({ card: w.card, from: w.zone, seat: w.seat, newId });
   }
   return out;
+}
+
+/** Permanents a move takes off the battlefield (for leaves-the-battlefield triggers, CR 603.6c; T-172). */
+function leavingBattlefield(g: GameState, action: TableAction): { card: TableCard; newId: number }[] {
+  if (action.type !== "move" || action.to.zone === "battlefield") return [];
+  if (!g.turn || g.ruleMode === "off") return [];
+  return movedCards(g, action)
+    .filter((m) => m.from === "battlefield")
+    .map((m) => ({ card: m.card, newId: m.newId }));
 }
 
 function firedLeaving(

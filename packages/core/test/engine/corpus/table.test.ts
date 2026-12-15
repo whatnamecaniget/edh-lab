@@ -290,7 +290,7 @@ describe("corpus: multiplayer", () => {
     expect((s.runtimeData as { monarch?: string } | undefined)?.monarch).toBe("p0");
   });
 
-  it("CR 726.2: the monarch's end-step draw is put on the stack as a reminder resolved by hand", () => {
+  it("CR 726.2: the monarch draws a card at the beginning of their end step (automated, T-182a)", () => {
     let s = board([
       W({ hand: ["Palace Jailer"], battlefield: ["Plains", "Plains", "Plains", "Plains"], autoPass: false }),
       R(),
@@ -308,9 +308,8 @@ describe("corpus: multiplayer", () => {
     const before = hand(s, 0).length;
     s = toStep(s, "end", 0);
     s = resolveAll(s);
-    const drew = hand(s, 0).length === before + 1;
-    const reminded = manuals(s).some((d) => d.kind === "manual" && /726\.2/.test(d.text));
-    expect(drew || reminded).toBe(true);
+    expect(hand(s, 0).length).toBe(before + 1);
+    expect(manuals(s).filter((d) => d.kind === "manual" && /726\.2/.test(d.text))).toEqual([]);
   });
 });
 

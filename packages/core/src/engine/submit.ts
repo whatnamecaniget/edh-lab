@@ -448,8 +448,9 @@ function answerDecision(c: Ctx, id: string, answer: DecisionAnswer): void {
         refuse("decision", `Choose exactly ${d.count} different card(s) from your hand.`, "514.1");
       dropDecision(c, d.id);
       const names = ids.map((x) => hand.find((h) => h.id === x)?.face.name ?? "a card");
-      tbl(c, { type: "move", cards: ids, to: { zone: "graveyard" } }, seat);
       emit(c, "discard", `${seatName(c.g, seat)} discards ${names.join(", ")}.`, { seat, cr: "514.1" });
+      // CR 701.9a: a discard that may trigger abilities (Megrim, Waste Not; T-182a).
+      tbl(c, { type: "move", cards: ids, to: { zone: "graveyard" } }, seat, { discard: true });
       return;
     }
     case "orderTriggers": {

@@ -1,6 +1,6 @@
 /** One seeded random-legal-play game with invariants after every step (the fuzz harness). */
 
-import type { GameState } from "../../src/engine/index.ts";
+import type { GameSeatInput, GameState } from "../../src/engine/index.ts";
 import * as engine from "../../src/engine/index.ts";
 import { concreteIntents, createRng } from "./bot.ts";
 import { seat } from "./helpers.ts";
@@ -28,13 +28,16 @@ export async function playGame(
   seed: number,
   mode: engine.RuleMode = "strict",
   runtime?: engine.AbilityRuntime,
+  /** Custom seats instead of the four fixture decks (deck validation skipped; T-182a events fuzz). */
+  seats?: readonly GameSeatInput[],
 ): Promise<GameStats> {
   const rng = createRng(seed * 7919 + 1);
   const order = [0, 1, 2, 3].sort(() => 0).map((_, i) => (i + seed) % 4);
-  const r = engine.createGame(
-    order.map((d) => seat(d, `Bot${d}`)),
-    { seed, ruleMode: mode },
-  );
+  const r = engine.createGame(seats ? [...seats] : order.map((d) => seat(d, `Bot${d}`)), {
+    seed,
+    ruleMode: mode,
+    ...(seats ? { skipDeckValidation: true } : {}),
+  });
   if (!r.ok) throw new Error(r.errors.join("; "));
   let s: GameState = r.state;
   const initial = ownedCounts(s);

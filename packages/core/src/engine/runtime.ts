@@ -125,7 +125,34 @@ export type TriggerEvent =
       readonly blocks: readonly { readonly card: number; readonly attackers: readonly number[] }[];
     }
   /** A player gained (delta > 0) or lost life (CR 119.3, 119.4; triggers: 119.9; T-180). */
-  | { readonly kind: "life"; readonly player: number; readonly delta: number };
+  | { readonly kind: "life"; readonly player: number; readonly delta: number }
+  /**
+   * A player discarded cards (CR 701.9a; T-182a): `cards` are their new ids in the graveyard. `byHand`: moved
+   * from the hand to the graveyard in a manual window (it may have been cycling, CR 702.29c).
+   */
+  | {
+      readonly kind: "discard";
+      readonly player: number;
+      readonly cards: readonly number[];
+      readonly byHand?: boolean;
+    }
+  /** A player searched a library (CR 701.23a; T-182a). */
+  | { readonly kind: "search"; readonly player: number; readonly library: number }
+  /**
+   * Permanents became tapped or untapped (CR 701.26; T-182a). Entering tapped isn't becoming tapped (CR 603.2e).
+   */
+  | { readonly kind: "tap"; readonly cards: readonly number[]; readonly tapped: boolean }
+  /** A permanent was tapped to activate a mana ability (CR 605.1b; T-182a). */
+  | { readonly kind: "tappedForMana"; readonly card: number; readonly controller: number }
+  /** Counters were put on a permanent, entering with them included (CR 122.6; T-182a). */
+  | { readonly kind: "counters"; readonly card: number; readonly counter: string; readonly amount: number }
+  /** A Class's level became `level` (CR 717.2a; T-182a). */
+  | {
+      readonly kind: "classLevel";
+      readonly card: number;
+      readonly controller: number;
+      readonly level: number;
+    };
 
 /** A triggered ability that triggered (CR 603.2); it waits, is ordered (603.3b), gets targets (603.3d). */
 export interface TriggerInstance {
@@ -137,6 +164,11 @@ export interface TriggerInstance {
   readonly targets?: readonly TargetSpec[];
   /** Plain JSON the runtime gets back on resolution as `StackDetail.data` (T-172). */
   readonly data?: unknown;
+  /**
+   * A triggered mana ability (CR 605.1b): it doesn't go on the stack but resolves at once, right after the mana
+   * ability that triggered it (CR 605.4a; T-182a).
+   */
+  readonly manaAbility?: boolean;
 }
 
 export interface AbilityRuntime {
@@ -159,6 +191,15 @@ export interface AbilityRuntime {
    * control gained until end of turn goes back. Returns the state with them undone.
    */
   endOfTurn?(state: GameState, kit: RuntimeKit): GameState;
+  /**
+   * Optional (T-182a): a restriction on activating this ability that only the runtime knows (a Class's
+   * "Level N" needs level N-1, CR 717.2a). Null when it may be activated.
+   */
+  activationProblem?(
+    state: GameState,
+    card: TableCard,
+    ability: Ability,
+  ): { readonly reason: string; readonly cr: string } | null;
 }
 
 const LOYALTY = /^([+−-]?)(\d+|X)$/;
@@ -215,7 +256,9 @@ export function defaultAbilities(card: CompactCard, face: number): readonly Abil
     const cost = selfCost(rawCost, name);
     const loyalty = planeswalker ? LOYALTY.exec(cost.trim()) : null;
     const unparsed = a.unparsed.length > 0;
-    const sorcery = equip || /activate only as a sorcery/i.test(a.text);
+    // CR 717.2a: a class level bar ("{2}{U}: Level 2") is activated only as a sorcery.
+    const classLevel = /^Level \d+$/.test(a.text.trim()) && /\bClass\b/.test(card.type);
+    const sorcery = equip || classLevel || /activate only as a sorcery/i.test(a.text);
     const once = /activate only once each turn/i.test(a.text);
     const base = {
       index: out.length,
