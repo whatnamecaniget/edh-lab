@@ -226,7 +226,11 @@ export function entersWithChoice(card: CompactCard, face: number): string | null
       (l) =>
         /^(?:~|this [a-z]+(?: [a-z]+)?) enters with\b/i.test(l) ||
         /^as (?:~|this [a-z]+(?: [a-z]+)?) enters\b/i.test(l) ||
-        /^(?:~|this [a-z]+(?: [a-z]+)?) enters as a copy\b/i.test(l),
+        /^(?:~|this [a-z]+(?: [a-z]+)?) enters as a copy\b/i.test(l) ||
+        // T-180: Clone ("You may have ~ enter as a copy of …") and Auras that steal ("You control enchanted
+        // creature.", CR 613.1b) are left to the players instead of a silent 0/0 or no control change.
+        /\benters? as a copy of\b/i.test(l) ||
+        /^you control enchanted\b/i.test(l),
     );
     return line ?? null;
   });

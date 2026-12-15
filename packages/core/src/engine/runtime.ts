@@ -146,6 +146,11 @@ export interface AbilityRuntime {
   answer?(state: GameState, decision: Decision, answer: DecisionAnswer, kit: RuntimeKit): Resolution | null;
   /** Optional (T-172): continuous effects for the current board (CR 613), recomputed as the board changes. */
   continuous?(state: GameState): ContinuousMods | undefined;
+  /**
+   * Optional (T-180): "until end of turn" effects the runtime keeps end in the cleanup step (CR 514.2), e.g.
+   * control gained until end of turn goes back. Returns the state with them undone.
+   */
+  endOfTurn?(state: GameState, kit: RuntimeKit): GameState;
 }
 
 const LOYALTY = /^([+−-]?)(\d+|X)$/;

@@ -380,6 +380,15 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       const step = STEP[event.step];
       if (!step) return [];
       const active = pid(event.active);
+      // CR 726.2: the monarch draws a card at the beginning of their end step. The engine has no monarch
+      // trigger of its own: a reminder on the stack resolves by hand (T-180).
+      if (event.step === "end" && readData(g).monarch === active && isLiving(g, event.active))
+        out.push({
+          controller: event.active,
+          source: -1,
+          name: "The monarch",
+          text: "At the beginning of the monarch's end step, that player draws a card (CR 726.2).",
+        });
       for (const src of sources)
         consider(src, { triggerPlayer: active }, (t) =>
           t.kind === "Step" && t.step === step && relation(t.whose, src.self.controller, active) ? 1 : 0,

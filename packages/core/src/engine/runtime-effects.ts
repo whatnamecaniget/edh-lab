@@ -534,6 +534,28 @@ export const effectsRuntime: AbilityRuntime = {
   resolve,
   triggersFor,
   continuous: continuousMods,
+  endOfTurn(state, kit) {
+    // CR 514.2: "gain control … until end of turn" ends: each such permanent goes back to its controller.
+    const data = readData(state);
+    let g = state;
+    const objects = { ...data.objects };
+    let changed = false;
+    for (const [key, st] of Object.entries(data.objects)) {
+      if (st.controlRevertsTo === undefined) continue;
+      const { controlRevertsTo: back, ...rest } = st;
+      if (Object.keys(rest).length > 0) objects[key] = rest;
+      else delete objects[key];
+      changed = true;
+      const w = locate(g.table, Number(key));
+      if (w?.zone !== "battlefield" || w.card.controller === back || g.left[back] !== null) continue;
+      g = kit.table(
+        g,
+        { type: "move", cards: [Number(key)], to: { zone: "battlefield", player: back } },
+        back,
+      );
+    }
+    return changed ? writeData(g, { ...readData(g), objects }) : g;
+  },
   answer(state, decision, answer, kit) {
     const stackId = decision.kind === "effect" || decision.kind === "manual" ? decision.stack : undefined;
     if (!stackId) return null;

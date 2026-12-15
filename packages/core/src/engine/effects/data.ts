@@ -21,6 +21,8 @@ export interface ObjectState {
   readonly goadedBy?: readonly string[];
   readonly regenerationShields?: number;
   readonly shieldTurn?: number;
+  /** Control gained "until end of turn" (Act of Treason): the seat it goes back to in cleanup (CR 514.2). */
+  readonly controlRevertsTo?: number;
 }
 
 /** What prompts need to know about the whole ability: "put one of them" (exact picks), a public reveal. */

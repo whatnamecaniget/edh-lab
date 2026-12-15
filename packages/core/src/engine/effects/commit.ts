@@ -344,6 +344,12 @@ export function commit(
       ...(restrictions.length > 0 ? { restrictions } : {}),
       ...(goadedBy.length > 0 ? { goadedBy } : {}),
       ...(o.regenerationShields ? { regenerationShields: o.regenerationShields, shieldTurn: now } : {}),
+      // CR 514.2: control gained until end of turn goes back in cleanup (runtime endOfTurn).
+      ...(o.controlRevertsTo !== undefined
+        ? { controlRevertsTo: seatOf(o.controlRevertsTo) }
+        : prev.controlRevertsTo !== undefined
+          ? { controlRevertsTo: prev.controlRevertsTo }
+          : {}),
     };
     if (Object.keys(st).length > 0) objects[String(t)] = st;
     else delete objects[String(t)];

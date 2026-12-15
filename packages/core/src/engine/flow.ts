@@ -528,6 +528,13 @@ function cleanupStep(c: Ctx, a: { player: string; maxHandSize: number | null }):
     return false;
   }
   clearDamage(c);
+  if (c.runtime.endOfTurn) {
+    try {
+      c.g = c.runtime.endOfTurn(c.g, makeKit(c));
+    } catch {
+      // A runtime failure leaves the effect to the players (like a failed resolution).
+    }
+  }
   let did = false;
   for (let i = 0; i < 100 && checkSba(c); i++) did = true;
   runTurn(c, (t) => turn.finishCleanup(t, { stateBasedActions: did }, turnCtx(c)));
