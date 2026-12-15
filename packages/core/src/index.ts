@@ -6,6 +6,7 @@ export * from "./collection/index.ts";
 export * from "./colour.ts";
 export * from "./commander.ts";
 export * from "./deck.ts";
+export * as engine from "./engine/index.ts";
 export * from "./gauntlet/index.ts";
 export * from "./guide/index.ts";
 export * from "./matchup/index.ts";

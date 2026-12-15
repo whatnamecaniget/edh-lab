@@ -1,0 +1,558 @@
+/**
+ * Types of the rules engine (T-171): the authoritative game state of the shared pod table, the intents players
+ * send, the decisions the engine waits for, the events it logs and the views it sends each seat.
+ *
+ * Everything here is plain JSON: the host stores the state in IndexedDB and sends each seat only its view.
+ */
+import type { CompactCard } from "../card.ts";
+import type * as Mana from "../rules/mana/types.ts";
+import type { GameSetup } from "../rules/setup/types.ts";
+import type { TargetSpec } from "../rules/targeting/types.ts";
+import type { TurnState } from "../rules/turn/types.ts";
+import type { CardView, TableAction, TableState, TableView } from "../table/types.ts";
+
+/**
+ * - strict: illegal intents are refused with a message and a CR number.
+ * - assist: illegal intents come back as a warning (`confirmable: true`); sent again with `confirm: true` they
+ *   go through and the log marks them as an override.
+ * - off: the pure table (T-141): only manual table actions, concede and undo.
+ */
+export type RuleMode = "strict" | "assist" | "off";
+
+/** One card of a deck: the real card data plus the printing to show (Scryfall `id`). */
+export interface GameCardInput {
+  readonly card: CompactCard;
+  readonly printingId?: string;
+  /** Copies (basic lands); default 1. */
+  readonly qty?: number;
+}
+
+export interface GameSeatInput {
+  readonly name: string;
+  /** One commander, or two with partner / background. */
+  readonly commanders: readonly GameCardInput[];
+  /** The 99 (or 98). */
+  readonly cards: readonly GameCardInput[];
+}
+
+export interface CreateGameOptions {
+  readonly seed: number;
+  readonly ruleMode?: RuleMode;
+  /** Seat that takes the first turn; otherwise chosen from the seed (CR 103.1). */
+  readonly startingSeat?: number;
+  /** Skip the Commander deck check (tests, house rules). */
+  readonly skipDeckValidation?: boolean;
+}
+
+export type CreateGameResult =
+  | { readonly ok: true; readonly state: GameState }
+  | { readonly ok: false; readonly errors: readonly string[] };
+
+/** A target a player names: a player (seat), a card or permanent (table id), or a stack object. */
+export type TargetChoice =
+  | { readonly player: number }
+  | { readonly card: number }
+  | { readonly stack: string };
+
+/** Targets per target spec id ("t0", "t1", ... as the targeting parser numbers them). */
+export type TargetChoices = Readonly<Record<string, readonly TargetChoice[]>>;
+
+export type ManaLetter = "W" | "U" | "B" | "R" | "G" | "C";
+
+/** Explicit payment: only these permanents may be tapped or used (the solver still picks colours). */
+export interface PaymentChoice {
+  readonly sources: readonly number[];
+}
+
+export type AttackTargetChoice = { readonly player: number } | { readonly planeswalker: number };
+
+export interface DamageAssignmentChoice {
+  readonly target: { readonly card: number } | { readonly player: number };
+  readonly amount: number;
+}
+
+/** What a player sends. The actor comes from the connection, never from here. */
+export type Intent = IntentBody & { readonly confirm?: boolean };
+
+export type IntentBody =
+  | { readonly type: "keepHand"; readonly bottom?: readonly number[] }
+  | { readonly type: "mulligan" }
+  | { readonly type: "pregameAction"; readonly play: readonly { card: number; exile?: readonly number[] }[] }
+  | { readonly type: "playLand"; readonly card: number; readonly face?: number }
+  | {
+      readonly type: "castSpell";
+      readonly card: number;
+      readonly from?: "hand" | "command";
+      readonly face?: number;
+      readonly targets?: TargetChoices;
+      readonly modes?: readonly number[];
+      readonly x?: number;
+      readonly kicked?: number;
+      readonly payment?: PaymentChoice;
+      readonly alternativeCost?: boolean;
+      readonly faceDown?: boolean;
+    }
+  | {
+      readonly type: "activateAbility";
+      readonly card: number;
+      readonly ability: number;
+      readonly targets?: TargetChoices;
+      readonly x?: number;
+      readonly payment?: PaymentChoice;
+      /** Mana types for "add one mana of any color" style abilities, in order. */
+      readonly mana?: readonly ManaLetter[];
+    }
+  | { readonly type: "passPriority" }
+  | {
+      readonly type: "declareAttackers";
+      readonly attackers: readonly { card: number; target: AttackTargetChoice }[];
+    }
+  | {
+      readonly type: "declareBlockers";
+      readonly blockers: readonly { card: number; attackers: readonly number[] }[];
+    }
+  | {
+      readonly type: "assignCombatDamage";
+      readonly assignments: Readonly<Record<string, readonly DamageAssignmentChoice[]>>;
+    }
+  | { readonly type: "answerDecision"; readonly decision: string; readonly answer: DecisionAnswer }
+  | { readonly type: "manual"; readonly action: TableAction }
+  | { readonly type: "requestManual"; readonly reason?: string }
+  | { readonly type: "concede" }
+  | { readonly type: "requestUndo" }
+  | { readonly type: "answerUndo"; readonly accept: boolean }
+  /** The requester withdraws their undo request. */
+  | { readonly type: "cancelUndo" }
+  /**
+   * A seat that can't vote (disconnected, skipped) abstains, which declines the request. Only the host session
+   * may send it: `submit` refuses it unless `SubmitOptions.host` is true (never set it for a relayed message).
+   */
+  | { readonly type: "abstainUndo"; readonly seat: number }
+  | { readonly type: "setAutoPass"; readonly on: boolean; readonly stops?: Partial<AutoPassStops> }
+  /** Stop at this seat's next priority whatever the auto-pass settings (to reach manual or unread actions). */
+  | { readonly type: "holdPriority" };
+
+/**
+ * Where auto-pass stops for a seat (when it is on). A stop happens only at one of these points and only if the
+ * seat has something to do there (a land, a castable spell, an activatable ability).
+ */
+export interface AutoPassStops {
+  /** Your own main phases. Default on. */
+  readonly ownMain: boolean;
+  /** Something is on the stack (a spell or ability to respond to). Default on. */
+  readonly stack: boolean;
+  /** An opponent's end step. Default on. */
+  readonly opponentEndStep: boolean;
+  /** The declare attackers step of any combat with attackers. Default on. */
+  readonly attackers: boolean;
+  /** Every priority while you have something castable (the old behaviour). Default off. */
+  readonly always: boolean;
+  /** Abilities the engine can't read (resolved by hand) count as something to do. Default on. */
+  readonly manualOptions: boolean;
+}
+
+export const DEFAULT_STOPS: AutoPassStops = {
+  ownMain: true,
+  stack: true,
+  opponentEndStep: true,
+  attackers: true,
+  always: false,
+  manualOptions: true,
+};
+
+export type IntentType = IntentBody["type"];
+
+export type DecisionAnswer =
+  | { readonly done: true }
+  | { readonly keep: number }
+  | { readonly move: boolean }
+  | { readonly cards: readonly number[] }
+  | { readonly order: readonly string[] }
+  | { readonly targets: TargetChoices }
+  | { readonly auto: true }
+  | { readonly assignments: Readonly<Record<string, readonly DamageAssignmentChoice[]>> };
+
+/** Why a manual-resolution window is open. */
+export type ManualReason =
+  /** A spell or ability resolves and its text isn't automated. */
+  | "resolve"
+  /** A cost the engine can't pay by itself (sacrifice a creature, discard, an alternative cost). */
+  | "cost"
+  /** A permanent entered with a choice or replacement the engine doesn't model ("enters tapped unless"). */
+  | "enter"
+  /** The player asked for one (the "resolve manually" button). */
+  | "request";
+
+interface DecisionBase {
+  readonly id: string;
+  /** The seat that must decide. */
+  readonly seat: number;
+  readonly cr?: string;
+  /** Short plain-English prompt. Never names a card the other seats can't see. */
+  readonly title: string;
+}
+
+export type Decision =
+  | (DecisionBase & {
+      readonly kind: "manual";
+      readonly reason: ManualReason;
+      /** The rules text to carry out by hand. */
+      readonly text: string;
+      readonly card?: { readonly id: number; readonly name: string };
+      readonly stack?: string;
+      readonly targets?: TargetChoices;
+    })
+  | (DecisionBase & { readonly kind: "legend"; readonly name: string; readonly options: readonly number[] })
+  | (DecisionBase & {
+      readonly kind: "commanderZone";
+      readonly card: number;
+      readonly from: "graveyard" | "exile";
+    })
+  | (DecisionBase & { readonly kind: "discard"; readonly count: number })
+  | (DecisionBase & {
+      readonly kind: "orderTriggers";
+      readonly triggers: readonly { readonly id: string; readonly name: string }[];
+    })
+  | (DecisionBase & {
+      readonly kind: "triggerTargets";
+      readonly stack: string;
+      readonly specs: readonly TargetSpecHint[];
+    })
+  | (DecisionBase & {
+      readonly kind: "combatDamage";
+      readonly step: "first-strike" | "regular";
+      readonly attackers: readonly {
+        readonly card: number;
+        readonly power: number;
+        readonly blockers: readonly number[];
+        readonly trample: boolean;
+        readonly suggested: readonly DamageAssignmentChoice[];
+      }[];
+    });
+
+export type DecisionKind = Decision["kind"];
+
+/** A target spec with every legal choice right now (for the UI and for validation hints). */
+export interface TargetSpecHint {
+  readonly id: string;
+  readonly text: string;
+  readonly min: number;
+  readonly max: number | null;
+  readonly candidates: readonly TargetChoice[];
+}
+
+/** One line of the game log. Text is public: it never names a card hidden from any seat. */
+export interface GameEvent {
+  readonly seq: number;
+  readonly turn: number;
+  readonly kind: string;
+  readonly text: string;
+  readonly seat?: number;
+  readonly cr?: string;
+  /** An assist-mode override or a manual table action. */
+  readonly override?: boolean;
+}
+
+/** How a spell or ability on the stack was put there (turn module ids, "s12"). */
+export interface StackDetail {
+  readonly id: string;
+  readonly kind: "spell" | "ability";
+  readonly abilityKind?: "activated" | "triggered" | "loyalty";
+  /** Spell: its card on the table stack. Ability: the permanent or card it comes from. */
+  readonly card: number;
+  readonly oracleId: string;
+  readonly controller: number;
+  readonly name: string;
+  readonly text: string;
+  readonly face: number;
+  readonly ability?: number;
+  readonly targets: TargetChoices;
+  readonly modes: readonly number[];
+  readonly x: number;
+  readonly kicked: number;
+  readonly from: "hand" | "command" | "battlefield" | "trigger" | "other";
+  readonly commander: boolean;
+  /** How it resolves: a permanent entering, a known engine effect, or by hand. */
+  readonly effect: "permanent" | "manual" | "equip" | "attach";
+  readonly payment?: PaymentRecord;
+  readonly override?: boolean;
+  /** Abilities and triggers: the target specs they were announced with (expanded). */
+  readonly specs?: readonly TargetSpec[];
+}
+
+export interface PaymentRecord {
+  readonly cost: string;
+  readonly tapped: readonly number[];
+  readonly sacrificed: readonly number[];
+  readonly life: number;
+  readonly mana: readonly ManaLetter[];
+}
+
+/** Engine-only facts about a permanent (the table has no room for them). Keyed by table card id. */
+export interface PermanentInfo {
+  readonly controller: number;
+  /** Tick at which it came under this controller (summoning sickness, CR 302.6). */
+  readonly since: number;
+  /** Face up (0 = front; MDFC back face played, transformed). */
+  readonly face: number;
+  /** Damage marked this turn (CR 120.3e). */
+  readonly damage: number;
+  /** Dealt damage by a deathtouch source since the last SBA check (CR 704.5h). */
+  readonly deathtouched: boolean;
+}
+
+export interface CombatRecord {
+  readonly attacks: readonly { readonly card: number; readonly target: AttackTargetChoice }[];
+  readonly blocks: readonly { readonly card: number; readonly attackers: readonly number[] }[];
+  /** CR 510.4: creatures that dealt first-strike damage. */
+  readonly firstStrikeDealers: readonly number[];
+  /** A damage step waiting for the attacking player's division (CR 510.1c). */
+  readonly pendingStep: "first-strike" | "regular" | null;
+}
+
+export interface UndoEntry {
+  readonly actor: number;
+  readonly label: string;
+  /** T-141 undo entries the step added (taken back one by one). */
+  readonly tableEntries: number;
+  readonly tableTurn: number;
+  readonly tableActive: number;
+  readonly snapshot: GameSnapshot;
+}
+
+/** Everything but the table, the card data, the log and the undo machinery. */
+export type GameSnapshot = Omit<GameState, "table" | "cards" | "log" | "history" | "undoRequest" | "seq">;
+
+export interface UndoRequest {
+  readonly by: number;
+  readonly label: string;
+  readonly approvals: readonly number[];
+}
+
+export interface GameResult {
+  readonly winner: number | null;
+  readonly reason: string;
+}
+
+export interface LeftInfo {
+  readonly reason: "life" | "empty-library" | "poison" | "commander-damage" | "conceded";
+  readonly turn: number;
+  readonly cr: string;
+}
+
+export interface GameState {
+  readonly v: 1;
+  readonly ruleMode: RuleMode;
+  readonly seed: number;
+  readonly phase: "setup" | "playing" | "ended";
+  readonly names: readonly string[];
+  /** Mulligans and opening-hand actions (T-164); null once the game has started. */
+  readonly setup: GameSetup | null;
+  /** During setup: table card id → setup card id. */
+  readonly setupIds: Readonly<Record<string, string>>;
+  readonly table: TableState;
+  /** Turn structure, priority and the stack (T-161); null during setup. */
+  readonly turn: TurnState | null;
+  /** Card data for every card in the game, by oracle id. */
+  readonly cards: Readonly<Record<string, CompactCard>>;
+  /** Printing ids by "seat:oracleId". */
+  readonly printings: Readonly<Record<string, string>>;
+  readonly permanents: Readonly<Record<string, PermanentInfo>>;
+  readonly stack: Readonly<Record<string, StackDetail>>;
+  /** First come, first decided. */
+  readonly decisions: readonly Decision[];
+  readonly combat: CombatRecord | null;
+  /** Floating mana per seat (CR 106.4). */
+  readonly pools: readonly Mana.ManaPoolState[];
+  readonly autoPass: readonly boolean[];
+  /** Per seat: where auto-pass stops (missing in older states: DEFAULT_STOPS). */
+  readonly autoPassStops?: readonly AutoPassStops[];
+  /** Per seat: stop at the next priority regardless (holdPriority). */
+  readonly holds?: readonly boolean[];
+  readonly left: readonly (LeftInfo | null)[];
+  readonly result: GameResult | null;
+  /** Monotonic counter used as a timestamp. */
+  readonly tick: number;
+  /** Tick at which each seat's most recent turn began (CR 302.6). */
+  readonly turnStarts: readonly (number | null)[];
+  /** Commander card ids in graveyards or exile at the last SBA check (CR 903.9a "since the last check"). */
+  readonly commandersSeen: readonly number[];
+  readonly nextDecision: number;
+  readonly seq: number;
+  readonly log: readonly GameEvent[];
+  readonly history: readonly UndoEntry[];
+  readonly undoRequest: UndoRequest | null;
+}
+
+export interface EngineError {
+  readonly code: EngineErrorCode;
+  readonly message: string;
+  readonly cr?: string;
+  /** assist mode: send the intent again with `confirm: true` to override. */
+  readonly confirmable?: boolean;
+}
+
+export const ENGINE_ERRORS = [
+  "bad-intent",
+  "not-seated",
+  "left-game",
+  "game-over",
+  "not-now",
+  "no-card",
+  "wrong-zone",
+  "not-yours",
+  "no-priority",
+  "timing",
+  "land-drop",
+  "cost",
+  "target",
+  "mode",
+  "attack",
+  "block",
+  "damage",
+  "decision",
+  "not-automated",
+  "manual-only",
+  "undo",
+  "table",
+  "internal",
+] as const;
+export type EngineErrorCode = (typeof ENGINE_ERRORS)[number];
+
+export type SubmitResult =
+  | { readonly ok: true; readonly state: GameState; readonly events: readonly GameEvent[] }
+  | { readonly ok: false; readonly error: EngineError };
+
+// ---------------------------------------------------------------------------------------------------- views
+
+export interface StackItemView {
+  readonly id: string;
+  /** The object is resolving right now (a manual window may be open for it). */
+  readonly resolving: boolean;
+  readonly kind: "spell" | "ability";
+  readonly controller: number;
+  readonly name: string;
+  readonly text: string;
+  readonly card: CardView | null;
+  readonly source: number;
+  readonly targets: TargetChoices;
+  readonly x: number;
+}
+
+export interface TurnView {
+  readonly number: number;
+  readonly active: number;
+  readonly phase: string;
+  readonly step: string;
+  readonly priority: number | null;
+  readonly landsPlayed: number;
+  readonly extra: boolean;
+}
+
+export interface DecisionView {
+  readonly id: string;
+  readonly seat: number;
+  readonly kind: DecisionKind;
+  readonly title: string;
+  readonly cr?: string;
+  /** The full decision, only in the deciding seat's own view (manual windows are public). */
+  readonly detail: Decision | null;
+}
+
+export interface CastHint {
+  readonly card: number;
+  readonly from: "hand" | "command";
+  readonly face: number;
+  readonly name: string;
+  readonly cost: string;
+  readonly castable: boolean;
+  readonly reasons: readonly string[];
+  readonly targets: readonly TargetSpecHint[];
+  /** Mode choice (CR 700.2), when the spell is modal. */
+  readonly modes?: {
+    readonly min: number;
+    readonly max: number;
+    readonly texts: readonly string[];
+    /** Target specs (with legal choices) of each mode on its own. */
+    readonly targets: readonly (readonly TargetSpecHint[])[];
+    /** Modes that have legal targets now (CR 700.2a). */
+    readonly legal: readonly number[];
+  };
+  readonly hasX: boolean;
+  /** Permanents auto-pay would tap. */
+  readonly preview: readonly number[];
+}
+
+export interface AbilityHint {
+  readonly card: number;
+  readonly ability: number;
+  readonly kind: "mana" | "loyalty" | "activated" | "manual";
+  readonly text: string;
+  /** The cost before the colon ("+1", "{2}, {T}"). */
+  readonly cost: string;
+  readonly activatable: boolean;
+  readonly reasons: readonly string[];
+  readonly targets: readonly TargetSpecHint[];
+  readonly hasX: boolean;
+}
+
+export interface LegalIntents {
+  readonly seat: number;
+  /** The seat must do something before the game can go on. */
+  readonly mustAct: boolean;
+  readonly setup: {
+    readonly mulligan: boolean;
+    readonly keep: boolean;
+    readonly bottom: number;
+    readonly pregame: readonly { readonly card: number; readonly name: string; readonly exile: number }[];
+  } | null;
+  readonly pass: boolean;
+  readonly lands: readonly { readonly card: number; readonly face: number; readonly name: string }[];
+  readonly casts: readonly CastHint[];
+  readonly abilities: readonly AbilityHint[];
+  readonly attack: {
+    readonly candidates: readonly {
+      readonly card: number;
+      readonly targets: readonly AttackTargetChoice[];
+    }[];
+  } | null;
+  readonly block: {
+    readonly candidates: readonly { readonly card: number; readonly attackers: readonly number[] }[];
+  } | null;
+  readonly decisions: readonly Decision[];
+  /** Inside a manual window (or 'off' mode): raw table actions are allowed. */
+  readonly manual: boolean;
+  readonly requestManual: boolean;
+  readonly concede: boolean;
+  readonly undo: { readonly request: boolean; readonly answer: boolean; readonly cancel?: boolean };
+  /** holdPriority is useful now (auto-pass would skip this seat's next priority). */
+  readonly hold?: boolean;
+}
+
+export interface GameView {
+  readonly you: number;
+  readonly ruleMode: RuleMode;
+  readonly phase: GameState["phase"];
+  readonly names: readonly string[];
+  readonly table: TableView;
+  readonly setup: {
+    readonly phase: string;
+    readonly startingSeat: number;
+    readonly waitingOn: number | null;
+    readonly kept: readonly boolean[];
+    readonly mulligans: readonly number[];
+  } | null;
+  readonly turn: TurnView | null;
+  readonly stack: readonly StackItemView[];
+  readonly decisions: readonly DecisionView[];
+  readonly combat: CombatRecord | null;
+  readonly pools: readonly string[];
+  readonly left: readonly (LeftInfo | null)[];
+  readonly result: GameResult | null;
+  readonly autoPass: boolean;
+  /** The viewer's auto-pass stops (null for spectators). */
+  readonly autoPassStops?: AutoPassStops | null;
+  readonly undoRequest: UndoRequest | null;
+  readonly log: readonly GameEvent[];
+  readonly legal: LegalIntents | null;
+}
