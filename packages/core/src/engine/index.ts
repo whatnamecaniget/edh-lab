@@ -20,6 +20,7 @@ export type {
   TriggerInstance,
 } from "./runtime.ts";
 export { defaultAbilities, defaultRuntime } from "./runtime.ts";
+export { effectsRuntime } from "./runtime-effects.ts";
 export { type SubmitOptions, submit } from "./submit.ts";
 export type * from "./types.ts";
 export { ENGINE_ERRORS } from "./types.ts";
