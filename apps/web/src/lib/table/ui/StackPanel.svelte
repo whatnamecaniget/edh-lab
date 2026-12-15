@@ -19,7 +19,8 @@ const items = $derived(view ? [...view.stack].reverse() : []);
 						<strong>{s.name}</strong>
 						<span class="by">{s.kind === "ability" ? "Ability" : "Spell"} by {seatName(view, s.controller)}{s.resolving ? ", resolving" : i === 0 ? ", resolves next" : ""}</span>
 					</div>
-					{#if s.text}<p class="text">{s.text}</p>{/if}
+					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+					{#if s.text}<p class="text" tabindex="0">{s.text}</p>{/if}
 					{#if Object.keys(s.targets).length}
 						<p class="tg">Targets: {Object.values(s.targets).flat().map((t) => targetText(view, t, ctx.byId)).join(", ")}</p>
 					{/if}

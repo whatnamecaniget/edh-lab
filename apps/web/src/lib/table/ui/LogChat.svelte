@@ -36,7 +36,8 @@ async function send(e: SubmitEvent): Promise<void> {
 	</div>
 	{#if tab === "log"}
 		<div id="pane-log" role="tabpanel" aria-labelledby="tab-log" class="pane">
-			<ol class="lines" data-testid="game-log">
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<ol class="lines" data-testid="game-log" tabindex="0" aria-label="Game log">
 				{#each lines as e (e.seq)}
 					<li class:ov={e.override}>
 						<span class="t">T{e.turn}</span>
@@ -56,7 +57,8 @@ async function send(e: SubmitEvent): Promise<void> {
 		</div>
 	{:else}
 		<div id="pane-chat" role="tabpanel" aria-labelledby="tab-chat" class="pane">
-			<ol class="lines" data-testid="chat-lines">
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<ol class="lines" data-testid="chat-lines" tabindex="0" aria-label="Chat messages">
 				{#each chat.slice(-30) as c (c.n)}
 					<li><strong><bdi>{names[c.seat] ?? `Seat ${c.seat + 1}`}</bdi></strong> <bdi>{c.text}</bdi></li>
 				{:else}

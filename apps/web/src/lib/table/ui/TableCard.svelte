@@ -99,7 +99,6 @@ function click(): void {
 	class="tile {mark ?? ''} {hint ?? ''}"
 	class:tapped={card.tapped}
 	style:--w="{w}rem"
-	aria-label={label}
 	data-card={card.id}
 	data-testid="card"
 	onclick={click}
@@ -113,6 +112,7 @@ function click(): void {
 		ctx.zoom = { card, info, name };
 	}}
 >
+	<span class="sr">{label}</span>
 	<span class="face" aria-hidden="true">
 		{#if card.face}
 			<Card {name} type={info?.type ?? ""} {src} />
@@ -287,6 +287,14 @@ function click(): void {
 		top: 0.25rem;
 		right: 0.25rem;
 		background: #4e3a0d;
+	}
+	.sr {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.tile,
