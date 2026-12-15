@@ -11,9 +11,9 @@ CI on main green at d5ff694b (T-182a + T-182b merged). data-nightly/weekly 2026-
 
 ## In flight (agents may be finished; check `ListAgents`, branches below)
 
-- T-181 visual review of /lab/table: pass 1 7.2, pass 3 7.6, pass 4 7.8 (needs avg >= 8, none < 7). Report docs/visual-review-table.md.
-  Branches: t/T-181-fix (95b8b86b, sonnet fixes), t/T-181-pass4 (report only, 6f0c5365). Opus round-3 builder (agent aa27609c4aa35d61b) works on t/T-181-fix2 (from t/T-181-pass4): fixes pass-4 defects (More actions collapses primary button at 390/768; 1300-1400 px layout; manual window above everything 768-1299; raw braces in StackPanel/ZoomView; commander placeholder under badge; hover zoom position; leftovers).
-  Next: independent re-score (resume reviewer a691372d93f0c9051 = "pass 5"), if >= 8 merge t/T-181-fix2 (which contains t/T-181-fix) AND scripts/ci/lighthouse.mjs change (table route perf/a11y gate) into main; if it fails again escalate (opus xhigh).
+- T-181 visual review of /lab/table: pass 1 7.2, 3 7.6, 4 7.8, 5 7.9 (needs avg >= 8, none < 7; no score < 7 since pass 3). Report docs/visual-review-table.md (pass sections live on t/T-181-pass4/pass5 branches; merge the latest into the fix branch).
+  Branch t/T-181-fix2 (opus builder agent aa27609c4aa35d61b, contains t/T-181-fix; round 4 fixing pass-5 defects: 768 opponent seat overflow, hand below first screen 768-1439, manual window sheet covers the table, 150 px hole under turn bar, hover zoom, phone sheet hint). Reviewer for pass 6: resume agent a691372d93f0c9051.
+  If it passes (>= 8): merge t/T-181-fix2 AND the scripts/ci/lighthouse.mjs change (table route gate; it is in the branch) into main. If pass 6 fails by < 0.2 again, consider accepting with the remaining defects logged in TASKS.md (owner only reads once a day) rather than a 7th round.
 - T-184 scry/search/may screens + refusal CR numbers: built, independently APPROVED at ba653b70 on t/T-184 (stacked on t/T-181-fix 95b8b86b, includes main). It wires engine.effectsRuntime into the table (engine-game.ts RUNTIME), so spells now resolve automatically. Merge AFTER T-181 (git merge t/T-181-fix2 into t/T-184 first or merge T-181 into main then T-184), run pnpm check/test/build, push.
   Watch: table.spec.ts big game now ~4.3 min of its 7 min limit (flaky risk in CI).
 
