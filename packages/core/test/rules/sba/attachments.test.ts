@@ -205,7 +205,7 @@ describe("Equipment and Fortifications (CR 704.5n)", () => {
     ).toEqual(["unattach:704.5n:sword"]);
   });
 
-  it("CR 301.5c: Equipment pointing at a creature that left the battlefield becomes unattached", () => {
+  it("CR 704.5n / 301.5c: Equipment pointing at a creature that left the battlefield becomes unattached", () => {
     expect(kinds(checkStateBasedActions(pod([equipment("sword", { attachedTo: on("gone") })])))).toEqual([
       "unattach:704.5n:sword",
     ]);
@@ -217,7 +217,7 @@ describe("Equipment and Fortifications (CR 704.5n)", () => {
     ]);
   });
 
-  it("CR 702.16d: Equipment with a quality the creature has protection from becomes unattached", () => {
+  it("CR 704.5n / 702.16d: Equipment with a quality the creature has protection from becomes unattached", () => {
     const bear = creature("bear", 2, { protectionFrom: ["Artifact"] });
     expect(
       kinds(checkStateBasedActions(pod([bear, equipment("sword", { attachedTo: on("bear") })]))),

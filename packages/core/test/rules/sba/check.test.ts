@@ -279,7 +279,7 @@ describe("planeswalkers, battles and Sagas", () => {
       ...extra,
     });
 
-  it("CR 704.5s / 714.4: a Saga with lore counters at its final chapter is sacrificed", () => {
+  it("CR 704.5s / 715.4: a Saga with lore counters at its final chapter is sacrificed", () => {
     expect(checkStateBasedActions(pod([saga(3)]))).toMatchObject([{ kind: "sacrifice", rule: "704.5s" }]);
   });
 

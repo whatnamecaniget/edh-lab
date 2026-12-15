@@ -110,7 +110,7 @@ describe("sbaTraitsFromCard on real cards", () => {
     expect(sbaTraitsFromCard(realCard("Rasputin Dreamweaver")).counterLimits).toEqual({ dream: 7 });
   });
 
-  it("CR 714.2 / 704.5s: Urza's Saga's final chapter is III; The Eldest Reborn's is III", () => {
+  it("CR 715.2d / 704.5s: Urza's Saga's final chapter is III; The Eldest Reborn's is III", () => {
     expect(sbaTraitsFromCard(realCard("Urza's Saga")).finalChapter).toBe(3);
     expect(sbaTraitsFromCard(realCard("The Eldest Reborn")).finalChapter).toBe(3);
   });

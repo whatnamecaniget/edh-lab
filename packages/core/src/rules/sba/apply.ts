@@ -141,7 +141,8 @@ function resultFor(remaining: readonly SbaPlayer[]): GameResult | undefined {
 function successor(view: SbaView, leaving: ReadonlySet<PlayerId>, from: PlayerId): PlayerId | null {
   const active = view.activePlayer ?? null;
   if (active !== null && !leaving.has(active) && inGame(view).some((p) => p.id === active)) return active;
-  const order = turnOrderAfter(view, active ?? from);
+  // CR 726.4: with no (remaining) active player, count from the player whose turn it is.
+  const order = turnOrderAfter(view, view.turnOwner ?? active ?? from);
   return order.find((id) => !leaving.has(id)) ?? null;
 }
 
@@ -173,9 +174,16 @@ export function leaveGame(view: SbaView, playerIds: readonly PlayerId[]): LeaveR
       events.push(zoneEvent(p, "exile", "800.4a"));
     }
   }
+  const gone = new Map<string, { player: PlayerId; zone: CardZone; objects: ObjectId[] }>();
   for (const c of view.cards) {
     const controller = c.controller ?? c.owner;
-    if (leaving.has(c.owner)) continue;
+    if (leaving.has(c.owner)) {
+      const key = JSON.stringify([c.owner, c.zone]);
+      const entry = gone.get(key) ?? { player: c.owner, zone: c.zone, objects: [] };
+      entry.objects.push(c.id);
+      gone.set(key, entry);
+      continue;
+    }
     if (c.zone === "stack" && leaving.has(controller)) {
       if (c.isAbility === true || c.isCopy === true) {
         events.push({ type: "ceased-to-exist", object: c.id, rule: "800.4a" });
@@ -194,6 +202,16 @@ export function leaveGame(view: SbaView, playerIds: readonly PlayerId[]): LeaveR
       continue;
     }
     cards.push(c);
+  }
+
+  for (const e of gone.values()) {
+    events.push({
+      type: "cards-left-game",
+      player: e.player,
+      zone: e.zone,
+      count: e.objects.length,
+      objects: e.objects,
+    });
   }
 
   let next: SbaView = { ...view, players, permanents, cards };
@@ -289,6 +307,17 @@ function destroy(w: Work, id: ObjectId, rule: string): void {
   w.toGraveyard.set(id, rule);
 }
 
+/** CR 702.103f: the bestowed Aura becomes unattached, stops being bestowed and is an enchantment creature again. */
+function endBestow(p: SbaPermanent): SbaPermanent {
+  const rest = withoutKey(withoutKey(p, "enchant"), "bestowed");
+  return {
+    ...rest,
+    attachedTo: null,
+    types: p.types.some((t) => t.toLowerCase() === "creature") ? p.types : [...p.types, "Creature"],
+    subtypes: (p.subtypes ?? []).filter((s) => s.toLowerCase() !== "aura"),
+  };
+}
+
 function applyOne(w: Work, a: SbaAction, decisions: SbaDecisions): void {
   switch (a.kind) {
     case "lose":
@@ -304,7 +333,9 @@ function applyOne(w: Work, a: SbaAction, decisions: SbaDecisions): void {
     case "destroy":
       return; // after all other graveyard moves, so one replacement covers 704.5g and 704.5h (CR 704.7).
     case "unattach":
-      update(w.permanents, a.permanent, (p) => ({ ...p, attachedTo: null }));
+      update(w.permanents, a.permanent, (p) =>
+        a.rule === "702.103f" ? endBestow(p) : { ...p, attachedTo: null },
+      );
       w.events.push({ type: "unattached", permanent: a.permanent, rule: a.rule });
       return;
     case "remove-counters":

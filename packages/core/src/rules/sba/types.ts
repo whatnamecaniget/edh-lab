@@ -114,11 +114,25 @@ export interface SbaPermanent {
   readonly regenerationShields?: number;
   /** "Can't be regenerated" (CR 701.19c). */
   readonly cantBeRegenerated?: boolean;
-  /** Counters by kind: "+1/+1", "-1/-1", "loyalty", "defense", "lore"… */
+  /**
+   * Counters by kind: "+1/+1", "-1/-1", "loyalty", "defense", "lore"… A planeswalker without a "loyalty"
+   * entry or a battle without a "defense" entry has unknown loyalty/defense and is never put into the
+   * graveyard by 704.5i / 704.5v / 704.5w; pass 0 explicitly when it is 0.
+   */
   readonly counters?: Readonly<Record<string, number>>;
   /** "Can't have more than N counters of a kind on it" (CR 704.5r), e.g. { dream: 7 }. */
   readonly counterLimits?: Readonly<Record<string, number>>;
+  /**
+   * What it is attached to. `null`: explicitly unattached (an Aura then goes to the graveyard, CR 704.5m).
+   * `undefined`: the engine doesn't track it, so attachment checks are skipped (left to the players).
+   */
   readonly attachedTo?: AttachTarget | null;
+  /**
+   * A bestowed Aura (CR 702.103b). If it becomes unattached or is attached illegally it becomes unattached,
+   * stops being bestowed and stays on the battlefield as a creature instead of going to the graveyard
+   * (CR 702.103f, an exception to 704.5m).
+   */
+  readonly bestowed?: boolean;
   /** An Aura's enchant abilities; all must be satisfied (CR 702.5c). Undefined: only existence is checked. */
   readonly enchant?: readonly EnchantSpec[];
   /** Umbra armor (CR 702.89): destruction of the enchanted permanent destroys this Aura instead. */
@@ -133,7 +147,7 @@ export interface SbaPermanent {
   readonly isCommander?: boolean;
   /** Timestamp (CR 613.7); larger is newer. Used for the world rule, Roles and default choices. */
   readonly timestamp: number;
-  /** Saga final chapter number; 0 or undefined when it has no chapter abilities (CR 714.4, 704.5s). */
+  /** Saga final chapter number; 0 or undefined when it has no chapter abilities (CR 715.2d, 715.4, 704.5s). */
   readonly finalChapter?: number;
   /** A chapter ability (Saga) or the Siege defeat trigger of this permanent is on the stack or waiting. */
   readonly abilityPending?: boolean;
@@ -181,6 +195,12 @@ export interface SbaView {
   /** All players, in turn order (APNAP order starts from the active player). */
   readonly players: readonly SbaPlayer[];
   readonly activePlayer?: PlayerId | null;
+  /**
+   * Whose turn it is, even after that player has left (CR 800.4j: the turn goes on without an active player).
+   * Used to find "the next player in turn order" for the monarch and initiative (CR 726.4, 727.4).
+   * Defaults to `activePlayer`.
+   */
+  readonly turnOwner?: PlayerId | null;
   readonly permanents: readonly SbaPermanent[];
   /** Objects in every other zone. Only tokens, copies, commanders and stack objects matter here. */
   readonly cards: readonly SbaCard[];
@@ -247,7 +267,7 @@ export interface SacrificeAction extends ActionBase {
 
 export interface UnattachAction extends ActionBase {
   readonly kind: "unattach";
-  readonly rule: "704.5n" | "704.5p";
+  readonly rule: "704.5n" | "704.5p" | "702.103f";
   readonly permanent: ObjectId;
 }
 
@@ -382,6 +402,14 @@ export type SbaEvent =
       readonly rules: readonly string[];
     }
   | { readonly type: "player-left"; readonly player: PlayerId }
+  /** Summary per zone of the cards a leaving player owned that left the game with them (CR 800.4a). */
+  | {
+      readonly type: "cards-left-game";
+      readonly player: PlayerId;
+      readonly zone: CardZone;
+      readonly count: number;
+      readonly objects: readonly ObjectId[];
+    }
   | {
       readonly type: "control-reverted";
       readonly permanent: ObjectId;

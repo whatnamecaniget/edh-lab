@@ -46,7 +46,8 @@ function checkPlayers(view: SbaView, out: SbaAction[]): void {
       continue;
     }
     if (p.cantLose === true) continue;
-    if (p.life <= 0)
+    // NaN life is unknown (a bad input), not a loss; -Infinity is <= 0 and loses.
+    if (!Number.isNaN(p.life) && p.life <= 0)
       out.push({ id: `704.5a:${p.id}`, kind: "lose", rule: "704.5a", player: p.id, reason: "life" });
     if (p.drewFromEmptyLibrary === true) {
       out.push({ id: `704.5b:${p.id}`, kind: "lose", rule: "704.5b", player: p.id, reason: "empty-library" });
@@ -112,7 +113,8 @@ function checkCreature(p: SbaPermanent, out: SbaAction[]): void {
 }
 
 function checkCounters(p: SbaPermanent, out: SbaAction[]): void {
-  if (hasType(p, "Planeswalker") && counter(p, "loyalty") <= 0) {
+  const loyalty = p.counters?.loyalty;
+  if (hasType(p, "Planeswalker") && loyalty !== undefined && loyalty <= 0) {
     out.push({ id: `704.5i:${p.id}`, kind: "put-into-graveyard", rule: "704.5i", permanent: p.id });
   }
   const plus = counter(p, "+1/+1");
@@ -165,7 +167,8 @@ function protectorOptions(view: SbaView, battle: SbaPermanent): readonly PlayerI
 function checkBattle(view: SbaView, p: SbaPermanent, out: SbaAction[]): void {
   if (!hasType(p, "Battle")) return;
   const siege = hasSubtype(p, "Siege");
-  if (counter(p, "defense") <= 0) {
+  const defense = p.counters?.defense;
+  if (defense !== undefined && defense <= 0) {
     if (!siege) {
       out.push({ id: `704.5w:${p.id}`, kind: "put-into-graveyard", rule: "704.5w", permanent: p.id });
       return;
@@ -225,7 +228,8 @@ function checkAttachment(
   byId: ReadonlyMap<ObjectId, SbaPermanent>,
   out: SbaAction[],
 ): void {
-  const attached = (p.attachedTo ?? null) !== null;
+  if (p.attachedTo === undefined) return; // attachment not tracked by the engine: left to the players
+  const attached = p.attachedTo !== null;
   const isAura = hasSubtype(p, "Aura");
   const isEquipment = hasSubtype(p, "Equipment");
   const isFortification = hasSubtype(p, "Fortification");
@@ -236,7 +240,9 @@ function checkAttachment(
     return;
   }
   if (isAura) {
-    if (!auraLegal(view, p, byId)) {
+    if (!auraLegal(view, p, byId) && p.bestowed === true) {
+      out.push({ id: `702.103f:${p.id}`, kind: "unattach", rule: "702.103f", permanent: p.id });
+    } else if (!auraLegal(view, p, byId)) {
       out.push({ id: `704.5m:${p.id}`, kind: "put-into-graveyard", rule: "704.5m", permanent: p.id });
     }
     return;

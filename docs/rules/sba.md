@@ -48,8 +48,16 @@ keyed by the action's `id`. A choice belonging to a player who loses in the same
   stack cease to exist; other objects they still control are exiled. 726.4 / 727.4 monarch and initiative.
 - 104.2a last player standing wins; 104.4a all remaining players losing together is a draw.
 - 702.26b phased-out permanents are ignored.
+- 702.103f bestow: a bestowed Aura that is unattached or illegally attached becomes unattached and stays as an
+  enchantment creature (set `bestowed: true`).
+- 800.4a also emits a `cards-left-game` event per leaver and zone (count + ids) for the table UI. Monarch and
+  initiative count from `turnOwner` when there is no active player (726.4, 800.4j).
 
 ## Deliberately manual / out of scope
+
+- Unknown is not zero: no `counters.loyalty` entry on a planeswalker or `counters.defense` on a battle skips
+  704.5i/v/w; `attachedTo: undefined` skips the attachment checks (`null` means explicitly unattached, so an
+  Aura goes to the graveyard); NaN life is ignored (`-Infinity` loses).
 
 - Characteristics are inputs: the engine computes toughness, colours, types, indestructible and protection
   after continuous effects (layers) and passes them in. Unknown toughness (`undefined`) is never killed.
