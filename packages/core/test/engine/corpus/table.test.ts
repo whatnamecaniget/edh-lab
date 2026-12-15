@@ -107,6 +107,32 @@ describe("corpus: copy and control", () => {
 });
 
 describe("corpus: multiplayer", () => {
+  it("CR 611.2b: when Control Magic leaves, a reminder says the stolen creature goes back", () => {
+    let s = board([
+      U({ hand: ["Control Magic"], battlefield: ["Island", "Island", "Island", "Island"], autoPass: false }),
+      {
+        commander: "Kodama of the East Tree",
+        basic: "Forest",
+        hand: ["Krosan Grip"],
+        battlefield: ["Serra Angel", "Forest", "Forest", "Forest"],
+      },
+    ]);
+    const angel = perm(s, 1, "Serra Angel");
+    s = cast(s, 0, "Control Magic", { targets: { t0: [{ card: angel }] } });
+    s = resolveAll(s);
+    s = submit(s, 0, {
+      type: "manual",
+      action: { type: "move", cards: [angel], to: { zone: "battlefield", player: 0 } },
+    });
+    s = closeManuals(s);
+    s = submit(s, 0, { type: "passPriority" });
+    s = toStep(s, "main", 1);
+    s = cast(s, 1, "Krosan Grip", { targets: { t0: [{ card: perm(s, 0, "Control Magic") }] } });
+    s = resolveAll(s);
+    const ok = s.decisions.some((d) => d.kind === "manual" && /control effect ends/.test(d.text));
+    expect(ok).toBe(true);
+  });
+
   it("CR 800.4a: a player who loses with a spell on the stack: the spell leaves the stack", () => {
     let s = board([
       R({ hand: ["Lightning Bolt"], battlefield: ["Mountain"], autoPass: false }),

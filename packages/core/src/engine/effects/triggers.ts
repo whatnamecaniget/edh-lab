@@ -374,6 +374,17 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
     case "leaves": {
       if (!event.lki) return [];
       const obj = wobject(g, event.lki, "battlefield", 0);
+      // A control-changing Aura (Control Magic) left: its control effect ends; the engine didn't make the
+      // change (an entering window did), so it can't undo it either (T-180).
+      const lkiData = event.lki.faceDown ? undefined : cardData(g, event.lki);
+      if (lkiData && /(?:^|\n)You control enchanted\b/.test(lkiData.text))
+        out.push({
+          controller: event.controller,
+          source: event.card,
+          name: event.lki.face.name,
+          text: `${event.lki.face.name} left the battlefield: its control effect ends. Give the permanent it controlled back by hand (CR 611.2b).`,
+          oracleId: lkiData.oid,
+        });
       const now = event.card > 0 ? String(event.card) : obj.id;
       for (const src of sources)
         consider(src, { triggerObject: now, triggerPlayer: obj.controller }, (t) =>
@@ -403,6 +414,21 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
     case "combatDamage": {
       const w = locate(g.table, event.source);
       if (!w) return [];
+      // CR 726.3: combat damage to the monarch makes the creature's controller the monarch. The runtime's
+      // record of the monarch can't follow that (T-180): a reminder says so.
+      const monarch = readData(g).monarch;
+      if (
+        monarch !== undefined &&
+        event.player !== null &&
+        pid(event.player) === monarch &&
+        event.controller !== event.player
+      )
+        out.push({
+          controller: event.controller,
+          source: event.source,
+          name: "The monarch",
+          text: "A creature dealt combat damage to the monarch: its controller becomes the monarch (CR 726.3). Draw at the new monarch's end step by hand.",
+        });
       const obj = wobject(g, w.card, "battlefield");
       const victim = event.player === null ? null : pid(event.player);
       for (const src of sources)
