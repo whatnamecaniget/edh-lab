@@ -36,6 +36,14 @@ export const MAX_LOG_CHARS = 200;
 export const CHAT_KEEP = 50;
 export const LOG_KEEP = 50;
 
+/**
+ * Largest view the host will create for any seat. A move that would make one bigger is refused, so every
+ * seat can always get its full view (in parts) within `MAX_HOST_BYTES`.
+ */
+export const MAX_VIEW_CHARS = 1_500_000;
+/** Views are big but bounded: four players, a few hundred cards each. */
+const VIEW_LIMITS = { depth: 12, nodes: 300_000, chars: 2_000 };
+
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
 const NONCE = /^[A-Za-z0-9_-]{16,64}$/;
 const TOKEN = /^[A-Za-z0-9_-]{16,64}$/;
@@ -47,9 +55,10 @@ export type Phase = "lobby" | "playing" | "ended";
  * - bad-token: no seat has that token. - started: the game is on and has no free seat for a new player.
  * - full: four seats taken. - replaced: the same seat signed in from another tab or device.
  * - kicked: the host took the seat back in the lobby. - left: the guest left the lobby.
+ * - blocked: this connection or seat sent too many bad messages; the host can pardon the seat.
  */
-export type DenyReason = "bad-token" | "started" | "full" | "replaced" | "kicked" | "left";
-const DENY: readonly DenyReason[] = ["bad-token", "started", "full", "replaced", "kicked", "left"];
+export type DenyReason = "bad-token" | "started" | "full" | "replaced" | "kicked" | "left" | "blocked";
+const DENY: readonly DenyReason[] = ["bad-token", "started", "full", "replaced", "kicked", "left", "blocked"];
 
 export interface ChatLine {
   n: number;
@@ -84,6 +93,10 @@ export interface RoomInfo {
   trusted: boolean;
   /** The host lets decks that fail the legality check play. */
   allowIllegal: boolean;
+  /** Seats that have lost. */
+  eliminated: number[];
+  over: boolean;
+  winners: number[];
 }
 
 export type RequestKind = "undo" | "intent";
@@ -94,7 +107,7 @@ export interface RequestInfo {
   by: number;
   kind: RequestKind;
   label: string;
-  /** Every other seat; `yes` null until they answer. */
+  /** The seats whose yes it needs (connected players still in the game); `yes` null until they answer. */
   votes: { seat: number; yes: boolean | null }[];
 }
 
@@ -121,6 +134,7 @@ export type GuestMessage =
   | { v: 2; t: "vote"; id: string; request: string; yes: boolean }
   | { v: 2; t: "cancel"; id: string; request: string }
   | { v: 2; t: "presence"; id: string; away: boolean }
+  | { v: 2; t: "answer"; id: string; answer: JsonValue }
   | { v: 2; t: "resync"; id: string };
 
 export type HostMessage =
@@ -144,6 +158,8 @@ export type HostMessage =
   | { v: 2; t: "chat"; line: ChatLine }
   | { v: 2; t: "log"; line: LogLine }
   | { v: 2; t: "request"; request: RequestInfo | null }
+  /** The decision the game waits for from this seat, sent to that seat alone; null when none. */
+  | { v: 2; t: "prompt"; prompt: JsonValue | null }
   | { v: 2; t: "ended" }
   /** Part `i` of `n` of one longer message's JSON text; the guest joins them and reads the message. */
   | { v: 2; t: "part"; id: string; i: number; n: number; data: string };
@@ -207,6 +223,10 @@ export function parseGuestMessage(raw: unknown): GuestMessage | null {
       const intent = plainJson(raw.intent);
       return intent === null ? null : { v, t: "intent", id, intent };
     }
+    case "answer": {
+      const answer = plainJson(raw.answer);
+      return answer === null ? null : { v, t: "answer", id, answer };
+    }
     case "chat": {
       const text =
         typeof raw.text === "string" && raw.text.length <= MAX_CHAT_CHARS ? chatText(raw.text) : null;
@@ -267,8 +287,31 @@ function parseRoom(raw: unknown): RoomInfo | null {
   const you = intIn(raw.you, 0, MAX_SEATS - 1);
   const seats = raw.seats.map(parseSeat);
   if (phase === null || you === null || seats.some((s) => s === null)) return null;
-  if (typeof raw.trusted !== "boolean" || typeof raw.allowIllegal !== "boolean") return null;
-  return { phase, you, seats: seats as SeatInfo[], trusted: raw.trusted, allowIllegal: raw.allowIllegal };
+  if (
+    typeof raw.trusted !== "boolean" ||
+    typeof raw.allowIllegal !== "boolean" ||
+    typeof raw.over !== "boolean"
+  )
+    return null;
+  const eliminated = seatList(raw.eliminated);
+  const winners = seatList(raw.winners);
+  if (!eliminated || !winners) return null;
+  return {
+    phase,
+    you,
+    seats: seats as SeatInfo[],
+    trusted: raw.trusted,
+    allowIllegal: raw.allowIllegal,
+    eliminated,
+    over: raw.over,
+    winners,
+  };
+}
+
+function seatList(raw: unknown): number[] | null {
+  if (!Array.isArray(raw) || raw.length > MAX_SEATS) return null;
+  const out = raw.map((x) => intIn(x, 0, MAX_SEATS - 1));
+  return out.some((x) => x === null) ? null : (out as number[]);
 }
 
 function parseLine(raw: unknown, chat: true): ChatLine | null;
@@ -371,6 +414,10 @@ export function parseHostMessage(raw: unknown): HostMessage | null {
     }
     case "ended":
       return { v, t: "ended" };
+    case "prompt": {
+      const prompt = raw.prompt === null ? null : plainJson(raw.prompt, VIEW_LIMITS);
+      return prompt === null && raw.prompt !== null ? null : { v, t: "prompt", prompt };
+    }
     case "part": {
       const id = str(raw.id, ID);
       const n = intIn(raw.n, 2, Math.ceil(MAX_HOST_BYTES / PART_CHARS));
@@ -398,6 +445,3 @@ export function toParts(message: HostMessage, id: () => string): HostMessage[] {
     data: text.slice(i * PART_CHARS, (i + 1) * PART_CHARS),
   }));
 }
-
-/** Views are big but bounded: four players, a few hundred cards each. */
-const VIEW_LIMITS = { depth: 12, nodes: 200_000, chars: 2_000 };

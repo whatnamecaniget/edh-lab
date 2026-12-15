@@ -19,6 +19,7 @@ vi.mock("trystero", () => ({
       leave: async () => {
         calls.push("leave");
       },
+      getSelf: async () => ({ peerId: `me-${roomId}` }),
       makeAction: () => ({
         send: async () => {},
         onMessage: (handler: typeof receive) => {
@@ -91,6 +92,16 @@ describe("WebRTC adapter", () => {
     await transport.leave();
     await transport.join(room);
     expect(calls).toEqual(["new identity", "join room", "leave", "new identity", "join room"]);
+  });
+
+  it("knows its own peer id once joined, and forgets it on leave", async () => {
+    const transport = createTrysteroTransport();
+    expect(transport.selfId).toBe("");
+    await transport.join(room);
+    await Promise.resolve();
+    expect(transport.selfId).toBe("me-room");
+    await transport.leave();
+    expect(transport.selfId).toBe("");
   });
 
   it("drops anything that is not JSON text within the size limit", async () => {

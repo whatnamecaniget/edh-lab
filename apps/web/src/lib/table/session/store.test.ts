@@ -28,6 +28,22 @@ describe("host save in IndexedDB", () => {
   });
 });
 
+describe("browser storage housekeeping", () => {
+  it("keeps the open game and the four most recent others", async () => {
+    const store = new DexieHostStore(`edh-lab-table-prune-${Math.random()}`);
+    const w = world({ store });
+    await w.host();
+    const saved = await store.load(room.roomId);
+    if (!saved) throw new Error("no save");
+    for (let i = 0; i < 7; i++) await store.save({ ...saved, roomId: `old-${i}`, savedAt: i });
+    await store.prune(5, room.roomId);
+    expect((await store.rooms()).map((r) => r.roomId).sort()).toEqual(
+      ["old-3", "old-4", "old-5", "old-6", room.roomId].sort(),
+    );
+    store.close();
+  });
+});
+
 describe("T-141 adapter", () => {
   it("restores only a save shaped like a table", () => {
     const game = tableGame.create(

@@ -1,9 +1,10 @@
 /** Shared setup for the session tests (not used by the app). */
 import type { TableFace, TableState } from "@edh-lab/core";
 import { createFakeHub, type FakeHub, type FakeTransport, settle } from "./fake";
-import type { DeckChecker } from "./game";
+import type { DeckChecker, GameHost, GameKind } from "./game";
 import { createGuestSession, type GuestSession, type SeatStorage } from "./guest";
 import { createHostSession, type HostSession } from "./host";
+import type { HostLimits } from "./limits";
 import type { Ack } from "./protocol";
 import { type HostStore, MemoryHostStore } from "./store";
 import { type TableDeck, tableGame } from "./table-game";
@@ -54,7 +55,9 @@ export interface Host {
   transport: FakeTransport;
 }
 
-export function world(options: { store?: HostStore } = {}) {
+export function world(
+  options: { store?: HostStore; game?: GameKind<TableDeck>; limits?: Partial<HostLimits> } = {},
+) {
   const hub: FakeHub = createFakeHub();
   const store = options.store ?? new MemoryHostStore();
   const clock = { t: 1_000_000 };
@@ -67,11 +70,12 @@ export function world(options: { store?: HostStore } = {}) {
     const session = createHostSession({
       transport,
       room,
-      game: tableGame,
+      game: options.game ?? tableGame,
       checkDeck: fakeChecker,
       store,
       name,
       now,
+      limits: options.limits,
     });
     sessions.push(session);
     await session.start();
@@ -125,4 +129,57 @@ export const tableOf = (host: HostSession): TableState => {
   const g = host.game() as unknown as { state: TableState } | null;
   if (!g) throw new Error("no game");
   return g.state;
+};
+
+/**
+ * A toy game for the session's own checks: each seat's view is a string `size` long, `{ grow: n }` makes it
+ * longer, and the active seat is prompted to pick a number (`answer`). Version 2; version 1 saves had `len`.
+ */
+interface Blob {
+  seats: number;
+  size: number;
+  active: number;
+  picks: number[];
+}
+
+function blobHost(initial: Blob): GameHost {
+  let s = initial;
+  return {
+    kind: "blob",
+    seats: initial.seats,
+    apply(intent) {
+      const grow = (intent as { grow?: unknown }).grow;
+      if (typeof grow !== "number") return { ok: false, error: "bad-action", consent: false };
+      s = { ...s, size: s.size + grow, active: (s.active + 1) % s.seats };
+      return { ok: true };
+    },
+    viewFor: (seat) => ({ seat, text: "x".repeat(s.size), picks: s.picks }),
+    prompt: (seat) => (seat === s.active ? { pick: "a number" } : null),
+    answer(seat, answer) {
+      if (seat !== s.active || typeof answer !== "number")
+        return { ok: false, error: "no-prompt", consent: false };
+      s = { ...s, picks: [...s.picks, answer] };
+      return { ok: true };
+    },
+    outcome: () => ({ eliminated: [], over: false, winners: [] }),
+    serialise: () => ({ ...s }),
+    checkpoint: () => s,
+    rollback(c) {
+      s = c as Blob;
+    },
+    undoIntent: () => null,
+    isUndo: () => false,
+    describe: () => "grew",
+  };
+}
+
+export const blobGame: GameKind<TableDeck> = {
+  kind: "blob",
+  version: 2,
+  create: (players) => blobHost({ seats: players.length, size: 1, active: 0, picks: [] }),
+  restore: (saved) => blobHost(saved as unknown as Blob),
+  migrate: (saved, from) =>
+    from === 1 && typeof saved === "object" && saved !== null && !Array.isArray(saved)
+      ? { ...saved, size: (saved as { len?: number }).len ?? 1, picks: [] }
+      : null,
 };

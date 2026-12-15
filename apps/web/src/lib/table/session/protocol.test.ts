@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createHostKey, createSigner, parseInviteHostKey, verifyProof, withInviteHostKey } from "./auth";
+import { createHostKey, createSigner, verifyProof } from "./auth";
 import { createBucket } from "./limits";
 import { cleanName, PROTOCOL, parseGuestMessage, parseHostMessage, toParts } from "./protocol";
 import { fromBase64Url, plainJson, sameSecret, toBase64Url, wireSize } from "./wire";
@@ -59,7 +59,16 @@ describe("guest messages", () => {
 
 describe("host messages", () => {
   it("check rooms, lines and requests field by field", () => {
-    const room = { phase: "lobby", you: 1, seats: [], trusted: false, allowIllegal: false };
+    const room = {
+      phase: "lobby",
+      you: 1,
+      seats: [],
+      trusted: false,
+      allowIllegal: false,
+      eliminated: [],
+      over: false,
+      winners: [],
+    };
     expect(parseHostMessage({ v, t: "room", room })).toEqual({ v, t: "room", room });
     expect(parseHostMessage({ v, t: "room", room: { ...room, you: 9 } })).toBeNull();
     expect(parseHostMessage({ v, t: "chat", line: { n: 1, seat: 1, text: "hi", at: 2 } })).not.toBeNull();
@@ -126,24 +135,25 @@ describe("wire", () => {
 });
 
 describe("host proof", () => {
-  it("verifies the host's signature for this nonce and this peer only", async () => {
+  it("verifies the host's signature for this room, this nonce and this peer only", async () => {
     const key = await createHostKey();
     const other = await createHostKey();
-    const sign = createSigner(key);
-    const sig = await sign("n".repeat(22), "peer-a");
-    expect(await verifyProof(key.publicKey, "n".repeat(22), "peer-a", sig)).toBe(true);
-    expect(await verifyProof(key.publicKey, "m".repeat(22), "peer-a", sig)).toBe(false);
-    expect(await verifyProof(key.publicKey, "n".repeat(22), "peer-b", sig)).toBe(false);
-    expect(await verifyProof(other.publicKey, "n".repeat(22), "peer-a", sig)).toBe(false);
-    expect(await verifyProof("garbage", "n".repeat(22), "peer-a", sig)).toBe(false);
-    expect(await verifyProof(key.publicKey, "n".repeat(22), "peer-a", "AAAA")).toBe(false);
+    const n = "n".repeat(22);
+    const sig = await createSigner(key, "room-1")(n, "peer-a");
+    expect(await verifyProof(key.publicKey, "room-1", n, "peer-a", sig)).toBe(true);
+    expect(await verifyProof(key.publicKey, "room-2", n, "peer-a", sig)).toBe(false);
+    expect(await verifyProof(key.publicKey, "room-1", "m".repeat(22), "peer-a", sig)).toBe(false);
+    expect(await verifyProof(key.publicKey, "room-1", n, "peer-b", sig)).toBe(false);
+    expect(await verifyProof(key.publicKey, "room-1", n, "", sig)).toBe(false);
+    expect(await verifyProof(other.publicKey, "room-1", n, "peer-a", sig)).toBe(false);
+    expect(await verifyProof("garbage", "room-1", n, "peer-a", sig)).toBe(false);
+    expect(await verifyProof(key.publicKey, "room-1", n, "peer-a", "AAAA")).toBe(false);
   });
 
-  it("travels in the invite fragment", async () => {
-    const { publicKey } = await createHostKey();
-    expect(publicKey).toHaveLength(87);
-    const hash = withInviteHostKey(`#r=${"r".repeat(22)}&k=${"k".repeat(43)}`, publicKey);
-    expect(parseInviteHostKey(hash)).toBe(publicKey);
-    expect(parseInviteHostKey("#r=x&k=y")).toBeNull();
+  it("keeps the private key unexportable, and the public key fits the invite link", async () => {
+    const key = await createHostKey();
+    expect(key.publicKey).toMatch(/^[A-Za-z0-9_-]{87}$/);
+    expect(key.privateKey.extractable).toBe(false);
+    await expect(crypto.subtle.exportKey("jwk", key.privateKey)).rejects.toThrow();
   });
 });

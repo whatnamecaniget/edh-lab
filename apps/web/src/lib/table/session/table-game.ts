@@ -5,6 +5,7 @@
 import {
   apply,
   createTable,
+  hasLost,
   type TableAction,
   type TableError,
   type TableFace,
@@ -114,6 +115,20 @@ function tableHost(initial: TableState): GameHost & { readonly state: TableState
       return { ok: true };
     },
     viewFor: (seat) => viewFor(state, seat) as unknown as JsonValue,
+    // Manual play asks nobody anything: players do it by hand.
+    prompt: () => null,
+    answer: () => ({ ok: false, error: "no-prompt", consent: false }),
+    outcome() {
+      // CR 104.3, 903.10a: derived (`hasLost`), so a corrected life total brings a player back.
+      const eliminated = state.players.filter(hasLost).map((p) => p.seat);
+      const alive = state.players.filter((p) => !hasLost(p)).map((p) => p.seat);
+      const over = state.players.length > 1 && alive.length <= 1;
+      return { eliminated, over, winners: over ? alive : [] };
+    },
+    checkpoint: () => state,
+    rollback(checkpoint) {
+      state = checkpoint as TableState;
+    },
     serialise: () => state as unknown as JsonValue,
     undoIntent: () => (state.undo.length > 0 ? { type: "undo" } : null),
     isUndo: (intent) => isRecord(intent) && intent.type === "undo",
@@ -137,6 +152,7 @@ function isTableState(raw: JsonValue): boolean {
 
 export const tableGame: GameKind<TableDeck> = {
   kind: TABLE_KIND,
+  version: 1,
   create(players, seed) {
     return tableHost(
       createTable({

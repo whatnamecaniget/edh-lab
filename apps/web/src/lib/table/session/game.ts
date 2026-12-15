@@ -1,7 +1,8 @@
 /**
  * What the session needs from a game. The session never looks inside the state: it passes intents to
- * `apply`, sends each seat `viewFor(seat)` (then diffs of it), and stores `serialise()`. Today the T-141
- * table implements it (`table-game.ts`); the rules engine (packages/core/src/engine) will implement it next.
+ * `apply`, sends each seat `viewFor(seat)` (then diffs of it) and its own `prompt`, and stores `serialise()`.
+ * Today the T-141 table implements it (`table-game.ts`); the rules engine (packages/core/src/engine) will
+ * implement it next.
  */
 import type { JsonValue } from "./wire";
 
@@ -11,6 +12,15 @@ import type { JsonValue } from "./wire";
  *   accepted with `allowed` (it touches another player's things): the player may ask the table for it.
  */
 export type GameResult = { ok: true } | { ok: false; error: string; consent: boolean };
+
+/** Who is out and whether the game is over. Derived by the game; the session only reports it. */
+export interface GameOutcome {
+  /** Seats that have lost (CR 104.3), in seat order. */
+  eliminated: number[];
+  over: boolean;
+  /** Seats that won, once `over` (empty for a draw). */
+  winners: number[];
+}
 
 export interface GameHost {
   /** Matches `GameKind.kind`; stored with the save so a reload restores with the right kind. */
@@ -24,8 +34,19 @@ export interface GameHost {
   apply(intent: unknown, actor: number, options: { allowed: boolean }): GameResult;
   /** What `seat` may see; plain JSON. */
   viewFor(seat: number): JsonValue;
+  /**
+   * The decision the game waits for from `seat` (targets, a choice, a trigger order), or null. Sent to that
+   * seat alone. The table has none; the rules engine will.
+   */
+  prompt(seat: number): JsonValue | null;
+  /** The seat's answer to its prompt. Never throws. */
+  answer(seat: number, answer: unknown): GameResult;
+  outcome(): GameOutcome;
   /** Everything needed to restore the game (hidden cards and seed included): stays on the host. */
   serialise(): JsonValue;
+  /** A cheap marker of the current state, for `rollback` when the session refuses a result. */
+  checkpoint(): unknown;
+  rollback(checkpoint: unknown): void;
   /** The intent that takes back the latest action, or null when there is none. */
   undoIntent(): JsonValue | null;
   isUndo(intent: unknown): boolean;
@@ -41,9 +62,13 @@ export interface SeatSetup<D> {
 
 export interface GameKind<D> {
   readonly kind: string;
+  /** Version of `serialise()`'s format; stored with the save. */
+  readonly version: number;
   create(players: readonly SeatSetup<D>[], seed: number): GameHost;
-  /** The game from `serialise()`, or null when the save does not fit. */
+  /** The game from `serialise()` of this version, or null when the save does not fit. */
   restore(saved: JsonValue): GameHost | null;
+  /** A save of an older version brought up to `version`, or null when it cannot be. */
+  migrate?(saved: JsonValue, from: number): JsonValue | null;
 }
 
 /** A deck a player offers in the lobby: the list as text, as the pod page keeps it. */

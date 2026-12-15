@@ -64,6 +64,8 @@ export interface GuestState {
   chat: ChatLine[];
   log: LogLine[];
   request: RequestInfo | null;
+  /** The decision the game waits for from this player, or null. */
+  prompt: JsonValue | null;
   /** Messages the host has not answered yet. */
   pending: number;
 }
@@ -91,6 +93,8 @@ export interface GuestSession {
   setReady(ready: boolean): string | null;
   leave(): string | null;
   act(intent: unknown): string | null;
+  /** Answers the current prompt. */
+  answer(answer: unknown): string | null;
   chat(text: string): string | null;
   requestUndo(): string | null;
   requestAction(intent: unknown): string | null;
@@ -135,6 +139,7 @@ export function createGuestSession(options: GuestOptions): GuestSession {
     chat: [],
     log: [],
     request: null,
+    prompt: null,
     pending: 0,
   };
 
@@ -183,9 +188,10 @@ export function createGuestSession(options: GuestOptions): GuestSession {
 
   const onProof = (message: Extract<HostMessage, { t: "proof" }>, from: string): void => {
     if (hostId !== null || !nonces.has(message.nonce)) return;
-    if (transport.selfId !== undefined && message.to !== transport.selfId) return;
+    // The proof must be made out to this peer: without its own id the guest cannot tell, so it trusts nobody.
+    if (!transport.selfId || message.to !== transport.selfId) return;
     track(
-      verifyProof(options.hostKey, message.nonce, message.to, message.sig).then((good) => {
+      verifyProof(options.hostKey, room.roomId, message.nonce, message.to, message.sig).then((good) => {
         if (!good || hostId !== null || s.status === "closed") return;
         hostId = from;
         nonces.clear();
@@ -263,6 +269,9 @@ export function createGuestSession(options: GuestOptions): GuestSession {
         return;
       case "request":
         update({ request: message.request });
+        return;
+      case "prompt":
+        update({ prompt: message.prompt });
         return;
       case "ended":
         update({ status: "ended", request: null });
@@ -369,6 +378,10 @@ export function createGuestSession(options: GuestOptions): GuestSession {
     chat(text) {
       const clean = chatText(text);
       return clean === null ? null : post({ t: "chat", text: clean });
+    },
+    answer(answer) {
+      const clean = plainJson(answer);
+      return clean === null ? null : post({ t: "answer", answer: clean });
     },
     requestUndo: () => post({ t: "request", kind: "undo" }),
     requestAction(intent) {
