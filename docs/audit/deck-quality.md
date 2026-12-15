@@ -12,6 +12,7 @@ bought `eur` and never exceeds the budget. Scripts: scratchpad only (gen.mjs, ge
 ## Verdicts (5 lines per commander, all six builds)
 
 **Edgar Markov (WBR)**
+
 - Mana: 50 EUR empty is 41 basics (25 Swamp / 9 Plains / 7 Mountain), no Command Tower (0.19 EUR, 92 %), W 9 / R 7 sources against about 19 needed.
 - 200-500: 29-33 nonbasics, W 17-21, R 16-19: fine. From 200 every basic is a Swamp (0 Plains, 0 Mountain) next to Arid Mesa / Marsh Flats.
 - Shape: avg MV 2.9-3.05, ramp 10, draw 10-12, removal 8-11, wipes 2-3. Interaction is at the floor but acceptable.
@@ -19,6 +20,7 @@ bought `eur` and never exceeds the budget. Scripts: scratchpad only (gen.mjs, ge
 - Price and bracket: correct sums. B2 at 50, B4 from 200 because of Vito + Blood Tribute, which the builder added as a combo nobody asked for.
 
 **Atraxa, Praetors' Voice (WUBG)**
+
 - Mana: 50 EUR empty: 35 basics, W 8 / U 12 / B 8 / G 11, no Command Tower or Exotic Orchard. A four-colour deck that can't cast its spells.
 - 200-500: W 14-18, B 16-18 against 22-30 needed. Five fetchlands are reported as colourless (sources understated).
 - Shape: avg 2.6-2.8, ramp 12, draw 13-15, removal 10-11, wipes 2-3. Good.
@@ -26,6 +28,7 @@ bought `eur` and never exceeds the budget. Scripts: scratchpad only (gen.mjs, ge
 - Bracket: B3 at 50 (Farewell, Narset GC), 6 Game Changers at 500 = top of B4; upgrades add off-page Flawless Maneuver, Worldly Tutor, Deadly Rollick.
 
 **Krenko, Mob Boss (R)**
+
 - Mana: 37 Mountains at 50, then 24-28 basics plus utility lands. R 33. Fine. Castle Embereth (0.29 EUR, 40 %) missing at 50.
 - Lands: avg MV 2.5-2.65 with 10 ramp and 37 lands. Karsten's formula gives about 34, so 3 spell slots are wasted.
 - Theme: 33-42 goblin cards. On plan.
@@ -33,6 +36,7 @@ bought `eur` and never exceeds the budget. Scripts: scratchpad only (gen.mjs, ge
 - Bracket: B4 from the mid-collection 50 EUR deck onward (Howlsquad Heavy + Staff of Domination). Plausible for the list, but nobody chose it.
 
 **The Ur-Dragon (WUBRG)**
+
 - Mana: 50 EUR empty is the worst deck of the audit: 41 basics, 6 W / 6 U / 6 B sources, no Command Tower (93 %) or Haven of the Spirit Dragon (66 %), 4 spell slots lost.
 - 200-500: 23-27 nonbasics but still W/U/B 13-15. No basic Forest or Island at all, and 5 fetches count as colourless.
 - Shape: ramp 16-18 (right for 7-drops), removal 8-14, avg MV 3.9-4.2. At 500: 0 four-drops and 11 cards at 7+.
@@ -40,6 +44,7 @@ bought `eur` and never exceeds the budget. Scripts: scratchpad only (gen.mjs, ge
 - Bracket: B2 up to 200, B4 at 500 (two combos). Plausible.
 
 **Zethi, Arcane Blademaster (WU)**
+
 - Mana: 50 EUR empty: 49 lands (27 Island / 22 Plains), only 50 of 62 spells, no Command Tower.
 - Missing at 50 (all 1.84 EUR or less, 49-71 %): Swiftfoot Boots, Brainstorm, High Tide, Shadow Rift, Sentinel Tower.
 - 200+: W 23-26 / U 23-30, 33-34 instants/sorceries, draw 16, removal 13-14, avg 2.4-2.6. On plan.
@@ -47,6 +52,7 @@ bought `eur` and never exceeds the budget. Scripts: scratchpad only (gen.mjs, ge
 - Bracket: B4 even at 50 (Zethi + Teferi's Protection "lock"). B5 at 500 with 8-10 Game Changers: a 500 EUR budget is not a request for cEDH.
 
 **Korvold, Fae-Cursed King (BRG)**
+
 - Mana: 50 EUR empty: 41 basics, no Command Tower, R 10 / B 15 / G 16 against 28 needed for its double-pip costs. 4 slots lost.
 - 200-500: R 16-21, B 19-26, G 19-23. Acceptable. Fetches and Emergence Zone counted as colourless.
 - Shape: avg 2.6-3.1, ramp 12-16, removal 10-13, draw 10-12.
@@ -54,6 +60,7 @@ bought `eur` and never exceeds the budget. Scripts: scratchpad only (gen.mjs, ge
 - Bracket: B4 at every budget (Szarel + Viscera Seer, Crop Rotation). Plausible for Korvold, but no choice offered.
 
 **Meren of Clan Nel Toth (BG)**
+
 - Mana: G 17-22 at every budget against 28 needed for GG.
 - At 200/500 empty: 0 basic Forests while Windswept Heath (3 targets) and Verdant Catacombs are in.
 - Shape: avg 2.7-3.0, ramp 11-16, draw 11-16, removal 14. Solid.
@@ -61,6 +68,7 @@ bought `eur` and never exceeds the budget. Scripts: scratchpad only (gen.mjs, ge
 - Bracket: B2/B3 up to 200, B4 at 500 (4-5 GC). Plausible.
 
 **Yuriko, the Tiger's Shadow (UB)**
+
 - Mana: U 26-30 / B 19-23. Fine, but mid-500 has 9 Islands and 0 Swamps with Bloodstained Mire (2 targets).
 - Shape: ramp 9 of 10 at 50 ("not enough in your collection", though the budget was the limit). Avg 3.0-3.3 from 6-9 Yuriko payoffs at 7+: correct.
 - Theme: 18-24 ninja/ninjutsu cards, 42-49 synergy cards. Good.
@@ -68,6 +76,7 @@ bought `eur` and never exceeds the budget. Scripts: scratchpad only (gen.mjs, ge
 - They also add Thassa's Oracle + Demonic Consultation, a two-card win, without asking. B2 at 50, B4 from 200.
 
 **Thrasios + Tymna (WUBG, partners)**
+
 - Broken: 50 EUR empty = 69 lands, 29 spells. Mid-50 = 55 lands. 200 EUR empty = 47 basics, 51 spells.
 - Cause: the role step spends 142 EUR on 31 cards (Cyclonic Rift 24.28, Thassa's Oracle 14.10, Kinnan 12.56, ...). The page's cheap cards fall under the 10 % buy floor.
 - No Command Tower (97 %) or Exotic Orchard at 50/200. W 6-14 / B 6-15 sources.
@@ -75,6 +84,7 @@ bought `eur` and never exceeds the budget. Scripts: scratchpad only (gen.mjs, ge
 - Bracket: B4 at 50 (Devoted Druid + Swift Reconfiguration) with a deck that cannot function. B5 at 500 (8-10 GC) fits the pair.
 
 **Ghave, Guru of Spores (WBG)**
+
 - Mana: the best multicolour mana of the audit: 23-32 nonbasics, G 27-29, W 18-23. B 17-21 is low for BB/BBB.
 - Shape: avg 2.8-3.0, ramp 10, draw 9-10 (mid-500 ends 9 of 10 after upgrades), removal 8-11.
 - Theme: 36-43 counter/token/sac cards. Good.
@@ -82,6 +92,7 @@ bought `eur` and never exceeds the budget. Scripts: scratchpad only (gen.mjs, ge
 - Upgrades add Necropotence (BBB) to a green-based deck with 19-21 B sources. B4 even at 50 (Rosie Cotton + Basking Broodscale).
 
 **Omnath, Locus of Creation (WURG)**
+
 - Mana: 50 EUR empty: 44 basics (21 Forest), W 7 / U 8 / R 8, no Command Tower. 7 spell slots lost.
 - 200+: W 10-19 / U 10-18 / R 11-15 in a four-colour deck. 6-8 fetches are counted as colourless.
 - Shape: ramp 17-24, flagged "over". Arcane Signet (0.36 EUR, 48 %) and Kodama's Reach (0.86 EUR, 43 %) are still left out.
@@ -89,6 +100,7 @@ bought `eur` and never exceeds the budget. Scripts: scratchpad only (gen.mjs, ge
 - Bracket: B4 at every budget (Ruin Ghost + Retreat to Coralhelm; Crop Rotation, Farewell).
 
 **Upgrader on a precon-like Edgar list (before: ramp 9, removal 15, draw 10, wipes 3, R 18 sources, B2)**
+
 - 25 EUR buys 43 swaps, 48 at 50 EUR, 56 at 200 EUR. That rewrites most of the deck, where a player would expect 10-15 upgrades.
 - The early buys are right: Arcane Signet, Cordial Vampire, Legion Lieutenant, Swords, Path, Skullclamp, cheap duals.
 - Late swaps add little (gain 0.11-0.26): Vindicate -> Marauding Blight-Priest, Night's Whisper -> Dusk Legion Zealot, Mind Stone -> Talisman.
