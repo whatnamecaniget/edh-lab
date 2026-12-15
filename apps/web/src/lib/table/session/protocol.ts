@@ -84,8 +84,8 @@ export interface SeatInfo {
   deck: { name: string; commanders: string[]; status: DeckStatus } | null;
   ready: boolean;
   presence: Presence;
-  /** The host filled this seat with a bot at this level. */
-  bot?: string;
+  /** The bot level when the host filled this seat with a bot; null for a person. */
+  bot: string | null;
 }
 
 export interface RoomInfo {
@@ -287,8 +287,8 @@ function parseSeat(raw: unknown): SeatInfo | null {
     };
   }
   const bot = str(raw.bot, WORD);
-  if (raw.bot !== undefined && bot === null) return null;
-  return { seat, name, host: raw.host, deck, ready: raw.ready, presence, ...(bot ? { bot } : {}) };
+  if (raw.bot !== undefined && raw.bot !== null && bot === null) return null;
+  return { seat, name, host: raw.host, deck, ready: raw.ready, presence, bot };
 }
 
 function parseRoom(raw: unknown): RoomInfo | null {

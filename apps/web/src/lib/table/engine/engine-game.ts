@@ -71,6 +71,26 @@ const WORDS: Record<string, string> = {
 
 const UNDO = new Set(["requestUndo", "answerUndo", "cancelUndo", "abstainUndo"]);
 
+/** Think time when answering another player's spell or ability, plus up to `JITTER_MS`. */
+export const REACT_MS = 900;
+const JITTER_MS = 300;
+const jitter = (seq: number, seat: number): number =>
+  (Math.imul((seq + 1) ^ Math.imul(seat + 1, 0x9e3779b1), 0x85ebca6b) >>> 0) % JITTER_MS;
+
+/**
+ * The bot's reason, when the log may show it. A bot's reasons often come from its hidden hand ("Keeps 2
+ * lands", "Nothing worth doing", "the biggest spell it can"), so only allow-listed kinds go out: carrying out
+ * a manual window (the card and its text are public) and combat declarations (read from the public board).
+ * Everything else, keepHand and mulligan first, goes out without a reason (CR 400.2).
+ */
+export function publicNote(before: GameState, intent: Intent, note: string): string {
+  if (intent.type === "manual" || intent.type === "declareAttackers" || intent.type === "declareBlockers")
+    return note;
+  if (intent.type === "answerDecision")
+    return before.decisions.find((d) => d.id === intent.decision)?.kind === "manual" ? note : "";
+  return "";
+}
+
 /** The view the session sends a seat: the engine's, with the log paged (see `LOG_PAGE`). */
 export function engineView(state: GameState, seat: number): engine.GameView {
   const view = engine.viewForSeat(state, seat);
@@ -215,12 +235,17 @@ function engineHost(initial: GameState): EngineHost {
     botDelay(seat, level) {
       if (!waiting(seat)) return null;
       const bot = levelOf(level);
+      // Answering someone else's spell or ability: one flat time with a little jitter, so a quick pass
+      // doesn't tell the table the bot holds no answer (its hand is hidden, CR 400.2).
+      const top = state.turn?.stack.at(-1);
+      if (top && top.controller !== `p${seat}`) return REACT_MS + jitter(state.seq, seat);
       return engine.bots.botThinkDelayHint(rank(seat, bot).intents[0] ?? null, bot);
     },
     botMove(seat, level): BotMove | null {
       if (!waiting(seat)) return null;
       const bot = levelOf(level);
       const { intents, note } = rank(seat, bot);
+      const before = state;
       const tried = seen.get(seat) ?? new Map<string, number>();
       seen.set(seat, tried);
       const moves = (stretch.get(seat) ?? 0) + 1;
@@ -238,10 +263,10 @@ function engineHost(initial: GameState): EngineHost {
           seen.delete(seat);
           stretch.delete(seat);
         }
-        // A pass needs no reason in the log; anything else carries the bot's own.
-        const why =
-          intent.type === "passPriority" ? "" : intent === intents[0] ? note : `Fallback: ${intent.type}.`;
-        return { intent: intent as unknown as JsonValue, note: why };
+        return {
+          intent: intent as unknown as JsonValue,
+          note: intent === intents[0] ? publicNote(before, intent, note) : "",
+        };
       }
       return null;
     },

@@ -205,6 +205,12 @@ function hiddenCheck(host: () => HostSession, seat: () => Seat, receiver: number
           parts.delete(m.id);
         }
         checked++;
+        // A bot's reasons can come from its hidden hand: none of those may reach another seat.
+        const reason = REASONING.find((re) => re.test(text));
+        if (reason)
+          throw new Error(
+            `seat ${receiver} was sent a bot's hidden reasoning (${reason}): ${text.slice(0, 300)}`,
+          );
         for (const name of hidden)
           if (text.includes(name))
             throw new Error(
@@ -214,6 +220,26 @@ function hiddenCheck(host: () => HostSession, seat: () => Seat, receiver: number
     },
   };
 }
+
+/** Bot reasons read from a hidden hand (`engine.bots` notes): land counts, what it could or couldn't cast. */
+const REASONING = [
+  /\b\d+ lands\b/,
+  /lands in seven/,
+  /Mulligan:/,
+  /opening-hand action/,
+  /Nothing worth doing/,
+  /biggest spell it can/,
+  /ramps early/,
+  /casts its commander/,
+  /removes the biggest threat/,
+  /uses its planeswalker/,
+  /equips its best creature/,
+  /At end of turn it/,
+  /Counters [A-Z]/,
+  /Discards \d/,
+  /Keeps the better legend/,
+  /Fallback:/,
+];
 
 describe("2 people and 2 bots", () => {
   it("survive the host's reload and a guest's rejoin: bots carry on, views stay in sync, nothing hidden leaks", async () => {
@@ -421,6 +447,31 @@ describe("undo through the engine's vote", () => {
     expect(s.log.some((e) => /can't answer: the undo request lapses/.test(e.text))).toBe(true);
   });
 
+  it("a vote open across the host's reload doesn't wait for a guest who never comes back", async () => {
+    const { w, h, g } = await undoReady(12);
+    expect(h.session.requestUndo()).toEqual({ ok: true });
+    while (w.timers.run()) await w.settle();
+    expect(h.session.state().request?.votes).toEqual([
+      { seat: 1, yes: null },
+      { seat: 2, yes: true },
+      { seat: 3, yes: true },
+    ]);
+    await h.session.idle();
+    await h.session.stop();
+    await w.settle();
+    await g.session.stop();
+    const again = await w.host("Ann");
+    await w.settle();
+    expect(again.session.state().request?.by).toBe(0);
+    expect(engineOf(again.session).state.undoRequest).not.toBeNull();
+    w.timers.advance(60_000);
+    await w.settle();
+    expect(again.session.state().room.seats[1]?.presence).toBe("away");
+    expect(again.session.state().request).toBeNull();
+    expect(engineOf(again.session).state.undoRequest).toBeNull();
+    await again.session.stop();
+  });
+
   it("the host can approve over the table, and the guest who asked can withdraw", async () => {
     const { w, h, g } = await undoReady(6);
     g.session.requestUndo();
@@ -438,6 +489,47 @@ describe("undo through the engine's vote", () => {
     await w.settle();
     expect(h.session.state().request).toBeNull();
     expect(engineOf(h.session).state.log.some((e) => e.text === `Undone: ${label}.`)).toBe(true);
+  });
+});
+
+describe("bot timing", () => {
+  it("a guest's moves that leave the bot's turn as it was (auto-pass toggles) do not hold the bot up", async () => {
+    const w = engineWorld({ seed: 11 });
+    const { h, g } = await pod(w);
+    const people = new Map<number, Mover>([
+      [0, hostMover(h.session)],
+      [1, guestMover(w, g)],
+    ]);
+    const botFirst = () =>
+      (engine.pendingActors(engineOf(h.session).state)[0] ?? 0) >= 2 && w.timers.pending() > 0;
+    await play(w, h.session, people, {
+      stop: () => engineOf(h.session).state.phase === "playing" && botFirst(),
+    });
+    expect(botFirst()).toBe(true);
+    const moved: number[] = [];
+    botSeats(h.session, moved);
+    const views: number[] = [];
+    const game = engineOf(h.session);
+    const viewFor = game.viewFor.bind(game);
+    (game as { viewFor: typeof viewFor }).viewFor = (seat) => {
+      views.push(seat);
+      return viewFor(seat);
+    };
+    const scheduled = w.timers.delays.length;
+    for (let i = 0; i < 10; i++) {
+      const id = g.session.act({ type: "setAutoPass", on: i % 2 === 1 });
+      w.clock.t += 300;
+      await w.settle();
+      expect(g.acks.find((a) => a.re === id)?.ok).toBe(true);
+    }
+    // The same timer still stands; it fires and the bot moves.
+    expect(w.timers.delays.length).toBe(scheduled);
+    expect(w.timers.pending()).toBe(1);
+    expect(w.timers.run()).toBe(true);
+    expect(moved).toHaveLength(1);
+    // Nobody receives a bot's view, so none is built.
+    expect(views.length).toBeGreaterThan(0);
+    expect(views.filter((s) => s >= 2)).toEqual([]);
   });
 });
 
@@ -479,6 +571,12 @@ describe("away players", () => {
       stop: () => moved.includes(1) && !engine.pendingActors(engineOf(h.session).state).includes(1),
     });
     expect(moved).toContain(1);
+    // A stand-in plays Bob's turns but never votes for him: the host abstains, the request lapses.
+    expect(engineOf(h.session).state.history.length).toBeGreaterThan(0);
+    expect(h.session.requestUndo()).toEqual({ ok: true });
+    await w.settle();
+    expect(h.session.state().request).toBeNull();
+    expect(engineOf(h.session).state.log.some((e) => /^Bob can't answer/.test(e.text))).toBe(true);
     // Bob comes back: his seat is his again.
     const back = await w.guest("Bob", g.storage);
     expect(back.session.state()).toMatchObject({ status: "playing", seat: 1 });
@@ -508,6 +606,11 @@ describe("lobby", () => {
     const w = engineWorld({ seed: 8 });
     const h = await w.host("Ann");
     const g = await w.guest("Bob");
+    // Only the host names bots: a guest calling themselves one gets a plain name.
+    const fake = await w.guest("Bot 4 (basic)");
+    expect(h.session.state().room.seats[2]).toMatchObject({ name: "Player 3", bot: null });
+    fake.session.leave();
+    await w.settle();
     expect(h.session.state().room.ruleMode).toBe("strict");
     expect(h.session.addBot("genius", deckOffer(2))).toEqual({ ok: false, error: "no-bots" });
     expect(h.session.addBot("random", deckOffer(2))).toEqual({ ok: true });

@@ -218,6 +218,9 @@ interface Pending {
   game?: boolean;
 }
 
+/** Names only bots have: "Bot", "Bot 3", "bot (basic)". */
+export const BOT_NAME = /^\s*bot\b|\((?:random|basic|threat-aware)\)/i;
+
 /** Connections remembered after they leave. */
 const PEER_MEMORY = 256;
 const ok: Outcome = { ok: true };
@@ -387,7 +390,7 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
         : null,
       ready: i === 0 || s.ready,
       presence: presence(i),
-      ...(s.bot ? { bot: s.bot } : {}),
+      bot: s.bot,
     })),
   });
 
@@ -486,7 +489,7 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
   };
 
   /** After a change: each connected guest gets the diff of its own view, nothing when it did not change. */
-  const syncViews = (views?: JsonValue[]): void => {
+  const syncViews = (views?: (JsonValue | null)[]): void => {
     if (!game) return;
     const viewOf = (i: number): JsonValue => views?.[i] ?? (game as GameHost).viewFor(i);
     hostView = viewOf(0);
@@ -666,8 +669,11 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
   const commit = (checkpoint: unknown, words: () => string, actor: number): Outcome => {
     const current = game;
     if (!current) return fail("not-playing");
-    const views = seats.map((_, i) => current.viewFor(i));
-    if (views.some((view) => (wireSize(view) ?? Number.POSITIVE_INFINITY) > MAX_VIEW_CHARS)) {
+    // Nobody receives a bot's view: it is not built.
+    const views = seats.map((s, i) => (s.bot ? null : current.viewFor(i)));
+    if (
+      views.some((view) => view !== null && (wireSize(view) ?? Number.POSITIVE_INFINITY) > MAX_VIEW_CHARS)
+    ) {
       current.rollback(checkpoint);
       return fail("too-big");
     }
@@ -679,13 +685,17 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
       // The log line is a courtesy: never let it break the move.
     }
     addLine(actor, `${nameOf(actor)} ${text}`);
+    stuck = 0;
     if (pending && !pending.game) closeRequest("The request was dropped: the game moved on");
     syncVote(true);
     checkOutcome();
     persist();
-    // Whatever changed, the bot to move next thinks again from here.
-    botTimer?.cancel();
-    botTimer = null;
+    // A bot already thinking keeps its timer while it is still the one the game waits on: a move by anyone
+    // else that leaves that unchanged (an auto-pass toggle, say) must not hold the bots up.
+    if (botTimer && nextBot()?.seat !== botTimer.seat) {
+      botTimer.cancel();
+      botTimer = null;
+    }
     driveBots();
     return ok;
   };
@@ -737,9 +747,8 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
     persist();
   };
 
-  /** A person who cannot answer the game's vote now: disconnected, and no stand-in bot plays for them. */
-  const cannotVote = (i: number): boolean =>
-    i !== 0 && !seats[i]?.bot && seats[i]?.peer === null && botOf(i) === null;
+  /** A person who cannot answer the game's vote now: disconnected (a stand-in bot never votes for them). */
+  const cannotVote = (i: number): boolean => i !== 0 && !seats[i]?.bot && seats[i]?.peer === null;
 
   /** The host abstains for `seat`, who cannot answer the game's vote: the game declines the request. */
   const abstain = (seat: number): Outcome => {
@@ -897,26 +906,45 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
 
   // Bots.
 
-  /** Schedules the next bot move: the first seat the game waits on that a bot plays, after its thinking time. */
-  function driveBots(): void {
+  /**
+   * The first seat the game waits on that a bot plays, with its level. A stand-in plays a person's turn but
+   * never answers a vote for them (the host abstains for an away person instead).
+   */
+  function nextBot(): { seat: number; level: string } | null {
     const current = game;
-    if (botTimer || status !== "open" || phase !== "playing" || !current?.botMove || !current.waitingOn)
-      return;
-    let seat: number | undefined;
-    let delay = 0;
+    if (status !== "open" || phase !== "playing" || !current?.botMove || !current.waitingOn) return null;
     try {
+      const voting = gameVote() !== null;
       for (const i of current.waitingOn()) {
         const level = botOf(i);
-        if (level === null) continue;
-        seat = i;
-        delay = current.botDelay?.(i, level) ?? 0;
-        break;
+        if (level !== null && !(voting && !seats[i]?.bot)) return { seat: i, level };
       }
     } catch {
-      return;
+      // A game that cannot say whom it waits on drives no bots.
     }
-    if (seat === undefined) return;
-    const i = seat;
+    return null;
+  }
+
+  /** Moves in a row a bot could not make; after `STUCK_TRIES` slow retries the host stops driving it. */
+  let stuck = 0;
+  const STUCK_TRIES = 3;
+  const STUCK_MS = 5_000;
+
+  /** Schedules the next bot move: the first seat the game waits on that a bot plays, after its thinking time. */
+  function driveBots(retry = false): void {
+    const current = game;
+    if (botTimer || !current) return;
+    const next = nextBot();
+    if (!next) return;
+    let delay = STUCK_MS;
+    if (!retry) {
+      try {
+        delay = current.botDelay?.(next.seat, next.level) ?? 0;
+      } catch {
+        delay = 0;
+      }
+    }
+    const i = next.seat;
     botTimer = {
       seat: i,
       cancel: schedule(
@@ -934,7 +962,7 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
     const current = game;
     const level = botOf(i);
     if (status !== "open" || phase !== "playing" || !current?.botMove) return;
-    if (level === null) {
+    if (level === null || nextBot()?.seat !== i) {
       driveBots();
       return;
     }
@@ -946,11 +974,14 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
       current.rollback(checkpoint);
     }
     if (!move) {
-      // Not its turn after all (someone moved meanwhile): find who is. Stuck: wait for the next change.
+      // Not its turn after all (someone moved meanwhile): find who is. Stuck: try again slowly, a few times
+      // (with only bots left nobody else would move), then wait for a person's change.
       if (!(current.waitingOn?.() ?? []).includes(i)) driveBots();
+      else if (++stuck <= STUCK_TRIES) driveBots(true);
       else addLine(i, `${nameOf(i)} cannot move`);
       return;
     }
+    stuck = 0;
     const { intent, note } = move;
     const out = commit(
       checkpoint,
@@ -1007,6 +1038,8 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
     seat.idle = true;
     addLine(null, standIn ? `${seat.name} is away: a bot plays for them` : `${seat.name} is away`);
     sendRoom();
+    // A vote open since before the host's reload must not wait for them either.
+    checkVotes();
     driveBots();
   };
 
@@ -1104,7 +1137,8 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
       deny(peer, phase !== "lobby" ? "started" : "full");
       return;
     }
-    const seat = newSeat(name || `Player ${seats.length + 1}`);
+    // Only the host names bots: a name that looks like one ("Bot 3 (basic)") is not taken.
+    const seat = newSeat(name && !BOT_NAME.test(name) ? name : `Player ${seats.length + 1}`);
     seats.push(seat);
     peer.seat = seat;
     seat.peer = peer.id;
@@ -1315,7 +1349,8 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
       if (saved && saved.kind === kind.kind && saved.seats.length > 0) restore(saved);
       else {
         key = await createHostKey();
-        seats = [newSeat(cleanName(options.name) ?? "Host")];
+        const name = cleanName(options.name);
+        seats = [newSeat(name && !BOT_NAME.test(name) ? name : "Host")];
       }
       if (key) sign = createSigner(key, room.roomId);
       track(store.prune(KEEP_GAMES, room.roomId).catch(() => undefined));

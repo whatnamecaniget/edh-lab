@@ -1,7 +1,7 @@
 import { engine } from "@edh-lab/core";
 import { describe, expect, it } from "vitest";
 import type { JsonValue } from "../session/wire";
-import { type EngineHost, engineGame, engineView, LOG_PAGE } from "./engine-game";
+import { type EngineHost, engineGame, engineView, LOG_PAGE, REACT_MS } from "./engine-game";
 import { fixtureDeck } from "./test-world";
 
 const players = [0, 1, 2, 3].map((i) => ({ name: `P${i}`, deck: fixtureDeck(i) }));
@@ -51,7 +51,7 @@ describe("engineGame", () => {
     expect(g.describe(abstain, 0)).toBe("can't answer: the undo request lapses");
   });
 
-  it("CR 117.2: a decision goes to the deciding seat's prompt only, and its answer goes back by id or bare", () => {
+  it("CR 400.2, 608.2d: a decision goes to the deciding seat's prompt only, and its answer goes back by id or bare", () => {
     const g = create();
     botsUntil(g, (s) => s.phase === "playing" && s.decisions.length > 0);
     const d = g.state.decisions[0] as engine.Decision;
@@ -143,6 +143,23 @@ describe("engineGame", () => {
     );
     const move = g.botMove?.(waiting, "basic");
     expect(move?.intent).toMatchObject({ type: expect.stringMatching(/keepHand|mulligan/) });
-    expect(move?.note).toMatch(/\w/);
+    // CR 400.2: "Keeps 2 lands" would tell the table about a hidden hand.
+    expect(move?.note).toBe("");
+  });
+
+  it("CR 400.2: answering another player's spell takes one flat, jittered time, so a quick pass reveals nothing", () => {
+    const g = create("strict", 13);
+    const reacting = (s: engine.GameState): boolean => {
+      const top = s.turn?.stack.at(-1);
+      const seat = engine.pendingActors(s)[0];
+      return (
+        top !== undefined && seat !== undefined && top.controller !== `p${seat}` && s.decisions.length === 0
+      );
+    };
+    botsUntil(g, reacting, 20_000);
+    const seat = engine.pendingActors(g.state)[0] ?? 0;
+    const delay = g.botDelay?.(seat, "basic") ?? 0;
+    expect(delay).toBeGreaterThanOrEqual(REACT_MS);
+    expect(delay).toBeLessThan(REACT_MS + 300);
   });
 });
