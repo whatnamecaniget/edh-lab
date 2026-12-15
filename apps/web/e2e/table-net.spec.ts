@@ -346,7 +346,7 @@ test("the WebRTC library is only fetched once someone connects on this route", a
   });
   const fetched = async () => (await Promise.all(bodies)).some((body) => body.includes("pod-table-v1"));
 
-  for (const path of ["/", "/lab/", "/pod/", "/lab/table/"]) {
+  for (const path of ["/", "/lab/", "/pod/", "/lab/table/", "/lab/table/check/"]) {
     await page.goto(`${BASE}${path}`);
     await hydrated(page);
     await page.waitForLoadState("networkidle");

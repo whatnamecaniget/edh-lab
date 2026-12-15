@@ -95,7 +95,6 @@ export class BoardCtx {
 
   /** A new view from the host: keep what the player was building only while it still makes sense. */
   setView(view: GameView | null): void {
-    const prev = this.view;
     this.view = view;
     if (!view) return;
     this.sick = trackSickness(this.sick, view);
@@ -107,7 +106,8 @@ export class BoardCtx {
       this.blocker = null;
     }
     if (this.manualCard !== null && !cardsById(view).has(this.manualCard)) this.manualCard = null;
-    if (prev?.turn?.number !== view.turn?.number) this.sheet = null;
+    // A card's sheet stays open while the card is still in sight (ids change on every zone change, CR 400.7).
+    if (this.sheet !== null && !cardsById(view).has(this.sheet)) this.sheet = null;
   }
 
   private stillLegal(b: Building): boolean {

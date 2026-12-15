@@ -76,6 +76,7 @@ const TONE = { legal: "success", illegal: "warn", "needs-commander": "danger" } 
 <style>
 	.picker {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-2);
 		justify-items: start;
 	}

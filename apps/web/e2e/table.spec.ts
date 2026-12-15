@@ -228,29 +228,54 @@ test("one person and three bots play several turns; the host reloads and the gam
   await expect(page.getByTestId("setup")).toBeVisible({ timeout: 15_000 });
   await review(page, "mulligan");
 
-  // Turn 1 for everyone, then play a land when the screen offers one.
+  // Play a land and a spell when the screen offers them; review the states the game passes through.
   let landPlayed = false;
+  let cast = false;
+  const seen = new Set<string>();
+  const once = async (name: string, visible: Promise<boolean>) => {
+    if (seen.has(name) || !(await visible.catch(() => false))) return;
+    seen.add(name);
+    await review(page, name);
+  };
   await play(page, async () => {
+    await once("manual", page.getByTestId("manual-window").isVisible());
+    await once("attack", page.getByTestId("attacking").isVisible());
+    await once("stack", page.getByTestId("stack").isVisible());
     if (
-      !landPlayed &&
-      (await page
+      await page
         .getByRole("button", { name: /^Pass priority$/ })
         .isVisible()
-        .catch(() => false))
+        .catch(() => false)
     ) {
       const castable = page.getByTestId("hand").locator(".tile.castable");
-      for (let i = 0; i < (await castable.count()); i++) {
+      for (let i = 0; i < (await castable.count()) && !(landPlayed && cast); i++) {
         await castable.nth(i).click();
         const playBtn = page.getByRole("button", { name: /^Play / });
-        if (await playBtn.isVisible({ timeout: 1_000 }).catch(() => false)) {
+        const castBtn = page.getByRole("button", { name: /^Cast / }).first();
+        if (!landPlayed && (await playBtn.isVisible({ timeout: 1_000 }).catch(() => false))) {
           await playBtn.click();
           landPlayed = true;
+          break;
+        }
+        if (landPlayed && !cast && (await castBtn.isEnabled({ timeout: 500 }).catch(() => false))) {
+          await castBtn.click();
+          const building = page.getByTestId("building");
+          if (await building.isVisible({ timeout: 1_000 }).catch(() => false)) {
+            for (const chip of await building.locator("fieldset .chip").all()) {
+              if (!(await building.getByRole("button", { name: /^Cast$/ }).isEnabled())) await chip.click();
+            }
+            await review(page, "cast");
+            const go = building.getByRole("button", { name: /^Cast$/ });
+            if (await go.isEnabled()) await go.click();
+            else await building.getByRole("button", { name: "Cancel" }).click();
+          }
+          cast = true;
           break;
         }
         await page.keyboard.press("Escape");
       }
     }
-    return (await turnNumber(page)) >= 6;
+    return (await turnNumber(page)) >= 8;
   });
   expect(landPlayed).toBe(true);
   await expect(page.getByTestId("my-battlefield")).not.toContainText("Your battlefield is empty");

@@ -161,6 +161,7 @@ const PRESENCE = { connected: "Connected", away: "Away", disconnected: "Not conn
 	}
 	.lobby :global(.panel) {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-3);
 		align-content: start;
 		min-width: 0;
@@ -285,6 +286,8 @@ const PRESENCE = { connected: "Connected", away: "Away", disconnected: "Not conn
 		font-weight: 600;
 	}
 	select {
+		min-width: 0;
+		max-width: 100%;
 		min-height: 2.6rem;
 		padding: 0.45rem 0.8rem;
 		font: inherit;
