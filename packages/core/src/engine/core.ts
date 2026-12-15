@@ -132,6 +132,28 @@ export function tbl(c: Ctx, action: TableAction, actor: number): void {
   if (leaving.length > 0 && action.type === "move") firedLeaving(c, leaving, action.to.zone, nextId);
 }
 
+/**
+ * T-180: a table action applied outside `tbl` (a player's action in a manual window) still causes triggers:
+ * leaves-the-battlefield (Blood Artist when a creature is sacrificed by hand, CR 603.6c) and enters
+ * (CR 603.6a). Call before applying; the returned function fires them once the action is on the table.
+ */
+export function triggersAround(c: Ctx, action: TableAction): () => void {
+  const leaving = leavingBattlefield(c.g, action);
+  const nextId = c.g.table.nextId;
+  const before = new Set(battlefield(c.g.table).map((card) => card.id));
+  return () => {
+    if (action.type !== "move") return;
+    if (leaving.length > 0) firedLeaving(c, leaving, action.to.zone, nextId);
+    if (action.to.zone !== "battlefield" || !c.g.turn || c.g.ruleMode === "off") return;
+    for (const card of battlefield(c.g.table)) {
+      if (before.has(card.id)) continue;
+      const data = cardData(c.g, card);
+      const land = !card.faceDown && data ? typesOf(data, 0).types.includes("Land") : false;
+      fireTriggers(c, { kind: "enters", card: card.id, controller: card.controller, land });
+    }
+  };
+}
+
 /** CR 704.5i: remember that a permanent had loyalty before the engine removes it (the table drops a kind at 0). */
 function markLoyalty(c: Ctx, action: TableAction): void {
   if (action.type !== "counter" || action.kind !== "loyalty" || action.delta >= 0) return;

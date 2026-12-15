@@ -16,6 +16,7 @@ import {
   isLiving,
   locate,
   pid,
+  seatName,
   seatOf,
   set,
   tbl,
@@ -72,6 +73,16 @@ function permanentOf(g: GameState, card: TableCard): sba.SbaPermanent {
     ...(traits?.legendRuleExemptionUnparsed ? { exemptFromLegendRule: true } : {}),
     tapped: card.tapped,
   };
+}
+
+/** A permanent its controller controls that says "You can't lose the game." (T-180), or null. */
+function cantLose(g: GameState, seat: number): string | null {
+  for (const card of battlefield(g.table)) {
+    if (card.controller !== seat || card.faceDown) continue;
+    const data = cardData(g, card);
+    if (data && /(?:^|\n)You can't lose the game\b/.test(data.text)) return card.face.name;
+  }
+  return null;
 }
 
 /** The SBA module's picture of the game: living players, permanents, commanders in graveyards and exile. */
@@ -249,7 +260,19 @@ function perform(c: Ctx, events: readonly sba.SbaEvent[]): void {
       );
     } else if (e.type === "player-lost") {
       const reason = LOSS[e.reasons[0] ?? "life"] ?? "life";
-      losers.push({ seat: seatOf(e.player), reason, cr: e.rules[0] ?? "704.5a" });
+      const seat = seatOf(e.player);
+      // CR 101.2: "You can't lose the game" (Platinum Angel) beats the state-based action.
+      const angel = cantLose(c.g, seat);
+      if (angel) {
+        const turnNo = c.g.turn?.turn.number ?? 0;
+        if (!c.g.log.some((l) => l.kind === "cant-lose" && l.seat === seat && l.turn === turnNo))
+          emit(c, "cant-lose", `${seatName(c.g, seat)} can't lose the game (${angel}).`, {
+            seat,
+            cr: "101.2",
+          });
+        continue;
+      }
+      losers.push({ seat, reason, cr: e.rules[0] ?? "704.5a" });
     }
   }
   if (toGraveyard.length > 0) tbl(c, { type: "move", cards: toGraveyard, to: { zone: "graveyard" } }, 0);
