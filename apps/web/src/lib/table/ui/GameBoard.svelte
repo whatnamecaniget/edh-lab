@@ -46,7 +46,7 @@ $effect(() => {
 /** Desktop: the board and the side column sit next to each other. */
 let wide = $state(false);
 $effect(() => {
-  const q = matchMedia("(min-width: 1440px)");
+  const q = matchMedia("(min-width: 1100px)");
   wide = q.matches;
   const on = () => (wide = q.matches);
   q.addEventListener("change", on);
@@ -268,6 +268,7 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		<div class="s-leave"><Button variant="ghost" onclick={onleave}>Leave the table</Button></div>
 	</aside>
 </div>
+{#if view?.phase !== "setup"}<div class="sheet-fade" aria-hidden="true"></div>{/if}
 
 <CardSheet {ctx} />
 <DecisionDialog {ctx} bind:open={decideOpen} />
@@ -396,6 +397,23 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		overflow: auto;
 		padding: 0 0.5rem calc(0.5rem + env(safe-area-inset-bottom));
 	}
+	/* Phone: the table fades out where it passes under the sheet, so it reads as more below, not cut off. */
+	.sheet-fade {
+		display: none;
+	}
+	@media (max-width: 767px) {
+		.sheet-fade {
+			display: block;
+			position: fixed;
+			z-index: 44;
+			left: 0;
+			right: 0;
+			bottom: calc(var(--sheet-h, 8rem) - 0.5rem);
+			height: 3rem;
+			pointer-events: none;
+			background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--bg) 88%, transparent));
+		}
+	}
 	.sticky :global(.bar) {
 		border-radius: var(--radius-lg) var(--radius-lg) var(--radius-md) var(--radius-md);
 		box-shadow: 0 -12px 30px -12px rgb(0 0 0 / 0.55);
@@ -429,6 +447,23 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		:global(html.table-game .perm),
 		:global(html.table-game .otabs button) {
 			scroll-margin-bottom: calc(var(--sheet-h, 8rem) + 1rem);
+		}
+	}
+	/* Up to 1439 px the site's side rail gives its width to the table: the header is a plain top bar, as on a tablet. */
+	@media (min-width: 1024px) and (max-width: 1439px) {
+		:global(html.table-game .site-nav) {
+			display: none;
+		}
+		:global(html.table-game .site-header) {
+			position: static;
+			width: auto;
+			height: 3.75rem;
+			padding: 0 clamp(1rem, 2vw, 2rem);
+			background: var(--rail-bg);
+			border-bottom: 1px solid var(--line);
+		}
+		:global(html.table-game .page) {
+			margin-left: 0;
 		}
 	}
 	/* In a game the board gets the width: slimmer page padding, and the background covers the whole document. */
@@ -466,34 +501,20 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		border-color: var(--line-strong);
 		box-shadow: none;
 	}
-	/*
-	 * Tablet and small desktop: turn bar and actions side by side on top (the stack under the actions), then the
-	 * table at full width. Its own layout, not the phone's.
-	 */
-	@media (min-width: 768px) and (max-width: 1439px) {
+	/* Tablet: turn bar and actions side by side on top, then the table at full width. Its own layout, not the phone's. */
+	@media (min-width: 768px) and (max-width: 1099px) {
+		/* Turn bar and actions share the first row; the rest is full width, in order (no empty rows, no stray gaps). */
 		.board {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
-			grid-template-areas:
-				"turn actions"
-				"turn stack"
-				"manual manual"
-				"top top"
-				"mat mat"
-				"log log"
-				"leave leave";
 			align-items: start;
 		}
-		.board.setup {
-			grid-template-areas:
-				"mat mat"
-				"turn turn"
-				"top top"
-				"log log"
-				"leave leave";
+		.board > *,
+		.main > *,
+		.side > * {
+			grid-column: 1 / -1;
 		}
 		.s-manual {
-			grid-area: manual;
-			order: 0;
+			order: 1;
 		}
 		/* Resolving by hand: the window is a sheet at the bottom of the screen; the table stays in view above it. */
 		.s-manual:has(:global(.manual)) {
@@ -515,57 +536,53 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 			border-bottom-left-radius: 0;
 			border-bottom-right-radius: 0;
 		}
-		.s-manual :global(.manual > :not(.group)),
-		.s-manual :global(.manual > .group:not(:has(.btns))) {
+		.s-manual :global(.manual > header),
+		.s-manual :global(.manual .body > :not(.group)),
+		.s-manual :global(.manual .body > .group:not(:has(.btns))) {
 			grid-column: 1 / -1;
 		}
-		:global(html.table-game .page:has(.s-manual .manual)) {
+		:global(html.table-game .page:has(.s-manual .manual:not(.folded))) {
 			padding-bottom: calc(40dvh + 1.5rem);
 		}
 		.s-turn {
-			grid-area: turn;
+			grid-column: 1;
+			grid-row: 1;
 			order: 0;
 		}
+		.board.setup .s-turn {
+			grid-column: 1 / -1;
+			grid-row: auto;
+		}
 		.sticky {
-			grid-area: actions;
+			grid-column: 2;
+			grid-row: 1;
 			position: static;
 			max-height: none;
 			overflow: visible;
 			padding: 0;
 			order: 0;
 		}
-		.top {
-			grid-area: top;
-			order: 0;
-		}
 		.s-stack {
-			grid-area: stack;
-			order: 0;
+			order: 1;
+		}
+		.top {
+			order: 2;
 		}
 		.mat {
-			grid-area: mat;
-			order: 0;
+			order: 3;
 		}
 		.s-log {
-			grid-area: log;
-			order: 0;
+			order: 4;
 		}
 		.s-leave {
-			grid-area: leave;
-			order: 0;
+			order: 5;
 		}
 		.sticky :global(.bar) {
 			box-shadow: var(--shadow);
 		}
 	}
-	@media (min-width: 1024px) and (max-width: 1439px) {
-		.s-manual:has(:global(.manual)) {
-			left: calc(var(--rail-w) + 1rem);
-			right: clamp(1rem, 2vw, 2rem);
-		}
-	}
-	/* Tablet and desktop: the window scrolls inside itself; its title and Done stay at the top. */
-	@media (min-width: 768px) {
+	/* Tablet: the sheet scrolls inside itself; its title and Done stay at the top. */
+	@media (min-width: 768px) and (max-width: 1099px) {
 		.s-manual :global(.manual > header) {
 			position: sticky;
 			top: 0;
@@ -650,6 +667,8 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 	.opps li {
 		scroll-snap-align: start;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		min-width: 0;
 	}
 	.mine {
 		display: grid;
@@ -830,12 +849,12 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		.opps {
 			grid-auto-flow: row;
 			grid-auto-columns: auto;
-			grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+			grid-template-columns: repeat(auto-fit, minmax(min(13.5rem, 100%), 1fr));
 			overflow: visible;
 			scroll-snap-type: none;
 		}
 	}
-	@media (min-width: 1440px) {
+	@media (min-width: 1100px) {
 		.board {
 			grid-template-columns: minmax(0, 1fr) 20rem;
 			align-items: start;
@@ -866,13 +885,23 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		.sticky :global(.bar) {
 			box-shadow: var(--shadow);
 		}
-		/* Docked under the turn bar and the actions (they stay on screen); it scrolls inside itself past about half a screen. */
+		/*
+		 * Docked under the turn bar and the actions, beside the table (nothing you may tap is covered). The column
+		 * scrolls with the page while it is open, so every action is reachable without a scroll box.
+		 */
 		.s-manual {
 			order: 3;
-			max-height: min(58dvh, 40rem);
-			overflow: auto;
-			overscroll-behavior: contain;
-			border-radius: var(--radius-lg);
+		}
+		/* Compact in the 20rem column, so every action fits on a 900 px high screen with the turn bar above. */
+		.s-manual :global(.manual) {
+			gap: var(--space-2);
+		}
+		.s-manual :global(.manual .btn) {
+			min-height: 2.5rem;
+			padding: 0 0.9rem;
+		}
+		.side:has(:global(.manual)) {
+			position: static;
 		}
 	}
 </style>

@@ -544,6 +544,21 @@ test("phone and tablet: More actions opens over the table and the main button ke
   }
 });
 
+test("1100 to 1440 px on a 900 px high screen: your hand is on the first screen", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1250, height: 900 });
+  await setUpGame(page);
+  await page.getByRole("button", { name: "Start the game" }).click();
+  const hand = page.getByTestId("hand");
+  await play(page, async () => hand.getByTestId("card").first().isVisible());
+  for (const width of [1100, 1250, 1380, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const top = await hand.evaluate((e) => e.getBoundingClientRect().top);
+    expect(top, `hand at ${width} px`).toBeLessThan(900 - 200);
+  }
+});
+
 test("a seat that conceded stays readable on everyone else's table (axe, both themes)", async ({
   context,
   page,

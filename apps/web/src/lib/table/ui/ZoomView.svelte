@@ -32,14 +32,14 @@ $effect(() => {
     pos = { left: innerWidth - r.width - 16, top: 80 };
     return;
   }
-  const avoid = [...document.querySelectorAll<HTMLElement>(".turn, [data-testid=action-bar]")].map((e) =>
-    e.getBoundingClientRect(),
-  );
+  const boxes = (sel: string) =>
+    [...document.querySelectorAll<HTMLElement>(sel)].map((e) => e.getBoundingClientRect());
   pos = placePeek(
     el.getBoundingClientRect(),
     { width: r.width, height: r.height },
     { width: innerWidth, height: innerHeight },
-    avoid,
+    boxes(".turn, [data-testid=action-bar]"),
+    boxes("[data-testid=hand] ul, .s-log"),
   );
 });
 const setOpen = (v: boolean) => {
@@ -51,7 +51,8 @@ const setOpen = (v: boolean) => {
 	<!-- Hover preview on a desktop: beside the table, never over the pointer. -->
 	<aside class="peek" aria-hidden="true" bind:this={peek} class:placed={pos !== null} style:left={pos ? `${pos.left}px` : undefined} style:top={pos ? `${pos.top}px` : undefined}>
 		{#if z.card?.face}<Card name={z.name} type={z.info?.type ?? ""} src={z.info?.img || undefined} priority />{/if}
-		{#if z.info?.text}<p><RulesText text={z.info.text} /></p>{/if}
+		<!-- The picture shows the rules text; the words are only spelled out when there is no picture. -->
+		{#if z.info?.text && !(z.card?.face && z.info.img)}<p><RulesText text={z.info.text} /></p>{/if}
 	</aside>
 {/if}
 <Dialog bind:open={getOpen, setOpen} title={z?.name ?? ""}>

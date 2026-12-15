@@ -51,7 +51,7 @@ let expanded = $state(false);
 /** A narrow phone and the half-width tablet bar keep one row of buttons: "Resolve manually" moves into More actions. */
 let tight = $state(false);
 $effect(() => {
-  const q = matchMedia("(max-width: 480px), (min-width: 768px) and (max-width: 1439px)");
+  const q = matchMedia("(max-width: 480px), (min-width: 768px) and (max-width: 1099px)");
   tight = q.matches;
   const on = () => (tight = q.matches);
   q.addEventListener("change", on);
@@ -187,7 +187,7 @@ const passLabel = $derived(
 			</div>
 		</div>
 	{:else if manualMine}
-		<div class="row" data-testid="manual-pending">
+		<div class="row pending" data-testid="manual-pending">
 			<Chip tone="accent">Resolving by hand</Chip>
 			<p class="title"><strong>{manualMine.title}</strong></p>
 			<Button onclick={showManual}>Show it</Button>
@@ -389,17 +389,21 @@ const passLabel = $derived(
 		display: grid;
 		gap: var(--space-2);
 	}
-	@media (max-width: 1439px) {
+	@media (max-width: 1099px) {
 		.details:not(.open) {
 			display: none;
 		}
 	}
-	@media (min-width: 1440px) {
+	@media (min-width: 1100px) {
 		.toggle {
 			display: none;
 		}
+		/* The window is docked right under the bar, with its own title and Done: the bar keeps only More actions. */
+		.pending {
+			display: none;
+		}
 	}
-	@media (max-width: 1439px) {
+	@media (max-width: 1099px) {
 		.bar {
 			position: relative;
 			grid-template-columns: minmax(0, 1fr) auto;

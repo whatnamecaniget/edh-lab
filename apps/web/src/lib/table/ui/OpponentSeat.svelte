@@ -112,6 +112,8 @@ const presenceText: Record<string, string> = {
 <style>
 	.opp {
 		display: grid;
+		/* One column as wide as the seat: a long line is cut, never wider than the seat. */
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-2);
 		align-content: start;
 		min-width: 0;
@@ -304,6 +306,11 @@ const presenceText: Record<string, string> = {
 	.lands {
 		display: flex;
 		flex-wrap: wrap;
+	}
+	/* A long land name is cut, never wider than the seat. */
+	.lands li {
+		min-width: 0;
+		max-width: 100%;
 	}
 	.none {
 		margin: 0;

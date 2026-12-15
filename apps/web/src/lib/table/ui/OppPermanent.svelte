@@ -114,6 +114,7 @@ const label = $derived(
 	.perm.compact {
 		display: inline-flex;
 		width: auto;
+		max-width: 100%;
 		height: auto;
 		min-height: 2.25rem;
 		padding: 0.15rem 0.6rem;

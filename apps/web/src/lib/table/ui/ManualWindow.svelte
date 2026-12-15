@@ -21,6 +21,12 @@ let token = $state("");
 let tokens = $state(1);
 let look = $state(3);
 const who = $derived(player < 0 ? you : player);
+/** Tablet: the window is a bottom sheet over the table; it folds down to its title so the table can be tapped. */
+let folded = $state(false);
+$effect(() => {
+  // Tapping a card on the table opens the actions for it.
+  if (ctx.manualCard !== null) folded = false;
+});
 
 const act = (action: Record<string, unknown>) => ctx.send({ type: "manual", action });
 const moveSel = (zone: string, at?: number | "last") =>
@@ -29,11 +35,13 @@ const moveSel = (zone: string, at?: number | "last") =>
 </script>
 
 {#if mine || off}
-	<section class="manual" aria-labelledby="manual-h" data-testid="manual-window">
+	<section class="manual" class:folded aria-labelledby="manual-h" data-testid="manual-window">
 		<header>
 			<h2 id="manual-h" tabindex="-1">{off ? "Table actions" : "Resolve by hand"}</h2>
+			<button type="button" class="fold" aria-expanded={!folded} aria-controls="manual-body" onclick={() => (folded = !folded)}>{folded ? "Show actions" : "Hide actions"}</button>
 			{#if mine}<Button variant="primary" disabled={ctx.busy} onclick={() => void ctx.answer(mine.id, { done: true })}>Done</Button>{/if}
 		</header>
+		<div class="body" id="manual-body">
 		{#if detail}
 			<p class="what"><strong>{detail.title}</strong>{detail.cr ? ` (rule ${detail.cr})` : ""}</p>
 			{#if detail.text}<p class="text">{detail.text}</p>{/if}
@@ -103,6 +111,7 @@ const moveSel = (zone: string, at?: number | "last") =>
 				<Button variant="ghost" onclick={() => void act({ type: "look", count: 0 })}>Stop looking</Button>
 			</div>
 		{/if}
+		</div>
 	</section>
 {:else if anyManual && view}
 	<p class="others" role="status">{seatName(view, anyManual.seat)} {anyManual.seat === view.you ? "are" : "is"} resolving by hand: {anyManual.title}</p>
@@ -120,11 +129,41 @@ const moveSel = (zone: string, at?: number | "last") =>
 	header {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
 		gap: var(--space-3);
 	}
+	/* The body's parts sit in the window's own grid. */
+	.body {
+		display: contents;
+	}
+	.folded .body {
+		display: none;
+	}
+	.fold {
+		display: none;
+		min-height: 2.75rem;
+		padding: 0 0.9rem;
+		font: inherit;
+		font-size: var(--text-sm);
+		font-weight: 600;
+		color: var(--accent-strong);
+		background: transparent;
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-md);
+		cursor: pointer;
+	}
+	.fold:focus-visible {
+		outline: 3px solid var(--focus);
+		outline-offset: 2px;
+	}
+	/* Only where the window is a sheet over the table. */
+	@media (min-width: 768px) and (max-width: 1099px) {
+		.fold {
+			display: inline-flex;
+			align-items: center;
+		}
+	}
 	h2 {
-		margin: 0;
+		margin: 0 auto 0 0;
 		font-family: var(--font-display);
 		font-size: var(--text-lg);
 		font-weight: 600;
