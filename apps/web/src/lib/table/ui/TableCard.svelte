@@ -83,7 +83,8 @@ function down(e: PointerEvent): void {
   }, 450);
 }
 function enter(e: PointerEvent): void {
-  if (e.pointerType !== "mouse") return;
+  // A phone-sized window shows the card on a long press or a right click instead.
+  if (e.pointerType !== "mouse" || innerWidth < 768) return;
   clear();
   timer = setTimeout(() => (ctx.zoom = { card, info, name }), 350);
 }
@@ -177,6 +178,12 @@ function click(): void {
 	.face :global(.placeholder-name) {
 		font-size: 0.62rem;
 		padding: 4% 5%;
+	}
+	/* Without the picture the title takes two lines: the badges move down onto the art box. */
+	.tile:has(:global(.placeholder)) .badges,
+	.tile:has(:global(.placeholder)) .count,
+	.tile:has(:global(.placeholder)) .att {
+		top: 44%;
 	}
 	.face :global(.mtg-card) {
 		box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55), 0 6px 14px -6px rgb(0 0 0 / 0.7);

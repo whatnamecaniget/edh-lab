@@ -51,13 +51,32 @@ let expanded = $state(false);
 /** A narrow phone and the half-width tablet bar keep one row of buttons: "Resolve manually" moves into More actions. */
 let tight = $state(false);
 $effect(() => {
-  const q = matchMedia("(max-width: 480px), (min-width: 768px) and (max-width: 1299px)");
+  const q = matchMedia("(max-width: 480px), (min-width: 768px) and (max-width: 1439px)");
   tight = q.matches;
   const on = () => (tight = q.matches);
   q.addEventListener("change", on);
   return () => q.removeEventListener("change", on);
 });
 let moreOpen = $state(false);
+let moreEl: HTMLDetailsElement | undefined = $state();
+/** The open menu floats over the table: a tap elsewhere or Escape closes it. */
+$effect(() => {
+  if (!moreOpen) return;
+  const away = (e: PointerEvent) => {
+    if (moreEl && !moreEl.contains(e.target as Node)) moreOpen = false;
+  };
+  const esc = (e: KeyboardEvent) => {
+    if (e.key !== "Escape") return;
+    moreOpen = false;
+    moreEl?.querySelector("summary")?.focus();
+  };
+  document.addEventListener("pointerdown", away);
+  document.addEventListener("keydown", esc);
+  return () => {
+    document.removeEventListener("pointerdown", away);
+    document.removeEventListener("keydown", esc);
+  };
+});
 const pickedCount = $derived(Object.values(b?.targets ?? {}).reduce((n, l) => n + l.length, 0));
 const attackCount = $derived(Object.keys(ctx.attackers).length);
 const blockCount = $derived(Object.keys(ctx.blocks).length);
@@ -192,12 +211,12 @@ const passLabel = $derived(
 	{/if}
 
 	{#if legal && !b && (legal.undo.request || legal.concede || (tight && legal.pass && legal.requestManual))}
-		<details class="more" bind:open={moreOpen}>
+		<details class="more" bind:open={moreOpen} bind:this={moreEl}>
 			<summary>More actions</summary>
 			<div class="more-row">
 				{#if tight && legal.pass && legal.requestManual}<Button variant="secondary" disabled={ctx.busy} onclick={() => { moreOpen = false; void ctx.send({ type: "requestManual" }); }}>Resolve manually</Button>{/if}
-				{#if legal.undo.request}<Button variant="ghost" onclick={() => void ctx.client.requestUndo()}>Ask to undo</Button>{/if}
-				{#if legal.concede}<Button variant="ghost" onclick={onconcede}>Concede</Button>{/if}
+				{#if legal.undo.request}<Button variant="ghost" onclick={() => { moreOpen = false; void ctx.client.requestUndo(); }}>Ask to undo</Button>{/if}
+				{#if legal.concede}<Button variant="ghost" onclick={() => { moreOpen = false; onconcede(); }}>Concede</Button>{/if}
 			</div>
 		</details>
 	{/if}
@@ -370,18 +389,19 @@ const passLabel = $derived(
 		display: grid;
 		gap: var(--space-2);
 	}
-	@media (max-width: 1299px) {
+	@media (max-width: 1439px) {
 		.details:not(.open) {
 			display: none;
 		}
 	}
-	@media (min-width: 1300px) {
+	@media (min-width: 1440px) {
 		.toggle {
 			display: none;
 		}
 	}
-	@media (max-width: 1299px) {
+	@media (max-width: 1439px) {
 		.bar {
+			position: relative;
 			grid-template-columns: minmax(0, 1fr) auto;
 			align-items: center;
 			gap: var(--space-2) var(--space-3);
@@ -400,6 +420,30 @@ const passLabel = $derived(
 		}
 		.bar > .build ~ .more {
 			display: none;
+		}
+		/* The open menu floats under the bar (over the table): the main button keeps its width. */
+		.more[open] > .more-row {
+			position: absolute;
+			z-index: 5;
+			top: calc(100% + 0.4rem);
+			right: 0;
+			width: max-content;
+			max-width: 100%;
+			padding: var(--space-2);
+			background: var(--surface);
+			border: 1px solid var(--line-strong);
+			border-radius: var(--radius-lg);
+			box-shadow: var(--shadow);
+		}
+	}
+	/* Phone: the bar is a bottom sheet, so the menu opens above it. */
+	@media (max-width: 767px) {
+		.more[open] > .more-row {
+			position: fixed;
+			top: auto;
+			right: 0.5rem;
+			bottom: calc(var(--sheet-h, 8rem) + 0.4rem);
+			max-width: calc(100vw - 1rem);
 		}
 	}
 	.more summary {

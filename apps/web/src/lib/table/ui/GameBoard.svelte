@@ -46,7 +46,7 @@ $effect(() => {
 /** Desktop: the board and the side column sit next to each other. */
 let wide = $state(false);
 $effect(() => {
-  const q = matchMedia("(min-width: 1300px)");
+  const q = matchMedia("(min-width: 1440px)");
   wide = q.matches;
   const on = () => (wide = q.matches);
   q.addEventListener("change", on);
@@ -466,15 +466,18 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		border-color: var(--line-strong);
 		box-shadow: none;
 	}
-	/* Tablet: turn bar and actions side by side on top, then the table at full width. Its own layout, not the phone's. */
-	@media (min-width: 768px) and (max-width: 1299px) {
+	/*
+	 * Tablet and small desktop: turn bar and actions side by side on top (the stack under the actions), then the
+	 * table at full width. Its own layout, not the phone's.
+	 */
+	@media (min-width: 768px) and (max-width: 1439px) {
 		.board {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			grid-template-areas:
-				"manual manual"
 				"turn actions"
+				"turn stack"
+				"manual manual"
 				"top top"
-				"stack stack"
 				"mat mat"
 				"log log"
 				"leave leave";
@@ -482,7 +485,6 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		}
 		.board.setup {
 			grid-template-areas:
-				"manual manual"
 				"mat mat"
 				"turn turn"
 				"top top"
@@ -492,6 +494,33 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		.s-manual {
 			grid-area: manual;
 			order: 0;
+		}
+		/* Resolving by hand: the window is a sheet at the bottom of the screen; the table stays in view above it. */
+		.s-manual:has(:global(.manual)) {
+			position: fixed;
+			z-index: 44;
+			left: 0.75rem;
+			right: 0.75rem;
+			bottom: 0;
+			max-height: 40dvh;
+			overflow: auto;
+			overscroll-behavior: contain;
+			border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+			box-shadow: 0 -12px 30px -12px rgb(0 0 0 / 0.55);
+		}
+		/* Compact: the groups of actions side by side under the text. */
+		.s-manual :global(.manual) {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			column-gap: var(--space-5);
+			border-bottom-left-radius: 0;
+			border-bottom-right-radius: 0;
+		}
+		.s-manual :global(.manual > :not(.group)),
+		.s-manual :global(.manual > .group:not(:has(.btns))) {
+			grid-column: 1 / -1;
+		}
+		:global(html.table-game .page:has(.s-manual .manual)) {
+			padding-bottom: calc(40dvh + 1.5rem);
 		}
 		.s-turn {
 			grid-area: turn;
@@ -527,6 +556,24 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		}
 		.sticky :global(.bar) {
 			box-shadow: var(--shadow);
+		}
+	}
+	@media (min-width: 1024px) and (max-width: 1439px) {
+		.s-manual:has(:global(.manual)) {
+			left: calc(var(--rail-w) + 1rem);
+			right: clamp(1rem, 2vw, 2rem);
+		}
+	}
+	/* Tablet and desktop: the window scrolls inside itself; its title and Done stay at the top. */
+	@media (min-width: 768px) {
+		.s-manual :global(.manual > header) {
+			position: sticky;
+			top: 0;
+			z-index: 1;
+			margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-4)) 0;
+			padding: var(--space-3) var(--space-4) var(--space-2);
+			background: inherit;
+			border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 		}
 	}
 	.otabs {
@@ -788,7 +835,7 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 			scroll-snap-type: none;
 		}
 	}
-	@media (min-width: 1300px) {
+	@media (min-width: 1440px) {
 		.board {
 			grid-template-columns: minmax(0, 1fr) 20rem;
 			align-items: start;
@@ -818,6 +865,14 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		}
 		.sticky :global(.bar) {
 			box-shadow: var(--shadow);
+		}
+		/* Docked under the turn bar and the actions (they stay on screen); it scrolls inside itself past about half a screen. */
+		.s-manual {
+			order: 3;
+			max-height: min(58dvh, 40rem);
+			overflow: auto;
+			overscroll-behavior: contain;
+			border-radius: var(--radius-lg);
 		}
 	}
 </style>
