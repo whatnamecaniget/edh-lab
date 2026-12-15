@@ -135,6 +135,24 @@ function closeLooks(kit: RuntimeKit, g: GameState, looks: PendingEffect["looks"]
   return s;
 }
 
+/** Library ids before → after a table action that renumbers libraries (same cards, same order). */
+function libraryRemap(before: GameState, after: GameState): Map<string, number> {
+  const out = new Map<string, number>();
+  before.table.players.forEach((p, i) => {
+    const now = after.table.players[i]?.zones.library ?? [];
+    if (now.length !== p.zones.library.length) return;
+    p.zones.library.forEach((c, k) => out.set(String(c.id), (now[k] as { id: number }).id));
+  });
+  return out;
+}
+
+function rekeyAll(
+  pending: Record<string, PendingEffect>,
+  ids: ReadonlyMap<string, number>,
+): Record<string, PendingEffect> {
+  return Object.fromEntries(Object.entries(pending).map(([k, v]) => [k, rekey(v, ids)]));
+}
+
 function describeAction(e: fx.Effect): string {
   const names: Partial<Record<fx.Effect["kind"], string>> = {
     Copy: "copy it",
@@ -203,10 +221,18 @@ function step(
       },
     };
   } else if (r.pending) {
-    const p = rekey(r.pending, done.ids);
-    const asked = prompt(p.decision, ability);
-    for (const l of asked.looks)
-      state = safeTable(kit, state, { type: "look", player: l.library, count: l.count }, l.viewer);
+    let p = rekey(r.pending, done.ids);
+    let asked = prompt(p.decision, ability);
+    if (asked.looks.length > 0) {
+      // A look renumbers the library (T-141): follow the cards by position.
+      const opened = state;
+      for (const l of asked.looks)
+        state = safeTable(kit, state, { type: "look", player: l.library, count: l.count }, l.viewer);
+      const moved = libraryRemap(opened, state);
+      p = rekey(p, moved);
+      asked = prompt(p.decision, ability);
+      pending = rekeyAll(pending, moved);
+    }
     decisions.push(asked.draft);
     pending = {
       ...pending,
@@ -276,11 +302,14 @@ function enterWithReplacements(state: GameState, d: StackDetail, kit: RuntimeKit
 function answerPending(
   state: GameState,
   d: StackDetail,
-  entry: PendingEffect,
-  answer: fx.Answer,
+  entry0: PendingEffect,
+  answer0: fx.Answer,
   kit: RuntimeKit,
 ): Resolution {
-  let g = closeLooks(kit, state, entry.looks);
+  let g = closeLooks(kit, state, entry0.looks);
+  const moved = libraryRemap(state, g);
+  const entry = rekey(entry0, moved);
+  const answer = rekey(answer0, moved);
   if (entry.present) {
     // A manual window for engine actions is done: now ask the decision that followed.
     const rt = readData(g);

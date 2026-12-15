@@ -306,7 +306,7 @@ export function reconcile(c: Ctx): void {
 }
 
 /** CR 613: continuous effects from an effect runtime, recomputed when the board changes (T-172). */
-function continuousPass(c: Ctx): void {
+export function continuousPass(c: Ctx): void {
   if (!c.runtime.continuous || c.g.phase !== "playing") return;
   let mods: GameState["mods"];
   try {

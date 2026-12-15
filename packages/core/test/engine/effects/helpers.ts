@@ -112,7 +112,8 @@ export function passUntil(state: GameState, until: (s: GameState) => boolean, ca
 
 /** To seat 0's first main phase with priority. */
 export function toMain(state: GameState): GameState {
-  return passUntil(state, (s) => s.turn?.turn.step === "main" && s.turn.priority === "p0" && s.turn.stack.length === 0);
+  // A no-op intent first: every submit recomputes continuous effects for the rigged board.
+  return passUntil(submit(state, 0, { type: "setAutoPass", on: true }), (s) => s.turn?.turn.step === "main" && s.turn.priority === "p0" && s.turn.stack.length === 0);
 }
 
 /** Everyone passes until the stack is empty or a decision is open. */

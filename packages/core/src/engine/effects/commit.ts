@@ -80,6 +80,20 @@ function where(zone: string, hidden: boolean): string {
   return zone === "battlefield" ? "the battlefield" : zone === "command" ? "the command zone" : zone;
 }
 
+/** Library card ids before → after an action that renumbered libraries (same cards in the same order). */
+export function renumbered(before: GameState, after: GameState): Map<number, number> {
+  const out = new Map<number, number>();
+  before.table.players.forEach((p, i) => {
+    const now = after.table.players[i]?.zones.library ?? [];
+    if (now.length !== p.zones.library.length) return;
+    p.zones.library.forEach((c, k) => {
+      const n = (now[k] as TableCard).id;
+      if (n !== c.id) out.set(c.id, n);
+    });
+  });
+  return out;
+}
+
 /** Writes an interpreter result onto the game. `before` is the world the effect ran on. */
 export function commit(
   g0: GameState,
@@ -101,6 +115,24 @@ export function commit(
   const drawn = new Map<number, number>();
   const now = turnNumber(g);
   let tokensMade = 0;
+  // T-141 moves only cards the actor can see: the owner looks at a library the effect changes (opened and
+  // closed within this step, so no view ever shows it). A look renumbers the library: follow it by position.
+  const touched = final.players
+    .filter((p) => {
+      const was = before.players.find((q) => q.id === p.id)?.library ?? [];
+      return was.length !== p.library.length || was.some((x, i) => x !== p.library[i]);
+    })
+    .map((p) => seatOf(p.id));
+  const follow = (prev: GameState): void => {
+    const moved = renumbered(prev, g);
+    if (moved.size === 0) return;
+    for (const [k, v] of tid) if (moved.has(v)) tid.set(k, moved.get(v) as number);
+  };
+  for (const seat of touched) {
+    const prev = g;
+    g = safeTable(kit, g, { type: "look", player: seat, count: "all" }, seat);
+    follow(prev);
+  }
 
   for (const e of r.events) {
     if (e.kind === "ZoneChange") {
@@ -134,7 +166,7 @@ export function commit(
         kit,
         g,
         { type: "move", cards: [t], to: { zone: to, ...(to === "battlefield" ? { player: seat } : {}) } },
-        actor,
+        w.zone === "library" ? w.seat : actor,
       );
       if (after === g) continue;
       g = after;
@@ -213,6 +245,12 @@ export function commit(
     }
     const lib = g.table.players[seat]?.zones.library ?? [];
     if (lib.length === p.library.length) p.library.forEach((id, i) => tid.set(id, (lib[i] as TableCard).id));
+  }
+
+  for (const seat of touched) {
+    const prev = g;
+    g = safeTable(kit, g, { type: "look", player: seat, count: 0 }, seat);
+    follow(prev);
   }
 
   // Permanents: taps, counters, damage, attachments, control; durations into the runtime's data.

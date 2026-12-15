@@ -12,6 +12,7 @@ import { activateAbility, castSpell, playLand } from "./actions.ts";
 import { checkDivision, dealDamage, declareAttackers, declareBlockers } from "./combat.ts";
 import {
   addDecision,
+  continuousPass,
   type Ctx,
   dropDecision,
   EngineBug,
@@ -92,6 +93,7 @@ function run(state: GameState, raw: unknown, actor: number, runtime: AbilityRunt
   )
     refuse("not-now", "Waiting for everyone to answer the undo request.");
   dispatch(c, intent);
+  if (c.g.phase === "playing") continuousPass(c);
   const changes = !NO_HISTORY.has(intent.type) && c.g !== state;
   if (changes && state.phase === "playing" && c.g.phase === "playing") record(c, state, intent.type);
   else if (changes && c.g.phase !== "playing") set(c, { history: [] });
