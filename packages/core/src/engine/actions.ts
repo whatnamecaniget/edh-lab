@@ -189,7 +189,10 @@ function carryOut(
   const sac = plan.sacrificed.map(Number).filter((id) => locate(c.g.table, id)?.zone === "battlefield");
   if (sac.length > 0) tbl(c, { type: "move", cards: sac, to: { zone: "graveyard" } }, seat);
   const lose = plan.life + plan.damage;
-  if (lose > 0) tbl(c, { type: "life", player: seat, delta: -lose }, seat);
+  if (lose > 0) {
+    tbl(c, { type: "life", player: seat, delta: -lose }, seat);
+    fireTriggers(c, { kind: "life", player: seat, delta: -lose });
+  }
   set(c, { pools: c.g.pools.map((p, i) => (i === seat ? plan.pool : p)) });
   return { cost, tapped: live, sacrificed: sac, life: lose, mana: letters(plan.spent.map((s) => s.type)) };
 }
@@ -916,7 +919,10 @@ export function activateAbility(c: Ctx, seat: number, intent: ActivateIntent): v
       },
       seat,
     );
-  if (cost.life > 0) tbl(c, { type: "life", player: seat, delta: -cost.life }, seat);
+  if (cost.life > 0) {
+    tbl(c, { type: "life", player: seat, delta: -cost.life }, seat);
+    fireTriggers(c, { kind: "life", player: seat, delta: -cost.life });
+  }
   let payment: PaymentRecord | undefined;
   if (check.pay?.ok) payment = carryOut(c, seat, check.pay.plan, check.sources, a.cost);
   if (cost.sacrificeSelf && locate(c.g.table, id)?.zone === "battlefield")
@@ -1061,7 +1067,10 @@ function activateMana(c: Ctx, seat: number, card: TableCard, a: Ability, intent:
       seat,
     );
   const lose = (m.life ?? 0) + (m.damage ?? 0);
-  if (lose > 0) tbl(c, { type: "life", player: seat, delta: -lose }, seat);
+  if (lose > 0) {
+    tbl(c, { type: "life", player: seat, delta: -lose }, seat);
+    fireTriggers(c, { kind: "life", player: seat, delta: -lose });
+  }
   const snow = profileOf(c.g, card)?.snow === true;
   const added = mana.addMana(
     pool,

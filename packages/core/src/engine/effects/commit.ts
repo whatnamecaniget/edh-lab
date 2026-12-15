@@ -354,12 +354,14 @@ export function commit(
 
   // Players: life, counters, empty-library draws, mana.
   let pools = g.pools;
+  const lifeChanges: [number, number][] = [];
   for (const p of final.players) {
     const seat = seatOf(p.id);
     const tp = g.table.players[seat];
     if (!tp || g.left[seat]) continue;
     const delta = p.life - tp.life;
     if (delta !== 0) {
+      lifeChanges.push([seat, delta]);
       g = safeTable(kit, g, { type: "life", player: seat, delta }, actor);
       lines.push({
         kind: "life",
@@ -419,5 +421,6 @@ export function commit(
     g = kit.fire(g, { kind: "enters", card: id, controller: w.card.controller, land });
   }
   for (const [seat, count] of drawn) g = kit.fire(g, { kind: "draw", player: seat, count });
+  for (const [seat, delta] of lifeChanges) g = kit.fire(g, { kind: "life", player: seat, delta });
   return { state: g, ids: tid, lines };
 }

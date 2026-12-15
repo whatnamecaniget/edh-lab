@@ -470,6 +470,7 @@ export function dealDamage(
   const events =
     out.errors.length > 0 ? combat.resolveCombatDamageStep(input, step, {}).result.events : out.result.events;
   const gains = new Map<number, number>();
+  const lifeChanges: [number, number][] = [];
   const lines: string[] = [];
   for (const e of events) {
     if (e.dealt <= 0) continue;
@@ -518,6 +519,7 @@ export function dealDamage(
         // CR 702.90b: infect damage gives poison, not life loss; the table's commander-damage tally moved life.
         if (commander) tbl(c, { type: "life", player: seat, delta: e.dealt }, seat);
       } else if (!commander) tbl(c, { type: "life", player: seat, delta: -e.dealt }, seat);
+      if (e.result !== "poison") lifeChanges.push([seat, -e.dealt]);
       lines.push(
         `${name} deals ${e.dealt} to ${seatName(c.g, seat)}${e.commander ? " (commander damage)" : ""}`,
       );
@@ -531,7 +533,9 @@ export function dealDamage(
     if (e.lifelink) gains.set(src.controller, (gains.get(src.controller) ?? 0) + e.dealt);
   }
   for (const [seat, n] of gains) {
-    if (isLiving(c.g, seat)) tbl(c, { type: "life", player: seat, delta: n }, seat);
+    if (!isLiving(c.g, seat)) continue;
+    tbl(c, { type: "life", player: seat, delta: n }, seat);
+    lifeChanges.push([seat, n]);
   }
   const dealers = combat.damageDealers(input, step).map((cr) => Number(cr.id));
   set(c, {
@@ -555,4 +559,6 @@ export function dealDamage(
       amount: e.dealt,
     });
   }
+  // CR 119.3: life lost to combat damage and gained through lifelink ("whenever you gain life").
+  for (const [seat, delta] of lifeChanges) fireTriggers(c, { kind: "life", player: seat, delta });
 }

@@ -115,7 +115,9 @@ export type TriggerEvent =
       readonly active: number;
     }
   | { readonly kind: "cast"; readonly stack: string; readonly card: number; readonly controller: number }
-  | { readonly kind: "draw"; readonly player: number; readonly count: number };
+  | { readonly kind: "draw"; readonly player: number; readonly count: number }
+  /** A player gained (delta > 0) or lost life (CR 119.3, 119.4; T-180: "whenever you gain life"). */
+  | { readonly kind: "life"; readonly player: number; readonly delta: number };
 
 /** A triggered ability that triggered (CR 603.2); it waits, is ordered (603.3b), gets targets (603.3d). */
 export interface TriggerInstance {

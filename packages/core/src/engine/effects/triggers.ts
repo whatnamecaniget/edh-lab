@@ -145,6 +145,45 @@ function manualMatch(event: TriggerEvent, text: string): boolean {
       return /\bcasts?\b/.test(t);
     case "draw":
       return /\bdraws?\b/.test(t);
+    case "life":
+      return event.delta > 0 ? /\bgains? life\b/.test(t) : /\bloses? life\b/.test(t);
+  }
+}
+
+/**
+ * Parsed trigger kinds the engine raises no event for (T-180). Where an event plausibly matches one, the
+ * trigger becomes a "check whether this triggers" reminder instead of silently not triggering (-1); else 0.
+ */
+function unhandled(
+  g: GameState,
+  world: () => fx.EffectWorld,
+  event: TriggerEvent,
+  t: fx.Trigger,
+  src: Source,
+): number {
+  const fitsObj = (subject: fx.TriggerSubject, card: TableCard): boolean => {
+    try {
+      return subjectFits(world(), subject, src, wobject(g, card, "battlefield", 0), src.card.id === card.id);
+    } catch {
+      return true;
+    }
+  };
+  switch (t.kind) {
+    case "Sacrificed":
+    case "PutIntoGraveyard":
+      return event.kind === "leaves" && event.to === "graveyard" && event.lki && fitsObj(t.subject, event.lki)
+        ? -1
+        : 0;
+    case "TokensCreated": {
+      if (event.kind !== "enters" || pid(event.controller) !== src.self.controller) return 0;
+      return locate(g.table, event.card)?.card.token ? -1 : 0;
+    }
+    case "PlaysLand":
+      return event.kind === "enters" && event.land ? -1 : 0;
+    case "DealtDamage":
+      return event.kind === "combatDamage" ? -1 : 0;
+    default:
+      return 0;
   }
 }
 
@@ -218,7 +257,8 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       let unsure = false;
       for (const t of triggersOf(a.trigger)) {
         // A trigger the parser couldn't read, or one this event can't settle: a reminder, never silence.
-        const n = t.kind === "Manual" ? (manualMatch(event, t.text) ? -1 : 0) : fires(t);
+        const fired = t.kind === "Manual" ? (manualMatch(event, t.text) ? -1 : 0) : fires(t);
+        const n = fired === 0 ? unhandled(g, W, event, t, src) : fired;
         if (n < 0) unsure = true;
         else times = Math.max(times, n);
       }
@@ -375,6 +415,18 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       consider(self, { triggerObject: spell.id, triggerPlayer: caster }, (t) =>
         t.kind === "Cast" && t.self ? 1 : 0,
       );
+      break;
+    }
+    case "life": {
+      // CR 119.3, 119.4: "whenever you gain life" / "whenever an opponent loses life" (T-180).
+      const who = pid(event.player);
+      for (const src of sources)
+        consider(src, { triggerPlayer: who, eventAmount: Math.abs(event.delta) }, (t) =>
+          ((t.kind === "GainLife" && event.delta > 0) || (t.kind === "LosesLife" && event.delta < 0)) &&
+          relation(t.player, src.self.controller, who)
+            ? 1
+            : 0,
+        );
       break;
     }
     case "draw": {
