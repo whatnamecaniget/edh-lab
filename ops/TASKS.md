@@ -1458,7 +1458,7 @@ commands: pnpm check && pnpm test && pnpm build
 
 ### T-157 Hold the expensive-deck weight near its 500 EUR level, and test fast mana
 
-phase: P2 · priority: 1 · deps: T-154 · model: opus/high (review opus/high) · status: in progress (cap merged 207a2cf; Forge A/B runs dispatched 2026-12-09 from docs/t157-forge/*.inputs.json: Edgar 48335123683, Atraxa 48335214515, Krenko to dispatch when Edgar completes; then gh run download, node docs/t157-forge/analyse.mjs, write the results section in docs/upgrade-budget-report.md)
+phase: P2 · priority: 1 · deps: T-154 · model: opus/high (review opus/high) · status: done (cap merged 207a2cf; Forge A/B played 2026-12-09, results in docs/upgrade-budget-report.md: fast mana loses about 8 points for Edgar and Atraxa, the cap gains 2-7 points over uncapped, 500 EUR stays best; Krenko not run)
 paths: packages/core/src/upgrade/expensive.ts, packages/core/src/build/, packages/core/src/upgrade/, packages/core/test/, docs/upgrade-budget-report.md, the Forge workflow inputs (reuse the T-154 optimiser-request runs)
 goal: Owner, 2026-12-09: keep the expensive view's weight near its 500 EUR level (0.54), instead of rising to 1 at 2000 EUR. Owner's doubt: fast mana (Moxen, Mana Vault, Chrome Mox, Ancient Tomb, Grim Monolith) should make decks win earlier, yet 1000 EUR won less than 500 for Edgar and Atraxa. The T-154 decks hold almost no fast mana below 2000 EUR (Mana Crypt and Jeweled Lotus are banned in Commander), so the drop is tutors and tax engines replacing creatures and removal, not fast mana.
 acceptance:

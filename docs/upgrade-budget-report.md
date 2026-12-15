@@ -316,7 +316,48 @@ any budget, with or without the cap; Mana Crypt and Jeweled Lotus are banned and
   1000 and Grim Monolith at 2000 (money the cap leaves on lands goes there).
 - Below 2000 EUR the decks hold almost no fast mana either way (Sol Ring is in every deck), as the T-157 card says.
 
-### Forge A/B: prepared, not played yet
+### Forge A/B: results (Edgar run 48335123683, Atraxa run 48335214515, 2026-12-09)
+
+360 games per deck, same opponents, seats and seeds across the four decks of a commander (180 opponent groups, two
+games each). Win rate with a 95 % Wilson interval; the paired gain is the mean over the 180 groups of the later deck's
+win share minus the earlier's, with a 95 % interval. The forge-plan artifact had expired, so the numbers come
+straight from the shards' results.jsonl, grouped by opponents, seat and deck seat. Winning round is Forge's turn / 4.
+
+| Deck             | Win rate (95 % interval) | Winning round | Mean place |
+| ---------------- | ------------------------ | ------------- | ---------- |
+| Edgar 500        | 43.1 % (38.0 to 48.2)    | 9.1           | 2.28       |
+| Edgar 500fm      | 34.7 % (30.0 to 39.8)    | 8.9           | 2.42       |
+| Edgar 2000nocap  | 37.2 % (32.4 to 42.3)    | 9.3           | 2.37       |
+| Edgar 2000cap    | 38.9 % (34.0 to 44.0)    | 9.3           | 2.36       |
+| Atraxa 500       | 40.6 % (35.6 to 45.7)    | 10.8          | 2.04       |
+| Atraxa 500fm     | 31.9 % (27.3 to 36.9)    | 10.7          | 2.18       |
+| Atraxa 2000nocap | 30.3 % (25.8 to 35.2)    | 10.4          | 2.31       |
+| Atraxa 2000cap   | 36.9 % (32.1 to 42.0)    | 10.5          | 2.09       |
+
+| Paired comparison             | Edgar                    | Atraxa                    |
+| ----------------------------- | ------------------------ | ------------------------- |
+| 500fm minus 500 (fast mana)   | -8.3 pts (-15.0 to -1.7) | -8.6 pts (-15.0 to -2.3)  |
+| 2000cap minus 2000nocap (cap) | +1.7 pts (-5.0 to 8.3)   | +6.7 pts (-0.5 to 13.8)   |
+| 2000cap minus 500             | -4.2 pts (-11.4 to 3.0)  | -3.6 pts (-10.9 to 3.7)   |
+| 2000nocap minus 500           | -5.8 pts (-12.4 to 0.8)  | -10.3 pts (-17.0 to -3.5) |
+
+What it says:
+
+- **Fast mana hurts, both commanders, and the interval excludes zero.** Eight fast-mana cards in place of the weakest
+  ramp lose about 8 points of win rate and win no earlier (round 8.9 against 9.1, 10.7 against 10.8, well inside
+  noise). The owner's doubt is answered: fast mana does not raise the win rate here. Two likely reasons (not verified in the logs): the package
+  removes the coloured rocks and land ramp the deck needs (Edgar's three Talismans and two Signets; Atraxa's land
+  ramp), and Forge's AI plays Mana Vault, Chrome Mox, Mox Diamond and Mox Opal badly (drawbacks, imprint, discard,
+  metalcraft). It was not checked card by card in the logs; that is the next step if anyone wants to know which card
+  does the damage.
+- **The cap helps or does nothing.** Capped 2000 EUR beats uncapped by +1.7 (Edgar) and +6.7 points (Atraxa), neither
+  interval excludes zero, but both lean the same way. Uncapped 2000 EUR is clearly worse than 500 for Atraxa (-10.3),
+  and the cap recovers more than half of that.
+- **500 EUR is still the best deck.** Capped 2000 EUR is 4 points behind it for both commanders (intervals include
+  zero). More money does not buy more wins past about 500 EUR with the current card choice; T-152 holds the work on why.
+- Krenko was never dispatched, so there is no third commander.
+
+### How the A/B was set up
 
 Forge runs only in GitHub Actions. Three optimiser requests are ready, one per commander, built as T-154's (same
 stand-in collections, seed 1, `purpose: "optimise"`, archetype opponents), 360 games per deck:
