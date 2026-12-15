@@ -1645,7 +1645,7 @@ acceptance:
 
 ### T-190 Four-player table: Arena-style board, motion and friends-first UX
 
-phase: P8b · priority: 1 · deps: T-181 · model: fable/high · status: in-progress
+phase: P8b · priority: 1 · deps: T-181 · model: fable/high · status: in-review (built on t/T-190, 8 commits; independent code and visual reviews running)
 paths: apps/web/src/lib/table/ui/**, apps/web/src/lib/components/** (only new shared bits), apps/web/e2e/table*.spec.ts, docs/table-4p-design.md
 goal: the owner will play /lab/table with three friends. Make a 4-seat game look and feel like MTG Arena's board (references: C:\Users\kamil\Downloads\mtg-arena-1.jpg, magic-the-gathering-final-fantasy-1-1920x1080-5e721ef41dea.png, mtg-arena-gameplay-attack-target.webp): one shared themed mat, a glowing portrait medallion with the life total per player, stacked lands and tokens (x4 badges), tapped-card turns, attack lines, target arrows, big hover zoom, hand fan. Then add motion. Keep every rule, prompt and refusal working: this is presentation only (do not touch packages/core or the session code).
 acceptance:
