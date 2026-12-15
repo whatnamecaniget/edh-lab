@@ -25,3 +25,7 @@ Phase 4 done (Gate P4 PASSED 2026-12-06, nightly 47586012116). Phase 3 follow-up
 2026-12-15 (swarm session): rules-enforced pod table built (engine, 6 rules modules, effects parser, session layer, bots, brackets, builder fixes); see ops/HANDOFF.md and the Phase 8b list in ops/TASKS.md.
 
 2026-12-15 (T-181 fixes): all 19 defects of the first visual review of /lab/table fixed on branch t/T-181-fix (compact capped opponent seats, fixed-height turn bar, tablet layout, card art in stack and discard dialogs, mana symbols in the card sheet, lobby polish); third-pass review pending, see docs/visual-review-table.md.
+
+## 2026-12-15 (orchestrator b)
+
+Merged and reviewed: T-188 (flaky e2e), T-182a/b (engine triggers, alternative costs, convoke/delve, extra combats, copies), T-181 (table visuals, pass 6 = 8.0), T-184 (effect screens, refusal rule numbers, effects runtime wired into the table). Open: T-189 (visual follow-ups), T-183, T-185, T-186, T-187. Table game e2e takes ~4.3 min of its 7 min limit.

@@ -1590,7 +1590,7 @@ done = merged to main and reviewed by a different agent. Docs: docs/rules/*.md, 
 
 ### T-188 Flaky e2e on main (stale-deploy reload count, table target tap)
 
-phase: P8b · priority: 1 · deps: none · model: sonnet/medium · status: todo
+phase: P8b · priority: 1 · deps: none · model: sonnet/medium · status: done (merged c152f774, reviewed)
 paths: apps/web/e2e/stale-deploy.spec.ts, apps/web/e2e/table.spec.ts, apps/web/playwright.config.ts (only if needed)
 goal: CI run 49501020858 on main failed two tests that passed one commit earlier (same code): `stale-deploy.spec.ts:94` (expected 2 page loads, got 1) and `table.spec.ts:296` (`targetTapped` false: the random game never offered a targeted spell). Make both deterministic, not retried.
 acceptance:
@@ -1614,7 +1614,7 @@ acceptance:
 
 ### T-182a Engine: trigger events that have none (B items)
 
-phase: P8b · priority: 2 · deps: none · model: opus/high · status: todo
+phase: P8b · priority: 2 · deps: none · model: opus/high · status: done (merged bfb72644, reviewed by opus)
 paths: packages/core/src/engine/** (not bots/), packages/core/test/engine/**, docs/rules/engine-gaps.md, docs/rules/engine.md
 goal: docs/rules/engine-gaps.md open B items: engine events for discards, searches (library search), tapped/untapped, tapped for mana, cycled, counters put, class level, so triggers like "whenever you discard a card" (Archivist of Oghma-style, Waste Not, Rattlechains) fire at the moment of the event, not as a reminder when the permanent enters; and the monarch passing by combat damage (CR 726.2) updating the runtime's record.
 acceptance:
@@ -1625,3 +1625,20 @@ acceptance:
 - engine-gaps.md updated (items moved to Fixed)
   commands: pnpm --filter @edh-lab/core test; ENGINE_FUZZ=100 pnpm --filter @edh-lab/core test fuzz; pnpm check && pnpm test && pnpm build
   notes: real cards for tests: git fetch origin data --depth 1. Work additive; do not break the web adapter (apps/web/src/lib/table/engine) types.
+
+### T-182b Engine: alternative costs, convoke/delve, extra combats, spell copies
+
+phase: P8b · priority: 2 · deps: T-182a · model: opus/high · status: done (merged d5ff694b, reviewed by opus; see docs/rules/engine-gaps.md for what stays by hand)
+
+### T-184 Dedicated scry/search/may screens, refusal rule numbers, effects runtime in the table
+
+phase: P8b · priority: 2 · deps: T-181 · model: sonnet/high · status: done (merged with T-181 fixes; independent opus review approved). Note: engine.effectsRuntime is now wired into the table (spells resolve automatically when the interpreter can read them). Core refusals without a CR number are listed in docs/table-session.md.
+
+### T-189 Table visual follow-ups (pass 6 leftovers)
+
+phase: P8b · priority: 3 · deps: T-181 · model: sonnet/medium · status: todo
+paths: apps/web/src/lib/table/ui/**, apps/web/e2e/table.spec.ts
+goal: from docs/visual-review-table.md pass 6: (1) a busy battlefield (8+ permanents) pushes the hand below the first screen at 1100-1440 (cap battlefield height or shrink cards; add an e2e with 8 permanents); (2) hand cards only 80-90 px at 1100-1250 (rules text unreadable, no hover on tablets); (3) 768-1099: your zone and hand are below the first screen (fold opponents to summary rows); (4) 768-1099 open manual sheet covers your battlefield and hand; (5) hover zoom covers the command zone at 1100; (6) table e2e game test takes ~4.3 of its 7 min limit (flaky risk): speed up or raise the limit.
+acceptance:
+
+- re-score >= 8 on every group by an independent reviewer
