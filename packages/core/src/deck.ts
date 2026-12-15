@@ -18,10 +18,12 @@ import {
 import { computeColourIdentity, isSubsetIdentity, normaliseColours } from "./colour.ts";
 import {
   canBeCommander,
-  combinedColourIdentity,
+  choosesColour,
+  commanderColourIdentity,
   type DeckConstruction,
   deckConstruction,
   NO_DECK_CONSTRUCTION,
+  singleColour,
   validateCommanderPair,
 } from "./commander.ts";
 
@@ -37,6 +39,16 @@ export interface CommanderDeckInput {
   cards: DeckEntry[];
   /** Companion, outside the 100 (CR 702.139a). */
   companion?: CompactCard;
+  /**
+   * Colour chosen for each commander that says "choose a color before the game begins" (CR 903.4b), by
+   * commander name: "W", "U", "B", "R" or "G". It becomes part of the deck's colour identity.
+   */
+  chosenColours?: Record<string, string>;
+  /**
+   * The one extra colour the player picked for instants and sorceries under a Tolabow-style commander
+   * (CR 903.5e). Without it the colour most such cards use is assumed.
+   */
+  chosenExtraColour?: string;
 }
 
 export type IssueCode =
@@ -57,6 +69,7 @@ export type IssueCode =
   | "COMPANION_CONDITION"
   | "COMPANION_UNVERIFIED"
   | "COMPANION_IN_DECK"
+  | "COLOUR_CHOICE"
   | "CONSTRUCTION_UNVERIFIED";
 
 export interface ValidationIssue {
@@ -215,6 +228,7 @@ function checkSpellExtraColour(
   entries: readonly DeckEntry[],
   identity: ColourString,
   commanders: readonly CompactCard[],
+  picked: ColourString,
 ): ValidationIssue[] {
   const spells = new Map<string, CompactCard>();
   for (const { card } of entries) {
@@ -224,9 +238,8 @@ function checkSpellExtraColour(
   const uses = new Map<string, number>();
   for (const card of spells.values())
     for (const c of colourExcess(card, identity)) uses.set(c, (uses.get(c) ?? 0) + 1);
-  const chosen = [...uses].sort(
-    (a, b) => b[1] - a[1] || "WUBRG".indexOf(a[0]) - "WUBRG".indexOf(b[0]),
-  )[0]?.[0];
+  const chosen =
+    picked || [...uses].sort((a, b) => b[1] - a[1] || "WUBRG".indexOf(a[0]) - "WUBRG".indexOf(b[0]))[0]?.[0];
   const out: ValidationIssue[] = [];
   for (const card of spells.values()) {
     const excess = colourExcess(card, identity);
@@ -323,15 +336,21 @@ function companionCondition(card: CompactCard): string | undefined {
   return undefined;
 }
 
-/** Card types of the front face (CR 712.6a), lower case. */
-function frontTypes(card: CompactCard): string[] {
-  return parseTypeLine(frontType(card)).types.map((t) => t.toLowerCase());
+/**
+ * Card types in the library (lower case): the front face (CR 712.6a), except a split card, which has each
+ * type of either half (CR 709.4c).
+ */
+function cardTypes(card: CompactCard): string[] {
+  const types = (card.layout === "split" ? cardFaces(card).map((f) => f.type) : [frontType(card)]).flatMap(
+    (t) => parseTypeLine(t).types,
+  );
+  return [...new Set(types.map((t) => t.toLowerCase()))];
 }
 
 const PERMANENT_TYPES = ["artifact", "creature", "enchantment", "land", "planeswalker", "battle"];
 const isPermanentCard = (card: CompactCard): boolean =>
-  frontTypes(card).some((t) => PERMANENT_TYPES.includes(t));
-const isNonland = (card: CompactCard): boolean => !frontTypes(card).includes("land");
+  cardTypes(card).some((t) => PERMANENT_TYPES.includes(t));
+const isNonland = (card: CompactCard): boolean => !cardTypes(card).includes("land");
 
 const KAHEERA_TYPES = ["cat", "elemental", "nightmare", "dinosaur", "beast"];
 
@@ -343,12 +362,16 @@ function isKaheeraCreature(card: CompactCard): boolean {
   return t.subtypes.some((s) => KAHEERA_TYPES.includes(s.toLowerCase()));
 }
 
-/** Jegantha: a face whose mana cost repeats a mana symbol. Hybrid and Phyrexian symbols are distinct symbols. */
+/**
+ * Jegantha: the card's mana cost repeats a mana symbol. In the library only the front face has a mana cost
+ * (CR 712.6a), except a split card, whose cost is both halves combined (CR 709.4b: Fire // Ice has {1} twice).
+ * Hybrid and Phyrexian symbols are distinct symbols.
+ */
 function repeatsManaSymbol(card: CompactCard): boolean {
-  return cardFaces(card).some((face) => {
-    const symbols = face.mc.match(/\{[^}]+\}/g) ?? [];
-    return new Set(symbols).size < symbols.length;
-  });
+  const faces = cardFaces(card);
+  const costs = card.layout === "split" ? faces.map((f) => f.mc) : [faces[0]?.mc ?? card.mc];
+  const symbols = costs.flatMap((mc) => mc.match(/\{[^}]+\}/g) ?? []);
+  return new Set(symbols).size < symbols.length;
 }
 
 interface ConditionCheck {
@@ -390,7 +413,7 @@ const COMPANION_CONDITIONS: ReadonlyMap<string, (cards: readonly CompactCard[]) 
     "each nonland card in your starting deck shares a card type",
     (cards) => {
       const spells = cards.filter(isNonland);
-      const [first, ...rest] = spells.map(frontTypes);
+      const [first, ...rest] = spells.map(cardTypes);
       const shared = (first ?? []).filter((t) => rest.every((types) => types.includes(t)));
       return shared.length > 0 || spells.length === 0
         ? { failing: [] }
@@ -522,13 +545,54 @@ function computeStats(entries: readonly DeckEntry[], identity: ColourString): De
   return { total, colourIdentity: identity, gameChangers, lands };
 }
 
+/**
+ * CR 903.4b: commanders that make the player choose their colour before the game. The choice is part of the
+ * deck's colour identity; without a valid one the identity is unknown, which is a warning (or an error if
+ * a choice was given but is not a single colour).
+ */
+function checkColourChoices(
+  commanders: readonly CompactCard[],
+  choices: Readonly<Record<string, string>> = {},
+): { known: boolean; errors: ValidationIssue[]; warnings: ValidationIssue[] } {
+  const errors: ValidationIssue[] = [];
+  const warnings: ValidationIssue[] = [];
+  for (const c of commanders.filter(choosesColour)) {
+    const given = choices[c.name];
+    if (singleColour(given) !== "") continue;
+    if (given === undefined)
+      warnings.push(
+        issue(
+          "COLOUR_CHOICE",
+          "903.4b",
+          `${c.name} is the colour its player chooses before the game; none was given, so colour identity was not checked.`,
+          [c.name],
+        ),
+      );
+    else
+      errors.push(
+        issue(
+          "COLOUR_CHOICE",
+          "903.4b",
+          `${c.name}'s chosen colour must be one of W, U, B, R or G, not "${given}".`,
+          [c.name],
+        ),
+      );
+  }
+  return { known: errors.length === 0 && warnings.length === 0, errors, warnings };
+}
+
 /** Validates a Commander deck. Errors make the deck illegal; warnings are things not checked or unknown. */
 export function validateCommanderDeck(input: CommanderDeckInput): DeckValidation {
   const errors: ValidationIssue[] = [];
   const warnings: ValidationIssue[] = [];
   const entries = allEntries(input);
-  const identity = combinedColourIdentity(input.commanders);
+  const identity = commanderColourIdentity(input.commanders, input.chosenColours);
   const hasCommander = input.commanders.length > 0;
+  const choice = checkColourChoices(input.commanders, input.chosenColours);
+  errors.push(...choice.errors);
+  warnings.push(...choice.warnings);
+  // With a colour still to choose (CR 903.4b) the identity is not known, so no card is called outside it.
+  const identityKnown = hasCommander && choice.known;
 
   errors.push(...checkCommanders(input.commanders));
   const construction = deckConstruction(input.commanders);
@@ -540,15 +604,27 @@ export function validateCommanderDeck(input: CommanderDeckInput): DeckValidation
     seen.add(card.name);
     checkLegality(card, errors, warnings);
   }
-  if (hasCommander) {
+  if (identityKnown) {
     const checked = new Set<string>();
     for (const { card } of input.cards) {
       if (checked.has(card.name)) continue;
       checked.add(card.name);
       errors.push(...checkIdentity(card, identity, construction));
     }
-    if (construction.spellExtraColour)
-      errors.push(...checkSpellExtraColour(input.cards, identity, input.commanders));
+    if (construction.spellExtraColour) {
+      const picked = singleColour(input.chosenExtraColour);
+      if (input.chosenExtraColour !== undefined && picked === "")
+        errors.push(
+          issue(
+            "COLOUR_CHOICE",
+            "903.5e",
+            `The extra colour for instants and sorceries must be one colour (W, U, B, R or G), not "${input.chosenExtraColour}".`,
+          ),
+        );
+      errors.push(...checkSpellExtraColour(input.cards, identity, input.commanders, picked));
+    }
+  }
+  if (hasCommander) {
     for (const u of construction.unchecked)
       warnings.push(
         issue(
@@ -559,7 +635,7 @@ export function validateCommanderDeck(input: CommanderDeckInput): DeckValidation
         ),
       );
   }
-  if (input.companion) checkCompanion(input.companion, entries, identity, hasCommander, errors, warnings);
+  if (input.companion) checkCompanion(input.companion, entries, identity, identityKnown, errors, warnings);
 
   return {
     ok: errors.length === 0,

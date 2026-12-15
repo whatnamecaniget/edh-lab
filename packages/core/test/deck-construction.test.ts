@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CompactCard } from "../src/card.ts";
-import { deckConstruction } from "../src/commander.ts";
+import { choosesColour, commanderColourIdentity, deckConstruction } from "../src/commander.ts";
 import { type DeckEntry, type ValidationIssue, validateCommanderDeck } from "../src/deck.ts";
 import { real } from "./fixtures/real.ts";
 
@@ -142,6 +142,17 @@ describe("CR 903.5e: commander deck-construction abilities (real cards)", () => 
     expect(creature.errors[0]?.rule).toBe("903.5c");
   });
 
+  it("CR 903.5e: Tolabow's chosen extra colour decides which instants and sorceries are legal", () => {
+    const tolabow = real("Tolabow, Loch Rascal");
+    const cards = one(real("Lightning Bolt"), real("Cultivate"));
+    const green = validateCommanderDeck({ ...deck([tolabow], cards, island), chosenExtraColour: "G" });
+    expect(green.errors.map((i) => i.cards)).toEqual([["Lightning Bolt"]]);
+    const red = validateCommanderDeck({ ...deck([tolabow], cards, island), chosenExtraColour: "r" });
+    expect(red.errors.map((i) => i.cards)).toEqual([["Cultivate"]]);
+    const bad = validateCommanderDeck({ ...deck([tolabow], cards, island), chosenExtraColour: "RG" });
+    expect(codes(bad.errors)).toContain("COLOUR_CHOICE");
+  });
+
   it("CR 903.5e: Tolabow allows any basic land cards", () => {
     const r = validateCommanderDeck(deck([real("Tolabow, Loch Rascal")], [], real("Mountain")));
     expect(r.errors).toEqual([]);
@@ -222,6 +233,73 @@ describe("CR 903.5e: commander deck-construction abilities (real cards)", () => 
   });
 });
 
+describe("CR 903.4b: a commander whose colour is chosen before the game (real cards)", () => {
+  const clara = real("Clara Oswald");
+
+  it.each(["Clara Oswald", "The Prismatic Piper", "Faceless One"])(
+    "CR 903.4b: %s has no colour in the data and is recognised as choosing its colour",
+    (name) => {
+      expect(real(name).ci).toBe("");
+      expect(choosesColour(real(name))).toBe(true);
+    },
+  );
+
+  it("CR 903.4b: a commander without the ability does not choose a colour", () => {
+    expect(choosesColour(real("Atraxa, Praetors' Voice"))).toBe(false);
+  });
+
+  it("CR 903.4b: the chosen colour is the commander's colour identity during deck construction", () => {
+    const cards = one(real("Cultivate"), real("Counterspell"), real("Sol Ring"));
+    const r = validateCommanderDeck({
+      ...deck([clara], cards, forest),
+      chosenColours: { "Clara Oswald": "G" },
+    });
+    expect(r.stats.colourIdentity).toBe("G");
+    expect(r.errors.map((i) => i.cards)).toEqual([["Counterspell"]]);
+    expect(r.errors[0]?.rule).toBe("903.5c");
+    expect(r.warnings).toEqual([]);
+  });
+
+  it("CR 903.4b: the choice is per commander, so a different colour changes the verdict", () => {
+    const cards = one(real("Cultivate"), real("Counterspell"));
+    const r = validateCommanderDeck({
+      ...deck([clara], cards, island),
+      chosenColours: { "Clara Oswald": "U" },
+    });
+    expect(r.errors.map((i) => i.cards)).toEqual([["Cultivate"]]);
+  });
+
+  it("CR 903.4b: without a choice the colour identity is not checked and a warning says so", () => {
+    const r = validateCommanderDeck(deck([clara], one(real("Cultivate"), real("Counterspell")), forest));
+    expect(r.errors).toEqual([]);
+    expect(r.warnings.map((w) => [w.code, w.rule])).toEqual([["COLOUR_CHOICE", "903.4b"]]);
+  });
+
+  it("CR 903.4b: a choice that is not exactly one colour is an error", () => {
+    const r = validateCommanderDeck({
+      ...deck([clara], [], forest),
+      chosenColours: { "Clara Oswald": "GU" },
+    });
+    expect(r.errors.map((i) => [i.code, i.rule])).toEqual([["COLOUR_CHOICE", "903.4b"]]);
+  });
+
+  it("CR 903.4b: the chosen colour also sets the identity a companion is held to (CR 903.11a)", () => {
+    const keruga = real("Keruga, the Macrosage");
+    const r = validateCommanderDeck({
+      ...deck([clara], [], forest),
+      companion: keruga,
+      chosenColours: { "Clara Oswald": "G" },
+    });
+    expect(r.errors.map((i) => [i.code, i.rule])).toEqual([["COLOUR_IDENTITY", "903.11a"]]);
+  });
+
+  it("CR 903.4b: a partner's own colours add to the chosen colour (CR 702.124c)", () => {
+    const piper = real("The Prismatic Piper");
+    const thrasios = real("Tymna the Weaver");
+    expect(commanderColourIdentity([piper, thrasios], { "The Prismatic Piper": "G" })).toBe("WBG");
+  });
+});
+
 describe("CR 903.5b: card-text copy limits (real cards)", () => {
   const atraxa = real("Atraxa, Praetors' Voice");
   const mk = (card: CompactCard, qty: number) => deck([atraxa], [{ card, qty }], forest);
@@ -288,7 +366,7 @@ describe("CR 903.11a and 702.139: companions (real cards)", () => {
     expect(codes(r.errors)).toContain("COMPANION_IN_DECK");
   });
 
-  it("CR 903.11a: a companion outside the commander's colour identity is an error (Lurrus under Wilson-like mono-green)", () => {
+  it("CR 903.11a: a companion outside the commander's colour identity is an error (Lurrus under mono-white Seluma)", () => {
     const r = withCompanion(real("Lurrus of the Dream-Den"), [], forest, [real("Seluma, Light of Aysen")]);
     const e = r.errors.find((i) => i.code === "COLOUR_IDENTITY");
     expect(e?.rule).toBe("903.11a");
@@ -368,6 +446,46 @@ describe("CR 903.11a and 702.139: companions (real cards)", () => {
         real("The Paradise Bird"),
       ]);
       expect(bad.errors.find((e) => e.code === "COMPANION_CONDITION")?.cards).toEqual(["Counterspell"]);
+    });
+
+    it("CR 712.6a: Jegantha looks at the front face only (Flamescroll Celebrant // Revel in Silence, {W}{W} on the back)", () => {
+      const jegantha = real("Jegantha, the Wellspring");
+      const r = withCompanion(jegantha, one(real("Flamescroll Celebrant // Revel in Silence")), plains);
+      expect(codes(r.errors)).not.toContain("COMPANION_CONDITION");
+      const adventure = withCompanion(jegantha, one(real("Selfless Glyphweaver // Deadly Vanity")), plains);
+      expect(codes(adventure.errors)).not.toContain("COMPANION_CONDITION");
+    });
+
+    it("CR 709.4b: Jegantha sees both halves of a split card (Fire // Ice has {1} twice)", () => {
+      const jegantha = real("Jegantha, the Wellspring");
+      const fire = withCompanion(jegantha, one(real("Fire // Ice")), plains);
+      expect(fire.errors.find((e) => e.code === "COMPANION_CONDITION")?.cards).toEqual(["Fire // Ice"]);
+      const breaking = withCompanion(jegantha, one(real("Breaking // Entering")), plains);
+      expect(breaking.errors.find((e) => e.code === "COMPANION_CONDITION")?.cards).toEqual([
+        "Breaking // Entering",
+      ]);
+    });
+
+    it("CR 709.4c: a split card has the card types of both halves (Umori and Lurrus)", () => {
+      // Heaven // Earth is Instant // Sorcery; these copies swap in a permanent type on one half.
+      const base = real("Heaven // Earth");
+      const split = (front: string, back: string): CompactCard => ({
+        ...base,
+        type: `${front} // ${back}`,
+        mv: 4,
+        faces: (base.faces ?? []).map((f, i) => ({ ...f, type: i === 0 ? front : back })),
+      });
+      const maular = real("Maular, the Next Evolution");
+      const umori = real("Umori, the Collector");
+      const shares = withCompanion(umori, one(split("Sorcery", "Creature")), forest, [maular]);
+      expect(codes(shares.errors)).not.toContain("COMPANION_CONDITION");
+      const apart = withCompanion(umori, one(split("Sorcery", "Instant")), forest, [maular]);
+      expect(codes(apart.errors)).toContain("COMPANION_CONDITION");
+      const lurrus = real("Lurrus of the Dream-Den");
+      const permanent = withCompanion(lurrus, one(split("Instant", "Artifact")), plains, [tinybones]);
+      expect(permanent.errors.find((e) => e.code === "COMPANION_CONDITION")?.cards).toHaveLength(1);
+      const spell = withCompanion(lurrus, one(split("Instant", "Sorcery")), plains, [tinybones]);
+      expect(codes(spell.errors)).not.toContain("COMPANION_CONDITION");
     });
 
     it("CR 702.139a: Kaheera needs every creature to be a Cat, Elemental, Nightmare, Dinosaur or Beast", () => {

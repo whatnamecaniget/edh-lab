@@ -1140,5 +1140,232 @@
   "set": "msh",
   "pow": "2",
   "tou": "2"
+ },
+ {
+  "oid": "5f1d3d22-18f7-42b7-8039-ef7aa5d29856",
+  "name": "Flamescroll Celebrant // Revel in Silence",
+  "layout": "modal_dfc",
+  "mc": "{1}{R}",
+  "mv": 2,
+  "type": "Creature — Human Shaman // Instant",
+  "text": "Whenever an opponent activates an ability that isn't a mana ability, this creature deals 1 damage to that player.\n{1}{R}: This creature gets +2/+0 until end of turn.\n//\nYour opponents can't cast spells or activate planeswalkers' loyalty abilities this turn.\nExile Revel in Silence.",
+  "ci": "WR",
+  "colors": "R",
+  "kw": [],
+  "leg": "llnllnnllllnn",
+  "set": "stx",
+  "faces": [
+   {
+    "name": "Flamescroll Celebrant",
+    "mc": "{1}{R}",
+    "type": "Creature — Human Shaman",
+    "text": "Whenever an opponent activates an ability that isn't a mana ability, this creature deals 1 damage to that player.\n{1}{R}: This creature gets +2/+0 until end of turn.",
+    "colors": "R"
+   },
+   {
+    "name": "Revel in Silence",
+    "mc": "{W}{W}",
+    "type": "Instant",
+    "text": "Your opponents can't cast spells or activate planeswalkers' loyalty abilities this turn.\nExile Revel in Silence.",
+    "colors": "W"
+   }
+  ],
+  "pow": "2",
+  "tou": "1"
+ },
+ {
+  "oid": "ae92942b-919c-4ea9-b693-85fcef765d5a",
+  "name": "Fire // Ice",
+  "layout": "split",
+  "mc": "{1}{R} // {1}{U}",
+  "mv": 4,
+  "type": "Instant // Instant",
+  "text": "Fire deals 2 damage divided as you choose among one or two targets.\n//\nTap target permanent.\nDraw a card.",
+  "ci": "UR",
+  "colors": "UR",
+  "kw": [],
+  "leg": "lnnlllllllnnl",
+  "set": "dmr",
+  "faces": [
+   {
+    "name": "Fire",
+    "mc": "{1}{R}",
+    "type": "Instant",
+    "text": "Fire deals 2 damage divided as you choose among one or two targets."
+   },
+   {
+    "name": "Ice",
+    "mc": "{1}{U}",
+    "type": "Instant",
+    "text": "Tap target permanent.\nDraw a card."
+   }
+  ]
+ },
+ {
+  "oid": "4507d35a-f7f3-4abe-b06b-90c5331b533a",
+  "name": "Selfless Glyphweaver // Deadly Vanity",
+  "layout": "modal_dfc",
+  "mc": "{2}{W}",
+  "mv": 3,
+  "type": "Creature — Human Cleric // Sorcery",
+  "text": "Exile this creature: Creatures you control gain indestructible until end of turn.\n//\nChoose a creature or planeswalker, then destroy all other creatures and planeswalkers.",
+  "ci": "WB",
+  "colors": "W",
+  "kw": [],
+  "leg": "llnllnnllllnn",
+  "set": "stx",
+  "faces": [
+   {
+    "name": "Selfless Glyphweaver",
+    "mc": "{2}{W}",
+    "type": "Creature — Human Cleric",
+    "text": "Exile this creature: Creatures you control gain indestructible until end of turn.",
+    "colors": "W"
+   },
+   {
+    "name": "Deadly Vanity",
+    "mc": "{5}{B}{B}{B}",
+    "type": "Sorcery",
+    "text": "Choose a creature or planeswalker, then destroy all other creatures and planeswalkers.",
+    "colors": "B"
+   }
+  ],
+  "pow": "2",
+  "tou": "3"
+ },
+ {
+  "oid": "043370fd-9cfe-47ce-8019-e915cee1ae95",
+  "name": "Breaking // Entering",
+  "layout": "split",
+  "mc": "{U}{B} // {4}{B}{R}",
+  "mv": 8,
+  "type": "Sorcery // Sorcery",
+  "text": "Target player mills eight cards.\nFuse (You may cast one or both halves of this card from your hand.)\n//\nPut a creature card from a graveyard onto the battlefield under your control. It gains haste until end of turn.\nFuse (You may cast one or both halves of this card from your hand.)",
+  "ci": "UBR",
+  "colors": "UBR",
+  "kw": [
+   "Mill",
+   "Fuse"
+  ],
+  "leg": "llnllnnllllnn",
+  "set": "dgm",
+  "faces": [
+   {
+    "name": "Breaking",
+    "mc": "{U}{B}",
+    "type": "Sorcery",
+    "text": "Target player mills eight cards.\nFuse (You may cast one or both halves of this card from your hand.)"
+   },
+   {
+    "name": "Entering",
+    "mc": "{4}{B}{R}",
+    "type": "Sorcery",
+    "text": "Put a creature card from a graveyard onto the battlefield under your control. It gains haste until end of turn.\nFuse (You may cast one or both halves of this card from your hand.)"
+   }
+  ]
+ },
+ {
+  "oid": "03d3fee8-f7de-4152-8c18-6d279cc6c125",
+  "name": "Heaven // Earth",
+  "layout": "split",
+  "mc": "{X}{G} // {X}{R}{R}",
+  "mv": 3,
+  "type": "Instant // Sorcery",
+  "text": "Heaven deals X damage to each creature with flying.\n//\nAftermath (Cast this spell only from your graveyard. Then exile it.)\nEarth deals X damage to each creature without flying.",
+  "ci": "RG",
+  "colors": "RG",
+  "kw": [
+   "Aftermath"
+  ],
+  "leg": "llnllnnllllnn",
+  "set": "otc",
+  "faces": [
+   {
+    "name": "Heaven",
+    "mc": "{X}{G}",
+    "type": "Instant",
+    "text": "Heaven deals X damage to each creature with flying."
+   },
+   {
+    "name": "Earth",
+    "mc": "{X}{R}{R}",
+    "type": "Sorcery",
+    "text": "Aftermath (Cast this spell only from your graveyard. Then exile it.)\nEarth deals X damage to each creature without flying."
+   }
+  ]
+ },
+ {
+  "oid": "542eae01-058d-4959-92a8-49d6b1e33ecd",
+  "name": "Clara Oswald",
+  "layout": "normal",
+  "mc": "{6}",
+  "mv": 6,
+  "type": "Legendary Creature — Human Advisor",
+  "text": "Impossible Girl — If Clara Oswald is your commander, choose a color before the game begins. Clara Oswald is the chosen color.\nIf a triggered ability of a Doctor you control triggers, that ability triggers an additional time.\nDoctor's companion (You can have two commanders if the other is the Doctor.)",
+  "ci": "",
+  "colors": "",
+  "kw": [
+   "Impossible Girl",
+   "Doctor's companion"
+  ],
+  "leg": "lnnllnnllnnnn",
+  "set": "who",
+  "pow": "2",
+  "tou": "6"
+ },
+ {
+  "oid": "b2aeee90-7b8d-47a6-9167-cc21f7fbfd43",
+  "name": "The Prismatic Piper",
+  "layout": "normal",
+  "mc": "{5}",
+  "mv": 5,
+  "type": "Legendary Creature — Shapeshifter",
+  "text": "If The Prismatic Piper is your commander, choose a color before the game begins. The Prismatic Piper is the chosen color.\nPartner (You can have two commanders if both have partner.)",
+  "ci": "",
+  "colors": "",
+  "kw": [
+   "Partner"
+  ],
+  "leg": "lnnllnnllnnnn",
+  "set": "cmm",
+  "pow": "3",
+  "tou": "3"
+ },
+ {
+  "oid": "ef220170-c01a-4ca5-b887-f248c50227ee",
+  "name": "Faceless One",
+  "layout": "normal",
+  "mc": "{5}",
+  "mv": 5,
+  "type": "Legendary Enchantment Creature — Background",
+  "text": "If Faceless One is your commander, choose a color before the game begins. Faceless One is the chosen color.\nChoose a Background (You can have a Background as a second commander.)",
+  "ci": "",
+  "colors": "",
+  "kw": [
+   "Choose a background"
+  ],
+  "leg": "lnnllnnllnnnn",
+  "set": "clb",
+  "pow": "3",
+  "tou": "3"
+ },
+ {
+  "oid": "d15642e4-e61c-4d29-af48-de837991245e",
+  "name": "Tymna the Weaver",
+  "layout": "normal",
+  "mc": "{1}{W}{B}",
+  "mv": 3,
+  "type": "Legendary Creature — Human Cleric",
+  "text": "Lifelink\nAt the beginning of each of your postcombat main phases, you may pay X life, where X is the number of opponents that were dealt combat damage this turn. If you do, draw X cards.\nPartner (You can have two commanders if both have partner.)",
+  "ci": "WB",
+  "colors": "WB",
+  "kw": [
+   "Lifelink",
+   "Partner"
+  ],
+  "leg": "llnllnnllnnnn",
+  "set": "c16",
+  "pow": "2",
+  "tou": "2"
  }
 ]

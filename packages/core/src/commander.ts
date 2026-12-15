@@ -171,6 +171,37 @@ export function validateCommanderPair(a: CompactCard, b: CompactCard): PairResul
   return fail("702.124f", `${pair} have different partner abilities, which cannot be combined.`);
 }
 
+/**
+ * CR 903.4b: "If X is your commander, choose a color before the game begins. X is the chosen color."
+ * (Clara Oswald, The Prismatic Piper, Faceless One.) Scryfall gives these cards an empty `ci`.
+ */
+export function choosesColour(card: CompactCard): boolean {
+  return cardRulesLines(card).some((l) =>
+    /\bis your commander, choose a colou?r before the game begins\b/i.test(l),
+  );
+}
+
+/** A choice that is exactly one colour letter (W, U, B, R or G), or "" if it is not. */
+export function singleColour(choice: string | undefined): ColourString {
+  return choice !== undefined && /^[WUBRG]$/i.test(choice.trim()) ? normaliseColours(choice) : "";
+}
+
+/**
+ * Colour identity of the commanders with the colours chosen under CR 903.4b added (`choices` maps a commander's
+ * name to its colour). The choice applies during deck construction (903.4b); a missing or invalid choice adds
+ * nothing, so callers should check `choosesColour` for a commander that needs one.
+ */
+export function commanderColourIdentity(
+  commanders: readonly CompactCard[],
+  choices: Readonly<Record<string, string>> = {},
+): ColourString {
+  const chosen = commanders
+    .filter(choosesColour)
+    .map((c) => singleColour(choices[c.name]))
+    .join("");
+  return normaliseColours(commanders.map((c) => c.ci).join("") + chosen);
+}
+
 /** Combined colour identity of one or two commanders (CR 702.124c), from Scryfall `ci`. */
 export function combinedColourIdentity(commanders: readonly CompactCard[]): ColourString {
   return normaliseColours(commanders.map((c) => c.ci).join(""));
