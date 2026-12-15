@@ -91,7 +91,8 @@ export function continuousMods(g: GameState): ContinuousMods | undefined {
       const cur = pt[id] ?? { power: 0, toughness: 0 };
       pt[id] = { power: cur.power + p, toughness: cur.toughness + t };
     }
-    if (kws.length > 0) keywords[id] = [...new Set([...(keywords[id] ?? []), ...kws.map((k) => k.toLowerCase())])];
+    if (kws.length > 0)
+      keywords[id] = [...new Set([...(keywords[id] ?? []), ...kws.map((k) => k.toLowerCase())])];
   };
   for (const card of b.cards) {
     for (const a of abilitiesOn(g, card)) {
@@ -130,7 +131,12 @@ export function continuousMods(g: GameState): ContinuousMods | undefined {
       add(id, p.power, p.toughness, p.keywords);
     }
   }
-  if (Object.keys(pt).length === 0 && Object.keys(keywords).length === 0 && costs.length === 0 && flash.length === 0)
+  if (
+    Object.keys(pt).length === 0 &&
+    Object.keys(keywords).length === 0 &&
+    costs.length === 0 &&
+    flash.length === 0
+  )
     return undefined;
   return { pt, keywords, costs, flash };
 }
@@ -142,7 +148,8 @@ export function tokenFactor(g: GameState, seat: number): { factor: number; plus:
   for (const card of battlefield(g.table)) {
     if (card.controller !== seat) continue;
     for (const a of abilitiesOn(g, card)) {
-      if (a.kind !== "Replacement" || a.replacement.kind !== "Modify" || a.replacement.what !== "tokens") continue;
+      if (a.kind !== "Replacement" || a.replacement.kind !== "Modify" || a.replacement.what !== "tokens")
+        continue;
       if (a.replacement.mode === "multiply") factor *= a.replacement.factor ?? 2;
       else plus += 1;
     }
@@ -162,7 +169,8 @@ export function counterFactor(
   for (const card of battlefield(g.table)) {
     if (pid(card.controller) !== o.controller) continue;
     for (const a of abilitiesOn(g, card)) {
-      if (a.kind !== "Replacement" || a.replacement.kind !== "Modify" || a.replacement.what !== "counters") continue;
+      if (a.kind !== "Replacement" || a.replacement.kind !== "Modify" || a.replacement.what !== "counters")
+        continue;
       const r = a.replacement;
       if (r.counter !== undefined && r.counter !== counter) continue;
       const ctx: fx.EffectContext = { controller: pid(card.controller), source: String(card.id) };

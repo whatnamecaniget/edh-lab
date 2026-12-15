@@ -4,8 +4,6 @@
 import { describe, expect, it } from "vitest";
 import * as engine from "../../../src/engine/index.ts";
 import {
-  refused,
-  runtime,
   answer,
   decision,
   expectJson,
@@ -15,8 +13,10 @@ import {
   life,
   noManual,
   passUntil,
+  refused,
   resolveStack,
   rig,
+  runtime,
   seat,
   submit,
   toMain,
@@ -31,7 +31,11 @@ describe("effect runtime: spells", () => {
     s = rig(s, 0, "hand", ["Lightning Bolt"]);
     s = rig(s, 0, "battlefield", ["Mountain"]);
     s = toMain(s);
-    s = submit(s, 0, { type: "castSpell", card: id(s, 0, "hand", "Lightning Bolt"), targets: { t0: [{ player: 1 }] } });
+    s = submit(s, 0, {
+      type: "castSpell",
+      card: id(s, 0, "hand", "Lightning Bolt"),
+      targets: { t0: [{ player: 1 }] },
+    });
     s = resolveStack(s);
     expect(life(s, 1)).toBe(37);
     expect(ids(s, 0, "graveyard", "Lightning Bolt")).toHaveLength(1);
@@ -46,7 +50,11 @@ describe("effect runtime: spells", () => {
     s = rig(s, 1, "battlefield", ["Grizzly Bears"]);
     s = toMain(s);
     const bears = id(s, 1, "battlefield", "Grizzly Bears");
-    s = submit(s, 0, { type: "castSpell", card: id(s, 0, "hand", "Lightning Bolt"), targets: { t0: [{ card: bears }] } });
+    s = submit(s, 0, {
+      type: "castSpell",
+      card: id(s, 0, "hand", "Lightning Bolt"),
+      targets: { t0: [{ card: bears }] },
+    });
     s = resolveStack(s);
     expect(ids(s, 1, "battlefield", "Grizzly Bears")).toEqual([]);
     expect(ids(s, 1, "graveyard", "Grizzly Bears")).toHaveLength(1);
@@ -59,10 +67,18 @@ describe("effect runtime: spells", () => {
     s = rig(s, 1, "hand", ["Counterspell"]);
     s = rig(s, 1, "battlefield", ["Island", "Island"]);
     s = toMain(s);
-    s = submit(s, 0, { type: "castSpell", card: id(s, 0, "hand", "Lightning Bolt"), targets: { t0: [{ player: 1 }] } });
+    s = submit(s, 0, {
+      type: "castSpell",
+      card: id(s, 0, "hand", "Lightning Bolt"),
+      targets: { t0: [{ player: 1 }] },
+    });
     s = passUntil(s, (x) => x.turn?.priority === "p1");
     const bolt = s.turn?.stack[0]?.id as string;
-    s = submit(s, 1, { type: "castSpell", card: id(s, 1, "hand", "Counterspell"), targets: { t0: [{ stack: bolt }] } });
+    s = submit(s, 1, {
+      type: "castSpell",
+      card: id(s, 1, "hand", "Counterspell"),
+      targets: { t0: [{ stack: bolt }] },
+    });
     s = resolveStack(s);
     expect(life(s, 1)).toBe(40);
     expect(ids(s, 0, "graveyard", "Lightning Bolt")).toHaveLength(1);
@@ -72,13 +88,20 @@ describe("effect runtime: spells", () => {
   });
 
   it("CR 608.2h: Swords to Plowshares exiles a creature; its controller gains life equal to its last known power", () => {
-    let s = game([seat("Ann", "Thalia, Guardian of Thraben", ["Swords to Plowshares"], "Plains"), blue(["Grizzly Bears"])]);
+    let s = game([
+      seat("Ann", "Thalia, Guardian of Thraben", ["Swords to Plowshares"], "Plains"),
+      blue(["Grizzly Bears"]),
+    ]);
     s = rig(s, 0, "hand", ["Swords to Plowshares"]);
     s = rig(s, 0, "battlefield", ["Plains"]);
     s = rig(s, 1, "battlefield", ["Grizzly Bears"]);
     s = toMain(s);
     const bears = id(s, 1, "battlefield", "Grizzly Bears");
-    s = submit(s, 0, { type: "castSpell", card: id(s, 0, "hand", "Swords to Plowshares"), targets: { t0: [{ card: bears }] } });
+    s = submit(s, 0, {
+      type: "castSpell",
+      card: id(s, 0, "hand", "Swords to Plowshares"),
+      targets: { t0: [{ card: bears }] },
+    });
     s = resolveStack(s);
     expect(ids(s, 1, "exile", "Grizzly Bears")).toHaveLength(1);
     expect(life(s, 1)).toBe(42);
@@ -86,14 +109,19 @@ describe("effect runtime: spells", () => {
   });
 
   it("CR 701.8a: Wrath of God destroys every creature", () => {
-    let s = game([seat("Ann", "Thalia, Guardian of Thraben", ["Wrath of God", "Grizzly Bears"], "Plains"), blue(["Grizzly Bears", "Llanowar Elves"])]);
+    let s = game([
+      seat("Ann", "Thalia, Guardian of Thraben", ["Wrath of God", "Grizzly Bears"], "Plains"),
+      blue(["Grizzly Bears", "Llanowar Elves"]),
+    ]);
     s = rig(s, 0, "hand", ["Wrath of God"]);
     s = rig(s, 0, "battlefield", ["Plains", "Plains", "Plains", "Plains", "Grizzly Bears"]);
     s = rig(s, 1, "battlefield", ["Grizzly Bears", "Llanowar Elves"]);
     s = toMain(s);
     s = submit(s, 0, { type: "castSpell", card: id(s, 0, "hand", "Wrath of God") });
     s = resolveStack(s);
-    const creatures = s.table.players.flatMap((p) => p.zones.battlefield).filter((c) => /Bears|Elves/.test(c.face.name));
+    const creatures = s.table.players
+      .flatMap((p) => p.zones.battlefield)
+      .filter((c) => /Bears|Elves/.test(c.face.name));
     expect(creatures).toEqual([]);
     expect(ids(s, 0, "graveyard", "Grizzly Bears")).toHaveLength(1);
     expect(ids(s, 1, "graveyard", "Llanowar Elves")).toHaveLength(1);
@@ -108,7 +136,12 @@ describe("effect runtime: spells", () => {
     s = rig(s, 1, "battlefield", ["Sol Ring", "Grizzly Bears"]);
     s = toMain(s);
     const ring = id(s, 1, "battlefield", "Sol Ring");
-    s = submit(s, 0, { type: "castSpell", card: id(s, 0, "hand", "Abrade"), modes: [1], targets: { t1: [{ card: ring }] } });
+    s = submit(s, 0, {
+      type: "castSpell",
+      card: id(s, 0, "hand", "Abrade"),
+      modes: [1],
+      targets: { t1: [{ card: ring }] },
+    });
     s = resolveStack(s);
     expect(ids(s, 1, "graveyard", "Sol Ring")).toHaveLength(1);
     expect(ids(s, 1, "battlefield", "Grizzly Bears")).toHaveLength(1);

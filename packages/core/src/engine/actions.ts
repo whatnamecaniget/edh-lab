@@ -210,7 +210,12 @@ export function payMana(c: Ctx, seat: number, cost: string): boolean {
 
 /** Cost modifiers and flash grants from continuous effects (T-172) that apply to a seat's spell. */
 function modsApply(
-  m: { readonly seats: readonly number[]; readonly types?: readonly string[]; readonly anyTypes?: readonly string[]; readonly notTypes?: readonly string[] },
+  m: {
+    readonly seats: readonly number[];
+    readonly types?: readonly string[];
+    readonly anyTypes?: readonly string[];
+    readonly notTypes?: readonly string[];
+  },
   seat: number,
   types: readonly string[],
 ): boolean {

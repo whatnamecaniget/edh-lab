@@ -50,12 +50,17 @@ function effectAnswers(rng: Rng, p: EffectPrompt): Record<string, unknown>[] {
     case "choose": {
       const min = Math.min(p.min ?? 0, cands.length);
       const max = Math.min(p.max ?? cands.length, cands.length);
-      return [{ chosen: pickSome(rng, cands, min, Math.max(min, max)) }, { chosen: pickSome(rng, cands, min, min) }];
+      return [
+        { chosen: pickSome(rng, cands, min, Math.max(min, max)) },
+        { chosen: pickSome(rng, cands, min, min) },
+      ];
     }
     case "mana": {
       const opts = p.options ?? [];
       const n = p.count ?? 1;
-      return [{ mana: Array.from({ length: n }, () => opts[rng.int(Math.max(1, opts.length))] ?? "").join("") }];
+      return [
+        { mana: Array.from({ length: n }, () => opts[rng.int(Math.max(1, opts.length))] ?? "").join("") },
+      ];
     }
     case "modes": {
       const idx = (p.options ?? []).map((_, i) => i);

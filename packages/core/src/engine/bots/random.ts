@@ -3,7 +3,14 @@
  * Never concedes, never asks for undo.
  */
 import type { Rng } from "../../sim/rng.ts";
-import type { Decision, EffectPrompt, Intent, TargetChoice, TargetChoices, TargetSpecHint } from "../types.ts";
+import type {
+  Decision,
+  EffectPrompt,
+  Intent,
+  TargetChoice,
+  TargetChoices,
+  TargetSpecHint,
+} from "../types.ts";
 import { type BotSight, hand } from "./sight.ts";
 
 export function pickSome<T>(rng: Rng, items: readonly T[], min: number, max: number): T[] {
@@ -72,7 +79,14 @@ export function effectAnswers(rng: Rng, p: EffectPrompt): Record<string, unknown
     }
     case "mana": {
       const opts = p.options ?? [];
-      return [{ mana: Array.from({ length: p.count ?? 1 }, () => opts[rng.int(Math.max(1, opts.length))] ?? "").join("") }];
+      return [
+        {
+          mana: Array.from(
+            { length: p.count ?? 1 },
+            () => opts[rng.int(Math.max(1, opts.length))] ?? "",
+          ).join(""),
+        },
+      ];
     }
     case "modes": {
       const idx = (p.options ?? []).map((_, i) => i);

@@ -29,7 +29,11 @@ describe("effect runtime: triggers", () => {
     s = rig(s, 0, "battlefield", ["Mountain", "Mountain"]);
     s = rig(s, 1, "battlefield", ["Rhystic Study"]);
     s = toMain(s);
-    s = submit(s, 0, { type: "castSpell", card: id(s, 0, "hand", "Lightning Bolt"), targets: { t0: [{ player: 1 }] } });
+    s = submit(s, 0, {
+      type: "castSpell",
+      card: id(s, 0, "hand", "Lightning Bolt"),
+      targets: { t0: [{ player: 1 }] },
+    });
     // The trigger goes on the stack above the Bolt and resolves first.
     s = passUntil(s, (x) => x.decisions.length > 0);
     const unless = decision(s, "effect");
@@ -53,7 +57,10 @@ describe("effect runtime: triggers", () => {
   });
 
   it("CR 603.10a, 700.4: Blood Artist triggers for each creature that dies, itself included (Wrath of God)", () => {
-    let s = game([white(["Wrath of God", "Grizzly Bears"], "Ann"), red(["Blood Artist", "Grizzly Bears"], "Ben")]);
+    let s = game([
+      white(["Wrath of God", "Grizzly Bears"], "Ann"),
+      red(["Blood Artist", "Grizzly Bears"], "Ben"),
+    ]);
     s = rig(s, 0, "hand", ["Wrath of God"]);
     s = rig(s, 0, "battlefield", ["Plains", "Plains", "Plains", "Plains", "Grizzly Bears"]);
     s = rig(s, 1, "battlefield", ["Blood Artist", "Grizzly Bears"]);
@@ -65,10 +72,19 @@ describe("effect runtime: triggers", () => {
     for (let i = 0; i < 20 && s.decisions.length > 0; i++) {
       const d = s.decisions[0];
       if (!d) break;
-      if (d.kind === "orderTriggers") s = submit(s, d.seat, { type: "answerDecision", decision: d.id, answer: { order: d.triggers.map((t) => t.id) } });
+      if (d.kind === "orderTriggers")
+        s = submit(s, d.seat, {
+          type: "answerDecision",
+          decision: d.id,
+          answer: { order: d.triggers.map((t) => t.id) },
+        });
       else if (d.kind === "triggerTargets") {
         n++;
-        s = submit(s, d.seat, { type: "answerDecision", decision: d.id, answer: { targets: { t0: [{ player: 0 }] } } });
+        s = submit(s, d.seat, {
+          type: "answerDecision",
+          decision: d.id,
+          answer: { targets: { t0: [{ player: 0 }] } },
+        });
       } else throw new Error(`unexpected ${d.kind}`);
       s = passUntil(s, (x) => x.decisions.length > 0 || (x.turn?.stack.length ?? 0) === 0);
     }
@@ -98,7 +114,10 @@ describe("effect runtime: triggers", () => {
     s = rig(s, 0, "battlefield", ["Smothering Tithe"]);
     s = toMain(s);
     // To Ben's draw step.
-    s = passUntil(s, (x) => x.decisions.length > 0 || (x.turn?.turn.active === "p1" && x.turn.turn.step === "main"));
+    s = passUntil(
+      s,
+      (x) => x.decisions.length > 0 || (x.turn?.turn.active === "p1" && x.turn.turn.step === "main"),
+    );
     const may = decision(s, "effect");
     expect(may.seat).toBe(1);
     expect(may.kind === "effect" && may.prompt.type).toBe("optional");
@@ -147,7 +166,11 @@ describe("effect runtime: activated abilities and statics", () => {
     let s = game([red(["Doubling Season"]), white([])]);
     s = rig(s, 0, "battlefield", ["Krenko, Mob Boss", "Doubling Season"]);
     s = toMain(s);
-    s = submit(s, 0, { type: "activateAbility", card: id(s, 0, "battlefield", "Krenko, Mob Boss"), ability: 0 });
+    s = submit(s, 0, {
+      type: "activateAbility",
+      card: id(s, 0, "battlefield", "Krenko, Mob Boss"),
+      ability: 0,
+    });
     s = resolveStack(s);
     expect(ids(s, 0, "battlefield", "Goblin")).toHaveLength(2);
     // The tokens are 1/1 red Goblin creatures the engine reads (they can attack next turn).
@@ -171,7 +194,10 @@ describe("effect runtime: activated abilities and statics", () => {
     s = toMain(s);
     const bears = id(s, 0, "battlefield", "Grizzly Bears");
     expect(s.mods?.pt[String(bears)]).toEqual({ power: 1, toughness: 1 });
-    s = passUntil(s, (x) => x.turn?.turn.step === "declareAttackers" || x.turn?.awaiting?.kind === "declareAttackers");
+    s = passUntil(
+      s,
+      (x) => x.turn?.turn.step === "declareAttackers" || x.turn?.awaiting?.kind === "declareAttackers",
+    );
     s = submit(s, 0, { type: "declareAttackers", attackers: [{ card: bears, target: { player: 1 } }] });
     s = passUntil(s, (x) => x.turn?.turn.step === "end" || x.turn?.turn.active === "p1");
     expect(life(s, 1)).toBe(37);

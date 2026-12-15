@@ -12,8 +12,8 @@ import { activateAbility, castSpell, playLand } from "./actions.ts";
 import { checkDivision, dealDamage, declareAttackers, declareBlockers } from "./combat.ts";
 import {
   addDecision,
-  continuousPass,
   type Ctx,
+  continuousPass,
   dropDecision,
   EngineBug,
   eliminate,

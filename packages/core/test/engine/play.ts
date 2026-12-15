@@ -80,7 +80,8 @@ export async function playGame(
       manualWindows++;
     resolutions += res.events.filter((e) => e.kind === "resolve").length;
     for (const d of res.state.decisions)
-      if (d.kind === "manual" && d.reason === "resolve" && d.stack) manualStacks.add(`${d.stack}@${d.card?.id ?? 0}`);
+      if (d.kind === "manual" && d.reason === "resolve" && d.stack)
+        manualStacks.add(`${d.stack}@${d.card?.id ?? 0}`);
     s = res.state;
     const bad = problems(s, initial, { json: steps % 10 === 0 || seed < 3 });
     if (bad.length > 0)

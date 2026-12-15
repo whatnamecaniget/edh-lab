@@ -51,7 +51,10 @@ export function game(seats: GameSeatInput[], seed = 11): GameState {
       continue;
     }
     const hand = s.table.players[actor]?.zones.hand ?? [];
-    s = submit(s, actor, { type: "keepHand", bottom: hand.slice(0, legal.setup?.bottom ?? 0).map((c) => c.id) });
+    s = submit(s, actor, {
+      type: "keepHand",
+      bottom: hand.slice(0, legal.setup?.bottom ?? 0).map((c) => c.id),
+    });
   }
   return s;
 }
@@ -88,7 +91,9 @@ export function rig(state: GameState, seatNo: number, zone: Zone, names: string[
 }
 
 export function ids(state: GameState, seatNo: number, zone: Zone, name: string): number[] {
-  return (state.table.players[seatNo]?.zones[zone] ?? []).filter((c) => c.face.name === name).map((c) => c.id);
+  return (state.table.players[seatNo]?.zones[zone] ?? [])
+    .filter((c) => c.face.name === name)
+    .map((c) => c.id);
 }
 
 export function id(state: GameState, seatNo: number, zone: Zone, name: string): number {
@@ -113,7 +118,10 @@ export function passUntil(state: GameState, until: (s: GameState) => boolean, ca
 /** To seat 0's first main phase with priority. */
 export function toMain(state: GameState): GameState {
   // A no-op intent first: every submit recomputes continuous effects for the rigged board.
-  return passUntil(submit(state, 0, { type: "setAutoPass", on: true }), (s) => s.turn?.turn.step === "main" && s.turn.priority === "p0" && s.turn.stack.length === 0);
+  return passUntil(
+    submit(state, 0, { type: "setAutoPass", on: true }),
+    (s) => s.turn?.turn.step === "main" && s.turn.priority === "p0" && s.turn.stack.length === 0,
+  );
 }
 
 /** Everyone passes until the stack is empty or a decision is open. */
@@ -123,7 +131,8 @@ export function resolveStack(state: GameState): GameState {
 
 export function decision(state: GameState, kind?: Decision["kind"]): Decision {
   const d = state.decisions.find((x) => kind === undefined || x.kind === kind);
-  if (!d) throw new Error(`no ${kind ?? ""} decision; open: ${JSON.stringify(state.decisions.map((x) => x.kind))}`);
+  if (!d)
+    throw new Error(`no ${kind ?? ""} decision; open: ${JSON.stringify(state.decisions.map((x) => x.kind))}`);
   return d;
 }
 

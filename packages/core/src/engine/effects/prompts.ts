@@ -12,7 +12,11 @@ export interface Prompted {
   /** The engine decision, or a manual window for a Manual clause. */
   readonly draft: DecisionDraft;
   /** Libraries to open to the deciding seat: [viewer, library owner, count or "all"]. */
-  readonly looks: readonly { readonly viewer: number; readonly library: number; readonly count: number | "all" }[];
+  readonly looks: readonly {
+    readonly viewer: number;
+    readonly library: number;
+    readonly count: number | "all";
+  }[];
   readonly manual: boolean;
 }
 

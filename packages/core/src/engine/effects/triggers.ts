@@ -65,8 +65,10 @@ function subjectFits(
   isSelf: boolean,
 ): boolean {
   if (subject.kind === "Self") return isSelf;
-  if (subject.kind === "Attached") return src.card.attachedTo !== null && obj.id === String(src.card.attachedTo);
-  if (isSelf) return subject.orSelf === true || (!subject.filter.other && fits(world, subject.filter, obj, src));
+  if (subject.kind === "Attached")
+    return src.card.attachedTo !== null && obj.id === String(src.card.attachedTo);
+  if (isSelf)
+    return subject.orSelf === true || (!subject.filter.other && fits(world, subject.filter, obj, src));
   return fits(world, subject.filter, obj, src);
 }
 
@@ -170,14 +172,11 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       const obj = wobject(g, event.lki, "battlefield", 0);
       const now = event.card > 0 ? String(event.card) : obj.id;
       for (const src of sources)
-        consider(
-          src,
-          { triggerObject: now, triggerPlayer: obj.controller },
-          (t) =>
-            ((t.kind === "Dies" && event.dies) || t.kind === "LeavesBattlefield") &&
-            subjectFits(W(), t.subject, src, obj, src.card.id === event.lki?.id)
-              ? 1
-              : 0,
+        consider(src, { triggerObject: now, triggerPlayer: obj.controller }, (t) =>
+          ((t.kind === "Dies" && event.dies) || t.kind === "LeavesBattlefield") &&
+          subjectFits(W(), t.subject, src, obj, src.card.id === event.lki?.id)
+            ? 1
+            : 0,
         );
       break;
     }
@@ -189,7 +188,9 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       for (const src of sources)
         consider(src, { triggerObject: obj.id, defendingPlayer: pid(event.defender) }, (t) => {
           if (t.kind === "YouAttack") return first && pid(event.controller) === src.self.controller ? 1 : 0;
-          return t.kind === "Attacks" && !t.firstEachTurn && subjectFits(W(), t.subject, src, obj, src.card.id === event.card)
+          return t.kind === "Attacks" &&
+            !t.firstEachTurn &&
+            subjectFits(W(), t.subject, src, obj, src.card.id === event.card)
             ? 1
             : 0;
         });
@@ -252,7 +253,9 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       const who = pid(event.player);
       for (const src of sources)
         consider(src, { triggerPlayer: who }, (t) =>
-          t.kind === "Draws" && t.nth === undefined && relation(t.player, src.self.controller, who) ? event.count : 0,
+          t.kind === "Draws" && t.nth === undefined && relation(t.player, src.self.controller, who)
+            ? event.count
+            : 0,
         );
       break;
     }

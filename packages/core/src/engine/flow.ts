@@ -203,7 +203,11 @@ export function fireTriggers(c: Ctx, event: TriggerEvent): void {
         name: x.name,
         ...(x.oracleId ? { oracleId: x.oracleId } : {}),
         payload: JSON.parse(
-          JSON.stringify({ text: x.text, specs: x.targets ?? [], ...(x.data !== undefined ? { data: x.data } : {}) }),
+          JSON.stringify({
+            text: x.text,
+            specs: x.targets ?? [],
+            ...(x.data !== undefined ? { data: x.data } : {}),
+          }),
         ),
       })),
     ),

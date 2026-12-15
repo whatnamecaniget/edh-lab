@@ -63,7 +63,8 @@ function slots(g: GameState, d: StackDetail): Record<number, string[]> {
   return out;
 }
 
-const seedOf = (g: GameState): number => (Math.imul(g.seed ^ 0x51f15e, 2654435761) + g.tick * 97 + g.seq) >>> 0;
+const seedOf = (g: GameState): number =>
+  (Math.imul(g.seed ^ 0x51f15e, 2654435761) + g.tick * 97 + g.seq) >>> 0;
 
 /** Which parsed ability a stack object is, with the context it resolves in; null: the engine's default. */
 function planFor(g: GameState, d: StackDetail): Plan | null {
@@ -85,10 +86,10 @@ function planFor(g: GameState, d: StackDetail): Plan | null {
   }
   if (d.from === "trigger") {
     const td = d.data as TriggerData | undefined;
-    if (!td || td.t172 !== 1) return null;
+    if (td?.t172 !== 1) return null;
     const tcard = Object.hasOwn(g.cards, td.oracleId) ? g.cards[td.oracleId] : undefined;
     const ability = tcard ? parsedAbilities(tcard, td.face)[td.ability] : undefined;
-    if (!ability || ability.kind !== "Triggered") return null;
+    if (ability?.kind !== "Triggered") return null;
     const ctx: fx.EffectContext = {
       ...base,
       ...(td.sourceLki ? { source: td.sourceLki.id, sourceLki: td.sourceLki } : {}),
@@ -111,7 +112,9 @@ function planFor(g: GameState, d: StackDetail): Plan | null {
 }
 
 function isWhollyManual(a: fx.Ability): boolean {
-  return (a.kind === "Spell" || a.kind === "Activated" || a.kind === "Triggered") && a.effect.kind === "Manual";
+  return (
+    (a.kind === "Spell" || a.kind === "Activated" || a.kind === "Triggered") && a.effect.kind === "Manual"
+  );
 }
 
 /** Deep-rewrites world ids that changed on the table (CR 400.7 new objects) inside a pending decision. */
@@ -141,7 +144,9 @@ function libraryRemap(before: GameState, after: GameState): Map<string, number> 
   before.table.players.forEach((p, i) => {
     const now = after.table.players[i]?.zones.library ?? [];
     if (now.length !== p.zones.library.length) return;
-    p.zones.library.forEach((c, k) => out.set(String(c.id), (now[k] as { id: number }).id));
+    p.zones.library.forEach((c, k) => {
+      out.set(String(c.id), (now[k] as { id: number }).id);
+    });
   });
   return out;
 }
@@ -160,7 +165,7 @@ function describeAction(e: fx.Effect): string {
     ExtraTurn: "take an extra turn",
     ExtraCombat: "an additional combat phase",
     Delayed: "a delayed triggered ability",
-    Reflexive: "a reflexive triggered ability (\"when you do\")",
+    Reflexive: 'a reflexive triggered ability ("when you do")',
     AdditionalLandPlay: "an additional land play this turn",
     GameResult: "a player wins or loses the game",
     FlashThisTurn: "flash this turn",
@@ -211,7 +216,13 @@ function step(
     pending = {
       ...pending,
       [d.id]: {
-        pending: r.pending ? rekey(r.pending, done.ids) : { decision: { kind: "Manual", player: ctx.controller, text: what }, queue: [], memo: { last: 0, previous: [], did: false } },
+        pending: r.pending
+          ? rekey(r.pending, done.ids)
+          : {
+              decision: { kind: "Manual", player: ctx.controller, text: what },
+              queue: [],
+              memo: { last: 0, previous: [], did: false },
+            },
         ctx: newCtx,
         text: meta.text,
         name: meta.name,
@@ -274,7 +285,11 @@ function resolve(state: GameState, d: StackDetail, kit: RuntimeKit): Resolution 
     // CR 603.2h: "This ability triggers only once each turn."
     const now = turnNumber(g);
     if (rt.once[plan.once] === now)
-      return { state, decisions: [], events: [{ kind: "trigger", text: `${plan.name}: only once each turn.`, cr: "603.2h" }] };
+      return {
+        state,
+        decisions: [],
+        events: [{ kind: "trigger", text: `${plan.name}: only once each turn.`, cr: "603.2h" }],
+      };
     g = writeData(g, { ...rt, once: { ...rt.once, [plan.once]: now } });
   }
   const before = toWorld(g);
@@ -296,15 +311,25 @@ function enterWithReplacements(state: GameState, d: StackDetail, kit: RuntimeKit
   if (id === undefined || locate(r.state.table, id)?.card.face.oracleId !== d.oracleId) return r;
   let g = r.state;
   for (const rep of counters) {
-    const n =
-      typeof rep.amount === "number" ? rep.amount : rep.amount.kind === "X" ? d.x : null;
+    const n = typeof rep.amount === "number" ? rep.amount : rep.amount.kind === "X" ? d.x : null;
     if (n === null) return r;
-    if (n > 0) g = safeTable(kit, g, { type: "counter", target: { card: id }, kind: rep.counter, delta: n }, d.controller);
+    if (n > 0)
+      g = safeTable(
+        kit,
+        g,
+        { type: "counter", target: { card: id }, kind: rep.counter, delta: n },
+        d.controller,
+      );
   }
   return {
     state: g,
-    decisions: r.decisions.filter((x) => !(x.kind === "manual" && x.reason === "enter" && /enters with/i.test(x.text))),
-    events: [...r.events, { kind: "enters", text: `${d.name} enters with counters.`, seat: d.controller, cr: "614.1c" }],
+    decisions: r.decisions.filter(
+      (x) => !(x.kind === "manual" && x.reason === "enter" && /enters with/i.test(x.text)),
+    ),
+    events: [
+      ...r.events,
+      { kind: "enters", text: `${d.name} enters with counters.`, seat: d.controller, cr: "614.1c" },
+    ],
   };
 }
 
@@ -363,4 +388,3 @@ export const effectsRuntime: AbilityRuntime = {
     return answerPending(g, d, entry, ans, kit);
   },
 };
-

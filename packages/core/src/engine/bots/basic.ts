@@ -2,6 +2,8 @@
  * The 'basic' bot (and 'threat-aware', its political variant): plain Commander heuristics over the seat's own
  * view. It ranks the intents it would send, best first; the runner sends the next one if the engine refuses.
  */
+
+import { createRng } from "../../sim/rng.ts";
 import { entersTapped } from "../cards.ts";
 import type {
   AttackTargetChoice,
@@ -16,7 +18,6 @@ import type {
 import { type Body, bodyOf, faceColours, isHarmfulText, readCard, threatOf } from "./knowledge.ts";
 import { manualChoice, worstInHand } from "./manual.ts";
 import { effectAnswers } from "./random.ts";
-import { createRng } from "../../sim/rng.ts";
 import { type BotSight, bodies, findCard, hand, opponents, permanents, player, readOf } from "./sight.ts";
 
 export interface Ranked {

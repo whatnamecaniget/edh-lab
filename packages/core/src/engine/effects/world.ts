@@ -104,12 +104,8 @@ export function toWorld(g: GameState): fx.EffectWorld {
             ...(rec?.deathtouched ? { deathtouched: true } : {}),
             ...(attacking.has(card.id) ? { combat: "attacking" as const } : {}),
             ...(blocking.has(card.id) ? { combat: "blocking" as const } : {}),
-            ...(pumps.length > 0
-              ? { pumps: pumps.map(({ turn: _t, ...x }) => x) }
-              : {}),
-            ...(restrictions.length > 0
-              ? { restrictions: restrictions.map(({ turn: _t, ...x }) => x) }
-              : {}),
+            ...(pumps.length > 0 ? { pumps: pumps.map(({ turn: _t, ...x }) => x) } : {}),
+            ...(restrictions.length > 0 ? { restrictions: restrictions.map(({ turn: _t, ...x }) => x) } : {}),
             ...(st?.goadedBy?.length ? { goadedBy: st.goadedBy } : {}),
             ...(st?.regenerationShields && st.shieldTurn === now
               ? { regenerationShields: st.regenerationShields }

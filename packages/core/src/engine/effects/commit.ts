@@ -6,8 +6,8 @@
  * may trigger abilities are fired (enters, leaves with look-back, draws).
  */
 import type { CompactCard } from "../../card.ts";
-import * as mana from "../../rules/mana/index.ts";
 import type * as fx from "../../rules/effects/index.ts";
+import * as mana from "../../rules/mana/index.ts";
 import type { TableAction, TableCard, TableFace, TableZone } from "../../table/types.ts";
 import { cardData, characteristics } from "../cards.ts";
 import { info, locate, seatName, seatOf } from "../core.ts";
@@ -174,7 +174,12 @@ export function commit(
       if (exists) tid.set(e.newId, nextId);
       else tid.delete(e.newId);
       const hidden = w.zone === "hand" || w.zone === "library" || w.card.faceDown;
-      const name = hidden && !PUBLIC.has(to) ? "A card" : hidden ? (locate(g.table, nextId)?.card.face.name ?? "A card") : w.card.face.name;
+      const name =
+        hidden && !PUBLIC.has(to)
+          ? "A card"
+          : hidden
+            ? (locate(g.table, nextId)?.card.face.name ?? "A card")
+            : w.card.face.name;
       if (w.zone === "battlefield") {
         const dies = to === "graveyard" && isCreatureCard(g0, w.card);
         left.push({ card: w.card, newId: exists ? nextId : -1, to, dies });
@@ -244,7 +249,10 @@ export function commit(
         );
     }
     const lib = g.table.players[seat]?.zones.library ?? [];
-    if (lib.length === p.library.length) p.library.forEach((id, i) => tid.set(id, (lib[i] as TableCard).id));
+    if (lib.length === p.library.length)
+      p.library.forEach((id, i) => {
+        tid.set(id, (lib[i] as TableCard).id);
+      });
   }
 
   for (const seat of touched) {
@@ -272,13 +280,17 @@ export function commit(
         const f = counterFactor(g, before, o, k);
         delta = delta * f.factor + f.plus;
       }
-      if (delta !== 0)
-        g = safeTable(kit, g, { type: "counter", target: { card: t }, kind: k, delta }, actor);
+      if (delta !== 0) g = safeTable(kit, g, { type: "counter", target: { card: t }, kind: k, delta }, actor);
     }
     const sameObject = before.objects[id] !== undefined;
     const marked = sameObject ? (info(g, t)?.damage ?? 0) : 0;
     if (o.damage > marked)
-      g = safeTable(kit, g, { type: "counter", target: { card: t }, kind: "damage", delta: o.damage - marked }, actor);
+      g = safeTable(
+        kit,
+        g,
+        { type: "counter", target: { card: t }, kind: "damage", delta: o.damage - marked },
+        actor,
+      );
     if (o.deathtouched && !(sameObject && info(g, t)?.deathtouched))
       g = safeTable(kit, g, { type: "counter", target: { card: t }, kind: "deathtouch", delta: 1 }, actor);
     const host = o.attachedTo !== undefined ? (tid.get(o.attachedTo) ?? null) : null;
@@ -329,7 +341,8 @@ export function commit(
     }
     for (const k of new Set([...Object.keys(p.counters), ...Object.keys(tp.counters)])) {
       const d = (p.counters[k] ?? 0) - (tp.counters[k] ?? 0);
-      if (d !== 0) g = safeTable(kit, g, { type: "counter", target: { player: seat }, kind: k, delta: d }, actor);
+      if (d !== 0)
+        g = safeTable(kit, g, { type: "counter", target: { player: seat }, kind: k, delta: d }, actor);
     }
     if (p.drewFromEmpty && !tp.drewFromEmpty && tp.zones.library.length === 0)
       g = safeTable(kit, g, { type: "draw", player: seat, count: 1 }, seat);

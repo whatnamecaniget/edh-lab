@@ -158,7 +158,9 @@ function firedLeaving(
   for (const { card, newId } of leaving) {
     const data = cardData(c.g, card);
     const face = info(c.g, card.id)?.face ?? 0;
-    const creature = card.faceDown || (data ? typesOfFace(data, face).includes("Creature") : /\d+\s*\/\s*\d+/.test(card.face.name));
+    const creature =
+      card.faceDown ||
+      (data ? typesOfFace(data, face).includes("Creature") : /\d+\s*\/\s*\d+/.test(card.face.name));
     fireTriggers(c, {
       kind: "leaves",
       card: newId,
