@@ -1,4 +1,6 @@
-// Lighthouse (performance + accessibility) on the built home page. Writes <out>/lighthouse.json.
+// Lighthouse (performance + accessibility) on the built home page and the /lab/table start screen.
+// Writes <out>/lighthouse.json: the home page numbers at the top level (what latest.json gates on) and the
+// table route under `table`; the step fails when the table route is below the thresholds.
 //
 // Determinism: the page's hero images come from the Scryfall CDN. Their download time depends on the
 // runner's network and Scryfall's CDN, not on our code, and made perf swing 98 -> 85 between runs.
@@ -21,6 +23,11 @@ const lighthouse = (await import(pathToFileURL(webRequire.resolve("lighthouse"))
 const chromeLauncher = await import(pathToFileURL(webRequire.resolve("chrome-launcher")).href);
 
 const THRESHOLD = 90;
+const A11Y_THRESHOLD = 95;
+const ROUTES = [
+  { name: "home", path: "/" },
+  { name: "table", path: "/lab/table/" },
+];
 const BATCH = 5;
 const BLOCKED = ["*://cards.scryfall.io/*", "*://api.scryfall.com/*", "*://svgs.scryfall.io/*"];
 
@@ -37,7 +44,7 @@ const num = (a, k) => (a?.[k]?.numericValue == null ? null : Math.round(a[k].num
 const RUN_TIMEOUT_MS = Number(process.env.LH_RUN_TIMEOUT_MS ?? 120_000);
 const medianOf = (runs, key) => median(runs.map((r) => r[key]));
 
-async function once() {
+async function once(path) {
   let timer;
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(
@@ -46,14 +53,14 @@ async function once() {
     );
   });
   try {
-    return await Promise.race([measure(), timeout]);
+    return await Promise.race([measure(path), timeout]);
   } finally {
     clearTimeout(timer);
   }
 }
 
-async function measure() {
-  const result = await lighthouse(`${origin}${BASE}/`, {
+async function measure(path) {
+  const result = await lighthouse(`${origin}${BASE}${path}`, {
     port: chrome.port,
     output: "json",
     logLevel: "error",
@@ -76,27 +83,48 @@ async function measure() {
 }
 
 try {
-  const runs = [];
-  for (let i = 0; i < BATCH; i++) runs.push(await once());
-  let retried = false;
-  if (medianOf(runs, "perf") < THRESHOLD) {
-    retried = true;
-    console.log(`median perf ${medianOf(runs, "perf")} < ${THRESHOLD}: taking ${BATCH} more runs`);
-    for (let i = 0; i < BATCH; i++) runs.push(await once());
+  const summaries = {};
+  // The file is written after each route, so a failing table run keeps the home numbers (and the other way round).
+  const save = () =>
+    writeFile(
+      resolve(outDir, "lighthouse.json"),
+      `${JSON.stringify({ ...summaries.home, ...(summaries.table ? { table: summaries.table } : {}) })}\n`,
+    );
+  for (const route of ROUTES) {
+    try {
+      console.log(`${route.name} (${route.path})`);
+      const runs = [];
+      for (let i = 0; i < BATCH; i++) runs.push(await once(route.path));
+      let retried = false;
+      if (medianOf(runs, "perf") < THRESHOLD) {
+        retried = true;
+        console.log(`median perf ${medianOf(runs, "perf")} < ${THRESHOLD}: taking ${BATCH} more runs`);
+        for (let i = 0; i < BATCH; i++) runs.push(await once(route.path));
+      }
+      summaries[route.name] = {
+        perf: medianOf(runs, "perf"),
+        a11y: medianOf(runs, "a11y"),
+        lcp: medianOf(runs, "lcp"),
+        tbt: medianOf(runs, "tbt"),
+        cls: medianOf(runs, "cls"),
+        retried,
+        runs,
+      };
+      const s = summaries[route.name];
+      console.log(
+        `lighthouse ${route.name} perf=${s.perf} a11y=${s.a11y} lcp=${s.lcp} tbt=${s.tbt} cls=${s.cls} runs=${runs.length}`,
+      );
+      await save();
+    } catch (error) {
+      console.error(`${route.name} route failed: ${error instanceof Error ? error.message : error}`);
+      process.exitCode = 1;
+    }
   }
-  const out = {
-    perf: medianOf(runs, "perf"),
-    a11y: medianOf(runs, "a11y"),
-    lcp: medianOf(runs, "lcp"),
-    tbt: medianOf(runs, "tbt"),
-    cls: medianOf(runs, "cls"),
-    retried,
-    runs,
-  };
-  await writeFile(resolve(outDir, "lighthouse.json"), `${JSON.stringify(out)}\n`);
-  console.log(
-    `lighthouse perf=${out.perf} a11y=${out.a11y} lcp=${out.lcp} tbt=${out.tbt} cls=${out.cls} runs=${runs.length}`,
-  );
+  const { table } = summaries;
+  if (table && (table.perf < THRESHOLD || table.a11y < A11Y_THRESHOLD)) {
+    console.error(`table route below the bar (perf >= ${THRESHOLD}, a11y >= ${A11Y_THRESHOLD})`);
+    process.exitCode = 1;
+  }
 } finally {
   await chrome.kill();
   stop();

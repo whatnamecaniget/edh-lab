@@ -228,7 +228,7 @@ export function declareAttackers(c: Ctx, seat: number, intent: AttackIntent): vo
   const decls = intent.attackers.map((a) => ({ attackerId: String(a.card), target: attackTarget(a.target) }));
   const v = combat.validateAttackers(board, decls);
   const first = v.errors[0];
-  const overridden = rule(c, v.ok, "attack", first?.message ?? "", first?.cr);
+  const overridden = rule(c, v.ok, "attack", first?.message ?? "", first?.cr ?? "508.1");
   const tapped = overridden
     ? intent.attackers
         .map((a) => a.card)
@@ -323,7 +323,7 @@ export function declareBlockers(c: Ctx, seat: number, intent: BlockIntent): void
   }));
   const v = combat.validateBlockers(board, decl, blocks);
   const first = v.errors[0];
-  rule(c, v.ok, "block", first?.message ?? "", first?.cr);
+  rule(c, v.ok, "block", first?.message ?? "", first?.cr ?? "509.1");
   const all = [
     ...record.blocks,
     ...intent.blockers.map((b) => ({ card: b.card, attackers: [...b.attackers] })),

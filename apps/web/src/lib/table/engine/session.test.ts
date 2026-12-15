@@ -5,6 +5,7 @@ import { createHostSession } from "../session/host";
 import { type LogLine, PROTOCOL } from "../session/protocol";
 import { tableGame } from "../session/table-game";
 import { fakeChecker, offer, room, tableOf } from "../session/test-helpers";
+import { RUNTIME } from "./engine-game";
 import { deckOffer, engineOf, engineWorld, type Seat } from "./test-world";
 
 const v = PROTOCOL;
@@ -58,7 +59,7 @@ async function play(
     const seat = waiting.find((i) => people.has(i));
     const mover = seat === undefined ? undefined : people.get(seat);
     if (seat === undefined || !mover) throw new Error(`stalled: the game waits on ${waiting.join(", ")}`);
-    const ranked = engine.bots.botRank(s, seat, "basic", rng).intents;
+    const ranked = engine.bots.botRank(s, seat, "basic", rng, RUNTIME).intents;
     let moved = false;
     for (const intent of [...ranked, { type: "passPriority" } as Intent]) {
       const key = `${seat}:${JSON.stringify(intent)}`;

@@ -58,7 +58,7 @@ const TONE = { legal: "success", illegal: "warn", "needs-commander": "danger" } 
 const PRESENCE = { connected: "Connected", away: "Away", disconnected: "Not connected" } as const;
 </script>
 
-<div class="lobby" data-testid="lobby">
+<div class="lobby" class:host={!!host} class:full={(room?.seats.length ?? 0) >= MAX_SEATS} data-testid="lobby">
 	{#if message}<Banner tone="error">{message}</Banner>{/if}
 
 	{#if link}
@@ -88,13 +88,19 @@ const PRESENCE = { connected: "Connected", away: "Away", disconnected: "Not conn
 						{#if s.deck}<Chip tone={TONE[s.deck.status]}>{STATUS[s.deck.status]}</Chip>{/if}
 						{#if !s.host}<Chip tone={s.ready ? "success" : "neutral"}>{s.ready ? "Ready" : "Not ready"}</Chip>{/if}
 					</span>
-					{#if host && s.seat !== 0}<span class="rm"><Button variant="ghost" onclick={() => host.kick(s.seat)}>Remove</Button></span>{/if}
+					{#if host && s.seat !== 0}<span class="rm"><Button variant="secondary" size="sm" onclick={() => host.kick(s.seat)}>Remove</Button></span>{/if}
 				</li>
 			{/each}
 			{#each { length: Math.max(0, MAX_SEATS - (room?.seats.length ?? 0)) } as _, i (i)}
 				<li class="open"><span class="dot" aria-hidden="true"></span><p class="sub">Open seat</p></li>
 			{/each}
 		</ol>
+		<p class="legend" aria-hidden="true">
+			<span><i class="dot connected"></i>Connected</span>
+			<span><i class="dot bot"></i>Bot</span>
+			<span><i class="dot away"></i>Away</span>
+			<span><i class="dot disconnected"></i>Not connected</span>
+		</p>
 	</Panel>
 
 	<Panel as="section" class="deck" aria-labelledby="deck-h">
@@ -151,7 +157,7 @@ const PRESENCE = { connected: "Connected", away: "Away", disconnected: "Not conn
 		{:else}
 			<p class="hint">The host starts the game when everyone is ready.</p>
 		{/if}
-		<Button variant="ghost" onclick={onleave}>Leave the table</Button>
+		<Button variant="secondary" onclick={onleave}>Leave the table</Button>
 	</div>
 </div>
 
@@ -325,13 +331,123 @@ const PRESENCE = { connected: "Connected", away: "Away", disconnected: "Not conn
 		align-items: center;
 		gap: var(--space-3);
 	}
+	.legend {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.2rem var(--space-4);
+		margin: 0;
+		font-size: var(--text-xs);
+		color: var(--muted);
+	}
+	.legend span {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+	}
+	.legend .dot {
+		display: inline-block;
+		width: 0.5rem;
+		height: 0.5rem;
+	}
+	/* Radios and checkboxes you can see before they are checked. */
+	.mode input {
+		appearance: none;
+		flex: none;
+		display: grid;
+		place-content: center;
+		background: var(--surface-2);
+		border: 2px solid var(--muted);
+	}
+	.mode input[type="radio"] {
+		border-radius: 50%;
+	}
+	.mode input[type="checkbox"] {
+		border-radius: 0.3rem;
+	}
+	.mode input:checked {
+		border-color: var(--accent);
+		background: color-mix(in srgb, var(--accent) 20%, var(--surface-2));
+	}
+	.mode input[type="radio"]:checked::before {
+		content: "";
+		width: 0.55rem;
+		height: 0.55rem;
+		border-radius: 50%;
+		background: var(--accent);
+	}
+	.mode input[type="checkbox"]:checked::before {
+		content: "";
+		width: 0.65rem;
+		height: 0.35rem;
+		margin-top: -0.1rem;
+		border-left: 2px solid var(--accent-strong);
+		border-bottom: 2px solid var(--accent-strong);
+		transform: rotate(-45deg);
+	}
+	.mode input:focus-visible {
+		outline: 3px solid var(--focus);
+		outline-offset: 2px;
+	}
+	.go :global(.btn.primary:disabled) {
+		opacity: 1;
+		color: var(--muted);
+		background: var(--surface-3);
+		border-color: var(--line-strong);
+		box-shadow: none;
+	}
+	/* Phone: Start stays on screen above the bottom navigation. */
+	@media (max-width: 899px) {
+		.go {
+			position: sticky;
+			bottom: calc(var(--bar-h) + env(safe-area-inset-bottom));
+			z-index: 5;
+			padding: var(--space-3);
+			border: 1px solid var(--line-strong);
+			border-radius: var(--radius-lg);
+			background: var(--surface);
+			box-shadow: var(--shadow);
+		}
+	}
+	/* Wide: seats and deck on the left, rules and bots on the right, so no column stands empty. */
 	@media (min-width: 900px) {
 		.lobby {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
+			grid-template-areas:
+				"invite invite"
+				"seats deck"
+				"go go";
 		}
-		.lobby :global(.invite),
+		.lobby.host {
+			grid-template-areas:
+				"invite invite"
+				"seats rules"
+				"deck bots"
+				"go go";
+		}
+		.lobby.host.full {
+			grid-template-areas:
+				"invite invite"
+				"seats rules"
+				"deck deck"
+				"go go";
+		}
+		.lobby :global(.invite) {
+			grid-area: invite;
+		}
+		.lobby :global(.seats) {
+			grid-area: seats;
+		}
+		.lobby :global(.deck) {
+			grid-area: deck;
+		}
+		.lobby :global(.rules) {
+			grid-area: rules;
+		}
+		.lobby :global(.bots) {
+			grid-area: bots;
+		}
 		.go {
-			grid-column: 1 / -1;
+			grid-area: go;
 		}
 	}
 </style>

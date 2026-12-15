@@ -11,7 +11,17 @@ import type { JsonValue } from "./wire";
  * - refused: `error` is the game's own code for the UI. `consent` is true when the same intent would be
  *   accepted with `allowed` (it touches another player's things): the player may ask the table for it.
  */
-export type GameResult = { ok: true } | { ok: false; error: string; consent: boolean };
+export type GameResult =
+  | { ok: true }
+  | {
+      ok: false;
+      error: string;
+      consent: boolean;
+      /** The Comprehensive Rules number the game gives for the refusal (the engine's own `cr`). */
+      cr?: string;
+      /** The game's own plain sentence for the refusal. */
+      message?: string;
+    };
 
 /** A vote the game holds itself (the rules engine's undo): the session shows it as its request. */
 export interface GameVote {

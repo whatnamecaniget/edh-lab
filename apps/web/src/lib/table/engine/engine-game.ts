@@ -22,6 +22,12 @@ type BotLevel = engine.bots.BotLevel;
 type Rng = engine.bots.Rng;
 
 export const ENGINE_KIND = "engine/1";
+/**
+ * The effect runtime (T-172) the table plays with: spells and abilities the interpreter reads resolve by
+ * themselves and ask the seat for its choices as `effect` decisions (scry, search, "you may", modes); what it
+ * can't read opens a manual window. Views, legal moves, bots and every move use the same one.
+ */
+export const RUNTIME: engine.AbilityRuntime = engine.effectsRuntime;
 export const RULE_MODES: readonly engine.RuleMode[] = ["strict", "assist", "off"];
 export const BOT_LEVELS: readonly BotLevel[] = engine.bots.BOT_LEVELS;
 /** Bots need the rules: in "off" mode the engine waits on nobody, so nothing would drive them. */
@@ -93,7 +99,7 @@ export function publicNote(before: GameState, intent: Intent, note: string): str
 
 /** The view the session sends a seat: the engine's, with the log paged (see `LOG_PAGE`). */
 export function engineView(state: GameState, seat: number): engine.GameView {
-  const view = engine.viewForSeat(state, seat);
+  const view = engine.viewForSeat(state, seat, RUNTIME);
   const last = state.log.at(-1)?.seq ?? 0;
   const from = Math.max(0, (Math.floor(last / LOG_PAGE) - 1) * LOG_PAGE);
   return { ...view, log: state.log.filter((e) => e.seq > from) };
@@ -104,6 +110,8 @@ const refused = (error: engine.EngineError): GameResult => ({
   ok: false,
   error: error.confirmable ? `${error.code}:confirm` : error.code,
   consent: false,
+  ...(error.cr ? { cr: error.cr } : {}),
+  ...(error.message ? { message: error.message } : {}),
 });
 
 const typeOf = (intent: unknown): string =>
@@ -162,7 +170,7 @@ function engineHost(initial: GameState): EngineHost {
   };
 
   const run = (intent: unknown, actor: number, host: boolean): GameResult => {
-    const r = engine.submit(state, intent, actor, { host });
+    const r = engine.submit(state, intent, actor, { host, runtime: RUNTIME });
     if (!r.ok) return refused(r.error);
     state = r.state;
     events = r.events;
@@ -173,7 +181,7 @@ function engineHost(initial: GameState): EngineHost {
 
   const rank = (seat: number, level: BotLevel): Plan => {
     if (plan && plan.state === state && plan.seat === seat && plan.level === level) return plan;
-    const ranked = engine.bots.botRank(state, seat, level, rngFor(seat));
+    const ranked = engine.bots.botRank(state, seat, level, rngFor(seat), RUNTIME);
     plan = { state, seat, level, intents: ranked.intents, note: ranked.note };
     return plan;
   };

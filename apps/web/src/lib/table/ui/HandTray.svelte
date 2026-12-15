@@ -1,27 +1,13 @@
 <script lang="ts">
 import type { BoardCtx } from "./board.svelte";
+import { handColumns } from "./model";
 import TableCard from "./TableCard.svelte";
 
 let { ctx }: { ctx: BoardCtx } = $props();
-/** Desktop: hand cards wide enough to read (115 px). */
-let wide = $state(false);
-$effect(() => {
-  const q = matchMedia("(min-width: 1100px)");
-  wide = q.matches;
-  const on = () => (wide = q.matches);
-  q.addEventListener("change", on);
-  return () => q.removeEventListener("change", on);
-});
-/** Phone: the whole hand in rows of four, no sideways scrolling. */
-let fluid = $state(false);
-$effect(() => {
-  const q = matchMedia("(max-width: 599px)");
-  fluid = q.matches;
-  const on = () => (fluid = q.matches);
-  q.addEventListener("change", on);
-  return () => q.removeEventListener("change", on);
-});
 const hand = $derived(ctx.me?.hand.cards ?? []);
+/** The row's width, so the cards are as wide as the space allows (at least 80 px; a phone keeps four across). */
+let width = $state(0);
+const cols = $derived(width >= 500 ? handColumns(hand.length, width - 8, 80, 7) : undefined);
 const hintOf = (id: number): "castable" | "blocked" | null => {
   if (ctx.lands.has(id) || (ctx.casts.get(id) ?? []).some((c) => c.castable)) return "castable";
   if (!ctx.legal?.pass) return null;
@@ -34,9 +20,9 @@ const hintOf = (id: number): "castable" | "blocked" | null => {
 	{#if hand.length === 0}
 		<p class="none">No cards in hand.</p>
 	{:else}
-		<ul>
+		<ul bind:clientWidth={width} style:--cols={cols}>
 			{#each hand as card (card.id)}
-				<li><TableCard {ctx} {card} w={wide ? 7.2 : 5.6} {fluid} hint={hintOf(card.id)} onactivate={() => (ctx.sheet = card.id)} /></li>
+				<li><TableCard {ctx} {card} fluid hint={hintOf(card.id)} onactivate={() => (ctx.sheet = card.id)} /></li>
 			{/each}
 		</ul>
 	{/if}
@@ -57,30 +43,25 @@ const hintOf = (id: number): "castable" | "blocked" | null => {
 	.n {
 		font-variant-numeric: tabular-nums;
 	}
+	/* The hand fills its row (four across on a phone), as wide as the space allows up to a cap. */
 	ul {
+		--cols: 7;
+		--gap: 0.45rem;
 		list-style: none;
 		margin: 0;
-		padding: 0.3rem 0.2rem 0.4rem;
+		padding: 0.35rem 0.25rem 0.5rem;
 		display: flex;
-		gap: 0.45rem;
-		overflow-x: auto;
-		scroll-snap-type: x proximity;
-		scrollbar-width: thin;
+		flex-wrap: wrap;
+		gap: var(--gap);
 	}
 	li {
-		scroll-snap-align: start;
+		flex: none;
+		width: min(calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols)), 8.4rem);
 	}
 	@media (max-width: 599px) {
 		ul {
-			display: grid;
-			grid-template-columns: repeat(4, minmax(0, 1fr));
-			overflow: visible;
-		}
-	}
-	@media (min-width: 1100px) {
-		ul {
-			flex-wrap: wrap;
-			overflow: visible;
+			--cols: 4;
+			--gap: 0.4rem;
 		}
 	}
 	.none {

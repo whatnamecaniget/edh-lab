@@ -564,7 +564,11 @@ export function castSpell(c: Ctx, seat: number, intent: CastIntent): void {
   const t = requirePriority(c, seat);
   const w = seeCard(c, intent.card, seat);
   if (intent.from !== undefined && intent.from !== w.zone)
-    refuse("wrong-zone", `That card isn't in your ${intent.from === "command" ? "command zone" : "hand"}.`);
+    refuse(
+      "wrong-zone",
+      `That card isn't in your ${intent.from === "command" ? "command zone" : "hand"}.`,
+      "601.2a",
+    );
   const face = intent.face ?? 0;
   const x = intent.x ?? 0;
   const kicked = intent.kicked ?? 0;

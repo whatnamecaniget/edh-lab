@@ -1,7 +1,7 @@
 <script lang="ts">
 import Button from "$lib/components/Button.svelte";
 import type { BoardCtx } from "./board.svelte";
-import { cardName } from "./model";
+import { cardName, cardsPerRow } from "./model";
 import TableCard from "./TableCard.svelte";
 
 let { ctx }: { ctx: BoardCtx } = $props();
@@ -20,6 +20,11 @@ $effect(() => {
 const need = $derived(setup?.bottom ?? 0);
 const mulls = $derived(view && view.you >= 0 ? (view.setup?.mulligans[view.you] ?? 0) : 0);
 const waiting = $derived(view?.setup?.waitingOn ?? null);
+/** Cards per row on a roomy screen: a hand of seven is four and three, never six and one. */
+let width = $state(0);
+const preferred = $derived(hand.length <= 5 ? Math.max(1, hand.length) : Math.ceil(hand.length / 2));
+/** ...but never narrower than 96 px a card where the room is short (the phone has its own three across). */
+const cols = $derived(Math.max(1, Math.min(preferred, width ? cardsPerRow(width - 8, 96, 10) : preferred)));
 </script>
 
 <section class="setup" aria-labelledby="setup-h" data-testid="setup">
@@ -42,7 +47,7 @@ const waiting = $derived(view?.setup?.waitingOn ?? null);
 	{:else}
 		<p class="hint" data-testid="waiting">{waiting !== null && view && waiting !== view.you ? `Waiting for ${view.names[waiting]} to keep or mulligan.` : "Waiting for the others."}</p>
 	{/if}
-	<ul class="hand">
+	<ul class="hand" bind:clientWidth={width} style:--cols={cols}>
 		{#each hand as c (c.id)}
 			{@const on = bottom.includes(c.id)}
 			<li class:on>
@@ -72,18 +77,29 @@ const waiting = $derived(view?.setup?.waitingOn ?? null);
 		font-size: var(--text-xl);
 		font-weight: 600;
 	}
+	/* Big enough to read: the opening hand is the one decision made from the cards alone. Rows are centred. */
 	.hand {
+		--gap: 0.6rem;
 		list-style: none;
-		margin: 0;
+		margin: 0 auto;
 		padding: 0.3rem 0.2rem 0.8rem;
-		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-		max-width: 62rem;
-		gap: 0.5rem;
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: var(--gap);
+		width: 100%;
+		max-width: 52rem;
 	}
-	@media (min-width: 600px) {
+	.hand li {
+		flex: none;
+		width: min(calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols)), 12.5rem);
+	}
+	@media (max-width: 599px) {
 		.hand {
-			grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+			--gap: 0.45rem;
+		}
+		.hand li {
+			width: calc((100% - 2 * var(--gap)) / 3);
 		}
 	}
 	.n {

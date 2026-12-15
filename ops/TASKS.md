@@ -1602,7 +1602,7 @@ acceptance:
 
 ### T-181 Visual re-review of /lab/table (independent)
 
-phase: P8b · priority: 1 · deps: none · model: sonnet/high (review) then sonnet/medium (fixes) · status: todo
+phase: P8b · priority: 1 · deps: none · model: sonnet/high (review) then sonnet/medium (fixes) · status: fixes done on t/T-181-fix, third-pass review pending
 paths: review only: apps/web/src/lib/table/ui/**, apps/web/src/routes/lab/table/**; fixes: same plus apps/web/e2e/table.spec.ts
 goal: Score /lab/table (lobby, mulligan, board, stack, decision dialog, manual window, blockers, zone dialog, card sheet) at 390/768/1440, dark and light, with real art. 1-10 on hierarchy, typography, spacing/alignment, colour and MTG authenticity, states, responsiveness, polish. Pass = average >= 8, none < 7. Also axe (no serious/critical) and Lighthouse perf >= 90 / a11y >= 95 on the table route (CI only measures the home page: run Lighthouse locally on /lab/table lobby and on a started game, and extend scripts/ci/lighthouse.mjs to include /lab/table if cheap).
 acceptance:
@@ -1610,6 +1610,7 @@ acceptance:
 - written scores and a numbered issue list in docs/visual-review-table.md
 - all issues scoring < 8 fixed by a different agent, re-reviewed by a third pass
   commands: see T-188 commands for the Windows Playwright setup.
+  notes: pass 1 scored 7.2 (docs/visual-review-table.md). All 19 defects fixed on t/T-181-fix (see "Fixes" at the end of that file); axe 0 violations in 20 states x 2 themes x 2 widths, table start screen Lighthouse 98/100. Third pass: re-capture with the same harness (a scratch spec built from table.spec.ts helpers, SHOT_IMAGES=1) and score again; new e2e: an eliminated seat runs axe in both themes, and at 1440 x 900 your battlefield and hand heading are on screen.
 
 ### T-182a Engine: trigger events that have none (B items)
 

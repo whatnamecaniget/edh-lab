@@ -219,6 +219,8 @@ export interface EffectPrompt {
   readonly payable?: boolean;
   /** What the choice is for (choose: "Sacrifice", "Discard", …; search: "hand", "battlefield", …). */
   readonly purpose?: string;
+  /** dig: where the cards that are not taken go, in the order shown. */
+  readonly rest?: "top" | "bottom" | "graveyard";
 }
 
 /** The answer to an effect prompt; which fields count depends on the prompt type. */

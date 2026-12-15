@@ -191,6 +191,7 @@ async function retry(): Promise<void> {
 }
 
 onMount(() => {
+  document.documentElement.classList.add("table-page");
   savedTurn = loadTurn();
   try {
     name = localStorage.getItem(NAME_KEY) ?? "";
@@ -209,7 +210,10 @@ onMount(() => {
   // A reload: the host reopens its table, a seated guest takes its seat back with the stored token.
   const back = invite && (hosting || (hostKey && localStorage.getItem(seatTokenKey(invite.roomId))));
   if (back) void enter();
-  return () => void leave(false);
+  return () => {
+    document.documentElement.classList.remove("table-page");
+    void leave(false);
+  };
 });
 
 const DENIED: Record<DenyReason, string> = {
@@ -265,7 +269,7 @@ const status = $derived(cs?.status ?? null);
 			</p>
 			<div class="row">
 				<Button variant="primary" disabled={!ready || !cardData.index || (brokenLink && !!invite)} loading={entering} onclick={() => void enter()}>{action}</Button>
-				{#if invite}<Button variant="ghost" onclick={newTable}>Start a new table instead</Button>{/if}
+				{#if invite}<Button variant="secondary" onclick={newTable}>Start a new table instead</Button>{/if}
 			</div>
 		</Panel>
 		{#if ready}
@@ -276,6 +280,23 @@ const status = $derived(cs?.status ?? null);
 {/if}
 
 <style>
+	/*
+	 * The felt covers the whole document, not just the first screen (also in full-page pictures): the glow moves
+	 * from the viewport-high body to the page canvas.
+	 */
+	:global(html.table-page) {
+		background:
+			radial-gradient(70rem 36rem at 78% -8%, color-mix(in srgb, var(--bg-glow) 85%, transparent), transparent 70%),
+			radial-gradient(48rem 30rem at 4% 108%, color-mix(in srgb, var(--bg-glow) 55%, transparent), transparent 70%),
+			var(--bg);
+	}
+	:global(html.table-page body) {
+		position: relative;
+		background: none;
+	}
+	:global(html.table-page body::before) {
+		position: absolute;
+	}
 	.start {
 		display: grid;
 		gap: var(--space-4);
@@ -285,9 +306,9 @@ const status = $derived(cs?.status ?? null);
 	/* Tablet and up: the table and the relay side by side, centred. */
 	@media (min-width: 768px) {
 		.start {
-			max-width: 62rem;
-			margin: 0 auto;
+			max-width: none;
 			grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+			align-items: stretch;
 		}
 		.start > :global(.banner),
 		.start > .hint {

@@ -1,6 +1,6 @@
 <script lang="ts">
 import type { BoardCtx } from "./board.svelte";
-import { PHASES, poolCounts, seatName, stepLabel, trackerStep } from "./model";
+import { PHASES, poolCounts, seatName, shortName, stepLabel, trackerStep } from "./model";
 
 let { ctx, onstops }: { ctx: BoardCtx; onstops: () => void } = $props();
 
@@ -8,21 +8,27 @@ const view = $derived(ctx.view);
 const t = $derived(view?.turn ?? null);
 const step = $derived(t ? trackerStep(t.step, t.number, ctx.combatTurn) : "");
 const active = $derived(view && t ? seatName(view, t.active) : "");
+const turnOf = $derived(active === "You" ? "Your turn" : `${shortName(active)}'s turn`);
 const priority = $derived(view && t && t.priority !== null ? seatName(view, t.priority) : null);
+const prioText = $derived(
+  priority === "You"
+    ? "You have priority"
+    : priority
+      ? `${shortName(priority)} has priority`
+      : "No one has priority",
+);
 const pool = $derived(view && view.you >= 0 ? poolCounts(view.pools[view.you] ?? "") : []);
 </script>
 
 <section class="turn" aria-label="Turn">
 	{#if t && view}
 		<div class="head">
-			<p class="who"><span class="n">Turn {t.number}</span> <strong>{active === "You" ? "Your turn" : `${active}'s turn`}</strong></p>
+			<p class="who"><span class="n">Turn {t.number}</span> <strong title={turnOf}>{turnOf}</strong></p>
 			<button type="button" class="stops" onclick={onstops}>Stops</button>
 		</div>
 		<div class="now">
-			<p class="step" data-testid="step">{stepLabel(step)}</p>
-			<p class="prio" class:mine={priority === "You"} data-testid="priority">
-				{#if priority === "You"}You have priority{:else if priority}{priority} has priority{:else}Turn-based action{/if}
-			</p>
+			<p class="cur" data-testid="step">{stepLabel(step)}</p>
+			<p class="prio" class:mine={priority === "You"} data-testid="priority" title={prioText}>{prioText}</p>
 		</div>
 		<ol class="phases" aria-label="Phases of the turn">
 			{#each PHASES as p (p.label)}
@@ -58,22 +64,36 @@ const pool = $derived(view && view.you >= 0 ? poolCounts(view.pools[view.you] ??
 	p {
 		margin: 0;
 	}
+	/* Fixed rows, so the bar keeps its height from turn to turn: a long name or step is cut, not wrapped. */
 	.head,
 	.now {
 		display: flex;
-		flex-wrap: wrap;
+		flex-wrap: nowrap;
 		align-items: center;
-		justify-content: space-between;
-		gap: 0.2rem var(--space-3);
-	}
-	.now {
-		justify-content: flex-start;
-		line-height: 1.3;
+		gap: var(--space-3);
+		min-width: 0;
 	}
 	.head {
-		align-items: center;
+		justify-content: space-between;
+	}
+	.who {
+		display: flex;
+		align-items: baseline;
+		gap: 0.4rem;
+		min-width: 0;
+		white-space: nowrap;
+	}
+	.who strong {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.now {
+		min-height: 1.5rem;
+		line-height: 1.3;
 	}
 	.n {
+		flex: none;
 		font-size: var(--text-xs);
 		color: var(--muted);
 		font-variant-numeric: tabular-nums;
@@ -83,11 +103,19 @@ const pool = $derived(view && view.you >= 0 ? poolCounts(view.pools[view.you] ??
 		font-weight: 600;
 		font-size: var(--text-lg);
 	}
-	.step {
+	/* Not ".step": the app stylesheet has a global class of that name. */
+	.cur {
+		flex: none;
+		white-space: nowrap;
 		font-weight: 700;
 		color: var(--accent-strong);
 	}
 	.prio {
+		min-width: 0;
+		margin-left: auto;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 		font-size: var(--text-sm);
 		color: var(--muted);
 	}
@@ -106,6 +134,7 @@ const pool = $derived(view && view.you >= 0 ? poolCounts(view.pools[view.you] ??
 		box-shadow: 0 0 8px var(--accent);
 	}
 	.stops {
+		flex: none;
 		min-height: 2.75rem;
 		padding: 0.25rem 0.8rem;
 		font: inherit;

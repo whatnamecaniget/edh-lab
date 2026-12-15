@@ -187,6 +187,11 @@ async function review(page: Page, name: string): Promise<void> {
     for (const w of [390, 768, 1440]) {
       await page.setViewportSize({ width: w, height: w === 390 ? 844 : w === 768 ? 1024 : 1000 });
       await page.waitForTimeout(200);
+      // Nothing sticks out sideways: the page is never wider than the screen.
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        `${name} at ${w} px`,
+      ).toBeLessThanOrEqual(w);
       const base = `${SHOTS}/table-${name}-${w}-${theme}`;
       // No stray focus ring (the skip link) in the pictures.
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -205,6 +210,15 @@ async function review(page: Page, name: string): Promise<void> {
       await imagesIn(page);
       await page.screenshot({ path: `${base}-end.png` });
     }
+  }
+  // The widths between the pictures' (where the layout changes) get the same sideways check, once.
+  for (const w of [600, 1100, 1250]) {
+    await page.setViewportSize({ width: w, height: 900 });
+    await page.waitForTimeout(150);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      `${name} at ${w} px`,
+    ).toBeLessThanOrEqual(w);
   }
   await setTheme(page, "dark");
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -245,6 +259,86 @@ async function setUpGame(
   }
 }
 
+/**
+ * Answers an effect decision screen (T-184: scry, search, "you may", modes, mana) the simple way: keep every
+ * card on top, find nothing, say no, take the first mode, the first mana.
+ */
+async function answerEffect(page: Page): Promise<void> {
+  const screen = page.getByTestId("effect-decision");
+  const press = async (name: string | RegExp) => {
+    const b = screen.getByRole("button", { name }).first();
+    if (!(await b.isVisible().catch(() => false)) || !(await b.isEnabled().catch(() => false))) return false;
+    await b.click({ timeout: 2_000 }).catch(() => undefined);
+    return true;
+  };
+  if (
+    await screen
+      .getByTestId("look-top")
+      .isVisible()
+      .catch(() => false)
+  ) {
+    await press(/^Confirm:/);
+  } else if (
+    await screen
+      .getByTestId("card-pick")
+      .isVisible()
+      .catch(() => false)
+  ) {
+    if (await press(/^(Find nothing|Take nothing)$/)) return;
+    const need = Number(
+      /\((\d+)(?: to \d+)?\)/.exec((await screen.getByTestId("chosen").textContent()) ?? "")?.[1] ?? 1,
+    );
+    const rows = screen.getByTestId("pick-list").getByRole("button");
+    for (let i = 0; i < need; i++)
+      await rows
+        .nth(i)
+        .click({ timeout: 2_000 })
+        .catch(() => undefined);
+    await screen
+      .getByRole("button")
+      .last()
+      .click({ timeout: 2_000 })
+      .catch(() => undefined);
+  } else if (
+    await screen
+      .getByTestId("may-choice")
+      .isVisible()
+      .catch(() => false)
+  ) {
+    await screen
+      .getByTestId("answer-no")
+      .click({ timeout: 2_000 })
+      .catch(() => undefined);
+  } else if (
+    await screen
+      .getByTestId("mode-choice")
+      .isVisible()
+      .catch(() => false)
+  ) {
+    await screen
+      .getByRole("checkbox")
+      .or(screen.getByRole("radio"))
+      .first()
+      .check({ timeout: 2_000 })
+      .catch(() => undefined);
+    await press(/^Use /);
+  } else if (
+    await screen
+      .getByTestId("mana-choice")
+      .isVisible()
+      .catch(() => false)
+  ) {
+    const syms = screen.getByRole("group").first().getByRole("button");
+    const count = Number(/of (\d+) chosen/.exec((await screen.textContent()) ?? "")?.[1] ?? 1);
+    for (let i = 0; i < count; i++)
+      await syms
+        .first()
+        .click({ timeout: 2_000 })
+        .catch(() => undefined);
+    await press("Add the mana");
+  }
+}
+
 /** Plays whatever the screen asks of the person, the simple way, until `done` says stop. */
 async function play(
   page: Page,
@@ -266,6 +360,15 @@ async function play(
   };
   while (!(await done())) {
     if (Date.now() > end) throw new Error("the game did not get there in time");
+    if (
+      await page
+        .getByTestId("effect-decision")
+        .isVisible()
+        .catch(() => false)
+    ) {
+      await answerEffect(page);
+      continue;
+    }
     const dialog = page.getByRole("dialog");
     if (await dialog.isVisible().catch(() => false)) {
       const discard = dialog.getByRole("button", { name: /^Discard \d+ of (\d+)$/ });
@@ -469,6 +572,12 @@ test("one person and three bots play several turns; the host reloads and the gam
   expect(targetTapped).toBe(true);
   // The person played at least one land on the way (CR 305.1).
   expect(landTurn).toBeGreaterThan(0);
+  // At 1440 x 900 your own side is on the screen: the opponents' boards are capped, not as tall as their permanents.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(page.getByTestId("my-battlefield")).toBeInViewport();
+  await expect(page.getByTestId("hand").getByRole("heading")).toBeInViewport();
+  await page.setViewportSize({ width: 1440, height: 1000 });
   const before = await turnNumber(page);
   await review(page, "board");
 
@@ -492,6 +601,96 @@ test("conceding a two-player game ends it with a result for everyone", async ({ 
   await expect(page.getByTestId("game-over")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId("game-over")).toContainText(/Bot 2 \(basic\) won/);
   await review(page, "gameover");
+});
+
+test("phone and tablet: More actions opens over the table and the main button keeps its width", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setUpGame(page, 3, [[1, "basic"]]);
+  const start = page.getByRole("button", { name: "Start the game" });
+  await start.scrollIntoViewIfNeeded();
+  await start.click();
+  const bar = page.getByTestId("action-bar");
+  const pass = bar.getByRole("button", { name: /^Pass/ });
+  // The game waits on you while your Pass button shows.
+  await play(page, async () => pass.isVisible());
+  for (const [width, height] of [
+    [390, 844],
+    [768, 1024],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const summary = bar.locator("details.more > summary");
+    await summary.click();
+    const concede = bar.getByRole("button", { name: "Concede" });
+    await expect(concede).toBeInViewport();
+    expect((await pass.boundingBox())?.width ?? 0, `main button at ${width} px`).toBeGreaterThanOrEqual(120);
+    // Still pressable: nothing covers it (a trial click checks what is under the pointer).
+    await pass.click({ trial: true, timeout: 3_000 });
+    await summary.click();
+    await expect(concede).toBeHidden();
+  }
+});
+
+test("1100 to 1440 px on a 900 px high screen: your hand is on the first screen", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1250, height: 900 });
+  await setUpGame(page);
+  await page.getByRole("button", { name: "Start the game" }).click();
+  const hand = page.getByTestId("hand");
+  await play(page, async () => hand.getByTestId("card").first().isVisible());
+  for (const width of [1100, 1250, 1380, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const top = await hand.evaluate((e) => e.getBoundingClientRect().top);
+    expect(top, `hand at ${width} px`).toBeLessThan(900 - 200);
+  }
+});
+
+test("a seat that conceded stays readable on everyone else's table (axe, both themes)", async ({
+  context,
+  page,
+}) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await openTable(page);
+  const link = await page.getByLabel("Invite link").inputValue();
+  await page.locator("#mine-text").fill(deckText(0));
+  await page.getByRole("button", { name: "Use this deck" }).click();
+  const guest = await context.newPage();
+  await guest.goto(link);
+  await hydrated(guest);
+  await guest.getByLabel("Your name").fill("Robin");
+  await expect(guest.getByRole("button", { name: "Join the table" })).toBeEnabled({ timeout: 15_000 });
+  await guest.getByRole("button", { name: "Join the table" }).click();
+  await expect(guest.getByTestId("lobby")).toBeVisible({ timeout: 15_000 });
+  await guest.locator("#mine-text").fill(deckText(1));
+  await guest.getByRole("button", { name: "Use this deck" }).click();
+  await expect(guest.getByTestId("lobby-seat-1")).toContainText("Legal");
+  await guest.getByRole("button", { name: "I'm ready" }).click();
+  await expect(page.getByTestId("lobby-seat-1")).toContainText("Ready");
+  await page.locator("#bot-text").fill(deckText(2));
+  await page.getByRole("button", { name: "Add bot" }).click();
+  await page.getByRole("button", { name: "Start the game" }).click();
+  // Whoever is asked keeps (the first player is not always the host, CR 103.5): the order does not matter.
+  for (const end = Date.now() + 60_000; Date.now() < end; ) {
+    const done = await Promise.all([page, guest].map((p) => p.getByTestId("action-bar").isVisible()));
+    if (done.every(Boolean)) break;
+    for (const p of [page, guest]) {
+      const keep = p.getByRole("button", { name: "Keep this hand" });
+      if ((await keep.isVisible()) && (await keep.isEnabled()))
+        await keep.click({ timeout: 2_000 }).catch(() => undefined);
+    }
+    await page.waitForTimeout(250);
+  }
+  // The guest leaves the game (CR 104.3a); the host's table shows that seat as out.
+  await expect(guest.getByTestId("action-bar")).toBeVisible({ timeout: 60_000 });
+  await guest.getByText("More actions").click();
+  await guest.getByRole("button", { name: "Concede" }).click();
+  await guest.getByRole("dialog").getByRole("button", { name: "Concede" }).click();
+  await expect(page.getByTestId("seat-1")).toContainText("conceded", { timeout: 15_000 });
+  await review(page, "eliminated-seat");
 });
 
 test("keyboard: the hand, a card's actions and the log are reachable without a pointer", async ({ page }) => {

@@ -3,6 +3,7 @@ import Button from "$lib/components/Button.svelte";
 import Chip from "$lib/components/Chip.svelte";
 import type { BoardCtx } from "./board.svelte";
 import { cardName, seatName, targetKey, targetText } from "./model";
+import Refusal from "./Refusal.svelte";
 
 let { ctx, ondecide, onconcede }: { ctx: BoardCtx; ondecide: () => void; onconcede: () => void } = $props();
 
@@ -48,6 +49,35 @@ function setBlock(blocker: number, value: string): void {
 }
 /** Phone: the sheet stays a slim strip so the table stays visible; the lists open on demand. */
 let expanded = $state(false);
+/** A narrow phone and the half-width tablet bar keep one row of buttons: "Resolve manually" moves into More actions. */
+let tight = $state(false);
+$effect(() => {
+  const q = matchMedia("(max-width: 480px), (min-width: 768px) and (max-width: 1099px)");
+  tight = q.matches;
+  const on = () => (tight = q.matches);
+  q.addEventListener("change", on);
+  return () => q.removeEventListener("change", on);
+});
+let moreOpen = $state(false);
+let moreEl: HTMLDetailsElement | undefined = $state();
+/** The open menu floats over the table: a tap elsewhere or Escape closes it. */
+$effect(() => {
+  if (!moreOpen) return;
+  const away = (e: PointerEvent) => {
+    if (moreEl && !moreEl.contains(e.target as Node)) moreOpen = false;
+  };
+  const esc = (e: KeyboardEvent) => {
+    if (e.key !== "Escape") return;
+    moreOpen = false;
+    moreEl?.querySelector("summary")?.focus();
+  };
+  document.addEventListener("pointerdown", away);
+  document.addEventListener("keydown", esc);
+  return () => {
+    document.removeEventListener("pointerdown", away);
+    document.removeEventListener("keydown", esc);
+  };
+});
 const pickedCount = $derived(Object.values(b?.targets ?? {}).reduce((n, l) => n + l.length, 0));
 const attackCount = $derived(Object.keys(ctx.attackers).length);
 const blockCount = $derived(Object.keys(ctx.blocks).length);
@@ -57,7 +87,7 @@ const passLabel = $derived(
 </script>
 
 <section class="bar" aria-label="Your actions" data-testid="action-bar">
-	{#if ctx.error}<p class="err" role="alert">{ctx.error}</p>{/if}
+	{#if ctx.refusal}<div class="err"><Refusal refusal={ctx.refusal} /></div>{/if}
 
 	{#if b}
 		<div class="build" data-testid="building">
@@ -114,7 +144,7 @@ const passLabel = $derived(
 	{:else if legal?.attack}
 		<div class="build" data-testid="attacking">
 			<div class="strip">
-				<p class="title"><strong>Declare attackers</strong></p>
+				<p class="title"><strong>Choose attackers</strong></p>
 				<p class="cue">Tap your highlighted creatures to attack with them ({attackCount} chosen).</p>
 			</div>
 			<ul class="list details" class:open={expanded} id="attack-details">
@@ -138,7 +168,7 @@ const passLabel = $derived(
 	{:else if legal?.block}
 		<div class="build" data-testid="blocking">
 			<div class="strip">
-				<p class="title"><strong>Declare blockers</strong></p>
+				<p class="title"><strong>Choose blockers</strong></p>
 				<p class="cue">Tap a highlighted blocker, then the attacker it blocks ({blockCount} chosen).</p>
 			</div>
 			<ul class="list details" class:open={expanded} id="block-details">
@@ -158,7 +188,7 @@ const passLabel = $derived(
 			</div>
 		</div>
 	{:else if manualMine}
-		<div class="row" data-testid="manual-pending">
+		<div class="row pending" data-testid="manual-pending">
 			<Chip tone="accent">Resolving by hand</Chip>
 			<p class="title"><strong>{manualMine.title}</strong></p>
 			<Button onclick={showManual}>Show it</Button>
@@ -172,7 +202,7 @@ const passLabel = $derived(
 	{:else if legal?.pass}
 		<div class="row main">
 			<Button variant="primary" disabled={ctx.busy} onclick={() => void ctx.send({ type: "passPriority" })}>{passLabel}</Button>
-			{#if legal.requestManual}<Button variant="secondary" disabled={ctx.busy} onclick={() => void ctx.send({ type: "requestManual" })}>Resolve manually</Button>{/if}
+			{#if legal.requestManual && !tight}<Button variant="secondary" disabled={ctx.busy} onclick={() => void ctx.send({ type: "requestManual" })}>Resolve manually</Button>{/if}
 		</div>
 	{:else}
 		<div class="row">
@@ -181,12 +211,13 @@ const passLabel = $derived(
 		</div>
 	{/if}
 
-	{#if legal && !b && (legal.undo.request || legal.concede)}
-		<details class="more">
+	{#if legal && !b && (legal.undo.request || legal.concede || (tight && legal.pass && legal.requestManual))}
+		<details class="more" bind:open={moreOpen} bind:this={moreEl}>
 			<summary>More actions</summary>
 			<div class="more-row">
-				{#if legal.undo.request}<Button variant="ghost" onclick={() => void ctx.client.requestUndo()}>Ask to undo</Button>{/if}
-				{#if legal.concede}<Button variant="ghost" onclick={onconcede}>Concede</Button>{/if}
+				{#if tight && legal.pass && legal.requestManual}<Button variant="secondary" disabled={ctx.busy} onclick={() => { moreOpen = false; void ctx.send({ type: "requestManual" }); }}>Resolve manually</Button>{/if}
+				{#if legal.undo.request}<Button variant="ghost" onclick={() => { moreOpen = false; void ctx.client.requestUndo(); }}>Ask to undo</Button>{/if}
+				{#if legal.concede}<Button variant="ghost" onclick={() => { moreOpen = false; onconcede(); }}>Concede</Button>{/if}
 			</div>
 		</details>
 	{/if}
@@ -315,6 +346,16 @@ const passLabel = $derived(
 		align-items: center;
 		gap: var(--space-2);
 	}
+	/* Pass and Resolve manually share a row in the 20rem side column. */
+	.row.main :global(.btn) {
+		padding: 0 1rem;
+	}
+	/* On a phone Pass is the main button: it takes the room the others leave. */
+	@media (max-width: 767px) {
+		.row.main :global(.btn.primary) {
+			flex: 1 1 auto;
+		}
+	}
 	.wait {
 		color: var(--muted);
 		font-size: var(--text-sm);
@@ -358,9 +399,14 @@ const passLabel = $derived(
 		.toggle {
 			display: none;
 		}
+		/* The window is docked right under the bar, with its own title and Done: the bar keeps only More actions. */
+		.pending {
+			display: none;
+		}
 	}
 	@media (max-width: 1099px) {
 		.bar {
+			position: relative;
 			grid-template-columns: minmax(0, 1fr) auto;
 			align-items: center;
 			gap: var(--space-2) var(--space-3);
@@ -380,14 +426,42 @@ const passLabel = $derived(
 		.bar > .build ~ .more {
 			display: none;
 		}
+		/* The open menu floats under the bar (over the table): the main button keeps its width. */
+		.more[open] > .more-row {
+			position: absolute;
+			z-index: 5;
+			top: calc(100% + 0.4rem);
+			right: 0;
+			width: max-content;
+			max-width: 100%;
+			padding: var(--space-2);
+			background: var(--surface);
+			border: 1px solid var(--line-strong);
+			border-radius: var(--radius-lg);
+			box-shadow: var(--shadow);
+		}
+	}
+	/* Phone: the bar is a bottom sheet, so the menu opens above it. */
+	@media (max-width: 767px) {
+		.more[open] > .more-row {
+			position: fixed;
+			top: auto;
+			right: 0.5rem;
+			bottom: calc(var(--sheet-h, 8rem) + 0.4rem);
+			max-width: calc(100vw - 1rem);
+		}
 	}
 	.more summary {
 		display: inline-flex;
 		align-items: center;
 		min-height: 2.75rem;
+		padding: 0 0.9rem;
 		font-size: var(--text-sm);
 		font-weight: 600;
-		color: var(--muted);
+		color: var(--text);
+		background: var(--surface-2);
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-md);
 		cursor: pointer;
 	}
 	.more summary:focus-visible {

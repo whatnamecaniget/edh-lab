@@ -4,7 +4,8 @@ import Card from "$lib/components/Card.svelte";
 import Dialog from "$lib/components/Dialog.svelte";
 import ManaCost from "$lib/components/ManaCost.svelte";
 import type { BoardCtx } from "./board.svelte";
-import { cardName, reasonText } from "./model";
+import { cardImageSrc, cardName, reasonText } from "./model";
+import RulesText from "./RulesText.svelte";
 
 let { ctx }: { ctx: BoardCtx } = $props();
 
@@ -24,7 +25,13 @@ const abilities = $derived(ctx.sheet !== null ? (ctx.abilities.get(ctx.sheet) ??
 const mine = $derived(!!card && card.controller === ctx.view?.you);
 /** "{T}: Add {G}", "+1: Draw a card", cut to a readable length. */
 const abilityLabel = (a: { cost: string; text: string; kind: string }): string => {
-  const text = a.text.length > 48 ? `${a.text.slice(0, 46).trimEnd()}…` : a.text;
+  const text =
+    a.text.length > 48
+      ? `${a.text
+          .slice(0, 46)
+          .replace(/\{[^}]*$/, "")
+          .trimEnd()}…`
+      : a.text;
   return a.cost ? `${a.cost}: ${text}` : text || (a.kind === "mana" ? "Tap for mana" : "Activate");
 };
 const previewNames = (ids: readonly number[]) => ids.map((id) => cardName(ctx.byId.get(id)?.card)).join(", ");
@@ -41,13 +48,13 @@ async function playLand(): Promise<void> {
 	{#if card}
 		<div class="sheet" data-testid="card-sheet">
 			<div class="img">
-				{#if card.face}<Card {name} type={info?.type ?? ""} src={info?.img || undefined} priority />{:else}<p>A face-down card.</p>{/if}
+				{#if card.face}<Card {name} type={info?.type ?? ""} src={cardImageSrc(card, info)} priority />{:else}<p>A face-down card.</p>{/if}
 			</div>
 			<div class="side">
 				{#if info}
 					<p class="type">{info.type}{info.pow !== undefined ? `, ${info.pow}/${info.tou}` : ""}{info.loy ? `, loyalty ${info.loy}` : ""}</p>
 					{#if info.mc}<ManaCost cost={info.mc} />{/if}
-					<p class="text">{info.text}</p>
+					<p class="text"><RulesText text={info.text} /></p>
 				{/if}
 				<div class="acts">
 					{#if land}<Button variant="primary" onclick={() => void playLand()}>Play {landHint?.name ?? "land"}</Button>{/if}
@@ -67,9 +74,9 @@ async function playLand(): Promise<void> {
 					{#each abilities as a (a.ability)}
 						<div class="act">
 							<Button variant={a.activatable ? "primary" : "secondary"} disabled={!a.activatable || ctx.busy} onclick={() => ctx.startAbility(a)}>
-								{abilityLabel(a)}
+								<RulesText text={abilityLabel(a)} />
 							</Button>
-							{#if a.text.length > 48 || a.kind === "manual"}<p class="why">{a.cost}: {a.text}{a.kind === "manual" ? " (resolved by hand)" : ""}</p>{/if}
+							{#if a.text.length > 48 || a.kind === "manual"}<p class="why"><RulesText text={`${a.cost}: ${a.text}`} />{a.kind === "manual" ? " (resolved by hand)" : ""}</p>{/if}
 							{#if !a.activatable}<p class="why no">{reasonText(a.reasons) || "Not now."}</p>{/if}
 						</div>
 					{/each}

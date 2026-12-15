@@ -2,17 +2,21 @@ import type { CompactCard } from "@edh-lab/core";
 import { describe, expect, it } from "vitest";
 import {
   type CardView,
+  changedPT,
   commanderDamageTaken,
   errorText,
   type GameView,
   groupBattlefield,
+  handColumns,
   isSick,
   logPages,
   needsConfirm,
   pileLands,
   poolCounts,
   rowOf,
+  shortName,
   targetsComplete,
+  textParts,
   toggleTarget,
   trackerStep,
   trackSickness,
@@ -185,5 +189,38 @@ describe("words", () => {
 
   it("pages the log newest first", () => {
     expect(logPages([1, 2, 3, 4, 5], 2)).toEqual([[4, 5], [2, 3], [1]]);
+  });
+
+  it("CR 122.1b: a +1/+1 or -1/-1 counter changes the shown power and toughness, otherwise nothing is shown", () => {
+    const bear = { ...info("bear", "Creature — Bear"), pow: "2", tou: "2" } as CompactCard;
+    const card = (counters: Record<string, number>) => ({ counters }) as unknown as CardView;
+    expect(changedPT(card({}), bear)).toBe("");
+    expect(changedPT(card({ "+1/+1": 2 }), bear)).toBe("4/4");
+    expect(changedPT(card({ "+1/+1": 1, "-1/-1": 3 }), bear)).toBe("0/0");
+    expect(changedPT(card({ "+1/+1": 1 }), { ...bear, pow: "*" } as CompactCard)).toBe("");
+  });
+
+  it("cuts rules text into plain text and mana symbols", () => {
+    expect(textParts("{T}: Add {W/U}. Pay {2}.")).toEqual([
+      { text: "{T}", symbol: { cls: "tap", name: "tap" } },
+      { text: ": Add ", symbol: null },
+      { text: "{W/U}", symbol: { cls: "wu", name: "W/U" } },
+      { text: ". Pay ", symbol: null },
+      { text: "{2}", symbol: { cls: "2", name: "2" } },
+      { text: ".", symbol: null },
+    ]);
+  });
+
+  it("drops a bot's level from its name", () => {
+    expect(shortName("Bot 3 (threat-aware)")).toBe("Bot 3");
+    expect(shortName("Kami")).toBe("Kami");
+  });
+
+  it("sizes a hand to its width and balances its rows", () => {
+    expect(handColumns(7, 800, 90, 7)).toBe(7);
+    expect(handColumns(8, 800, 90, 7)).toBe(8);
+    expect(handColumns(8, 470, 90, 7)).toBe(4);
+    expect(handColumns(9, 470, 90, 7)).toBe(3);
+    expect(handColumns(3, 800, 90, 7)).toBe(3);
   });
 });

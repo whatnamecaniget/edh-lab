@@ -410,3 +410,68 @@ export function quickAnswer(d: Decision): engine.DecisionAnswer | null {
   if (d.kind === "orderTriggers") return { order: d.triggers.map((t) => t.id) };
   return null;
 }
+
+/* ---------- card faces ---------- */
+
+/** The printing's own image on the Scryfall CDN when the deck named one; the card data's otherwise. */
+export function cardImageSrc(
+  card: CardView | null | undefined,
+  info: CompactCard | undefined,
+): string | undefined {
+  const p = card?.face?.printingId;
+  if (p && /^[0-9a-f-]{36}$/.test(p))
+    return `https://cards.scryfall.io/normal/front/${p[0]}/${p[1]}/${p}.jpg`;
+  return info?.img || undefined;
+}
+
+const WHOLE = /^-?\d+$/;
+
+/**
+ * Power and toughness with +1/+1 and -1/-1 counters applied (CR 122.1b), only when that differs from the printed
+ * values: the card already shows what is printed, so a chip that repeats it would only cover the rules text.
+ */
+export function changedPT(card: CardView, info: CompactCard | undefined): string {
+  const { pow, tou } = info ?? {};
+  if (pow === undefined || tou === undefined || !WHOLE.test(String(pow)) || !WHOLE.test(String(tou)))
+    return "";
+  const d = (card.counters["+1/+1"] ?? 0) - (card.counters["-1/-1"] ?? 0);
+  return d === 0 ? "" : `${Number(pow) + d}/${Number(tou) + d}`;
+}
+
+/** "Bot 3 (threat-aware)" is "Bot 3": the level has its own line. */
+export const shortName = (name: string): string => name.replace(/ \(.*\)$/, "");
+
+/** A rules-text symbol, "{T}" or "{W/U}", as its mana-font class suffix and its name for screen readers. */
+export function symbolOf(raw: string): { cls: string; name: string } {
+  const key = raw.replaceAll("/", "").toLowerCase();
+  const special: Record<string, [string, string]> = { t: ["tap", "tap"], q: ["untap", "untap"] };
+  const [cls, name] = special[key] ?? [key, raw];
+  return { cls, name };
+}
+
+/** Rules text cut into plain text and {symbol} tokens. */
+export function textParts(text: string): { text: string; symbol: { cls: string; name: string } | null }[] {
+  return text
+    .split(/(\{[^}]+\})/)
+    .filter((s) => s !== "")
+    .map((s) =>
+      /^\{[^}]+\}$/.test(s) ? { text: s, symbol: symbolOf(s.slice(1, -1)) } : { text: s, symbol: null },
+    );
+}
+
+/* ---------- hand layout ---------- */
+
+/** How many cards fit across a row of `width` px when each is at least `min` px wide. */
+export function cardsPerRow(width: number, min: number, gap: number): number {
+  return Math.max(1, Math.floor((width + gap) / (min + gap)));
+}
+
+/**
+ * Columns for a hand of `n` cards: as many as fit (each at least `min` px), and when the hand needs more than one
+ * row the rows are balanced, so eight cards are never seven and one.
+ */
+export function handColumns(n: number, width: number, min: number, gap: number): number {
+  if (n <= 0) return 1;
+  const fit = cardsPerRow(width, min, gap);
+  return Math.ceil(n / Math.ceil(n / fit));
+}

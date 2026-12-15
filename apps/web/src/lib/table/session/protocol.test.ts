@@ -85,6 +85,33 @@ describe("host messages", () => {
   });
 });
 
+describe("a refusal's rule number and sentence", () => {
+  it("CR 701.15b: the ack carries the engine's rule number and sentence; a malformed number is dropped", () => {
+    expect(
+      parseHostMessage({
+        v,
+        t: "ack",
+        re: "a",
+        ok: false,
+        error: "attack",
+        cr: "701.15b",
+        message: "Goaded creatures must attack.",
+      }),
+    ).toMatchObject({ error: "attack", cr: "701.15b", message: "Goaded creatures must attack." });
+    const bad = parseHostMessage({
+      v,
+      t: "ack",
+      re: "a",
+      ok: false,
+      error: "attack",
+      cr: "<script>",
+      message: "y".repeat(500),
+    });
+    expect(bad).toMatchObject({ message: "y".repeat(200) });
+    expect(bad).not.toHaveProperty("cr");
+  });
+});
+
 describe("long host messages", () => {
   it("go in parts that rebuild the message, and bad parts are refused", () => {
     const view = { cards: Array.from({ length: 400 }, (_, i) => ({ id: i, name: `Card "${i}" é` })) };

@@ -30,6 +30,8 @@ export interface ObjectState {
 /** What prompts need to know about the whole ability: "put one of them" (exact picks), a public reveal. */
 export interface Flags {
   readonly exactDig: boolean;
+  /** A search for any card, with no stated quality ("a card"): CR 701.23d makes the searcher find that many. */
+  readonly anyCardSearch?: boolean;
   readonly reveal: boolean;
 }
 

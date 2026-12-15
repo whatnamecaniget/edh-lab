@@ -8,6 +8,7 @@ import {
   LEFT_TEXT,
   type PlayerView,
   pileLands,
+  shortName,
 } from "./model";
 import OppPermanent from "./OppPermanent.svelte";
 
@@ -21,7 +22,27 @@ let { ctx, player, seatInfo, onzone }: Props = $props();
 const rows = $derived(groupBattlefield(player.battlefield, ctx.cards));
 /** Lands of one name and state share a row, with a count. */
 const lands = $derived(pileLands(rows.lands));
-const main = $derived([...rows.creatures, ...rows.other].flatMap((p) => [p.card, ...p.attached]));
+/** Creatures first, and what attacks (or can be chosen) before the rest, so what you must answer is never hidden. */
+const main = $derived(
+  [...rows.creatures, ...rows.other]
+    .flatMap((p) => [p.card, ...p.attached])
+    .map((c, i) => ({ c, k: (ctx.markOf(c) ? 0 : 1) * 1000 + i }))
+    .sort((a, b) => a.k - b.k)
+    .map((x) => x.c),
+);
+const grow = $derived(main.some((c) => ctx.markOf(c)));
+let box = $state<HTMLDivElement>();
+/** More permanents below the box's edge: a fade says so. */
+let more = $state(false);
+function measure(): void {
+  more = !!box && box.scrollHeight - box.scrollTop - box.clientHeight > 2;
+}
+$effect(() => {
+  void main.length;
+  void grow;
+  void box;
+  measure();
+});
 
 const view = $derived(ctx.view);
 const active = $derived(view?.turn?.active === player.seat);
@@ -45,8 +66,8 @@ const presenceText: Record<string, string> = {
 <article class="opp" class:active class:priority class:out={!!left} aria-label="{player.name}{active ? ', active player' : ''}{priority ? ', has priority' : ''}" data-testid="seat-{player.seat}">
 	<header>
 		<div class="who">
-			<h3><bdi>{player.name}</bdi></h3>
-			<p class="pres {presence}"><span class="dot" aria-hidden="true"></span>{presenceText[presence]}{seatInfo?.bot ? ` (${seatInfo.bot})` : ""}{priority ? ", has priority" : ""}{waiting ? ", deciding" : ""}</p>
+			<h2 title={player.name}><bdi>{shortName(player.name)}</bdi></h2>
+			<p class="pres {presence}"><span class="dot" aria-hidden="true"></span><span class="pt">{presenceText[presence]}{seatInfo?.bot ? ` (${seatInfo.bot})` : ""}{priority ? ", has priority" : ""}{waiting ? ", deciding" : ""}</span></p>
 		</div>
 		<p class="life" aria-label="Life {player.life}"><span>{player.life}</span></p>
 	</header>
@@ -70,13 +91,18 @@ const presenceText: Record<string, string> = {
 	{#if player.battlefield.length === 0}
 		<p class="none">No permanents yet.</p>
 	{:else}
-		<ul class="perms" aria-label="{player.name}'s permanents" data-testid="battlefield-{player.seat}">
-			{#each main as c (c.id)}<li><OppPermanent {ctx} card={c} /></li>{/each}
-		</ul>
+		<!-- Capped to three whole rows (more when something attacks): a big board scrolls inside its seat, so your own side stays on the screen. -->
+		{#if main.length}
+			<div class="board" class:grow class:more bind:this={box} onscroll={measure}>
+				<ul class="perms" aria-label="{player.name}'s permanents" data-testid="battlefield-{player.seat}">
+					{#each main as c (c.id)}<li><OppPermanent {ctx} card={c} /></li>{/each}
+				</ul>
+			</div>
+		{/if}
 		{#if lands.length}
-			<ul class="perms lands" aria-label="{player.name}'s lands">
+			<ul class="lands" aria-label="{player.name}'s lands">
 				{#each lands as pile (pile.key)}
-					{#if pile.items[0]}<li><OppPermanent {ctx} card={pile.items[0].card} count={pile.items.length} /></li>{/if}
+					{#if pile.items[0]}<li><OppPermanent {ctx} card={pile.items[0].card} count={pile.items.length} compact /></li>{/if}
 				{/each}
 			</ul>
 		{/if}
@@ -86,6 +112,8 @@ const presenceText: Record<string, string> = {
 <style>
 	.opp {
 		display: grid;
+		/* One column as wide as the seat: a long line is cut, never wider than the seat. */
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-2);
 		align-content: start;
 		min-width: 0;
@@ -100,8 +128,17 @@ const presenceText: Record<string, string> = {
 	.opp.priority {
 		box-shadow: 0 0 0 2px var(--accent), 0 0 24px -6px var(--accent);
 	}
+	/* Out of the game: muted with explicit colours (never opacity, which would fail the contrast check). */
 	.opp.out {
-		opacity: 0.6;
+		background: var(--surface-2);
+		border-style: dashed;
+	}
+	.opp.out h2,
+	.opp.out .life {
+		color: var(--muted);
+	}
+	.opp.out :global(.art img) {
+		filter: grayscale(1);
 	}
 	header {
 		display: flex;
@@ -110,13 +147,18 @@ const presenceText: Record<string, string> = {
 		gap: var(--space-2);
 	}
 	.who {
+		flex: 1;
 		min-width: 0;
 	}
-	h3 {
+	/* The header is two fixed lines, so seats side by side line up whatever the name. */
+	h2 {
 		margin: 0;
 		font-size: var(--text-base);
 		font-weight: 650;
-		overflow-wrap: anywhere;
+		line-height: 1.3;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.pres {
 		margin: 0.1rem 0 0;
@@ -124,9 +166,18 @@ const presenceText: Record<string, string> = {
 		align-items: center;
 		gap: 0.35rem;
 		font-size: var(--text-xs);
+		line-height: 1.3;
 		color: var(--muted);
+		min-width: 0;
+	}
+	.pt {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.dot {
+		flex: none;
 		width: 0.5rem;
 		height: 0.5rem;
 		border-radius: 50%;
@@ -142,9 +193,10 @@ const presenceText: Record<string, string> = {
 		background: var(--info);
 	}
 	.life {
+		flex: none;
 		margin: 0;
 		font-family: var(--font-display);
-		font-size: 1.9rem;
+		font-size: 1.8rem;
 		line-height: 1;
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
@@ -226,17 +278,39 @@ const presenceText: Record<string, string> = {
 		border-style: solid;
 		background: color-mix(in srgb, var(--info) 18%, var(--surface-2));
 	}
-	.perms {
+	/* Three whole rows (2.75 rem and 0.25 rem between) ; five when something attacks or can be chosen. */
+	.board {
+		max-height: 8.75rem;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		scrollbar-width: thin;
+	}
+	.board.grow {
+		max-height: 14.75rem;
+	}
+	.board.more {
+		-webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.6rem), transparent);
+		mask-image: linear-gradient(to bottom, #000 calc(100% - 1.6rem), transparent);
+	}
+	.perms,
+	.lands {
 		list-style: none;
 		margin: 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
-		gap: 0.3rem;
+		gap: 0.25rem;
 	}
-	.perms.lands {
-		padding-top: 0.4rem;
-		border-top: 1px dashed var(--line);
+	.perms {
+		grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+	}
+	.lands {
+		display: flex;
+		flex-wrap: wrap;
+	}
+	/* A long land name is cut, never wider than the seat. */
+	.lands li {
+		min-width: 0;
+		max-width: 100%;
 	}
 	.none {
 		margin: 0;

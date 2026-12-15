@@ -254,6 +254,7 @@ function divisionOf(a: fx.Ability, ctx: fx.EffectContext): { division?: Record<s
 export function flagsOf(a: fx.Ability): Flags {
   let exactDig = false;
   let reveal = false;
+  let anyCardSearch = false;
   const walk = (v: unknown): void => {
     if (!v || typeof v !== "object") return;
     if (Array.isArray(v)) {
@@ -262,13 +263,24 @@ export function flagsOf(a: fx.Ability): Flags {
     }
     const o = v as Record<string, unknown>;
     if (o.kind === "Dig" && o.upTo === false && o.take !== 0) exactDig = true;
+    if (o.kind === "SearchLibrary" && isPlainFilter(o.filter)) anyCardSearch = true;
     if ((o.kind === "Dig" || o.kind === "SearchLibrary") && o.reveal === true) reveal = true;
     if (o.kind === "Reveal" && o.private === false) reveal = true;
     for (const x of Object.values(o)) walk(x);
   };
   walk(a);
-  return { exactDig, reveal };
+  return { exactDig, reveal, anyCardSearch };
 }
+
+/** A filter that names no quality at all ("a card"): only where to look. */
+const isPlainFilter = (f: unknown): boolean => {
+  if (!f || typeof f !== "object") return false;
+  const o = f as Record<string, unknown>;
+  return (
+    Object.keys(o).every((k) => k === "zone" || k === "owner" || k === "text") &&
+    /^cards?$/.test(String(o.text ?? "card"))
+  );
+};
 
 function isWhollyManual(a: fx.Ability): boolean {
   return (
@@ -582,7 +594,13 @@ function step(
   const rt = readData(state);
   const { [d.id]: _old, ...pendingRest } = rt.pending;
   let pending: Record<string, PendingEffect> = pendingRest;
-  const ability = { name: meta.name, text: meta.text, card: d.card, exactDig: meta.flags?.exactDig === true };
+  const ability = {
+    name: meta.name,
+    text: meta.text,
+    card: d.card,
+    exactDig: meta.flags?.exactDig === true,
+    anyCardSearch: meta.flags?.anyCardSearch === true,
+  };
   const newCtx = rekey(ctx, done.ids);
   if (r.actions.length > 0) {
     const what = r.actions.map(describeAction).join("; ");
@@ -929,7 +947,11 @@ export const effectsRuntime: AbilityRuntime = {
     }
     if (!("effect" in answer)) return null;
     if (entry.manual) return null;
-    const ans = toAnswer(entry.pending.decision, answer.effect, entry.flags?.exactDig === true);
+    const ans = toAnswer(entry.pending.decision, answer.effect, {
+      exactDig: entry.flags?.exactDig === true,
+      anyCardSearch: entry.flags?.anyCardSearch === true,
+      text: entry.text,
+    });
     let g = state;
     const pd = entry.pending.decision;
     if ((pd.kind === "UnlessPays" || pd.kind === "Pay") && ans.yes === true) {

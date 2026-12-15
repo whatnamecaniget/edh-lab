@@ -27,6 +27,7 @@ import {
   toggleTarget,
   trackSickness,
 } from "./model";
+import { type RefusalInfo, refusalInfo } from "./refusals";
 
 /** A spell or ability being put together: modes, X, targets, then how to pay. */
 export interface Building {
@@ -62,8 +63,17 @@ export class BoardCtx {
   sheet = $state<number | null>(null);
   zoom = $state<{ card: CardView | null; info: CompactCard | undefined; name: string } | null>(null);
   error = $state("");
-  confirm = $state<{ intent: Record<string, unknown>; code: string } | null>(null);
+  /** The last refusal with its rule number (T-184); `error` is the same sentence on its own. */
+  refusal = $state.raw<RefusalInfo | null>(null);
+  confirm = $state<{
+    intent: Record<string, unknown>;
+    code: string;
+    cr?: string | undefined;
+    message?: string | undefined;
+  } | null>(null);
   busy = $state(false);
+  /** Sequence number of the newest log line the screen has seen (the game's own count of moves). */
+  private lastSeq = -1;
 
   byId = $derived(this.view ? cardsById(this.view) : new Map());
   casts = $derived(this.view ? castsByCard(this.view) : new Map<number, CastHint[]>());
@@ -97,6 +107,13 @@ export class BoardCtx {
   setView(view: GameView | null): void {
     this.view = view;
     if (!view) return;
+    // A refusal belongs to the state it was refused in: once the game moves on, it is stale.
+    const seq = view.log.at(-1)?.seq ?? 0;
+    if (seq !== this.lastSeq) {
+      this.lastSeq = seq;
+      this.error = "";
+      this.refusal = null;
+    }
     this.sick = trackSickness(this.sick, view);
     if (view.turn && isCombatStep(view.turn.step)) this.combatTurn = view.turn.number;
     if (this.building && !this.stillLegal(this.building)) this.building = null;
@@ -122,11 +139,20 @@ export class BoardCtx {
   async send(intent: Record<string, unknown>): Promise<Outcome> {
     this.busy = true;
     this.error = "";
+    this.refusal = null;
     const r = await this.client.act(intent);
     this.busy = false;
     if (!r.ok) {
-      if (needsConfirm(r.error)) this.confirm = { intent, code: r.error };
-      else this.error = errorText(r.error);
+      if (needsConfirm(r.error)) this.confirm = { intent, code: r.error, cr: r.cr, message: r.message };
+      else {
+        this.error = errorText(r.error);
+        // An answer to a decision falls back to the decision's own rule ("decision" stands for many).
+        const asked =
+          intent.type === "answerDecision"
+            ? this.legal?.decisions.find((d) => d.id === intent.decision)
+            : undefined;
+        this.refusal = refusalInfo(r.error, { cr: r.cr, message: r.message, decisionCr: asked?.cr });
+      }
     }
     return r;
   }

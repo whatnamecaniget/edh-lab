@@ -112,6 +112,79 @@ full view is sent.
   - relay budget: 500 moves, 4 seats incl. 2 bots: **0.44 MB** from the host (cap 5 MB), one full view, nothing
     to bots, no message over 32 kB.
 
+## Effect runtime and decision screens (T-184)
+
+- **The table plays with the effect runtime** (`RUNTIME = engine.effectsRuntime`, `engine-game.ts`): `submit`,
+  `viewForSeat` and the bots' `botRank` all take it. Before T-184 the adapter passed none, so every spell and
+  ability resolved in a manual window and no `effect` decision ever reached a screen. What the interpreter can't
+  read still opens a manual window; the rest asks the seat for its choices.
+- **Screens** (`apps/web/src/lib/table/ui/`): `DecisionDialog` keeps the small dialog for the older kinds (legend,
+  commander zone, discard, trigger order and targets, combat damage) and hands every `effect` decision to
+  `EffectScreen`, which picks by `prompt.type`. Each screen is a modal sheet (`DecisionFrame`: the asking card's art,
+  its name, the rule number, a scrolling body, a footer in thumb reach) and quotes the card's own words (`~` becomes
+  its name, symbols are drawn by `RulesText`):
+
+  | Prompt type                                                                                  | Screen       | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+  | -------------------------------------------------------------------------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `scry`, `surveil` (701.22a, 701.25a)                                                         | `LookTop`    | the real cards, in draw order; earlier / later / to the bottom (graveyard) buttons, so touch and keyboard work; announces moves; focus follows the card                                                                                                                                                                                                                                                                                                                                                                                                   |
+  | `search` (701.23), `dig`, `choose`                                                           | `CardPick`   | list with art, mana cost, type and text; identical cards grouped (×12); count of matches; filter by words and card type; up to `max`; **Find nothing** only when the prompt's `min` is 0: a search for a stated quality (CR 701.23b), not for "a card" or a number of cards, which must find that many (701.23d; core sets `min` from the parsed filter and the text, "up to" always leaves it open); a dig lists the cards in library order and says where the rest go (`prompt.rest`); a preview of the card under the pointer or focus on wide screens |
+  | `optional` (608.2d), `unless` (118.12a), `pay` (118.12), `confirm`, `commanderZone` (903.9b) | `MayChoice`  | the quoted text with the "may" sentence marked, the cost, big Yes / No (Pay is disabled when `payable` is false)                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+  | `modes` (700.2a)                                                                             | `ModeChoice` | every mode's text; one mode replaces, several tick up to the maximum                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+  | `mana` (106.1)                                                                               | `ManaChoice` | one tap per mana symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+
+  The library cards of a search or scry come from the engine's own look (`library.seen`), which only the deciding
+  seat gets (CR 401.2); the screen says so. Closing a screen ("See the table") leaves the decision open; the
+  action bar's **Decide** button brings it back. A screen is keyed by the decision id and answers with that id, so the
+  next question (Solemn Simulacrum's "you may" then its search) opens by itself.
+- **Pure parts** (`decisions.ts`, tested in `decisions.test.ts`): piles and reordering, grouping, filtering and counting,
+  pick limits, mode toggling, the answer shapes (`{ effect: { top | chosen | modes | mana | yes } }`).
+  `engine/rig.ts` sets up a real game at a decision (cards in hand and on the battlefield, the top of the library, a
+  spell cast and resolved to its first question) for unit tests (`rig.test.ts`) and for e2e.
+- **e2e** (`e2e/table-decisions.spec.ts`): a real lobby game with one bot, then the host's IndexedDB save is replaced
+  by the same game rigged to the decision (`rig.ts`), the tab reloads and the host restores it; every answer goes through
+  the screen and the engine and is read back from the save. Screens: scry (reorder by keyboard, bottom), surveil,
+  you-may then search and find nothing (701.23b), the whole-library search that must find a card (701.23d: filter, count, type chip, take), look at the top three and take one (dig), unless-you-pay (starts on the safe answer; Escape returns the focus to Decide; the unpayable case), choose mana, modes. The dig, unless and mana scenes use Opt with other words (\`setText\`), because the fixtures have no such card; no fixture card gives a "pay" or "confirm" prompt, which share the unless screen's code. Each is
+  checked with axe in both themes and photographed at 390, 768 and 1440 px.
+
+## Refusals with their rule number (T-184)
+
+A refusal carries the engine's own **rule number and sentence** all the way to the screen: `EngineError.cr` and
+`.message` go through `GameResult` (`engine-game.ts` `refused`), `Outcome`, the guest's `Ack` (`cr` is checked
+against `ddd.ddd[a-z]`, `message` is cut at 200 characters; both go to the sender only) and the client's `Outcome`. `BoardCtx.send`
+puts them in `ctx.refusal` (and in `ctx.confirm` for assist mode's "The rules say no"), and `Refusal.svelte` draws
+them in the action bar, the decision screens and that dialog. The engine uses one code for several rules (attack:
+506.2, 508.1a, 508.1c, 508.1d, 701.15b goad, 702.3b; block: 509.1a-c, 702.111b menace; cost: 118.9, 601.2h, 602.5a,
+903.3d; timing: 117.1a, 602.5d, 606.3, 702.61a), so the number must be the engine's, not a guess from the code.
+
+`ui/refusals.ts` is only the **fallback** for a refusal that arrives without a number: the codes that stand for one
+rule (`mode` 700.2a, `damage` 510.1c, with a one-sentence explanation). A code that stands for many carries no number
+of its own, and `decision` shows the open decision's `cr` (the hand-size discard is CR 514.1 / 402.2; scry 701.22a;
+search 701.23a; modes 700.2a; "you may" 608.2d). Session codes (`timeout`, `not-sent`, `full`, …) have no rule.
+
+A refusal belongs to the state it was refused in: `ctx.refusal` clears when the log moves on and when a new
+decision opens.
+
+Core refusals that still carry **no** `cr` (rarer ones; the common ones — priority 117.x, timing, land drops, targets,
+mana and costs, attackers, blockers — all do, tested in `packages/core/test/engine/refusals-cr.test.ts`):
+
+| Where                  | Code                           | Message                                                                                                                  |
+| ---------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `core.ts`, `submit.ts` | `no-card`                      | There is no such card (CR 400.7: ids change on every zone change).                                                       |
+| `submit.ts`            | `not-seated`, `bad-intent`     | You are not seated / malformed intent / that intent isn't available now.                                                 |
+| `submit.ts`            | `not-now`, `undo`, `not-yours` | the undo vote's refusals (nobody asked, only the asker can cancel, no vote to cast, already agreed).                     |
+| `submit.ts`            | `manual-only`, `table`         | Rules are off at this table / table actions are for manual windows.                                                      |
+| `submit.ts`            | `decision`, `not-yours`        | No such decision / not yours / finish the manual window / answer with { effect } / can't be made now.                    |
+| `prompts.ts`           | `decision`                     | Choose only from the offered cards / choose N / answer yes or no (could cite 701.23a, 608.2d, 701.22a, 701.25a, 118.12). |
+
+## Known gaps (decision screens)
+
+- The engine takes no order for the cards a scry puts on the bottom (CR 701.22a says "in any order"); they go in the
+  order they were looked at, and the screen says so. Same for a "look at the top N" (`dig`): the rest return as the
+  card says, in the order seen.
+- `Black Market Connections`-style modes ("Sell Contraband — …") are chosen on the screen, but the chosen mode then
+  resolves in a manual window (the interpreter doesn't read the ability-word prefix).
+- The refusal e2e is not driven through a browser (the UI offers only legal moves); `board.test.ts` covers the display.
+
 ## Known gaps
 
 - Bots in `off` mode: not allowed (the engine waits on nobody there).
