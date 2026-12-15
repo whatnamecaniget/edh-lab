@@ -297,6 +297,8 @@ export interface CastOpts {
   readonly x?: number;
   readonly kicked?: number;
   readonly alternativeCost?: boolean;
+  readonly exile?: readonly number[];
+  readonly delve?: readonly number[];
   readonly confirm?: boolean;
 }
 

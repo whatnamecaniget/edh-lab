@@ -67,23 +67,55 @@ Engine hooks added (all additive): `TriggerEvent` kinds `discard`, `search`, `ta
 `classLevel`; `TriggerInstance.manaAbility`; `AbilityRuntime.activationProblem`; `core.tbl` options (`entering`,
 `discard`).
 
+## Fixed in T-182b (alternative costs, convoke and delve, extra combats, spell copies; were C)
+
+| Area   | Gap                                                                                                                                     | Fix                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Costs  | Alternative costs were refused with `not-automated` (Force of Will, Fierce Guardianship, Mulldrifter's evoke, Cyclonic Rift's overload) | `castSpell { alternativeCost: true, exile? }` pays the card's alternative cost (CR 118.9, 601.2b, 601.2f): evoke {mana} and "Evoke—Exile a … card" (702.74a), overload (702.96a: no targets, 702.96b; "target" read as "each"), "[If …,] you may pay {…} / N life / exile N [colour] card(s) from your hand rather than pay this spell's mana cost", "If you control a commander, … without paying its mana cost" (903.3d) and "If you control a [basic land type]". Additional costs, kicker, commander tax and cost changes still apply (118.9d); X is 0 (107.3b). `CastHint.alternatives` says what it costs and whether it can be paid now, with the cards that may be exiled |
+| Costs  | Evoke's "sacrifice it when it enters" (B once evoke is automated)                                                                       | the engine's own trigger when an evoked permanent enters (CR 702.74a): it goes on the stack beside the permanent's own enters triggers (Mulldrifter's draw), so their controller orders them (603.3b), and sacrifices that permanent if it is still there                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Mana   | Convoke and delve weren't paid: the cast was refused for cost                                                                           | auto-pay taps untapped creatures for convoke (702.51a: a creature's colour or generic; summoning sickness doesn't matter) and artifacts for improvise (702.126a), and exiles graveyard cards for delve (702.66a; `castSpell.delve` names them, otherwise the oldest go). A creature auto-pay can tap for mana isn't also offered for convoke                                                                                                                                                                                                                                                                                                                                      |
+| Mana   | Auto-pay could tap a mana creature (Llanowar Elves) before an untapped land                                                             | when the best plan taps creatures but one without them is as good (no more life, damage or sacrifices), auto-pay takes that one (casts, abilities, "unless … pays", hints' payment preview)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Combat | Additional combat phases opened a manual window                                                                                         | "After this [main] phase, there is an additional combat phase [followed by an additional main phase]" adds the phases (CR 500.8; the extra main is postcombat, 505.1a): Relentless Assault, Aggravated Assault, Seize the Day, Aurelia. `GameState.combats` logs each combat of the turn and its attackers: "Untap all creatures that attacked this turn" (Relentless Assault) and "attacks for the first time each turn" (Aurelia; it silently never triggered before) read it                                                                                                                                                                                                   |
+| Copies | Copying a spell (Fork) opened a manual window; storm was ignored                                                                        | "Copy target instant or sorcery spell" (Twincast, Reverberate, Fork with its colour, Dualcaster Mage) puts a copy on the stack (CR 707.10) with the original's choices; storm (702.40a) is the engine's own cast trigger, copying the spell once per spell cast before it this turn (even if the spell has left the stack). "You may choose new targets for the copy" is a `triggerTargets` decision with `copy: true` and the `current` targets, which may be kept even if illegal (707.10c). A copy has no card (`StackDetail.copy`): countered or moved, it ceases to exist (707.10a)                                                                                          |
+
+Verification (2026-12-15, rebased on T-182a's second review): `ENGINE_FUZZ=100 ENGINE_FUZZ_TURNS=120` green (100 games
+won, 0 refusals); `EFFECTS_FUZZ=30` green, 27 233 steps, 4 687 resolutions, **59.4% automated** (58.3% before; the bot now
+also casts for alternative costs). A new fuzz with decks built from these cards (`effects/costs-fuzz.test.ts`,
+`COSTS_FUZZ=10`) is green; in 10 such games the engine cast 44 spells for alternative costs, evoked and sacrificed 12
+permanents, delved 9 times, made 15 copies and added 21 combat phases.
+
+Review fixes (T-182b): a copy targeted by Disallow (an ability counter) is the one removed, not the spell it
+copies; a copy keeps its stack id through a resolution that waits for an answer (Mana Leak's "unless pays" on a
+copy, a copy's own scry); copies keep "This spell can't be countered" (CR 101.2, 707.10), and an ability counter
+respects it too; with Torpor Orb, Hushbringer or Panharmonicon out, evoke's sacrifice is a "check this trigger"
+reminder like every other trigger; overriding a free cast's condition in assist opens a "pay by hand" window;
+storm past 60 copies makes the rest in a manual window; new targets for a recoloured copy (Fork) are checked with
+its own colour.
+
+Engine hooks added (all additive): intent fields `castSpell.exile` and `castSpell.delve`; `CastHint.alternatives`
+(`AlternativeCostHint`); `StackDetail.alternative`, `.copy`, `.colours`; `triggerTargets` decision fields `copy` and
+`current`; `GameState.combats` (`CombatLog`); `RuntimeKit.copySpell`;
+`AbilityRuntime.triggerChecks` (optional).
+
 ## Open gaps
 
 ### Stack and priority
 
-| Pri | Gap                                                                                                                                                                        | Scenario / note                  |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| C   | Alternative costs (Force of Will, Fierce Guardianship, Mulldrifter's evoke, Cyclonic Rift's overload) are refused with `not-automated`; the player uses "resolve manually" | `stack.test.ts`, `cards.test.ts` |
-| C   | Copying a spell (Fork) opens a manual window naming the copy; the table has no copy action                                                                                 | `table.test.ts`                  |
-| C   | "Counter unless" with unusual costs: by hand (Tale's End on a legendary spell, a commander included, is automated)                                                         |                                  |
+| Pri | Gap                                                                                                                                                                                                                                                                                                                                                 | Scenario / note  |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| C   | Alternative costs the engine can't pay (return Islands: Daze, Gush; sacrifice Mountains: Fireblast; discard: Foil; tap creatures; other conditions: traps, "if it's not your turn"; Shoals' X) are refused with `not-automated`; assist pays them in a manual cost window. Only the first alternative cost of a face the engine can read is offered | `costs.test.ts`  |
+| C   | Copies of permanent spells (CR 707.10f, a token) and copy effects other than "copy target instant or sorcery spell" ("copy it for each …": Thousand-Year Storm; delayed: Galvanic Iteration, Bonus Round): manual windows                                                                                                                           | `copies.test.ts` |
+| C   | Changing a spell's targets (Deflecting Swat, Misdirection) is done by hand                                                                                                                                                                                                                                                                          |                  |
+| C   | Storm counts spells cast through the engine; a spell put on the stack in an assist override or by hand in a manual window isn't counted                                                                                                                                                                                                             | `copies.test.ts` |
+| C   | "Counter unless" with unusual costs: by hand (Tale's End on a legendary spell, a commander included, is automated)                                                                                                                                                                                                                                  |                  |
 
 ### Combat
 
-| Pri | Gap                                                                                                                          | Scenario / note    |
-| --- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| C   | Additional combat phases (Relentless Assault) open a manual window; the engine doesn't add the phase                         | `combat.test.ts`   |
-| C   | Triggered abilities with unparsed effects (Hellrider's 1 damage) resolve by hand                                             | `triggers.test.ts` |
-| C   | Prevention other than "all combat damage this turn" (protection from a colour by Mother of Runes, damage shields) is by hand |                    |
+| Pri | Gap                                                                                                                                              | Scenario / note    |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
+| C   | Additional combat phases worded otherwise (exert: Combat Celebrant; "after this main phase" resolving outside a main phase) open a manual window | `phases.test.ts`   |
+| C   | Triggered abilities with unparsed effects (Hellrider's 1 damage) resolve by hand                                                                 | `triggers.test.ts` |
+| C   | Prevention other than "all combat damage this turn" (protection from a colour by Mother of Runes, damage shields) is by hand                     |                    |
 
 ### Commander
 
@@ -93,10 +125,9 @@ Engine hooks added (all additive): `TriggerEvent` kinds `discard`, `search`, `ta
 
 ### Mana and costs
 
-| Pri | Gap                                                                                                            | Scenario / note                                    |
-| --- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| C   | Convoke and delve aren't paid by the engine: the cast is refused for cost (`requestManual` covers it)          | `mana.test.ts` (Chord of Calling, Treasure Cruise) |
-| C   | Auto-pay may tap a mana creature (Llanowar Elves) before an untapped land; `payment.sources` picks the sources | `mana.test.ts` (Birds of Paradise)                 |
+| Pri | Gap                                                                                                                                                                                           | Scenario / note |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| C   | Delve without `castSpell.delve` exiles the oldest graveyard cards; auto-pay uses convoke and delve only for what the mana sources can't pay (keeps creatures untapped and the graveyard full) | `costs.test.ts` |
 
 ### Triggers
 

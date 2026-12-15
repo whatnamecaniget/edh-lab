@@ -130,7 +130,7 @@ function addsManaOnly(e: fx.Effect): boolean {
   return e.kind === "Sequence" && e.steps.length > 0 && e.steps.every(addsManaOnly);
 }
 
-function triggerChecks(g: GameState): { name: string; text: string }[] {
+export function triggerChecks(g: GameState): { name: string; text: string }[] {
   const out: { name: string; text: string }[] = [];
   for (const f of onField(g))
     for (const a of f.abilities)
@@ -467,11 +467,15 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       if (!w) return [];
       const obj = { ...wobject(g, w.card, "battlefield"), combat: "attacking" as const };
       const first = g.combat?.attacks[0]?.card === event.card;
+      // T-182b: "attacks for the first time each turn" (Aurelia): it didn't attack in an earlier combat this turn.
+      const now = g.turn?.turn.number ?? 0;
+      const earlier = g.combats?.turn === now ? g.combats.attacked.slice(0, -1).flat() : [];
+      const firstTime = !earlier.includes(event.card);
       for (const src of sources)
         consider(src, { triggerObject: obj.id, defendingPlayer: pid(event.defender) }, (t) => {
           if (t.kind === "YouAttack") return first && pid(event.controller) === src.self.controller ? 1 : 0;
           return t.kind === "Attacks" &&
-            !t.firstEachTurn &&
+            (!t.firstEachTurn || firstTime) &&
             subjectFits(W(), t.subject, src, obj, src.card.id === event.card)
             ? 1
             : 0;

@@ -498,7 +498,8 @@ function reconcileStack(c: Ctx): void {
   let details = c.g.stack;
   for (const o of t.stack) {
     const d = details[o.id];
-    if (d?.kind !== "spell" || onTable.has(d.card)) continue;
+    // A copy has no card on the table (CR 707.10); it leaves the stack through the engine.
+    if (d?.kind !== "spell" || d.copy || onTable.has(d.card)) continue;
     state = turn.counterObject(state, o.id).state;
     const { [o.id]: _gone, ...rest } = details;
     details = rest;
@@ -506,7 +507,7 @@ function reconcileStack(c: Ctx): void {
   }
   const known = new Set(
     Object.values(details)
-      .filter((d) => d.kind === "spell")
+      .filter((d) => d.kind === "spell" && !d.copy)
       .map((d) => d.card),
   );
   const resolving = t.awaiting?.kind === "resolving" ? details[t.awaiting.object.id] : undefined;
@@ -616,7 +617,7 @@ export function eliminate(c: Ctx, seat: number, why: LeftInfo, together = false)
     const d = details[e.object.id];
     const { [e.object.id]: _gone, ...rest } = details;
     details = rest;
-    if (d?.kind === "spell" && locate(c.g.table, d.card)?.zone === "stack") {
+    if (d?.kind === "spell" && !d.copy && locate(c.g.table, d.card)?.zone === "stack") {
       const card = locate(c.g.table, d.card)?.card as TableCard;
       tbl(c, { type: "move", cards: [d.card], to: { zone: "exile" } }, card.controller);
     }

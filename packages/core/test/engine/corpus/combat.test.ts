@@ -264,16 +264,6 @@ describe("corpus: combat", () => {
     expect(life(s, 1)).toBe(38);
   });
 
-  it("CR 500.8, 505.1: an additional combat phase (Relentless Assault) is left to the players with a manual window", () => {
-    let s = board([
-      R({ hand: ["Relentless Assault"], battlefield: ["Mountain", "Mountain", "Mountain", "Mountain"] }),
-      G(),
-    ]);
-    s = cast(s, 0, "Relentless Assault");
-    s = resolveAll(s);
-    expect(manuals(s).length).toBeGreaterThan(0);
-  });
-
   it("CR 802.1, 506.2: one attack can go at several opponents; each defends only against its own attackers", () => {
     let s = board([
       G({ battlefield: ["Grizzly Bears", "Colossal Dreadmaw"] }),

@@ -5,14 +5,12 @@
  */
 import { describe, expect, it } from "vitest";
 import type { GameState } from "../../../src/engine/index.ts";
-import * as engine from "../../../src/engine/index.ts";
 import {
   answer,
   answerEffect,
   bf,
   board,
   cast,
-  castIntent,
   decision,
   exile,
   gy,
@@ -21,7 +19,6 @@ import {
   manuals,
   perm,
   resolveAll,
-  runtime,
   settleTriggers,
   submit,
   tryIntent,
@@ -193,19 +190,6 @@ describe("corpus: popular cards", () => {
     expect(hand(s, 1)).toContain("Sol Ring");
   });
 
-  it("CR 702.96a: Cyclonic Rift overloaded (an alternative cost) is never resolved as the single-target spell", () => {
-    const s = board([
-      U({
-        hand: ["Cyclonic Rift"],
-        battlefield: ["Island", "Island", "Island", "Island", "Island", "Island", "Island"],
-      }),
-      R({ battlefield: ["Sol Ring"] }),
-    ]);
-    const r = tryIntent(s, 0, castIntent(s, 0, "Cyclonic Rift", { alternativeCost: true }));
-    if (r.ok) expect(manuals(r.state).length + (r.state.turn?.stack.length ?? 0)).toBeGreaterThan(0);
-    else expect(["not-automated", "cost", "target"]).toContain(r.error.code);
-  });
-
   it("CR 702.26a, 702.16a: Teferi's Protection (phasing, protection) is left to a manual window", () => {
     let s = board([W({ hand: ["Teferi's Protection"], battlefield: ["Plains", "Plains", "Plains"] }), R()]);
     s = cast(s, 0, "Teferi's Protection");
@@ -220,14 +204,6 @@ describe("corpus: popular cards", () => {
     s = play(s);
     expect(hand(s, 0)).toHaveLength(2);
     expect(life(s, 0)).toBe(38);
-  });
-
-  it("CR 702.74a: Mulldrifter's evoke (an alternative cost) isn't paid silently", () => {
-    const s = board([U({ hand: ["Mulldrifter"], battlefield: ["Island", "Island", "Island"] }), R()]);
-    const r = tryIntent(s, 0, castIntent(s, 0, "Mulldrifter", { alternativeCost: true }));
-    if (r.ok) expect(manuals(r.state).some((d) => d.kind === "manual")).toBe(true);
-    else expect(r.error.code).toBe("not-automated");
-    expect(engine.legalIntents(s, 0, runtime).requestManual).toBe(true);
   });
 
   it("CR 701.23a, 602.2: Sakura-Tribe Elder: sacrificed as the cost, its controller fetches a basic land tapped", () => {

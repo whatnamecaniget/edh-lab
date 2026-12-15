@@ -271,6 +271,8 @@ function parse(raw: unknown): Intent {
         "kicked",
         "payment",
         "alternativeCost",
+        "exile",
+        "delve",
         "faceDown",
       ]);
       if (o.from !== undefined && o.from !== "hand" && o.from !== "command")
@@ -292,6 +294,8 @@ function parse(raw: unknown): Intent {
         ...(o.alternativeCost !== undefined
           ? { alternativeCost: bool(o.alternativeCost, "alternativeCost") }
           : {}),
+        ...(o.exile !== undefined ? { exile: list(o.exile, "exile", (v) => id(v, "exile"), 10) } : {}),
+        ...(o.delve !== undefined ? { delve: list(o.delve, "delve", (v) => id(v, "delve"), 60) } : {}),
         ...(o.faceDown !== undefined ? { faceDown: bool(o.faceDown, "faceDown") } : {}),
         ...c,
       };

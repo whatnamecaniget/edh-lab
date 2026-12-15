@@ -8,7 +8,7 @@ import * as targeting from "../rules/targeting/index.ts";
 import * as turn from "../rules/turn/index.ts";
 import { apply } from "../table/apply.ts";
 import type { TableAction } from "../table/types.ts";
-import { hasAction, payMana } from "./actions.ts";
+import { hasAction, MAX_COPIES, payMana } from "./actions.ts";
 import {
   cardData,
   characteristics,
@@ -18,6 +18,7 @@ import {
   noUntap,
 } from "./cards.ts";
 import { canBlockAny, combatDamageStep, hasAttackCandidates } from "./combat.ts";
+import { copySpell } from "./copies.ts";
 import {
   addDecision,
   bumpTick,
@@ -88,6 +89,8 @@ export function handleTurnEvents(c: Ctx, events: readonly turn.TurnEvent[]): voi
         drawCards(c, seatOf(e.player), 1, "504.1");
         break;
       case "stepStart":
+        // T-182b: a combat phase begins (CR 506.1): the turn's combat log gets an entry (first, second combat).
+        if (e.step === "beginCombat") beginCombatLog(c);
         if (e.step === "upkeep" || e.step === "end" || e.step === "beginCombat" || e.step === "draw")
           fireTriggers(c, { kind: "step", step: e.step, active: seatOf(e.player) });
         if (e.step === "main" && e.precombatMain) sagaLore(c, seatOf(e.player));
@@ -115,6 +118,13 @@ export function handleTurnEvents(c: Ctx, events: readonly turn.TurnEvent[]): voi
         break;
     }
   }
+}
+
+/** T-182b: the turn's combat phases (CR 500.8, 506.1): a new entry as each one begins. */
+function beginCombatLog(c: Ctx): void {
+  const now = c.g.turn?.turn.number ?? 0;
+  const log = c.g.combats?.turn === now ? c.g.combats : { turn: now, attacked: [] };
+  set(c, { combats: { turn: now, attacked: [...log.attacked, []] } });
 }
 
 /** CR 714.3b: as the precombat main phase begins, the active player puts a lore counter on each Saga. */
@@ -378,6 +388,31 @@ function enter(c: Ctx, d: StackDetail): DecisionDraft[] {
     afterEntering(c, newId, d.controller, d.face, out, d);
   }
   fireTriggers(c, { kind: "enters", card: newId, controller: d.controller, land: false });
+  // CR 702.74a: "When this permanent enters, if its evoke cost was paid, its controller sacrifices it." (T-182b)
+  if (d.alternative === "evoke" && !card.faceDown && c.g.ruleMode !== "off") {
+    const text = "When this permanent enters, if its evoke cost was paid, its controller sacrifices it.";
+    // Torpor Orb, Hushbringer, Panharmonicon: the runtime doesn't apply them, so this trigger is a reminder too.
+    let checks: readonly { readonly name: string; readonly text: string }[] = [];
+    try {
+      checks = c.runtime.triggerChecks?.(c.g) ?? [];
+    } catch {
+      checks = [];
+    }
+    const why = checks.map((x) => `${x.name}: "${x.text}"`).join("; ");
+    runTurn(c, (t) =>
+      turn.queueTriggers(t, [
+        {
+          controller: pid(d.controller),
+          source: String(newId),
+          name: `${card.face.name} (evoke)`,
+          payload:
+            checks.length > 0
+              ? { text: `${why} — check this trigger: ${text}`, specs: [] }
+              : { text, specs: [], data: { engine: "evoke", card: newId } },
+        },
+      ]),
+    );
+  }
   return out;
 }
 
@@ -495,6 +530,13 @@ export function makeKit(c: Ctx): RuntimeKit {
       const x = newCtx(state, c.runtime, c.actor, false);
       return payMana(x, seat, cost) ? x.g : null;
     },
+    copySpell: (state, stack, controller, opts) => {
+      const x = newCtx(state, c.runtime, c.actor, false);
+      const of = Object.hasOwn(x.g.stack, stack) ? x.g.stack[stack] : undefined;
+      if (!of || !x.g.turn) return null;
+      const made = copySpell(x, of, controller, opts);
+      return made ? { state: x.g, decisions: made.ask ? [made.ask] : [] } : null;
+    },
   };
   return kit;
 }
@@ -521,6 +563,7 @@ function resolveTop(c: Ctx, o: turn.StackObject, announcedFizzle: boolean): void
     return;
   }
   emit(c, "resolve", `${d.name} resolves.`, { seat: d.controller, cr: "608.2" });
+  if (engineTrigger(c, d)) return;
   const seq0 = c.g.seq;
   let r: Resolution;
   try {
@@ -531,6 +574,61 @@ function resolveTop(c: Ctx, o: turn.StackObject, announcedFizzle: boolean): void
     r = { state: c.g, decisions: [manualDraft(c.g, d)], events: [] };
   }
   applyResolution(c, d, r, seq0);
+}
+
+/**
+ * The engine's own triggered abilities (T-182b), resolved by the engine whatever the runtime: evoke's sacrifice
+ * (CR 702.74a) and storm's copies (CR 702.40a). False: not one of them.
+ */
+function engineTrigger(c: Ctx, d: StackDetail): boolean {
+  const data = d.from === "trigger" ? (d.data as { engine?: unknown } | undefined) : undefined;
+  if (data?.engine === "evoke") {
+    const id = (data as { card?: unknown }).card;
+    const w = typeof id === "number" ? locate(c.g.table, id) : null;
+    // Only the permanent that entered (CR 400.7: if it left and came back, it's a new object).
+    if (w?.zone === "battlefield" && isLiving(c.g, w.card.controller)) {
+      tbl(c, { type: "move", cards: [w.card.id], to: { zone: "graveyard" } }, w.card.controller);
+      emit(c, "sacrifice", `${seatName(c.g, w.card.controller)} sacrifices ${w.card.face.name} (evoke).`, {
+        seat: w.card.controller,
+        cr: "702.74a",
+      });
+    }
+    finishResolving(c, d);
+    return true;
+  }
+  if (data?.engine === "storm") {
+    const s = data as { copies?: unknown; wanted?: unknown; of?: unknown };
+    const of = s.of as StackDetail | undefined;
+    const n = typeof s.copies === "number" ? Math.max(0, Math.min(MAX_COPIES, Math.floor(s.copies))) : 0;
+    const asks: DecisionDraft[] = [];
+    if (of && typeof of === "object" && of.kind === "spell") {
+      for (let i = 0; i < n; i++) {
+        const made = copySpell(c, of, d.controller, { newTargets: true });
+        if (!made) break;
+        if (made.ask) asks.push(made.ask);
+      }
+    }
+    finishResolving(c, d);
+    for (const ask of asks) addDecision(c, ask);
+    // The engine makes at most MAX_COPIES copies: the rest are made by hand, never silently dropped.
+    const wanted = typeof s.wanted === "number" ? Math.floor(s.wanted) : n;
+    if (wanted > n && isLiving(c.g, d.controller)) {
+      emit(c, "copy", `Storm: the engine made ${n} copies; ${wanted - n} more are made by hand.`, {
+        seat: d.controller,
+        cr: "702.40a",
+      });
+      addDecision(c, {
+        kind: "manual",
+        seat: d.controller,
+        reason: "request",
+        cr: "702.40a",
+        title: "Storm: the rest of the copies",
+        text: `Copy ${of?.name ?? "the spell"} ${wanted - n} more time(s) by hand (the engine makes at most ${MAX_COPIES}).`,
+      });
+    }
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -559,7 +657,8 @@ export function applyResolution(c: Ctx, d: StackDetail, r: Resolution, seq0: num
 
 /** After an object's effect: an instant or sorcery still on the stack goes to the graveyard (CR 608.2n). */
 export function finishResolving(c: Ctx, d: StackDetail): void {
-  if (d.kind === "spell") {
+  // CR 707.10a: a copy has no card: it just ceases to exist.
+  if (d.kind === "spell" && !d.copy) {
     const w = locate(c.g.table, d.card);
     if (w?.zone === "stack")
       tbl(c, { type: "move", cards: [d.card], to: { zone: "graveyard" } }, w.card.controller);

@@ -79,6 +79,16 @@ export interface RuntimeKit {
   fire(state: GameState, event: TriggerEvent): GameState;
   /** Pays a mana cost ("{2}") for a seat from its pool and untapped sources; null when it can't (T-172). */
   pay(state: GameState, seat: number, cost: string): GameState | null;
+  /**
+   * CR 707.10: puts a copy of the instant or sorcery spell `stack` on the stack under `controller`, with the
+   * new-targets decision to ask (707.10c) when `newTargets`; null when it can't be copied (T-182b).
+   */
+  copySpell(
+    state: GameState,
+    stack: string,
+    controller: number,
+    opts: { readonly newTargets: boolean; readonly colours?: string },
+  ): { readonly state: GameState; readonly decisions: readonly DecisionDraft[] } | null;
 }
 
 /** Something happened that may trigger abilities (CR 603.2). */
@@ -199,6 +209,12 @@ export interface AbilityRuntime {
    * control gained until end of turn goes back. Returns the state with them undone.
    */
   endOfTurn?(state: GameState, kit: RuntimeKit): GameState;
+  /**
+   * Optional (T-182b): statics the runtime doesn't apply that change whether abilities trigger (Torpor Orb,
+   * Hushbringer, Panharmonicon). The engine's own triggers (evoke's sacrifice) become a "check this trigger"
+   * reminder while any is on the battlefield, like the runtime's.
+   */
+  triggerChecks?(state: GameState): readonly { readonly name: string; readonly text: string }[];
   /**
    * Optional (T-182a): a restriction on activating this ability that only the runtime knows (a Class's
    * "Level N" needs level N-1, CR 717.2a). Null when it may be activated.

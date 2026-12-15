@@ -12,7 +12,6 @@ import {
   decision,
   gy,
   life,
-  manuals,
   perm,
   refusal,
   resolveAll,
@@ -20,7 +19,6 @@ import {
   submit,
   tableCard,
   toStep,
-  tryIntent,
 } from "./helpers.ts";
 
 const pool = (s: GameState, seat: number): string => engine.viewForSeat(s, seat).pools[seat] ?? "";
@@ -97,40 +95,6 @@ describe("corpus: mana", () => {
     expect(refusal(s, 0, castIntent(s, 0, "Blaze", { x: 5, targets: { t0: [{ player: 1 }] } })).code).toBe(
       "cost",
     );
-  });
-
-  it("CR 702.51a: convoke isn't paid by the engine: the creatures can't silently pay (Chord of Calling)", () => {
-    const s = board([
-      {
-        commander: "Kodama of the East Tree",
-        basic: "Forest",
-        hand: ["Chord of Calling"],
-        battlefield: ["Forest", "Llanowar Elves", "Grizzly Bears", "Elvish Mystic"],
-      },
-      R(),
-    ]);
-    const r = tryIntent(s, 0, castIntent(s, 0, "Chord of Calling", { x: 1 }));
-    // Either refused (cost) or a manual cost window: never cast with the creatures untapped and the cost unpaid.
-    if (r.ok) {
-      const tapped = r.state.table.players[0]?.zones.battlefield.filter((c) => c.tapped).length ?? 0;
-      expect(tapped >= 4 || manuals(r.state).some((d) => d.kind === "manual" && d.reason === "cost")).toBe(
-        true,
-      );
-    } else expect(r.error.code).toBe("cost");
-  });
-
-  it("CR 702.66a: delve isn't paid by the engine: Treasure Cruise needs its full cost or a manual cost window", () => {
-    const s = board([
-      U({
-        hand: ["Treasure Cruise"],
-        battlefield: ["Island", "Island", "Island"],
-        graveyard: ["Opt", "Ponder", "Brainstorm", "Divination", "Negate"],
-      }),
-      R(),
-    ]);
-    const r = tryIntent(s, 0, castIntent(s, 0, "Treasure Cruise"));
-    if (r.ok) expect(manuals(r.state).some((d) => d.kind === "manual" && d.reason === "cost")).toBe(true);
-    else expect(r.error.code).toBe("cost");
   });
 
   it("CR 500.5, 106.4: unused mana empties at the end of the step", () => {

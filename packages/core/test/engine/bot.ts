@@ -172,7 +172,8 @@ export function concreteIntents(
   if (L.pass) out.push({ type: "passPriority" });
   for (const l of L.lands) out.push({ type: "playLand", card: l.card, face: l.face });
   for (const c of L.casts) {
-    if (!c.castable) continue;
+    const alts = (c.alternatives ?? []).filter((a) => a.castable);
+    if (!c.castable && alts.length === 0) continue;
     const modes = c.modes
       ? pickSome(rng, c.modes.legal, c.modes.min, c.modes.min).sort((a, b) => a - b)
       : undefined;
@@ -183,14 +184,27 @@ export function concreteIntents(
         )
       : chooseTargets(rng, c.targets);
     if (targets === null) continue;
-    out.push({
-      type: "castSpell",
-      card: c.card,
-      from: c.from,
-      face: c.face,
-      ...(Object.keys(targets).length ? { targets } : {}),
-      ...(modes ? { modes } : {}),
-    });
+    if (c.castable)
+      out.push({
+        type: "castSpell",
+        card: c.card,
+        from: c.from,
+        face: c.face,
+        ...(Object.keys(targets).length ? { targets } : {}),
+        ...(modes ? { modes } : {}),
+      });
+    // T-182b: an alternative cost the engine pays (evoke, overload, Force of Will, free with a commander).
+    for (const a of alts)
+      out.push({
+        type: "castSpell",
+        card: c.card,
+        from: c.from,
+        face: c.face,
+        alternativeCost: true,
+        ...(a.exile ? { exile: pickSome(rng, a.exile.candidates, a.exile.count, a.exile.count) } : {}),
+        ...(!a.untargeted && Object.keys(targets).length ? { targets } : {}),
+        ...(modes ? { modes } : {}),
+      });
   }
   for (const a of L.abilities) {
     if (!a.activatable) continue;
