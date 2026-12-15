@@ -21,3 +21,5 @@ Phase 4 done (Gate P4 PASSED 2026-12-06, nightly 47586012116). Phase 3 follow-up
 ## Recent
 
 - 2026-12-03: plan, skeleton, ops playbook; Scryfall pipeline; rules validator; web shell; CI/deploy/intake; local orchestrator sessions merged T-013..T-035 (see TASKS.md).
+
+2026-12-15 (swarm session): rules-enforced pod table built (engine, 6 rules modules, effects parser, session layer, bots, brackets, builder fixes); see ops/HANDOFF.md and the Phase 8b list in ops/TASKS.md.
