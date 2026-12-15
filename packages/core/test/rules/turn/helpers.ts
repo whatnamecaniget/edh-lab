@@ -1,11 +1,14 @@
 import type {
+  NewStackObject,
   PlayerId,
+  Speed,
   TurnContext,
   TurnEvent,
   TurnResult,
   TurnState,
 } from "../../../src/rules/turn/index.ts";
 import {
+  castSpell,
   createTurnState,
   declareAttackers,
   finishCleanup,
@@ -88,3 +91,24 @@ export function nextTurnStep(
 
 export const steps = (events: readonly TurnEvent[]): string[] =>
   events.flatMap((e) => (e.type === "stepStart" ? [e.step] : []));
+
+/** Test shorthand: cast an old-style stack input, splitting it into the player action and the engine facts. */
+export function castAs(
+  state: TurnState,
+  player: PlayerId,
+  timing: { readonly speed: Speed },
+  input: NewStackObject,
+  opts: { readonly owner?: PlayerId } = {},
+): TurnResult {
+  return castSpell(
+    state,
+    player,
+    { source: input.source, targets: input.targets, ...(input.payload ? { payload: input.payload } : {}) },
+    {
+      speed: timing.speed,
+      name: input.name,
+      ...(input.splitSecond ? { splitSecond: true } : {}),
+      ...(opts.owner ? { owner: opts.owner } : {}),
+    },
+  );
+}

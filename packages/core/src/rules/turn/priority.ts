@@ -14,16 +14,18 @@ import { enforce, malformed, TurnRuleError } from "./errors.ts";
 import { apnapOrder, firstToAct, inApnapOrder, isInGame, livingPlayers, nextPlayerAfter } from "./order.ts";
 import { endStepAndAdvance, givePriority, newId, withTurn } from "./steps.ts";
 import {
-  type AbilityTiming,
   activationKey,
   canActivate,
   canCastNow,
   canPlayLand,
-  checkAbilityTiming,
-  checkLandOptions,
-  checkSpellTiming,
-  type LandOptions,
-  type SpellTiming,
+  checkAbilityFacts,
+  checkLandFacts,
+  checkPlayerAction,
+  checkSpellFacts,
+  type EngineAbilityFacts,
+  type EngineLandFacts,
+  type EngineSpellFacts,
+  type PlayerStackAction,
 } from "./timing.ts";
 import type {
   NewStackObject,
@@ -136,6 +138,7 @@ export function finishResolution(state: TurnState): TurnResult {
 /** [engine] CR 701.6a: counters a spell or ability, removing it from the stack (priority is unchanged). */
 export function counterObject(state: TurnState, objectId: string): TurnResult {
   const id = checkId(objectId, "object id");
+  assertLive(state);
   const object = state.stack.find((o) => o.id === id);
   if (!object) throw new TurnRuleError(`${id} is not on the stack`, "701.6a");
   return {
@@ -160,10 +163,18 @@ function addToStack(state: TurnState, input: NewStackObject, owner: PlayerId): T
   };
 }
 
+function checkOwner(state: TurnState, owner: PlayerId | undefined, fallback: PlayerId): PlayerId {
+  if (owner === undefined) return fallback;
+  if (!state.seats.includes(owner)) malformed(`owner ${owner} is not seated`);
+  // CR 800.4a: a player who left owns nothing in the game any more.
+  if (!isInGame(state, owner)) throw new TurnRuleError(`${owner} has left the game`, "800.4a");
+  return owner;
+}
+
 /**
- * [player] CR 405.1, 117.3c: the priority holder puts a spell or activated ability on the stack and gets
- * priority again. No timing check beyond priority (use castSpell / activateAbility). Any owner in the input is
- * ignored: the object is owned by its controller.
+ * [engine] CR 405.1, 117.3c: puts an object on the stack for the player holding priority, who gets priority
+ * again. No timing, split-second or per-turn checks: the engine's raw path. Players use castCard, castSpell
+ * and activateAbility.
  */
 export function pushToStack(state: TurnState, input: NewStackObject): TurnResult {
   const clean = checkStackInput(input);
@@ -171,14 +182,14 @@ export function pushToStack(state: TurnState, input: NewStackObject): TurnResult
   const controller = checkPlayer(state, clean.controller, "controller");
   assertNoChoicePending(state);
   if (state.priority !== controller) throw new TurnRuleError(`${controller} doesn't have priority`, "117.1");
-  const { owner: _ignored, ...rest } = clean;
-  return addToStack(state, rest, controller);
+  const { owner, ...rest } = clean;
+  return addToStack(state, rest, checkOwner(state, owner, controller));
 }
 
 /**
  * [engine] Puts an object on the stack outside the priority system: copies (CR 707.10), storm and cascade,
- * "cast it without paying" during a resolution. Allowed while something resolves or nobody is mid-choice; the
- * controller may be any player still in the game (CR 800.4b), and the owner is trusted.
+ * "cast it without paying" during a resolution. Allowed while something resolves or nobody is mid-choice. The
+ * controller and owner must still be in the game (CR 800.4b, 800.4a).
  */
 export function putOnStack(state: TurnState, input: NewStackObject): TurnResult {
   const clean = checkStackInput(input);
@@ -186,81 +197,80 @@ export function putOnStack(state: TurnState, input: NewStackObject): TurnResult 
   const a = state.awaiting;
   if (a !== null && a.kind !== "resolving")
     throw new TurnRuleError(`Nothing can go on the stack while waiting for ${a.kind}`, "117.2c");
-  if (!isInGame(state, clean.controller) || !state.seats.includes(clean.owner ?? clean.controller))
+  if (!state.seats.includes(clean.controller)) malformed(`${clean.controller} is not seated`);
+  if (!isInGame(state, clean.controller))
     throw new TurnRuleError(`${clean.controller} isn't in the game to control it`, "800.4b");
   const { owner, ...rest } = clean;
-  return addToStack(state, rest, owner ?? clean.controller);
+  return addToStack(state, rest, checkOwner(state, owner, clean.controller));
 }
 
-export interface CastOptions {
-  /** [engine] The card's owner when it isn't the caster (a stolen card). Never from a relayed message. */
-  readonly owner?: PlayerId;
-}
-
-function cast(
+function castWith(
   state: TurnState,
-  player: PlayerId,
-  speed: SpellTiming,
-  input: NewStackObject,
-  owner: PlayerId,
-) {
-  enforce(canCastNow(state, player, speed));
-  if (input.kind !== "spell" || input.controller !== player)
-    throw new TurnRuleError("A spell is cast by, and controlled by, the player casting it", "405.4");
-  const { owner: _ignored, ...rest } = input;
-  const r = addToStack(state, rest, owner);
-  const spellsCast = {
-    ...r.state.turn.spellsCast,
-    [player]: (own(r.state.turn.spellsCast, player) ?? 0) + 1,
+  p: PlayerId,
+  action: PlayerStackAction,
+  facts: EngineSpellFacts,
+): TurnResult {
+  enforce(canCastNow(state, p, facts));
+  const input: NewStackObject = {
+    kind: "spell",
+    controller: p, // CR 112.2: the player who put it on the stack controls it
+    source: action.source,
+    name: facts.name,
+    targets: action.targets ?? [],
+    ...(action.payload !== undefined ? { payload: action.payload } : {}),
+    ...(facts.oracleId !== undefined ? { oracleId: facts.oracleId } : {}),
+    ...(facts.splitSecond ? { splitSecond: true } : {}),
   };
+  const r = addToStack(state, input, checkOwner(state, facts.owner, p));
+  const spellsCast = { ...r.state.turn.spellsCast, [p]: (own(r.state.turn.spellsCast, p) ?? 0) + 1 };
   return { state: withTurn(r.state, { spellsCast }), events: r.events };
 }
 
-function checkCastOptions(state: TurnState, x: unknown, player: PlayerId): PlayerId {
-  if (x === undefined) return player;
-  if (!isRecord(x)) malformed("cast options must be an object");
-  if (x.owner === undefined) return player;
-  const owner = checkId(x.owner, "owner");
-  if (!state.seats.includes(owner)) malformed(`owner ${owner} is not seated`);
-  return owner;
-}
-
 /**
- * [player] CR 601, 117.1a, 307.1: casts a spell after checking timing. `timing` must come from the engine
- * (castSpeedsOf plus any "as though it had flash" effect), never from a relayed message: prefer castCard.
+ * [player] CR 601, 117.1a, 307.1: casts a spell after checking timing. `action` is what the player sent;
+ * `facts` (speed, name, owner, split second) come from the engine's card data. Prefer castCard.
  */
 export function castSpell(
   state: TurnState,
   player: PlayerId,
-  timing: SpellTiming,
-  input: NewStackObject,
-  opts?: CastOptions,
+  action: PlayerStackAction,
+  facts: EngineSpellFacts,
 ): TurnResult {
-  const speed = checkSpellTiming(timing);
-  const clean = checkStackInput(input);
+  const act = checkPlayerAction(action);
+  const f = checkSpellFacts(facts);
   assertLive(state);
-  const p = checkPlayer(state, player);
-  return cast(state, p, speed, clean, checkCastOptions(state, opts, p));
+  return castWith(state, checkPlayer(state, player), act, f);
 }
 
-export interface CastCardOptions extends CastOptions {
-  /** [engine] An effect lets this card be cast as though it had flash (Leyline of Anticipation, Yeva). */
+/** [player] Which face of the card the player casts, plus the usual action fields. */
+export interface PlayerCastAction extends PlayerStackAction {
+  /** Face index or name (CR 709.3, 712.8b, 716.3). */
+  readonly face: number | string;
+}
+
+/** [engine] The real card and the effects that change how it may be cast. */
+export interface EngineCardFacts {
+  readonly card: CompactCard;
+  /** CR 112.2: the card's owner when it isn't the caster. */
+  readonly owner?: PlayerId;
+  /** An effect lets it be cast as though it had flash (Leyline of Anticipation, Yeva). */
   readonly asThoughFlash?: boolean;
 }
 
 /**
- * [player] Casts face `face` (index or name) of a real card, with the timing read from its oracle text
- * (castSpeedsOf), so the speed never comes from the player's side. Lands can't be cast (CR 305.1).
+ * [player] Casts a face of a real card with the timing read from its oracle text (castSpeedsOf), so the speed
+ * never comes from the player's side. Lands can only be played (CR 305.9).
  */
 export function castCard(
   state: TurnState,
   player: PlayerId,
-  card: CompactCard,
-  face: number | string,
-  input: NewStackObject,
-  opts?: CastCardOptions,
+  action: PlayerCastAction,
+  facts: EngineCardFacts,
 ): TurnResult {
-  const faces = castSpeedsOf(card);
+  const act = checkPlayerAction(action);
+  if (!isRecord(facts)) malformed("card facts must be an object");
+  const faces = castSpeedsOf(facts.card);
+  const face = (action as { face?: unknown }).face;
   const chosen =
     typeof face === "number" && Number.isInteger(face)
       ? faces[face]
@@ -268,45 +278,62 @@ export function castCard(
         ? faces.find((f) => f.face === face)
         : undefined;
   if (!chosen) throw new TurnRuleError("That face can't be cast", "709.3");
-  if (chosen.speed === "land") throw new TurnRuleError("Lands are played, not cast", "305.1");
-  if (opts !== undefined && !isRecord(opts)) malformed("cast options must be an object");
-  const flash = opts?.asThoughFlash;
+  if (chosen.speed === "land") throw new TurnRuleError("A land can only be played, not cast", "305.9");
+  const flash = facts.asThoughFlash;
   if (flash !== undefined && typeof flash !== "boolean") malformed("asThoughFlash must be true or false");
-  return castSpell(state, player, { speed: flash ? "instant" : chosen.speed }, input, opts);
+  const card = facts.card;
+  const spellFacts: EngineSpellFacts = {
+    speed: flash ? "instant" : chosen.speed,
+    name: chosen.face,
+    ...(typeof card.oid === "string" && card.oid.length > 0 ? { oracleId: card.oid } : {}),
+    ...(Array.isArray(card.kw) && card.kw.includes("Split second") ? { splitSecond: true } : {}),
+    ...(facts.owner !== undefined ? { owner: facts.owner } : {}),
+  };
+  return castSpell(state, player, act, spellFacts);
 }
 
 /**
- * [player] CR 602, 605, 606: activates an ability after checking timing and per-turn limits. Mana abilities
- * (input null) don't use the stack (CR 605.3b) but are still an action (CR 117.4).
+ * [player] CR 602, 605, 606: activates an ability of `action.source` after checking timing and per-turn
+ * limits. `facts` (mana / loyalty / activated, speed, limits) come from the engine. Mana abilities don't use
+ * the stack (CR 605.3b) but are still an action (CR 117.4).
  */
 export function activateAbility(
   state: TurnState,
   player: PlayerId,
-  ability: AbilityTiming,
-  input: NewStackObject | null,
+  action: PlayerStackAction,
+  facts: EngineAbilityFacts,
 ): TurnResult {
-  const timing = checkAbilityTiming(ability);
-  const clean = input === null || timing.mana ? null : checkStackInput(input);
+  const act = checkPlayerAction(action);
+  const f = checkAbilityFacts(facts);
   assertLive(state);
   const p = checkPlayer(state, player);
-  enforce(canActivate(state, p, timing));
-  const key = activationKey(timing);
+  enforce(canActivate(state, p, act.source, f));
+  const key = activationKey(act.source, f);
   const recorded: TurnState = {
-    ...withTurn(state, {
-      activations: { ...state.turn.activations, [key]: (own(state.turn.activations, key) ?? 0) + 1 },
-    }),
+    ...(key === null
+      ? state
+      : withTurn(state, {
+          activations: { ...state.turn.activations, [key]: (own(state.turn.activations, key) ?? 0) + 1 },
+        })),
     passed: [],
   };
-  if (timing.mana) return { state: recorded, events: [] };
-  if (clean?.kind !== "ability" || clean.controller !== p)
-    throw new TurnRuleError("An activated ability is controlled by the player who activated it", "405.4");
-  const { owner: _ignored, ...rest } = clean;
-  return addToStack(recorded, { ...rest, abilityKind: "activated" }, p);
+  if (f.kind === "mana") return { state: recorded, events: [] };
+  // CR 113.8: the controller of an activated ability is the player who activated it.
+  const input: NewStackObject = {
+    kind: "ability",
+    abilityKind: "activated",
+    controller: p,
+    source: act.source,
+    name: f.name,
+    targets: act.targets ?? [],
+    ...(act.payload !== undefined ? { payload: act.payload } : {}),
+  };
+  return addToStack(recorded, input, p);
 }
 
 /** [player] CR 305.1, 116.3: plays a land as a special action; the player keeps priority. */
-export function playLand(state: TurnState, player: PlayerId, opts?: LandOptions): TurnResult {
-  const options = checkLandOptions(opts);
+export function playLand(state: TurnState, player: PlayerId, facts?: EngineLandFacts): TurnResult {
+  const options = checkLandFacts(facts);
   assertLive(state);
   const p = checkPlayer(state, player);
   enforce(canPlayLand(state, p, options));
@@ -437,29 +464,39 @@ export function stackPendingTriggers(state: TurnState, opts?: StackTriggersOptio
 // ---------------------------------------------------------------------------------------------------------
 // Combat declarations
 
-export interface AttackDeclaration {
+/** [player] Who the active player attacks. Which creatures attack where is the combat module's business. */
+export interface PlayerAttackAction {
   /**
    * CR 506.2, 508.1b: the players attacked, directly or through their planeswalkers or battles. Empty = no
    * attack. In Commander every opponent may be attacked (attack multiple players option, CR 802).
    */
   readonly defenders: readonly PlayerId[];
-  /** CR 510.4: some attacking creature has first strike or double strike. */
+}
+
+/** [engine] Combat facts the engine reads from the creatures, never from the message. */
+export interface EngineCombatFacts {
+  /** CR 510.4: some attacking (or blocking) creature has first strike or double strike. */
   readonly firstStrike?: boolean;
 }
 
 function optFlag(x: unknown, key: string): boolean {
   if (x === undefined) return false;
-  if (!isRecord(x)) malformed("declaration must be an object");
+  if (!isRecord(x)) malformed("combat facts must be an object");
   const v = x[key];
   if (v !== undefined && typeof v !== "boolean") malformed(`${key} must be true or false`);
   return v === true;
 }
 
 /** [player] CR 508.1: the active player declares attackers (a turn-based action), then gets priority (CR 117.3a). */
-export function declareAttackers(state: TurnState, player: PlayerId, decl: AttackDeclaration): TurnResult {
-  if (!isRecord(decl)) malformed("declaration must be an object");
-  const asked = checkStringArray(decl.defenders, "defenders");
-  const firstStrike = optFlag(decl, "firstStrike");
+export function declareAttackers(
+  state: TurnState,
+  player: PlayerId,
+  action: PlayerAttackAction,
+  facts?: EngineCombatFacts,
+): TurnResult {
+  if (!isRecord(action)) malformed("attack must be an object");
+  const asked = checkStringArray(action.defenders, "defenders");
+  const firstStrike = optFlag(facts, "firstStrike");
   assertLive(state);
   const p = checkPlayer(state, player);
   const a = state.awaiting;
@@ -480,14 +517,12 @@ export function declareAttackers(state: TurnState, player: PlayerId, decl: Attac
   return { state: s, events };
 }
 
-export interface BlockDeclaration {
-  /** CR 510.4: some blocking creature has first strike or double strike. */
-  readonly firstStrike?: boolean;
-}
-
-/** [player] CR 509.1, 101.4: each defending player declares blockers, in APNAP order; then the active player acts. */
-export function declareBlockers(state: TurnState, player: PlayerId, decl?: BlockDeclaration): TurnResult {
-  const firstStrike = optFlag(decl, "firstStrike");
+/**
+ * [player] CR 509.1, 101.4: each defending player declares blockers, in APNAP order; then the active player
+ * acts. The blocks themselves are the combat module's; `facts` come from the engine.
+ */
+export function declareBlockers(state: TurnState, player: PlayerId, facts?: EngineCombatFacts): TurnResult {
+  const firstStrike = optFlag(facts, "firstStrike");
   assertLive(state);
   const p = checkPlayer(state, player);
   const a = state.awaiting;
@@ -539,7 +574,9 @@ function fateOf(o: StackObject, player: PlayerId): "leftGame" | "ceasedToExist" 
 }
 
 /**
- * [engine] CR 800.4: a player leaves the game (lost, conceded). Their stack objects leave (800.4a), their
+ * [engine] CR 800.4: a player leaves the game (lost, conceded). If a removedFromStack event names the object
+ * that is resolving, the engine must stop applying its effect and just call finishResolution. Passes are kept
+ * (minus the leaver) unless the stack changed or the leaver held priority; then they start over. Their stack objects leave (800.4a), their
  * waiting triggers and extra turns vanish (800.4d, 800.4k), priority passes to the next player still in the
  * game and the passes start over (800.4a), a turn of theirs continues without an active player (800.4j), and
  * the last player standing wins (104.2a).

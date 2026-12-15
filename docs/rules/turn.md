@@ -53,27 +53,44 @@ their own turn is **800.4j**.
 ## Public API (`rules/turn/index.ts`)
 
 Every exported function throws only `TurnRuleError` (`rule` = CR number, or `""` for malformed input),
-whatever it is given: the state's shape is checked first, every argument is validated (whole non-negative
-counts, known enum values, seated player ids, plain-JSON payloads, ids like `__proto__` refused, records
-read with `Object.hasOwn`), and a fuzz test drives every function with garbage.
+whatever it is given. The one exception is `EngineCallbackError`, raised when an engine callback
+(`isTargetLegal`) itself throws, so engine bugs are never disguised as rule errors. Each call first runs a
+deep check of the state (seats distinct, every id seated, every count a whole non-negative number, pools with
+exactly W U B R G C, enums, phase/step consistent), then validates its arguments; records are read with
+`Object.hasOwn` and ids like `__proto__` are refused. A fuzz test drives the explicit list of exports with
+garbage, rich states (stack, resolving, waiting triggers, players gone, game over) and malformed states.
 
 **Player actions** act for one player and check that this player may act now. The engine calls them for a
-relayed message only after authenticating its sender, passing the sender as `player`:
-`passPriority`, `castCard` (timing read from the card with `castSpeedsOf`, so the speed never comes from the
-message), `castSpell` (timing supplied by the engine), `activateAbility`, `playLand`, `pushToStack` (owner
-always = controller), `declareAttackers`, `declareBlockers`, `submitTriggerOrder`.
+relayed message only after authenticating its sender, passing the sender as `player`. Their arguments are
+split: `Player…Action` is what the player sent (which card or permanent, targets, modes/X, defenders);
+`Engine…Facts` is what the engine supplies from its own card data and must never come from the message.
 
-**Engine functions** are the engine's own steps and must never take values from a relayed message:
-`createTurnState`, `startGame`, `advanceStep`, `resolveTop`, `finishResolution`, `putOnStack` (copies,
-storm, cascade, cast-without-paying during a resolution, for any player; owner trusted), `counterObject`,
+| Function                                 | Player sends                           | Engine supplies                                                                                            |
+| ---------------------------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `passPriority(s, p)`                     | —                                      | —                                                                                                          |
+| `castCard(s, p, action, facts)`          | `{ source, face, targets?, payload? }` | `{ card, owner?, asThoughFlash? }` (speed from `castSpeedsOf`)                                             |
+| `castSpell(s, p, action, facts)`         | `{ source, targets?, payload? }`       | `{ speed, name, owner?, oracleId?, splitSecond? }`                                                         |
+| `activateAbility(s, p, action, facts)`   | `{ source, targets?, payload? }`       | `{ kind: "mana" }` / `{ kind: "loyalty", name }` / `{ kind: "activated", speed, name, key?, maxPerTurn? }` |
+| `playLand(s, p, facts?)`                 | —                                      | `{ landsPerTurn? }` (0–20)                                                                                 |
+| `declareAttackers(s, p, action, facts?)` | `{ defenders }`                        | `{ firstStrike? }`                                                                                         |
+| `declareBlockers(s, p, facts?)`          | (blocks go to the combat module)       | `{ firstStrike? }`                                                                                         |
+| `submitTriggerOrder(s, p, ids)`          | trigger ids, bottom first              | —                                                                                                          |
+
+Mana abilities can never be loyalty abilities, and abilities without a per-turn limit leave no record, so one
+player's activations can't use up another's planeswalker.
+
+**Engine functions** are the engine's own steps and are never a player path: `createTurnState`,
+`startGame`, `advanceStep`, `resolveTop`, `finishResolution`, `pushToStack` (raw push for the priority
+holder, no timing or split-second checks), `putOnStack` (copies, storm, cascade, cast-without-paying during a
+resolution, for any player still in the game; the owner must be in the game too), `counterObject`,
 `queueTriggers`, `stackPendingTriggers`, `finishCleanup`, `eliminatePlayer`, and the effect hooks
 `addExtraTurn`, `addExtraPhases`, `addSkip`/`removeSkip`, `grantExtraLandDrop`, `setMaxHandSize`,
 `markAttacking`, `setCombatFirstStrike`, `addMana`, `spendMana`, `setManaRetention`.
 
-**Queries:** `canCastNow`, `canPlayLand`, `canActivate` (verdicts with CR numbers), `whoActs`,
-`triggerOrderNeeded`, `currentStep`, `currentPhase`, `isMainPhase`, `isPrecombatMain`, `apnapOrder`,
-`livingPlayers`, `isInGame`, `nextPlayerAfter`, `topOfStack`, `defendingPlayers`, `manaPool`, `manaTotal`,
-`castSpeedsOf`, `faceHasFlash`.
+**Queries:** `canCastNow`, `canPlayLand`, `canActivate(s, p, source, facts)` (verdicts with CR numbers),
+`whoActs`, `triggerOrderNeeded`, `currentStep`, `currentPhase`, `isMainPhase`, `isPrecombatMain`,
+`apnapOrder`, `livingPlayers`, `isInGame`, `nextPlayerAfter`, `topOfStack`, `defendingPlayers`, `manaPool`,
+`manaTotal`, `castSpeedsOf`, `faceHasFlash`.
 
 ## Engine loop
 
@@ -90,7 +107,10 @@ storm, cascade, cast-without-paying during a resolution, for any player; owner t
 4. **Cleanup.** Perform the discard and damage removal, queue triggers, then `finishCleanup`.
 5. **Leaving.** `eliminatePlayer` reports each removed stack object with its CR 800.4a fate: `leftGame`
    (a card the leaver owns), `ceasedToExist` (their abilities and copies), `exiled` (spells they controlled
-   but didn't own). If the leaver held priority, the next player in the game gets it and the passes start over.
+   but didn't own). If the event names the object that is resolving, the engine skips the rest of its effect
+   and calls `finishResolution`. Passes: if the leaver held priority, the next player in the game gets it and
+   the passes start over; if the stack changed, the passes start over; otherwise the passes so far are kept
+   (minus the leaver), so the remaining players don't have to pass again.
 
 ## Known gaps
 

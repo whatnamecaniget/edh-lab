@@ -28,3 +28,16 @@ export function enforce(v: Verdict): void {
 export function malformed(what: string): never {
   throw new TurnRuleError(`Malformed input: ${what}`, "");
 }
+
+/**
+ * An engine callback (TurnContext.isTargetLegal) threw. Passed through unchanged by the boundary guard so
+ * engine bugs are never disguised as rule errors; `cause` holds the original error.
+ */
+export class EngineCallbackError extends Error {
+  constructor(what: string, cause: unknown) {
+    super(`Engine callback ${what} threw: ${cause instanceof Error ? cause.message : String(cause)}`, {
+      cause,
+    });
+    this.name = "EngineCallbackError";
+  }
+}

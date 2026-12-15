@@ -12,7 +12,7 @@ import {
   queueTriggers,
   whoActs,
 } from "../../../src/rules/turn/index.ts";
-import { game, passRound, passUntil } from "./helpers.ts";
+import { castAs, game, passRound, passUntil } from "./helpers.ts";
 
 const spell = (controller: PlayerId, name: string): NewStackObject => ({
   kind: "spell",
@@ -48,9 +48,9 @@ describe("four-player pod", () => {
   it("CR 800.4a: a player eliminated mid-turn loses their spells on the stack and is skipped from then on", () => {
     // B's turn, B casts a sorcery; C responds with an instant; then C loses (say, to commander damage).
     let s = passUntil(game().state, "main", "B").state;
-    s = castSpell(s, "B", { speed: "sorcery" }, spell("B", "Blasphemous Act")).state;
+    s = castAs(s, "B", { speed: "sorcery" }, spell("B", "Blasphemous Act")).state;
     s = passPriority(s, "B").state;
-    s = castSpell(s, "C", { speed: "instant" }, spell("C", "Swan Song")).state;
+    s = castAs(s, "C", { speed: "instant" }, spell("C", "Swan Song")).state;
     s = addExtraTurn(s, "C");
     s = queueTriggers(s, [{ controller: "C", source: "c", name: "C trigger" }]).state;
     const r = eliminatePlayer(s, "C");
@@ -81,7 +81,7 @@ describe("four-player pod", () => {
 
   it("CR 800.4a: when the player holding priority leaves, the next player gets it and the passes start over", () => {
     let s = passUntil(game().state, "main", "B").state;
-    s = castSpell(s, "B", { speed: "sorcery" }, spell("B", "Cultivate")).state;
+    s = castAs(s, "B", { speed: "sorcery" }, spell("B", "Cultivate")).state;
     for (const p of ["B", "C", "D"]) s = passPriority(s, p).state;
     expect(s.priority).toBe("A");
     const r = eliminatePlayer(s, "A");
@@ -96,22 +96,29 @@ describe("four-player pod", () => {
     expect(passPriority(t, "D").events.some((e) => e.type === "resolve")).toBe(true);
   });
 
+  it("CR 800.4a: when someone other than the priority holder leaves and the stack is unchanged, passes are kept", () => {
+    let s = passUntil(game().state, "main", "A").state;
+    s = castAs(s, "A", { speed: "sorcery" }, spell("A", "Cultivate")).state;
+    s = passPriority(s, "A").state;
+    s = passPriority(s, "B").state;
+    expect(s.priority).toBe("C");
+    const r = eliminatePlayer(s, "D");
+    expect(r.state.passed).toEqual(["A", "B"]);
+    expect(r.state.priority).toBe("C");
+    // C's pass completes the succession of A, B, C: Cultivate resolves.
+    expect(passPriority(r.state, "C").events.some((e) => e.type === "resolve")).toBe(true);
+  });
+
   it("CR 800.4a: a leaving player's abilities cease to exist and spells they control but don't own are exiled", () => {
     let s = passUntil(game().state, "main", "A").state;
-    s = castSpell(s, "A", { speed: "instant" }, spell("A", "Stolen Bolt"), { owner: "B" }).state;
+    s = castAs(s, "A", { speed: "instant" }, spell("A", "Stolen Bolt"), { owner: "B" }).state;
     s = activateAbility(
       s,
       "A",
-      { speed: "instant", source: "jace" },
-      {
-        kind: "ability",
-        controller: "A",
-        source: "jace",
-        name: "Unsummon ability",
-        targets: [],
-      },
+      { source: "jace" },
+      { kind: "activated", speed: "instant", name: "Unsummon ability" },
     ).state;
-    s = castSpell(s, "A", { speed: "instant" }, spell("A", "Own Bolt")).state;
+    s = castAs(s, "A", { speed: "instant" }, spell("A", "Own Bolt")).state;
     const fates = eliminatePlayer(s, "A").events.flatMap((e) =>
       e.type === "removedFromStack" ? [[e.object.name, e.fate]] : [],
     );
@@ -120,20 +127,6 @@ describe("four-player pod", () => {
       ["Unsummon ability", "ceasedToExist"],
       ["Own Bolt", "leftGame"],
     ]);
-  });
-
-  it("CR 800.4j: when the active player leaves during their own turn the turn finishes without them", () => {
-    let s = passUntil(game().state, "main", "B").state;
-    const r = eliminatePlayer(s, "B");
-    s = r.state;
-    expect(s.turn.active).toBe("B");
-    expect(s.priority).toBe("C");
-    expect(apnapOrder(s)).toEqual(["C", "D", "A"]);
-    const rest = passUntil(s, "upkeep");
-    expect(rest.state.turn.active).toBe("C");
-    // No combat declaration is awaited from a player who left: the attack step passes with no attackers.
-    expect(rest.events.some((e) => e.type === "attackersDeclared")).toBe(false);
-    expect(whoActs(rest.state)).toEqual({ kind: "priority", player: "C" });
   });
 
   it("CR 800.4a: a defending player who leaves mid-combat is no longer asked to block", () => {

@@ -3,6 +3,7 @@
  * in turn order with extra turns and skips (CR 500.7–500.11, 103.8), and the data hooks effects use.
  */
 import { createRng } from "../../sim/rng.ts";
+import { NORMAL_PHASES, PHASE_STEPS, PHASES, SKIP_TARGETS } from "./constants.ts";
 import { malformed, TurnRuleError } from "./errors.ts";
 import { emptyManaPools } from "./mana.ts";
 import { firstToAct, inApnapOrder, isInGame, nextPlayerAfter } from "./order.ts";
@@ -22,24 +23,6 @@ import type {
   TurnState,
 } from "./types.ts";
 import { checkCount, checkCtx, checkId, checkPlayer, checkStringArray, isRecord, own } from "./validate.ts";
-
-/** CR 500.1, 501–514: the steps of each phase, in order. */
-export const PHASE_STEPS: Readonly<Record<PhaseKind, readonly StepKind[]>> = {
-  beginning: ["untap", "upkeep", "draw"],
-  main: ["main"],
-  combat: [
-    "beginCombat",
-    "declareAttackers",
-    "declareBlockers",
-    "firstStrikeDamage",
-    "combatDamage",
-    "endCombat",
-  ],
-  ending: ["end", "cleanup"],
-};
-
-/** CR 500.1: the normal phases of a turn. */
-export const NORMAL_PHASES: readonly PhaseKind[] = ["beginning", "main", "combat", "main", "ending"];
 
 export interface CreateTurnStateOptions {
   /** Seats in clockwise order; turn order follows it (CR 103.1). 2–8 distinct ids. */
@@ -542,7 +525,4 @@ export function setCombatFirstStrike(state: TurnState, firstStrike: boolean): Tu
   return withTurn(state, { combat: { ...combat, firstStrike } });
 }
 
-const PHASES: readonly PhaseKind[] = ["beginning", "main", "combat", "ending"];
-const SKIP_TARGETS: readonly SkipTarget[] = [...PHASES, ...Object.values(PHASE_STEPS).flat(), "turn"];
-
-export { givePriority, newId, withTurn };
+export { givePriority, NORMAL_PHASES, newId, PHASE_STEPS, withTurn };

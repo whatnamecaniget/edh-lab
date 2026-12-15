@@ -1,37 +1,23 @@
 /**
- * Boundary guards: every public function checks the state's shape first and turns any unexpected failure into a
- * TurnRuleError, so a malformed relay message can never surface as a TypeError.
+ * Boundary guards: every public function first checks that its state argument is a well-formed TurnState
+ * (deep shape check), then runs. Arguments are validated inside each function, so any input throws a
+ * TurnRuleError. Nothing is caught here: an engine callback's error surfaces as EngineCallbackError and any
+ * other error is a bug in this module, never disguised as a rule error.
  */
-import { TurnRuleError } from "./errors.ts";
 import type { TurnState } from "./types.ts";
 import { assertState } from "./validate.ts";
 
-function rethrow(e: unknown): never {
-  if (e instanceof TurnRuleError) throw e;
-  throw new TurnRuleError(`Malformed input (${e instanceof Error ? e.message : String(e)})`, "");
-}
-
-/** Wraps a function so it throws only TurnRuleError. */
+/** Plain functions validate their own arguments; kept as a marker of the public boundary. */
 export function guard<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
-  return (...args: A): R => {
-    try {
-      return fn(...args);
-    } catch (e) {
-      return rethrow(e);
-    }
-  };
+  return fn;
 }
 
-/** Like guard, and checks the first argument is a TurnState. */
+/** Checks the first argument is a well-formed TurnState, then calls fn. */
 export function guardState<A extends unknown[], R>(
   fn: (state: TurnState, ...args: A) => R,
 ): (state: TurnState, ...args: A) => R {
   return (state: TurnState, ...args: A): R => {
-    try {
-      assertState(state);
-      return fn(state, ...args);
-    } catch (e) {
-      return rethrow(e);
-    }
+    assertState(state);
+    return fn(state, ...args);
   };
 }

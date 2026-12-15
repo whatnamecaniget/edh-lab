@@ -203,7 +203,7 @@ describe("combat steps", () => {
 
   it("CR 510.4: first strike adds a first combat damage step before the regular one", () => {
     const s = toAttack();
-    const atk = passRound(declareAttackers(s, "A", { defenders: ["B"], firstStrike: true }).state).state;
+    const atk = passRound(declareAttackers(s, "A", { defenders: ["B"] }, { firstStrike: true }).state).state;
     const blk = declareBlockers(atk, "B").state;
     const first = passRound(blk);
     expect(first.state.turn.step).toBe("firstStrikeDamage");

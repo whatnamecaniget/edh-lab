@@ -89,32 +89,25 @@ describe("timing of real cards", () => {
 
 describe("castCard reads timing from the card, not from the player", () => {
   const onBsTurn = () => passPriority(passUntil(game().state, "upkeep", "B").state, "B").state; // C has priority
-  const input = (name: string) => ({
-    kind: "spell" as const,
-    controller: "C",
-    source: "c-card",
-    name,
-    targets: [],
-  });
+  const act = (face: number | string) => ({ source: "c-card", face, speed: "instant" }) as never;
 
   it("CR 307.1: a sorcery can't be cast on another turn, whatever the message claims", () => {
-    expect(() => castCard(onBsTurn(), "C", F.cultivate, 0, input("Cultivate"))).toThrow(/307.1/);
+    expect(() => castCard(onBsTurn(), "C", act(0), { card: F.cultivate })).toThrow(/307.1/);
   });
 
   it("CR 117.1a, 702.8a: instants and flash faces can; an engine-granted flash effect lets the sorcery through", () => {
-    expect(castCard(onBsTurn(), "C", F.lightningBolt, 0, input("Lightning Bolt")).state.stack).toHaveLength(
-      1,
-    );
+    const bolt = castCard(onBsTurn(), "C", act(0), { card: F.lightningBolt });
+    expect(bolt.state.stack[0]).toMatchObject({ name: "Lightning Bolt", controller: "C", owner: "C" });
     expect(
-      castCard(onBsTurn(), "C", F.brazenBorrower, "Petty Theft", input("Petty Theft")).state.stack,
+      castCard(onBsTurn(), "C", act("Petty Theft"), { card: F.brazenBorrower }).state.stack,
     ).toHaveLength(1);
-    const flashed = castCard(onBsTurn(), "C", F.cultivate, 0, input("Cultivate"), { asThoughFlash: true });
+    const flashed = castCard(onBsTurn(), "C", act(0), { card: F.cultivate, asThoughFlash: true });
     expect(flashed.state.stack).toHaveLength(1);
   });
 
-  it("CR 305.1: a land face is played, never cast", () => {
-    expect(() => castCard(onBsTurn(), "C", F.commandTower, 0, input("Command Tower"))).toThrow(/305.1/);
-    expect(() => castCard(onBsTurn(), "C", F.lightningBolt, 3, input("x"))).toThrow(/709.3/);
+  it("CR 305.9: a land face can only be played, never cast", () => {
+    expect(() => castCard(onBsTurn(), "C", act(0), { card: F.commandTower })).toThrow(/305.9/);
+    expect(() => castCard(onBsTurn(), "C", act(3), { card: F.lightningBolt })).toThrow(/709.3/);
   });
 });
 

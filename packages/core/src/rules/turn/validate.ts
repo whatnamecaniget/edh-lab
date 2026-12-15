@@ -3,7 +3,8 @@
  * so nothing is trusted: bad shapes become TurnRuleError, never TypeError, and no input can create mana,
  * corrupt JSON (NaN, Infinity) or reach Object.prototype through a player id.
  */
-import { malformed, TurnRuleError } from "./errors.ts";
+import { PHASE_STEPS, PHASES, SKIP_TARGETS } from "./constants.ts";
+import { EngineCallbackError, malformed, TurnRuleError } from "./errors.ts";
 import type {
   JsonValue,
   ManaAmounts,
@@ -31,9 +32,9 @@ export function own<T>(rec: Readonly<Record<string, T>>, key: string): T | undef
 }
 
 /** A whole, finite, non-negative number (at most a million). */
-export function checkCount(x: unknown, what: string, min = 0): number {
-  if (typeof x !== "number" || !Number.isInteger(x) || x < min || x > MAX_COUNT)
-    malformed(`${what} must be a whole number from ${min} to ${MAX_COUNT}`);
+export function checkCount(x: unknown, what: string, min = 0, max = MAX_COUNT): number {
+  if (typeof x !== "number" || !Number.isInteger(x) || x < min || x > max)
+    malformed(`${what} must be a whole number from ${min} to ${max}`);
   return x;
 }
 
@@ -104,7 +105,7 @@ function checkJson(x: unknown, depth: number): JsonValue {
   return malformed("payload must be plain JSON");
 }
 
-function checkPayload(x: unknown, depth = 0): { readonly [k: string]: JsonValue } {
+export function checkPayload(x: unknown, depth = 0): { readonly [k: string]: JsonValue } {
   if (!isRecord(x)) malformed("payload must be an object");
   const out: Record<string, JsonValue> = {};
   for (const k of Object.keys(x)) {
@@ -170,62 +171,158 @@ export function checkCtx(x: unknown): TurnContext {
   if (x.isTargetLegal !== undefined) {
     if (typeof x.isTargetLegal !== "function") malformed("isTargetLegal must be a function");
     const fn = x.isTargetLegal as TurnContext["isTargetLegal"] & {};
-    out.isTargetLegal = (t, o) => fn(t, o) === true;
+    out.isTargetLegal = (t, o) => {
+      try {
+        return fn(t, o) === true;
+      } catch (e) {
+        throw new EngineCallbackError("isTargetLegal", e);
+      }
+    };
   }
   return out;
 }
 
-const arr = (x: unknown): boolean => Array.isArray(x);
-const rec = (x: unknown): boolean => isRecord(x);
-const str = (x: unknown): boolean => typeof x === "string";
-const num = (x: unknown): boolean => typeof x === "number" && Number.isFinite(x);
+// ---------------------------------------------------------------------------------------------------------
+// Deep TurnState check: the relay may hand us anything shaped like a state.
 
-/** Shallow structural check of a TurnState (the relay may hand us anything). */
+function bad(what: string): never {
+  return malformed(`turn state: ${what}`);
+}
+
+function seatIn(seats: readonly string[], x: unknown, what: string): string {
+  if (typeof x !== "string" || !seats.includes(x)) bad(`${what} must be a seat id`);
+  return x;
+}
+
+function seatList(seats: readonly string[], x: unknown, what: string): void {
+  if (!Array.isArray(x)) bad(`${what} must be a list`);
+  for (const p of x) seatIn(seats, p, what);
+  if (new Set(x).size !== x.length) bad(`${what} has duplicates`);
+}
+
+function recordOf(x: unknown, what: string, key: (k: string) => void, val: (v: unknown) => void): void {
+  if (!isRecord(x) || (Object.getPrototypeOf(x) !== Object.prototype && Object.getPrototypeOf(x) !== null))
+    bad(`${what} must be a plain object`);
+  for (const k of Object.keys(x)) {
+    key(k);
+    val(x[k]);
+  }
+}
+
+function count(x: unknown, what: string, min = 0): void {
+  if (typeof x !== "number" || !Number.isInteger(x) || x < min || x > MAX_COUNT)
+    bad(`${what} must be a whole number`);
+}
+
+function stackObject(seats: readonly string[], x: unknown, what: string): void {
+  if (!isRecord(x)) bad(`${what} must be an object`);
+  checkId(x.id, `${what} id`);
+  const clean = checkStackInput(x);
+  seatIn(seats, clean.controller, `${what} controller`);
+  seatIn(seats, x.owner, `${what} owner`);
+}
+
+/** Deep structural check of a TurnState: every id, count, enum and nested record. */
 export function assertState(x: unknown): asserts x is TurnState {
-  if (!isRecord(x) || x.v !== 1) malformed("not a turn state (v: 1)");
+  if (!isRecord(x) || x.v !== 1) bad("not a turn state (v: 1)");
+  if (!Array.isArray(x.seats) || x.seats.length < 2 || x.seats.length > 16)
+    bad("seats must list 2 to 16 players");
+  const seats = x.seats.map((s, i) => checkId(s, `seat ${i}`));
+  if (new Set(seats).size !== seats.length) bad("seats must be distinct");
+  const seatKey = (k: string) => seatIn(seats, k, "record key");
+  seatIn(seats, x.startingPlayer, "startingPlayer");
+  seatList(seats, x.eliminated, "eliminated");
+  if (typeof x.gameOver !== "boolean") bad("gameOver must be true or false");
+  if (x.winner !== null) seatIn(seats, x.winner, "winner");
+  if (x.lastNaturalTurn !== null) seatIn(seats, x.lastNaturalTurn, "lastNaturalTurn");
+  recordOf(x.turnsTaken, "turnsTaken", seatKey, (v) => count(v, "turns taken"));
+  if (x.priority !== null) seatIn(seats, x.priority, "priority");
+  seatList(seats, x.passed, "passed");
+  if (!Array.isArray(x.stack) || x.stack.length > 1000) bad("stack must be a list");
+  x.stack.forEach((o, i) => {
+    stackObject(seats, o, `stack[${i}]`);
+  });
+  if (!Array.isArray(x.pendingTriggers) || x.pendingTriggers.length > 1000)
+    bad("pendingTriggers must be a list");
+  for (const t of x.pendingTriggers) {
+    if (!isRecord(t)) bad("trigger must be an object");
+    checkId(t.id, "trigger id");
+    seatIn(seats, checkTriggerInput(t).controller, "trigger controller");
+  }
+  recordOf(x.triggerOrders, "triggerOrders", seatKey, (v) => checkStringArray(v, "trigger order"));
+  const a = x.awaiting;
+  if (a !== null) {
+    if (!isRecord(a)) bad("awaiting must be an object or null");
+    if (a.kind === "declareAttackers" || a.kind === "cleanup") seatIn(seats, a.player, "awaiting player");
+    else if (a.kind === "declareBlockers") seatList(seats, a.players, "awaiting players");
+    else if (a.kind === "resolving") {
+      stackObject(seats, a.object, "resolving object");
+      if (typeof a.fizzled !== "boolean") bad("fizzled must be true or false");
+    } else bad("unknown awaiting kind");
+    if (a.kind === "cleanup") {
+      if (a.maxHandSize !== null) count(a.maxHandSize, "maxHandSize");
+      if (a.discard !== null) count(a.discard, "discard");
+    }
+  }
+  if (!Array.isArray(x.extraTurns) || x.extraTurns.length > 1000) bad("extraTurns must be a list");
+  for (const e of x.extraTurns) {
+    if (!isRecord(e)) bad("extra turn must be an object");
+    checkId(e.id, "extra turn id");
+    seatIn(seats, e.player, "extra turn player");
+    if (e.source !== undefined && typeof e.source !== "string") bad("extra turn source must be a string");
+  }
+  if (!Array.isArray(x.skips) || x.skips.length > 1000) bad("skips must be a list");
+  for (const k of x.skips) {
+    if (!isRecord(k)) bad("skip must be an object");
+    checkId(k.id, "skip id");
+    seatIn(seats, k.player, "skip player");
+    if (!(SKIP_TARGETS as readonly unknown[]).includes(k.what)) bad("unknown skip target");
+    if (k.uses !== "always") count(k.uses, "skip uses", 1);
+    if (k.source !== undefined && typeof k.source !== "string") bad("skip source must be a string");
+  }
+  recordOf(x.manaPools, "manaPools", seatKey, (pool) => {
+    if (!isRecord(pool)) bad("a mana pool must be an object");
+    for (const s of MANA_KEYS) count(pool[s], `mana ${s}`);
+    if (Object.keys(pool).length !== MANA_KEYS.length) bad("a mana pool has unknown symbols");
+  });
+  recordOf(x.manaRetention, "manaRetention", seatKey, (r) => {
+    if (typeof r !== "string" || r.length > 6) bad("mana retention must be a short string");
+  });
+  recordOf(x.maxHandSize, "maxHandSize", seatKey, (n) => {
+    if (n !== null) count(n, "max hand size");
+  });
+  count(x.nextId, "nextId", 1);
+  const o = x.options;
+  if (!isRecord(o)) bad("options must be an object");
+  if (o.firstDraw !== "auto" && o.firstDraw !== "startingPlayerSkips" && o.firstDraw !== "nobodySkips")
+    bad("unknown firstDraw");
+  count(o.defaultMaxHandSize, "defaultMaxHandSize");
   const t = x.turn;
-  const ok =
-    Array.isArray(x.seats) &&
-    x.seats.length >= 2 &&
-    x.seats.every(str) &&
-    str(x.startingPlayer) &&
-    Array.isArray(x.eliminated) &&
-    x.eliminated.every(str) &&
-    typeof x.gameOver === "boolean" &&
-    (x.winner === null || str(x.winner)) &&
-    (x.lastNaturalTurn === null || str(x.lastNaturalTurn)) &&
-    rec(x.turnsTaken) &&
-    (x.priority === null || str(x.priority)) &&
-    Array.isArray(x.passed) &&
-    x.passed.every(str) &&
-    Array.isArray(x.stack) &&
-    x.stack.every(rec) &&
-    Array.isArray(x.pendingTriggers) &&
-    x.pendingTriggers.every(rec) &&
-    rec(x.triggerOrders) &&
-    (x.awaiting === null || (rec(x.awaiting) && str((x.awaiting as Record<string, unknown>).kind))) &&
-    Array.isArray(x.extraTurns) &&
-    x.extraTurns.every(rec) &&
-    Array.isArray(x.skips) &&
-    x.skips.every(rec) &&
-    rec(x.manaPools) &&
-    rec(x.manaRetention) &&
-    rec(x.maxHandSize) &&
-    num(x.nextId) &&
-    rec(x.options) &&
-    isRecord(t) &&
-    num(t.number) &&
-    str(t.active) &&
-    typeof t.extra === "boolean" &&
-    Array.isArray(t.phases) &&
-    t.phases.every(str) &&
-    num(t.phaseIndex) &&
-    str(t.step) &&
-    rec(t.landsPlayed) &&
-    rec(t.extraLandDrops) &&
-    rec(t.spellsCast) &&
-    rec(t.activations) &&
-    (t.combat === null || (rec(t.combat) && arr((t.combat as Record<string, unknown>).defenders))) &&
-    num(t.cleanupCount);
-  if (!ok) malformed("turn state has the wrong shape");
+  if (!isRecord(t)) bad("turn must be an object");
+  count(t.number, "turn number");
+  seatIn(seats, t.active, "active player");
+  if (typeof t.extra !== "boolean") bad("extra must be true or false");
+  if (!Array.isArray(t.phases) || t.phases.length < 1 || t.phases.length > 60) bad("phases must be a list");
+  for (const p of t.phases) if (!(PHASES as readonly unknown[]).includes(p)) bad("unknown phase");
+  count(t.phaseIndex, "phaseIndex");
+  const phase = t.phases[t.phaseIndex as number] as keyof typeof PHASE_STEPS | undefined;
+  if (phase === undefined) bad("phaseIndex is out of range");
+  if (!(PHASE_STEPS[phase] as readonly unknown[]).includes(t.step)) bad("step doesn't belong to the phase");
+  for (const key of ["landsPlayed", "extraLandDrops", "spellsCast"] as const)
+    recordOf(t[key], key, seatKey, (n) => count(n, key));
+  recordOf(
+    t.activations,
+    "activations",
+    (k) => {
+      if (k.length > 500) bad("activation key too long");
+    },
+    (n) => count(n, "activations"),
+  );
+  const c = t.combat;
+  if (c !== null) {
+    if (!isRecord(c) || typeof c.attackers !== "boolean" || typeof c.firstStrike !== "boolean")
+      bad("bad combat");
+    seatList(seats, c.defenders, "defenders");
+  }
+  count(t.cleanupCount, "cleanupCount");
 }

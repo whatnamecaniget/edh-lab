@@ -4,6 +4,7 @@ import {
   activateAbility,
   castSpell,
   counterObject,
+  eliminatePlayer,
   finishResolution,
   passPriority,
   playLand,
@@ -17,7 +18,7 @@ import {
   triggerOrderNeeded,
   whoActs,
 } from "../../../src/rules/turn/index.ts";
-import { game, passRound, passUntil } from "./helpers.ts";
+import { castAs, game, passRound, passUntil } from "./helpers.ts";
 
 const spell = (controller: PlayerId, name: string, extra: Partial<NewStackObject> = {}): NewStackObject => ({
   kind: "spell",
@@ -32,18 +33,18 @@ const mainA = (): TurnState => passUntil(game().state, "main", "A").state;
 
 describe("priority and the stack", () => {
   it("CR 117.3c: a player who casts a spell receives priority again", () => {
-    const r = castSpell(mainA(), "A", { speed: "sorcery" }, spell("A", "Cultivate"));
+    const r = castAs(mainA(), "A", { speed: "sorcery" }, spell("A", "Cultivate"));
     expect(r.state.priority).toBe("A");
     expect(r.state.stack.map((o) => o.name)).toEqual(["Cultivate"]);
     expect(r.events[0]).toMatchObject({ type: "pushed" });
   });
 
   it("CR 405.5, 117.4, 608.1: responding with an instant; the stack resolves last in, first out", () => {
-    let s = castSpell(mainA(), "A", { speed: "sorcery" }, spell("A", "Rampant Growth")).state;
+    let s = castAs(mainA(), "A", { speed: "sorcery" }, spell("A", "Rampant Growth")).state;
     s = passPriority(s, "A").state;
     expect(s.priority).toBe("B");
     const target = s.stack[0]?.id as string;
-    s = castSpell(
+    s = castAs(
       s,
       "B",
       { speed: "instant" },
@@ -94,11 +95,13 @@ describe("priority and the stack", () => {
     const done = finishResolution(s);
     expect(done.state.priority).toBe("A");
     expect(done.state.stack).toHaveLength(2);
-    expect(() => putOnStack(done.state, spell("Z", "x"))).toThrow(/800.4b/);
+    const gone = eliminatePlayer(done.state, "D").state;
+    expect(() => putOnStack(gone, spell("D", "x"))).toThrow(/800.4b/);
+    expect(() => putOnStack(gone, { ...spell("B", "x"), owner: "D" })).toThrow(/800.4a/);
   });
 
   it("CR 608.2b: a fizzled object also waits for finishResolution before anyone gets priority", () => {
-    const s = castSpell(
+    const s = castAs(
       mainA(),
       "A",
       { speed: "instant" },
@@ -110,17 +113,27 @@ describe("priority and the stack", () => {
     expect(finishResolution(r.state).state.priority).toBe("A");
   });
 
-  it("CR 108.3, 405.4: a player-side push can't choose an owner; the engine can for a stolen card", () => {
-    const pushed = pushToStack(mainA(), { ...spell("A", "Bolt"), owner: "C" });
-    expect(pushed.state.stack[0]?.owner).toBe("A");
-    const stolen = castSpell(mainA(), "A", { speed: "instant" }, spell("A", "Bolt"), { owner: "C" });
+  it("CR 112.2: the owner comes from the engine's facts, never from the player's action", () => {
+    const action = { source: "bolt-card", owner: "C" } as never;
+    const own = castSpell(mainA(), "A", action, { speed: "instant", name: "Bolt" });
+    expect(own.state.stack[0]?.owner).toBe("A");
+    const stolen = castSpell(
+      mainA(),
+      "A",
+      { source: "bolt-card" },
+      { speed: "instant", name: "Bolt", owner: "C" },
+    );
     expect(stolen.state.stack[0]?.owner).toBe("C");
+    const gone = eliminatePlayer(mainA(), "C").state;
+    expect(() =>
+      castSpell(gone, "A", { source: "x" }, { speed: "instant", name: "Bolt", owner: "C" }),
+    ).toThrow(/800.4a/);
   });
 
   it("CR 117.4: activating a mana ability is an action, so it restarts the passes", () => {
     let s = passPriority(mainA(), "A").state;
     expect(s.passed).toEqual(["A"]);
-    s = activateAbility(s, "B", { speed: "instant", mana: true, source: "sol-ring" }, null).state;
+    s = activateAbility(s, "B", { source: "sol-ring" }, { kind: "mana" }).state;
     expect(s.passed).toEqual([]);
     expect(s.priority).toBe("B");
   });
@@ -129,7 +142,7 @@ describe("priority and the stack", () => {
     let s = mainA();
     s = passPriority(s, "A").state;
     s = passPriority(s, "B").state;
-    s = castSpell(s, "C", { speed: "instant" }, spell("C", "Lightning Bolt")).state;
+    s = castAs(s, "C", { speed: "instant" }, spell("C", "Lightning Bolt")).state;
     expect(s.passed).toEqual([]);
     s = passPriority(s, "C").state;
     s = passPriority(s, "D").state;
@@ -141,7 +154,7 @@ describe("priority and the stack", () => {
   });
 
   it("CR 608.2b: a spell whose every target is illegal doesn't resolve", () => {
-    let s = castSpell(
+    let s = castAs(
       mainA(),
       "A",
       { speed: "sorcery" },
@@ -155,7 +168,7 @@ describe("priority and the stack", () => {
   });
 
   it("CR 608.2b: with some targets still legal the spell resolves and reports the illegal ones", () => {
-    const s = castSpell(
+    const s = castAs(
       mainA(),
       "A",
       { speed: "sorcery" },
@@ -173,7 +186,7 @@ describe("priority and the stack", () => {
   it("CR 117.5, 603.3: nobody can act while triggered abilities wait to be put on the stack", () => {
     const s = queueTriggers(mainA(), [{ controller: "B", source: "rhystic", name: "Rhystic Study" }]).state;
     expect(() => passPriority(s, "A")).toThrow(/trigger/);
-    expect(() => castSpell(s, "A", { speed: "instant" }, spell("A", "Bolt"))).toThrow(/trigger/);
+    expect(() => castAs(s, "A", { speed: "instant" }, spell("A", "Bolt"))).toThrow(/trigger/);
     const r = stackPendingTriggers(s);
     expect(r.state.stack[0]).toMatchObject({ kind: "ability", abilityKind: "triggered", controller: "B" });
     expect(r.state.priority).toBe("A");
@@ -246,7 +259,7 @@ describe("priority and the stack", () => {
 
   it("CR 605.3b: a mana ability doesn't use the stack and keeps priority where it was", () => {
     const s = mainA();
-    const r = activateAbility(s, "A", { speed: "instant", mana: true, source: "sol-ring" }, null);
+    const r = activateAbility(s, "A", { source: "sol-ring" }, { kind: "mana" });
     expect(r.state.stack).toEqual([]);
     expect(r.state.priority).toBe("A");
   });
@@ -257,6 +270,22 @@ describe("priority and the stack", () => {
     expect(r.state.stack).toEqual([]);
     expect(r.state.priority).toBe("A");
     expect(r.state.turn.landsPlayed.A).toBe(1);
+  });
+
+  it("CR 702.61a: no player can cast over a split-second spell (the engine-only raw push is not a player path)", () => {
+    let s = castAs(
+      mainA(),
+      "A",
+      { speed: "instant" },
+      { ...spell("A", "Krosan Grip"), splitSecond: true },
+    ).state;
+    s = passPriority(s, "A").state;
+    expect(() => castSpell(s, "B", { source: "b-bolt" }, { speed: "instant", name: "Bolt" })).toThrow(
+      /702.61a/,
+    );
+    expect(() =>
+      activateAbility(s, "B", { source: "b-x" }, { kind: "activated", speed: "instant", name: "X" }),
+    ).toThrow(/702.61a/);
   });
 
   it("CR 405.1: pushToStack refuses a player without priority", () => {

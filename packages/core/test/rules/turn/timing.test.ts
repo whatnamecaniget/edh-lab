@@ -10,8 +10,9 @@ import {
   passPriority,
   playLand,
   pushToStack,
+  TurnRuleError,
 } from "../../../src/rules/turn/index.ts";
-import { game, nextTurnStep, passRound, passUntil } from "./helpers.ts";
+import { castAs, game, nextTurnStep, passRound, passUntil } from "./helpers.ts";
 
 const at = (step: TurnState["turn"]["step"], player = "A"): TurnState =>
   passUntil(game().state, step, player).state;
@@ -25,7 +26,7 @@ describe("casting timing", () => {
     expect(canCastNow(at("upkeep", "B"), "A", sorcery)).toMatchObject({ ok: false, rule: "117.1" });
     expect(canCastNow(at("upkeep"), "A", sorcery)).toMatchObject({ ok: false, rule: "307.1" });
     expect(canCastNow(at("beginCombat"), "A", sorcery)).toMatchObject({ ok: false, rule: "307.1" });
-    const withStack = castSpell(main, "A", instant, {
+    const withStack = castAs(main, "A", instant, {
       kind: "spell",
       controller: "A",
       source: "x",
@@ -75,14 +76,14 @@ describe("casting timing", () => {
     }).state;
     s = passPriority(s, "A").state;
     expect(canCastNow(s, "B", instant)).toMatchObject({ ok: false, rule: "702.61a" });
-    expect(canActivate(s, "B", { speed: "instant", source: "x" })).toMatchObject({
+    expect(canActivate(s, "B", "x", { kind: "activated", speed: "instant", name: "X" })).toMatchObject({
       ok: false,
       rule: "702.61a",
     });
     // CR 702.61b: mana abilities still work.
-    expect(canActivate(s, "B", { speed: "instant", mana: true, source: "x" })).toEqual({ ok: true });
+    expect(canActivate(s, "B", "x", { kind: "mana" })).toEqual({ ok: true });
     expect(() =>
-      castSpell(s, "B", instant, { kind: "spell", controller: "B", source: "y", name: "Bolt", targets: [] }),
+      castAs(s, "B", instant, { kind: "spell", controller: "B", source: "y", name: "Bolt", targets: [] }),
     ).toThrow(/702.61a/);
   });
 });
@@ -101,7 +102,7 @@ describe("land drops", () => {
     let s = at("main", "B");
     s = passPriority(s, "B").state;
     expect(canPlayLand(s, "C")).toMatchObject({ ok: false, rule: "305.1" });
-    const withStack = castSpell(at("main"), "A", instant, {
+    const withStack = castAs(at("main"), "A", instant, {
       kind: "spell",
       controller: "A",
       source: "x",
@@ -130,46 +131,57 @@ describe("land drops", () => {
 });
 
 describe("activated abilities", () => {
+  const sorc = { kind: "activated", speed: "sorcery", name: "Equip" } as const;
   it("CR 602.5d: 'activate only as a sorcery' follows sorcery timing", () => {
-    expect(canActivate(at("main"), "A", { speed: "sorcery", source: "equip" })).toEqual({ ok: true });
-    expect(canActivate(at("upkeep"), "A", { speed: "sorcery", source: "equip" })).toMatchObject({
-      ok: false,
+    expect(canActivate(at("main"), "A", "equip", sorc)).toEqual({ ok: true });
+    expect(canActivate(at("upkeep"), "A", "equip", sorc)).toMatchObject({ ok: false, rule: "602.5d" });
+    expect(
+      canActivate(at("upkeep"), "A", "fetch", { kind: "activated", speed: "instant", name: "Fetch" }),
+    ).toEqual({
+      ok: true,
     });
-    expect(canActivate(at("upkeep"), "A", { speed: "instant", source: "fetch" })).toEqual({ ok: true });
   });
 
   it("CR 606.3: one loyalty ability per planeswalker per turn, at sorcery speed", () => {
     let s = at("main");
-    const loyalty = { speed: "sorcery", loyalty: true, source: "jace" } as const;
-    expect(canActivate(s, "A", loyalty)).toEqual({ ok: true });
-    s = activateAbility(s, "A", loyalty, {
+    const loyalty = { kind: "loyalty", name: "Brainstorm" } as const;
+    expect(canActivate(s, "A", "jace", loyalty)).toEqual({ ok: true });
+    s = activateAbility(s, "A", { source: "jace" }, loyalty).state;
+    expect(s.stack[0]).toMatchObject({
       kind: "ability",
       abilityKind: "activated",
       controller: "A",
-      source: "jace",
       name: "Brainstorm",
-      targets: [],
-    }).state;
+    });
     s = passRound(s).state;
     expect(s.stack).toEqual([]);
-    expect(canActivate(s, "A", loyalty)).toMatchObject({ ok: false, rule: "606.3" });
-    expect(canActivate(s, "A", { ...loyalty, source: "teferi" })).toEqual({ ok: true });
+    expect(canActivate(s, "A", "jace", loyalty)).toMatchObject({ ok: false, rule: "606.3" });
+    expect(canActivate(s, "A", "teferi", loyalty)).toEqual({ ok: true });
     s = nextTurnStep(s, "A", "main").state;
-    expect(canActivate(s, "A", loyalty)).toEqual({ ok: true });
+    expect(canActivate(s, "A", "jace", loyalty)).toEqual({ ok: true });
   });
 
   it("CR 602.5b: 'activate only once each turn' is enforced per source and ability", () => {
     let s = at("upkeep");
-    const once = { speed: "instant", source: "bazaar", key: "draw", maxPerTurn: 1 } as const;
-    s = activateAbility(s, "A", once, {
-      kind: "ability",
-      abilityKind: "activated",
-      controller: "A",
-      source: "bazaar",
-      name: "Draw",
-      targets: [],
-    }).state;
-    expect(canActivate(s, "A", once)).toMatchObject({ ok: false });
-    expect(canActivate(s, "A", { ...once, key: "other" })).toEqual({ ok: true });
+    const once = { kind: "activated", speed: "instant", name: "Draw", key: "draw", maxPerTurn: 1 } as const;
+    s = activateAbility(s, "A", { source: "bazaar" }, once).state;
+    expect(canActivate(s, "A", "bazaar", once)).toMatchObject({ ok: false, rule: "602.5b" });
+    expect(canActivate(s, "A", "bazaar", { ...once, key: "other" })).toEqual({ ok: true });
+  });
+
+  it("CR 605.3a, 606.3: a mana ability is never a loyalty ability and leaves no per-turn record", () => {
+    let s = at("upkeep");
+    expect(() => activateAbility(s, "A", { source: "pw" }, { kind: "mana", loyalty: true } as never)).toThrow(
+      TurnRuleError,
+    );
+    s = activateAbility(s, "A", { source: "pw" }, { kind: "mana" }).state;
+    expect(s.turn.activations).toEqual({});
+    // B tapping something for mana in A's upkeep can't use up A's planeswalker.
+    s = passUntil(s, "main", "A").state;
+    expect(canActivate(s, "A", "pw", { kind: "loyalty", name: "+1" })).toEqual({ ok: true });
+  });
+
+  it("CR 305.2: land-drop facts are capped (a message can't claim a million land drops)", () => {
+    expect(() => canPlayLand(at("main"), "A", { landsPerTurn: 1_000_000 })).toThrow(TurnRuleError);
   });
 });
