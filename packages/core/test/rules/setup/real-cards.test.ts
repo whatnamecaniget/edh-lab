@@ -3,7 +3,8 @@ import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import type { CompactCard } from "../../../src/card.ts";
 import { decodeCards } from "../../../src/card-wire.ts";
-import { createGame, detectPregameHook, validateSeatDeck } from "../../../src/rules/setup/index.ts";
+import { createSetup, detectPregameHook, validateSetupDeck } from "../../../src/rules/setup/index.ts";
+import { def } from "./helpers.ts";
 
 /** Real card data from the `data` branch (CLAUDE.md); the suite is skipped where that ref is not fetched. */
 function loadCards(): CompactCard[] | null {
@@ -49,9 +50,9 @@ describe.skipIf(!cards)("real cards", () => {
       deck: { commanders: [thrasios, tymna], cards: pool.map((card) => ({ card, qty: 1 })) },
     });
     const seats = [seat("a"), seat("b"), seat("c"), seat("d")];
-    expect(validateSeatDeck(seats[0]!)).toEqual([]);
-    const one = createGame(seats, { seed: 2024 });
-    const two = createGame(seats, { seed: 2024 });
+    expect(validateSetupDeck(def(seats[0]))).toEqual([]);
+    const one = createSetup(seats, { seed: 2024 });
+    const two = createSetup(seats, { seed: 2024 });
     expect(one.ok && two.ok).toBe(true);
     if (!one.ok || !two.ok) return;
     expect(JSON.stringify(one.state)).toBe(JSON.stringify(two.state));

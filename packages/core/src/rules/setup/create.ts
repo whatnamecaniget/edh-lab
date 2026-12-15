@@ -1,5 +1,5 @@
 /**
- * Seating and the start of the game (CR 103.1-103.4, 903.6-903.7): validate decks, pick the starting
+ * Seating and the start of the game (CR 103.1-103.3, 103.5, 903.6-903.7): validate decks, pick the starting
  * player, put commanders in the command zone, shuffle, draw seven. All randomness comes from `createRng`
  * streams derived from the game seed, so a game is reproducible from (seed, rosters, actions).
  */
@@ -16,27 +16,27 @@ import { createRng, deriveSeed } from "../../sim/rng.ts";
 import { detectPregameHook } from "./pregame.ts";
 import type {
   CardRef,
-  CommandEntry,
-  CommanderRole,
   GameSetup,
   PregameHook,
-  Roster,
-  SeatInput,
+  SetupCommandEntry,
+  SetupCommanderRole,
   SetupPlayer,
+  SetupRoster,
+  SetupSeatInput,
 } from "./types.ts";
 
 /** CR 903.7: the starting life total in a Commander game. */
-export const STARTING_LIFE = 40;
-/** CR 103.4: starting hand size. */
-export const HAND_SIZE = 7;
-export const MIN_PLAYERS = 2;
-export const MAX_PLAYERS = 8;
+export const SETUP_STARTING_LIFE = 40;
+/** CR 103.5: starting hand size (drawing the opening hand). CR 103.4 is the starting life total. */
+export const SETUP_HAND_SIZE = 7;
+export const SETUP_MIN_PLAYERS = 2;
+export const SETUP_MAX_PLAYERS = 8;
 
 /** RNG stream ids (see `deriveSeed`): one for the starting player, one per player and shuffle. */
 const STREAM_STARTING_PLAYER = 1;
 const shuffleStream = (seat: number, n: number): number => 0x1000 + seat * 0x100 + n;
 
-export interface CreateOptions {
+export interface SetupCreateOptions {
   seed: number;
   /** Seat that goes first; otherwise chosen at random from the seed (CR 103.1). */
   startingSeat?: number;
@@ -44,23 +44,23 @@ export interface CreateOptions {
   skipDeckValidation?: boolean;
 }
 
-export interface SeatIssues {
+export interface SetupSeatIssues {
   seat: number;
   id: string;
   issues: ValidationIssue[];
 }
 
-export type CreateResult =
+export type SetupCreateResult =
   | { ok: true; state: GameSetup }
-  | { ok: false; errors: string[]; deckIssues: SeatIssues[] };
+  | { ok: false; errors: string[]; deckIssues: SetupSeatIssues[] };
 
 /** Validation of one deck before it joins (CR 903.3, 903.5); reuses `validateCommanderDeck`. */
-export function validateSeatDeck(input: SeatInput): ValidationIssue[] {
+export function validateSetupDeck(input: SetupSeatInput): ValidationIssue[] {
   return validateCommanderDeck(input.deck).errors;
 }
 
 /** Deterministic Fisher-Yates over a copy, driven by the stream `stream` of `seed`. */
-export function seededShuffle<T>(items: readonly T[], seed: number, stream: number): T[] {
+export function setupShuffle<T>(items: readonly T[], seed: number, stream: number): T[] {
   const rng = createRng(deriveSeed(seed, stream));
   const a = [...items];
   for (let i = a.length - 1; i > 0; i--) {
@@ -74,7 +74,7 @@ export function seededShuffle<T>(items: readonly T[], seed: number, stream: numb
 
 /** Shuffles a player's library in place (their next shuffle stream) and counts it. */
 export function shufflePlayerLibrary(player: SetupPlayer, seed: number): void {
-  player.library = seededShuffle(player.library, seed, shuffleStream(player.seat, player.shuffles));
+  player.library = setupShuffle(player.library, seed, shuffleStream(player.seat, player.shuffles));
   player.shuffles += 1;
 }
 
@@ -84,7 +84,7 @@ export function drawCards(player: SetupPlayer, n: number): void {
 }
 
 function commanderRoles(commanders: readonly CompactCard[]): {
-  roles: CommanderRole[];
+  roles: SetupCommanderRole[];
   pairing: PairRoute | null;
 } {
   const [a, b] = commanders;
@@ -109,7 +109,7 @@ function commanderRoles(commanders: readonly CompactCard[]): {
   return { roles: ["partner", "partner"], pairing: via };
 }
 
-function toRoster(input: SeatInput): Roster {
+function toRoster(input: SetupSeatInput): SetupRoster {
   const { commanders, cards, companion } = input.deck;
   const { roles, pairing } = commanderRoles(commanders);
   return {
@@ -123,7 +123,7 @@ function toRoster(input: SeatInput): Roster {
   };
 }
 
-function collectHooks(inputs: readonly SeatInput[]): Record<string, PregameHook> {
+function collectHooks(inputs: readonly SetupSeatInput[]): Record<string, PregameHook> {
   const hooks: Record<string, PregameHook> = {};
   for (const { deck } of inputs) {
     const all = [...deck.cards.map((e) => e.card), ...deck.commanders];
@@ -136,8 +136,8 @@ function collectHooks(inputs: readonly SeatInput[]): Record<string, PregameHook>
   return hooks;
 }
 
-function buildPlayer(roster: Roster, seat: number): SetupPlayer {
-  const command: CommandEntry[] = roster.commanders.map((c, i) => ({
+function buildPlayer(roster: SetupRoster, seat: number): SetupPlayer {
+  const command: SetupCommandEntry[] = roster.commanders.map((c, i) => ({
     id: `${seat}.c${i}`,
     oid: c.oid,
     name: c.name,
@@ -153,7 +153,7 @@ function buildPlayer(roster: Roster, seat: number): SetupPlayer {
     seat,
     id: roster.id,
     name: roster.name,
-    life: STARTING_LIFE,
+    life: SETUP_STARTING_LIFE,
     library,
     hand: [],
     command,
@@ -170,14 +170,18 @@ function buildPlayer(roster: Roster, seat: number): SetupPlayer {
   };
 }
 
+function isSeat(n: unknown, count: number): boolean {
+  return typeof n === "number" && Number.isInteger(n) && n >= 0 && n < count;
+}
+
 /** Seat order rotated so the starting player is first. */
 export function rotateTurnOrder(count: number, startingSeat: number): number[] {
   return Array.from({ length: count }, (_, i) => (startingSeat + i) % count);
 }
 
-/** The shared builder for `createGame` and `restartGame`: shuffle, draw seven, open the first mulligan round. */
+/** The shared builder for `createSetup` and `restartSetup`: shuffle, draw seven, open the first mulligan round. */
 export function buildSetup(
-  rosters: readonly Roster[],
+  rosters: readonly SetupRoster[],
   hooks: Record<string, PregameHook>,
   seed: number,
   gameNumber: number,
@@ -189,7 +193,7 @@ export function buildSetup(
   const players = rosters.map((r, i) => buildPlayer(r, i));
   for (const p of players) {
     shufflePlayerLibrary(p, seed);
-    drawCards(p, HAND_SIZE);
+    drawCards(p, SETUP_HAND_SIZE);
   }
   const turnOrder = rotateTurnOrder(count, start);
   return {
@@ -212,10 +216,10 @@ export function buildSetup(
 }
 
 /** Seats the pod, validates each deck, and deals opening hands. Returns errors instead of throwing. */
-export function createGame(seats: readonly SeatInput[], opts: CreateOptions): CreateResult {
+export function createSetup(seats: readonly SetupSeatInput[], opts: SetupCreateOptions): SetupCreateResult {
   const errors: string[] = [];
-  if (seats.length < MIN_PLAYERS || seats.length > MAX_PLAYERS) {
-    errors.push(`A pod needs ${MIN_PLAYERS} to ${MAX_PLAYERS} players; got ${seats.length}.`);
+  if (seats.length < SETUP_MIN_PLAYERS || seats.length > SETUP_MAX_PLAYERS) {
+    errors.push(`A pod needs ${SETUP_MIN_PLAYERS} to ${SETUP_MAX_PLAYERS} players; got ${seats.length}.`);
   }
   if (new Set(seats.map((s) => s.id)).size !== seats.length) errors.push("Player ids must be unique.");
   if (
@@ -224,16 +228,16 @@ export function createGame(seats: readonly SeatInput[], opts: CreateOptions): Cr
   ) {
     errors.push(`Starting seat ${opts.startingSeat} is not at the table.`);
   }
-  const deckIssues: SeatIssues[] = [];
+  const deckIssues: SetupSeatIssues[] = [];
   if (!opts.skipDeckValidation) {
     seats.forEach((s, seat) => {
-      const issues = validateSeatDeck(s);
+      const issues = validateSetupDeck(s);
       if (issues.length > 0) deckIssues.push({ seat, id: s.id, issues });
     });
   } else {
     seats.forEach((s, seat) => {
       if (s.deck.commanders.length === 0)
-        deckIssues.push({ seat, id: s.id, issues: validateSeatDeck(s).slice(0, 1) });
+        deckIssues.push({ seat, id: s.id, issues: validateSetupDeck(s).slice(0, 1) });
     });
   }
   if (errors.length > 0 || deckIssues.length > 0) return { ok: false, errors, deckIssues };
@@ -241,7 +245,7 @@ export function createGame(seats: readonly SeatInput[], opts: CreateOptions): Cr
   return { ok: true, state: buildSetup(rosters, collectHooks(seats), opts.seed, 1, opts.startingSeat) };
 }
 
-export interface RestartOptions {
+export interface SetupRestartOptions {
   /** New seed; default derived from the old seed and game number. */
   seed?: number;
   /** Who goes first; default random from the new seed. */
@@ -249,8 +253,14 @@ export interface RestartOptions {
 }
 
 /** A fresh game with the same pod and decks (everyone who conceded or left sits down again). */
-export function restartGame(prev: GameSetup, opts: RestartOptions = {}): GameSetup {
+export type SetupRestartResult = { ok: true; state: GameSetup } | { ok: false; error: string };
+
+/** A fresh game with the same pod and decks (everyone who conceded or left sits down again). */
+export function restartSetup(prev: GameSetup, opts: SetupRestartOptions = {}): SetupRestartResult {
+  if (opts.startingSeat !== undefined && !isSeat(opts.startingSeat, prev.rosters.length)) {
+    return { ok: false, error: `Starting seat ${opts.startingSeat} is not at the table.` };
+  }
   const gameNumber = prev.gameNumber + 1;
   const seed = opts.seed ?? deriveSeed(prev.seed, gameNumber);
-  return buildSetup(prev.rosters, prev.hooks, seed, gameNumber, opts.startingSeat);
+  return { ok: true, state: buildSetup(prev.rosters, prev.hooks, seed, gameNumber, opts.startingSeat) };
 }

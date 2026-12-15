@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { createGame, type GameSetup, restartGame, validateSeatDeck } from "../../../src/rules/setup/index.ts";
+import {
+  createSetup,
+  type GameSetup,
+  restartSetup,
+  validateSetupDeck,
+} from "../../../src/rules/setup/index.ts";
 import * as F from "../../fixtures/cards.ts";
-import { deckOf, filler, pod } from "./helpers.ts";
+import { deckOf, def, filler, pod } from "./helpers.ts";
 
 function make(seed = 7, names?: string[], startingSeat?: number): GameSetup {
-  const res = createGame(pod(names), startingSeat === undefined ? { seed } : { seed, startingSeat });
+  const res = createSetup(pod(names), startingSeat === undefined ? { seed } : { seed, startingSeat });
   if (!res.ok) throw new Error(JSON.stringify(res));
   return res.state;
 }
 
-describe("createGame", () => {
-  it("CR 103.4: each player draws a hand of seven", () => {
+describe("createSetup", () => {
+  it("CR 103.5: each player draws a hand of seven", () => {
     const s = make();
     for (const p of s.players) expect(p.hand).toHaveLength(7);
   });
@@ -59,7 +64,7 @@ describe("createGame", () => {
   });
 
   it("CR 702.124h: partner commanders both go to the command zone with the partner role", () => {
-    const res = createGame(
+    const res = createSetup(
       [{ id: "a", name: "A", deck: deckOf([F.thrasios, F.tymna]) }, ...pod(["B"]).slice(0, 1)],
       { seed: 3 },
     );
@@ -73,7 +78,7 @@ describe("createGame", () => {
   });
 
   it("CR 702.124k: a Background is a separate command zone entry with the background role", () => {
-    const res = createGame(
+    const res = createSetup(
       [{ id: "a", name: "A", deck: deckOf([F.wilson, F.raisedByGiants]) }, ...pod(["B"]).slice(0, 1)],
       { seed: 3 },
     );
@@ -83,7 +88,7 @@ describe("createGame", () => {
   });
 
   it("CR 702.124m: a Doctor and their companion share the command zone", () => {
-    const res = createGame(
+    const res = createSetup(
       [{ id: "a", name: "A", deck: deckOf([F.tenthDoctor, F.roseTyler]) }, ...pod(["B"]).slice(0, 1)],
       { seed: 3 },
     );
@@ -95,7 +100,7 @@ describe("createGame", () => {
 
   it("CR 702.139a: a companion stays outside the game, not in the library or command zone", () => {
     const deck = { ...deckOf([F.atraxa]), companion: F.keruga };
-    const res = createGame([{ id: "a", name: "A", deck }, ...pod(["B"]).slice(0, 1)], {
+    const res = createSetup([{ id: "a", name: "A", deck }, ...pod(["B"]).slice(0, 1)], {
       seed: 3,
       skipDeckValidation: true,
     });
@@ -109,25 +114,25 @@ describe("createGame", () => {
 
   it("CR 903.5a: a deck of the wrong size is refused before it joins", () => {
     const short = { commanders: [F.atraxa], cards: [{ card: filler(1), qty: 5 }] };
-    const res = createGame([{ id: "a", name: "A", deck: short }, ...pod(["B"])], { seed: 1 });
+    const res = createSetup([{ id: "a", name: "A", deck: short }, ...pod(["B"])], { seed: 1 });
     expect(res.ok).toBe(false);
     if (res.ok) return;
     expect(res.deckIssues[0]?.seat).toBe(0);
     expect(res.deckIssues[0]?.issues.some((i) => i.code === "DECK_SIZE")).toBe(true);
-    expect(validateSeatDeck({ id: "a", name: "A", deck: short }).length).toBeGreaterThan(0);
+    expect(validateSetupDeck({ id: "a", name: "A", deck: short }).length).toBeGreaterThan(0);
   });
 
   it("CR 903.3: a deck without a legal commander is refused", () => {
     const bad = deckOf([F.birdsOfParadise]);
-    const res = createGame([{ id: "a", name: "A", deck: bad }, ...pod(["B"])], { seed: 1 });
+    const res = createSetup([{ id: "a", name: "A", deck: bad }, ...pod(["B"])], { seed: 1 });
     expect(res.ok).toBe(false);
   });
 
   it("rejects a one-player pod, duplicate ids and a starting seat outside the table", () => {
-    expect(createGame(pod(["A"]), { seed: 1 }).ok).toBe(false);
+    expect(createSetup(pod(["A"]), { seed: 1 }).ok).toBe(false);
     const dup = pod(["A", "B"]).map((s) => ({ ...s, id: "x" }));
-    expect(createGame(dup, { seed: 1 }).ok).toBe(false);
-    expect(createGame(pod(["A", "B"]), { seed: 1, startingSeat: 5 }).ok).toBe(false);
+    expect(createSetup(dup, { seed: 1 }).ok).toBe(false);
+    expect(createSetup(pod(["A", "B"]), { seed: 1, startingSeat: 5 }).ok).toBe(false);
   });
 
   it("the state survives a JSON round trip (relay and IndexedDB)", () => {
@@ -136,10 +141,15 @@ describe("createGame", () => {
   });
 });
 
-describe("restartGame", () => {
+describe("restartSetup", () => {
+  const ok = (r: ReturnType<typeof restartSetup>): GameSetup => {
+    if (!r.ok) throw new Error(r.error);
+    return r.state;
+  };
+
   it("restarts with the same pod and decks, a new seed and a fresh deal", () => {
     const s = make(11);
-    const r = restartGame(s);
+    const r = ok(restartSetup(s));
     expect(r.gameNumber).toBe(2);
     expect(r.seed).not.toBe(s.seed);
     expect(r.players.map((p) => p.name)).toEqual(s.players.map((p) => p.name));
@@ -149,16 +159,22 @@ describe("restartGame", () => {
       expect(p.mulligans).toBe(0);
     }
     expect(r.phase).toBe("mulligan");
-    expect(restartGame(s)).toEqual(r);
+    expect(ok(restartSetup(s))).toEqual(r);
   });
 
   it("brings back a player who conceded and lets the caller pick the starting seat", () => {
-    const left = make(11);
-    const gone = JSON.parse(JSON.stringify(left)) as GameSetup;
-    gone.players[1] = { ...gone.players[1]!, status: "conceded" };
-    const r = restartGame(gone, { seed: 5, startingSeat: 3 });
+    const gone = JSON.parse(JSON.stringify(make(11))) as GameSetup;
+    gone.players[1] = { ...def(gone.players[1]), status: "conceded" };
+    const r = ok(restartSetup(gone, { seed: 5, startingSeat: 3 }));
     expect(r.players[1]?.status).toBe("active");
     expect(r.startingSeat).toBe(3);
     expect(r.seed).toBe(5);
+  });
+
+  it("refuses a starting seat outside the table, like createSetup", () => {
+    const s = make(11);
+    for (const startingSeat of [4, -1, 1.5, Number.NaN]) {
+      expect(restartSetup(s, { startingSeat }).ok).toBe(false);
+    }
   });
 });

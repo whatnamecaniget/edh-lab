@@ -11,21 +11,23 @@ export interface CardRef {
   id: string;
   oid: string;
   name: string;
+  /** Scryfall printing id, if the table knows it (passthrough for card images). */
+  printingId?: string;
 }
 
 /**
  * Why a card is in the command zone. "commander" is a lone commander, or the non-Background half of a
  * Choose a Background pair, or the Doctor in a Doctor's companion pair. Partner pairs are both "partner".
  */
-export type CommanderRole = "commander" | "partner" | "background" | "doctors_companion";
+export type SetupCommanderRole = "commander" | "partner" | "background" | "doctors_companion";
 
 /** A commander in the command zone. `castCount` feeds the commander tax (CR 903.8). */
-export interface CommandEntry extends CardRef {
-  role: CommanderRole;
+export interface SetupCommandEntry extends CardRef {
+  role: SetupCommanderRole;
   castCount: number;
 }
 
-export type PlayerStatus = "active" | "conceded" | "left";
+export type SetupPlayerStatus = "active" | "conceded" | "left";
 
 export interface SetupPlayer {
   /** Index in the seating order the game was created with (never changes). */
@@ -38,7 +40,7 @@ export interface SetupPlayer {
   /** Index 0 is the top card. */
   library: CardRef[];
   hand: CardRef[];
-  command: CommandEntry[];
+  command: SetupCommandEntry[];
   battlefield: CardRef[];
   exile: CardRef[];
   /** Companion, outside the game until paid for (CR 702.139a). Never in the library or command zone. */
@@ -55,7 +57,7 @@ export interface SetupPlayer {
   kept: boolean;
   /** Cards revealed from the opening hand by a pregame action (Chancellor cycle). */
   revealed: string[];
-  status: PlayerStatus;
+  status: SetupPlayerStatus;
 }
 
 export type PregameKind =
@@ -99,7 +101,7 @@ export type SetupEvent =
   | { type: "leave"; seat: number }
   | { type: "winner"; seat: number };
 
-export interface MulliganRound {
+export interface SetupMulliganRound {
   /** 1-based number of the current deciding round. */
   round: number;
   /** Seats still to decide this round, in turn order. The first one acts. */
@@ -111,16 +113,16 @@ export interface MulliganRound {
 /** Everything the table needs between "players sit down" and "turn 1 begins". */
 export interface GameSetup {
   version: 1;
-  /** 1 for the first game; `restartGame` increments it. */
+  /** 1 for the first game; `restartSetup` increments it. */
   gameNumber: number;
   seed: number;
   /** Seat that takes the first turn (CR 103.1). */
   startingSeat: number;
-  /** Seats in turn order starting with the starting player (CR 103.1, 800.4a). */
+  /** Active seats in turn order starting with the starting player (CR 103.1); a player who leaves is removed (CR 800.4a). */
   turnOrder: number[];
   players: SetupPlayer[];
   phase: SetupPhase;
-  mulligan: MulliganRound;
+  mulligan: SetupMulliganRound;
   /** Seats still to take (or pass) pregame actions, in turn order (CR 103.6). */
   pregameQueue: number[];
   /** Opening-hand abilities, by oracle_id, for every card in every deck. */
@@ -131,15 +133,15 @@ export interface GameSetup {
   startingPlayerSkipsFirstDraw: boolean;
   events: SetupEvent[];
   winner: number | null;
-  /** Deck snapshots, kept so `restartGame` can rebuild the same pod. */
-  rosters: Roster[];
+  /** Deck snapshots, kept so `restartSetup` can rebuild the same pod. */
+  rosters: SetupRoster[];
 }
 
 /** What is needed to rebuild a player's zones from scratch. */
-export interface Roster {
+export interface SetupRoster {
   id: string;
   name: string;
-  commanders: { oid: string; name: string; role: CommanderRole }[];
+  commanders: { oid: string; name: string; role: SetupCommanderRole }[];
   pairing: PairRoute | null;
   /** The library contents (not the commanders), in deck-list order, before shuffling. */
   library: { oid: string; name: string; qty: number }[];
@@ -148,7 +150,7 @@ export interface Roster {
 }
 
 /** A player joining the pod. */
-export interface SeatInput {
+export interface SetupSeatInput {
   id: string;
   name: string;
   deck: CommanderDeckInput;
@@ -163,4 +165,4 @@ export type SetupAction =
   | { type: "concede"; seat: number }
   | { type: "leave"; seat: number };
 
-export type ActionResult = { ok: true; state: GameSetup } | { ok: false; error: string };
+export type SetupActionResult = { ok: true; state: GameSetup } | { ok: false; error: string };

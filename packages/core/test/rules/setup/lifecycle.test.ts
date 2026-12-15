@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   applySetupAction,
-  createGame,
-  currentActor,
+  createSetup,
   detectPregameHook,
   type GameSetup,
   mulliganAlternatives,
   pregameOptions,
   type SetupAction,
+  setupActor,
 } from "../../../src/rules/setup/index.ts";
 import { card, leg } from "../../fixtures/cards.ts";
-import { deckOf, pod } from "./helpers.ts";
+import { deckOf, def, pod } from "./helpers.ts";
 
 const must = (state: GameSetup, action: SetupAction): GameSetup => {
   const r = applySetupAction(state, action);
@@ -73,9 +73,9 @@ describe("pregame hooks (CR 103.6)", () => {
     );
     // Try seeds until seat 0 opens with all three, which keeps the test seed-based and honest.
     for (let seed = 0; seed < 20000; seed++) {
-      const res = createGame(seats, { seed, startingSeat, skipDeckValidation: true });
+      const res = createSetup(seats, { seed, startingSeat, skipDeckValidation: true });
       if (!res.ok) throw new Error("setup");
-      const names = res.state.players[0]!.hand.map((c) => c.name);
+      const names = def(res.state.players[0]).hand.map((c) => c.name);
       if (
         ["Leyline of Sanctity", "Gemstone Caverns", "Chancellor of the Annex"].every((n) => names.includes(n))
       ) {
@@ -100,7 +100,7 @@ describe("pregame hooks (CR 103.6)", () => {
 
   it("CR 103.6: a Leyline begins the game on the battlefield; a pass leaves the hand alone", () => {
     const s = withHand(1);
-    const ley = pregameOptions(s, 0).find((o) => o.name === "Leyline of Sanctity")!;
+    const ley = def(pregameOptions(s, 0).find((o) => o.name === "Leyline of Sanctity"));
     const t = must(s, { type: "pregame", seat: 0, play: [{ cardId: ley.cardId }] });
     expect(t.players[0]?.battlefield.map((c) => c.name)).toEqual(["Leyline of Sanctity"]);
     expect(t.players[0]?.hand.some((c) => c.id === ley.cardId)).toBe(false);
@@ -112,8 +112,8 @@ describe("pregame hooks (CR 103.6)", () => {
 
   it("CR 103.6: Gemstone Caverns exiles a card from hand and is unavailable to the starting player", () => {
     const s = withHand(1);
-    const cav = pregameOptions(s, 0).find((o) => o.name === "Gemstone Caverns")!;
-    const victim = s.players[0]!.hand.find((c) => c.id !== cav.cardId)!;
+    const cav = def(pregameOptions(s, 0).find((o) => o.name === "Gemstone Caverns"));
+    const victim = def(def(s.players[0]).hand.find((c) => c.id !== cav.cardId));
     expect(applySetupAction(s, { type: "pregame", seat: 0, play: [{ cardId: cav.cardId }] }).ok).toBe(false);
     const t = must(s, { type: "pregame", seat: 0, play: [{ cardId: cav.cardId, exile: [victim.id] }] });
     expect(t.players[0]?.battlefield.map((c) => c.name)).toEqual(["Gemstone Caverns"]);
@@ -124,7 +124,7 @@ describe("pregame hooks (CR 103.6)", () => {
 
   it("CR 103.6: revealing a Chancellor keeps it in hand and records the reveal", () => {
     const s = withHand(1);
-    const ch = pregameOptions(s, 0).find((o) => o.name === "Chancellor of the Annex")!;
+    const ch = def(pregameOptions(s, 0).find((o) => o.name === "Chancellor of the Annex"));
     const t = must(s, { type: "pregame", seat: 0, play: [{ cardId: ch.cardId }] });
     expect(t.players[0]?.revealed).toEqual([ch.cardId]);
     expect(t.players[0]?.hand.some((c) => c.id === ch.cardId)).toBe(true);
@@ -136,19 +136,19 @@ describe("pregame hooks (CR 103.6)", () => {
       deck: deckOf(s.deck.commanders, i === 0 || i === 2 ? [leyline] : [], i + 1),
     }));
     for (let seed = 0; seed < 5000; seed++) {
-      const res = createGame(seats, { seed, startingSeat: 3, skipDeckValidation: true });
+      const res = createSetup(seats, { seed, startingSeat: 3, skipDeckValidation: true });
       if (!res.ok) throw new Error("setup");
       let s = res.state;
       if (
         !(
-          s.players[0]!.hand.some((c) => c.name === leyline.name) &&
-          s.players[2]!.hand.some((c) => c.name === leyline.name)
+          def(s.players[0]).hand.some((c) => c.name === leyline.name) &&
+          def(s.players[2]).hand.some((c) => c.name === leyline.name)
         )
       )
         continue;
       for (const seat of s.turnOrder) s = must(s, { type: "keep", seat });
       expect(s.pregameQueue).toEqual([0, 2]);
-      expect(currentActor(s)).toBe(0);
+      expect(setupActor(s)).toBe(0);
       expect(applySetupAction(s, { type: "pregame", seat: 2, play: [] }).ok).toBe(false);
       return;
     }
@@ -170,9 +170,9 @@ describe("pregame hooks (CR 103.6)", () => {
       i === 0 ? { ...s, deck: deckOf(s.deck.commanders, [powder], 1) } : s,
     );
     for (let seed = 0; seed < 5000; seed++) {
-      const res = createGame(seats, { seed, skipDeckValidation: true });
+      const res = createSetup(seats, { seed, skipDeckValidation: true });
       if (!res.ok) throw new Error("setup");
-      if (res.state.players[0]!.hand.some((c) => c.name === "Serum Powder")) {
+      if (def(res.state.players[0]).hand.some((c) => c.name === "Serum Powder")) {
         expect(mulliganAlternatives(res.state, 0)).toHaveLength(1);
         expect(pregameOptions(res.state, 0)).toHaveLength(0);
         return;
@@ -182,9 +182,33 @@ describe("pregame hooks (CR 103.6)", () => {
   });
 });
 
+describe("Gemstone Caverns after the starting player concedes", () => {
+  it("CR 103.6: the new starting player cannot begin with Gemstone Caverns on the battlefield", () => {
+    const seats = pod(["A", "B", "C", "D"]).map((s, i) =>
+      i === 2 ? { ...s, deck: deckOf(s.deck.commanders, [caverns], 1) } : s,
+    );
+    for (let seed = 0; seed < 5000; seed++) {
+      const res = createSetup(seats, { seed, startingSeat: 1, skipDeckValidation: true });
+      if (!res.ok) throw new Error("setup");
+      if (!def(res.state.players[2]).hand.some((c) => c.name === caverns.name)) continue;
+      // Without the concession seat 2 is not the starting player and may use it.
+      let keep = res.state;
+      for (const seat of keep.turnOrder) keep = must(keep, { type: "keep", seat });
+      expect(pregameOptions(keep, 2).map((o) => o.name)).toContain(caverns.name);
+      // Seat 1 concedes first: seat 2 becomes the starting player and loses the option.
+      let s = must(res.state, { type: "concede", seat: 1 });
+      expect(s.startingSeat).toBe(2);
+      for (const seat of s.turnOrder) s = must(s, { type: "keep", seat });
+      expect(pregameOptions(s, 2).map((o) => o.name)).not.toContain(caverns.name);
+      return;
+    }
+    throw new Error("no seed found");
+  });
+});
+
 describe("conceding and leaving (CR 104.3a, 800.4)", () => {
   const start = (): GameSetup => {
-    const r = createGame(pod(), { seed: 12, startingSeat: 0 });
+    const r = createSetup(pod(), { seed: 12, startingSeat: 0 });
     if (!r.ok) throw new Error("setup");
     return r.state;
   };
@@ -193,14 +217,14 @@ describe("conceding and leaving (CR 104.3a, 800.4)", () => {
     let s = start();
     s = must(s, { type: "concede", seat: 0 });
     expect(s.players[0]?.status).toBe("conceded");
-    expect(currentActor(s)).toBe(1);
+    expect(setupActor(s)).toBe(1);
     expect(s.events.at(-1)).toEqual({ type: "concede", seat: 0 });
     expect(applySetupAction(s, { type: "keep", seat: 0 }).ok).toBe(false);
   });
 
   it("CR 800.4a: a player who leaves takes all their cards with them", () => {
     const s = must(start(), { type: "leave", seat: 2 });
-    const p = s.players[2]!;
+    const p = def(s.players[2]);
     expect(p.status).toBe("left");
     expect([p.hand, p.library, p.command, p.battlefield]).toEqual([[], [], [], []]);
   });
