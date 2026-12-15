@@ -12,6 +12,9 @@ import type { EdhrecExpensiveInput, EdhrecInput, OwnedCard, RolesInput } from ".
 import { suggestUpgrades } from "../../src/upgrade/index.ts";
 import { basics, commander, mk } from "../build/fixtures.ts";
 
+/** T-173: these decks keep the 37 lands they were written for (the builder now sets the count from the spells). */
+const LEGACY_TARGETS = { lands: 37 };
+
 // Synchronous upgrader runs: pause between tests so the worker answers vitest (see budget.test.ts).
 afterEach(() => new Promise<void>((resolve) => setTimeout(resolve, 10)));
 
@@ -41,7 +44,7 @@ function rockWorld(page: [CompactCard, number][], roles: (c: CompactCard[]) => R
   } as unknown as EdhrecInput;
   const r = roles(rocks);
   const own: OwnedCard[] = [...rocks, ...spells].map((c) => ({ oid: c.oid, qty: 1 }));
-  const deck = buildDeck(cmd, own, world, edhrec, r, {}, { seed: 1 });
+  const deck = buildDeck(cmd, own, world, edhrec, r, LEGACY_TARGETS, { seed: 1 });
   return {
     rocks,
     deck,
@@ -153,11 +156,13 @@ describe("T-152: cEDH-only fast mana is not lifted by what expensive decks play"
       },
     };
     const own: OwnedCard[] = spells.map((c) => ({ oid: c.oid, qty: 1 }));
-    const deck = buildDeck(cmd, own, world, edhrec, {}, {}, { seed: 1 });
+    const deck = buildDeck(cmd, own, world, edhrec, {}, LEGACY_TARGETS, { seed: 1 });
     const r = suggestUpgrades(deck, own, world, edhrec, {}, new Map(), {
       budgetEur: 500,
       power: true,
       expensive,
+      // A Permanent Fast Mana Game Changer: bracket 4 or 5 (T-173).
+      bracket: 4,
     });
     expect(names(r)).toContain("Mana Vault");
     expect(names(r)).not.toContain("Lotus Petal");
@@ -191,7 +196,7 @@ describe("T-152: no ramp gap filled by a card that makes no lasting mana", () =>
     } as unknown as EdhrecInput;
     const roles: RolesInput = { ramp: [drain.oid] };
     const own: OwnedCard[] = spells.map((c) => ({ oid: c.oid, qty: 1 }));
-    const deck = buildDeck(cmd, own, world, edhrec, roles, {}, { seed: 1 });
+    const deck = buildDeck(cmd, own, world, edhrec, roles, LEGACY_TARGETS, { seed: 1 });
     // The deck has no ramp at all: a ramp gap.
     expect(deck.roles.find((r) => r.role === "ramp")?.count).toBe(0);
     const r = suggestUpgrades(deck, own, world, edhrec, roles, new Map(), { budgetEur: 500, power: true });

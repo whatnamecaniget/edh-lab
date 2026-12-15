@@ -35,7 +35,8 @@
 import { COMBO_BONUS, type ComboLink } from "../build/combos.ts";
 import { lastingSource, manaPace } from "../build/mana.ts";
 import { isPowerCard } from "../build/power.ts";
-import { landColours, manaPips } from "../build/stats.ts";
+import { landSources, manaPips } from "../build/stats.ts";
+import { basicFloor, MIN_BASICS } from "../build/targets.ts";
 import type { BuildPick, BuildRole, BuiltDeck } from "../build/types.ts";
 import type { ColourString, CompactCard } from "../card.ts";
 import {
@@ -46,7 +47,8 @@ import {
   isBasicLand,
   isLand,
 } from "../card-helpers.ts";
-import { COLOUR_ORDER, type Colour, normaliseColours } from "../colour.ts";
+import { COLOUR_ORDER, type Colour } from "../colour.ts";
+import { type BracketLimits, isExtraTurn, isGameChangerFastMana, isMassLandDenial } from "../pod/bracket.ts";
 import { profileCard } from "../sim/profile.ts";
 
 export const SYNERGY_WEIGHT = 0.3;
@@ -87,9 +89,9 @@ export const isTheme = (listed: Listed | undefined, land: boolean): boolean =>
  */
 export const PREMIUM_EUR = 20;
 
-/** Fewest basic lands a deck keeps (when it has them): this, or a quarter of the land target if more. */
-export const MIN_BASICS = 10;
-const BASIC_SHARE = 0.25;
+/** Fewest basic lands a deck keeps (when it has them): this, or a quarter of the land target if more (T-173: one floor, build/targets.ts basicFloor, for the builder and the upgrader). */
+export { MIN_BASICS };
+
 const SOURCE_FLOOR = 0.85;
 /** Fewest sources a colour of the identity keeps, when the deck has that many to start with. */
 const MIN_SOURCES = 8;
@@ -217,38 +219,21 @@ export interface Engine {
   /** Commanders and every card in the deck as built, by oracle id. */
   commanders: ReadonlySet<string>;
   startIn: ReadonlySet<string>;
+  /** Commander bracket limits (T-173): Game Changers, fast mana, extra turns, two-card combos, land denial. */
+  bracket?: BracketLimits;
+  /** Per piece, the pieces it makes a two-card bracket combo with (build/combos.ts bracketPartners). */
+  partners?: ReadonlyMap<string, readonly string[]>;
 }
 
-const SEARCH = /\bsearch your library for ([^,.]*)/i;
 const SEARCH_ANY = /\bsearch your library for ([^.]*)/i;
-const ANY_TYPE = /\bmana of any type\b/i;
-const BASIC_TYPES: readonly [string, Colour][] = [
-  ["Plains", "W"],
-  ["Island", "U"],
-  ["Swamp", "B"],
-  ["Mountain", "R"],
-  ["Forest", "G"],
-];
 
 /**
  * Colours of the identity a land makes, counting what a fetchland can fetch (CR 701.23: a "Swamp or Forest
  * card" by its basic land types, a "basic land card" any colour of the identity) and "mana of any type"
  * lands (Reflecting Pool) as the whole identity.
  */
-export function landMakes(card: CompactCard, identity: ColourString): ColourString {
-  if (!isLand(card)) return "";
-  const made = landColours(card, identity);
-  if (made !== "") return made;
-  const lines = cardRulesLines(card);
-  if (lines.some((l) => ANY_TYPE.test(l))) return identity;
-  const search = lines.map((l) => SEARCH.exec(l)).find((m) => m !== null);
-  if (!search) return "";
-  const what = search[1] ?? "";
-  let found = "";
-  for (const [name, c] of BASIC_TYPES) if (new RegExp(`\\b${name}\\b`).test(what)) found += c;
-  if (found === "" && /\bbasic land\b/i.test(what)) found = identity;
-  return [...normaliseColours(found)].filter((c) => identity.includes(c)).join("");
-}
+export const landMakes = (card: CompactCard, identity: ColourString): ColourString =>
+  landSources(card, identity);
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -372,6 +357,10 @@ export class DeckState {
   tapped: number;
   /** Theme cards in the deck (isTheme). */
   theme: number;
+  /** Game Changers, Permanent Fast Mana Game Changers and extra-turn cards in the deck (bracket limits). */
+  gc: number;
+  fast: number;
+  extra: number;
 
   constructor(from?: DeckState) {
     this.counts = { ...(from?.counts ?? ({} as Record<BuildRole, number>)) };
@@ -387,6 +376,9 @@ export class DeckState {
     this.removed = new Set(from?.removed ?? []);
     this.tapped = from?.tapped ?? 0;
     this.theme = from?.theme ?? 0;
+    this.gc = from?.gc ?? 0;
+    this.fast = from?.fast ?? 0;
+    this.extra = from?.extra ?? 0;
   }
 
   clone(): DeckState {
@@ -406,6 +398,8 @@ export function startState(
     links?: ReadonlyMap<string, readonly ComboLink[]>;
     /** Power mode: the core theme cards (see THEME_TOP). */
     coreTheme?: ReadonlySet<string>;
+    bracket?: BracketLimits;
+    partners?: ReadonlyMap<string, readonly string[]>;
   },
 ): { engine: Engine; state: DeckState } {
   const identity = deck.colourIdentity;
@@ -414,6 +408,12 @@ export function startState(
   st.landCount = deck.stats.lands;
   const pips = zero();
   // The commander is cast every game: its pips count toward the colour split too.
+  for (const p of [...deck.commanders.map((card) => ({ card, qty: 1 })), ...deck.picks]) {
+    const f = bracketFacts(p.card);
+    st.gc += f.gc ? p.qty : 0;
+    st.fast += f.fast ? p.qty : 0;
+    st.extra += f.extra ? p.qty : 0;
+  }
   for (const c of deck.commanders) {
     const cardPips = manaPips(c);
     for (const x of COLOUR_ORDER) pips[x] += cardPips[x];
@@ -470,13 +470,15 @@ export function startState(
       share,
       floors,
       startBasics: st.basicCount,
-      minBasics: Math.max(MIN_BASICS, Math.ceil(BASIC_SHARE * deck.targets.lands)),
+      minBasics: basicFloor(deck.targets.lands),
       power: opts.power === true,
       themeFloor: opts.power === true ? Math.ceil(THEME_KEEP * st.theme - 1e-9) : 0,
       coreTheme: opts.power === true ? (opts.coreTheme ?? new Set()) : new Set(),
       links: opts.links ?? new Map(),
       commanders: new Set(deck.commanders.map((c) => c.oid)),
       startIn: new Set(deck.picks.map((p) => p.card.oid)),
+      ...(opts.bracket ? { bracket: opts.bracket } : {}),
+      ...(opts.partners ? { partners: opts.partners } : {}),
     },
     state: st,
   };
@@ -707,6 +709,49 @@ function outsNow(st: DeckState, eng: Engine): Outs {
   return { spells, basics, basicFloor, lands, landFloor, spareOpen: spare !== undefined };
 }
 
+/** What the Commander Brackets count of a card, worked out once per card. */
+interface BracketFacts {
+  gc: boolean;
+  fast: boolean;
+  extra: boolean;
+  mld: boolean;
+}
+const facts = new WeakMap<CompactCard, BracketFacts>();
+export function bracketFacts(card: CompactCard): BracketFacts {
+  let f = facts.get(card);
+  if (!f) {
+    const fast = isGameChangerFastMana(card);
+    f = { gc: card.gc === true || fast, fast, extra: isExtraTurn(card), mld: isMassLandDenial(card) };
+    facts.set(card, f);
+  }
+  return f;
+}
+
+/**
+ * T-173: `c` may replace `o` inside the deck's bracket (Engine.bracket): Game Changers, fast mana Game
+ * Changers and extra-turn cards under their caps, no mass land denial below bracket 5, and no two-card combo
+ * completed with what stays in the deck where the bracket allows none.
+ */
+function bracketAllows(c: InCard, o: OutCard, st: DeckState, eng: Engine): boolean {
+  const l = eng.bracket;
+  if (!l) return true;
+  const fi = bracketFacts(c.card);
+  const fo = bracketFacts(o.card);
+  if (fi.gc && st.gc - Number(fo.gc) + 1 > l.gameChangers) return false;
+  if (fi.fast && st.fast - Number(fo.fast) + 1 > l.fastMana) return false;
+  if (fi.extra && st.extra - Number(fo.extra) + 1 > l.extraTurnCards) return false;
+  if (fi.mld && !l.massLandDenial) return false;
+  if (l.twoCardCombos) return true;
+  return !(eng.partners?.get(c.card.oid) ?? []).some((p) => p !== o.card.oid && present(st, eng, p));
+}
+
+/** Taking `o` out for `c` leaves a role (with data) below its minimum that `c` does not fill. */
+const belowMin = (c: InCard, o: OutCard, st: DeckState, eng: Engine): boolean =>
+  o.roles.some((r) => {
+    const lim = eng.limits.get(r);
+    return lim !== undefined && st.counts[r] <= lim.min && !c.roles.includes(r);
+  });
+
 export const byName = (a: CompactCard, b: CompactCard): number =>
   a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
 
@@ -749,6 +794,9 @@ function pairFor(
       // Outs are weakest first: once even the best case cannot win, nothing later can.
       if (best && upper - o.worth <= best.gain) break;
       if (!basicsSound(st, eng, o.out.basic ? 1 : 0, searchDelta(c, o.out))) continue;
+      // T-173: no swap takes a role below its minimum, unless the card coming in fills it (Yuriko's 500 EUR
+      // deck lost both its board wipes to better-rated spells).
+      if (belowMin(c, o.out, st, eng) || !bracketAllows(c, o.out, st, eng)) continue;
       // Power mode: a lasting mana source leaves only for another one, and one the goldfish plays only for one
       // at least as quick (T-152: a Talisman is not traded for a mox, Mana Echoes or a dork; the deck stays as
       // fast as the goldfish measured it).
@@ -767,7 +815,7 @@ function pairFor(
   }
   if (landMayComeIn(c, outs, st, eng) && basicsSound(st, eng, 1, Number(c.searches))) {
     for (const o of outs.basics) {
-      if (!coloursSound(st, eng, o.mask, c.mask)) continue;
+      if (!coloursSound(st, eng, o.mask, c.mask) || !bracketAllows(c, o, st, eng)) continue;
       const gain = topBase(c) - o.base;
       if (!best || gain > best.gain + 1e-12) best = { out: o, gain, spare: false };
     }
@@ -776,7 +824,7 @@ function pairFor(
   for (const o of outs.lands) {
     // Weakest first: once even the best case cannot win, nothing later can.
     if (best && topBase(c) - o.worth <= best.gain + 1e-12) break;
-    if (!coloursSound(st, eng, o.out.mask, c.mask)) continue;
+    if (!coloursSound(st, eng, o.out.mask, c.mask) || !bracketAllows(c, o.out, st, eng)) continue;
     if (c.tapped && !o.out.tapped && st.tapped >= MAX_TAPPED_LANDS) continue;
     if (!basicsSound(st, eng, 0, searchDelta(c, o.out))) continue;
     best = { out: o.out, gain: topBase(c) - o.worth, spare: false };
@@ -1019,6 +1067,11 @@ export function applySwap(st: DeckState, eng: Engine, s: Swap): void {
   if (o.tapped) st.tapped -= 1;
   st.searchers += searchDelta(s.in, o);
   st.theme += Number(s.in.theme) - Number(o.theme);
+  const fi = bracketFacts(s.in.card);
+  const fo = bracketFacts(o.card);
+  st.gc += Number(fi.gc) - Number(fo.gc);
+  st.fast += Number(fi.fast) - Number(fo.fast);
+  st.extra += Number(fi.extra) - Number(fo.extra);
   if (o.land) {
     for (const c of o.makes) st.sources[c as Colour] -= 1;
     if (eng.identity !== "" && o.makes === "") st.colourless -= 1;

@@ -16,6 +16,9 @@ import { planUpgrades, suggestUpgrades, type UpgradeOptions } from "../../src/up
 import { alwaysTapped } from "../../src/upgrade/swaps.ts";
 import { basics, commander, loadSample, mk, rng } from "../build/fixtures.ts";
 
+/** T-173: these decks keep the 37 lands they were written for (the builder now sets the count from the spells). */
+const LEGACY_TARGETS = { lands: 37 };
+
 // Synchronous upgrader runs: pause between tests so the worker answers vitest (see budget.test.ts).
 afterEach(() => new Promise<void>((resolve) => setTimeout(resolve, 10)));
 const card = (name: string, ci: string, eur: number, extra: Partial<CompactCard> = {}): CompactCard => ({
@@ -53,7 +56,7 @@ function blackWorld(
     },
   } as unknown as EdhrecInput;
   const own: OwnedCard[] = [...spells, ...(extra.owned ?? [])].map((c) => ({ oid: c.oid, qty: 1 }));
-  const deck = buildDeck(cmd, own, world, edhrec, {}, {}, { seed: 1 });
+  const deck = buildDeck(cmd, own, world, edhrec, {}, LEGACY_TARGETS, { seed: 1 });
   const run = (o: UpgradeOptions, combos?: ComboInput[]) =>
     suggestUpgrades(deck, own, world, edhrec, {}, new Map(), { ...o, ...(combos ? { combos } : {}) });
   return { cmd, spells, vampiric, demonic, rhystic, world, edhrec, own, deck, run };
@@ -163,7 +166,7 @@ describe("T-149: swaps respect roles (review round 1)", () => {
     } as unknown as EdhrecInput;
     const roles = { ramp: [...rocks, vault, altar, betterRock].map((c) => c.oid) };
     const own = [...rocks, ...spells].map((c) => ({ oid: c.oid, qty: 1 }));
-    const deck = buildDeck(cmd, own, world, edhrec, roles, {}, { seed: 1 });
+    const deck = buildDeck(cmd, own, world, edhrec, roles, LEGACY_TARGETS, { seed: 1 });
     const run = () =>
       suggestUpgrades(deck, own, world, edhrec, roles, new Map(), {
         budgetEur: 5000,
@@ -249,7 +252,7 @@ describe("T-149: swaps respect roles (review round 1)", () => {
       commanders: { [cmd.oid]: { cards: spells.map((c) => [c.oid, 30, 0]) } },
     } as unknown as EdhrecInput;
     const own = spells.map((c) => ({ oid: c.oid, qty: 1 }));
-    const deck = buildDeck(cmd, own, world, edhrec, {}, {}, { seed: 1 });
+    const deck = buildDeck(cmd, own, world, edhrec, {}, LEGACY_TARGETS, { seed: 1 });
     const r = suggestUpgrades(deck, own, world, edhrec, {}, new Map(), { budgetEur: 5000, power: true });
     // Instants only: no artifact or enchantment to find.
     expect(names(r)).not.toContain("Enlightened Tutor");
@@ -282,7 +285,9 @@ describe("T-149: combos", () => {
     });
     expect(w.deck.picks.some((p) => p.card.oid === piece.oid)).toBe(true);
     expect(names(w.run({ budgetEur: 50 }))).not.toContain("Combo Partner");
-    const r = w.run({ budgetEur: 50 }, [combo]);
+    // Commander Brackets (T-173): a two-card combo needs bracket 4 or 5; the default, 3, does not complete one.
+    expect(names(w.run({ budgetEur: 50 }, [combo]))).not.toContain("Combo Partner");
+    const r = w.run({ budgetEur: 50, bracket: 4 }, [combo]);
     const buy = r.buys.find((b) => b.card.oid === partner.oid);
     expect(buy?.reasons).toContain("Completes a combo: Infinite mana.");
     expect(r.buys.some((b) => b.replaces?.oid === piece.oid)).toBe(false);
@@ -329,7 +334,7 @@ describe("T-149: lands", () => {
       commanders: { [cmd.oid]: { cards: [...[...owned, ...listed].map((c) => [c.oid, 60, 0])] } },
     } as unknown as EdhrecInput;
     const own = [...spells, ...owned].map((c) => ({ oid: c.oid, qty: 1 }));
-    const deck = buildDeck(cmd, own, world, edhrec, {}, {}, { seed: 1 });
+    const deck = buildDeck(cmd, own, world, edhrec, {}, LEGACY_TARGETS, { seed: 1 });
     expect(deck.picks.filter((p) => alwaysTapped(p.card)).length).toBe(4);
     const r = suggestUpgrades(deck, own, world, edhrec, {}, new Map(), { budgetEur: 5000, lands: true });
     expect(r.buys.filter((b) => isLand(b.card) && alwaysTapped(b.card))).toEqual([]);
@@ -345,7 +350,7 @@ describe("T-149: lands", () => {
       commanders: { [cmd.oid]: { cards: spells.map((c) => [c.oid, 40, 0]) } },
     } as unknown as EdhrecInput;
     const own = spells.map((c) => ({ oid: c.oid, qty: 1 }));
-    const deck = buildDeck(cmd, own, world, edhrec, {}, {}, { seed: 1 });
+    const deck = buildDeck(cmd, own, world, edhrec, {}, LEGACY_TARGETS, { seed: 1 });
     const r = suggestUpgrades(deck, own, world, edhrec, {}, new Map(), {
       budgetEur: 5000,
       lands: true,
@@ -383,7 +388,7 @@ describe("T-149: power mode on real data (sample commanders, made-up collections
     seed += 1;
     const rand = rng(seed);
     const collection = list.filter(() => rand() < 0.3).map(([o]) => ({ oid: o, qty: 1 }));
-    const deck = buildDeck(cmd, collection, cards, sample.edhrec, sample.roles, {}, { seed });
+    const deck = buildDeck(cmd, collection, cards, sample.edhrec, sample.roles, LEGACY_TARGETS, { seed });
     scenarios.push({ name: cmd.name, deck, collection });
   }
   const BUDGETS = [0, 5, 20, 60, 200, 1000, 5000];
@@ -461,7 +466,7 @@ describe("T-149: power mode on real data (sample commanders, made-up collections
       },
     } as unknown as EdhrecInput;
     const own = [...strong, weak].map((c) => ({ oid: c.oid, qty: 1 }));
-    const deck = buildDeck(cmd, own, world, edhrec, {}, {}, { seed: 1 });
+    const deck = buildDeck(cmd, own, world, edhrec, {}, LEGACY_TARGETS, { seed: 1 });
     const p = planUpgrades(deck, own, world, edhrec, {}, new Map(), {});
     const small = p.forBudget(10);
     expect(names(small)).toEqual(["Cheap Pick"]);

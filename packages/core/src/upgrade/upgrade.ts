@@ -31,7 +31,7 @@
  * the deck gains COMBO_BONUS.
  */
 
-import { COMBO_MIN_INCLUSION, type ComboLink, comboLinks } from "../build/combos.ts";
+import { bracketPartners, COMBO_MIN_INCLUSION, type ComboLink, comboLinks } from "../build/combos.ts";
 import { lastingSource, manaPace } from "../build/mana.ts";
 import { type CardPool, PoolCache } from "../build/pool.ts";
 import {
@@ -50,6 +50,7 @@ import type { BuildRole, BuiltDeck } from "../build/types.ts";
 import type { CompactCard } from "../card.ts";
 import { isBasicLand, isLand } from "../card-helpers.ts";
 import { type CommanderDeckInput, validateCommanderDeck } from "../deck.ts";
+import { BRACKET_LIMITS } from "../pod/bracket.ts";
 import { edhrecPagesFor } from "../rank/pair.ts";
 import type {
   ComboInput,
@@ -133,6 +134,12 @@ export interface UpgradeOptions {
   expensiveWeight?: number;
   /** Commander Spellbook combos: a listed card that completes one with what is in the deck counts more. */
   combos?: readonly ComboInput[];
+  /**
+   * Commander bracket the upgrades keep the deck in (1-5, pod/bracket.ts BRACKET_LIMITS; T-173): no swap takes
+   * Game Changers, fast mana Game Changers or extra-turn cards over the bracket's caps, brings in mass land
+   * denial below 5, or completes a two-card combo where the bracket allows none. Default 3.
+   */
+  bracket?: 1 | 2 | 3 | 4 | 5;
 }
 
 export interface UpgradeSuggestion {
@@ -246,6 +253,8 @@ export interface UpgradePlan {
 }
 
 const DEFAULT_BUDGET = 25;
+/** The bracket upgrades keep a deck in when none is given (T-173), as the builder's default. */
+const DEFAULT_UPGRADE_BRACKET = 3;
 /** Price scales of the cheap-first orders, as multiples of priceScaleEur; Infinity = best gain first. */
 const ORDER_SCALES = [1, 1 / 8, 1 / 2, 4, Number.POSITIVE_INFINITY];
 /** EUR tiers: an order with tiers buys every worthwhile card up to a tier before it looks at the next. */
@@ -467,6 +476,11 @@ export function planUpgrades(
     power,
     links,
     coreTheme: power ? coreTheme(deck.commanders, edhrec, poolByOid) : new Set(),
+    bracket:
+      BRACKET_LIMITS[opts.bracket && BRACKET_LIMITS[opts.bracket] ? opts.bracket : DEFAULT_UPGRADE_BRACKET],
+    partners: bracketPartners(
+      comboLinks(opts.combos ?? [], deck.colourIdentity, new Set(deck.commanders.map((c) => c.oid))),
+    ),
   });
   const everyone = [...deck.commanders, ...deck.picks.map((p) => p.card)];
   const inDeck = new Set(everyone.map((c) => c.oid));

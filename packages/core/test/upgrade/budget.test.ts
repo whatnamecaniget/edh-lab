@@ -27,6 +27,9 @@ import { basics, commander, loadSample, mk, rng } from "../build/fixtures.ts";
 import { legacySuggestUpgrades } from "./legacy.ts";
 import sampleText from "./sample-text.json" with { type: "json" };
 
+/** T-173: these decks keep the 37 lands they were written for (the builder now sets the count from the spells). */
+const LEGACY_TARGETS = { lands: 37 };
+
 // These tests are synchronous and run for over a minute on a CI runner. Without a pause the worker never reads
 // vitest's replies, and the run fails with 'Timeout calling "onTaskUpdate"' although every test passed.
 afterEach(() => new Promise<void>((resolve) => setTimeout(resolve, 10)));
@@ -57,7 +60,7 @@ function scenarios(): Scenario[] {
       seed += 1;
       const rand = rng(seed);
       const collection = list.filter(() => rand() < share).map(([o]) => ({ oid: o, qty: 1 }));
-      const deck = buildDeck(cmd, collection, pool, sample.edhrec, sample.roles, {}, { seed });
+      const deck = buildDeck(cmd, collection, pool, sample.edhrec, sample.roles, LEGACY_TARGETS, { seed });
       out.push({ name: `${cmd.name} ${share}`, cmd, collection, deck });
     }
   }
@@ -127,6 +130,16 @@ function worth(deck: BuiltDeck, cards: readonly Entry[], edhrec: EdhrecInput, ro
     w += 0.25 * Math.min(n, r.min) - 0.15 * Math.max(0, n - r.max);
   }
   return w - 0.2 * Math.max(0, lands - deck.targets.lands);
+}
+
+/** A card's roles as the deck counts them: its pick's, or its cleaned Tagger roles for a card coming in. */
+function rolesFor(deck: BuiltDeck, roles: RolesInput): (card: CompactCard) => BuildRole[] {
+  const raw = new Map<string, BuildRole[]>();
+  for (const [role, tags] of Object.entries(DEFAULT_ROLE_TAGS) as [BuildRole, readonly string[]][])
+    for (const t of tags)
+      for (const oid of roles[t] ?? []) raw.set(oid, [...new Set([...(raw.get(oid) ?? []), role])]);
+  const picked = new Map(deck.picks.map((p) => [p.card.oid, p.roles]));
+  return (card) => picked.get(card.oid) ?? cleanRoles(raw.get(card.oid) ?? [], isLand(card), card);
 }
 
 const swapsOf = (r: UpgradeResult) => [...r.freeSwaps, ...r.buys];
@@ -219,7 +232,8 @@ describe("T-148: the upgrader uses the budget", () => {
     let behind = 0;
     let total = 0;
     for (const s of all) {
-      const p = plan(s);
+      // The old upgrader knew no brackets (T-173): compare at bracket 5, where none of its swaps is barred.
+      const p = plan(s, { bracket: 5 });
       for (const b of [1, 2, 3, 5, 8, 10, 15, 20, 30, 45, 60]) {
         const old = legacySuggestUpgrades(
           s.deck,
@@ -261,12 +275,22 @@ describe("T-148: the upgrader uses the budget", () => {
         const have = new Set(cards.map((e) => e.card.oid));
         const names = new Set([...cards.map((e) => e.card.name), s.cmd.name]);
         const outs = cards.filter((e) => !isLand(e.card) && e.qty === 1 && !added.has(e.card.oid));
+        // T-173: a swap may not take a role below its minimum unless the incoming card fills it.
+        const rolesOf = rolesFor(s.deck, sample.roles);
+        const counts = new Map<BuildRole, number>();
+        for (const e of cards) for (const r of rolesOf(e.card)) counts.set(r, (counts.get(r) ?? 0) + e.qty);
+        const mins = new Map(s.deck.roles.filter((r) => r.status !== "no-data").map((r) => [r.role, r.min]));
         for (const [oid] of sample.edhrec.commanders[s.cmd.oid]?.cards ?? []) {
           const c = pool.find((x) => x.oid === oid);
           if (!c || have.has(oid) || names.has(c.name) || owned.has(oid) || isLand(c)) continue;
           if (c.eur === null || c.eur > left + 1e-9 || c.leg.commander !== "legal") continue;
           if (![...c.ci].every((x) => s.deck.colourIdentity.includes(x))) continue;
           for (const o of outs) {
+            const fills = rolesOf(c);
+            const short = rolesOf(o.card).some(
+              (r) => (counts.get(r) ?? 0) <= (mins.get(r) ?? -1) && !fills.includes(r),
+            );
+            if (short) continue;
             const next: Entry[] = cards.filter((e) => e !== o).concat({ card: c, qty: 1 });
             const gain: number = worth(s.deck, next, sample.edhrec, sample.roles) - w0;
             if (gain < 0.1 - 1e-9) continue;
@@ -324,7 +348,7 @@ describe("T-148: the upgrader uses the budget", () => {
       world,
       edhrec,
       roles,
-      { roles: { removal: { min: 1, max: 3 } } },
+      { lands: 37, roles: { removal: { min: 1, max: 3 } } },
       { seed: 1 },
     );
     expect(deck.stats.roleCounts.removal).toBe(3);
@@ -355,7 +379,7 @@ describe("T-148: the upgrader uses the budget", () => {
         },
       } as unknown as EdhrecInput;
       const own = owned.map((c) => ({ oid: c.oid, qty: 1 }));
-      const deck = buildDeck(cmd, own, world, edhrec, {}, {}, { seed: 1 });
+      const deck = buildDeck(cmd, own, world, edhrec, {}, LEGACY_TARGETS, { seed: 1 });
       return { cmd, world, edhrec, own, deck };
     };
     const sources = (deck: BuiltDeck, cards: readonly Entry[]) => {
@@ -448,7 +472,7 @@ describe("T-148: the upgrader uses the budget", () => {
         commanders: { [cmd.oid]: { cards: [[cradle.oid, 1, 0], ...duals.map((c) => [c.oid, 50, 0])] } },
       } as unknown as EdhrecInput;
       const own = [...spells, cradle].map((c) => ({ oid: c.oid, qty: 1 }));
-      const deck = buildDeck(cmd, own, world, edhrec, {}, {}, { seed: 1 });
+      const deck = buildDeck(cmd, own, world, edhrec, {}, LEGACY_TARGETS, { seed: 1 });
       expect(deck.picks.some((x) => x.card.oid === cradle.oid)).toBe(true);
       const r = suggestUpgrades(deck, own, world, edhrec, {}, new Map(), { budgetEur: 5000, lands: true });
       expect(r.buys.length).toBeGreaterThan(20);
@@ -493,7 +517,7 @@ describe("T-148: the upgrader uses the budget", () => {
         commanders: { [cmd.oid]: { cards: [[verdant.oid, 1, 0], ...duals.map((c) => [c.oid, 50, 0])] } },
       } as unknown as EdhrecInput;
       const own = [...spells, verdant].map((c) => ({ oid: c.oid, qty: 1 }));
-      const deck = buildDeck(cmd, own, world, edhrec, {}, {}, { seed: 1 });
+      const deck = buildDeck(cmd, own, world, edhrec, {}, LEGACY_TARGETS, { seed: 1 });
       expect(deck.picks.some((p) => p.card.oid === verdant.oid)).toBe(true);
       const r = suggestUpgrades(deck, own, world, edhrec, {}, new Map(), { budgetEur: 5000, lands: true });
       expect(r.buys.length).toBeGreaterThan(20);
@@ -513,7 +537,7 @@ describe("T-148: the upgrader uses the budget", () => {
         },
       } as unknown as EdhrecInput;
       const own = owned.map((c) => ({ oid: c.oid, qty: 1 }));
-      const deck = buildDeck(cmd, own, world, edhrec, {}, {}, { seed: 1 });
+      const deck = buildDeck(cmd, own, world, edhrec, {}, LEGACY_TARGETS, { seed: 1 });
       expect(deck.stats.lands).toBeGreaterThan(80);
       const r = suggestUpgrades(deck, own, world, edhrec, {}, new Map(), { budgetEur: 5000, lands: true });
       const cards = applySwaps(deck, swapsOf(r));
@@ -536,7 +560,7 @@ describe("T-148: the upgrader uses the budget", () => {
         commanders: { [cmd.oid]: { cards: [[dual.oid, 60, 0], ...utility.map((c) => [c.oid, 50, 0])] } },
       } as unknown as EdhrecInput;
       const own = spells.map((c) => ({ oid: c.oid, qty: 1 }));
-      const deck = buildDeck(cmd, own, world, edhrec, {}, {}, { seed: 1 });
+      const deck = buildDeck(cmd, own, world, edhrec, {}, LEGACY_TARGETS, { seed: 1 });
       expect(deck.picks.some((p) => p.card.oid === dual.oid)).toBe(false);
       const before = sources(deck, deck.picks);
       const r = suggestUpgrades(deck, own, world, edhrec, {}, new Map(), { budgetEur: 100, lands: true });
@@ -741,7 +765,7 @@ describe("T-148: the upgrader uses the budget", () => {
       },
     } as unknown as EdhrecInput;
     const own = spells.map((c) => ({ oid: c.oid, qty: 1 }));
-    const deck = buildDeck(cmd, own, world, edhrec, {}, {}, { seed: 1 });
+    const deck = buildDeck(cmd, own, world, edhrec, {}, LEGACY_TARGETS, { seed: 1 });
     const run = (o: UpgradeOptions) =>
       suggestUpgrades(deck, own, world, edhrec, {}, new Map(), { lands: true, ...o });
 
