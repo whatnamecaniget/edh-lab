@@ -62,23 +62,23 @@ face for images.
 A closed JSON union; unknown types and unknown fields are refused (`bad-intent`), numbers are bounded, lists
 capped. Every intent may carry `confirm: true` (assist mode).
 
-| Intent                                                                                                 | When / what                                                                                                                                                                                                    |
-| ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `keepHand {bottom?}`, `mulligan`, `pregameAction {play}`                                               | setup (CR 103.5 London mulligan, first free in multiplayer; 103.6 Leylines, Chancellors)                                                                                                                       |
-| `playLand {card, face?}`                                                                               | CR 305.1/305.2/505.6b via turn; ETB tapped from text; MDFC land faces                                                                                                                                          |
-| `castSpell {card, from?, face?, targets?, modes?, x?, kicked?, payment?, alternativeCost?, faceDown?}` | hand or command zone; timing, targets, modes, cost                                                                                                                                                             |
-| `activateAbility {card, ability, targets?, x?, payment?, mana?}`                                       | mana (no stack, CR 605.3b), loyalty (606), activated (602), unreadable → manual window                                                                                                                         |
-| `passPriority`                                                                                         | CR 117.3d                                                                                                                                                                                                      |
-| `declareAttackers {attackers: {card, target: {player}                                                  | {planeswalker}}[]}`                                                                                                                                                                                            | CR 508.1 via rules.combat `validateAttackers` |
-| `declareBlockers {blockers: {card, attackers}[]}`                                                      | CR 509.1, each defending player in APNAP order                                                                                                                                                                 |
-| `assignCombatDamage {assignments}`                                                                     | only when a division is needed (CR 510.1c), checked by `validateDamageAssignment`                                                                                                                              |
-| `answerDecision {decision, answer}`                                                                    | see Decisions                                                                                                                                                                                                  |
-| `manual {action: TableAction}`                                                                         | raw T-141 action, only by the owner of an open manual window (or anyone in `off` mode)                                                                                                                         |
-| `requestManual {reason?}`                                                                              | the "resolve manually" button: a manual window for the priority holder, logged override; it reaches only the requester's own cards, life, counters, tokens and library (strict; assist: others need `confirm`) |
-| `concede`                                                                                              | any time (CR 104.3a)                                                                                                                                                                                           |
-| `requestUndo`, `answerUndo {accept}`, `cancelUndo`, `abstainUndo {seat}`                               | all players still in the game must agree; the requester can cancel; the host records an abstention for a seat that can't answer (declines it)                                                                  |
-| `setAutoPass {on, stops?}`                                                                             | per player; default on, with stop points (see Auto-pass)                                                                                                                                                       |
-| `holdPriority`                                                                                         | stop at this seat's next priority whatever the settings (to reach flashback, cycling, `requestManual`)                                                                                                         |
+| Intent                                                                                                                 | When / what                                                                                                                                                                                                            |
+| ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `keepHand {bottom?}`, `mulligan`, `pregameAction {play}`                                                               | setup (CR 103.5 London mulligan, first free in multiplayer; 103.6 Leylines, Chancellors)                                                                                                                               |
+| `playLand {card, face?}`                                                                                               | CR 305.1/305.2/505.6b via turn; ETB tapped from text; MDFC land faces                                                                                                                                                  |
+| `castSpell {card, from?, face?, targets?, modes?, x?, kicked?, payment?, alternativeCost?, exile?, delve?, faceDown?}` | hand or command zone; timing, targets, modes, cost; `alternativeCost` pays the card's alternative cost (T-182b, `CastHint.alternatives`; `exile`: the hand cards it exiles), `delve`: the graveyard cards delve exiles |
+| `activateAbility {card, ability, targets?, x?, payment?, mana?}`                                                       | mana (no stack, CR 605.3b), loyalty (606), activated (602), unreadable → manual window                                                                                                                                 |
+| `passPriority`                                                                                                         | CR 117.3d                                                                                                                                                                                                              |
+| `declareAttackers {attackers: {card, target: {player}                                                                  | {planeswalker}}[]}`                                                                                                                                                                                                    | CR 508.1 via rules.combat `validateAttackers` |
+| `declareBlockers {blockers: {card, attackers}[]}`                                                                      | CR 509.1, each defending player in APNAP order                                                                                                                                                                         |
+| `assignCombatDamage {assignments}`                                                                                     | only when a division is needed (CR 510.1c), checked by `validateDamageAssignment`                                                                                                                                      |
+| `answerDecision {decision, answer}`                                                                                    | see Decisions                                                                                                                                                                                                          |
+| `manual {action: TableAction}`                                                                                         | raw T-141 action, only by the owner of an open manual window (or anyone in `off` mode)                                                                                                                                 |
+| `requestManual {reason?}`                                                                                              | the "resolve manually" button: a manual window for the priority holder, logged override; it reaches only the requester's own cards, life, counters, tokens and library (strict; assist: others need `confirm`)         |
+| `concede`                                                                                                              | any time (CR 104.3a)                                                                                                                                                                                                   |
+| `requestUndo`, `answerUndo {accept}`, `cancelUndo`, `abstainUndo {seat}`                                               | all players still in the game must agree; the requester can cancel; the host records an abstention for a seat that can't answer (declines it)                                                                          |
+| `setAutoPass {on, stops?}`                                                                                             | per player; default on, with stop points (see Auto-pass)                                                                                                                                                               |
+| `holdPriority`                                                                                                         | stop at this seat's next priority whatever the settings (to reach flashback, cycling, `requestManual`)                                                                                                                 |
 
 Targets are `{player: seat} | {card: id} | {stack: "s12"}`, grouped by the targeting parser's spec id
 (`t0`, `t1`, `t0@p2` for "for each opponent"). `payment.sources` restricts auto-pay to those permanents.
@@ -89,15 +89,15 @@ First come, first decided; while any is open nobody gets priority (they are part
 turn-based action, CR 117.2). Only the deciding seat sees the full decision (manual windows, legend and
 commander choices are public).
 
-| Kind             | Answer                               | Rule                                                                           |
-| ---------------- | ------------------------------------ | ------------------------------------------------------------------------------ |
-| `manual`         | `{done: true}`                       | resolve / pay a cost / an entering choice / a requested action by hand         |
-| `legend`         | `{keep: id}`                         | CR 704.5j                                                                      |
-| `commanderZone`  | `{move: boolean}`                    | CR 903.9a / 704.6d (commander in graveyard or exile since the last check)      |
-| `discard`        | `{cards: ids}`                       | CR 514.1                                                                       |
-| `orderTriggers`  | `{order: triggerIds}` (bottom first) | CR 603.3b                                                                      |
-| `triggerTargets` | `{targets}`                          | CR 603.3d (no legal target: the trigger is removed)                            |
-| `combatDamage`   | `{auto: true}` or `{assignments}`    | CR 510.1c: blocked by two or more, or trample and blocked; suggestion included |
+| Kind             | Answer                               | Rule                                                                                                                                                  |
+| ---------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `manual`         | `{done: true}`                       | resolve / pay a cost / an entering choice / a requested action by hand                                                                                |
+| `legend`         | `{keep: id}`                         | CR 704.5j                                                                                                                                             |
+| `commanderZone`  | `{move: boolean}`                    | CR 903.9a / 704.6d (commander in graveyard or exile since the last check)                                                                             |
+| `discard`        | `{cards: ids}`                       | CR 514.1                                                                                                                                              |
+| `orderTriggers`  | `{order: triggerIds}` (bottom first) | CR 603.3b                                                                                                                                             |
+| `triggerTargets` | `{targets}`                          | CR 603.3d (no legal target: the trigger is removed); with `copy`: new targets for a copy of a spell, 707.10c (`current` may be kept, even if illegal) |
+| `combatDamage`   | `{auto: true}` or `{assignments}`    | CR 510.1c: blocked by two or more, or trample and blocked; suggestion included                                                                        |
 
 A manual window shows the card text, the chosen targets and the log; inside it the owner sends T-141
 actions with `allowed` (move, tap, counters, tokens, life, draw, look, shuffle, …; never `passTurn`, `undo`,
@@ -145,6 +145,11 @@ Enforced (default runtime):
 - Turn structure: every step, priority rounds, auto-pass of players with nothing to do, LIFO stack, two-step
   resolution, untap (incl. "doesn't untap" on the card itself), draw, cleanup discard to seven, damage
   removal, mana emptying per step (500.5), extra cleanup after SBAs (514.3a).
+- Alternative costs (T-182b, CR 118.9): evoke (702.74a, with its sacrifice trigger), overload (702.96a/b), "rather
+  than pay this spell's mana cost" with mana, life and cards exiled from the hand (Force of Will), free with a
+  commander (903.3d) or a basic land type; convoke (702.51a), improvise (702.126a) and delve (702.66a) in auto-pay,
+  which prefers lands to mana creatures. Copies of instants and sorceries (707.10: Twincast, Fork, Dualcaster Mage,
+  storm 702.40a) with new targets (707.10c); additional combat and main phases (500.8; `GameState.combats`).
 - Casting from hand and command zone: timing (sorcery/instant/flash, split second), modes (700.2), X, kicker,
   targets incl. hexproof, shroud, protection, ward (702.21a: ward triggers a manual counter-unless window),
   commander tax (903.8), auto-pay with commander identity (903.4), Phyrexian/hybrid, additional costs (manual
@@ -170,7 +175,8 @@ Enforced (default runtime):
 
 Manual (a window opens, the engine shows the text): every spell and ability effect that isn't a permanent
 entering, Equip or a mana ability; triggered abilities only through a runtime (the default runtime has none);
-copies, storm, cascade; alternative and face-down casting (assist/manual); casting from other zones
+copies the engine can't make (permanent spells, "copy it for each …"), cascade; alternative costs the engine can't
+pay and face-down casting (assist/manual); casting from other zones
 (`requestManual`); abilities of cards outside the battlefield; mana amounts the text counts.
 
 ## Effect and trigger runtimes
@@ -248,9 +254,11 @@ submit, ~30 ms legalIntents.
 - Continuous effects (anthems, granted keywords, "can't attack" from other cards, cost reducers, flash
   granted by other cards) aren't applied: rules modules see each card's own text only.
 - Casting from graveyard/exile/library (flashback, foretell, escape), cycling and other hand abilities,
-  morph/disguise, alternative costs, convoke/delve/improvise as payment: manual or assist overrides.
+  morph/disguise, alternative costs other than mana, life and cards exiled from the hand (T-182b): manual or assist
+  overrides.
 - Commander to hand or library (903.9b replacement) is done by hand in the window; 903.9a is enforced.
-- Countering an ability (Stifle), extra turns and extra phases from effects, control-changing durations,
+- Countering an ability (Stifle) without the effects runtime, extra turns, extra phases worded other than "after this [main] phase, there is an additional combat phase …",
+  control-changing durations,
   phasing, day/night, initiative, battles, dungeons: no engine support (table actions only). The monarch lives in
   the effects runtime (CR 726.2: the end-step draw and the steal by combat damage), except 726.4 (the monarch
   leaving the game).

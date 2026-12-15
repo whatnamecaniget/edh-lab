@@ -154,7 +154,7 @@ function stackView(state: GameState, table: TableView): StackItemView[] {
   if (t.awaiting?.kind === "resolving") objects.push({ o: t.awaiting.object, resolving: true });
   return objects.map(({ o, resolving }) => {
     const d = state.stack[o.id];
-    const card = d?.kind === "spell" ? (table.stack.find((x) => x.id === d.card) ?? null) : null;
+    const card = d?.kind === "spell" && !d.copy ? (table.stack.find((x) => x.id === d.card) ?? null) : null;
     const hidden = card !== null && card.face === null;
     return {
       id: o.id,

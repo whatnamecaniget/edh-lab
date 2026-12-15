@@ -138,6 +138,26 @@ export function toWorld(g: GameState): fx.EffectWorld {
     objects[o.id] = uncounterable(g, card) ? { ...o, uncounterable: true } : o;
     stack.push(o.id);
   }
+  // T-182b: copies of spells (CR 707.10) have no card: they are stack objects with their stack id, the copied
+  // spell's characteristics and their own controller (a copy may have another colour, Fork).
+  for (const d of Object.values(g.stack)) {
+    if (d.kind !== "spell" || !d.copy || !Object.hasOwn(g.cards, d.oracleId)) continue;
+    const pseudo: TableCard = {
+      id: -1,
+      owner: d.controller,
+      controller: d.controller,
+      face: { oracleId: d.oracleId, name: d.name },
+      token: false,
+      commander: null,
+      tapped: false,
+      faceDown: false,
+      counters: {},
+      attachedTo: null,
+    };
+    const o = wobject(g, pseudo, "stack", d.face);
+    objects[d.id] = { ...o, id: d.id, ...(d.colours !== undefined ? { colours: d.colours } : {}) };
+    stack.push(d.id);
+  }
   const active = g.turn ? g.turn.turn.active : pid(g.table.active);
   return {
     players,

@@ -5,6 +5,7 @@
 import type { TargetSpec } from "../rules/targeting/index.ts";
 import * as targeting from "../rules/targeting/index.ts";
 import type * as turn from "../rules/turn/index.ts";
+import type { TableCard } from "../table/types.ts";
 import { cardData, characteristics, combatProfile, modsOf, spellAbility } from "./cards.ts";
 import { battlefield, info, isLiving, locate, pid, seatOf, visibleTo } from "./core.ts";
 import type { GameState, StackDetail, TargetChoice, TargetChoices, TargetSpecHint } from "./types.ts";
@@ -89,8 +90,15 @@ export function targetView(g: GameState): targeting.GameView {
     const d = g.stack[o.id];
     if (!d) continue;
     const w = d.kind === "spell" ? locate(g.table, d.card) : null;
-    const data = w ? cardData(g, w.card) : null;
-    const ch = w ? characteristics(data, w.card, d.face) : null;
+    // A copy of a spell (CR 707.10) has the copied spell's characteristics, read from the card data.
+    const copied = d.copy && Object.hasOwn(g.cards, d.oracleId) ? (g.cards[d.oracleId] ?? null) : null;
+    const data = copied ?? (w ? cardData(g, w.card) : null);
+    const ch0 = copied
+      ? characteristics(copied, (w?.card ?? null) as TableCard, d.face)
+      : w
+        ? characteristics(data, w.card, d.face)
+        : null;
+    const ch = ch0 && d.colours !== undefined ? { ...ch0, colours: d.colours } : ch0;
     objects.push({
       id: o.id,
       zone: "stack",
@@ -104,7 +112,7 @@ export function targetView(g: GameState): targeting.GameView {
       manaValue: ch && !w?.card.faceDown ? ch.manaValue : 0,
       stackKind: d.kind === "spell" ? "spell" : d.abilityKind === "triggered" ? "triggered" : "activated",
       targetCount: o.targets.length,
-      ...(w ? { isCommander: w.card.commander !== null } : {}),
+      ...(w && !d.copy ? { isCommander: w.card.commander !== null } : {}),
     });
   }
   for (const p of g.table.players) {
@@ -312,7 +320,8 @@ export function specsOf(
   abilitySpecs?: readonly TargetSpec[],
 ): readonly TargetSpec[] {
   if (abilitySpecs) return abilitySpecs;
-  if (d.kind !== "spell") return [];
+  // CR 702.96b: an overloaded spell has no targets.
+  if (d.kind !== "spell" || d.alternative === "overload") return [];
   const data = Object.hasOwn(g.cards, d.oracleId) ? g.cards[d.oracleId] : undefined;
   if (!data) return [];
   const ability = spellAbility(data, d.face);

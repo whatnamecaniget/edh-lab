@@ -86,24 +86,6 @@ describe("corpus: copy and control", () => {
     expect(bf(s, 1)).toContain("Serra Angel");
     expect(bf(s, 0)).not.toContain("Serra Angel");
   });
-
-  it("CR 707.10: Fork (copy a spell) is left to a manual window that names the copy", () => {
-    let s = board([
-      R({
-        hand: ["Lightning Bolt", "Fork"],
-        battlefield: ["Mountain", "Mountain", "Mountain"],
-        autoPass: false,
-      }),
-      W(),
-    ]);
-    s = cast(s, 0, "Lightning Bolt", { targets: { t0: [{ player: 1 }] } });
-    const boltId = s.turn?.stack[0]?.id as string;
-    s = cast(s, 0, "Fork", { targets: { t0: [{ stack: boltId }] } });
-    s = submit(s, 0, { type: "passPriority" });
-    s = resolveAll(s);
-    const w = decision(s, "manual");
-    expect(w.kind === "manual" && /cop/i.test(w.text)).toBe(true);
-  });
 });
 
 describe("corpus: multiplayer", () => {

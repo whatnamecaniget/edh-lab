@@ -8,7 +8,7 @@ import * as turn from "../rules/turn/index.ts";
 import { apply } from "../table/apply.ts";
 import { UNDO_LIMIT } from "../table/state.ts";
 import type { TableAction, TableState, TableView } from "../table/types.ts";
-import { activateAbility, castSpell, playLand } from "./actions.ts";
+import { activateAbility, castSpell, playLand, targetsText, wardCheck } from "./actions.ts";
 import { checkDivision, dealDamage, declareAttackers, declareBlockers } from "./combat.ts";
 import {
   addDecision,
@@ -39,14 +39,17 @@ import { applyResolution, finishResolving, makeKit, runTurn, settle } from "./fl
 import { setupStep } from "./game.ts";
 import { parseIntent } from "./intents.ts";
 import { type AbilityRuntime, defaultRuntime, type Resolution } from "./runtime.ts";
-import { checkTargets, sourceFor } from "./targets.ts";
+import { checkTargets, sourceFor, toTurnRef } from "./targets.ts";
 import type {
   Decision,
   DecisionAnswer,
   GameSnapshot,
   GameState,
   Intent,
+  StackDetail,
   SubmitResult,
+  TargetChoice,
+  TargetChoices,
   UndoEntry,
 } from "./types.ts";
 import { DEFAULT_STOPS } from "./types.ts";
@@ -475,10 +478,14 @@ function answerDecision(c: Ctx, id: string, answer: DecisionAnswer): void {
       return;
     }
     case "triggerTargets": {
-      if (!("targets" in answer)) refuse("decision", "Choose targets.", "603.3d");
+      if (!("targets" in answer)) refuse("decision", "Choose targets.", d.copy ? "707.10c" : "603.3d");
       const detail = c.g.stack[d.stack];
       if (!detail) {
         dropDecision(c, d.id);
+        return;
+      }
+      if (d.copy) {
+        copyTargets(c, d.id, detail, answer.targets);
         return;
       }
       const source = sourceFor(c.g, {
@@ -505,6 +512,59 @@ function answerDecision(c: Ctx, id: string, answer: DecisionAnswer): void {
       return;
     }
   }
+}
+
+/**
+ * CR 707.10c: new targets for a copy of a spell. A spec whose targets are left as they were is kept even if they
+ * are illegal; changed ones must be legal (checked like targets announced on casting, CR 601.2c).
+ */
+function copyTargets(c: Ctx, decision: string, detail: StackDetail, chosen: TargetChoices): void {
+  const specs = detail.specs ?? [];
+  const same = (a: readonly TargetChoice[] | undefined, b: readonly TargetChoice[] | undefined): boolean =>
+    JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
+  for (const key of Object.keys(chosen))
+    if (!specs.some((s) => s.id === key)) refuse("target", `This spell has no target "${key}".`, "601.2c");
+  // A spec left out of the answer keeps its targets too.
+  const changed = specs.filter(
+    (s) => Object.hasOwn(chosen, s.id) && !same(chosen[s.id], detail.targets[s.id]),
+  );
+  if (changed.length > 0) {
+    const source = sourceFor(c.g, {
+      controller: detail.controller,
+      card: detail.card,
+      kind: "spell",
+      face: detail.face,
+      stackId: detail.id,
+    });
+    const picks = Object.fromEntries(changed.map((s) => [s.id, chosen[s.id] ?? []]));
+    const problem = checkTargets(c.g, changed, picks, source, { x: detail.x, kicked: detail.kicked });
+    if (problem) refuse("target", problem.message, problem.cr);
+  }
+  const targets: TargetChoices = Object.fromEntries(
+    specs.flatMap((s) => {
+      const list = chosen[s.id] ?? detail.targets[s.id];
+      return list && list.length > 0 ? [[s.id, list]] : [];
+    }),
+  );
+  const next: StackDetail = { ...detail, targets };
+  const t = turnState(c);
+  const refs = Object.values(targets).flat().map(toTurnRef);
+  set(c, {
+    stack: { ...c.g.stack, [detail.id]: next },
+    turn: { ...t, stack: t.stack.map((o) => (o.id === detail.id ? { ...o, targets: refs } : o)) },
+  });
+  dropDecision(c, decision);
+  if (changed.length > 0)
+    emit(
+      c,
+      "copy",
+      `${seatName(c.g, detail.controller)} chooses new targets for ${detail.name}${targetsText(c.g, targets)}.`,
+      {
+        seat: detail.controller,
+        cr: "707.10c",
+      },
+    );
+  wardCheck(c, next, specs);
 }
 
 /**
