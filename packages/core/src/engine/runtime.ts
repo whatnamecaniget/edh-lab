@@ -1,0 +1,196 @@
+/**
+ * The effect runtime: the seam where card text becomes game actions. The engine enforces the rules around a
+ * spell or ability (timing, costs, targets, the stack, priority); the runtime says which abilities a card has
+ * and what happens when a spell or ability resolves or a trigger condition is met.
+ *
+ * The default runtime knows permanents entering, lands, Equip, planeswalker loyalty and mana abilities; every
+ * other effect opens a manual-resolution window for its controller. The oracle-text interpreter (T-166) plugs
+ * in as another AbilityRuntime (usually wrapping this one) without engine changes.
+ */
+import type { CompactCard } from "../card.ts";
+import type { ManaAbility } from "../rules/mana/index.ts";
+import * as mana from "../rules/mana/index.ts";
+import type { TargetSpec } from "../rules/targeting/index.ts";
+import type { TableAction } from "../table/types.ts";
+import { faceAbilities, manaProfile, typesOf } from "./cards.ts";
+import type { Decision, GameState, StackDetail, TargetChoice } from "./types.ts";
+
+/** An ability a card has, numbered in the order the engine and the UI use. */
+export interface Ability {
+  readonly index: number;
+  /**
+   * mana: a mana ability (CR 605), resolved at once; loyalty: a planeswalker ability (CR 606); activated: goes
+   * on the stack (CR 602); manual: an ability the engine can't read: activating it opens a manual window.
+   */
+  readonly kind: "mana" | "loyalty" | "activated" | "manual";
+  readonly text: string;
+  /** The cost before the colon, "~" for the card itself. */
+  readonly cost: string;
+  readonly speed: "instant" | "sorcery";
+  readonly maxPerTurn?: number;
+  /** Loyalty change paid as the cost (CR 606.4). */
+  readonly loyalty?: number | "X";
+  readonly mana?: ManaAbility;
+  readonly targets: readonly TargetSpec[];
+  /** Some target phrase was not understood: targets are chosen by hand. */
+  readonly targetsUnparsed?: boolean;
+  /** How it resolves by default. */
+  readonly effect: "manual" | "equip" | "mana";
+}
+
+export type DecisionDraft = Decision extends infer D ? (D extends Decision ? Omit<D, "id"> : never) : never;
+
+export interface EventDraft {
+  readonly kind: string;
+  readonly text: string;
+  readonly seat?: number;
+  readonly cr?: string;
+}
+
+/** What resolving did: the new state, choices to ask (a manual window keeps the object resolving), log lines. */
+export interface Resolution {
+  readonly state: GameState;
+  readonly decisions: readonly DecisionDraft[];
+  readonly events: readonly EventDraft[];
+}
+
+/** Engine services a runtime may use while resolving. All are pure: they take and return a state. */
+export interface RuntimeKit {
+  /** The default behaviour for this object (see defaultRuntime). */
+  defaultResolve(state: GameState, object: StackDetail): Resolution;
+  /** A permanent spell enters: ETB tapped, Aura attached, loyalty counters, choices to a manual window. */
+  enterBattlefield(state: GameState, object: StackDetail): Resolution;
+  /** CR 702.6a: attach the Equipment to its target, if both are still legal. */
+  equip(state: GameState, object: StackDetail): Resolution;
+  /** A manual-resolution window for the object's controller. */
+  manualWindow(state: GameState, object: StackDetail): DecisionDraft;
+  /** A T-141 table action as the engine (allowed). Throws on a refusal: that is a runtime bug. */
+  table(state: GameState, action: TableAction, actor: number): GameState;
+  /** CR 608.2b: is this announced target still legal? */
+  targetLegal(state: GameState, object: StackDetail, choice: TargetChoice): boolean;
+}
+
+/** Something happened that may trigger abilities (CR 603.2). */
+export type TriggerEvent =
+  | { readonly kind: "enters"; readonly card: number; readonly controller: number; readonly land: boolean }
+  | {
+      readonly kind: "leaves";
+      readonly card: number;
+      readonly controller: number;
+      readonly oracleId: string;
+      readonly to: string;
+      readonly dies: boolean;
+    }
+  | {
+      readonly kind: "attacks";
+      readonly card: number;
+      readonly controller: number;
+      readonly defender: number;
+    }
+  | {
+      readonly kind: "combatDamage";
+      readonly source: number;
+      readonly controller: number;
+      readonly player: number | null;
+      readonly amount: number;
+    }
+  | {
+      readonly kind: "step";
+      readonly step: "upkeep" | "draw" | "beginCombat" | "end";
+      readonly active: number;
+    }
+  | { readonly kind: "cast"; readonly stack: string; readonly card: number; readonly controller: number }
+  | { readonly kind: "draw"; readonly player: number; readonly count: number };
+
+/** A triggered ability that triggered (CR 603.2); it waits, is ordered (603.3b), gets targets (603.3d). */
+export interface TriggerInstance {
+  readonly controller: number;
+  readonly source: number;
+  readonly name: string;
+  readonly text: string;
+  readonly oracleId?: string;
+  readonly targets?: readonly TargetSpec[];
+}
+
+export interface AbilityRuntime {
+  /** The abilities of a face, or "manual" when the runtime can't read the card at all. */
+  abilitiesOf(card: CompactCard, face: number): readonly Ability[] | "manual";
+  /** Resolve a spell or ability (CR 608). Called once per object; a manual window keeps it resolving. */
+  resolve(state: GameState, object: StackDetail, kit: RuntimeKit): Resolution;
+  /** Abilities that trigger on an event (CR 603.2). */
+  triggersFor(state: GameState, event: TriggerEvent): readonly TriggerInstance[];
+}
+
+const LOYALTY = /^([+−-]?)(\d+|X)$/;
+const SELF =
+  /\bthis (?:artifact|creature|land|enchantment|permanent|planeswalker|card|Equipment|Vehicle|Aura)\b/gi;
+
+function selfCost(cost: string, name: string): string {
+  const short = name.includes(", ") ? name.slice(0, name.indexOf(", ")) : name;
+  return cost.split(name).join("~").split(short).join("~").replace(SELF, "~").trim();
+}
+
+const abilityCache = new Map<string, readonly Ability[]>();
+
+/** The default reading of a face's abilities: mana abilities, loyalty, activated abilities and Equip. */
+export function defaultAbilities(card: CompactCard, face: number): readonly Ability[] {
+  const key = `${card.oid}#${face}`;
+  const hit = abilityCache.get(key);
+  if (hit) return hit;
+  const out: Ability[] = [];
+  const name = card.name.split(" // ")[face] ?? card.name;
+  for (const m of manaProfile(card, face).abilities) {
+    if (m.zone !== "battlefield") continue;
+    out.push({
+      index: out.length,
+      kind: "mana",
+      text: m.text,
+      cost: "",
+      speed: "instant",
+      mana: m,
+      targets: [],
+      effect: "mana",
+    });
+  }
+  const planeswalker = typesOf(card, face).types.includes("Planeswalker");
+  for (const a of faceAbilities(card, face)) {
+    // Equip and Fortify come from the targeting parser as "Attach to … target …" with the cost (CR 702.6a).
+    const equip = a.kind === "keyword" && a.cost !== undefined && /^(?:Equip\b|Attach to\b)/i.test(a.text);
+    if (a.kind !== "activated" && !equip) continue;
+    const parsedMana = a.kind === "activated" ? mana.parseManaAbilityLine(a.text) : undefined;
+    if (parsedMana && "ability" in parsedMana) continue;
+    const rawCost = a.cost ?? /\{[^}]+\}(?:\{[^}]+\})*/.exec(a.text)?.[0] ?? "";
+    const cost = selfCost(rawCost, name);
+    const loyalty = planeswalker ? LOYALTY.exec(cost.trim()) : null;
+    const unparsed = a.unparsed.length > 0;
+    const sorcery = equip || /activate only as a sorcery/i.test(a.text);
+    const once = /activate only once each turn/i.test(a.text);
+    const base = {
+      index: out.length,
+      text: a.text,
+      cost,
+      speed: sorcery ? ("sorcery" as const) : ("instant" as const),
+      ...(once ? { maxPerTurn: 1 } : {}),
+      targets: unparsed ? [] : a.targets,
+      ...(unparsed ? { targetsUnparsed: true } : {}),
+    };
+    if (parsedMana && "manual" in parsedMana) {
+      out.push({ ...base, kind: "manual", effect: "manual" });
+    } else if (loyalty) {
+      const sign = loyalty[1] === "+" ? 1 : loyalty[1] === "" && loyalty[2] === "0" ? 1 : -1;
+      const amount = loyalty[2] === "X" ? "X" : sign * Number(loyalty[2]);
+      out.push({ ...base, kind: "loyalty", speed: "sorcery", loyalty: amount, effect: "manual" });
+    } else {
+      out.push({ ...base, kind: "activated", effect: equip ? "equip" : "manual" });
+    }
+  }
+  abilityCache.set(key, out);
+  return out;
+}
+
+/** Default runtime: no oracle-text effects (manual windows), no automatic triggers. */
+export const defaultRuntime: AbilityRuntime = {
+  abilitiesOf: defaultAbilities,
+  resolve: (state, object, kit) => kit.defaultResolve(state, object),
+  triggersFor: () => [],
+};
