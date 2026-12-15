@@ -97,8 +97,8 @@ const hand = $derived(ctx.me?.hand.cards ?? []);
 					{#each order as id, i (id)}
 						<li>
 							<span>{decision.triggers.find((t) => t.id === id)?.name ?? id}</span>
-							<Button size="sm" variant="ghost" disabled={i === 0} onclick={() => move(i, -1)}>Up</Button>
-							<Button size="sm" variant="ghost" disabled={i === order.length - 1} onclick={() => move(i, 1)}>Down</Button>
+							<Button variant="ghost" disabled={i === 0} onclick={() => move(i, -1)}>Up</Button>
+							<Button variant="ghost" disabled={i === order.length - 1} onclick={() => move(i, 1)}>Down</Button>
 						</li>
 					{/each}
 				</ol>
@@ -173,9 +173,15 @@ const hand = $derived(ctx.me?.hand.cards ?? []);
 	}
 	.pick label {
 		display: flex;
-		gap: var(--space-2);
+		gap: var(--space-3);
 		align-items: center;
-		min-height: 2.2rem;
+		min-height: 2.75rem;
+		cursor: pointer;
+	}
+	.pick input {
+		width: 1.25rem;
+		height: 1.25rem;
+		accent-color: var(--accent);
 	}
 	.order li {
 		display: flex;
@@ -210,7 +216,7 @@ const hand = $derived(ctx.me?.hand.cards ?? []);
 		border-radius: var(--radius-md);
 	}
 	.chip {
-		min-height: 2.25rem;
+		min-height: 2.75rem;
 		padding: 0.2rem 0.75rem;
 		font: inherit;
 		font-size: var(--text-sm);

@@ -1,8 +1,15 @@
 <script lang="ts">
 import type { SeatInfo } from "../session/protocol";
-import Battlefield from "./Battlefield.svelte";
 import type { BoardCtx } from "./board.svelte";
-import { commanderDamageTaken, commanderTax, LEFT_TEXT, type PlayerView } from "./model";
+import {
+  commanderDamageTaken,
+  commanderTax,
+  groupBattlefield,
+  LEFT_TEXT,
+  type PlayerView,
+  pileLands,
+} from "./model";
+import OppPermanent from "./OppPermanent.svelte";
 
 type Props = {
   ctx: BoardCtx;
@@ -11,14 +18,10 @@ type Props = {
   onzone: (seat: number, zone: "graveyard" | "exile" | "command" | "library") => void;
 };
 let { ctx, player, seatInfo, onzone }: Props = $props();
-let wide = $state(false);
-$effect(() => {
-  const q = matchMedia("(min-width: 1100px)");
-  wide = q.matches;
-  const on = () => (wide = q.matches);
-  q.addEventListener("change", on);
-  return () => q.removeEventListener("change", on);
-});
+const rows = $derived(groupBattlefield(player.battlefield, ctx.cards));
+/** Lands of one name and state share a row, with a count. */
+const lands = $derived(pileLands(rows.lands));
+const main = $derived([...rows.creatures, ...rows.other].flatMap((p) => [p.card, ...p.attached]));
 
 const view = $derived(ctx.view);
 const active = $derived(view?.turn?.active === player.seat);
@@ -57,14 +60,27 @@ const presenceText: Record<string, string> = {
 		{#each cmd as c (c.from + c.name)}<div class:warn={c.amount >= 15}><dt>From {c.name}</dt><dd>{c.amount}</dd></div>{/each}
 	</dl>
 	<div class="zones">
-		<button type="button" onclick={() => onzone(player.seat, "command")}>Command{tax.some((t) => t > 0) ? `, tax ${tax.join("/")}` : ""}</button>
-		<button type="button" onclick={() => onzone(player.seat, "graveyard")}>Graveyard {player.graveyard.length}</button>
-		<button type="button" onclick={() => onzone(player.seat, "exile")}>Exile {player.exile.length}</button>
+		<button type="button" onclick={() => onzone(player.seat, "command")}><span>Command</span><span class="c">{tax.some((t) => t > 0) ? `tax ${tax.join("/")}` : "no tax"}</span></button>
+		<button type="button" onclick={() => onzone(player.seat, "graveyard")}><span>Graveyard</span><span class="c">{player.graveyard.length}</span></button>
+		<button type="button" onclick={() => onzone(player.seat, "exile")}><span>Exile</span><span class="c">{player.exile.length}</span></button>
 		{#if targetable || picked}
-			<button type="button" class="tgt" class:picked aria-pressed={picked} onclick={() => ctx.pick({ player: player.seat })}>{picked ? "Targeted" : "Target"}</button>
+			<button type="button" class="tgt" class:picked aria-pressed={picked} onclick={() => ctx.pick({ player: player.seat })}>{picked ? "Targeted" : "Target this player"}</button>
 		{/if}
 	</div>
-	<Battlefield {ctx} {player} w={wide ? 3.7 : 3.1} />
+	{#if player.battlefield.length === 0}
+		<p class="none">No permanents yet.</p>
+	{:else}
+		<ul class="perms" aria-label="{player.name}'s permanents" data-testid="battlefield-{player.seat}">
+			{#each main as c (c.id)}<li><OppPermanent {ctx} card={c} /></li>{/each}
+		</ul>
+		{#if lands.length}
+			<ul class="perms lands" aria-label="{player.name}'s lands">
+				{#each lands as pile (pile.key)}
+					{#if pile.items[0]}<li><OppPermanent {ctx} card={pile.items[0].card} count={pile.items.length} /></li>{/if}
+				{/each}
+			</ul>
+		{/if}
+	{/if}
 </article>
 
 <style>
@@ -162,20 +178,38 @@ const presenceText: Record<string, string> = {
 		color: var(--danger);
 	}
 	.zones {
-		display: flex;
-		flex-wrap: wrap;
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: 0.3rem;
 	}
 	.zones button {
-		min-height: 2.25rem;
-		padding: 0.25rem 0.6rem;
+		display: grid;
+		justify-items: center;
+		align-content: center;
+		min-height: 2.75rem;
+		padding: 0.2rem 0.3rem;
 		font: inherit;
-		font-size: var(--text-xs);
+		font-size: 0.75rem;
+		line-height: 1.2;
 		color: var(--text);
 		background: var(--surface-2);
 		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-pill);
+		border-radius: var(--radius-md);
 		cursor: pointer;
+		min-width: 0;
+	}
+	.zones button span {
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.zones .c {
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+	}
+	.zones .tgt {
+		grid-column: 1 / -1;
 	}
 	.zones button:focus-visible {
 		outline: 3px solid var(--focus);
@@ -190,5 +224,22 @@ const presenceText: Record<string, string> = {
 	.zones .tgt.picked {
 		border-style: solid;
 		background: color-mix(in srgb, var(--info) 18%, var(--surface-2));
+	}
+	.perms {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+		gap: 0.3rem;
+	}
+	.perms.lands {
+		padding-top: 0.4rem;
+		border-top: 1px dashed var(--line);
+	}
+	.none {
+		margin: 0;
+		font-size: var(--text-sm);
+		color: var(--muted);
 	}
 </style>

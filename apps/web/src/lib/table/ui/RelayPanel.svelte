@@ -83,8 +83,8 @@ async function check(): Promise<void> {
 
 	{#if inUse.length || saved.length}
 		<div class="actions">
-			{#if inUse.length && !rejected}<Button size="sm" loading={checking} onclick={() => void check()}>Check relay</Button>{/if}
-			{#if saved.length}<Button size="sm" variant="danger" onclick={remove}>Remove relay</Button>{/if}
+			{#if inUse.length && !rejected}<Button loading={checking} onclick={() => void check()}>Check relay</Button>{/if}
+			{#if saved.length}<Button variant="danger" onclick={remove}>Remove relay</Button>{/if}
 		</div>
 	{/if}
 	<p class="result" role="status" data-testid="relay-check">{result ? RESULTS[result] : checking ? "Checking the relay." : ""}</p>

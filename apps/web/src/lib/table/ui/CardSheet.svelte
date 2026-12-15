@@ -22,6 +22,11 @@ const landHint = $derived(ctx.legal?.lands.find((l) => l.card === ctx.sheet));
 const casts = $derived(ctx.sheet !== null ? (ctx.casts.get(ctx.sheet) ?? []) : []);
 const abilities = $derived(ctx.sheet !== null ? (ctx.abilities.get(ctx.sheet) ?? []) : []);
 const mine = $derived(!!card && card.controller === ctx.view?.you);
+/** "{T}: Add {G}", "+1: Draw a card", cut to a readable length. */
+const abilityLabel = (a: { cost: string; text: string; kind: string }): string => {
+  const text = a.text.length > 48 ? `${a.text.slice(0, 46).trimEnd()}…` : a.text;
+  return a.cost ? `${a.cost}: ${text}` : text || (a.kind === "mana" ? "Tap for mana" : "Activate");
+};
 const previewNames = (ids: readonly number[]) => ids.map((id) => cardName(ctx.byId.get(id)?.card)).join(", ");
 
 async function playLand(): Promise<void> {
@@ -41,7 +46,7 @@ async function playLand(): Promise<void> {
 			<div class="side">
 				{#if info}
 					<p class="type">{info.type}{info.pow !== undefined ? `, ${info.pow}/${info.tou}` : ""}{info.loy ? `, loyalty ${info.loy}` : ""}</p>
-					{#if info.mc}<ManaCost cost={info.mc} size="sm" />{/if}
+					{#if info.mc}<ManaCost cost={info.mc} />{/if}
 					<p class="text">{info.text}</p>
 				{/if}
 				<div class="acts">
@@ -51,10 +56,10 @@ async function playLand(): Promise<void> {
 							<Button variant={c.castable ? "primary" : "secondary"} disabled={!c.castable || ctx.busy} onclick={() => ctx.startCast(c)}>
 								Cast {c.name}{c.from === "command" ? " from the command zone" : ""}
 							</Button>
-							{#if c.cost}<span class="cost"><ManaCost cost={c.cost} size="sm" /></span>{/if}
+							{#if c.cost}<span class="cost"><ManaCost cost={c.cost} /></span>{/if}
 							{#if c.castable && c.preview.length}
 								<p class="why">Auto-pay taps {previewNames(c.preview)}.</p>
-								<Button size="sm" variant="ghost" onclick={() => ctx.startCast(c, true)}>Choose what to tap</Button>
+								<Button variant="ghost" onclick={() => ctx.startCast(c, true)}>Choose what to tap</Button>
 							{/if}
 							{#if !c.castable}<p class="why no">{reasonText(c.reasons) || "Not now."}</p>{/if}
 						</div>
@@ -62,9 +67,9 @@ async function playLand(): Promise<void> {
 					{#each abilities as a (a.ability)}
 						<div class="act">
 							<Button variant={a.activatable ? "primary" : "secondary"} disabled={!a.activatable || ctx.busy} onclick={() => ctx.startAbility(a)}>
-								{a.kind === "mana" ? "Tap for mana" : a.kind === "loyalty" ? `Loyalty ${a.cost}` : "Activate"}
+								{abilityLabel(a)}
 							</Button>
-							<p class="why">{a.cost}: {a.text}{a.kind === "manual" ? " (resolved by hand)" : ""}</p>
+							{#if a.text.length > 48 || a.kind === "manual"}<p class="why">{a.cost}: {a.text}{a.kind === "manual" ? " (resolved by hand)" : ""}</p>{/if}
 							{#if !a.activatable}<p class="why no">{reasonText(a.reasons) || "Not now."}</p>{/if}
 						</div>
 					{/each}

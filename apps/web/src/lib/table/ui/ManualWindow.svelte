@@ -47,19 +47,19 @@ const moveSel = (zone: string, at?: number | "last") =>
 			<p class="label">{sel ? `Selected: ${cardName(sel.card)} (${sel.zone})` : "No card selected"}</p>
 			{#if sel}
 				<div class="btns">
-					{#if sel.zone === "battlefield"}<Button size="sm" onclick={() => void act({ type: "tap", cards: [sel.card.id], tapped: !sel.card.tapped })}>{sel.card.tapped ? "Untap" : "Tap"}</Button>{/if}
-					<Button size="sm" onclick={() => void moveSel("graveyard")}>To graveyard</Button>
-					<Button size="sm" onclick={() => void moveSel("exile")}>Exile</Button>
-					<Button size="sm" onclick={() => void moveSel("hand")}>To hand</Button>
-					<Button size="sm" onclick={() => void moveSel("battlefield")}>To battlefield</Button>
-					<Button size="sm" onclick={() => void moveSel("library", 0)}>Library top</Button>
-					<Button size="sm" onclick={() => void moveSel("library", "last")}>Library bottom</Button>
+					{#if sel.zone === "battlefield"}<Button onclick={() => void act({ type: "tap", cards: [sel.card.id], tapped: !sel.card.tapped })}>{sel.card.tapped ? "Untap" : "Tap"}</Button>{/if}
+					<Button onclick={() => void moveSel("graveyard")}>To graveyard</Button>
+					<Button onclick={() => void moveSel("exile")}>Exile</Button>
+					<Button onclick={() => void moveSel("hand")}>To hand</Button>
+					<Button onclick={() => void moveSel("battlefield")}>To battlefield</Button>
+					<Button onclick={() => void moveSel("library", 0)}>Library top</Button>
+					<Button onclick={() => void moveSel("library", "last")}>Library bottom</Button>
 				</div>
 				<div class="btns">
 					<label class="inline">Counter <input bind:value={counter} maxlength="20" /></label>
-					<Button size="sm" onclick={() => void act({ type: "counter", target: { card: sel.card.id }, kind: counter, delta: 1 })}>Add</Button>
-					<Button size="sm" onclick={() => void act({ type: "counter", target: { card: sel.card.id }, kind: counter, delta: -1 })}>Remove</Button>
-					<Button size="sm" onclick={() => void act({ type: "counter", target: { card: sel.card.id }, kind: "damage", delta: 1 })}>1 damage</Button>
+					<Button onclick={() => void act({ type: "counter", target: { card: sel.card.id }, kind: counter, delta: 1 })}>Add</Button>
+					<Button onclick={() => void act({ type: "counter", target: { card: sel.card.id }, kind: counter, delta: -1 })}>Remove</Button>
+					<Button onclick={() => void act({ type: "counter", target: { card: sel.card.id }, kind: "damage", delta: 1 })}>1 damage</Button>
 				</div>
 			{/if}
 		</div>
@@ -72,11 +72,11 @@ const moveSel = (zone: string, at?: number | "last") =>
 				</select>
 			</label>
 			<div class="btns">
-				<Button size="sm" onclick={() => void act({ type: "life", player: who, delta: -1 })}>Life −1</Button>
-				<Button size="sm" onclick={() => void act({ type: "life", player: who, delta: 1 })}>Life +1</Button>
-				<Button size="sm" onclick={() => void act({ type: "life", player: who, delta: -5 })}>Life −5</Button>
-				<Button size="sm" onclick={() => void act({ type: "draw", player: who, count: 1 })}>Draw 1</Button>
-				<Button size="sm" onclick={() => void act({ type: "counter", target: { player: who }, kind: "poison", delta: 1 })}>Poison +1</Button>
+				<Button onclick={() => void act({ type: "life", player: who, delta: -1 })}>Life −1</Button>
+				<Button onclick={() => void act({ type: "life", player: who, delta: 1 })}>Life +1</Button>
+				<Button onclick={() => void act({ type: "life", player: who, delta: -5 })}>Life −5</Button>
+				<Button onclick={() => void act({ type: "draw", player: who, count: 1 })}>Draw 1</Button>
+				<Button onclick={() => void act({ type: "counter", target: { player: who }, kind: "poison", delta: 1 })}>Poison +1</Button>
 			</div>
 		</div>
 
@@ -84,13 +84,13 @@ const moveSel = (zone: string, at?: number | "last") =>
 			<div class="btns">
 				<label class="inline">Token <input bind:value={token} placeholder="Goblin 1/1" maxlength="60" /></label>
 				<label class="inline">× <input type="number" min="1" max="20" bind:value={tokens} class="num" /></label>
-				<Button size="sm" disabled={!token.trim()} onclick={() => void act({ type: "token", face: { oracleId: `token:${token.trim()}`, name: token.trim() }, count: tokens })}>Create</Button>
+				<Button disabled={!token.trim()} onclick={() => void act({ type: "token", face: { oracleId: `token:${token.trim()}`, name: token.trim() }, count: tokens })}>Create</Button>
 			</div>
 			<div class="btns">
 				<label class="inline">Look at top <input type="number" min="1" max="20" bind:value={look} class="num" /></label>
-				<Button size="sm" onclick={() => void act({ type: "look", count: look })}>Look</Button>
-				<Button size="sm" onclick={() => void act({ type: "look", count: "all" })}>Search library</Button>
-				<Button size="sm" onclick={() => void act({ type: "shuffle" })}>Shuffle</Button>
+				<Button onclick={() => void act({ type: "look", count: look })}>Look</Button>
+				<Button onclick={() => void act({ type: "look", count: "all" })}>Search library</Button>
+				<Button onclick={() => void act({ type: "shuffle" })}>Shuffle</Button>
 			</div>
 		</div>
 
@@ -100,7 +100,7 @@ const moveSel = (zone: string, at?: number | "last") =>
 				<ul class="seen">
 					{#each seen as c (c.id)}<li><TableCard {ctx} card={c} w={4.2} /></li>{/each}
 				</ul>
-				<Button size="sm" variant="ghost" onclick={() => void act({ type: "look", count: 0 })}>Stop looking</Button>
+				<Button variant="ghost" onclick={() => void act({ type: "look", count: 0 })}>Stop looking</Button>
 			</div>
 		{/if}
 	</section>

@@ -3,6 +3,15 @@ import type { BoardCtx } from "./board.svelte";
 import TableCard from "./TableCard.svelte";
 
 let { ctx }: { ctx: BoardCtx } = $props();
+/** Phone: the whole hand in rows of four, no sideways scrolling. */
+let fluid = $state(false);
+$effect(() => {
+  const q = matchMedia("(max-width: 599px)");
+  fluid = q.matches;
+  const on = () => (fluid = q.matches);
+  q.addEventListener("change", on);
+  return () => q.removeEventListener("change", on);
+});
 const hand = $derived(ctx.me?.hand.cards ?? []);
 const hintOf = (id: number): "castable" | "blocked" | null => {
   if (ctx.lands.has(id) || (ctx.casts.get(id) ?? []).some((c) => c.castable)) return "castable";
@@ -18,7 +27,7 @@ const hintOf = (id: number): "castable" | "blocked" | null => {
 	{:else}
 		<ul>
 			{#each hand as card (card.id)}
-				<li><TableCard {ctx} {card} w={5.6} hint={hintOf(card.id)} onactivate={() => (ctx.sheet = card.id)} /></li>
+				<li><TableCard {ctx} {card} w={5.6} {fluid} hint={hintOf(card.id)} onactivate={() => (ctx.sheet = card.id)} /></li>
 			{/each}
 		</ul>
 	{/if}
@@ -51,6 +60,13 @@ const hintOf = (id: number): "castable" | "blocked" | null => {
 	}
 	li {
 		scroll-snap-align: start;
+	}
+	@media (max-width: 599px) {
+		ul {
+			display: grid;
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+			overflow: visible;
+		}
 	}
 	@media (min-width: 1100px) {
 		ul {

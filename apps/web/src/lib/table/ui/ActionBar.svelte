@@ -1,5 +1,6 @@
 <script lang="ts">
 import Button from "$lib/components/Button.svelte";
+import Chip from "$lib/components/Chip.svelte";
 import type { BoardCtx } from "./board.svelte";
 import { cardName, seatName, targetKey, targetText } from "./model";
 
@@ -9,6 +10,7 @@ const view = $derived(ctx.view);
 const legal = $derived(ctx.legal);
 const b = $derived(ctx.building);
 const name = (id: number) => cardName(ctx.byId.get(id)?.card);
+const manualMine = $derived(legal?.decisions.find((d) => d.kind === "manual"));
 const myDecisions = $derived(legal?.decisions.filter((d) => d.kind !== "manual") ?? []);
 
 /** Who the game waits on, in words. */
@@ -38,6 +40,9 @@ function setBlock(blocker: number, value: string): void {
     ctx.blocks = rest;
   } else ctx.blocks = { ...ctx.blocks, [blocker]: Number(value) };
 }
+/** Phone: the sheet stays a slim strip so the table stays visible; the lists open on demand. */
+let expanded = $state(false);
+const pickedCount = $derived(Object.values(b?.targets ?? {}).reduce((n, l) => n + l.length, 0));
 const attackCount = $derived(Object.keys(ctx.attackers).length);
 const blockCount = $derived(Object.keys(ctx.blocks).length);
 const passLabel = $derived(
@@ -50,53 +55,63 @@ const passLabel = $derived(
 
 	{#if b}
 		<div class="build" data-testid="building">
-			<p class="title">{b.kind === "cast" ? "Casting" : "Activating"} <strong>{b.name}</strong></p>
-			{#if b.cast?.modes}
-				{@const m = b.cast.modes}
-				<fieldset>
-					<legend>Choose {m.min === m.max ? m.min : `${m.min} to ${m.max}`} mode{m.max > 1 ? "s" : ""}</legend>
-					{#each m.texts as text, i (i)}
-						<label class="opt" class:off={!m.legal.includes(i)}>
-							<input type="checkbox" checked={b.modes.includes(i)} disabled={!m.legal.includes(i)} onchange={(e) => {
-								const on = e.currentTarget.checked;
-								if (ctx.building) ctx.building.modes = on ? [...ctx.building.modes, i].slice(-m.max) : ctx.building.modes.filter((x) => x !== i);
-							}} />
-							<span>{text}</span>
-						</label>
-					{/each}
-				</fieldset>
-			{/if}
-			{#if b.cast?.hasX || b.ability?.hasX}
-				<label class="x">X <input type="number" min="0" max="99" value={b.x} oninput={(e) => ctx.building && (ctx.building.x = Math.max(0, Math.min(99, Number(e.currentTarget.value) || 0)))} /></label>
-			{/if}
-			{#each ctx.specs as spec (spec.id)}
-				<fieldset>
-					<legend>{spec.text} <span class="hint">({b.targets[spec.id]?.length ?? 0} of {spec.max ?? "any"}; tap one on the table or pick here)</span></legend>
-					{#if spec.candidates.length === 0}<p class="hint">No legal target.</p>{/if}
-					<div class="chips">
-						{#each spec.candidates as c (targetKey(c))}
-							{@const on = ctx.isPicked(c)}
-							<button type="button" class="chip" class:on aria-pressed={on} onclick={() => ctx.pick(c)}>{view ? targetText(view, c, ctx.byId) : ""}</button>
+			<div class="strip">
+				<p class="title">{b.kind === "cast" ? "Casting" : "Activating"} <strong>{b.name}</strong></p>
+				{#if ctx.specs.length}<p class="cue" data-testid="target-cue">Targets: tap a highlighted card or player on the table ({pickedCount} chosen).</p>{/if}
+				{#if b.sources !== null}<p class="cue">Pay: tap your lands and mana rocks ({b.sources.length} chosen).</p>{/if}
+			</div>
+			<div class="details" class:open={expanded} id="build-details">
+				{#if b.cast?.modes}
+					{@const m = b.cast.modes}
+					<fieldset>
+						<legend>Choose {m.min === m.max ? m.min : `${m.min} to ${m.max}`} mode{m.max > 1 ? "s" : ""}</legend>
+						{#each m.texts as text, i (i)}
+							<label class="opt" class:off={!m.legal.includes(i)}>
+								<input type="checkbox" checked={b.modes.includes(i)} disabled={!m.legal.includes(i)} onchange={(e) => {
+									const on = e.currentTarget.checked;
+									if (ctx.building) ctx.building.modes = on ? [...ctx.building.modes, i].slice(-m.max) : ctx.building.modes.filter((x) => x !== i);
+								}} />
+								<span>{text}</span>
+							</label>
 						{/each}
-					</div>
-				</fieldset>
-			{/each}
-			{#if b.kind === "cast"}
-				<fieldset class="pay">
-					<legend>Pay</legend>
-					<label class="opt"><input type="radio" name="pay" checked={b.sources === null} onchange={() => ctx.building && (ctx.building.sources = null)} /><span>Auto-pay{b.cast?.preview.length ? `: taps ${b.cast.preview.map(name).join(", ")}` : ""}</span></label>
-					<label class="opt"><input type="radio" name="pay" checked={b.sources !== null} onchange={() => ctx.building && (ctx.building.sources = [])} /><span>Choose what to tap{b.sources?.length ? `: ${b.sources.map(name).join(", ")}` : " (tap your lands and mana rocks)"}</span></label>
-				</fieldset>
-			{/if}
+					</fieldset>
+				{/if}
+				{#if b.cast?.hasX || b.ability?.hasX}
+					<label class="x">X <input type="number" min="0" max="99" value={b.x} oninput={(e) => ctx.building && (ctx.building.x = Math.max(0, Math.min(99, Number(e.currentTarget.value) || 0)))} /></label>
+				{/if}
+				{#each ctx.specs as spec (spec.id)}
+					<fieldset>
+						<legend>{spec.text} <span class="hint">({b.targets[spec.id]?.length ?? 0} of {spec.max ?? "any"})</span></legend>
+						{#if spec.candidates.length === 0}<p class="hint">No legal target.</p>{/if}
+						<div class="chips">
+							{#each spec.candidates as c (targetKey(c))}
+								{@const on = ctx.isPicked(c)}
+								<button type="button" class="chip" class:on aria-pressed={on} onclick={() => ctx.pick(c)}>{view ? targetText(view, c, ctx.byId) : ""}</button>
+							{/each}
+						</div>
+					</fieldset>
+				{/each}
+				{#if b.kind === "cast"}
+					<fieldset class="pay">
+						<legend>Pay</legend>
+						<label class="opt"><input type="radio" name="pay" checked={b.sources === null} onchange={() => ctx.building && (ctx.building.sources = null)} /><span>Auto-pay{b.cast?.preview.length ? `: taps ${b.cast.preview.map(name).join(", ")}` : ""}</span></label>
+						<label class="opt"><input type="radio" name="pay" checked={b.sources !== null} onchange={() => ctx.building && (ctx.building.sources = [])} /><span>Choose what to tap{b.sources?.length ? `: ${b.sources.map(name).join(", ")}` : ""}</span></label>
+					</fieldset>
+				{/if}
+			</div>
 			<div class="row">
 				<Button variant="primary" disabled={!ctx.ready() || ctx.busy} loading={ctx.busy} onclick={() => void ctx.finish()}>{b.kind === "cast" ? "Cast" : "Activate"}</Button>
 				<Button variant="ghost" onclick={() => (ctx.building = null)}>Cancel</Button>
+				<button type="button" class="toggle" aria-expanded={expanded} aria-controls="build-details" onclick={() => (expanded = !expanded)}>{expanded ? "Fewer options" : "All options"}</button>
 			</div>
 		</div>
 	{:else if legal?.attack}
 		<div class="build" data-testid="attacking">
-			<p class="title"><strong>Declare attackers</strong> <span class="hint">Tap creatures to attack with them.</span></p>
-			<ul class="list">
+			<div class="strip">
+				<p class="title"><strong>Declare attackers</strong></p>
+				<p class="cue">Tap your highlighted creatures to attack with them ({attackCount} chosen).</p>
+			</div>
+			<ul class="list details" class:open={expanded} id="attack-details">
 				{#each legal.attack.candidates as c (c.card)}
 					{@const on = !!ctx.attackers[c.card]}
 					<li>
@@ -111,12 +126,16 @@ const passLabel = $derived(
 			</ul>
 			<div class="row">
 				<Button variant="primary" disabled={ctx.busy} onclick={() => void ctx.declareAttackers()}>{attackCount ? `Attack with ${attackCount}` : "No attacks"}</Button>
+				<button type="button" class="toggle" aria-expanded={expanded} aria-controls="attack-details" onclick={() => (expanded = !expanded)}>{expanded ? "Hide the list" : "Choose from a list"}</button>
 			</div>
 		</div>
 	{:else if legal?.block}
 		<div class="build" data-testid="blocking">
-			<p class="title"><strong>Declare blockers</strong> <span class="hint">Tap a blocker, then the attacker it blocks.</span></p>
-			<ul class="list">
+			<div class="strip">
+				<p class="title"><strong>Declare blockers</strong></p>
+				<p class="cue">Tap a highlighted blocker, then the attacker it blocks ({blockCount} chosen).</p>
+			</div>
+			<ul class="list details" class:open={expanded} id="block-details">
 				{#each legal.block.candidates as c (c.card)}
 					<li>
 						<span>{name(c.card)}</span>
@@ -129,10 +148,18 @@ const passLabel = $derived(
 			</ul>
 			<div class="row">
 				<Button variant="primary" disabled={ctx.busy} onclick={() => void ctx.declareBlockers()}>{blockCount ? `Block with ${blockCount}` : "No blocks"}</Button>
+				<button type="button" class="toggle" aria-expanded={expanded} aria-controls="block-details" onclick={() => (expanded = !expanded)}>{expanded ? "Hide the list" : "Choose from a list"}</button>
 			</div>
 		</div>
+	{:else if manualMine}
+		<div class="row" data-testid="manual-pending">
+			<Chip tone="accent">Resolving by hand</Chip>
+			<p class="title"><strong>{manualMine.title}</strong></p>
+			<Button variant="primary" disabled={ctx.busy} onclick={() => void ctx.answer(manualMine.id, { done: true })}>Done</Button>
+		</div>
 	{:else if myDecisions.length}
-		<div class="row">
+		<div class="row" data-testid="decision-pending">
+			<Chip tone="warn">Decision pending</Chip>
 			<p class="title"><strong>{myDecisions[0]?.title}</strong></p>
 			<Button variant="primary" onclick={ondecide}>Decide</Button>
 		</div>
@@ -144,15 +171,17 @@ const passLabel = $derived(
 	{:else}
 		<div class="row">
 			<p class="wait" data-testid="waiting">{waitingFor}</p>
-			{#if legal?.hold}<Button size="sm" variant="ghost" onclick={() => void ctx.send({ type: "holdPriority" })}>Stop at my next priority</Button>{/if}
+			{#if legal?.hold}<Button variant="ghost" onclick={() => void ctx.send({ type: "holdPriority" })}>Stop at my next priority</Button>{/if}
 		</div>
 	{/if}
 
 	{#if legal && !b && (legal.undo.request || legal.concede)}
 		<details class="more">
 			<summary>More actions</summary>
-			<div class="more-row">{#if legal.undo.request}<Button size="sm" variant="ghost" onclick={() => void ctx.client.requestUndo()}>Ask to undo</Button>{/if}
-			{#if legal.concede}<Button size="sm" variant="ghost" onclick={onconcede}>Concede</Button>{/if}</div>
+			<div class="more-row">
+				{#if legal.undo.request}<Button variant="ghost" onclick={() => void ctx.client.requestUndo()}>Ask to undo</Button>{/if}
+				{#if legal.concede}<Button variant="ghost" onclick={onconcede}>Concede</Button>{/if}
+			</div>
 		</details>
 	{/if}
 </section>
@@ -226,7 +255,7 @@ const passLabel = $derived(
 		gap: 0.35rem;
 	}
 	.chip {
-		min-height: 2.25rem;
+		min-height: 2.75rem;
 		padding: 0.2rem 0.75rem;
 		font: inherit;
 		font-size: var(--text-sm);
@@ -284,10 +313,72 @@ const passLabel = $derived(
 		color: var(--muted);
 		font-size: var(--text-sm);
 	}
+	.strip {
+		display: grid;
+		gap: 0.2rem;
+	}
+	.cue {
+		font-size: var(--text-sm);
+		color: var(--info);
+		font-weight: 600;
+	}
+	.toggle {
+		min-height: 2.75rem;
+		margin-left: auto;
+		padding: 0 0.9rem;
+		font: inherit;
+		font-size: var(--text-sm);
+		font-weight: 600;
+		color: var(--accent-strong);
+		background: transparent;
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-md);
+		cursor: pointer;
+	}
+	.toggle:focus-visible {
+		outline: 3px solid var(--focus);
+		outline-offset: 2px;
+	}
+	.details {
+		display: grid;
+		gap: var(--space-2);
+	}
+	@media (max-width: 1099px) {
+		.details:not(.open) {
+			display: none;
+		}
+	}
+	@media (min-width: 1100px) {
+		.toggle {
+			display: none;
+		}
+	}
+	@media (max-width: 1099px) {
+		.bar {
+			grid-template-columns: minmax(0, 1fr) auto;
+			align-items: center;
+			gap: var(--space-2) var(--space-3);
+			padding: var(--space-2) var(--space-3);
+		}
+		.bar > :not(.more) {
+			grid-column: 1;
+		}
+		.bar > .more {
+			grid-column: 2;
+			grid-row: 1;
+			align-self: start;
+		}
+		.bar > .build {
+			grid-column: 1 / -1;
+		}
+		.bar > .build ~ .more {
+			display: none;
+		}
+	}
 	.more summary {
 		display: inline-flex;
 		align-items: center;
-		min-height: 2.25rem;
+		min-height: 2.75rem;
 		font-size: var(--text-sm);
 		font-weight: 600;
 		color: var(--muted);

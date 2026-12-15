@@ -102,7 +102,7 @@ const pool = $derived(view && view.you >= 0 ? poolCounts(view.pools[view.you] ??
 		box-shadow: 0 0 8px var(--accent);
 	}
 	.stops {
-		min-height: 2.25rem;
+		min-height: 2.75rem;
 		padding: 0.25rem 0.8rem;
 		font: inherit;
 		font-size: var(--text-sm);
@@ -125,12 +125,14 @@ const pool = $derived(view && view.you >= 0 ? poolCounts(view.pools[view.you] ??
 		gap: 3px;
 	}
 	.phases li {
+		min-height: 2.75rem;
+		align-content: center;
 		display: grid;
 		gap: 0.25rem;
 		justify-items: center;
 		padding: 0.3rem 0.15rem;
 		background: var(--surface-2);
-		font-size: 0.7rem;
+		font-size: 0.75rem;
 		color: var(--muted);
 	}
 	.phases li:first-child {

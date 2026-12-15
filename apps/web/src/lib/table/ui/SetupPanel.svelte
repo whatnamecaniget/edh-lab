@@ -15,18 +15,7 @@ const waiting = $derived(view?.setup?.waitingOn ?? null);
 </script>
 
 <section class="setup" aria-labelledby="setup-h" data-testid="setup">
-	<h2 id="setup-h">Your opening hand</h2>
-	<ul class="hand">
-		{#each hand as c (c.id)}
-			{@const on = bottom.includes(c.id)}
-			<li class:on>
-				<TableCard {ctx} card={c} w={6.2} onactivate={() => {
-					if (need === 0) ctx.zoom = { card: c, info: ctx.infoOf(c), name: cardName(c) };
-					else bottom = on ? bottom.filter((x) => x !== c.id) : [...bottom, c.id].slice(-need);
-				}} />
-			</li>
-		{/each}
-	</ul>
+	<h2 id="setup-h">Your opening hand <span class="n">{hand.length} cards</span></h2>
 	{#if setup?.keep}
 		{#if need > 0}<p class="hint">You took {mulls} mulligan{mulls === 1 ? "" : "s"}: choose {need} card{need === 1 ? "" : "s"} to put on the bottom ({bottom.length} chosen). The first mulligan is free (CR 103.5c).</p>{/if}
 		<div class="row">
@@ -45,6 +34,17 @@ const waiting = $derived(view?.setup?.waitingOn ?? null);
 	{:else}
 		<p class="hint" data-testid="waiting">{waiting !== null && view && waiting !== view.you ? `Waiting for ${view.names[waiting]} to keep or mulligan.` : "Waiting for the others."}</p>
 	{/if}
+	<ul class="hand">
+		{#each hand as c (c.id)}
+			{@const on = bottom.includes(c.id)}
+			<li class:on>
+				<TableCard {ctx} card={c} fluid onactivate={() => {
+					if (need === 0) ctx.zoom = { card: c, info: ctx.infoOf(c), name: cardName(c) };
+					else bottom = on ? bottom.filter((x) => x !== c.id) : [...bottom, c.id].slice(-need);
+				}} />
+			</li>
+		{/each}
+	</ul>
 </section>
 
 <style>
@@ -65,10 +65,22 @@ const waiting = $derived(view?.setup?.waitingOn ?? null);
 	.hand {
 		list-style: none;
 		margin: 0;
-		padding: 0.3rem 0.2rem;
-		display: flex;
+		padding: 0.3rem 0.2rem 0.8rem;
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		max-width: 62rem;
 		gap: 0.5rem;
-		overflow-x: auto;
+	}
+	@media (min-width: 600px) {
+		.hand {
+			grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+		}
+	}
+	.n {
+		font-family: var(--font-body);
+		font-size: var(--text-sm);
+		font-weight: 400;
+		color: var(--muted);
 	}
 	.hand li.on {
 		transform: translateY(0.6rem);

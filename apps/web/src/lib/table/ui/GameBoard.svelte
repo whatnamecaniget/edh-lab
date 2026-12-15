@@ -22,6 +22,30 @@ import ZoomView from "./ZoomView.svelte";
 
 let { ctx, cs, onleave }: { ctx: BoardCtx; cs: ClientState; onleave: () => void } = $props();
 
+/** During a game the table takes the whole phone screen: no bottom nav, a header that scrolls away. */
+$effect(() => {
+  const root = document.documentElement;
+  root.classList.add("table-game");
+  return () => {
+    root.classList.remove("table-game");
+    root.style.removeProperty("--sheet-h");
+  };
+});
+let sheetH = $state(0);
+$effect(() => {
+  document.documentElement.style.setProperty("--sheet-h", `${sheetH}px`);
+});
+let narrow = $state(false);
+$effect(() => {
+  const q = matchMedia("(max-width: 767px)");
+  narrow = q.matches;
+  const on = () => (narrow = q.matches);
+  q.addEventListener("change", on);
+  return () => q.removeEventListener("change", on);
+});
+/** Phone: one opponent at a time, picked from tabs (no sideways scrolling). */
+let focusSeat = $state<number | null>(null);
+
 const view = $derived(ctx.view);
 const me = $derived(ctx.me);
 const you = $derived(view?.you ?? -1);
@@ -93,8 +117,9 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 
 <div class="live" aria-live="polite" aria-atomic="true">{announce}</div>
 
-<div class="board">
+<div class="board" class:setup={view?.phase === "setup"}>
 	<div class="main">
+		{#if view?.phase !== "setup"}<div class="s-manual"><ManualWindow {ctx} /></div>{/if}
 		<div class="top">
 		{#if cs.status === "host-lost"}
 			<Banner tone="warn" title="The host is gone">Waiting for the host to come back. The game is saved in their browser; nobody else can take over.</Banner>
@@ -110,27 +135,44 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 				<p><strong>{request.label}.</strong> {request.votes.filter((v) => v.yes).length} of {request.votes.length} agreed.</p>
 				<div class="row">
 					{#if request.by === you}
-						<Button size="sm" onclick={() => void ctx.client.cancelRequest(request.id)}>Withdraw</Button>
+						<Button onclick={() => void ctx.client.cancelRequest(request.id)}>Withdraw</Button>
 					{:else if myVote && myVote.yes === null}
-						<Button size="sm" variant="primary" onclick={() => void ctx.client.vote(request.id, true)}>Agree</Button>
-						<Button size="sm" onclick={() => void ctx.client.vote(request.id, false)}>Refuse</Button>
+						<Button variant="primary" onclick={() => void ctx.client.vote(request.id, true)}>Agree</Button>
+						<Button onclick={() => void ctx.client.vote(request.id, false)}>Refuse</Button>
 					{/if}
 				</div>
 			</div>
 		{/if}
 
-		<ul class="opps" aria-label="Opponents">
-			{#each others as p (p.seat)}
-				<li><OpponentSeat {ctx} player={p} seatInfo={seats.find((s) => s.seat === p.seat)} onzone={(seat, z) => (zone = { seat, zone: z })} /></li>
-			{/each}
-		</ul>
+		{#if narrow}
+			{@const shown = others.find((p) => p.seat === focusSeat) ?? others[0]}
+			<div class="otabs" role="tablist" aria-label="Opponents">
+				{#each others as p (p.seat)}
+					{@const sel = p.seat === shown?.seat}
+					<button type="button" role="tab" id="otab-{p.seat}" aria-selected={sel} aria-controls="opane" class:prio={view?.turn?.priority === p.seat} class:act={view?.turn?.active === p.seat} onclick={() => (focusSeat = p.seat)}>
+						<span class="tn"><bdi>{p.name.replace(/ \(.*\)$/, "")}</bdi></span>
+						<span class="tl">{p.life}</span>
+					</button>
+				{/each}
+			</div>
+			{#if shown}
+				<div id="opane" role="tabpanel" aria-labelledby="otab-{shown.seat}">
+					<OpponentSeat {ctx} player={shown} seatInfo={seats.find((s) => s.seat === shown.seat)} onzone={(seat, z) => (zone = { seat, zone: z })} />
+				</div>
+			{/if}
+		{:else}
+			<ul class="opps" aria-label="Opponents">
+				{#each others as p (p.seat)}
+					<li><OpponentSeat {ctx} player={p} seatInfo={seats.find((s) => s.seat === p.seat)} onzone={(seat, z) => (zone = { seat, zone: z })} /></li>
+				{/each}
+			</ul>
+		{/if}
 		</div>
 
 		<div class="mat">
 		{#if view?.phase === "setup"}
 			<SetupPanel {ctx} />
 		{:else}
-			<ManualWindow {ctx} />
 			<section class="mine" aria-labelledby="me-h" class:priority={view?.turn?.priority === you} class:active={view?.turn?.active === you}>
 				<header>
 					<h2 id="me-h">{me?.name ?? "You"}</h2>
@@ -150,7 +192,7 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 					</div>
 				</header>
 				{#if left}<p class="gone">You are out: {LEFT_TEXT[left.reason] ?? left.reason}. You can keep watching.</p>{/if}
-				<div class="cz" aria-label="Your command zone">
+				<div class="cz" role="group" aria-label="Your command zone">
 					{#each me?.command ?? [] as c (c.id)}
 						{@const castable = (ctx.casts.get(c.id) ?? []).some((h) => h.castable)}
 						<div class="cmd">
@@ -168,10 +210,10 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 
 	<aside class="side" aria-label="Turn, actions and log">
 		<div class="s-turn"><TurnBar {ctx} onstops={() => (stopsOpen = true)} /></div>
-		{#if view?.phase !== "setup"}<div class="sticky"><ActionBar {ctx} ondecide={() => (decideOpen = true)} onconcede={() => (concedeOpen = true)} /></div>{/if}
+		{#if view?.phase !== "setup"}<div class="sticky" bind:clientHeight={sheetH}><ActionBar {ctx} ondecide={() => (decideOpen = true)} onconcede={() => (concedeOpen = true)} /></div>{/if}
 		<div class="s-stack"><StackPanel {ctx} /></div>
 		<div class="s-log"><LogChat {ctx} chat={cs.chat} names={[...(view?.names ?? [])]} /></div>
-		<div class="s-leave"><Button size="sm" variant="ghost" onclick={onleave}>Leave the table</Button></div>
+		<div class="s-leave"><Button variant="ghost" onclick={onleave}>Leave the table</Button></div>
 	</aside>
 </div>
 
@@ -276,13 +318,98 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 	.s-leave {
 		order: 5;
 	}
+	/* Opening hands: your hand and its choice come first. */
+	.board.setup .mat {
+		order: -2;
+	}
+	.s-manual {
+		order: -2;
+		display: grid;
+	}
+	.s-manual:empty {
+		display: none;
+	}
 	.s-stack:empty {
 		display: none;
 	}
+	/* Phone and tablet: the actions are a bottom sheet over the table; the page leaves room for it. */
 	.sticky {
-		position: sticky;
-		bottom: calc(var(--bar-h) + env(safe-area-inset-bottom) + 0.4rem);
-		z-index: 20;
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		z-index: 45;
+		max-height: 60dvh;
+		overflow: auto;
+		padding: 0 0.5rem calc(0.5rem + env(safe-area-inset-bottom));
+	}
+	.sticky :global(.bar) {
+		border-radius: var(--radius-lg) var(--radius-lg) var(--radius-md) var(--radius-md);
+		box-shadow: 0 -12px 30px -12px rgb(0 0 0 / 0.55);
+	}
+	@media (max-width: 1023px) {
+		:global(html.table-game .site-nav) {
+			display: none;
+		}
+		:global(html.table-game .site-header) {
+			position: static;
+		}
+	}
+	@media (min-width: 1024px) and (max-width: 1099px) {
+		.sticky {
+			left: var(--rail-w);
+		}
+	}
+	@media (max-width: 1099px) {
+		:global(html.table-game .page) {
+			padding-bottom: calc(var(--sheet-h, 8rem) + 1.5rem);
+		}
+	}
+	.otabs {
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: minmax(0, 1fr);
+		gap: 0.3rem;
+	}
+	.otabs button {
+		display: grid;
+		gap: 0.05rem;
+		justify-items: start;
+		min-height: 3.2rem;
+		padding: 0.3rem 0.6rem;
+		font: inherit;
+		color: var(--text);
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-radius: var(--radius-md);
+		cursor: pointer;
+		text-align: left;
+	}
+	.otabs button[aria-selected="true"] {
+		border-color: var(--accent);
+		background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+	}
+	.otabs button.prio {
+		box-shadow: 0 0 0 2px var(--accent);
+	}
+	.otabs button:focus-visible {
+		outline: 3px solid var(--focus);
+		outline-offset: 2px;
+	}
+	.tn {
+		max-width: 100%;
+		font-size: 0.8rem;
+		font-weight: 650;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.tl {
+		font-family: var(--font-display);
+		font-size: 1.15rem;
+		font-weight: 600;
+		color: var(--accent-strong);
+		font-variant-numeric: tabular-nums;
 	}
 	.opps {
 		list-style: none;
@@ -362,7 +489,7 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		margin-left: auto;
 	}
 	.zones button {
-		min-height: 2.25rem;
+		min-height: 2.75rem;
 		padding: 0.25rem 0.7rem;
 		font: inherit;
 		font-size: var(--text-xs);
@@ -488,6 +615,15 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 		}
 		.sticky {
 			position: static;
+			max-height: none;
+			overflow: visible;
+			padding: 0;
+		}
+		.sticky :global(.bar) {
+			box-shadow: var(--shadow);
+		}
+		.opps {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
 		}
 	}
 </style>

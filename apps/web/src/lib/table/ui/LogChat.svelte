@@ -49,9 +49,9 @@ async function send(e: SubmitEvent): Promise<void> {
 			</ol>
 			{#if pages.length > 1}
 				<div class="pager">
-					<Button size="sm" variant="ghost" disabled={page >= pages.length - 1} onclick={() => (page += 1)}>Older</Button>
+					<Button variant="ghost" disabled={page >= pages.length - 1} onclick={() => (page += 1)}>Older</Button>
 					<span>Page {pages.length - page} of {pages.length}</span>
-					<Button size="sm" variant="ghost" disabled={page === 0} onclick={() => (page -= 1)}>Newer</Button>
+					<Button variant="ghost" disabled={page === 0} onclick={() => (page -= 1)}>Newer</Button>
 				</div>
 			{/if}
 		</div>
@@ -67,7 +67,7 @@ async function send(e: SubmitEvent): Promise<void> {
 			</ol>
 			<form onsubmit={send}>
 				<input aria-label="Message" placeholder="Say something" maxlength={MAX_CHAT_CHARS} autocomplete="off" bind:value={draft} />
-				<Button type="submit" size="sm">Send</Button>
+				<Button type="submit">Send</Button>
 			</form>
 		</div>
 	{/if}
@@ -88,7 +88,7 @@ async function send(e: SubmitEvent): Promise<void> {
 		gap: 0.3rem;
 	}
 	.tabs button {
-		min-height: 2.25rem;
+		min-height: 2.75rem;
 		padding: 0.2rem 0.9rem;
 		font: inherit;
 		font-size: var(--text-sm);

@@ -14,8 +14,19 @@ type Props = {
   /** Hand cards: castable highlight, and why not. */
   hint?: "castable" | "blocked" | null;
   onactivate?: () => void;
+  /** Fill the width of its grid cell instead of a fixed width (hand on a phone). */
+  fluid?: boolean;
 };
-let { ctx, card, w = 5.2, attached = [], count = 1, hint = null, onactivate }: Props = $props();
+let {
+  ctx,
+  card,
+  w = 5.2,
+  attached = [],
+  count = 1,
+  hint = null,
+  onactivate,
+  fluid = false,
+}: Props = $props();
 
 const info = $derived(ctx.infoOf(card));
 const name = $derived(cardName(card));
@@ -98,7 +109,8 @@ function click(): void {
 	type="button"
 	class="tile {mark ?? ''} {hint ?? ''}"
 	class:tapped={card.tapped}
-	style:--w="{w}rem"
+	class:fluid
+	style:--w={fluid ? undefined : `${w}rem`}
 	data-card={card.id}
 	data-testid="card"
 	onclick={click}
@@ -167,6 +179,17 @@ function click(): void {
 	}
 	.face :global(.mtg-card) {
 		box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55), 0 6px 14px -6px rgb(0 0 0 / 0.7);
+	}
+	.tile.fluid {
+		width: 100%;
+		height: auto;
+		aspect-ratio: 488 / 680;
+	}
+	.fluid .face {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		transform: none;
 	}
 	.tile:focus-visible {
 		outline: 3px solid var(--focus);
@@ -238,7 +261,7 @@ function click(): void {
 	.sick,
 	.pt,
 	.att {
-		font-size: 0.66rem;
+		font-size: 0.75rem;
 		font-weight: 700;
 		line-height: 1;
 		padding: 0.18rem 0.32rem;

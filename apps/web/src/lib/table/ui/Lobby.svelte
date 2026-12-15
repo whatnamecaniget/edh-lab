@@ -88,7 +88,7 @@ const PRESENCE = { connected: "Connected", away: "Away", disconnected: "Not conn
 						{#if s.deck}<Chip tone={TONE[s.deck.status]}>{STATUS[s.deck.status]}</Chip>{/if}
 						{#if !s.host}<Chip tone={s.ready ? "success" : "neutral"}>{s.ready ? "Ready" : "Not ready"}</Chip>{/if}
 					</span>
-					{#if host && s.seat !== 0}<Button size="sm" variant="ghost" onclick={() => host.kick(s.seat)}>Remove</Button>{/if}
+					{#if host && s.seat !== 0}<Button variant="ghost" onclick={() => host.kick(s.seat)}>Remove</Button>{/if}
 				</li>
 			{/each}
 			{#each { length: Math.max(0, MAX_SEATS - (room?.seats.length ?? 0)) } as _, i (i)}

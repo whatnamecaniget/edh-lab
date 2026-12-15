@@ -95,7 +95,7 @@ const items = $derived(view ? [...view.stack].reverse() : []);
 	}
 	.pick {
 		justify-self: start;
-		min-height: 2.25rem;
+		min-height: 2.75rem;
 		padding: 0.2rem 0.7rem;
 		font: inherit;
 		font-size: var(--text-sm);

@@ -82,6 +82,39 @@ function fakeTransport(): void {
 
 const gz = (x: unknown) => gzipSync(Buffer.from(JSON.stringify(x)));
 
+/** Card data as served: the fixtures, with real Scryfall image URLs when screenshots want art (SHOT_IMAGES=1). */
+let served: unknown[] = fixture.cards;
+
+test.beforeAll(async () => {
+  if (!process.env.SHOT_IMAGES) return;
+  const names = fixture.cards.map((c) => c.name);
+  const img = new Map<string, string>();
+  for (let i = 0; i < names.length; i += 75) {
+    const r = await fetch("https://api.scryfall.com/cards/collection", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "User-Agent": "edh-lab-e2e/1.0",
+      },
+      body: JSON.stringify({ identifiers: names.slice(i, i + 75).map((name) => ({ name })) }),
+    }).catch(() => null);
+    const body = (await r?.json().catch(() => null)) as {
+      data?: {
+        name: string;
+        image_uris?: { normal: string };
+        card_faces?: { image_uris?: { normal: string } }[];
+      }[];
+    } | null;
+    for (const c of body?.data ?? []) {
+      const url = c.image_uris?.normal ?? c.card_faces?.[0]?.image_uris?.normal;
+      if (url) img.set(c.name, url);
+    }
+    await new Promise((res) => setTimeout(res, 120));
+  }
+  served = fixture.cards.map((c) => ({ ...c, img: img.get(c.name) ?? "" }));
+});
+
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(fakeTransport);
   await context.route(/\/data\/(meta\.json|cards\.json\.gz|prints\.json\.gz)$/, async (route) => {
@@ -96,7 +129,7 @@ test.beforeEach(async ({ context }) => {
       });
     else
       await route.fulfill({
-        body: gz(name === "cards.json.gz" ? fixture.cards : []),
+        body: gz(name === "cards.json.gz" ? served : []),
         contentType: "application/octet-stream",
       });
   });
@@ -114,7 +147,23 @@ async function setTheme(page: Page, theme: "dark" | "light"): Promise<void> {
   }, theme);
 }
 
-/** Screenshots at the three widths in both themes, and axe in both themes. */
+/** Waits (briefly) for the card images in view to finish loading. */
+const imagesIn = (page: Page) =>
+  page
+    .waitForFunction(
+      () =>
+        Array.from(document.images)
+          .filter((i) => i.getBoundingClientRect().top < innerHeight * 2)
+          .every((i) => i.complete),
+      undefined,
+      { timeout: 8_000 },
+    )
+    .catch(() => undefined);
+
+/**
+ * axe in both themes; screenshots at 390 and 768 as the screen really shows them (the top, and scrolled to the
+ * end, with the bottom sheet over the page), and the whole page at 1440.
+ */
 async function review(page: Page, name: string): Promise<void> {
   mkdirSync(SHOTS, { recursive: true });
   for (const theme of ["dark", "light"] as const) {
@@ -125,13 +174,26 @@ async function review(page: Page, name: string): Promise<void> {
     const bad = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
     expect(bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
     for (const w of [390, 768, 1440]) {
-      await page.setViewportSize({ width: w, height: w === 390 ? 844 : 1000 });
+      await page.setViewportSize({ width: w, height: w === 390 ? 844 : w === 768 ? 1024 : 1000 });
+      await page.waitForTimeout(200);
+      const base = `${SHOTS}/table-${name}-${w}-${theme}`;
+      if (w === 1440) {
+        await imagesIn(page);
+        await page.screenshot({ path: `${base}.png`, fullPage: true });
+        continue;
+      }
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await imagesIn(page);
+      await page.screenshot({ path: `${base}.png` });
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
       await page.waitForTimeout(150);
-      await page.screenshot({ path: `${SHOTS}/table-${name}-${w}-${theme}.png`, fullPage: true });
+      await imagesIn(page);
+      await page.screenshot({ path: `${base}-end.png` });
     }
   }
   await setTheme(page, "dark");
   await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.evaluate(() => window.scrollTo(0, 0));
 }
 
 async function openTable(page: Page): Promise<void> {
@@ -143,23 +205,39 @@ async function openTable(page: Page): Promise<void> {
   await expect(page.getByTestId("lobby")).toBeVisible({ timeout: 15_000 });
 }
 
-async function setUpGame(page: Page): Promise<void> {
+const COMMANDERS = ["Sigarda", "Niv-Mizzet", "Meren", "Edgar"];
+
+/** You play fixture deck `mine`; one bot per entry of `bots` (deck index, level). */
+async function setUpGame(
+  page: Page,
+  mine = 0,
+  bots: [number, string][] = [
+    [1, "basic"],
+    [2, "threat-aware"],
+    [3, "random"],
+  ],
+): Promise<void> {
   await openTable(page);
-  await page.locator("#mine-text").fill(deckText(0));
+  await page.locator("#mine-text").fill(deckText(mine));
   await expect(page.getByTestId("mine-verdict")).toContainText("Legal");
   await page.getByRole("button", { name: "Use this deck" }).click();
-  await expect(page.getByTestId("lobby-seat-0")).toContainText("Sigarda");
-  const levels = ["basic", "threat-aware", "random"];
-  for (let i = 1; i <= 3; i++) {
-    await page.locator("#bot-level").selectOption(levels[i - 1] as string);
-    await page.locator("#bot-text").fill(deckText(i));
+  await expect(page.getByTestId("lobby-seat-0")).toContainText(COMMANDERS[mine] as string);
+  for (const [i, [deck, level]] of bots.entries()) {
+    await page.locator("#bot-level").selectOption(level);
+    await page.locator("#bot-text").fill(deckText(deck));
     await page.getByRole("button", { name: "Add bot" }).click();
-    await expect(page.getByTestId(`lobby-seat-${i}`)).toContainText("Legal");
+    await expect(page.getByTestId(`lobby-seat-${i + 1}`)).toContainText("Legal");
   }
 }
 
 /** Plays whatever the screen asks of the person, the simple way, until `done` says stop. */
-async function play(page: Page, done: () => Promise<boolean>, budgetMs = 150_000): Promise<void> {
+async function play(
+  page: Page,
+  done: () => Promise<boolean>,
+  budgetMs = 150_000,
+  /** `done` declares attackers itself (the loop leaves the attack bar alone). */
+  ownAttacks = false,
+): Promise<void> {
   const end = Date.now() + budgetMs;
   const click = async (name: string | RegExp) => {
     const b = page.getByRole("button", { name }).first();
@@ -198,7 +276,7 @@ async function play(page: Page, done: () => Promise<boolean>, budgetMs = 150_000
         .catch(() => undefined);
       continue;
     }
-    if (await click("No attacks")) continue;
+    if (!ownAttacks && (await click(/^(No attacks|Attack with \d+)$/))) continue;
     if (await click("No blocks")) continue;
     if (await click("Decide")) continue;
     if (await click(/^Pass/)) continue;
@@ -207,19 +285,14 @@ async function play(page: Page, done: () => Promise<boolean>, budgetMs = 150_000
 }
 
 const turnNumber = async (page: Page): Promise<number> => {
-  const text =
-    (await page
-      .locator(".turn .n")
-      .first()
-      .textContent()
-      .catch(() => "")) ?? "";
+  const text = (await page.locator(".turn .n").allTextContents()).join(" ");
   return Number(/Turn (\d+)/.exec(text)?.[1] ?? 0);
 };
 
 test("one person and three bots play several turns; the host reloads and the game comes back", async ({
   page,
 }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(420_000);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await setUpGame(page);
   await review(page, "lobby");
@@ -228,58 +301,103 @@ test("one person and three bots play several turns; the host reloads and the gam
   await expect(page.getByTestId("setup")).toBeVisible({ timeout: 15_000 });
   await review(page, "mulligan");
 
-  // Play a land and a spell when the screen offers them; review the states the game passes through.
-  let landPlayed = false;
-  let cast = false;
+  /*
+   * The person first lets a hand grow past seven (a discard decision, CR 514.1), then asks to resolve something
+   * by hand once, then plays greedily: a land and whatever can be cast, attacking with everything it can.
+   */
   const seen = new Set<string>();
   const once = async (name: string, visible: Promise<boolean>) => {
-    if (seen.has(name) || !(await visible.catch(() => false))) return;
+    if (seen.has(name) || !(await visible.catch(() => false))) return false;
     seen.add(name);
     await review(page, name);
+    return true;
   };
-  await play(page, async () => {
-    await once("manual", page.getByTestId("manual-window").isVisible());
-    await once("attack", page.getByTestId("attacking").isVisible());
-    await once("stack", page.getByTestId("stack").isVisible());
-    if (
-      await page
-        .getByRole("button", { name: /^Pass priority$/ })
-        .isVisible()
-        .catch(() => false)
-    ) {
-      const castable = page.getByTestId("hand").locator(".tile.castable");
-      for (let i = 0; i < (await castable.count()) && !(landPlayed && cast); i++) {
-        await castable.nth(i).click();
-        const playBtn = page.getByRole("button", { name: /^Play / });
-        const castBtn = page.getByRole("button", { name: /^Cast / }).first();
-        if (!landPlayed && (await playBtn.isVisible({ timeout: 1_000 }).catch(() => false))) {
-          await playBtn.click();
-          landPlayed = true;
-          break;
-        }
-        if (landPlayed && !cast && (await castBtn.isEnabled({ timeout: 500 }).catch(() => false))) {
-          await castBtn.click();
-          const building = page.getByTestId("building");
-          if (await building.isVisible({ timeout: 1_000 }).catch(() => false)) {
-            for (const chip of await building.locator("fieldset .chip").all()) {
-              if (!(await building.getByRole("button", { name: /^Cast$/ }).isEnabled())) await chip.click();
-            }
-            await review(page, "cast");
-            const go = building.getByRole("button", { name: /^Cast$/ });
-            if (await go.isEnabled()) await go.click();
-            else await building.getByRole("button", { name: "Cancel" }).click();
-          }
-          cast = true;
-          break;
-        }
-        await page.keyboard.press("Escape");
+  let landTurn = -1;
+  await play(
+    page,
+    async () => {
+      await once("decision", page.getByTestId("decision").isVisible());
+      await once("manual", page.getByTestId("manual-window").isVisible());
+      await once("stack", page.getByTestId("stack").isVisible());
+      await once("blockers", page.getByTestId("blocking").isVisible());
+      if (
+        await page
+          .getByTestId("attacking")
+          .isVisible()
+          .catch(() => false)
+      ) {
+        const able = page.getByTestId("my-battlefield").locator(".tile.can-attack");
+        for (let i = 0; i < (await able.count()); i++) await able.nth(i).click();
+        await once("attack", Promise.resolve(true));
+        await page.getByRole("button", { name: /^(Attack with \d+|No attacks)$/ }).click();
       }
-    }
-    return (await turnNumber(page)) >= 8;
-  });
-  expect(landPlayed).toBe(true);
-  await expect(page.getByTestId("my-battlefield")).not.toContainText("Your battlefield is empty");
-  await expect(page.getByTestId("game-log")).toContainText(/Kami|Bot|plays|casts/);
+      const pass = page.getByRole("button", { name: /^Pass priority$/ });
+      const yourMain = (await page.getByTestId("step").allTextContents()).some((t) => t.startsWith("Main"));
+      const yourTurn = (await page.locator(".turn strong").allTextContents()).includes("Your turn");
+      if (seen.has("decision") && yourTurn && yourMain && (await pass.isVisible().catch(() => false))) {
+        if (
+          !seen.has("manual") &&
+          (await page.getByRole("button", { name: "Resolve manually" }).isVisible())
+        ) {
+          await page.getByRole("button", { name: "Resolve manually" }).click();
+          await page.getByTestId("manual-window").waitFor({ timeout: 10_000 });
+          await once("manual", Promise.resolve(true));
+          return false;
+        }
+        const turn = await turnNumber(page);
+        // The commander from the command zone first (CR 903.8), then the hand.
+        const castable = page.locator(".cz .tile.castable, [data-testid=hand] .tile.castable");
+        // Several plays in one main phase: a land, then spells while any can be cast.
+        for (let k = 0; k < 4; k++) {
+          let acted = false;
+          for (let i = 0; i < (await castable.count()); i++) {
+            await castable.nth(i).click();
+            const playBtn = page.getByRole("button", { name: /^Play / });
+            const castBtn = page
+              .getByTestId("card-sheet")
+              .getByRole("button", { name: /^Cast / })
+              .first();
+            if (landTurn !== turn && (await playBtn.isVisible({ timeout: 800 }).catch(() => false))) {
+              await playBtn.click();
+              landTurn = turn;
+              acted = true;
+              break;
+            }
+            if (await castBtn.isEnabled({ timeout: 300 }).catch(() => false)) {
+              await castBtn.click();
+              const building = page.getByTestId("building");
+              if (await building.isVisible({ timeout: 800 }).catch(() => false)) {
+                const go = building.getByRole("button", { name: /^Cast$/ });
+                // Targets are tapped on the table, as a person would.
+                const targets = page.locator(".tile.target, .perm.target");
+                for (let t = 0; t < 4 && !(await go.isEnabled()) && (await targets.count()) > 0; t++)
+                  await targets.first().click();
+                await once("cast", Promise.resolve(true));
+                if (await go.isEnabled()) await go.click();
+                else await building.getByRole("button", { name: "Cancel" }).click();
+              }
+              acted = true;
+              break;
+            }
+            await page.keyboard.press("Escape");
+          }
+
+          if (!acted) break;
+          await page.waitForTimeout(300);
+          if (!(await pass.isVisible().catch(() => false))) break;
+        }
+      }
+      return (
+        ((seen.has("attack") && seen.has("cast")) || (await turnNumber(page)) >= 24) &&
+        (await turnNumber(page)) >= 8
+      );
+    },
+    300_000,
+    true,
+  );
+  expect([...seen]).toEqual(expect.arrayContaining(["decision", "manual"]));
+  // The person played at least one land on the way (CR 305.1).
+  expect(landTurn).toBeGreaterThan(0);
   const before = await turnNumber(page);
   await review(page, "board");
 
@@ -289,6 +407,20 @@ test("one person and three bots play several turns; the host reloads and the gam
   await expect(page.locator(".turn .n").first()).toBeVisible({ timeout: 20_000 });
   expect(await turnNumber(page)).toBeGreaterThanOrEqual(before);
   await play(page, async () => (await turnNumber(page)) >= before + 2);
+});
+
+test("conceding a two-player game ends it with a result for everyone", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await setUpGame(page, 3, [[1, "basic"]]);
+  await page.getByRole("button", { name: "Start the game" }).click();
+  await play(page, async () => page.getByTestId("action-bar").isVisible());
+  await page.getByText("More actions").click();
+  await page.getByRole("button", { name: "Concede" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Concede" }).click();
+  await expect(page.getByTestId("game-over")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("game-over")).toContainText(/Bot 2 \(basic\) won/);
+  await review(page, "gameover");
 });
 
 test("keyboard: the hand, a card's actions and the log are reachable without a pointer", async ({ page }) => {
@@ -307,13 +439,14 @@ test("keyboard: the hand, a card's actions and the log are reachable without a p
   await expect(page.getByTestId("card-sheet")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("card-sheet")).toHaveCount(0);
+  // The dialog gives focus back to the card that opened it.
+  await expect(first).toBeFocused();
   await page.getByRole("tab", { name: /Chat/ }).focus();
   await page.keyboard.press("Enter");
   await page.getByRole("textbox", { name: "Message" }).fill("gl hf");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("chat-lines")).toContainText("gl hf");
 });
-
 test("states: a broken invite link says so, and the start screen explains the privacy", async ({ page }) => {
   await page.goto(`${TABLE}#r=abc`);
   await hydrated(page);
