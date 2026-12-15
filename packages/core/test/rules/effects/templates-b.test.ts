@@ -979,7 +979,9 @@ describe("third pass (T-166b)", () => {
   });
 
   it("CR 115.1: Decimate destroys four different targets", () => {
-    const d = fully("Decimate")[0] as { effect: { what: { kind: string; refs: { slot: number }[] } } };
+    const d = fully("Decimate")[0] as unknown as {
+      effect: { what: { kind: string; refs: { slot: number }[] } };
+    };
     expect(d.effect.what.kind).toBe("Union");
     expect(d.effect.what.refs.map((r) => r.slot)).toEqual([0, 1, 2, 3]);
   });

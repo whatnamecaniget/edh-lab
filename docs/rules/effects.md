@@ -124,69 +124,132 @@ power, counters on, and "that much".
 
 ## Deliberately manual / known gaps
 
-- Replacement effects other than entering tapped or with counters (doublers, "if … would die", "as ~ enters,
-  choose …") are flagged but not applied.
+- Replacement effects other than the ones listed under "T-166b data shapes" ("if … would die", draw
+  replacements, "If an opponent would …") are flagged Manual replacements. The new replacement shapes are data
+  only: the interpreter does not apply doublers or clones; the engine does.
 - The interpreter does not run state-based actions, the stack, priority, combat or triggers. It emits
   `events` for the trigger layer. Destroyed tokens go to the graveyard and the SBA module removes them
   (CR 704.5d).
-- "Chosen" values (colour, creature type, name), Class levels, the Ring, dice, gifts, voting, emblems,
-  "play from the top of the library", alternative costs ("rather than pay"), "cast without paying",
-  spell/ability retargeting, layer-dependent effects (type changes, "becomes a copy") and "for each"
-  amounts beyond simple counts stay Manual.
+- Choices made while a spell resolves ("Choose a creature type. Destroy all creatures that aren't of the chosen
+  type"), "choose one. If you control a commander … choose both", the Ring, dice, voting, "play from the top"
+  with extra conditions, spell/ability retargeting and copying abilities, layer-dependent effects ("becomes a
+  copy", "it's still a land", base P/T changes) and "for each" amounts beyond counts, totals and counters stay
+  Manual.
+- After a token copy ("create a token that's a copy of …") the parser has no referent for "it" / "that token"
+  (the engine creates the token), so a following "Sacrifice it" / "That token gains haste" stays Manual
+  (Kiki-Jiki, Molten Echoes). Before T-166b such "it" wrongly meant the original creature.
 - "If you do" after an Optional treats an accepted optional as done, even if the action had nothing to act on.
 - Mana spending restrictions are kept as data and logged. The mana pool does not track them.
 - "When you do" (reflexive) and "Delayed" effects are returned as actions. The engine has to put them on the
   stack or schedule them.
 - Trigger subjects with "~ or another …" assume the source matches the filter.
 
+## T-166b data shapes (applied by the engine)
+
+Everything below is plain data in `types.ts`; the parser only reads exact templates. Where the interpreter
+can resolve it, it does; otherwise it is an engine action or a static/replacement the engine applies.
+
+| Shape                                                                                                                                                                                                                                                                                                                                           | Example                                                                                                  | Who applies it                                                                        |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `Replacement.ChooseAsEnters` (colour, creature/card/basic land type, player, `except`, `options`)                                                                                                                                                                                                                                               | Cavern of Souls, Thriving Isle                                                                           | engine asks, stores `WObject.chosen`                                                  |
+| `Filter.chosenType` / `chosenColour`, `ManaProduction.ChosenColour` (`plus`)                                                                                                                                                                                                                                                                    | Heraldic Banner, Coldsteel Heart                                                                         | interpreter (reads source's `chosen`)                                                 |
+| `Static.IsChosenType`                                                                                                                                                                                                                                                                                                                           | Adaptive Automaton                                                                                       | engine (layer 4)                                                                      |
+| `Replacement.Modify` (tokens, counters, lifeGain, damage; multiply / plusOne)                                                                                                                                                                                                                                                                   | Doubling Season, Hardened Scales, Fiery Emancipation                                                     | engine (CR 614.1a)                                                                    |
+| `Replacement.EnterAsCopy` (`of`, `tapped`, `except`), `Copy.except` (`CopyExcept`)                                                                                                                                                                                                                                                              | Phyrexian Metamorph, Vesuva, Miirym                                                                      | engine (CR 707.9b)                                                                    |
+| `Replacement.EntersTappedUnlessReveal`, `OthersEnterTapped`, `ShuffleInsteadOfGraveyard`, `EmptyLibraryDrawWins`                                                                                                                                                                                                                                | snarls, Authority of the Consuls, Blightsteel, Lab Man                                                   | engine                                                                                |
+| `Static.Anthem.per` ("for each"), `Anthem.goaded`, `Static.condition` ("as long as")                                                                                                                                                                                                                                                            | Nettlecyst, Shiny Impetus, Serra Ascendant                                                               | engine (layer 7c; checks the condition with `conditionHolds`)                         |
+| `Static.CharacteristicPT` (CR 604.3)                                                                                                                                                                                                                                                                                                            | Psychosis Crawler, Haughty Djinn                                                                         | engine (layer 7a)                                                                     |
+| `Static.CostIncrease`, `CostReduction.who: "each"`, filters with power/MV/chosen type                                                                                                                                                                                                                                                           | Thalia, Helm of Awakening, Urza's Incubator                                                              | rules/mana `applyCostModifiers`: `{ kind: "increase" \| "reduce", mana: "{amount}" }` |
+| `Activated.reducedBy`, `Static.ActivatedAbilities` (`reduce`, `cantActivate`)                                                                                                                                                                                                                                                                   | Otawara, Training Grounds, Linvala                                                                       | rules/mana / engine                                                                   |
+| `Static.AlternativeCost` (`cost`, `condition`)                                                                                                                                                                                                                                                                                                  | Force of Will, Fierce Guardianship, Daze                                                                 | engine at casting (CR 118.9)                                                          |
+| `Static.TriggerAdditional` (event + filter), `TriggerAdditionalFrom` (source)                                                                                                                                                                                                                                                                   | Panharmonicon, Teysa, Annie Joins Up                                                                     | trigger layer (CR 603.2d)                                                             |
+| `Static` CastAsThoughFlash, CantCast (`orActivateOf`), PlayLandsFromGraveyard, PlayFromTop, TopCardRevealed, LookAtTopAnyTime, AttackTax, UntapDuringOthersUntap, ActivateAsThoughHaste, BeginGameOnBattlefield, CanBeCommander, CantGainLife, AttacksEachCombat, AddSubtypes, LoseKeyword, CantBeCountered (`spells`), AdditionalLand (`each`) | High Fae Trickster, Grand Abolisher, Crucible, Courser, Ghostly Prison, Seedborn Muse, Urborg            | engine                                                                                |
+| Class levels: `Activated` with `GainClassLevel` (sorcery speed), `Trigger.ClassLevel`, `Ability.classLevel`                                                                                                                                                                                                                                     | Wizard Class                                                                                             | engine tracks the level (CR 716)                                                      |
+| Triggers: `Discards.filter`, `Searches`, `PlaysLand`, `BecomesUntapped`, `TokensCreated`, `TappedForMana`, `Cast.from`, `Attacks.firstEachTurn`, `EntersBattlefield.untapped`, Step `PostcombatMain`                                                                                                                                            | Waste Not, Burgeoning, Crypt Ghast, Vega                                                                 | trigger layer                                                                         |
+| Effects resolved by the interpreter: `Adapt`, `Attach`, per-object counter doubling, `ReturnFromGraveyard.types`, `AddMana.player`, amounts `Total` and `Sacrificed`                                                                                                                                                                            | Evolution Witness, Embercleave, Kalonian Hydra, Enduring Vitality, Wild Growth, Ghalta, Ghoulcaller Gisa | interpreter                                                                           |
+| Engine actions: `FlashThisTurn`, `CantCastThisTurn`, `Discover`, `CreateEmblem`, `GainClassLevel`, `Populate`, `PhaseOut` (with ids), `Exile.until: "SourceLeaves"` (with ids)                                                                                                                                                                  | Borne Upon a Wind, Silence, Elspeth, Banishing Light                                                     | engine                                                                                |
+
+Conditions added: `ThisTurn` (life gained, attacked, creature died, token created), `OpponentMoreLands`,
+`OpponentsControlAtLeast`, `CityBlessing`, `FirstCombatPhase`, `SourceWas`, `GiftPromised`, `XAtLeast`,
+`CardTypesInGraveyardAtLeast`, `SelfCountersAtLeast`, `HandSizeAtLeast`, `CardsInGraveyardAtLeast.filter`.
+
+New engine inputs (`world.ts`): `WObject.chosen` (the answer to ChooseAsEnters), `EffectWorld.turn` (a
+`TurnRecord`: life gained, attackers, creatures died, tokens created, combat phases; missing → the condition is
+a Confirm decision), `WPlayer.cityBlessing`, `EffectContext.paidLki` (objects sacrificed for the cost, for "the
+sacrificed creature's power") and `EffectContext.giftPromised`.
+
+Text normalisation: a card's own name followed by a possessive and a lower-case word ("Krenko's power") is now
+"~'s"; a capitalised word after it ("Koma's Coil", a token name) is left alone.
+
 ## Coverage on real data
 
 Measured by `test/rules/effects/coverage.test.ts` (`EDH_DATA_DIR` = gunzipped `cards.json` from
 `origin/data`). It covers the 3000 most-played Commander-legal cards by EDHREC rank, as of 2026-12-15:
 
-- **Cards with zero Manual parts: 1354 / 3000 = 45.1%.** For the top 100 cards: 82%. For the top 500: 66.6%.
-- **Abilities with zero Manual parts: 4103 / 6204 = 66.1%.** By kind: keyword 100%, activated 77%,
-  replacement 67%, triggered 54%, spell 51%, static 34%.
-- A full pass takes about 0.2 s. The test fails if card coverage drops below 43%.
+| Measure (top 3000)                | T-166 (before)      | T-166b (after)          |
+| --------------------------------- | ------------------- | ----------------------- |
+| Cards with zero Manual parts      | 1354 = 45.1%        | **1731 = 57.7%**        |
+| Top 100 / top 500 cards           | 82% / 66.6%         | 87% / 79.6%             |
+| Abilities with zero Manual parts  | 4103 / 6204 = 66.1% | **4666 / 6212 = 75.1%** |
+| Keyword / activated / replacement | 100% / 77% / 67%    | 100% / 83% / 87%        |
+| Triggered / spell / static        | 54% / 51% / 34%     | 62% / 58% / 58%         |
+
+The T-166b target (65% of cards, 82% of abilities) was not reached. The remaining partial cards are a long
+tail: 742 of them have exactly one Manual phrase, and the most common phrase covers 15 cards. Templates were
+added in order of cards unlocked; each further template now unlocks one to three cards. A full pass takes
+about 0.5 s. The test fails if card coverage drops below 57%.
 
 Top 30 remaining Manual phrases (digits folded to N, mana symbols to {M}):
 
-| #   | Phrase                                                                          | Example                      |
-| --- | ------------------------------------------------------------------------------- | ---------------------------- |
-| 24  | As ~ enters, choose a creature type.                                            | Cavern of Souls              |
-| 16  | Level N                                                                         | Caretaker's Talent           |
-| 16  | choose new targets for the copy                                                 | Return the Favor             |
-| 10  | Choose one                                                                      | Jeska's Will                 |
-| 10  | You may look at the top card of your library any time.                          | Bolas's Citadel              |
-| 8   | Add {M} or one mana of the chosen color                                         | Thriving Isle                |
-| 8   | Choose a creature type                                                          | Distant Melody               |
-| 8   | Put the rest on the bottom of your library in a random order                    | Monumental Henge             |
-| 7   | As ~ enters, choose a color.                                                    | Utopia Sprawl                |
-| 7   | The Ring tempts you                                                             | Boromir, Warden of the Tower |
-| 7   | choose both                                                                     | Jeska's Will                 |
-| 7   | the gift was promised                                                           | Dawn's Truce                 |
-| 7   | you control a commander as you cast ~                                           | Jeska's Will                 |
-| 6   | Add one mana of the chosen color                                                | Heraldic Banner              |
-| 6   | Do this only once each turn                                                     | Terrasymbiosis               |
-| 6   | Roll a dN                                                                       | Ancient Copper Dragon        |
-| 6   | X is N or more                                                                  | Finale of Devastation        |
-| 6   | You may play lands from your graveyard.                                         | Ramunap Excavator            |
-| 6   | an opponent controls more lands than you                                        | Land Tax                     |
-| 5   | Add an additional {M}                                                           | Crypt Ghast                  |
-| 5   | Choose a color                                                                  | Nykthos, Shrine to Nyx       |
-| 5   | Earthbend N                                                                     | Badgermole Cub               |
-| 5   | It's an enchantment                                                             | Enduring Vitality            |
-| 5   | It's still a land                                                               | Destiny Spinner              |
-| 5   | This ability costs {M} less to activate for each legendary creature you control | Boseiju, Who Endures         |
-| 5   | Until end of turn, you don't lose this mana as steps and phases end             | Birgi, God of Storytelling   |
-| 5   | cast ~ without paying its mana cost                                             | Deflecting Swat              |
-| 5   | choose the same mode more than once                                             | Mystic Confluence            |
-| 5   | it was a creature                                                               | Enduring Vitality            |
-| 4   | Change the target of target spell or ability with a single target               | Untimely Malfunction         |
+| #   | Phrase                                                                        | Example                       |
+| --- | ----------------------------------------------------------------------------- | ----------------------------- |
+| 15  | choose new targets for the copy                                               | Return the Favor              |
+| 10  | Choose one                                                                    | Jeska's Will                  |
+| 8   | Choose a creature type                                                        | Distant Melody                |
+| 7   | Sacrifice it                                                                  | The Fire Crystal              |
+| 7   | The Ring tempts you                                                           | Boromir, Warden of the Tower  |
+| 7   | choose both                                                                   | Jeska's Will                  |
+| 7   | you control a commander as you cast ~                                         | Jeska's Will                  |
+| 6   | Roll a dN                                                                     | Ancient Copper Dragon         |
+| 5   | Choose a color                                                                | Nykthos, Shrine to Nyx        |
+| 5   | Do this only once each turn                                                   | Terrasymbiosis                |
+| 5   | Earthbend N                                                                   | Badgermole Cub                |
+| 5   | It's still a land                                                             | Destiny Spinner               |
+| 5   | Put the rest on the bottom of your library in a random order                  | Planar Genesis                |
+| 5   | Until end of turn, you don't lose this mana as steps and phases end           | Birgi, God of Storytelling // |
+| 5   | choose the same mode more than once                                           | Mystic Confluence             |
+| 4   | Change the target of target spell or ability with a single target             | Untimely Malfunction          |
+| 4   | N+                                                                            | Flying                        |
+| 4   | Return it to the battlefield tapped and transformed under its owner's control | Ojer Taq, Deepest Foundation  |
+| 4   | Reveal the top X cards of your library                                        | Genesis Wave                  |
+| 4   | The flashback cost is equal to its mana cost                                  | Past in Flames                |
+| 4   | this is the second time this ability has resolved this turn                   | Rumor Gatherer                |
+| 4   | you cast a spell this way                                                     | Nashi, Moon Sage's Scion      |
+| 3   | Add one mana of any type that a land you control could produce                | Reflecting Pool               |
+| 3   | Add one mana of any type that land produced                                   | Mirari's Wake                 |
+| 3   | Choose three                                                                  | Mystic Confluence             |
+| 3   | Untap it                                                                      | Amulet of Vigor               |
+| 3   | When ~ leaves the battlefield, that creature's controller sacrifices it       | Animate Dead                  |
+| 3   | You don't lose unspent red mana as steps and phases end.                      | Electro, Assaulting Battery   |
+| 3   | it's on the battlefield                                                       | Animate Dead                  |
+| 3   | play that card for as long as it remains exiled                               | Valakut Exploration           |
 
-The tail is long: 988 of the partial cards have exactly one Manual phrase. The next most useful templates are
-"chosen" values (choose a colour or creature type as the permanent enters), reveal or look-at-top statics,
-alternative and free casting costs, and replacement doublers.
+## T-166b self-audit (2026-12-15)
+
+204 of the 377 cards that became fully parsed were sampled at random (seeds 4242, 777, 99, 2026, 7, plus 18
+picked by template) and every parsed ability was compared with the oracle text word by word: amounts,
+recipients, conditions, optionality, timing and zones.
+
+- One new mis-parse was found and fixed: Talon Gates of Madara's "{4}: Put this card from your hand onto the
+  battlefield" was marked as a battlefield ability; it now works from the hand (CR 113.6).
+- Two older mis-parses surfaced and are Manual now: The Fire Crystal and Molten Echoes read "it" after a token
+  copy as the original creature, so "Sacrifice it" / "Exile it" would have hit the wrong object.
+- An earlier review test (Ghoulcaller Gisa's X stays Manual) now expects the `Sacrificed` amount: the engine
+  contract `EffectContext.paidLki` makes it exact rather than guessed.
+
+After the fixes the 204 sampled cards show no remaining mis-parse. Every new template has a CR-named test on
+its real card text in `test/rules/effects/templates-b.test.ts` (fixtures in `fixtures/templates-b.json`),
+including near-miss wordings that must stay Manual.
 
 ## Review and audit (2026-12-15)
 
