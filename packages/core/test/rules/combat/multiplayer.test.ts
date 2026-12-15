@@ -3,6 +3,7 @@ import {
   type CombatBoard,
   type CombatDamageInput,
   resolveCombatDamage,
+  resolveCombatDamageStep,
   validateAttackers,
   validateBlockers,
 } from "../../../src/rules/combat/index.ts";
@@ -195,6 +196,30 @@ describe("commander damage", () => {
   it("CR 903.10a: a non-commander creature's damage is never commander damage", () => {
     const r = resolveCombatDamage(base({ creatures: [creature("cmdr", "A", { power: 7 })] }));
     expect(r.commanderDamage).toEqual([]);
+  });
+
+  it("CR 800.4a + 506.4: when a player leaves, creatures they stole return to their owners and leave combat; creatures they own leave", () => {
+    const input: CombatDamageInput = {
+      players: [player("A"), player("B", { life: 2 }), player("C")],
+      creatures: [
+        creature("fs", "A", { power: 2, keywords: ["first strike"] }),
+        // B controls C's creature (stolen) and owns one that A borrowed.
+        creature("stolen", "B", { owner: "C", power: 4, toughness: 4 }),
+        creature("borrowed", "A", { owner: "B", power: 3, toughness: 3 }),
+        creature("x", "A", { power: 2, toughness: 2 }),
+      ],
+      attacks: [attack("fs", "B"), attack("borrowed", "B"), attack("x", "B")],
+      blocks: [block("stolen", "x")],
+    };
+    const first = resolveCombatDamageStep(input, "first-strike");
+    expect(first.losses.map((l) => l.player)).toEqual(["B"]);
+    const ids = first.next.creatures.map((c) => c.id);
+    expect(ids).not.toContain("borrowed"); // owned by B: leaves the game
+    expect(first.next.creatures.find((c) => c.id === "stolen")?.controller).toBe("C");
+    expect(first.next.removedFromCombat).toEqual(["stolen"]);
+    // In the regular step the stolen creature deals and takes no damage; x stays blocked (509.1h).
+    const second = resolveCombatDamageStep(first.next, "regular");
+    expect(second.result.events).toEqual([]);
   });
 
   it("CR 800.4a: a player who loses in the first-strike step leaves; their blockers deal no regular damage", () => {

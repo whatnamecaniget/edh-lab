@@ -1,6 +1,6 @@
 /**
  * Declare attackers (CR 508): which creatures may attack, which players, planeswalkers and battles they may
- * attack, restrictions (508.1c), requirements (508.1d) and attack costs (508.1g). Multiplayer free-for-all:
+ * attack, restrictions (508.1c), requirements (508.1d) and attack costs (508.1h). Multiplayer free-for-all:
  * every opponent is a defending player (CR 802.2) and each attacker picks its own target.
  */
 import { buildLookup, defendingPlayerOf, hasKeyword, type Lookup } from "./common.ts";
@@ -10,12 +10,12 @@ import type {
   AttackValidation,
   CombatBoard,
   CombatCreature,
-  ObjectId,
-  PlayerId,
-  RuleViolation,
+  CombatObjectId,
+  CombatPlayerId,
+  CombatViolation,
 } from "./types.ts";
 
-function violation(code: string, cr: string, message: string, objectId?: ObjectId): RuleViolation {
+function violation(code: string, cr: string, message: string, objectId?: CombatObjectId): CombatViolation {
   return objectId === undefined ? { code, cr, message } : { code, cr, message, objectId };
 }
 
@@ -23,8 +23,8 @@ function violation(code: string, cr: string, message: string, objectId?: ObjectI
  * Reasons this creature cannot attack at all this combat, whatever it would attack (CR 508.1a, 508.1c).
  * Empty list = it can attack.
  */
-export function attackRestrictions(board: CombatBoard, creature: CombatCreature): RuleViolation[] {
-  const out: RuleViolation[] = [];
+export function attackRestrictions(board: CombatBoard, creature: CombatCreature): CombatViolation[] {
+  const out: CombatViolation[] = [];
   const n = creature.name;
   if (creature.controller !== board.activePlayer)
     out.push(
@@ -73,7 +73,7 @@ function targetProblem(look: Lookup, board: CombatBoard, target: AttackTarget): 
 }
 
 /** Everything the creature may attack: opponents, their planeswalkers, battles they protect (CR 508.1b). */
-export function legalAttackTargets(board: CombatBoard, creatureId: ObjectId): AttackTarget[] {
+export function legalAttackTargets(board: CombatBoard, creatureId: CombatObjectId): AttackTarget[] {
   const look = buildLookup(board);
   const c = look.creatures.get(creatureId);
   if (!c || attackRestrictions(board, c).length > 0) return [];
@@ -85,14 +85,27 @@ export function legalAttackTargets(board: CombatBoard, creatureId: ObjectId): At
   return all.filter((t) => targetProblem(look, board, t) === null);
 }
 
-function taxFor(look: Lookup, target: AttackTarget): number {
-  const def = defendingPlayerOf(look, target);
-  return def === null ? 0 : (look.players.get(def)?.attackTax ?? 0);
+/**
+ * Attack tax for one attacker (CR 508.1h): charged by the attacked player (Ghostly Prison), and by a
+ * planeswalker's controller only with Sphere of Safety wording; never for battles.
+ */
+function taxFor(look: Lookup, target: AttackTarget): { player: CombatPlayerId; amount: number } | null {
+  if (target.kind === "player") {
+    const amount = look.players.get(target.player)?.attackTax ?? 0;
+    return amount > 0 ? { player: target.player, amount } : null;
+  }
+  if (target.kind === "planeswalker") {
+    const pw = look.planeswalkers.get(target.id);
+    const p = pw ? look.players.get(pw.controller) : undefined;
+    if (!p?.attackTaxIncludesPlaneswalkers || !p.attackTax) return null;
+    return { player: p.id, amount: p.attackTax };
+  }
+  return null;
 }
 
 /**
  * Checks a full attack declaration: restrictions (508.1c), attack targets (508.1b), requirements (508.1d:
- * "attacks each combat if able", goad) and attack costs (508.1g). Requirements that would need a cost to be
+ * "attacks each combat if able", goad) and attack costs (508.1h). Requirements that would need a cost to be
  * paid are not enforced (508.1d).
  */
 export function validateAttackers(
@@ -100,11 +113,11 @@ export function validateAttackers(
   declarations: readonly AttackDeclaration[],
 ): AttackValidation {
   const look = buildLookup(board);
-  const errors: RuleViolation[] = [];
-  const seen = new Set<ObjectId>();
-  const defending = new Set<PlayerId>();
-  const tax: Record<PlayerId, number> = {};
-  const tapped: ObjectId[] = [];
+  const errors: CombatViolation[] = [];
+  const seen = new Set<CombatObjectId>();
+  const defending = new Set<CombatPlayerId>();
+  const tax: Record<CombatPlayerId, number> = {};
+  const tapped: CombatObjectId[] = [];
 
   for (const d of declarations) {
     const c = look.creatures.get(d.attackerId);
@@ -130,8 +143,8 @@ export function validateAttackers(
     const def = defendingPlayerOf(look, d.target);
     if (def !== null && !problem) {
       defending.add(def);
-      const t = look.players.get(def)?.attackTax ?? 0;
-      if (t > 0) tax[def] = (tax[def] ?? 0) + t;
+      const t = taxFor(look, d.target);
+      if (t) tax[t.player] = (tax[t.player] ?? 0) + t.amount;
     }
     if (!hasKeyword(c, "vigilance")) tapped.push(c.id);
   }
@@ -175,9 +188,9 @@ function requirementViolations(
   board: CombatBoard,
   look: Lookup,
   declarations: readonly AttackDeclaration[],
-  declared: ReadonlySet<ObjectId>,
-): RuleViolation[] {
-  const out: RuleViolation[] = [];
+  declared: ReadonlySet<CombatObjectId>,
+): CombatViolation[] {
+  const out: CombatViolation[] = [];
   const capReached = board.maxAttackers !== undefined && declared.size >= board.maxAttackers;
   // Someone who "can only attack alone" is attacking alone: the others couldn't join without breaking it.
   const aloneAttacking =
@@ -188,7 +201,7 @@ function requirementViolations(
     const goaded = (c.goadedBy ?? []).length > 0;
     if (!c.mustAttack && !goaded) continue;
     if (attackRestrictions(board, c).length > 0) continue;
-    const free = legalAttackTargets(board, c.id).filter((t) => taxFor(look, t) === 0);
+    const free = legalAttackTargets(board, c.id).filter((t) => taxFor(look, t) === null);
     if (free.length === 0) continue;
 
     const decl = declarations.find((d) => d.attackerId === c.id);
@@ -206,7 +219,7 @@ function requirementViolations(
       out.push(
         violation(
           goaded ? "goaded-must-attack" : "must-attack",
-          "508.1d",
+          goaded ? "701.15b" : "508.1d",
           `${c.name} ${goaded ? "is goaded and must" : "must"} attack this combat.`,
           c.id,
         ),
@@ -223,7 +236,7 @@ function requirementViolations(
         out.push(
           violation(
             "goaded-wrong-target",
-            "508.1d",
+            "701.15b",
             `${c.name} is goaded and must attack a player other than the one who goaded it.`,
             c.id,
           ),

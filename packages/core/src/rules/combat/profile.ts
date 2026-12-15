@@ -11,8 +11,8 @@ import {
   COMBAT_KEYWORDS,
   type CombatCreature,
   type CombatKeyword,
-  type ObjectId,
-  type PlayerId,
+  type CombatObjectId,
+  type CombatPlayerId,
   type ProtectionQuality,
 } from "./types.ts";
 
@@ -279,8 +279,8 @@ function toNumber(s: string | undefined): number {
  */
 export function combatCreatureFromCard(
   card: CompactCard,
-  id: ObjectId,
-  controller: PlayerId,
+  id: CombatObjectId,
+  controller: CombatPlayerId,
   overrides: Partial<CombatCreature> = {},
 ): CombatCreature {
   const face = cardFaces(card)[0];

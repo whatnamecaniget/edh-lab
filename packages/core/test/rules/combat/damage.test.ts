@@ -313,6 +313,46 @@ describe("deathtouch and trample", () => {
     expect(r.markedDamage.w).toBe(4);
   });
 
+  it("CR 702.2c + 702.19b: deathtouch damage from another source counts as lethal for a trampler's assignment", () => {
+    // A 1/1 deathtouch and a 4/4 trampler both blocked by one 0/5 creature that blocks two attackers.
+    const input: CombatDamageInput = {
+      players,
+      creatures: [
+        creature("t", "A", { power: 4, keywords: ["trample"] }),
+        creature("dt", "A", { power: 1, keywords: ["deathtouch"] }),
+        creature("w", "B", { power: 0, toughness: 5, blockAdditional: 1 }),
+      ],
+      attacks: [attack("t", "B"), attack("dt", "B")],
+      blocks: [block("w", "t", "dt")],
+    };
+    // Automatic division: the trampler's whole 4 goes to the player, even though it is listed first.
+    const r = resolveCombatDamage(input);
+    expect(r.lifeChanges).toEqual({ B: -4 });
+    expect(r.destroyed.map((d) => d.id)).toEqual(["w"]);
+    // An explicit division doing the same is legal...
+    const ok = validateDamageAssignment(input, "regular", {
+      t: [{ target: { kind: "player", id: "B" }, amount: 4 }],
+      dt: [{ target: { kind: "creature", id: "w" }, amount: 1 }],
+    });
+    expect(ok).toEqual([]);
+  });
+
+  it("CR 702.19b: without the deathtouch damage, the trampler must assign lethal damage itself", () => {
+    const input: CombatDamageInput = {
+      players,
+      creatures: [
+        creature("t", "A", { power: 6, keywords: ["trample"] }),
+        creature("w", "B", { power: 0, toughness: 5 }),
+      ],
+      attacks: [attack("t", "B")],
+      blocks: [block("w", "t")],
+    };
+    const bad = validateDamageAssignment(input, "regular", {
+      t: [{ target: { kind: "player", id: "B" }, amount: 6 }],
+    });
+    expect(bad.map((e) => e.code)).toEqual(["trample-lethal"]);
+  });
+
   it("CR 702.19b: lethal damage ignores protection: a trampler must still assign lethal damage to a protected blocker", () => {
     const input = fight(
       [creature("t", "A", { power: 5, colours: "R", keywords: ["trample"] })],
@@ -325,14 +365,14 @@ describe("deathtouch and trample", () => {
     expect(r.events.find((e) => e.target.id === "p")).toMatchObject({ assigned: 3, dealt: 0 });
   });
 
-  it("CR 702.19e: a trampler whose blockers are all gone assigns all its damage to the player (subrule letter from memory)", () => {
+  it("CR 702.19d: a trampler whose blockers are all gone assigns all its damage to the player", () => {
     const r = resolveCombatDamage(
       fight([creature("t", "A", { power: 5, keywords: ["trample"] })], [], [block("gone", "t")]),
     );
     expect(r.lifeChanges).toEqual({ B: -5 });
   });
 
-  it("CR 702.19b: a trampler attacking a planeswalker tramples over onto the planeswalker, not the player", () => {
+  it("CR 702.19f: a trampler attacking a planeswalker tramples over onto the planeswalker, not the player", () => {
     const input: CombatDamageInput = {
       players,
       planeswalkers: [{ id: "pw", name: "Jace", controller: "B", loyalty: 3 }],
@@ -355,6 +395,25 @@ describe("lifelink, infect, wither, indestructible, protection", () => {
     const r = resolveCombatDamage(fight([creature("v", "A", { power: 3, keywords: ["lifelink"] })], [], []));
     expect(r.lifelinkGains).toEqual({ A: 3 });
     expect(r.lifeChanges).toEqual({ A: 3, B: -3 });
+  });
+
+  it("CR 702.15e: each lifelink source is a separate life-gain event", () => {
+    const r = resolveCombatDamage(
+      fight(
+        [
+          creature("v1", "A", { power: 3, keywords: ["lifelink"] }),
+          creature("v2", "A", { power: 2, keywords: ["lifelink"] }),
+        ],
+        [],
+        [],
+      ),
+    );
+    expect(r.lifelinkEvents).toEqual([
+      { step: "regular", sourceId: "v1", player: "A", amount: 3 },
+      { step: "regular", sourceId: "v2", player: "A", amount: 2 },
+    ]);
+    expect(r.lifelinkGains).toEqual({ A: 5 });
+    expect(r.log).toContain("A gains 3 life from v1 (lifelink).");
   });
 
   it("CR 702.15b: lifelink on a blocker gains life for the defending player", () => {
@@ -489,7 +548,7 @@ describe("players, planeswalkers and battles", () => {
     expect(r.lifeChanges).toEqual({});
   });
 
-  it("CR 120.3d: infect damage to a planeswalker removes loyalty, not poison", () => {
+  it("CR 120.3c: infect damage to a planeswalker removes loyalty, not poison", () => {
     const input: CombatDamageInput = {
       players,
       planeswalkers: [{ id: "pw", name: "Jace", controller: "B", loyalty: 4 }],
@@ -502,7 +561,7 @@ describe("players, planeswalkers and battles", () => {
     expect(r.poisonAdded).toEqual({});
   });
 
-  it("CR 704.5v: damage to a battle removes defense counters; at 0 it is defeated", () => {
+  it("CR 120.3h + 704.5w: damage to a battle removes defense counters; a non-Siege battle at 0 is defeated", () => {
     const input: CombatDamageInput = {
       players,
       battles: [{ id: "bt", name: "Invasion of Zendikar", controller: "B", protector: "B", defense: 3 }],
@@ -513,9 +572,25 @@ describe("players, planeswalkers and battles", () => {
     const r = resolveCombatDamage(input);
     expect(r.defenseLost).toEqual({ bt: 3 });
     expect(r.battlesDefeated).toEqual(["bt"]);
+    expect(r.log.some((l) => l.includes("CR 704.5w"))).toBe(true);
   });
 
-  it("CR 510.1b: an unblocked attacker whose planeswalker left the battlefield deals no damage (see docs)", () => {
+  it("CR 704.5v: a Siege at 0 defense is reported under the Siege rule", () => {
+    const input: CombatDamageInput = {
+      players,
+      battles: [
+        { id: "bt", name: "Invasion of Gobakhan", controller: "A", protector: "B", defense: 3, siege: true },
+      ],
+      creatures: [creature("a", "A", { power: 3 })],
+      attacks: [attack("a", { kind: "battle", id: "bt" })],
+      blocks: [],
+    };
+    const r = resolveCombatDamage(input);
+    expect(r.battlesDefeated).toEqual(["bt"]);
+    expect(r.log.some((l) => l.includes("CR 704.5v"))).toBe(true);
+  });
+
+  it("CR 506.4c + 510.1b: an unblocked attacker whose planeswalker left the battlefield deals no damage", () => {
     const input: CombatDamageInput = {
       players,
       planeswalkers: [],

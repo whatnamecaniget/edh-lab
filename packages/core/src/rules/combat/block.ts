@@ -10,18 +10,18 @@ import type {
   BlockDeclaration,
   CombatBoard,
   CombatCreature,
-  ObjectId,
-  RuleViolation,
-  ValidationResult,
+  CombatObjectId,
+  CombatValidation,
+  CombatViolation,
 } from "./types.ts";
 
-function v(code: string, cr: string, message: string, objectId?: ObjectId): RuleViolation {
+function v(code: string, cr: string, message: string, objectId?: CombatObjectId): CombatViolation {
   return objectId === undefined ? { code, cr, message } : { code, cr, message, objectId };
 }
 
 /** Restrictions on the blocker alone (CR 509.1a, 509.1b). */
-function blockerRestrictions(board: CombatBoard, blocker: CombatCreature): RuleViolation[] {
-  const out: RuleViolation[] = [];
+function blockerRestrictions(board: CombatBoard, blocker: CombatCreature): CombatViolation[] {
+  const out: CombatViolation[] = [];
   if (blocker.controller === board.activePlayer)
     out.push(v("not-defending", "509.1a", `${blocker.name} belongs to the attacking player.`, blocker.id));
   if (blocker.tapped) out.push(v("tapped", "509.1a", `${blocker.name} is tapped.`, blocker.id));
@@ -39,8 +39,8 @@ function pairRestrictions(
   attacks: readonly AttackDeclaration[],
   blocker: CombatCreature,
   attacker: CombatCreature,
-): RuleViolation[] {
-  const out: RuleViolation[] = [...blockerRestrictions(board, blocker)];
+): CombatViolation[] {
+  const out: CombatViolation[] = [...blockerRestrictions(board, blocker)];
   const b = blocker.name;
   const a = attacker.name;
   const decl = attacks.find((d) => d.attackerId === attacker.id);
@@ -123,9 +123,9 @@ function pairRestrictions(
 export function canBlock(
   board: CombatBoard,
   attacks: readonly AttackDeclaration[],
-  blockerId: ObjectId,
-  attackerId: ObjectId,
-): ValidationResult {
+  blockerId: CombatObjectId,
+  attackerId: CombatObjectId,
+): CombatValidation {
   const look = buildLookup(board);
   const blocker = look.creatures.get(blockerId);
   const attacker = look.creatures.get(attackerId);
@@ -139,8 +139,8 @@ export function canBlock(
 export function blockableAttackers(
   board: CombatBoard,
   attacks: readonly AttackDeclaration[],
-  blockerId: ObjectId,
-): ObjectId[] {
+  blockerId: CombatObjectId,
+): CombatObjectId[] {
   return attacks.map((d) => d.attackerId).filter((id) => canBlock(board, attacks, blockerId, id).ok);
 }
 
@@ -161,11 +161,11 @@ export function validateBlockers(
   board: CombatBoard,
   attacks: readonly AttackDeclaration[],
   blocks: readonly BlockDeclaration[],
-): ValidationResult {
+): CombatValidation {
   const look = buildLookup(board);
-  const errors: RuleViolation[] = [];
-  const seen = new Set<ObjectId>();
-  const blockersOf = new Map<ObjectId, ObjectId[]>();
+  const errors: CombatViolation[] = [];
+  const seen = new Set<CombatObjectId>();
+  const blockersOf = new Map<CombatObjectId, CombatObjectId[]>();
 
   for (const blk of blocks) {
     const blocker = look.creatures.get(blk.blockerId);
@@ -245,10 +245,10 @@ function blockRequirementViolations(
   look: Lookup,
   attacks: readonly AttackDeclaration[],
   blocks: readonly BlockDeclaration[],
-  blockersOf: ReadonlyMap<ObjectId, readonly ObjectId[]>,
-  declared: ReadonlySet<ObjectId>,
-): RuleViolation[] {
-  const out: RuleViolation[] = [];
+  blockersOf: ReadonlyMap<CombatObjectId, readonly CombatObjectId[]>,
+  declared: ReadonlySet<CombatObjectId>,
+): CombatViolation[] {
+  const out: CombatViolation[] = [];
   if (board.maxBlockers !== undefined && declared.size >= board.maxBlockers) return out;
   const attackers = attacks.map((d) => look.creatures.get(d.attackerId)).filter((c) => c !== undefined);
   const lures = attackers.filter((a) => a.lure);
@@ -256,7 +256,7 @@ function blockRequirementViolations(
   // Could this blocker legally add itself to the blocks on this attacker?
   // A group requirement (menace) can be met by every able creature blocking together, so it only excuses
   // a creature when not enough creatures could block that attacker at all.
-  const ableCount = new Map<ObjectId, number>();
+  const ableCount = new Map<CombatObjectId, number>();
   for (const a of attackers)
     ableCount.set(
       a.id,

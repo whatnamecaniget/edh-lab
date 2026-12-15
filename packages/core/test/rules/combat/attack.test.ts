@@ -134,13 +134,56 @@ describe("validateAttackers: what it attacks (multiplayer)", () => {
     expect(codes(validateAttackers(b, [attack("x", "B")]))).toEqual(["bad-target"]);
   });
 
-  it("CR 508.1g: attack taxes (Ghostly Prison) are totalled per attacked player", () => {
+  it("CR 508.1h: attack taxes (Ghostly Prison) are totalled per attacked player", () => {
     const players = [player("A"), player("B", { attackTax: 2 }), player("C", { attackTax: 1 }), player("D")];
     const b = board({ players, creatures: ["x", "y", "z", "w"].map((id) => creature(id, "A")) });
     const r = validateAttackers(b, [attack("x", "B"), attack("y", "B"), attack("z", "C"), attack("w", "D")]);
     expect(r.ok).toBe(true);
     expect(r.attackTax).toEqual({ B: 4, C: 1 });
     expect(r.totalAttackTax).toBe(5);
+  });
+});
+
+describe("validateAttackers: attack taxes", () => {
+  it("CR 508.1h: Ghostly Prison taxes attacks on its controller, not on battles they protect or their planeswalkers", () => {
+    const players = [player("A"), player("B", { attackTax: 2 }), player("C"), player("D")];
+    const b = board({
+      players,
+      creatures: ["x", "y", "z"].map((id) => creature(id, "A")),
+      planeswalkers: [{ id: "pw", name: "Jace", controller: "B", loyalty: 3 }],
+      battles: [
+        { id: "bt", name: "Invasion of Ravnica", controller: "C", protector: "B", defense: 5, siege: true },
+      ],
+    });
+    const r = validateAttackers(b, [
+      attack("x", "B"),
+      attack("y", { kind: "planeswalker", id: "pw" }),
+      attack("z", { kind: "battle", id: "bt" }),
+    ]);
+    expect(r.ok).toBe(true);
+    expect(r.attackTax).toEqual({ B: 2 });
+    expect(r.defendingPlayers).toEqual(["B"]);
+  });
+
+  it("CR 508.1h: Sphere of Safety wording also taxes attacks on that player's planeswalkers", () => {
+    const players = [player("A"), player("B", { attackTax: 1, attackTaxIncludesPlaneswalkers: true })];
+    const b = board({
+      players,
+      creatures: ["x", "y"].map((id) => creature(id, "A")),
+      planeswalkers: [{ id: "pw", name: "Jace", controller: "B", loyalty: 3 }],
+    });
+    const r = validateAttackers(b, [attack("x", "B"), attack("y", { kind: "planeswalker", id: "pw" })]);
+    expect(r.attackTax).toEqual({ B: 2 });
+  });
+
+  it("CR 508.1d: a must-attack creature facing a taxed player can still be required to attack a taxed player's battle", () => {
+    const players = [player("A"), player("B", { attackTax: 2 })];
+    const b = board({
+      players,
+      creatures: [creature("brigand", "A", { mustAttack: true })],
+      battles: [{ id: "bt", name: "Invasion of Ravnica", controller: "A", protector: "B", defense: 5 }],
+    });
+    expect(codes(validateAttackers(b, []))).toEqual(["must-attack"]);
   });
 });
 
@@ -167,7 +210,7 @@ describe("validateAttackers: requirements and global restrictions", () => {
     expect(validateAttackers(b, []).ok).toBe(true);
   });
 
-  it("CR 508.1d: a goaded creature must attack, and must attack a player other than its goader if able", () => {
+  it("CR 701.15b: a goaded creature must attack, and must attack a player other than its goader if able", () => {
     const goaded = creature("g", "A", { goadedBy: ["B"] });
     const b = board({ creatures: [goaded] });
     expect(codes(validateAttackers(b, []))).toEqual(["goaded-must-attack"]);
@@ -175,7 +218,15 @@ describe("validateAttackers: requirements and global restrictions", () => {
     expect(validateAttackers(b, [attack("g", "C")]).ok).toBe(true);
   });
 
-  it("CR 508.1d: a goaded creature may attack its goader when no other player can be attacked", () => {
+  it("CR 701.15c: a creature goaded by two players must attack the third player if able", () => {
+    const b = board({ creatures: [creature("g", "A", { goadedBy: ["B", "C"] })] });
+    expect(codes(validateAttackers(b, [attack("g", "B")]))).toEqual(["goaded-wrong-target"]);
+    expect(codes(validateAttackers(b, [attack("g", "C")]))).toEqual(["goaded-wrong-target"]);
+    expect(validateAttackers(b, [attack("g", "D")]).ok).toBe(true);
+    expect(validateAttackers(b, []).errors[0]?.cr).toBe("701.15b");
+  });
+
+  it("CR 701.15b: a goaded creature may attack its goader when no other player can be attacked", () => {
     const players = [player("A"), player("B")];
     const b = board({ players, creatures: [creature("g", "A", { goadedBy: ["B"] })] });
     expect(validateAttackers(b, [attack("g", "B")]).ok).toBe(true);

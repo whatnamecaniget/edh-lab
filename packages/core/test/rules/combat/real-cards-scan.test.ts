@@ -27,7 +27,7 @@ function load(file: string): CompactCard[] {
 }
 
 describe.skipIf(!available)("combat profile over every real creature card", () => {
-  it("CR 702: every creature card parses without throwing and fights a vanilla blocker", () => {
+  it("CR 510.1b: every real creature card parses and deals its combat damage unblocked", () => {
     const cards = load(path ?? "").filter((c) => c.type.split(" // ")[0]?.includes("Creature"));
     let withKeywords = 0;
     let manual = 0;
@@ -50,7 +50,7 @@ describe.skipIf(!available)("combat profile over every real creature card", () =
     expect(withKeywords).toBeGreaterThan(5000);
   });
 
-  it("CR 702: every combat keyword on a keyword-only line of a real creature is parsed", () => {
+  it("CR 702.9a + 702.19a + 702.2a: every combat keyword on a keyword-only line of a real creature is parsed", () => {
     const cards = load(path ?? "").filter((c) => c.type.includes("Creature") && !c.faces);
     const combat = new Set<string>(COMBAT_KEYWORDS);
     const missing: string[] = [];

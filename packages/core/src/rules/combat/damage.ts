@@ -6,25 +6,26 @@
  */
 import { buildLookup, hasKeyword, type Lookup, playerName, protectedFrom } from "./common.ts";
 import type {
-  AssignedDamage,
   AttackDeclaration,
+  CombatAssignedDamage,
   CombatBattle,
+  CombatCommanderDamage,
   CombatCreature,
+  CombatDamageAssignmentMap,
+  CombatDamageEvent,
   CombatDamageInput,
   CombatDamageResult,
   CombatDamageStepKind,
   CombatDamageStepResult,
+  CombatDamageTarget,
+  CombatDestroyed,
+  CombatLifeGain,
+  CombatObjectId,
   CombatPlaneswalker,
   CombatPlayer,
-  CommanderDamageChange,
-  DamageAssignmentMap,
-  DamageEvent,
-  DamageTargetRef,
-  DestroyedCreature,
-  ObjectId,
-  PlayerId,
-  PlayerLoss,
-  RuleViolation,
+  CombatPlayerId,
+  CombatPlayerLoss,
+  CombatViolation,
 } from "./types.ts";
 
 /** Commander damage that makes a player lose (CR 704.6c). */
@@ -35,17 +36,23 @@ export const POISON_TO_LOSE = 10;
 const firstStriker = (c: CombatCreature): boolean =>
   hasKeyword(c, "first strike") || hasKeyword(c, "double strike");
 
-function attackOf(input: CombatDamageInput, id: ObjectId): AttackDeclaration | undefined {
+function attackOf(input: CombatDamageInput, id: CombatObjectId): AttackDeclaration | undefined {
   return input.attacks.find((a) => a.attackerId === id);
 }
 
-/** Attackers and blockers still on the battlefield. */
+/** True if the creature is on the battlefield and hasn't been removed from combat (CR 506.4). */
+function present(input: CombatDamageInput, look: Lookup, id: CombatObjectId): CombatCreature | undefined {
+  if (input.removedFromCombat?.includes(id)) return undefined;
+  return look.creatures.get(id);
+}
+
+/** Attackers and blockers still in combat. */
 function inCombat(input: CombatDamageInput, look: Lookup): CombatCreature[] {
-  const ids = new Set<ObjectId>([
+  const ids = new Set<CombatObjectId>([
     ...input.attacks.map((a) => a.attackerId),
     ...input.blocks.map((b) => b.blockerId),
   ]);
-  return [...ids].map((id) => look.creatures.get(id)).filter((c) => c !== undefined);
+  return [...ids].map((id) => present(input, look, id)).filter((c) => c !== undefined);
 }
 
 /**
@@ -66,7 +73,7 @@ export function damageDealers(input: CombatDamageInput, step: CombatDamageStepKi
   return all.filter((c) => !dealt.has(c.id) || hasKeyword(c, "double strike"));
 }
 
-function attackTargetRef(look: Lookup, a: AttackDeclaration): DamageTargetRef | null {
+function attackTargetRef(look: Lookup, a: AttackDeclaration): CombatDamageTarget | null {
   const t = a.target;
   if (t.kind === "player") return look.players.has(t.player) ? { kind: "player", id: t.player } : null;
   if (t.kind === "planeswalker")
@@ -75,39 +82,39 @@ function attackTargetRef(look: Lookup, a: AttackDeclaration): DamageTargetRef | 
 }
 
 /** True if any creature was declared to block it (CR 509.1h: it stays blocked even if they leave). */
-function isBlocked(input: CombatDamageInput, attackerId: ObjectId): boolean {
+function isBlocked(input: CombatDamageInput, attackerId: CombatObjectId): boolean {
   return input.blocks.some((b) => b.attackerIds.includes(attackerId));
 }
 
 /** Blockers of an attacker still on the battlefield, in the attacker's preferred order. */
-function blockersOf(input: CombatDamageInput, look: Lookup, attackerId: ObjectId): CombatCreature[] {
+function blockersOf(input: CombatDamageInput, look: Lookup, attackerId: CombatObjectId): CombatCreature[] {
   const declared = input.blocks.filter((b) => b.attackerIds.includes(attackerId)).map((b) => b.blockerId);
   const pref = attackOf(input, attackerId)?.damageOrder ?? [];
   const ordered = [
     ...pref.filter((id) => declared.includes(id)),
     ...declared.filter((id) => !pref.includes(id)),
   ];
-  return ordered.map((id) => look.creatures.get(id)).filter((c) => c !== undefined);
+  return ordered.map((id) => present(input, look, id)).filter((c) => c !== undefined);
 }
 
 /** Attackers a blocker blocks that are still attacking and on the battlefield (CR 510.1d). */
-function blockedBy(input: CombatDamageInput, look: Lookup, blockerId: ObjectId): CombatCreature[] {
+function blockedBy(input: CombatDamageInput, look: Lookup, blockerId: CombatObjectId): CombatCreature[] {
   const ids = input.blocks.find((b) => b.blockerId === blockerId)?.attackerIds ?? [];
   return ids
     .filter((id) => attackOf(input, id) !== undefined)
-    .map((id) => look.creatures.get(id))
+    .map((id) => present(input, look, id))
     .filter((c) => c !== undefined);
 }
 
-const ref = (c: CombatCreature): DamageTargetRef => ({ kind: "creature", id: c.id });
-const sameRef = (a: DamageTargetRef, b: DamageTargetRef): boolean => a.kind === b.kind && a.id === b.id;
+const ref = (c: CombatCreature): CombatDamageTarget => ({ kind: "creature", id: c.id });
+const sameRef = (a: CombatDamageTarget, b: CombatDamageTarget): boolean => a.kind === b.kind && a.id === b.id;
 
 interface SourcePlan {
   readonly source: CombatCreature;
   /** Creatures it must assign damage among (blockers, or attackers for a blocker). */
   readonly creatures: readonly CombatCreature[];
   /** Player, planeswalker or battle it may assign to (unblocked, or trample excess). */
-  readonly other: DamageTargetRef | null;
+  readonly other: CombatDamageTarget | null;
   readonly isAttacker: boolean;
   readonly blocked: boolean;
 }
@@ -132,21 +139,31 @@ function planFor(input: CombatDamageInput, look: Lookup, source: CombatCreature)
   };
 }
 
-/** Lethal damage still needed for `c` (CR 702.19b), 1 if the source has deathtouch (CR 702.2c). */
-function lethalNeeded(c: CombatCreature, source: CombatCreature, alreadyAssigned: number): number {
-  const remaining = Math.max(0, c.toughness - (c.damage ?? 0) - alreadyAssigned);
+/** Damage assigned to each creature so far in this step, and which of them got damage from a deathtouch source. */
+interface Assigned {
+  readonly amount: Map<CombatObjectId, number>;
+  readonly deathtouch: Set<CombatObjectId>;
+}
+
+/**
+ * Lethal damage still needed for `c` (CR 702.19b): its toughness minus marked damage and damage other sources
+ * assign this step. Any damage from a deathtouch source, this one or another, counts as lethal (CR 702.2c).
+ */
+function lethalNeeded(c: CombatCreature, source: CombatCreature, assigned: Assigned): number {
+  if (assigned.deathtouch.has(c.id)) return 0;
+  const remaining = Math.max(0, c.toughness - (c.damage ?? 0) - (assigned.amount.get(c.id) ?? 0));
   if (hasKeyword(source, "deathtouch")) return remaining > 0 ? 1 : 0;
   return remaining;
 }
 
-function autoAssign(plan: SourcePlan, assigned: Map<ObjectId, number>): AssignedDamage[] {
+function autoAssign(plan: SourcePlan, assigned: Assigned): CombatAssignedDamage[] {
   const power = Math.max(0, plan.source.power); // 510.1a
   if (power === 0) return [];
   if (plan.creatures.length === 0) return plan.other ? [{ target: plan.other, amount: power }] : [];
-  const out: AssignedDamage[] = [];
+  const out: CombatAssignedDamage[] = [];
   let left = power;
   for (const c of plan.creatures) {
-    const take = Math.min(left, lethalNeeded(c, plan.source, assigned.get(c.id) ?? 0));
+    const take = Math.min(left, lethalNeeded(c, plan.source, assigned));
     if (take > 0) out.push({ target: ref(c), amount: take });
     left -= take;
   }
@@ -165,10 +182,20 @@ function autoAssign(plan: SourcePlan, assigned: Map<ObjectId, number>): Assigned
   return out;
 }
 
-function addAssigned(assigned: Map<ObjectId, number>, list: readonly AssignedDamage[]): void {
-  for (const e of list)
-    if (e.target.kind === "creature") assigned.set(e.target.id, (assigned.get(e.target.id) ?? 0) + e.amount);
+function addAssigned(
+  assigned: Assigned,
+  list: readonly CombatAssignedDamage[],
+  source: CombatCreature,
+): void {
+  const dt = hasKeyword(source, "deathtouch");
+  for (const e of list) {
+    if (e.target.kind !== "creature") continue;
+    assigned.amount.set(e.target.id, (assigned.amount.get(e.target.id) ?? 0) + e.amount);
+    if (dt && e.amount > 0) assigned.deathtouch.add(e.target.id);
+  }
 }
+
+const newAssigned = (): Assigned => ({ amount: new Map(), deathtouch: new Set() });
 
 /**
  * A complete damage division for the step: explicit choices where given, otherwise the automatic division
@@ -178,29 +205,35 @@ function addAssigned(assigned: Map<ObjectId, number>, list: readonly AssignedDam
 export function defaultDamageAssignment(
   input: CombatDamageInput,
   step: CombatDamageStepKind,
-  explicit: DamageAssignmentMap = {},
-): DamageAssignmentMap {
+  explicit: CombatDamageAssignmentMap = {},
+): CombatDamageAssignmentMap {
   const look = buildLookup(input);
   const dealers = damageDealers(input, step);
-  const assigned = new Map<ObjectId, number>();
-  const out: Record<ObjectId, readonly AssignedDamage[]> = {};
+  const assigned = newAssigned();
+  const out: Record<CombatObjectId, readonly CombatAssignedDamage[]> = {};
   for (const d of dealers) {
     const e = explicit[d.id];
     if (e) {
       out[d.id] = e;
-      addAssigned(assigned, e);
+      addAssigned(assigned, e, d);
     }
   }
-  for (const d of dealers) {
+  // Deathtouch sources go first so their 1 lethal damage frees others' damage to trample over (702.2c).
+  const auto = [
+    ...dealers.filter((d) => hasKeyword(d, "deathtouch")),
+    ...dealers.filter((d) => !hasKeyword(d, "deathtouch")),
+  ];
+  for (const d of auto) {
     if (out[d.id]) continue;
     const list = autoAssign(planFor(input, look, d), assigned);
-    addAssigned(assigned, list);
+    addAssigned(assigned, list, d);
     out[d.id] = list;
   }
-  return out;
+  // Keep the dealers' order in the result.
+  return Object.fromEntries(dealers.map((d) => [d.id, out[d.id] ?? []]));
 }
 
-function v(code: string, cr: string, message: string, objectId?: ObjectId): RuleViolation {
+function v(code: string, cr: string, message: string, objectId?: CombatObjectId): CombatViolation {
   return objectId === undefined ? { code, cr, message } : { code, cr, message, objectId };
 }
 
@@ -211,14 +244,17 @@ function v(code: string, cr: string, message: string, objectId?: ObjectId): Rule
 export function validateDamageAssignment(
   input: CombatDamageInput,
   step: CombatDamageStepKind,
-  map: DamageAssignmentMap,
-): RuleViolation[] {
+  map: CombatDamageAssignmentMap,
+): CombatViolation[] {
   const look = buildLookup(input);
   const dealers = new Map(damageDealers(input, step).map((c) => [c.id, c]));
   const full = defaultDamageAssignment(input, step, map);
-  const totals = new Map<ObjectId, number>();
-  for (const list of Object.values(full)) addAssigned(totals, list);
-  const errors: RuleViolation[] = [];
+  const totals = newAssigned();
+  for (const [sid, list] of Object.entries(full)) {
+    const s = dealers.get(sid);
+    if (s) addAssigned(totals, list, s);
+  }
+  const errors: CombatViolation[] = [];
 
   for (const [id, list] of Object.entries(map)) {
     const src = dealers.get(id);
@@ -227,7 +263,7 @@ export function validateDamageAssignment(
       continue;
     }
     const plan = planFor(input, look, src);
-    const allowed: DamageTargetRef[] = [...plan.creatures.map(ref), ...(plan.other ? [plan.other] : [])];
+    const allowed: CombatDamageTarget[] = [...plan.creatures.map(ref), ...(plan.other ? [plan.other] : [])];
     const power = Math.max(0, src.power);
     const expected = allowed.length === 0 ? 0 : power;
     let sum = 0;
@@ -254,12 +290,9 @@ export function validateDamageAssignment(
     const toOther = list.filter((e) => e.target.kind !== "creature").reduce((a, e) => a + e.amount, 0);
     if (plan.blocked && toOther > 0) {
       for (const b of plan.creatures) {
-        const mine = list
-          .filter((e) => e.target.kind === "creature" && e.target.id === b.id)
-          .reduce((a, e) => a + e.amount, 0);
+        // Lethal counts every source's assignment this step, and any deathtouch damage (702.2c).
         const lethal =
-          (hasKeyword(src, "deathtouch") && mine > 0) ||
-          (totals.get(b.id) ?? 0) + (b.damage ?? 0) >= b.toughness;
+          totals.deathtouch.has(b.id) || (totals.amount.get(b.id) ?? 0) + (b.damage ?? 0) >= b.toughness;
         if (!lethal)
           errors.push(
             v(
@@ -294,21 +327,23 @@ interface MutPlayer {
 
 export interface CombatDamageStepOutcome {
   /** Non-empty when the explicit division was illegal; nothing was dealt then and `next` is the input. */
-  readonly errors: readonly RuleViolation[];
+  readonly errors: readonly CombatViolation[];
   readonly result: CombatDamageStepResult;
-  readonly destroyed: readonly DestroyedCreature[];
-  readonly planeswalkersDied: readonly ObjectId[];
-  readonly battlesDefeated: readonly ObjectId[];
-  readonly losses: readonly PlayerLoss[];
-  readonly lifelinkGains: Readonly<Record<PlayerId, number>>;
-  readonly commanderDamage: readonly CommanderDamageChange[];
+  readonly destroyed: readonly CombatDestroyed[];
+  readonly planeswalkersDied: readonly CombatObjectId[];
+  readonly battlesDefeated: readonly CombatObjectId[];
+  readonly losses: readonly CombatPlayerLoss[];
+  readonly lifelinkGains: Readonly<Record<CombatPlayerId, number>>;
+  /** One life-gain event per lifelink source (CR 702.15e). */
+  readonly lifelinkEvents: readonly CombatLifeGain[];
+  readonly commanderDamage: readonly CombatCommanderDamage[];
   /** Every player after this step, including any who just lost. */
   readonly playersAfter: readonly CombatPlayer[];
   /** The input for the next step: damage, counters and life applied, dead objects and lost players removed. */
   readonly next: CombatDamageInput;
 }
 
-function describeRef(look: Lookup, t: DamageTargetRef): string {
+function describeRef(look: Lookup, t: CombatDamageTarget): string {
   switch (t.kind) {
     case "creature":
       return look.creatures.get(t.id)?.name ?? t.id;
@@ -322,7 +357,7 @@ function describeRef(look: Lookup, t: DamageTargetRef): string {
   return "";
 }
 
-function protectionOf(look: Lookup, t: DamageTargetRef) {
+function protectionOf(look: Lookup, t: CombatDamageTarget) {
   switch (t.kind) {
     case "creature":
       return look.creatures.get(t.id)?.protection;
@@ -340,7 +375,7 @@ function protectionOf(look: Lookup, t: DamageTargetRef) {
 export function resolveCombatDamageStep(
   input: CombatDamageInput,
   step: CombatDamageStepKind,
-  explicit: DamageAssignmentMap = {},
+  explicit: CombatDamageAssignmentMap = {},
 ): CombatDamageStepOutcome {
   const look = buildLookup(input);
   const empty = {
@@ -349,6 +384,7 @@ export function resolveCombatDamageStep(
     battlesDefeated: [],
     losses: [],
     lifelinkGains: {},
+    lifelinkEvents: [],
     commanderDamage: [],
   };
   const errors = validateDamageAssignment(input, step, explicit);
@@ -362,26 +398,27 @@ export function resolveCombatDamageStep(
     };
 
   const assignments = defaultDamageAssignment(input, step, explicit);
-  const creatures = new Map<ObjectId, MutCreature>(
+  const creatures = new Map<CombatObjectId, MutCreature>(
     input.creatures.map((c) => [
       c.id,
       { c, damage: c.damage ?? 0, minus: 0, deathtouched: false, touched: false },
     ]),
   );
-  const players = new Map<PlayerId, MutPlayer>(
+  const players = new Map<CombatPlayerId, MutPlayer>(
     input.players.map((p) => [
       p.id,
       { p, life: p.life, poison: p.poison ?? 0, cmd: { ...(p.commanderDamage ?? {}) }, touched: false },
     ]),
   );
-  const loyalty = new Map<ObjectId, number>((input.planeswalkers ?? []).map((p) => [p.id, p.loyalty]));
-  const defense = new Map<ObjectId, number>((input.battles ?? []).map((b) => [b.id, b.defense]));
-  const events: DamageEvent[] = [];
+  const loyalty = new Map<CombatObjectId, number>((input.planeswalkers ?? []).map((p) => [p.id, p.loyalty]));
+  const defense = new Map<CombatObjectId, number>((input.battles ?? []).map((b) => [b.id, b.defense]));
+  const events: CombatDamageEvent[] = [];
   const log: string[] = [
     step === "first-strike" ? "First-strike combat damage step:" : "Combat damage step:",
   ];
-  const lifelink: Record<PlayerId, number> = {};
-  const cmdChanges: CommanderDamageChange[] = [];
+  const lifelink: Record<CombatPlayerId, number> = {};
+  const lifelinkBySource = new Map<CombatObjectId, number>();
+  const cmdChanges: CombatCommanderDamage[] = [];
 
   for (const [srcId, list] of Object.entries(assignments)) {
     const src = look.creatures.get(srcId);
@@ -395,7 +432,7 @@ export function resolveCombatDamageStep(
       const prevented =
         input.preventAllCombatDamage === true || protectedFrom(protectionOf(look, e.target), src);
       const dealt = prevented ? 0 : e.amount;
-      let result: DamageEvent["result"] = "damage";
+      let result: CombatDamageEvent["result"] = "damage";
       let commander = false;
       let extra = "";
       if (e.target.kind === "creature") {
@@ -440,7 +477,10 @@ export function resolveCombatDamageStep(
         result = "defense";
         defense.set(e.target.id, (defense.get(e.target.id) ?? 0) - dealt); // 120.3h
       }
-      if (ll && dealt > 0) lifelink[src.controller] = (lifelink[src.controller] ?? 0) + dealt; // 702.15b
+      if (ll && dealt > 0) {
+        lifelink[src.controller] = (lifelink[src.controller] ?? 0) + dealt; // 702.15b
+        lifelinkBySource.set(src.id, (lifelinkBySource.get(src.id) ?? 0) + dealt);
+      }
       events.push({
         step,
         sourceId: src.id,
@@ -460,16 +500,20 @@ export function resolveCombatDamageStep(
       );
     }
   }
-  for (const [pid, gain] of Object.entries(lifelink)) {
-    const m = players.get(pid);
-    if (!m) continue;
-    m.life += gain;
+  // Each lifelink source is its own life-gain event (702.15e), all at the same time as the damage.
+  const lifelinkEvents: CombatLifeGain[] = [];
+  for (const [sourceId, amount] of lifelinkBySource) {
+    const src = look.creatures.get(sourceId);
+    const m = src ? players.get(src.controller) : undefined;
+    if (!src || !m) continue;
+    m.life += amount;
     m.touched = true;
-    log.push(`${playerName(look, pid)} gains ${gain} life (lifelink).`);
+    lifelinkEvents.push({ step, sourceId, player: m.p.id, amount });
+    log.push(`${playerName(look, m.p.id)} gains ${amount} life from ${src.name} (lifelink).`);
   }
 
   // State-based actions (704.3), all at once.
-  const destroyed: DestroyedCreature[] = [];
+  const destroyed: CombatDestroyed[] = [];
   for (const m of creatures.values()) {
     if (!m.touched) continue;
     const toughness = m.c.toughness - m.minus;
@@ -499,10 +543,14 @@ export function resolveCombatDamageStep(
   const battlesDefeated = (input.battles ?? [])
     .filter((b) => (defense.get(b.id) ?? 0) <= 0 && (defense.get(b.id) ?? 0) !== b.defense)
     .map((b) => b.id);
-  for (const id of battlesDefeated)
-    log.push(`${look.battles.get(id)?.name ?? id} has no defense left and is defeated (CR 704.5v).`);
+  for (const id of battlesDefeated) {
+    const b = look.battles.get(id);
+    // 704.5v: a Siege goes to the graveyard once its defeat trigger has left the stack; 704.5w: other battles.
+    const cr = b?.siege ? "704.5v" : "704.5w";
+    log.push(`${b?.name ?? id} has no defense left and is defeated (CR ${cr}).`);
+  }
 
-  const losses: PlayerLoss[] = [];
+  const losses: CombatPlayerLoss[] = [];
   for (const m of players.values()) {
     if (!m.touched) continue;
     const name = m.p.name ?? m.p.id;
@@ -523,35 +571,63 @@ export function resolveCombatDamageStep(
     }
   }
 
-  // Next state: apply results, remove what left the battlefield and players who left the game (800.4a).
-  const gone = new Set<ObjectId>(destroyed.map((d) => d.id));
-  const lost = new Set<PlayerId>(losses.map((l) => l.player));
+  // Next state: apply results and remove what left the battlefield. A player who lost leaves the game
+  // (800.4a): everything they own leaves with them, control effects giving them other players' permanents end
+  // (those return to their owners and, having changed controller, are removed from combat, 506.4), and
+  // anything else they still control is exiled.
+  const gone = new Set<CombatObjectId>(destroyed.map((d) => d.id));
+  const lost = new Set<CombatPlayerId>(losses.map((l) => l.player));
+  const ownerOf = (o: { readonly owner?: CombatPlayerId; readonly controller: CombatPlayerId }) =>
+    o.owner ?? o.controller;
+  const leaves = (o: { readonly owner?: CombatPlayerId; readonly controller: CombatPlayerId }) =>
+    lost.has(ownerOf(o)) || (lost.has(o.controller) && !players.has(ownerOf(o)));
+  const returned = (o: { readonly owner?: CombatPlayerId; readonly controller: CombatPlayerId }) =>
+    !leaves(o) && lost.has(o.controller);
+  const removedFromCombat: CombatObjectId[] = [...(input.removedFromCombat ?? [])];
   const nextCreatures: CombatCreature[] = [];
   for (const m of creatures.values()) {
-    if (gone.has(m.c.id) || lost.has(m.c.controller)) continue;
-    if (!m.touched) {
-      nextCreatures.push(m.c);
+    if (gone.has(m.c.id)) continue;
+    if (leaves(m.c)) {
+      if (lost.size > 0)
+        log.push(`${m.c.name} leaves the game with ${playerName(look, ownerOf(m.c))} (CR 800.4a).`);
       continue;
     }
     const counters = { ...(m.c.counters ?? {}) };
     if (m.minus > 0) counters["-1/-1"] = (counters["-1/-1"] ?? 0) + m.minus;
-    nextCreatures.push({
-      ...m.c,
-      power: m.c.power - m.minus,
-      toughness: m.c.toughness - m.minus,
-      damage: m.damage,
-      ...(m.minus > 0 ? { counters } : {}),
-    });
+    const after: CombatCreature = m.touched
+      ? {
+          ...m.c,
+          power: m.c.power - m.minus,
+          toughness: m.c.toughness - m.minus,
+          damage: m.damage,
+          ...(m.minus > 0 ? { counters } : {}),
+        }
+      : m.c;
+    if (returned(m.c)) {
+      removedFromCombat.push(m.c.id);
+      log.push(
+        `${m.c.name} returns to ${playerName(look, ownerOf(m.c))} and is removed from combat (CR 800.4a, 506.4).`,
+      );
+      nextCreatures.push({ ...after, controller: ownerOf(m.c) });
+    } else nextCreatures.push(after);
   }
   const nextPlayers: CombatPlayer[] = [...players.values()]
     .filter((m) => !lost.has(m.p.id))
     .map((m) => (m.touched ? { ...m.p, life: m.life, poison: m.poison, commanderDamage: m.cmd } : m.p));
   const nextPws: CombatPlaneswalker[] = (input.planeswalkers ?? [])
-    .filter((p) => !planeswalkersDied.includes(p.id) && !lost.has(p.controller))
-    .map((p) => ({ ...p, loyalty: loyalty.get(p.id) ?? p.loyalty }));
+    .filter((p) => !planeswalkersDied.includes(p.id) && !leaves(p))
+    .map((p) => ({
+      ...p,
+      controller: returned(p) ? ownerOf(p) : p.controller,
+      loyalty: loyalty.get(p.id) ?? p.loyalty,
+    }));
   const nextBattles: CombatBattle[] = (input.battles ?? [])
-    .filter((b) => !battlesDefeated.includes(b.id) && !lost.has(b.controller))
-    .map((b) => ({ ...b, defense: defense.get(b.id) ?? b.defense }));
+    .filter((b) => !battlesDefeated.includes(b.id) && !leaves(b))
+    .map((b) => ({
+      ...b,
+      controller: returned(b) ? ownerOf(b) : b.controller,
+      defense: defense.get(b.id) ?? b.defense,
+    }));
   const firstStrikeDealers =
     step === "first-strike"
       ? inCombat(input, look)
@@ -566,6 +642,7 @@ export function resolveCombatDamageStep(
     planeswalkers: nextPws,
     battles: nextBattles,
     ...(firstStrikeDealers ? { firstStrikeDealers } : {}),
+    ...(removedFromCombat.length > 0 ? { removedFromCombat } : {}),
   };
   const playersAfter: CombatPlayer[] = [...players.values()].map((m) =>
     m.touched ? { ...m.p, life: m.life, poison: m.poison, commanderDamage: m.cmd } : m.p,
@@ -578,6 +655,7 @@ export function resolveCombatDamageStep(
     battlesDefeated,
     losses,
     lifelinkGains: lifelink,
+    lifelinkEvents,
     commanderDamage: cmdChanges,
     playersAfter,
     next,
@@ -586,13 +664,13 @@ export function resolveCombatDamageStep(
 
 /** Damage divisions chosen per step; any source left out is divided automatically. */
 export interface CombatDamageChoices {
-  readonly "first-strike"?: DamageAssignmentMap;
-  readonly regular?: DamageAssignmentMap;
+  readonly "first-strike"?: CombatDamageAssignmentMap;
+  readonly regular?: CombatDamageAssignmentMap;
 }
 
 export interface CombatDamageRun extends CombatDamageResult {
   /** Non-empty when a chosen division was illegal; the steps before it were still applied. */
-  readonly errors: readonly RuleViolation[];
+  readonly errors: readonly CombatViolation[];
   /** State after combat damage, ready for the end of combat step. */
   readonly next: CombatDamageInput;
 }
@@ -606,15 +684,16 @@ export function resolveCombatDamage(
   choices: CombatDamageChoices = {},
 ): CombatDamageRun {
   const steps: CombatDamageStepResult[] = [];
-  const destroyed: DestroyedCreature[] = [];
-  const losses: PlayerLoss[] = [];
-  const planeswalkersDied: ObjectId[] = [];
-  const battlesDefeated: ObjectId[] = [];
-  const lifelinkGains: Record<PlayerId, number> = {};
-  const cmd: CommanderDamageChange[] = [];
-  const finalPlayers = new Map<PlayerId, CombatPlayer>(input.players.map((p) => [p.id, p]));
+  const destroyed: CombatDestroyed[] = [];
+  const losses: CombatPlayerLoss[] = [];
+  const planeswalkersDied: CombatObjectId[] = [];
+  const battlesDefeated: CombatObjectId[] = [];
+  const lifelinkGains: Record<CombatPlayerId, number> = {};
+  const lifelinkEvents: CombatLifeGain[] = [];
+  const cmd: CombatCommanderDamage[] = [];
+  const finalPlayers = new Map<CombatPlayerId, CombatPlayer>(input.players.map((p) => [p.id, p]));
   let state = input;
-  let errors: readonly RuleViolation[] = [];
+  let errors: readonly CombatViolation[] = [];
   for (const step of combatDamageSteps(input)) {
     const out = resolveCombatDamageStep(state, step, choices[step] ?? {});
     if (out.errors.length > 0) {
@@ -627,17 +706,18 @@ export function resolveCombatDamage(
     planeswalkersDied.push(...out.planeswalkersDied);
     battlesDefeated.push(...out.battlesDefeated);
     for (const [p, n] of Object.entries(out.lifelinkGains)) lifelinkGains[p] = (lifelinkGains[p] ?? 0) + n;
+    lifelinkEvents.push(...out.lifelinkEvents);
     cmd.push(...out.commanderDamage);
     for (const p of out.playersAfter) finalPlayers.set(p.id, p);
     state = out.next;
   }
 
   const events = steps.flatMap((s) => s.events);
-  const markedDamage: Record<ObjectId, number> = {};
-  const minusCounters: Record<ObjectId, number> = {};
-  const loyaltyLost: Record<ObjectId, number> = {};
-  const defenseLost: Record<ObjectId, number> = {};
-  const poisonAdded: Record<PlayerId, number> = {};
+  const markedDamage: Record<CombatObjectId, number> = {};
+  const minusCounters: Record<CombatObjectId, number> = {};
+  const loyaltyLost: Record<CombatObjectId, number> = {};
+  const defenseLost: Record<CombatObjectId, number> = {};
+  const poisonAdded: Record<CombatPlayerId, number> = {};
   const startDamage = new Map(input.creatures.map((c) => [c.id, c.damage ?? 0]));
   for (const e of events) {
     if (e.dealt <= 0) continue;
@@ -648,13 +728,13 @@ export function resolveCombatDamage(
     else if (e.result === "loyalty") loyaltyLost[id] = (loyaltyLost[id] ?? 0) + e.dealt;
     else if (e.result === "defense") defenseLost[id] = (defenseLost[id] ?? 0) + e.dealt;
   }
-  const lifeChanges: Record<PlayerId, number> = {};
+  const lifeChanges: Record<CombatPlayerId, number> = {};
   for (const p of input.players) {
     const delta = (finalPlayers.get(p.id)?.life ?? p.life) - p.life;
     if (delta !== 0) lifeChanges[p.id] = delta;
   }
   // One line per commander and player, with the running total.
-  const commanderDamage: CommanderDamageChange[] = [];
+  const commanderDamage: CombatCommanderDamage[] = [];
   for (const c of cmd) {
     const i = commanderDamage.findIndex((x) => x.commanderId === c.commanderId && x.player === c.player);
     const prev = commanderDamage[i];
@@ -669,6 +749,7 @@ export function resolveCombatDamage(
     destroyed,
     lifeChanges,
     lifelinkGains,
+    lifelinkEvents,
     poisonAdded,
     commanderDamage,
     loyaltyLost,

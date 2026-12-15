@@ -4,10 +4,10 @@ import type {
   CombatBattle,
   CombatCreature,
   CombatKeyword,
+  CombatObjectId,
   CombatPlaneswalker,
   CombatPlayer,
-  ObjectId,
-  PlayerId,
+  CombatPlayerId,
   ProtectionQuality,
 } from "./types.ts";
 
@@ -25,7 +25,7 @@ export function hasType(c: { readonly types: readonly string[] }, type: string):
 export interface ProtectionSource {
   readonly colours: string;
   readonly types: readonly string[];
-  readonly controller: PlayerId;
+  readonly controller: CombatPlayerId;
 }
 
 /** True if any of the protection qualities matches the source (CR 702.16a). */
@@ -54,10 +54,10 @@ export function protectedFrom(
 }
 
 export interface Lookup {
-  readonly creatures: ReadonlyMap<ObjectId, CombatCreature>;
-  readonly players: ReadonlyMap<PlayerId, CombatPlayer>;
-  readonly planeswalkers: ReadonlyMap<ObjectId, CombatPlaneswalker>;
-  readonly battles: ReadonlyMap<ObjectId, CombatBattle>;
+  readonly creatures: ReadonlyMap<CombatObjectId, CombatCreature>;
+  readonly players: ReadonlyMap<CombatPlayerId, CombatPlayer>;
+  readonly planeswalkers: ReadonlyMap<CombatObjectId, CombatPlaneswalker>;
+  readonly battles: ReadonlyMap<CombatObjectId, CombatBattle>;
 }
 
 export function buildLookup(input: {
@@ -78,7 +78,7 @@ export function buildLookup(input: {
  * The defending player for an attack target (CR 506.2, 802.2): the attacked player, the planeswalker's
  * controller or the battle's protector. Null if the target is gone.
  */
-export function defendingPlayerOf(look: Lookup, target: AttackTarget): PlayerId | null {
+export function defendingPlayerOf(look: Lookup, target: AttackTarget): CombatPlayerId | null {
   switch (target.kind) {
     case "player":
       return look.players.has(target.player) ? target.player : null;
@@ -90,6 +90,6 @@ export function defendingPlayerOf(look: Lookup, target: AttackTarget): PlayerId 
   return null;
 }
 
-export function playerName(look: Lookup, id: PlayerId): string {
+export function playerName(look: Lookup, id: CombatPlayerId): string {
   return look.players.get(id)?.name ?? id;
 }

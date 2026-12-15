@@ -5,8 +5,8 @@
  */
 import type { ColourString } from "../../card.ts";
 
-export type PlayerId = string;
-export type ObjectId = string;
+export type CombatPlayerId = string;
+export type CombatObjectId = string;
 
 /** Keywords that change how combat works. Lower-case, as written in rules text. */
 export const COMBAT_KEYWORDS = [
@@ -42,13 +42,15 @@ export type ProtectionQuality =
   | { readonly kind: "multicolored" }
   | { readonly kind: "monocolored" }
   | { readonly kind: "type"; readonly type: string }
-  | { readonly kind: "player"; readonly player: PlayerId };
+  | { readonly kind: "player"; readonly player: CombatPlayerId };
 
 /** A creature's characteristics as far as combat cares. Power and toughness already include counters. */
 export interface CombatCreature {
-  readonly id: ObjectId;
+  readonly id: CombatObjectId;
   readonly name: string;
-  readonly controller: PlayerId;
+  readonly controller: CombatPlayerId;
+  /** Owner, if not the controller (stolen or borrowed creatures). Matters when a player leaves the game. */
+  readonly owner?: CombatPlayerId;
   readonly power: number;
   readonly toughness: number;
   /** Colours, WUBRG letters; "" for colourless. */
@@ -77,7 +79,7 @@ export interface CombatCreature {
   /** "Blocks each combat if able." */
   readonly mustBlock?: boolean;
   /** Players who goaded it: it must attack, and attack a player other than them if able. */
-  readonly goadedBy?: readonly PlayerId[];
+  readonly goadedBy?: readonly CombatPlayerId[];
   /** "Can only attack alone" (CR 506.5 defines attacking alone). */
   readonly attacksAlone?: boolean;
   readonly cantBeBlocked?: boolean;
@@ -96,15 +98,20 @@ export interface CombatCreature {
 }
 
 export interface CombatPlayer {
-  readonly id: PlayerId;
+  readonly id: CombatPlayerId;
   readonly name?: string;
   readonly life: number;
   readonly poison?: number;
   /** Combat damage taken from each commander so far this game, keyed by commanderId (CR 903.10a). */
   readonly commanderDamage?: Readonly<Record<string, number>>;
   readonly protection?: readonly ProtectionQuality[];
-  /** Generic mana the attacker pays per creature attacking this player or their planeswalkers (Ghostly Prison). */
+  /**
+   * Generic mana the attacker pays per creature attacking this player (Ghostly Prison, Propaganda). Never
+   * charged for battles this player protects.
+   */
   readonly attackTax?: number;
+  /** The tax also applies to creatures attacking this player's planeswalkers (Sphere of Safety wording). */
+  readonly attackTaxIncludesPlaneswalkers?: boolean;
   /** Land subtypes this player controls, for landwalk (CR 702.14c). */
   readonly landTypes?: readonly string[];
   /** "Creatures can't attack you." */
@@ -112,48 +119,52 @@ export interface CombatPlayer {
 }
 
 export interface CombatPlaneswalker {
-  readonly id: ObjectId;
+  readonly id: CombatObjectId;
   readonly name: string;
-  readonly controller: PlayerId;
+  readonly controller: CombatPlayerId;
+  readonly owner?: CombatPlayerId;
   readonly loyalty: number;
   readonly protection?: readonly ProtectionQuality[];
 }
 
 export interface CombatBattle {
-  readonly id: ObjectId;
+  readonly id: CombatObjectId;
   readonly name: string;
-  readonly controller: PlayerId;
+  readonly controller: CombatPlayerId;
   /** The player who protects it; that player is the defending player for creatures attacking it. */
-  readonly protector: PlayerId;
+  readonly protector: CombatPlayerId;
+  readonly owner?: CombatPlayerId;
   readonly defense: number;
+  /** A Siege battle; decides which state-based action rule applies at 0 defense (704.5v / 704.5w). */
+  readonly siege?: boolean;
   readonly protection?: readonly ProtectionQuality[];
 }
 
 export type AttackTarget =
-  | { readonly kind: "player"; readonly player: PlayerId }
-  | { readonly kind: "planeswalker"; readonly id: ObjectId }
-  | { readonly kind: "battle"; readonly id: ObjectId };
+  | { readonly kind: "player"; readonly player: CombatPlayerId }
+  | { readonly kind: "planeswalker"; readonly id: CombatObjectId }
+  | { readonly kind: "battle"; readonly id: CombatObjectId };
 
 export interface AttackDeclaration {
-  readonly attackerId: ObjectId;
+  readonly attackerId: CombatObjectId;
   readonly target: AttackTarget;
   /**
    * Optional preference for how the attacker's damage is divided among its blockers (front first).
    * Since the Foundations rules update (Nov 2024) there is no damage assignment order: the attacking player
    * divides damage freely when it is assigned (CR 510.1c). This order only drives the automatic division.
    */
-  readonly damageOrder?: readonly ObjectId[];
+  readonly damageOrder?: readonly CombatObjectId[];
 }
 
 export interface BlockDeclaration {
-  readonly blockerId: ObjectId;
+  readonly blockerId: CombatObjectId;
   /** Attackers it blocks; more than one only with blockAdditional. Order = preference for its damage. */
-  readonly attackerIds: readonly ObjectId[];
+  readonly attackerIds: readonly CombatObjectId[];
 }
 
 /** What the attack and block validators look at. */
 export interface CombatBoard {
-  readonly activePlayer: PlayerId;
+  readonly activePlayer: CombatPlayerId;
   /** Players still in the game. Every other player is an opponent (free-for-all Commander). */
   readonly players: readonly CombatPlayer[];
   readonly creatures: readonly CombatCreature[];
@@ -165,43 +176,43 @@ export interface CombatBoard {
   readonly maxBlockers?: number;
 }
 
-export interface RuleViolation {
+export interface CombatViolation {
   /** Stable machine code, e.g. "tapped", "summoning-sick", "flying". */
   readonly code: string;
   readonly message: string;
   /** Comprehensive Rules reference, e.g. "702.9b". */
   readonly cr: string;
-  readonly objectId?: ObjectId;
+  readonly objectId?: CombatObjectId;
 }
 
-export interface ValidationResult {
+export interface CombatValidation {
   readonly ok: boolean;
-  readonly errors: readonly RuleViolation[];
+  readonly errors: readonly CombatViolation[];
 }
 
-export interface AttackValidation extends ValidationResult {
+export interface AttackValidation extends CombatValidation {
   /** Each player being attacked (directly, via a planeswalker or via a battle they protect). */
-  readonly defendingPlayers: readonly PlayerId[];
+  readonly defendingPlayers: readonly CombatPlayerId[];
   /** Attackers that become tapped (no vigilance), CR 508.1f. */
-  readonly tapped: readonly ObjectId[];
-  /** Generic mana owed to attack, per attacked player (attack taxes), CR 508.1g. */
-  readonly attackTax: Readonly<Record<PlayerId, number>>;
+  readonly tapped: readonly CombatObjectId[];
+  /** Generic mana owed to attack, per taxing player (attack taxes), CR 508.1h. */
+  readonly attackTax: Readonly<Record<CombatPlayerId, number>>;
   readonly totalAttackTax: number;
 }
 
-export type DamageTargetRef =
-  | { readonly kind: "creature"; readonly id: ObjectId }
-  | { readonly kind: "player"; readonly id: PlayerId }
-  | { readonly kind: "planeswalker"; readonly id: ObjectId }
-  | { readonly kind: "battle"; readonly id: ObjectId };
+export type CombatDamageTarget =
+  | { readonly kind: "creature"; readonly id: CombatObjectId }
+  | { readonly kind: "player"; readonly id: CombatPlayerId }
+  | { readonly kind: "planeswalker"; readonly id: CombatObjectId }
+  | { readonly kind: "battle"; readonly id: CombatObjectId };
 
-export interface AssignedDamage {
-  readonly target: DamageTargetRef;
+export interface CombatAssignedDamage {
+  readonly target: CombatDamageTarget;
   readonly amount: number;
 }
 
 /** Damage division chosen by the players for one step, keyed by the source creature's id. */
-export type DamageAssignmentMap = Readonly<Record<ObjectId, readonly AssignedDamage[]>>;
+export type CombatDamageAssignmentMap = Readonly<Record<CombatObjectId, readonly CombatAssignedDamage[]>>;
 
 export type CombatDamageStepKind = "first-strike" | "regular";
 
@@ -223,13 +234,26 @@ export interface CombatDamageInput {
    * Set by the first-strike step: creatures that dealt damage in it. In the regular step they deal damage
    * again only if they have double strike (CR 510.4).
    */
-  readonly firstStrikeDealers?: readonly ObjectId[];
+  readonly firstStrikeDealers?: readonly CombatObjectId[];
+  /**
+   * Creatures still on the battlefield but removed from combat (CR 506.4), e.g. after a control change.
+   * They deal and receive no combat damage; an attacker they blocked stays blocked (509.1h).
+   */
+  readonly removedFromCombat?: readonly CombatObjectId[];
 }
 
-export interface DamageEvent {
+/** One lifelink life-gain event; each source is a separate event (CR 702.15e). */
+export interface CombatLifeGain {
   readonly step: CombatDamageStepKind;
-  readonly sourceId: ObjectId;
-  readonly target: DamageTargetRef;
+  readonly sourceId: CombatObjectId;
+  readonly player: CombatPlayerId;
+  readonly amount: number;
+}
+
+export interface CombatDamageEvent {
+  readonly step: CombatDamageStepKind;
+  readonly sourceId: CombatObjectId;
+  readonly target: CombatDamageTarget;
   /** Damage assigned. */
   readonly assigned: number;
   /** Damage actually dealt after prevention. */
@@ -241,22 +265,22 @@ export interface DamageEvent {
   readonly commander: boolean;
 }
 
-export interface CommanderDamageChange {
+export interface CombatCommanderDamage {
   readonly commanderId: string;
-  readonly sourceId: ObjectId;
-  readonly player: PlayerId;
+  readonly sourceId: CombatObjectId;
+  readonly player: CombatPlayerId;
   readonly amount: number;
   readonly total: number;
 }
 
-export interface DestroyedCreature {
-  readonly id: ObjectId;
+export interface CombatDestroyed {
+  readonly id: CombatObjectId;
   readonly reason: "lethal-damage" | "deathtouch" | "zero-toughness";
   readonly cr: string;
 }
 
-export interface PlayerLoss {
-  readonly player: PlayerId;
+export interface CombatPlayerLoss {
+  readonly player: CombatPlayerId;
   readonly reason: "life" | "poison" | "commander-damage";
   readonly cr: string;
   readonly commanderId?: string;
@@ -264,32 +288,34 @@ export interface PlayerLoss {
 
 export interface CombatDamageStepResult {
   readonly step: CombatDamageStepKind;
-  readonly events: readonly DamageEvent[];
-  readonly assignments: DamageAssignmentMap;
+  readonly events: readonly CombatDamageEvent[];
+  readonly assignments: CombatDamageAssignmentMap;
   readonly log: readonly string[];
 }
 
 export interface CombatDamageResult {
   readonly steps: readonly CombatDamageStepResult[];
-  readonly events: readonly DamageEvent[];
+  readonly events: readonly CombatDamageEvent[];
   /** Marked damage after combat, for every creature that took any (total, not delta). */
-  readonly markedDamage: Readonly<Record<ObjectId, number>>;
+  readonly markedDamage: Readonly<Record<CombatObjectId, number>>;
   /** -1/-1 counters added (wither, infect). */
-  readonly minusCounters: Readonly<Record<ObjectId, number>>;
+  readonly minusCounters: Readonly<Record<CombatObjectId, number>>;
   /** Creatures that left the battlefield through state-based actions between or after the steps. */
-  readonly destroyed: readonly DestroyedCreature[];
+  readonly destroyed: readonly CombatDestroyed[];
   /** Net life change per player (damage and lifelink together). */
-  readonly lifeChanges: Readonly<Record<PlayerId, number>>;
-  readonly lifelinkGains: Readonly<Record<PlayerId, number>>;
-  readonly poisonAdded: Readonly<Record<PlayerId, number>>;
-  readonly commanderDamage: readonly CommanderDamageChange[];
-  readonly loyaltyLost: Readonly<Record<ObjectId, number>>;
-  readonly defenseLost: Readonly<Record<ObjectId, number>>;
+  readonly lifeChanges: Readonly<Record<CombatPlayerId, number>>;
+  readonly lifelinkGains: Readonly<Record<CombatPlayerId, number>>;
+  /** Per-source lifelink events, in order (CR 702.15e). */
+  readonly lifelinkEvents: readonly CombatLifeGain[];
+  readonly poisonAdded: Readonly<Record<CombatPlayerId, number>>;
+  readonly commanderDamage: readonly CombatCommanderDamage[];
+  readonly loyaltyLost: Readonly<Record<CombatObjectId, number>>;
+  readonly defenseLost: Readonly<Record<CombatObjectId, number>>;
   /** Planeswalkers with no loyalty left (CR 704.5i). */
-  readonly planeswalkersDied: readonly ObjectId[];
-  /** Battles with no defense left (CR 704.5v). */
-  readonly battlesDefeated: readonly ObjectId[];
-  readonly losses: readonly PlayerLoss[];
+  readonly planeswalkersDied: readonly CombatObjectId[];
+  /** Battles with no defense left (CR 704.5v for Sieges, 704.5w for other battles). */
+  readonly battlesDefeated: readonly CombatObjectId[];
+  readonly losses: readonly CombatPlayerLoss[];
   /** Final player state after combat. */
   readonly players: readonly CombatPlayer[];
   readonly log: readonly string[];

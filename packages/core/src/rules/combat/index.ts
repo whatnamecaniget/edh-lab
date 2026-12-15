@@ -4,16 +4,14 @@
  */
 export { attackRestrictions, legalAttackTargets, validateAttackers } from "./attack.ts";
 export { blockableAttackers, canBlock, validateBlockers } from "./block.ts";
-export { defendingPlayerOf, protectedFrom } from "./common.ts";
+export { defendingPlayerOf } from "./common.ts";
 export {
-  COMMANDER_DAMAGE_TO_LOSE,
   type CombatDamageChoices,
   type CombatDamageRun,
   type CombatDamageStepOutcome,
   combatDamageSteps,
   damageDealers,
   defaultDamageAssignment,
-  POISON_TO_LOSE,
   resolveCombatDamage,
   resolveCombatDamageStep,
   validateDamageAssignment,
