@@ -1,6 +1,9 @@
 import { createRng, type TableAction, type TableState, viewFor } from "@edh-lab/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { tableOf, world } from "./test-helpers";
+
+// CI runners are slow: the 500-action game took 6.4 s there against vitest's 5 s default.
+vi.setConfig({ testTimeout: 30_000 });
 
 /** One scripted step, as people at a real table would play (after core's sync.test.ts). */
 function nextAction(rng: ReturnType<typeof createRng>, s: TableState): [TableAction, number] {

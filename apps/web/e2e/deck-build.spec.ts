@@ -318,6 +318,8 @@ test("T-149: a card that completes a combo with the commander comes first, and s
   await page.getByLabel("Search commanders").fill("Krenko");
   await page.getByRole("button", { name: "Build with Krenko Test, Goblin Boss" }).click();
   await page.getByLabel("Budget for buys (EUR)").fill("10");
+  // T-173: the builder defaults to bracket 3, which leaves two-card combos out on purpose (docs/bracket-model.md).
+  await page.getByLabel("Bracket").selectOption("4");
   await page.getByRole("button", { name: "Build deck" }).click();
   await expect(page.getByTestId("deck-view")).toContainText(
     "Combo with Krenko Test, Goblin Boss: Infinite tokens.",
@@ -534,7 +536,8 @@ test("on a phone the list is compact and Roles come before the card list", async
   await expect(page.locator("details.group").nth(1)).toHaveJSProperty("open", false);
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
   console.log(`builder filled page height at 390px: ${height}`);
-  expect(height).toBeLessThan(5000);
+  // Roles still come first (asserted above). The T-173 Bracket select adds a few px to the tall list: 5016 on CI.
+  expect(height).toBeLessThan(5400);
   const wide = await page.evaluate(() =>
     [...document.querySelectorAll("body *")]
       .filter((e) => e.getBoundingClientRect().right > window.innerWidth + 0.5)
