@@ -102,3 +102,93 @@ Numbers are the defects above. Verified by re-capturing 20 states at 390, 768 an
 17. Opponent names are h2.
 18. Action bar titles are "Choose attackers" and "Choose blockers" (no duplicate of the step name).
 19. The glow moves to the page canvas on the table route, so full-page pictures have no hard edge at the viewport height. The fixed left rail still ends at the viewport height in a full-page capture (it is a fixed element).
+
+## Pass 3 (independent third-pass review of the fixes)
+
+Reviewer: independent agent (did not write the screen, the pass-1 review or the fixes). Build: `t/T-181-fix` at `db932e13`, `pnpm install && pnpm build`, hand-started `vite preview`, Windows system Chrome, real Scryfall art. Same harness as pass 1 (the table e2e flow driven to each state, bot timers frozen while shooting) at 390 x 844, 768 x 1024 and 1440 x 900, both themes, plus extra runs for 600 / 900 / 1024 / 1100 / 1180 / 1250 px, a run with card images blocked (placeholders), full-page phone captures and a check of horizontal overflow. 21 states (lobby, mulligan, main, decision, manual window, stack, target, cast, attackers, blockers, zone dialogs, stops, hand card sheet, chat, more actions, concede, game over, the table after the game with two eliminated seats). The battlefield card sheet did not open in the harness run, so only the hand card sheet was reviewed. Pictures (not committed): `D:\Temp\claude\s\157093307495\scratchpad\shots3a` to `shots3f`.
+
+### Verdict
+
+**FAIL.** Average 7.6 (needs >= 8) and one score below 7 (390 responsiveness, 6). The 19 pass-1 defects are fixed or mostly fixed and axe and Lighthouse are clean, but the fixes introduced a phone overflow, the narrow-desktop layout (1100 to 1250 px) was never reviewed, and the new e2e test fails every time.
+
+### Scores (1-10)
+
+| Group       | Hierarchy | Typography | Spacing / alignment | Colour and MTG authenticity | States | Responsiveness | Polish | Avg     |
+| ----------- | --------- | ---------- | ------------------- | --------------------------- | ------ | -------------- | ------ | ------- |
+| 390 dark    | 8         | 8          | 7                   | 8                           | 8      | 6              | 7      | 7.4     |
+| 390 light   | 8         | 8          | 7                   | 8                           | 8      | 6              | 7      | 7.4     |
+| 768 dark    | 8         | 8          | 7                   | 8                           | 8      | 8              | 7      | 7.7     |
+| 768 light   | 8         | 8          | 7                   | 8                           | 8      | 8              | 7      | 7.7     |
+| 1440 dark   | 8         | 8          | 7                   | 8                           | 8      | 7              | 7      | 7.6     |
+| 1440 light  | 8         | 8          | 7                   | 8                           | 8      | 7              | 7      | 7.6     |
+| **Overall** | 8         | 8          | 7                   | 8                           | 8      | 7.2            | 7      | **7.6** |
+
+1440 responsiveness is 7 because the same layout at 1100 to 1250 px (the desktop breakpoint starts at 1100) has a hand of 62 px cards. Pass 1 was 7.2; the real gains are hierarchy (6.5 to 8), spacing at 1440 (6 to 7) and 768 responsiveness (6 to 8).
+
+### The 19 pass-1 defects, verified one by one
+
+1. Eliminated seat contrast: **fixed** (dashed border, flat surface, muted tokens; axe 0 in both themes on a table with two eliminated seats and a conceded me; "Out: took 21 commander damage." reads well). New e2e for it: see defect 2 below, it fails.
+2. Turn bar: **fixed**. 154 px high at every step ("Declare attackers", "Bot 3's turn", blockers), one line for head and step, "No one has priority".
+3. Desktop own side off screen: **fixed** at 1440 x 900 (battlefield from about y 355, hand at about y 700 in mid-game). Not when the manual window is open (new defect 8).
+4. Phone hand and sheet: **mostly fixed**. Sheet is one row ("Resolve manually" moved into More actions), the first hand row sits above it in the main phase, a target is scrolled above the sheet. In attackers and blockers the sheet is two rows and the hand is below the fold, and the battlefield overflows (new defect 1).
+5. Card sizes: **partly fixed**. At 1440 the hand is 135 px cards and the opening hand 4+3 at about 180 px (good). At 1100 px the hand is 62 px and the opening hand 95 px (new defect 3); battlefield cards are still about 100 px (lands 70 px) in a panel that is half empty at 1440.
+6. P/T badges over rules text: **fixed**.
+7. Card sheet braces: **fixed** (mana-font symbols in text and in the cost).
+8. Ghost buttons: **fixed** (bordered, readable disabled primary).
+9. Chat overflow: **fixed** (Send inside its card).
+10. Seat columns line up: **fixed**.
+11. 768: **fixed** (turn bar and actions side by side, three opponent columns, hand wraps, no floating sheet).
+12. Decision dialog: **fixed** (cards with art, readable disabled button).
+13. Stack cards: **fixed**, but the item text is now clipped (new defect 5).
+14. Lobby: **fixed** (sticky Start on a phone, two columns at 900+, visible radios, legend). Small: at 768 the sticky Start bar is translucent and the next heading shows through its lower edge.
+15. Log text: **fixed**.
+16. Where to stop: **fixed** (20 px boxes, 44 px rows).
+17. Heading order: **fixed** (axe has no moderate findings either).
+18. Duplicate headings: **fixed** ("Choose attackers" / "Choose blockers").
+19. Seam: **fixed for the page background**. In a full-page 1440 capture the fixed left rail's line and the dialog backdrop still stop at the viewport height; that is only how fixed elements are captured, not a user-visible bug.
+
+### New and remaining defects (the ones that keep scores below 8)
+
+1. **390: the battlefield row overflows its panel and the page (blocking, responsiveness 6).** `.mine .row` is `flex-wrap: nowrap; overflow-x: auto` (Battlefield.svelte:111-115) but the row is a flex item with `align-items: flex-start` in a column, so it takes its content width and never scrolls. With four or more tapped or non-creature permanents the last cards stick out of the panel and past the screen edge; `document.scrollWidth` is 449 to 510 px at a 390 px viewport in every mid-game state (full-page captures are 449 or 475 or 510 px wide: `target-390-*-full`, `blockers-390-*-full`, `cast-390-*-full`). Fix: `.mine .row { max-width: 100%; min-width: 0 }` (and `.main { align-items: stretch }`) so it scrolls inside the panel, plus an edge fade as a cue.
+2. **The new e2e "a seat that conceded stays readable" fails every time (6 of 6 runs here).** It clicks "Keep this hand" on the host first, but with the fixed seed the guest is the first player and the host sees "Waiting for Robin to keep or mulligan." (CR 103.5); table.spec.ts:528-529. With the order swapped the test passes (axe clean in both themes), so the app is fine and the test is order-dependent. Click for whichever seat is asked first, or keep the guest first. `pnpm test` / CI e2e would be red.
+3. **1100 to 1250 px (desktop breakpoint start): hand cards are tiny and opponents leave an empty cell.** `--cols: clamp(4, var(--n), 7)` always puts seven across (HandTray.svelte:46-48, :56-58) so at 1100 px the hand cards are 62 px wide and unreadable, and a hand of 8 wraps to 7+1; opponents are 2 + 1 with an empty cell (GameBoard.svelte:775-782 area); the opening hand is 95 px at 1100. Give the hand a minimum card width (for example 5.5 rem) and let it wrap or scroll, or move the breakpoint for the side column to about 1250.
+4. **Opponent permanents are mostly hidden in a scroll box with only a sliver visible.** Lands are listed first and the box is capped at 9 rem (OpponentSeat.svelte:257-263, template :75-83), so in mid-game the creatures show as one row plus a 5 to 14 px slice of the next (the attacker you must block, highlighted, is that slice in `blockers-1440-dark` and `blockers-768-*`). There is no scroll cue. Fix: creatures first, lands as the count chips only, and snap the box height to whole rows or add a fade/scrollbar.
+5. **Clipped text with no cue.** The stack item text is cut mid-line at 1440 ("then shuffle" half visible, StackPanel.svelte:112-113, `max-height: 6.5rem`; `stack-1440-*`), and the last log row is cut mid-line at 1440 whenever the page is shorter than the log (LogChat.svelte:143-144, `max-height: 17rem`; `attack-1440-*`, `cast-1440-dark`). Let the stack text grow (the panel has room) and make the log's page size fit the height, or snap to rows.
+6. **Hand orphan row.** Eight cards wrap 7+1 at 768, 1250 and 1440 and leave a lone card on a second row (`main-1440-*`, `main-768-*`); size the hand so a hand up to about 9 fits one row, or balance the rows.
+7. **Battlefield cards stay small.** At 1440 your permanents are about 100 px and tapped lands about 70 px in a panel with a lot of empty space (`cast-1440-dark`); the scale-up for few permanents (Battlefield.svelte, `w` prop in GameBoard.svelte) could go further.
+8. **Manual window above the opponents at 1440 pushes your side down.** With "Resolve by hand" open (465 px tall, GameBoard.svelte:167 `.s-manual`) your battlefield starts at y 715 and your hand at y 960 of a 900 px screen, and you are told to "tap a card on the table". Put it in the side column or under your own zone.
+9. **Eliminated own seat copy contradicts itself.** After conceding, your zone says "You are out: conceded. You can keep watching." and then "Nothing here yet. Play a land from your hand." (Battlefield.svelte:22), indented 40 px.
+10. **Blocked or failed images.** Opponent permanent thumbnails show the browser's broken-image glyph (OppPermanent.svelte:57, the `onerror` fallback did not replace it in the run with images blocked) and the commander placeholder's name is hidden under the star badge ("igarda, Host of Herons", `w-board-390-dark`, `w-board-1440-dark` in shots3d).
+11. **Lighthouse INP on the started game** is 268 ms (1350 px) and 232 ms (390 px) in this run, up from 85 and 71 ms in pass 1 (the machine load differs, so treat it as a flag to re-measure; perf is still 95 and 97).
+
+### axe
+
+`@axe-core/playwright`, all rules, 21 states x 2 themes x 2 widths (1440 and 390): **0 violations of any impact** (no serious or critical, and no moderate either). Includes the table after the game with two eliminated seats and a conceded me, in both themes.
+
+### Lighthouse (version 12.8, Scryfall hosts blocked, devtools throttling, machine otherwise idle)
+
+| Page                                                  | Perf | A11y | Notes                                      |
+| ----------------------------------------------------- | ---- | ---- | ------------------------------------------ |
+| `/` home (median of 5, `scripts/ci/lighthouse.mjs`)   | 92   | 100  | 93 in a second run; LCP 1.18 s, TBT 293 ms |
+| `/lab/table/` start screen (median of 5, same script) | 98   | 100  | 97 in the second run; LCP 1.13 s, CLS 0    |
+| Started game, 1350 px, snapshot / timespan            | 95   | 100  | TBT 143 ms, CLS 0, INP 268 ms              |
+| Started game, 390 px mobile, snapshot / timespan      | 97   | 100  | TBT 152 ms, CLS 0.015, INP 232 ms          |
+
+Thresholds (perf >= 90, a11y >= 95) are met everywhere. Home perf varies 88 to 95 per run on this machine.
+
+### Review of the `scripts/ci/lighthouse.mjs` change
+
+- **Measures the table route correctly**: it audits `/lab/table/` (the start screen; a running game cannot be reached by Lighthouse navigation, which pass 1 noted) with the same flags, blocked hosts and median-of-5 as home. It reported 98/100 here.
+- **Keeps the home numbers' shape**: `lighthouse.json` is the old object (perf, a11y, lcp, tbt, cls, retried, runs) with one extra key `table`. Readers: `scripts/ci/write-status.mjs` reads only `perf`, `a11y`, `lcp`, `tbt`, `cls`, `runs`; nothing else in `scripts/ci`, `ops`, `.github` reads the file (the weekly `audit.mjs` has its own Lighthouse code and already covers the table route). `latest.json` is unchanged, so the table numbers are not visible on `ci-status`; only a table failure shows (the step outcome goes to failure, which makes `ok` false).
+- **Fails properly under threshold**: verified with a copy of the script with `A11Y_THRESHOLD = 101`: it wrote the JSON, printed "table route below the bar" and exited 1 (`EXIT=1`). The retry rule only gives a borderline perf an extra batch, as before.
+- **Weak spot**: the JSON is written only after both routes finish, so a timeout or crash on the table route (a thrown error) loses the home numbers too and `latest.json` gets null perf/a11y for a problem that is not on home. Write the file per route (or catch per route) so one failing route keeps the other's numbers. Minor.
+- `node --test scripts/ci/*.test.mjs`: 26 tests pass.
+
+### Other pages and specs
+
+- Home, commanders and decks at 390 and 1440 px (one theme each) look as before (the card data is not mocked there, so commanders and decks show their "Card data did not load" state; layout, rail, header, background and theme toggle are unchanged). The table's global rules are all scoped to `html.table-page` / `html.table-game`; a client-side navigation from the table to Decks leaves neither class on `<html>` (asserted).
+- e2e on a hand-started preview, 2 workers: `design.spec.ts`, `app.spec.ts`, `table-net.spec.ts`, `table.spec.ts`: 47 of 48 pass; the one failure is the new conceded-seat test (defect 2).
+
+### What the next pass needs
+
+Fix defects 1 and 2 (blocking), 3, 4, 5, then 6 to 10; re-run the same harness plus the 1100 / 1180 / 1250 widths and `document.scrollWidth` at 390 in every state (add a scrollWidth assertion to the e2e review helper so it cannot come back).
