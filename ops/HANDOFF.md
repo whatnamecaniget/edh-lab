@@ -1,16 +1,24 @@
-# Handoff (swarm session, 2026-12-15 night; owner asleep, wants autonomous work)
+# Handoff (swarm session, 2026-12-15 ~05:40; usage limit reached, owner asleep)
 
-Goal (owner): the shared pod table plays as close to a real Commander game as possible, with rules enforcement and a manual fallback only for unparsed text; improve content (rank, builder, brackets); use as much of the budget as needed. Visuals are NOT part of this run.
+Goal: shared pod table plays like a real Commander game with rules enforcement (manual fallback only for unparsed text); also improve builder/rank content. No visuals in this run.
 
-Merged to main (each reviewed by a separate agent): T-141 table state (packages/core/src/table), rules modules under packages/core/src/rules/<m> exported as the `rules` namespace: combat T-160, turn T-161, mana T-162, sba T-163, setup T-164, targeting T-165; T-147 combos ready-to-play; T-170 bracket model (names, GC limits, fast mana; docs/bracket-model.md). Docs for each: docs/rules/*.md. CR text for citations: any session can download the current Comprehensive Rules; builders used D:\Temp\claude\s\683042612673\scratchpad\cr\cr.txt.
+## On main (reviewed by a separate agent each)
 
-In flight (agents, branches not merged unless listed above):
+T-141 table state; rules modules (namespace `rules`, docs/rules/*.md): combat T-160, turn T-161, mana T-162, sba T-163, setup T-164, targeting T-165, effects parser+interpreter T-166 (45% of top-3000 cards fully parsed; Manual fallback); T-147 combos "Ready" accuracy; T-170 bracket model (docs/bracket-model.md); T-143 session layer (apps/web/src/lib/table/session: host/guest, seat tokens, host-key proof, caps, byte budget; the Playwright table.spec.ts waits for T-142); T-152 big-budget fixes (3 of 60 budget pairs still slower; builds ~200 ms); audits docs/audit/{rules-currency,deck-quality}.md. Data nightly + weekly were dispatched to refresh Game Changers (59) and Spellbook requirements: check they finished.
 
-- T-171 rules engine (packages/core/src/engine, branch t/T-171): ties table + turn + mana + targeting + combat + sba + setup together, ruleMode strict/assist/off, manual-resolution window for unparsed effects, fuzz harness. NEXT: review (opus/high, adversarial), merge, wire effects.
-- T-166 oracle-text effect parser + interpreter (rules/effects, branch t/T-166): 45.6% of top-3000 cards parse fully; in review for false positives. After merge: plug into engine runtime (AbilityRuntime) and push coverage up (follow-up builder on top unparsed phrases).
-- T-143 session layer (apps/web/src/lib/table/session, branch t/T-143): host/guest protocol, seats+tokens, reconnect, relay byte budget, chat, undo consent.
-- T-152 big-budget deck follow-ups (branch t/T-152), T-150 unsaved deck guard (worktree branch worktree-agent-abe89db4e8b2fc7c0, e2e unrun locally; CI runs them).
+## Branches/agents still running when the limit hit (may be cut off; their commits are on the branches)
 
-Next actions after those: T-172 effect runtime into engine; T-173 bot seats (random-legal + heuristic) to fill pods; T-142 table screen on top of engine views (phone first, screenshots/axe per CLAUDE.md); engine+session e2e with 4 FakeTransport players; deck-quality audit of builder output; Forge-vs-engine rules cross-check (log replay); T-166b coverage push.
+- t/T-171 rules engine (packages/core/src/engine): 2 commits so far (state, intents, setup, turns, casting, combat, SBA, views, trigger runtime stub, scenarios). Needs: fuzz harness, review (opus/high adversarial), merge. Do not merge unreviewed.
+- t/T-166b effects coverage push (target >=65% cards, zero mis-parses in self-audit).
+- t/T-173 builder fixes from the deck-quality audit (lands after budget, fetchlands, Karsten basics/land count, role minimums, bracket option).
+- t/T-150 (branch worktree-agent-abe89db4e8b2fc7c0): review said CHANGES: tab close never prompts (drop the !nav.to guard so type "leave" cancels), add tests for tab close/back, handle external links; rebase on main.
 
-Gotchas: local clone is shallow; CI on main must stay green (pnpm check includes biome format on docs/ops files: run `pnpm exec biome check --write` before pushing); data nightly dispatched 2026-12-15 to refresh Game Changers (59); rules module exports need biome-sorted order in packages/core/src/rules/index.ts.
+## Next
+
+1. Re-run review on engine, merge; wire effects into the engine runtime (AbilityRuntime) = T-172.
+2. Bots (random-legal then heuristic) to fill seats; engine+session 4-player fake-transport test.
+3. T-142 table screen (phone first; screenshots/axe) on engine views.
+4. Rules-currency audit leftovers: 903.5e deck-construction commander abilities, 903.11a companion check.
+5. Update ops/TASKS.md with cards T-160..T-173 (not done: only this file records them) and ops/STATE.md.
+
+Gotchas: shallow clone; run `pnpm exec biome check --write` before pushing (docs/ops files are format-checked; rules/index.ts exports must stay sorted); Windows Playwright needs PW_CHANNEL=chrome and a hand-started preview server (stop it by PID); agents' worktrees are in .claude/worktrees.
