@@ -436,6 +436,188 @@ budget order, mean over the 180 groups with a 95 % interval). The rows to report
 2000cap vs 2000nocap (the cap), 2000cap vs 500. With T-154's run folders added (same date), t157-_-500 vs
 t154-_-500 shows how far two runs of the same deck on the same seeds differ.
 
+## T-152: big budgets follow-ups (goldfish speed, theme, ramp tags, fast mana, unspent money)
+
+Branch t/T-152, rebased on main a6d6089f (T-170's bracket names are in the tables). Data: the `data` branch at
+2836d138 (2026-12-14 22:50 UTC); "main" is main rebuilt on the same snapshot, so its numbers differ from the
+sections above. The T-154 stand-in collections, plus Meren of Clan Nel Toth (seed 1545). Goldfish: 2,000 games per
+deck, default play policy, the same games for every deck, so differences are paired; "plan online" is the turn
+the commander is cast (or a combo assembled). Script `docs/t152/goldfish-budgets.mjs`; the same checks run as
+`packages/core/test/gate/t152-real.test.ts` with EDH_DATA_DIR. After the first review: theme core and margin,
+the foundation held at 500 EUR, the capped ramp floor, the fast mana split and the fuller stop sentence.
+
+### What changed
+
+1. **The ramp minimum takes mana sources only.** Legion's Landing, Carmen and Sun Titan keep Tagger's ramp tag
+   (and count toward the cap) but no longer fill the minimum, where they took Talismans' slots.
+2. **The foundation holds at its 500 EUR level.** Its price penalty and inclusion floor ease up to 500 EUR and
+   stay there (as T-157 holds the expensive weight); above 500 EUR the money goes to swaps judged on their gain.
+   Before, each budget re-picked the foundation, and a dearer one could drop mana sources a cheaper one played.
+3. **A small ramp floor between 100 and 500 EUR.** A build above 100 EUR keeps the 100 EUR build's mana sources
+   less one (RAMP_FLOOR_SLACK), never more than the base minimum + 2 (RAMP_FLOOR_EXTRA, so at most 12). On these
+   six decks it binds only Meren (10 sources at 500 EUR on main, 12 now).
+4. **A mana source leaves only for one as quick (power mode, a Forge-calibrated setting).** The goldfish profile
+   says how soon a card makes mana: 2 the turn it lands (a Talisman), 1 a turn later (a dork, Fire Diamond), 0 not
+   as the goldfish plays it (Chrome Mox, Mana Echoes). Krenko had traded Fire Diamond for Chrome Mox (-0.10 turns
+   alone). Caveat: the evidence that this matters beyond the goldfish is T-157's Forge A/B, where eight fast mana
+   cards together replaced the 500 EUR decks' weakest ramp, all coloured rocks included, and lost about 8 points;
+   it does not show any single card is worse than a Talisman. The rule keeps the measured speed; it is a setting.
+5. **Repeating Treasure makers and monoliths (decided).** Smothering Tithe, Tireless Provisioner and Black Market
+   Connections are lasting ramp: the goldfish plays them as one mana a turn (only these three cards change in the
+   whole pool). Galazeth Prismari (one Treasure on entering) and Bootleggers' Stash (a land's mana turned into a
+   Treasure) are not ramp. Rocks that do not untap (Mana Vault, Grim and Basalt Monolith) keep the ramp role (a
+   real turn of acceleration) but are no lasting source (paying to untap them makes no mana).
+6. **Fast mana is not bought for being fast.** Two groups (build/power.ts), neither a power card, Game Changer or
+   not. Real fast mana (Mana Vault, Grim Monolith, Ancient Tomb, Chrome Mox, Mox Diamond, Mox Opal, Mox Amber):
+   ordinary cards on the page and the expensive view (Krenko's expensive decks: Ancient Tomb 67 %, bought from
+   1000 EUR). cEDH-only (Lotus Petal, Lion's Eye Diamond, the Spirit Guides, Gemstone Caverns): no lift from the
+   expensive view either. "Fast mana" now labels only Sol Ring; Arcane Signet reads "Mana rock".
+7. **The theme's core needs a clear win.** The core is the 40 nonland cards with the most synergy on the
+   commander's page (THEME_TOP, synergy 0.05 or more): relative to the page, so it holds Atraxa's infect cards
+   (synergy 0.08 to 0.14, ranks 15 to 41) and leaves a typal deck's 0.06 fillers free. A card outside the core
+   replaces a core card only when its gain clears minGain by THEME_MARGIN (0.15) too, at any price (no step at
+   20 EUR). Other theme cards still leave down to 80 % (THEME_KEEP), as before.
+8. **The stop says what is kept out on purpose**, after "stays unspent" and after "the next card worth buying".
+9. **Smaller items.** The builder page's swap suggestions read roles as the builder does (a ritual no longer
+   stands in for ramp at its minimum); card-pool caches notice a pool changed in place; basic lands are cached
+   per pool; cheap-first top-ups stop at the money left (same plans, less work).
+
+### A bigger budget is not slower
+
+60 budget pairs (50 to 2000 EUR, six commanders): main has 9 whose 95 % interval lies above zero, T-152 has 3.
+Rows: every pair either flags.
+
+| Commander              | Comparison       | Main                 | T-152                |
+| ---------------------- | ---------------- | -------------------- | -------------------- |
+| Krenko, Mob Boss       | 200 vs 50 EUR    | +0.08 [+0.02, +0.15] | -0.02 [-0.08, +0.04] |
+| Krenko, Mob Boss       | 500 vs 50 EUR    | +0.14 [+0.08, +0.21] | +0.01 [-0.05, +0.08] |
+| Krenko, Mob Boss       | 500 vs 200 EUR   | +0.06 [+0.00, +0.12] | +0.04 [-0.02, +0.09] |
+| Meren of Clan Nel Toth | 200 vs 50 EUR    | +0.18 [+0.10, +0.26] | +0.10 [+0.01, +0.19] |
+| Meren of Clan Nel Toth | 500 vs 50 EUR    | +0.24 [+0.16, +0.32] | +0.09 [+0.00, +0.17] |
+| Meren of Clan Nel Toth | 1000 vs 50 EUR   | +0.30 [+0.21, +0.39] | +0.08 [-0.01, +0.16] |
+| Meren of Clan Nel Toth | 1000 vs 200 EUR  | +0.12 [+0.03, +0.22] | -0.02 [-0.11, +0.07] |
+| Meren of Clan Nel Toth | 2000 vs 50 EUR   | +0.28 [+0.19, +0.37] | +0.08 [-0.01, +0.16] |
+| Meren of Clan Nel Toth | 2000 vs 200 EUR  | +0.10 [+0.00, +0.19] | -0.02 [-0.11, +0.07] |
+| Edgar Markov           | 2000 vs 1000 EUR | -0.22 [-0.31, -0.13] | +0.14 [+0.05, +0.23] |
+
+- Meren 200 and 500 vs 50 (+0.10, +0.09): the capped floor (point 3) keeps 12 sources, not the 15 of its 50 EUR
+  deck; a higher cap would cut Meren's removal and draw, which the review ruled out. Within the gate test's
+  threshold (3 standard errors, for 30 comparisons).
+- Edgar 2000 vs 1000 (+0.14): with the money, the upgrades take Necropotence, Phyrexian Altar, Deadly Rollick and
+  Teferi's Protection for creatures, and Smothering Tithe instead of Black Market Connections; no single swap
+  costs more than 0.06 turns. Real staples the goldfish does not value; still 0.19 turns faster than at 50 EUR.
+- The card's own examples (key turn, larger minus smaller), main / T-152: Edgar 2000 vs 50: -0.55 [-0.67, -0.44] / -0.19 [-0.31, -0.08]; Zethi 2000 vs 50: -0.07 [-0.11, -0.02] / +0.01 [-0.04, +0.05]; Meren 2000 vs 200: +0.10 [+0.00, +0.19] / -0.02 [-0.11, +0.07].
+
+### Builds up to 500 EUR, main against T-152
+
+Every card that differs (basic lands left out), with why:
+
+| Commander                 | Budget | Out (main only)                                                                                                           | In (T-152 only)                                                                                                      |
+| ------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Edgar Markov              | 50     | Legion's Landing // Adanto, the First Fort, Carmen, Cruel Skymarcher                                                      | Black Market, Commander's Sphere                                                                                     |
+| Edgar Markov              | 200    | Legion's Landing // Adanto, the First Fort, Carmen, Cruel Skymarcher, Baron Bertram Graywater                             | Black Market, Commander's Sphere, Vampire Nighthawk                                                                  |
+| Edgar Markov              | 500    | Blood Tribute, Village Rites, Necropotence                                                                                | Commander's Sphere, Vengeful Bloodwitch, Black Market Connections                                                    |
+| Atraxa, Praetors' Voice   | 50     | –                                                                                                                         | –                                                                                                                    |
+| Atraxa, Praetors' Voice   | 200    | Hardened Scales                                                                                                           | Plague Myr                                                                                                           |
+| Atraxa, Praetors' Voice   | 500    | Arcane Sanctum, Cyclonic Rift, Deadly Rollick                                                                             | Fellwar Stone, Smothering Tithe, Spara's Headquarters                                                                |
+| Zethi, Arcane Blademaster | 50     | –                                                                                                                         | –                                                                                                                    |
+| Zethi, Arcane Blademaster | 200    | Marble Diamond, Flawless Maneuver, Cyclonic Rift                                                                          | Single Combat, Kykar, Zephyr Awakener, Smothering Tithe                                                              |
+| Zethi, Arcane Blademaster | 500    | Marble Diamond, Ancient Tomb                                                                                              | Thunderclap Drake, Prismatic Vista                                                                                   |
+| The Ur-Dragon             | 50     | –                                                                                                                         | –                                                                                                                    |
+| The Ur-Dragon             | 200    | –                                                                                                                         | –                                                                                                                    |
+| The Ur-Dragon             | 500    | Orb of Dragonkind, Crucible of the Spirit Dragon, Twinflame Tyrant, Flawless Maneuver                                     | Commander's Sphere, Counterspell, Lightning Greaves, Arid Mesa                                                       |
+| Krenko, Mob Boss          | 50     | Rundvelt Hordemaster, Hammer of Purphoros                                                                                 | Patchwork Banner, Mass Hysteria                                                                                      |
+| Krenko, Mob Boss          | 200    | Treasure Nabber, Goblin Grenade, Sword of the Paruns, Mana Echoes                                                         | Fire Diamond, Cursed Mirror, Goblin Sharpshooter, Goblin Lackey                                                      |
+| Krenko, Mob Boss          | 500    | Treasure Nabber, Faithless Looting, Rising of the Day, Fable of the Mirror-Breaker // Reflection of Kiki-Jiki, Chrome Mox | Fire Diamond, Commander's Sphere, Cursed Mirror, Hexing Squelcher, Bloodstained Mire, Wooded Foothills, Jeska's Will |
+| Meren of Clan Nel Toth    | 50     | Rise of the Witch-king, Greater Good                                                                                      | Caustic Caterpillar, Nature's Lore                                                                                   |
+| Meren of Clan Nel Toth    | 200    | Deadly Dispute, Viridian Emissary, Braids, Arisen Nightmare                                                               | Caustic Caterpillar, Talisman of Resilience, Crop Rotation                                                           |
+| Meren of Clan Nel Toth    | 500    | Morbid Opportunist, Rise of the Dark Realms, Worldly Tutor                                                                | Golgari Signet, Birthing Pod, Elves of Deep Shadow                                                                   |
+
+- Edgar 50 and 200: point 1 (Legion's Landing and Carmen no longer fill the ramp minimum; Commander's Sphere and
+  Black Market do). Edgar 500: Black Market Connections is ramp now (point 5); Commander's Sphere as at 50.
+- Atraxa 500: point 1 brings Fellwar Stone (a mana source for a ramp-tagged card that makes no mana); Smothering Tithe (point 5) takes the money main spent on Cyclonic Rift
+  and Deadly Rollick (removal 11 → 9, its minimum is 8); 0.20 turns faster.
+- Zethi: Smothering Tithe, now ramp (point 5), takes Marble Diamond's slot; Ancient Tomb is no power card
+  (point 6), so 500 EUR buys Prismatic Vista and Thunderclap Drake; at 200 the upgrade path changes with it
+  (Cyclonic Rift and Flawless Maneuver out, Single Combat and Kykar in). Same speed as main.
+- The Ur-Dragon 500, Krenko: the pace rule (Krenko no longer trades Fire Diamond for Chrome Mox or Commander's
+  Sphere for Mana Echoes) and the upgrades that follow from it; Krenko 500 is 0.15 turns faster than main.
+- Meren: point 3 at 500 EUR (Golgari Signet, Elves of Deep Shadow and Birthing Pod for Morbid Opportunist, Rise
+  of the Dark Realms and Worldly Tutor; draw 13 → 12, its minimum is 10); at 50 and 200 the upgrade paths.
+
+### All budgets
+
+| Commander                 | Budget | Spent, main / T-152 | Bracket | Plan online vs 0 EUR, main / T-152 [95 % CI] | Ramp    | Removal | Draw    | Tutors |
+| ------------------------- | ------ | ------------------- | ------- | -------------------------------------------- | ------- | ------- | ------- | ------ |
+| Edgar Markov              | 0      | €0 / €0             | 2 / 2   | +0.00 / +0.00 [+0.00, +0.00]                 | 8 / 8   | 16 / 16 | 13 / 13 | 2 / 2  |
+| Edgar Markov              | 50     | €50 / €50           | 2 / 2   | -0.82 / -0.98 [-1.09, -0.87]                 | 10 / 10 | 10 / 10 | 12 / 13 | 1 / 1  |
+| Edgar Markov              | 200    | €199 / €200         | 4 / 4   | -0.87 / -0.92 [-1.03, -0.80]                 | 10 / 10 | 8 / 8   | 10 / 10 | 1 / 1  |
+| Edgar Markov              | 500    | €488 / €473         | 4 / 4   | -0.97 / -1.23 [-1.35, -1.11]                 | 8 / 10  | 8 / 8   | 10 / 10 | 1 / 1  |
+| Edgar Markov              | 1000   | €648 / €976         | 4 / 4   | -1.15 / -1.31 [-1.43, -1.19]                 | 9 / 10  | 8 / 8   | 10 / 10 | 1 / 1  |
+| Edgar Markov              | 2000   | €1830 / €1423       | 4 / 4   | -1.37 / -1.17 [-1.29, -1.05]                 | 10 / 10 | 8 / 8   | 10 / 10 | 1 / 1  |
+| Edgar Markov              | 5000   | €1830 / €1423       | 4 / 4   | -1.37 / -1.17 [-1.29, -1.05]                 | 10 / 10 | 8 / 8   | 10 / 10 | 1 / 1  |
+| Atraxa, Praetors' Voice   | 0      | €0 / €0             | 2 / 2   | +0.00 / +0.00 [+0.00, +0.00]                 | 9 / 9   | 11 / 11 | 12 / 12 | 1 / 1  |
+| Atraxa, Praetors' Voice   | 50     | €50 / €50           | 3 / 3   | -0.68 / -0.69 [-0.81, -0.56]                 | 13 / 13 | 12 / 12 | 13 / 13 | 1 / 1  |
+| Atraxa, Praetors' Voice   | 200    | €199 / €199         | 4 / 4   | -0.99 / -1.04 [-1.16, -0.92]                 | 12 / 13 | 11 / 11 | 15 / 15 | 1 / 1  |
+| Atraxa, Praetors' Voice   | 500    | €492 / €494         | 4 / 4   | -1.27 / -1.47 [-1.59, -1.34]                 | 12 / 14 | 11 / 9  | 16 / 16 | 2 / 2  |
+| Atraxa, Praetors' Voice   | 1000   | €842 / €879         | 5 / 5   | -1.32 / -1.47 [-1.58, -1.35]                 | 13 / 14 | 8 / 9   | 16 / 16 | 5 / 3  |
+| Atraxa, Praetors' Voice   | 2000   | €1688 / €1813       | 5 / 5   | -1.38 / -1.52 [-1.64, -1.40]                 | 13 / 14 | 8 / 9   | 16 / 16 | 5 / 3  |
+| Atraxa, Praetors' Voice   | 5000   | €3733 / €3204       | 5 / 5   | -1.67 / -1.73 [-1.85, -1.61]                 | 14 / 13 | 8 / 10  | 16 / 13 | 1 / 2  |
+| Zethi, Arcane Blademaster | 0      | €0 / €0             | 2 / 2   | +0.00 / +0.00 [+0.00, +0.00]                 | 11 / 11 | 11 / 11 | 15 / 15 | 1 / 1  |
+| Zethi, Arcane Blademaster | 50     | €50 / €50           | 4 / 4   | -0.12 / -0.12 [-0.18, -0.07]                 | 10 / 10 | 12 / 12 | 15 / 15 | 1 / 1  |
+| Zethi, Arcane Blademaster | 200    | €191 / €198         | 4 / 4   | -0.10 / -0.08 [-0.14, -0.02]                 | 10 / 10 | 14 / 14 | 16 / 16 | 1 / 1  |
+| Zethi, Arcane Blademaster | 500    | €435 / €360         | 5 / 5   | -0.08 / -0.08 [-0.14, -0.02]                 | 10 / 10 | 14 / 14 | 16 / 16 | 2 / 2  |
+| Zethi, Arcane Blademaster | 1000   | €952 / €833         | 5 / 5   | -0.13 / -0.12 [-0.17, -0.06]                 | 10 / 10 | 12 / 13 | 16 / 16 | 2 / 2  |
+| Zethi, Arcane Blademaster | 2000   | €1005 / €833        | 5 / 5   | -0.19 / -0.12 [-0.17, -0.06]                 | 11 / 10 | 12 / 13 | 16 / 16 | 2 / 2  |
+| Zethi, Arcane Blademaster | 5000   | €1005 / €833        | 5 / 5   | -0.19 / -0.12 [-0.17, -0.06]                 | 11 / 10 | 12 / 13 | 16 / 16 | 2 / 2  |
+| The Ur-Dragon             | 0      | €0 / €0             | 2 / 2   | +0.00 / +0.00 [+0.00, +0.00]                 | 19 / 19 | 12 / 12 | 14 / 14 | 0 / 0  |
+| The Ur-Dragon             | 50     | €50 / €50           | 2 / 2   | +0.83 / +0.83 [+0.72, +0.94]                 | 16 / 16 | 12 / 12 | 13 / 13 | 1 / 1  |
+| The Ur-Dragon             | 200    | €199 / €199         | 3 / 3   | +0.81 / +0.78 [+0.67, +0.89]                 | 17 / 17 | 11 / 11 | 10 / 10 | 1 / 1  |
+| The Ur-Dragon             | 500    | €491 / €495         | 4 / 4   | +0.66 / +0.54 [+0.43, +0.65]                 | 18 / 18 | 8 / 8   | 10 / 10 | 2 / 2  |
+| The Ur-Dragon             | 1000   | €906 / €789         | 4 / 4   | +0.60 / +0.40 [+0.29, +0.50]                 | 19 / 19 | 8 / 8   | 10 / 10 | 2 / 2  |
+| The Ur-Dragon             | 2000   | €970 / €778         | 5 / 4   | +0.47 / +0.26 [+0.15, +0.37]                 | 17 / 20 | 8 / 8   | 10 / 10 | 3 / 2  |
+| The Ur-Dragon             | 5000   | €970 / €778         | 5 / 4   | +0.47 / +0.26 [+0.15, +0.37]                 | 17 / 20 | 8 / 8   | 10 / 10 | 3 / 2  |
+| Krenko, Mob Boss          | 0      | €0 / €0             | 2 / 2   | +0.00 / +0.00 [+0.00, +0.00]                 | 7 / 7   | 14 / 14 | 12 / 12 | 2 / 2  |
+| Krenko, Mob Boss          | 50     | €49 / €50           | 4 / 4   | +0.00 / -0.01 [-0.07, +0.06]                 | 10 / 11 | 14 / 14 | 11 / 10 | 2 / 2  |
+| Krenko, Mob Boss          | 200    | €194 / €199         | 4 / 4   | +0.09 / -0.03 [-0.10, +0.04]                 | 10 / 10 | 13 / 13 | 10 / 10 | 2 / 2  |
+| Krenko, Mob Boss          | 500    | €483 / €474         | 4 / 4   | +0.15 / +0.00 [-0.06, +0.07]                 | 10 / 11 | 12 / 12 | 10 / 10 | 2 / 2  |
+| Krenko, Mob Boss          | 1000   | €839 / €580         | 4 / 4   | -0.04 / -0.15 [-0.21, -0.08]                 | 10 / 11 | 11 / 12 | 10 / 10 | 2 / 2  |
+| Krenko, Mob Boss          | 2000   | €1182 / €580        | 5 / 4   | -0.04 / -0.15 [-0.21, -0.08]                 | 10 / 11 | 12 / 12 | 10 / 10 | 2 / 2  |
+| Krenko, Mob Boss          | 5000   | €1182 / €580        | 5 / 4   | -0.04 / -0.15 [-0.21, -0.08]                 | 10 / 11 | 12 / 12 | 10 / 10 | 2 / 2  |
+| Meren of Clan Nel Toth    | 0      | €0 / €0             | 2 / 2   | +0.00 / +0.00 [+0.00, +0.00]                 | 14 / 14 | 21 / 21 | 8 / 8   | 1 / 1  |
+| Meren of Clan Nel Toth    | 50     | €49 / €49           | 2 / 2   | -0.02 / -0.02 [-0.10, +0.06]                 | 16 / 16 | 14 / 14 | 15 / 14 | 2 / 2  |
+| Meren of Clan Nel Toth    | 200    | €199 / €198         | 4 / 4   | +0.16 / +0.07 [-0.02, +0.17]                 | 14 / 14 | 14 / 14 | 12 / 10 | 3 / 4  |
+| Meren of Clan Nel Toth    | 500    | €489 / €480         | 4 / 4   | +0.22 / +0.06 [-0.03, +0.15]                 | 10 / 12 | 14 / 14 | 13 / 12 | 6 / 6  |
+| Meren of Clan Nel Toth    | 1000   | €708 / €897         | 5 / 4   | +0.29 / +0.06 [-0.03, +0.14]                 | 10 / 12 | 14 / 14 | 13 / 12 | 7 / 7  |
+| Meren of Clan Nel Toth    | 2000   | €999 / €897         | 5 / 4   | +0.26 / +0.06 [-0.03, +0.14]                 | 10 / 12 | 14 / 14 | 13 / 12 | 7 / 7  |
+| Meren of Clan Nel Toth    | 5000   | €999 / €897         | 5 / 4   | +0.26 / +0.06 [-0.03, +0.14]                 | 10 / 12 | 14 / 14 | 13 / 12 | 7 / 7  |
+
+- **Theme (Atraxa)**, infect and proliferate cards and tutors, main / T-152: 0: 7/7 infect, 1/1 tutors; 50: 12/12 infect, 1/1 tutors; 200: 14/14 infect, 1/1 tutors; 500: 11/11 infect, 2/2 tutors; 1000: 7/10 infect, 5/3 tutors; 2000: 6/10 infect, 5/3 tutors; 5000: 6/10 infect, 1/2 tutors.
+- **Spent at 2000 EUR**, main → T-152: Edgar Markov €1830 → €1423, Atraxa €1688 → €1813, Zethi €1005 → €833, The Ur-Dragon €970 → €778, Krenko €1182 → €580, Meren of Clan Nel Toth €999 → €897. Zethi and Atraxa spend more of a big budget than in the first
+  round (Zethi €662 then); Krenko does not: nothing else is clearly better than a card in its deck except Chrome
+  Mox, which the pace rule holds.
+- **Build time**: 54 builds (six commanders at 200, 500 and 2000 EUR, three times) took about 200 ms each with
+  T-152 against 136 to 165 ms on main, on this shared machine: holding the foundation at 500 EUR leaves more money
+  to the upgrade planner (its cheap-first top-ups are most of the time). About 0.8 s on a phone 4 times slower; not
+  measured on a phone. A follow-up could cache the planner's sorted list of cards that can leave.
+
+### Unspent money
+
+| Commander                 | Budget | Spent | Why it stops                                                                                                                                                                                                                                                |
+| ------------------------- | ------ | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Edgar Markov              | 2000   | €1423 | Nothing else is clearly better than a card in the deck, at any price, so €577.04 stays unspent. Not bought on purpose: Bartolomé del Presidio would cut a card of the deck's theme; Black Market Connections would replace a steadier mana source.          |
+| Atraxa, Praetors' Voice   | 2000   | €1813 | The next card worth buying, Tundra, costs €421.69; €186.98 is left. Not bought on purpose: Deadly Rollick, Fierce Guardianship and 6 more would each cut a card of the deck's theme.                                                                        |
+| Zethi, Arcane Blademaster | 500    | €360  | The next card worth buying, Tundra, costs €421.69; €139.72 is left. Not bought on purpose: Force of Negation, Force of Will and 1 more would each cut a card of the deck's theme.                                                                           |
+| Zethi, Arcane Blademaster | 2000   | €833  | Nothing else is clearly better than a card in the deck, at any price, so €1,166.82 stays unspent.                                                                                                                                                           |
+| The Ur-Dragon             | 2000   | €778  | Nothing else is clearly better than a card in the deck, at any price, so €1,222.44 stays unspent. Not bought on purpose: Roaming Throne and Cyclonic Rift would each cut a card of the deck's theme; Sarkhan Unbroken would replace a steadier mana source. |
+| Krenko, Mob Boss          | 2000   | €580  | Nothing else is clearly better than a card in the deck, at any price, so €1,420.28 stays unspent. Not bought on purpose: Chrome Mox would replace a steadier mana source.                                                                                   |
+| Meren of Clan Nel Toth    | 2000   | €897  | Nothing else is clearly better than a card in the deck, at any price, so €1,103.14 stays unspent.                                                                                                                                                           |
+
+5000 EUR builds the 2000 EUR deck for every commander here but Atraxa. Past about 1000 EUR what is left either
+fails to be clearly better than a card in the deck, or is held by the theme core or the pace rule, and the
+sentence names those cards. No Forge games were played for T-152's decks: Krenko's and Atraxa's 500 and 2000 EUR
+decks in T-157's setup would show whether the held-back money costs wins.
+
 ## Upgrade lists, every commander and budget
 
 Below, per commander: the stand-in collection, then per budget what was bought in the foundation (stage 1) and

@@ -173,7 +173,7 @@ describe("T-149: swaps respect roles (review round 1)", () => {
     return { rocks, deck, run };
   }
 
-  it("a lasting mana source leaves only for a better one; fast mana replaces other cards", () => {
+  it("a lasting mana source leaves only for a better one; fast mana is not offered off the page (T-152)", () => {
     const popular = Array.from({ length: 12 }, (_, i) => card(`Popular ${i}`, "B", 1));
     const w = rockWorld([...popular.map((c) => [c, 60] as [CompactCard, number]), [betterRock, 60]]);
     expect(w.rocks.every((r) => w.deck.picks.some((p) => p.card.oid === r.oid))).toBe(true);
@@ -183,10 +183,8 @@ describe("T-149: swaps respect roles (review round 1)", () => {
     // Twelve popular spells (60 %) beat the 5 % rocks by far, yet no rock leaves for one of them.
     expect(r.buys.filter((b) => b.card.name.startsWith("Popular")).length).toBe(12);
     expect(cutRocks.map((b) => b.card.name)).toEqual(["Better Rock"]);
-    const v = r.buys.find((b) => b.card.name === "Mana Vault");
-    expect(v, "Mana Vault comes in").toBeDefined();
-    expect(rockOids.has(v?.replaces?.oid ?? "")).toBe(false);
-    expect(v?.reasons[0]).toBe("Fast mana.");
+    // T-157's Forge games: fast mana is no power card, so the page has to play it like any other card.
+    expect(names(r)).not.toContain("Mana Vault");
   });
 
   it("a mana source the goldfish cannot read keeps the ramp role and leaves only for a lasting one", () => {
@@ -221,8 +219,9 @@ describe("T-149: swaps respect roles (review round 1)", () => {
     );
     for (const c of [altar, ritual, tithe])
       expect(cleanRoles(["ramp", "draw"], false, c), c.name).toEqual(["draw"]);
-    for (const c of [rock(0), betterRock, vault])
-      expect(cleanRoles(["ramp"], false, c), c.name).toEqual(["ramp"]);
+    for (const c of [rock(0), betterRock]) expect(cleanRoles(["ramp"], false, c), c.name).toEqual(["ramp"]);
+    // T-152: Mana Vault does not untap for free (paying {4} to untap it makes no mana), but keeps the ramp role.
+    expect(cleanRoles(["ramp"], false, vault)).toEqual(["ramp"]);
     const cultivate = withCost(
       mk({
         name: "Test Cultivate",

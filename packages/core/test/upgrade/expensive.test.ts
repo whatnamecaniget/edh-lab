@@ -19,7 +19,7 @@ import {
   suggestUpgrades,
   type UpgradeOptions,
 } from "../../src/upgrade/index.ts";
-import { THEME_KEEP } from "../../src/upgrade/swaps.ts";
+import { PREMIUM_EUR, THEME_KEEP, THEME_TOP } from "../../src/upgrade/swaps.ts";
 import { basics, commander, mk } from "../build/fixtures.ts";
 
 // Synchronous upgrader runs: pause between tests so the worker answers vitest (see budget.test.ts).
@@ -359,12 +359,13 @@ describe("T-154: power cards and lands", () => {
 });
 
 describe("T-154: the deck's theme stays (T-152)", () => {
-  it("synergy cards leave for generic staples only down to THEME_KEEP of what the deck had", () => {
+  /** 40 theme cards (synergy 0.3) and 22 plain ones, owned; 40 generic staples at `stapleEur` that expensive decks love. */
+  function themeWorld(stapleEur: number, stapleExpensive = 90, budgetEur = 5000) {
     const cmd = commander("Theme Boss", "B");
     const theme = Array.from({ length: 40 }, (_, i) => spell(`Theme ${String(i).padStart(2, "0")}`, "B", 1));
     const plain = Array.from({ length: 22 }, (_, i) => spell(`Plain ${String(i).padStart(2, "0")}`, "B", 1));
     const staples = Array.from({ length: 40 }, (_, i) =>
-      spell(`Staple ${String(i).padStart(2, "0")}`, "B", 30),
+      spell(`Staple ${String(i).padStart(2, "0")}`, "B", stapleEur),
     );
     const better = spell("Better Theme", "B", 5);
     const pool = [cmd, ...theme, ...plain, ...staples, better, ...basics()];
@@ -383,25 +384,56 @@ describe("T-154: the deck's theme stays (T-152)", () => {
       },
     } as unknown as EdhrecInput;
     const expensive: EdhrecExpensiveInput = {
-      commanders: { [cmd.oid]: { deckCount: 5000, cards: staples.map((c) => [c.oid, 90, 0.3]) } },
+      commanders: {
+        [cmd.oid]: { deckCount: 5000, cards: staples.map((c) => [c.oid, stapleExpensive, 0.3]) },
+      },
     };
     const own = [...theme, ...plain].map((c) => ({ oid: c.oid, qty: 1 }));
     const deck = buildDeck(cmd, own, pool, edhrec, {}, {}, { seed: 1 });
     const themeOids = new Set([...theme, better].map((c) => c.oid));
-    const inDeck = deck.picks.filter((p) => themeOids.has(p.card.oid)).length;
-    expect(inDeck).toBe(40);
     const r = suggestUpgrades(deck, own, pool, edhrec, {}, new Map(), {
-      budgetEur: 5000,
+      budgetEur,
       power: true,
       expensive,
     });
-    const cut = r.buys.filter((b) => themeOids.has(b.replaces?.oid ?? "")).length;
-    const added = r.buys.filter((b) => themeOids.has(b.card.oid)).length;
+    const core = new Set(
+      [better, ...[...theme].sort((a, b) => (a.oid < b.oid ? -1 : 1))].slice(0, THEME_TOP).map((c) => c.oid),
+    );
+    return {
+      core,
+      inDeck: deck.picks.filter((p) => themeOids.has(p.card.oid)).length,
+      r,
+      cut: r.buys.filter((b) => themeOids.has(b.replaces?.oid ?? "")).length,
+      added: r.buys.filter((b) => themeOids.has(b.card.oid)).length,
+    };
+  }
+
+  it("cheap generic staples replace synergy cards only down to THEME_KEEP of what the deck had", () => {
+    const { inDeck, r, cut, added } = themeWorld(5);
+    expect(inDeck).toBe(40);
     // Every plain card goes first, then theme cards down to ceil(0.8 x 40) = 32; Better Theme replaces one more.
     expect(r.buys.filter((b) => b.replaces?.name.startsWith("Plain")).length).toBe(22);
     expect(inDeck - cut + added).toBe(Math.ceil(THEME_KEEP * 40));
     expect(names(r)).toContain("Better Theme");
     expect(cut).toBe(9);
+  });
+
+  it("T-152: a staple replaces a core theme card only when clearly better by THEME_MARGIN, at any price", () => {
+    // Lifted to about 39 %, a staple beats a 15 % plain card clearly (0.21) but a theme card by less than
+    // minGain + THEME_MARGIN: it takes the plain cards' slots only. A price of 19.99 or 20 EUR changes nothing.
+    const runs = [PREMIUM_EUR - 0.01, PREMIUM_EUR, 200].map((eur) => themeWorld(eur, 40));
+    for (const { r, core } of runs) {
+      expect(r.buys.filter((b) => b.replaces?.name.startsWith("Plain")).length).toBe(22);
+      // The core: Better Theme and 39 of the 40 theme cards (ties by oracle id); the 40th is fair game.
+      expect(core.size).toBe(THEME_TOP);
+      for (const b of r.buys)
+        if (b.card.name.startsWith("Staple"))
+          expect(core.has(b.replaces?.oid ?? ""), b.replaces?.name).toBe(false);
+      expect(r.stop.message).toMatch(
+        /Not bought on purpose: Staple \d\d, Staple \d\d and \d+ more would each cut a card of the deck's theme\.$/,
+      );
+    }
+    expect(runs[0]?.r.buys.map((b) => b.card.name)).toEqual(runs[1]?.r.buys.map((b) => b.card.name));
   });
 });
 

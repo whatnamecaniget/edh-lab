@@ -47,6 +47,8 @@ import type { ComboInput, EdhrecInput, OwnedCard, RolesInput } from "../rank/typ
 import { profileCard } from "../sim/profile.ts";
 import { alwaysTapped, searchesForBasic } from "../upgrade/swaps.ts";
 import { COMBO_MIN_INCLUSION, type ComboLink, comboLinks, comboText, completedCombo } from "./combos.ts";
+import { lastingSource } from "./mana.ts";
+import { type CardPool, PoolCache } from "./pool.ts";
 import { fitsIdentity, isDeckLegal, isPowerCard, POWER_QUALITY } from "./power.ts";
 import { finaliseDeck, landColours, manaPips, roleLabel, rolesWithData } from "./stats.ts";
 import {
@@ -69,8 +71,6 @@ import type {
   Shortfall,
 } from "./types.ts";
 import { upgradeDeck } from "./upgrades.ts";
-
-type CardPool = ReadonlyMap<string, CompactCard> | readonly CompactCard[];
 
 const BUY_FACTOR = 0.7;
 /** EUR at which a buy's score halves (on top of BUY_FACTOR), at budgets up to EASE_FROM_EUR. */
@@ -109,6 +109,10 @@ export const EXPENSIVE_CAP_EUR = 500;
 export function expensiveWeightFor(budgetEur: number): number {
   return budgetEase(Math.min(budgetEur, EXPENSIVE_CAP_EUR));
 }
+/** Most the ramp floor (T-152) raises the ramp minimum above its base. */
+export const RAMP_FLOOR_EXTRA = 2;
+/** Mana sources of the 100 EUR build a bigger budget may trade for better spells before the floor holds. */
+export const RAMP_FLOOR_SLACK = 1;
 const FULL_BUCKET_FACTOR = 0.6;
 const FIXING_BONUS = 0.15;
 const MAX_COLOURLESS_LANDS = 4;
@@ -139,7 +143,10 @@ function resolveOptions(opts: BuildOptions): Config {
     if (tags) roleTags[role] = tags;
   }
   const budgetEur = finiteAtLeast(opts.budgetEur, 0, 0);
-  const ease = budgetEase(budgetEur);
+  // The foundation's price penalty and inclusion floor ease up to EXPENSIVE_CAP_EUR and hold there (T-152): above
+  // it the foundation stays the 500 EUR one, and the money goes to swaps judged on their gain. Before, every
+  // budget re-picked the foundation, and a dearer one could drop mana sources a cheaper one played.
+  const ease = budgetEase(Math.min(budgetEur, EXPENSIVE_CAP_EUR));
   return {
     seed: Math.floor(finiteAtLeast(opts.seed, 1, Number.NEGATIVE_INFINITY)),
     variety: Math.min(1, finiteAtLeast(opts.variety, 0, 0)),
@@ -188,6 +195,11 @@ interface Candidate {
   tapped: boolean;
   /** On the power list, or a Game Changer the page plays (see power.ts). */
   power: boolean;
+  /**
+   * A nonland card with the ramp role that makes mana (mana.ts lastingSource, or text unknown): only these fill
+   * the ramp minimum.
+   */
+  source: boolean;
   /** A combo it completes with the commanders alone, when the page shows it fits. */
   combo?: ComboLink;
   score: number;
@@ -283,17 +295,27 @@ function toPick(c: Candidate, why: PickWhy, lead: string): BuildPick {
 const byScore = (a: Candidate, b: Candidate): number =>
   b.score - a.score || a.tie - b.tie || cmp(a.card.oid, b.card.oid);
 
-/** Card maps of card arrays, kept per array: the card pool is the same 30,000 cards for every build. */
-const cardMaps = new WeakMap<readonly CompactCard[], ReadonlyMap<string, CompactCard>>();
+/**
+ * Per card pool (the same 30,000 cards for every build): the pool by oracle id, and the basic land per colour.
+ * Kept per pool object and worked out again if the pool changes in place (pool.ts).
+ */
+interface PoolFacts {
+  map: ReadonlyMap<string, CompactCard>;
+  basics: ReadonlyMap<Colour | "C", CompactCard>;
+}
 
-function toCardMap(cards: CardPool): ReadonlyMap<string, CompactCard> {
-  if (!Array.isArray(cards)) return cards as ReadonlyMap<string, CompactCard>;
-  const known = cardMaps.get(cards as readonly CompactCard[]);
-  if (known) return known;
-  const map = new Map<string, CompactCard>();
-  for (const c of cards as readonly CompactCard[]) map.set(c.oid, c);
-  cardMaps.set(cards as readonly CompactCard[], map);
-  return map;
+const poolFacts = new PoolCache<PoolFacts>();
+
+function factsOf(cards: CardPool): PoolFacts {
+  return poolFacts.get(cards, (list) => {
+    let map: ReadonlyMap<string, CompactCard>;
+    if (Array.isArray(cards)) {
+      const m = new Map<string, CompactCard>();
+      for (const c of list) m.set(c.oid, c);
+      map = m;
+    } else map = cards as ReadonlyMap<string, CompactCard>;
+    return { map, basics: findBasics(list) };
+  });
 }
 
 interface BuildState {
@@ -301,9 +323,24 @@ interface BuildState {
   targets: ResolvedTargets;
   hasData: Record<BuildRole, boolean>;
   roleCounts: Record<BuildRole, number>;
+  /** Nonland picks with the ramp role that make mana (Candidate.source). */
+  sources: number;
   curve: number[];
   spentCents: number;
   taken: Set<string>;
+}
+
+function newState(cfg: Config, targets: ResolvedTargets, hasData: Record<BuildRole, boolean>): BuildState {
+  return {
+    cfg,
+    targets,
+    hasData,
+    roleCounts: Object.fromEntries(BUILD_ROLES.map((r) => [r, 0])) as Record<BuildRole, number>,
+    sources: 0,
+    curve: new Array<number>(CURVE_BUCKETS).fill(0),
+    spentCents: 0,
+    taken: new Set(),
+  };
 }
 
 function affordable(st: BuildState, c: Candidate): boolean {
@@ -320,6 +357,7 @@ function underRoleMax(st: BuildState, c: Candidate): boolean {
 function take(st: BuildState, c: Candidate): void {
   st.taken.add(c.card.oid);
   if (!c.land) for (const r of c.roles) st.roleCounts[r] += 1;
+  if (c.source) st.sources += 1;
   if (!c.land) st.curve[c.bucket] = (st.curve[c.bucket] ?? 0) + 1;
   if (!c.owned && c.eur !== null) st.spentCents += Math.round(c.eur * 100);
 }
@@ -380,6 +418,8 @@ function collectCandidates(
       makes,
       tapped: land && entersTapped(card),
       power,
+      // A card whose text is not known keeps the benefit of the doubt, as cleanRoles gives it.
+      source: !land && roles.includes("ramp") && (card.text === "" || lastingSource(card, roles)),
       score,
       tie,
     };
@@ -487,17 +527,21 @@ function pickCombos(
   }
 }
 
-/** Step 1: role minimums. */
+/**
+ * Step 1: role minimums. The ramp minimum is filled with mana sources only (T-152): Tagger tags recursion and
+ * flip cards ramp (Sun Titan, Carmen, Legion's Landing), which make no mana, and took the slots of Talismans.
+ */
 function pickRoles(st: BuildState, nonlands: readonly Candidate[], slots: number, picks: BuildPick[]): void {
   for (const role of BUILD_ROLES) {
     if (!st.hasData[role]) continue;
     const { min } = st.targets.roles[role];
+    const count = (): number => (role === "ramp" ? st.sources : st.roleCounts[role]);
     for (const c of nonlands) {
-      if (st.roleCounts[role] >= min || picks.length >= slots) break;
-      if (st.taken.has(c.card.oid) || !c.roles.includes(role)) continue;
+      if (count() >= min || picks.length >= slots) break;
+      if (st.taken.has(c.card.oid) || !c.roles.includes(role) || (role === "ramp" && !c.source)) continue;
       if (!affordable(st, c) || !underRoleMax(st, c)) continue;
       take(st, c);
-      const lead = `${roleLabel(role)[0]?.toUpperCase()}${roleLabel(role).slice(1)}, ${st.roleCounts[role]} of ${min}.`;
+      const lead = `${roleLabel(role)[0]?.toUpperCase()}${roleLabel(role).slice(1)}, ${count()} of ${min}.`;
       picks.push(toPick(c, "role", lead));
     }
   }
@@ -634,42 +678,49 @@ export function buildDeck(
   const cfg = resolveOptions(opts);
   const identity = combinedColourIdentity(cmds);
   const slots = Math.max(0, DECK_SIZE - cmds.length);
-  const t = easeTargets(resolveTargets(targets, slots), targets, budgetEase(cfg.budgetEur));
-  const cardMap = toCardMap(cards);
+  const facts = factsOf(cards);
+  const cardMap = facts.map;
   const hasData = rolesWithData(roles, cfg.roleTags);
-  const candidates = collectCandidates(
-    cmds,
-    identity,
-    ownedOids(collection),
-    cardMap,
-    mergeEdhrec(cmds, edhrec),
-    roleIndex(roles, cfg.roleTags),
-    cfg,
-  );
-  const st: BuildState = {
-    cfg,
-    targets: t,
-    hasData,
-    roleCounts: Object.fromEntries(BUILD_ROLES.map((r) => [r, 0])) as Record<BuildRole, number>,
-    curve: new Array<number>(CURVE_BUCKETS).fill(0),
-    spentCents: 0,
-    taken: new Set(),
+  const owned = ownedOids(collection);
+  const list = mergeEdhrec(cmds, edhrec);
+  const rolesOf = roleIndex(roles, cfg.roleTags);
+  const plain = resolveTargets(targets, slots);
+  const nonlandSlots = slots - plain.lands;
+  const spells = (c: Config, tt: ResolvedTargets) => {
+    const candidates = collectCandidates(cmds, identity, owned, cardMap, list, rolesOf, c);
+    const st = newState(c, tt, hasData);
+    const nonlandCands = candidates.filter((x) => !x.land);
+    const picks: BuildPick[] = [];
+    pickCombos(st, nonlandCands, nonlandSlots, cmds, picks);
+    pickRoles(st, nonlandCands, nonlandSlots, picks);
+    pickFill(st, nonlandCands, nonlandSlots, picks);
+    // Slots still open would go to basic lands: a playable card over a role cap is better.
+    const overCaps = pickFill(st, nonlandCands, nonlandSlots, picks, true);
+    return { candidates, st, picks, overCaps };
   };
+  let t = easeTargets(plain, targets, budgetEase(cfg.budgetEur));
+  // T-152: a bigger budget plays no fewer mana sources than a build at EASE_FROM_EUR, the last budget that
+  // builds as before (an eased price penalty let dear spells push cheap ramp out, so 2000 EUR decks were
+  // slower in the goldfish than 200 EUR ones), less RAMP_FLOOR_SLACK (one source may go for a better spell) and
+  // at most RAMP_FLOOR_EXTRA above the base minimum: past that, the 100 EUR count is an artefact of its budget,
+  // not what the deck needs. The caller's own ramp minimum stands. On the six report decks it binds only Meren's.
+  if (cfg.budgetEur > EASE_FROM_EUR && hasData.ramp && targets.roles?.ramp?.min === undefined) {
+    const probe = spells(resolveOptions({ ...opts, budgetEur: EASE_FROM_EUR }), plain);
+    const floor = Math.min(
+      t.roles.ramp.max,
+      plain.roles.ramp.min + RAMP_FLOOR_EXTRA,
+      probe.st.sources - RAMP_FLOOR_SLACK,
+    );
+    if (floor > t.roles.ramp.min) t = { ...t, roles: { ...t.roles, ramp: { ...t.roles.ramp, min: floor } } };
+  }
+  const { candidates, st, picks: nonlandPicks, overCaps } = spells(cfg, t);
   const landCands = candidates.filter((c) => c.land);
   const nonlandCands = candidates.filter((c) => !c.land);
-
-  const nonlandSlots = slots - t.lands;
-  const nonlandPicks: BuildPick[] = [];
-  pickCombos(st, nonlandCands, nonlandSlots, cmds, nonlandPicks);
-  pickRoles(st, nonlandCands, nonlandSlots, nonlandPicks);
-  pickFill(st, nonlandCands, nonlandSlots, nonlandPicks);
-  // Slots still open would go to basic lands: a playable card over a role cap is better.
-  const overCaps = pickFill(st, nonlandCands, nonlandSlots, nonlandPicks, true);
   const landPicks: BuildPick[] = [];
   const searchers = [...cmds, ...nonlandPicks.map((p) => p.card)].filter(searchesForBasic).length;
   pickLands(st, landCands, identity, landPicks, searchers);
 
-  const basicsByColour = findBasics(cardMap.values());
+  const basicsByColour = facts.basics;
   const hasBasic =
     basicsByColour.has("C") || COLOUR_ORDER.some((c) => identity.includes(c) && basicsByColour.has(c));
   const extra: Shortfall[] = [];

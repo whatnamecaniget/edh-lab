@@ -19,7 +19,7 @@ import {
 import type { CompactCard } from "../../src/card.ts";
 import { isLand } from "../../src/card-helpers.ts";
 import type { ComboInput, EdhrecInput, OwnedCard, RolesInput } from "../../src/rank/types.ts";
-import { alwaysTapped } from "../../src/upgrade/swaps.ts";
+import { alwaysTapped, THEME_MARGIN, THEME_TOP } from "../../src/upgrade/swaps.ts";
 import { basics, commander, mk, own } from "./fixtures.ts";
 
 const zethi = commander("Zethi, Arcane Blademaster", "WU", {
@@ -30,7 +30,7 @@ const rhystic = { ...mk({ name: "Rhystic Study", ci: "U", type: "Enchantment", e
 const vault = { ...mk({ name: "Mana Vault", ci: "", type: "Artifact", eur: 61.85, mv: 1 }), gc: true };
 const vampiric = { ...mk({ name: "Vampiric Tutor", ci: "B", type: "Instant", eur: 40.57 }), gc: true };
 const crypt = mk({ name: "Mana Crypt", ci: "", type: "Artifact", eur: 34.86, legality: "banned" });
-const pricey = mk({ name: "Pricey Staple", ci: "U", type: "Instant", eur: 20 });
+const pricey = mk({ name: "Pricey Staple", ci: "U", type: "Instant", eur: 8 });
 const fringe = mk({ name: "Fringe Pick", ci: "W", type: "Instant", eur: 0.5 });
 /** 100 cheap spells for the page, inclusion falling from 60 % to 11 %. */
 const page: CompactCard[] = Array.from({ length: 100 }, (_, i) =>
@@ -54,16 +54,16 @@ const world: CompactCard[] = [
   ...page,
   ...basics(),
 ];
-const pageOf = (tpInclusion = 22.8): EdhrecInput => ({
+const pageOf = (tpInclusion = 22.8, synergy = 0.05, fringeInclusion = 7): EdhrecInput => ({
   commanders: {
     [zethi.oid]: {
       deckCount: 1000,
       themes: [],
       cards: [
-        ...page.map((c, i) => [c.oid, 60 - i * 0.5, 0.05] as const),
+        ...page.map((c, i) => [c.oid, 60 - i * 0.5, synergy] as const),
         [tp.oid, tpInclusion, 0.078],
         [pricey.oid, 55, 0.2],
-        [fringe.oid, 7, 0.8],
+        [fringe.oid, fringeInclusion, 0.8],
       ],
     },
   },
@@ -119,8 +119,9 @@ describe("T-149: the power card list", () => {
   it("CR 903.4 / 903.5c: offers only cards inside the colour identity, and never a banned card", () => {
     const found = powerCardsFor(world, "WU").map((c) => c.name);
     expect(found).toContain("Rhystic Study");
-    expect(found).toContain("Mana Vault");
     expect(found).toContain("Teferi's Protection");
+    // T-152: fast mana that costs life, a card or later turns is no power card (T-157's Forge games).
+    expect(found).not.toContain("Mana Vault");
     expect(found).not.toContain("Vampiric Tutor");
     expect(found).not.toContain("Mana Crypt");
     expect(powerCardsFor(world, "B").map((c) => c.name)).toContain("Vampiric Tutor");
@@ -182,14 +183,24 @@ describe("T-149: the budget eases the limits", () => {
     }
   });
 
-  it("the price penalty eases: the foundation buys a 20 EUR staple with 2000 EUR, not with 100", () => {
+  it("the price penalty eases: the foundation buys an 8 EUR staple with 500 EUR, not with 100", () => {
     expect(has(foundation(100), pricey)).toBe(false);
-    expect(has(foundation(2000), pricey)).toBe(true);
+    expect(has(foundation(500), pricey)).toBe(true);
   });
 
-  it("the 10 % inclusion floor eases: a 7 % card with strong synergy is bought only with a big budget", () => {
-    expect(has(foundation(100), fringe)).toBe(false);
-    expect(has(foundation(2000), fringe)).toBe(true);
+  it("the 10 % inclusion floor eases: an 8 % card with strong synergy is bought only with a big budget", () => {
+    const e = pageOf(22.8, 0.05, 8);
+    expect(has(build(100, { edhrec: e, combos: [], upgrades: false }), fringe)).toBe(false);
+    expect(has(build(500, { edhrec: e, combos: [], upgrades: false }), fringe)).toBe(true);
+  });
+
+  it("T-152: the foundation's price penalty and inclusion floor hold at their 500 EUR level", () => {
+    const at500 = foundation(500).picks.map((p) => [p.card.oid, p.qty]);
+    for (const b of [1000, 2000, 5000])
+      expect(
+        foundation(b).picks.map((p) => [p.card.oid, p.qty]),
+        `${b}`,
+      ).toEqual(at500);
   });
 
   it("budgets up to 100 EUR build the foundation as before: stage 2 only spends what it leaves", () => {
@@ -226,12 +237,16 @@ describe("T-149: power cards", () => {
     expect(has(deck, rhystic)).toBe(true);
   });
 
+  // Page cards with no synergy: no theme to keep, so power cards replace the weakest of them.
+  const plainPage = pageOf(22.8, 0);
+
   it("a big budget buys power cards off the EDHREC page, each as an upgrade that says what it replaces and why", () => {
-    const deck = build(2000);
+    const deck = build(2000, { edhrec: plainPage });
     expect(deck.validation.ok).toBe(true);
     expect(deck.buys.totalEur).toBeLessThanOrEqual(2000);
     expect(has(deck, rhystic)).toBe(true);
-    expect(has(deck, vault)).toBe(true);
+    // T-152: Mana Vault is not bought for being fast; the page does not play it.
+    expect(has(deck, vault)).toBe(false);
     expect(has(deck, vampiric)).toBe(false);
     expect((deck.upgrades ?? []).length).toBeGreaterThan(0);
     for (const u of deck.upgrades ?? []) {
@@ -244,6 +259,18 @@ describe("T-149: power cards", () => {
       expect(pick?.reason).toContain(`Replaces ${u.replaces.name}`);
     }
     expect((deck.upgrades ?? []).map((u) => u.card.name)).toContain("Rhystic Study");
+  });
+
+  it("T-152: a power card replaces a core theme card (the page's THEME_TOP) only when clearly better by THEME_MARGIN", () => {
+    // Every page card has synergy 0.05: all are theme cards, the 40 with the most synergy (ties by oracle id) the core.
+    const ranked = [fringe, pricey, tp, ...[...page].sort((a, b) => (a.oid < b.oid ? -1 : 1))];
+    const core = new Set(ranked.slice(0, THEME_TOP).map((c) => c.oid));
+    const deck = build(2000);
+    const ups = deck.upgrades ?? [];
+    expect(ups.map((u) => u.card.name)).toContain("Rhystic Study");
+    for (const u of ups)
+      if (core.has(u.replaces.oid) && !core.has(u.card.oid))
+        expect(u.gain, u.card.name).toBeGreaterThanOrEqual(0.1 + THEME_MARGIN - 1e-9);
   });
 
   it("small budgets get no upgrades; unspent money is said to be unspent", () => {
@@ -260,7 +287,9 @@ describe("T-149: power cards", () => {
     expect(b.combos).toBe(1);
     expect(b.bracket).toBeGreaterThanOrEqual(3);
     expect(deckBracket(build(0), combos).combos).toBe(0);
-    expect(deckBracket(build(2000), combos).gameChangers).toBeGreaterThan(b.gameChangers);
+    expect(deckBracket(build(2000, { edhrec: plainPage }), combos).gameChangers).toBeGreaterThan(
+      b.gameChangers,
+    );
   });
 });
 

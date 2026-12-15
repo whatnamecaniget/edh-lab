@@ -6,7 +6,7 @@
  * it is protected like any other lasting mana source. Real Oracle texts (Scryfall data, December 2026).
  */
 import { describe, expect, it } from "vitest";
-import { lastingSource, manaKind } from "../../src/build/mana.ts";
+import { lastingSource, manaKind, manaPace, nonUntappingRock } from "../../src/build/mana.ts";
 import { cleanRoles } from "../../src/build/targets.ts";
 import type { CompactCard } from "../../src/card.ts";
 import { mk } from "./fixtures.ts";
@@ -207,13 +207,17 @@ const CARDS: Readonly<Record<string, CompactCard>> = {
     "B",
     "{T}, Sacrifice two other creatures: Any number of target players each lose 2 life and sacrifice a creature of their choice. You add {B}{B} and draw a card. (Activate only as an instant.)",
   ),
-  "Smothering Tithe": real(
-    "Smothering Tithe",
-    "{3}{W}",
-    "Enchantment",
-    "W",
-    "Whenever an opponent draws a card, that player may pay {2}. If the player doesn't, you create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
-  ),
+  // The real oracle id: the goldfish's hand model (sim/models.ts) is keyed on it.
+  "Smothering Tithe": {
+    ...real(
+      "Smothering Tithe",
+      "{3}{W}",
+      "Enchantment",
+      "W",
+      "Whenever an opponent draws a card, that player may pay {2}. If the player doesn't, you create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+    ),
+    oid: "153376c9-dffd-458c-8ce3-a4c8269bc4e9",
+  },
   "Storm-Kiln Artist": real(
     "Storm-Kiln Artist",
     "{3}{R}",
@@ -351,6 +355,85 @@ const CARDS: Readonly<Record<string, CompactCard>> = {
     "W",
     "Vigilance\nWhenever this creature enters or attacks, you may return target permanent card with mana value 3 or less from your graveyard to the battlefield.",
   ),
+  // The real oracle id: the goldfish's hand model (sim/models.ts) is keyed on it.
+  "Tireless Provisioner": {
+    ...real(
+      "Tireless Provisioner",
+      "{2}{G}",
+      "Creature — Elf Scout",
+      "G",
+      'Landfall — Whenever a land you control enters, create a Food token or a Treasure token. (Food is an artifact with "{2}, {T}, Sacrifice this token: You gain 3 life." Treasure is an artifact with "{T}, Sacrifice this token: Add one mana of any color.")',
+    ),
+    oid: "ab8d5f5c-1976-4f77-8ed2-8d28ee666741",
+  },
+  // The real oracle id: the goldfish's hand model (sim/models.ts) is keyed on it.
+  "Black Market Connections": {
+    ...real(
+      "Black Market Connections",
+      "{2}{B}",
+      "Enchantment",
+      "B",
+      "At the beginning of your first main phase, choose one or more —\n• Sell Contraband — Create a Treasure token. You lose 1 life.\n• Buy Information — Draw a card. You lose 2 life.\n• Hire a Mercenary — Create a 3/2 colorless Shapeshifter creature token with changeling. You lose 3 life. (It is every creature type.)",
+    ),
+    oid: "d2664f28-49e1-46f8-a863-b217e961a57c",
+  },
+  "Galazeth Prismari": real(
+    "Galazeth Prismari",
+    "{2}{U}{R}",
+    "Legendary Creature — Elder Dragon",
+    "UR",
+    'Flying\nWhen Galazeth Prismari enters, create a Treasure token.\nArtifacts you control have "{T}: Add one mana of any color. Spend this mana only to cast an instant or sorcery spell."',
+  ),
+  "Bootleggers' Stash": real(
+    "Bootleggers' Stash",
+    "{5}{G}",
+    "Artifact",
+    "G",
+    'Lands you control have "{T}: Create a Treasure token."',
+  ),
+  "Grim Monolith": real(
+    "Grim Monolith",
+    "{2}",
+    "Artifact",
+    "",
+    "This artifact doesn't untap during your untap step.\n{T}: Add {C}{C}{C}.\n{4}: Untap this artifact.",
+  ),
+  "Talisman of Dominance": real(
+    "Talisman of Dominance",
+    "{2}",
+    "Artifact",
+    "UB",
+    "{T}: Add {C}.\n{T}: Add {U} or {B}. This artifact deals 1 damage to you.",
+  ),
+  "Birds of Paradise": real(
+    "Birds of Paradise",
+    "{G}",
+    "Creature — Bird",
+    "G",
+    "Flying\n{T}: Add one mana of any color.",
+  ),
+  "Fire Diamond": real("Fire Diamond", "{2}", "Artifact", "R", "This artifact enters tapped.\n{T}: Add {R}."),
+  "Chrome Mox": real(
+    "Chrome Mox",
+    "{0}",
+    "Artifact",
+    "",
+    "Imprint — When this artifact enters, you may exile a nonartifact, nonland card from your hand.\n{T}: Add one mana of any of the exiled card's colors.",
+  ),
+  "Mana Echoes": real(
+    "Mana Echoes",
+    "{2}{R}{R}",
+    "Enchantment",
+    "R",
+    "Whenever a creature enters, you may add an amount of {C} equal to the number of creatures you control that share a creature type with it.",
+  ),
+  "Nature's Lore": real(
+    "Nature's Lore",
+    "{1}{G}",
+    "Sorcery",
+    "G",
+    "Search your library for a Forest card, put that card onto the battlefield, then shuffle.",
+  ),
 };
 
 const cards = (names: readonly string[]): CompactCard[] =>
@@ -395,8 +478,9 @@ const NOT_LASTING = [
   "Phyrexian Altar",
   "Skirk Prospector",
   "Priest of Forgotten Gods",
-  "Smothering Tithe",
   "Storm-Kiln Artist",
+  "Galazeth Prismari",
+  "Bootleggers' Stash",
   "Big Score",
   "Awakening Zone",
   "Curse of Opulence",
@@ -407,7 +491,6 @@ const NOT_LASTING = [
   "Lotus Petal",
   "Elvish Spirit Guide",
   "Lion's Eye Diamond",
-  "Basalt Monolith",
   "Outcaster Trailblazer",
   "Path to Exile",
   "Settle the Wreckage",
@@ -441,13 +524,13 @@ describe("the ramp role (T-149)", () => {
     }
   });
 
-  it("CR 605.1a: rocks, fast mana and land ramp keep it", () => {
+  it("CR 605.1a: rocks, land ramp and Mana Vault keep it", () => {
     const [sol, signet, vault, cultivate] = cards(["Sol Ring", "Arcane Signet", "Mana Vault", "Cultivate"]);
     for (const c of [sol, signet, cultivate] as CompactCard[]) {
       expect(manaKind(c), c.name).toBe("lasting");
       expect(lastingSource(c, ["ramp"]), c.name).toBe(true);
     }
-    // Mana Vault does not untap for free: mana once, but fast mana on the power list.
+    // Paying {4} to untap it makes no mana: mana once, but a real turn of acceleration (T-152).
     expect(manaKind(vault as CompactCard)).toBe("burst");
     expect(cleanRoles(["ramp"], false, vault)).toEqual(["ramp"]);
   });
@@ -464,5 +547,49 @@ describe("the ramp role (T-149)", () => {
     const [bauble, path] = cards(["Wayfarer's Bauble", "Path to Exile"]);
     expect(cleanRoles(["ramp", "tutor"], false, bauble)).toEqual(["ramp"]);
     expect(cleanRoles(["ramp", "tutor", "removal"], false, path)).toEqual(["removal"]);
+  });
+});
+
+describe("T-152: repeating Treasure makers, monoliths and how soon a source makes mana", () => {
+  it("CR 111.10a, 605.1a: a card the goldfish plays as a Treasure every turn is lasting ramp (Smothering Tithe, Tireless Provisioner, Black Market Connections)", () => {
+    for (const c of cards(["Smothering Tithe", "Tireless Provisioner", "Black Market Connections"])) {
+      expect(manaKind(c), c.name).toBe("lasting");
+      expect(cleanRoles(["ramp", "draw"], false, c), c.name).toEqual(["ramp", "draw"]);
+      expect(lastingSource(c, ["ramp"]), c.name).toBe(true);
+    }
+  });
+
+  it("CR 111.10a: Treasure made once, or a land's mana turned into a Treasure, is no ramp (Galazeth Prismari, Bootleggers' Stash)", () => {
+    for (const c of cards(["Galazeth Prismari", "Bootleggers' Stash"])) {
+      expect(manaKind(c), c.name).toBe("burst");
+      expect(cleanRoles(["ramp"], false, c), c.name).toEqual([]);
+    }
+  });
+
+  it("a rock that does not untap (Grim and Basalt Monolith, Mana Vault) keeps the ramp role but is no lasting source", () => {
+    for (const c of cards(["Grim Monolith", "Basalt Monolith", "Mana Vault"])) {
+      expect(manaKind(c), c.name).toBe("burst");
+      expect(nonUntappingRock(c), c.name).toBe(true);
+      expect(cleanRoles(["ramp", "draw"], false, c), c.name).toEqual(["ramp", "draw"]);
+      expect(lastingSource(c, ["ramp"]), c.name).toBe(false);
+    }
+    for (const c of cards(["Lotus Petal", "Sol Ring", "Dark Ritual"]))
+      expect(nonUntappingRock(c), c.name).toBe(false);
+  });
+
+  it("CR 302.6, 614.1d: an untapped rock or land is quicker than a dork or a rock that enters tapped; a mox the goldfish cannot play is 0", () => {
+    const pace = (n: string): number => manaPace(cards([n])[0] as CompactCard);
+    expect(pace("Talisman of Dominance")).toBe(2);
+    expect(pace("Sol Ring")).toBe(2);
+    expect(pace("Nature's Lore")).toBe(2);
+    // CR 302.6: a creature can't tap for mana the turn it comes under your control.
+    expect(pace("Birds of Paradise")).toBe(1);
+    // CR 614.1d: "This artifact enters tapped."
+    expect(pace("Fire Diamond")).toBe(1);
+    // Cultivate's land enters tapped.
+    expect(pace("Cultivate")).toBe(1);
+    expect(pace("Smothering Tithe")).toBe(1);
+    for (const n of ["Chrome Mox", "Mana Echoes", "Priest of Titania", "Mana Vault", "Sun Titan"])
+      expect(pace(n), n).toBe(0);
   });
 });

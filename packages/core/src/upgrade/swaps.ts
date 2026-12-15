@@ -24,7 +24,8 @@
  * Fetchlands count the colours they can fetch. At most MAX_TAPPED_LANDS lands that always enter tapped.
  *
  * Power mode (T-149, opt-in): power cards (build/power.ts) are worth at least POWER_QUALITY while their
- * roles are under their maximums, and never leave the deck; a lasting mana source leaves only for another
+ * roles are under their maximums, and never leave the deck; a lasting mana source (and one the goldfish plays,
+ * for one as quick, T-152) leaves only for another
  * one. A swap needs the same gain (minGain) at any price: price only limits what fits the budget (T-154).
  * With the expensive view (T-154, upgrade/expensive.ts), a card's inclusion is lifted toward what the most
  * expensive decks of the commander play (`Listed.lift`), for the cards in the deck as for those coming in.
@@ -32,7 +33,7 @@
  * gains COMBO_BONUS, and a card in a complete combo is worth COMBO_BONUS more (what cutting it would lose).
  */
 import { COMBO_BONUS, type ComboLink } from "../build/combos.ts";
-import { lastingSource } from "../build/mana.ts";
+import { lastingSource, manaPace } from "../build/mana.ts";
 import { isPowerCard } from "../build/power.ts";
 import { landColours, manaPips } from "../build/stats.ts";
 import type { BuildPick, BuildRole, BuiltDeck } from "../build/types.ts";
@@ -58,12 +59,21 @@ export const MAX_COLOURLESS_LANDS = 4;
 /** Most lands that always enter tapped (CR 614.1d) a land swap leaves in the deck. */
 export const MAX_TAPPED_LANDS = 4;
 /**
- * Power mode (T-154, the T-152 theme concern): a nonland card with at least this synergy on the commander's
- * own page is a theme card. Theme cards leave for cards that are not only while the deck keeps THEME_KEEP of
- * the theme cards it had, so money buys staples around the theme, not instead of it.
+ * Power mode (T-154, T-152): a nonland card with at least this synergy on the commander's own page is a theme
+ * card. Theme cards leave for cards that are not only while the deck keeps THEME_KEEP of the theme cards it had,
+ * so money buys staples around the theme, not instead of it. T-152: all of them (at 0.8, Atraxa's 2000 EUR deck
+ * traded eight infect cards for tutors and tax engines); a theme card may still leave for another theme card.
  */
 export const THEME_SYNERGY = 0.05;
 export const THEME_KEEP = 0.8;
+/**
+ * Power mode (T-152): the core of the theme, the THEME_TOP nonland cards with the most synergy on the commander's
+ * own page (THEME_SYNERGY or more). A card outside the core replaces a core card only when its gain clears minGain
+ * by THEME_MARGIN as well, at any price. Relative to the page, so it holds a theme whose cards have modest synergy
+ * (Atraxa's infect cards, 0.08 to 0.14, ranks 15 to 41 on its page) and frees typal decks' 0.06 fillers.
+ */
+export const THEME_TOP = 40;
+export const THEME_MARGIN = 0.15;
 
 /** A theme card: a nonland card with THEME_SYNERGY or more on the commander's own page. */
 export const isTheme = (listed: Listed | undefined, land: boolean): boolean =>
@@ -136,6 +146,8 @@ export interface InCard {
   phrase?: string;
   /** A lasting mana source (build/mana.ts lastingSource), unread ramp cards included. */
   lasting: boolean;
+  /** How soon it makes mana in the goldfish (build/mana.ts manaPace): 0 not a source it plays. */
+  pace: number;
   /** A theme card (isTheme). */
   theme: boolean;
   /** Power mode, premium buys: cheaper buys that do the same job (sameJob), best quality first. */
@@ -157,6 +169,8 @@ export interface OutCard {
   searches: boolean;
   /** A lasting mana source (build/mana.ts lastingSource): in power mode it leaves only for another one. */
   lasting: boolean;
+  /** How soon it makes mana in the goldfish (manaPace): in power mode it leaves only for one as quick. */
+  pace: number;
   /** A land that always enters tapped (see alwaysTapped). */
   tapped: boolean;
   /** A theme card (isTheme). */
@@ -194,6 +208,8 @@ export interface Engine {
   power: boolean;
   /** Power mode: fewest theme cards the deck keeps (THEME_KEEP of those it had, rounded up); 0 otherwise. */
   themeFloor: number;
+  /** Power mode: the core theme cards (THEME_TOP), by oracle id; empty otherwise. */
+  coreTheme: ReadonlySet<string>;
   /** Power mode: buys (not owned cards) per role, cheapest first, for the premium rule (premiumAllowed). */
   roleBuys?: ReadonlyMap<BuildRole, readonly InCard[]>;
   /** Combos by piece (empty without combo data). */
@@ -388,6 +404,8 @@ export function startState(
     minGain: number;
     power?: boolean;
     links?: ReadonlyMap<string, readonly ComboLink[]>;
+    /** Power mode: the core theme cards (see THEME_TOP). */
+    coreTheme?: ReadonlySet<string>;
   },
 ): { engine: Engine; state: DeckState } {
   const identity = deck.colourIdentity;
@@ -455,6 +473,7 @@ export function startState(
       minBasics: Math.max(MIN_BASICS, Math.ceil(BASIC_SHARE * deck.targets.lands)),
       power: opts.power === true,
       themeFloor: opts.power === true ? Math.ceil(THEME_KEEP * st.theme - 1e-9) : 0,
+      coreTheme: opts.power === true ? (opts.coreTheme ?? new Set()) : new Set(),
       links: opts.links ?? new Map(),
       commanders: new Set(deck.commanders.map((c) => c.oid)),
       startIn: new Set(deck.picks.map((p) => p.card.oid)),
@@ -484,6 +503,7 @@ function toOut(
     mask: colourBits(makes),
     searches: searchesForBasic(p.card),
     lasting: lastingSource(p.card, p.roles),
+    pace: manaPace(p.card),
     tapped: land && alwaysTapped(p.card),
     theme: isTheme(l, land),
   };
@@ -703,8 +723,25 @@ function gainUpper(c: InCard, outs: Outs, st: DeckState, eng: Engine): number {
   return weakest ? inUpper(c, st, eng) - weakest.worth : Number.NEGATIVE_INFINITY;
 }
 
-/** Best card to leave for `c` (every card that can leave is weighed), or undefined when nothing can. */
-function pairFor(c: InCard, outs: Outs, st: DeckState, eng: Engine): Pair | undefined {
+/**
+ * Power-mode rules that keep a card in the deck on purpose (T-152), named when money stays unspent:
+ * "theme": a theme card leaves only for another (THEME_KEEP); "mana": a mana source the goldfish plays leaves
+ * only for one at least as quick (manaPace).
+ */
+export type HoldRule = "theme" | "mana";
+const NO_RULES: ReadonlySet<HoldRule> = new Set();
+
+/**
+ * Best card to leave for `c` (every card that can leave is weighed), or undefined when nothing can. `ignore`
+ * lifts power-mode rules, only to tell what they hold back (heldBack).
+ */
+function pairFor(
+  c: InCard,
+  outs: Outs,
+  st: DeckState,
+  eng: Engine,
+  ignore: ReadonlySet<HoldRule> = NO_RULES,
+): Pair | undefined {
   let best: Pair | undefined;
   if (!c.land) {
     const upper = inUpper(c, st, eng);
@@ -712,11 +749,18 @@ function pairFor(c: InCard, outs: Outs, st: DeckState, eng: Engine): Pair | unde
       // Outs are weakest first: once even the best case cannot win, nothing later can.
       if (best && upper - o.worth <= best.gain) break;
       if (!basicsSound(st, eng, o.out.basic ? 1 : 0, searchDelta(c, o.out))) continue;
-      // Power mode: a lasting mana source leaves only for another one (fast mana adds to ramp).
+      // Power mode: a lasting mana source leaves only for another one, and one the goldfish plays only for one
+      // at least as quick (T-152: a Talisman is not traded for a mox, Mana Echoes or a dork; the deck stays as
+      // fast as the goldfish measured it).
       if (eng.power && o.out.lasting && !c.lasting) continue;
-      // Power mode: a theme card leaves for a card off the theme only above the theme floor.
-      if (o.out.theme && !c.theme && st.theme - 1 < eng.themeFloor) continue;
+      if (eng.power && o.out.pace > c.pace && !ignore.has("mana")) continue;
+      // Power mode: a theme card leaves for a card off the theme only above the theme floor (THEME_KEEP), and a
+      // core theme card only for a clearly better card (THEME_MARGIN on top of minGain, T-152).
+      if (o.out.theme && !c.theme && st.theme - 1 < eng.themeFloor && !ignore.has("theme")) continue;
       const gain = inWorth(c, o.out, st, eng) - o.worth;
+      if (!ignore.has("theme") && eng.coreTheme.has(o.out.card.oid) && !eng.coreTheme.has(c.card.oid)) {
+        if (gain < c.need + THEME_MARGIN) continue;
+      }
       if (!best || gain > best.gain) best = { out: o.out, gain, spare: o.spare };
     }
     return best;
@@ -790,7 +834,9 @@ export function bestSwap(
 
 /**
  * The cheapest swap with a gain of at least minGain (ties: higher gain, then name) that `valid` accepts.
- * `byPrice` must be sorted by eur, then name; the scan stops at the first price that has one.
+ * `byPrice` must be sorted by eur, then name; the scan stops at the first price that has one. With `maxEur`
+ * it also stops at cards dearer than that (T-152, speed): "beyond" means none up to `maxEur` and some left
+ * unseen, so the answer is the same for a larger `maxEur` only after scanning on.
  */
 export function cheapestSwap(
   st: DeckState,
@@ -798,11 +844,13 @@ export function cheapestSwap(
   byPrice: readonly InCard[],
   allow: (c: InCard) => boolean,
   valid: (c: InCard, o: OutCard) => boolean,
-): Swap | undefined {
+  maxEur = Number.POSITIVE_INFINITY,
+): Swap | "beyond" | undefined {
   const outs = outsNow(st, eng);
   let best: { c: InCard; p: Pair } | undefined;
   for (const c of byPrice) {
     if (best && c.eur > best.c.eur) break;
+    if (!best && c.eur > maxEur) return "beyond";
     if (st.added.has(c.card.oid) || !allow(c)) continue;
     const upper = gainUpper(c, outs, st, eng);
     if (upper < c.need || (best && upper <= best.p.gain)) continue;
@@ -879,6 +927,36 @@ export function worthwhile(
     if (p && p.gain >= c.need) found.push({ c, out: p.out, gain: p.gain });
   }
   return found;
+}
+
+/**
+ * Power mode: cards `allow` lets in that would be worth buying now if a HoldRule did not keep the card they
+ * would replace, with the rule that holds each back ("theme" when lifting it alone is enough), best gain first.
+ * For the sentence that says why money stays unspent.
+ */
+export function heldBack(
+  st: DeckState,
+  eng: Engine,
+  cands: readonly InCard[],
+  allow: (c: InCard) => boolean,
+): { c: InCard; out: OutCard; gain: number; rule: HoldRule }[] {
+  if (!eng.power) return [];
+  const outs = outsNow(st, eng);
+  const both: ReadonlySet<HoldRule> = new Set(["theme", "mana"]);
+  const theme: ReadonlySet<HoldRule> = new Set(["theme"]);
+  const found: { c: InCard; out: OutCard; gain: number; rule: HoldRule }[] = [];
+  for (const c of cands) {
+    if (c.land || st.added.has(c.card.oid) || !allow(c) || gainUpper(c, outs, st, eng) < c.need) continue;
+    if (!premiumAllowed(c, st, eng)) continue;
+    const now = pairFor(c, outs, st, eng);
+    if (now && now.gain >= c.need) continue;
+    const lifted = pairFor(c, outs, st, eng, both);
+    if (!lifted || lifted.gain < c.need) continue;
+    const byTheme = pairFor(c, outs, st, eng, theme);
+    const rule: HoldRule = byTheme && byTheme.gain >= c.need ? "theme" : "mana";
+    found.push({ c, out: lifted.out, gain: lifted.gain, rule });
+  }
+  return found.sort((a, b) => b.gain - a.gain || byName(a.c.card, b.c.card));
 }
 
 const round = (x: number, d: number): number => Math.round(x * 10 ** d) / 10 ** d;
