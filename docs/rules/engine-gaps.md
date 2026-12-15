@@ -78,7 +78,11 @@ Engine hooks added (all additive): `TriggerEvent` kinds `discard`, `search`, `ta
 | Combat | Additional combat phases opened a manual window                                                                                         | "After this [main] phase, there is an additional combat phase [followed by an additional main phase]" adds the phases (CR 500.8; the extra main is postcombat, 505.1a): Relentless Assault, Aggravated Assault, Seize the Day, Aurelia. `GameState.combats` logs each combat of the turn and its attackers: "Untap all creatures that attacked this turn" (Relentless Assault) and "attacks for the first time each turn" (Aurelia; it silently never triggered before) read it                                                                                                                                                                                                   |
 | Copies | Copying a spell (Fork) opened a manual window; storm was ignored                                                                        | "Copy target instant or sorcery spell" (Twincast, Reverberate, Fork with its colour, Dualcaster Mage) puts a copy on the stack (CR 707.10) with the original's choices; storm (702.40a) is the engine's own cast trigger, copying the spell once per spell cast before it this turn (even if the spell has left the stack). "You may choose new targets for the copy" is a `triggerTargets` decision with `copy: true` and the `current` targets, which may be kept even if illegal (707.10c). A copy has no card (`StackDetail.copy`): countered or moved, it ceases to exist (707.10a)                                                                                          |
 
-Verification (2026-12-15): see "Verification" below the open gaps.
+Verification (2026-12-15, rebased on T-182a's second review): `ENGINE_FUZZ=100 ENGINE_FUZZ_TURNS=120` green (100 games
+won, 0 refusals); `EFFECTS_FUZZ=30` green, 27 233 steps, 4 687 resolutions, **59.4% automated** (58.3% before; the bot now
+also casts for alternative costs). A new fuzz with decks built from these cards (`effects/costs-fuzz.test.ts`,
+`COSTS_FUZZ=10`) is green; in 10 such games the engine cast 44 spells for alternative costs, evoked and sacrificed 12
+permanents, delved 9 times, made 15 copies and added 21 combat phases.
 
 Engine hooks added (all additive): intent fields `castSpell.exile` and `castSpell.delve`; `CastHint.alternatives`
 (`AlternativeCostHint`); `StackDetail.alternative`, `.copy`, `.colours`; `triggerTargets` decision fields `copy` and
