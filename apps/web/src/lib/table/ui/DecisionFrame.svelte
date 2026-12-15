@@ -1,6 +1,7 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
 import Card from "$lib/components/Card.svelte";
+import RulesText from "./RulesText.svelte";
 
 /**
  * The frame of a decision screen (T-184): a modal sheet wider than the small dialog, with the card that asks
@@ -56,7 +57,7 @@ $effect(() => {
 				{#if kicker || cr}
 					<p class="kicker">{#if kicker}<span>{kicker}</span>{/if}{#if cr}<span class="cr" data-testid="decision-cr">Rule {cr}</span>{/if}</p>
 				{/if}
-				<h2 id="{uid}-t">{title}</h2>
+				<h2 id="{uid}-t"><RulesText text={title} /></h2>
 			</div>
 		</header>
 		<div class="body">{@render children()}</div>

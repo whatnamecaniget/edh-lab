@@ -70,7 +70,9 @@ export interface SessionTransport extends Transport {
   readonly selfId: string;
 }
 
-export type Outcome = { ok: true } | { ok: false; error: string; consent?: boolean };
+export type Outcome =
+  | { ok: true }
+  | { ok: false; error: string; consent?: boolean; cr?: string; message?: string };
 
 /**
  * Typed hook for handing the game to another seat ("keep this relay", host transfer). Not built: without a
@@ -700,8 +702,16 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
     return ok;
   };
 
-  const refusal = (result: GameResult): Outcome =>
-    result.ok ? ok : result.consent ? { ok: false, error: result.error, consent: true } : fail(result.error);
+  const refusal = (result: GameResult): Outcome => {
+    if (result.ok) return ok;
+    const why = {
+      ...(result.cr ? { cr: result.cr } : {}),
+      ...(result.message ? { message: result.message } : {}),
+    };
+    return result.consent
+      ? { ok: false, error: result.error, consent: true, ...why }
+      : { ok: false, error: result.error, ...why };
+  };
 
   /** `host`: the host session's own bookkeeping (an abstention), never set for a guest's message. */
   const actAs = (i: number, intent: unknown, byConsent = false, host = false): Outcome => {
@@ -1231,6 +1241,8 @@ export function createHostSession<D>(options: HostOptions<D>): HostSession {
           ok: false,
           error: out.error,
           ...(out.consent ? { consent: true } : {}),
+          ...(out.cr ? { cr: out.cr } : {}),
+          ...(out.message ? { message: out.message } : {}),
         };
     seat.acks.set(message.id, ack);
     for (const id of seat.acks.keys()) {

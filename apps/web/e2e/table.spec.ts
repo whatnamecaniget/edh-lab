@@ -286,7 +286,7 @@ async function answerEffect(page: Page): Promise<void> {
   ) {
     if (await press(/^(Find nothing|Take nothing)$/)) return;
     const need = Number(
-      /exactly (\d+)/.exec((await screen.getByTestId("chosen").textContent()) ?? "")?.[1] ?? 1,
+      /\((\d+)(?: to \d+)?\)/.exec((await screen.getByTestId("chosen").textContent()) ?? "")?.[1] ?? 1,
     );
     const rows = screen.getByTestId("pick-list").getByRole("button");
     for (let i = 0; i < need; i++)

@@ -277,7 +277,7 @@ const presenceIssues = $derived(seats.filter((s) => s.seat !== you && !s.bot && 
 <ZoomView {ctx} />
 
 <Dialog bind:open={confirmOpen, setConfirmOpen} title="The rules say no">
-	{#if ctx.confirm}<Refusal refusal={refusalInfo(ctx.confirm.code)} />{/if}
+	{#if ctx.confirm}<Refusal refusal={refusalInfo(ctx.confirm.code, { cr: ctx.confirm.cr, message: ctx.confirm.message })} />{/if}
 	<p>The table plays in assist mode, so you can do it anyway. Everyone sees it marked as an override in the log.</p>
 	{#snippet actions()}
 		<Button onclick={() => (ctx.confirm = null)}>Cancel</Button>

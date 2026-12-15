@@ -20,13 +20,26 @@ export interface Prompted {
   readonly manual: boolean;
 }
 
+/**
+ * How many cards a search must find. CR 701.23b: a search for a stated quality (a basic land, a creature card) may
+ * find nothing even when cards match; CR 701.23d: a search simply for a quantity ("a card", "two cards") must find
+ * that many, or as many as the library holds. "Up to" always leaves it open.
+ */
+export function searchMin(
+  d: Extract<fx.Decision, { kind: "Search" }>,
+  anyCard: boolean,
+  text: string,
+): number {
+  return anyCard && !/\bfor up to\b/i.test(text) ? Math.min(d.max, d.candidates.length) : 0;
+}
+
 const nums = (ids: readonly string[]): number[] =>
   ids.map(Number).filter((n) => Number.isInteger(n) && n > 0);
 
 /** The engine decision for an interpreter decision (ids are already table ids as strings). */
 export function prompt(
   d: fx.Decision,
-  ability: { name: string; text: string; card: number; exactDig?: boolean },
+  ability: { name: string; text: string; card: number; exactDig?: boolean; anyCardSearch?: boolean },
 ): Prompted {
   const seat = seatOf(d.player);
   const effect = (type: EffectPrompt["type"], title: string, p: Omit<EffectPrompt, "type">, cr?: string) => ({
@@ -54,13 +67,17 @@ export function prompt(
     }
     case "Search": {
       const owner = seatOf(d.library);
+      const min = searchMin(d, ability.anyCardSearch === true, text);
       const r = effect(
         "search",
         owner === seat ? "Search your library" : "Search a library",
         {
-          text: `${text} Choose up to ${d.max} (you may find nothing).`,
+          text:
+            min === 0
+              ? `${text} Choose up to ${d.max} (you may find nothing).`
+              : `${text} Choose ${min === d.max ? d.max : `${min} to ${d.max}`}.`,
           candidates: nums(d.candidates),
-          min: 0,
+          min,
           max: d.max,
           purpose: d.to,
         },
@@ -82,7 +99,10 @@ export function prompt(
           min,
           max: d.max,
           purpose: d.to,
+          rest: d.rest,
         },
+        // No keyword for "look at the top N and take some": the choice is made while the effect resolves.
+        "608.2d",
       );
       return { ...r, looks: [{ viewer: seat, library: seat, count: d.cards.length }] };
     }
@@ -101,7 +121,7 @@ export function prompt(
         "choose",
         `Choose ${count} to ${verb[d.purpose] ?? d.purpose.toLowerCase()}`,
         { text, candidates: nums(d.candidates), min: d.min, max: d.max, purpose: d.purpose },
-        d.purpose === "Sacrifice" ? "701.21a" : undefined,
+        d.purpose === "Sacrifice" ? "701.21a" : "608.2d",
       );
     }
     case "ChooseMana":
@@ -158,7 +178,15 @@ function only(ids: readonly number[] | undefined, allowed: readonly string[], wh
 }
 
 /** Checks a seat's answer against the interpreter decision and turns it into an interpreter answer. */
-export function toAnswer(d: fx.Decision, a: EffectAnswer, exactDig = false): fx.Answer {
+export interface AnswerFacts {
+  exactDig?: boolean;
+  anyCardSearch?: boolean;
+  /** The ability's text. */
+  text?: string;
+}
+
+export function toAnswer(d: fx.Decision, a: EffectAnswer, facts: AnswerFacts = {}): fx.Answer {
+  const exactDig = facts.exactDig === true;
   switch (d.kind) {
     case "Scry":
     case "Surveil":
@@ -166,6 +194,13 @@ export function toAnswer(d: fx.Decision, a: EffectAnswer, exactDig = false): fx.
     case "Search": {
       const chosen = only(a.chosen, d.candidates, "cards");
       if (chosen.length > d.max) refuse("decision", `Choose at most ${d.max}.`, "701.23a");
+      const min = searchMin(d, facts.anyCardSearch === true, facts.text ?? "");
+      if (chosen.length < min)
+        refuse(
+          "decision",
+          `Find ${min === 1 ? "a card" : `${min} cards`}: a search for a quantity must find that many.`,
+          "701.23d",
+        );
       return { chosen };
     }
     case "Dig": {

@@ -124,13 +124,13 @@ full view is sent.
   its name, the rule number, a scrolling body, a footer in thumb reach) and quotes the card's own words (`~` becomes
   its name, symbols are drawn by `RulesText`):
 
-  | Prompt type                                                                                  | Screen       | Notes                                                                                                                                                                                                                                              |
-  | -------------------------------------------------------------------------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `scry`, `surveil` (701.22a, 701.25a)                                                         | `LookTop`    | the real cards, in draw order; earlier / later / to the bottom (graveyard) buttons, so touch and keyboard work; announces moves; focus follows the card                                                                                            |
-  | `search` (701.23), `dig`, `choose`                                                           | `CardPick`   | list with art, mana cost, type and text; identical cards grouped (×12); count of matches; filter by words and card type; up to `max`; **Find nothing** when `min` is 0 (701.23b); a preview of the card under the pointer or focus on wide screens |
-  | `optional` (608.2d), `unless` (118.12a), `pay` (118.12), `confirm`, `commanderZone` (903.9b) | `MayChoice`  | the quoted text with the "may" sentence marked, the cost, big Yes / No (Pay is disabled when `payable` is false)                                                                                                                                   |
-  | `modes` (700.2a)                                                                             | `ModeChoice` | every mode's text; one mode replaces, several tick up to the maximum                                                                                                                                                                               |
-  | `mana` (106.1)                                                                               | `ManaChoice` | one tap per mana symbol                                                                                                                                                                                                                            |
+  | Prompt type                                                                                  | Screen       | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+  | -------------------------------------------------------------------------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `scry`, `surveil` (701.22a, 701.25a)                                                         | `LookTop`    | the real cards, in draw order; earlier / later / to the bottom (graveyard) buttons, so touch and keyboard work; announces moves; focus follows the card                                                                                                                                                                                                                                                                                                                                                                                                   |
+  | `search` (701.23), `dig`, `choose`                                                           | `CardPick`   | list with art, mana cost, type and text; identical cards grouped (×12); count of matches; filter by words and card type; up to `max`; **Find nothing** only when the prompt's `min` is 0: a search for a stated quality (CR 701.23b), not for "a card" or a number of cards, which must find that many (701.23d; core sets `min` from the parsed filter and the text, "up to" always leaves it open); a dig lists the cards in library order and says where the rest go (`prompt.rest`); a preview of the card under the pointer or focus on wide screens |
+  | `optional` (608.2d), `unless` (118.12a), `pay` (118.12), `confirm`, `commanderZone` (903.9b) | `MayChoice`  | the quoted text with the "may" sentence marked, the cost, big Yes / No (Pay is disabled when `payable` is false)                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+  | `modes` (700.2a)                                                                             | `ModeChoice` | every mode's text; one mode replaces, several tick up to the maximum                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+  | `mana` (106.1)                                                                               | `ManaChoice` | one tap per mana symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
   The library cards of a search or scry come from the engine's own look (`library.seen`), which only the deciding
   seat gets (CR 401.2); the screen says so. Closing a screen ("See the table") leaves the decision open; the
@@ -143,54 +143,38 @@ full view is sent.
 - **e2e** (`e2e/table-decisions.spec.ts`): a real lobby game with one bot, then the host's IndexedDB save is replaced
   by the same game rigged to the decision (`rig.ts`), the tab reloads and the host restores it; every answer goes through
   the screen and the engine and is read back from the save. Screens: scry (reorder by keyboard, bottom), surveil,
-  you-may then search, the whole-library search (filter, count, type chip, take), find nothing, modes. Each is
+  you-may then search and find nothing (701.23b), the whole-library search that must find a card (701.23d: filter, count, type chip, take), look at the top three and take one (dig), unless-you-pay (starts on the safe answer; Escape returns the focus to Decide; the unpayable case), choose mana, modes. The dig, unless and mana scenes use Opt with other words (\`setText\`), because the fixtures have no such card; no fixture card gives a "pay" or "confirm" prompt, which share the unless screen's code. Each is
   checked with axe in both themes and photographed at 390, 768 and 1440 px.
 
 ## Refusals with their rule number (T-184)
 
-The engine's refusals reach the screen as a **code** only: `apps/web`'s `engineGame` reports `error: code` (with
-`:confirm` in assist mode) and the session carries nothing else, so the engine's own message and `cr` are dropped
-at the adapter. `ui/refusals.ts` therefore maps the common codes to a CR number and a short plain explanation
-(`REFUSAL_RULES`, tested in `refusals.test.ts`):
+A refusal carries the engine's own **rule number and sentence** all the way to the screen: `EngineError.cr` and
+`.message` go through `GameResult` (`engine-game.ts` `refused`), `Outcome`, the guest's `Ack` (`cr` is checked
+against `ddd.ddd[a-z]`, `message` is cut at 200 characters; both go to the sender only) and the client's `Outcome`. `BoardCtx.send`
+puts them in `ctx.refusal` (and in `ctx.confirm` for assist mode's "The rules say no"), and `Refusal.svelte` draws
+them in the action bar, the decision screens and that dialog. The engine uses one code for several rules (attack:
+506.2, 508.1a, 508.1c, 508.1d, 701.15b goad, 702.3b; block: 509.1a-c, 702.111b menace; cost: 118.9, 601.2h, 602.5a,
+903.3d; timing: 117.1a, 602.5d, 606.3, 702.61a), so the number must be the engine's, not a guess from the code.
 
-| Code          | Rule   | Says                                                                                   |
-| ------------- | ------ | -------------------------------------------------------------------------------------- |
-| `no-priority` | 117.1  | only the player with priority can cast spells or activate abilities                    |
-| `timing`      | 117.1a | sorcery-speed needs your main phase and an empty stack                                 |
-| `land-drop`   | 305.2  | one land a turn unless an effect lets you play more                                    |
-| `cost`        | 601.2h | the whole cost, mana included, must be paid                                            |
-| `target`      | 601.2c | each target must be legal when the spell or ability is put on the stack                |
-| `mode`        | 700.2a | modes are chosen as you cast; a mode with no legal target can't be chosen              |
-| `attack`      | 508.1a | untapped creatures you control, with haste or controlled since your turn began         |
-| `block`       | 509.1a | untapped creatures you control, blocking creatures attacking you or your planeswalkers |
-| `damage`      | 510.1c | a blocked creature divides all its combat damage among its blockers                    |
+`ui/refusals.ts` is only the **fallback** for a refusal that arrives without a number: the codes that stand for one
+rule (`mode` 700.2a, `damage` 510.1c, with a one-sentence explanation). A code that stands for many carries no number
+of its own, and `decision` shows the open decision's `cr` (the hand-size discard is CR 514.1 / 402.2; scry 701.22a;
+search 701.23a; modes 700.2a; "you may" 608.2d). Session codes (`timeout`, `not-sent`, `full`, …) have no rule.
 
-`decision` stands for many rules, so it carries none of its own: the screen shows the open decision's `cr` instead
-(the hand-size discard is CR 514.1 / 402.2; scry 701.22a; search 701.23a; modes 700.2a; "you may" 608.2d). Codes from the
-session (`timeout`, `not-sent`, `full`, …) have no rule. `BoardCtx.send` sets `ctx.refusal` (sentence, `cr`, `why`)
-and `Refusal.svelte` draws it in the action bar, the decision screens and the assist-mode "The rules say no" dialog.
+A refusal belongs to the state it was refused in: `ctx.refusal` clears when the log moves on and when a new
+decision opens.
 
-**Follow-up after T-182b** (engine message strings were not touched in T-184): send the engine's `cr` (and `message`)
-with the refusal (`GameResult`, `Ack`, `Outcome` carry only a code today), show that first and keep the table above as
-the fallback. Core refusals that carry **no** `cr` today, in `packages/core/src/engine/`:
+Core refusals that still carry **no** `cr` (rarer ones; the common ones — priority 117.x, timing, land drops, targets,
+mana and costs, attackers, blockers — all do, tested in `packages/core/test/engine/refusals-cr.test.ts`):
 
-| Where                           | Code                    | Message                                                                                                                        |
-| ------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `actions.ts:427`                | `wrong-zone`            | That card isn't in your hand / command zone. (CR 601.2a, 903.8)                                                                |
-| `core.ts:348`, `submit.ts:278`  | `no-card`               | There is no such card. (CR 400.7: ids change on every zone change)                                                             |
-| `submit.ts:111`                 | `not-seated`            | You are not seated at this table.                                                                                              |
-| `submit.ts:113`, `:268`         | `bad-intent`            | Malformed intent / That intent isn't available now.                                                                            |
-| `submit.ts:120`                 | `not-now`               | …asked to undo the last step: answer the request first.                                                                        |
-| `submit.ts:174-185`, `:573-582` | `undo`, `not-yours`     | Nobody asked to undo; only the asker can cancel; no vote to cast; nothing to undo; already agreed.                             |
-| `submit.ts:193`, `:319`, `:321` | `manual-only`           | Rules are off at this table / table actions are for manual windows.                                                            |
-| `submit.ts:195`                 | `table`                 | The table refused that: …                                                                                                      |
-| `submit.ts:327`                 | `not-yours`             | A manual action can only touch your own cards, life, counters and library.                                                     |
-| `submit.ts:383-415`             | `decision`, `not-yours` | No such decision / not yours / finish the manual window / answer with { effect } / can't be made now.                          |
-| `prompts.ts:156-205`            | `decision`              | Choose only from the offered cards / choose N / answer yes or no (these could cite 701.23a, 608.2d, 701.22a, 701.25a, 118.12). |
-
-Refusals whose `cr` is passed on from a rule check (`actions.ts:300, 452, 470, 899, 919`, `combat.ts:231, 319, 463`,
-`submit.ts:224, 471, 493`) carry whatever number the rules module gives; the reason text of `timing` / `land-drop` /
-`attack` / `block` / `target` comes from there too.
+| Where                  | Code                           | Message                                                                                                                  |
+| ---------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `core.ts`, `submit.ts` | `no-card`                      | There is no such card (CR 400.7: ids change on every zone change).                                                       |
+| `submit.ts`            | `not-seated`, `bad-intent`     | You are not seated / malformed intent / that intent isn't available now.                                                 |
+| `submit.ts`            | `not-now`, `undo`, `not-yours` | the undo vote's refusals (nobody asked, only the asker can cancel, no vote to cast, already agreed).                     |
+| `submit.ts`            | `manual-only`, `table`         | Rules are off at this table / table actions are for manual windows.                                                      |
+| `submit.ts`            | `decision`, `not-yours`        | No such decision / not yours / finish the manual window / answer with { effect } / can't be made now.                    |
+| `prompts.ts`           | `decision`                     | Choose only from the offered cards / choose N / answer yes or no (could cite 701.23a, 608.2d, 701.22a, 701.25a, 118.12). |
 
 ## Known gaps (decision screens)
 

@@ -2,6 +2,7 @@ import { type CompactCard, engine } from "@edh-lab/core";
 import { describe, expect, it } from "vitest";
 import raw from "../../../../../../packages/core/test/engine/fixtures/decks.json";
 import { modeAnswer, pickAnswer, scryAnswer, yesAnswer } from "../ui/decisions";
+import { RUNTIME } from "./engine-game";
 import { answer, atDecision, keepAll, openDecision, passUntil, setText } from "./rig";
 
 const decks = raw.decks;
@@ -51,7 +52,7 @@ describe("effect decisions the engine really produces, answered the way the scre
     expect(lib[0]?.face.name).not.toBe("Ponder");
   });
 
-  it("CR 701.23b: Demonic Tutor lists every card of the library and may find none", () => {
+  it("CR 701.23d: Demonic Tutor lists every card of the library and must find one", () => {
     const base = newGame(2);
     const s = atDecision(base, {
       hand: ["Demonic Tutor"],
@@ -60,11 +61,14 @@ describe("effect decisions the engine really produces, answered the way the scre
     });
     const d = effect(s);
     expect(d.prompt.type).toBe("search");
-    expect(d.prompt.min).toBe(0);
+    expect(d.prompt.min).toBe(1);
     expect(d.prompt.max).toBe(1);
     expect(d.prompt.candidates?.length).toBe(s.table.players[0]?.zones.library.length);
-    const none = answer(s, d, pickAnswer([]));
-    expect(none.decisions).toEqual([]);
+    const none = engine.submit(s, { type: "answerDecision", decision: d.id, answer: pickAnswer([]) }, 0, {
+      runtime: RUNTIME,
+    });
+    expect(none.ok).toBe(false);
+    if (!none.ok) expect(none.error).toMatchObject({ code: "decision", cr: "701.23d" });
     const pick = (d.prompt.candidates as number[]).find((id) => nameOf(s, 0, id) === "Sol Ring");
     expect(pick).toBeDefined();
     const found = answer(s, d, pickAnswer([pick as number]));

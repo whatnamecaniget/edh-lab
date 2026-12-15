@@ -99,7 +99,8 @@ export interface RowGroup {
   ids: number[];
 }
 
-export function groupRows(rows: readonly CardRow[]): RowGroup[] {
+/** `sorted` false keeps the order the cards came in (the top of the library first). */
+export function groupRows(rows: readonly CardRow[], sorted = true): RowGroup[] {
   const out = new Map<string, RowGroup>();
   for (const r of rows) {
     const g = out.get(r.oracleId);
@@ -115,7 +116,8 @@ export function groupRows(rows: readonly CardRow[]): RowGroup[] {
         ids: [r.id],
       });
   }
-  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
+  const groups = [...out.values()];
+  return sorted ? groups.sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key)) : groups;
 }
 
 const TYPES = ["Land", "Creature", "Artifact", "Enchantment", "Instant", "Sorcery", "Planeswalker", "Battle"];

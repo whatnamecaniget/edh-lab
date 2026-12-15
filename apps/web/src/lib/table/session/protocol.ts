@@ -127,6 +127,9 @@ export interface Ack {
   error?: string;
   /** The refusal can be asked of the table (`request` with kind "intent"). */
   consent?: boolean;
+  /** The Comprehensive Rules number the game gives for a refusal, and its own plain sentence. */
+  cr?: string;
+  message?: string;
 }
 
 export type GuestMessage =
@@ -413,6 +416,8 @@ export function parseHostMessage(raw: unknown): HostMessage | null {
       const ack: Ack = { v, t: "ack", re, ok: raw.ok };
       if (typeof raw.error === "string") ack.error = raw.error.slice(0, 40);
       if (raw.consent === true) ack.consent = true;
+      if (typeof raw.cr === "string" && /^\d{3}(\.\d{1,3}[a-z]?)?$/.test(raw.cr)) ack.cr = raw.cr;
+      if (typeof raw.message === "string") ack.message = raw.message.slice(0, 200);
       return ack;
     }
     case "chat": {

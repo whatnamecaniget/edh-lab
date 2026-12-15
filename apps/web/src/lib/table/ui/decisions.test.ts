@@ -76,6 +76,15 @@ describe("CR 701.23b: a search for a stated quality may find nothing", () => {
     ]);
   });
 
+  it("keeps the order the cards came in when asked (the top of the library first)", () => {
+    expect(groupRows(rows, false).map((x) => x.name)).toEqual([
+      "Forest",
+      "Island",
+      "Demonic Tutor",
+      "Sol Ring",
+    ]);
+  });
+
   it("counts the cards that match, by name, type or text", () => {
     const g = groupRows(rows);
     const n = (q: string, types: string[] = []) =>

@@ -37,6 +37,7 @@ let {
 } = $props();
 
 let busy = $state<"yes" | "no" | null>(null);
+let noBtn: HTMLButtonElement | undefined = $state();
 
 const kind = $derived(prompt.type);
 const paying = $derived(kind === "unless" || kind === "pay");
@@ -55,6 +56,13 @@ const labels = $derived.by((): { yes: string; no: string; ask: string } => {
     };
   if (kind === "confirm") return { yes: "Yes", no: "No", ask: "Is it true?" };
   return { yes: "Yes, do it", no: "No, skip it", ask: "Do you want to?" };
+});
+
+// Paying costs something: when the screen opens, the keyboard starts on the safe answer, so a stray Enter pays nothing.
+$effect(() => {
+  if (!open || !paying || !noBtn) return;
+  const t = setTimeout(() => noBtn?.focus(), 0);
+  return () => clearTimeout(t);
 });
 
 async function answer(yes: boolean): Promise<void> {
@@ -77,7 +85,7 @@ async function answer(yes: boolean): Promise<void> {
 		<p class="ask" id="ask">{labels.ask}</p>
 		<div class="big" role="group" aria-labelledby="ask">
 			<button type="button" class="yes" disabled={busy !== null || cantPay} data-testid="answer-yes" onclick={() => void answer(true)}><RulesText text={labels.yes} /></button>
-			<button type="button" class="no" disabled={busy !== null} data-testid="answer-no" onclick={() => void answer(false)}>{labels.no}</button>
+			<button type="button" class="no" bind:this={noBtn} disabled={busy !== null} data-testid="answer-no" onclick={() => void answer(false)}>{labels.no}</button>
 		</div>
 		<Refusal refusal={ctx.refusal} />
 	</div>

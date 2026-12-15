@@ -11,7 +11,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
-import type { engine } from "@edh-lab/core";
+import { engine } from "@edh-lab/core";
 import { expect, type Page, test } from "@playwright/test";
 import { atDecision, passUntil, setText } from "../src/lib/table/engine/rig";
 import { hydrated } from "./hydrated";
@@ -425,7 +425,7 @@ test("CR 608.2d, 701.23b: a you-may search asks first, then lists the basic land
   expect(zone(s, "battlefield").find((c) => c.face.name === "Swamp")?.tapped).toBe(true);
 });
 
-test("CR 701.23: Demonic Tutor lists the whole library, counts and filters it, and takes the chosen card", async ({
+test("CR 701.23d: Demonic Tutor lists the whole library, counts and filters it, must find a card, and takes the chosen one", async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -438,6 +438,12 @@ test("CR 701.23: Demonic Tutor lists the whole library, counts and filters it, a
   const library = zone(await stateOf(page), "library").length;
   await expect(count).toContainText(`${library} cards in your library match`);
   await expect(pick.getByText("Only you can see your library.")).toBeVisible();
+  // A search for "a card" names no quality: it must find one (CR 701.23d), so there is no way to find nothing.
+  await expect(pick.getByTestId("find-note")).toContainText(
+    "must find a card, as long as the library has them (CR 701.23d)",
+  );
+  await expect(dialog(page).getByRole("button", { name: "Find nothing" })).toHaveCount(0);
+  await expect(dialog(page).getByRole("button", { name: "Choose a card" })).toBeDisabled();
   await review(page, "search-all");
 
   await pick.getByTestId("pick-filter").fill("sol ring");
@@ -459,17 +465,155 @@ test("CR 701.23: Demonic Tutor lists the whole library, counts and filters it, a
   expect(zone(s, "library").length).toBe(library - 1);
 });
 
-test("CR 701.23b: a search may find nothing, even when cards match", async ({ page }) => {
+test("CR 701.23b: a search for a stated quality may find nothing, even when cards match", async ({
+  page,
+}) => {
   test.setTimeout(180_000);
   await reachDecision(page, 2, (s) =>
-    atDecision(s, { hand: ["Demonic Tutor"], battlefield: ["Swamp", "Swamp"], cast: "Demonic Tutor" }),
+    atDecision(s, {
+      hand: ["Solemn Simulacrum"],
+      battlefield: ["Forest", "Forest", "Forest", "Forest", "Forest"],
+      cast: "Solemn Simulacrum",
+    }),
+  );
+  await page.getByTestId("answer-yes").click();
+  await expect(page.getByTestId("find-note")).toContainText(
+    "You may find no card, even if some match (CR 701.23b).",
   );
   const before = await stateOf(page);
   await dialog(page).getByRole("button", { name: "Find nothing" }).click();
   await expect(dialog(page)).toBeHidden();
-  const s = await savedWhere(page, (x) => names(x, "graveyard").includes("Demonic Tutor"));
-  expect(names(s, "hand").length).toBe(names(before, "hand").length);
-  expect(zone(s, "library").length).toBe(zone(before, "library").length);
+  const s = await savedWhere(
+    page,
+    (x) => x.decisions.length === 0 && names(x, "battlefield").includes("Solemn Simulacrum"),
+  );
+  expect(names(s, "battlefield").filter((n) => n === "Forest" || n === "Swamp").length).toBe(
+    names(before, "battlefield").filter((n) => n === "Forest" || n === "Swamp").length,
+  );
+});
+
+const OPT =
+  "Scry 1. (Look at the top card of your library. You may put that card on the bottom.)\nDraw a card.";
+/** Opt with other words, for the screens the fixtures have no card for. */
+const opt = (text: string) => (s: engine.GameState) => setText(s, "Opt", OPT, text);
+
+test("CR 608.2d: look at the top three and take one: the cards lie in library order, the rest go to the bottom", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await reachDecision(page, 1, (s) =>
+    atDecision(
+      opt(
+        "Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order.",
+      )(s),
+      {
+        hand: ["Opt"],
+        battlefield: ["Island"],
+        top: ["Rhystic Study", "Ponder", "Preordain"],
+        cast: "Opt",
+      },
+    ),
+  );
+  const pick = page.getByTestId("card-pick");
+  await expect(
+    dialog(page).getByRole("heading", { name: "Look at the top 3 cards of your library" }),
+  ).toBeVisible();
+  await expect(dialog(page).getByTestId("decision-cr")).toHaveText("Rule 608.2d");
+  // Library order (top first), not alphabetical.
+  const rows = pick.getByTestId("pick-list").getByRole("listitem");
+  await expect(rows.nth(0)).toContainText("Rhystic Study");
+  await expect(rows.nth(1)).toContainText("Ponder");
+  await expect(rows.nth(2)).toContainText("Preordain");
+  await expect(pick.getByTestId("rest-note")).toContainText(
+    "to the bottom of your library, in the order shown",
+  );
+  await expect(pick.getByTestId("chosen")).toContainText("(1)");
+  await expect(dialog(page).getByRole("button", { name: /^(Find|Take) nothing$/ })).toHaveCount(0);
+  await review(page, "dig");
+  await rows.nth(2).getByRole("button").first().click();
+  await dialog(page).getByRole("button", { name: "Take Preordain" }).click();
+  await expect(dialog(page)).toBeHidden();
+  const s = await savedWhere(page, (x) => names(x, "hand").includes("Preordain"));
+  expect(
+    zone(s, "library")
+      .slice(-2)
+      .map((c) => c.face.name),
+  ).toEqual(["Rhystic Study", "Ponder"]);
+});
+
+test("CR 118.12a: an unless-you-pay screen starts on the safe answer, Escape returns to Decide, paying taps the lands", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await reachDecision(page, 1, (s) =>
+    atDecision(opt("Draw two cards unless you pay {1}.")(s), {
+      hand: ["Opt"],
+      battlefield: ["Island", "Island"],
+      cast: "Opt",
+    }),
+  );
+  const may = page.getByTestId("may-choice");
+  await expect(may).toHaveAttribute("data-type", "unless");
+  await expect(dialog(page).getByTestId("decision-cr")).toHaveText("Rule 118.12a");
+  // A stray Enter must not pay: the keyboard starts on "Don't pay".
+  await expect(page.getByTestId("answer-no")).toBeFocused();
+  await review(page, "unless");
+  // Escape: the screen closes, the decision stays, and the focus goes to the Decide button.
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toBeHidden();
+  await expect(page.getByTestId("decision-pending").getByRole("button", { name: "Decide" })).toBeFocused();
+  await page.getByRole("button", { name: "Decide" }).click();
+  await may.getByTestId("answer-yes").click();
+  await expect(dialog(page)).toBeHidden();
+  const s = await savedWhere(
+    page,
+    (x) => x.decisions.length === 0 && zone(x, "battlefield").every((c) => c.tapped),
+  );
+  expect(zone(s, "battlefield").length).toBe(2);
+});
+
+test("CR 118.12a: when the cost can't be paid the screen says so and only declining is possible", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await reachDecision(page, 1, (s) =>
+    atDecision(opt("Draw two cards unless you pay {1}.")(s), {
+      hand: ["Opt"],
+      battlefield: ["Island"],
+      cast: "Opt",
+    }),
+  );
+  await expect(page.getByTestId("cant-pay")).toBeVisible();
+  await expect(page.getByTestId("answer-yes")).toBeDisabled();
+  await review(page, "unless-cant");
+  const before = names(await stateOf(page), "hand").length;
+  await page.getByTestId("answer-no").click();
+  const s = await savedWhere(page, (x) => names(x, "hand").length === before + 2);
+  expect(s.decisions).toEqual([]);
+});
+
+test("CR 106.1: a mana choice takes one tap per mana and adds it to the pool", async ({ page }) => {
+  test.setTimeout(180_000);
+  await reachDecision(page, 1, (s) =>
+    atDecision(opt("Add two mana in any combination of colors.")(s), {
+      hand: ["Opt"],
+      battlefield: ["Island"],
+      cast: "Opt",
+    }),
+  );
+  const mana = page.getByTestId("mana-choice");
+  await expect(dialog(page).getByTestId("decision-cr")).toHaveText("Rule 106.1");
+  const add = dialog(page).getByRole("button", { name: "Add the mana" });
+  await expect(add).toBeDisabled();
+  await review(page, "mana");
+  await mana.getByRole("button", { name: "Add G" }).click();
+  await mana.getByRole("button", { name: "Add G" }).click();
+  await expect(mana.getByRole("button", { name: "Add U" })).toBeDisabled();
+  await expect(mana.getByTestId("mana-picked")).toBeVisible();
+  await add.click();
+  await expect(dialog(page)).toBeHidden();
+  const s = await savedWhere(page, (x) => x.decisions.length === 0);
+  expect(engine.viewForSeat(s, 0).pools[0]).toBe("{G}{G}");
 });
 
 test("CR 700.2a: a modal trigger asks for one or more modes, each with its own text", async ({ page }) => {

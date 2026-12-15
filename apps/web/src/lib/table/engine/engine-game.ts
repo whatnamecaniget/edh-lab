@@ -110,6 +110,8 @@ const refused = (error: engine.EngineError): GameResult => ({
   ok: false,
   error: error.confirmable ? `${error.code}:confirm` : error.code,
   consent: false,
+  ...(error.cr ? { cr: error.cr } : {}),
+  ...(error.message ? { message: error.message } : {}),
 });
 
 const typeOf = (intent: unknown): string =>

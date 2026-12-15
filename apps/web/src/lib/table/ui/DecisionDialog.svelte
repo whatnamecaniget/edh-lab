@@ -1,4 +1,5 @@
 <script lang="ts">
+import { tick } from "svelte";
 import Button from "$lib/components/Button.svelte";
 import Card from "$lib/components/Card.svelte";
 import Dialog from "$lib/components/Dialog.svelte";
@@ -43,6 +44,9 @@ $effect(() => {
   const d = decision;
   if (!d || d.id === shownId) return;
   shownId = d.id;
+  // A refusal of the last question is not this question's.
+  ctx.refusal = null;
+  ctx.error = "";
   picked = [];
   targets = {};
   order = d.kind === "orderTriggers" ? d.triggers.map((t) => t.id) : [];
@@ -52,6 +56,21 @@ $effect(() => {
       for (const s of a.suggested)
         damage[`${a.card}:${"card" in s.target ? `c${s.target.card}` : `p${s.target.player}`}`] = s.amount;
   open = true;
+});
+
+/**
+ * The player closed a screen that is still waiting for its answer (Escape, "See the table"): the focus goes to the
+ * action bar's Decide button, not to the page.
+ */
+let wasOpen = false;
+$effect(() => {
+  const now = open;
+  const waiting = decision !== undefined;
+  if (wasOpen && !now && waiting)
+    void tick().then(() =>
+      document.querySelector<HTMLElement>('[data-testid="decision-pending"] button')?.focus(),
+    );
+  wasOpen = now;
 });
 
 async function send(answer: unknown): Promise<void> {

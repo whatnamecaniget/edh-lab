@@ -56,8 +56,9 @@ const candidateIds = $derived(prompt.candidates ?? []);
 /** Cards looked at that can't be chosen (look at the top N): shown, not selectable. */
 const otherIds = $derived((prompt.cards ?? []).filter((id) => !candidateIds.includes(id)));
 
-const groups = $derived(groupRows(cardRows(candidateIds, ctx.byId, ctx.infoOf)));
-const others = $derived(groupRows(cardRows(otherIds, ctx.byId, ctx.infoOf)));
+// A library search lists by name (the engine hides library order); cards looked at keep the order they lie in.
+const groups = $derived(groupRows(cardRows(candidateIds, ctx.byId, ctx.infoOf), search));
+const others = $derived(groupRows(cardRows(otherIds, ctx.byId, ctx.infoOf), search));
 const total = $derived(countCards(groups));
 const facets = $derived(typeFacets(groups));
 const filtering = $derived(groups.length > 8);
@@ -90,6 +91,8 @@ async function answer(ids: number[]): Promise<void> {
   await send(pickAnswer(ids));
   busy = false;
 }
+/** "up to 2", "exactly 1" is "1", "choose 1 to 3". */
+const howMany = $derived(min === 0 ? `up to ${max}` : min === max ? `${max}` : `${min} to ${max}`);
 const skipText = $derived(search ? "Find nothing" : "Take nothing");
 const lede = $derived(quoteOf(quote(prompt.text)));
 </script>
@@ -180,7 +183,7 @@ const lede = $derived(quoteOf(quote(prompt.text)));
 
 		<div class="tray" data-testid="chosen">
 			{#if chosen.length === 0}
-				<p class="none-yet">Chosen: nothing yet ({min === 0 ? "up to" : "exactly"} {max}).</p>
+				<p class="none-yet">Chosen: nothing yet ({howMany}).</p>
 			{:else}
 				<p class="none-yet">Chosen {chosen.length} of {max}:</p>
 				<ul class="chips">
@@ -190,7 +193,9 @@ const lede = $derived(quoteOf(quote(prompt.text)));
 				</ul>
 			{/if}
 		</div>
-		{#if search && min === 0}<p class="note">You may find no card, even if some match (CR 701.23b).</p>{/if}
+		{#if search && min === 0}<p class="note" data-testid="find-note">You may find no card, even if some match (CR 701.23b).</p>{/if}
+		{#if search && min > 0}<p class="note" data-testid="find-note">This search must find {min === 1 ? "a card" : `${min} cards`}, as long as the library has them (CR 701.23d).</p>{/if}
+		{#if prompt.type === "dig" && prompt.rest}<p class="note" data-testid="rest-note">The cards you don't take go {prompt.rest === "bottom" ? "to the bottom of your library" : prompt.rest === "graveyard" ? "into your graveyard" : "back on top"}, in the order shown.</p>{/if}
 		<Refusal refusal={ctx.refusal} />
 	</div>
 	{#snippet footer()}
@@ -264,16 +269,12 @@ const lede = $derived(quoteOf(quote(prompt.text)));
 		flex-wrap: wrap;
 		gap: 0.35rem;
 	}
+	/* A phone: the filter scrolls away with the page of cards, so the list gets the screen. */
 	@media (max-width: 599px) {
-		.facets {
-			flex-wrap: nowrap;
-			overflow-x: auto;
-			padding-bottom: 0.2rem;
-			scrollbar-width: thin;
-		}
-		.facets .chip {
-			flex: none;
-			min-height: 2.75rem;
+		.tools {
+			position: static;
+			border-bottom: 0;
+			padding: 0 var(--space-4);
 		}
 	}
 	.chip {

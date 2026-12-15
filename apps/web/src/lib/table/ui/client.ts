@@ -139,7 +139,15 @@ export function guestClient(
     waiting.delete(ack.re);
     timers.clear(w.timer);
     w.resolve(
-      ack.ok ? OK : { ok: false, error: ack.error ?? "refused", ...(ack.consent ? { consent: true } : {}) },
+      ack.ok
+        ? OK
+        : {
+            ok: false,
+            error: ack.error ?? "refused",
+            ...(ack.consent ? { consent: true } : {}),
+            ...(ack.cr ? { cr: ack.cr } : {}),
+            ...(ack.message ? { message: ack.message } : {}),
+          },
     );
   });
   const track = (id: string | null): Promise<Outcome> => {

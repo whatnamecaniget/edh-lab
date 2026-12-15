@@ -23,13 +23,17 @@ describe("engineGame", () => {
     botsUntil(g, (s) => s.phase === "playing");
     const holder = Number(g.state.turn?.priority?.slice(1));
     const other = (holder + 1) % 4;
-    expect(g.apply({ type: "passPriority", actor: holder }, other, { allowed: true })).toEqual({
+    // The refusal carries the engine's own sentence (and the rule, when it has one).
+    expect(g.apply({ type: "passPriority", actor: holder }, other, { allowed: true })).toMatchObject({
       ok: false,
       error: "bad-intent",
       consent: false,
+      message: expect.stringContaining("Malformed intent"),
     });
+    // CR 117.1: only the player with priority acts, and the refusal says so with the rule number.
     expect(g.apply({ type: "passPriority" }, other, { allowed: true })).toMatchObject({
       error: "no-priority",
+      cr: expect.stringMatching(/^117\./),
     });
     expect(g.apply("pass", holder, { allowed: false })).toMatchObject({ error: "bad-intent" });
     expect(g.apply({ type: "passPriority" }, holder, { allowed: false })).toEqual({ ok: true });
@@ -87,10 +91,11 @@ describe("engineGame", () => {
     });
     const seat = Number(g.state.turn?.turn.active.slice(1));
     const card = lands(g.state, seat)[0]?.id ?? 0;
-    expect(g.apply({ type: "playLand", card }, seat, { allowed: false })).toEqual({
+    expect(g.apply({ type: "playLand", card }, seat, { allowed: false })).toMatchObject({
       ok: false,
       error: "land-drop:confirm",
       consent: false,
+      cr: "305.2",
     });
     expect(g.apply({ type: "playLand", card, confirm: true }, seat, { allowed: false })).toEqual({
       ok: true,
@@ -122,7 +127,7 @@ describe("engineGame", () => {
     const g = create();
     botsUntil(g, (s) => (s.log.at(-1)?.seq ?? 0) > 5 * LOG_PAGE);
     const view = engineView(g.state, 1);
-    const full = engine.viewForSeat(g.state, 1);
+    const full = engine.viewForSeat(g.state, 1, RUNTIME);
     expect({ ...view, log: [] }).toEqual({ ...full, log: [] });
     expect(view.log.length).toBeGreaterThanOrEqual(LOG_PAGE);
     expect(view.log.length).toBeLessThanOrEqual(2 * LOG_PAGE);
