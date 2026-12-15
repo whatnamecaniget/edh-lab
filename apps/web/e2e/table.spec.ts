@@ -31,6 +31,17 @@ function deckText(i: number): string {
  * room, so CI never needs a relay. It knows its own id, as the session needs. Bots think 20 times faster.
  */
 function fakeTransport(): void {
+  // The host draws the game's seed with four random bytes at "Start the game" (nothing else asks for four):
+  // fixing them makes the shuffles, hands and bot choices the same every run, so what the person is dealt
+  // (and so whether a targeted spell turns up at phone width) does not depend on luck.
+  const real = crypto.getRandomValues.bind(crypto);
+  crypto.getRandomValues = ((a: ArrayBufferView) => {
+    if (a instanceof Uint8Array && a.length === 4) {
+      a.set([0x2a, 0x11, 0x5e, 0x07]);
+      return a;
+    }
+    return real(a as Uint8Array);
+  }) as typeof crypto.getRandomValues;
   Object.assign(window, {
     __podTableBotSpeed: 0.05,
     __podTableTransport: () => {
