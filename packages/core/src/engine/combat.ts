@@ -7,7 +7,7 @@ import * as combat from "../rules/combat/index.ts";
 import * as turn from "../rules/turn/index.ts";
 import type { TableCard } from "../table/types.ts";
 import { hasHaste, summoningSick } from "./actions.ts";
-import { cardData, characteristics } from "./cards.ts";
+import { cardData, characteristics, modsOf } from "./cards.ts";
 import {
   addDecision,
   battlefield,
@@ -49,7 +49,13 @@ export function combatCreature(g: GameState, card: TableCard): combat.CombatCrea
   const data = cardData(g, card);
   const rec = info(g, card.id);
   const ch = characteristics(data, card, rec?.face ?? 0);
-  const plus = (card.counters["+1/+1"] ?? 0) - (card.counters["-1/-1"] ?? 0);
+  const mod = modsOf(g, card.id);
+  const counters = (card.counters["+1/+1"] ?? 0) - (card.counters["-1/-1"] ?? 0);
+  const plus = counters + mod.power;
+  const plusT = counters + mod.toughness;
+  const granted = mod.keywords.filter((k): k is combat.CombatKeyword =>
+    (combat.COMBAT_KEYWORDS as readonly string[]).includes(k),
+  );
   const state: Partial<combat.CombatCreature> = {
     owner: pid(card.owner),
     damage: rec?.damage ?? 0,
@@ -64,18 +70,20 @@ export function combatCreature(g: GameState, card: TableCard): combat.CombatCrea
       name: card.faceDown ? "Face-down creature" : card.face.name,
       controller: pid(card.controller),
       power: (card.faceDown ? 2 : (ch.power ?? 0)) + plus,
-      toughness: (card.faceDown ? 2 : (ch.toughness ?? 0)) + plus,
+      toughness: (card.faceDown ? 2 : (ch.toughness ?? 0)) + plusT,
       colours: "",
       types: ["Creature"],
-      keywords: [],
+      keywords: granted,
       ...state,
     };
   }
-  return combat.combatCreatureFromCard(data, String(card.id), pid(card.controller), {
+  const made = combat.combatCreatureFromCard(data, String(card.id), pid(card.controller), {
     ...state,
     power: (ch.power ?? 0) + plus,
-    toughness: (ch.toughness ?? 0) + plus,
+    toughness: (ch.toughness ?? 0) + plusT,
   });
+  if (granted.length === 0) return made;
+  return { ...made, keywords: [...new Set([...made.keywords, ...granted])] };
 }
 
 function combatPlayers(g: GameState): combat.CombatPlayer[] {

@@ -8,7 +8,7 @@ import * as targeting from "../rules/targeting/index.ts";
 import * as turn from "../rules/turn/index.ts";
 import { apply } from "../table/apply.ts";
 import type { TableAction } from "../table/types.ts";
-import { hasAction } from "./actions.ts";
+import { hasAction, payMana } from "./actions.ts";
 import {
   cardData,
   characteristics,
@@ -201,7 +201,9 @@ export function fireTriggers(c: Ctx, event: TriggerEvent): void {
         source: String(x.source),
         name: x.name,
         ...(x.oracleId ? { oracleId: x.oracleId } : {}),
-        payload: JSON.parse(JSON.stringify({ text: x.text, specs: x.targets ?? [] })),
+        payload: JSON.parse(
+          JSON.stringify({ text: x.text, specs: x.targets ?? [], ...(x.data !== undefined ? { data: x.data } : {}) }),
+        ),
       })),
     ),
   );
@@ -214,7 +216,7 @@ function stackTriggers(c: Ctx): void {
   const added = turnState(c).stack.filter((o) => !before.has(o.id));
   let details = c.g.stack;
   for (const o of added) {
-    const payload = (o.payload ?? {}) as { text?: string; specs?: targeting.TargetSpec[] };
+    const payload = (o.payload ?? {}) as { text?: string; specs?: targeting.TargetSpec[]; data?: unknown };
     const controller = seatOf(o.controller);
     const source = Number(o.source);
     const specs = expandSpecs(payload.specs ?? [], controller, c.g, 0);
@@ -236,6 +238,7 @@ function stackTriggers(c: Ctx): void {
       commander: false,
       effect: "manual",
       specs,
+      ...(payload.data !== undefined ? { data: payload.data } : {}),
     };
     details = { ...details, [o.id]: d };
     emit(c, "trigger", `${o.name} triggers.`, { seat: controller, cr: "603.3" });
@@ -416,6 +419,15 @@ export function makeKit(c: Ctx): RuntimeKit {
       const o = state.turn?.awaiting?.kind === "resolving" ? state.turn.awaiting.object : null;
       return o ? targetStillLegal(state, toTurnRef(choice), o) : false;
     },
+    fire: (state, event) => {
+      const x = newCtx(state, c.runtime, c.actor, false);
+      fireTriggers(x, event);
+      return x.g;
+    },
+    pay: (state, seat, cost) => {
+      const x = newCtx(state, c.runtime, c.actor, false);
+      return payMana(x, seat, cost) ? x.g : null;
+    },
   };
   return kit;
 }
@@ -451,6 +463,14 @@ function resolveTop(c: Ctx, o: turn.StackObject, announcedFizzle: boolean): void
     // A runtime that fails falls back to the players.
     r = { state: c.g, decisions: [manualDraft(c.g, d)], events: [] };
   }
+  applyResolution(c, d, r, seq0);
+}
+
+/**
+ * Takes a runtime's resolution step into the game: its state, log lines and decisions. A manual "resolve"
+ * window or an `effect` decision keeps the object resolving (T-172); otherwise its resolution finishes.
+ */
+export function applyResolution(c: Ctx, d: StackDetail, r: Resolution, seq0: number): void {
   set(c, r.state);
   for (const e of c.g.log) if (e.seq >= seq0) c.events.push(e);
   for (const e of r.events)
@@ -462,8 +482,10 @@ function resolveTop(c: Ctx, o: turn.StackObject, announcedFizzle: boolean): void
   let waits = false;
   for (const draft of r.decisions) {
     const isWindow = draft.kind === "manual" && draft.reason === "resolve";
-    addDecision(c, isWindow ? { ...draft, stack: d.id } : draft);
-    if (isWindow) waits = true;
+    const isEffect = draft.kind === "effect";
+    if ((isWindow || isEffect) && !isLiving(c.g, draft.seat)) continue;
+    addDecision(c, isWindow || isEffect ? { ...draft, stack: d.id } : draft);
+    if (isWindow || isEffect) waits = true;
   }
   if (!waits) finishResolving(c, d);
 }

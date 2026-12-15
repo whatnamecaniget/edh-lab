@@ -5,6 +5,7 @@
 
 import type {
   Decision,
+  EffectPrompt,
   GameState,
   Intent,
   TargetChoice,
@@ -33,6 +34,36 @@ function chooseTargets(rng: Rng, specs: readonly TargetSpecHint[]): TargetChoice
     if (picks.length > 0) out[s.id] = picks;
   }
   return out;
+}
+
+/** Random answers to an effect prompt (T-172); a "no" or an empty choice is always among them when allowed. */
+function effectAnswers(rng: Rng, p: EffectPrompt): Record<string, unknown>[] {
+  const cands = p.candidates ?? [];
+  switch (p.type) {
+    case "scry":
+    case "surveil": {
+      const cards = p.cards ?? [];
+      return [{ top: pickSome(rng, cards, 0, cards.length) }];
+    }
+    case "search":
+    case "dig":
+    case "choose": {
+      const min = Math.min(p.min ?? 0, cands.length);
+      const max = Math.min(p.max ?? cands.length, cands.length);
+      return [{ chosen: pickSome(rng, cands, min, Math.max(min, max)) }, { chosen: pickSome(rng, cands, min, min) }];
+    }
+    case "mana": {
+      const opts = p.options ?? [];
+      const n = p.count ?? 1;
+      return [{ mana: Array.from({ length: n }, () => opts[rng.int(Math.max(1, opts.length))] ?? "").join("") }];
+    }
+    case "modes": {
+      const idx = (p.options ?? []).map((_, i) => i);
+      return [{ modes: pickSome(rng, idx, p.min ?? 1, p.max ?? 1).sort((a, b) => a - b) }];
+    }
+    default:
+      return [{ yes: false }, { yes: true }];
+  }
 }
 
 function answers(rng: Rng, state: GameState, seat: number, d: Decision): Intent[] {
@@ -86,6 +117,8 @@ function answers(rng: Rng, state: GameState, seat: number, d: Decision): Intent[
       const t = chooseTargets(rng, d.specs);
       return t ? [ans({ targets: t })] : [];
     }
+    case "effect":
+      return effectAnswers(rng, d.prompt).map((effect) => ans({ effect }));
     case "combatDamage":
       return [
         ans({ auto: true }),
@@ -98,8 +131,13 @@ function answers(rng: Rng, state: GameState, seat: number, d: Decision): Intent[
 }
 
 /** Concrete intents a seat could send now (each a legal one according to the hints). */
-export function concreteIntents(rng: Rng, state: GameState, seat: number): Intent[] {
-  const L = engine.legalIntents(state, seat);
+export function concreteIntents(
+  rng: Rng,
+  state: GameState,
+  seat: number,
+  runtime?: engine.AbilityRuntime,
+): Intent[] {
+  const L = engine.legalIntents(state, seat, runtime);
   const out: Intent[] = [];
   if (L.setup) {
     if (L.setup.mulligan && rng.int(3) === 0) out.push({ type: "mulligan" });

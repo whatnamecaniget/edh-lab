@@ -193,6 +193,35 @@ function carryOut(
   return { cost, tapped: live, sacrificed: sac, life: lose, mana: letters(plan.spent.map((s) => s.type)) };
 }
 
+/**
+ * Pays a mana cost ("{2}", "{1}{U}") for a seat from its pool and untapped mana sources (T-172: an "unless …
+ * pays" or "may pay" while an effect resolves). False, with nothing changed, when it can't be paid.
+ */
+export function payMana(c: Ctx, seat: number, cost: string): boolean {
+  if (!isLiving(c.g, seat)) return false;
+  const req = mana.manaCost(cost, { x: 0 });
+  if (mana.requirementSize(mana.resolveX(req)) === 0) return true;
+  const sources = manaSources(c.g, seat);
+  const pay = mana.autoPay(req, sources, payOptions(c.g, seat, { purpose: { kind: "ability" } }));
+  if (!pay.ok) return false;
+  carryOut(c, seat, pay.plan, sources, cost);
+  return true;
+}
+
+/** Cost modifiers and flash grants from continuous effects (T-172) that apply to a seat's spell. */
+function modsApply(
+  m: { readonly seats: readonly number[]; readonly types?: readonly string[]; readonly anyTypes?: readonly string[]; readonly notTypes?: readonly string[] },
+  seat: number,
+  types: readonly string[],
+): boolean {
+  return (
+    m.seats.includes(seat) &&
+    (m.types ?? []).every((t) => types.includes(t)) &&
+    (m.anyTypes === undefined || m.anyTypes.some((t) => types.includes(t))) &&
+    !(m.notTypes ?? []).some((t) => types.includes(t))
+  );
+}
+
 function requirePriority(c: Ctx, seat: number): turn.TurnState {
   const t = turnState(c);
   if (t.priority !== pid(seat)) refuse("no-priority", "You don't have priority.", "117.1");
@@ -283,9 +312,19 @@ function castable(
     const casts = g.table.players[seat]?.commanderCasts[w.card.commander ?? 0] ?? 0;
     if (casts > 0) cost = mana.applyCostModifiers(cost, [mana.commanderTax(casts)]);
   }
+  // CR 601.2f: cost increases and reductions from continuous effects (an effect runtime computes them).
+  const spellTypes = typesOf(data, face).types;
+  const mods = (g.mods?.costs ?? []).filter((m) => modsApply(m, seat, spellTypes));
+  if (mods.length > 0)
+    cost = mana.applyCostModifiers(
+      cost,
+      mods.map((m) => ({ kind: m.kind, mana: m.mana, source: m.source })),
+    );
+  // CR 702.8a: cast as though it had flash.
+  const flash = (g.mods?.flash ?? []).some((m) => modsApply(m, seat, spellTypes));
   const raw = ability ? (ability.modes ? [] : ability.targets) : [];
   const specs = expandSpecs(raw, seat, g, kicked);
-  return { data, face, from, speed: speed.speed, ability, specs, cost };
+  return { data, face, from, speed: flash ? "instant" : speed.speed, ability, specs, cost };
 }
 
 function spellPurpose(plan: CastPlan, commander: boolean): mana.PaymentPurpose {

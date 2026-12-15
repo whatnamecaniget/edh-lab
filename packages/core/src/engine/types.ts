@@ -133,7 +133,86 @@ export type DecisionAnswer =
   | { readonly order: readonly string[] }
   | { readonly targets: TargetChoices }
   | { readonly auto: true }
-  | { readonly assignments: Readonly<Record<string, readonly DamageAssignmentChoice[]>> };
+  | { readonly assignments: Readonly<Record<string, readonly DamageAssignmentChoice[]>> }
+  | { readonly effect: EffectAnswer };
+
+/**
+ * A choice an effect runtime asks for while a spell or ability resolves (T-172): scry, surveil, search, look at
+ * the top cards, choose objects, choose mana, "you may", "unless … pays", modes, CR 903.9b, a confirmation.
+ * Card ids are table ids the deciding seat may see (the engine opens a look at a library for them).
+ */
+export interface EffectPrompt {
+  readonly type:
+    | "scry"
+    | "surveil"
+    | "search"
+    | "dig"
+    | "choose"
+    | "mana"
+    | "optional"
+    | "unless"
+    | "pay"
+    | "modes"
+    | "commanderZone"
+    | "confirm";
+  /** Plain-English prompt (may quote the ability text; never names a card hidden from another seat). */
+  readonly text: string;
+  /** Cards looked at, in library order (scry, surveil, dig). */
+  readonly cards?: readonly number[];
+  /** Cards that may be chosen (search, dig, choose). */
+  readonly candidates?: readonly number[];
+  readonly min?: number;
+  readonly max?: number;
+  /** Mana symbols to choose from (mana) or mode texts (modes). */
+  readonly options?: readonly string[];
+  /** How many mana symbols to choose (mana). */
+  readonly count?: number;
+  /** The cost to pay (unless, pay). */
+  readonly cost?: string;
+  /** What the choice is for (choose: "Sacrifice", "Discard", …; search: "hand", "battlefield", …). */
+  readonly purpose?: string;
+}
+
+/** The answer to an effect prompt; which fields count depends on the prompt type. */
+export interface EffectAnswer {
+  /** scry / surveil / dig: the cards to keep on top, top first (the rest go to the bottom or graveyard). */
+  readonly top?: readonly number[];
+  /** search / dig / choose: the chosen cards (search to "split": the first goes onto the battlefield). */
+  readonly chosen?: readonly number[];
+  /** mana: the symbols chosen, e.g. "{G}{G}". */
+  readonly mana?: string;
+  /** optional, unless, pay, commanderZone, confirm. unless / pay: true = pay the cost now. */
+  readonly yes?: boolean;
+  /** modes: chosen mode indexes. */
+  readonly modes?: readonly number[];
+}
+
+/** A cost modifier from a static ability (CR 601.2f), as data the engine applies to matching spells. */
+export interface CostModData {
+  /** Seats whose spells it applies to. */
+  readonly seats: readonly number[];
+  readonly kind: "increase" | "reduce";
+  readonly mana: string;
+  /** The spell must have all of these card types / at least one of these / none of these. */
+  readonly types?: readonly string[];
+  readonly anyTypes?: readonly string[];
+  readonly notTypes?: readonly string[];
+  readonly source: string;
+}
+
+/**
+ * Continuous effects an effect runtime computed (T-172; CR 613 layers 6 and 7c only): power/toughness changes
+ * and granted keywords per permanent, cost modifiers and flash grants. The engine reads them; absent = none.
+ */
+export interface ContinuousMods {
+  /** Table id → power/toughness change. */
+  readonly pt: Readonly<Record<string, { readonly power: number; readonly toughness: number }>>;
+  /** Table id → keywords granted (lower case: "flying", "trample"). */
+  readonly keywords: Readonly<Record<string, readonly string[]>>;
+  readonly costs: readonly CostModData[];
+  /** CR 702.8a: spells these seats may cast as though they had flash (types as in CostModData). */
+  readonly flash: readonly Omit<CostModData, "kind" | "mana">[];
+}
 
 /** Why a manual-resolution window is open. */
 export type ManualReason =
@@ -172,6 +251,8 @@ export type Decision =
       readonly from: "graveyard" | "exile";
     })
   | (DecisionBase & { readonly kind: "discard"; readonly count: number })
+  /** A choice asked by the effect runtime while `stack` resolves (T-172). */
+  | (DecisionBase & { readonly kind: "effect"; readonly prompt: EffectPrompt; readonly stack?: string })
   | (DecisionBase & {
       readonly kind: "orderTriggers";
       readonly triggers: readonly { readonly id: string; readonly name: string }[];
@@ -241,6 +322,8 @@ export interface StackDetail {
   readonly override?: boolean;
   /** Abilities and triggers: the target specs they were announced with (expanded). */
   readonly specs?: readonly TargetSpec[];
+  /** Triggers: what the runtime attached to the trigger instance (plain JSON, T-172). */
+  readonly data?: unknown;
 }
 
 export interface PaymentRecord {
@@ -341,6 +424,10 @@ export interface GameState {
   readonly log: readonly GameEvent[];
   readonly history: readonly UndoEntry[];
   readonly undoRequest: UndoRequest | null;
+  /** Plain-JSON state owned by the effect runtime (pending effect decisions, durations); never in a view. */
+  readonly runtimeData?: unknown;
+  /** Continuous effects the effect runtime computed (T-172); absent with the default runtime. */
+  readonly mods?: ContinuousMods;
 }
 
 export interface EngineError {

@@ -11,9 +11,16 @@ import type { CompactCard } from "../card.ts";
 import type { ManaAbility } from "../rules/mana/index.ts";
 import * as mana from "../rules/mana/index.ts";
 import type { TargetSpec } from "../rules/targeting/index.ts";
-import type { TableAction } from "../table/types.ts";
+import type { TableAction, TableCard } from "../table/types.ts";
 import { faceAbilities, manaProfile, typesOf } from "./cards.ts";
-import type { Decision, GameState, StackDetail, TargetChoice } from "./types.ts";
+import type {
+  ContinuousMods,
+  Decision,
+  DecisionAnswer,
+  GameState,
+  StackDetail,
+  TargetChoice,
+} from "./types.ts";
 
 /** An ability a card has, numbered in the order the engine and the UI use. */
 export interface Ability {
@@ -68,6 +75,10 @@ export interface RuntimeKit {
   table(state: GameState, action: TableAction, actor: number): GameState;
   /** CR 608.2b: is this announced target still legal? */
   targetLegal(state: GameState, object: StackDetail, choice: TargetChoice): boolean;
+  /** CR 603.2: something happened that may trigger abilities (T-172; queued like the engine's own events). */
+  fire(state: GameState, event: TriggerEvent): GameState;
+  /** Pays a mana cost ("{2}") for a seat from its pool and untapped sources; null when it can't (T-172). */
+  pay(state: GameState, seat: number, cost: string): GameState | null;
 }
 
 /** Something happened that may trigger abilities (CR 603.2). */
@@ -80,6 +91,10 @@ export type TriggerEvent =
       readonly oracleId: string;
       readonly to: string;
       readonly dies: boolean;
+      /** The card as it last existed on the battlefield (CR 603.10a look-back; T-172). */
+      readonly lki?: TableCard;
+      /** Every permanent that left in the same event, this one included (CR 603.10a; T-172). */
+      readonly batch?: readonly TableCard[];
     }
   | {
       readonly kind: "attacks";
@@ -110,6 +125,8 @@ export interface TriggerInstance {
   readonly text: string;
   readonly oracleId?: string;
   readonly targets?: readonly TargetSpec[];
+  /** Plain JSON the runtime gets back on resolution as `StackDetail.data` (T-172). */
+  readonly data?: unknown;
 }
 
 export interface AbilityRuntime {
@@ -119,6 +136,14 @@ export interface AbilityRuntime {
   resolve(state: GameState, object: StackDetail, kit: RuntimeKit): Resolution;
   /** Abilities that trigger on an event (CR 603.2). */
   triggersFor(state: GameState, event: TriggerEvent): readonly TriggerInstance[];
+  /**
+   * Optional (T-172): a seat answered an `effect` decision, or finished a manual window the runtime opened in the
+   * middle of a resolution. Returns how the resolution goes on, or null when the decision isn't the runtime's
+   * (the engine's default handling applies). Refusals of a malformed answer are thrown as engine refusals.
+   */
+  answer?(state: GameState, decision: Decision, answer: DecisionAnswer, kit: RuntimeKit): Resolution | null;
+  /** Optional (T-172): continuous effects for the current board (CR 613), recomputed as the board changes. */
+  continuous?(state: GameState): ContinuousMods | undefined;
 }
 
 const LOYALTY = /^([+−-]?)(\d+|X)$/;

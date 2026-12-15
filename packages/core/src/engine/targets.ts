@@ -5,7 +5,8 @@
 import type { TargetSpec } from "../rules/targeting/index.ts";
 import * as targeting from "../rules/targeting/index.ts";
 import type * as turn from "../rules/turn/index.ts";
-import { cardData, characteristics, combatProfile, spellAbility } from "./cards.ts";
+import { cardData, characteristics,
+  modsOf, combatProfile, spellAbility } from "./cards.ts";
 import { battlefield, info, isLiving, locate, pid, seatOf, visibleTo } from "./core.ts";
 import type { GameState, StackDetail, TargetChoice, TargetChoices, TargetSpecHint } from "./types.ts";
 
@@ -49,7 +50,10 @@ export function targetView(g: GameState): targeting.GameView {
     const data = cardData(g, card);
     const face = info(g, card.id)?.face ?? 0;
     const ch = characteristics(data, card, face);
-    const plus = (card.counters["+1/+1"] ?? 0) - (card.counters["-1/-1"] ?? 0);
+    const mod = modsOf(g, card.id);
+    const counters = (card.counters["+1/+1"] ?? 0) - (card.counters["-1/-1"] ?? 0);
+    const plus = counters + mod.power;
+    const plusT = counters + mod.toughness;
     const att = attacking.get(card.id);
     const dmg = info(g, card.id)?.damage ?? 0;
     objects.push({
@@ -67,7 +71,7 @@ export function targetView(g: GameState): targeting.GameView {
         ? { power: 2, toughness: 2 }
         : {
             ...(ch.power !== undefined ? { power: ch.power + plus } : {}),
-            ...(ch.toughness !== undefined ? { toughness: ch.toughness + plus } : {}),
+            ...(ch.toughness !== undefined ? { toughness: ch.toughness + plusT } : {}),
           }),
       abilities: card.faceDown ? [] : ch.lines,
       tapped: card.tapped,

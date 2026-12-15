@@ -10,7 +10,8 @@ import * as turn from "../rules/turn/index.ts";
 import { apply } from "../table/apply.ts";
 import type { TableAction, TableCard, TableState, TableZone } from "../table/types.ts";
 import { PLAYER_ZONES } from "../table/types.ts";
-import { cardData, isPermanentFace } from "./cards.ts";
+import { cardData, isPermanentFace, typesOf } from "./cards.ts";
+import { fireTriggers } from "./flow.ts";
 import type { AbilityRuntime, DecisionDraft } from "./runtime.ts";
 import { targetStillLegal } from "./targets.ts";
 import type {
@@ -119,10 +120,54 @@ export function seatName(g: GameState, seat: number): string {
 
 /** Runs a T-141 action as the engine (`allowed`); a refusal is an engine bug. */
 export function tbl(c: Ctx, action: TableAction, actor: number): void {
+  const leaving = leavingBattlefield(c.g, action);
+  const nextId = c.g.table.nextId;
   const r = apply(c.g.table, action, actor, { allowed: true });
   if (!r.ok) throw new EngineBug(`table refused ${action.type}: ${r.error}`);
   c.g = { ...c.g, table: r.state };
   c.tableEntries++;
+  if (leaving.length > 0 && action.type === "move") firedLeaving(c, leaving, action.to.zone, nextId);
+}
+
+/** Permanents a move takes off the battlefield (for leaves-the-battlefield triggers, CR 603.6c; T-172). */
+function leavingBattlefield(g: GameState, action: TableAction): { card: TableCard; newId: number }[] {
+  if (action.type !== "move" || !Array.isArray(action.cards) || action.to.zone === "battlefield") return [];
+  if (!g.turn || g.ruleMode === "off") return [];
+  const out: { card: TableCard; newId: number }[] = [];
+  // T-141 numbers the moved cards in order (CR 400.7); tokens leaving the battlefield cease to exist (CR 111.7).
+  let next = g.table.nextId;
+  for (const id of action.cards as readonly number[]) {
+    const w = locate(g.table, id);
+    if (!w) continue;
+    const changes = w.zone !== action.to.zone;
+    const newId = !changes ? id : w.card.token || action.to.zone === "library" ? -1 : next++;
+    if (w.zone === "battlefield") out.push({ card: w.card, newId });
+  }
+  return out;
+}
+
+function firedLeaving(
+  c: Ctx,
+  leaving: readonly { card: TableCard; newId: number }[],
+  to: TableZone,
+  _firstId: number,
+): void {
+  const batch = leaving.map((l) => l.card);
+  for (const { card, newId } of leaving) {
+    const data = cardData(c.g, card);
+    const face = info(c.g, card.id)?.face ?? 0;
+    const creature = card.faceDown || (data ? typesOfFace(data, face).includes("Creature") : /\d+\s*\/\s*\d+/.test(card.face.name));
+    fireTriggers(c, {
+      kind: "leaves",
+      card: newId,
+      controller: card.controller,
+      oracleId: card.face.oracleId,
+      to,
+      dies: to === "graveyard" && creature,
+      lki: card,
+      batch,
+    });
+  }
 }
 
 export interface Where {
@@ -231,7 +276,11 @@ export function bumpTick(c: Ctx): number {
  * are summoning sick, CR 302.6; a control change restarts it), spells whose card left the stack (countered by
  * hand, CR 701.6a), cards put on the stack by hand, and combat (CR 506.4).
  */
+const typesOfFace = (data: Parameters<typeof typesOf>[0], face: number): readonly string[] =>
+  typesOf(data, face).types;
+
 export function reconcile(c: Ctx): void {
+  continuousPass(c);
   const g = c.g;
   const next: Record<string, PermanentInfo> = {};
   let changed = false;
@@ -254,6 +303,22 @@ export function reconcile(c: Ctx): void {
   foldDamageCounters(c);
   reconcileStack(c);
   reconcileCombat(c);
+}
+
+/** CR 613: continuous effects from an effect runtime, recomputed when the board changes (T-172). */
+function continuousPass(c: Ctx): void {
+  if (!c.runtime.continuous || c.g.phase !== "playing") return;
+  let mods: GameState["mods"];
+  try {
+    mods = c.runtime.continuous(c.g);
+  } catch {
+    mods = undefined;
+  }
+  if (JSON.stringify(mods ?? null) === JSON.stringify(c.g.mods ?? null)) return;
+  if (mods === undefined) {
+    const { mods: _gone, ...rest } = c.g;
+    c.g = rest;
+  } else set(c, { mods });
 }
 
 /**
