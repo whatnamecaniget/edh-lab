@@ -20,11 +20,13 @@ export type { ParseOptions } from "./parse.ts";
 export {
   ANY_TARGET,
   allTargetSpecs,
+  expandPerPlayer,
   needsManualTargets,
   normaliseNames,
   parseCardTargets,
   parseOracleTargets,
   targetsForModes,
+  targetsWhenPaid,
 } from "./parse.ts";
 export type {
   Quality,
@@ -39,6 +41,7 @@ export {
   canBlockAttacker,
   hasProtectionFrom,
   isDamagePrevented,
+  parseQualities,
   restrictionForbids,
   sourceHasQuality,
   targetingProfile,

@@ -44,7 +44,7 @@ Pure TypeScript, no DOM or network, deterministic; every spec and result is plai
    cards are not permanents), the filter, phased out (702.26b), a spell/ability can't target itself (115.5),
    "another" (not the source), hexproof (702.11b permanents, 702.11c players), hexproof from a quality
    (702.11d), shroud (702.18a), protection incl. "from everything", types and subtypes, "and from" (702.16b,
-   702.16g, 702.16h), "can't be the target of [nongreen] spells or abilities [from nongreen sources] [your
+   702.16g, 702.16j), "can't be the target of [nongreen] spells or abilities [from nongreen sources] [your
 opponents control]" (101.2), changeling (702.73a), players who left the game (800.4a). While choosing
    (601.2c): one "target" word can't pick the same object twice, different words may; "another target" must
    differ; "controlled by different players"; "from a single graveyard". Abilities of cards in graveyards or
@@ -67,6 +67,26 @@ opponents control]" (101.2), changeling (702.73a), players who left the game (80
    protections, ward costs, restrictions and keywords from ability lines; lines that grant abilities to other
    objects ("Creatures you control have hexproof") are ignored.
 8. **Adapter** — `targetObjectFromCard(card, {id, zone, owner, controller})` builds a view from `CompactCard`.
+
+## Review fixes (second commit)
+
+- **For each opponent/player** ("for each opponent, ... up to one target X that player controls": Grasp of
+  Fate, Blatant Thievery, Mass Mutiny, ...): the spec has `perPlayer` and "that player" is `{rel: "perPlayer"}`;
+  `expandPerPlayer(specs, controller, players)` makes one spec per player (`t0@B`) with the controller fixed.
+  `canChooseTargets` and `checkTargetsOnResolution` expand on their own; chosen targets use the expanded ids.
+- **Kicker/bargain/gift targets** (CR 601.2c): targets in "If this spell was kicked, ..." carry
+  `condition: {cost, paid: true}`; with "instead" the earlier targets get `paid: false` (Bloodchief's Thirst,
+  Fight with Fire). `targetsWhenPaid(specs, {kicked, bargained, gift})` keeps the ones that exist. Multikicker
+  "another target for each time this spell was kicked" (Comet Storm) is `variable: "kicks"` (context.kicked).
+- **Profiles read the whole line:** ward costs with commas (`{kind: "multiple"}`, discard with `what`),
+  "from A, B, and C" lists, "hexproof from activated and triggered abilities", protection from noun phrases
+  (non-Spirit creatures, God creatures, legendary creatures, snow), "mana value N or greater/less", "spells",
+  ability words before keywords. A quality or "can't be the target" line not understood **fails safe**: the
+  target is illegal with reason `"unparsed"` (resolve manually) and the text is in `profile.unparsed`.
+- **Repeated modes** (CR 700.2d): `targetsForModes(ability, [1, 1, 0])` gives the second pick its own ids
+  (`t1#2`), so the same object may be chosen for both.
+- Short names: the parser and "X can't be the target" lines accept the name before the first comma and, for
+  legendary cards, the first word.
 
 ## Inputs the engine provides
 

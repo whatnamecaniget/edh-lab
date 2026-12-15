@@ -4,8 +4,9 @@
  * the check on resolution (a spell or ability whose targets are all illegal doesn't resolve).
  */
 
-import type { QualitySource, TargetingProfile, WardCost } from "./qualities.ts";
-import { hasProtectionFrom, restrictionForbids, sourceHasQuality, targetingProfile } from "./qualities.ts";
+import { expandPerPlayer } from "./parse.ts";
+import type { Quality, QualitySource, TargetingProfile, WardCost } from "./qualities.ts";
+import { restrictionForbids, sourceHasQuality, targetingProfile } from "./qualities.ts";
 import type {
   GameView,
   IllegalReason,
@@ -112,6 +113,10 @@ export function playerMatches(ref: PlayerRef, playerId: string, ctx: TargetConte
       return ctx.defendingPlayer === undefined || ctx.defendingPlayer === playerId;
     case "contextPlayer":
       return ctx.contextPlayer === undefined || ctx.contextPlayer === playerId;
+    case "perPlayer":
+      return true;
+    case "player":
+      return playerId === ref.id;
     case "spec": {
       const chosen = ctx.chosen?.[ref.spec]?.filter((r) => r.kind === "player") ?? [];
       return chosen.length === 0 || chosen.some((r) => r.id === playerId);
@@ -229,6 +234,9 @@ function sourceQualities(ctx: TargetContext): QualitySource {
     colours: ctx.source.colours,
     types: ctx.source.types,
     subtypes: ctx.source.subtypes ?? [],
+    supertypes: ctx.source.supertypes ?? [],
+    kind: ctx.source.kind,
+    ...(ctx.source.manaValue !== undefined ? { manaValue: ctx.source.manaValue } : {}),
   };
 }
 
@@ -242,12 +250,27 @@ function protectionCheck(
   const byOpponent = isOpponent(controllerOfTarget, ctx.source.controller, ctx.players);
   if (profile.shroud) return illegal("shroud", "CR 702.18a", "shroud");
   if (profile.hexproof && byOpponent) return illegal("hexproof", "CR 702.11b", "hexproof");
-  if (byOpponent && profile.hexproofFrom.some((q) => sourceHasQuality(src, q)))
+  const known = (q: Quality) => q.kind !== "unknown" && sourceHasQuality(src, q);
+  if (byOpponent && profile.hexproofFrom.some(known))
     return illegal("hexproof", "CR 702.11d", "hexproof from a quality the source has");
-  if (hasProtectionFrom(profile, src)) return illegal("protection", "CR 702.16b", "protection");
+  if (profile.protections.some(known)) return illegal("protection", "CR 702.16b", "protection");
   const isSpell = ctx.source.kind === "spell";
-  if (profile.restrictions.some((r) => restrictionForbids(r, src, isSpell, byOpponent)))
+  if (profile.restrictions.some((r) => !r.unknown && restrictionForbids(r, src, isSpell, byOpponent)))
     return illegal("restriction", "CR 101.2", "can't be the target of this");
+  // fail safe: an ability we could not read is assumed to apply; the engine offers "resolve manually"
+  const unknownHex = byOpponent ? profile.hexproofFrom.find((q) => q.kind === "unknown") : undefined;
+  const unknownProt = profile.protections.find((q) => q.kind === "unknown");
+  const unknownLine = profile.restrictions.find((r) => r.unknown);
+  if (unknownHex || unknownProt || unknownLine) {
+    const what =
+      unknownLine?.unknown ?? (unknownProt?.kind === "unknown" ? `protection from ${unknownProt.text}` : "");
+    const hex = unknownHex?.kind === "unknown" ? `hexproof from ${unknownHex.text}` : "";
+    return illegal(
+      "unparsed",
+      unknownLine ? "CR 101.2" : unknownProt ? "CR 702.16a" : "CR 702.11d",
+      `resolve manually: ${what || hex}`,
+    );
+  }
   return LEGAL;
 }
 
@@ -268,10 +291,10 @@ function choiceConflicts(
 ): TargetCheck {
   const chosen = ctx.chosen ?? {};
   if ((chosen[spec.id] ?? []).some((r) => sameRef(r, kind, id)))
-    return illegal("duplicate", "CR 601.2c", "already chosen for this target");
+    return illegal("duplicate", "CR 115.3", "already chosen for this target");
   for (const other of spec.distinctFrom ?? [])
     if ((chosen[other] ?? []).some((r) => sameRef(r, kind, id)))
-      return illegal("duplicate", "CR 601.2c", "must be another target");
+      return illegal("duplicate", "CR 115.3", "must be another target");
   return LEGAL;
 }
 
@@ -359,9 +382,13 @@ export function legalTargets(spec: TargetSpec, view: GameView, ctx: TargetContex
 }
 
 /** How many targets the spec needs, with X filled in. */
-export function targetCount(spec: TargetSpec, ctx: Pick<TargetContext, "x">): { min: number; max: number } {
+export function targetCount(
+  spec: TargetSpec,
+  ctx: Pick<TargetContext, "x" | "kicked">,
+): { min: number; max: number } {
   if (spec.variable === "X") return { min: ctx.x ?? 0, max: ctx.x ?? 0 };
   if (spec.variable === "upToX") return { min: 0, max: ctx.x ?? 0 };
+  if (spec.variable === "kicks") return { min: ctx.kicked ?? 0, max: ctx.kicked ?? 0 };
   return { min: spec.min, max: spec.max ?? Number.POSITIVE_INFINITY };
 }
 
@@ -371,12 +398,15 @@ export function targetCount(spec: TargetSpec, ctx: Pick<TargetContext, "x">): { 
  * Respects "another target" and one-object-per-word; searches with a small budget.
  */
 export function canChooseTargets(specs: readonly TargetSpec[], view: GameView, ctx: TargetContext): boolean {
-  const base = new Map(specs.map((s) => [s.id, legalTargets(s, view, { ...ctx, chosen: {} })]));
+  const all = expandPerPlayer(specs, ctx.source.controller, ctx.players ?? view.players);
+  const base = new Map(all.map((s) => [s.id, legalTargets(s, view, { ...ctx, chosen: {} })]));
+  const objects = new Map(view.objects.map((o) => [o.id, o]));
   const slots: TargetSpec[] = [];
-  for (const s of specs) for (let k = 0; k < targetCount(s, ctx).min; k++) slots.push(s);
+  for (const s of all) for (let k = 0; k < targetCount(s, ctx).min; k++) slots.push(s);
   if (slots.length === 0) return true;
   const key = (r: TargetRef) => `${r.kind}:${r.id}`;
-  const chosen = new Map<string, string[]>();
+  const chosen = new Map<string, TargetRef[]>();
+  const has = (specId: string, k: string) => (chosen.get(specId) ?? []).some((r) => key(r) === k);
   let budget = 50000;
   const search = (n: number, from: number): boolean => {
     if (n === slots.length) return true;
@@ -385,10 +415,17 @@ export function canChooseTargets(specs: readonly TargetSpec[], view: GameView, c
     const sameAsPrev = n > 0 && slots[n - 1] === spec;
     const list = base.get(spec.id) ?? [];
     for (let i = sameAsPrev ? from : 0; i < list.length; i++) {
-      const k = key(list[i] as TargetRef);
-      if ((chosen.get(spec.id) ?? []).includes(k)) continue;
-      if ((spec.distinctFrom ?? []).some((d) => (chosen.get(d) ?? []).includes(k))) continue;
-      chosen.set(spec.id, [...(chosen.get(spec.id) ?? []), k]);
+      const ref = list[i] as TargetRef;
+      const k = key(ref);
+      if (has(spec.id, k)) continue;
+      if ((spec.distinctFrom ?? []).some((d) => has(d, k))) continue;
+      if (ref.kind === "object" && (spec.differentControllers || spec.sameOwner)) {
+        const o = objects.get(ref.id);
+        const prev = (chosen.get(spec.id) ?? []).map((r) => objects.get(r.id));
+        if (spec.differentControllers && prev.some((p) => p?.controller === o?.controller)) continue;
+        if (spec.sameOwner && prev.some((p) => p?.owner !== o?.owner)) continue;
+      }
+      chosen.set(spec.id, [...(chosen.get(spec.id) ?? []), ref]);
       const ok = search(n + 1, i + 1);
       chosen.set(spec.id, (chosen.get(spec.id) ?? []).slice(0, -1));
       if (ok) return true;
@@ -444,7 +481,8 @@ export function checkTargetsOnResolution(
   const legal: Record<string, TargetRef[]> = {};
   const bad: { spec: string; ref: TargetRef; check: TargetCheck }[] = [];
   let total = 0;
-  for (const spec of specs) {
+  const all = expandPerPlayer(specs, ctx.source.controller, c.players ?? [], { includeLeft: true });
+  for (const spec of all) {
     legal[spec.id] = [];
     for (const ref of chosen[spec.id] ?? []) {
       total++;

@@ -49,7 +49,7 @@ describe("parse target phrases", () => {
     });
   });
 
-  it("CR 205.4b: 'nonland' and 'noncreature' exclude a type", () => {
+  it("CR 109.2: 'nonland' and 'noncreature' exclude a type", () => {
     expect(perm(one("Exile target nonland permanent."))).toEqual({ notTypes: ["Land"] });
     const s = one("Counter target noncreature spell.");
     expect(s.options).toEqual([{ kind: "spell", filter: { notTypes: ["Creature"] } }]);
@@ -128,7 +128,7 @@ describe("parse target phrases", () => {
     });
   });
 
-  it("CR 702.9b: 'with flying' / 'without flying' filter on keywords", () => {
+  it("CR 702.9a: 'with flying' / 'without flying' filter on keywords", () => {
     expect(perm(one("Destroy target creature with flying."))).toEqual({
       types: ["Creature"],
       keywords: ["flying"],
@@ -282,7 +282,7 @@ describe("parse target phrases", () => {
     });
   });
 
-  it("CR 714.2b: Saga chapter abilities are triggered abilities with their own targets", () => {
+  it("CR 107.15: Saga chapter abilities are triggered abilities with their own targets", () => {
     const p = parseOracleTargets(
       "I — Destroy target creature an opponent controls.\nII, III — Target player draws a card.",
       {
@@ -338,7 +338,7 @@ describe("parse target phrases", () => {
     expect(p.abilities[0]?.overload).toBe(true);
   });
 
-  it("CR 113.2c: quoted abilities granted to other objects are parsed separately", () => {
+  it("CR 113.1a: quoted abilities granted to other objects are parsed separately", () => {
     const p = parseOracleTargets(
       'Equipped creature has "{T}: This creature deals 1 damage to any target."\nEquip {2}',
       { typeLine: "Artifact — Equipment" },

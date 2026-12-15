@@ -9,13 +9,17 @@ import { cardFaces, stripReminderText } from "../../card-helpers.ts";
 import { parseTargetNoun, type SpecFlags } from "./phrase.ts";
 import type {
   AbilityKind,
+  AdditionalCost,
   ModeChoice,
+  TargetOption as Option,
+  PaidCosts,
   ParsedAbility,
   ParsedCardTargets,
   ParsedFaceTargets,
   ParsedMode,
   ParsedTargets,
   ParseStatus,
+  PlayerRef,
   TargetOption,
   TargetSpec,
   UnparsedTarget,
@@ -85,7 +89,7 @@ const NOT_A_TARGET_BEFORE = new Set([
 // Text preparation
 
 /** Replaces the card's own name (and a legendary short name) with "~". */
-export function normaliseNames(text: string, name: string | undefined): string {
+export function normaliseNames(text: string, name: string | undefined, legendary = false): string {
   let out = text;
   const names = new Set<string>();
   if (name) {
@@ -93,6 +97,9 @@ export function normaliseNames(text: string, name: string | undefined): string {
       names.add(n);
       const short = n.split(", ")[0];
       if (short && short !== n && short.length > 2) names.add(short);
+      // legendary cards also go by their first word ("Rosie" for Rosie Cotton of South Lane)
+      const first = n.split(" ")[0]?.replace(/,$/, "");
+      if (legendary && first && first !== n && first.length > 3) names.add(first);
     }
   }
   for (const n of [...names].sort((a, b) => b.length - a.length)) {
@@ -287,6 +294,17 @@ function scan(text: string, st: ScanState, scope: readonly TargetSpec[]): ScanRe
 
     const earlier = [...scope, ...specs];
     const id = `t${st.next}`;
+    const sentence = sentenceAround(tokens, i);
+    const before = tokens
+      .slice(sentence.start, q.start)
+      .map((t) => t.toLowerCase())
+      .join(" ");
+    const perPlayer: "opponent" | "player" | undefined = /\bfor each opponent ,/.test(before)
+      ? "opponent"
+      : /\bfor each player ,/.test(before)
+        ? "player"
+        : undefined;
+    const condition = conditionOf(before);
     const divided =
       low(tokens, q.start - 1) === "among" &&
       low(tokens, q.start - 2) === "choose" &&
@@ -304,6 +322,7 @@ function scan(text: string, st: ScanState, scope: readonly TargetSpec[]): ScanRe
       const r = parseTargetNoun(tokens, i + 1, {
         nextSpecId: `t${st.next + 1}`,
         ...(lastPlayer ? { lastPlayerSpec: lastPlayer.id } : {}),
+        ...(perPlayer ? { perPlayer: true } : {}),
       });
       if (r.ok) {
         options = r.options;
@@ -339,9 +358,47 @@ function scan(text: string, st: ScanState, scope: readonly TargetSpec[]): ScanRe
     if (flags.differentControllers) spec.differentControllers = true;
     if (flags.sameOwner) spec.sameOwner = true;
     if (i > reflexiveFrom) spec.reflexive = true;
+    if (perPlayer) spec.perPlayer = perPlayer;
+    // "another target for each time this spell was kicked" (multikicker, CR 702.33c)
+    const after = tokens
+      .slice(i + 1 + length, i + 1 + length + 9)
+      .map((t) => t.toLowerCase())
+      .join(" ");
+    if (/^for each time (?:~|this spell|it) was kicked/.test(after)) {
+      spec.variable = "kicks";
+      spec.min = 0;
+      spec.max = null;
+    }
+    if (condition) {
+      spec.condition = { cost: condition, paid: true };
+      // "If this spell was kicked, ... instead": the unkicked targets exist only when it wasn't kicked
+      const rest = tokens.slice(sentence.start, sentence.end).map((t) => t.toLowerCase());
+      if (rest.includes("instead")) {
+        for (const s of specs)
+          if (!s.condition)
+            (s as { condition?: TargetSpec["condition"] }).condition = { cost: condition, paid: false };
+      }
+    }
     specs.push(spec);
   }
   return { specs, unparsed };
+}
+
+/** Token range of the sentence holding token i (split on "." only). */
+function sentenceAround(tokens: readonly string[], i: number): { start: number; end: number } {
+  let start = i;
+  while (start > 0 && tokens[start - 1] !== ".") start--;
+  let end = i;
+  while (end < tokens.length && tokens[end] !== ".") end++;
+  return { start, end };
+}
+
+/** "If this spell was kicked, ..." / "if it was bargained" / "if the gift was promised" before a target. */
+function conditionOf(before: string): AdditionalCost | undefined {
+  if (/\bif (?:this spell|~|it) was kicked\b/.test(before)) return "kicked";
+  if (/\bif (?:this spell|~|it) was bargained\b/.test(before)) return "bargained";
+  if (/\bif the gift was promised\b/.test(before)) return "gift";
+  return undefined;
 }
 
 function affectsOf(text: string): string[] {
@@ -429,10 +486,77 @@ export function allTargetSpecs(ability: ParsedAbility): TargetSpec[] {
   return [...ability.targets, ...(ability.modes?.modes.flatMap((m) => m.targets) ?? [])];
 }
 
-/** Target specs that apply when these modes are chosen (CR 601.2c: other modes' targets are not chosen). */
+/**
+ * Target specs that apply when these modes are chosen (CR 601.2c: other modes' targets are not chosen).
+ * A mode chosen again (CR 700.2d, "you may choose the same mode more than once") is treated as appearing
+ * again: its targets get their own ids ("t1#2"), so the same object may be chosen for each pick.
+ */
 export function targetsForModes(ability: ParsedAbility, modeIndices: readonly number[]): TargetSpec[] {
   const modes = ability.modes?.modes ?? [];
-  return [...ability.targets, ...modeIndices.flatMap((i) => modes[i]?.targets ?? [])];
+  const seen = new Map<number, number>();
+  const out: TargetSpec[] = [...ability.targets];
+  for (const i of modeIndices) {
+    const k = (seen.get(i) ?? 0) + 1;
+    seen.set(i, k);
+    const specs = modes[i]?.targets ?? [];
+    if (k === 1) {
+      out.push(...specs);
+      continue;
+    }
+    const own = new Set(specs.map((s) => s.id));
+    const rename = (id: string) => (own.has(id) ? `${id}#${k}` : id);
+    for (const s of specs) {
+      const copy: { -readonly [K in keyof TargetSpec]: TargetSpec[K] } = { ...s, id: rename(s.id) };
+      if (s.distinctFrom) copy.distinctFrom = s.distinctFrom.map(rename);
+      out.push(copy);
+    }
+  }
+  return out;
+}
+
+/** Keeps the targets that exist with these additional costs paid (CR 601.2c: kicker, bargain, gift). */
+export function targetsWhenPaid(specs: readonly TargetSpec[], paid: PaidCosts = {}): TargetSpec[] {
+  const isPaid = (c: AdditionalCost) => (c === "kicked" ? (paid.kicked ?? 0) > 0 : paid[c] === true);
+  return specs.filter((s) => !s.condition || isPaid(s.condition.cost) === s.condition.paid);
+}
+
+function fixPlayer(ref: PlayerRef | undefined, id: string): PlayerRef | undefined {
+  return ref?.rel === "perPlayer" ? { rel: "player", id } : ref;
+}
+
+/**
+ * Expands "for each opponent/player" targets into one spec per player (ids "t0@B"), with "that player"
+ * fixed to that player. Pass the controller and the players still in the game (or all, at resolution).
+ */
+export function expandPerPlayer(
+  specs: readonly TargetSpec[],
+  controller: string,
+  players: readonly { readonly id: string; readonly left?: boolean; readonly team?: string }[],
+  options: { readonly includeLeft?: boolean } = {},
+): TargetSpec[] {
+  const me = players.find((p) => p.id === controller);
+  return specs.flatMap((s) => {
+    if (!s.perPlayer) return [s];
+    const who = players.filter(
+      (p) =>
+        (options.includeLeft || !p.left) &&
+        (s.perPlayer === "player" ||
+          (p.id !== controller && !(me?.team !== undefined && me.team === p.team))),
+    );
+    return who.map((p) => {
+      const options2: Option[] = s.options.map((o) => {
+        if (o.kind === "player") return o;
+        const f = { ...o.filter };
+        const c = fixPlayer(f.controller, p.id);
+        const w = fixPlayer(f.owner, p.id);
+        if (c) f.controller = c;
+        if (w) f.owner = w;
+        return { ...o, filter: f };
+      });
+      const { perPlayer: _omit, ...rest } = s;
+      return { ...rest, id: `${s.id}@${p.id}`, options: options2 };
+    });
+  });
 }
 
 interface AbilityDraft {
@@ -444,7 +568,7 @@ interface AbilityDraft {
 }
 
 function classify(line: string, isPermanentFace: boolean): AbilityDraft {
-  // Saga chapter abilities are triggered abilities (CR 714.2b): "I — ...", "II, III — ..."
+  // Saga chapter abilities are triggered abilities (CR 107.15): "I — ...", "II, III — ..."
   const chapter = /^[IVX]+(?:, [IVX]+)* — (.+)$/.exec(line);
   if (chapter) return { kind: "triggered", text: chapter[1] ?? "" };
   const body = stripAbilityWord(line);
@@ -464,9 +588,9 @@ export function parseOracleTargets(text: string, options: ParseOptions = {}): Pa
   const typeLine = options.typeLine ?? "";
   const isAura = /\bAura\b/.test(typeLine);
   const isPermanentFace = /\b(Creature|Artifact|Enchantment|Land|Planeswalker|Battle)\b/.test(typeLine);
-  let norm = normaliseNames(stripReminderText(text), options.name);
+  let norm = normaliseNames(stripReminderText(text), options.name, /\bLegendary\b/.test(typeLine));
 
-  // quoted abilities granted to other objects (CR 113.2c-ish: they are abilities of that object)
+  // quoted abilities granted to other objects (CR 113.1a: abilities granted by an effect belong to that object)
   const granted: string[] = [];
   norm = norm.replace(/"([^"]*)"/g, (_all, inner: string) => {
     granted.push(inner);

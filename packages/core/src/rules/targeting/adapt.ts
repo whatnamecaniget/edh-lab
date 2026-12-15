@@ -1,5 +1,5 @@
 /** Builds targeting views from the card model, for engines and tests. */
-import type { CompactCard } from "../../card.ts";
+import type { CardFace, CompactCard } from "../../card.ts";
 import { cardFaces, parseTypeLine, rulesLines } from "../../card-helpers.ts";
 import type { TargetObject, Zone } from "./types.ts";
 
@@ -31,7 +31,13 @@ export function targetObjectFromCard(
   const faces = cardFaces(card);
   const face = faces[init.face ?? 0] ?? faces[0];
   const t = parseTypeLine(face?.type ?? card.type);
-  const single = faces.length === 1;
+  // the face's own P/T when the data has it (back faces); otherwise the card's, for the front face only
+  const fd = face as (CardFace & { pow?: string; tou?: string }) | undefined;
+  const front = (init.face ?? 0) === 0;
+  const pt = {
+    power: toNumber(fd?.pow ?? (front ? card.pow : undefined)),
+    toughness: toNumber(fd?.tou ?? (front ? card.tou : undefined)),
+  };
   const obj: TargetObject = {
     id: init.id,
     zone: init.zone,
@@ -41,15 +47,11 @@ export function targetObjectFromCard(
     types: t.types,
     subtypes: t.subtypes,
     supertypes: t.supertypes,
-    colours: face?.colors ?? (single ? card.colors : card.colors),
+    colours: face?.colors ?? card.colors,
     manaValue: card.mv,
     abilities: rulesLines(face?.text ?? card.text),
-    ...(single || (init.face ?? 0) === 0
-      ? {
-          ...(toNumber(card.pow) !== undefined ? { power: toNumber(card.pow) as number } : {}),
-          ...(toNumber(card.tou) !== undefined ? { toughness: toNumber(card.tou) as number } : {}),
-        }
-      : {}),
+    ...(pt.power !== undefined ? { power: pt.power } : {}),
+    ...(pt.toughness !== undefined ? { toughness: pt.toughness } : {}),
     ...extra,
   };
   return obj;

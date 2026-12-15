@@ -27,7 +27,11 @@ export type PlayerRef =
   | { readonly rel: "opponent" }
   | { readonly rel: "defending" }
   | { readonly rel: "contextPlayer" }
-  | { readonly rel: "spec"; readonly spec: string };
+  | { readonly rel: "spec"; readonly spec: string }
+  /** "for each opponent, ... target ... that player controls": filled per player by expandPerPlayer. */
+  | { readonly rel: "perPlayer" }
+  /** One specific player (after expandPerPlayer). */
+  | { readonly rel: "player"; readonly id: string };
 
 /** A numeric comparison; "X" is read from context.x. */
 export interface NumberFilter {
@@ -104,6 +108,16 @@ export type TargetOption =
     }
   | { readonly kind: "card"; readonly zone: CardZone; readonly filter: ObjectFilter };
 
+/** Additional costs that can add or swap targets (CR 601.2c): kicker (702.33), bargain, gift. */
+export type AdditionalCost = "kicked" | "bargained" | "gift";
+
+/** What was paid while casting: number of kicks, bargain, gift promised. */
+export interface PaidCosts {
+  readonly kicked?: number;
+  readonly bargained?: boolean;
+  readonly gift?: boolean;
+}
+
 /** One instance of the word "target" (CR 115.1, 601.2c). */
 export interface TargetSpec {
   /** Unique within its ability ("t0", "t1", ...). */
@@ -114,8 +128,21 @@ export interface TargetSpec {
   readonly min: number;
   /** Most targets; null when unbounded ("any number of") or variable (see variable). */
   readonly max: number | null;
-  /** "X target creatures": exactly X (context.x); "up to X target creatures": zero to X. */
-  readonly variable?: "X" | "upToX";
+  /**
+   * "X target creatures": exactly X (context.x); "up to X target creatures": zero to X; "another target for
+   * each time this spell was kicked": one per kick (context.kicked, CR 702.33c/d).
+   */
+  readonly variable?: "X" | "upToX" | "kicks";
+  /**
+   * "for each opponent/player, ... target ... that player controls": one copy of this target per such player
+   * (expandPerPlayer), each with the controller fixed to that player.
+   */
+  readonly perPlayer?: "opponent" | "player";
+  /**
+   * The target exists only if an additional cost was (paid: true) or was not (paid: false) paid: "If this
+   * spell was kicked, ... target ..." and the target it replaces "instead" (CR 601.2c).
+   */
+  readonly condition?: { readonly cost: AdditionalCost; readonly paid: boolean };
   /** Any one option makes a candidate acceptable. */
   readonly options: readonly TargetOption[];
   /** "another target creature" on a permanent's ability: not the source object itself. */
@@ -288,6 +315,8 @@ export interface TargetSource {
   readonly types: readonly string[];
   readonly subtypes?: readonly string[];
   readonly supertypes?: readonly string[];
+  /** For "protection from mana value 3 or greater". */
+  readonly manaValue?: number;
 }
 
 export type TargetRef =
@@ -305,6 +334,8 @@ export interface TargetContext {
   /** A colour letter (W, U, B, R, G). */
   readonly chosenColour?: string;
   readonly x?: number;
+  /** Times the spell was kicked (multikicker targets, CR 702.33d). */
+  readonly kicked?: number;
   /** Targets already chosen for this spell or ability, by spec id. */
   readonly chosen?: Readonly<Record<string, readonly TargetRef[]>>;
   /** The game, when known: lets "controlled by different players" compare against earlier choices. */
@@ -329,7 +360,9 @@ export type IllegalReason =
   | "duplicate"
   | "left-game"
   | "missing"
-  | "new-object";
+  | "new-object"
+  /** An ability (protection, hexproof from, "can't be the target") was not understood: resolve manually. */
+  | "unparsed";
 
 export type TargetCheck =
   | { readonly legal: true }

@@ -144,7 +144,7 @@ describe("hexproof, shroud, protection, restrictions", () => {
     ]);
   });
 
-  it("CR 702.16h: protection from everything (Teferi's Protection) stops every spell", () => {
+  it("CR 702.16j: protection from everything (Teferi's Protection) stops every spell", () => {
     const b: TargetPlayer = { id: "B", abilities: ["Protection from everything"] };
     expect(isLegalTarget(bolt, ply(b), ctxFor({ ...redSpell(), colours: "" })).legal).toBe(false);
   });
@@ -309,7 +309,7 @@ describe("kinds, zones and filters", () => {
     expect(isLegalTarget(s, obj(creature("B")), ctxFor(redSpell())).legal).toBe(false);
   });
 
-  it("CR 702.9b: 'with flying' reads the object's keywords", () => {
+  it("CR 702.9a: 'with flying' reads the object's keywords", () => {
     const s = spec("Destroy target creature with flying.");
     expect(
       isLegalTarget(s, obj(creature("B", { abilities: ["Flying, vigilance"] })), ctxFor(redSpell())).legal,
@@ -409,14 +409,14 @@ describe("multiplayer relationships", () => {
 });
 
 describe("choosing several targets", () => {
-  it("CR 601.2c: one 'target' word can't pick the same object twice", () => {
+  it("CR 115.3 / 601.2c: one 'target' word can't pick the same object twice", () => {
     const s = spec("Tap up to two target creatures.");
     const c = creature("B");
     const ctx = ctxFor(redSpell(), { chosen: { [s.id]: [{ kind: "object", id: c.id }] } });
     expect(isLegalTarget(s, obj(c), ctx)).toMatchObject({ legal: false, reason: "duplicate" });
   });
 
-  it("CR 601.2c: different 'target' words may pick the same object", () => {
+  it("CR 115.3 / 601.2c: different 'target' words may pick the same object", () => {
     const p = parseOracleTargets("Target creature gets +1/+1 until end of turn. Untap target creature.");
     const [a, b] = allTargetSpecs(p.abilities[0] as never);
     const c = creature("A");
@@ -424,7 +424,7 @@ describe("choosing several targets", () => {
     expect(isLegalTarget(b as TargetSpec, obj(c), ctx).legal).toBe(true);
   });
 
-  it("CR 601.2c: 'another target' must differ from the first target", () => {
+  it("CR 115.3 / 601.2c: 'another target' must differ from the first target", () => {
     const p = parseOracleTargets("Arc Trail deals 2 damage to any target and 1 damage to another target.", {
       name: "Arc Trail",
       typeLine: "Sorcery",
@@ -466,7 +466,7 @@ describe("choosing several targets", () => {
     expect(canChooseTargets(specs, both, { source: redSpell() })).toBe(true);
   });
 
-  it("CR 601.2c: 'another target' needs two different legal objects", () => {
+  it("CR 115.3 / 601.2c: 'another target' needs two different legal objects", () => {
     const p = parseOracleTargets("Destroy target artifact and another target artifact.");
     const specs = allTargetSpecs(p.abilities[0] as never);
     const art = (id: string) => creature("B", { id, types: ["Artifact"], subtypes: [] });

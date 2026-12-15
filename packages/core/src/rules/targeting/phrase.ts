@@ -90,6 +90,8 @@ export interface PhraseScope {
   readonly nextSpecId: string;
   /** Id of the most recent earlier player target in this ability, for "that player". */
   readonly lastPlayerSpec?: string;
+  /** Inside "for each opponent/player, ...": "that player" is each of them in turn. */
+  readonly perPlayer?: boolean;
 }
 
 export interface SpecFlags {
@@ -355,9 +357,11 @@ function readPost(
   const post = emptyPost();
   let i = start;
   const seq = (...words: string[]): boolean => words.every((x, k) => lowerAt(tokens, i + k) === x);
-  const thatPlayer: PlayerRef = scope.lastPlayerSpec
-    ? { rel: "spec", spec: scope.lastPlayerSpec }
-    : { rel: "contextPlayer" };
+  const thatPlayer: PlayerRef = scope.perPlayer
+    ? { rel: "perPlayer" }
+    : scope.lastPlayerSpec
+      ? { rel: "spec", spec: scope.lastPlayerSpec }
+      : { rel: "contextPlayer" };
 
   const readNumberFilter = (): NumberFilter | undefined => {
     const a = lowerAt(tokens, i);
