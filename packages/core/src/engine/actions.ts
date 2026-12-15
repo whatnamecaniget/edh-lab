@@ -1082,7 +1082,11 @@ function hintCast(
   }
   if (got.cost.unpayable) reasons.push("It has no mana cost.");
   const sources = reasons.length === 0 || detail ? manaSources(g, seat) : [];
-  const opts = payOptions(g, seat, { purpose: spellPurpose(got, commander) });
+  // CR 601.2a: the spell has left the hand when its costs are paid (discard costs count the rest).
+  const opts = payOptions(g, seat, {
+    purpose: spellPurpose(got, commander),
+    handSize: Math.max(0, (g.table.players[seat]?.zones.hand.length ?? 1) - (zone === "hand" ? 1 : 0)),
+  });
   if (
     reasons.length === 0 &&
     !got.cost.unpayable &&
