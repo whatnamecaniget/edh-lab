@@ -395,6 +395,8 @@ export function commit(
     ...readData(g),
     objects,
     ...(final.monarch !== undefined ? { monarch: final.monarch } : {}),
+    // CR 615.1: "prevent all combat damage that would be dealt this turn" (Fog) reaches combat via the mods.
+    ...(final.combatDamagePrevented ? { combatPrevented: now } : {}),
   });
 
   // CR 603.2: what happened may trigger abilities (leaving ones look back in time, CR 603.10a).

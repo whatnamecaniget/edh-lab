@@ -49,6 +49,8 @@ export interface RuntimeData {
   readonly pending: Readonly<Record<string, PendingEffect>>;
   readonly objects: Readonly<Record<string, ObjectState>>;
   readonly monarch?: string;
+  /** The turn a "prevent all combat damage that would be dealt this turn" resolved in (Fog, CR 615.1; T-180). */
+  readonly combatPrevented?: number;
   /** "source:ability" → the turn an "only once each turn" trigger last resolved (CR 603.2h). */
   readonly once: Readonly<Record<string, number>>;
 }
@@ -63,6 +65,7 @@ export function readData(g: GameState): RuntimeData {
     objects: d.objects ?? {},
     once: d.once ?? {},
     ...(d.monarch !== undefined ? { monarch: d.monarch } : {}),
+    ...(d.combatPrevented !== undefined ? { combatPrevented: d.combatPrevented } : {}),
   };
 }
 

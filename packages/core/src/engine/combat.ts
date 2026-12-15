@@ -361,6 +361,7 @@ function damageInput(
     attacks: attackDeclarations(record).filter((a) => alive.has(a.attackerId)),
     blocks: record.blocks.map((b) => ({ blockerId: String(b.card), attackerIds: b.attackers.map(String) })),
     ...(step === "regular" ? { firstStrikeDealers: record.firstStrikeDealers.map(String) } : {}),
+    ...(g.mods?.preventCombatDamage ? { preventAllCombatDamage: true } : {}),
   };
 }
 

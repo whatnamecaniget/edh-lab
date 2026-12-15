@@ -313,8 +313,7 @@ describe("corpus: stack and priority", () => {
     expect(stackNames(s)).toEqual([]);
   });
 
-  // GAP: PreventCombatDamage is set in the effect world but never reaches combat
-  it.fails("CR 615.1, 510.2: Fog prevents all combat damage this turn (no silent damage)", () => {
+  it("CR 615.1, 510.2: Fog prevents all combat damage this turn (no silent damage)", () => {
     let s = board([
       { commander: "Kodama of the East Tree", basic: "Forest", battlefield: ["Colossal Dreadmaw"] },
       { commander: "Meren of Clan Nel Toth", basic: "Forest", hand: ["Fog"], battlefield: ["Forest"] },

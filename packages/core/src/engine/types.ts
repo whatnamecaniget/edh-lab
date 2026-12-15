@@ -255,6 +255,8 @@ export interface ContinuousMods {
   readonly costs: readonly CostModData[];
   /** CR 702.8a: spells these seats may cast as though they had flash (types as in CostModData). */
   readonly flash: readonly Omit<CostModData, "kind" | "mana">[];
+  /** CR 615.1: all combat damage this turn is prevented (Fog, Holy Day; T-180). */
+  readonly preventCombatDamage?: boolean;
 }
 
 /** Why a manual-resolution window is open. */

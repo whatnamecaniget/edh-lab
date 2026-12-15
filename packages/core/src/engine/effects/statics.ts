@@ -161,12 +161,14 @@ export function continuousMods(g: GameState): ContinuousMods | undefined {
       add(id, p.power, p.toughness, p.keywords);
     }
   }
+  const prevent = readData(g).combatPrevented === now;
   if (
     Object.keys(pt).length === 0 &&
     Object.keys(keywords).length === 0 &&
     costs.length === 0 &&
-    flash.length === 0
+    flash.length === 0 &&
+    !prevent
   )
     return undefined;
-  return { pt, keywords, costs, flash };
+  return { pt, keywords, costs, flash, ...(prevent ? { preventCombatDamage: true } : {}) };
 }

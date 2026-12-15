@@ -40,6 +40,8 @@ export interface SeatSpec {
   /** Commanders to put onto the battlefield (from the command zone). */
   readonly commanderOnBattlefield?: boolean;
   readonly life?: number;
+  /** Auras / Equipment on this seat's battlefield attached to another of its permanents: [attachment, host]. */
+  readonly attach?: readonly (readonly [string, string])[];
   /** Auto-pass off: the seat stops at every priority (to watch or answer the stack step by step). */
   readonly autoPass?: boolean;
 }
@@ -117,6 +119,13 @@ function arrange(state: GameState, seatNo: number, spec: SeatSpec): GameState {
         [String(c.id)]: { controller: seatNo, since: -1, face: 0, damage: 0, deathtouched: false },
       };
     }
+  }
+  for (const [a, host] of spec.attach ?? []) {
+    const ai = z.battlefield.findIndex((c) => c.face.name === a);
+    const hc = z.battlefield.find((c) => c.face.name === host);
+    const ac = z.battlefield[ai];
+    if (!ac || !hc) throw new Error(`attach: ${a} or ${host} not on seat ${seatNo}'s battlefield`);
+    z.battlefield[ai] = { ...ac, attachedTo: hc.id };
   }
   if (spec.life !== undefined) (p as { life: number }).life = spec.life;
   return { ...state, table: { ...state.table, players: players as never }, permanents };
