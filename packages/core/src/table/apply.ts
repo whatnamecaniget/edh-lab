@@ -30,6 +30,17 @@ const MAX_DELTA = 1_000_000;
 const MAX_BATCH = 200;
 const MAX_TEXT = 200;
 const MAX_COUNTER_KIND = 30;
+/**
+ * Caps on what one player can add, so a hostile or runaway client cannot grow the state (and every view the
+ * host sends) without end. Far above any real game: a big token turn makes a few dozen.
+ */
+export const MAX_TOKENS_PER_ACTION = 100;
+/** Tokens one player owns at a time (battlefield and stack). */
+export const MAX_TOKENS_PER_PLAYER = 300;
+/** Objects in the whole game: four 100-card decks plus every player's token cap. */
+export const MAX_OBJECTS = 1_800;
+/** Different counter kinds on one card or one player. */
+export const MAX_COUNTER_KINDS = 20;
 
 /** A refused action; `apply` turns it into `{ ok: false, error: code }`. */
 class Refusal extends Error {
@@ -217,6 +228,8 @@ const countOf = (counters: Readonly<Record<string, number>>, kind: string): numb
   Object.hasOwn(counters, kind) ? (counters[kind] as number) : 0;
 
 function bump(counters: Record<string, number>, kind: string, by: number): void {
+  if (by > 0 && !Object.hasOwn(counters, kind) && Object.keys(counters).length >= MAX_COUNTER_KINDS)
+    refuse("too-many");
   const next = Math.min(MAX_DELTA, Math.max(0, countOf(counters, kind) + by));
   if (next === 0) delete counters[kind];
   else counters[kind] = next;
@@ -487,6 +500,10 @@ function run(ctx: Ctx, a: TableAction): boolean {
       const count = a.count ?? 1;
       if (!isInt(count, 1, MAX_BATCH)) refuse("bad-action");
       if (a.tapped !== undefined && typeof a.tapped !== "boolean") refuse("bad-action");
+      if (count > MAX_TOKENS_PER_ACTION) refuse("too-many");
+      const all = [...d.stack, ...d.players.flatMap((q) => PLAYER_ZONES.flatMap((z) => q.zones[z]))];
+      const owned = all.filter((c) => c.token && c.owner === p.seat).length;
+      if (owned + count > MAX_TOKENS_PER_PLAYER || all.length + count > MAX_OBJECTS) refuse("too-many");
       for (let i = 0; i < count; i++) {
         // CR 111.2: a token's owner is the player under whose control it was created.
         p.zones.battlefield.push({

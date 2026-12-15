@@ -22,12 +22,18 @@ const PROBLEMS: Partial<Record<string, TransportProblem>> = {
   "room-full": "room-full",
 };
 
-export function createTrysteroTransport(): Transport {
+/** Knows its own peer id once joined (empty before): the table session needs it to check the host's proof. */
+export interface TrysteroTransport extends Transport {
+  readonly selfId: string;
+}
+
+export function createTrysteroTransport(): TrysteroTransport {
   const messageHandlers = new Set<(message: unknown, from: PeerId) => void>();
   const peerHandlers = new Set<(peer: PeerId, change: "join" | "leave") => void>();
   let room: Room | null = null;
   let sendRaw: ((message: unknown, to?: PeerId) => void) | null = null;
   let leaving: Promise<void> = Promise.resolve();
+  let selfId = "";
 
   const announce = (peer: PeerId, change: "join" | "leave"): void => {
     for (const handler of peerHandlers) handler(peer, change);
@@ -58,6 +64,12 @@ export function createTrysteroTransport(): Transport {
         roomId,
       );
       room = joined;
+      void joined
+        .getSelf()
+        .then((me) => {
+          if (room === joined) selfId = me.peerId;
+        })
+        .catch(() => {});
       joined.onError((error) => {
         const problem = PROBLEMS[error.code];
         if (problem) onProblem?.(problem);
@@ -75,9 +87,13 @@ export function createTrysteroTransport(): Transport {
       joined.onPeerJoin(({ peerId }) => announce(peerId, "join"));
       joined.onPeerLeave(({ peerId }) => announce(peerId, "leave"));
     },
+    get selfId() {
+      return selfId;
+    },
     leave() {
       const current = room;
       room = null;
+      selfId = "";
       sendRaw = null;
       if (current) leaving = current.leave().catch(() => {});
       return leaving;

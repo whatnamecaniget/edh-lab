@@ -215,6 +215,8 @@ export type TableAction =
  * - mulligan-started, mulligan-limit: a mulligan after turn 0, or one more after the hand to keep is already
  *   down to zero cards (seven to put on the bottom).
  * - nothing-to-undo, not-your-undo, undo-reveals: see `apply` on undo.
+ * - too-many: past a cap that keeps the state bounded (tokens per action or per player, objects in the game,
+ *   counter kinds on one card or player; see apply.ts).
  */
 export const TABLE_ERRORS = [
   "not-seated",
@@ -231,6 +233,7 @@ export const TABLE_ERRORS = [
   "nothing-to-undo",
   "not-your-undo",
   "undo-reveals",
+  "too-many",
 ] as const;
 export type TableError = (typeof TABLE_ERRORS)[number];
 

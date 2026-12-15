@@ -20,9 +20,29 @@ export const createRoom = (): RoomKey => ({
   secret: randomToken(SECRET_BYTES),
 });
 
-/** With a relay the link carries its login, so guests need no setup. */
-export const inviteHash = ({ roomId, secret }: RoomKey, turn: readonly TurnServer[] = []): string =>
-  `#r=${roomId}&k=${secret}${turn.length ? `&t=${encodeTurn(turn)}` : ""}`;
+/** The table host's public key (raw P-256, base64url): guests trust only the peer that proves it. */
+const HOST_KEY = /^[A-Za-z0-9_-]{87}$/;
+
+/**
+ * With a relay the link carries its login, so guests need no setup. With the table host's public key, guests
+ * can tell the real host from anyone else holding the link.
+ */
+export const inviteHash = (
+  { roomId, secret }: RoomKey,
+  turn: readonly TurnServer[] = [],
+  hostKey?: string,
+): string =>
+  `#r=${roomId}&k=${secret}${turn.length ? `&t=${encodeTurn(turn)}` : ""}${hostKey ? `&h=${hostKey}` : ""}`;
+
+/** The extra parts after the secret, by name (`t`, `h`); unknown or repeated names keep the first. */
+function extras(hash: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const part of (HASH.exec(hash)?.[3] ?? "").split("&")) {
+    const at = part.indexOf("=");
+    if (at > 0 && !out.has(part.slice(0, at))) out.set(part.slice(0, at), part.slice(at + 1));
+  }
+  return out;
+}
 
 export function parseInviteHash(hash: string): RoomKey | null {
   const [, roomId, secret] = HASH.exec(hash) ?? [];
@@ -30,6 +50,12 @@ export function parseInviteHash(hash: string): RoomKey | null {
 }
 
 export function parseInviteTurn(hash: string): TurnServer[] {
-  const extra = HASH.exec(hash)?.[3];
-  return extra?.startsWith("t=") ? decodeTurn(extra.slice(2)) : [];
+  const part = extras(hash).get("t");
+  return part ? decodeTurn(part) : [];
+}
+
+/** The host key from the link, or null when missing or malformed. */
+export function parseInviteHostKey(hash: string): string | null {
+  const key = extras(hash).get("h");
+  return key && HOST_KEY.test(key) ? key : null;
 }

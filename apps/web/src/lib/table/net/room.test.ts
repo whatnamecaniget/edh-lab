@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createRoom, inviteHash, parseInviteHash, parseInviteTurn } from "./room";
+import { createRoom, inviteHash, parseInviteHash, parseInviteHostKey, parseInviteTurn } from "./room";
 
 describe("invite links", () => {
   it("makes a random room id and secret each time", () => {
@@ -42,6 +42,27 @@ describe("invite links", () => {
       expect(parseInviteHash(hash)).toEqual(room);
       expect(parseInviteTurn(hash)).toEqual([]);
     },
+  );
+
+  const hostKey = `B${"x".repeat(86)}`;
+
+  it("carries the table host's key next to the relay, and both still parse", () => {
+    const room = createRoom();
+    for (const relay of [turn, []]) {
+      const hash = inviteHash(room, relay, hostKey);
+      expect(parseInviteHash(hash)).toEqual(room);
+      expect(parseInviteTurn(hash)).toEqual(relay);
+      expect(parseInviteHostKey(hash)).toBe(hostKey);
+    }
+    // The order of the extra parts does not matter.
+    const swapped = `${inviteHash(room)}&h=${hostKey}${inviteHash(room, turn).slice(inviteHash(room).length)}`;
+    expect(parseInviteTurn(swapped)).toEqual(turn);
+    expect(parseInviteHostKey(swapped)).toBe(hostKey);
+  });
+
+  it.each(["", "&h=", "&h=short", `&h=${"<".repeat(87)}`, `&h=${"x".repeat(88)}`])(
+    "has no host key for the bad part %#",
+    (extra) => expect(parseInviteHostKey(inviteHash(createRoom()) + extra)).toBeNull(),
   );
 
   it.each([
