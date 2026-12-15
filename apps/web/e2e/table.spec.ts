@@ -187,6 +187,11 @@ async function review(page: Page, name: string): Promise<void> {
     for (const w of [390, 768, 1440]) {
       await page.setViewportSize({ width: w, height: w === 390 ? 844 : w === 768 ? 1024 : 1000 });
       await page.waitForTimeout(200);
+      // Nothing sticks out sideways: the page is never wider than the screen.
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        `${name} at ${w} px`,
+      ).toBeLessThanOrEqual(w);
       const base = `${SHOTS}/table-${name}-${w}-${theme}`;
       // No stray focus ring (the skip link) in the pictures.
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -205,6 +210,15 @@ async function review(page: Page, name: string): Promise<void> {
       await imagesIn(page);
       await page.screenshot({ path: `${base}-end.png` });
     }
+  }
+  // The widths between the pictures' (where the layout changes) get the same sideways check, once.
+  for (const w of [600, 1100, 1250]) {
+    await page.setViewportSize({ width: w, height: 900 });
+    await page.waitForTimeout(150);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      `${name} at ${w} px`,
+    ).toBeLessThanOrEqual(w);
   }
   await setTheme(page, "dark");
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -614,8 +628,17 @@ test("a seat that conceded stays readable on everyone else's table (axe, both th
   await page.locator("#bot-text").fill(deckText(2));
   await page.getByRole("button", { name: "Add bot" }).click();
   await page.getByRole("button", { name: "Start the game" }).click();
-  for (const p of [page, guest])
-    await p.getByRole("button", { name: "Keep this hand" }).click({ timeout: 15_000 });
+  // Whoever is asked keeps (the first player is not always the host, CR 103.5): the order does not matter.
+  for (const end = Date.now() + 60_000; Date.now() < end; ) {
+    const done = await Promise.all([page, guest].map((p) => p.getByTestId("action-bar").isVisible()));
+    if (done.every(Boolean)) break;
+    for (const p of [page, guest]) {
+      const keep = p.getByRole("button", { name: "Keep this hand" });
+      if ((await keep.isVisible()) && (await keep.isEnabled()))
+        await keep.click({ timeout: 2_000 }).catch(() => undefined);
+    }
+    await page.waitForTimeout(250);
+  }
   // The guest leaves the game (CR 104.3a); the host's table shows that seat as out.
   await expect(guest.getByTestId("action-bar")).toBeVisible({ timeout: 60_000 });
   await guest.getByText("More actions").click();

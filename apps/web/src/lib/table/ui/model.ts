@@ -458,3 +458,20 @@ export function textParts(text: string): { text: string; symbol: { cls: string; 
       /^\{[^}]+\}$/.test(s) ? { text: s, symbol: symbolOf(s.slice(1, -1)) } : { text: s, symbol: null },
     );
 }
+
+/* ---------- hand layout ---------- */
+
+/** How many cards fit across a row of `width` px when each is at least `min` px wide. */
+export function cardsPerRow(width: number, min: number, gap: number): number {
+  return Math.max(1, Math.floor((width + gap) / (min + gap)));
+}
+
+/**
+ * Columns for a hand of `n` cards: as many as fit (each at least `min` px), and when the hand needs more than one
+ * row the rows are balanced, so eight cards are never seven and one.
+ */
+export function handColumns(n: number, width: number, min: number, gap: number): number {
+  if (n <= 0) return 1;
+  const fit = cardsPerRow(width, min, gap);
+  return Math.ceil(n / Math.ceil(n / fit));
+}

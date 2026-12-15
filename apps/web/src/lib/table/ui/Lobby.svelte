@@ -404,8 +404,7 @@ const PRESENCE = { connected: "Connected", away: "Away", disconnected: "Not conn
 			padding: var(--space-3);
 			border: 1px solid var(--line-strong);
 			border-radius: var(--radius-lg);
-			background: color-mix(in srgb, var(--surface) 94%, transparent);
-			backdrop-filter: blur(8px);
+			background: var(--surface);
 			box-shadow: var(--shadow);
 		}
 	}

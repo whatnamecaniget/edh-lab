@@ -1,9 +1,13 @@
 <script lang="ts">
 import type { BoardCtx } from "./board.svelte";
+import { handColumns } from "./model";
 import TableCard from "./TableCard.svelte";
 
 let { ctx }: { ctx: BoardCtx } = $props();
 const hand = $derived(ctx.me?.hand.cards ?? []);
+/** The row's width, so the cards are as wide as the space allows (at least 90 px; a phone keeps four across). */
+let width = $state(0);
+const cols = $derived(width >= 500 ? handColumns(hand.length, width - 8, 90, 7) : undefined);
 const hintOf = (id: number): "castable" | "blocked" | null => {
   if (ctx.lands.has(id) || (ctx.casts.get(id) ?? []).some((c) => c.castable)) return "castable";
   if (!ctx.legal?.pass) return null;
@@ -16,7 +20,7 @@ const hintOf = (id: number): "castable" | "blocked" | null => {
 	{#if hand.length === 0}
 		<p class="none">No cards in hand.</p>
 	{:else}
-		<ul style:--n={hand.length}>
+		<ul bind:clientWidth={width} style:--cols={cols}>
 			{#each hand as card (card.id)}
 				<li><TableCard {ctx} {card} fluid hint={hintOf(card.id)} onactivate={() => (ctx.sheet = card.id)} /></li>
 			{/each}
@@ -39,10 +43,9 @@ const hintOf = (id: number): "castable" | "blocked" | null => {
 	.n {
 		font-variant-numeric: tabular-nums;
 	}
-	/* The hand fills its row: seven across (four on a phone), as wide as the space allows up to a cap. */
+	/* The hand fills its row (four across on a phone), as wide as the space allows up to a cap. */
 	ul {
-		/* Seven across when the hand is full; a small hand gets bigger cards (up to a cap), not 1/7 of the row. */
-		--cols: clamp(4, var(--n), 7);
+		--cols: 7;
 		--gap: 0.45rem;
 		list-style: none;
 		margin: 0;

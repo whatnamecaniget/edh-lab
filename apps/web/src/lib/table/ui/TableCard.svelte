@@ -173,6 +173,11 @@ function click(): void {
 	.tapped .face {
 		transform: translate(-50%, -50%) rotate(90deg);
 	}
+	/* A card without its picture: the name is small, so it stays clear of the badges under the title bar. */
+	.face :global(.placeholder-name) {
+		font-size: 0.62rem;
+		padding: 4% 5%;
+	}
 	.face :global(.mtg-card) {
 		box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55), 0 6px 14px -6px rgb(0 0 0 / 0.7);
 	}
@@ -246,7 +251,7 @@ function click(): void {
 	.badges {
 		position: absolute;
 		left: 0.2rem;
-		top: 11.5%;
+		top: 20%;
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
@@ -283,7 +288,7 @@ function click(): void {
 	}
 	.count {
 		position: absolute;
-		top: 11.5%;
+		top: 20%;
 		right: 0.25rem;
 	}
 	.b.sick {
@@ -302,7 +307,7 @@ function click(): void {
 	}
 	.att {
 		position: absolute;
-		top: 11.5%;
+		top: 20%;
 		right: 0.25rem;
 		background: #4e3a0d;
 	}

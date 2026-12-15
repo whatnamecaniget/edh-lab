@@ -7,6 +7,7 @@ import {
   errorText,
   type GameView,
   groupBattlefield,
+  handColumns,
   isSick,
   logPages,
   needsConfirm,
@@ -213,5 +214,13 @@ describe("words", () => {
   it("drops a bot's level from its name", () => {
     expect(shortName("Bot 3 (threat-aware)")).toBe("Bot 3");
     expect(shortName("Kami")).toBe("Kami");
+  });
+
+  it("sizes a hand to its width and balances its rows", () => {
+    expect(handColumns(7, 800, 90, 7)).toBe(7);
+    expect(handColumns(8, 800, 90, 7)).toBe(8);
+    expect(handColumns(8, 470, 90, 7)).toBe(4);
+    expect(handColumns(9, 470, 90, 7)).toBe(3);
+    expect(handColumns(3, 800, 90, 7)).toBe(3);
   });
 });

@@ -1,7 +1,7 @@
 <script lang="ts">
 import Button from "$lib/components/Button.svelte";
 import type { BoardCtx } from "./board.svelte";
-import { cardName } from "./model";
+import { cardName, cardsPerRow } from "./model";
 import TableCard from "./TableCard.svelte";
 
 let { ctx }: { ctx: BoardCtx } = $props();
@@ -21,7 +21,10 @@ const need = $derived(setup?.bottom ?? 0);
 const mulls = $derived(view && view.you >= 0 ? (view.setup?.mulligans[view.you] ?? 0) : 0);
 const waiting = $derived(view?.setup?.waitingOn ?? null);
 /** Cards per row on a roomy screen: a hand of seven is four and three, never six and one. */
-const cols = $derived(hand.length <= 5 ? Math.max(1, hand.length) : Math.ceil(hand.length / 2));
+let width = $state(0);
+const preferred = $derived(hand.length <= 5 ? Math.max(1, hand.length) : Math.ceil(hand.length / 2));
+/** ...but never narrower than 96 px a card where the room is short (the phone has its own three across). */
+const cols = $derived(Math.max(1, Math.min(preferred, width ? cardsPerRow(width - 8, 96, 10) : preferred)));
 </script>
 
 <section class="setup" aria-labelledby="setup-h" data-testid="setup">
@@ -44,7 +47,7 @@ const cols = $derived(hand.length <= 5 ? Math.max(1, hand.length) : Math.ceil(ha
 	{:else}
 		<p class="hint" data-testid="waiting">{waiting !== null && view && waiting !== view.you ? `Waiting for ${view.names[waiting]} to keep or mulligan.` : "Waiting for the others."}</p>
 	{/if}
-	<ul class="hand" style:--cols={cols}>
+	<ul class="hand" bind:clientWidth={width} style:--cols={cols}>
 		{#each hand as c (c.id)}
 			{@const on = bottom.includes(c.id)}
 			<li class:on>

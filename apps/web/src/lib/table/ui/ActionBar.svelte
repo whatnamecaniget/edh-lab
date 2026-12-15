@@ -52,7 +52,7 @@ let expanded = $state(false);
 /** A narrow phone and the half-width tablet bar keep one row of buttons: "Resolve manually" moves into More actions. */
 let tight = $state(false);
 $effect(() => {
-  const q = matchMedia("(max-width: 480px), (min-width: 768px) and (max-width: 1099px)");
+  const q = matchMedia("(max-width: 480px), (min-width: 768px) and (max-width: 1299px)");
   tight = q.matches;
   const on = () => (tight = q.matches);
   q.addEventListener("change", on);
@@ -371,17 +371,17 @@ const passLabel = $derived(
 		display: grid;
 		gap: var(--space-2);
 	}
-	@media (max-width: 1099px) {
+	@media (max-width: 1299px) {
 		.details:not(.open) {
 			display: none;
 		}
 	}
-	@media (min-width: 1100px) {
+	@media (min-width: 1300px) {
 		.toggle {
 			display: none;
 		}
 	}
-	@media (max-width: 1099px) {
+	@media (max-width: 1299px) {
 		.bar {
 			grid-template-columns: minmax(0, 1fr) auto;
 			align-items: center;

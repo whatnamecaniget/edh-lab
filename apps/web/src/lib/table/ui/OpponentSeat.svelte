@@ -22,7 +22,27 @@ let { ctx, player, seatInfo, onzone }: Props = $props();
 const rows = $derived(groupBattlefield(player.battlefield, ctx.cards));
 /** Lands of one name and state share a row, with a count. */
 const lands = $derived(pileLands(rows.lands));
-const main = $derived([...rows.creatures, ...rows.other].flatMap((p) => [p.card, ...p.attached]));
+/** Creatures first, and what attacks (or can be chosen) before the rest, so what you must answer is never hidden. */
+const main = $derived(
+  [...rows.creatures, ...rows.other]
+    .flatMap((p) => [p.card, ...p.attached])
+    .map((c, i) => ({ c, k: (ctx.markOf(c) ? 0 : 1) * 1000 + i }))
+    .sort((a, b) => a.k - b.k)
+    .map((x) => x.c),
+);
+const grow = $derived(main.some((c) => ctx.markOf(c)));
+let box = $state<HTMLDivElement>();
+/** More permanents below the box's edge: a fade says so. */
+let more = $state(false);
+function measure(): void {
+  more = !!box && box.scrollHeight - box.scrollTop - box.clientHeight > 2;
+}
+$effect(() => {
+  void main.length;
+  void grow;
+  void box;
+  measure();
+});
 
 const view = $derived(ctx.view);
 const active = $derived(view?.turn?.active === player.seat);
@@ -71,19 +91,21 @@ const presenceText: Record<string, string> = {
 	{#if player.battlefield.length === 0}
 		<p class="none">No permanents yet.</p>
 	{:else}
-		<!-- Capped: a big board scrolls inside its seat, so your own side stays on the screen. -->
-		<div class="board">
-			{#if lands.length}
-				<ul class="lands" aria-label="{player.name}'s lands">
-					{#each lands as pile (pile.key)}
-						{#if pile.items[0]}<li><OppPermanent {ctx} card={pile.items[0].card} count={pile.items.length} compact /></li>{/if}
-					{/each}
+		<!-- Capped to three whole rows (more when something attacks): a big board scrolls inside its seat, so your own side stays on the screen. -->
+		{#if main.length}
+			<div class="board" class:grow class:more bind:this={box} onscroll={measure}>
+				<ul class="perms" aria-label="{player.name}'s permanents" data-testid="battlefield-{player.seat}">
+					{#each main as c (c.id)}<li><OppPermanent {ctx} card={c} /></li>{/each}
 				</ul>
-			{/if}
-			<ul class="perms" aria-label="{player.name}'s permanents" data-testid="battlefield-{player.seat}">
-				{#each main as c (c.id)}<li><OppPermanent {ctx} card={c} /></li>{/each}
+			</div>
+		{/if}
+		{#if lands.length}
+			<ul class="lands" aria-label="{player.name}'s lands">
+				{#each lands as pile (pile.key)}
+					{#if pile.items[0]}<li><OppPermanent {ctx} card={pile.items[0].card} count={pile.items.length} compact /></li>{/if}
+				{/each}
 			</ul>
-		</div>
+		{/if}
 	{/if}
 </article>
 
@@ -254,13 +276,19 @@ const presenceText: Record<string, string> = {
 		border-style: solid;
 		background: color-mix(in srgb, var(--info) 18%, var(--surface-2));
 	}
+	/* Three whole rows (2.75 rem and 0.25 rem between) ; five when something attacks or can be chosen. */
 	.board {
-		display: grid;
-		gap: 0.35rem;
-		max-height: 9rem;
+		max-height: 8.75rem;
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		scrollbar-width: thin;
+	}
+	.board.grow {
+		max-height: 14.75rem;
+	}
+	.board.more {
+		-webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.6rem), transparent);
+		mask-image: linear-gradient(to bottom, #000 calc(100% - 1.6rem), transparent);
 	}
 	.perms,
 	.lands {
@@ -276,12 +304,6 @@ const presenceText: Record<string, string> = {
 	.lands {
 		display: flex;
 		flex-wrap: wrap;
-		padding-bottom: 0.35rem;
-		border-bottom: 1px dashed var(--line);
-	}
-	.lands:last-child {
-		padding-bottom: 0;
-		border-bottom: 0;
 	}
 	.none {
 		margin: 0;

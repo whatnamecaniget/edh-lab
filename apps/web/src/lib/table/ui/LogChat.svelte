@@ -138,12 +138,6 @@ async function send(e: SubmitEvent): Promise<void> {
 		margin-left: 0.4rem;
 		white-space: nowrap;
 	}
-	@media (min-width: 1100px) {
-		.lines {
-			max-height: 17rem;
-			overflow-y: auto;
-		}
-	}
 	.t {
 		flex: none;
 		width: 2.2rem;

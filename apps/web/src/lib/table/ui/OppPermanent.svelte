@@ -1,4 +1,5 @@
 <script lang="ts">
+import { onMount } from "svelte";
 import { scryfallImage } from "$lib/cards";
 import type { BoardCtx } from "./board.svelte";
 import { type CardView, cardName, changedPT, counterBadges } from "./model";
@@ -25,6 +26,11 @@ const art = $derived.by(() => {
   return `${scryfallImage(name).replace("version=normal", "version=art_crop")}`;
 });
 let failed = $state("");
+let thumb = $state<HTMLImageElement>();
+// An image that failed before the page woke up never fires onerror here: the placeholder letter takes over.
+onMount(() => {
+  if (thumb?.complete && thumb.naturalWidth === 0) failed = art;
+});
 const MARKS: Record<string, string> = {
   target: "can be targeted",
   picked: "chosen as target",
@@ -54,7 +60,7 @@ const label = $derived(
 	<span class="sr">{label}</span>
 	{#if !compact}
 	<span class="art" aria-hidden="true">
-		{#if art && failed !== art}<img src={art} alt="" loading="lazy" onerror={() => (failed = art)} />{:else}<span class="ph">{name.slice(0, 1)}</span>{/if}
+		{#if art && failed !== art}<img bind:this={thumb} src={art} alt="" loading="lazy" onerror={() => (failed = art)} />{:else}<span class="ph">{name.slice(0, 1)}</span>{/if}
 	</span>
 	{/if}
 	<span class="txt" aria-hidden="true">
@@ -75,6 +81,7 @@ const label = $derived(
 		gap: 0.45rem;
 		width: 100%;
 		min-height: 2.75rem;
+		height: 2.75rem;
 		padding: 0.2rem 0.45rem 0.2rem 0.2rem;
 		font: inherit;
 		text-align: left;
@@ -107,6 +114,7 @@ const label = $derived(
 	.perm.compact {
 		display: inline-flex;
 		width: auto;
+		height: auto;
 		min-height: 2.25rem;
 		padding: 0.15rem 0.6rem;
 	}
@@ -145,7 +153,8 @@ const label = $derived(
 	}
 	.meta {
 		display: flex;
-		flex-wrap: wrap;
+		flex-wrap: nowrap;
+		overflow: hidden;
 		gap: 0.2rem;
 	}
 	.b {
