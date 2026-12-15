@@ -223,7 +223,7 @@ describe("T-148: the upgrader uses the budget", () => {
     }
   });
 
-  it("small budgets stay as good as now: at 1 to 60 EUR as good as the old upgrader overall, never far behind", {
+  it("small budgets stay as good as a modified baseline: at 1 to 60 EUR as good as the old upgrader (with T-173's role-minimum rule, at bracket 5) overall, never far behind", {
     timeout: 60_000,
   }, () => {
     // Per case the old greedy can come out a little ahead, mostly through a swap its role accounting
@@ -314,7 +314,10 @@ describe("T-148: the upgrader uses the budget", () => {
         for (const b of [...BUDGETS, 1, 2, 3, 6, 15]) {
           const r = p.forBudget(b);
           expect(r.stop.message, `${s.name} €${b}`).not.toMatch(/^Cheaper/);
-          const m = /costs €([\d.]+); €([\d.]+) is left\.$/.exec(r.stop.message);
+          // T-173: a sentence on what the bracket keeps out may follow.
+          const m = /costs €([\d.]+); €([\d.]+) is left\.(?: Not bought on purpose: .*)?$/.exec(
+            r.stop.message,
+          );
           if (m) expect(Number(m[1]), `${s.name} €${b}`).toBeGreaterThan(Number(m[2]));
           if (r.stop.kind === "budget" && b > 0)
             expect(m, `${s.name} €${b}: ${r.stop.message}`).not.toBeNull();

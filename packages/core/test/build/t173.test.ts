@@ -5,6 +5,7 @@
  * spells and one floor of basic lands. Synthetic worlds; the real-data numbers are in the report.
  */
 import { describe, expect, it } from "vitest";
+import { addCard, removeCard } from "../../src/build/edit.ts";
 import { type BuiltDeck, buildDeck } from "../../src/build/index.ts";
 import { colourNeeds, deckStats, karstenSources, landSources } from "../../src/build/stats.ts";
 import { basicFloor, landsFor } from "../../src/build/targets.ts";
@@ -108,7 +109,7 @@ describe("T-173 land sources and Karsten counts", () => {
     expect(colourNeeds([cmd], [...bb, one], "WB")).toMatchObject({ W: 18, B: 28 });
   });
 
-  it("CR 903.4: basic lands go to the colour furthest below its Karsten need, not by pip share", () => {
+  it("basic lands go to the colour furthest below its Karsten need, not by pip share", () => {
     const cmd = spell("Duo", "WB", "{W}{B}", 2, { type: "Legendary Creature — Human" });
     const list: Listing[] = [
       ...range(52).map((i) => ({ card: spell(`Black ${i}`, "B", "{1}{B}{B}", 3), inc: 40 })),
@@ -390,5 +391,168 @@ describe("T-173 bracket option", () => {
       bracket: 4,
     });
     expect(r4.buys.filter((b) => b.card.gc).length).toBeGreaterThan(3);
+  });
+});
+
+describe("T-173 review", () => {
+  const red = commander("Red", "R");
+  const filler = (n: number, inc = 30) =>
+    range(n).map((i) => ({ card: spell(`Filler ${inc} ${i}`, "R", "{R}", 2), inc }));
+
+  it("Commander Brackets: a deck already past its bracket can still trade a Game Changer for a better one", () => {
+    const weak = range(5).map((i) => ({
+      card: spell(`Weak Changer ${i}`, "R", "{R}", 2, { gc: true }),
+      inc: 10,
+    }));
+    const strong = { card: spell("Strong Changer", "R", "{R}", 2, { gc: true, eur: 1 }), inc: 90 };
+    const mine = [...weak, ...filler(57)];
+    const list = [...mine, strong];
+    const deck = buildDeck(
+      red,
+      own(mine.map((l) => l.card)),
+      pool([red], list),
+      page(red, list),
+      {},
+      { lands: 37 },
+      { budgetEur: 0, bracket: 5 },
+    );
+    const r = suggestUpgrades(
+      deck,
+      own(mine.map((l) => l.card)),
+      pool([red], list),
+      page(red, list),
+      {},
+      new Map(),
+      { budgetEur: 10 },
+    );
+    const buy = r.buys.find((b) => b.card.name === "Strong Changer");
+    expect(buy?.replaces?.name).toMatch(/^Weak Changer/);
+  });
+
+  it("Commander Brackets: the stop sentence names what the bracket keeps out", () => {
+    const changers = range(3).map((i) => ({
+      card: spell(`Changer ${i}`, "R", "{R}", 2, { gc: true }),
+      inc: 95,
+    }));
+    const extra = { card: spell("Fourth Changer", "R", "{R}", 2, { gc: true, eur: 1 }), inc: 90 };
+    const mine = [...changers, ...filler(59, 20)];
+    const list = [...mine, extra];
+    const deck = buildDeck(
+      red,
+      own(mine.map((l) => l.card)),
+      pool([red], list),
+      page(red, list),
+      {},
+      { lands: 37 },
+      { budgetEur: 0 },
+    );
+    const r = suggestUpgrades(
+      deck,
+      own(mine.map((l) => l.card)),
+      pool([red], list),
+      page(red, list),
+      {},
+      new Map(),
+      { budgetEur: 10 },
+    );
+    expect(r.buys.map((b) => b.card.name)).not.toContain("Fourth Changer");
+    expect(r.stop.message).toMatch(
+      /Not bought on purpose: Fourth Changer would take the deck past bracket 3 \(Clash\)/,
+    );
+  });
+
+  it("CR 701.23: a fetchland with nothing to fetch does not block land upgrades", () => {
+    const black = commander("Black", "B");
+    const heath = land("Windswept Heath", "", fetchText("Forest", "Plains"), 0.5);
+    const vault = land("Black Vault", "B", "{T}: Add {B}.", 1);
+    const mine = range(62).map((i) => ({ card: spell(`Mine ${i}`, "B", "{B}", 2), inc: 30 }));
+    const list = [...mine, { card: vault, inc: 60 }];
+    const all = pool([black], list, [heath]);
+    let deck = buildDeck(
+      black,
+      own(mine.map((l) => l.card)),
+      all,
+      page(black, list),
+      {},
+      { lands: 37 },
+      { budgetEur: 0 },
+    );
+    const swamp = deck.picks.find((p) => p.card.name === "Swamp")?.card as CompactCard;
+    deck = addCard(removeCard(deck, swamp.oid), heath, {}, { source: "owned" });
+    const r = suggestUpgrades(
+      deck,
+      own([...mine.map((l) => l.card), heath]),
+      all,
+      page(black, list),
+      {},
+      new Map(),
+      {
+        budgetEur: 10,
+        lands: true,
+      },
+    );
+    expect(r.buys.map((b) => b.card.name)).toContain("Black Vault");
+  });
+
+  it("CR 305.6: lands with basic land types count as fetch targets", () => {
+    // Red only in the identity (a {B}{B} commander with a red ability): Karsten wants no red sources.
+    const duo = spell("Duo", "BR", "{B}{B}", 2, { type: "Legendary Creature — Human" });
+    const mire = land("Bloodstained Mire", "", fetchText("Swamp", "Mountain"), 0.5);
+    const crypts = range(4).map((i) => land(`Typed Dual ${i}`, "BR", "", 0.5, "Land — Swamp Mountain"));
+    const spells = range(62).map((i) => ({ card: spell(`Black ${i}`, "B", "{B}{B}", 2), inc: 40 }));
+    const list: Listing[] = [
+      { card: mire, inc: 70 },
+      ...crypts.map((card) => ({ card, inc: 60 })),
+      ...spells,
+    ];
+    const deck = buildDeck(
+      duo,
+      own(list.map((l) => l.card)),
+      pool([duo], list),
+      page(duo, list),
+      {},
+      { lands: 37 },
+      { budgetEur: 0 },
+    );
+    expect(has(deck, "Bloodstained Mire")).toBe(true);
+    // Four typed duals are its red targets, so no Mountain is forced in (before: 2).
+    expect(qty(deck, "Mountain")).toBeLessThan(2);
+  });
+
+  it("a short role carries a structured cause beside its message", () => {
+    const blue = commander("Blue", "U");
+    const dear = range(20).map((i) => spell(`Dear ${i}`, "U", "{U}", 2, { eur: 30 }));
+    const cheap = range(80).map((i) => spell(`Cheap ${i}`, "U", "{U}", 2, { eur: 1.5 }));
+    const list: Listing[] = [
+      ...dear.map((card) => ({ card, inc: 99 })),
+      ...cheap.map((card) => ({ card, inc: 12 })),
+    ];
+    const roles: RolesInput = { draw: dear.map((c) => c.oid) };
+    const d = buildDeck(
+      blue,
+      [],
+      pool([blue], list),
+      page(blue, list),
+      roles,
+      {},
+      { budgetEur: 50, upgrades: false },
+    );
+    expect(d.shortfalls.find((s) => s.role === "draw")?.cause).toBe("budget");
+    const none = buildDeck(blue, [], pool([blue], list), page(blue, list), roles, {}, { budgetEur: 0 });
+    expect(none.shortfalls.find((s) => s.role === "draw")?.cause).toBe("collection");
+  });
+
+  it("three colours: a cheap triome is bought before spells spend the budget", () => {
+    const tri = spell("Tri", "WUB", "{W}{U}{B}", 3, { type: "Legendary Creature — Human" });
+    const triome = land("Test Triome", "WUB", "", 2.5, "Land — Plains Island Swamp");
+    const list: Listing[] = [
+      { card: triome, inc: 40 },
+      ...range(80).map((i) => ({
+        card: spell(`S ${i}`, "WUB"[i % 3] as string, `{${"WUB"[i % 3]}}`, 2, { eur: 0.5 }),
+        inc: 50,
+      })),
+    ];
+    const d = buildDeck(tri, [], pool([tri], list), page(tri, list), {}, {}, { budgetEur: 30 });
+    expect(has(d, "Test Triome")).toBe(true);
   });
 });

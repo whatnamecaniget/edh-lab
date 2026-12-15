@@ -328,7 +328,7 @@ describe("buildDeck: commanders", () => {
 });
 
 describe("buildDeck: colour balance", () => {
-  it("CR 903.4: gives more basics to the colour that needs more sources (Karsten, T-173), and some to every colour", () => {
+  it("gives more basics to the colour that needs more sources (Karsten, T-173), and some to every colour", () => {
     const leader = commander("Leader", "WB", { oid: "leader" });
     const heavyB = Array.from({ length: 70 }, (_, i) =>
       mk({

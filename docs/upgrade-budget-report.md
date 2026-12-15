@@ -1767,3 +1767,28 @@ at bracket 3) and Krenko 50 / 1000 +0.03 to +0.06.
 Top-N cap / higher minGain for the upgrader (9), castability factor (10), Karsten floors in the upgrader's land swaps
 (11: Atraxa 50 EUR still ends with 1 Forest after upgrades), curve factor (14) and Spellbook `bracketTag` (15).
 Item 12 (shortfall cause) and 13 (1 % inclusion floor for role buys) are done.
+
+### T-173 review round (bracket picker, bracket stops, fetch targets, multicolour fixing)
+
+- Bracket picker on the deck builder (default 3) and the upgrader ("Auto": the deck's own bracket, at least 3).
+  A swap that does not add to a cap is allowed (a Game Changer for a Game Changer in a deck past its bracket).
+- Stop sentences name what the bracket keeps out, e.g. Zethi 500 EUR: "Not bought on purpose: Hullbreaker Horror,
+  Smothering Tithe and 8 more would each take the deck past bracket 3 (Clash)." Same for Edgar and Yuriko at 500.
+- Fetch targets: lands with basic land types count (CR 305.6); only the colours a swap changes are checked; a
+  fetchland with nothing to fetch never comes in and blocks nothing.
+- Fixing: the land reserve covers lands up to max(1 EUR, 3 EUR with 3+ colours, 4 x budget / 99) in multicolour
+  decks; bought lands untapped first, tapped next, Evolving Wilds-style last. The upgrader's land swaps never make
+  the colour furthest below its Karsten need worse (audit item 11). Role minimums use a looser ceiling (5x).
+- Structured `Shortfall.cause`: budget, bracket, collection or upgrade.
+
+| 66 builds                                     | main               | T-173 round 1 | T-173 review       |
+| --------------------------------------------- | ------------------ | ------------- | ------------------ |
+| Mean min(sources / need)                      | 0.85               | 0.91          | 0.93               |
+| Lowest min(sources / need)                    | 0.26               | 0.36          | 0.46               |
+| Thrasios + Tymna 200 EUR empty: basics, ratio | 47, 0.42           | 28, 0.36      | 23, 0.58           |
+| Thrasios + Tymna 50 EUR empty: card draw      | 9 of 10 (69 lands) | 3 of 10       | 7 of 10 (53 lands) |
+| Atraxa mid 500 EUR: ratio (basics)            | 0.79 (8)           | 0.61 (10)     | 0.71 (10)          |
+
+Atraxa mid 500 stays below main because main ran 8 basics, under the shared floor of 10.
+T-152 gate: Meren 1000 vs 50 EUR fails by 0.14 turns (round 1: 500 vs 50, 0.11). Its 50 EUR deck sped up the most;
+every Meren budget is still faster than on main. P2 gate: The Locust God fails as on main.

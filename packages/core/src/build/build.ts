@@ -96,6 +96,7 @@ import type {
   PickWhy,
   ResolvedTargets,
   Shortfall,
+  ShortfallCause,
 } from "./types.ts";
 import { upgradeDeck } from "./upgrades.ts";
 
@@ -152,8 +153,20 @@ export const DEFAULT_BRACKET: Bracket = 3;
  * upgrade stage is for.
  */
 export const PRICE_CEILING_FACTOR = 3;
+/**
+ * The ceiling for a card that fills a role minimum (T-173 review): looser, since a role card is a need, not a
+ * nice-to-have (Thrasios and Tymna's 50 EUR deck had 3 of 10 card draw with the plain ceiling).
+ */
+export const ROLE_CEILING_FACTOR = 5;
+/**
+ * T-173 review: in a deck of two or more colours, the land reserve also covers lands up to this many times the
+ * budget per card (99 cards): shock lands at 200 EUR (about 8 EUR), fetchlands at 500.
+ */
+export const RESERVE_LAND_SHARE = 4;
 /** T-173: lands under this price (Command Tower, cheap duals) have their money kept before spells are bought. */
 export const RESERVE_LAND_EUR = 1;
+/** The same for decks of three or more colours, which need the fixing more. */
+export const RESERVE_LAND_EUR_MULTI = 3;
 /** Basics a typed fetchland wants of each type it fetches (4 when it fetches one type only): its targets. */
 const FETCH_TARGETS = 4;
 /** T-173: lowest inclusion % for a buy to fill a role minimum, and for the last fill pass before basics. */
@@ -427,10 +440,10 @@ function affordable(st: BuildState, c: Candidate): boolean {
  * T-173: a buy for one of `open` nonland slots costs at most PRICE_CEILING_FACTOR times the money left per
  * slot (the land reserve not counted). Owned cards are free.
  */
-function underCeiling(st: BuildState, c: Candidate, open: number): boolean {
+function underCeiling(st: BuildState, c: Candidate, open: number, factor = PRICE_CEILING_FACTOR): boolean {
   if (c.owned || c.eur === null) return true;
   const left = Math.max(0, Math.round(st.cfg.budgetEur * 100) - st.reserveCents - st.spentCents);
-  return Math.round(c.eur * 100) <= (PRICE_CEILING_FACTOR * left) / Math.max(1, open);
+  return Math.round(c.eur * 100) <= (factor * left) / Math.max(1, open);
 }
 
 /**
@@ -601,10 +614,19 @@ function pickLands(
   let wanted = searchers;
   const floor = basicFloor(st.targets.lands);
   const fetched: Partial<Record<Colour, number>> = {};
-  const fetchNeed = (f: Partial<Record<Colour, number>>): number =>
-    Object.values(f).reduce((a, b) => a + (b ?? 0), 0);
-  // Owned lands first: a bought land only replaces a basic, never an owned land.
-  const ordered = [...lands.filter((c) => c.owned), ...lands.filter((c) => !c.owned)];
+  // Nonbasic lands with basic land types (shocks, triomes, original duals) are fetch targets too (CR 305.6).
+  const typed: Partial<Record<Colour, number>> = {};
+  const basicsWanted = (f: Partial<Record<Colour, number>>, t: Partial<Record<Colour, number>>) =>
+    Object.fromEntries(
+      Object.entries(f).map(([k, v]) => [k, Math.max(0, (v ?? 0) - (t[k as Colour] ?? 0))]),
+    ) as Partial<Record<Colour, number>>;
+  const fetchNeed = (f: Partial<Record<Colour, number>>, t: Partial<Record<Colour, number>>): number =>
+    Object.values(basicsWanted(f, t)).reduce((a, b) => a + (b ?? 0), 0);
+  // Owned lands first: a bought land only replaces a basic, never an owned land. Bought ones untapped first,
+  // then lands that enter tapped, and lands that fetch any basic (Evolving Wilds) only as a fallback (T-173).
+  const order = (c: Candidate): number =>
+    c.owned ? 0 : fetchKind(c.card, identity) === "*" ? 3 : c.tapped ? 2 : 1;
+  const ordered = [...lands].sort((a, b) => order(a) - order(b));
   for (const c of ordered) {
     if (count >= st.targets.lands) break;
     const fixing = identity.length >= 2 && c.makes.length >= 2;
@@ -629,18 +651,24 @@ function pickLands(
       for (const x of kind) next[x as Colour] = Math.max(next[x as Colour] ?? 0, each);
     }
     const searches = searchesForBasic(c.card) ? 1 : 0;
-    if (st.targets.lands - count - 1 < Math.max(floor, wanted + searches, fetchNeed(next))) continue;
+    const nextTyped = { ...typed };
+    for (const x of basicLandTypeColours(c.card)) {
+      if (identity.includes(x)) nextTyped[x as Colour] = (nextTyped[x as Colour] ?? 0) + 1;
+    }
+    if (st.targets.lands - count - 1 < Math.max(floor, wanted + searches, fetchNeed(next, nextTyped)))
+      continue;
     if (!affordable(st, c) || !bracketOk(st, c)) continue;
     take(st, c);
     count += 1;
     wanted += searches;
     Object.assign(fetched, next);
+    Object.assign(typed, nextTyped);
     if (none) colourless += 1;
     if (c.tapped) tapped += 1;
     const lead = c.makes.length >= 2 ? `Land that makes ${colourList(c.makes)}.` : "Land.";
     picks.push(toPick(c, "land", lead));
   }
-  return fetched;
+  return basicsWanted(fetched, typed);
 }
 
 /**
@@ -681,7 +709,7 @@ function pickRoles(st: BuildState, nonlands: readonly Candidate[], slots: number
       if (!c.owned && !c.power && (c.inclusion ?? 0) < ROLE_MIN_INCLUSION) continue;
       const why = !bracketOk(st, c)
         ? "bracket"
-        : !affordable(st, c) || !underCeiling(st, c, slots - picks.length)
+        : !affordable(st, c) || !underCeiling(st, c, slots - picks.length, ROLE_CEILING_FACTOR)
           ? "price"
           : undefined;
       if (why) {
@@ -851,8 +879,13 @@ export function buildDeck(
     // T-173: the money the land step would spend on cheap lands (Command Tower, duals under RESERVE_LAND_EUR)
     // is kept before spells are bought: before, 50 EUR decks spent it all on spells and ran 41 basics.
     const dry = newState(c, tt, hasData, commanderOids);
+    // Three or more colours: duals, triomes and tri-lands up to RESERVE_LAND_EUR_MULTI too (T-173 review).
+    const reserveEur = Math.max(
+      identity.length >= 3 ? RESERVE_LAND_EUR_MULTI : RESERVE_LAND_EUR,
+      identity.length >= 2 ? (RESERVE_LAND_SHARE * c.budgetEur) / DECK_SIZE : 0,
+    );
     const cheapLands = candidates.filter(
-      (x) => x.land && (x.owned || (x.eur !== null && x.eur < RESERVE_LAND_EUR)),
+      (x) => x.land && (x.owned || (x.eur !== null && x.eur < reserveEur)),
     );
     pickLands(dry, cheapLands, identity, [], cmdSearchers);
     const st = newState(c, tt, hasData, commanderOids);
@@ -938,6 +971,7 @@ export function buildDeck(
     const cause = budget ? "the budget ran out" : "not enough cards in your collection";
     extra.push({
       kind: "nonland",
+      cause: budget ? "budget" : "collection",
       wanted: nonlandSlots,
       got: nonlandPicks.length,
       message: `Only ${nonlandPicks.length} of ${nonlandSlots} nonland cards${caps}: ${cause}${hasBasic ? ", so basic lands fill the rest" : ""}.`,
@@ -974,16 +1008,20 @@ export function buildDeck(
   }
   // T-173: why a role is short. The budget, when a card with the role was on offer but not bought (the price,
   // or the ceiling on one buy); otherwise the collection (and the page) had no more.
-  const causes: Partial<Record<BuildRole, string>> = {};
+  const causes: Partial<Record<BuildRole, { cause: ShortfallCause; text: string }>> = {};
   for (const role of BUILD_ROLES) {
     const skipped = st.skipped.get(role);
     causes[role] = skipped?.has("price")
-      ? "the budget ran out"
+      ? { cause: "budget", text: "the budget ran out" }
       : skipped?.has("bracket")
-        ? `bracket ${cfg.bracket} keeps the others out`
-        : cfg.budgetEur > 0
-          ? "not enough in your collection or on the commander's EDHREC page"
-          : "not enough in your collection";
+        ? { cause: "bracket", text: `bracket ${cfg.bracket} keeps the others out` }
+        : {
+            cause: "collection",
+            text:
+              cfg.budgetEur > 0
+                ? "not enough in your collection or on the commander's EDHREC page"
+                : "not enough in your collection",
+          };
   }
   const foundation = finaliseDeck(
     { commanders: cmds, colourIdentity: identity, picks, targets: t, seed: cfg.seed },
@@ -1016,19 +1054,32 @@ export function buildDeck(
 function explainShortfalls(
   deck: BuiltDeck,
   foundation: BuiltDeck,
-  causes: Partial<Record<BuildRole, string>>,
+  causes: Partial<Record<BuildRole, { cause: ShortfallCause; text: string }>>,
 ): BuiltDeck {
   const before = new Map(foundation.roles.map((r) => [r.role, r.count]));
   const shortfalls = deck.shortfalls.map((s) => {
     // The first pass's own nonland and land messages, while the counts still hold.
-    const own = foundation.shortfalls.find((f) => f.kind === s.kind && f.kind !== "role" && f.got === s.got);
-    if (own) return own;
+    const own = foundation.shortfalls.find((f) => f.kind === s.kind && f.kind !== "role");
+    if (own && own.got === s.got) return own;
+    // Upgrades changed the count: the same cause, said for the deck as it is now.
+    if (own?.cause && s.kind === "nonland") {
+      const text = own.cause === "budget" ? "the budget ran out" : "not enough cards in your collection";
+      return {
+        ...s,
+        cause: own.cause,
+        message: `Only ${s.got} of ${s.wanted} nonland cards: ${text}, so basic lands fill the rest.`,
+      };
+    }
     if (s.kind !== "role" || !s.role) return s;
-    const cause =
+    const why: { cause: ShortfallCause; text: string } =
       (before.get(s.role) ?? 0) > s.got
-        ? "an upgrade swapped one out"
-        : (causes[s.role] ?? "not enough in your collection");
-    return { ...s, message: `Only ${s.got} of ${s.wanted} ${roleLabel(s.role)}: ${cause}.` };
+        ? { cause: "upgrade", text: "an upgrade swapped one out" }
+        : (causes[s.role] ?? { cause: "collection", text: "not enough in your collection" });
+    return {
+      ...s,
+      cause: why.cause,
+      message: `Only ${s.got} of ${s.wanted} ${roleLabel(s.role)}: ${why.text}.`,
+    };
   });
   return { ...deck, shortfalls };
 }

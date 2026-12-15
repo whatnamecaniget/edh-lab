@@ -27,7 +27,7 @@ import CommanderPicker from "./CommanderPicker.svelte";
 import DeckView from "./DeckView.svelte";
 import { type BuildData, getBuildData, getCombos, getExpensive } from "./data";
 import { EXPORT_FORMATS, type ExportFormat, exportDeck, exportFileName } from "./export";
-import { eur } from "./model";
+import { BRACKET_OPTIONS, DEFAULT_BRACKET, eur, toBracket } from "./model";
 import { canHavePartner, pairsWith } from "./partners";
 import SavedDecks from "./SavedDecks.svelte";
 import { type BuildInputs, generate, restoreDeck, toSavedPicks } from "./session";
@@ -70,6 +70,7 @@ let partner = $state.raw<CompactCard | null>(null);
 let choosingPartner = $state(false);
 let budget = $state(0);
 let variety = $state("0");
+let bracket = $state(DEFAULT_BRACKET);
 let seed = $state(1);
 let deck = $state.raw<BuiltDeck | null>(null);
 let deckId = $state<string | null>(null);
@@ -204,7 +205,11 @@ const build = async (): Promise<void> => {
     await loadExpensiveData();
     if (token !== buildToken || !commander || !inputs) return;
   }
-  deck = generate(leaders, { seed, variety: Number(variety), budgetEur: budget }, inputs);
+  deck = generate(
+    leaders,
+    { seed, variety: Number(variety), budgetEur: budget, bracket: toBracket(bracket) },
+    inputs,
+  );
   dirty = true;
   notice =
     big && !expensive
@@ -479,6 +484,7 @@ const download = (): void => {
 							{ value: '0.4', label: 'Some: mix in alternatives' },
 							{ value: '0.8', label: 'Wide: take chances' },
 						]} />
+						<Field label="Bracket" kind="select" bind:value={bracket} options={BRACKET_OPTIONS} hint="Game Changers, combos and land denial stay inside it." />
 						<Field label="Seed" kind="number" bind:value={seed} hint="Same seed, same deck." />
 					</div>
 					<div class="actions">

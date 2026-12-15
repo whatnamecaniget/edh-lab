@@ -135,9 +135,16 @@ export interface RoleReport {
  */
 export type ShortfallKind = "role" | "nonland" | "lands" | "size";
 
+/**
+ * Why the builder fell short (T-173): the budget ran out, the bracket kept cards out, the collection (and the
+ * page) had no more, or an upgrade swapped a card out. Set by buildDeck; edits leave it out.
+ */
+export type ShortfallCause = "budget" | "bracket" | "collection" | "upgrade";
+
 /** Something the builder could not do; the deck is still as legal as the inputs allow. */
 export interface Shortfall {
   kind: ShortfallKind;
+  cause?: ShortfallCause;
   role?: BuildRole;
   wanted: number;
   got: number;

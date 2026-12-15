@@ -14,7 +14,7 @@ import type { CompactCard } from "../../src/card.ts";
 import { edhrecPagesFor } from "../../src/rank/pair.ts";
 import type { ComboInput, EdhrecInput, OwnedCard, RolesInput } from "../../src/rank/types.ts";
 import { parseEdhrecExpensive } from "../../src/rank/types.ts";
-import { searchesForBasic } from "../../src/upgrade/swaps.ts";
+import { searchesForBasic, typedColours } from "../../src/upgrade/swaps.ts";
 import { rng } from "../build/fixtures.ts";
 
 const dir = process.env.EDH_DATA_DIR;
@@ -106,7 +106,7 @@ describe.skipIf(!dir)("T-173 on real data", () => {
 
   it("lands: 32 to 40 unless the budget ran out, Command Tower in every multicolour deck, the floor of basics", () => {
     for (const { key, deck } of decks) {
-      const broke = deck.shortfalls.some((s) => s.kind === "nonland" && /budget ran out/.test(s.message));
+      const broke = deck.shortfalls.some((s) => s.kind === "nonland" && s.cause === "budget");
       if (!broke) expect(deck.stats.lands, key).toBeLessThanOrEqual(40);
       expect(deck.targets.lands, key).toBeGreaterThanOrEqual(32);
       expect(deck.targets.lands, key).toBeLessThanOrEqual(40);
@@ -120,12 +120,18 @@ describe.skipIf(!dir)("T-173 on real data", () => {
     }
   });
 
-  it("CR 701.23: every fetchland has 2+ basics of each type it fetches", () => {
+  it("CR 701.23, 305.6: every fetchland has 2+ targets of each type it fetches (basics, or lands with that type)", () => {
     for (const { key, deck } of decks) {
       for (const p of deck.picks) {
         if (!searchesForBasic(p.card) || landColours(p.card, deck.colourIdentity) !== "") continue;
         for (const c of fetchedTypes(p.card, deck.colourIdentity)) {
-          const n = deck.picks.find((x) => x.source === "basic" && x.card.name === BASIC_NAME[c])?.qty ?? 0;
+          const n = deck.picks
+            .filter(
+              (x) =>
+                x.card.name === BASIC_NAME[c] ||
+                (x.source !== "basic" && typedColours(x.card, deck.colourIdentity).includes(c)),
+            )
+            .reduce((k, x) => k + x.qty, 0);
           expect(n, `${key}: ${p.card.name} fetches ${c}`).toBeGreaterThanOrEqual(2);
         }
       }

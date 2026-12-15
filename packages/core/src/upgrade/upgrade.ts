@@ -50,7 +50,7 @@ import type { BuildRole, BuiltDeck } from "../build/types.ts";
 import type { CompactCard } from "../card.ts";
 import { isBasicLand, isLand } from "../card-helpers.ts";
 import { type CommanderDeckInput, validateCommanderDeck } from "../deck.ts";
-import { BRACKET_LIMITS } from "../pod/bracket.ts";
+import { BRACKET_LIMITS, BRACKET_NAMES, type Bracket } from "../pod/bracket.ts";
 import { edhrecPagesFor } from "../rank/pair.ts";
 import type {
   ComboInput,
@@ -195,7 +195,7 @@ function nameList(names: readonly string[]): string {
 }
 
 /** What power mode keeps out on purpose (heldBack), in one sentence; "" for nothing. */
-function heldText(held: readonly { c: InCard; rule: HoldRule }[]): string {
+function heldText(held: readonly { c: InCard; rule: HoldRule }[], bracket?: number): string {
   const names = (rule: HoldRule): string[] => held.filter((h) => h.rule === rule).map((h) => h.c.card.name);
   const theme = names("theme");
   const mana = names("mana");
@@ -203,6 +203,13 @@ function heldText(held: readonly { c: InCard; rule: HoldRule }[]): string {
   const each = (n: string[]): string => (n.length > 1 ? " each" : "");
   if (theme.length > 0) parts.push(`${nameList(theme)} would${each(theme)} cut a card of the deck's theme`);
   if (mana.length > 0) parts.push(`${nameList(mana)} would${each(mana)} replace a steadier mana source`);
+  // T-173: what the deck's bracket keeps out (Game Changers, fast mana, extra turns, two-card combos).
+  const barred = names("bracket");
+  if (barred.length > 0) {
+    const name =
+      bracket && BRACKET_NAMES[bracket as Bracket] ? ` (${BRACKET_NAMES[bracket as Bracket]})` : "";
+    parts.push(`${nameList(barred)} would${each(barred)} take the deck past bracket ${bracket ?? 3}${name}`);
+  }
   return parts.length > 0 ? `Not bought on purpose: ${parts.join("; ")}.` : "";
 }
 
@@ -470,14 +477,15 @@ export function planUpgrades(
     const kept = ls.filter((l) => l.others.every((o) => reachable.has(o)));
     if (kept.length > 0) links.set(oid, kept);
   }
+  const bracketLevel = opts.bracket && BRACKET_LIMITS[opts.bracket] ? opts.bracket : DEFAULT_UPGRADE_BRACKET;
   const { engine, state: start } = startState(deck, listed, limits, {
     lands,
     minGain,
     power,
     links,
     coreTheme: power ? coreTheme(deck.commanders, edhrec, poolByOid) : new Set(),
-    bracket:
-      BRACKET_LIMITS[opts.bracket && BRACKET_LIMITS[opts.bracket] ? opts.bracket : DEFAULT_UPGRADE_BRACKET],
+    bracket: BRACKET_LIMITS[bracketLevel],
+    bracketLevel,
     partners: bracketPartners(
       comboLinks(opts.combos ?? [], deck.colourIdentity, new Set(deck.commanders.map((c) => c.oid))),
     ),
@@ -809,7 +817,7 @@ export function planUpgrades(
       // Unspent money is fine when nothing is worth it (owner, 2026-12-09): say how much and why, and what the
       // deck keeps on purpose (T-152).
       const held = heldBack(st, engine, candidates, buyable).filter((h) => valid(h.c, h.out));
-      const tail = heldText(held);
+      const tail = heldText(held, engine.bracketLevel);
       const money: StopMoney = {
         leftEur: Math.max(0, Math.round(budgetEur * 100) - spentCents) / 100,
         lead: power
@@ -828,7 +836,10 @@ export function planUpgrades(
     }
     if (budgetEur <= 0) return { kind: "budget", message: "Set a budget to see cards to buy." };
     // Every answer is topped up with the cheapest worthwhile cards, so the next one costs more than is left.
-    const tail = heldText(heldBack(st, engine, candidates, buyable).filter((h) => valid(h.c, h.out)));
+    const tail = heldText(
+      heldBack(st, engine, candidates, buyable).filter((h) => valid(h.c, h.out)),
+      engine.bracketLevel,
+    );
     const money: StopMoney = {
       leftEur: Math.max(0, Math.round(budgetEur * 100) - spentCents) / 100,
       next: { name: next.c.card.name, eur: next.c.eur },
