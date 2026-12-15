@@ -1,0 +1,256 @@
+/**
+ * Trigger conditions (CR 603.1): the words after "When", "Whenever" or "At" up to the comma. Each template
+ * also tells the effect parser what "it" and "that player" mean in the effect.
+ */
+import { parseFilter } from "./filter.ts";
+import type { ParseCtx } from "./refs.ts";
+import type { Filter, Step, Trigger, TriggerSubject } from "./types.ts";
+
+export interface ParsedTrigger {
+  readonly trigger: Trigger;
+}
+
+const SELF: TriggerSubject = { kind: "Self" };
+
+type Who = "you" | "opponent" | "any";
+
+function who(word: string): Who | null {
+  if (word === "you") return "you";
+  if (word === "an opponent" || word === "opponents") return "opponent";
+  if (word === "a player" || word === "each player") return "any";
+  return null;
+}
+
+/** "a creature you control", "another nontoken creature", "one or more Elves you control" → subject. */
+function subject(text: string, ctx: ParseCtx): TriggerSubject | null {
+  if (text === "~") {
+    ctx.it = { kind: "Self" };
+    return SELF;
+  }
+  if (/^(?:enchanted|equipped) (?:creature|permanent|land)$/.test(text)) {
+    ctx.it = { kind: "Attached" };
+    return { kind: "Attached" };
+  }
+  const orSelf = /^~ or (another .+)$/.exec(text);
+  if (orSelf) {
+    const inner = subject(orSelf[1] as string, ctx);
+    if (inner === null || inner.kind !== "Filter") return null;
+    ctx.it = { kind: "TriggerObject" };
+    return { kind: "Filter", filter: inner.filter, orSelf: true };
+  }
+  const m = /^(a|an|another|one or more|one or more other) (.+)$/.exec(text);
+  if (!m) return null;
+  let desc = m[2] as string;
+  let controller: Filter["controller"];
+  const under = / under (your|an opponent's) control$/.exec(desc);
+  if (under) {
+    controller = under[1] === "your" ? "you" : "opponent";
+    desc = desc.slice(0, under.index);
+  }
+  const f = parseFilter(desc);
+  if (f === null) return null;
+  let filter: Filter = f;
+  if (m[1] === "another" || (m[1] as string).endsWith("other")) filter = { ...filter, other: true };
+  if (controller !== undefined) filter = { ...filter, controller };
+  if ((m[1] as string).startsWith("one or more")) {
+    // a batch: "it" / "that creature" has no single referent, so anaphora stays unparsed (Manual)
+    ctx.it = null;
+    return { kind: "Filter", filter, oneOrMore: true };
+  }
+  ctx.it = { kind: "TriggerObject" };
+  return { kind: "Filter", filter };
+}
+
+const STEP_NAMES: Readonly<Record<string, Step>> = {
+  upkeep: "Upkeep",
+  "draw step": "Draw",
+  "end step": "End",
+  "precombat main phase": "PrecombatMain",
+  "first main phase": "PrecombatMain",
+};
+
+function parseAt(cond: string, ctx: ParseCtx): Trigger | null {
+  let m: RegExpExecArray | null;
+  m =
+    /^the beginning of (your|each|each player's|each opponent's|the) (upkeep|draw step|end step|precombat main phase|first main phase)$/.exec(
+      cond,
+    );
+  if (m) {
+    const step = STEP_NAMES[m[2] as string] as Step;
+    const w = m[1] as string;
+    if (w === "the" && step !== "End") return null;
+    const whose = w === "your" ? "you" : w === "each opponent's" ? "opponent" : "each";
+    if (whose !== "you") ctx.player = { kind: "TriggerPlayer" };
+    return { kind: "Step", step, whose };
+  }
+  if (/^the beginning of combat on your turn$/.test(cond))
+    return { kind: "Step", step: "BeginningOfCombat", whose: "you" };
+  if (/^the beginning of each combat$/.test(cond))
+    return { kind: "Step", step: "BeginningOfCombat", whose: "each" };
+  if (/^(?:the )?end of combat$/.test(cond)) return { kind: "Step", step: "EndOfCombat", whose: "each" };
+  return null;
+}
+
+const EVENT_VERBS =
+  "enters|enter|dies|die|attacks|attack|blocks|becomes blocked|leaves the battlefield|is put into a graveyard from the battlefield";
+
+function single(event: string, subj: TriggerSubject): Trigger | null {
+  switch (event) {
+    case "enters":
+    case "enter":
+      return { kind: "EntersBattlefield", subject: subj };
+    case "dies":
+    case "die":
+    case "is put into a graveyard from the battlefield":
+      return { kind: "Dies", subject: subj };
+    case "attacks":
+    case "attack":
+      return { kind: "Attacks", subject: subj };
+    case "blocks":
+      return { kind: "Blocks", subject: subj };
+    case "becomes blocked":
+      return { kind: "BecomesBlocked", subject: subj };
+    case "leaves the battlefield":
+      return { kind: "LeavesBattlefield", subject: subj };
+    default:
+      return null;
+  }
+}
+
+function parseWhen(cond: string, ctx: ParseCtx): Trigger | null {
+  let m: RegExpExecArray | null;
+  if (/^you cast (?:~|this spell)$/.test(cond)) return { kind: "Cast", caster: "you", self: true };
+  if (/^you cycle (?:~|this card)$/.test(cond)) return { kind: "Cycled" };
+  if (cond === "~ becomes tapped") {
+    ctx.it = { kind: "Self" };
+    return { kind: "BecomesTapped", subject: SELF };
+  }
+  if (/^~ is put into a graveyard from anywhere$/.test(cond)) {
+    ctx.it = { kind: "Self" };
+    return { kind: "PutIntoGraveyard", subject: SELF };
+  }
+  m = /^(.+?) is dealt damage$/.exec(cond);
+  if (m) {
+    const subj = subject(m[1] as string, ctx);
+    if (subj !== null) return { kind: "DealtDamage", subject: subj };
+  }
+  m = /^(you|an opponent|a player) discards? a card$/.exec(cond);
+  if (m) {
+    const player = who(m[1] as string);
+    if (player !== null) {
+      if (player !== "you") ctx.player = { kind: "TriggerPlayer" };
+      return { kind: "Discards", player };
+    }
+  }
+  m = new RegExp(`^(.+?) (${EVENT_VERBS})(?: or (${EVENT_VERBS}))?$`).exec(cond);
+  if (m) {
+    const subj = subject(m[1] as string, ctx);
+    if (subj !== null) {
+      const a = single(m[2] as string, subj);
+      const b = m[3] === undefined ? null : single(m[3], subj);
+      if (a !== null && m[3] === undefined) return a;
+      if (a !== null && b !== null) return { kind: "AnyOf", triggers: [a, b] };
+    }
+  }
+  m =
+    /^(.+?) deals? (combat )?damage to (a player|an opponent|a creature|a player or planeswalker|one or more players)$/.exec(
+      cond,
+    );
+  if (m) {
+    const subj = subject(m[1] as string, ctx);
+    if (subj !== null) {
+      const target = m[3] as string;
+      const to =
+        target === "an opponent"
+          ? "opponent"
+          : target === "a creature"
+            ? "creature"
+            : target === "a player or planeswalker"
+              ? "any"
+              : "player";
+      if (to !== "creature") ctx.player = { kind: "TriggerPlayer" };
+      return { kind: "DealsDamage", subject: subj, combatOnly: m[2] !== undefined, to };
+    }
+  }
+  if (/^you attack$/.test(cond)) return { kind: "YouAttack" };
+  m = /^(you|an opponent|a player) (casts?|cast or copy) (?:a|an) (.+)$/.exec(cond);
+  if (m) {
+    const caster = who(m[1] as string);
+    const f = parseFilter(m[3] as string, "stack");
+    if (caster !== null && f !== null && f.zone === "stack") {
+      ctx.it = { kind: "TriggerObject" };
+      if (caster !== "you") ctx.player = { kind: "TriggerPlayer" };
+      const base = { kind: "Cast" as const, caster, filter: f, self: false };
+      return m[2] === "cast or copy" ? { ...base, orCopy: true } : base;
+    }
+  }
+  m = /^(you|an opponent|a player) casts? (?:your|their) (first|second|third) (.+?) each turn$/.exec(cond);
+  if (m) {
+    const caster = who(m[1] as string);
+    const f = parseFilter(m[3] as string, "stack");
+    if (caster !== null && f !== null && f.zone === "stack") {
+      ctx.it = { kind: "TriggerObject" };
+      if (caster !== "you") ctx.player = { kind: "TriggerPlayer" };
+      return {
+        kind: "Cast",
+        caster,
+        filter: f,
+        self: false,
+        nth: m[2] === "first" ? 1 : m[2] === "second" ? 2 : 3,
+      };
+    }
+  }
+  m = /^(an opponent|a player) draws (?:their|his or her) (second|third) card each turn$/.exec(cond);
+  if (m) {
+    const player = who(m[1] as string);
+    if (player !== null) {
+      ctx.player = { kind: "TriggerPlayer" };
+      return { kind: "Draws", player, nth: m[2] === "second" ? 2 : 3 };
+    }
+  }
+  m = /^(you|an opponent|a player) draws? (?:a card|your (second|third) card each turn)$/.exec(cond);
+  if (m) {
+    const player = who(m[1] as string);
+    if (player !== null) {
+      if (player !== "you") ctx.player = { kind: "TriggerPlayer" };
+      if (m[2] !== undefined) return { kind: "Draws", player, nth: m[2] === "second" ? 2 : 3 };
+      return { kind: "Draws", player };
+    }
+  }
+  m = /^(you|an opponent|a player) gains? life$/.exec(cond);
+  if (m) {
+    const player = who(m[1] as string);
+    if (player !== null) return { kind: "GainLife", player };
+  }
+  m = /^(you|an opponent|a player) loses? life$/.exec(cond);
+  if (m) {
+    const player = who(m[1] as string);
+    if (player !== null) {
+      if (player !== "you") ctx.player = { kind: "TriggerPlayer" };
+      return { kind: "LosesLife", player };
+    }
+  }
+  m = /^(you|a player|an opponent) sacrifices? (.+)$/.exec(cond);
+  if (m) {
+    const subj = subject(m[2] as string, ctx);
+    if (subj !== null && subj.kind === "Filter") {
+      const controller: Filter["controller"] =
+        m[1] === "you" ? "you" : m[1] === "an opponent" ? "opponent" : undefined;
+      if (m[1] !== "you") ctx.player = { kind: "TriggerPlayer" };
+      const filter = controller === undefined ? subj.filter : { ...subj.filter, controller };
+      return { kind: "Sacrificed", subject: { kind: "Filter", filter } };
+    }
+  }
+  m = /^(?:one or more|a) (\+1\/\+1|-1\/-1) counters? (?:is|are) put on (.+)$/.exec(cond);
+  if (m) {
+    const subj = subject(m[2] as string, ctx);
+    if (subj !== null) return { kind: "CountersPut", subject: subj, counter: m[1] as string };
+  }
+  return null;
+}
+
+/** Parses "When/Whenever/At" + condition. Returns null when no template matches. */
+export function parseTriggerCondition(word: string, cond: string, ctx: ParseCtx): Trigger | null {
+  if (word === "At") return parseAt(cond, ctx);
+  return parseWhen(cond, ctx);
+}
