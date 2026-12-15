@@ -750,3 +750,22 @@ describe("decisions", () => {
     expect(JSON.stringify(w)).toBe(before);
   });
 });
+
+describe("regression: PutIntoLibrary (T-172 review)", () => {
+  it("CR 400.7: Sensei's Divining Top draws, then goes on top of its owner's library (no endless loop)", () => {
+    const top = parseCard({
+      name: "Sensei's Divining Top",
+      type: "Artifact",
+      text: "{1}: Look at the top three cards of your library, then put them back in any order.\n{T}: Draw a card, then put this artifact on top of its owner's library.",
+    });
+    const ability = top.faces[0]?.abilities[1];
+    if (!ability) throw new Error("no ability");
+    const world = pod([card("top", "p1", { types: ["Artifact"], power: undefined, toughness: undefined })]);
+    const r = resolveAbility(world, ability, ctx({ source: "top" }));
+    const p1 = playerOf(r, "p1");
+    expect(p1.hand.map(base)).toEqual(["Lp1-0"]);
+    expect(base(p1.library[0] as string)).toBe("top");
+    expect(p1.library).toHaveLength(10);
+    expect(r.events.filter((e) => e.kind === "ZoneChange")).toHaveLength(2);
+  });
+});

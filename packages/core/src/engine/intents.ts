@@ -8,6 +8,7 @@ import type {
   AutoPassStops,
   DamageAssignmentChoice,
   DecisionAnswer,
+  EffectAnswer,
   Intent,
   ManaLetter,
   TargetChoice,
@@ -114,6 +115,24 @@ function assignments(x: unknown): Record<string, DamageAssignmentChoice[]> {
   return out;
 }
 
+/** T-172: the answer to an effect prompt; only known fields, bounded. */
+function effectAnswer(x: unknown): EffectAnswer {
+  if (!isObj(x)) return bad("effect answer must be an object");
+  for (const k of Object.keys(x))
+    if (!["top", "chosen", "mana", "yes", "modes"].includes(k)) bad(`unknown effect answer field ${k}`);
+  const out: { -readonly [K in keyof EffectAnswer]: EffectAnswer[K] } = {};
+  if (x.top !== undefined) out.top = list(x.top, "top", (v) => id(v, "card"));
+  if (x.chosen !== undefined) out.chosen = list(x.chosen, "chosen", (v) => id(v, "card"));
+  if (x.mana !== undefined) {
+    if (typeof x.mana !== "string" || x.mana.length > 200 || !/^(?:\{[WUBRGC]\})*$/.test(x.mana))
+      bad("mana must be symbols like {G}{G}");
+    out.mana = x.mana as string;
+  }
+  if (x.yes !== undefined) out.yes = bool(x.yes, "yes");
+  if (x.modes !== undefined) out.modes = list(x.modes, "modes", (v) => int(v, 0, 20, "mode"));
+  return out;
+}
+
 function answer(x: unknown): DecisionAnswer {
   if (!isObj(x)) return bad("answer must be an object");
   const keys = Object.keys(x);
@@ -143,6 +162,8 @@ function answer(x: unknown): DecisionAnswer {
       return { auto: true };
     case "assignments":
       return { assignments: assignments(x.assignments) };
+    case "effect":
+      return { effect: effectAnswer(x.effect) };
     default:
       return bad("unknown answer");
   }

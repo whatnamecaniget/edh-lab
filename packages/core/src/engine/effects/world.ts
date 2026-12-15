@@ -1,0 +1,183 @@
+/**
+ * Engine state → the interpreter's EffectWorld (T-172). Object ids are table ids as strings, players are "p0" …
+ * (the engine's turn-module ids), spells on the stack are their table cards. Continuous P/T and keyword changes
+ * computed by the runtime (`GameState.mods`) are folded into each permanent's base values.
+ */
+import type { CompactCard } from "../../card.ts";
+import * as fx from "../../rules/effects/index.ts";
+import { PLAYER_ZONES, type TableCard } from "../../table/types.ts";
+import { cardData, characteristics, faceOf, modsOf } from "../cards.ts";
+import { info, pid } from "../core.ts";
+import type { GameState } from "../types.ts";
+import { readData, turnNumber } from "./data.ts";
+
+const CARD_TYPES = new Set<string>([
+  "Artifact",
+  "Battle",
+  "Creature",
+  "Enchantment",
+  "Instant",
+  "Kindred",
+  "Land",
+  "Planeswalker",
+  "Sorcery",
+]);
+
+/** A table card as an interpreter object (zone and controller as given). */
+export function wobject(g: GameState, card: TableCard, zone: fx.Zone, face?: number): fx.WObject {
+  const id = String(card.id);
+  const f = face ?? info(g, card.id)?.face ?? 0;
+  const data = cardData(g, card);
+  const base = {
+    id,
+    owner: pid(card.owner),
+    controller: pid(zone === "battlefield" || zone === "stack" ? card.controller : card.owner),
+    zone,
+    tapped: card.tapped,
+    counters: { ...card.counters },
+    token: card.token,
+    commander: card.commander !== null,
+    ...(card.attachedTo !== null ? { attachedTo: String(card.attachedTo) } : {}),
+  };
+  if (card.faceDown && zone !== "hand" && zone !== "library") {
+    return {
+      ...base,
+      name: "",
+      types: ["Creature"],
+      subtypes: [],
+      supertypes: [],
+      colours: "",
+      manaCost: "",
+      mv: 0,
+      power: 2,
+      toughness: 2,
+      keywords: [],
+      damage: 0,
+    };
+  }
+  const ch = characteristics(data, card, f);
+  const mod = zone === "battlefield" ? modsOf(g, card.id) : { power: 0, toughness: 0, keywords: [] };
+  const kws = [...(data?.kw ?? []).map((k) => k.toLowerCase()), ...mod.keywords];
+  return {
+    ...base,
+    name: ch.name,
+    types: ch.types.filter((t) => CARD_TYPES.has(t)) as fx.CardType[],
+    subtypes: [...ch.subtypes],
+    supertypes: [...ch.supertypes],
+    colours: ch.colours,
+    manaCost: data ? manaCostOf(data, f) : "",
+    mv: ch.manaValue,
+    ...(ch.power !== undefined ? { power: ch.power + mod.power } : {}),
+    ...(ch.toughness !== undefined ? { toughness: ch.toughness + mod.toughness } : {}),
+    keywords: [...new Set(kws)],
+    damage: 0,
+  };
+}
+
+function manaCostOf(card: CompactCard, face: number): string {
+  return card.faces ? faceOf(card, face).mc : card.mc;
+}
+
+/** The whole game as an EffectWorld: every card in every zone, the stack, life, counters, durations. */
+export function toWorld(g: GameState): fx.EffectWorld {
+  const rt = readData(g);
+  const now = turnNumber(g);
+  const objects: Record<string, fx.WObject> = {};
+  const battlefield: string[] = [];
+  const attacking = new Set((g.combat?.attacks ?? []).map((a) => a.card));
+  const blocking = new Set((g.combat?.blocks ?? []).map((b) => b.card));
+  const players: fx.WPlayer[] = g.table.players.map((p) => {
+    const zones: Record<string, string[]> = { library: [], hand: [], graveyard: [], exile: [] };
+    for (const zone of PLAYER_ZONES) {
+      for (const card of p.zones[zone]) {
+        let o = wobject(g, card, zone);
+        if (zone === "battlefield") {
+          const rec = info(g, card.id);
+          const st = rt.objects[o.id];
+          const pumps = (st?.pumps ?? []).filter((x) => x.duration !== "EndOfTurn" || x.turn === now);
+          const restrictions = (st?.restrictions ?? []).filter(
+            (x) => x.duration !== "EndOfTurn" || x.turn === now,
+          );
+          o = {
+            ...o,
+            damage: rec?.damage ?? 0,
+            ...(rec?.deathtouched ? { deathtouched: true } : {}),
+            ...(attacking.has(card.id) ? { combat: "attacking" as const } : {}),
+            ...(blocking.has(card.id) ? { combat: "blocking" as const } : {}),
+            ...(pumps.length > 0 ? { pumps: pumps.map(({ turn: _t, ...x }) => x) } : {}),
+            ...(restrictions.length > 0 ? { restrictions: restrictions.map(({ turn: _t, ...x }) => x) } : {}),
+            ...(st?.goadedBy?.length ? { goadedBy: st.goadedBy } : {}),
+            ...(st?.regenerationShields && st.shieldTurn === now
+              ? { regenerationShields: st.regenerationShields }
+              : {}),
+          };
+          battlefield.push(o.id);
+        } else if (zone !== "command") (zones[zone] as string[]).push(o.id);
+        objects[o.id] = o;
+      }
+    }
+    const ci = p.commanders.map((c) => c.ci ?? "").join("");
+    return {
+      id: pid(p.seat),
+      life: p.life,
+      counters: { ...p.counters },
+      library: zones.library as string[],
+      hand: zones.hand as string[],
+      graveyard: zones.graveyard as string[],
+      exile: zones.exile as string[],
+      manaPool: "",
+      ...(p.commanders.length > 0 ? { commanderIdentity: [...new Set(ci)].join("") } : {}),
+      ...(p.drewFromEmpty ? { drewFromEmpty: true } : {}),
+      ...(g.left[p.seat] ? { lost: true } : {}),
+    };
+  });
+  const stack: string[] = [];
+  for (const card of g.table.stack) {
+    const detail = Object.values(g.stack).find((d) => d.kind === "spell" && d.card === card.id);
+    const o = wobject(g, card, "stack", detail?.face ?? 0);
+    objects[o.id] = uncounterable(g, card) ? { ...o, uncounterable: true } : o;
+    stack.push(o.id);
+  }
+  const active = g.turn ? g.turn.turn.active : pid(g.table.active);
+  return {
+    players,
+    objects,
+    battlefield,
+    stack,
+    activePlayer: active,
+    nextId: 1,
+    ...(rt.monarch !== undefined ? { monarch: rt.monarch } : {}),
+  };
+}
+
+/** CR 101.2: "This spell can't be countered." on the spell itself. */
+function uncounterable(g: GameState, card: TableCard): boolean {
+  const data = cardData(g, card);
+  if (!data) return false;
+  return parsedAbilities(data).some(
+    (a) => a.kind === "Static" && a.effect.kind === "CantBeCountered" && a.effect.spells === undefined,
+  );
+}
+
+/** Keyed by the card data object: a game's `cards` record keeps its objects, and dropped games free theirs. */
+const parseMemo = new WeakMap<CompactCard, fx.ParsedCard>();
+
+/** parseCard, cached per card data object (T-166 parses are pure). */
+export function parsedCard(card: CompactCard): fx.ParsedCard {
+  const hit = parseMemo.get(card);
+  if (hit) return hit;
+  let parsed: fx.ParsedCard;
+  try {
+    parsed = fx.parseCard(card);
+  } catch {
+    parsed = { name: card.name, faces: [], partial: true, manual: [card.text] };
+  }
+  parseMemo.set(card, parsed);
+  return parsed;
+}
+
+/** The parsed abilities of one face. */
+export function parsedAbilities(card: CompactCard, face = 0): readonly fx.Ability[] {
+  const p = parsedCard(card);
+  return (p.faces[face] ?? p.faces[0])?.abilities ?? [];
+}

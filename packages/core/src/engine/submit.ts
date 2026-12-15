@@ -13,6 +13,7 @@ import { checkDivision, dealDamage, declareAttackers, declareBlockers } from "./
 import {
   addDecision,
   type Ctx,
+  continuousPass,
   dropDecision,
   EngineBug,
   eliminate,
@@ -33,12 +34,20 @@ import {
   turnCtx,
   turnState,
 } from "./core.ts";
-import { finishResolving, runTurn, settle } from "./flow.ts";
+import { applyResolution, finishResolving, makeKit, runTurn, settle } from "./flow.ts";
 import { setupStep } from "./game.ts";
 import { parseIntent } from "./intents.ts";
-import { type AbilityRuntime, defaultRuntime } from "./runtime.ts";
+import { type AbilityRuntime, defaultRuntime, type Resolution } from "./runtime.ts";
 import { checkTargets, sourceFor } from "./targets.ts";
-import type { Decision, GameSnapshot, GameState, Intent, SubmitResult, UndoEntry } from "./types.ts";
+import type {
+  Decision,
+  DecisionAnswer,
+  GameSnapshot,
+  GameState,
+  Intent,
+  SubmitResult,
+  UndoEntry,
+} from "./types.ts";
 import { DEFAULT_STOPS } from "./types.ts";
 
 export interface SubmitOptions {
@@ -112,6 +121,7 @@ function run(
       `${seatName(state, state.undoRequest.by)} asked to undo the last step: answer the request first (the requester can cancel it).`,
     );
   dispatch(c, intent);
+  if (c.g.phase === "playing") continuousPass(c);
   const changes = !NO_HISTORY.has(intent.type) && c.g !== state;
   if (changes && state.phase === "playing" && c.g.phase === "playing") record(c, state, intent.type);
   else if (changes && c.g.phase !== "playing") set(c, { history: [] });
@@ -365,7 +375,7 @@ function describe(table: TableState, a: TableAction): string {
 
 // ------------------------------------------------------------------------------------------ decisions
 
-function answerDecision(c: Ctx, id: string, answer: import("./types.ts").DecisionAnswer): void {
+function answerDecision(c: Ctx, id: string, answer: DecisionAnswer): void {
   const d = c.g.decisions.find((x) => x.id === id);
   if (!d) refuse("decision", "There is no such decision.");
   if (d.seat !== c.actor) refuse("not-yours", "That decision isn't yours.");
@@ -377,8 +387,24 @@ function answerDecision(c: Ctx, id: string, answer: import("./types.ts").Decisio
       emit(c, "manual", `${seatName(c.g, seat)} is done: ${d.title}.`, { seat });
       const t = turnState(c);
       const detail = d.stack ? c.g.stack[d.stack] : undefined;
+      if (detail && t.awaiting?.kind === "resolving" && t.awaiting.object.id === detail.id) {
+        // T-172: a window the effect runtime opened in the middle of a resolution: the rest of the effect goes on.
+        const r = runtimeAnswer(c, d, answer);
+        if (r) applyResolution(c, detail, r, c.g.seq);
+        else finishResolving(c, detail);
+      }
+      return;
+    }
+    case "effect": {
+      if (!("effect" in answer)) refuse("decision", "Answer with { effect: { … } }.");
+      const detail = d.stack ? c.g.stack[d.stack] : undefined;
+      const r = runtimeAnswer(c, d, answer);
+      if (!r) refuse("decision", "That choice can't be made now.");
+      dropDecision(c, d.id);
+      const t = turnState(c);
       if (detail && t.awaiting?.kind === "resolving" && t.awaiting.object.id === detail.id)
-        finishResolving(c, detail);
+        applyResolution(c, detail, { ...r, state: { ...r.state, decisions: c.g.decisions } }, c.g.seq);
+      else set(c, { ...r.state, decisions: c.g.decisions });
       return;
     }
     case "legend": {
@@ -464,6 +490,23 @@ function answerDecision(c: Ctx, id: string, answer: import("./types.ts").Decisio
       dealDamage(c, d.step, map);
       return;
     }
+  }
+}
+
+/**
+ * T-172: the runtime takes an answer to its own decision. A refusal (a malformed answer) passes through; any other
+ * failure of the runtime opens a manual window for the rest, as on resolution.
+ */
+function runtimeAnswer(c: Ctx, d: Decision, answer: DecisionAnswer): Resolution | null {
+  const f = c.runtime.answer;
+  if (!f) return null;
+  try {
+    return f.call(c.runtime, c.g, d, answer, makeKit(c));
+  } catch (e) {
+    if (e instanceof Refusal || e instanceof EngineBug) throw e;
+    const detail = d.kind === "effect" && d.stack ? c.g.stack[d.stack] : undefined;
+    if (!detail) return null;
+    return { state: c.g, decisions: [makeKit(c).manualWindow(c.g, detail)], events: [] };
   }
 }
 

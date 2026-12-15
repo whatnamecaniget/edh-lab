@@ -1,0 +1,560 @@
+/**
+ * The oracle-text effect runtime (T-172): an AbilityRuntime backed by the T-166 parser and interpreter.
+ *
+ * - abilitiesOf: the engine's own reading (costs, targets, mana abilities); resolution matches each ability to
+ *   its parsed form by text (parseCard, cached per oracle id).
+ * - resolve: the engine state becomes an EffectWorld (effects/world.ts), the interpreter runs (applyEffect /
+ *   resolveAbility, with the intervening "if" re-checked, CR 603.4), the result is written back to the table
+ *   (effects/commit.ts: new ids per zone change, CR 400.7), and an interpreter decision becomes an engine
+ *   `effect` decision for the right seat (effects/prompts.ts). A Manual clause opens a manual window with the
+ *   card text; what parsed before and after it is automated. Unparsed abilities fall back to the engine.
+ * - triggersFor: parsed triggered abilities (effects/triggers.ts).
+ * - continuous: anthems, pumps, cost modifiers, flash grants (effects/statics.ts).
+ * See docs/rules/engine-effects.md.
+ */
+import type { CompactCard } from "../card.ts";
+import * as fx from "../rules/effects/index.ts";
+import { locate, pid, refuse, seatOf } from "./core.ts";
+import { commit, safeTable } from "./effects/commit.ts";
+import { type Flags, type PendingEffect, readData, turnNumber, writeData } from "./effects/data.ts";
+import { declined, prompt, toAnswer } from "./effects/prompts.ts";
+import {
+  adjustLifeAndDamage,
+  counterMod,
+  eventKinds,
+  type Hazard,
+  hazards,
+  tokenMod,
+} from "./effects/replacements.ts";
+import { continuousMods } from "./effects/statics.ts";
+import { norm, type TriggerData, triggersFor } from "./effects/triggers.ts";
+import { parsedAbilities, toWorld } from "./effects/world.ts";
+import {
+  type AbilityRuntime,
+  type DecisionDraft,
+  defaultAbilities,
+  type EventDraft,
+  type Resolution,
+  type RuntimeKit,
+} from "./runtime.ts";
+import type { GameState, StackDetail, TargetChoice } from "./types.ts";
+
+interface Plan {
+  readonly ability: fx.Ability;
+  readonly ctx: fx.EffectContext;
+  readonly name: string;
+  readonly text: string;
+  readonly once?: string;
+  readonly flags?: Flags;
+}
+
+const afterColon = (s: string): string => {
+  const i = s.indexOf(":");
+  return i >= 0 && !s.slice(0, i).includes(".") ? s.slice(i + 1) : s;
+};
+
+function choiceId(g: GameState, ch: TargetChoice): string {
+  if ("player" in ch) return pid(ch.player);
+  if ("card" in ch) return String(ch.card);
+  const d = g.stack[ch.stack];
+  return d?.kind === "spell" ? String(d.card) : ch.stack;
+}
+
+/** Engine targets per spec id ("t0", "t1@p2") → interpreter targets per slot (CR 601.2c). */
+function slots(g: GameState, d: StackDetail): Record<number, string[]> {
+  const out: Record<number, string[]> = {};
+  for (const [key, list] of Object.entries(d.targets)) {
+    const m = /^t(\d+)/.exec(key);
+    if (!m) continue;
+    const slot = Number(m[1]);
+    out[slot] = [...(out[slot] ?? []), ...list.map((ch) => choiceId(g, ch))];
+  }
+  return out;
+}
+
+const seedOf = (g: GameState): number =>
+  (Math.imul(g.seed ^ 0x51f15e, 2654435761) + g.tick * 97 + g.seq) >>> 0;
+
+/** Which parsed ability a stack object is, with the context it resolves in; null: the engine's default. */
+function planFor(g: GameState, d: StackDetail): Plan | null {
+  const p = rawPlan(g, d);
+  if (!p) return null;
+  const division = divisionOf(p.ability, p.ctx);
+  if (division === null) return null;
+  return { ...p, ctx: { ...p.ctx, ...division }, flags: flagsOf(p.ability) };
+}
+
+function rawPlan(g: GameState, d: StackDetail): Plan | null {
+  const card: CompactCard | undefined = Object.hasOwn(g.cards, d.oracleId) ? g.cards[d.oracleId] : undefined;
+  if (!card) return null;
+  const base: fx.EffectContext = {
+    controller: pid(d.controller),
+    source: String(d.card),
+    targets: slots(g, d),
+    ...(d.x > 0 ? { x: d.x } : {}),
+    ...(d.kicked > 0 ? { kicked: true } : {}),
+    ...(d.modes.length > 0 ? { modes: d.modes } : {}),
+    seed: seedOf(g),
+  };
+  const name = d.name;
+  if (d.kind === "spell") {
+    // Every spell ability of the face, in order (Opt: scry, then draw; CR 608.2c).
+    const spells = parsedAbilities(card, d.face).filter((a) => a.kind === "Spell");
+    if (spells.length === 0) return null;
+    const ability: fx.Ability =
+      spells.length === 1
+        ? (spells[0] as fx.Ability)
+        : {
+            kind: "Spell",
+            effect: {
+              kind: "Sequence",
+              steps: spells.map((a) => (a.kind === "Spell" ? a.effect : a)) as fx.Effect[],
+            },
+            text: spells.map((a) => a.text).join(" "),
+            partial: spells.some((a) => a.partial),
+          };
+    return { ability, ctx: base, name, text: ability.text };
+  }
+  if (d.from === "trigger") {
+    const td = d.data as TriggerData | undefined;
+    if (td?.t172 !== 1) return null;
+    const tcard = Object.hasOwn(g.cards, td.oracleId) ? g.cards[td.oracleId] : undefined;
+    const ability = tcard ? parsedAbilities(tcard, td.face)[td.ability] : undefined;
+    if (ability?.kind !== "Triggered") return null;
+    const ctx: fx.EffectContext = {
+      ...base,
+      ...(td.sourceLki ? { source: td.sourceLki.id, sourceLki: td.sourceLki } : {}),
+      ...(td.triggerObject ? { triggerObject: td.triggerObject } : {}),
+      ...(td.triggerPlayer ? { triggerPlayer: td.triggerPlayer } : {}),
+      ...(td.defendingPlayer ? { defendingPlayer: td.defendingPlayer } : {}),
+      ...(td.eventAmount !== undefined ? { eventAmount: td.eventAmount } : {}),
+    };
+    return { ability, ctx, name, text: ability.text, ...(td.once ? { once: td.once } : {}) };
+  }
+  if (d.ability === undefined) return null;
+  const engineAbility = defaultAbilities(card, d.face)[d.ability];
+  if (!engineAbility) return null;
+  const want = norm(afterColon(engineAbility.text));
+  const ability = parsedAbilities(card, d.face).find(
+    (a) => a.kind === "Activated" && !a.manaAbility && norm(afterColon(a.text)) === want,
+  );
+  if (!ability) return null;
+  return { ability, ctx: base, name, text: ability.text };
+}
+
+/**
+ * CR 601.2d: damage divided among targets is announced on casting. With one target the whole amount goes to it;
+ * the engine doesn't take a division for more targets yet, so such a spell resolves by hand (null).
+ */
+function divisionOf(a: fx.Ability, ctx: fx.EffectContext): { division?: Record<string, number> } | null {
+  const found: { slot: number; amount: number }[] = [];
+  const walk = (v: unknown): void => {
+    if (!v || typeof v !== "object") return;
+    if (Array.isArray(v)) {
+      for (const x of v) walk(x);
+      return;
+    }
+    const o = v as Record<string, unknown>;
+    if (o.kind === "DealDamage" && o.divided === true) {
+      const to = o.to as { kind?: string; slot?: number } | undefined;
+      found.push({
+        slot: to?.kind === "Target" ? (to.slot ?? -1) : -1,
+        amount: typeof o.amount === "number" ? o.amount : -1,
+      });
+    }
+    for (const x of Object.values(o)) walk(x);
+  };
+  walk(a);
+  if (found.length === 0) return {};
+  const division: Record<string, number> = {};
+  for (const f of found) {
+    const chosen = f.slot >= 0 ? (ctx.targets?.[f.slot] ?? []) : [];
+    if (f.amount < 0 || chosen.length !== 1) return null;
+    division[chosen[0] as string] = f.amount;
+  }
+  return { division };
+}
+
+/** What the prompts need to know about the ability as a whole. */
+export function flagsOf(a: fx.Ability): Flags {
+  let exactDig = false;
+  let reveal = false;
+  const walk = (v: unknown): void => {
+    if (!v || typeof v !== "object") return;
+    if (Array.isArray(v)) {
+      for (const x of v) walk(x);
+      return;
+    }
+    const o = v as Record<string, unknown>;
+    if (o.kind === "Dig" && o.upTo === false && o.take !== 0) exactDig = true;
+    if ((o.kind === "Dig" || o.kind === "SearchLibrary") && o.reveal === true) reveal = true;
+    if (o.kind === "Reveal" && o.private === false) reveal = true;
+    for (const x of Object.values(o)) walk(x);
+  };
+  walk(a);
+  return { exactDig, reveal };
+}
+
+function isWhollyManual(a: fx.Ability): boolean {
+  return (
+    (a.kind === "Spell" || a.kind === "Activated" || a.kind === "Triggered") && a.effect.kind === "Manual"
+  );
+}
+
+/** Deep-rewrites world ids that changed on the table (CR 400.7 new objects) inside a pending decision. */
+function rekey<T>(value: T, ids: ReadonlyMap<string, number>): T {
+  const map = new Map<string, string>();
+  for (const [w, t] of ids) if (w !== String(t)) map.set(w, String(t));
+  if (map.size === 0) return value;
+  const walk = (v: unknown): unknown => {
+    if (typeof v === "string") return map.get(v) ?? v;
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === "object")
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => [map.get(k) ?? k, walk(x)]));
+    return v;
+  };
+  return walk(value) as T;
+}
+
+function closeLooks(kit: RuntimeKit, g: GameState, looks: PendingEffect["looks"]): GameState {
+  let s = g;
+  for (const l of looks) s = safeTable(kit, s, { type: "look", player: l.library, count: 0 }, l.viewer);
+  return s;
+}
+
+/** Library ids before → after a table action that renumbers libraries (same cards, same order). */
+function libraryRemap(before: GameState, after: GameState): Map<string, number> {
+  const out = new Map<string, number>();
+  before.table.players.forEach((p, i) => {
+    const now = after.table.players[i]?.zones.library ?? [];
+    if (now.length !== p.zones.library.length) return;
+    p.zones.library.forEach((c, k) => {
+      out.set(String(c.id), (now[k] as { id: number }).id);
+    });
+  });
+  return out;
+}
+
+function rekeyAll(
+  pending: Record<string, PendingEffect>,
+  ids: ReadonlyMap<string, number>,
+): Record<string, PendingEffect> {
+  return Object.fromEntries(Object.entries(pending).map(([k, v]) => [k, rekey(v, ids)]));
+}
+
+function describeAction(e: fx.Effect): string {
+  const names: Partial<Record<fx.Effect["kind"], string>> = {
+    Copy: "copy it",
+    Transform: "transform it",
+    ExtraTurn: "take an extra turn",
+    ExtraCombat: "an additional combat phase",
+    Delayed: "a delayed triggered ability",
+    Reflexive: 'a reflexive triggered ability ("when you do")',
+    AdditionalLandPlay: "an additional land play this turn",
+    GameResult: "a player wins or loses the game",
+    FlashThisTurn: "flash this turn",
+    CantCastThisTurn: "opponents can't cast spells this turn",
+    CreateEmblem: "create an emblem",
+    Discover: "discover",
+    Populate: "populate",
+    PhaseOut: "phase out",
+    GainClassLevel: "gain a Class level",
+    Exile: "return the exiled cards when the source leaves",
+  };
+  return names[e.kind] ?? e.kind;
+}
+
+function safetyNet(
+  g: GameState,
+  before: fx.EffectWorld,
+  r: fx.EffectResult,
+): { hazards: Hazard[]; world: fx.EffectWorld } {
+  const moved = new Set(r.events.flatMap((e) => (e.kind === "ZoneChange" ? [e.id] : [])));
+  const found: Hazard[] = hazards(g, eventKinds(before, r), moved);
+  const order = {
+    name: "Replacement effects",
+    text: 'a doubler and a "plus one" both apply: their order is chosen (CR 616.1e)',
+  };
+  for (const e of r.events) {
+    const o = e.kind === "Created" ? r.world.objects[e.id] : undefined;
+    if (o && tokenMod(g, seatOf(o.controller)).mixed) found.push(order);
+  }
+  for (const id of r.world.battlefield) {
+    const o = r.world.objects[id];
+    if (!o) continue;
+    const was = before.objects[id]?.counters ?? {};
+    for (const [k, n] of Object.entries(o.counters))
+      if (n > (was[k] ?? 0) && counterMod(g, before, o, k).mixed) found.push(order);
+  }
+  const adjusted = adjustLifeAndDamage(g, before, r);
+  found.push(...adjusted.hazards);
+  const seen = new Set<string>();
+  const unique = found.filter((h) => {
+    const k = `${h.name}|${h.text}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  return { hazards: unique, world: adjusted.world };
+}
+
+/** The event is left to the players: a manual window naming the cards that could change it. */
+function hazardWindow(
+  g: GameState,
+  d: StackDetail,
+  hz: readonly Hazard[],
+  meta: { name: string; text: string },
+): Resolution {
+  const rt = readData(g);
+  const { [d.id]: _gone, ...pending } = rt.pending;
+  const why = hz.map((h) => `${h.name}: "${h.text}"`).join("; ");
+  return {
+    state: writeData(g, { ...rt, pending }),
+    decisions: [
+      {
+        kind: "manual",
+        seat: d.controller,
+        reason: "resolve",
+        cr: "616.1",
+        title: `Resolve by hand: ${meta.name}`,
+        text: `${why} may change this. Resolve by hand: ${meta.text}`,
+        card: { id: d.card, name: meta.name },
+      },
+    ],
+    events: [
+      {
+        kind: "manual",
+        text: `${meta.name} is resolved by hand: ${hz.map((h) => h.name).join(", ")} may change it.`,
+        seat: d.controller,
+        cr: "616.1",
+      },
+    ],
+  };
+}
+
+/**
+ * One interpreter step taken into the game: commit the result, then ask the next decision (or open a manual
+ * window for engine actions the table can't do by itself, like copies and extra turns).
+ */
+function step(
+  g: GameState,
+  kit: RuntimeKit,
+  d: StackDetail,
+  before: fx.EffectWorld,
+  r0: fx.EffectResult,
+  ctx: fx.EffectContext,
+  meta: { name: string; text: string; flags?: Flags },
+): Resolution {
+  // Safety net (CR 614, 616): an unapplied replacement or static ability that could change these events means
+  // the event is resolved by hand, never automated around it.
+  const hz = safetyNet(g, before, r0);
+  if (hz.hazards.length > 0) return hazardWindow(g, d, hz.hazards, meta);
+  const r: fx.EffectResult = { ...r0, world: hz.world };
+  const done = commit(g, kit, before, r, d.controller, ctx.source, { reveal: meta.flags?.reveal === true });
+  let state = done.state;
+  const events: EventDraft[] = done.lines.map((l) => ({ ...l, seat: l.seat ?? d.controller }));
+  const decisions: DecisionDraft[] = [];
+  const rt = readData(state);
+  const { [d.id]: _old, ...pendingRest } = rt.pending;
+  let pending: Record<string, PendingEffect> = pendingRest;
+  const ability = { name: meta.name, text: meta.text, card: d.card, exactDig: meta.flags?.exactDig === true };
+  const newCtx = rekey(ctx, done.ids);
+  if (r.actions.length > 0) {
+    const what = r.actions.map(describeAction).join("; ");
+    decisions.push({
+      kind: "manual",
+      seat: d.controller,
+      reason: "resolve",
+      cr: "608.2",
+      title: `Resolve by hand: ${meta.name}`,
+      text: `Do by hand: ${what} — ${meta.text}`,
+      card: { id: d.card, name: meta.name },
+    });
+    pending = {
+      ...pending,
+      [d.id]: {
+        pending: r.pending
+          ? rekey(r.pending, done.ids)
+          : {
+              decision: { kind: "Manual", player: ctx.controller, text: what },
+              queue: [],
+              memo: { last: 0, previous: [], did: false },
+            },
+        ctx: newCtx,
+        text: meta.text,
+        name: meta.name,
+        ...(meta.flags ? { flags: meta.flags } : {}),
+        looks: [],
+        manual: true,
+        ...(r.pending ? { present: true } : {}),
+      },
+    };
+  } else if (r.pending) {
+    let p = rekey(r.pending, done.ids);
+    let asked = prompt(p.decision, ability);
+    if (asked.looks.length > 0) {
+      // A look renumbers the library (T-141): follow the cards by position.
+      const opened = state;
+      for (const l of asked.looks)
+        state = safeTable(kit, state, { type: "look", player: l.library, count: l.count }, l.viewer);
+      const moved = libraryRemap(opened, state);
+      p = rekey(p, moved);
+      asked = prompt(p.decision, ability);
+      pending = rekeyAll(pending, moved);
+    }
+    const pd = p.decision;
+    if (asked.draft.kind === "effect" && (pd.kind === "UnlessPays" || pd.kind === "Pay"))
+      asked = {
+        ...asked,
+        draft: {
+          ...asked.draft,
+          prompt: { ...asked.draft.prompt, payable: kit.pay(state, seatOf(pd.player), pd.cost) !== null },
+        },
+      };
+    decisions.push(asked.draft);
+    pending = {
+      ...pending,
+      [d.id]: {
+        pending: p,
+        ctx: newCtx,
+        text: meta.text,
+        name: meta.name,
+        ...(meta.flags ? { flags: meta.flags } : {}),
+        looks: asked.looks.map((l) => ({ viewer: l.viewer, library: l.library })),
+        ...(asked.manual ? { manual: true } : {}),
+      },
+    };
+  }
+  state = writeData(state, { ...readData(state), pending });
+  return { state, decisions, events };
+}
+
+function resolve(state: GameState, d: StackDetail, kit: RuntimeKit): Resolution {
+  const rt = readData(state);
+  const waiting = rt.pending[d.id];
+  if (waiting) {
+    // The deciding seat left the game (CR 800.4a): its choice is declined and the effect goes on.
+    return answerPending(state, d, waiting, declined(waiting.pending.decision), kit);
+  }
+  if (d.kind === "spell" && d.effect === "permanent") return enterWithReplacements(state, d, kit);
+  const plan = planFor(state, d);
+  if (!plan || isWhollyManual(plan.ability)) return kit.defaultResolve(state, d);
+  let g = state;
+  if (plan.once) {
+    // "This ability triggers only once each turn." (its own text; checked when it triggers too, CR 603.2)
+    const now = turnNumber(g);
+    if (rt.once[plan.once] === now)
+      return {
+        state,
+        decisions: [],
+        events: [{ kind: "trigger", text: `${plan.name}: only once each turn.`, cr: "603.2" }],
+      };
+    g = writeData(g, { ...rt, once: { ...rt.once, [plan.once]: now } });
+  }
+  const before = toWorld(g);
+  const r = fx.resolveAbility(before, plan.ability, plan.ctx);
+  return step(g, kit, d, before, r, plan.ctx, plan);
+}
+
+/** A permanent spell enters (engine), then its "enters with counters" replacements (CR 614.1c, 122.6). */
+function enterWithReplacements(state: GameState, d: StackDetail, kit: RuntimeKit): Resolution {
+  const r = kit.enterBattlefield(state, d);
+  const card = Object.hasOwn(state.cards, d.oracleId) ? state.cards[d.oracleId] : undefined;
+  if (!card) return r;
+  const reps = parsedAbilities(card, d.face).filter((a) => a.kind === "Replacement");
+  const counters = reps.flatMap((a) =>
+    a.kind === "Replacement" && a.replacement.kind === "EntersWithCounters" ? [a.replacement] : [],
+  );
+  if (counters.length === 0 || counters.length !== reps.length) return r;
+  const id = r.state.table.players[d.controller]?.zones.battlefield.at(-1)?.id;
+  if (id === undefined || locate(r.state.table, id)?.card.face.oracleId !== d.oracleId) return r;
+  let g = r.state;
+  // An unapplied counter replacement (Primal Vigor) leaves the "enters with" window to the players.
+  if (hazards(g, new Set(["counters"]), new Set()).length > 0) return r;
+  const w = locate(g.table, id);
+  if (!w) return r;
+  const world = toWorld(g);
+  const obj = world.objects[String(id)];
+  if (!obj) return r;
+  for (const rep of counters) {
+    const n = typeof rep.amount === "number" ? rep.amount : rep.amount.kind === "X" ? d.x : null;
+    if (n === null) return r;
+    // CR 614.1c, 122.6: entering with counters is counters being put on it: doublers apply (Hardened Scales).
+    const f = counterMod(g, world, obj, rep.counter);
+    if (f.mixed) return r;
+    const total = n > 0 ? n * f.factor + f.plus : 0;
+    if (total > 0)
+      g = safeTable(
+        kit,
+        g,
+        { type: "counter", target: { card: id }, kind: rep.counter, delta: total },
+        d.controller,
+      );
+  }
+  return {
+    state: g,
+    decisions: r.decisions.filter(
+      (x) => !(x.kind === "manual" && x.reason === "enter" && /enters with/i.test(x.text)),
+    ),
+    events: [
+      ...r.events,
+      { kind: "enters", text: `${d.name} enters with counters.`, seat: d.controller, cr: "614.1c" },
+    ],
+  };
+}
+
+function answerPending(
+  state: GameState,
+  d: StackDetail,
+  entry0: PendingEffect,
+  answer0: fx.Answer,
+  kit: RuntimeKit,
+): Resolution {
+  let g = closeLooks(kit, state, entry0.looks);
+  const moved = libraryRemap(state, g);
+  const entry = rekey(entry0, moved);
+  const answer = rekey(answer0, moved);
+  if (entry.present) {
+    // A manual window for engine actions is done: now ask the decision that followed.
+    const rt = readData(g);
+    const { [d.id]: _gone, ...rest } = rt.pending;
+    g = writeData(g, { ...rt, pending: rest });
+    const before = toWorld(g);
+    const r: fx.EffectResult = { world: before, log: [], events: [], actions: [], pending: entry.pending };
+    return step(g, kit, d, before, r, entry.ctx, entry);
+  }
+  const before = toWorld(g);
+  const r = fx.resolveDecision(before, entry.pending, answer, entry.ctx);
+  return step(g, kit, d, before, r, entry.ctx, entry);
+}
+
+/** The oracle-text effect runtime. */
+export const effectsRuntime: AbilityRuntime = {
+  abilitiesOf: defaultAbilities,
+  resolve,
+  triggersFor,
+  continuous: continuousMods,
+  answer(state, decision, answer, kit) {
+    const stackId = decision.kind === "effect" || decision.kind === "manual" ? decision.stack : undefined;
+    if (!stackId) return null;
+    const entry = readData(state).pending[stackId];
+    const d = state.stack[stackId];
+    if (!entry || !d) return null;
+    if (decision.kind === "manual") {
+      if (!entry.manual) return null;
+      return answerPending(state, d, entry, {}, kit);
+    }
+    if (!("effect" in answer)) return null;
+    if (entry.manual) return null;
+    const ans = toAnswer(entry.pending.decision, answer.effect, entry.flags?.exactDig === true);
+    let g = state;
+    const pd = entry.pending.decision;
+    if ((pd.kind === "UnlessPays" || pd.kind === "Pay") && ans.yes === true) {
+      // CR 118.12a: the cost is paid now, from the payer's pool and untapped sources.
+      const paid = kit.pay(g, seatOf(pd.player), pd.cost);
+      if (!paid) refuse("cost", `You can't pay ${pd.cost} now.`, "118.12a");
+      g = paid;
+    }
+    return answerPending(g, d, entry, ans, kit);
+  },
+};

@@ -1,0 +1,414 @@
+/**
+ * The interpreter's result → the table (T-172). Zone changes become T-141 moves (new ids per CR 400.7), tokens
+ * become table tokens (doubled by replacement effects, CR 614.1a), and the rest is diffed: taps, counters,
+ * marked damage (as damage counters the engine folds in), attachments, control, life, player counters, mana,
+ * library order (scry, shuffles). Durations the table can't hold go to the runtime's data. Then the events that
+ * may trigger abilities are fired (enters, leaves with look-back, draws).
+ */
+import type { CompactCard } from "../../card.ts";
+import type * as fx from "../../rules/effects/index.ts";
+import * as mana from "../../rules/mana/index.ts";
+import type { TableAction, TableCard, TableFace, TableZone } from "../../table/types.ts";
+import { cardData, characteristics } from "../cards.ts";
+import { info, locate, seatName, seatOf } from "../core.ts";
+import type { EventDraft, RuntimeKit } from "../runtime.ts";
+import type { GameState } from "../types.ts";
+import { type ObjectState, readData, turnNumber, writeData } from "./data.ts";
+import { counterMod, tokenMod } from "./replacements.ts";
+
+export interface Committed {
+  readonly state: GameState;
+  /** World id → table id, for every object that exists on the table after the commit. */
+  readonly ids: ReadonlyMap<string, number>;
+  readonly lines: readonly EventDraft[];
+}
+
+/** A table action as the engine; a refusal (a table cap) skips the action instead of failing the game. */
+export function safeTable(kit: RuntimeKit, g: GameState, action: TableAction, actor: number): GameState {
+  try {
+    return kit.table(g, action, actor);
+  } catch {
+    return g;
+  }
+}
+
+const PUBLIC: ReadonlySet<string> = new Set(["battlefield", "graveyard", "exile", "command", "stack"]);
+
+function chainEnd(next: ReadonlyMap<string, string>, id: string): string {
+  let at = id;
+  for (let i = 0; i < 1000 && next.has(at); i++) at = next.get(at) as string;
+  return at;
+}
+
+function isCreatureCard(g: GameState, card: TableCard): boolean {
+  if (card.faceDown) return true;
+  return characteristics(cardData(g, card), card, info(g, card.id)?.face ?? 0).types.includes("Creature");
+}
+
+/** A token's table face; creature and other tokens get card data so the engine reads their characteristics. */
+function tokenFace(g: GameState, o: fx.WObject): { face: TableFace; data: CompactCard | null } {
+  if (Object.hasOwn(mana.TOKEN_MANA_TEXT, o.name) && !o.types.includes("Creature"))
+    return { face: { oracleId: `token:${o.name}`, name: o.name }, data: null };
+  const kw = o.keywords.map((k) => k.replace(/^./, (c) => c.toUpperCase()));
+  const types = ["Token", ...o.supertypes, ...o.types].join(" ");
+  const type = o.subtypes.length > 0 ? `${types} — ${o.subtypes.join(" ")}` : types;
+  const oid = `token:${o.name}:${o.power ?? ""}/${o.toughness ?? ""}:${o.colours}:${type}:${kw.join(",")}`;
+  const existing = Object.hasOwn(g.cards, oid) ? (g.cards[oid] as CompactCard) : null;
+  const data: CompactCard = existing ?? {
+    oid,
+    name: o.name,
+    layout: "token",
+    mc: "",
+    mv: 0,
+    type,
+    text: kw.join("\n"),
+    ci: o.colours,
+    colors: o.colours,
+    kw,
+    leg: {},
+    eur: null,
+    img: "",
+    set: "",
+    ...(o.power !== undefined ? { pow: String(o.power) } : {}),
+    ...(o.toughness !== undefined ? { tou: String(o.toughness) } : {}),
+  };
+  return { face: { oracleId: oid, name: o.name }, data };
+}
+
+function where(zone: string, hidden: boolean): string {
+  if (hidden) return zone === "hand" ? "a hand" : "a library";
+  return zone === "battlefield" ? "the battlefield" : zone === "command" ? "the command zone" : zone;
+}
+
+/** Library card ids before → after an action that renumbered libraries (same cards in the same order). */
+export function renumbered(before: GameState, after: GameState): Map<number, number> {
+  const out = new Map<number, number>();
+  before.table.players.forEach((p, i) => {
+    const now = after.table.players[i]?.zones.library ?? [];
+    if (now.length !== p.zones.library.length) return;
+    p.zones.library.forEach((c, k) => {
+      const n = (now[k] as TableCard).id;
+      if (n !== c.id) out.set(c.id, n);
+    });
+  });
+  return out;
+}
+
+/** Writes an interpreter result onto the game. `before` is the world the effect ran on. */
+export function commit(
+  g0: GameState,
+  kit: RuntimeKit,
+  before: fx.EffectWorld,
+  r: fx.EffectResult,
+  actor: number,
+  sourceId: string,
+  opts: { readonly reveal?: boolean } = {},
+): Committed {
+  let g = g0;
+  const final = r.world;
+  const lines: EventDraft[] = [];
+  const tid = new Map<string, number>();
+  for (const id of Object.keys(before.objects)) tid.set(id, Number(id));
+  const next = new Map<string, string>();
+  for (const e of r.events) if (e.kind === "ZoneChange") next.set(e.id, e.newId);
+  const entered: number[] = [];
+  const left: { card: TableCard; newId: number; to: string; dies: boolean }[] = [];
+  const drawn = new Map<number, number>();
+  const now = turnNumber(g);
+  let tokensMade = 0;
+  const grouped = new Set<string>();
+  // T-141 moves only cards the actor can see: the owner looks at a library the effect changes (opened and
+  // closed within this step, so no view ever shows it). A look renumbers the library: follow it by position.
+  const touched = final.players
+    .filter((p) => {
+      const was = before.players.find((q) => q.id === p.id)?.library ?? [];
+      return was.length !== p.library.length || was.some((x, i) => x !== p.library[i]);
+    })
+    .map((p) => seatOf(p.id));
+  const follow = (prev: GameState): void => {
+    const moved = renumbered(prev, g);
+    if (moved.size === 0) return;
+    for (const [k, v] of tid) if (moved.has(v)) tid.set(k, moved.get(v) as number);
+  };
+  for (const seat of touched) {
+    const prev = g;
+    g = safeTable(kit, g, { type: "look", player: seat, count: "all" }, seat);
+    follow(prev);
+  }
+
+  for (const e of r.events) {
+    if (e.kind === "ZoneChange") {
+      const t = tid.get(e.id);
+      if (t === undefined) continue;
+      if (e.to === "library") {
+        // Put into a library: placed by the library sync below (the table renumbers libraries on insert).
+        tid.set(e.newId, t);
+        const w = locate(g.table, t);
+        if (w?.zone === "battlefield") {
+          left.push({ card: w.card, newId: -1, to: "library", dies: false });
+          g = safeTable(kit, g, { type: "move", cards: [t], to: { zone: "exile" } }, actor);
+          // Parked in exile until the sync: keep following it by its new id.
+          const parked = g.table.nextId - 1;
+          if (!w.card.token) tid.set(e.newId, parked);
+          else tid.delete(e.newId);
+        }
+        continue;
+      }
+      const w = locate(g.table, t);
+      if (!w) continue;
+      const to = e.to as TableZone;
+      if (w.zone === to) {
+        tid.set(e.newId, t);
+        continue;
+      }
+      const endObj = final.objects[chainEnd(next, e.newId)];
+      const seat = to === "battlefield" && endObj ? seatOf(endObj.controller) : w.card.owner;
+      const nextId = g.table.nextId;
+      const after = safeTable(
+        kit,
+        g,
+        { type: "move", cards: [t], to: { zone: to, ...(to === "battlefield" ? { player: seat } : {}) } },
+        w.zone === "library" ? w.seat : actor,
+      );
+      if (after === g) continue;
+      g = after;
+      const exists = !(w.card.token && to !== "battlefield");
+      if (exists) tid.set(e.newId, nextId);
+      else tid.delete(e.newId);
+      // CR 701.20a: a revealed card is shown to everyone, so the log names it.
+      const revealed = opts.reveal === true && w.zone === "library" && !w.card.faceDown;
+      const hidden = !revealed && (w.zone === "hand" || w.zone === "library" || w.card.faceDown);
+      const name =
+        hidden && !PUBLIC.has(to)
+          ? "A card"
+          : hidden
+            ? (locate(g.table, nextId)?.card.face.name ?? "A card")
+            : w.card.face.name;
+      if (w.zone === "battlefield") {
+        const dies = to === "graveyard" && isCreatureCard(g0, w.card);
+        left.push({ card: w.card, newId: exists ? nextId : -1, to, dies });
+        lines.push({
+          kind: dies ? "dies" : "leaves",
+          text: dies ? `${name} dies.` : `${name} goes from the battlefield to ${where(to, false)}.`,
+          cr: dies ? "700.4" : "400.7",
+        });
+      } else if (revealed && e.cause !== "draw") {
+        lines.push({
+          kind: "reveal",
+          text: `${seatName(g, w.card.owner)} reveals ${name} and puts it into ${where(to, false)}.`,
+          seat: w.card.owner,
+          cr: "701.20a",
+        });
+      } else if (e.cause === "draw" && w.zone === "library") {
+        drawn.set(w.card.owner, (drawn.get(w.card.owner) ?? 0) + 1);
+      } else if (to === "battlefield") {
+        lines.push({ kind: "enters", text: `${name} enters the battlefield.`, cr: "400.7" });
+      } else if (w.zone === "stack" && to === "graveyard" && e.cause !== "resolve") {
+        lines.push({ kind: "countered", text: `${name} is countered.`, cr: "701.6a" });
+      } else if (PUBLIC.has(to) || PUBLIC.has(w.zone)) {
+        lines.push({
+          kind: "move",
+          text: `${name} goes from ${where(w.zone, hidden)} to ${where(to, false)}.`,
+          cr: "400.7",
+        });
+      }
+      if (to === "battlefield" && exists) entered.push(nextId);
+      continue;
+    }
+    if (e.kind === "Created") {
+      const o = final.objects[chainEnd(next, e.id)] ?? final.objects[e.id];
+      if (!o) continue;
+      // One creating event (CR 614.1a: "plus one" counts per event): the run of tokens made alike in a row.
+      if (grouped.has(e.id)) continue;
+      const group = [e.id];
+      for (const x of r.events.slice(r.events.indexOf(e) + 1)) {
+        if (x.kind !== "Created") break;
+        const y = final.objects[chainEnd(next, x.id)] ?? final.objects[x.id];
+        if (!y || y.controller !== o.controller || y.name !== o.name) break;
+        group.push(x.id);
+      }
+      for (const id of group) grouped.add(id);
+      const seat = seatOf(o.controller);
+      const { factor, plus } = tokenMod(g, seat);
+      const count = group.length * factor + plus;
+      const made = tokenFace(g, o);
+      if (made.data && !Object.hasOwn(g.cards, made.data.oid))
+        g = { ...g, cards: { ...g.cards, [made.data.oid]: made.data } };
+      for (let k = 0; k < count; k++) {
+        const nextId = g.table.nextId;
+        const after = safeTable(
+          kit,
+          g,
+          { type: "token", face: made.face, player: seat, ...(o.tapped ? { tapped: true } : {}) },
+          seat,
+        );
+        if (after === g) break;
+        g = after;
+        const wid = group[k];
+        if (wid !== undefined && k < group.length) tid.set(wid, nextId);
+        entered.push(nextId);
+        tokensMade++;
+      }
+    }
+  }
+  if (tokensMade > 0) lines.push({ kind: "token", text: `${tokensMade} token(s) created.`, cr: "111.1" });
+
+  // Library order (scry, surveil, search and shuffles, cards put on top or bottom).
+  for (const p of final.players) {
+    const seat = seatOf(p.id);
+    const desired = p.library.map((id) => tid.get(id));
+    if (desired.some((x) => x === undefined)) continue;
+    const ids = desired as number[];
+    const current = g.table.players[seat]?.zones.library.map((c) => c.id) ?? [];
+    const same = ids.length === current.length && ids.every((x, i) => x === current[i]);
+    if (!same) {
+      for (let i = 0; i < ids.length; i += 150)
+        g = safeTable(
+          kit,
+          g,
+          { type: "move", cards: ids.slice(i, i + 150), to: { zone: "library", player: seat, at: i } },
+          seat,
+        );
+    }
+    const lib = g.table.players[seat]?.zones.library ?? [];
+    if (lib.length === p.library.length)
+      p.library.forEach((id, i) => {
+        tid.set(id, (lib[i] as TableCard).id);
+      });
+  }
+
+  for (const seat of touched) {
+    const prev = g;
+    g = safeTable(kit, g, { type: "look", player: seat, count: 0 }, seat);
+    follow(prev);
+  }
+
+  // Permanents: taps, counters, damage, attachments, control; durations into the runtime's data.
+  const rt = readData(g);
+  const objects: Record<string, ObjectState> = { ...rt.objects };
+  for (const id of final.battlefield) {
+    const o = final.objects[id];
+    const t = tid.get(id);
+    if (!o || t === undefined) continue;
+    const w = locate(g.table, t);
+    if (w?.zone !== "battlefield") continue;
+    const card = w.card;
+    if (o.tapped !== card.tapped) g = safeTable(kit, g, { type: "tap", cards: [t], tapped: o.tapped }, actor);
+    const kinds = new Set([...Object.keys(o.counters), ...Object.keys(card.counters)]);
+    for (const k of kinds) {
+      if (k === "damage" || k === "deathtouch") continue;
+      let delta = (o.counters[k] ?? 0) - (card.counters[k] ?? 0);
+      if (delta > 0) {
+        const f = counterMod(g, before, o, k);
+        delta = delta * f.factor + f.plus;
+      }
+      if (delta !== 0) g = safeTable(kit, g, { type: "counter", target: { card: t }, kind: k, delta }, actor);
+    }
+    const sameObject = before.objects[id] !== undefined;
+    const marked = sameObject ? (info(g, t)?.damage ?? 0) : 0;
+    if (o.damage > marked)
+      g = safeTable(
+        kit,
+        g,
+        { type: "counter", target: { card: t }, kind: "damage", delta: o.damage - marked },
+        actor,
+      );
+    if (o.deathtouched && !(sameObject && info(g, t)?.deathtouched))
+      g = safeTable(kit, g, { type: "counter", target: { card: t }, kind: "deathtouch", delta: 1 }, actor);
+    const host = o.attachedTo !== undefined ? (tid.get(o.attachedTo) ?? null) : null;
+    if (host !== card.attachedTo && (host === null || locate(g.table, host)?.zone === "battlefield"))
+      g = safeTable(kit, g, { type: "attach", card: t, to: host }, actor);
+    if (seatOf(o.controller) !== card.controller)
+      g = safeTable(
+        kit,
+        g,
+        { type: "move", cards: [t], to: { zone: "battlefield", player: seatOf(o.controller) } },
+        actor,
+      );
+    const prev = objects[String(t)] ?? {};
+    const pumps = [...(prev.pumps ?? []), ...(o.pumps ?? []).map((x) => ({ ...x, turn: now }))];
+    const restrictions = [
+      ...(prev.restrictions ?? []),
+      ...(o.restrictions ?? []).map((x) => ({ ...x, turn: now })),
+    ];
+    const goadedBy = [...new Set([...(prev.goadedBy ?? []), ...(o.goadedBy ?? [])])];
+    const st: ObjectState = {
+      ...(pumps.length > 0 ? { pumps } : {}),
+      ...(restrictions.length > 0 ? { restrictions } : {}),
+      ...(goadedBy.length > 0 ? { goadedBy } : {}),
+      ...(o.regenerationShields ? { regenerationShields: o.regenerationShields, shieldTurn: now } : {}),
+    };
+    if (Object.keys(st).length > 0) objects[String(t)] = st;
+    else delete objects[String(t)];
+  }
+  // Only permanents still on the battlefield keep durations (CR 400.7).
+  const onField = new Set(g.table.players.flatMap((p) => p.zones.battlefield.map((c) => String(c.id))));
+  for (const k of Object.keys(objects)) if (!onField.has(k)) delete objects[k];
+
+  // Players: life, counters, empty-library draws, mana.
+  let pools = g.pools;
+  for (const p of final.players) {
+    const seat = seatOf(p.id);
+    const tp = g.table.players[seat];
+    if (!tp || g.left[seat]) continue;
+    const delta = p.life - tp.life;
+    if (delta !== 0) {
+      g = safeTable(kit, g, { type: "life", player: seat, delta }, actor);
+      lines.push({
+        kind: "life",
+        text: `${seatName(g, seat)} ${delta > 0 ? "gains" : "loses"} ${Math.abs(delta)} life.`,
+        seat,
+        cr: delta > 0 ? "119.3" : "119.3",
+      });
+    }
+    for (const k of new Set([...Object.keys(p.counters), ...Object.keys(tp.counters)])) {
+      const d = (p.counters[k] ?? 0) - (tp.counters[k] ?? 0);
+      if (d !== 0)
+        g = safeTable(kit, g, { type: "counter", target: { player: seat }, kind: k, delta: d }, actor);
+    }
+    if (p.drewFromEmpty && !tp.drewFromEmpty && tp.zones.library.length === 0)
+      g = safeTable(kit, g, { type: "draw", player: seat, count: 1 }, seat);
+    const syms = p.manaPool.match(/\{[WUBRGC]\}/g) ?? [];
+    if (syms.length > 0) {
+      const units = syms.map((s) => ({ type: s[1] as mana.ManaType, source: sourceId }));
+      pools = pools.map((pool, i) => (i === seat ? mana.addMana(pool, units) : pool));
+      lines.push({ kind: "mana", text: `${seatName(g, seat)} adds ${syms.join("")}.`, seat, cr: "106.4" });
+    }
+    const n = drawn.get(seat) ?? 0;
+    if (n > 0)
+      lines.push({
+        kind: "draw",
+        text: `${seatName(g, seat)} draws ${n === 1 ? "a card" : `${n} cards`}.`,
+        seat,
+        cr: "121.1",
+      });
+  }
+  g = { ...g, pools };
+  g = writeData(g, {
+    ...readData(g),
+    objects,
+    ...(final.monarch !== undefined ? { monarch: final.monarch } : {}),
+  });
+
+  // CR 603.2: what happened may trigger abilities (leaving ones look back in time, CR 603.10a).
+  const batch = left.map((l) => l.card);
+  for (const l of left)
+    g = kit.fire(g, {
+      kind: "leaves",
+      card: l.newId,
+      controller: l.card.controller,
+      oracleId: l.card.face.oracleId,
+      to: l.to,
+      dies: l.dies,
+      lki: l.card,
+      batch,
+    });
+  for (const id of entered) {
+    const w = locate(g.table, id);
+    if (w?.zone !== "battlefield") continue;
+    const land = characteristics(cardData(g, w.card), w.card, 0).types.includes("Land");
+    g = kit.fire(g, { kind: "enters", card: id, controller: w.card.controller, land });
+  }
+  for (const [seat, count] of drawn) g = kit.fire(g, { kind: "draw", player: seat, count });
+  return { state: g, ids: tid, lines };
+}

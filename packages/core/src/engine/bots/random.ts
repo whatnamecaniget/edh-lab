@@ -3,7 +3,14 @@
  * Never concedes, never asks for undo.
  */
 import type { Rng } from "../../sim/rng.ts";
-import type { Decision, Intent, TargetChoice, TargetChoices, TargetSpecHint } from "../types.ts";
+import type {
+  Decision,
+  EffectPrompt,
+  Intent,
+  TargetChoice,
+  TargetChoices,
+  TargetSpecHint,
+} from "../types.ts";
 import { type BotSight, hand } from "./sight.ts";
 
 export function pickSome<T>(rng: Rng, items: readonly T[], min: number, max: number): T[] {
@@ -49,6 +56,47 @@ function decisionAnswers(rng: Rng, s: BotSight, d: Decision): Intent[] {
     }
     case "combatDamage":
       return [answer(d, { auto: true })];
+    case "effect":
+      return effectAnswers(rng, d.prompt).map((effect) => answer(d, { effect }));
+  }
+}
+
+/** Answers to an effect prompt (T-172) the engine accepts; the first is the fullest choice, the last declines. */
+export function effectAnswers(rng: Rng, p: EffectPrompt): Record<string, unknown>[] {
+  const cands = p.candidates ?? [];
+  switch (p.type) {
+    case "scry":
+    case "surveil": {
+      const cards = p.cards ?? [];
+      return [{ top: pickSome(rng, cards, 0, cards.length) }];
+    }
+    case "search":
+    case "dig":
+    case "choose": {
+      const min = Math.min(p.min ?? 0, cands.length);
+      const max = Math.min(p.max ?? cands.length, cands.length);
+      return [{ chosen: pickSome(rng, cands, max, max) }, { chosen: pickSome(rng, cands, min, min) }];
+    }
+    case "mana": {
+      const opts = p.options ?? [];
+      return [
+        {
+          mana: Array.from(
+            { length: p.count ?? 1 },
+            () => opts[rng.int(Math.max(1, opts.length))] ?? "",
+          ).join(""),
+        },
+      ];
+    }
+    case "modes": {
+      const idx = (p.options ?? []).map((_, i) => i);
+      return [{ modes: pickSome(rng, idx, p.min ?? 1, p.max ?? 1).sort((a, b) => a - b) }];
+    }
+    case "unless":
+    case "pay":
+      return p.payable === false ? [{ yes: false }] : [{ yes: true }, { yes: false }];
+    default:
+      return [{ yes: true }, { yes: false }];
   }
 }
 

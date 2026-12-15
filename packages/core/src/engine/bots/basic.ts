@@ -2,6 +2,8 @@
  * The 'basic' bot (and 'threat-aware', its political variant): plain Commander heuristics over the seat's own
  * view. It ranks the intents it would send, best first; the runner sends the next one if the engine refuses.
  */
+
+import { createRng } from "../../sim/rng.ts";
 import { entersTapped } from "../cards.ts";
 import type {
   AttackTargetChoice,
@@ -15,6 +17,7 @@ import type {
 } from "../types.ts";
 import { type Body, bodyOf, faceColours, isHarmfulText, readCard, threatOf } from "./knowledge.ts";
 import { manualChoice, worstInHand } from "./manual.ts";
+import { effectAnswers } from "./random.ts";
 import { type BotSight, bodies, findCard, hand, opponents, permanents, player, readOf } from "./sight.ts";
 
 export interface Ranked {
@@ -216,6 +219,11 @@ function decisionChoice(s: BotSight, d: Decision): Ranked {
     }
     case "combatDamage":
       return { intents: [answer(d, { auto: true })], note: "Assigns combat damage in order." };
+    case "effect": {
+      // T-172: take the fullest choice (search for the most, keep the scry, accept "may" and payable costs).
+      const options = effectAnswers(createRng(d.id.length + Number(d.id.slice(1) || 0)), d.prompt);
+      return { intents: options.map((effect) => answer(d, { effect })), note: "Answers the effect." };
+    }
   }
 }
 

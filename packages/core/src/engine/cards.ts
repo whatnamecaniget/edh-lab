@@ -108,6 +108,17 @@ export function isPermanentFace(card: CompactCard, face: number): boolean {
   return !t.includes("Instant") && !t.includes("Sorcery");
 }
 
+/** Power/toughness change and granted keywords from continuous effects (an effect runtime's mods, T-172). */
+export function modsOf(
+  g: GameState,
+  id: number,
+): { readonly power: number; readonly toughness: number; readonly keywords: readonly string[] } {
+  const key = String(id);
+  const pt = g.mods && Object.hasOwn(g.mods.pt, key) ? g.mods.pt[key] : undefined;
+  const kw = g.mods && Object.hasOwn(g.mods.keywords, key) ? g.mods.keywords[key] : undefined;
+  return { power: pt?.power ?? 0, toughness: pt?.toughness ?? 0, keywords: kw ?? [] };
+}
+
 const TOKEN_PT = /(\d+)\s*\/\s*(\d+)/;
 
 /** Characteristics the engine uses for a permanent: from card data, or read from a token's name. */
