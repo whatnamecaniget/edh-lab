@@ -1826,7 +1826,7 @@ acceptance:
 
 ### T-199 Parsed "equipped/enchanted creature dies" never fires (Skullclamp and co)
 
-phase: P8b · priority: 2 · deps: T-195 · model: opus/medium · status: todo
+phase: P8b · priority: 2 · deps: T-195 · model: opus/medium · status: done (merged 7c74a788, 2026-12-16, review APPROVE)
 paths: packages/core/src/engine/effects/triggers.ts, packages/core/test/engine/effects/**, docs/rules/**
 goal: the parsed check for "enchanted/equipped creature dies" reads the Aura's current attachment, which is already cleared when the creature leaves, so Skullclamp (rank 39), Sticky Fingers, Gift of Immortality, Angelic Destiny, Heirloom Blade and Mask of Griselbrand never trigger. T-195 added `attached` to leave events; use it: call `hostsSource(event, src, Number(obj.id))` at triggers.ts ~83-84. Also Forgeborn Phoenix: the state-based action unequips a reconfigure Equipment (CR 702.151b), Alchemy only, low priority.
 acceptance:
