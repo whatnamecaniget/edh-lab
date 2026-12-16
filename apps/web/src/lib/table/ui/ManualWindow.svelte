@@ -3,6 +3,7 @@ import Button from "$lib/components/Button.svelte";
 import AnimateAction from "./AnimateAction.svelte";
 import type { BoardCtx } from "./board.svelte";
 import { cardName, seatName, targetText } from "./model";
+import ReportButton from "./ReportButton.svelte";
 import TableCard from "./TableCard.svelte";
 
 /**
@@ -61,6 +62,7 @@ const moveSel = (zone: string, at?: number | "last") =>
 		{#if detail}
 			<p class="what"><strong>{detail.title}</strong>{detail.cr ? ` (rule ${detail.cr})` : ""}</p>
 			{#if detail.text}<p class="text">{detail.text}</p>{/if}
+			{#if mine}<ReportButton {ctx} card={mine.card?.name ?? ""} reason={`${mine.reason}: ${mine.title}`} text={mine.text} />{/if}
 			{#if detail.targets && view && Object.keys(detail.targets).length}
 				<p class="hint">Targets: {Object.values(detail.targets).flat().map((t) => targetText(view, t, ctx.byId)).join(", ")}</p>
 			{/if}
