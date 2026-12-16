@@ -30,7 +30,16 @@ import {
   tokenMod,
 } from "./effects/replacements.ts";
 import { continuousMods } from "./effects/statics.ts";
-import { type MonarchData, norm, type TriggerData, triggerChecks, triggersFor } from "./effects/triggers.ts";
+import {
+  type MonarchData,
+  norm,
+  reflexiveSlots,
+  slotOf,
+  specsFor,
+  type TriggerData,
+  triggerChecks,
+  triggersFor,
+} from "./effects/triggers.ts";
 import { classLevelOf, parsedAbilities, stackUncounterable, toWorld } from "./effects/world.ts";
 import {
   type AbilityRuntime,
@@ -195,7 +204,19 @@ function rawPlan(g: GameState, d: StackDetail): Plan | null {
     const td = d.data as TriggerData | undefined;
     if (td?.t172 !== 1) return null;
     const tcard = Object.hasOwn(g.cards, td.oracleId) ? g.cards[td.oracleId] : undefined;
-    const ability = tcard ? parsedAbilities(tcard, td.face)[td.ability] : undefined;
+    const parent = tcard ? parsedAbilities(tcard, td.face)[td.ability] : undefined;
+    // T-193, CR 603.12: a reflexive trigger resolves its own effect, with the targets chosen for it.
+    const ability: fx.Ability | undefined =
+      td.reflexive && tcard
+        ? {
+            kind: "Triggered",
+            trigger: { kind: "Manual", text: "when you do" },
+            effect: td.reflexive,
+            oncePerTurn: false,
+            text: d.text,
+            partial: false,
+          }
+        : parent;
     if (ability?.kind !== "Triggered") return null;
     const ctx: fx.EffectContext = {
       ...base,
@@ -293,6 +314,8 @@ interface EngineActs {
   readonly handled: Set<fx.Effect>;
   /** T-193: lands earthbended (CR 701.66a), by table id. */
   readonly earthbends: number[];
+  /** T-193: reflexive triggers to put on the stack (CR 603.12). */
+  readonly reflexives: fx.Effect[];
   readonly copies: { readonly stack: string; readonly newTargets: boolean; readonly colours?: string }[];
   readonly phases: turn.PhaseKind[][];
 }
@@ -317,8 +340,14 @@ function engineActions(
   text: string,
   cardText: string,
 ): EngineActs {
-  const out: EngineActs = { handled: new Set(), copies: [], phases: [], earthbends: [] };
+  const out: EngineActs = { handled: new Set(), copies: [], phases: [], earthbends: [], reflexives: [] };
   for (const a of actions) {
+    if (a.kind === "Reflexive" && !JSON.stringify(a.effect).includes('"kind":"Manual"')) {
+      // CR 603.12 (T-193): "When you do, …" is a triggered ability the engine puts on the stack.
+      out.reflexives.push(a.effect);
+      out.handled.add(a);
+      continue;
+    }
     if (a.kind === "Earthbend" && a.what.kind === "ObjectIds") {
       // CR 701.66a: the engine keeps the animation and the delayed trigger (T-193).
       const ids = a.what.ids.map(Number).filter((id) => locate(g.table, id)?.zone === "battlefield");
@@ -579,6 +608,8 @@ function step(
   });
   let state = done.state;
   const events: EventDraft[] = done.lines.map((l) => ({ ...l, seat: l.seat ?? d.controller }));
+  if (acts.reflexives.length > 0)
+    state = queueReflexives(state, kit, d, ctx, done.ids, meta.text, acts.reflexives);
   for (const id of acts.earthbends) {
     const w = locate(state.table, id);
     if (w?.zone !== "battlefield") continue;
@@ -696,6 +727,58 @@ function step(
   }
   state = writeData(state, { ...readData(state), pending });
   return { state, decisions, events };
+}
+
+/**
+ * CR 603.12 (T-193): reflexive triggers ("When you do, …") go on the stack under the ability's controller, after
+ * the ability resolved; their targets (the ones inside them) are chosen then.
+ */
+function queueReflexives(
+  g: GameState,
+  kit: RuntimeKit,
+  d: StackDetail,
+  ctx: fx.EffectContext,
+  ids: ReadonlyMap<string, number>,
+  text: string,
+  effects: readonly fx.Effect[],
+): GameState {
+  const td = d.from === "trigger" ? (d.data as TriggerData | undefined) : undefined;
+  const oracleId = td?.oracleId ?? d.oracleId;
+  const face = td?.face ?? d.face;
+  const card = Object.hasOwn(g.cards, oracleId) ? g.cards[oracleId] : undefined;
+  if (!card) return g;
+  const source = ids.get(ctx.source) ?? (/^\d+$/.test(ctx.source) ? Number(ctx.source) : d.card);
+  const all = specsFor(card, face, text) ?? [];
+  let world: fx.EffectWorld | null = null;
+  const live = effects.filter((effect) => {
+    // CR 603.4: "When you do, if …": an intervening "if" false now means it doesn't trigger.
+    if (effect.kind !== "Conditional") return true;
+    world ??= toWorld(g);
+    return fx.conditionHolds(world, effect.condition, { ...ctx, source: String(source) }) !== false;
+  });
+  const instances = live.map((effect) => {
+    const slots = reflexiveSlots({ kind: "Reflexive", effect });
+    const specs = all.filter((sp) => slots.has(slotOf(sp.id)));
+    const data: TriggerData = {
+      t172: 1,
+      oracleId,
+      face,
+      ability: td?.ability ?? -1,
+      reflexive: effect,
+      ...(ctx.triggerObject ? { triggerObject: ctx.triggerObject } : {}),
+      ...(ctx.triggerPlayer ? { triggerPlayer: ctx.triggerPlayer } : {}),
+    };
+    return {
+      controller: d.controller,
+      source,
+      name: `${d.name} (when you do)`,
+      text,
+      oracleId,
+      ...(specs.length > 0 ? { targets: specs } : {}),
+      data,
+    };
+  });
+  return kit.trigger(g, instances);
 }
 
 /**

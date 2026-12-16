@@ -78,6 +78,8 @@ export interface RuntimeKit {
   targetLegal(state: GameState, object: StackDetail, choice: TargetChoice): boolean;
   /** CR 603.2: something happened that may trigger abilities (T-172; queued like the engine's own events). */
   fire(state: GameState, event: TriggerEvent): GameState;
+  /** T-193: puts triggered abilities in the waiting list (a reflexive trigger, CR 603.12). */
+  trigger(state: GameState, instances: readonly TriggerInstance[]): GameState;
   /** Pays a mana cost ("{2}") for a seat from its pool and untapped sources; null when it can't (T-172). */
   pay(state: GameState, seat: number, cost: string): GameState | null;
   /**

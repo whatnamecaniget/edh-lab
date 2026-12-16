@@ -142,4 +142,59 @@ describe("corpus: the owner's Earthbend cards (T-193)", () => {
     void bf;
     void settleTriggers;
   });
+
+  it("CR 603.12, 603.4: Earthbender Ascension: landfall adds a quest counter; at four, the reflexive trigger targets a creature", () => {
+    let s = board([
+      G({
+        hand: ["Forest", "Forest"],
+        battlefield: ["Earthbender Ascension", "Grizzly Bears"],
+        autoPass: false,
+      }),
+      W(),
+    ]);
+    const asc = perm(s, 0, "Earthbender Ascension");
+    // Three quest counters already (test setup on the table).
+    s = {
+      ...s,
+      table: {
+        ...s.table,
+        players: s.table.players.map((p) =>
+          p.seat !== 0
+            ? p
+            : {
+                ...p,
+                zones: {
+                  ...p.zones,
+                  battlefield: p.zones.battlefield.map((c) =>
+                    c.id === asc ? { ...c, counters: { quest: 3 } } : c,
+                  ),
+                },
+              },
+        ),
+      },
+    };
+    s = submit(s, 0, { type: "playLand", card: s.table.players[0]?.zones.hand[0]?.id });
+    s = resolveAll(s);
+    // The landfall trigger itself has no target; its reflexive trigger does (CR 603.12).
+    const bears = perm(s, 0, "Grizzly Bears");
+    const d = decision(s, "triggerTargets");
+    expect(d.kind === "triggerTargets" && d.specs[0]?.candidates).toContainEqual({ card: bears });
+    s = answer(s, d, {
+      targets: { [d.kind === "triggerTargets" ? (d.specs[0]?.id ?? "t0") : "t0"]: [{ card: bears }] },
+    });
+    s = resolveAll(s);
+    noManual(s);
+    expect(counters(s, asc).quest).toBe(4);
+    expect(counters(s, bears)["+1/+1"]).toBe(1);
+    expect(modsOf(s, bears).keywords).toContain("trample");
+  });
+
+  it("CR 603.3d: with no creature to target, Earthbender Ascension's landfall still adds its quest counter", () => {
+    let s = board([G({ hand: ["Forest"], battlefield: ["Earthbender Ascension"], basic: "Wastes" }), W()]);
+    const asc = perm(s, 0, "Earthbender Ascension");
+    s = submit(s, 0, { type: "playLand", card: s.table.players[0]?.zones.hand[0]?.id });
+    s = resolveAll(s);
+    noManual(s);
+    expect(counters(s, asc).quest).toBe(1);
+  });
 });

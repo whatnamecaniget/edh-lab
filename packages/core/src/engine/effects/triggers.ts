@@ -19,6 +19,11 @@ import { abilityActive, parsedAbilities, toWorld, wobject } from "./world.ts";
 /** What a trigger instance carries to its resolution (plain JSON). */
 export interface TriggerData {
   readonly t172: 1;
+  /**
+   * T-193, CR 603.12: a reflexive trigger ("When you do, …"): the effect it resolves, its targets chosen as it is
+   * put on the stack. `ability` is the ability it came from.
+   */
+  readonly reflexive?: fx.Effect;
   readonly oracleId: string;
   readonly face: number;
   /** Index into the face's parsed abilities. */
@@ -56,6 +61,26 @@ export function specsFor(card: CompactCard, face: number, text: string): readonl
 }
 
 const hasTargets = (e: unknown): boolean => JSON.stringify(e).includes('"kind":"Target"');
+
+/** T-193: target slots used inside reflexive triggers (CR 603.12: chosen when the reflexive trigger is put on the stack). */
+export function reflexiveSlots(e: unknown): Set<number> {
+  const out = new Set<number>();
+  const walk = (v: unknown, inside: boolean): void => {
+    if (!v || typeof v !== "object") return;
+    if (Array.isArray(v)) {
+      for (const x of v) walk(x, inside);
+      return;
+    }
+    const o = v as Record<string, unknown>;
+    const here = inside || o.kind === "Reflexive";
+    if (here && o.kind === "Target" && typeof o.slot === "number") out.add(o.slot);
+    for (const x of Object.values(o)) walk(x, here);
+  };
+  walk(e, false);
+  return out;
+}
+
+export const slotOf = (specId: string): number => Number(/^t(\d+)/.exec(specId)?.[1] ?? -1);
 
 interface Source {
   readonly commandZone?: boolean;
@@ -399,7 +424,10 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       };
       // CR 603.4: an intervening "if" must be true when the event happens.
       if (a.condition && fx.conditionHolds(W(), a.condition, ctx) === false) return;
-      const specs = specsFor(data, face, a.text);
+      // T-193: targets of a reflexive trigger inside it are chosen later, when that trigger is put on the stack.
+      const rslots = reflexiveSlots(a.effect);
+      const all = specsFor(data, face, a.text);
+      const specs = all && rslots.size > 0 ? all.filter((sp) => !rslots.has(slotOf(sp.id))) : all;
       const manual = specs === null && hasTargets(a.effect);
       // CR 605.1b: no target, triggered by a mana ability, adds mana: resolved at once (CR 605.4a; T-182a).
       const manaAbility =

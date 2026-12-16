@@ -222,6 +222,11 @@ function fireRuntimeTriggers(c: Ctx, event: TriggerEvent): void {
       queued.push(byHand);
     }
   }
+  queueInstances(c, queued);
+}
+
+/** Puts triggered abilities in the waiting list (CR 603.3): they go on the stack before a player gets priority. */
+export function queueInstances(c: Ctx, queued: readonly TriggerInstance[]): void {
   if (queued.length === 0) return;
   runTurn(c, (t) =>
     turn.queueTriggers(
@@ -536,6 +541,15 @@ export function makeKit(c: Ctx): RuntimeKit {
     fire: (state, event) => {
       const x = newCtx(state, c.runtime, c.actor, false);
       fireTriggers(x, event);
+      return x.g;
+    },
+    trigger: (state, instances) => {
+      const x = newCtx(state, c.runtime, c.actor, false);
+      if (x.g.ruleMode === "off" || !x.g.turn || x.g.turn.gameOver) return x.g;
+      queueInstances(
+        x,
+        instances.filter((t) => isLiving(x.g, t.controller)),
+      );
       return x.g;
     },
     pay: (state, seat, cost) => {
