@@ -127,8 +127,11 @@ export interface TblOptions {
   readonly entering?: boolean;
   /** Cards moved from a hand to the graveyard are discarded (CR 701.9a): cleanup, manual windows. */
   readonly discard?: boolean;
-  /** T-197: permanents moved off the battlefield are sacrificed (CR 701.21a): costs, evoke. */
-  readonly sacrifice?: boolean;
+  /**
+   * T-197: permanents moved off the battlefield are sacrificed (CR 701.21a): costs, evoke; a list: only these
+   * (the Sagas among the state-based actions' moves, CR 704.5s).
+   */
+  readonly sacrifice?: boolean | readonly number[];
 }
 
 /** Runs a T-141 action as the engine (`allowed`); a refusal is an engine bug. */
@@ -141,7 +144,7 @@ export function tbl(c: Ctx, action: TableAction, actor: number, opts: TblOptions
   c.g = { ...c.g, table: r.state };
   c.tableEntries++;
   if (leaving.length > 0 && action.type === "move")
-    firedLeaving(c, leaving, moveTo(action) ?? "graveyard", opts.sacrifice === true);
+    firedLeaving(c, leaving, moveTo(action) ?? "graveyard", opts.sacrifice ?? false);
   for (const e of events) fireTriggers(c, e);
 }
 
@@ -374,11 +377,14 @@ function firedLeaving(
   c: Ctx,
   leaving: readonly Leaving[],
   to: TableZone,
-  sacrificed: boolean | undefined,
+  sacrificed: boolean | readonly number[] | undefined,
 ): void {
   const batch = leaving.map((l) => l.card);
   rememberLeaving(c, batch);
   for (const { card, newId, creature, animations, attached } of leaving) {
+    const sac = Array.isArray(sacrificed)
+      ? sacrificed.includes(card.id)
+      : (sacrificed as boolean | undefined);
     fireTriggers(c, {
       kind: "leaves",
       card: newId,
@@ -386,7 +392,7 @@ function firedLeaving(
       oracleId: card.face.oracleId,
       to,
       dies: to === "graveyard" && creature,
-      ...(sacrificed !== undefined ? { sacrificed } : {}),
+      ...(sac !== undefined ? { sacrificed: sac } : {}),
       lki: card,
       batch,
       attached,

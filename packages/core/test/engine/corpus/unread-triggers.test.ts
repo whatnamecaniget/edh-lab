@@ -14,12 +14,14 @@ import {
   cast,
   done,
   hand,
+  id,
   life,
   manuals,
   perm,
   resolveAll,
   settleTriggers,
   stackNames,
+  submit,
   toStep,
 } from "./helpers.ts";
 
@@ -78,8 +80,8 @@ function playTo(state: GameState, step: string, active: number): GameState {
   return drain(s);
 }
 
-describe("T-197 main phase triggers (CR 505.1, 505.4)", () => {
-  it("CR 505.4: Four Knocks draws at the beginning of its controller's first main phase only", () => {
+describe("T-197 main phase triggers (CR 505.1a, 505.1b, 603.2)", () => {
+  it("CR 505.1b, 603.2: Four Knocks draws at the beginning of its controller's first main phase only", () => {
     let s = board([G({ battlefield: ["Four Knocks"] }), R(), R(), R()]);
     const before = triggered(s, "Four Knocks");
     s = playTo(s, "main", 1);
@@ -92,7 +94,7 @@ describe("T-197 main phase triggers (CR 505.1, 505.4)", () => {
     expect(reminders(s)).toEqual([]);
   });
 
-  it("CR 505.1a, 505.4: Ninja Pizza makes a Food at the beginning of its controller's second main phase, not the first", () => {
+  it("CR 505.1a, 603.2: Ninja Pizza makes a Food at the beginning of its controller's second main phase, not the first", () => {
     let s = board([G(), R(), R(), R({ battlefield: ["Ninja Pizza"] })]);
     s = playTo(s, "main", 3);
     const food = (x: GameState) =>
@@ -104,7 +106,7 @@ describe("T-197 main phase triggers (CR 505.1, 505.4)", () => {
     expect(food(s)).toBe(1);
   });
 
-  it("CR 505.4: Magus of the Vineyard triggers in each player's first main phase; Belbe in each postcombat main phase", () => {
+  it("CR 505.1a, 505.1b, 603.2: Magus of the Vineyard triggers in each player's first main phase; Belbe in each postcombat main phase", () => {
     let s = board([
       G({ battlefield: ["Magus of the Vineyard", "Belbe, Corrupted Observer"] }),
       R(),
@@ -437,6 +439,123 @@ describe("T-197 named leftovers: Kaya's Ghostform's exile half, Sokka alone (CR 
     ]);
     s = drain(s);
     expect(triggered(s, "Sokka, Lateral Strategist")).toBe(1);
+    expect(closed).toEqual([]);
+  });
+});
+
+describe("T-197 review round 1", () => {
+  const reset = (s: GameState, seat: number, name: string, counters: Record<string, number>): GameState => {
+    const target = perm(s, seat, name);
+    const players = s.table.players.map((p, i) =>
+      i !== seat
+        ? p
+        : {
+            ...p,
+            zones: {
+              ...p.zones,
+              battlefield: p.zones.battlefield.map((c) =>
+                c.id === target ? { ...c, counters: { ...c.counters, ...counters } } : c,
+              ),
+            },
+          },
+    );
+    return { ...s, table: { ...s.table, players } };
+  };
+
+  it("CR 704.5s, 715.4, 701.21a: a Saga the state-based action sacrifices triggers Korvold, Juri (seat 0) and Mayhem Devil (seat 2)", () => {
+    closed.length = 0;
+    let s = board([
+      G({ battlefield: ["History of Benalia", "Korvold, Fae-Cursed King", "Juri, Master of the Revue"] }),
+      R(),
+      R({ battlefield: ["Mayhem Devil"] }),
+      R(),
+    ]);
+    s = reset(s, 0, "History of Benalia", { lore: 2 });
+    s = playTo(s, "main", 1);
+    s = playTo(s, "main", 0);
+    s = playTo(s, "beginCombat", 0);
+    expect(bf(s, 0)).not.toContain("History of Benalia");
+    expect(triggered(s, "Korvold, Fae-Cursed King")).toBe(1);
+    expect(triggered(s, "Juri, Master of the Revue")).toBe(1);
+    expect(triggered(s, "Mayhem Devil")).toBe(1);
+    expect(closed).toEqual([]);
+  });
+
+  /** Seat 0 casts the given face of a card from its hand at its own Grizzly Bears, then everything resolves. */
+  const castFace = (watchers: readonly string[], name: string, face: number): GameState => {
+    const lands = [
+      "Mountain",
+      "Mountain",
+      "Plains",
+      "Plains",
+      "Island",
+      "Island",
+      "Island",
+      "Island",
+      "Island",
+    ];
+    const s = board([
+      G({ hand: [name], battlefield: [...lands, ...watchers, "Grizzly Bears"] }),
+      R(),
+      R(),
+      R(),
+    ]);
+    return drain(
+      submit(s, 0, {
+        type: "castSpell",
+        card: id(s, 0, "hand", name),
+        from: "hand",
+        face,
+        targets: { t0: [{ card: perm(s, 0, "Grizzly Bears") }] },
+      }),
+    );
+  };
+
+  it("CR 716.3, 716.2, 603.2: an adventure's instant half (Stomp) at a creature reminds Forum Necroscribe; Gale triggers by itself", () => {
+    closed.length = 0;
+    castFace(["Forum Necroscribe"], "Bonecrusher Giant // Stomp", 1);
+    expect(closed).toHaveLength(1);
+    closed.length = 0;
+    const s = castFace(["Gale, Waterdeep Prodigy"], "Bonecrusher Giant // Stomp", 1);
+    expect(triggered(s, "Gale, Waterdeep Prodigy")).toBe(1);
+    expect(closed).toEqual([]);
+  });
+
+  it("CR 721.3, 721.2, 603.2: an omen's instant half (Absorb Essence) at a creature reminds Forum Necroscribe", () => {
+    closed.length = 0;
+    castFace(["Forum Necroscribe"], "Purging Stormbrood // Absorb Essence", 1);
+    expect(closed).toHaveLength(1);
+  });
+
+  it("CR 712.8b, 712.8c, 603.2: a modal double-faced card's sorcery back face (Echoing Equation) at a creature reminds Forum Necroscribe", () => {
+    closed.length = 0;
+    castFace(["Forum Necroscribe"], "Augmenter Pugilist // Echoing Equation", 1);
+    expect(closed).toHaveLength(1);
+  });
+
+  it("CR 113.6m: Erebos's Titan on the battlefield doesn't trigger when a creature card leaves an opponent's graveyard", () => {
+    closed.length = 0;
+    let s = board([
+      G({ battlefield: ["Scavenging Ooze", "Erebos's Titan", "Forest", "Forest"] }),
+      R(),
+      R({ graveyard: ["Grizzly Bears"] }),
+      R(),
+    ]);
+    s = drain(
+      activate(s, 0, "Scavenging Ooze", 0, {
+        targets: { t0: [{ card: id(s, 2, "graveyard", "Grizzly Bears") }] },
+      }),
+    );
+    expect(triggered(s, "Erebos's Titan")).toBe(0);
+    expect(closed).toEqual([]);
+    expect(reminders(s)).toEqual([]);
+  });
+
+  it("CR 113.6m: Bloodghast on the battlefield doesn't trigger when its controller plays a land", () => {
+    closed.length = 0;
+    let s = board([G({ hand: ["Forest"], battlefield: ["Bloodghast"] }), R(), R(), R()]);
+    s = drain(submit(s, 0, { type: "playLand", card: id(s, 0, "hand", "Forest") }));
+    expect(triggered(s, "Bloodghast")).toBe(0);
     expect(closed).toEqual([]);
   });
 });

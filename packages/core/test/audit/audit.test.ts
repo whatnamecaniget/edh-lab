@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { auditable, auditCard } from "../../src/audit/audit.ts";
-import { buildTapes, findCard, probes } from "../../src/audit/tapes.ts";
+import { buildTapes, findCard, probes, sagaTapes } from "../../src/audit/tapes.ts";
 import type { GameState, TriggerEvent, TriggerInstance } from "../../src/engine/index.ts";
 import { CARDS, card } from "./helpers.ts";
 
@@ -108,6 +108,19 @@ describe("audit of the effects runtime", () => {
       expect(classes).not.toContain("fires-wrong");
       expect(classes).not.toContain("silent-wrong");
     }
+  });
+
+  it("CR 704.5s, 701.21a: the saga tape: a Saga the state-based check sacrifices triggers Mayhem Devil for every seat (T-197 review)", () => {
+    const sagas = sagaTapes(probes(CARDS));
+    expect(sagas).toHaveLength(16);
+    for (const t of sagas) {
+      expect(t.problems, `${t.actor}/${t.active}`).toEqual([]);
+      expect(t.unlabelled, `${t.actor}/${t.active}`).toEqual([]);
+    }
+    const r = auditCard(card("Mayhem Devil"), sagas);
+    expect(r.compared).toBeGreaterThan(0);
+    expect(r.unmatched).toBe(0);
+    expect(r.findings).toEqual([]);
   });
 
   it("CR 603.1: only permanents with a triggered paragraph are audited", () => {

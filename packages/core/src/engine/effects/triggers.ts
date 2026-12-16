@@ -504,6 +504,36 @@ export function triggerChecks(g: GameState): { name: string; text: string }[] {
   return triggerStatics(g).map((c) => ({ name: c.name, text: c.text }));
 }
 
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const SELF_FROM_GRAVEYARD = new Map<string, RegExp>();
+/** "return / put / exile / shuffle / cast [this card | ~ | the card's name] from your graveyard". */
+function selfFromGraveyard(name: string): RegExp {
+  let re = SELF_FROM_GRAVEYARD.get(name);
+  if (!re) {
+    const short = name.split(",")[0] ?? name;
+    const self = ["~", "this card", "this creature", escapeRe(name), escapeRe(short)].join("|");
+    re = new RegExp(
+      `\\b(?:return|put|exile|shuffle|cast)s? (?:${self}) from (?:your|its owner's|a) graveyard\\b`,
+      "i",
+    );
+    SELF_FROM_GRAVEYARD.set(name, re);
+  }
+  return re;
+}
+
+/**
+ * CR 113.6m: an ability whose effect moves its own card out of the graveyard ("return this card from your graveyard
+ * to …": Bloodghast, Erebos's Titan, Prized Amalgam) works only in the graveyard, unless its trigger condition puts
+ * the card there ("When ~ dies, …"). The runtime watches no graveyard, so such an ability is never seen on the
+ * battlefield either.
+ */
+export function graveyardOnly(text: string, name: string): boolean {
+  if (!/from (?:your|its owner's|a) graveyard/i.test(text)) return false;
+  if (!selfFromGraveyard(name).test(text)) return false;
+  const condition = text.split(",")[0] ?? text;
+  return !/\b(?:dies|die|put into (?:a|your|its owner's) graveyard)\b/i.test(condition);
+}
+
 /** The object an event is about, as the trigger sees it (null: no single object, or it can't be found). */
 function objectOf(g: GameState, event: TriggerEvent): fx.WObject | null {
   const at = (id: number): fx.WObject | null => {
@@ -513,8 +543,13 @@ function objectOf(g: GameState, event: TriggerEvent): fx.WObject | null {
   switch (event.kind) {
     case "enters":
     case "attacks":
-    case "cast":
       return at(event.card);
+    case "cast": {
+      // The face cast (an adventure's or omen's spell half, a modal double-faced card's back face; CR 712.8c, 716.3,
+      // 721.3), as the parsed path reads it.
+      const w = locate(g.table, event.card);
+      return w ? wobject(g, w.card, w.zone, g.stack[event.stack]?.face ?? 0) : null;
+    }
     case "tappedForMana":
       return locate(g.table, event.card)?.zone === "battlefield"
         ? at(event.card)
@@ -1075,6 +1110,8 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
     parsedAbilities(data, face).forEach((a, index) => {
       if (a.kind !== "Triggered") return;
       if (src.commandZone && !/command zone/i.test(a.text)) return;
+      // CR 113.6m: "return this card from your graveyard …" works only from the graveyard (T-197 review).
+      if (!src.left && graveyardOnly(a.text, src.card.face.name)) return;
       // CR 717.2a: a Class's higher-level abilities only once it has that level (T-182a).
       if (!src.left && !abilityActive(g, src.card.id, a)) return;
       // CR 603.2, T-195: "during your turn" is the trigger's controller's turn, not the acting player's.

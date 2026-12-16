@@ -97,8 +97,8 @@ export function handleTurnEvents(c: Ctx, events: readonly turn.TurnEvent[]): voi
         if (e.step === "upkeep" || e.step === "end" || e.step === "beginCombat" || e.step === "draw")
           fireTriggers(c, { kind: "step", step: e.step, active: seatOf(e.player) });
         if (e.step === "main" && e.precombatMain) sagaLore(c, seatOf(e.player));
-        // T-197: "at the beginning of your first / postcombat main phase" (CR 505.1a, 505.4), after the Saga's lore
-        // counter (a turn-based action, CR 714.3b).
+        // T-197: "at the beginning of your first / postcombat main phase" (CR 505.1a, 505.1b, 603.2), after the
+        // Saga's lore counter (a turn-based action, CR 505.4, 715.3c).
         if (e.step === "main")
           fireTriggers(c, {
             kind: "step",
@@ -168,7 +168,7 @@ function beginCombatLog(c: Ctx): void {
   set(c, { combats: { turn: now, attacked: [...log.attacked, []] } });
 }
 
-/** CR 714.3b: as the precombat main phase begins, the active player puts a lore counter on each Saga. */
+/** CR 505.4, 715.3c: as the precombat main phase begins, the active player puts a lore counter on each Saga. */
 function sagaLore(c: Ctx, seat: number): void {
   if (c.g.ruleMode === "off" || !isLiving(c.g, seat)) return;
   for (const card of c.g.table.players[seat]?.zones.battlefield ?? []) {

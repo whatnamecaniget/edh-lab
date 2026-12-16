@@ -1865,6 +1865,42 @@
       "pow": "4",
       "tou": "4",
       "rank": 361
+    },
+    {
+      "oid": "c15bb7eb-aaaa-4468-9641-8f706d6137e8",
+      "name": "History of Benalia",
+      "layout": "saga",
+      "mc": "{1}{W}{W}",
+      "mv": 3,
+      "type": "Enchantment — Saga",
+      "text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II — Create a 2/2 white Knight creature token with vigilance.\nIII — Knights you control get +2/+1 until end of turn.",
+      "ci": "W",
+      "colors": "W",
+      "kw": [],
+      "leg": "llnllnnllllnn",
+      "eur": 0.68,
+      "img": "https://cards.scryfall.io/normal/front/d/1/d134385d-b01c-41c7-bb2d-30722b44dc5a.jpg?1783935041",
+      "set": "dom",
+      "rank": 10608
+    },
+    {
+      "oid": "4709f11c-aef8-45ac-b2bf-e640c568dfac",
+      "name": "Mayhem Devil",
+      "layout": "normal",
+      "mc": "{1}{B}{R}",
+      "mv": 3,
+      "type": "Creature — Devil",
+      "text": "Whenever a player sacrifices a permanent, this creature deals 1 damage to any target.",
+      "ci": "BR",
+      "colors": "BR",
+      "kw": [],
+      "leg": "llnllnnllllnn",
+      "eur": 0.29,
+      "img": "https://cards.scryfall.io/normal/front/6/7/674f3a8a-4552-4289-b92a-06ce158f115c.jpg?1783906026",
+      "set": "eoc",
+      "pow": "3",
+      "tou": "3",
+      "rank": 569
     }
   ]
 }
