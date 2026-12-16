@@ -139,8 +139,8 @@ const HAND_ACTIONS =
 
 /**
  * The "do" steps whose outcome the interpreter records exactly (CR 603.12: the reflexive triggers only if it was
- * done): a mana payment the engine takes, a sacrifice, a discard chosen by the player, returning a chosen permanent,
- * creating tokens, earthbending, putting counters. Not here: paying life or energy (not charged by the engine yet),
+ * done): a payment of mana, life or energy (T-198: the engine takes all three, CR 118.12), a sacrifice, a discard
+ * chosen by the player, returning a chosen permanent, creating tokens, earthbending, putting counters. Not here:
  * tapping (counted as done when already tapped), milling or surveilling (done with an empty library), exiling a
  * card that left (dies triggers), removing counters (done when there were too few).
  */
@@ -148,10 +148,11 @@ function doStepClosed(e: fx.Effect): boolean {
   switch (e.kind) {
     case "Pay":
       return (
-        e.cost.parts.length === 0 &&
         !e.cost.tap &&
         !e.cost.untap &&
-        /^(?:\{(?:\d+|[WUBRGC]|[WUBRG]\/[WUBRGP]|2\/[WUBRG])\})+$/.test(e.cost.mana)
+        e.cost.parts.every((p) => p.kind === "PayLife" && typeof p.amount === "number") &&
+        (e.cost.parts.length > 0 || e.cost.mana !== "") &&
+        /^(?:\{(?:\d+|[WUBRGCE]|[WUBRG]\/[WUBRGP]|2\/[WUBRG])\})*$/.test(e.cost.mana)
       );
     case "Sacrifice":
       return e.player.kind === "You";

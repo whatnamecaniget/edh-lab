@@ -831,7 +831,11 @@ function step(
         ...asked,
         draft: {
           ...asked.draft,
-          prompt: { ...asked.draft.prompt, payable: kit.pay(state, seatOf(pd.player), pd.cost) !== null },
+          prompt: {
+            ...asked.draft.prompt,
+            // T-198, CR 118.3: the life and energy (the interpreter's check) and the mana (auto-pay) are all there
+            payable: pd.payable !== false && kit.pay(state, seatOf(pd.player), pd.mana ?? pd.cost) !== null,
+          },
         },
       };
     decisions.push(asked.draft);
@@ -1234,12 +1238,30 @@ export const effectsRuntime: AbilityRuntime = {
     });
     let g = state;
     const pd = entry.pending.decision;
+    const cr = pd.kind === "UnlessPays" ? "118.12a" : "118.3";
     if ((pd.kind === "UnlessPays" || pd.kind === "Pay") && ans.yes === true) {
-      // CR 118.12a: the cost is paid now, from the payer's pool and untapped sources.
-      const paid = kit.pay(g, seatOf(pd.player), pd.cost);
-      if (!paid) refuse("cost", `You can't pay ${pd.cost} now.`, "118.12a");
+      // CR 118.3: the whole cost or nothing; T-198: the life and energy first (the interpreter takes them on "yes")
+      const label = pd.cost.replace(/^Pay /, "");
+      if (pd.payable === false) refuse("cost", `You can't pay ${label} now.`, shortRule(state, pd, cr));
+      // CR 118.12a: the mana is paid now, from the payer's pool and untapped sources.
+      const paid = kit.pay(g, seatOf(pd.player), pd.mana ?? pd.cost);
+      if (!paid) refuse("cost", `You can't pay ${label} now.`, cr);
       g = paid;
     }
+    // T-198, CR 118.3, 118.12: "you may sacrifice a land. If you do, …" can't be chosen without a land to sacrifice
+    if (pd.kind === "Optional" && ans.yes === true && pd.payable === false)
+      refuse("cost", "You can't pay this cost now.", "118.3");
     return answerPending(g, d, entry, ans, kit);
   },
 };
+
+/**
+ * The rule a refused payment cites: CR 119.4 when the life is what is short, CR 107.14 for energy, else the mana
+ * rule given (CR 118.3, or 118.12a for "unless").
+ */
+function shortRule(g: GameState, pd: fx.PaySplit & { readonly player: string }, mana: string): string {
+  const p = g.table.players[seatOf(pd.player)];
+  if ((pd.life ?? 0) > 0 && (p?.life ?? 0) < (pd.life ?? 0)) return "119.4";
+  if ((pd.energy ?? 0) > 0 && (p?.counters.energy ?? 0) < (pd.energy ?? 0)) return "107.14";
+  return mana;
+}

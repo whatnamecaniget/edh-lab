@@ -94,6 +94,8 @@ export function effectAnswers(rng: Rng, p: EffectPrompt): Record<string, unknown
     }
     case "unless":
     case "pay":
+    case "optional":
+      // T-198, CR 118.3: a cost that can't be paid is declined
       return p.payable === false ? [{ yes: false }] : [{ yes: true }, { yes: false }];
     default:
       return [{ yes: true }, { yes: false }];

@@ -117,6 +117,8 @@ const SPLIT_TESTED: Readonly<Record<string, string>> = {
   "Generous Plunderer": "reflexive.test.ts",
   "Slinza, the Spiked Stampede": "reflexive.test.ts",
   Lithobraking: "reflexive.test.ts",
+  // T-198: paying life is charged by the engine (CR 119.4), so "When you do" is known exactly
+  "Ambulatory Edifice": "resolution-costs.test.ts",
 };
 
 describe("corpus: reflexive triggers the engine puts on the stack (CR 603.12, the whitelist)", () => {
@@ -658,12 +660,23 @@ describe("corpus: reflexive triggers that stay in the parent's manual window (CR
       },
       W(),
     ]);
+    // T-198: three energy counters to pay {E}{E}{E} with (CR 107.14; test-only)
+    s = {
+      ...s,
+      table: {
+        ...s.table,
+        players: s.table.players.map((p, i) =>
+          i === 0 ? { ...p, counters: { ...p.counters, energy: 3 } } : p,
+        ),
+      },
+    };
     const cy = perm(s, 0, "Cyclops Superconductor");
     s = cast(s, 0, "Murder", { targets: { t0: [{ card: cy }] } });
     s = drive(s, { targets: (d) => every(d, [{ player: 1 }]) });
     expect(manuals(s).length).toBeGreaterThan(0);
     expect(whenYouDo(s)).toBe(false);
     expect(life(s, 1)).toBe(40);
+    expect(s.table.players[0]?.counters.energy ?? 0).toBe(0);
   });
 
   it("CR 603.12: Hypothesizzle: its discard is done by hand, so its reflexive trigger is done by hand too", () => {
@@ -752,8 +765,7 @@ describe("corpus: reflexive triggers that stay in the parent's manual window (CR
   });
 
   it.each([
-    ["Ambulatory Edifice", /"do" step \(Pay\)/],
-    ["Cyclops Superconductor", /"do" step \(Pay\)/],
+    ["Cyclops Superconductor", /PowerOf/],
     ["The Fire Nation Drill", /"do" step \(Tap\)/],
     ["Undead Butler", /"do" step \(Exile\)/],
     ["U.S.S. Farragut, Bold Explorer", /left to the players \(Delayed\)/],

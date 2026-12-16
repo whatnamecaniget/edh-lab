@@ -118,9 +118,10 @@ describe("effect runtime: triggers", () => {
       s,
       (x) => x.decisions.length > 0 || (x.turn?.turn.active === "p1" && x.turn.turn.step === "main"),
     );
+    // T-198, CR 118.12: "that player may pay {2}" is one choice: pay or not
     const may = decision(s, "effect");
     expect(may.seat).toBe(1);
-    expect(may.kind === "effect" && may.prompt.type).toBe("optional");
+    expect(may.kind === "effect" && may.prompt.type).toBe("pay");
     s = answer(s, may, { yes: false });
     // "If the player doesn't" is Manual in the parser: its controller confirms it.
     const confirm = decision(s, "effect");
