@@ -55,6 +55,22 @@ words match. Abilities that work from the command zone (their text says so: Emin
 `orderTriggers` are the engine's (rules.turn). `oneOrMore` batch damage triggers, "Nth card drawn", "first time
 each turn" attacks, life-gained, counters-put, sacrificed and the other T-166 trigger shapes don't trigger yet.
 
+**Whose trigger it is (T-195, CR 603.2).** "You", "your turn" and "you control" always mean the trigger's
+controller, never the acting or active player. `Triggered.during` ("during your turn" / "during an opponent's
+turn", Suki, Courageous Rescuer; Katara, Waterbending Master) is checked against the controller's turn;
+"combat damage to one of your opponents" against the controller; "whenever an opponent plays a land" against the
+land's controller. A Manual trigger condition becomes a reminder only when the words the runtime can read don't
+rule the event out: "you" / "an opponent" / "another player" against the event's player, "you control" / "an
+opponent controls" / "another" / "~ and …" against the event's object, "during your turn" against the turn,
+"enters tapped" against the entering permanent, "tap a creature for mana" against what was tapped. The reminder
+says what happened ("Check whether this triggers (Arid Mesa of Ann left the battlefield): …"). A static that
+changes triggering (Torpor Orb, Panharmonicon, Katara, the Fearless, Traveling Chocobo) turns only the triggers
+it can change into a reminder: parsed ones by their filter ("an Ally you control"), the others by their words
+(whose permanents, which event, which card types or subtypes); before, one such static anywhere turned every
+trigger of every player into a reminder. Tests: `test/engine/effects/trigger-owners.test.ts` (the owner's game,
+acting player in seat 0 and seat 2), `trigger-matrix.test.ts` (42 templates x trigger controller x event player x
+active player), corpus `triggers.test.ts` (Toph's lands against Katara, the Fearless's Allies: no manual window).
+
 ## Static abilities (effects/statics.ts)
 
 A minimal continuous-effects pass, recomputed by the engine on every reconcile and once per submit
