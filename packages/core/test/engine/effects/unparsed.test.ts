@@ -12,6 +12,7 @@ const obj = (o: Partial<EventObject> = {}): EventObject => ({
   isSource: false,
   hostsSource: false,
   tapped: false,
+  counters: false,
   types: ["creature", "bear"],
   ...o,
 });
@@ -184,6 +185,22 @@ describe("T-195: unparsed trigger conditions, clause by clause", () => {
       manualPossible(
         "Whenever you tap a creature for mana",
         facts({ kind: "tappedForMana" }, { object: obj({ types: ["land", "forest"] }) }),
+      ),
+    ).toBe(false);
+    // An earthbended land is a creature the engine doesn't know of (type changes are resolved by hand).
+    expect(
+      manualPossible(
+        "Whenever you tap a creature for mana",
+        facts({ kind: "tappedForMana" }, { object: obj({ types: ["land", "forest"], counters: true }) }),
+      ),
+    ).toBe(true);
+    expect(
+      manualPossible(
+        "Whenever you tap a creature for mana",
+        facts(
+          { kind: "tappedForMana" },
+          { actorIsYou: false, object: obj({ types: ["land", "forest"], counters: true }) },
+        ),
       ),
     ).toBe(false);
     expect(

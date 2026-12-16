@@ -68,32 +68,32 @@ trigger that main reminded. One of them is in the owner's own Toph deck.
 
 ## (1) Round-2 items, my own probes through submit() (4 seats, real cards from the data branch)
 
-| Probe | main | branch |
-| --- | --- | --- |
-| Voice of Resurgence (seat 1) bolted by seat 0 in seat 0's turn | remind ×2 | remind ×1 (its death) ✔ |
-| Voice bolted by its controller in its own turn | remind ×2 | remind ×1 ✔ |
-| Seat 0 bolts its own Bears in seat 0's turn (Voice on seat 1) | remind ×2 (wrong) | nothing ✔ |
-| Seat 0 casts Bolt in Voice's controller's turn | remind | remind ✔ |
-| Kratos (seat 1); seat 0 Murders its own God Anzrag | remind | remind ✔ |
-| Killian (seat 1) casts Vow of Duty on seat 0's Bears; Bears attack seat 2 | remind | remind ✔ |
-| Synthetic "Whenever you or an opponent casts a spell" (seat 1); seat 0 casts Opt | remind | remind ✔ |
-| Artful Looter (seat 1); seat 0 plays a Forest | remind | remind ✔ |
-| Titan of Littjara + Katara, the Fearless; Titan attacks | static reminder only | automated + extra-copy reminder ✔ |
-| Lotus Cobra + Traveling Chocobo; play a Forest | one static reminder | orderTriggers, then 2 automated copies, 2 colour prompts ✔ |
-| Amulet of Vigor; Evolving Wilds fetches a basic (enters tapped) | remind ×2 | remind ×1 ✔ |
+| Probe                                                                            | main                 | branch                                                     |
+| -------------------------------------------------------------------------------- | -------------------- | ---------------------------------------------------------- |
+| Voice of Resurgence (seat 1) bolted by seat 0 in seat 0's turn                   | remind ×2            | remind ×1 (its death) ✔                                    |
+| Voice bolted by its controller in its own turn                                   | remind ×2            | remind ×1 ✔                                                |
+| Seat 0 bolts its own Bears in seat 0's turn (Voice on seat 1)                    | remind ×2 (wrong)    | nothing ✔                                                  |
+| Seat 0 casts Bolt in Voice's controller's turn                                   | remind               | remind ✔                                                   |
+| Kratos (seat 1); seat 0 Murders its own God Anzrag                               | remind               | remind ✔                                                   |
+| Killian (seat 1) casts Vow of Duty on seat 0's Bears; Bears attack seat 2        | remind               | remind ✔                                                   |
+| Synthetic "Whenever you or an opponent casts a spell" (seat 1); seat 0 casts Opt | remind               | remind ✔                                                   |
+| Artful Looter (seat 1); seat 0 plays a Forest                                    | remind               | remind ✔                                                   |
+| Titan of Littjara + Katara, the Fearless; Titan attacks                          | static reminder only | automated + extra-copy reminder ✔                          |
+| Lotus Cobra + Traveling Chocobo; play a Forest                                   | one static reminder  | orderTriggers, then 2 automated copies, 2 colour prompts ✔ |
+| Amulet of Vigor; Evolving Wilds fetches a basic (enters tapped)                  | remind ×2            | remind ×1 ✔                                                |
 
 ## (2) Hunt for wrong silences
 
 **(a) Owner-deck bot fuzz.** The decks are Katara, the Fearless and Toph, the First Metalbender, two seats each,
 basic and threat-aware bots, 60 seeds, turn cap 60. They are read from edh-lab-private; nothing was copied.
 
-|  | main d40dcf02 | branch 885d45b7 |
-| --- | --- | --- |
-| reminders | 7,225 (4,532 check + 2,693 static) | 1,015 (373 check + 642 extra-copy) |
-| automated triggers | 554 | 3,257 |
-| stuck / deadlock / cap | 0 / 0 / 0 | 0 / 0 / 0 |
-| games ended | 52/60 | 56/60 |
-| refusals | 404 | 257 |
+|                        | main d40dcf02                      | branch 885d45b7                    |
+| ---------------------- | ---------------------------------- | ---------------------------------- |
+| reminders              | 7,225 (4,532 check + 2,693 static) | 1,015 (373 check + 642 extra-copy) |
+| automated triggers     | 554                                | 3,257                              |
+| stuck / deadlock / cap | 0 / 0 / 0                          | 0 / 0 / 0                          |
+| games ended            | 52/60                              | 56/60                              |
+| refusals               | 404                                | 257                                |
 
 These numbers are the same as the report's. Every reminder that existed on main and is gone on the branch was
 logged at the moment it was silenced, with the event as facts. I judged each distinct card and wording by hand:
@@ -169,15 +169,15 @@ tapped × creature/land/artifact × whose turn.
 Setup: `src/audit` copied from the current t/T-196a into scratch worktrees, not committed; 35,132 cards, 3 jobs.
 Cards per class:
 
-| class | 9273cc9e | 885d45b7 | change |
-| --- | ---: | ---: | --- |
-| fires-wrong | 10 | 10 | none |
-| window-wrong | 542 | 386 | 159 findings gone, 0 new |
-| silent-wrong | 330 | 329 | 1 gone, 0 new |
-| no-event | 68 | 68 | none |
-| not-automated | 219 | 219 | none |
-| claims-triggers-wrong | 3 | 3 | none |
-| fallback | 2,326 | 2,326 | none |
+| class                 | 9273cc9e | 885d45b7 | change                   |
+| --------------------- | -------: | -------: | ------------------------ |
+| fires-wrong           |       10 |       10 | none                     |
+| window-wrong          |      542 |      386 | 159 findings gone, 0 new |
+| silent-wrong          |      330 |      329 | 1 gone, 0 new            |
+| no-event              |       68 |       68 | none                     |
+| not-automated         |      219 |      219 | none                     |
+| claims-triggers-wrong |        3 |        3 | none                     |
+| fallback              |    2,326 |    2,326 | none                     |
 
 - The absolute numbers differ from the report's (521 → 365, 389 → 388) because t/T-196a has moved on: it has parser
   and audit fixes the report's copy didn't have.

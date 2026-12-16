@@ -69,8 +69,11 @@ opponent controls" / "you don't control" only when it follows the subject's own 
 "with", "of": Killian, Decisive Mentor's "enchanted by an Aura you control", Artful Looter's "another permanent you
 control", Revenge of Ravens' "attacks you or a planeswalker you control"); "enters under your control"; "~" is the
 source, "~ or another …" the source or the rest, "another" not the source, "enchanted / equipped creature" the
-permanent the source is attached to; "during your turn" / "during an opponent's turn" closing the clause;
-"at the beginning of your upkeep" in the controller's turn; "enters tapped"; "tap a creature for mana". A second
+permanent the source is attached to (on a leaves event, what was attached as it left: the leaves event records it,
+CR 603.10a, since the table detaches an Aura or Equipment before the event fires; a leaves event without that
+record keeps a detached Aura, Equipment or Fortification as a possible host: Kaya's Ghostform); "during your turn" / "during an opponent's turn" closing the clause;
+"at the beginning of your upkeep" in the controller's turn; "enters tapped"; "tap a creature for mana" (a land with counters on it keeps the reminder: it may be
+earthbent, Badgermole Cub). A second
 subject for the same event ("you sacrifice a permanent or a creature dies") switches the subject checks off; the
 card's own name left in the text ("General Kudro", "Éomer") reads as "~". The reminder says what happened ("Check
 whether this triggers (Arid Mesa of Ann left the battlefield): …"). A static that changes triggering (Torpor Orb,
@@ -84,7 +87,8 @@ Roaming Throne; a permanent that "is the chosen type" or "every creature type" m
 of Littjara, Arcane Adaptation), the others by their words (whose permanents, which event, which card types or
 subtypes). Card types are the printed ones: the engine has no type-changing effects, so a land animated by hand
 counts as a land for these checks as for parsed triggers. Tests: `test/engine/effects/trigger-owners.test.ts` (the
-owner's game, acting player in seat 0 and seat 2), `trigger-matrix.test.ts` (templates x trigger controller x
+owner's game, acting player in seat 0 and seat 2), `trigger-lookback.test.ts` (Kaya's Ghostform and Badgermole Cub
+through submit(), the trigger's controller in seat 0 and seat 2), `trigger-matrix.test.ts` (templates x trigger controller x
 event player x active player, plus guard tests with Voice of Resurgence, Kratos, Killian, Artful Looter, Titan of
 Littjara, Fecund Greenshell, Revenge of Ravens, Contested Game Ball, Roaming Throne), `unparsed.test.ts` (the
 clause reader), `unparsed-oracle.test.ts` (every Manual condition of the data branch against the T-196a oracle:

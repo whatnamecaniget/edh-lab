@@ -121,6 +121,7 @@ function cases(selfTypes: readonly string[]): Case[] {
             isSource: o.isSource,
             hostsSource: o.hostsSource,
             tapped: false,
+            counters: false,
             types: o.types,
           } satisfies EventObject),
     yourTurn: active === 0,

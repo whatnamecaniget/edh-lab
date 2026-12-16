@@ -282,22 +282,32 @@ function movedCards(
 }
 
 /** Permanents a move takes off the battlefield (for leaves-the-battlefield triggers, CR 603.6c; T-172). */
-function leavingBattlefield(g: GameState, action: TableAction): { card: TableCard; newId: number }[] {
+function leavingBattlefield(
+  g: GameState,
+  action: TableAction,
+): { card: TableCard; newId: number; attached: number[] }[] {
   if (action.type !== "move" || moveTo(action) === "battlefield") return [];
   if (!g.turn || g.ruleMode === "off") return [];
   return movedCards(g, action)
     .filter((m) => m.from === "battlefield")
-    .map((m) => ({ card: m.card, newId: m.newId }));
+    .map((m) => ({ card: m.card, newId: m.newId, attached: attachmentsOf(g.table, m.card.id) }));
+}
+
+/** The permanents attached to `id` (read before it moves: the table detaches them, CR 603.10a look-back). */
+export function attachmentsOf(table: TableState, id: number): number[] {
+  return battlefield(table)
+    .filter((c) => c.attachedTo === id)
+    .map((c) => c.id);
 }
 
 function firedLeaving(
   c: Ctx,
-  leaving: readonly { card: TableCard; newId: number }[],
+  leaving: readonly { card: TableCard; newId: number; attached: readonly number[] }[],
   to: TableZone,
   _firstId: number,
 ): void {
   const batch = leaving.map((l) => l.card);
-  for (const { card, newId } of leaving) {
+  for (const { card, newId, attached } of leaving) {
     const data = cardData(c.g, card);
     const face = info(c.g, card.id)?.face ?? 0;
     const creature =
@@ -312,6 +322,7 @@ function firedLeaving(
       dies: to === "graveyard" && creature,
       lki: card,
       batch,
+      attached,
     });
   }
 }

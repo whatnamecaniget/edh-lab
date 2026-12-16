@@ -105,6 +105,11 @@ export type TriggerEvent =
       readonly lki?: TableCard;
       /** Every permanent that left in the same event, this one included (CR 603.10a; T-172). */
       readonly batch?: readonly TableCard[];
+      /**
+       * The permanents attached to it as it left (CR 603.10a look-back; T-195): the table has already detached
+       * them when the event fires, so "when enchanted permanent dies" reads this.
+       */
+      readonly attached?: readonly number[];
     }
   | {
       readonly kind: "attacks";

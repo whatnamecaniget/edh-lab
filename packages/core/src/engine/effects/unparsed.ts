@@ -40,6 +40,8 @@ export interface EventObject {
   readonly hostsSource: boolean;
   /** It is tapped (an entering permanent: as it entered). */
   readonly tapped: boolean;
+  /** It has counters on it (CR 122.1). */
+  readonly counters: boolean;
   /** Lower-case words of its type line: card types, supertypes and subtypes. */
   readonly types: readonly string[];
 }
@@ -412,11 +414,13 @@ function clausePossible(clause: string, f: EventFacts): boolean {
       if (act.test(verb) && who !== "any" && (who === "you") !== f.actorIsYou) return false;
       break;
     }
-  // "Whenever you tap a creature for mana" (Badgermole Cub): not a land.
+  // "Whenever you tap a creature for mana" (Badgermole Cub): not a land. The engine applies no type-changing
+  // effects (earthbend is resolved by hand), so a land with counters on it may be a creature: kept.
   if (kind === "tappedForMana" && f.object) {
     const what = /^you tap (?:an? |one or more )?([a-z ,/]+?) for mana\b/.exec(c);
     const types = what ? typesOf(what[1] as string) : null;
-    if (types && !types.some((t) => f.object?.types.includes(t))) return false;
+    const animated = f.object.counters && f.object.types.includes("land");
+    if (types && !animated && !types.some((t) => f.object?.types.includes(t))) return false;
   }
   return objectPossible(c, f);
 }

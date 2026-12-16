@@ -484,12 +484,26 @@ function factsFor(event: TriggerEvent, src: Source, active: string, obj: fx.WObj
         : {
             yours: obj.controller === me,
             isSource: id === src.card.id,
-            hostsSource: src.card.attachedTo !== null && src.card.attachedTo === id,
+            hostsSource: hostsSource(event, src, id),
             tapped: obj.tapped,
+            counters: Object.values(obj.counters).some((n) => n > 0),
             types: [...obj.supertypes, ...obj.types, ...obj.subtypes].map((w) => w.toLowerCase()),
           },
     yourTurn: active === me,
   };
+}
+
+/**
+ * The trigger's source is (or was) attached to the event's object. CR 603.10a: a leaves-the-battlefield trigger
+ * looks back in time, and the table has already detached an Aura or Equipment from the permanent that left: the
+ * event records what was attached to it. A leaves event that doesn't say keeps a detached Aura, Equipment or
+ * Fortification as a possible host (Kaya's Ghostform, Forgeborn Phoenix: a reminder, never a silence).
+ */
+function hostsSource(event: TriggerEvent, src: Source, id: number): boolean {
+  if (src.card.attachedTo !== null) return src.card.attachedTo === id;
+  if (event.kind !== "leaves") return false;
+  if (event.attached) return event.attached.includes(src.card.id);
+  return src.self.subtypes.some((t) => t === "Aura" || t === "Equipment" || t === "Fortification");
 }
 
 /** A few words on the event, for a reminder ("Arid Mesa left the battlefield"). */
