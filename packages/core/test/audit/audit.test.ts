@@ -1,0 +1,117 @@
+/**
+ * T-196a: the tapes (real four-player games through engine.submit) and the comparison of the oracle with the
+ * effects runtime. Faulty runtimes show that each class of mistake is caught; the real runtime is held to the
+ * oracle on staples that work today.
+ */
+import { describe, expect, it } from "vitest";
+import { auditable, auditCard } from "../../src/audit/audit.ts";
+import { buildTapes, probes } from "../../src/audit/tapes.ts";
+import type { TriggerInstance } from "../../src/engine/index.ts";
+import { CARDS, card } from "./helpers.ts";
+
+const TAPES = buildTapes(probes(CARDS));
+
+/** A runtime that answers every event with one trigger instance of the card (a reminder or a real trigger). */
+function always(name: string, text: string) {
+  const c = card(name);
+  const inst: TriggerInstance = { controller: 0, source: 1, name, text, oracleId: c.oid };
+  return { triggersFor: () => [inst] };
+}
+
+describe("audit tapes", () => {
+  it("CR 603.2: every tape plays through the engine without a refusal, and every engine event is described", () => {
+    expect(TAPES.length).toBeGreaterThan(100);
+    for (const t of TAPES) {
+      expect(t.problems, `${t.id} ${t.actor}/${t.active}`).toEqual([]);
+      expect(t.unlabelled, `${t.id} ${t.actor}/${t.active}`).toEqual([]);
+    }
+  });
+
+  it("CR 505.1: the engine raises an event for everything the drivers do, except the main phases beginning", () => {
+    const missing = new Set<string>();
+    for (const t of TAPES)
+      for (const e of t.events)
+        if (e.calls.length === 0)
+          missing.add(e.event.kind === "step" ? `step ${e.event.step}` : e.event.kind);
+    expect([...missing].sort()).toEqual(["step main1", "step main2"]);
+  });
+
+  it("CR 305.1 + 701.23a: the fetch tape is the owner's line: Arid Mesa played, cracked, a Mountain enters", () => {
+    const fetch = TAPES.find((t) => t.id === "fetch" && t.active === 0);
+    expect(fetch?.events.map((e) => e.event.kind)).toEqual([
+      "enters",
+      "tapped",
+      "loseLife",
+      "leaves",
+      "search",
+      "enters",
+    ]);
+    expect(fetch?.events.every((e) => e.calls.length === 1)).toBe(true);
+  });
+});
+
+describe("audit classes (faulty runtimes)", () => {
+  it("CR 603.2: a reminder for a trigger whose condition is false is a window-wrong finding (Suki, another player's land)", () => {
+    const text =
+      "Check whether this triggers: Whenever another permanent you control leaves the battlefield during your turn, create a 1/1 white Ally creature token. This ability triggers only once each turn.";
+    const r = auditCard(card("Suki, Courageous Rescuer"), TAPES, always("Suki, Courageous Rescuer", text));
+    const wrong = r.findings.find((f) => f.cls === "window-wrong");
+    expect(wrong?.count).toBeGreaterThan(100);
+    // Where it does trigger, the reminder is only "not automated".
+    expect(r.findings.find((f) => f.cls === "not-automated")?.example.oracle).toBe("fires");
+    expect(r.findings.some((f) => f.cls === "fires-wrong")).toBe(false);
+  });
+
+  it("CR 603.2: an automatic trigger for the wrong player is a fires-wrong finding (Impact Tremors, an opponent's creature)", () => {
+    const text = "Whenever a creature you control enters, this enchantment deals 1 damage to each opponent.";
+    const r = auditCard(card("Impact Tremors"), TAPES, always("Impact Tremors", text));
+    const wrong = r.findings.find((f) => f.cls === "fires-wrong");
+    expect(wrong?.count).toBeGreaterThan(100);
+    expect(wrong?.example.oracle).toBe("silent");
+  });
+
+  it("CR 603.2: a trigger that never happens is a silent-wrong finding (Soul Warden), or no-event without an engine event", () => {
+    const never = { triggersFor: () => [] };
+    const warden = auditCard(card("Soul Warden"), TAPES, never);
+    expect(warden.findings.map((f) => f.cls)).toEqual(["silent-wrong"]);
+    expect(warden.findings[0]?.example.event).toMatch(/^enters creature/);
+    const relic = auditCard(card("Coalition Relic"), TAPES, never);
+    expect(relic.findings.map((f) => f.cls)).toEqual(["no-event"]);
+  });
+});
+
+describe("audit of the effects runtime", () => {
+  it.each([
+    "Lotus Cobra",
+    "Rhystic Study",
+    "Smothering Tithe",
+    "Mulldrifter",
+    "Blood Artist",
+    "Soul Warden",
+    "Impact Tremors",
+    "Aura Shards",
+    "Young Pyromancer",
+    "Karlov of the Ghost Council",
+    "Felidar Retreat",
+  ])("CR 603.2: %s triggers for the right player, the right event and nothing else", (name) => {
+    const r = auditCard(card(name), TAPES);
+    expect(r.read).toBe(r.abilities);
+    expect(r.compared).toBeGreaterThan(1000);
+    expect(r.unmatched).toBe(0);
+    expect(r.findings).toEqual([]);
+  });
+
+  it("CR 603.2: Suki and Katara never trigger automatically for the wrong player (reminders are counted apart)", () => {
+    for (const name of ["Suki, Courageous Rescuer", "Katara, Waterbending Master"]) {
+      const classes = auditCard(card(name), TAPES).findings.map((f) => f.cls);
+      expect(classes).not.toContain("fires-wrong");
+      expect(classes).not.toContain("silent-wrong");
+    }
+  });
+
+  it("CR 603.1: only permanents with a triggered paragraph are audited", () => {
+    expect(auditable(card("Soul Warden"))).toBe(true);
+    expect(auditable(card("Panharmonicon"))).toBe(false);
+    expect(auditable(card("Fog"))).toBe(false);
+  });
+});
