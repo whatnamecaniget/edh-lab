@@ -24,6 +24,7 @@ import {
   id,
   life,
   manuals,
+  pass,
   passUntil,
   perm,
   priority,
@@ -138,6 +139,14 @@ function handToLibrary(s: GameState, seat: number, name: string): GameState {
     };
   });
   return { ...s, table: { ...s.table, players } };
+}
+
+/** Everyone passes once: the top of the stack resolves. */
+function resolveOne(state: GameState): GameState {
+  let s = state;
+  const n = s.turn?.stack.length ?? 0;
+  for (let i = 0; i < 8 && (s.turn?.stack.length ?? 0) >= n && s.decisions.length === 0; i++) s = pass(s);
+  return s;
 }
 
 const energy = (s: GameState, seat: number): number => s.table.players[seat]?.counters.energy ?? 0;
@@ -438,12 +447,12 @@ describe.each([0, 2])("T-198, the paying player in seat %i", (h) => {
 
   // ---------------------------------------------------------------------------------- exile the dead card itself
   describe("exile it from the graveyard: Academy Rector, Rooting Kavu", () => {
-    const rector = (dead: string) => {
+    const rector = (dead: string, extra: string[] = []) => {
       const s = game(h, {
         commander: "Tymna the Weaver",
         basic: "Swamp",
         hand: ["Murder", "Glorious Anthem"],
-        battlefield: [dead, "Swamp", "Swamp", "Swamp"],
+        battlefield: [dead, "Swamp", "Swamp", "Swamp", ...extra],
         graveyard: ["Grizzly Bears"],
       });
       return cast(handToLibrary(s, h, "Glorious Anthem"), h, "Murder", {
@@ -479,6 +488,29 @@ describe.each([0, 2])("T-198, the paying player in seat %i", (h) => {
       s = resolveAll(yes(s));
       expect(exile(s, h)).toEqual(["Rooting Kavu"]);
       expect(gy(s, h)).not.toContain("Grizzly Bears");
+    });
+
+    it("CR 400.7e, 118.3: Tormod's Crypt exiles the graveyard in response: yes is refused, nothing is searched", () => {
+      let s = rector("Academy Rector", ["Tormod's Crypt"]);
+      // Murder resolves; the dies trigger goes on the stack and its controller gets priority
+      for (let i = 0; i < 20; i++) {
+        s = settleTriggers(s);
+        if (s.turn?.stack.length === 1 && gy(s, h).includes("Academy Rector") && priority(s) === h) break;
+        s = pass(s);
+      }
+      expect(s.turn?.stack).toHaveLength(1);
+      s = activate(s, h, "Tormod's Crypt", 0, { targets: { t0: [{ player: h }] } });
+      s = resolveOne(s);
+      expect(gy(s, h)).not.toContain("Academy Rector");
+      expect(exile(s, h)).toContain("Academy Rector");
+      s = toPrompt(s);
+      const p = prompt(s);
+      expect(p.prompt.type).toBe("optional");
+      expect(p.prompt.payable).toBe(false);
+      expect(yesRefused(s)).toMatchObject({ code: "cost", cr: "118.3" });
+      s = resolveAll(no(s));
+      expect(s.decisions.some((d) => d.kind === "effect" && d.prompt.type === "search")).toBe(false);
+      expect(bf(s, h)).not.toContain("Glorious Anthem");
     });
   });
 

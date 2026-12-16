@@ -284,6 +284,19 @@ function sourceFoundAgain(run: Run): string | undefined {
   return o.name === lki.name && o.owner === lki.owner ? id : undefined;
 }
 
+/**
+ * CR 400.7e, 118.3: a trigger on its source moving to a public zone whose card has left that zone since (Tormod's
+ * Crypt in response): the source is gone and can't be found again, so "exile it" can't be done or paid.
+ */
+function sourceLost(run: Run): boolean {
+  return (
+    run.ctx.sourceLki !== undefined &&
+    run.ctx.triggerObject !== undefined &&
+    run.w.objects[run.ctx.source] === undefined &&
+    sourceFoundAgain(run) === undefined
+  );
+}
+
 function objectsOf(run: Run, ref: Ref): string[] {
   switch (ref.kind) {
     case "Self":
@@ -973,8 +986,13 @@ function costPayable(run: Run, e: Effect): boolean | undefined {
         return choosable(e.what, (o) => e.kind !== "Tap" || (o.zone === "battlefield" && o.tapped !== true));
       if (e.what.kind !== "Self") return undefined;
       const o = self();
-      // CR 400.7e: a dies trigger finds the card in the graveyard; not found at all: no check (as before T-198)
-      if (!o) return e.kind === "Exile" && sourceFoundAgain(run) !== undefined ? true : undefined;
+      // CR 400.7e: a dies trigger finds the card in the graveyard; gone from there since: can't pay (CR 118.3);
+      // no dies trigger and no object: no check (as before T-198)
+      if (!o) {
+        if (e.kind !== "Exile") return undefined;
+        if (sourceFoundAgain(run) !== undefined) return true;
+        return sourceLost(run) ? false : undefined;
+      }
       if (e.kind === "Tap") return o.zone === "battlefield" && o.tapped !== true;
       if (e.kind === "Bounce") return o.zone === "battlefield";
       return true;
@@ -1210,7 +1228,11 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
       if (e.what.kind === "Choose") return chooseFor(run, e.what, "Exile", q, e);
       // CR 400.7e: "When ~ dies, you may exile it": the card is found in the graveyard and exiled from there.
       const again = e.what.kind === "Self" ? sourceFoundAgain(run) : undefined;
-      const ids = (again ? [again] : objectsOf(run, e.what)).map((id) => move(run, id, "exile", "exile"));
+      // gone from the graveyard since (CR 400.7e): nothing is exiled and "If you do" is skipped
+      const lost = e.what.kind === "Self" && again === undefined && sourceLost(run);
+      const ids = (again ? [again] : lost ? [] : objectsOf(run, e.what)).map((id) =>
+        move(run, id, "exile", "exile"),
+      );
       done(ids.length, ids, ids.length > 0);
       // CR 610.3: the engine returns these when the source leaves the battlefield
       if (e.until !== undefined && ids.length > 0)
