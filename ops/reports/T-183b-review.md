@@ -53,6 +53,7 @@ cards from cards.v2.json.gz, 4 seats, controller in seat 0 and seat 2, run on br
    engine), so only a guard to add.
 
 ## Probes that pass (branch; seat 0 and seat 2)
+
 - Horizon Explorer: no trigger, no reminder when another player attacks (controller or a third player); no trigger
   when attacking only a planeswalker (main reminded). Aurelia: controller attacking with 3 draws 1; opponent with 2: none.
   Battlegrace Angel: opponent attacking alone: none; own creature alone: 1. Revenge of Ravens: attack on its
@@ -70,6 +71,7 @@ cards from cards.v2.json.gz, 4 seats, controller in seat 0 and seat 2, run on br
   creature bounced with +1/+1 x2 and flying: counters copied, no window; combat move with no target removed.
 
 ## Differential: owner's decks, 60 bot games (seeds 1-60, basic bots), main vs branch
+
 main: 3175 automatic / 306 reminders (179 false-condition), 1398 manual windows; branch: 3415 / 0 / 0, 830 manual;
 0 violations both. Per card (games diverge, so counts are indicative): Horizon Explorer 225 -> 69 (other players'
 attacks removed, plus the per-player under-trigger of blocker 1), The Ozolith 94 -> 19 (opponents' creatures and
@@ -77,6 +79,7 @@ counterless creatures no longer trigger: correct), The Great Henge 7 -> 0 (diver
 No new trigger that should not exist found (sweep oracle: 0 violations).
 
 ## Tests and commands
+
 - Changed tests: earthbend Hushbringer (Murder resolves by itself; justified, the dies trigger is the reminder),
   triggers Panharmonicon (tightened: exactly 2 triggers, no manual), trigger-matrix (attack templates now automated;
   the "~ and at least one other attack, self" case now expects 0 because the matrix attacks alone: fine, coverage in

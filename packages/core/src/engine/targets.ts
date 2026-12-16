@@ -218,6 +218,13 @@ export function sourceFor(
   };
 }
 
+/** The player a trigger instance is about (TriggerData.thatPlayer, T-183b), if any. */
+function thatPlayerOf(data: unknown): string | undefined {
+  if (!data || typeof data !== "object") return undefined;
+  const p = (data as { thatPlayer?: unknown }).thatPlayer;
+  return typeof p === "string" ? p : undefined;
+}
+
 export function targetCtx(
   g: GameState,
   source: targeting.TargetSource,
@@ -227,11 +234,18 @@ export function targetCtx(
   const chosen: Record<string, targeting.TargetRef[]> = {};
   for (const [k, v] of Object.entries(extra.chosen ?? {})) chosen[k] = v.map(toRef);
   const defending = g.combat?.attacks.find((a) => "player" in a.target);
+  // T-183b, CR 508.3e: a "whenever you attack a player" trigger is about one player attacked: "target creature
+  // that player controls" is that player's, and so is "defending player".
+  const that = source.stackId ? thatPlayerOf(g.stack[source.stackId]?.data) : undefined;
   return {
     source,
     players: view.players,
     view,
-    ...(defending && "player" in defending.target ? { defendingPlayer: pid(defending.target.player) } : {}),
+    ...(that !== undefined
+      ? { defendingPlayer: that, contextPlayer: that }
+      : defending && "player" in defending.target
+        ? { defendingPlayer: pid(defending.target.player) }
+        : {}),
     ...(extra.x !== undefined ? { x: extra.x } : {}),
     ...(extra.kicked !== undefined ? { kicked: extra.kicked } : {}),
     chosen,

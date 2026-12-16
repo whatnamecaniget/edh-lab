@@ -33,6 +33,11 @@ export interface TriggerData {
   readonly triggerObject?: string;
   readonly triggerPlayer?: string;
   readonly defendingPlayer?: string;
+  /**
+   * T-183b: "Whenever you attack a player": the player this instance is for (one per player attacked, CR 508.3e,
+   * 603.2c); its "that player" and its targets ("target creature that player controls") are that player's.
+   */
+  readonly thatPlayer?: string;
   readonly eventAmount?: number;
   readonly sourceLki?: fx.WObject;
   /** T-183b: the trigger's object as it last existed (a leaves-the-battlefield trigger, CR 603.10a). */
@@ -721,6 +726,8 @@ function doublesCertainly(
   obj: fx.WObject | null,
   event: TriggerEvent,
 ): boolean {
+  // CR 603.2d: these double "a triggered ability of a permanent": not one working from a command zone or graveyard.
+  if (src.commandZone || src.self.zone !== "battlefield") return false;
   const owner = pid(c.card.controller);
   const ctx = { controller: owner, source: String(c.card.id) };
   const e = c.effect;
@@ -1031,7 +1038,7 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
   const consider = (
     src: Source,
     extra: Partial<TriggerData>,
-    fires: (t: fx.Trigger, a: fx.Ability) => number,
+    fires: (t: fx.Trigger, a: fx.Ability) => number | readonly Partial<TriggerData>[],
     opts: { readonly mana?: boolean } = {},
   ) => {
     const data = cardData(g, src.card);
@@ -1046,6 +1053,8 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       if (a.during !== undefined && !turnFits(a.during, src.self.controller, active)) return;
       let times = 0;
       let unsure = false;
+      /** T-183b: what each instance binds of its own (one per player attacked: that player, CR 508.3e). */
+      let each: readonly Partial<TriggerData>[] | null = null;
       for (const t of triggersOf(a.trigger)) {
         // A trigger the parser couldn't read, or one this event can't settle: a reminder, never silence.
         const fired =
@@ -1058,9 +1067,19 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
               ? -1
               : 0
             : fires(t, a);
+        if (typeof fired !== "number") {
+          if (fired.length > times) {
+            times = fired.length;
+            each = fired;
+          }
+          continue;
+        }
         const n = fired === 0 ? unhandled(g, W, event, t, src) : fired;
         if (n < 0) unsure = true;
-        else times = Math.max(times, n);
+        else if (n > times) {
+          times = n;
+          each = null;
+        }
       }
       if (times <= 0 && !unsure) return;
       if (times <= 0) {
@@ -1082,7 +1101,10 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       const onceKey = a.oncePerTurn ? `${src.card.id}:${index}` : undefined;
       // "This ability triggers only once each turn" (its own text, CR 603.2): not again this turn.
       if (onceKey && onceUsed(g, onceKey)) return;
-      if (onceKey) times = 1;
+      if (onceKey) {
+        times = 1;
+        each = each?.slice(0, 1) ?? null;
+      }
       // Only the statics that can change this trigger (T-195: Katara, the Fearless doubles her controller's Allies,
       // not another player's Lotus Cobra).
       const scoped =
@@ -1097,16 +1119,24 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
         out.push(reminder(src, data.oid, `${named} — check this trigger: ${a.text}`));
         return;
       }
-      const ctx: fx.EffectContext = {
+      const instances = (each ?? Array.from({ length: times }, () => ({}))).map((own) => ({
+        ...extra,
+        ...own,
+      }));
+      const ctxOf = (x: Partial<TriggerData>): fx.EffectContext => ({
         controller: src.self.controller,
         source: src.self.id,
-        ...(extra.triggerObject ? { triggerObject: extra.triggerObject } : {}),
-        ...(extra.triggerPlayer ? { triggerPlayer: extra.triggerPlayer } : {}),
-        ...(extra.eventAmount !== undefined ? { eventAmount: extra.eventAmount } : {}),
-        ...(extra.triggerLki ? { triggerLki: extra.triggerLki } : {}),
-      };
+        ...(x.triggerObject ? { triggerObject: x.triggerObject } : {}),
+        ...(x.triggerPlayer ? { triggerPlayer: x.triggerPlayer } : {}),
+        ...(x.defendingPlayer ? { defendingPlayer: x.defendingPlayer } : {}),
+        ...(x.eventAmount !== undefined ? { eventAmount: x.eventAmount } : {}),
+        ...(x.triggerLki ? { triggerLki: x.triggerLki } : {}),
+      });
       // CR 603.4: an intervening "if" must be true when the event happens.
-      if (a.condition && fx.conditionHolds(W(), a.condition, ctx) === false) return;
+      const live = a.condition
+        ? instances.filter((x) => fx.conditionHolds(W(), a.condition as fx.Condition, ctxOf(x)) !== false)
+        : instances;
+      if (live.length === 0) return;
       // T-193: targets of a reflexive trigger inside it are chosen later, when that trigger is put on the stack.
       const rslots = reflexiveSlots(data, face, [a]);
       const all = specsFor(data, face, a.text);
@@ -1115,22 +1145,23 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       // CR 605.1b: no target, triggered by a mana ability, adds mana: resolved at once (CR 605.4a; T-182a).
       const manaAbility =
         opts.mana === true && !manual && !(specs && specs.length > 0) && addsManaOnly(a.effect);
-      const td: TriggerData = {
+      const tdOf = (x: Partial<TriggerData>): TriggerData => ({
         t172: 1,
         oracleId: data.oid,
         face,
         ability: index,
-        ...extra,
+        ...x,
         ...(src.left ? { sourceLki: src.self } : {}),
         ...(onceKey ? { once: onceKey } : {}),
-      };
+      });
       // CR 603.2d: the extra copies of a trigger whose doubler certainly applies are automated (T-195 did it for
       // mana triggers: Lotus Cobra under Traveling Chocobo); doublers that may not apply stay a reminder.
       // T-183b: any trigger whose doubler certainly applies gets its extra copies (Katara, the Fearless on an Ally,
       // Traveling Chocobo on a landfall trigger): the copies are the same trigger, put on the stack like it.
       const sure = !onceKey ? scoped.filter((c) => doublesCertainly(c, src, W, eventObj(), event)) : [];
       const maybe = scoped.filter((c) => !sure.includes(c));
-      for (let i = 0; i < Math.min(times * (1 + sure.length), 20); i++)
+      const copies = live.flatMap((x) => Array.from({ length: 1 + sure.length }, () => x)).slice(0, 20);
+      for (const x of copies)
         out.push({
           controller: src.card.controller,
           source: src.card.id,
@@ -1138,7 +1169,7 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
           text: a.text,
           oracleId: data.oid,
           ...(specs && specs.length > 0 ? { targets: specs } : {}),
-          ...(manual ? {} : { data: td }),
+          ...(manual ? {} : { data: tdOf(x) }),
           ...(manaAbility ? { manaAbility: true } : {}),
         });
       if (maybe.length > 0)
@@ -1223,7 +1254,7 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
         consider(src, { triggerObject: obj.id, defendingPlayer: pid(event.defender) }, (t) => {
           const you = src.self.controller;
           if (t.kind === "YouAttack") {
-            // CR 508.3: once per declaration, for the attacking player the trigger names.
+            // CR 508.3: on the declaration (its first attacker's event), for the attacking player the trigger names.
             if (!(known ? first : true) || !relation(t.player ?? "you", you, pid(event.controller))) return 0;
             const fitting = attacks.filter((a) => {
               if (t.defender !== undefined && !atDefender(a.target, t.defender, you)) return false;
@@ -1231,7 +1262,27 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
               const o = attackerObj(a.card);
               return o !== null && fits(W(), t.with, o, src);
             });
-            return fitting.length >= (t.min ?? 1) ? 1 : 0;
+            // CR 508.3e, 603.2c: "Whenever you attack a player" triggers once for each player attacked (the rulings
+            // on Horizon Explorer, Soaring Lightbringer, Long-Range Sensor), "that player" being that player.
+            if (t.defender === "player") {
+              const players = [
+                ...new Set(fitting.flatMap((a) => ("player" in a.target ? [pid(a.target.player)] : []))),
+              ];
+              return players.flatMap((p) => {
+                const n = fitting.filter((a) => "player" in a.target && pid(a.target.player) === p).length;
+                if (n < (t.min ?? 1)) return [];
+                return [
+                  {
+                    defendingPlayer: p,
+                    eventAmount: n,
+                    ...(t.player === undefined ? { thatPlayer: p } : {}),
+                  },
+                ];
+              });
+            }
+            // Once per declaration; "that much" / "that many" is the number of attackers it counts
+            // (Amazing Alliance: "you attack with one or more legendary creatures, you gain that much life").
+            return fitting.length >= (t.min ?? 1) ? [{ eventAmount: fitting.length }] : 0;
           }
           if (t.kind !== "Attacks") return 0;
           if (t.firstEachTurn && !firstTime) return 0;

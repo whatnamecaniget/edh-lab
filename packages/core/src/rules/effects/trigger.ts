@@ -163,6 +163,8 @@ function parseAttack(cond: string, ctx: ParseCtx): Trigger | null {
     const defender = m[2] === undefined ? undefined : m[2] === "you" ? "you" : "player";
     if (defender === "you" && player === "you") return null;
     if (player !== "you") ctx.player = { kind: "TriggerPlayer" };
+    // CR 508.3e: "Whenever you attack a player, … that player …": the player attacked (one trigger per player).
+    else if (defender === "player") ctx.player = { kind: "DefendingPlayer" };
     const min = m[3] === undefined ? 1 : (COUNT_WORDS[m[3] as string] as number);
     return {
       kind: "YouAttack",

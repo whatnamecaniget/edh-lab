@@ -7,12 +7,14 @@ import type { GameState, Intent } from "../../../src/engine/index.ts";
 import * as engine from "../../../src/engine/index.ts";
 import {
   activate,
+  answer,
   answerEffect,
   attack,
   bf,
   board,
   cast,
   counters,
+  gy,
   hand,
   id,
   life,
@@ -22,6 +24,7 @@ import {
   settleTriggers,
   stackNames,
   submit,
+  tableCard,
   toStep,
   tryIntent,
 } from "./helpers.ts";
@@ -299,38 +302,67 @@ describe("T-183b legendary short names and eminence (CR 201.5, 903.3)", () => {
 });
 
 describe("T-183b attack triggers (CR 508.3, 506.5)", () => {
-  it("CR 508.3e: Horizon Explorer makes a Lander when its controller attacks a player, once per combat", () => {
+  it("CR 508.3e, 603.2c: Horizon Explorer makes a Lander for each player its controller attacks (seats 0 and 2)", () => {
+    for (const seat of [0, 2]) {
+      const seats = [R(), R(), R(), R()];
+      seats[seat] = G({ battlefield: ["Horizon Explorer", "Grizzly Bears", "Llanowar Elves"] });
+      const [p1, p2] = seat === 0 ? [1, 3] : [3, 1];
+      let s = board(seats);
+      s = toStep(s, "main", seat);
+      // two players attacked: two triggers (the card's ruling: once for each player you attack)
+      let two = attack(s, seat, [
+        ["Grizzly Bears", p1],
+        ["Llanowar Elves", p2],
+      ]);
+      two = settleTriggers(two);
+      expect(two.log.filter((e) => e.text === "Horizon Explorer triggers.")).toHaveLength(2);
+      expect(reminders(two)).toEqual([]);
+      // CR 614.12: "Lands you control enter untapped" can't change a Lander token entering: no manual window
+      two = resolveAll(two);
+      expect(bf(two, seat).filter((n) => n === "Lander")).toHaveLength(2);
+      expect(manuals(two)).toEqual([]);
+      // one player attacked by both creatures: one trigger
+      let one = attack(s, seat, [
+        ["Grizzly Bears", p1],
+        ["Llanowar Elves", p1],
+      ]);
+      one = resolveAll(settleTriggers(one));
+      expect(one.log.filter((e) => e.text === "Horizon Explorer triggers.")).toHaveLength(1);
+      expect(bf(one, seat).filter((n) => n === "Lander")).toHaveLength(1);
+    }
+  });
+
+  it("CR 508.3e: Horizon Explorer doesn't trigger when its controller attacks only a planeswalker", () => {
     let s = board([
-      G({ battlefield: ["Horizon Explorer", "Grizzly Bears", "Llanowar Elves"] }),
-      R(),
-      R(),
-      R(),
+      G({ battlefield: ["Horizon Explorer", "Grizzly Bears"] }),
+      R({ battlefield: ["Jace Beleren"] }),
     ]);
-    s = attack(s, 0, [
-      ["Grizzly Bears", 1],
-      ["Llanowar Elves", 2],
-    ]);
-    s = settleTriggers(s);
-    expect(s.log.filter((e) => e.text === "Horizon Explorer triggers.")).toHaveLength(1);
+    const jace = perm(s, 1, "Jace Beleren");
+    s = attack(s, 0, [["Grizzly Bears", { planeswalker: jace }]]);
+    s = resolveAll(settleTriggers(s));
+    expect(s.log.some((e) => e.text === "Horizon Explorer triggers.")).toBe(false);
     expect(reminders(s)).toEqual([]);
-    // CR 614.12: "Lands you control enter untapped" can't change a Lander token entering: no manual window
-    s = resolveAll(s);
-    expect(bf(s, 0).filter((n) => n === "Lander")).toHaveLength(1);
-    expect(manuals(s)).toEqual([]);
+    expect(bf(s, 0)).not.toContain("Lander");
   });
 
   it("CR 508.3e, 603.2: Horizon Explorer doesn't trigger, and no reminder opens, when another player attacks", () => {
-    for (const seat of [1, 2]) {
-      const seats = [G({ battlefield: ["Horizon Explorer"] }), R(), R(), R()];
+    for (const [owner, seat] of [
+      [0, 1],
+      [0, 2],
+      [2, 1],
+      [2, 3],
+    ] as const) {
+      const seats = [R(), R(), R(), R()];
+      seats[owner] = G({ battlefield: ["Horizon Explorer"] });
       seats[seat] = R({ battlefield: ["Raging Goblin"] });
       let s = board(seats);
       s = toStep(s, "main", seat);
-      s = attack(s, seat, [["Raging Goblin", 0]]);
+      s = attack(s, seat, [["Raging Goblin", owner]]);
       s = settleTriggers(s);
       expect(s.log.some((e) => e.text === "Horizon Explorer triggers.")).toBe(false);
       expect(reminders(s)).toEqual([]);
       s = resolveAll(s);
-      expect(bf(s, 0)).not.toContain("Lander");
+      expect(bf(s, owner)).not.toContain("Lander");
     }
   });
 
@@ -409,5 +441,156 @@ describe("T-183b attack triggers (CR 508.3, 506.5)", () => {
     s = resolveAll(s);
     expect(s.log.filter((e) => e.text === "Aurelia, the Law Above triggers.")).toHaveLength(1);
     expect(hand(s, 0).length).toBe(before + 1);
+  });
+});
+
+describe("T-183b review round 1: attack triggers per player, 'that much', the source's last known counters", () => {
+  /** Test-only: sets a permanent's counters of one kind. */
+  const setCounters = (s: GameState, cardId: number, kind: string, n: number): GameState => ({
+    ...s,
+    table: {
+      ...s.table,
+      players: s.table.players.map((p) => ({
+        ...p,
+        zones: {
+          ...p.zones,
+          battlefield: p.zones.battlefield.map((c) =>
+            c.id === cardId ? { ...c, counters: { ...c.counters, [kind]: n } } : c,
+          ),
+        },
+      })),
+    } as GameState["table"],
+  });
+
+  it("CR 508.3e, 603.2c: Seifer, Balamb Rival goads a creature of each player attacked; 'that player' is that player", () => {
+    let s = board([
+      G({ battlefield: ["Seifer, Balamb Rival", "Grizzly Bears", "Llanowar Elves"] }),
+      R({ battlefield: ["Raging Goblin"] }),
+      R({ battlefield: ["Raging Goblin"] }),
+      R({ battlefield: ["Raging Goblin"] }),
+    ]);
+    s = attack(s, 0, [
+      ["Grizzly Bears", 1],
+      ["Llanowar Elves", 3],
+    ]);
+    const seen: number[][] = [];
+    for (let i = 0; i < 10; i++) {
+      const d = s.decisions[0];
+      if (!d) break;
+      if (d.kind === "orderTriggers") s = answer(s, d, { order: d.triggers.map((t) => t.id) });
+      else if (d.kind === "triggerTargets") {
+        const spec = d.specs[0];
+        const owners = (spec?.candidates ?? []).map((c) =>
+          "card" in c ? (tableCard(s, c.card)?.controller ?? -1) : -1,
+        );
+        seen.push([...new Set(owners)]);
+        s = answer(s, d, { targets: { [spec?.id ?? "t0"]: spec?.candidates.slice(0, 1) ?? [] } });
+      } else break;
+    }
+    expect(s.log.filter((e) => e.text === "Seifer, Balamb Rival triggers.")).toHaveLength(2);
+    expect(seen.map((o) => o.join(",")).sort()).toEqual(["1", "3"]);
+  });
+
+  it("CR 508.3d, 608.2c: Amazing Alliance gains 1 life for one legendary attacker (seats 0 and 2)", () => {
+    for (const seat of [0, 2]) {
+      const seats = [R(), R(), R(), R()];
+      seats[seat] = G({ commanderOnBattlefield: true, battlefield: ["Amazing Alliance", "Grizzly Bears"] });
+      let s = board(seats);
+      s = toStep(s, "main", seat);
+      s = attack(s, seat, [
+        ["Sigarda, Host of Herons", (seat + 1) % 4],
+        ["Grizzly Bears", (seat + 1) % 4],
+      ]);
+      s = resolveAll(settleTriggers(s));
+      expect(s.log.filter((e) => e.text === "Amazing Alliance triggers.")).toHaveLength(1);
+      expect(life(s, seat)).toBe(41);
+      expect(manuals(s)).toEqual([]);
+    }
+  });
+
+  it("CR 608.2h: Culling Dais sacrificed with 3 charge counters draws 3", () => {
+    let s = board([G({ battlefield: ["Culling Dais", "Forest"] }), R()]);
+    s = setCounters(s, perm(s, 0, "Culling Dais"), "charge", 3);
+    const before = hand(s, 0).length;
+    s = activate(s, 0, "Culling Dais", 1);
+    s = drain(s);
+    expect(gy(s, 0)).toContain("Culling Dais");
+    expect(hand(s, 0).length).toBe(before + 3);
+    expect(manuals(s)).toEqual([]);
+  });
+
+  it("CR 608.2h: Culling Dais whose last known counters weren't kept resolves by hand, never as 0", () => {
+    let s = board([G({ battlefield: ["Culling Dais", "Forest"], autoPass: false }), R()]);
+    s = setCounters(s, perm(s, 0, "Culling Dais"), "charge", 3);
+    const before = hand(s, 0).length;
+    s = activate(s, 0, "Culling Dais", 1);
+    expect(stackNames(s)).toHaveLength(1);
+    // a state saved before GameState.lastKnown existed
+    s = { ...s, lastKnown: undefined };
+    s = resolveAll(s);
+    expect(manuals(s)).toHaveLength(1);
+    expect(hand(s, 0).length).toBe(before);
+  });
+
+  it("CR 608.2h, 603.10a: Private Research with 2 page counters draws 2 when the enchanted creature dies", () => {
+    let s = board([
+      {
+        commander: "Krenko, Mob Boss",
+        basic: "Mountain",
+        hand: ["Lightning Bolt"],
+        battlefield: ["Grizzly Bears", "Private Research", "Mountain"],
+        attach: [["Private Research", "Grizzly Bears"]],
+      },
+      R(),
+    ]);
+    s = setCounters(s, perm(s, 0, "Private Research"), "page", 2);
+    // Lightning Bolt leaves the hand
+    const before = hand(s, 0).length - 1;
+    s = cast(s, 0, "Lightning Bolt", { targets: { t0: [{ card: perm(s, 0, "Grizzly Bears") }] } });
+    s = drain(s);
+    expect(gy(s, 0)).toEqual(expect.arrayContaining(["Grizzly Bears", "Private Research"]));
+    expect(s.log.filter((e) => e.text === "Private Research triggers.")).toHaveLength(1);
+    expect(hand(s, 0).length).toBe(before + 2);
+    expect(manuals(s)).toEqual([]);
+  });
+
+  it("CR 608.2h: Icatian Moneychanger sacrificed with 3 credit counters gains 3 life", () => {
+    let s = board([
+      {
+        commander: "Sigarda, Host of Herons",
+        basic: "Plains",
+        battlefield: ["Icatian Moneychanger"],
+        autoPass: false,
+      },
+      R(),
+    ]);
+    s = toStep(s, "upkeep", 0);
+    s = drain(s);
+    expect(s.turn?.turn.step).toBe("upkeep");
+    s = setCounters(s, perm(s, 0, "Icatian Moneychanger"), "credit", 3);
+    s = activate(s, 0, "Icatian Moneychanger", 0);
+    s = drain(s);
+    expect(gy(s, 0)).toContain("Icatian Moneychanger");
+    expect(life(s, 0)).toBe(43);
+    expect(manuals(s)).toEqual([]);
+  });
+
+  it("CR 614.12: Horizon Explorer's 'Lands you control enter untapped' opens no window for an opponent's Rampant Growth", () => {
+    for (const [owner, caster] of [
+      [0, 2],
+      [2, 0],
+    ] as const) {
+      const seats = [R(), R(), R(), R()];
+      seats[owner] = G({ battlefield: ["Horizon Explorer"] });
+      seats[caster] = G({ hand: ["Rampant Growth"], battlefield: ["Forest", "Forest"] });
+      let s = board(seats);
+      s = toStep(s, "main", caster);
+      s = cast(s, caster, "Rampant Growth");
+      s = resolveAll(s);
+      const d = s.decisions[0];
+      if (d?.kind === "effect") s = answerEffect(s, d, { chosen: (d.prompt.candidates ?? []).slice(0, 1) });
+      expect(manuals(s).map((m) => (m.kind === "manual" ? m.text : ""))).toEqual([]);
+      expect(bf(s, caster).filter((n) => n === "Forest")).toHaveLength(3);
+    }
   });
 });

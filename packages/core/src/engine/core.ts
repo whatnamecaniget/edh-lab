@@ -323,8 +323,26 @@ export function attachmentsOf(table: TableState, id: number): number[] {
     .map((c) => c.id);
 }
 
+/**
+ * T-183b, CR 608.2h: remembers permanents as they last existed on the battlefield (GameState.lastKnown), and
+ * forgets those nothing on the stack or waiting to go there comes from any more.
+ */
+function rememberLeaving(c: Ctx, cards: readonly TableCard[]): void {
+  const t = c.g.turn;
+  const from = new Set<string>([
+    ...(t?.stack ?? []).map((o) => o.source),
+    ...(t?.pendingTriggers ?? []).map((p) => p.source),
+    ...Object.values(c.g.stack).map((d) => String(d.card)),
+  ]);
+  const kept: Record<string, TableCard> = {};
+  for (const [k, v] of Object.entries(c.g.lastKnown ?? {})) if (from.has(k)) kept[k] = v;
+  for (const card of cards) kept[String(card.id)] = card;
+  set(c, { lastKnown: kept });
+}
+
 function firedLeaving(c: Ctx, leaving: readonly Leaving[], to: TableZone, _firstId: number): void {
   const batch = leaving.map((l) => l.card);
+  rememberLeaving(c, batch);
   for (const { card, newId, creature, animations, attached } of leaving) {
     fireTriggers(c, {
       kind: "leaves",
