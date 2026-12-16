@@ -7,77 +7,77 @@ Generated 2026-12-16 by `pnpm --filter @edh-lab/core audit:cards` from the data 
 | Cards by EDHREC rank |  Cards | No Manual part | Share |
 | -------------------- | -----: | -------------: | ----: |
 | top 100              |    100 |             87 |   87% |
-| top 500              |    500 |            398 | 79.6% |
-| top 1,000            |  1,000 |            732 | 73.2% |
-| top 3,000            |  3,000 |          1,743 | 58.1% |
-| top 10,000           | 10,000 |          4,392 | 43.9% |
-| all                  | 32,654 |         15,046 | 46.1% |
+| top 500              |    500 |            400 |   80% |
+| top 1,000            |  1,000 |            733 | 73.3% |
+| top 3,000            |  3,000 |          1,749 | 58.3% |
+| top 10,000           | 10,000 |          4,423 | 44.2% |
+| all                  | 32,654 |         15,160 | 46.4% |
 
-Weighted by play (estimated decks: EDHREC's 500 most-played commanders, decks times inclusion): **65.9%** of card slots are cards with no Manual part. Parse failures: 0.
+Weighted by play (estimated decks: EDHREC's 500 most-played commanders, decks times inclusion): **66.2%** of card slots are cards with no Manual part. Parse failures: 0.
 
 | Ability kind | Abilities | With a Manual part | Fully parsed |
 | ------------ | --------: | -----------------: | -----------: |
 | Keyword      |    16,182 |                  0 |         100% |
-| Triggered    |    15,875 |              8,193 |        48.4% |
-| Activated    |    10,643 |              3,412 |        67.9% |
-| Spell        |     8,387 |              4,289 |        48.9% |
-| Static       |     8,278 |              4,784 |        42.2% |
-| Replacement  |     1,870 |                505 |          73% |
+| Triggered    |    15,875 |              8,031 |        49.4% |
+| Activated    |    10,643 |              3,402 |          68% |
+| Spell        |     8,387 |              4,288 |        48.9% |
+| Static       |     8,276 |              4,777 |        42.3% |
+| Replacement  |     1,872 |                505 |          73% |
 
 ## 2. How triggered abilities reach the runtime (Commander-legal)
 
 | Route                                                                            | Abilities |  Cards | Estimated decks |
 | -------------------------------------------------------------------------------- | --------: | -----: | --------------: |
-| event: parsed, triggered from an engine event                                    |    12,270 | 11,142 |     119,261,637 |
-| **words: condition not parsed, matched by its words (can ask the wrong player)** |     2,446 |  2,356 |      16,524,369 |
+| event: parsed, triggered from an engine event                                    |    12,469 | 11,307 |     120,569,848 |
+| **words: condition not parsed, matched by its words (can ask the wrong player)** |     2,247 |  2,177 |      15,062,357 |
 | reminder: parsed, no engine event, a reminder when an event plausibly fits       |       252 |    249 |       2,980,326 |
 | never: parsed, the runtime never triggers it                                     |       288 |    280 |       3,812,760 |
 | engine: Saga chapters (lore counters)                                            |       619 |    237 |       2,341,089 |
 
-### Most played cards with a word-matched trigger (top 40 of 2,446 abilities)
+### Most played cards with a word-matched trigger (top 40 of 2,247 abilities)
 
-| Card                               | Rank | Trigger                                                                                                                                                |
-| ---------------------------------- | ---: | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Mirkwood Bats                      |  233 | Whenever you create or sacrifice a token, each opponent loses 1 life.                                                                                  |
-| Orcish Bowmasters                  |  269 | When ~ enters and whenever an opponent draws a card except the first one they draw in each of their draw steps, ~ deals 1 damage to any target. Then a |
-| Goldspan Dragon                    |  361 | Whenever ~ attacks or becomes the target of a spell, create a Treasure token.                                                                          |
-| Kutzil, Malamet Exemplar           |  399 | Whenever one or more creatures you control each with power greater than its base power deals combat damage to a player, draw a card.                   |
-| Pact of Negation                   |  374 | At the beginning of your next upkeep, pay {3}{U}{U}. If you don't, you lose the game.                                                                  |
-| The Gitrog Monster                 |  907 | Whenever one or more land cards are put into your graveyard from anywhere, draw a card.                                                                |
-| Terrasymbiosis                     |  710 | Whenever you put one or more +1/+1 counters on a creature you control, you may draw that many cards. Do this only once each turn.                      |
-| Bloodchief Ascension               |  769 | Whenever a card is put into an opponent's graveyard from anywhere, if ~ has three or more quest counters on it, you may have that player lose 2 life.  |
-| Charismatic Conqueror              | 1081 | Whenever an artifact or creature an opponent controls enters untapped, they may tap that permanent. If they don't, you create a 1/1 white Vampire crea |
-| Hedge Shredder                     | 1281 | Whenever one or more land cards are put into your graveyard from your library, put them onto the battlefield tapped.                                   |
-| Exemplar of Light                  | 1069 | Whenever you put one or more +1/+1 counters on ~, draw a card. This ability triggers only once each turn.                                              |
-| Archfiend of Ifnir                 | 1259 | Whenever you cycle or discard another card, put a -1/-1 counter on each creature your opponents control.                                               |
-| Mesmeric Orb                       | 1099 | Whenever a permanent becomes untapped, that permanent's controller mills a card.                                                                       |
-| Curse of Opulence                  |  689 | Whenever enchanted player is attacked, create a Gold token. Each opponent attacking that player does the same.                                         |
-| Kaya's Ghostform                   |  767 | When enchanted permanent dies or is put into exile, return that card to the battlefield under your control.                                            |
-| Anim Pakal, Thousandth Moon        | 1134 | Whenever you attack with one or more non-Gnome creatures, put a +1/+1 counter on ~, then create X 1/1 colorless Gnome artifact creature tokens that ar |
-| Trouble in Pairs                   |  615 | Whenever an opponent attacks you with two or more creatures, draws their second card each turn, or casts their second spell each turn, you draw a card |
-| Mangara, the Diplomat              |  610 | Whenever an opponent attacks with creatures, if two or more of those creatures are attacking you and/or planeswalkers you control, draw a card.        |
-| Forsaken Monument                  |  841 | Whenever you tap a permanent for {C}, add an additional {C}.                                                                                           |
-| Insidious Roots                    | 1499 | Whenever one or more creature cards leave your graveyard, create a 0/1 green Plant creature token, then put a +1/+1 counter on each Plant you control. |
-| Kodama of the West Tree            |  890 | Whenever a modified creature you control deals combat damage to a player, search your library for a basic land card, put it onto the battlefield tappe |
-| Call of the Ring                   | 1437 | Whenever you choose a creature as your Ring-bearer, you may pay 2 life. If you do, draw a card.                                                        |
-| All Will Be One                    | 1375 | Whenever you put one or more counters on a permanent or player, ~ deals that much damage to target opponent, creature an opponent controls, or planesw |
-| Midnight Clock                     |  677 | When the twelfth hour counter is put on ~, shuffle your hand and graveyard into your library, then draw seven cards. Exile ~.                          |
-| Up the Beanstalk                   | 1163 | When ~ enters and whenever you cast a spell with mana value 5 or greater, draw a card.                                                                 |
-| Teval's Judgment                   | 1657 | Whenever one or more cards leave your graveyard, choose one that hasn't been chosen this turn — • Draw a card. • Create a Treasure token. • Create a 2 |
-| Kinnan, Bonder Prodigy             | 1370 | Whenever you tap a nonland permanent for mana, add one mana of any type that permanent produced.                                                       |
-| Colossal Grave-Reaver              | 1796 | Whenever one or more creature cards are put into your graveyard from your library, put one of them onto the battlefield.                               |
-| Mikaeus, the Unhallowed            | 1333 | Whenever a Human deals damage to you, destroy it.                                                                                                      |
-| Horizon Explorer                   | 1630 | Whenever you attack a player, create a Lander token.                                                                                                   |
-| Scrap Trawler                      |  904 | Whenever ~ dies or another artifact you control is put into a graveyard from the battlefield, return to your hand target artifact card in your graveya |
-| Rosie Cotton of South Lane         | 1298 | When Rosie Cotton enters, create a Food token.                                                                                                         |
-| Pollywog Prodigy                   | 1332 | Whenever an opponent casts a noncreature spell with mana value less than ~'s power, draw a card.                                                       |
-| Teval, the Balanced Scale          | 2557 | Whenever one or more cards leave your graveyard, create a 2/2 black Zombie Druid creature token.                                                       |
-| Magda, Brazen Outlaw               | 1209 | Whenever a Dwarf you control becomes tapped, create a Treasure token.                                                                                  |
-| Walk-In Closet // Forgotten Cellar | 1953 | When you unlock this door, you may cast spells from your graveyard this turn, and if a card would be put into your graveyard from anywhere this turn,  |
-| Full Throttle                      | 1260 | At the beginning of each combat this turn, untap all creatures that attacked this turn.                                                                |
-| Valgavoth, Harrower of Souls       | 2380 | Whenever an opponent loses life for the first time during each of their turns, put a +1/+1 counter on ~ and draw a card.                               |
-| Edgar Markov                       | 3213 | Whenever you cast another Vampire spell, if Edgar is in the command zone or on the battlefield, create a 1/1 black Vampire creature token.             |
-| Edgar Markov                       | 3213 | Whenever Edgar attacks, put a +1/+1 counter on each Vampire you control.                                                                               |
+| Card                                        | Rank | Trigger                                                                                                                                                |
+| ------------------------------------------- | ---: | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Mirkwood Bats                               |  233 | Whenever you create or sacrifice a token, each opponent loses 1 life.                                                                                  |
+| Orcish Bowmasters                           |  269 | When ~ enters and whenever an opponent draws a card except the first one they draw in each of their draw steps, ~ deals 1 damage to any target. Then a |
+| Goldspan Dragon                             |  361 | Whenever ~ attacks or becomes the target of a spell, create a Treasure token.                                                                          |
+| Kutzil, Malamet Exemplar                    |  399 | Whenever one or more creatures you control each with power greater than its base power deals combat damage to a player, draw a card.                   |
+| Pact of Negation                            |  374 | At the beginning of your next upkeep, pay {3}{U}{U}. If you don't, you lose the game.                                                                  |
+| The Gitrog Monster                          |  907 | Whenever one or more land cards are put into your graveyard from anywhere, draw a card.                                                                |
+| Terrasymbiosis                              |  710 | Whenever you put one or more +1/+1 counters on a creature you control, you may draw that many cards. Do this only once each turn.                      |
+| Bloodchief Ascension                        |  769 | Whenever a card is put into an opponent's graveyard from anywhere, if ~ has three or more quest counters on it, you may have that player lose 2 life.  |
+| Charismatic Conqueror                       | 1082 | Whenever an artifact or creature an opponent controls enters untapped, they may tap that permanent. If they don't, you create a 1/1 white Vampire crea |
+| Hedge Shredder                              | 1280 | Whenever one or more land cards are put into your graveyard from your library, put them onto the battlefield tapped.                                   |
+| Exemplar of Light                           | 1069 | Whenever you put one or more +1/+1 counters on ~, draw a card. This ability triggers only once each turn.                                              |
+| Archfiend of Ifnir                          | 1260 | Whenever you cycle or discard another card, put a -1/-1 counter on each creature your opponents control.                                               |
+| Mesmeric Orb                                | 1098 | Whenever a permanent becomes untapped, that permanent's controller mills a card.                                                                       |
+| Curse of Opulence                           |  689 | Whenever enchanted player is attacked, create a Gold token. Each opponent attacking that player does the same.                                         |
+| Kaya's Ghostform                            |  767 | When enchanted permanent dies or is put into exile, return that card to the battlefield under your control.                                            |
+| Mangara, the Diplomat                       |  610 | Whenever an opponent attacks with creatures, if two or more of those creatures are attacking you and/or planeswalkers you control, draw a card.        |
+| Forsaken Monument                           |  841 | Whenever you tap a permanent for {C}, add an additional {C}.                                                                                           |
+| Insidious Roots                             | 1499 | Whenever one or more creature cards leave your graveyard, create a 0/1 green Plant creature token, then put a +1/+1 counter on each Plant you control. |
+| Kodama of the West Tree                     |  891 | Whenever a modified creature you control deals combat damage to a player, search your library for a basic land card, put it onto the battlefield tappe |
+| Call of the Ring                            | 1438 | Whenever you choose a creature as your Ring-bearer, you may pay 2 life. If you do, draw a card.                                                        |
+| All Will Be One                             | 1376 | Whenever you put one or more counters on a permanent or player, ~ deals that much damage to target opponent, creature an opponent controls, or planesw |
+| Midnight Clock                              |  677 | When the twelfth hour counter is put on ~, shuffle your hand and graveyard into your library, then draw seven cards. Exile ~.                          |
+| Up the Beanstalk                            | 1163 | When ~ enters and whenever you cast a spell with mana value 5 or greater, draw a card.                                                                 |
+| Teval's Judgment                            | 1658 | Whenever one or more cards leave your graveyard, choose one that hasn't been chosen this turn — • Draw a card. • Create a Treasure token. • Create a 2 |
+| Kinnan, Bonder Prodigy                      | 1370 | Whenever you tap a nonland permanent for mana, add one mana of any type that permanent produced.                                                       |
+| Colossal Grave-Reaver                       | 1796 | Whenever one or more creature cards are put into your graveyard from your library, put one of them onto the battlefield.                               |
+| Mikaeus, the Unhallowed                     | 1333 | Whenever a Human deals damage to you, destroy it.                                                                                                      |
+| Scrap Trawler                               |  904 | Whenever ~ dies or another artifact you control is put into a graveyard from the battlefield, return to your hand target artifact card in your graveya |
+| Pollywog Prodigy                            | 1334 | Whenever an opponent casts a noncreature spell with mana value less than ~'s power, draw a card.                                                       |
+| Teval, the Balanced Scale                   | 2554 | Whenever one or more cards leave your graveyard, create a 2/2 black Zombie Druid creature token.                                                       |
+| Magda, Brazen Outlaw                        | 1209 | Whenever a Dwarf you control becomes tapped, create a Treasure token.                                                                                  |
+| Walk-In Closet // Forgotten Cellar          | 1953 | When you unlock this door, you may cast spells from your graveyard this turn, and if a card would be put into your graveyard from anywhere this turn,  |
+| Full Throttle                               | 1259 | At the beginning of each combat this turn, untap all creatures that attacked this turn.                                                                |
+| Valgavoth, Harrower of Souls                | 2385 | Whenever an opponent loses life for the first time during each of their turns, put a +1/+1 counter on ~ and draw a card.                               |
+| Baral, Chief of Compliance                  | 1362 | Whenever a spell or ability you control counters a spell, you may draw a card. If you do, discard a card.                                              |
+| Firebender Ascension                        | 2407 | Whenever a creature you control attacking causes a triggered ability of that creature to trigger, put a quest counter on ~. Then if it has four or mor |
+| Dour Port-Mage                              | 1576 | Whenever one or more other creatures you control leave the battlefield without dying, draw a card.                                                     |
+| Tergrid, God of Fright // Tergrid's Lantern | 1603 | Whenever an opponent sacrifices a nontoken permanent or discards a permanent card, you may put that card from a graveyard onto the battlefield under y |
+| Laelia, the Blade Reforged                  | 1356 | Whenever one or more cards are put into exile from your library and/or your graveyard, put a +1/+1 counter on ~.                                       |
+| Patrolling Peacemaker                       | 1889 | Whenever an opponent commits a crime, proliferate.                                                                                                     |
 
 ### Most played cards with a trigger that never triggers or only reminds (top 25)
 
@@ -85,29 +85,29 @@ Weighted by play (estimated decks: EDHREC's 500 most-played commanders, decks ti
 | -------------------------------------- | ---: | -------- | ------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | Black Market Connections               |  126 | never    | Step          | At the beginning of your first main phase, choose one or more — • Sell Contraband — Create a Treasure token. You lose 1  |
 | Professional Face-Breaker              |  200 | never    | DealsDamage   | Whenever one or more creatures you control deal combat damage to a player, create a Treasure token.                      |
-| Faerie Mastermind                      |  282 | never    | Draws         | Whenever an opponent draws their second card each turn, you draw a card.                                                 |
-| Gleaming Splendor                      | 1339 | never    | Draws         | Whenever an opponent draws their second card each turn, you create a Treasure token.                                     |
-| Ripples of Undeath                     |  533 | never    | Step          | At the beginning of your first main phase, mill three cards. Then you may pay {1} and 3 life. If you do, put a card from |
+| Faerie Mastermind                      |  281 | never    | Draws         | Whenever an opponent draws their second card each turn, you draw a card.                                                 |
+| Gleaming Splendor                      | 1328 | never    | Draws         | Whenever an opponent draws their second card each turn, you create a Treasure token.                                     |
+| Ripples of Undeath                     |  532 | never    | Step          | At the beginning of your first main phase, mill three cards. Then you may pay {1} and 3 life. If you do, put a card from |
 | Mayhem Devil                           |  569 | reminder | Sacrificed    | Whenever a player sacrifices a permanent, ~ deals 1 damage to any target.                                                |
 | Tireless Tracker                       |  669 | reminder | Sacrificed    | Whenever you sacrifice a Clue, put a +1/+1 counter on ~.                                                                 |
-| Thopter Spy Network                    |  921 | never    | DealsDamage   | Whenever one or more artifact creatures you control deal combat damage to a player, draw a card.                         |
+| Thopter Spy Network                    |  919 | never    | DealsDamage   | Whenever one or more artifact creatures you control deal combat damage to a player, draw a card.                         |
 | Brash Taunter                          |  836 | reminder | DealtDamage   | Whenever ~ is dealt damage, it deals that much damage to target opponent.                                                |
 | Black Market                           |  685 | never    | Step          | At the beginning of your first main phase, add {B} for each charge counter on ~.                                         |
 | Burgeoning                             |  900 | reminder | PlaysLand     | Whenever an opponent plays a land, you may put a land card from your hand onto the battlefield.                          |
 | Korvold, Fae-Cursed King               | 1801 | reminder | Sacrificed    | Whenever you sacrifice a permanent, put a +1/+1 counter on ~ and draw a card.                                            |
 | Grim Hireling                          |  922 | never    | DealsDamage   | Whenever one or more creatures you control deal combat damage to a player, create two Treasure tokens.                   |
 | Captain Lannery Storm                  | 1227 | reminder | Sacrificed    | Whenever you sacrifice a Treasure, ~ gets +1/+0 until end of turn.                                                       |
-| Apex Altisaur                          | 1508 | reminder | DealtDamage   | Whenever ~ is dealt damage, it fights up to one target creature you don't control.                                       |
+| Apex Altisaur                          | 1507 | reminder | DealtDamage   | Whenever ~ is dealt damage, it fights up to one target creature you don't control.                                       |
 | Nuka-Cola Vending Machine              | 1294 | reminder | Sacrificed    | Whenever you sacrifice a Food, create a tapped Treasure token.                                                           |
-| Shark Typhoon                          | 1222 | reminder | Cycled        | When you cycle ~, create an X/X blue Shark creature token with flying.                                                   |
+| Shark Typhoon                          | 1221 | reminder | Cycled        | When you cycle ~, create an X/X blue Shark creature token with flying.                                                   |
 | Mazirek, Kraul Death Priest            | 1540 | reminder | Sacrificed    | Whenever a player sacrifices another permanent, put a +1/+1 counter on each creature you control.                        |
 | Crime Novelist                         | 1384 | reminder | Sacrificed    | Whenever you sacrifice an artifact, put a +1/+1 counter on ~ and add {R}.                                                |
-| Rosie Cotton of South Lane             | 1298 | reminder | TokensCreated | Whenever you create a token, put a +1/+1 counter on target creature you control other than Rosie Cotton.                 |
-| Quartzwood Crasher                     | 2022 | never    | DealsDamage   | Whenever one or more creatures you control with trample deal combat damage to a player, create an X/X green Dinosaur Bea |
+| Rosie Cotton of South Lane             | 1298 | reminder | TokensCreated | Whenever you create a token, put a +1/+1 counter on target creature you control other than ~.                            |
+| Quartzwood Crasher                     | 2024 | never    | DealsDamage   | Whenever one or more creatures you control with trample deal combat damage to a player, create an X/X green Dinosaur Bea |
 | Juri, Master of the Revue              | 1847 | reminder | Sacrificed    | Whenever you sacrifice a permanent, put a +1/+1 counter on ~.                                                            |
 | Hulking Raptor                         | 1912 | never    | Step          | At the beginning of your first main phase, add {G}{G}.                                                                   |
 | Wrathful Raptors                       | 2663 | reminder | DealtDamage   | Whenever a Dinosaur you control is dealt damage, it deals that much damage to any target that isn't a Dinosaur.          |
-| Scheming Silvertongue // Sign in Blood | 3098 | never    | Step          | At the beginning of your second main phase, if you gained 2 or more life this turn, ~ becomes prepared.                  |
+| Scheming Silvertongue // Sign in Blood | 3090 | never    | Step          | At the beginning of your second main phase, if you gained 2 or more life this turn, ~ becomes prepared.                  |
 
 ## 3. Manual clause shapes (top 40 by estimated decks)
 
@@ -142,31 +142,31 @@ Weighted by play (estimated decks: EDHREC's 500 most-played commanders, decks ti
 |   544,945 |     1 | Until your next turn, your life total can't change and you gain protection from everything                     | Teferi's Protection      |
 |   513,570 |     1 | At the beginning of your next main phase, add an amount of {M} equal to that spell's mana value                | Mana Drain               |
 |   488,273 |     2 | play them this turn                                                                                            | Jeska's Will             |
-|   486,013 |    58 | Sacrifice it                                                                                                   | The Fire Crystal         |
+|   486,013 |    56 | Sacrifice it                                                                                                   | The Fire Crystal         |
 |   485,649 |     2 | For each color among permanents you control, add one mana of that color                                        | Bloom Tender             |
 |   477,219 |    16 | reveal it and put it into your hand                                                                            | Herald's Horn            |
 |   475,819 |     2 | You gain protection from everything until your next turn                                                       | The One Ring             |
 |   473,443 |     1 | • Add {M} for each card in target opponent's hand                                                              | Jeska's Will             |
 |   473,443 |     1 | • Exile the top three cards of your library                                                                    | Jeska's Will             |
 |   469,002 |     1 | You lose life equal to that permanent's mana value                                                             | Feed the Swarm           |
-|   457,448 |     1 | Put a burden counter on ~, then draw a card for each burden counter on ~                                       | The One Ring             |
-|   457,448 |     1 | You lose N life for each burden counter on ~                                                                   | The One Ring             |
 |   439,841 |     1 | Buy Information — Draw a card                                                                                  | Black Market Connections |
 |   439,841 |     1 | Hire a Mercenary — Create a N/N colorless Shapeshifter creature token with changeling                          | Black Market Connections |
+|   439,841 |     1 | Sell Contraband — Create a Treasure token                                                                      | Black Market Connections |
+|   439,774 |    81 | It's still a land                                                                                              | Destiny Spinner          |
 
 ## 4. Trigger audit: the oracle against the engine
 
-14,529 permanents with a triggered paragraph; the oracle (packages/core/src/audit/oracle.ts, independent of the parser) read 14,131 of 16,339 conditions. Each card sat in seat 0 and seat 2 of 124 recorded four-player games (every acting and active seat: land played, fetch land cracked, spells cast, cards drawn, life gained, creatures entering, dying, attacking, blocking, dealing combat damage, steps), and the effects runtime was asked for every recorded event: **16,323,482 comparisons** with a firm oracle verdict.
+14,529 permanents with a triggered paragraph; the oracle (packages/core/src/audit/oracle.ts, independent of the parser) read 14,131 of 16,339 conditions. Each card sat in seat 0 and seat 2 of 124 recorded four-player games (every acting and active seat: land played, fetch land cracked, spells cast, cards drawn, life gained, creatures entering, dying, attacking, blocking, dealing combat damage, steps), and the effects runtime was asked for every recorded event: **16,323,424 comparisons** with a firm oracle verdict.
 
 | Class         | Cards | Commander-legal | Scenarios | Meaning                                                                                   |
 | ------------- | ----: | --------------: | --------: | ----------------------------------------------------------------------------------------- |
 | fires-wrong   |     0 |               0 |         0 | triggers automatically although the condition is false (wrong player or event)            |
-| window-wrong  |   400 |             369 |    15,226 | a "check whether this triggers" window although the condition is false; bots carry it out |
+| window-wrong  |   346 |             316 |    14,164 | a "check whether this triggers" window although the condition is false; bots carry it out |
 | silent-wrong  |   179 |             165 |     1,596 | the condition is true and nothing happens (no trigger, no window)                         |
 | no-event      |    68 |              61 |       480 | the condition is true and the engine raises no event for it                               |
-| not-automated |   223 |             198 |     4,944 | the condition is true and only a reminder window opens (correct, by hand)                 |
+| not-automated |   182 |             158 |     4,328 | the condition is true and only a reminder window opens (correct, by hand)                 |
 
-Played out as whole games through submit with bots (human in seat 0 and in seat 2): 477 findings, 451 showed again; in 0 a bot carried out the window of a trigger that had not triggered.
+Played out as whole games through submit with bots (human in seat 0 and in seat 2): 451 findings, 425 showed again; in 0 a bot carried out the window of a trigger that had not triggered.
 
 ### window-wrong: top shapes
 
@@ -178,7 +178,6 @@ Played out as whole games through submit with bots (human in seat 0 and in seat 
 |     3 |     3 | 109,165 | Whenever a modified creature you control deals combat damage to a player  →  damage: reminder                                     | Kodama of the West Tree, SP//dr, Piloted by Peni, Araña, Heart of the Spider                                 |
 |     1 |     1 |  96,543 | Whenever an artifact or creature an opponent controls enters untapped  →  enters: reminder                                        | Charismatic Conqueror                                                                                        |
 |     3 |     3 |  81,535 | Whenever an opponent plays a land  →  enters: reminder                                                                            | Burgeoning, Dirtcowl Wurm, Hidden Stag                                                                       |
-|    11 |    11 |  76,995 | Whenever a creature attacks you or a planeswalker you control  →  attacks: reminder                                               | Revenge of Ravens, Sarkhan the Masterless, Marchesa's Decree, Thantis, the Warweaver                         |
 |     1 |     1 |  67,178 | Whenever you tap a nonland permanent for mana  →  tappedForMana: reminder                                                         | Kinnan, Bonder Prodigy                                                                                       |
 |     7 |     7 |  65,415 | Whenever you sacrifice a creature  →  leaves: reminder                                                                            | Riveteers Ascendancy, Dina, Essence Brewer, Smothering Abomination, Dragon Appeasement                       |
 |     1 |     1 |  62,690 | Whenever a player sacrifices another permanent  →  leaves: reminder                                                               | Mazirek, Kraul Death Priest                                                                                  |
@@ -189,7 +188,6 @@ Played out as whole games through submit with bots (human in seat 0 and in seat 
 |     1 |     1 |  50,069 | Whenever an opponent taps an artifact for mana  →  tappedForMana: reminder                                                        | Treasure Nabber                                                                                              |
 |     1 |     1 |  49,259 | Whenever you cast a legendary spell from your hand  →  cast: reminder                                                             | Jodah, the Unifier                                                                                           |
 |     1 |     1 |  47,912 | Whenever you cast a permanent spell with a mana cost that contains {X}  →  cast: reminder                                         | Unbound Flourishing                                                                                          |
-|    23 |    22 |  45,466 | Whenever ~ and at least two other creatures attack  →  attacks (itself): reminder                                                 | Frontline Medic, Legion Loyalist, Paladin Elizabeth Taggerdy, Sentinel Sarah Lyons                           |
 |     1 |     1 |  44,263 | When ~ enters and whenever a creature you control deals combat damage to a player  →  damage: reminder                            | Derevi, Empyrial Tactician                                                                                   |
 |     1 |     1 |  43,458 | Whenever an opponent sacrifices a nontoken permanent  →  leaves: reminder                                                         | It That Betrays                                                                                              |
 |     2 |     2 |  43,435 | Whenever one or more creatures deal combat damage to you  →  damage: reminder                                                     | Witch-king of Angmar, Starscream, Power Hungry // Starscream, Seeker Leader                                  |
@@ -197,6 +195,8 @@ Played out as whole games through submit with bots (human in seat 0 and in seat 
 |     1 |     1 |  41,593 | Whenever you sacrifice another nontoken permanent during your turn  →  leaves: reminder                                           | Szarel, Genesis Shepherd                                                                                     |
 |     1 |     1 |  41,376 | Whenever you cast a Xx creature spell from your graveyard  →  cast: reminder                                                      | Rivaz of the Claw                                                                                            |
 |     3 |     3 |  39,831 | Whenever a face-down creature you control enters  →  enters: reminder                                                             | They Came from the Pipes, Trail of Mystery, Kadena, Slinking Sorcerer                                        |
+|     2 |     2 |  37,656 | Whenever one or more creatures you control with counters on them deal combat damage to a player  →  damage: reminder              | Tidus, Yuna's Guardian, Fire Nation Salvagers                                                                |
+|     1 |     1 |  36,455 | Whenever you sacrifice an artifact or creature  →  leaves: reminder                                                               | Ravenous Squirrel                                                                                            |
 
 ### silent-wrong: top shapes
 
@@ -242,18 +242,18 @@ Played out as whole games through submit with bots (human in seat 0 and in seat 
 
 ### not-automated: top shapes
 
-| Cards | Legal |   Decks | Condition → event: engine                                                                                                         | Examples                                                                                           |
-| ----: | ----: | ------: | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-|     1 |     1 | 254,277 | When ~ enters and whenever an opponent draws a card except the first one they draw in each of their draw steps  →  draw: reminder | Orcish Bowmasters                                                                                  |
-|     1 |     1 | 205,067 | Whenever ~ attacks or becomes the target of a spell  →  attacks (itself): reminder                                                | Goldspan Dragon                                                                                    |
-|     3 |     3 | 187,424 | Whenever a player sacrifices a permanent  →  leaves: reminder                                                                     | Mayhem Devil, Carmen, Cruel Skymarcher, Merchant of Venom                                          |
-|     7 |     6 | 141,836 | Whenever you sacrifice a permanent  →  leaves: reminder                                                                           | Korvold, Fae-Cursed King, Juri, Master of the Revue, Havoc Jester, Blood Aspirant                  |
-|    10 |     9 | 137,437 | When ~ enters  →  enters (itself): reminder                                                                                       | Rosie Cotton of South Lane, Éomer, King of Rohan, Éowyn, Fearless Knight, Sharae of Numbing Depths |
-|     6 |     6 | 120,646 | Whenever a player taps a land for mana  →  tappedForMana: reminder                                                                | Manabarbs, Heartbeat of Spring, Mana Flare, Dictate of Karametra                                   |
-|    12 |    10 | 113,667 | When ~ enters and at the beginning of your upkeep  →  step: reminder                                                              | Deep Space 9, Gathering Stone, Minsc & Boo, Timeless Heroes, Grell Philosopher                     |
-|     3 |     3 | 106,902 | Whenever you sacrifice a land  →  leaves: reminder                                                                                | Hearthhull, the Worldseed, Baloth Prime, Scouring Swarm                                            |
-|     5 |     5 | 103,107 | When ~ dies or is put into exile from the battlefield  →  leaves (itself): reminder                                               | Ilharg, the Raze-Boar, God-Eternal Oketra, God-Eternal Bontu, God-Eternal Rhonas                   |
-|     3 |     3 |  88,712 | When ~ enters and whenever you cast a spell with mana value N or greater  →  enters (itself): reminder                            | Up the Beanstalk, Brinelin, the Moon Kraken, Flaring Cinder                                        |
+| Cards | Legal |   Decks | Condition → event: engine                                                                                                         | Examples                                                                          |
+| ----: | ----: | ------: | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+|     1 |     1 | 254,277 | When ~ enters and whenever an opponent draws a card except the first one they draw in each of their draw steps  →  draw: reminder | Orcish Bowmasters                                                                 |
+|     1 |     1 | 205,067 | Whenever ~ attacks or becomes the target of a spell  →  attacks (itself): reminder                                                | Goldspan Dragon                                                                   |
+|     3 |     3 | 187,424 | Whenever a player sacrifices a permanent  →  leaves: reminder                                                                     | Mayhem Devil, Carmen, Cruel Skymarcher, Merchant of Venom                         |
+|     7 |     6 | 141,836 | Whenever you sacrifice a permanent  →  leaves: reminder                                                                           | Korvold, Fae-Cursed King, Juri, Master of the Revue, Havoc Jester, Blood Aspirant |
+|     6 |     6 | 120,646 | Whenever a player taps a land for mana  →  tappedForMana: reminder                                                                | Manabarbs, Heartbeat of Spring, Mana Flare, Dictate of Karametra                  |
+|    12 |    10 | 113,667 | When ~ enters and at the beginning of your upkeep  →  step: reminder                                                              | Deep Space 9, Gathering Stone, Minsc & Boo, Timeless Heroes, Grell Philosopher    |
+|     3 |     3 | 106,902 | Whenever you sacrifice a land  →  leaves: reminder                                                                                | Hearthhull, the Worldseed, Baloth Prime, Scouring Swarm                           |
+|     5 |     5 | 103,107 | When ~ dies or is put into exile from the battlefield  →  leaves (itself): reminder                                               | Ilharg, the Raze-Boar, God-Eternal Oketra, God-Eternal Bontu, God-Eternal Rhonas  |
+|     3 |     3 |  88,712 | When ~ enters and whenever you cast a spell with mana value N or greater  →  enters (itself): reminder                            | Up the Beanstalk, Brinelin, the Moon Kraken, Flaring Cinder                       |
+|     2 |     2 |  81,535 | Whenever an opponent plays a land  →  enters: reminder                                                                            | Burgeoning, Dirtcowl Wurm                                                         |
 
 ## 5. Static abilities with a controller
 
@@ -273,10 +273,10 @@ The nightly run fails when a card has a finding of a class it isn't filed under 
 | Class                                         | Cards filed |
 | --------------------------------------------- | ----------: |
 | fires-wrong                                   |           0 |
-| window-wrong                                  |         400 |
+| window-wrong                                  |         346 |
 | silent-wrong                                  |         179 |
 | no-event                                      |          68 |
 | anthem-wrong-player                           |           0 |
 | anthem-not-applied                            |           0 |
 | claims-triggers-wrong                         |           0 |
-| word-matched fallback (Commander-legal cards) |        2356 |
+| word-matched fallback (Commander-legal cards) |        2177 |
