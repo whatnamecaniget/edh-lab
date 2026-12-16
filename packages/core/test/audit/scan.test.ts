@@ -1,7 +1,14 @@
 /** T-196a: the card scan (parser routes of triggered abilities, popularity weights) and the baseline check. */
 import { describe, expect, it } from "vitest";
 import type { CardAudit } from "../../src/audit/audit.ts";
-import { checkBaseline, foldCondition, renderReport, summariseAudit } from "../../src/audit/report.ts";
+import {
+  baselineOf,
+  checkBaseline,
+  foldCondition,
+  renderReport,
+  shortId,
+  summariseAudit,
+} from "../../src/audit/report.ts";
 import { deckWeights, scanCard, summarise } from "../../src/audit/scan.ts";
 import { CARDS, card } from "./helpers.ts";
 
@@ -82,23 +89,34 @@ describe("audit report", () => {
   const info = () => ({ legal: true, rank: 100, decks: 50 });
   const scan = summarise(CARDS.map((c) => scanCard(c)));
 
-  it("CR 603.2: the nightly check fails when a mismatch class or the word-matched fallback grows, not when they shrink", () => {
+  it("CR 603.2: the nightly check fails on any card that isn't filed under its class, even when the class shrank", () => {
     const audit = summariseAudit([finding("window-wrong")], [], info);
     expect(audit.classes["window-wrong"]).toEqual({ cards: 1, legal: 1, scenarios: 3 });
     expect(audit.played).toEqual({ findings: 1, confirmed: 1, botActed: 1 });
+    const suki = shortId(card("Suki, Courageous Rescuer").oid);
+    expect(suki).toMatch(/^[0-9a-f]{10}$/);
+    expect(audit.cards["window-wrong"]).toEqual([{ id: suki, name: "Suki, Courageous Rescuer" }]);
+    const base = baselineOf(scan, audit);
+    expect(base.mismatch["window-wrong"]).toEqual([suki]);
+    expect(checkBaseline(base, scan, audit)).toEqual({ failures: [], lower: [] });
+    // Five other cards of the class were fixed and Suki is new: a count would pass, the ids don't.
+    const others = {
+      ...base,
+      mismatch: { "window-wrong": ["0000000001", "0000000002", "0000000003", "0000000004", "0000000005"] },
+    };
+    const hidden = checkBaseline(others, scan, audit);
+    expect(hidden.failures).toHaveLength(1);
+    expect(hidden.failures[0]).toMatch(/^window-wrong: 1 card\(s\) not filed.*Suki, Courageous Rescuer/);
+    expect(hidden.lower[0]).toMatch(/^window-wrong: 5 filed card\(s\) no longer show/);
+    // Filed under another class is not filed.
+    const wrong = summariseAudit([finding("fires-wrong")], [], info);
+    expect(checkBaseline(base, scan, wrong).failures[0]).toMatch(/^fires-wrong: 1 card\(s\) not filed/);
+    // The word-matched fallback is held by its count.
     const words = scan.routes.words.cards;
-    const base = { note: "", mismatch: { "window-wrong": 1 }, fallbackCommanderLegal: words };
-    expect(checkBaseline(base, scan, audit).failures).toEqual([]);
-    expect(checkBaseline({ ...base, mismatch: {} }, scan, audit).failures).toHaveLength(1);
     expect(checkBaseline({ ...base, fallbackCommanderLegal: words - 1 }, scan, audit).failures).toHaveLength(
       1,
     );
-    const better = checkBaseline({ ...base, mismatch: { "window-wrong": 5 } }, scan, audit);
-    expect(better.failures).toEqual([]);
-    expect(better.lower).toHaveLength(1);
-    // A new class of mistake is never covered by another class's baseline.
-    const wrong = summariseAudit([finding("fires-wrong")], [], info);
-    expect(checkBaseline(base, scan, wrong).failures[0]).toMatch(/^fires-wrong: 1 cards, 0 filed/);
+    expect(checkBaseline({ ...base, fallbackCommanderLegal: words + 1 }, scan, audit).lower).toHaveLength(1);
   });
 
   it("CR 603.1: findings group by the folded condition, and the report names classes, shapes and the baseline", () => {
@@ -114,7 +132,7 @@ describe("audit report", () => {
       scan,
       audit,
       seconds: 1,
-      baseline: { note: "", mismatch: { "window-wrong": 1 }, fallbackCommanderLegal: 0 },
+      baseline: { note: "", mismatch: { "window-wrong": ["0000000001"] }, fallbackCommanderLegal: 0 },
     });
     expect(md).toMatch(/\| window-wrong \| 1 \| 1 \| 3 \|/);
     expect(md).toMatch(

@@ -39,7 +39,12 @@ export interface AuditSummary {
   >;
   /** Findings played out as whole games with bots: how many showed again. */
   readonly played: { readonly findings: number; readonly confirmed: number; readonly botActed: number };
+  /** Per mismatch class: every card with a finding (short id and name), sorted by id. */
+  readonly cards: Readonly<Record<string, readonly { readonly id: string; readonly name: string }[]>>;
 }
+
+/** A card's id as the baseline keeps it: the first ten hex digits of its oracle id. */
+export const shortId = (oid: string): string => oid.replace(/-/g, "").slice(0, 10);
 
 const CLASSES: readonly FindingClass[] = [
   "fires-wrong",
@@ -96,6 +101,14 @@ export function summariseAudit(
   let played = 0;
   let confirmed = 0;
   let botActed = 0;
+  const cards: Record<string, { id: string; name: string }[]> = Object.fromEntries(
+    MISMATCH.map((c) => [c, []]),
+  );
+  const file = (cls: string, oid: string, name: string): void => {
+    const list = cards[cls];
+    const id = shortId(oid);
+    if (list && !list.some((x) => x.id === id)) list.push({ id, name });
+  };
   for (const a of audits) {
     const i = info(a.oid);
     const seen = new Set<FindingClass>();
@@ -104,6 +117,7 @@ export function summariseAudit(
       c.scenarios += f.count;
       if (!seen.has(f.cls)) {
         seen.add(f.cls);
+        file(f.cls, a.oid, a.card);
         c.cards++;
         if (i.legal) c.legal++;
       }
@@ -127,6 +141,7 @@ export function summariseAudit(
   for (const f of order) {
     if (counted.has(f.cls + f.oid)) continue;
     counted.add(f.cls + f.oid);
+    file(f.cls, f.oid, f.card);
     const c = st[f.cls];
     c.cards++;
     if (info(f.oid).legal) c.legal++;
@@ -157,27 +172,46 @@ export function summariseAudit(
       .filter((s, i, all) => all.slice(0, i).filter((x) => x.cls === s.cls).length < shapes),
     statics: st,
     played: { findings: played, confirmed, botActed },
+    cards: Object.fromEntries(
+      Object.entries(cards).map(([k, v]) => [
+        k,
+        [...v].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+      ]),
+    ),
   };
 }
 
-/** What the nightly run is held to: card counts per mismatch class that are filed gaps (docs/rules/engine-gaps.md). */
+/**
+ * What the nightly run is held to: per mismatch class, the cards that are filed gaps (docs/rules/engine-gaps.md),
+ * by short id. Ids, not counts: a card that newly goes wrong must not hide behind another one that got fixed.
+ */
 export interface Baseline {
   readonly note: string;
-  /** Cards (all, not only Commander-legal) with at least one finding of the class. */
-  readonly mismatch: Readonly<Record<string, number>>;
+  /** Short ids (shortId) of the cards with at least one finding of the class, sorted. */
+  readonly mismatch: Readonly<Record<string, readonly string[]>>;
   /** Commander-legal cards with a triggered ability whose condition is matched by words only. */
   readonly fallbackCommanderLegal: number;
 }
 
-export function counts(scan: ScanSummary, audit: AuditSummary): Baseline["mismatch"] & { fallback: number } {
+export function counts(scan: ScanSummary, audit: AuditSummary): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const c of MISMATCH)
-    out[c] =
-      c in audit.classes ? audit.classes[c as FindingClass].cards : audit.statics[c as StaticClass].cards;
+  for (const c of MISMATCH) out[c] = audit.cards[c]?.length ?? 0;
   return { ...out, fallback: scan.routes.words.cards };
 }
 
-/** Problems against the baseline (empty: the run passes) and the classes whose baseline can be lowered. */
+/** The baseline this run would file. */
+export function baselineOf(scan: ScanSummary, audit: AuditSummary): Baseline {
+  return {
+    note: "Cards per mismatch class that are filed gaps in docs/rules/engine-gaps.md (T-196a), by the first ten hex digits of their oracle id. The nightly audit fails on any card that isn't filed here; remove ids as gaps are fixed (--update-baseline), never add one without filing the gap.",
+    mismatch: Object.fromEntries(MISMATCH.map((c) => [c, (audit.cards[c] ?? []).map((x) => x.id)])),
+    fallbackCommanderLegal: scan.routes.words.cards,
+  };
+}
+
+/**
+ * Problems against the baseline (empty: the run passes) and what can be taken off it. A card with a finding of
+ * a class it isn't filed under fails the run, however many other cards of the class were fixed.
+ */
 export function checkBaseline(
   base: Baseline,
   scan: ScanSummary,
@@ -186,11 +220,23 @@ export function checkBaseline(
   const failures: string[] = [];
   const lower: string[] = [];
   for (const c of MISMATCH) {
-    const now =
-      c in audit.classes ? audit.classes[c as FindingClass].cards : audit.statics[c as StaticClass].cards;
-    const filed = base.mismatch[c] ?? 0;
-    if (now > filed) failures.push(`${c}: ${now} cards, ${filed} filed as known gaps (engine-gaps.md)`);
-    else if (now < filed) lower.push(`${c}: ${now} (baseline ${filed})`);
+    const now = audit.cards[c] ?? [];
+    const filed = new Set(base.mismatch[c] ?? []);
+    const fresh = now.filter((x) => !filed.has(x.id));
+    if (fresh.length > 0)
+      failures.push(
+        c +
+          ": " +
+          fresh.length +
+          " card(s) not filed as a known gap (engine-gaps.md): " +
+          fresh
+            .slice(0, 8)
+            .map((x) => x.name)
+            .join(", ") +
+          (fresh.length > 8 ? ", ..." : ""),
+      );
+    const gone = filed.size - (now.length - fresh.length);
+    if (gone > 0) lower.push(`${c}: ${gone} filed card(s) no longer show (${now.length} now)`);
   }
   const words = scan.routes.words.cards;
   if (words > base.fallbackCommanderLegal)
@@ -380,12 +426,12 @@ export function renderReport(r: ReportInput): string {
     L.push("## 6. Baseline");
     L.push("");
     L.push(
-      "The nightly run fails when a class has more cards than filed here (packages/core/src/audit/baseline.json; the gaps are in engine-gaps.md):",
+      "The nightly run fails when a card has a finding of a class it isn't filed under (packages/core/src/audit/baseline.json keeps the cards' ids per class; the gaps are in engine-gaps.md), or when the word-matched fallback grows:",
     );
     L.push("");
-    L.push("| Class | Filed |");
+    L.push("| Class | Cards filed |");
     L.push("| --- | ---: |");
-    for (const [k, v] of Object.entries(r.baseline.mismatch)) L.push(`| ${k} | ${v} |`);
+    for (const [k, v] of Object.entries(r.baseline.mismatch)) L.push(`| ${k} | ${v.length} |`);
     L.push(`| word-matched fallback (Commander-legal cards) | ${r.baseline.fallbackCommanderLegal} |`);
     L.push("");
   }

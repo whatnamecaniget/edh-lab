@@ -4,8 +4,8 @@
  * Scans every card with the effects parser, audits every permanent with a triggered ability against the oracle
  * (124 recorded four-player games, the card in seat 0 and in seat 2), plays the findings out as whole games with
  * bots, checks the static abilities that carry a controller, and writes coverage.json, audit.json and
- * coverage-report.md. With --check it exits 1 when a mismatch class has more cards than filed in baseline.json
- * or when more Commander-legal cards have a word-matched trigger than before.
+ * coverage-report.md. With --check it exits 1 when a card has a finding of a class it isn't filed under in
+ * baseline.json (card ids per class) or when more Commander-legal cards have a word-matched trigger than before.
  *
  * Options: --cards <file> (or EDH_DATA_DIR/cards.v2.json.gz), --edhrec <file> (EDH_DATA_DIR/edhrec.json.gz),
  * --out <dir> (audit-out), --report <file.md> (also write the summary there), --jobs <n> (worker threads),
@@ -24,7 +24,7 @@ import { decodeCards } from "../card-wire.ts";
 import type { CardAudit } from "./audit.ts";
 import { auditable, auditCard, confirm } from "./audit.ts";
 import type { Baseline, CardInfo } from "./report.ts";
-import { checkBaseline, counts, renderReport, summariseAudit } from "./report.ts";
+import { baselineOf, checkBaseline, counts, renderReport, summariseAudit } from "./report.ts";
 import { deckWeights, scanCard, summarise } from "./scan.ts";
 import type { StaticFinding } from "./statics.ts";
 import { auditStatics, staticsBoard, staticsCandidate } from "./statics.ts";
@@ -164,15 +164,8 @@ async function main(): Promise<void> {
   const here = dirname(fileURLToPath(import.meta.url));
   const baselinePath = join(here, "baseline.json");
   const now = counts(scan, audit);
-  if (flag("update-baseline")) {
-    const { fallback, ...mismatch } = now;
-    const next: Baseline = {
-      note: "Cards per mismatch class that are filed gaps in docs/rules/engine-gaps.md (T-196a). The nightly audit fails above these numbers; lower them as the gaps are fixed, never raise them without filing the gap.",
-      mismatch,
-      fallbackCommanderLegal: fallback,
-    };
-    writeFileSync(baselinePath, `${JSON.stringify(next, null, 2)}\n`);
-  }
+  if (flag("update-baseline") && sample === 1 && !only)
+    writeFileSync(baselinePath, `${JSON.stringify(baselineOf(scan, audit), null, 2)}\n`);
   const baseline = existsSync(baselinePath) ? (readJson(baselinePath) as Baseline) : undefined;
 
   const date = new Date().toISOString().slice(0, 10);
