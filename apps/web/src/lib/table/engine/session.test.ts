@@ -639,7 +639,8 @@ describe("lobby", () => {
 
 describe("relay budget (free relay: 500 MB a month)", () => {
   it("500 moves at a 4-seat table with 2 bots send under 5 MB from the host, as per-seat diffs", async () => {
-    const w = engineWorld({ seed: 9 });
+    // T-197: seed 9's game now ends after 430 moves (more triggers fire: main phases, sacrifices); 11 lasts 500.
+    const w = engineWorld({ seed: 11 });
     const { h, g } = await pod(w);
     let moves = 0;
     await play(
