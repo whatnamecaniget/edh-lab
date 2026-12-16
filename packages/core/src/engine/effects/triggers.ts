@@ -223,6 +223,31 @@ const TYPE_WORDS: Readonly<Record<string, string>> = {
  * object); unparsed ones by the words they use (whose permanents, which event, which objects). When the words
  * don't settle it, the static counts (a reminder rather than a wrong automatic result).
  */
+/** A static that only makes abilities trigger an additional time (CR 603.2d), never stops them. */
+function isDoubler(c: TriggerStatic): boolean {
+  const e = c.effect;
+  if (e.kind === "TriggerAdditional" || e.kind === "TriggerAdditionalFrom") return true;
+  return /\badditional time\b/i.test(c.text) && !/\b(?:don't|doesn't|can't|cannot)\b/i.test(c.text);
+}
+
+/**
+ * T-195 review: "of the chosen type / color" needs the choice made as the static's permanent entered; the engine
+ * doesn't always record it (Roaming Throne), and an unknown choice must not hide the static: without one, the
+ * filter is read without that part.
+ */
+function withoutUnknownChoice(world: () => fx.EffectWorld, f: fx.Filter, source: string): fx.Filter {
+  if (f.chosenType !== true && f.chosenColour !== true) return f;
+  let known: unknown;
+  try {
+    known = world().objects[source]?.chosen;
+  } catch {
+    known = undefined;
+  }
+  if (known !== undefined) return f;
+  const { chosenType: _t, chosenColour: _c, ...rest } = f;
+  return rest;
+}
+
 function checksFor(
   checks: readonly TriggerStatic[],
   src: Source,
@@ -239,10 +264,8 @@ function checksFor(
       if (e.source.kind === "Attached") return src.card.id === c.card.attachedTo;
       if (e.source.kind !== "All") return true;
       try {
-        return fx.matchesFilter(world(), src.self, e.source.filter, {
-          controller: owner,
-          source: String(c.card.id),
-        });
+        const f = withoutUnknownChoice(world, e.source.filter, String(c.card.id));
+        return fx.matchesFilter(world(), src.self, f, { controller: owner, source: String(c.card.id) });
       } catch {
         return true;
       }
@@ -253,7 +276,8 @@ function checksFor(
       if (kind !== wanted || (e.event === "Dies" && !(event.kind === "leaves" && event.dies))) return false;
       if (obj === null) return true;
       try {
-        return fx.matchesFilter(world(), { ...obj, zone: e.filter.zone }, e.filter, {
+        const f = withoutUnknownChoice(world, e.filter, String(c.card.id));
+        return fx.matchesFilter(world(), { ...obj, zone: f.zone }, f, {
           controller: owner,
           source: String(c.card.id),
         });
@@ -386,7 +410,13 @@ function manualPlausible(
     );
   if (turn && !turnFits(/opponent/.test(turn[1] as string) ? "opponent" : "you", me, active)) return false;
   const player = eventPlayer(event);
-  if (player !== null && event.kind !== "step") {
+  // The event's player is the one who acts (casts, draws, discards, searches, gains or loses life, controls what
+  // entered or left). Not combat damage, blocks or attacks: there "you" may be the one dealt damage or attacked
+  // ("Whenever you're dealt combat damage", Contested Game Ball). "You're" / "you are" never counts.
+  const acts = ["cast", "draw", "life", "discard", "search", "enters", "leaves", "tappedForMana"].includes(
+    event.kind,
+  );
+  if (player !== null && acts && !/^you(?:'re| are)\b/.test(t)) {
     const who = pid(player);
     if (/^you\b/.test(t) && who !== me) return false;
     if (/^(?:an opponent|each opponent|another player|one of your opponents)\b/.test(t) && who === me)
@@ -395,17 +425,27 @@ function manualPlausible(
   const withObject = event.kind === "enters" || event.kind === "leaves" || event.kind === "attacks";
   if (withObject && player !== null) {
     const owner = pid(player);
-    const mine = /\b(?:you control|under your control)\b/.test(t);
+    // Only the words that describe the event's object: the subject before the verb ("a creature you control
+    // attacks"), or "enters under your control". In "a creature attacks you or a planeswalker you control"
+    // (Revenge of Ravens) "you control" is about the planeswalker, not the attacker.
+    const verb = /\b(?:enters?|dies|die|leaves?|attacks?|is put|are put)\b/.exec(t);
+    const subject = verb ? t.slice(0, verb.index) : "";
+    const under = verb
+      ? /^(?:enters?|enter)(?: the battlefield)? under (your|an opponent's) control\b/.exec(
+          t.slice(verb.index),
+        )
+      : null;
+    const mine = /\byou control\b/.test(subject) || under?.[1] === "your";
     const theirs =
-      /\b(?:an opponent controls|your opponents control|you don't control|under an opponent's control)\b/.test(
-        t,
-      );
+      /\b(?:an opponent controls|your opponents control|you don't control)\b/.test(subject) ||
+      under?.[1] === "an opponent's";
     if (mine && !theirs && owner !== me) return false;
     if (theirs && !mine && owner === me) return false;
     const id = event.kind === "leaves" ? event.lki?.id : event.card;
     if (/^(?:another|one or more other)\b/.test(t) && id === src.card.id) return false;
     // "Whenever ~ and at least one other creature attack" (Sokka): about the source itself.
-    if (/^~ /.test(t) && id !== src.card.id) return false;
+    // Not "~ or another creature … enters" (Fecund Greenshell): there the other object may be the one that moves.
+    if (/^~ and (?:at least|another)\b/.test(t) && id !== src.card.id) return false;
     // "Whenever a permanent you control enters tapped" (Amulet of Vigor, Tiller Engine): not an untapped one.
     if (
       event.kind === "enters" &&
@@ -658,14 +698,12 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       // not another player's Lotus Cobra).
       const scoped =
         CHECKED.has(event.kind) && checks().length > 0 ? checksFor(checks(), src, W, eventObj(), event) : [];
-      if (scoped.length > 0) {
-        out.push(
-          reminder(
-            src,
-            data.oid,
-            `${scoped.map((c) => `${c.name}: "${c.text}"`).join("; ")} — check this trigger: ${a.text}`,
-          ),
-        );
+      const named = scoped.map((c) => `${c.name}: "${c.text}"`).join("; ");
+      // A static that only makes it trigger an additional time (CR 603.2d: Katara, the Fearless, Roaming Throne,
+      // Panharmonicon): the trigger certainly triggered; it resolves as usual and only the extra copy is left to
+      // players. Anything else (Torpor Orb: it may not trigger at all) makes the whole trigger a reminder.
+      if (scoped.length > 0 && !scoped.every(isDoubler)) {
+        out.push(reminder(src, data.oid, `${named} — check this trigger: ${a.text}`));
         return;
       }
       const ctx: fx.EffectContext = {
@@ -702,6 +740,10 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
           ...(manual ? {} : { data: td }),
           ...(manaAbility ? { manaAbility: true } : {}),
         });
+      if (scoped.length > 0)
+        out.push(
+          reminder(src, data.oid, `${named} — this may trigger an additional time; check it: ${a.text}`),
+        );
     });
   };
   switch (event.kind) {

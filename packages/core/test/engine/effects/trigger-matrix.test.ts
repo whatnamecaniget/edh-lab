@@ -19,6 +19,8 @@ interface Who {
   readonly v: number;
 }
 type Outcome = 0 | 1 | "check";
+/** "maybe": the runtime can't prove it didn't trigger, so a reminder or nothing are both acceptable. */
+type Want = Outcome | "maybe";
 type On =
   | "enters"
   | "played"
@@ -38,7 +40,7 @@ interface Template {
   readonly self?: boolean;
   /** The parser is expected to leave the condition Manual (the reminder path). */
   readonly manual?: boolean;
-  readonly expect: (w: Who) => Outcome;
+  readonly expect: (w: Who) => Want;
 }
 
 const yes = (b: boolean): Outcome => (b ? 1 : 0);
@@ -186,6 +188,46 @@ const TEMPLATES: readonly Template[] = [
     text: "Whenever a creature you control deals combat damage to a player, you gain 1 life.",
     on: "damage",
     expect: (w) => yes(w.e === w.s),
+  },
+  // T-195 review: shapes a word check must not silence (CR 603.2): the other object, the attacked player, the
+  // player dealt damage; "~ and at least one other creature attack" is about the source itself.
+  {
+    text: "Whenever ~ or another creature you control with toughness greater than its power enters, you gain 1 life.",
+    on: "enters",
+    manual: true,
+    expect: (w) => check(w.e === w.s),
+  },
+  {
+    text: "Whenever ~ or another creature you control with toughness greater than its power enters, you gain 1 life.",
+    on: "enters",
+    self: true,
+    manual: true,
+    expect: (w) => check(w.e === w.s),
+  },
+  {
+    text: "Whenever a creature attacks you or a planeswalker you control, you gain 1 life.",
+    on: "attacks",
+    manual: true,
+    expect: (w) => (w.v === w.s ? "check" : "maybe"),
+  },
+  {
+    text: "Whenever you're dealt combat damage, you gain 1 life.",
+    on: "damage",
+    manual: true,
+    expect: (w) => (w.v === w.s ? "check" : "maybe"),
+  },
+  {
+    text: "Whenever ~ and at least one other creature attack, you gain 1 life.",
+    on: "attacks",
+    manual: true,
+    expect: () => 0,
+  },
+  {
+    text: "Whenever ~ and at least one other creature attack, you gain 1 life.",
+    on: "attacks",
+    self: true,
+    manual: true,
+    expect: (w) => check(w.e === w.s),
   },
   // unparsed conditions: a reminder only when the words the runtime can read allow it
   {
@@ -369,7 +411,8 @@ describe("T-195 trigger matrix: (trigger controller, event player, active player
             const want = t.expect({ s: sc, e, a, v });
             const g = got.get(`${NAMES[i]}@${sc}`);
             const have: Outcome = g?.outcome ?? 0;
-            if (have !== want || (g !== undefined && g.n !== 1))
+            const ok = want === "maybe" ? have !== 1 : have === want;
+            if (!ok || (g !== undefined && g.n !== 1))
               failures.push(`A=${a} E=${e} S=${sc}: "${t.text}" wanted ${want}, got ${have} x${g?.n ?? 0}`);
           }
         }
@@ -395,4 +438,92 @@ describe("T-195 trigger matrix: (trigger controller, event player, active player
       expect(failures).toEqual([]);
     },
   );
+});
+
+describe("T-195 guard: a word check silences only what it can prove; in doubt the reminder appears", () => {
+  const two = (a: string[], b: string[]) => {
+    const s = game([
+      {
+        name: "Ann",
+        commanders: [{ card: card("Krenko, Mob Boss") }],
+        cards: [...a, ...Array(99 - a.length).fill("Forest")].map((n) => ({ card: card(n) })),
+      },
+      {
+        name: "Ben",
+        commanders: [{ card: card("Krenko, Mob Boss") }],
+        cards: [...b, ...Array(99 - b.length).fill("Forest")].map((n) => ({ card: card(n) })),
+      },
+    ]);
+    return s;
+  };
+  const named = (s: GameState, event: TriggerEvent, name: string) =>
+    runtime
+      .triggersFor(s, event)
+      .filter((t) => t.name === name)
+      .map((t) => [t.controller, t.text.slice(0, 40)]);
+
+  it("CR 603.2: Fecund Greenshell reminds when another creature of its controller enters (Ornithopter), not an opponent's", () => {
+    let s = two(["Fecund Greenshell", "Ornithopter"], ["Ornithopter"]);
+    s = rig(s, 0, "battlefield", ["Fecund Greenshell"]);
+    s = rig(s, 0, "hand", ["Ornithopter"]);
+    s = rig(s, 1, "battlefield", ["Ornithopter"]);
+    s = toMainOf(s, 0);
+    const theirs = id(s, 1, "battlefield", "Ornithopter");
+    expect(
+      named(s, { kind: "enters", card: theirs, controller: 1, land: false }, "Fecund Greenshell"),
+    ).toEqual([]);
+    s = submit(s, 0, { type: "castSpell", card: id(s, 0, "hand", "Ornithopter") });
+    s = passUntil(s, (x) => (x.turn?.stack.length ?? 0) === 0 || x.decisions.length > 0);
+    expect(s.log.filter((e) => e.text === "Fecund Greenshell triggers.")).toHaveLength(1);
+    const d = s.decisions.find((x) => x.kind === "manual");
+    expect(d?.seat).toBe(0);
+    expect(d?.kind === "manual" && d.text).toMatch(/^Check whether this triggers \(Ornithopter entered/);
+  });
+
+  it("CR 603.2, 508.1b: Revenge of Ravens reminds when a creature attacks its controller", () => {
+    let s = two(["Grizzly Bears"], ["Revenge of Ravens"]);
+    s = rig(s, 0, "battlefield", ["Grizzly Bears"]);
+    s = rig(s, 1, "battlefield", ["Revenge of Ravens"]);
+    s = toMainOf(s, 0);
+    const bears = id(s, 0, "battlefield", "Grizzly Bears");
+    const got = named(s, { kind: "attacks", card: bears, controller: 0, defender: 1 }, "Revenge of Ravens");
+    expect(got.map(([c]) => c)).toEqual([1]);
+    expect(String(got[0]?.[1])).toMatch(/^Check whether this triggers/);
+  });
+
+  it("CR 603.2, 510.2: Contested Game Ball reminds when its controller is dealt combat damage", () => {
+    let s = two(["Grizzly Bears"], ["Contested Game Ball"]);
+    s = rig(s, 0, "battlefield", ["Grizzly Bears"]);
+    s = rig(s, 1, "battlefield", ["Contested Game Ball"]);
+    s = toMainOf(s, 0);
+    const bears = id(s, 0, "battlefield", "Grizzly Bears");
+    const hit: TriggerEvent = { kind: "combatDamage", source: bears, controller: 0, player: 1, amount: 2 };
+    expect(named(s, hit, "Contested Game Ball").map(([c]) => c)).toEqual([1]);
+  });
+
+  it("CR 603.2d: Roaming Throne with no recorded creature type still counts: its controller's Lotus Cobra resolves and the extra copy is a reminder; another player's Cobra is untouched", () => {
+    let s = two(["Roaming Throne", "Lotus Cobra", "Forest"], ["Lotus Cobra", "Forest"]);
+    s = rig(s, 0, "battlefield", ["Roaming Throne", "Lotus Cobra", "Forest"]);
+    s = rig(s, 1, "battlefield", ["Lotus Cobra", "Forest"]);
+    s = toMainOf(s, 0);
+    const mine = runtime.triggersFor(s, {
+      kind: "enters",
+      card: id(s, 0, "battlefield", "Forest"),
+      controller: 0,
+      land: false,
+    });
+    expect(mine.map((t) => [t.name, t.data !== undefined, /additional time/.test(t.text)])).toEqual([
+      ["Lotus Cobra", true, false],
+      ["Lotus Cobra", false, true],
+    ]);
+    const theirs = runtime.triggersFor(s, {
+      kind: "enters",
+      card: id(s, 1, "battlefield", "Forest"),
+      controller: 1,
+      land: false,
+    });
+    expect(theirs.map((t) => [t.name, t.controller, t.data !== undefined])).toEqual([
+      ["Lotus Cobra", 1, true],
+    ]);
+  });
 });

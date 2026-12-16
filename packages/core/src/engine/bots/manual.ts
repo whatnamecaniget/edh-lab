@@ -267,7 +267,11 @@ export interface ManualChoice {
 
 /** A runtime "check whether this triggers" / "check this trigger" reminder, not a trigger known to have triggered. */
 export function isReminder(text: string): boolean {
-  return /^Check whether this triggers\b/.test(text) || /— check this trigger: /.test(text);
+  return (
+    /^Check whether this triggers\b/.test(text) ||
+    /— check this trigger: /.test(text) ||
+    /— this may trigger an additional time; check it: /.test(text)
+  );
 }
 
 /** The next intent in an open manual window: the next table action of the plan, or done. */
