@@ -121,6 +121,8 @@ export function earthbendReturn(
 ): void {
   if (c.g.ruleMode === "off" || !c.g.turn || c.g.turn.gameOver) return;
   if (e.card <= 0 || !(e.to === "exile" || (e.to === "graveyard" && e.dies))) return;
+  // CR 800.4a: a card whose owner left the game is out of the game; nothing comes back.
+  if (e.lki && !isLiving(c.g, e.lki.owner)) return;
   const seats = [
     ...new Set(
       (animations ?? []).flatMap((a) =>
@@ -164,7 +166,11 @@ export function resolveEarthbendReturn(c: Ctx, d: StackDetail): boolean {
   const seat = typeof data.seat === "number" ? data.seat : d.controller;
   const w = locate(c.g.table, id);
   // CR 400.7: only the card that went there; if it moved on, it's a new object and stays where it is.
-  if ((w?.zone === "graveyard" || w?.zone === "exile") && isLiving(c.g, seat)) {
+  if (
+    (w?.zone === "graveyard" || w?.zone === "exile") &&
+    isLiving(c.g, seat) &&
+    isLiving(c.g, w.card.owner)
+  ) {
     const next = c.g.table.nextId;
     tbl(c, { type: "move", cards: [id], to: { zone: "battlefield", player: seat } }, seat);
     const back = locate(c.g.table, next);

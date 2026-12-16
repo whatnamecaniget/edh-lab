@@ -28,7 +28,8 @@ entries), `turn` (T-161 `TurnState`: steps, priority, passes, stack objects, wai
 (T-164 state until turn 1), `stack` (per stack object: card, controller, targets per spec, modes, X, kicks,
 payment record, from-zone, commander cast, how it resolves), `decisions` (queue: who must decide what),
 `combat` (attacks, blocks, first-strike dealers, pending division), `permanents` (engine facts the table
-can't hold: controller-since tick for summoning sickness, face up, marked damage, deathtouch), `pools`
+can't hold: controller-since tick for summoning sickness, face up, marked damage, deathtouch, and T-193
+`animations`: effects that made it a creature, see engine-effects.md), `pools`
 (floating mana, rules.mana pools), `autoPass`, `left` (who left and why, with CR), `result`, `log`
 (`GameEvent`: public text + CR number, last 300), `history`/`undoRequest`, `cards` (card data by oracle id,
 so the state is self-contained), `ruleMode`. Per-turn counters (lands played, spells cast, activations) live
@@ -75,6 +76,7 @@ capped. Every intent may carry `confirm: true` (assist mode).
 | `answerDecision {decision, answer}`                                                                                    | see Decisions                                                                                                                                                                                                          |
 | `manual {action: TableAction}`                                                                                         | raw T-141 action, only by the owner of an open manual window (or anyone in `off` mode)                                                                                                                                 |
 | `requestManual {reason?}`                                                                                              | the "resolve manually" button: a manual window for the priority holder, logged override; it reaches only the requester's own cards, life, counters, tokens and library (strict; assist: others need `confirm`)         |
+| `animate {card, power, toughness, haste?, counters?, until?, returns?}`                                                | T-193: "make it a creature" in a manual window (or `off` mode, own permanents): base P/T, haste, +1/+1 counters, until it leaves or end of turn, Earthbend's return; logged override (request windows: own permanents, assist: `confirm`)|
 | `concede`                                                                                                              | any time (CR 104.3a)                                                                                                                                                                                                   |
 | `requestUndo`, `answerUndo {accept}`, `cancelUndo`, `abstainUndo {seat}`                                               | all players still in the game must agree; the requester can cancel; the host records an abstention for a seat that can't answer (declines it)                                                                          |
 | `setAutoPass {on, stops?}`                                                                                             | per player; default on, with stop points (see Auto-pass)                                                                                                                                                               |

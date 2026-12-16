@@ -156,6 +156,18 @@ Engine hooks added (all additive): intent fields `castSpell.exile` and `castSpel
 | B   | The monarch leaving the game (CR 726.4): the active player doesn't become the monarch; the game goes on with no monarch |                 |
 | C   | Initiative, day/night, dungeons: no engine support (table actions only)                                                 |                 |
 
+### Animation, Earthbend, Waterbend, Airbend (T-193)
+
+| Pri | Gap                                                                                                                                                                                                                                                                   | Scenario / note       |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| C   | Earthbend X whose X the parser can't count (mana spent to cast, experience counters, twice the Foods), Earthbend in exhaust abilities, modes "choose up to X" and delayed ("when that creature dies this turn"): a manual window; "Make it a creature" there does it | `earthbend.test.ts`   |
+| C   | Other animate effects (Awaken, Nissa, Animate Land, "becomes an N/N … creature" from cards and their "until end of turn") aren't parsed: the manual window's "Make it a creature" sets them (logged override)                                                        | `earthbend.test.ts`   |
+| C   | Type and subtype changes other than "becomes a creature" ("That land becomes an Island", Kyoshi; "artifacts are lands", Toph the First Metalbender) are not modelled: by hand                                                                                        |                       |
+| C   | The table shows an animated permanent's power and toughness as base + counters; pumps and anthems on it are in the engine (combat, SBAs) but not on the chip                                                                                                       | web `animated.ts`     |
+| C   | Waterbend as a spell's additional cost ("As an additional cost to cast this spell, waterbend {5}"), in ward ("Ward—Waterbend {4}"), "unless you waterbend" and in exhaust abilities: a manual cost window; only activated abilities' "Waterbend {N}" is auto-paid  | `earthbend.test.ts`   |
+| C   | Airbend (CR 701.65a) isn't automated: the clause opens the manual window (exile by hand); casting the airbended card from exile for {2} is done in a requested manual window; "whenever you airbend" doesn't trigger from that                                       | `earthbend.test.ts`   |
+| C   | Avatar Aang's "if you've done all four this turn" is a confirmation; firebending (a keyword) fires no `bend` event                                                                                                                                                  |                       |
+
 ### Test-harness notes
 
 - Auto-pass resolves a stack where nobody has anything to do, so scenarios that watch intermediate states turn

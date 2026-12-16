@@ -72,6 +72,54 @@ A minimal continuous-effects pass, recomputed by the engine on every reconcile a
 Everything else stays Manual: conditional statics ("as long as"), layers 1-5 (copy, control, text, type changes),
 "can't block / can't be blocked" from other permanents, CantCast, attack taxes, additional land plays.
 
+## Animation effects and Earthbend (T-193)
+
+Owner playtest bug: an Earthbend ability couldn't be used: nothing turned a land into a 0/0 creature with haste
+that is still a land.
+
+- **Model** (`engine/animate.ts`, `cards.ts`): a permanent's record (`PermanentInfo.animations`) keeps the
+  effects that made it a creature: card types added (layer 4, CR 613.1d), base power and toughness set (layer
+  7b, 613.4b; the latest timestamp wins, 613.7), keywords gained (layer 6). `liveCharacteristics` applies them,
+  and combat, SBAs (a 0/0 with no counters dies, 704.5f), targeting, the effect world, mana sources (summoning
+  sickness applies to the new creature; haste removes it, 302.6, 702.10a) and leaves-the-battlefield look-back
+  (it dies as a creature, 603.10a) read it. Counters and pumps still add on top (7c). It isn't a copiable value
+  (707.2). The record goes with the object (400.7): bounced or blinked, it comes back a plain land. "Until end of
+  turn" ones end in cleanup (514.2). `GameView.animated` reports them (public) for the table.
+- **Earthbend N** (CR 701.66a): parsed as `Earthbend` with a "target land you control" slot (the targeting
+  parser reads "earthbend N" as that target); "that land" afterwards is the earthbended land. The interpreter
+  makes the land a 0/0 creature with haste in its world, then puts the N +1/+1 counters on it (so Hardened
+  Scales and Solid Ground apply, 614.1a), and returns the animation as an engine action. The runtime animates
+  the land before the counters are written to the table, logs it (701.66a) and fires `bend` (701.66b: "whenever
+  you earthbend" triggers as the delayed trigger is created).
+- **The delayed trigger** ("When that land dies or is put into exile, return it to the battlefield tapped under
+  your control", 603.7) is an engine trigger, whatever the runtime: a `leaves` event carries the animations the
+  permanent had; when it died (a creature put into a graveyard) or was exiled, a trigger for the earthbender goes
+  on the stack and returns that card (still the same object in that zone, 400.7) tapped under their control,
+  as a land only. Under Hushbringer-style statics it is a "check this trigger" reminder (as evoke's).
+- **By hand**: the manual window's "Make it a creature" (intent `animate`): base P/T, haste, +1/+1 counters,
+  until it leaves or until end of turn, and Earthbend's return. Awaken, Nissa, Animate Land and every Earthbend
+  the parser leaves Manual are never blocked. In a window the player asked for it reaches only their own
+  permanents (assist: `confirm`); with the rules off, their own permanents.
+- **Waterbend** (CR 701.67): an activated ability's "Waterbend {N}" cost is paid by auto-pay, which may tap
+  untapped artifacts and creatures you control for its generic mana (as improvise; 701.67a); with other mana in
+  the same cost the engine leaves the choice to a manual cost window (701.67b). Paying it fires `bend` (701.67c).
+  Waterbend as a spell's additional cost, in ward or "unless you waterbend" is by hand (engine-gaps.md).
+- **Airbend** (CR 701.65) isn't automated: the clause opens the manual window (exile it; casting it from exile
+  for {2} is done by hand). "Whenever you waterbend, earthbend, firebend, or airbend" (Avatar Aang) parses as a
+  `Bends` trigger.
+
+Cards (data branch, 37 with Earthbend): fully automated Earthbend clauses on Earthbending Lesson, Badgermole Cub,
+Badgermole, Toph the Blind Bandit, Bumi Unleashed, Bumi Eclectic Earthbender, Earth Village Ruffians, Earthbending
+Student, Earth Kingdom General, Solid Ground, Haru, Beifong's Bounty Hunters (X = that creature's power), Dai Li
+Agents (twice), Dai Li Indoctrination and Sandbenders' Storm (modes), Cracked Earth Technique, Rockalanche
+(X = Forests), The Boulder (X = creatures with power 4 or greater), Earthen Ally and Ba Sing Se (activated), Toph
+Hardheaded Teacher and Earth Rumble (the rest partly by hand), Earthshape, The Cave of Two Lovers and The Legend of
+Kyoshi (chapters; the Island part by hand), Earthbender Ascension, Toph the First Metalbender, Avatar Kyoshi
+(then untap that land), Aang at the Crossroads' back face. By hand (the manual action): Toph Greatest Earthbender
+(mana spent), Toph Earthbending Master (experience counters), Bumi's Feast Lecture (twice the Foods), Bumi King of
+Three Trials (modes up to X), Fatal Fissure (delayed), and the exhaust abilities (Rebellious Captives, Bitter
+Work). Tests: `test/engine/corpus/earthbend.test.ts` (25 scenarios through `submit()`, real cards).
+
 ## Engine hooks added (all additive)
 
 - `types.ts`: decision kind `effect` (`EffectPrompt`), answer `{ effect: EffectAnswer }`, `StackDetail.data`,

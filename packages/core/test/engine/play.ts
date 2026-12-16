@@ -21,6 +21,8 @@ export interface GameStats {
   /** Spells and abilities that resolved (CR 608), and how many of them needed a manual window (T-172). */
   resolutions: number;
   manualResolutions: number;
+  /** T-193: how many log events of each kind the game produced ("earthbend", "resolve" …). */
+  eventKinds: Record<string, number>;
 }
 
 /** Async only to yield to the test runner now and then (a long game would starve its RPC). */
@@ -45,6 +47,7 @@ export async function playGame(
   let refusals = 0;
   let manualWindows = 0;
   let resolutions = 0;
+  const eventKinds: Record<string, number> = {};
   const manualStacks = new Set<string>();
   const opts = runtime ? { runtime } : {};
   for (; steps < STEP_CAP; steps++) {
@@ -82,6 +85,7 @@ export async function playGame(
     if (res.state.decisions.some((d) => d.kind === "manual") && !s.decisions.some((d) => d.kind === "manual"))
       manualWindows++;
     resolutions += res.events.filter((e) => e.kind === "resolve").length;
+    for (const e of res.events) eventKinds[e.kind] = (eventKinds[e.kind] ?? 0) + 1;
     for (const d of res.state.decisions)
       if (d.kind === "manual" && d.reason === "resolve" && d.stack)
         manualStacks.add(`${d.stack}@${d.card?.id ?? 0}`);
@@ -111,5 +115,6 @@ export async function playGame(
     manualWindows,
     resolutions,
     manualResolutions: manualStacks.size,
+    eventKinds,
   };
 }
