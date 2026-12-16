@@ -192,7 +192,17 @@ export type TriggerEvent =
       readonly lki?: TableCard;
     }
   /** Counters were put on a permanent, entering with them included (CR 122.6; T-182a). */
-  | { readonly kind: "counters"; readonly card: number; readonly counter: string; readonly amount: number }
+  | {
+      readonly kind: "counters";
+      readonly card: number;
+      readonly counter: string;
+      readonly amount: number;
+      /**
+       * T-197: the player who put them (CR 122.6a: a permanent entering with counters: its controller; an effect: its
+       * controller). Absent when they were put by hand in a manual window.
+       */
+      readonly player?: number;
+    }
   /**
    * T-193: a player earthbended (CR 701.66b: as the delayed trigger is created), waterbended (701.67c: paid a
    * waterbend cost) or airbended (701.65b).

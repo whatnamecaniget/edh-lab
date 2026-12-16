@@ -257,4 +257,82 @@ describe("T-197 'cast … from your hand' from the zone the spell was cast from 
     expect(closed).toEqual([]);
     expect(reminders(s)).toEqual([]);
   });
+
+  it("CR 205.3, 603.2: 'an instant, sorcery, or Wizard spell' (Windrider Wizard): a Bear spell doesn't remind, an instant does", () => {
+    closed.length = 0;
+    let s = board([
+      G({
+        hand: ["Grizzly Bears", "Lightning Bolt"],
+        battlefield: ["Windrider Wizard", "Forest", "Forest", "Forest", "Mountain"],
+      }),
+      R(),
+      R(),
+      R(),
+    ]);
+    s = drain(cast(s, 0, "Grizzly Bears"));
+    expect(closed).toEqual([]);
+    s = drain(cast(s, 0, "Lightning Bolt", { targets: { t0: [{ player: 1 }] } }));
+    expect(closed.length).toBe(1);
+  });
+});
+
+describe("T-197 counters put by a player (CR 122.6, 122.6a, 603.2)", () => {
+  it("CR 122.6, 603.2: Terrasymbiosis triggers when its controller puts +1/+1 counters on their creature (Battlegrowth)", () => {
+    closed.length = 0;
+    let s = board([
+      G({ hand: ["Battlegrowth"], battlefield: ["Terrasymbiosis", "Grizzly Bears", "Forest"] }),
+      R(),
+      R(),
+      R(),
+    ]);
+    s = drain(cast(s, 0, "Battlegrowth", { targets: { t0: [{ card: perm(s, 0, "Grizzly Bears") }] } }));
+    expect(triggered(s, "Terrasymbiosis")).toBe(1);
+    expect(closed).toEqual([]);
+  });
+
+  it("CR 122.6a, 603.2: a creature entering with counters: its controller put them (Hangarback Walker); not another player's", () => {
+    closed.length = 0;
+    const walker = (seat: number) =>
+      board(
+        [0, 1, 2, 3].map((i) =>
+          i === seat
+            ? G({
+                hand: ["Hangarback Walker"],
+                battlefield: ["Forest", "Forest", ...(i === 0 ? ["Terrasymbiosis"] : [])],
+              })
+            : i === 0
+              ? G({ battlefield: ["Terrasymbiosis"] })
+              : R(),
+        ),
+      );
+    let s = walker(0);
+    s = drain(cast(s, 0, "Hangarback Walker", { x: 1 }));
+    expect(triggered(s, "Terrasymbiosis")).toBe(1);
+    expect(closed).toEqual([]);
+    // Another player's creature with counters: not "you put" (seat 1 casts its own Walker).
+    s = walker(1);
+    s = toStep(s, "main", 1);
+    s = drain(cast(s, 1, "Hangarback Walker", { x: 1 }));
+    expect(bf(s, 1)).toContain("Hangarback Walker");
+    expect(triggered(s, "Terrasymbiosis")).toBe(0);
+    expect(closed).toEqual([]);
+  });
+
+  it("CR 122.6, 109.5: Generous Patron: counters you put on a creature you don't control", () => {
+    closed.length = 0;
+    let s = board([
+      G({
+        hand: ["Battlegrowth", "Battlegrowth"],
+        battlefield: ["Generous Patron", "Grizzly Bears", "Forest", "Forest"],
+      }),
+      R({ battlefield: ["Grizzly Bears"] }),
+      R(),
+      R(),
+    ]);
+    s = drain(cast(s, 0, "Battlegrowth", { targets: { t0: [{ card: perm(s, 0, "Grizzly Bears") }] } }));
+    expect(triggered(s, "Generous Patron")).toBe(0);
+    s = drain(cast(s, 0, "Battlegrowth", { targets: { t0: [{ card: perm(s, 1, "Grizzly Bears") }] } }));
+    expect(triggered(s, "Generous Patron")).toBe(1);
+    expect(closed).toEqual([]);
+  });
 });

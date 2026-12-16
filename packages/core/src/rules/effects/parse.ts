@@ -187,6 +187,23 @@ function parseActivated(costText: string, effectText: string): Ability {
 const BEND = "(?:waterbend|earthbend|firebend|airbend)";
 const BEND_LIST = new RegExp(`^(you ${BEND}(?:,? (?:or )?${BEND})+), (?!(?:or )?${BEND}\\b)([\\s\\S]+)$`);
 
+/**
+ * T-197: the chunk at `i` continues a comma list of the condition ("on a Goblin, Orc, or Army you control"): it
+ * starts with "or"/"and", or it is a short noun (no more than three words) and the next chunk starts with one.
+ */
+function inList(commas: readonly string[], i: number): boolean {
+  const here = commas[i] ?? "";
+  if (/^(?:or|and|and\/or) /.test(here))
+    return !/^(?:or|and|and\/or) (?:attacks|blocks|dies|enters|leaves|becomes|deals|is)\b/.test(here);
+  const next = commas[i + 1];
+  // A list of verbs ("~ attacks, blocks, or becomes the target …") is two events, not a noun list (T-203).
+  if (/^(?:attacks|blocks|dies|enters|leaves|becomes|deals|draws|casts|gains|loses|is|are)\b/.test(here))
+    return false;
+  return (
+    next !== undefined && /^(?:or|and|and\/or) /.test(next) && /^[A-Za-z'-]+(?: [A-Za-z'-]+){0,2}$/.test(here)
+  );
+}
+
 function parseTriggered(p: string): Ability | null {
   const m = /^(When|Whenever|At) ([\s\S]+)$/.exec(p);
   if (!m) return null;
@@ -201,6 +218,8 @@ function parseTriggered(p: string): Ability | null {
   }
   const commas = splitOutsideQuotes(body, ", ");
   for (let i = 1; i < commas.length; i++) {
+    // T-197: "a Goblin, Orc, or Army you control" is one list: a split inside it would read only its first item.
+    if (inList(commas, i)) continue;
     const cond = commas.slice(0, i).join(", ");
     const ctx = newCtx();
     const trigger = parseTriggerCondition(word, cond, ctx);
@@ -213,10 +232,13 @@ function parseTriggered(p: string): Ability | null {
     if (inner === null) continue;
     return buildTriggered(p, inner, commas.slice(i).join(", "), ctx2, turn.during);
   }
-  const first = commas[0] as string;
   if (commas.length < 2) return finish({ kind: "Static", effect: { kind: "Manual", text: p }, text: p });
+  // T-197: the unread condition keeps a whole comma list ("an instant, sorcery, or Wizard spell").
+  let end = 1;
+  while (end < commas.length - 1 && inList(commas, end)) end++;
+  const first = commas.slice(0, end).join(", ");
   const ctx = newCtx();
-  return buildTriggered(p, { kind: "Manual", text: `${word} ${first}` }, commas.slice(1).join(", "), ctx);
+  return buildTriggered(p, { kind: "Manual", text: `${word} ${first}` }, commas.slice(end).join(", "), ctx);
 }
 
 function buildTriggered(

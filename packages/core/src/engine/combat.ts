@@ -509,7 +509,8 @@ export function dealDamage(
       const target = locate(c.g.table, id)?.card;
       if (!target) continue;
       if (e.result === "-1/-1 counters")
-        tbl(c, { type: "counter", target: { card: id }, kind: "-1/-1", delta: e.dealt }, target.controller);
+        // T-197: the damage source's controller puts them (wither, infect: CR 702.80a, 702.90b, 122.6).
+        tbl(c, { type: "counter", target: { card: id }, kind: "-1/-1", delta: e.dealt }, src.controller);
       else {
         const rec = info(c.g, id);
         if (rec)

@@ -176,7 +176,16 @@ function tableEvents(
       if (typeof t?.card !== "number" || !(action.delta > 0) || !counter || PSEUDO_COUNTERS.has(counter))
         return [];
       if (locate(g.table, t.card)?.zone !== "battlefield") return [];
-      return [{ kind: "counters", card: t.card, counter, amount: action.delta }];
+      // T-197: the engine's actor put them; by hand, who did is unknown (CR 122.6a).
+      return [
+        {
+          kind: "counters",
+          card: t.card,
+          counter,
+          amount: action.delta,
+          ...(opts.byHand ? {} : { player: actor }),
+        },
+      ];
     }
     case "move": {
       if (!opts.discard || moveTo(action) !== "graveyard") return [];

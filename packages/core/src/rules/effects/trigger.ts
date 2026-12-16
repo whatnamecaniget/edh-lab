@@ -426,6 +426,13 @@ function parseWhen(raw: string, ctx: ParseCtx): Trigger | null {
     const subj = subject(m[2] as string, ctx);
     if (subj !== null) return { kind: "CountersPut", subject: subj, counter: m[1] as string };
   }
+  // T-197: "Whenever you put one or more +1/+1 counters on a creature you control" (Terrasymbiosis, CR 122.6a).
+  m = /^you put (?:one or more |a |an )?(?:(\+1\/\+1|-1\/-1|[a-z]+) )?counters? on (.+)$/.exec(cond);
+  if (m) {
+    const subj = subject(m[2] as string, ctx);
+    if (subj !== null)
+      return { kind: "CountersPut", subject: subj, ...(m[1] ? { counter: m[1] } : {}), by: "you" };
+  }
   return null;
 }
 

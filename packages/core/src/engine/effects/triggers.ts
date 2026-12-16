@@ -793,6 +793,9 @@ function actorOf(event: TriggerEvent): number | null {
     case "discard":
     case "search":
       return event.player;
+    // T-197: who put the counters (absent: put by hand, unknown).
+    case "counters":
+      return event.player ?? null;
     default:
       return null;
   }
@@ -1541,14 +1544,20 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
         consider(
           src,
           { triggerObject: obj.id, triggerPlayer: obj.controller, eventAmount: event.amount },
-          (t, a) =>
-            t.kind === "CountersPut" &&
-            (t.counter === undefined || t.counter === event.counter) &&
-            subjectFits(W(), t.subject, src, obj, src.card.id === event.card)
-              ? /\bone or more\b/i.test(a.text)
-                ? 1
-                : event.amount
-              : 0,
+          (t, a) => {
+            if (
+              t.kind !== "CountersPut" ||
+              (t.counter !== undefined && t.counter !== event.counter) ||
+              !subjectFits(W(), t.subject, src, obj, src.card.id === event.card)
+            )
+              return 0;
+            // T-197: "Whenever you put …": only the counters its controller put; put by hand: who did is unknown.
+            if (t.by === "you") {
+              if (event.player === undefined) return -1;
+              if (pid(event.player) !== src.self.controller) return 0;
+            }
+            return /\bone or more\b/i.test(a.text) ? 1 : event.amount;
+          },
         );
       break;
     }

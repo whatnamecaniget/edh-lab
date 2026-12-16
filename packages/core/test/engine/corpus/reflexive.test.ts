@@ -117,6 +117,8 @@ const SPLIT_TESTED: Readonly<Record<string, string>> = {
   "Generous Plunderer": "reflexive.test.ts",
   "Slinza, the Spiked Stampede": "reflexive.test.ts",
   Lithobraking: "reflexive.test.ts",
+  // T-197: its "you put a +1/+1 counter" trigger is read, so nothing unread watches the reflexive's counter
+  "Ant-Man, Colony Commander": "reflexive.test.ts",
   // T-198: paying life is charged by the engine (CR 119.4), so "When you do" is known exactly
   "Ambulatory Edifice": "resolution-costs.test.ts",
 };
@@ -729,7 +731,7 @@ describe("corpus: reflexive triggers that stay in the parent's manual window (CR
     expect(whenYouDo(s)).toBe(false);
   });
 
-  it("CR 603.12: Ant-Man, Colony Commander: its own unparsed counter trigger watches the reflexive's counter, so it is done by hand", () => {
+  it("CR 603.12, 122.6 (T-197): Ant-Man, Colony Commander: its counter trigger is read now, so the reflexive goes on the stack and the counter it puts makes an Insect", () => {
     let s = board([
       {
         commander: "Kodama of the East Tree",
@@ -739,11 +741,12 @@ describe("corpus: reflexive triggers that stay in the parent's manual window (CR
       },
       W(),
     ]);
+    const ant = perm(s, 0, "Ant-Man, Colony Commander");
     s = attack(s, 0, [["Ant-Man, Colony Commander", 1]]);
-    s = drive(s);
-    expect(reflexiveWindow(s)).toBe(true);
-    expect(whenYouDo(s)).toBe(false);
-    expect(counters(s, perm(s, 0, "Ant-Man, Colony Commander"))["+1/+1"]).toBeUndefined();
+    s = drive(s, { targets: (d) => every(d, [{ card: ant }]) });
+    expect(reflexiveWindow(s)).toBe(false);
+    expect(counters(s, ant)["+1/+1"]).toBe(1);
+    expect(bf(s, 0)).toContain("Insect");
   });
 
   it("CR 603.12: Icewrought Sentry: its own unparsed tap trigger watches the reflexive's tap, so it is done by hand", () => {
@@ -784,7 +787,6 @@ describe("corpus: reflexive triggers that stay in the parent's manual window (CR
     ["Shriek, Treblemaker", /CombatRestriction/],
     ["Smoke Bomb", /CombatRestriction/],
     ["Passenger Ferry", /CombatRestriction/],
-    ["Ant-Man, Colony Commander", /trigger the parser can't read/],
     ["Icewrought Sentry", /trigger the parser can't read/],
     ["Awaken the Honored Dead", /Saga chapter/],
   ])("CR 603.12: %s stays in the manual window (%s)", (name, reason) => {

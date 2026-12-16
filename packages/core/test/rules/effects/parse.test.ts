@@ -338,6 +338,37 @@ describe("triggered abilities", () => {
     ).toMatchObject({ kind: "Cast", from: "hand" });
   });
 
+  it("CR 122.6a (T-197): 'you put … counters on …' is read with the player who puts them; a comma list stays one condition", () => {
+    const t = (text: string, name = "Test Card") =>
+      (only(text, "Creature — Human Wizard", name) as { trigger: unknown }).trigger;
+    expect(
+      t(
+        "Whenever you put one or more +1/+1 counters on a creature you control, you may draw that many cards.",
+      ),
+    ).toMatchObject({ kind: "CountersPut", counter: "+1/+1", by: "you", subject: { kind: "Filter" } });
+    expect(
+      t("Whenever you put one or more counters on a creature you don't control, draw a card."),
+    ).toMatchObject({
+      kind: "CountersPut",
+      by: "you",
+    });
+    // CR 205.3: "a Goblin, Orc, or Army you control" is one subject, not "a Goblin" and an effect "Orc, or Army …"
+    expect(
+      t(
+        "Whenever you put one or more counters on a Goblin, Orc, or Army you control, The Great Goblin deals 2 damage to target opponent.",
+        "The Great Goblin",
+      ),
+    ).toMatchObject({
+      kind: "CountersPut",
+      subject: { kind: "Filter", filter: { subtypes: ["Goblin", "Orc", "Army"], controller: "you" } },
+    });
+    // An unread list keeps all its items for the reminder's words.
+    expect(t("Whenever you cast an instant, sorcery, or Wizard spell, you may draw a card.")).toEqual({
+      kind: "Manual",
+      text: "Whenever you cast an instant, sorcery, or Wizard spell",
+    });
+  });
+
   it("CR 508.3d, 508.3e, 506.5 (T-183b): who attacks, whom, with how many, alone, battalion", () => {
     const t = (text: string) => (only(text, "Creature — Cat") as { trigger: unknown }).trigger;
     expect(t("Whenever you attack a player, create a Lander token.")).toEqual({

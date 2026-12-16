@@ -704,7 +704,13 @@ export type Trigger =
   | { readonly kind: "LosesLife"; readonly player: "you" | "opponent" | "any" }
   | { readonly kind: "Sacrificed"; readonly subject: TriggerSubject }
   | { readonly kind: "BecomesTarget"; readonly subject: TriggerSubject }
-  | { readonly kind: "CountersPut"; readonly subject: TriggerSubject; readonly counter?: string }
+  | {
+      readonly kind: "CountersPut";
+      readonly subject: TriggerSubject;
+      readonly counter?: string;
+      /** T-197: "Whenever you put … counters on …" (Terrasymbiosis): only the counters this player puts (CR 122.6a). */
+      readonly by?: "you";
+    }
   /** Saga chapter abilities (CR 715.2). */
   | { readonly kind: "Chapter"; readonly chapters: readonly number[] }
   /** "Whenever ~ enters or attacks": any of these events. */

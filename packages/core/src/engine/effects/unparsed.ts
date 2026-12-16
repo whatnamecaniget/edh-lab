@@ -18,6 +18,14 @@
  * silenced only when every clause is shown not to match; a clause that may match, or one that can't be read,
  * keeps it.
  */
+import {
+  ARTIFACT_TYPES,
+  CREATURE_TYPES,
+  ENCHANTMENT_TYPES,
+  LAND_TYPES,
+  PLANESWALKER_TYPES,
+  SPELL_TYPES as SPELL_SUBTYPES,
+} from "../../rules/effects/subtypes.ts";
 import type { TriggerEvent } from "../runtime.ts";
 
 type Kind = TriggerEvent["kind"];
@@ -101,7 +109,8 @@ export function manualMatch(event: EventShape, text: string): boolean {
     case "tappedForMana":
       return /\bfor mana\b/.test(t);
     case "counters":
-      return /counters? (?:is|are) put\b/.test(t);
+      // T-197: "you put one or more counters on …" (the player who put them, CR 122.6a).
+      return /counters? (?:is|are) put\b|\bputs? (?:one or more |a |an )?(?:\S+ )?counters? on\b/.test(t);
     case "classLevel":
       return /becomes level\b/.test(t);
     case "bend":
@@ -245,6 +254,7 @@ const ACTS: Partial<Readonly<Record<Kind, RegExp>>> = {
   enters: /^plays?$/,
   attacks: /^attacks?$/,
   tappedForMana: /^taps?$/,
+  counters: /^puts?$/,
 };
 
 /** The verb whose subject is the event's object. */
@@ -388,21 +398,37 @@ function typesOf(phrase: string): string[] | null {
   return words.length > 0 && words.every((w) => CARD_TYPES.has(w)) ? words : null;
 }
 
-const SPELL_TYPES = new Set([
-  "artifact",
-  "battle",
-  "creature",
-  "enchantment",
-  "instant",
-  "kindred",
-  "land",
-  "planeswalker",
-  "sorcery",
-]);
+/** Words of a type line (CR 205): card types, supertypes and every subtype, lower case. */
+const TYPE_WORDS: ReadonlySet<string> = new Set(
+  [
+    [
+      "artifact",
+      "battle",
+      "creature",
+      "enchantment",
+      "instant",
+      "kindred",
+      "land",
+      "planeswalker",
+      "sorcery",
+    ],
+    ["legendary", "basic", "snow", "world"],
+    ...[
+      ARTIFACT_TYPES,
+      ENCHANTMENT_TYPES,
+      LAND_TYPES,
+      PLANESWALKER_TYPES,
+      SPELL_SUBTYPES,
+      CREATURE_TYPES,
+    ].map((s) => [...s]),
+  ]
+    .flat()
+    .map((w) => w.toLowerCase()),
+);
 
 /**
- * "casts a creature spell" / "an instant or sorcery spell" / "a noncreature spell": false when the spell is shown
- * not to fit; true when it fits or the words say more than card types ("a Dragon spell", "a multicolored …").
+ * "casts a creature spell" / "an instant, sorcery, or Wizard spell" / "a noncreature spell": false when the spell is
+ * shown not to fit; true when it fits or the words say more than type-line words ("a multicolored …", "historic").
  */
 function spellTypesFit(c: string, types: readonly string[]): boolean {
   const m = /\bcasts? (?:a|an|another) ([a-z ,]+?) spells?\b/.exec(c);
@@ -411,7 +437,7 @@ function spellTypesFit(c: string, types: readonly string[]): boolean {
   const read = alternatives.map((w) => {
     const not = /^non-?([a-z]+)$/.exec(w);
     const type = not ? (not[1] as string) : w;
-    return SPELL_TYPES.has(type) ? { type, not: not !== null } : null;
+    return TYPE_WORDS.has(type) ? { type, not: not !== null } : null;
   });
   if (read.some((r) => r === null)) return true;
   return read.some((r) => r !== null && types.includes(r.type) !== r.not);

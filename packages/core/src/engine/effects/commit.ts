@@ -150,7 +150,7 @@ export function commit(
   const discarded = new Map<number, number[]>();
   const tapped: number[] = [];
   const untapped: number[] = [];
-  const countersPut: { card: number; counter: string; amount: number }[] = [];
+  const countersPut: { card: number; counter: string; amount: number; player: number }[] = [];
   const now = turnNumber(g);
   let tokensMade = 0;
   const grouped = new Set<string>();
@@ -376,7 +376,8 @@ export function commit(
       if (delta !== 0) {
         const was = g;
         g = safeTable(kit, g, { type: "counter", target: { card: t }, kind: k, delta }, actor);
-        if (delta > 0 && g !== was) countersPut.push({ card: t, counter: k, amount: delta });
+        // T-197: the effect's controller puts them (CR 122.6).
+        if (delta > 0 && g !== was) countersPut.push({ card: t, counter: k, amount: delta, player: actor });
       }
     }
     const sameObject = before.objects[id] !== undefined;
