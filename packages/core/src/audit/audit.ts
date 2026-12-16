@@ -121,7 +121,8 @@ function withCardEvent(
   };
 }
 
-const REMINDER = /^(?:Check whether this triggers(?: \(up to \d+ times\))?: |.* — check this trigger: )/;
+/** A "check whether this triggers" or "check this trigger" reminder (whatever else the runtime writes around it). */
+const REMINDER = /^Check whether this triggers|— check this trigger: /;
 const squash = (text: string): string => text.toLowerCase().replace(/[^a-z0-9~]/g, "");
 
 interface Keys {
@@ -137,18 +138,22 @@ function sameStart(a: string, b: string): number {
 }
 
 /**
- * Which oracle ability an engine trigger instance belongs to (-1: none): the one whose condition its text starts
- * with (the parser and the oracle write the card's own name differently further on); of several, the closest.
+ * Which oracle ability an engine trigger instance belongs to (-1: none): the one whose condition stands first in
+ * its text (a reminder puts words of its own before the ability's text; an ability can quote another one further
+ * on); of several with the same condition (Palace Jailer's two "When ~ enters"), the one that goes on alike.
  */
 function abilityOf(face: { name: string; type: string }, keys: Keys, inst: TriggerInstance): number {
-  const k = squash(selfText(face.name, inst.text.replace(REMINDER, ""), /\bLegendary\b/.test(face.type)));
+  const k = squash(selfText(face.name, inst.text, /\bLegendary\b/.test(face.type)));
   let best = -1;
+  let at = Number.POSITIVE_INFINITY;
   let score = -1;
   keys.condition.forEach((c, i) => {
-    if (c.length === 0 || !k.startsWith(c)) return;
-    const s = sameStart(k, keys.sentence[i] as string);
-    if (s > score) {
+    const where = c.length === 0 ? -1 : k.indexOf(c);
+    if (where < 0 || where > at) return;
+    const s = sameStart(k.slice(where), keys.sentence[i] as string);
+    if (where < at || s > score) {
       best = i;
+      at = where;
       score = s;
     }
   });
