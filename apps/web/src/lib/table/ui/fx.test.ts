@@ -105,7 +105,7 @@ describe("what changed between two views, for the board's motion", () => {
     const before = view([{ battlefield: [card(3, "bear")] }]);
     const after = view([{ graveyard: [card(11, "bear")] }]);
     expect(kinds(diffViews(before, after), "leave")).toEqual([
-      { kind: "leave", card: 3, seat: 0, to: "graveyard" },
+      { kind: "leave", card: 3, seat: 0, owner: 0, to: "graveyard" },
     ]);
   });
 
@@ -113,8 +113,16 @@ describe("what changed between two views, for the board's motion", () => {
     const before = view([{ battlefield: [card(3, "bear"), card(4, "saproling", { token: true })] }]);
     const after = view([{ exile: [card(12, "bear")] }]);
     expect(kinds(diffViews(before, after), "leave")).toEqual([
-      { kind: "leave", card: 3, seat: 0, to: "exile" },
-      { kind: "leave", card: 4, seat: 0, to: "graveyard" },
+      { kind: "leave", card: 3, seat: 0, owner: 0, to: "exile" },
+      { kind: "leave", card: 4, seat: 0, owner: 0, to: "graveyard" },
+    ]);
+  });
+
+  it("CR 400.3: a permanent someone took from its owner leaves toward the owner's graveyard", () => {
+    const before = view([{ battlefield: [card(3, "bear", { owner: 1 })] }, {}]);
+    const after = view([{}, { graveyard: [card(11, "bear", { owner: 1, controller: 1 })] }]);
+    expect(kinds(diffViews(before, after), "leave")).toEqual([
+      { kind: "leave", card: 3, seat: 0, owner: 1, to: "graveyard" },
     ]);
   });
 

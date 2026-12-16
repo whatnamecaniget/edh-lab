@@ -16,7 +16,14 @@ export type FxEvent =
       /** The object it was a moment ago, when the viewer could see it (CR 400.7: a new zone, a new object). */
       from: { card: number; zone: Located["zone"] } | null;
     }
-  | { kind: "leave"; card: number; seat: number; to: Located["zone"] | null }
+  | {
+      kind: "leave";
+      card: number;
+      /** Whose battlefield it left, and whose card it is: it goes to its owner's zones (CR 400.3). */
+      seat: number;
+      owner: number;
+      to: Located["zone"] | null;
+    }
   | { kind: "damage"; card: number; amount: number }
   | { kind: "attack"; card: number }
   | { kind: "out"; seat: number }
@@ -70,6 +77,7 @@ export function diffViews(prev: GameView | null, next: GameView): FxEvent[] {
       kind: "leave",
       card: id,
       seat: l.seat,
+      owner: l.card.owner,
       to: went.get(id) ?? (l.card.token ? "graveyard" : null),
     });
   }

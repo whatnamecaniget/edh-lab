@@ -11,6 +11,7 @@ import {
   isSick,
   logPages,
   needsConfirm,
+  opponentRows,
   pileLands,
   pileLandsByName,
   pileTokens,
@@ -153,6 +154,56 @@ describe("battlefield rows", () => {
         .find((p) => p.items.length === 3)
         ?.items.map((i) => i.card.id),
     ).toEqual([1, 3, 5]);
+  });
+
+  it("CR 108.4: a permanent someone else controls never shares a pile with its neighbours", () => {
+    const stolen = { controller: 1 };
+    const rows = groupBattlefield(
+      [
+        card(1, "forest"),
+        card(2, "forest", stolen),
+        card(3, "forest"),
+        card(4, "goblin", { token: true }),
+        card(5, "goblin", { token: true, ...stolen }),
+        card(6, "goblin", { token: true }),
+      ],
+      lookup,
+    );
+    const ids = (piles: { items: { card: CardView }[] }[]) => piles.map((p) => p.items.map((i) => i.card.id));
+    expect(ids(pileLands(rows.lands))).toEqual([[1, 3], [2]]);
+    expect(ids(pileLandsByName(rows.lands))).toEqual([[1, 3], [2]]);
+    expect(ids(pileTokens(rows.creatures))).toEqual([[4, 6], [5]]);
+  });
+
+  it("CR 303.4: across the table an enchanted token stands alone next to its Aura; only the plain ones pile", () => {
+    // Soldier tokens made by hand: the card data does not know them, so they are not in the creature row.
+    const soldier = (id: number, over: Partial<CardView> = {}) =>
+      card(id, "token:Soldier", { token: true, ...over });
+    const rows = groupBattlefield(
+      [
+        card(1, "forest"),
+        soldier(2),
+        card(3, "rancor", { attachedTo: 2 }),
+        soldier(4),
+        soldier(5),
+        soldier(6, { counters: { "+1/+1": 1 } }),
+        soldier(7, { controller: 1 }),
+        card(8, "ring"),
+        card(9, "bear"),
+        card(10, "forest", { tapped: true }),
+      ],
+      lookup,
+    );
+    const loose = (c: CardView) => c.token && !c.face?.oracleId.startsWith("goblin");
+    const { front, back } = opponentRows(rows, { loose, apart: () => false });
+    expect(front.map((p) => p.items.map((i) => i.card.id))).toEqual([[9], [2], [3], [4, 5], [6], [7]]);
+    expect(back.map((p) => [p.items.map((i) => i.card.id), p.tapped])).toEqual([
+      [[1, 10], 1],
+      [[8], -1],
+    ]);
+    // What attacks (or can be chosen) comes first, with what is attached to it.
+    const marked = opponentRows(rows, { loose, apart: (c) => c.id === 2 });
+    expect(marked.front.map((p) => p.items.map((i) => i.card.id))).toEqual([[2], [3], [9], [4, 5], [6], [7]]);
   });
 
   it("rows of piles: at most `max` in a row, balanced, never a lone last one", () => {

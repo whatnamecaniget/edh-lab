@@ -70,7 +70,10 @@ export function groupBattlefield(cards: readonly CardView[], lookup: CardLookup)
   return rows;
 }
 
-/** Lands of one name and tapped state, without counters or attachments, are one pile with a count. */
+/**
+ * Lands of one name and tapped state, without counters or attachments, are one pile with a count. Only what one
+ * player controls piles together (CR 108.4): a tap on a pile never reaches a permanent someone else took.
+ */
 export function pileLands(
   lands: readonly Permanent[],
   apart: (card: CardView) => boolean = () => false,
@@ -83,7 +86,9 @@ export function pileLands(
       Object.keys(p.card.counters).length === 0 &&
       !p.card.faceDown &&
       !apart(p.card);
-    const key = plain ? `${p.card.face?.oracleId ?? "?"}:${p.card.tapped ? "t" : "u"}` : `id:${p.card.id}`;
+    const key = plain
+      ? `${p.card.controller}:${p.card.face?.oracleId ?? "?"}:${p.card.tapped ? "t" : "u"}`
+      : `id:${p.card.id}`;
     const i = at.get(key);
     if (i === undefined) {
       at.set(key, out.length);
@@ -110,7 +115,7 @@ export function pileLandsByName(
       Object.keys(p.card.counters).length === 0 &&
       !p.card.faceDown &&
       !apart(p.card);
-    const key = plain ? (p.card.face?.oracleId ?? "?") : `id:${p.card.id}`;
+    const key = plain ? `${p.card.controller}:${p.card.face?.oracleId ?? "?"}` : `id:${p.card.id}`;
     let i = at.get(key);
     if (i === undefined) {
       i = out.length;
@@ -146,7 +151,7 @@ export function pileTokens(
       !p.card.faceDown &&
       !apart(p.card);
     const key = plain
-      ? `${p.card.face?.oracleId ?? "?"}:${p.card.face?.name ?? ""}:${p.card.tapped ? "t" : "u"}`
+      ? `${p.card.controller}:${p.card.face?.oracleId ?? "?"}:${p.card.face?.name ?? ""}:${p.card.tapped ? "t" : "u"}`
       : `id:${p.card.id}`;
     const i = at.get(key);
     if (i === undefined) {
@@ -155,6 +160,55 @@ export function pileTokens(
     } else out[i]?.items.push(p);
   }
   return out;
+}
+
+/** A tile on someone else's side of the table: one permanent, or a pile of identical ones. */
+export interface Pile {
+  key: string;
+  items: Permanent[];
+  /** In a pile of lands that mixes both: how many are tapped. -1: the pile is all like its first item. */
+  tapped: number;
+}
+
+/**
+ * Someone else's battlefield as two rows of tiles. In front (toward the middle of the table): creatures, and
+ * tokens the card data does not know (`loose`; most tokens are creatures); what is marked (`apart`: it attacks
+ * or can be chosen) comes first. Behind: lands, one pile per name, then the other permanents. What is attached
+ * to a permanent follows it as its own tile, and a permanent with something attached is never in a pile.
+ */
+export function opponentRows(
+  rows: Rows,
+  opts: { loose: (card: CardView) => boolean; apart: (card: CardView) => boolean },
+): { front: Pile[]; back: Pile[] } {
+  const spread = (piles: readonly Pile[]): Pile[] =>
+    piles.flatMap((pile) => [
+      pile,
+      ...(pile.items.length === 1
+        ? (pile.items[0]?.attached ?? []).map((a) => ({
+            key: `id:${a.id}`,
+            items: [{ card: a, attached: [] }],
+            tapped: -1,
+          }))
+        : []),
+    ]);
+  const single = (piles: { key: string; items: Permanent[] }[]): Pile[] =>
+    piles.map((p) => ({ ...p, tapped: -1 }));
+  const marked = (pile: Pile): boolean => !!pile.items[0] && opts.apart(pile.items[0].card);
+  const front = single(
+    pileTokens([...rows.creatures, ...rows.other.filter((p) => opts.loose(p.card))], opts.apart),
+  );
+  return {
+    front: spread([...front.filter(marked), ...front.filter((p) => !marked(p))]),
+    back: spread([
+      ...pileLandsByName(rows.lands, opts.apart),
+      ...single(
+        pileTokens(
+          rows.other.filter((p) => !opts.loose(p.card)),
+          opts.apart,
+        ),
+      ),
+    ]),
+  };
 }
 
 /** Cuts a row into as few rows as fit `max` each, balanced (seven at six a row is four and three). */
