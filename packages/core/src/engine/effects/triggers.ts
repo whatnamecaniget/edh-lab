@@ -62,35 +62,310 @@ export function specsFor(card: CompactCard, face: number, text: string): readonl
 
 const hasTargets = (e: unknown): boolean => JSON.stringify(e).includes('"kind":"Target"');
 
+// ------------------------------------------------------------------------------- reflexive triggers (CR 603.12)
+
 /**
- * T-193, CR 603.12: whether the engine puts a reflexive trigger ("When you do, …") on the stack as a trigger of its
- * own. Only when its effect is fully parsed and refers to nothing the parent resolution bound ("it" = Previous,
- * "that much", the sacrificed creature, X, kicked, a choice made there …): those stay in the parent's manual window.
+ * T-193, CR 603.12: the reflexive triggers ("When you do, …") the engine puts on the stack as triggers of their own:
+ * a WHITELIST of closed shapes. Everything else stays in the parent's manual window ("Do by hand: a reflexive
+ * triggered ability"), as before T-193. A reflexive is closed when
+ * - it is the ability's only "when you do" and the last thing in it: no later sentence changes it (Inti's "It gains
+ *   trample …" is parsed into it, and then its "It" keeps it manual);
+ * - the ability is fully parsed (no Manual part: nothing in the parent is done by hand) and is not a mana ability;
+ * - the parent has none of the actions the engine leaves to a manual window (delayed triggers, copies, extra
+ *   turns, modes …);
+ * - the step it depends on (the "do") is one whose "did it happen" the interpreter knows for sure ({@link doStepClosed});
+ * - its own effect only uses effects and references in {@link CLOSED_KINDS} (no "it" = the previous object, no X,
+ *   no "that much", no sacrificed object, no choice made in the parent);
+ * - its target slots are its own (none is shared with the parent) and the targeting parser has a spec for each;
+ * - its text refers to nothing in the parent: no pronoun or back reference ({@link PARENT_WORDS}), unless the whole
+ *   text is one of the {@link CLOSED_SHAPES} whose pronouns are proven to point inside the reflexive or at the
+ *   source.
+ * The source's last known information goes with the trigger (CR 608.2h), so "~ deals 2 damage" still works after
+ * the source was sacrificed.
  */
-export function splitsReflexive(effect: unknown): boolean {
-  return !/"kind":"(?:Manual|Previous|PreviousResult|Sacrificed|X|XAtLeast|Kicked|ItMatches|DidPrevious|Choose|ObjectIds|GiftPromised|SourceWas)"/.test(
-    JSON.stringify(effect),
-  );
+export interface ReflexiveVerdict {
+  readonly split: boolean;
+  /** Why it stays in the manual window ("" when split). */
+  readonly reason: string;
+  /** The reflexive effect (when there is exactly one). */
+  readonly effect?: fx.Effect;
+}
+
+/** Effect, reference, amount and condition kinds a closed reflexive may use. */
+const CLOSED_KINDS: ReadonlySet<string> = new Set([
+  "AddCounters",
+  "All",
+  "Bounce",
+  "CombatRestriction",
+  "Conditional",
+  "Count",
+  "CreateToken",
+  "DealDamage",
+  "Destroy",
+  "Discard",
+  "Draw",
+  "Exile",
+  "Fight",
+  "GainLife",
+  "LoseLife",
+  "Mill",
+  "Optional",
+  "Players",
+  "Pump",
+  "PutIntoLibrary",
+  "ReturnFromGraveyard",
+  "SearchLibrary",
+  "Self",
+  "SelfCountersAtLeast",
+  "Sequence",
+  "Tap",
+  "Target",
+  "Untap",
+  "You",
+]);
+
+/**
+ * Parts the engine leaves to the players (manual windows, engine actions it doesn't do around a reflexive) or that
+ * make the parent's shape uncertain (modes): a parent with one of these keeps its reflexive in the manual window.
+ */
+const HAND_ACTIONS =
+  /"kind":"(?:Manual|Delayed|Copy|ExtraTurn|ExtraCombat|AdditionalLandPlay|GameResult|FlashThisTurn|CantCastThisTurn|CreateEmblem|Discover|Populate|PhaseOut|GainClassLevel|Transform|Modal|Airbend)"/;
+
+/**
+ * The "do" steps whose outcome the interpreter records exactly (CR 603.12: the reflexive triggers only if it was
+ * done): a mana payment the engine takes, a sacrifice, a discard chosen by the player, returning a chosen permanent,
+ * creating tokens, earthbending, putting counters. Not here: paying life or energy (not charged by the engine yet),
+ * tapping (counted as done when already tapped), milling or surveilling (done with an empty library), exiling a
+ * card that left (dies triggers), removing counters (done when there were too few).
+ */
+function doStepClosed(e: fx.Effect): boolean {
+  switch (e.kind) {
+    case "Pay":
+      return (
+        e.cost.parts.length === 0 &&
+        !e.cost.tap &&
+        !e.cost.untap &&
+        /^(?:\{(?:\d+|[WUBRGC]|[WUBRG]\/[WUBRGP]|2\/[WUBRG])\})+$/.test(e.cost.mana)
+      );
+    case "Sacrifice":
+      return e.player.kind === "You";
+    case "Discard":
+      return e.player.kind === "You" && e.mode === "choice";
+    case "Bounce":
+      return e.what.kind === "Choose";
+    case "CreateToken":
+    case "Earthbend":
+    case "AddCounters":
+      return true;
+    default:
+      return false;
+  }
+}
+
+const lastStepOf = (e: fx.Effect): fx.Effect =>
+  e.kind === "Sequence" && e.steps.length > 0 ? lastStepOf(e.steps[e.steps.length - 1] as fx.Effect) : e;
+
+/**
+ * Where the reflexive sits: "You may [do]. When you do, …" (`Optional` with it as `ifDone`) or "[Do]. When you do,
+ * …" (a `DidPrevious` step right after the do). Null when it is not the last step of the ability.
+ */
+function reflexivePlace(e: fx.Effect): { readonly doStep: fx.Effect; readonly effect: fx.Effect } | null {
+  if (
+    e.kind === "Optional" &&
+    e.ifDone?.kind === "Reflexive" &&
+    e.ifNotDone === undefined &&
+    e.who.kind === "You"
+  )
+    return { doStep: lastStepOf(e.effect), effect: e.ifDone.effect };
+  if (e.kind !== "Sequence" || e.steps.length === 0) return null;
+  const last = e.steps[e.steps.length - 1] as fx.Effect;
+  if (
+    last.kind === "Conditional" &&
+    last.condition.kind === "DidPrevious" &&
+    last.ifTrue.kind === "Reflexive"
+  ) {
+    const before = e.steps[e.steps.length - 2];
+    return before && last.otherwise === undefined
+      ? { doStep: lastStepOf(before), effect: last.ifTrue.effect }
+      : null;
+  }
+  return reflexivePlace(last);
+}
+
+/**
+ * Words that point back into the parent resolution: "it", "that creature", "that much", "the sacrificed …", "this
+ * way", X, kicker. ("its owner's" is read as part of a zone, not as a reference: it is taken out first.)
+ */
+const PARENT_WORDS =
+  /\b(?:it|its|it's|itself|that|those|them|they|their|theirs|this way|x|kicked|kicker|sacrificed|exiled|discarded|chosen|revealed|milled|returned|the same|equal to|where|the rest|other|another|paid|spent|attached|enchanted|equipped|defending)\b/i;
+
+/**
+ * Whole reflexive texts whose pronouns are proven to point inside the reflexive itself or at the source (whose last
+ * known information the trigger carries), checked card by card over every "when you do" card on the data branch
+ * (docs/rules/engine-effects.md lists them).
+ */
+export const CLOSED_SHAPES: readonly { readonly name: string; readonly text: RegExp }[] = [
+  {
+    // Earthbender Ascension: "it … on it" is the source's own counters (an intervening "if", CR 603.4, checked when
+    // the trigger is put on the stack and as it resolves); "It gains trample" is the reflexive's own target.
+    name: "counters on the source, then a counter and a keyword on its own target",
+    text: /^if it has (?:\w+) or more (?:\S+) counters on it, put an? \+1\/\+1 counter on target creature you control\. it gains (?:\w+) until end of turn\.?$/i,
+  },
+  {
+    // Riveteers Overlook and the other New Capenna family lands: "it" is the card the search found.
+    name: "search for a basic land, put it onto the battlefield tapped",
+    text: /^search your library for an? basic [\w ,]+ card, put it onto the battlefield tapped, then shuffle(?: and you gain \d+ life)?\.?$/i,
+  },
+  {
+    // Eden, Seat of the Sanctum; Passenger Ferry: with one target, "another target" means other than the source
+    // (the targeting parser's excludeSource), wherever the source is now.
+    name: '"another target" with a single target',
+    text: /^(?:return )?another target [^.]*\.?$/i,
+  },
+];
+
+function walkKinds(v: unknown, out: Set<string>): void {
+  if (!v || typeof v !== "object") return;
+  if (Array.isArray(v)) {
+    for (const x of v) walkKinds(x, out);
+    return;
+  }
+  const o = v as Record<string, unknown>;
+  if (typeof o.kind === "string") out.add(o.kind);
+  if (o.kind === "Exile" && o.until !== undefined) out.add("ExileUntil");
+  for (const x of Object.values(o)) walkKinds(x, out);
+}
+
+function targetSlots(v: unknown, out: Map<number, string>): void {
+  if (!v || typeof v !== "object") return;
+  if (Array.isArray(v)) {
+    for (const x of v) targetSlots(x, out);
+    return;
+  }
+  const o = v as Record<string, unknown>;
+  if (o.kind === "Target" && typeof o.slot === "number") out.set(o.slot, String(o.text ?? ""));
+  for (const x of Object.values(o)) targetSlots(x, out);
+}
+
+/** The ability with its reflexive effects taken out (what the parent resolution does). */
+function withoutReflexives(v: unknown): unknown {
+  if (!v || typeof v !== "object") return v;
+  if (Array.isArray(v)) return v.map(withoutReflexives);
+  const o = v as Record<string, unknown>;
+  if (o.kind === "Reflexive") return { kind: "Reflexive" };
+  return Object.fromEntries(Object.entries(o).map(([k, x]) => [k, withoutReflexives(x)]));
+}
+
+function reflexivesIn(v: unknown, out: fx.Effect[]): void {
+  if (!v || typeof v !== "object") return;
+  if (Array.isArray(v)) {
+    for (const x of v) reflexivesIn(x, out);
+    return;
+  }
+  const o = v as Record<string, unknown>;
+  if (o.kind === "Reflexive") out.push(o.effect as fx.Effect);
+  for (const x of Object.values(o)) reflexivesIn(x, out);
+}
+
+const stay = (reason: string, effect?: fx.Effect): ReflexiveVerdict => ({
+  split: false,
+  reason,
+  ...(effect ? { effect } : {}),
+});
+
+/** T-193, CR 603.12: whether this ability's reflexive trigger is split off, and why not when it isn't. */
+export function reflexiveVerdict(card: CompactCard, face: number, a: fx.Ability): ReflexiveVerdict {
+  if (a.kind !== "Spell" && a.kind !== "Activated" && a.kind !== "Triggered") return stay("no reflexive");
+  const found: fx.Effect[] = [];
+  reflexivesIn(a.effect, found);
+  if (found.length === 0) return stay("no reflexive");
+  const text = a.text.replace(/\s*\([^)]*\)/g, "");
+  const parts = text.split(/\bwhen you do, /i);
+  if (found.length !== 1 || parts.length !== 2) return stay("more than one reflexive");
+  const effect = found[0] as fx.Effect;
+  if (a.kind === "Activated" && a.manaAbility) return stay("a mana ability", effect);
+  if (a.partial) return stay("part of the ability is not parsed", effect);
+  const place = reflexivePlace(a.effect);
+  if (!place || place.effect !== effect) return stay("text after the reflexive is outside it", effect);
+  const parent = withoutReflexives(a.effect);
+  const hand = HAND_ACTIONS.exec(JSON.stringify(parent));
+  if (hand) return stay(`the parent has a part left to the players (${hand[0].slice(8, -1)})`, effect);
+  const parentKinds = new Set<string>();
+  walkKinds(parent, parentKinds);
+  if (parentKinds.has("ExileUntil"))
+    return stay("the parent has a part left to the players (exile until it leaves)", effect);
+  if (!doStepClosed(place.doStep))
+    return stay(`its "do" step (${place.doStep.kind}) is not tracked exactly`, effect);
+  const kinds = new Set<string>();
+  walkKinds(effect, kinds);
+  const open = [...kinds].filter((k) => !CLOSED_KINDS.has(k));
+  if (open.length > 0) return stay(`it uses ${open.join(", ")}`, effect);
+  const own = new Map<number, string>();
+  targetSlots(effect, own);
+  const outside = new Map<number, string>();
+  targetSlots(parent, outside);
+  if ([...own.keys()].some((s) => outside.has(s))) return stay("a target is shared with the parent", effect);
+  if (own.size > 0) {
+    const specs = specsFor(card, face, a.text);
+    if (!specs) return stay("its targets are not parsed", effect);
+    for (const [slot, t] of own) {
+      const sp = specs.find((x) => slotOf(x.id) === slot);
+      if (!sp || norm(sp.text) !== norm(t)) return stay("its targets are not parsed", effect);
+    }
+  }
+  const tail = (parts[1] as string).trim();
+  const shape = CLOSED_SHAPES.find((s) => s.text.test(tail));
+  if (shape?.name.startsWith('"another target"')) {
+    // "another" is the source only with a single target that the targeting parser reads that way.
+    const specs = specsFor(card, face, a.text) ?? [];
+    const sp = specs.find((x) => own.has(slotOf(x.id)));
+    if (own.size !== 1 || sp?.excludeSource !== true)
+      return stay('"another" may not mean the source', effect);
+    if (PARENT_WORDS.test(tail.replace(/\banother\b/gi, ""))) return stay("it refers to the parent", effect);
+    return { split: true, reason: "", effect };
+  }
+  if (shape) return { split: true, reason: "", effect };
+  if (/\.\s+\S/.test(tail)) return stay("more than one sentence", effect);
+  const word = PARENT_WORDS.exec(tail.replace(/\b(?:its|their) owner's\b/gi, "an owner's"));
+  if (word) return stay(`it refers to the parent ("${word[0]}")`, effect);
+  return { split: true, reason: "", effect };
+}
+
+/**
+ * The reflexive effects (as JSON) of these abilities the engine splits off (CR 603.12); the runtime matches a
+ * "Reflexive" action against them.
+ */
+export function splitReflexives(
+  card: CompactCard,
+  face: number,
+  abilities: readonly fx.Ability[],
+): Set<string> {
+  const out = new Set<string>();
+  for (const a of abilities) {
+    const v = reflexiveVerdict(card, face, a);
+    if (v.split && v.effect) out.add(JSON.stringify(v.effect));
+  }
+  return out;
 }
 
 /**
  * T-193: target slots used inside reflexive triggers the engine puts on the stack (CR 603.12: their targets are
- * chosen then, not with the parent spell or ability).
+ * chosen then, not with the parent spell or ability). Reflexives that stay manual keep their targets with the
+ * parent (announced with it, for the manual window).
  */
-export function reflexiveSlots(e: unknown): Set<number> {
+export function reflexiveSlots(
+  card: CompactCard,
+  face: number,
+  abilities: readonly fx.Ability[],
+): Set<number> {
   const out = new Set<number>();
-  const walk = (v: unknown, inside: boolean): void => {
-    if (!v || typeof v !== "object") return;
-    if (Array.isArray(v)) {
-      for (const x of v) walk(x, inside);
-      return;
-    }
-    const o = v as Record<string, unknown>;
-    const here = inside || (o.kind === "Reflexive" && splitsReflexive(o.effect));
-    if (here && o.kind === "Target" && typeof o.slot === "number") out.add(o.slot);
-    for (const x of Object.values(o)) walk(x, here);
-  };
-  walk(e, false);
+  for (const a of abilities) {
+    const v = reflexiveVerdict(card, face, a);
+    if (!v.split || !v.effect) continue;
+    const own = new Map<number, string>();
+    targetSlots(v.effect, own);
+    for (const s of own.keys()) out.add(s);
+  }
   return out;
 }
 
@@ -439,7 +714,7 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       // CR 603.4: an intervening "if" must be true when the event happens.
       if (a.condition && fx.conditionHolds(W(), a.condition, ctx) === false) return;
       // T-193: targets of a reflexive trigger inside it are chosen later, when that trigger is put on the stack.
-      const rslots = reflexiveSlots(a.effect);
+      const rslots = reflexiveSlots(data, face, [a]);
       const all = specsFor(data, face, a.text);
       const specs = all && rslots.size > 0 ? all.filter((sp) => !rslots.has(slotOf(sp.id))) : all;
       const manual = specs === null && hasTargets(a.effect);

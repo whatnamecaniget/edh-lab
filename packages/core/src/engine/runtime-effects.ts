@@ -33,10 +33,9 @@ import { continuousMods } from "./effects/statics.ts";
 import {
   type MonarchData,
   norm,
-  reflexiveSlots,
   slotOf,
   specsFor,
-  splitsReflexive,
+  splitReflexives,
   type TriggerData,
   triggerChecks,
   triggersFor,
@@ -352,6 +351,7 @@ function engineActions(
   ctx: fx.EffectContext,
   text: string,
   cardText: string,
+  split: ReadonlySet<string>,
 ): EngineActs {
   const out: EngineActs = {
     handled: new Set(),
@@ -384,8 +384,9 @@ function engineActions(
       out.handled.add(a);
       continue;
     }
-    if (a.kind === "Reflexive" && splitsReflexive(a.effect)) {
-      // CR 603.12 (T-193): "When you do, …" is a triggered ability the engine puts on the stack.
+    if (a.kind === "Reflexive" && split.has(JSON.stringify(a.effect))) {
+      // CR 603.12 (T-193): "When you do, …" is a triggered ability the engine puts on the stack (only the closed
+      // shapes of the whitelist in effects/triggers.ts; the others stay in the manual window).
       out.reflexives.push(a.effect);
       out.handled.add(a);
       continue;
@@ -635,7 +636,17 @@ function step(
   // CR 717.2a: "Level N" is done by the engine (the runtime keeps the level), not in a manual window (T-182a).
   const levels = r0.actions.flatMap((a) => (a.kind === "GainClassLevel" ? [a.level] : []));
   // T-182b: copies of spells (CR 707.10) and additional combat phases (CR 500.8) are done by the engine too.
-  const acts = engineActions(g, r0.actions, ctx, meta.text, d.text);
+  const parents = r0.actions.some((a) => a.kind === "Reflexive") ? reflexiveParents(g, d) : null;
+  const split = parents ? splitReflexives(parents.card, parents.face, parents.abilities) : new Set<string>();
+  const acts = engineActions(g, r0.actions, ctx, meta.text, d.text, split);
+  if (
+    acts.reflexives.length > 0 &&
+    r0.actions.some((a) => a.kind !== "GainClassLevel" && a.kind !== "Reflexive" && !acts.handled.has(a))
+  ) {
+    // T-193: something else in this resolution is done by hand: the reflexive trigger goes to that window too.
+    for (const a of r0.actions) if (a.kind === "Reflexive") acts.handled.delete(a);
+    acts.reflexives.length = 0;
+  }
   const r: fx.EffectResult = {
     ...r0,
     world: hz.world,
@@ -697,7 +708,15 @@ function step(
     state = kit.fire(state, { kind: "bend", player: d.controller, bend: "airbend" });
   }
   if (acts.reflexives.length > 0)
-    state = queueReflexives(state, kit, d, ctx, done.ids, meta.text, acts.reflexives);
+    state = queueReflexives(
+      state,
+      kit,
+      d,
+      ctx,
+      { before, events: r0.events, ids: done.ids },
+      meta.text,
+      acts.reflexives,
+    );
   for (const id of acts.earthbends) {
     const w = locate(state.table, id);
     if (w?.zone !== "battlefield") continue;
@@ -870,15 +889,52 @@ function onlySelf(e: fx.Effect): boolean {
 }
 
 /**
+ * T-193: the parsed abilities a stack object's reflexive triggers come from (the same ones the engine read for its
+ * targets: the face's spell abilities, the activated ability, the trigger's ability). None for a reflexive or
+ * delayed trigger itself: what it resolves is not split again.
+ */
+function reflexiveParents(
+  g: GameState,
+  d: StackDetail,
+): { readonly card: CompactCard; readonly face: number; readonly abilities: readonly fx.Ability[] } | null {
+  if (d.from === "trigger") {
+    const td = d.data as TriggerData | undefined;
+    if (td?.t172 !== 1 || td.reflexive) return null;
+    const card = Object.hasOwn(g.cards, td.oracleId) ? g.cards[td.oracleId] : undefined;
+    const a = card ? parsedAbilities(card, td.face)[td.ability] : undefined;
+    return card && a ? { card, face: td.face, abilities: [a] } : null;
+  }
+  const card = Object.hasOwn(g.cards, d.oracleId) ? g.cards[d.oracleId] : undefined;
+  if (!card) return null;
+  if (d.kind === "spell")
+    return { card, face: d.face, abilities: parsedAbilities(card, d.face).filter((a) => a.kind === "Spell") };
+  if (d.ability === undefined) return null;
+  const engineAbility = defaultAbilities(card, d.face)[d.ability];
+  if (!engineAbility) return null;
+  const want = norm(afterColon(engineAbility.text));
+  const a = parsedAbilities(card, d.face).find(
+    (x) => x.kind === "Activated" && !x.manaAbility && norm(afterColon(x.text)) === want,
+  );
+  return a ? { card, face: d.face, abilities: [a] } : null;
+}
+
+/**
  * CR 603.12 (T-193): reflexive triggers ("When you do, …") go on the stack under the ability's controller, after
- * the ability resolved; their targets (the ones inside them) are chosen then.
+ * the ability resolved; their targets (the ones inside them) are chosen then. They carry the parent's context: the
+ * source as it last existed when it left (CR 608.2h; a source moved by this resolution is followed to its new
+ * zone, so "another target" still leaves it out), the trigger object and player, the defending player and the
+ * event's amount.
  */
 function queueReflexives(
   g: GameState,
   kit: RuntimeKit,
   d: StackDetail,
   ctx: fx.EffectContext,
-  ids: ReadonlyMap<string, number>,
+  step: {
+    readonly before: fx.EffectWorld;
+    readonly events: readonly fx.GameEvent[];
+    readonly ids: ReadonlyMap<string, number>;
+  },
   text: string,
   effects: readonly fx.Effect[],
 ): GameState {
@@ -887,17 +943,30 @@ function queueReflexives(
   const face = td?.face ?? d.face;
   const card = Object.hasOwn(g.cards, oracleId) ? g.cards[oracleId] : undefined;
   if (!card) return g;
-  const source = ids.get(ctx.source) ?? (/^\d+$/.test(ctx.source) ? Number(ctx.source) : d.card);
+  let now = ctx.source;
+  for (const e of step.events) if (e.kind === "ZoneChange" && e.id === now) now = e.newId;
+  const moved = now !== ctx.source;
+  const source =
+    step.ids.get(now) ?? step.ids.get(ctx.source) ?? (/^\d+$/.test(ctx.source) ? Number(ctx.source) : d.card);
+  // A spell is in its graveyard by the time its reflexive trigger resolves: it is read as it was on the stack.
+  const lki = ctx.sourceLki ?? (moved || d.kind === "spell" ? step.before.objects[ctx.source] : undefined);
   const all = specsFor(card, face, text) ?? [];
   let world: fx.EffectWorld | null = null;
   const live = effects.filter((effect) => {
     // CR 603.4: "When you do, if …": an intervening "if" false now means it doesn't trigger.
     if (effect.kind !== "Conditional") return true;
     world ??= toWorld(g);
-    return fx.conditionHolds(world, effect.condition, { ...ctx, source: String(source) }) !== false;
+    return (
+      fx.conditionHolds(world, effect.condition, {
+        ...ctx,
+        source: String(source),
+        ...(lki ? { sourceLki: lki } : {}),
+      }) !== false
+    );
   });
   const instances = live.map((effect) => {
-    const slots = reflexiveSlots({ kind: "Reflexive", effect });
+    const slots = new Set<number>();
+    for (const m of JSON.stringify(effect).matchAll(/"kind":"Target","slot":(\d+)/g)) slots.add(Number(m[1]));
     const specs = all.filter((sp) => slots.has(slotOf(sp.id)));
     const data: TriggerData = {
       t172: 1,
@@ -907,6 +976,9 @@ function queueReflexives(
       reflexive: effect,
       ...(ctx.triggerObject ? { triggerObject: ctx.triggerObject } : {}),
       ...(ctx.triggerPlayer ? { triggerPlayer: ctx.triggerPlayer } : {}),
+      ...(ctx.defendingPlayer ? { defendingPlayer: ctx.defendingPlayer } : {}),
+      ...(ctx.eventAmount !== undefined ? { eventAmount: ctx.eventAmount } : {}),
+      ...(lki ? { sourceLki: lki } : {}),
     };
     return {
       controller: d.controller,

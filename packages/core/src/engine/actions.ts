@@ -350,11 +350,16 @@ function laterTargetsOut(
 ): TargetSpec[] {
   const abilities = parsedAbilities(data, face);
   let slots: Set<number>;
-  if (which === "spell") slots = reflexiveSlots(abilities.filter((x) => x.kind === "Spell"));
+  if (which === "spell")
+    slots = reflexiveSlots(
+      data,
+      face,
+      abilities.filter((x) => x.kind === "Spell"),
+    );
   else {
     const want = norm(afterColon(which.text));
     const hit = abilities.find((x) => x.kind === "Activated" && norm(afterColon(x.text)) === want);
-    slots = hit ? reflexiveSlots(hit) : new Set();
+    slots = hit ? reflexiveSlots(data, face, [hit]) : new Set();
   }
   return slots.size === 0 ? [...specs] : specs.filter((sp) => !slots.has(slotOf(sp.id)));
 }
