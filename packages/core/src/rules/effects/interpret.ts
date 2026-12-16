@@ -269,6 +269,21 @@ function untargetable(run: Run, keywords: readonly string[], ownedByController: 
   return protectedFrom(run, keywords);
 }
 
+/**
+ * CR 400.7e: an ability that triggered on its source moving to a public zone ("When ~ dies, you may exile it") may
+ * find the new object it became there. The trigger's object is that new object when it is still in that zone and
+ * is the same card (name and owner) as the source as it last existed. Undefined otherwise.
+ */
+function sourceFoundAgain(run: Run): string | undefined {
+  const lki = run.ctx.sourceLki;
+  const id = run.ctx.triggerObject;
+  if (!lki || !id || run.w.objects[run.ctx.source]) return undefined;
+  const o = run.w.objects[id];
+  if (!o || o.zone === "hand" || o.zone === "library" || o.zone === "battlefield" || o.zone === "stack")
+    return undefined;
+  return o.name === lki.name && o.owner === lki.owner ? id : undefined;
+}
+
 function objectsOf(run: Run, ref: Ref): string[] {
   switch (ref.kind) {
     case "Self":
@@ -881,6 +896,14 @@ function payDecision(
   branches: { readonly ifDone?: Effect; readonly ifNotDone?: Effect },
 ): Decision {
   const payer = playersOf(run, e.player)[0] ?? fallback;
+  // CR 107.3: an {X} the text gives no value for is chosen by the payer: never paid as 0 (Flameblast Dragon,
+  // Primordial Ooze). The payment and what follows it are done by hand.
+  if (/\{X\}/.test(e.cost.mana))
+    return {
+      kind: "Manual",
+      player: payer,
+      text: `You may pay ${e.cost.text}: choose X, pay it and do what follows by hand`,
+    };
   return { kind: "Pay", player: payer, cost: e.cost.text, ...branches, ...splitCost(run, e.cost, payer) };
 }
 
@@ -950,7 +973,8 @@ function costPayable(run: Run, e: Effect): boolean | undefined {
         return choosable(e.what, (o) => e.kind !== "Tap" || (o.zone === "battlefield" && o.tapped !== true));
       if (e.what.kind !== "Self") return undefined;
       const o = self();
-      if (!o) return false;
+      // CR 400.7e: a dies trigger finds the card in the graveyard; not found at all: no check (as before T-198)
+      if (!o) return e.kind === "Exile" && sourceFoundAgain(run) !== undefined ? true : undefined;
       if (e.kind === "Tap") return o.zone === "battlefield" && o.tapped !== true;
       if (e.kind === "Bounce") return o.zone === "battlefield";
       return true;
@@ -990,7 +1014,14 @@ function batchChoice(
     const pid = players[i] as string;
     const candidates =
       purpose === "Discard"
-        ? [...(player(run, pid)?.hand ?? [])]
+        ? (player(run, pid)?.hand ?? []).filter((id) => {
+            // a discard with a card type ("discard a creature card") offers only cards of that type
+            const o = run.w.objects[id];
+            return (
+              filter === null ||
+              (o !== undefined && matchesFilter(run.w as EffectWorld, o as WObject, filter, run.ctx))
+            );
+          })
         : allObjectsIn(run, "battlefield")
             .filter(
               (o) =>
@@ -1069,6 +1100,13 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
       if (payer === undefined)
         return { kind: "Manual", player: run.ctx.controller, text: e.cost.text + " — who may pay?" };
       const x = e.x === undefined ? undefined : amountOf(run, e.x);
+      // CR 107.3: an {X} with no value given is chosen by the payer: never paid as 0
+      if (x === undefined && /\{X\}/.test(e.cost.mana))
+        return {
+          kind: "Manual",
+          player: run.ctx.controller,
+          text: `${e.cost.text}: ${payer} may pay it (choose X)`,
+        };
       const cost = x === undefined ? e.cost.text : e.cost.text.replace("{X}", "{" + x + "}");
       return {
         kind: "UnlessPays",
@@ -1127,7 +1165,7 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
     case "Discard": {
       const pids = playersOf(run, e.player);
       const n = amountOf(run, e.amount);
-      if (e.mode === "choice") return batchChoice(run, "Discard", pids, null, n, []);
+      if (e.mode === "choice") return batchChoice(run, "Discard", pids, e.filter ?? null, n, []);
       let total = 0;
       for (const pid of pids) {
         const p = player(run, pid);
@@ -1170,7 +1208,9 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
     }
     case "Exile": {
       if (e.what.kind === "Choose") return chooseFor(run, e.what, "Exile", q, e);
-      const ids = objectsOf(run, e.what).map((id) => move(run, id, "exile", "exile"));
+      // CR 400.7e: "When ~ dies, you may exile it": the card is found in the graveyard and exiled from there.
+      const again = e.what.kind === "Self" ? sourceFoundAgain(run) : undefined;
+      const ids = (again ? [again] : objectsOf(run, e.what)).map((id) => move(run, id, "exile", "exile"));
       done(ids.length, ids, ids.length > 0);
       // CR 610.3: the engine returns these when the source leaves the battlefield
       if (e.until !== undefined && ids.length > 0)

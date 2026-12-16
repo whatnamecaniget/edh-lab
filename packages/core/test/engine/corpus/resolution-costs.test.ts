@@ -126,6 +126,20 @@ const yesRefused = (s: GameState) => {
   const d = prompt(s);
   return refusal(s, d.seat, { type: "answerDecision", decision: d.id, answer: { effect: { yes: true } } });
 };
+/** Test-only: puts a hand card on top of the library (to be found by a search). */
+function handToLibrary(s: GameState, seat: number, name: string): GameState {
+  const players = s.table.players.map((p, i) => {
+    if (i !== seat) return p;
+    const c = p.zones.hand.find((x) => x.face.name === name);
+    if (!c) throw new Error(`${name} not in hand`);
+    return {
+      ...p,
+      zones: { ...p.zones, hand: p.zones.hand.filter((x) => x !== c), library: [c, ...p.zones.library] },
+    };
+  });
+  return { ...s, table: { ...s.table, players } };
+}
+
 const energy = (s: GameState, seat: number): number => s.table.players[seat]?.counters.energy ?? 0;
 
 describe.each([0, 2])("T-198, the paying player in seat %i", (h) => {
@@ -176,7 +190,7 @@ describe.each([0, 2])("T-198, the paying player in seat %i", (h) => {
     it("CR 118.3, 119.4: with 1 life the cost can't be paid: yes is refused, no goes on", () => {
       let s = toPrompt(cast(edifice(1), h, "Ambulatory Edifice"));
       expect(prompt(s).prompt.payable).toBe(false);
-      expect(yesRefused(s).code).toBe("cost");
+      expect(yesRefused(s)).toMatchObject({ code: "cost", cr: "119.4" });
       s = toPrompt(no(s));
       expect(life(s, h)).toBe(1);
       expect(s.log.some((e) => /\(when you do\)/.test(e.text))).toBe(false);
@@ -215,7 +229,7 @@ describe.each([0, 2])("T-198, the paying player in seat %i", (h) => {
     it("CR 118.3, 119.4: with 1 life the cost can't be paid: yes is refused, no taps it", () => {
       let s = sangrophage(1);
       expect(prompt(s).prompt.payable).toBe(false);
-      expect(yesRefused(s).code).toBe("cost");
+      expect(yesRefused(s)).toMatchObject({ code: "cost", cr: "119.4" });
       s = resolveAll(no(s));
       expect(life(s, h)).toBe(1);
       expect(tableCard(s, perm(s, h, "Sangrophage"))?.tapped).toBe(true);
@@ -245,7 +259,7 @@ describe.each([0, 2])("T-198, the paying player in seat %i", (h) => {
     it("CR 118.3, 107.14: with one energy counter yes is refused; no leaves the energy", () => {
       let s = toPrompt(attack(rats(1), h, [["Thriving Rats", opp]]));
       expect(prompt(s).prompt.payable).toBe(false);
-      expect(yesRefused(s).code).toBe("cost");
+      expect(yesRefused(s)).toMatchObject({ code: "cost", cr: "107.14" });
       s = no(s);
       expect(energy(s, h)).toBe(1);
       expect(counters(s, perm(s, h, "Thriving Rats"))["+1/+1"]).toBeUndefined();
@@ -422,6 +436,86 @@ describe.each([0, 2])("T-198, the paying player in seat %i", (h) => {
     });
   });
 
+  // ---------------------------------------------------------------------------------- exile the dead card itself
+  describe("exile it from the graveyard: Academy Rector, Rooting Kavu", () => {
+    const rector = (dead: string) => {
+      const s = game(h, {
+        commander: "Tymna the Weaver",
+        basic: "Swamp",
+        hand: ["Murder", "Glorious Anthem"],
+        battlefield: [dead, "Swamp", "Swamp", "Swamp"],
+        graveyard: ["Grizzly Bears"],
+      });
+      return cast(handToLibrary(s, h, "Glorious Anthem"), h, "Murder", {
+        targets: { t0: [{ card: perm(s, h, dead) }] },
+      });
+    };
+
+    it("CR 400.7e, 118.12: Academy Rector's dies trigger finds it in the graveyard, exiles it, then the search runs", () => {
+      let s = toPrompt(rector("Academy Rector"));
+      const p = prompt(s);
+      expect(p.prompt.type).toBe("optional");
+      expect(p.prompt.payable).toBe(true);
+      s = yes(s);
+      expect(exile(s, h)).toEqual(["Academy Rector"]);
+      expect(gy(s, h)).not.toContain("Academy Rector");
+      const search = prompt(s);
+      expect(search.prompt.type).toBe("search");
+      s = resolveAll(answer(s, search, { effect: { chosen: (search.prompt.candidates ?? []).slice(0, 1) } }));
+      expect(bf(s, h)).toContain("Glorious Anthem");
+    });
+
+    it("CR 118.12: declining leaves Academy Rector in the graveyard and searches nothing", () => {
+      let s = toPrompt(rector("Academy Rector"));
+      s = resolveAll(no(s));
+      expect(gy(s, h)).toContain("Academy Rector");
+      expect(exile(s, h)).toEqual([]);
+      expect(bf(s, h)).not.toContain("Glorious Anthem");
+    });
+
+    it("CR 400.7e, 118.12: Rooting Kavu exiles itself, then the creature cards in the graveyard are shuffled in", () => {
+      let s = toPrompt(rector("Rooting Kavu"));
+      expect(prompt(s).prompt.payable).toBe(true);
+      s = resolveAll(yes(s));
+      expect(exile(s, h)).toEqual(["Rooting Kavu"]);
+      expect(gy(s, h)).not.toContain("Grizzly Bears");
+    });
+  });
+
+  // ------------------------------------------------------------------------- discard a card of a type
+  it('CR 118.12, 701.9a: Pack Guardian\'s "discard a land card" is not paid by the engine: a manual window opens', () => {
+    let s = game(h, {
+      commander: "Kodama of the East Tree",
+      hand: ["Pack Guardian", "Grizzly Bears"],
+      battlefield: ["Forest", "Forest", "Forest", "Forest"],
+    });
+    s = toPrompt(cast(s, h, "Pack Guardian"));
+    s = yes(s);
+    const m = manuals(s);
+    expect(m).toHaveLength(1);
+    expect(m[0]?.kind === "manual" ? m[0].text : "").toMatch(/discard a land card/);
+    expect(hand(s, h)).toEqual(["Grizzly Bears"]);
+  });
+
+  // ----------------------------------------------------------------------------------- {X} chosen by hand
+  describe("pay {X}: Flameblast Dragon", () => {
+    it("CR 107.3, 118.12: an {X} with no value is not paid as 0: the payment goes to a manual window", () => {
+      let s = game(h, {
+        commander: "Krenko, Mob Boss",
+        basic: "Mountain",
+        battlefield: ["Flameblast Dragon", "Mountain", "Mountain", "Mountain"],
+      });
+      s = toPrompt(attack(s, h, [["Flameblast Dragon", opp]]));
+      expect(s.decisions.some((d) => d.kind === "effect" && d.prompt.type === "pay")).toBe(false);
+      const m = manuals(s);
+      expect(m).toHaveLength(1);
+      expect(m[0]?.kind === "manual" ? m[0].text : "").toMatch(/\{X\}\{R\}/);
+      expect(
+        (s.table.players[h]?.zones.battlefield ?? []).filter((c) => c.face.name === "Mountain" && c.tapped),
+      ).toHaveLength(0);
+    });
+  });
+
   // ------------------------------------------------------------------------------------------------ mana
   describe("pay mana: Subway Train", () => {
     const train = (forests: number) =>
@@ -447,7 +541,7 @@ describe.each([0, 2])("T-198, the paying player in seat %i", (h) => {
     it("CR 118.3: with no untapped mana source yes is refused", () => {
       const s = toPrompt(cast(train(2), h, "Subway Train"));
       expect(prompt(s).prompt.payable).toBe(false);
-      expect(yesRefused(s).code).toBe("cost");
+      expect(yesRefused(s)).toMatchObject({ code: "cost", cr: "118.3" });
     });
   });
 });
