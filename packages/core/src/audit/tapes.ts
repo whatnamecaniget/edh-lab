@@ -703,7 +703,10 @@ export function tapeCombat(p: Probes, active: number, defender: number, blocked:
     const next = (active + 1) % 4;
     d.begin("end of turn");
     d.passUntil((s) => s.turn?.turn.active === `p${next}` && s.turn.turn.step === "main", 80);
-    d.saw({ kind: "step", step: "main2" }, () => false);
+    d.saw(
+      { kind: "step", step: "main2" },
+      (e) => e.kind === "step" && e.step === "main2" && e.active === active,
+    );
     d.saw({ kind: "step", step: "end" }, (e) => e.kind === "step" && e.step === "end" && e.active === active);
     d.active = next;
     d.saw(
@@ -712,7 +715,10 @@ export function tapeCombat(p: Probes, active: number, defender: number, blocked:
     );
     d.saw({ kind: "step", step: "draw" }, (e) => e.kind === "step" && e.step === "draw" && e.active === next);
     d.saw({ kind: "draw", player: next, drawStep: true }, (e) => e.kind === "draw" && e.player === next);
-    d.saw({ kind: "step", step: "main1" }, () => false);
+    d.saw(
+      { kind: "step", step: "main1" },
+      (e) => e.kind === "step" && e.step === "main1" && e.active === next,
+    );
   }
   return { ...d.tape(blocked ? "combat-blocked" : "combat", active, active), defender } as Tape;
 }

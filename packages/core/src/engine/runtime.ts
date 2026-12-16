@@ -145,7 +145,8 @@ export type TriggerEvent =
     }
   | {
       readonly kind: "step";
-      readonly step: "upkeep" | "draw" | "beginCombat" | "end";
+      /** T-197: "main1" / "main2" are the beginnings of the precombat and postcombat main phases (CR 505.1a). */
+      readonly step: "upkeep" | "draw" | "main1" | "beginCombat" | "main2" | "end";
       readonly active: number;
     }
   | { readonly kind: "cast"; readonly stack: string; readonly card: number; readonly controller: number }

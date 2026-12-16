@@ -27,13 +27,13 @@ describe("audit tapes", () => {
     }
   });
 
-  it("CR 505.1: the engine raises an event for everything the drivers do, except the main phases beginning", () => {
+  it("CR 505.1: the engine raises an event for everything the drivers do, the main phases beginning included (T-197)", () => {
     const missing = new Set<string>();
     for (const t of TAPES)
       for (const e of t.events)
         if (e.calls.length === 0)
           missing.add(e.event.kind === "step" ? `step ${e.event.step}` : e.event.kind);
-    expect([...missing].sort()).toEqual(["step main1", "step main2"]);
+    expect([...missing].sort()).toEqual([]);
   });
 
   it("CR 305.1 + 701.23a: the fetch tape is the owner's line: Arid Mesa played, cracked, a Mountain enters", () => {
@@ -70,13 +70,14 @@ describe("audit classes (faulty runtimes)", () => {
     expect(wrong?.example.oracle).toBe("silent");
   });
 
-  it("CR 603.2: a trigger that never happens is a silent-wrong finding (Soul Warden), or no-event without an engine event", () => {
+  it("CR 603.2: a trigger that never happens is a silent-wrong finding (Soul Warden, Coalition Relic's main phase)", () => {
     const never = { triggersFor: () => [] };
     const warden = auditCard(card("Soul Warden"), TAPES, never);
     expect(warden.findings.map((f) => f.cls)).toEqual(["silent-wrong"]);
     expect(warden.findings[0]?.example.event).toMatch(/^enters creature/);
+    // T-197: the engine raises the main phases' beginning, so a main phase trigger left out is silent-wrong now.
     const relic = auditCard(card("Coalition Relic"), TAPES, never);
-    expect(relic.findings.map((f) => f.cls)).toEqual(["no-event"]);
+    expect(relic.findings.map((f) => f.cls)).toEqual(["silent-wrong"]);
   });
 });
 

@@ -853,6 +853,15 @@ function hostsSource(event: TriggerEvent, src: Source, id: number): boolean {
   return src.self.subtypes.some((t) => t === "Aura" || t === "Equipment" || t === "Fortification");
 }
 
+const STEP_WORDS: Readonly<Record<string, string>> = {
+  upkeep: "upkeep",
+  draw: "draw step",
+  main1: "precombat main phase",
+  beginCombat: "beginning of combat",
+  main2: "postcombat main phase",
+  end: "end step",
+};
+
 /** A few words on the event, for a reminder ("Arid Mesa left the battlefield"). */
 function describe(g: GameState, event: TriggerEvent): string {
   const name = (id: number | undefined): string =>
@@ -872,7 +881,7 @@ function describe(g: GameState, event: TriggerEvent): string {
     case "life":
       return `${who(event.player)} ${event.delta > 0 ? "gained" : "lost"} life`;
     case "step":
-      return `${who(event.active)}'s ${event.step === "beginCombat" ? "beginning of combat" : `${event.step} step`}`;
+      return `${who(event.active)}'s ${STEP_WORDS[event.step]}`;
     case "combatDamage":
       return `${name(event.source)} dealt combat damage`;
     case "blocks":
@@ -981,7 +990,9 @@ function castsThisTurn(g: GameState, seat: number, f: fx.Filter | undefined): nu
 const STEP: Readonly<Record<string, fx.Step>> = {
   upkeep: "Upkeep",
   draw: "Draw",
+  main1: "PrecombatMain",
   beginCombat: "BeginningOfCombat",
+  main2: "PostcombatMain",
   end: "End",
 };
 

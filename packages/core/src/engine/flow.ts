@@ -97,6 +97,14 @@ export function handleTurnEvents(c: Ctx, events: readonly turn.TurnEvent[]): voi
         if (e.step === "upkeep" || e.step === "end" || e.step === "beginCombat" || e.step === "draw")
           fireTriggers(c, { kind: "step", step: e.step, active: seatOf(e.player) });
         if (e.step === "main" && e.precombatMain) sagaLore(c, seatOf(e.player));
+        // T-197: "at the beginning of your first / postcombat main phase" (CR 505.1a, 505.4), after the Saga's lore
+        // counter (a turn-based action, CR 714.3b).
+        if (e.step === "main")
+          fireTriggers(c, {
+            kind: "step",
+            step: e.precombatMain ? "main1" : "main2",
+            active: seatOf(e.player),
+          });
         break;
       case "skipped":
         if (e.what === "draw" && e.rule !== "500.11")

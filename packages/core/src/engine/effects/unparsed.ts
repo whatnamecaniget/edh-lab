@@ -77,7 +77,9 @@ export function manualMatch(event: EventShape, text: string): boolean {
       const words: Record<string, RegExp> = {
         upkeep: /upkeep/,
         draw: /draw step/,
+        main1: /(?:first|precombat) main phase/,
         beginCombat: /beginning of combat/,
+        main2: /(?:second|postcombat) main phase/,
         end: /end step/,
       };
       return /at the beginning of/.test(t) && (words[event.step]?.test(t) ?? false);

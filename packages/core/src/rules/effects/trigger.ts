@@ -87,6 +87,11 @@ function parseAt(cond: string, ctx: ParseCtx): Trigger | null {
   }
   if (/^the beginning of (?:each of )?your (?:postcombat|second) main phases?$/.test(cond))
     return { kind: "Step", step: "PostcombatMain", whose: "you" };
+  // T-197: Belbe, Corrupted Observer ("each postcombat main phase": every player's, CR 505.1a).
+  if (/^the beginning of (?:each|each player's) (?:postcombat|second) main phase$/.test(cond)) {
+    ctx.player = { kind: "TriggerPlayer" };
+    return { kind: "Step", step: "PostcombatMain", whose: "each" };
+  }
   if (/^the beginning of combat on your turn$/.test(cond))
     return { kind: "Step", step: "BeginningOfCombat", whose: "you" };
   if (/^the beginning of each combat$/.test(cond))
