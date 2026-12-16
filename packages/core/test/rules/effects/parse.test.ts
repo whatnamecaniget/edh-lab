@@ -369,6 +369,28 @@ describe("triggered abilities", () => {
     });
   });
 
+  it("CR 603.10a (T-197): 'one or more [creature] cards leave your graveyard'", () => {
+    const t = (text: string) => (only(text, "Artifact") as { trigger: unknown }).trigger;
+    expect(t("Whenever one or more cards leave your graveyard, you gain 1 life.")).toEqual({
+      kind: "LeavesGraveyard",
+      whose: "you",
+      oneOrMore: true,
+    });
+    expect(t("Whenever an instant or sorcery card leaves your graveyard, you gain 1 life.")).toMatchObject({
+      kind: "LeavesGraveyard",
+      whose: "you",
+      oneOrMore: false,
+      filter: { anyTypes: ["Instant", "Sorcery"] },
+    });
+    expect(
+      t("Whenever one or more artifact and/or creature cards leave your graveyard, you gain 1 life."),
+    ).toMatchObject({
+      kind: "LeavesGraveyard",
+      oneOrMore: true,
+      filter: { anyTypes: ["Artifact", "Creature"] },
+    });
+  });
+
   it("CR 508.3d, 508.3e, 506.5 (T-183b): who attacks, whom, with how many, alone, battalion", () => {
     const t = (text: string) => (only(text, "Creature — Cat") as { trigger: unknown }).trigger;
     expect(t("Whenever you attack a player, create a Lander token.")).toEqual({

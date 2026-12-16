@@ -458,6 +458,7 @@ const WATCHED: Partial<Record<TriggerEvent["kind"], ReadonlySet<fx.Trigger["kind
   tap: new Set(["BecomesTapped", "BecomesUntapped"]),
   tappedForMana: new Set(["TappedForMana"]),
   counters: new Set(["CountersPut"]),
+  graveyardLeaves: new Set(["LeavesGraveyard"]),
   classLevel: new Set(["ClassLevel"]),
   bend: new Set(["Bends"]),
 };
@@ -904,6 +905,8 @@ function describe(g: GameState, event: TriggerEvent): string {
       return `counters were put on ${name(event.card)}`;
     case "classLevel":
       return `${name(event.card)} gained a level`;
+    case "graveyardLeaves":
+      return `${event.cards.length === 1 ? "a card" : `${event.cards.length} cards`} left ${who(event.player)}'s graveyard`;
     case "bend":
       return `${who(event.player)} ${event.bend}ed`;
   }
@@ -1559,6 +1562,21 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
             return /\bone or more\b/i.test(a.text) ? 1 : event.amount;
           },
         );
+      break;
+    }
+    case "graveyardLeaves": {
+      // T-197, CR 603.2, 603.10a: "Whenever one or more [creature] cards leave your graveyard": the cards as they were
+      // in the graveyard; once per event with "one or more", else once per card that fits (CR 603.2c).
+      const owner = pid(event.player);
+      const objs = event.cards.map((card) => wobject(g, card, "graveyard", 0));
+      for (const src of sources)
+        consider(src, { triggerPlayer: owner }, (t) => {
+          if (t.kind !== "LeavesGraveyard" || !relation(t.whose, src.self.controller, owner)) return 0;
+          const n = t.filter
+            ? objs.filter((o) => fits(W(), t.filter as fx.Filter, o, src)).length
+            : objs.length;
+          return t.oneOrMore ? Math.min(n, 1) : n;
+        });
       break;
     }
     case "classLevel": {

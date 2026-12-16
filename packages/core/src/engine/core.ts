@@ -145,6 +145,21 @@ export function tbl(c: Ctx, action: TableAction, actor: number, opts: TblOptions
   for (const e of events) fireTriggers(c, e);
 }
 
+/**
+ * T-197: cards a move takes out of a graveyard, one event per graveyard (CR 603.2: "Whenever one or more cards leave
+ * your graveyard"), the cards as they were there (CR 603.10a).
+ */
+export function graveyardLeaves(
+  moved: readonly { readonly card: TableCard; readonly from: TableZone; readonly seat: number }[],
+  to: TableZone | null,
+): TriggerEvent[] {
+  if (to === null || to === "graveyard") return [];
+  const bySeat = new Map<number, TableCard[]>();
+  for (const m of moved)
+    if (m.from === "graveyard") bySeat.set(m.seat, [...(bySeat.get(m.seat) ?? []), m.card]);
+  return [...bySeat].map(([player, cards]) => ({ kind: "graveyardLeaves" as const, player, cards }));
+}
+
 /** Engine pseudo-counters: marked damage and deathtouch by hand (folded into the engine's record). */
 const PSEUDO_COUNTERS: ReadonlySet<string> = new Set(["damage", "deathtouch"]);
 
@@ -188,16 +203,21 @@ function tableEvents(
       ];
     }
     case "move": {
-      if (!opts.discard || moveTo(action) !== "graveyard") return [];
+      const moved = movedCards(g, action);
+      const left = graveyardLeaves(moved, moveTo(action));
+      if (!opts.discard || moveTo(action) !== "graveyard") return left;
       const bySeat = new Map<number, number[]>();
-      for (const m of movedCards(g, action))
+      for (const m of moved)
         if (m.from === "hand" && m.newId > 0) bySeat.set(m.seat, [...(bySeat.get(m.seat) ?? []), m.newId]);
-      return [...bySeat].map(([player, cards]) => ({
-        kind: "discard" as const,
-        player,
-        cards,
-        ...(opts.byHand ? { byHand: true } : {}),
-      }));
+      return [
+        ...[...bySeat].map(([player, cards]) => ({
+          kind: "discard" as const,
+          player,
+          cards,
+          ...(opts.byHand ? { byHand: true } : {}),
+        })),
+        ...left,
+      ];
     }
     case "look": {
       if (!opts.byHand || action.count !== "all") return [];

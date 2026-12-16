@@ -10,7 +10,7 @@ import type * as fx from "../../rules/effects/index.ts";
 import * as mana from "../../rules/mana/index.ts";
 import type { TableAction, TableCard, TableFace, TableZone } from "../../table/types.ts";
 import { cardData, characteristics, liveCharacteristics } from "../cards.ts";
-import { attachmentsOf, info, locate, seatName, seatOf } from "../core.ts";
+import { attachmentsOf, graveyardLeaves, info, locate, seatName, seatOf } from "../core.ts";
 import type { DecisionDraft, EventDraft, RuntimeKit } from "../runtime.ts";
 import type { Animation, GameState } from "../types.ts";
 import { type ObjectState, readData, turnNumber, writeData } from "./data.ts";
@@ -151,6 +151,8 @@ export function commit(
   const tapped: number[] = [];
   const untapped: number[] = [];
   const countersPut: { card: number; counter: string; amount: number; player: number }[] = [];
+  /** T-197: cards moved out of a graveyard, as they were there (CR 603.10a). */
+  const fromGraveyards: { card: TableCard; from: TableZone; seat: number }[] = [];
   const now = turnNumber(g);
   let tokensMade = 0;
   const grouped = new Set<string>();
@@ -181,6 +183,8 @@ export function commit(
         // Put into a library: placed by the library sync below (the table renumbers libraries on insert).
         tid.set(e.newId, t);
         const w = locate(g.table, t);
+        // T-197: out of a graveyard (CR 603.10a: as it was there).
+        if (w?.zone === "graveyard") fromGraveyards.push({ card: w.card, from: "graveyard", seat: w.seat });
         if (w?.zone === "battlefield") {
           left.push({
             card: w.card,
@@ -220,6 +224,7 @@ export function commit(
       );
       if (after === g) continue;
       g = after;
+      if (w.zone === "graveyard") fromGraveyards.push({ card: w.card, from: "graveyard", seat: w.seat });
       const exists = !(w.card.token && to !== "battlefield");
       if (exists) tid.set(e.newId, nextId);
       else tid.delete(e.newId);
@@ -522,5 +527,7 @@ export function commit(
   if (tapped.length > 0) g = kit.fire(g, { kind: "tap", cards: tapped, tapped: true });
   if (untapped.length > 0) g = kit.fire(g, { kind: "tap", cards: untapped, tapped: false });
   for (const x of countersPut) g = kit.fire(g, { kind: "counters", ...x });
+  // T-197: "whenever one or more cards leave your graveyard" (CR 603.2): one event per graveyard.
+  for (const e of graveyardLeaves(fromGraveyards, "exile")) g = kit.fire(g, e);
   return { state: g, ids: tid, lines, decisions };
 }

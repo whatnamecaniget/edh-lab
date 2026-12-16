@@ -13,6 +13,7 @@ import {
   cast,
   done,
   hand,
+  life,
   manuals,
   perm,
   resolveAll,
@@ -333,6 +334,49 @@ describe("T-197 counters put by a player (CR 122.6, 122.6a, 603.2)", () => {
     expect(triggered(s, "Generous Patron")).toBe(0);
     s = drain(cast(s, 0, "Battlegrowth", { targets: { t0: [{ card: perm(s, 1, "Grizzly Bears") }] } }));
     expect(triggered(s, "Generous Patron")).toBe(1);
+    expect(closed).toEqual([]);
+  });
+});
+
+describe("T-197 cards leaving a graveyard (CR 603.2, 603.10a)", () => {
+  const crypt = (s: GameState, player: number): GameState =>
+    drain(activate(s, 0, "Tormod's Crypt", 0, { targets: { t0: [{ player }] } }));
+
+  it("CR 603.2, 603.10a: Ark of Hunger triggers once when one or more cards leave its controller's graveyard", () => {
+    closed.length = 0;
+    const seats = () => [
+      G({ battlefield: ["Ark of Hunger", "Tormod's Crypt"], graveyard: ["Grizzly Bears", "Opt"] }),
+      R({ graveyard: ["Lightning Bolt"] }),
+      R(),
+      R(),
+    ];
+    let s = board(seats());
+    s = crypt(s, 0);
+    // The Crypt was sacrificed to pay the cost: it is exiled with the rest.
+    expect(s.table.players[0]?.zones.graveyard.map((c) => c.face.name)).toEqual([]);
+    expect(triggered(s, "Ark of Hunger")).toBe(1);
+    expect(life(s, 1)).toBe(39);
+    expect(closed).toEqual([]);
+    // Another player's graveyard: not "your graveyard".
+    s = board(seats());
+    s = crypt(s, 1);
+    expect(triggered(s, "Ark of Hunger")).toBe(0);
+    expect(closed).toEqual([]);
+  });
+
+  it("CR 603.2c, 603.10a: Along the Crooked Way triggers once for each creature card that left, as it was in the graveyard", () => {
+    closed.length = 0;
+    let s = board([
+      G({
+        battlefield: ["Along the Crooked Way", "Tormod's Crypt"],
+        graveyard: ["Grizzly Bears", "Opt", "Carrion Feeder"],
+      }),
+      R(),
+      R(),
+      R(),
+    ]);
+    s = crypt(s, 0);
+    expect(triggered(s, "Along the Crooked Way")).toBe(2);
     expect(closed).toEqual([]);
   });
 });

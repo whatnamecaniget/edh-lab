@@ -711,6 +711,16 @@ export type Trigger =
       /** T-197: "Whenever you put … counters on …" (Terrasymbiosis): only the counters this player puts (CR 122.6a). */
       readonly by?: "you";
     }
+  /**
+   * T-197: "Whenever one or more [creature] cards leave your graveyard" (CR 603.2, 603.10a): once per event with
+   * "one or more", else once per card that fits.
+   */
+  | {
+      readonly kind: "LeavesGraveyard";
+      readonly whose: "you" | "opponent" | "any";
+      readonly filter?: Filter;
+      readonly oneOrMore: boolean;
+    }
   /** Saga chapter abilities (CR 715.2). */
   | { readonly kind: "Chapter"; readonly chapters: readonly number[] }
   /** "Whenever ~ enters or attacks": any of these events. */

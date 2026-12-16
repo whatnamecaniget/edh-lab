@@ -208,6 +208,11 @@ export type TriggerEvent =
    * waterbend cost) or airbended (701.65b).
    */
   | { readonly kind: "bend"; readonly player: number; readonly bend: "earthbend" | "waterbend" | "airbend" }
+  /**
+   * T-197: cards left a player's graveyard (CR 603.2, 603.10a: "Whenever one or more cards leave your graveyard"):
+   * `player` owns the graveyard, `cards` as they were in it.
+   */
+  | { readonly kind: "graveyardLeaves"; readonly player: number; readonly cards: readonly TableCard[] }
   /** A Class's level became `level` (CR 717.2a; T-182a). */
   | {
       readonly kind: "classLevel";

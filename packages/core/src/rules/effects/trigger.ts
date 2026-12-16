@@ -426,6 +426,20 @@ function parseWhen(raw: string, ctx: ParseCtx): Trigger | null {
     const subj = subject(m[2] as string, ctx);
     if (subj !== null) return { kind: "CountersPut", subject: subj, counter: m[1] as string };
   }
+  // T-197: "Whenever one or more [creature] cards leave your graveyard" (Ark of Hunger, Murktide Regent; CR 603.10a).
+  m = /^(one or more|a|an) (?:(.+?) )?cards? leaves? (your|an opponent's|a player's|a) graveyard$/.exec(cond);
+  if (m) {
+    const kind = m[2] === undefined ? null : parseFilter(`${m[2]} card`, "graveyard");
+    if (m[2] === undefined || kind !== null) {
+      const w = m[3] as string;
+      return {
+        kind: "LeavesGraveyard",
+        whose: w === "your" ? "you" : w === "an opponent's" ? "opponent" : "any",
+        ...(kind ? { filter: kind } : {}),
+        oneOrMore: m[1] === "one or more",
+      };
+    }
+  }
   // T-197: "Whenever you put one or more +1/+1 counters on a creature you control" (Terrasymbiosis, CR 122.6a).
   m = /^you put (?:one or more |a |an )?(?:(\+1\/\+1|-1\/-1|[a-z]+) )?counters? on (.+)$/.exec(cond);
   if (m) {

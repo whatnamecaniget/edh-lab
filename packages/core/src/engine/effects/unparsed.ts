@@ -113,6 +113,10 @@ export function manualMatch(event: EventShape, text: string): boolean {
       return /counters? (?:is|are) put\b|\bputs? (?:one or more |a |an )?(?:\S+ )?counters? on\b/.test(t);
     case "classLevel":
       return /becomes level\b/.test(t);
+    case "graveyardLeaves":
+      return /\bleaves? (?:your|a|an opponent's|their|a player's|one or more graveyards|that player's) graveyards?\b/.test(
+        t,
+      );
     case "bend":
       return new RegExp(`\\b${event.bend}s?\\b`).test(t);
   }
@@ -176,6 +180,7 @@ const ABOUT: Readonly<Record<Kind, RegExp>> = {
   tappedForMana: /\bmana\b|\btap/,
   counters: /\bcounter/,
   classLevel: /\blevel\b/,
+  graveyardLeaves: /\bgraveyard/,
   bend: /\b(?:earth|water|air)bend/,
 };
 
