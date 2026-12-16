@@ -361,6 +361,8 @@ export function parseCondition(text: string, ctx: ParseCtx): Condition {
     const n = parseNumber(m[1] as string);
     if (n !== undefined) return { kind: "SelfCountersAtLeast", counter: m[2] as string, value: n };
   }
+  if (t === "~ is in the command zone or on the battlefield")
+    return { kind: "SelfInZones", zones: ["command", "battlefield"] };
   if (t === "~ is tapped") return { kind: "SelfTapped", tapped: true };
   if (t === "~ is untapped") return { kind: "SelfTapped", tapped: false };
   if (t === "you're the monarch" || t === "you are the monarch") return { kind: "YouAreMonarch" };

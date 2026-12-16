@@ -472,6 +472,10 @@ function holds(run: Run, c: Condition): boolean | null {
       return run.ctx.kicked === true;
     case "SelfTapped":
       return run.w.objects[run.ctx.source]?.tapped === c.tapped;
+    case "SelfInZones": {
+      const zone = run.w.objects[run.ctx.source]?.zone;
+      return zone === "command" || zone === "battlefield" ? c.zones.includes(zone) : false;
+    }
     case "YouAreMonarch":
       return run.w.monarch === run.ctx.controller;
     case "ItMatches": {

@@ -197,6 +197,8 @@ export type Condition =
   | { readonly kind: "Kicked" }
   /** "~ is tapped" / "~ is untapped" (Mana Vault, Howling Mine). */
   | { readonly kind: "SelfTapped"; readonly tapped: boolean }
+  /** T-183b: "if ~ is in the command zone or on the battlefield" (eminence, CR 903.3): where the source is. */
+  | { readonly kind: "SelfInZones"; readonly zones: readonly ("command" | "battlefield")[] }
   /** "If it's a land card, …" after a reveal: the revealed object matches the filter. */
   | { readonly kind: "ItMatches"; readonly filter: Filter }
   /** CR 726: "you're the monarch". */

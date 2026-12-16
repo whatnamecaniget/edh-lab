@@ -338,12 +338,14 @@ function parseWhen(raw: string, ctx: ParseCtx): Trigger | null {
     const attack = parseAttack(cond, ctx);
     if (attack !== null) return attack;
   }
-  m = /^(you|an opponent|a player) (casts?|cast or copy) (?:a|an) (.+)$/.exec(cond);
+  m = /^(you|an opponent|a player) (casts?|cast or copy) (a|an|another) (.+)$/.exec(cond);
   // "a spell from your graveyard": the filter can't say where a spell was cast from; left to players (T-195).
-  if (m && /\bfrom\b/.test(m[3] as string)) m = null;
+  if (m && /\bfrom\b/.test(m[4] as string)) m = null;
   if (m) {
     const caster = who(m[1] as string);
-    const f = parseFilter(m[3] as string, "stack");
+    const parsed = parseFilter(m[4] as string, "stack");
+    // T-183b: "another Vampire spell" (Edgar Markov's eminence): not this card being cast (CR 109.2)
+    const f = parsed && m[3] === "another" ? { ...parsed, other: true } : parsed;
     if (caster !== null && f !== null && f.zone === "stack") {
       ctx.it = { kind: "TriggerObject" };
       if (caster !== "you") ctx.player = { kind: "TriggerPlayer" };

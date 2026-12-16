@@ -8,9 +8,12 @@ import {
   attack,
   bf,
   board,
+  cast,
+  counters,
   hand,
   life,
   manuals,
+  perm,
   resolveAll,
   settleTriggers,
   stackNames,
@@ -24,6 +27,34 @@ const reminders = (s: GameState): string[] =>
   [...manuals(s).map((d) => (d.kind === "manual" ? d.text : "")), ...stackNames(s)].filter((t) =>
     /Check whether this triggers/.test(t),
   );
+
+describe("T-183b legendary short names and eminence (CR 201.5, 903.3)", () => {
+  const E = (extra: object = {}) => ({ commander: "Edgar Markov", basic: "Swamp", ...extra });
+
+  it("CR 903.3, 601.2i: Edgar Markov's eminence makes a Vampire from the command zone for a Vampire spell only", () => {
+    let s = board([E({ hand: ["Viscera Seer", "Lightning Bolt"], battlefield: ["Swamp", "Mountain"] }), R()]);
+    s = cast(s, 0, "Viscera Seer");
+    s = settleTriggers(s);
+    expect(s.log.filter((e) => e.text === "Edgar Markov triggers.")).toHaveLength(1);
+    s = resolveAll(s);
+    expect(bf(s, 0).filter((n) => n === "Vampire")).toHaveLength(1);
+    s = cast(s, 0, "Lightning Bolt", { targets: { t0: [{ player: 1 }] } });
+    s = settleTriggers(s);
+    expect(s.log.filter((e) => e.text === "Edgar Markov triggers.")).toHaveLength(1);
+    expect(reminders(s)).toEqual([]);
+    expect(manuals(s)).toEqual([]);
+  });
+
+  it("CR 201.5, 508.3a: 'Whenever Edgar attacks' is Edgar Markov itself: +1/+1 counters on each Vampire", () => {
+    let s = board([E({ commanderOnBattlefield: true, battlefield: ["Viscera Seer"] }), R()]);
+    s = attack(s, 0, [["Edgar Markov", 1]]);
+    s = settleTriggers(s);
+    s = resolveAll(s);
+    expect(counters(s, perm(s, 0, "Viscera Seer"))["+1/+1"]).toBe(1);
+    expect(counters(s, perm(s, 0, "Edgar Markov"))["+1/+1"]).toBe(1);
+    expect(reminders(s)).toEqual([]);
+  });
+});
 
 describe("T-183b attack triggers (CR 508.3, 506.5)", () => {
   it("CR 508.3e: Horizon Explorer makes a Lander when its controller attacks a player, once per combat", () => {

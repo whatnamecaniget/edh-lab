@@ -248,6 +248,29 @@ describe("triggered abilities", () => {
     });
   });
 
+  it("CR 201.5 (T-183b): a legendary two-word name's first name is the card itself; titles and creature types aren't", () => {
+    const t = (text: string, name: string) =>
+      (only(text, "Legendary Creature — Vampire", name) as { trigger: unknown }).trigger;
+    expect(t("Whenever Edgar attacks, draw a card.", "Edgar Markov")).toEqual({
+      kind: "Attacks",
+      subject: { kind: "Self" },
+    });
+    expect(t("When Rosie Cotton enters, draw a card.", "Rosie Cotton of South Lane")).toEqual({
+      kind: "EntersBattlefield",
+      subject: { kind: "Self" },
+    });
+    expect(t("Whenever a Sliver attacks, draw a card.", "Sliver Overlord")).toMatchObject({
+      kind: "Attacks",
+      subject: { kind: "Filter" },
+    });
+    expect(
+      t(
+        "Whenever you cast another Vampire spell, if Edgar is in the command zone or on the battlefield, draw a card.",
+        "Edgar Markov",
+      ),
+    ).toMatchObject({ kind: "Cast", filter: { subtypes: ["Vampire"], other: true } });
+  });
+
   it("CR 508.3d, 508.3e, 506.5 (T-183b): who attacks, whom, with how many, alone, battalion", () => {
     const t = (text: string) => (only(text, "Creature — Cat") as { trigger: unknown }).trigger;
     expect(t("Whenever you attack a player, create a Lander token.")).toEqual({
