@@ -1,0 +1,203 @@
+{
+  "generatedAt": "2026-12-14T07:21:16.425Z",
+  "sha": "c55fb0b2c41481db95bcda38bf39ef9802ad72a7",
+  "routes": [
+    {
+      "route": "/",
+      "perf": 99,
+      "a11y": 100,
+      "bestPractices": 100,
+      "seo": 90,
+      "jsKb": 17
+    },
+    {
+      "route": "/collection/",
+      "perf": 87,
+      "a11y": 100,
+      "bestPractices": 100,
+      "seo": 100,
+      "jsKb": 131
+    },
+    {
+      "route": "/collection/import/",
+      "perf": 100,
+      "a11y": 100,
+      "bestPractices": 100,
+      "seo": 100,
+      "jsKb": 123
+    },
+    {
+      "route": "/commanders/",
+      "perf": 88,
+      "a11y": 100,
+      "bestPractices": 100,
+      "seo": 100,
+      "jsKb": 179
+    },
+    {
+      "route": "/decks/",
+      "perf": 88,
+      "a11y": 100,
+      "bestPractices": 100,
+      "seo": 100,
+      "jsKb": 95
+    },
+    {
+      "route": "/decks/build/",
+      "perf": 84,
+      "a11y": 100,
+      "bestPractices": 100,
+      "seo": 100,
+      "jsKb": 241
+    },
+    {
+      "route": "/decks/guide/",
+      "perf": 89,
+      "a11y": 100,
+      "bestPractices": 100,
+      "seo": 100,
+      "jsKb": 33
+    },
+    {
+      "route": "/decks/upgrade/",
+      "perf": 91,
+      "a11y": 100,
+      "bestPractices": 100,
+      "seo": 100,
+      "jsKb": 151
+    },
+    {
+      "route": "/lab/",
+      "perf": 100,
+      "a11y": 100,
+      "bestPractices": 100,
+      "seo": 100,
+      "jsKb": 4
+    },
+    {
+      "route": "/lab/bench/",
+      "perf": 100,
+      "a11y": 100,
+      "bestPractices": 100,
+      "seo": 100,
+      "jsKb": 2
+    },
+    {
+      "route": "/lab/goldfish/",
+      "perf": 88,
+      "a11y": 100,
+      "bestPractices": 100,
+      "seo": 100,
+      "jsKb": 400
+    },
+    {
+      "route": "/lab/kit/",
+      "perf": 100,
+      "a11y": 100,
+      "bestPractices": 100,
+      "seo": 100,
+      "jsKb": 9
+    },
+    {
+      "route": "/lab/matchups/",
+      "perf": 88,
+      "a11y": 100,
+      "bestPractices": 100,
+      "seo": 100,
+      "jsKb": 63
+    },
+    {
+      "route": "/lab/optimise/",
+      "perf": 100,
+      "a11y": 100,
+      "bestPractices": 100,
+      "seo": 100,
+      "jsKb": 159
+    },
+    {
+      "route": "/lab/replay/",
+      "perf": 100,
+      "a11y": 100,
+      "bestPractices": 100,
+      "seo": 100,
+      "jsKb": 157
+    },
+    {
+      "route": "/lab/table/",
+      "perf": 100,
+      "a11y": 100,
+      "bestPractices": 100,
+      "seo": 60,
+      "jsKb": 4
+    },
+    {
+      "route": "/pod/",
+      "perf": 88,
+      "a11y": 100,
+      "bestPractices": 100,
+      "seo": 100,
+      "jsKb": 133
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "kind": "perf",
+      "route": "/collection/",
+      "message": "Lighthouse performance 87 < 90"
+    },
+    {
+      "severity": "medium",
+      "kind": "perf",
+      "route": "/commanders/",
+      "message": "Lighthouse performance 88 < 90"
+    },
+    {
+      "severity": "medium",
+      "kind": "perf",
+      "route": "/decks/",
+      "message": "Lighthouse performance 88 < 90"
+    },
+    {
+      "severity": "medium",
+      "kind": "perf",
+      "route": "/decks/build/",
+      "message": "Lighthouse performance 84 < 90"
+    },
+    {
+      "severity": "medium",
+      "kind": "perf",
+      "route": "/decks/guide/",
+      "message": "Lighthouse performance 89 < 90"
+    },
+    {
+      "severity": "medium",
+      "kind": "perf",
+      "route": "/lab/goldfish/",
+      "message": "Lighthouse performance 88 < 90"
+    },
+    {
+      "severity": "medium",
+      "kind": "bundle",
+      "route": "/lab/goldfish/",
+      "message": "JS 400 KB > budget 400 KB"
+    },
+    {
+      "severity": "medium",
+      "kind": "perf",
+      "route": "/lab/matchups/",
+      "message": "Lighthouse performance 88 < 90"
+    },
+    {
+      "severity": "medium",
+      "kind": "perf",
+      "route": "/pod/",
+      "message": "Lighthouse performance 88 < 90"
+    }
+  ],
+  "counts": {
+    "high": 0,
+    "medium": 9
+  },
+  "summary": "audit: 17 routes, 0 high, 9 medium"
+}
