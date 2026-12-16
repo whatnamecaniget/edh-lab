@@ -39,7 +39,7 @@ $effect(() => {
     { width: r.width, height: r.height },
     { width: innerWidth, height: innerHeight },
     boxes(".turn, [data-testid=action-bar], .cz"),
-    boxes("[data-testid=hand] ul, .s-log, .mine .plate, [data-testid=stack]"),
+    boxes("[data-testid=hand] ul, .s-log, .plate, [data-testid=stack]"),
   );
 });
 const setOpen = (v: boolean) => {

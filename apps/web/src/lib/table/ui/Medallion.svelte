@@ -88,7 +88,9 @@ const shake = $derived(fx.justOut.includes(seat));
 	aria-hidden="true"
 >
 	<span class="glow"></span>
+	<span class="rays"></span>
 	<span class="pulse"></span>
+	<span class="pulse two"></span>
 	<span class="halo">
 		<span class="ring">
 			<span class="portrait">
@@ -147,11 +149,11 @@ const shake = $derived(fx.justOut.includes(seat));
 	}
 	/* The outer ring is gold while this player has priority. */
 	.halo {
-		padding: calc(var(--d) * 0.045);
+		padding: calc(var(--d) * 0.065);
 		background: transparent;
 	}
 	.priority .halo {
-		background: var(--accent);
+		background: var(--halo-ring);
 	}
 	.ring {
 		padding: calc(var(--d) * 0.06);
@@ -180,32 +182,45 @@ const shake = $derived(fx.justOut.includes(seat));
 		line-height: 1;
 		color: #f4efe0;
 	}
-	/* The active player's medallion stands in a pool of gold light. */
+	/* The active player's medallion stands in a bright halo with rays, as a lit seat at the table. */
 	.glow {
 		position: absolute;
-		inset: -28%;
+		inset: -42%;
 		border-radius: 50%;
-		background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 55%, transparent), transparent);
+		background: radial-gradient(closest-side, var(--halo) 0 38%, color-mix(in srgb, var(--halo) 45%, transparent) 62%, transparent);
+		opacity: 0;
+		pointer-events: none;
+	}
+	.rays {
+		position: absolute;
+		inset: -58%;
+		border-radius: 50%;
+		background: repeating-conic-gradient(color-mix(in srgb, var(--halo) 85%, transparent) 0 5deg, transparent 5deg 20deg);
+		-webkit-mask-image: radial-gradient(closest-side, transparent 0 54%, #000 60%, transparent 96%);
+		mask-image: radial-gradient(closest-side, transparent 0 54%, #000 60%, transparent 96%);
 		opacity: 0;
 		pointer-events: none;
 	}
 	.active .glow {
-		opacity: 0.85;
+		opacity: 0.95;
 	}
-	/* The game waits on this seat: a ring that breathes (a dashed ring when motion is off). */
+	.active .rays {
+		opacity: 0.8;
+	}
+	/* The game waits on this seat: rings go out from the medallion (a still dashed ring when motion is off). */
 	.pulse {
 		position: absolute;
-		inset: -9%;
+		inset: -10%;
 		border-radius: 50%;
-		border: 2px dashed var(--accent);
+		border: 3px dashed var(--halo-ring);
 		opacity: 0;
 		pointer-events: none;
 	}
 	.bot .pulse {
 		border-radius: 30%;
 	}
-	.waiting .pulse {
-		opacity: 0.9;
+	.waiting .pulse:not(.two) {
+		opacity: 1;
 	}
 	.target .ring {
 		background: repeating-conic-gradient(var(--info) 0 8deg, transparent 8deg 16deg), var(--surface);
@@ -309,12 +324,21 @@ const shake = $derived(fx.justOut.includes(seat));
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		.glow,
-		.pulse,
+		.rays,
 		.halo {
 			transition: opacity 0.3s ease;
 		}
-		.waiting .pulse {
-			animation: breathe 1.6s ease-in-out infinite;
+		.active .rays {
+			animation: turn 40s linear infinite;
+		}
+		.waiting .pulse,
+		.waiting .pulse:not(.two) {
+			border-style: solid;
+			opacity: 0;
+			animation: sonar 1.7s ease-out infinite;
+		}
+		.waiting .pulse.two {
+			animation-delay: 0.85s;
 		}
 		.flash {
 			animation: flash 0.7s ease-out;
@@ -329,15 +353,20 @@ const shake = $derived(fx.justOut.includes(seat));
 			animation: appear 0.9s ease-out;
 		}
 	}
-	@keyframes breathe {
-		0%,
-		100% {
-			transform: scale(0.96);
-			opacity: 0.95;
+	@keyframes sonar {
+		0% {
+			transform: scale(0.86);
+			opacity: 1;
 		}
-		50% {
-			transform: scale(1.1);
-			opacity: 0.35;
+		80%,
+		100% {
+			transform: scale(1.45);
+			opacity: 0;
+		}
+	}
+	@keyframes turn {
+		to {
+			transform: rotate(360deg);
 		}
 	}
 	@keyframes flash {

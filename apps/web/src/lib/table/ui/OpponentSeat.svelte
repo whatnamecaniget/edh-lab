@@ -10,13 +10,12 @@ import {
   commanderTax,
   groupBattlefield,
   LEFT_TEXT,
-  type Permanent,
+  opponentRows,
   type PlayerView,
-  pileLandsByName,
-  pileTokens,
   shortName,
 } from "./model";
 import OppPermanent from "./OppPermanent.svelte";
+import PileSign from "./PileSign.svelte";
 import { portraitSrc, seatKind, seatTag, seatTone, waitingSeats } from "./seats";
 
 type Props = {
@@ -24,41 +23,30 @@ type Props = {
   player: PlayerView;
   seatInfo: SeatInfo | undefined;
   onzone: (seat: number, zone: "graveyard" | "exile" | "command" | "library") => void;
+  /** The table's size factor (cards follow the screen's height on the one-screen table). */
+  k?: number;
 };
-let { ctx, player, seatInfo, onzone }: Props = $props();
-const rows = $derived(groupBattlefield(player.battlefield, ctx.cards));
-const apart = (c: CardView) => ctx.markOf(c) !== null;
-/** A token the card data does not know (made by hand): most tokens are creatures, so it stands in front. */
-const loose = (c: CardView) => c.token && !ctx.infoOf(c);
-const flat = (list: readonly Permanent[]) =>
-  list.flatMap((p) => [
-    { card: p.card, attached: [] },
-    ...p.attached.map((a) => ({ card: a, attached: [] })),
-  ]);
+let { ctx, player, seatInfo, onzone, k = 1 }: Props = $props();
 /**
- * In front, toward the middle of the table: creatures. What attacks or can be chosen comes first, so what you
- * must answer is never under another tile. Identical tokens are one pile.
+ * In front, toward the middle of the table: creatures (and tokens the card data does not know: most tokens are
+ * creatures), what attacks or can be chosen first. Behind, at the player's edge: lands, one pile per name with
+ * a count and how many are tapped, then the other permanents. Identical tokens are one pile.
  */
-const front = $derived(
-  pileTokens(flat([...rows.creatures, ...rows.other.filter((p) => loose(p.card))]), apart)
-    .map((pile, i) => ({ pile, k: (pile.items[0] && ctx.markOf(pile.items[0].card) ? 0 : 1) * 1000 + i }))
-    .sort((a, b) => a.k - b.k)
-    .map((x) => x.pile),
+const rows = $derived(
+  opponentRows(groupBattlefield(player.battlefield, ctx.cards), {
+    loose: (c: CardView) => c.token && !ctx.infoOf(c),
+    apart: (c: CardView) => ctx.markOf(c) !== null,
+  }),
 );
-/**
- * Behind, at the player's edge: lands (one pile per name, with a count and how many are tapped), then the other
- * permanents that are not creatures.
- */
-const back = $derived([
-  ...pileLandsByName(rows.lands, apart),
-  ...pileTokens(flat(rows.other.filter((p) => !loose(p.card))), apart).map((p) => ({ ...p, tapped: -1 })),
-]);
-/** The zone's width in px: a row holds as many tiles as stay recognisable when they overlap. */
+/** The zone's width in px. Tiles grow with it (about 64 px at 1100, 80 px from 1440), like the cards on your side. */
 let width = $state(0);
-const perRow = (tile: number) =>
-  width ? Math.max(3, Math.floor((width - 16 - tile) / (tile * 0.42)) + 1) : 6;
-const frontRows = $derived(chunkRows(front, perRow(69)));
-const backRows = $derived(chunkRows(back, perRow(56)));
+const tile = $derived(Math.round(Math.max(56, Math.min(82, 22 + (width || 240) * 0.19)) * k));
+/** A row holds as many tiles as stay recognisable when they overlap (at least 45% of each in view). */
+const perRow = (w: number) => (width ? Math.max(3, Math.floor((width - 14 - w) / (w * 0.45)) + 1) : 6);
+const frontRows = $derived(chunkRows(rows.front, perRow(tile)));
+const backRows = $derived(chunkRows(rows.back, perRow(tile * 0.8)));
+/** Room for the piles' names next to their signs. */
+const roomy = $derived(width >= 380);
 
 const view = $derived(ctx.view);
 const active = $derived(view?.turn?.active === player.seat);
@@ -69,6 +57,7 @@ const left = $derived(view?.left[player.seat] ?? null);
 const poison = $derived(player.counters.poison ?? 0);
 const cmd = $derived(view ? commanderDamageTaken(view, player.seat) : []);
 const tax = $derived(commanderTax(player));
+const taxed = $derived(tax.some((t) => t > 0));
 const targetable = $derived(ctx.candidates.has(`p${player.seat}`));
 const picked = $derived(ctx.isPicked({ player: player.seat }));
 const presence = $derived(seatInfo?.bot ? "bot" : (seatInfo?.presence ?? "connected"));
@@ -80,8 +69,10 @@ const art = $derived(portraitSrc(commander, commander ? ctx.cards.get(commander.
 	class="opp"
 	class:active
 	class:priority
+	class:roomy
 	class:out={!!left}
 	style:--tone="var(--seat-{seatTone(player.seat)})"
+	style:--tw="{tile}px"
 	aria-label="{player.name}{active ? ', active player' : ''}{priority ? ', has priority' : ''}"
 	data-testid="seat-{player.seat}"
 	bind:clientWidth={width}
@@ -110,15 +101,25 @@ const art = $derived(portraitSrc(commander, commander ? ctx.cards.get(commander.
 			</dl>
 		{/if}
 	</div>
+	<!-- The piles: a sign and a count each, so nothing is cut at any width (the names join them where there is room). -->
 	<div class="zones">
-		<button type="button" title="Command zone" onclick={() => onzone(player.seat, "command")}><span>Command</span><span class="c">{tax.some((t) => t > 0) ? `tax ${tax.join("/")}` : "no tax"}</span></button>
-		<button type="button" title="Graveyard" onclick={() => onzone(player.seat, "graveyard")}><span>Graveyard</span><span class="c">{player.graveyard.length}</span></button>
-		<button type="button" onclick={() => onzone(player.seat, "exile")}><span>Exile</span><span class="c">{player.exile.length}</span></button>
+		<button type="button" title="Command zone{taxed ? `, tax ${tax.join('/')}` : ', no tax'}" onclick={() => onzone(player.seat, "command")}>
+			<PileSign kind="command" />
+			<span class="w">Command zone</span>{#if taxed}<span class="c"><span class="sr">tax </span>+{tax.join("/")}</span>{:else}<span class="sr">no tax</span>{/if}
+		</button>
+		<button type="button" title="Graveyard, {player.graveyard.length}" data-zone-anchor="graveyard-{player.seat}" onclick={() => onzone(player.seat, "graveyard")}>
+			<PileSign kind="graveyard" />
+			<span class="w">Graveyard</span><span class="c">{player.graveyard.length}</span>
+		</button>
+		<button type="button" title="Exile, {player.exile.length}" data-zone-anchor="exile-{player.seat}" onclick={() => onzone(player.seat, "exile")}>
+			<PileSign kind="exile" />
+			<span class="w">Exile</span><span class="c">{player.exile.length}</span>
+		</button>
 		{#if targetable || picked}
 			<button type="button" class="tgt" class:picked aria-pressed={picked} onclick={() => ctx.pick({ player: player.seat })}>{picked ? "Targeted" : "Target this player"}</button>
 		{/if}
 	</div>
-	<!-- Lands behind (at the player's edge), creatures and the rest in front, toward the middle of the table. -->
+	<!-- Lands and the rest behind (at the player's edge), creatures in front, toward the middle of the table. -->
 	<div class="field" data-testid="battlefield-{player.seat}">
 		{#if player.battlefield.length === 0}
 			<p class="none">{left ? "Nothing left on the table." : "No permanents yet."}</p>
@@ -163,7 +164,7 @@ const art = $derived(portraitSrc(commander, commander ? ctx.cards.get(commander.
 		inset: 0;
 		z-index: -1;
 		border-radius: inherit;
-		background: radial-gradient(90% 80% at 50% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 78%);
+		background: radial-gradient(95% 85% at 50% 0%, var(--pool), transparent 80%);
 		opacity: 0;
 		pointer-events: none;
 	}
@@ -284,33 +285,48 @@ const art = $derived(portraitSrc(commander, commander ? ctx.cards.get(commander.
 		border-left: 3px solid var(--from);
 	}
 	.zones {
-		display: grid;
-		/* "Exile" is short: the longer labels get the room. */
-		grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 0.75fr);
+		display: flex;
+		flex-wrap: wrap;
 		gap: 0.3rem;
 	}
+	/* Never narrower than its sign and its count: nothing in a pill can be cut. */
 	.zones button {
-		display: flex;
+		flex: none;
+		display: inline-flex;
 		justify-content: center;
-		align-items: baseline;
+		align-items: center;
 		gap: 0.3rem;
+		min-width: 2.6rem;
 		min-height: 1.6rem;
-		padding: 0.05rem 0.3rem;
+		padding: 0.05rem 0.55rem;
 		font: inherit;
-		font-size: 0.75rem;
+		font-size: 0.8rem;
 		line-height: 1.2;
+		white-space: nowrap;
 		color: var(--text);
 		background: color-mix(in srgb, var(--surface-2) 78%, transparent);
 		border: 1px solid var(--line-strong);
 		border-radius: var(--radius-pill);
 		cursor: pointer;
-		min-width: 0;
 	}
-	.zones button span {
-		min-width: 0;
+	/* The pile's name is always there for a screen reader; it is drawn next to the sign where there is room. */
+	.zones .w {
+		position: absolute;
+		width: 1px;
+		height: 1px;
 		overflow: hidden;
-		text-overflow: ellipsis;
+		clip: rect(0 0 0 0);
 		white-space: nowrap;
+	}
+	.roomy .zones .w {
+		position: static;
+		width: auto;
+		height: auto;
+		overflow: visible;
+		clip: auto;
+	}
+	.zones button {
+		position: relative;
 	}
 	.zones .c {
 		font-weight: 700;
@@ -321,7 +337,7 @@ const art = $derived(portraitSrc(commander, commander ? ctx.cards.get(commander.
 		outline-offset: 2px;
 	}
 	.zones .tgt {
-		grid-column: 1 / -1;
+		flex: 1 1 100%;
 		min-height: 2.25rem;
 		border-color: var(--info);
 		border-style: dashed;
@@ -348,19 +364,17 @@ const art = $derived(portraitSrc(commander, commander ? ctx.cards.get(commander.
 		min-width: 0;
 	}
 	.row li {
+		--pw: var(--tw);
 		position: relative;
-		flex: 0 1 calc(4.3rem * var(--k, 1) + 0.3rem);
+		flex: 0 1 calc(var(--pw) + 0.3rem);
 		min-width: 0;
 	}
 	.row.back li {
-		flex-basis: calc(3.5rem * var(--k, 1) + 0.3rem);
+		--pw: calc(var(--tw) * 0.8);
 	}
 	.row li:last-child {
 		flex-shrink: 0;
-		flex-basis: calc(4.3rem * var(--k, 1));
-	}
-	.row.back li:last-child {
-		flex-basis: calc(3.5rem * var(--k, 1));
+		flex-basis: var(--pw);
 	}
 	.row li.up {
 		z-index: 2;

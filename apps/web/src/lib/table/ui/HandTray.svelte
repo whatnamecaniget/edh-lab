@@ -3,17 +3,21 @@ import type { BoardCtx } from "./board.svelte";
 import TableCard from "./TableCard.svelte";
 
 /**
- * Your hand. With a pointer and room (tablet width up) it is a fan of full cards that overlap instead of
- * shrinking, and the card under the pointer rises; on a phone it is a grid of four across.
+ * Your hand. With a mouse and room (tablet width up) it is a fan of full cards that overlap instead of
+ * shrinking, and the card under the pointer rises. On a touch screen nothing can rise under a pointer, so the
+ * hand is one row of whole cards you swipe through; on a phone that row stays docked above the actions, so
+ * the hand is on the screen whatever the battlefield holds.
  */
 type Props = {
   ctx: BoardCtx;
-  /** A fan of full cards (tablet width up) instead of the phone's grid. */
+  /** A fan (a mouse is there to pick from it) instead of the row to swipe. */
   fan?: boolean;
-  /** Card width in the fan, in rem. */
+  /** Phone: the row stays at the bottom of the screen while the table scrolls under it. */
+  dock?: boolean;
+  /** Card width, in rem. */
   w?: number;
 };
-let { ctx, fan = false, w = 8 }: Props = $props();
+let { ctx, fan = false, dock = false, w = 8 }: Props = $props();
 const hand = $derived(ctx.me?.hand.cards ?? []);
 const hintOf = (id: number): "castable" | "blocked" | null => {
   if (ctx.lands.has(id) || (ctx.casts.get(id) ?? []).some((c) => c.castable)) return "castable";
@@ -22,7 +26,7 @@ const hintOf = (id: number): "castable" | "blocked" | null => {
 };
 </script>
 
-<section class="hand" class:fanned={fan} aria-labelledby="hand-h" data-testid="hand">
+<section class="hand" class:fanned={fan} class:dock aria-labelledby="hand-h" data-testid="hand" data-hand={fan ? "fan" : "row"}>
 	<h2 id="hand-h">Your hand <span class="n">{hand.length}</span></h2>
 	{#if hand.length === 0}
 		<p class="none">No cards in hand.</p>
@@ -43,46 +47,74 @@ const hintOf = (id: number): "castable" | "blocked" | null => {
 
 <style>
 	.hand {
+		position: relative;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-1);
 		min-width: 0;
 	}
+	/* The cards say it is your hand and the count is on your nameplate: the heading is for screen readers. */
 	h2 {
+		position: absolute;
+		left: 0;
+		top: 0;
+		width: 1px;
+		height: 1px;
 		margin: 0;
+		overflow: hidden;
+		white-space: nowrap;
 		font-size: var(--text-sm);
-		font-weight: 650;
-		color: var(--muted);
+		color: transparent;
 	}
-	.n {
-		font-variant-numeric: tabular-nums;
-	}
-	/* Phone: four across, as wide as the screen allows. */
+	/* The row to swipe: whole cards, one line, the next one peeking in at the edge. */
 	ul {
-		--gap: 0.4rem;
 		list-style: none;
 		margin: 0;
-		padding: 0.35rem 0.25rem 0.5rem;
+		padding: 0.5rem 0.45rem 0.55rem;
 		display: flex;
-		flex-wrap: wrap;
-		gap: var(--gap);
+		gap: 0.45rem;
+		overflow-x: auto;
+		overscroll-behavior-x: contain;
+		scroll-snap-type: x proximity;
+		scrollbar-width: thin;
 	}
 	li {
 		flex: none;
-		width: calc((100% - 3 * var(--gap)) / 4);
+		width: var(--hw);
+		scroll-snap-align: start;
+	}
+	/* Fewer cards than the row is wide: they sit in the middle. */
+	li:first-child {
+		margin-left: auto;
+	}
+	li:last-child {
+		margin-right: auto;
+	}
+	/* Phone: docked above the actions (and the strip for resolving by hand), over the mat's own colour. */
+	.dock {
+		position: sticky;
+		bottom: calc(var(--sheet-h, 4.5rem) + var(--strip-h, 0px));
+		z-index: 40;
+		margin: 0 calc(-1 * var(--space-2)) calc(-1 * var(--space-2));
+		background: linear-gradient(to bottom, var(--mat-a), var(--mat-b));
+		border-top: 1px solid var(--mat-edge);
+		border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+		box-shadow: 0 -12px 22px -12px rgb(0 0 0 / 0.6);
 	}
 	/* The fan: one line, cards overlap from the left, the last one whole. A slight arc, flat under the pointer. */
 	.fanned ul {
-		flex-wrap: nowrap;
 		justify-content: center;
 		gap: 0;
 		padding: 0.7rem 0.6rem 0.9rem;
+		overflow: visible;
+		scroll-snap-type: none;
 	}
 	.fanned li {
 		position: relative;
 		flex: 0 1 calc(var(--hw) + 0.35rem);
 		width: auto;
 		min-width: 2.6rem;
+		margin: 0;
 		transform: translateY(calc(var(--i) * var(--i) * 0.05rem)) rotate(calc(var(--i) * 1.1deg));
 		transform-origin: 50% 140%;
 	}
@@ -103,22 +135,9 @@ const hintOf = (id: number): "castable" | "blocked" | null => {
 		transform: translateY(-0.7rem);
 		z-index: 4;
 	}
-	/* The fan says it is your hand; the count is on your nameplate. The heading stays for screen readers. */
-	.fanned h2 {
-		position: absolute;
-		left: 0;
-		top: 0;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		white-space: nowrap;
-		color: transparent;
-	}
-	.fanned {
-		position: relative;
-	}
 	.none {
 		margin: 0;
+		padding: 0.6rem;
 		font-size: var(--text-sm);
 		color: var(--muted);
 		text-align: center;

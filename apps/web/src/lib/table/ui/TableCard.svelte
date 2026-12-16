@@ -158,7 +158,8 @@ function click(): void {
 		border-radius: 4.75% / 3.4%;
 		font-size: calc(var(--w, 5rem) * 0.36);
 		color: #fff;
-		background: rgb(6 12 10 / 0.5);
+		text-shadow: 0 1px 4px rgb(0 0 0 / 0.9);
+		background: rgb(6 12 10 / 0.36);
 		opacity: 0;
 		pointer-events: none;
 	}
@@ -167,7 +168,7 @@ function click(): void {
 	}
 	/* An attacker steps toward the middle of the table (up for you, down for an opponent). */
 	.tile.attacker {
-		transform: translateY(calc(var(--fwd, -1) * 0.6rem));
+		transform: translateY(calc(var(--fwd, -1) * 0.7rem));
 		z-index: 1;
 	}
 	/* A card without its picture: the name is small, so it stays clear of the badges under the title bar. */
@@ -353,7 +354,7 @@ function click(): void {
 			transition: opacity 0.18s ease;
 		}
 		.tile.attacker {
-			animation: lunge 0.45s ease-out;
+			animation: lunge 0.6s cubic-bezier(0.3, 0.6, 0.3, 1);
 		}
 		.hit {
 			animation: hit 1.2s ease-out;
@@ -363,11 +364,11 @@ function click(): void {
 		0% {
 			transform: translateY(0);
 		}
-		45% {
-			transform: translateY(calc(var(--fwd, -1) * 1.5rem)) scale(1.06);
+		40% {
+			transform: translateY(calc(var(--fwd, -1) * 2.1rem)) scale(1.1);
 		}
 		100% {
-			transform: translateY(calc(var(--fwd, -1) * 0.6rem));
+			transform: translateY(calc(var(--fwd, -1) * 0.7rem));
 		}
 	}
 	@keyframes hit {

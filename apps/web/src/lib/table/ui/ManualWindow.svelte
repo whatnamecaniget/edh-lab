@@ -4,7 +4,11 @@ import type { BoardCtx } from "./board.svelte";
 import { cardName, seatName, targetText } from "./model";
 import TableCard from "./TableCard.svelte";
 
-let { ctx }: { ctx: BoardCtx } = $props();
+/**
+ * `folded`: below the one-screen table the window is a strip docked at the bottom of the screen (its title,
+ * a button that opens the actions, Done), so the table and your hand stay in view; opened, it is a sheet.
+ */
+let { ctx, folded = $bindable(false) }: { ctx: BoardCtx; folded?: boolean } = $props();
 
 const view = $derived(ctx.view);
 const mine = $derived(ctx.legal?.decisions.find((d) => d.kind === "manual"));
@@ -21,8 +25,16 @@ let token = $state("");
 let tokens = $state(1);
 let look = $state(3);
 const who = $derived(player < 0 ? you : player);
-/** Tablet: the window is a bottom sheet over the table; it folds down to its title so the table can be tapped. */
-let folded = $state(false);
+// Phone and tablet: it starts as the strip. From 1100 px it is docked in the side column, always open.
+$effect(() => {
+  const q = matchMedia("(max-width: 1099px)");
+  const fold = () => {
+    folded = q.matches;
+  };
+  fold();
+  q.addEventListener("change", fold);
+  return () => q.removeEventListener("change", fold);
+});
 $effect(() => {
   // Tapping a card on the table opens the actions for it.
   if (ctx.manualCard !== null) folded = false;
@@ -37,7 +49,10 @@ const moveSel = (zone: string, at?: number | "last") =>
 {#if mine || off}
 	<section class="manual" class:folded aria-labelledby="manual-h" data-testid="manual-window">
 		<header>
-			<h2 id="manual-h" tabindex="-1">{off ? "Table actions" : "Resolve by hand"}</h2>
+			<div class="title">
+				<h2 id="manual-h" tabindex="-1">{off ? "Table actions" : "Resolve by hand"}</h2>
+				{#if folded && (sel || detail)}<p class="sub">{sel ? `Selected: ${cardName(sel.card)}` : detail?.title}</p>{/if}
+			</div>
 			<button type="button" class="fold" aria-expanded={!folded} aria-controls="manual-body" onclick={() => (folded = !folded)}>{folded ? "Show actions" : "Hide actions"}</button>
 			{#if mine}<Button variant="primary" disabled={ctx.busy} onclick={() => void ctx.answer(mine.id, { done: true })}>Done</Button>{/if}
 		</header>
@@ -155,15 +170,38 @@ const moveSel = (zone: string, at?: number | "last") =>
 		outline: 3px solid var(--focus);
 		outline-offset: 2px;
 	}
-	/* Only where the window is a sheet over the table. */
-	@media (min-width: 768px) and (max-width: 1099px) {
+	/* Only where the window is a strip or a sheet at the bottom of the screen. */
+	@media (max-width: 1099px) {
 		.fold {
 			display: inline-flex;
 			align-items: center;
+			flex: none;
+		}
+		.manual {
+			gap: var(--space-2);
+			padding: var(--space-2) var(--space-3);
 		}
 	}
+	/* Docked in the side column it is always open. */
+	@media (min-width: 1100px) {
+		.folded .body {
+			display: contents;
+		}
+	}
+	.title {
+		display: grid;
+		min-width: 0;
+		margin-right: auto;
+	}
+	.sub {
+		font-size: var(--text-xs);
+		color: var(--muted);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
 	h2 {
-		margin: 0 auto 0 0;
+		margin: 0;
 		font-family: var(--font-display);
 		font-size: var(--text-lg);
 		font-weight: 600;
@@ -230,5 +268,13 @@ const moveSel = (zone: string, at?: number | "last") =>
 		border-left: 3px solid var(--accent);
 		background: var(--surface);
 		border-radius: var(--radius-sm);
+	}
+	@media (max-width: 599px) {
+		h2 {
+			font-size: var(--text-base);
+		}
+		.fold {
+			padding: 0 0.7rem;
+		}
 	}
 </style>

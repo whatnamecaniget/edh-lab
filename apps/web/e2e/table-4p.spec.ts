@@ -177,11 +177,18 @@ const sceneDecks: SceneDeck[] = fixture.decks.map((d) => {
   };
 });
 
+/** An Aura of the fixtures, to enchant a token with. */
+const sceneAura = (() => {
+  const c = (fixture.cards as unknown as (SceneCard & { type: string })[]).find((x) => /Aura/.test(x.type));
+  if (!c) throw new Error("no Aura in the fixtures");
+  return { oid: c.oid, name: c.name };
+})();
+
 /**
  * Defines `__podTableView`: while `__scene.on` is set, every view is replaced by the same started game with a
  * busy battlefield for every seat. The other fields of `__scene` stage what the tests look at.
  */
-function sceneInit(decks: SceneDeck[]): void {
+function sceneInit({ decks, aura }: { decks: SceneDeck[]; aura: SceneCard }): void {
   // biome-ignore lint/suspicious/noExplicitAny: the view is rebuilt as plain data in the page
   type V = any;
   const w = window as V;
@@ -195,7 +202,7 @@ function sceneInit(decks: SceneDeck[]): void {
     const n = v.table.players.length;
     const you = v.you;
     const attacker = (you + 1) % n;
-    const other = (you + 2) % n;
+    const other = n > 2 ? (you + 2) % n : attacker;
     const ids: Record<number, { creatures: number[] }> = {};
     for (const p of v.table.players) {
       const d = decks[p.seat % decks.length] as SceneDeck;
@@ -232,15 +239,24 @@ function sceneInit(decks: SceneDeck[]): void {
           }),
         )
         .filter((_, i) => !dead.includes(i));
-      const tokens = [0, 1, 2].map((i) =>
-        mk(base + 200 + i, { oid: "token:Soldier", name: "Soldier" }, { token: true }),
-      );
+      const soldier = { oid: "token:Soldier", name: "Soldier" };
+      const tokens = [0, 1, 2].map((i) => mk(base + 200 + i, soldier, { token: true }));
+      // `mix`: the first opponent's tokens are not all alike: one is enchanted, one has a counter, one is yours.
+      const mixed =
+        s.mix && p.seat === attacker
+          ? [
+              mk(base + 700, aura, { attachedTo: base + 200 }),
+              mk(base + 203, soldier, { token: true, counters: { "+1/+1": 1 } }),
+              mk(base + 204, soldier, { token: true, controller: you }),
+            ]
+          : [];
       const rocks = [
         mk(base + 300, d.rocks[0] as SceneCard, { tapped: true }),
         mk(base + 301, d.rocks[1] as SceneCard),
       ];
       const out = (s.out ?? []).includes(p.seat);
-      p.battlefield = out ? [] : [...lands, ...creatures, ...tokens, ...rocks];
+      p.battlefield = out ? [] : [...lands, ...creatures, ...tokens, ...mixed, ...rocks];
+      if (s.spectator) p.hand = { count: p.hand.count, cards: null };
       p.graveyard = [
         ...d.spells.slice(0, 3).map((c, i) => mk(base + 400 + i, c)),
         // A creature that died is a new object in the graveyard (CR 400.7).
@@ -261,7 +277,7 @@ function sceneInit(decks: SceneDeck[]): void {
       active: s.active ?? attacker,
       phase: "combat",
       step: s.attack === false ? "main" : "declareBlockers",
-      priority: you,
+      priority: s.priority ?? you,
       landsPlayed: 1,
       extra: false,
     };
@@ -278,37 +294,37 @@ function sceneInit(decks: SceneDeck[]): void {
             firstStrikeDealers: [],
             pendingStep: null,
           };
-    const spell = (decks[other % decks.length] as SceneDeck).spells[0] as SceneCard;
-    const onStack = {
-      id: 90000 + other * 1000 + 600,
-      owner: other,
+    // The stack: one spell with a target (or `stackTall` of them, the newest on top with the target).
+    const spells = (decks[other % decks.length] as SceneDeck).spells;
+    const count = s.stack === false ? 0 : (s.stackTall ?? 1);
+    const onStack = Array.from({ length: count }, (_, i) => {
+      const spell = spells[i % spells.length] as SceneCard;
+      return {
+        id: 90000 + other * 1000 + 600 + i,
+        owner: other,
+        controller: other,
+        face: { oracleId: spell.oid, name: spell.name },
+        token: false,
+        commander: null,
+        tapped: false,
+        faceDown: false,
+        counters: {},
+        attachedTo: null,
+      };
+    });
+    v.table.stack = onStack;
+    v.stack = onStack.map((card, i) => ({
+      id: `s${900 + i}`,
+      resolving: false,
+      kind: "spell",
       controller: other,
-      face: { oracleId: spell.oid, name: spell.name },
-      token: false,
-      commander: null,
-      tapped: false,
-      faceDown: false,
-      counters: {},
-      attachedTo: null,
-    };
-    v.table.stack = s.stack === false ? [] : [onStack];
-    v.stack =
-      s.stack === false
-        ? []
-        : [
-            {
-              id: "s900",
-              resolving: false,
-              kind: "spell",
-              controller: other,
-              name: spell.name,
-              text: "",
-              card: onStack,
-              source: onStack.id,
-              targets: { t0: [{ card: mine[1] }] },
-              x: 0,
-            },
-          ];
+      name: card.face.name,
+      text: "",
+      card,
+      source: card.id,
+      targets: i === onStack.length - 1 ? { t0: [{ card: mine[1] }] } : {},
+      x: 0,
+    }));
     v.decisions = [];
     v.left = v.table.players.map((p: V) =>
       (s.out ?? []).includes(p.seat) ? { reason: "life", turn: 11, cr: "104.3b" } : null,
@@ -316,6 +332,14 @@ function sceneInit(decks: SceneDeck[]): void {
     if (s.over) {
       v.phase = "ended";
       v.result = { winner: you, reason: "The last player left in the game wins (CR 104.2a)." };
+      v.legal = null;
+    }
+    // No rules: the table's actions are open for the whole game (CR does not apply; cards move by hand).
+    if (s.manual) v.ruleMode = "off";
+    // Someone who only watches: no seat, no hand, nothing to do.
+    if (s.spectator) {
+      v.you = -1;
+      v.table.you = -1;
       v.legal = null;
     }
     return v;
@@ -405,13 +429,13 @@ async function keepAll(pages: Page[]): Promise<void> {
   throw new Error("the game did not start in time");
 }
 
-/** You and three bots, started, with the prepared board drawn. */
-async function botTable(page: Page): Promise<void> {
+/** You and bots (three unless told otherwise), started, with the prepared board drawn. */
+async function botTable(page: Page, bots = 3): Promise<void> {
   await openTable(page);
   await page.locator("#mine-text").fill(deckText(0));
   await expect(page.getByTestId("mine-verdict")).toContainText("Legal");
   await page.getByRole("button", { name: "Use this deck" }).click();
-  for (const [i, level] of ["basic", "threat-aware", "random"].entries()) {
+  for (const [i, level] of ["basic", "threat-aware", "random"].slice(0, bots).entries()) {
     await page.locator("#bot-level").selectOption(level);
     await page.locator("#bot-text").fill(deckText(i + 1));
     await page.getByRole("button", { name: "Add bot" }).click();
@@ -431,14 +455,105 @@ const WIDTHS = [
 ] as const;
 
 test.beforeEach(async ({ context }) => {
-  await context.addInitScript(sceneInit, sceneDecks);
+  await context.addInitScript(sceneInit, { decks: sceneDecks, aura: sceneAura });
 });
+
+/**
+ * Watches what moves on the page from now on: every property an animation or one of the board's transitions
+ * touches, the cards that flew in, the permanents whose tile animated out, how far a watched card moved, how a
+ * line was drawn, and how many animations ran at all.
+ */
+async function watchMotion(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const m = {
+      moved: new Set<string>(),
+      flown: new Set<string>(),
+      left: new Set<string>(),
+      lunge: 0,
+      line: 1,
+      started: 0,
+      running: 0,
+      watch: "",
+    };
+    Object.assign(window, { __m: m });
+    const real = Element.prototype.animate;
+    Element.prototype.animate = function (this: Element, frames, options) {
+      const duration = typeof options === "number" ? options : Number(options?.duration ?? 0);
+      if (duration > 0) m.started += 1;
+      return real.call(this, frames, options);
+    } as typeof real;
+    new MutationObserver((records) => {
+      for (const r of records)
+        for (const n of r.addedNodes)
+          if (n instanceof HTMLElement && n.dataset.testid === "fx-ghost") m.flown.add(n.dataset.fly ?? "");
+    }).observe(document.body, { childList: true });
+    const board = ".mat, .mat *, [data-testid=fx-lines] *, .otabs *, [data-testid=stack] *";
+    const note = () => {
+      const all = document.getAnimations();
+      m.running = Math.max(m.running, all.length);
+      for (const a of all) {
+        const effect = a.effect as KeyframeEffect | null;
+        const target = effect?.target;
+        if (!effect || !target) continue;
+        if (a instanceof CSSTransition) {
+          // The board's own transitions (a shared button's hover colours are not the table's motion).
+          if (target.matches(board) && !target.closest(".btn")) m.moved.add(a.transitionProperty);
+          continue;
+        }
+        for (const k of effect.getKeyframes()) for (const p of Object.keys(k)) m.moved.add(p);
+        // A permanent's place in its row, on its way out.
+        if (target.matches("li"))
+          for (const c of target.querySelectorAll("[data-card]"))
+            m.left.add(c.getAttribute("data-card") ?? "");
+      }
+      const watched = m.watch ? document.querySelector(`[data-card="${m.watch}"]`) : null;
+      if (watched)
+        m.lunge = Math.max(m.lunge, Math.abs(new DOMMatrix(getComputedStyle(watched).transform).m42));
+      for (const g of document.querySelectorAll("[data-testid=fx-lines] g[data-tone=attack]"))
+        m.line = Math.min(m.line, new DOMMatrix(getComputedStyle(g).transform).a);
+      requestAnimationFrame(note);
+    };
+    note();
+  });
+}
+
+type Motion = {
+  moved: string[];
+  flown: string[];
+  left: string[];
+  lunge: number;
+  line: number;
+  started: number;
+  running: number;
+};
+const motion = (page: Page): Promise<Motion> =>
+  page.evaluate(() => {
+    const m = (window as unknown as { __m: Record<string, unknown> }).__m;
+    return {
+      ...m,
+      moved: [...(m.moved as Set<string>)],
+      flown: [...(m.flown as Set<string>)],
+      left: [...(m.left as Set<string>)],
+    } as unknown as Motion;
+  });
+
+/** axe: nothing serious or critical. */
+async function axeClean(page: Page, where: string): Promise<void> {
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  const bad = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+  expect
+    .soft(
+      bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
+      `axe ${where}`,
+    )
+    .toEqual([]);
+}
 
 test("four seats with a busy board: everyone is on one screen, piles count, a friend is told from the bots", async ({
   context,
   page,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await openTable(page);
   const link = await page.getByLabel("Invite link").inputValue();
@@ -479,7 +594,10 @@ test("four seats with a busy board: everyone is on one screen, piles count, a fr
   await expect(page.getByTestId("seat-2")).toContainText(/Poison\s*3/);
   await expect(page.getByTestId("seat-2")).toContainText(/From Sigarda\s*5/);
   await expect(page.locator(".mine .plate")).toContainText(/From Niv-Mizzet\s*16/);
-  // Lands of one name and identical tokens are one pile with a count (12 lands are 5 tiles, 3 tokens are 1).
+  // The piles of a seat are buttons that say what they are and how many cards they hold.
+  await expect(page.getByTestId("seat-1").getByRole("button", { name: "Graveyard 3" })).toBeVisible();
+  await expect(page.getByTestId("seat-1").getByRole("button", { name: "Exile 0" })).toBeVisible();
+  await expect(page.getByTestId("seat-1").getByRole("button", { name: "Command zone no tax" })).toBeVisible();
   for (const seat of [1, 2, 3]) {
     const field = page.getByTestId(`battlefield-${seat}`);
     // Behind: four land piles (seven of one basic, two of them tapped) and two artifacts; in front: four
@@ -491,9 +609,12 @@ test("four seats with a busy board: everyone is on one screen, piles count, a fr
     await expect(field.locator(".front .count")).toHaveText("x3");
   }
   await expect(page.getByTestId("my-battlefield").locator(".lands .count").first()).toHaveText("x5");
-  // The active player is lit, the player with priority (you) is marked, attackers and targets have their lines.
+  // The active player is lit, the player with priority (you) is marked and named in the middle of the table,
+  // attackers and targets have their lines.
   await expect(page.getByTestId("medallion-1")).toHaveClass(/active/);
   await expect(page.getByTestId("medallion-0")).toHaveClass(/priority/);
+  await expect(page.getByTestId("medallion-0")).toHaveClass(/waiting/);
+  await expect(page.getByTestId("waiting-on")).toHaveText("Your move");
   const lines = page.getByTestId("fx-lines");
   await expect(lines.locator("g[data-tone=attack]")).toHaveCount(3);
   await expect(lines.locator("g[data-tone=block]")).toHaveCount(1);
@@ -530,25 +651,60 @@ test("four seats with a busy board: everyone is on one screen, piles count, a fr
           .soft(await page.evaluate(() => document.documentElement.scrollHeight), `no scroll at ${width}`)
           .toBeLessThanOrEqual(height);
         await expect.soft(page.getByTestId("action-bar")).toBeInViewport({ ratio: 1 });
+        // A mouse picks from a fan of overlapping cards.
+        await expect(page.getByTestId("hand")).toHaveAttribute("data-hand", "fan");
+        // An opponent's permanent grows with its column (about 64 px at 1100, 84 px at 1440), and no pile's
+        // button cuts its words.
+        const tile = await page
+          .getByTestId("battlefield-2")
+          .locator(".front")
+          .getByTestId("opp-card")
+          .first()
+          .evaluate((e) => e.getBoundingClientRect().width);
+        expect.soft(tile, `opponent tile at ${width}`).toBeGreaterThanOrEqual(width >= 1440 ? 78 : 60);
+        expect
+          .soft(
+            await page.evaluate(() =>
+              [...document.querySelectorAll(".opp .zones button")]
+                .filter((b) => b.scrollWidth > b.clientWidth + 1)
+                .map((b) => b.textContent),
+            ),
+            `cut pile buttons at ${width}`,
+          )
+          .toEqual([]);
       } else {
-        // Opponents fold to a summary row; your side and your hand start on the first screen.
-        await expect(page.locator(".otabs button")).toHaveCount(3);
+        // Opponents fold to a summary row that says who is a person and who a bot; your side and your hand
+        // are on the first screen.
+        const chips = page.locator(".otabs button");
+        await expect(chips).toHaveCount(3);
+        await expect(chips.nth(0)).toContainText("Connected");
+        await expect(chips.nth(1)).toContainText("Bot, medium");
         await expect(page.getByTestId("seat-1")).toHaveCount(0);
         const top = await page.getByTestId("my-battlefield").evaluate((e) => e.getBoundingClientRect().top);
-        expect.soft(top, `your side at ${width}`).toBeLessThan(height * 0.6);
         if (width === 768) {
+          expect.soft(top, `your side at ${width}`).toBeLessThan(height * 0.6);
           const hand = await page.getByTestId("hand").evaluate((e) => e.getBoundingClientRect().top);
           expect.soft(hand, "hand at 768").toBeLessThan(height - 120);
+        } else {
+          // Phone: a row of whole cards to swipe, docked right above the actions whatever the board holds.
+          await expect(page.getByTestId("hand")).toHaveAttribute("data-hand", "row");
+          await expect
+            .soft(page.getByTestId("hand").getByTestId("card").first())
+            .toBeInViewport({ ratio: 1 });
+          const hand = await page.getByTestId("hand").boundingBox();
+          const bar = await page.getByTestId("action-bar").boundingBox();
+          expect
+            .soft((hand?.y ?? 0) + (hand?.height ?? 0), "hand above the actions")
+            .toBeLessThanOrEqual((bar?.y ?? 0) + 1);
+          await page.getByTestId("hand").getByTestId("card").first().click({ trial: true, timeout: 3_000 });
+          // With a spell on the stack above it, a row of your battlefield still shows over the docked hand.
+          expect
+            .soft((hand?.y ?? 0) - top, "your battlefield above the docked hand")
+            .toBeGreaterThanOrEqual(90);
+          await page.evaluate(() => window.scrollTo(0, 0));
         }
       }
-      const { violations } = await new AxeBuilder({ page }).analyze();
-      const bad = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-      expect
-        .soft(
-          bad.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
-          `axe at ${width} ${theme}`,
-        )
-        .toEqual([]);
+      await axeClean(page, `at ${width} ${theme}`);
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       await imagesIn(page);
       await page.screenshot({ path: `${SHOTS}/table-4p-busy-${width}-${theme}.png` });
@@ -562,30 +718,144 @@ test("four seats with a busy board: everyone is on one screen, piles count, a fr
       }
     }
   }
+
+  // A tall stack scrolls inside the side column, takes the keyboard, and leaves the actions on the screen.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await scene(page, { stackTall: 6 });
+  const stack = page.getByTestId("stack").locator("ol");
+  await expect(stack.locator("> li")).toHaveCount(6);
+  expect(await stack.evaluate((e) => e.scrollHeight > e.clientHeight + 4)).toBe(true);
+  await expect(stack).toHaveAttribute("tabindex", "0");
+  await expect(page.getByTestId("action-bar")).toBeInViewport({ ratio: 1 });
+  for (const theme of ["light", "dark"] as const) {
+    await setTheme(page, theme);
+    await axeClean(page, `with a tall stack, ${theme}`);
+  }
+  await shot(page, "tall-stack-1440-dark");
+
+  // Piles hold only what is alike: an enchanted token stands alone next to its Aura (CR 303.4), one with a
+  // counter and one that another player controls (CR 108.4) stand alone, the two plain ones are a pile.
+  await scene(page, { stackTall: 1, mix: true });
+  const front = page.getByTestId("battlefield-1").locator(".front");
+  await expect(front.getByTestId("opp-card")).toHaveCount(9);
+  await expect(front.locator(".count")).toHaveText("x2");
+  for (const id of [91200, 91700, 91203, 91204]) {
+    await expect(front.locator(`[data-card="${id}"]`)).toBeVisible();
+    await expect(front.locator(`[data-card="${id}"] .count`)).toHaveCount(0);
+  }
+  await expect(front.locator('[data-card="91201"] .count')).toHaveText("x2");
+  await page.waitForTimeout(900);
+  await shot(page, "mixed-piles-1440-dark");
   await guest.close();
 });
 
-test("motion: life ticks and floats, the turn sweeps by, cards come and go, and only transform and opacity move", async ({
+for (const bots of [1, 2])
+  test(`${bots + 1} seats: the opponents share the top of the mat and everything is on one screen`, async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await botTable(page, bots);
+    const seats = Array.from({ length: bots }, (_, i) => i + 1);
+    await expect(page.locator(".opps > li")).toHaveCount(bots);
+    for (const [width, height] of [
+      [1440, 900],
+      [1100, 900],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(500);
+      expect(await sticksOut(page), `sideways at ${width}`).toEqual([]);
+      for (const seat of [0, ...seats])
+        await expect(page.getByTestId(`medallion-${seat}`), `seat ${seat} at ${width}`).toBeInViewport({
+          ratio: 1,
+        });
+      for (const seat of seats)
+        await expect(page.getByTestId(`battlefield-${seat}`)).toBeInViewport({ ratio: 1 });
+      const hand = await page.getByTestId("hand").evaluate((e) => e.getBoundingClientRect());
+      expect(hand.bottom, `hand bottom at ${width}`).toBeLessThanOrEqual(height);
+      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(height);
+    }
+    await axeClean(page, `${bots + 1} seats`);
+    await shot(page, `${bots + 1}-seats-1100-dark`);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator(".otabs button")).toHaveCount(bots);
+    expect(await sticksOut(page), "sideways at 390").toEqual([]);
+  });
+
+test("someone who only watches sees every seat across the table and no nameplate of their own", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await botTable(page);
+  await scene(page, { spectator: true });
+  await expect(page.locator(".opps > li")).toHaveCount(4);
+  for (const seat of [0, 1, 2, 3]) {
+    await expect(page.getByTestId(`seat-${seat}`)).toBeVisible();
+    await expect(page.getByTestId(`battlefield-${seat}`).getByTestId("opp-card").first()).toBeVisible();
+  }
+  await expect(page.locator(".mine")).toHaveCount(0);
+  await expect(page.getByTestId("hand")).toHaveCount(0);
+  await expect(page.getByTestId("waiting-on")).toHaveText("Waiting for Kami");
+  expect(await sticksOut(page), "sideways at 1440").toEqual([]);
+  await axeClean(page, "watching at 1440");
+  await shot(page, "watching-1440-dark");
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expect(page.locator(".otabs button")).toHaveCount(4);
+  expect(await sticksOut(page), "sideways at 768").toEqual([]);
+  await axeClean(page, "watching at 768");
+});
+
+test("phone and tablet: resolving by hand is a strip at the bottom; the table and your hand stay in view", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await botTable(page);
+  await scene(page, { manual: true, attack: false, stack: false });
+  for (const [width, height] of [
+    [390, 844],
+    [768, 1024],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(400);
+    const win = page.getByTestId("manual-window");
+    await expect(win).toBeVisible();
+    const strip = await win.boundingBox();
+    expect(strip?.height ?? 999, `strip height at ${width}`).toBeLessThan(90);
+    expect(strip?.y ?? 0, `strip at the bottom at ${width}`).toBeGreaterThan(height * 0.75);
+    // Your battlefield and a row of your hand are on the first screen, and nothing lies over the hand.
+    await expect(page.getByTestId("my-battlefield").getByTestId("card").first()).toBeInViewport();
+    const first = page.getByTestId("hand").getByTestId("card").first();
+    await expect(first).toBeInViewport({ ratio: 1 });
+    const card = await first.boundingBox();
+    expect((card?.y ?? 0) + (card?.height ?? 0), `hand above the strip at ${width}`).toBeLessThanOrEqual(
+      (strip?.y ?? 0) + 1,
+    );
+    await first.click({ trial: true, timeout: 3_000 });
+    await axeClean(page, `manual strip at ${width}`);
+    await shot(page, `manual-strip-${width}-dark`);
+    // Opened, it is a sheet over the lower part of the screen that scrolls inside; it folds back to the strip.
+    await win.getByRole("button", { name: "Show actions" }).click();
+    await expect(win.getByRole("button", { name: "Life −1" })).toBeVisible();
+    const sheet = await page.locator(".s-manual").boundingBox();
+    expect(sheet?.height ?? 999, `sheet height at ${width}`).toBeLessThanOrEqual(height * 0.5);
+    await axeClean(page, `manual sheet at ${width}`);
+    await shot(page, `manual-sheet-${width}-dark`);
+    await win.getByRole("button", { name: "Hide actions" }).click();
+    await expect(win.getByRole("button", { name: "Life −1" })).toBeHidden();
+  }
+});
+
+test("motion: life ticks and floats, the turn sweeps by, cards fly in and leave, attackers lunge, and only transform and opacity move", async ({
   page,
 }) => {
   test.setTimeout(180_000);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 1440, height: 900 });
   await botTable(page);
-  // Every property any animation on the page touches while the test runs.
-  await page.evaluate(() => {
-    const moved = new Set<string>();
-    Object.assign(window, { __moved: moved });
-    const note = () => {
-      for (const a of document.getAnimations()) {
-        if (a instanceof CSSTransition) continue;
-        for (const k of (a.effect as KeyframeEffect | null)?.getKeyframes() ?? [])
-          for (const p of Object.keys(k)) moved.add(p);
-      }
-      requestAnimationFrame(note);
-    };
-    note();
-  });
+  await watchMotion(page);
 
   // CR 119.3: a life change counts to the new total and floats the difference, red or green.
   await scene(page, { life: [34, 33, 12, 30] });
@@ -601,7 +871,7 @@ test("motion: life ticks and floats, the turn sweeps by, cards come and go, and 
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.getByTestId("seat-1")).toBeVisible();
 
-  // CR 500.1: a new turn sweeps across the middle of the mat, then goes.
+  // CR 500.1: a new turn sweeps across the middle of the mat on a plate, then goes.
   await scene(page, { turn: 13, active: 2, attack: false });
   await expect(page.getByTestId("turn-banner")).toHaveText("Bot 3's turn");
   await expect(page.getByTestId("turn-banner")).toHaveCount(0, { timeout: 6_000 });
@@ -610,23 +880,46 @@ test("motion: life ticks and floats, the turn sweeps by, cards come and go, and 
   await page.waitForTimeout(350);
   await shot(page, "your-turn-1440-dark");
 
+  // CR 508.1: attackers lunge toward the middle of the table (well past where they then stand), and the line
+  // to the defender is drawn from the attacker outward, not just shown.
+  await page.evaluate(() =>
+    Object.assign((window as unknown as { __m: object }).__m, { watch: "91100", line: 1 }),
+  );
+  await scene(page, { turn: 15, active: 1, attack: true });
+  await expect(page.getByTestId("fx-lines").locator("g[data-tone=attack]")).toHaveCount(3);
+  await page.waitForTimeout(900);
+  const attack = await motion(page);
+  expect(attack.lunge, "how far an attacker lunged, px").toBeGreaterThanOrEqual(16);
+  expect(attack.line, "the smallest scale an attack line was drawn at").toBeLessThan(0.5);
+  await scene(page, { turn: 16, active: 0, attack: false });
+
   // CR 120.3e: damage marked on a creature floats up from it.
   await scene(page, { damage: { 0: { 0: 2 } } });
   await expect(page.getByTestId("my-battlefield").locator(".hit")).toHaveText("−2");
 
-  // A new permanent arrives (it flies in from its seat), and a creature that dies leaves toward the graveyard.
+  // A new permanent flies in from its player's medallion (a card on its way, then the permanent in place), and
+  // a creature that dies leaves its row with a motion of its own.
   await scene(page, { extra: { 0: 1 } });
   await expect(page.locator('[data-card="90104"]')).toBeVisible();
+  await expect.poll(async () => (await motion(page)).flown, "cards that flew in").toContain("90104");
   await expect(page.locator('[data-card="91101"]')).toBeVisible();
   await scene(page, { dead: { 1: [1] } });
   await expect(page.locator('[data-card="91101"]')).toHaveCount(0, { timeout: 5_000 });
+  expect((await motion(page)).left, "permanents whose tile animated out").toContain("91101");
   await expect(page.getByTestId("seat-1")).toContainText(/Graveyard\s*4/);
 
-  // CR 608.2n: what has resolved leaves the stack (the last item slides out with its panel).
+  // CR 608.2n: what has resolved leaves the stack (the last item slides out with its panel). CR 601.2a: a
+  // spell that is cast flies from its player's seat to the stack.
   await expect(page.getByTestId("stack")).toBeVisible();
   await scene(page, { stack: false });
   await expect(page.getByTestId("stack")).toHaveCount(0, { timeout: 5_000 });
   await expect(page.getByTestId("fx-lines").locator("g[data-tone=target]")).toHaveCount(0);
+  await scene(page, { stack: true });
+  await expect(page.getByTestId("stack")).toBeVisible();
+  await expect
+    .poll(async () => (await motion(page)).flown, "the spell that flew to the stack")
+    .toContain("92600");
+  await expect(page.getByTestId("fx-ghost")).toHaveCount(0, { timeout: 5_000 });
 
   // CR 104.3b: a seat that is out shakes once, turns grey and shows a skull; the words say why.
   await scene(page, { out: [3] });
@@ -635,24 +928,28 @@ test("motion: life ticks and floats, the turn sweeps by, cards come and go, and 
   await expect(page.getByTestId("medallion-3").locator(".skull")).toBeVisible();
   await expect(page.getByTestId("seat-3")).toContainText("Out: lost at 0 life.");
   await expect(page.getByTestId("medallion-3")).not.toHaveClass(/shake/, { timeout: 5_000 });
+
+  // Everything that moved so far: the animations and the board's own transitions touch transform and opacity
+  // only (read before the theme changes, which fades colours all over the site).
+  const all = await motion(page);
+  const allowed = new Set(["transform", "opacity", "offset", "computedOffset", "easing", "composite"]);
+  expect(all.moved.filter((p) => !allowed.has(p))).toEqual([]);
+  expect(all.moved).toEqual(expect.arrayContaining(["transform", "opacity"]));
+
   await shot(page, "seat-out-1440-dark");
   await setTheme(page, "light");
   await shot(page, "seat-out-1440-light");
   await setTheme(page, "dark");
 
-  // CR 104.2a: the result stays on the mat behind the dialog.
+  // CR 104.2a: the dialog says who won; the plate on the mat shows once the dialog is closed (not behind it).
   await scene(page, { over: true });
   await expect(page.getByTestId("game-over")).toBeVisible();
-  await expect(page.getByTestId("over-banner")).toHaveText("Game over. You won.");
+  await expect(page.getByTestId("over-banner")).toHaveCount(0);
   await page.waitForTimeout(700);
   await shot(page, "game-over-dialog-1440-dark");
   await page.getByRole("button", { name: "Look at the table" }).click();
+  await expect(page.getByTestId("over-banner")).toHaveText("Game over. You won.");
   await shot(page, "game-over-1440-dark");
-
-  const moved = await page.evaluate(() => [...(window as unknown as { __moved: Set<string> }).__moved]);
-  const allowed = new Set(["transform", "opacity", "offset", "computedOffset", "easing", "composite"]);
-  expect(moved.filter((p) => !allowed.has(p))).toEqual([]);
-  expect(moved).toEqual(expect.arrayContaining(["transform", "opacity"]));
 });
 
 test("reduced motion: the same changes show at once and nothing animates", async ({ page }) => {
@@ -660,12 +957,16 @@ test("reduced motion: the same changes show at once and nothing animates", async
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 1440, height: 900 });
   await botTable(page);
+  // Let the first draw settle, then watch every frame from before the change on.
+  await page.waitForTimeout(400);
+  await watchMotion(page);
   await scene(page, {
     life: [34, 33, 12, 30],
     turn: 13,
     active: 2,
     damage: { 0: { 0: 2 } },
     dead: { 1: [1] },
+    extra: { 0: 1 },
     out: [3],
   });
   // No floating numbers, no banner, no shake: the state itself says everything.
@@ -675,6 +976,7 @@ test("reduced motion: the same changes show at once and nothing animates", async
   await expect(page.locator(".hit")).toHaveCount(0);
   await expect(page.getByTestId("medallion-3")).not.toHaveClass(/shake/);
   await expect(page.locator('[data-card="91101"]')).toHaveCount(0);
+  await expect(page.locator('[data-card="90104"]')).toBeVisible();
   await expect(page.locator(".turn strong")).toHaveText("Bot 3's turn");
   await expect(page.getByTestId("medallion-2")).toHaveClass(/active/);
   await expect(page.getByTestId("my-battlefield")).toContainText("2 dmg");
@@ -683,7 +985,14 @@ test("reduced motion: the same changes show at once and nothing animates", async
   // The lines for the attack and the target are drawn, still.
   await expect(page.getByTestId("fx-lines").locator("g[data-tone=attack]")).not.toHaveCount(0);
   await expect(page.getByTestId("fx-lines").locator("g[data-tone=target]")).toHaveCount(1);
-  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+  // The game waits on you: the ring around your medallion is there, and it does not move.
+  await expect(page.getByTestId("medallion-0")).toHaveClass(/waiting/);
+  await page.waitForTimeout(900);
+  const seen = await motion(page);
+  expect(seen.running, "animations seen running in any frame since the change").toBe(0);
+  expect(seen.started, "animations started by script since the change").toBe(0);
+  expect(seen.flown).toEqual([]);
+  expect(seen.moved).toEqual([]);
 });
 
 test("hover zoom: a large card beside the one under the pointer, off your command zone and the actions", async ({

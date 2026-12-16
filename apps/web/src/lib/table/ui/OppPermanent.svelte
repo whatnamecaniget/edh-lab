@@ -6,8 +6,10 @@ import { portraitSrc } from "./seats";
 import { zoomGestures } from "./zoom";
 
 /**
- * An opponent's permanent as a small tile: Scryfall's art crop under a name bar, with power and toughness and
- * counters. A pile of identical ones shows a count. Tap: target, block or open the card; hover or hold: zoom.
+ * An opponent's permanent as an art tile: Scryfall's art crop with power and toughness and counters on it, as
+ * wide as its seat's column allows. The name is in the label, the zoom and the card's sheet; it is written on
+ * the tile only when there is no picture. A pile of identical ones shows a count. Tap: target, block or open
+ * the card; hover or hold: zoom.
  */
 let {
   ctx,
@@ -95,16 +97,15 @@ const zoom = zoomGestures(show, () => {
 >
 	<span class="sr">{label}</span>
 	<span class="body" aria-hidden="true">
-		{#if !back}<span class="name">{name}</span>{/if}
 		<span class="art">
-			{#if art && failed !== art}<img bind:this={thumb} src={art} alt="" loading="lazy" decoding="async" onerror={() => (failed = art)} />{:else}<span class="ph">{back ? name : name.slice(0, 1)}</span>{/if}
+			{#if art && failed !== art}<img bind:this={thumb} src={art} alt="" loading="lazy" decoding="async" onerror={() => (failed = art)} />{:else}<span class="ph">{name}</span>{/if}
 		</span>
-		{#if back && art && failed !== art}<span class="name foot">{name}</span>{/if}
+		<!-- On the left edge, the part of a tile that stays in view when the row overlaps. -->
 		<span class="chips">
 			{#each badges as b (b.kind)}<span class="b ctr" class:loyal={b.kind === "loyalty"}>{b.text}</span>{/each}
 			{#if damage}<span class="b dmg">{damage} dmg</span>{/if}
+			{#if !back && (nowPt || pt)}<span class="pt" class:changed={!!nowPt}>{nowPt || pt}</span>{/if}
 		</span>
-		{#if !back && (nowPt || pt)}<span class="pt" class:changed={!!nowPt}>{nowPt || pt}</span>{/if}
 		<span class="veil"><i class="ms ms-tap"></i></span>
 	</span>
 	{#if count > 1}<span class="count" aria-hidden="true">x{count}{#if someTapped}<span class="some"><i class="ms ms-tap"></i>{someTapped}</span>{/if}</span>{/if}
@@ -113,13 +114,12 @@ const zoom = zoomGestures(show, () => {
 
 <style>
 	.perm {
-		--tw: calc(4.3rem * var(--k, 1));
-		--th: calc(3.75rem * var(--k, 1));
 		position: relative;
 		flex: none;
 		display: block;
-		width: var(--tw);
-		height: var(--th);
+		/* As wide as its seat's column gives a tile (the smaller back row included); Scryfall's crop is 4 by 3. */
+		width: var(--pw, 4.3rem);
+		height: calc(var(--pw, 4.3rem) * 0.74);
 		padding: 0;
 		font: inherit;
 		color: #f4efe0;
@@ -130,10 +130,6 @@ const zoom = zoomGestures(show, () => {
 		touch-action: manipulation;
 		-webkit-touch-callout: none;
 		user-select: none;
-	}
-	.perm.back {
-		--tw: calc(3.5rem * var(--k, 1));
-		--th: calc(2.6rem * var(--k, 1));
 	}
 	.perm:focus-visible {
 		outline: 3px solid var(--focus);
@@ -149,7 +145,8 @@ const zoom = zoomGestures(show, () => {
 		border-radius: 0.4rem;
 		background: #0b1512;
 		border: 1px solid #05080a;
-		box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14), 0 4px 9px -4px rgb(0 0 0 / 0.75);
+		/* A light rim and a shadow to the left, so a tile that lies over its neighbour reads as its own card. */
+		box-shadow: 0 0 0 1px rgb(255 255 255 / 0.32), -5px 0 8px -4px rgb(0 0 0 / 0.85), 0 4px 9px -4px rgb(0 0 0 / 0.75);
 	}
 	.tapped .body {
 		transform: rotate(13deg) scale(0.94);
@@ -157,32 +154,6 @@ const zoom = zoomGestures(show, () => {
 	/* The small tiles of the back row only dim: tilted, a crowded row would be a jumble. */
 	.back.tapped .body {
 		transform: none;
-	}
-	.name {
-		flex: none;
-		padding: 0.12rem 0.3rem 0.1rem;
-		font-size: 0.75rem;
-		font-weight: 650;
-		line-height: 1.15;
-		text-align: left;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		color: #f4efe0;
-		background: #16211d;
-	}
-	.token .name {
-		font-style: italic;
-		background: #2a2313;
-	}
-	.name.foot {
-		position: absolute;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		padding: 0.08rem 0.25rem;
-		font-size: 0.72rem;
-		background: rgb(8 14 12 / 0.82);
 	}
 	.art {
 		position: relative;
@@ -199,21 +170,26 @@ const zoom = zoomGestures(show, () => {
 		height: 100%;
 		object-fit: cover;
 	}
+	/* No picture: the name, on up to three lines. */
 	.ph {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 3;
+		line-clamp: 3;
 		max-width: 100%;
-		padding: 0 0.2rem;
-		font-family: var(--font-display);
-		font-size: 1.1rem;
-		font-weight: 600;
-		color: #d9e6df;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.back .ph {
-		font-family: var(--font-body);
+		padding: 0 0.25rem;
 		font-size: 0.75rem;
 		font-weight: 650;
+		line-height: 1.15;
+		text-align: center;
+		color: #e6efe9;
+		overflow: hidden;
+		overflow-wrap: anywhere;
+	}
+	/* A token: a gold line inside the edge (the label says "token"). */
+	.token .body {
+		outline: 2px solid rgb(240 210 132 / 0.8);
+		outline-offset: -3px;
 	}
 	/* Tapped: dimmed under a tap sign, as on a real table at a glance. */
 	.veil {
@@ -223,7 +199,8 @@ const zoom = zoomGestures(show, () => {
 		place-items: center;
 		font-size: 1.25rem;
 		color: #fff;
-		background: rgb(6 12 10 / 0.5);
+		text-shadow: 0 1px 3px rgb(0 0 0 / 0.9);
+		background: rgb(6 12 10 / 0.38);
 		opacity: 0;
 		pointer-events: none;
 	}
@@ -244,7 +221,7 @@ const zoom = zoomGestures(show, () => {
 		flex-direction: column;
 		align-items: flex-start;
 		gap: 0.1rem;
-		max-width: 62%;
+		max-width: 92%;
 		z-index: 1;
 	}
 	.b,
@@ -275,10 +252,6 @@ const zoom = zoomGestures(show, () => {
 		background: #8a1f17;
 	}
 	.pt {
-		position: absolute;
-		right: 0.15rem;
-		bottom: 0.15rem;
-		z-index: 1;
 		color: #111;
 		background: #f1eee4;
 		border-color: #111;
@@ -334,7 +307,7 @@ const zoom = zoomGestures(show, () => {
 	}
 	/* An attacker steps toward the middle of the table. */
 	.perm.attacker {
-		transform: translateY(calc(var(--fwd, 1) * 0.4rem));
+		transform: translateY(calc(var(--fwd, 1) * 0.55rem));
 		z-index: 1;
 	}
 	.perm.blocker .body {
@@ -367,7 +340,7 @@ const zoom = zoomGestures(show, () => {
 			transition: opacity 0.18s ease;
 		}
 		.perm.attacker {
-			animation: opp-lunge 0.45s ease-out;
+			animation: opp-lunge 0.6s cubic-bezier(0.3, 0.6, 0.3, 1);
 		}
 		.hit {
 			animation: opp-hit 1.2s ease-out;
@@ -377,11 +350,11 @@ const zoom = zoomGestures(show, () => {
 		0% {
 			transform: translateY(0);
 		}
-		45% {
-			transform: translateY(calc(var(--fwd, 1) * 1.1rem)) scale(1.08);
+		40% {
+			transform: translateY(calc(var(--fwd, 1) * 1.7rem)) scale(1.14);
 		}
 		100% {
-			transform: translateY(calc(var(--fwd, 1) * 0.4rem));
+			transform: translateY(calc(var(--fwd, 1) * 0.55rem));
 		}
 	}
 	@keyframes opp-hit {

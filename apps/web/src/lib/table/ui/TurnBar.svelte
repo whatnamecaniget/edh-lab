@@ -225,4 +225,16 @@ const pool = $derived(view && view.you >= 0 ? poolCounts(view.pools[view.you] ??
 		clip: rect(0 0 0 0);
 		white-space: nowrap;
 	}
+	/* Phone: a shorter bar, so more of the table is on the first screen (the phases are not buttons). */
+	@media (max-width: 599px) {
+		.turn {
+			gap: 0.3rem;
+			padding: var(--space-2) var(--space-3);
+		}
+		.phases li {
+			min-height: 2rem;
+			gap: 0.15rem;
+			padding: 0.2rem 0.15rem;
+		}
+	}
 </style>

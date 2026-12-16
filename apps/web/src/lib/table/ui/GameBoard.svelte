@@ -15,11 +15,12 @@ import ManualWindow from "./ManualWindow.svelte";
 import Medallion from "./Medallion.svelte";
 import { commanderDamageTaken, commanderTax, LEFT_TEXT, rowOf, seatName, shortName } from "./model";
 import OpponentSeat from "./OpponentSeat.svelte";
+import PileSign from "./PileSign.svelte";
 import Refusal from "./Refusal.svelte";
 import { refusalInfo } from "./refusals";
 import SetupPanel from "./SetupPanel.svelte";
 import StackPanel from "./StackPanel.svelte";
-import { portraitSrc, seatKind, seatTone, waitingSeats } from "./seats";
+import { portraitSrc, seatKind, seatTag, seatTone, waitingSeats } from "./seats";
 import TableCard from "./TableCard.svelte";
 import TurnBar from "./TurnBar.svelte";
 import ZoneDialog, { type ZoneOpen } from "./ZoneDialog.svelte";
@@ -34,6 +35,7 @@ $effect(() => {
   return () => {
     root.classList.remove("table-game");
     root.style.removeProperty("--sheet-h");
+    root.style.removeProperty("--strip-h");
   };
 });
 let sheetH = $state(0);
@@ -68,7 +70,31 @@ $effect(() => {
   addEventListener("resize", scale);
   return () => removeEventListener("resize", scale);
 });
+/** A mouse is there to pick from a fan of overlapping cards; a finger gets a row of whole cards to swipe. */
+let mouse = $state(false);
+$effect(() => {
+  const q = matchMedia("(hover: hover) and (pointer: fine)");
+  mouse = q.matches;
+  const on = () => (mouse = q.matches);
+  q.addEventListener("change", on);
+  return () => q.removeEventListener("change", on);
+});
+const fanned = $derived(mouse && !narrow);
 let boardEl = $state<HTMLDivElement>();
+/**
+ * Phone and tablet: resolving by hand is a strip docked at the bottom of the screen that opens into a sheet.
+ * The page (and on a phone the docked hand) leaves room for the strip, not for the opened sheet.
+ */
+let manualFolded = $state(false);
+let manualH = $state(0);
+let stripH = $state(0);
+$effect(() => {
+  if (wide || !ctx.manualOpen) stripH = 0;
+  else if (manualFolded) stripH = manualH;
+});
+$effect(() => {
+  document.documentElement.style.setProperty("--strip-h", `${stripH}px`);
+});
 /** Phone and tablet: opponents fold into one summary row; tapping one opens its board (no sideways scrolling). */
 let focusSeat = $state<number | null>(null);
 /** Something of this seat (the player or a permanent) is a legal target right now. */
@@ -85,11 +111,15 @@ $effect(() => {
 const view = $derived(ctx.view);
 const me = $derived(ctx.me);
 const you = $derived(view?.you ?? -1);
-/** Opponents in turn order after you, as they sit around a table. */
+/**
+ * Opponents in turn order after you, as they sit around a table. Someone who only watches has no seat: every
+ * player sits across the table, in seat order.
+ */
 const others = $derived.by(() => {
   if (!view) return [];
-  const n = view.table.players.length;
-  return Array.from({ length: n - 1 }, (_, i) => view.table.players[(you + 1 + i) % n]).filter(
+  const all = view.table.players;
+  if (you < 0 || !all[you]) return [...all];
+  return Array.from({ length: all.length - 1 }, (_, i) => all[(you + 1 + i) % all.length]).filter(
     (p) => p !== undefined,
   );
 });
@@ -116,8 +146,8 @@ const fieldW = $derived(
             ? 5.6
             : 5,
 );
-const landScale = $derived(narrow ? 0.85 : wide ? 0.66 : landCount <= 7 ? 0.74 : 0.66);
-const handW = $derived(wide ? 7.2 * k : 7);
+const landScale = $derived(narrow ? 0.85 : wide ? 0.62 : landCount <= 7 ? 0.74 : 0.66);
+const handW = $derived(fanned ? (wide ? 6.9 * k : 7) : narrow ? 4.2 : wide ? 6.2 * k : 6.6);
 
 /**
  * Choosing targets: the first one that can be chosen comes into view above the bottom sheet (on a phone the
@@ -215,6 +245,13 @@ const myTag = $derived(
           : "",
 );
 const ended = $derived(view?.phase === "ended" || cs.status === "ended");
+/** Who the game cannot go on without, said on the table itself. */
+const waitText = $derived.by(() => {
+  if (view?.phase !== "playing" || ended) return "";
+  if (waitingOn.has(you)) return "Your move";
+  const names = [...waitingOn].map((s) => shortName(view.names[s] ?? `Seat ${s + 1}`));
+  return names.length ? `Waiting for ${names.join(" and ")}` : "";
+});
 const overText = $derived(
   winner === "You"
     ? "You won."
@@ -265,11 +302,11 @@ const overText = $derived(
 					{@const open = p.seat === focusSeat}
 					{@const target = seatHasTarget(p.seat)}
 					{@const gone = view?.left[p.seat] ?? null}
-					<button type="button" id="otab-{p.seat}" aria-expanded={open} aria-controls="opane" title="{p.name}: {p.life} life, {p.hand.count} in hand{gone ? ', out of the game' : ''}" class:prio={view?.turn?.priority === p.seat} class:act={view?.turn?.active === p.seat} class:target class:gone={!!gone} style:--tone="var(--seat-{seatTone(p.seat)})" onclick={() => (focusSeat = open ? null : p.seat)}>
+					<button type="button" id="otab-{p.seat}" aria-expanded={open} aria-controls="opane" title="{p.name} ({seatTag(seatOf(p.seat))}): {p.life} life, {p.hand.count} in hand{gone ? ', out of the game' : ''}" class:prio={view?.turn?.priority === p.seat} class:act={view?.turn?.active === p.seat} class:target class:gone={!!gone} style:--tone="var(--seat-{seatTone(p.seat)})" onclick={() => (focusSeat = open ? null : p.seat)}>
 						<Medallion fx={ctx.fx} seat={p.seat} name={p.name} life={p.life} art={artOf(p.seat)} kind={seatKind(seatOf(p.seat))} size={2.5} bare active={view?.turn?.active === p.seat} priority={view?.turn?.priority === p.seat} waiting={waitingOn.has(p.seat) && !gone} out={!!gone} />
 						<span class="tx">
 							<span class="tn"><bdi>{shortName(p.name)}</bdi></span>
-							<span class="tl"><span class="sr">{p.life} life, </span>{gone ? "Out" : `Hand ${p.hand.count}`}</span>
+							<span class="tl"><span class="sr">{seatTag(seatOf(p.seat))}, {p.life} life, </span>{gone ? "Out" : `Hand ${p.hand.count}`}</span>
 							{#if target}<span class="tt">Has targets</span>{/if}
 						</span>
 					</button>
@@ -287,18 +324,25 @@ const overText = $derived(
 			{#if wide}
 				<ul class="opps" aria-label="Opponents">
 					{#each others as p (p.seat)}
-						<li><OpponentSeat {ctx} player={p} seatInfo={seatOf(p.seat)} onzone={(seat, z) => (zone = { seat, zone: z })} /></li>
+						<li><OpponentSeat {ctx} player={p} seatInfo={seatOf(p.seat)} {k} onzone={(seat, z) => (zone = { seat, zone: z })} /></li>
 					{/each}
 				</ul>
 			{/if}
-			<!-- The middle of the table: the turn sweeps across it, and the result stays on it. -->
+			<!-- The middle of the table: who the game waits on, the turn sweeping across, and the result at the end. -->
 			<div class="mid">
+				{#if waitText}
+					<p class="waiting" class:you={waitingOn.has(you)} data-testid="waiting-on">
+						{#each [...waitingOn] as s (s)}<span class="pip" style:--tone="var(--seat-{seatTone(s)})" aria-hidden="true"></span>{/each}
+						{waitText}
+					</p>
+				{/if}
 				{#if ctx.fx.banner && ctx.fx.motion}{#key ctx.fx.banner.id}<p class="turn-banner" aria-hidden="true" data-testid="turn-banner">{ctx.fx.banner.text}</p>{/key}{/if}
-				{#if ended}<p class="over-banner" data-testid="over-banner">Game over. {overText}</p>{/if}
+				<!-- Behind the dialog it would only peek out at its edge: the plate shows once the dialog is closed. -->
+				{#if ended && !overOpen}<p class="over-banner" data-testid="over-banner">Game over. {overText}</p>{/if}
 			</div>
 		{#if view?.phase === "setup"}
 			<SetupPanel {ctx} />
-		{:else}
+		{:else if me}
 			<section class="mine" aria-labelledby="me-h" class:priority={myPriority} class:active={myTurn} class:out={!!left} style:--tone="var(--seat-{seatTone(you)})">
 				{#if left}<p class="gone">You are out: {LEFT_TEXT[left.reason] ?? left.reason}. You can keep watching.</p>{/if}
 				<div class="mine-body" class:nocz={!me?.command.length}>
@@ -317,7 +361,7 @@ const overText = $derived(
 				</div>
 				<header class="plate">
 					<div class="who">
-						<h2 id="me-h">{me?.name ?? "You"}</h2>
+						<h2 id="me-h">{me.name}</h2>
 						<p class="tag" class:on={myPriority}>{myTag}</p>
 						<dl class="nums">
 							<div class="sr"><dt>Your life</dt><dd>{me?.life ?? 0}</dd></div>
@@ -328,11 +372,11 @@ const overText = $derived(
 						</dl>
 					</div>
 					{#if me}
-						<Medallion fx={ctx.fx} seat={you} name={me.name} life={me.life} art={artOf(you)} kind={seatKind(seatOf(you))} size={wide ? 3.7 * k : 3.6} active={myTurn} priority={myPriority} waiting={waitingOn.has(you) && !left} out={!!left} target={ctx.candidates.has(`p${you}`) && !ctx.isPicked({ player: you })} picked={ctx.isPicked({ player: you })} />
+						<Medallion fx={ctx.fx} seat={you} name={me.name} life={me.life} art={artOf(you)} kind={seatKind(seatOf(you))} size={wide ? 3.7 * k : narrow ? 3.2 : 3.6} active={myTurn} priority={myPriority} waiting={waitingOn.has(you) && !left} out={!!left} target={ctx.candidates.has(`p${you}`) && !ctx.isPicked({ player: you })} picked={ctx.isPicked({ player: you })} />
 					{/if}
 					<div class="zones">
-						<button type="button" onclick={() => (zone = { seat: you, zone: "graveyard" })}>Graveyard {me?.graveyard.length ?? 0}</button>
-						<button type="button" onclick={() => (zone = { seat: you, zone: "exile" })}>Exile {me?.exile.length ?? 0}</button>
+						<button type="button" data-zone-anchor="graveyard-{you}" onclick={() => (zone = { seat: you, zone: "graveyard" })}><PileSign kind="graveyard" /><span class="w">Graveyard</span> {me.graveyard.length}</button>
+						<button type="button" data-zone-anchor="exile-{you}" onclick={() => (zone = { seat: you, zone: "exile" })}><PileSign kind="exile" /><span class="w">Exile</span> {me.exile.length}</button>
 						{#if me?.library.seen.length}<button type="button" onclick={() => (zone = { seat: you, zone: "library" })}>Looking at {me.library.seen.length}</button>{/if}
 						{#if ctx.candidates.has(`p${you}`) || ctx.isPicked({ player: you })}
 							<button type="button" class="tgt" aria-pressed={ctx.isPicked({ player: you })} onclick={() => ctx.pick({ player: you })}>{ctx.isPicked({ player: you }) ? "Targeted" : "Target yourself"}</button>
@@ -340,7 +384,7 @@ const overText = $derived(
 					</div>
 				</header>
 			</section>
-			<HandTray {ctx} fan={!narrow} w={handW} />
+			<HandTray {ctx} fan={fanned} dock={narrow} w={handW} />
 		{/if}
 		</div>
 	</div>
@@ -348,14 +392,13 @@ const overText = $derived(
 	<aside class="side" aria-label="Turn, actions and log">
 		<div class="s-turn"><TurnBar {ctx} onstops={() => (stopsOpen = true)} /></div>
 		{#if view?.phase !== "setup"}<div class="sticky" bind:clientHeight={sheetH}><ActionBar {ctx} ondecide={() => (decideOpen = true)} onconcede={() => (concedeOpen = true)} /></div>{/if}
-		{#if view?.phase !== "setup"}<div class="s-manual"><ManualWindow {ctx} /></div>{/if}
+		{#if view?.phase !== "setup"}<div class="s-manual" class:open={!manualFolded} bind:clientHeight={manualH}><ManualWindow {ctx} bind:folded={manualFolded} /></div>{/if}
 		<div class="s-stack"><StackPanel {ctx} /></div>
 		<div class="s-log"><LogChat {ctx} chat={cs.chat} names={[...(view?.names ?? [])]} /></div>
 		<div class="s-leave"><Button variant="ghost" onclick={onleave}>Leave the table</Button></div>
 	</aside>
 	<FxLayer {ctx} host={boardEl} />
 </div>
-{#if view?.phase !== "setup"}<div class="sheet-fade" aria-hidden="true"></div>{/if}
 
 <CardSheet {ctx} />
 <DecisionDialog {ctx} bind:open={decideOpen} />
@@ -435,6 +478,12 @@ const overText = $derived(
 		--mat-b: #06140f;
 		--mat-ink: rgb(230 192 104 / 0.2);
 		--mat-edge: rgb(230 192 104 / 0.45);
+		/* The grain of the mat, its shade toward the edge, the light on the active seat, the medallion's halo. */
+		--mat-grain: 0.5;
+		--mat-shade: rgb(0 0 0 / 0.5);
+		--pool: color-mix(in srgb, var(--accent) 26%, transparent);
+		--halo: #ffe08a;
+		--halo-ring: #f2d58c;
 	}
 	:global(html.table-game[data-theme="light"]) {
 		--seat-0: #0b62a0;
@@ -442,10 +491,22 @@ const overText = $derived(
 		--seat-2: #0a6e4f;
 		--seat-3: #8a2f80;
 		--attack: #b3260f;
-		--mat-a: #f1f5f0;
-		--mat-b: #cfdbd2;
-		--mat-ink: rgb(20 60 46 / 0.2);
-		--mat-edge: rgb(82 60 4 / 0.55);
+		/* Warm limestone: lit in the middle, worn and darker toward the edge, engraved in sepia. */
+		--mat-a: #f3ead2;
+		--mat-b: #cdbb92;
+		--mat-ink: rgb(96 66 16 / 0.32);
+		--mat-edge: rgb(96 66 16 / 0.62);
+		--mat-grain: 0.42;
+		--mat-shade: rgb(92 64 18 / 0.34);
+		--pool: rgb(255 252 232 / 0.92);
+		--halo: #ffcf40;
+		--halo-ring: #7d5200;
+	}
+	/* On the stone the quiet colours are a shade deeper, so small text keeps its contrast to the mat's edge. */
+	:global(html.table-game[data-theme="light"]) :is(.mat, .opane, .otabs) {
+		--muted: #37463e;
+		--danger: #86180f;
+		--info: #0f4674;
 	}
 	.board {
 		position: relative;
@@ -478,7 +539,18 @@ const overText = $derived(
 		border-radius: var(--radius-lg);
 		background: radial-gradient(120% 90% at 50% 42%, var(--mat-a), var(--mat-b));
 		border: 1px solid var(--mat-edge);
-		box-shadow: var(--shadow);
+		box-shadow: var(--shadow), inset 0 0 4.5rem var(--mat-shade);
+	}
+	/* The mat's grain: felt in the dark theme, stone in the light one. */
+	.mat::before {
+		content: "";
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		border-radius: inherit;
+		background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .6 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+		opacity: var(--mat-grain);
+		pointer-events: none;
 	}
 	/* The stitched line inside the mat's edge. */
 	.mat::after {
@@ -494,23 +566,67 @@ const overText = $derived(
 		position: relative;
 		display: grid;
 		place-items: center;
+		gap: 0.3rem;
 		min-height: 0;
 	}
+	/* Who the game waits on, in words, in the middle of the table. */
+	.waiting {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		margin: 0;
+		padding: 0.14rem 0.75rem 0.18rem;
+		font-size: var(--text-xs);
+		font-weight: 650;
+		line-height: 1.3;
+		color: var(--text);
+		background: var(--surface);
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-pill);
+		box-shadow: 0 4px 12px -6px rgb(0 0 0 / 0.5);
+	}
+	/* Below the one-screen table it sits on the mat's top edge, so it takes no room from your side. */
+	@media (max-width: 1099px) {
+		.waiting {
+			position: absolute;
+			left: 50%;
+			top: calc(-1 * var(--space-3) - 0.75rem);
+			z-index: 2;
+			white-space: nowrap;
+			transform: translateX(-50%);
+		}
+	}
+	.waiting.you {
+		color: var(--accent-ink);
+		background: linear-gradient(var(--gold-top), var(--gold-bottom));
+		border-color: var(--accent-ink);
+	}
+	.pip {
+		flex: none;
+		width: 0.6rem;
+		height: 0.6rem;
+		border-radius: 50%;
+		background: var(--tone);
+		box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+	}
+	/* Whose turn begins: a plate that sweeps across the middle and is gone in a second. */
 	.turn-banner {
 		position: absolute;
 		left: 50%;
 		top: 50%;
 		z-index: 7;
 		margin: 0;
-		padding: 0.3rem 3rem 0.4rem;
+		padding: 0.3rem 2.4rem 0.45rem;
 		font-family: var(--font-display);
-		font-size: clamp(1.5rem, 3vw, 2.3rem);
+		font-size: clamp(1.4rem, 2.6vw, 2.1rem);
 		font-weight: 600;
 		line-height: 1.2;
 		white-space: nowrap;
 		color: #f6dc98;
-		background: linear-gradient(90deg, transparent, rgb(6 14 11 / 0.9) 20% 80%, transparent);
-		border-block: 1px solid rgb(230 192 104 / 0.6);
+		background: rgb(6 14 11 / 0.95);
+		border: 1px solid rgb(230 192 104 / 0.75);
+		border-radius: var(--radius-md);
+		box-shadow: 0 14px 30px -12px rgb(0 0 0 / 0.8);
 		transform: translate(-50%, -50%);
 		opacity: 0;
 		pointer-events: none;
@@ -579,21 +695,29 @@ const overText = $derived(
 		overflow: auto;
 		padding: 0 0.5rem calc(0.5rem + env(safe-area-inset-bottom));
 	}
-	/* Phone: the table fades out where it passes under the sheet, so it reads as more below, not cut off. */
-	.sheet-fade {
-		display: none;
-	}
-	@media (max-width: 767px) {
-		.sheet-fade {
-			display: block;
+	/*
+	 * Phone and tablet: resolving by hand is a strip docked at the bottom of the screen (its title, a button that
+	 * opens the actions, Done), so the table and your hand stay in view; opened, it is a sheet that scrolls inside.
+	 */
+	@media (max-width: 1099px) {
+		.s-manual:has(:global(.manual)) {
 			position: fixed;
 			z-index: 44;
-			left: 0;
-			right: 0;
-			bottom: calc(var(--sheet-h, 8rem) - 0.5rem);
-			height: 3rem;
-			pointer-events: none;
-			background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--bg) 88%, transparent));
+			left: 0.75rem;
+			right: 0.75rem;
+			bottom: 0;
+			max-height: min(46dvh, 26rem);
+			overflow-y: auto;
+			overscroll-behavior: contain;
+			border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+			box-shadow: 0 -12px 30px -12px rgb(0 0 0 / 0.6);
+		}
+		.s-manual :global(.manual) {
+			border-bottom-left-radius: 0;
+			border-bottom-right-radius: 0;
+		}
+		:global(html.table-game .page) {
+			padding-bottom: calc(var(--strip-h, 0px) + 2rem);
 		}
 	}
 	.sticky :global(.bar) {
@@ -623,12 +747,53 @@ const overText = $derived(
 	/* Phone: the page leaves room for the sheet, and a target scrolled into view stops above it. */
 	@media (max-width: 767px) {
 		:global(html.table-game .page) {
-			padding-bottom: calc(var(--sheet-h, 8rem) + 1.5rem);
+			padding-top: 0.75rem;
+			padding-bottom: calc(var(--sheet-h, 8rem) + var(--strip-h, 0px) + 1.5rem);
 		}
-		:global(html.table-game .tile),
+		.board {
+			gap: var(--space-2);
+		}
+		/* Above the sheet, the strip and the docked hand. */
+		:global(html.table-game .mat .tile),
 		:global(html.table-game .perm),
 		:global(html.table-game .otabs button) {
-			scroll-margin-bottom: calc(var(--sheet-h, 8rem) + 1rem);
+			scroll-margin-bottom: calc(var(--sheet-h, 8rem) + var(--strip-h, 0px) + 9rem);
+		}
+		/* The strip sits on the actions. */
+		.s-manual:has(:global(.manual)) {
+			left: 0.5rem;
+			right: 0.5rem;
+			bottom: var(--sheet-h, 4.5rem);
+			border-radius: var(--radius-lg);
+		}
+		/*
+		 * Your nameplate leads your side (your hand is docked at the bottom of the screen), on one short row:
+		 * medallion, who you are, and your piles as their signs with a count.
+		 */
+		.mine .plate {
+			order: -1;
+			grid-template-columns: auto minmax(0, 1fr) auto;
+			padding: 0.5rem 0 0.4rem;
+			border-top: 0;
+			border-bottom: 1px solid var(--mat-ink);
+		}
+		.mine .plate .who {
+			order: 1;
+		}
+		.mine .plate .zones {
+			order: 2;
+			flex-wrap: nowrap;
+		}
+		.mine .plate .w {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip: rect(0 0 0 0);
+		}
+		.mine .plate .zones button {
+			position: relative;
+			padding: 0.25rem 0.6rem;
 		}
 	}
 	/* From 1024 px the site's side rail gives its width to the table: the header is a plain top bar, as on a tablet. */
@@ -689,10 +854,6 @@ const overText = $derived(
 		.main > :global(*),
 		.side > :global(*) {
 			grid-column: 1 / -1;
-		}
-		/* Resolving by hand: the window is part of the page, above your side, so it never covers your cards. */
-		.s-manual {
-			order: 1;
 		}
 		/* Compact: the groups of actions side by side under the text. */
 		.s-manual :global(.manual) {
@@ -858,7 +1019,7 @@ const overText = $derived(
 		inset: -0.4rem;
 		z-index: -1;
 		border-radius: var(--radius-md);
-		background: radial-gradient(80% 90% at 50% 100%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 78%);
+		background: radial-gradient(80% 90% at 50% 100%, var(--pool), transparent 80%);
 		opacity: 0;
 		pointer-events: none;
 	}
@@ -950,10 +1111,14 @@ const overText = $derived(
 		gap: 0.3rem;
 	}
 	.zones button {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
 		min-height: 2.75rem;
 		padding: 0.25rem 0.7rem;
 		font: inherit;
 		font-size: var(--text-xs);
+		white-space: nowrap;
 		color: var(--text);
 		background: color-mix(in srgb, var(--surface-2) 80%, transparent);
 		border: 1px solid var(--line-strong);
@@ -1157,27 +1322,25 @@ const overText = $derived(
 		.s-turn {
 			order: 0;
 		}
+		/* A tall stack takes at most its share; its list scrolls inside (and takes the keyboard). */
 		.s-stack {
 			order: 1;
 			flex: 0 1 auto;
+			display: flex;
+			flex-direction: column;
 			min-height: 0;
 			max-height: 42%;
-			overflow-y: auto;
-			scrollbar-width: thin;
-			border-radius: var(--radius-lg);
 		}
-		/* The log takes the room that is left and scrolls inside it. */
+		/* The log takes the room that is left; its lines scroll inside it, the newest in view. */
 		.s-log {
 			order: 2;
 			flex: 1 1 0;
-			min-height: 5rem;
-			overflow-y: auto;
-			scrollbar-width: thin;
-			border-radius: var(--radius-lg);
+			display: flex;
+			flex-direction: column;
+			min-height: 7rem;
 		}
 		.s-log :global(.lc) {
-			min-height: 100%;
-			align-content: start;
+			flex: 1 1 auto;
 		}
 		.s-leave {
 			order: 3;
@@ -1245,7 +1408,7 @@ const overText = $derived(
 			transition: opacity 0.35s ease;
 		}
 		.turn-banner {
-			animation: sweep 1.45s ease-out;
+			animation: sweep 1.25s ease-out;
 		}
 		.over-banner {
 			animation: arrive 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.2);
