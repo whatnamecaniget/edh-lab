@@ -66,7 +66,7 @@ reflexive is closed when:
 - it is the ability's only "when you do" and its last part: no later sentence outside it changes it ("It gains
   trample" after it is parsed into it, and its "It" then keeps it manual: Inti, Spined Tyrranax);
 - the whole ability is parsed (no Manual clause), is not a mana ability nor a Saga chapter (chapters resolve in a
-  manual window as a whole, CR 714.2b) and has no part the engine leaves to the players (delayed triggers, copies,
+  manual window as a whole, CR 715.2b) and has no part the engine leaves to the players (delayed triggers, copies,
   extra turns, modes, exile until it leaves …);
 - its "do" step is one whose outcome the interpreter records exactly: a mana payment the engine takes (not life or
   energy, which `kit.pay` doesn't charge yet), a sacrifice, a discard the player chooses, returning a chosen
@@ -154,7 +154,7 @@ kept with its parent):
   Adversary; Passenger Ferry; Shriek, Treblemaker; Smoke Bomb; Taeko, the Patient Avalanche; Ty Lee, Artful Acrobat.
   (Passenger Ferry's trigger can't happen yet either: the engine has no crew. Shriek's "at the beginning of your
   first main phase" never triggers yet: engine-gaps.md.)
-- **Manual: a Saga chapter (5)**: chapter abilities resolve in a manual window as a whole (CR 714.2b), so their
+- **Manual: a Saga chapter (5)**: chapter abilities resolve in a manual window as a whole (CR 715.2b), so their
   reflexive never splits: Awaken the Honored Dead; Kardur's Vicious Return; Kraven's Last Hunt; The Last Ronin; The
   Restoration of Eiganjo // Architect of Restoration.
 - **Manual: another trigger of the card is unparsed (2)**: Ant-Man, Colony Commander; Icewrought Sentry.

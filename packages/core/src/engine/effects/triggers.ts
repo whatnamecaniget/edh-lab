@@ -289,7 +289,7 @@ export function reflexiveVerdict(card: CompactCard, face: number, a: fx.Ability)
   const effect = found[0] as fx.Effect;
   if (a.kind === "Activated" && a.manaAbility) return stay("a mana ability", effect);
   if (a.partial) return stay("part of the ability is not parsed", effect);
-  // CR 714.2b: a Saga's chapter abilities resolve in a manual window as a whole (flow.ts, sagaLore).
+  // CR 715.2b: a Saga's chapter abilities resolve in a manual window as a whole (flow.ts, sagaLore).
   if (a.kind === "Triggered" && triggersOf(a.trigger).some((t) => t.kind === "Chapter"))
     return stay("a Saga chapter (chapters resolve in a manual window as a whole)", effect);
   const place = reflexivePlace(a.effect);
