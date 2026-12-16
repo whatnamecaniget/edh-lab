@@ -140,6 +140,8 @@ export function commit(
     newId: number;
     to: string;
     dies: boolean;
+    /** T-197: sacrificed by the effect (CR 701.21a). */
+    sacrificed: boolean;
     attached: number[];
     animations?: readonly Animation[];
   }[] = [];
@@ -185,6 +187,7 @@ export function commit(
             newId: -1,
             to: "library",
             dies: false,
+            sacrificed: false,
             attached: attachmentsOf(g.table, t),
           });
           g = safeTable(kit, g, { type: "move", cards: [t], to: { zone: "exile" } }, actor);
@@ -238,6 +241,7 @@ export function commit(
           newId: exists ? nextId : -1,
           to,
           dies,
+          sacrificed: e.cause === "sacrifice",
           attached,
           ...(animations?.length ? { animations } : {}),
         });
@@ -491,6 +495,7 @@ export function commit(
       oracleId: l.card.face.oracleId,
       to: l.to,
       dies: l.dies,
+      sacrificed: l.sacrificed,
       lki: l.card,
       batch,
       attached: l.attached,

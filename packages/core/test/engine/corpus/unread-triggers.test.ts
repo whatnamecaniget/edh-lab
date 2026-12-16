@@ -6,11 +6,15 @@
 import { describe, expect, it } from "vitest";
 import type { GameState } from "../../../src/engine/index.ts";
 import {
+  activate,
   answerEffect,
+  bf,
   board,
+  cast,
   done,
   hand,
   manuals,
+  perm,
   resolveAll,
   settleTriggers,
   stackNames,
@@ -114,5 +118,89 @@ describe("T-197 main phase triggers (CR 505.1, 505.4)", () => {
     expect(triggered(s, "Belbe, Corrupted Observer")).toBeGreaterThanOrEqual(belbe + 1);
     expect(triggered(s, "Magus of the Vineyard")).toBe(magus + 2);
     expect(reminders(s)).toEqual([]);
+  });
+});
+
+describe("T-197 sacrifice is known (CR 701.21a, 603.2)", () => {
+  /** The board after seat 0 cracks its Evolving Wilds (the search is answered by drain). */
+  const crack = (s: GameState): GameState => drain(activate(s, 0, "Evolving Wilds", 0));
+  const bolt = (s: GameState, seat: number, name: string): GameState =>
+    drain(cast(s, 0, "Lightning Bolt", { targets: { t0: [{ card: perm(s, seat, name) }] } }));
+
+  it("CR 701.21a, 603.2: Mayhem Devil triggers by itself when a player sacrifices a permanent, for any player", () => {
+    closed.length = 0;
+    let s = board([G({ battlefield: ["Evolving Wilds"] }), R({ battlefield: ["Mayhem Devil"] }), R(), R()]);
+    s = crack(s);
+    expect(triggered(s, "Mayhem Devil")).toBe(1);
+    expect(closed).toEqual([]);
+  });
+
+  it("CR 701.21a: a sacrifice by an effect (Diabolic Edict) triggers Mayhem Devil by itself", () => {
+    closed.length = 0;
+    let s = board([
+      G({ hand: ["Diabolic Edict"], basic: "Swamp", battlefield: ["Swamp", "Swamp"] }),
+      R({ battlefield: ["Grizzly Bears"] }),
+      R({ battlefield: ["Mayhem Devil"] }),
+      R(),
+    ]);
+    s = drain(cast(s, 0, "Diabolic Edict", { targets: { t0: [{ player: 1 }] } }));
+    expect(bf(s, 1)).not.toContain("Grizzly Bears");
+    expect(triggered(s, "Mayhem Devil")).toBe(1);
+    expect(closed).toEqual([]);
+  });
+
+  it("CR 700.4, 701.21a: a creature destroyed by lethal damage isn't sacrificed: no Mayhem Devil, no reminder", () => {
+    closed.length = 0;
+    let s = board([
+      G({ hand: ["Lightning Bolt"], basic: "Mountain", battlefield: ["Mountain"] }),
+      R({ battlefield: ["Mayhem Devil", "Grizzly Bears"] }),
+      R(),
+      R(),
+    ]);
+    s = bolt(s, 1, "Grizzly Bears");
+    expect(bf(s, 1)).not.toContain("Grizzly Bears");
+    expect(triggered(s, "Mayhem Devil")).toBe(0);
+    expect(closed).toEqual([]);
+    expect(reminders(s)).toEqual([]);
+  });
+
+  it("CR 701.21a, 109.5: Korvold triggers for its controller's sacrifice only", () => {
+    closed.length = 0;
+    let s = board([
+      G({ battlefield: ["Evolving Wilds"] }),
+      R({ battlefield: ["Korvold, Fae-Cursed King"] }),
+      R(),
+      R(),
+    ]);
+    s = crack(s);
+    expect(triggered(s, "Korvold, Fae-Cursed King")).toBe(0);
+    expect(closed).toEqual([]);
+    s = board([G({ battlefield: ["Evolving Wilds", "Korvold, Fae-Cursed King"] }), R(), R(), R()]);
+    const cards = hand(s, 0).length;
+    s = crack(s);
+    expect(triggered(s, "Korvold, Fae-Cursed King")).toBe(1);
+    expect(hand(s, 0).length).toBe(cards + 1);
+  });
+
+  it("CR 701.21a, 603.2: Tolls of War and Szarel: a sacrifice during your turn triggers; a creature dying doesn't remind", () => {
+    closed.length = 0;
+    let s = board([G({ battlefield: ["Evolving Wilds", "Tolls of War"] }), R(), R(), R()]);
+    s = crack(s);
+    expect(triggered(s, "Tolls of War")).toBe(1);
+    expect(bf(s, 0)).toContain("Ally");
+    expect(closed).toEqual([]);
+    s = board([
+      G({
+        hand: ["Lightning Bolt"],
+        basic: "Mountain",
+        battlefield: ["Mountain", "Szarel, Genesis Shepherd", "Tolls of War", "Grizzly Bears"],
+      }),
+      R(),
+      R(),
+      R(),
+    ]);
+    s = bolt(s, 0, "Grizzly Bears");
+    expect(triggered(s, "Szarel, Genesis Shepherd") + triggered(s, "Tolls of War")).toBe(0);
+    expect(closed).toEqual([]);
   });
 });

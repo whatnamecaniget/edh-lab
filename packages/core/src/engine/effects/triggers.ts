@@ -923,6 +923,14 @@ function unhandled(
   };
   switch (t.kind) {
     case "Sacrificed":
+      // T-197: known sacrifices trigger in the leaves case; one moved by hand may have been one (a reminder).
+      return event.kind === "leaves" &&
+        event.sacrificed === undefined &&
+        event.to === "graveyard" &&
+        event.lki &&
+        fitsObj(t.subject, event.lki)
+        ? -1
+        : 0;
     case "PutIntoGraveyard":
       return event.kind === "leaves" && event.to === "graveyard" && event.lki && fitsObj(t.subject, event.lki)
         ? -1
@@ -1226,7 +1234,10 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       const now = event.card > 0 ? String(event.card) : obj.id;
       for (const src of sources)
         consider(src, { triggerObject: now, triggerPlayer: obj.controller, triggerLki: obj }, (t) =>
-          ((t.kind === "Dies" && event.dies) || t.kind === "LeavesBattlefield") &&
+          ((t.kind === "Dies" && event.dies) ||
+            t.kind === "LeavesBattlefield" ||
+            // T-197, CR 701.21a: a sacrifice the engine made (by hand it's unknown: a reminder, see unhandled).
+            (t.kind === "Sacrificed" && event.sacrificed === true)) &&
           subjectFits(W(), t.subject, src, obj, src.card.id === event.lki?.id, event)
             ? 1
             : 0,

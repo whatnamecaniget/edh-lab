@@ -678,7 +678,9 @@ function engineTrigger(c: Ctx, d: StackDetail): boolean {
     const w = typeof id === "number" ? locate(c.g.table, id) : null;
     // Only the permanent that entered (CR 400.7: if it left and came back, it's a new object).
     if (w?.zone === "battlefield" && isLiving(c.g, w.card.controller)) {
-      tbl(c, { type: "move", cards: [w.card.id], to: { zone: "graveyard" } }, w.card.controller);
+      tbl(c, { type: "move", cards: [w.card.id], to: { zone: "graveyard" } }, w.card.controller, {
+        sacrifice: true,
+      });
       emit(c, "sacrifice", `${seatName(c.g, w.card.controller)} sacrifices ${w.card.face.name} (evoke).`, {
         seat: w.card.controller,
         cr: "702.74a",

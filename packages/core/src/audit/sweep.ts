@@ -219,7 +219,7 @@ export function oracleEvents(g: GameState, e: TriggerEvent, source: number): Ora
         creature: e.dies,
         hosts: (e.attached ?? []).includes(source),
       });
-      return one((object) => ({ kind: "leaves", object, to, sacrificed: true }), o);
+      return one((object) => ({ kind: "leaves", object, to, sacrificed: e.sacrificed ?? true }), o);
     }
     case "attacks": {
       const attacks = g.combat?.attacks ?? [];

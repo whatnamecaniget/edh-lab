@@ -127,6 +127,8 @@ export interface TblOptions {
   readonly entering?: boolean;
   /** Cards moved from a hand to the graveyard are discarded (CR 701.9a): cleanup, manual windows. */
   readonly discard?: boolean;
+  /** T-197: permanents moved off the battlefield are sacrificed (CR 701.21a): costs, evoke. */
+  readonly sacrifice?: boolean;
 }
 
 /** Runs a T-141 action as the engine (`allowed`); a refusal is an engine bug. */
@@ -134,13 +136,12 @@ export function tbl(c: Ctx, action: TableAction, actor: number, opts: TblOptions
   markLoyalty(c, action);
   const leaving = leavingBattlefield(c.g, action);
   const events = tableEvents(c.g, action, actor, opts);
-  const nextId = c.g.table.nextId;
   const r = apply(c.g.table, action, actor, { allowed: true });
   if (!r.ok) throw new EngineBug(`table refused ${action.type}: ${r.error}`);
   c.g = { ...c.g, table: r.state };
   c.tableEntries++;
   if (leaving.length > 0 && action.type === "move")
-    firedLeaving(c, leaving, moveTo(action) ?? "graveyard", nextId);
+    firedLeaving(c, leaving, moveTo(action) ?? "graveyard", opts.sacrifice === true);
   for (const e of events) fireTriggers(c, e);
 }
 
@@ -221,7 +222,6 @@ export function triggersAround(c: Ctx, action: TableAction): () => void {
       return cards.length > 0 ? [{ ...e, cards }] : [];
     },
   );
-  const nextId = c.g.table.nextId;
   const before = new Set(battlefield(c.g.table).map((card) => card.id));
   return () => {
     for (const e of events) {
@@ -234,7 +234,8 @@ export function triggersAround(c: Ctx, action: TableAction): () => void {
       fireTriggers(c, e);
     }
     if (action.type !== "move") return;
-    if (leaving.length > 0) firedLeaving(c, leaving, action.to.zone, nextId);
+    // By hand: the engine can't tell whether the player sacrificed it (T-197: `sacrificed` left out).
+    if (leaving.length > 0) firedLeaving(c, leaving, action.to.zone, undefined);
     if (action.to.zone !== "battlefield" || !c.g.turn || c.g.ruleMode === "off") return;
     for (const card of battlefield(c.g.table)) {
       if (before.has(card.id)) continue;
@@ -340,7 +341,12 @@ function rememberLeaving(c: Ctx, cards: readonly TableCard[]): void {
   set(c, { lastKnown: kept });
 }
 
-function firedLeaving(c: Ctx, leaving: readonly Leaving[], to: TableZone, _firstId: number): void {
+function firedLeaving(
+  c: Ctx,
+  leaving: readonly Leaving[],
+  to: TableZone,
+  sacrificed: boolean | undefined,
+): void {
   const batch = leaving.map((l) => l.card);
   rememberLeaving(c, batch);
   for (const { card, newId, creature, animations, attached } of leaving) {
@@ -351,6 +357,7 @@ function firedLeaving(c: Ctx, leaving: readonly Leaving[], to: TableZone, _first
       oracleId: card.face.oracleId,
       to,
       dies: to === "graveyard" && creature,
+      ...(sacrificed !== undefined ? { sacrificed } : {}),
       lki: card,
       batch,
       attached,

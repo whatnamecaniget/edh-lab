@@ -24,7 +24,7 @@ type Kind = TriggerEvent["kind"];
 
 /** The parts of an event the words are matched against (a TriggerEvent is one). */
 export type EventShape =
-  | { readonly kind: "leaves"; readonly dies: boolean }
+  | { readonly kind: "leaves"; readonly dies: boolean; readonly sacrificed?: boolean }
   | { readonly kind: "life"; readonly delta: number }
   | { readonly kind: "step"; readonly step: string }
   | { readonly kind: "tap"; readonly tapped: boolean }
@@ -411,6 +411,11 @@ function clausePossible(clause: string, f: EventFacts): boolean {
   // Two predicates for this event ("you sacrifice a permanent or a creature dies"): no single subject.
   const verbs = EVENT_VERBS[kind];
   if (verbs && !onePredicate(c, verbs)) return true;
+  // T-197, CR 701.21a: "sacrifices" is the only verb for leaving, and the engine knows nothing was sacrificed.
+  if (f.event.kind === "leaves" && f.event.sacrificed === false && verbs) {
+    const said = [...c.matchAll(verbs)].map((m) => m[0]);
+    if (said.length > 0 && said.every((v) => /^sacrifices?$/.test(v))) return false;
+  }
   // Who acts: "you cast", "an opponent draws", "you attack", "you sacrifice" … (the player right before the verb).
   const act = ACTS[kind];
   if (act && f.actorIsYou !== null)

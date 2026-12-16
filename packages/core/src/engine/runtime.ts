@@ -116,6 +116,12 @@ export type TriggerEvent =
       readonly oracleId: string;
       readonly to: string;
       readonly dies: boolean;
+      /**
+       * T-197: it was sacrificed (CR 701.21a): true when the engine or the effects runtime sacrificed it (a cost, an
+       * effect, evoke), false when it left otherwise (destroyed, lethal damage, the legend rule, exiled …); absent
+       * when a player moved it by hand in a manual window (it may have been a sacrifice).
+       */
+      readonly sacrificed?: boolean;
       /** The card as it last existed on the battlefield (CR 603.10a look-back; T-172). */
       readonly lki?: TableCard;
       /** Every permanent that left in the same event, this one included (CR 603.10a; T-172). */
