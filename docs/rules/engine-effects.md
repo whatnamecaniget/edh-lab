@@ -16,7 +16,7 @@ manual window with the card text, and what parsed before and after it still runs
 | world  | effects/world.ts   | Engine state → `EffectWorld`: every card in every zone, ids = table ids, players `p0`…, spells on the stack, marked damage, combat, durations, monarch; continuous P/T and keywords folded into base values.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | run    | rules/effects      | `resolveAbility` (intervening "if" re-checked, CR 603.4) / `resolveDecision`. Context: targets per slot (`t0` → slot 0, `t1@p2` → slot 1), X, kicker, modes, trigger object/player, event amount, source LKI (CR 603.10a), seeded shuffles.                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | commit | effects/commit.ts  | Zone changes → T-141 moves (new id per CR 400.7; the interpreter's `base#n` ids are mapped to table ids), tokens → table tokens with card data (Treasure etc. stay predefined), Doubling Season-style doublers (CR 614.1a), taps, counters, damage (as damage counters the engine folds in), deathtouch, attachments, control, life, poison/energy, empty-library draws, mana into the pool, library order (scry, shuffles, put on top/bottom). The owner looks at a library the effect changes only within the step (T-141 moves only visible cards); looks renumber libraries, so cards are followed by position. Then `kit.fire`: enters, leaves (with the whole batch for look-back) and draws. |
-| ask    | effects/prompts.ts | An interpreter decision → engine `effect` decision for the deciding seat (scry, surveil, search, dig, choose objects, mana, optional, unless-pays, pay, modes, CR 903.9b commander zone, confirm). A library the prompt shows is opened to that seat with a T-141 look and closed after the answer. A Manual decision → manual window; `{done: true}` continues the effect. Engine actions (copy, transform, extra turn/combat, delayed and reflexive triggers, emblems …) → a manual window naming them.                                                                                                                                                                                           |
+| ask    | effects/prompts.ts | An interpreter decision → engine `effect` decision for the deciding seat (scry, surveil, search, dig, choose objects, mana, optional, unless-pays, pay, modes, CR 903.9b commander zone, confirm). A library the prompt shows is opened to that seat with a T-141 look and closed after the answer. A Manual decision → manual window; `{done: true}` continues the effect. Engine actions (copy, transform, extra turn/combat, delayed triggers about more than their source, reflexive triggers not on the whitelist below, emblems …) → a manual window naming them.                                                                                                                             |
 
 The continuation of an effect waiting for an answer lives in `GameState.runtimeData.pending[stackId]` (plain
 JSON, in undo snapshots, never in a view). If the deciding seat leaves the game, the resolution goes on with
@@ -54,6 +54,113 @@ parser couldn't read (Manual) put a short "check whether this triggers" reminder
 words match. Abilities that work from the command zone (their text says so: Eminence) count there. APNAP ordering and
 `orderTriggers` are the engine's (rules.turn). `oneOrMore` batch damage triggers, "Nth card drawn", "first time
 each turn" attacks, life-gained, counters-put, sacrificed and the other T-166 trigger shapes don't trigger yet.
+
+## Reflexive triggers: the whitelist (CR 603.12, T-193)
+
+"When you do, …" is a triggered ability of its own (CR 603.12): its targets are chosen as it goes on the stack,
+after the parent did its part. The engine puts one on the stack only when `reflexiveVerdict` (`effects/triggers.ts`)
+finds a **closed shape**; every other reflexive stays in the parent's manual window ("Do by hand: a reflexive
+triggered ability (\"when you do\")"), with its targets announced with the parent, as on main before T-193. A
+reflexive is closed when:
+
+- it is the ability's only "when you do" and its last part: no later sentence outside it changes it ("It gains
+  trample" after it is parsed into it, and its "It" then keeps it manual: Inti, Spined Tyrranax);
+- the whole ability is parsed (no Manual clause), is not a mana ability and has no part the engine leaves to the
+  players (delayed triggers, copies, extra turns, modes, exile until it leaves …);
+- its "do" step is one whose outcome the interpreter records exactly: a mana payment the engine takes (not life or
+  energy, which `kit.pay` doesn't charge yet), a sacrifice, a discard the player chooses, returning a chosen
+  permanent, creating tokens, earthbending, putting counters (done only when a counter was put). Not: tapping
+  (counted as done when already tapped), milling and surveilling (done with an empty library), exiling a card that
+  left the battlefield (dies triggers: the interpreter doesn't find it), removing counters;
+- its effect uses only closed kinds (damage, draw, discard, life, destroy, exile, bounce, put into library, tokens,
+  counters, pumps, tap/untap, return from graveyard, fight, can't block / be blocked, mill, search, "you may";
+  references: its own targets, you, players, all …, the source); no "it" (Previous), X, "that much", sacrificed
+  object, trigger object, power of …, choice made in the parent;
+- its target slots are its own (none shared with the parent) and the targeting parser has a spec for each, with the
+  same text;
+- its text has no word that points back into the parent ("it", "its", "that", "those", "them", "they", X, "this
+  way", "equal to", "sacrificed", "exiled", "chosen", "another", "other", kicker …; "its owner's" is read as a
+  zone), unless the whole text is one of three proven shapes: Earthbender Ascension's ("if it has four or more quest
+  counters on it" is the source, checked as an intervening "if", CR 603.4; "It gains trample" is its own target),
+  the New Capenna family lands' search ("put it onto the battlefield tapped": the card found), and "another target
+  …" with a single target that the targeting parser reads as "not the source".
+
+At resolution the runtime matches the `Reflexive` action against the whitelist of its parent ability (the spell's
+abilities, the activated ability or the trigger's ability; a reflexive or delayed trigger is never split again) and
+keeps it in the manual window when anything else in that resolution is done by hand. The reflexive trigger carries
+the parent's context: the source's last known information when it left or when it is a spell (CR 608.2h: Fireblade
+Artist sacrificed to itself still deals its 2 damage; Lithobraking from its graveyard), the trigger object and
+player, the defending player and the event amount. A source moved by the resolution is followed to its new zone, so
+Eden's "another target permanent card" never offers the sacrificed Eden.
+
+**Cards** (all 410 data-branch cards with "when you do", 2026-12-16; `test/engine/corpus/reflexive.test.ts` plays
+the fixture's cards through `submit()` and checks every fixture reflexive: whitelisted with a resolution test, or
+kept with its parent):
+
+- **Split off (51)**. Closed text: Ant-Man, Colony Commander; Awaken the Honored Dead; Boilerbilges Ripper; Cavalier
+  of Night; Cornered Crook; Dahar Master; Earth Rumble; Eastfarthing Farmer; Faebloom Trick; Felothar, Dawn of the
+  Abzan; Fireblade Artist; Flaxen Intruder // Welcome Home; General Traag, Heart of Stone; Generous Plunderer;
+  Glorifier of Suffering; Grist, the Hunger Tide; Icewrought Sentry; Kardur's Vicious Return; Killmonger, Scourge of
+  Wakanda; Labyrinth Adversary; Lithobraking; Matt Murdock, Justice Seeker; Nevinyrral, Urborg Tyrant; Pyroclastic
+  Hellion; Ruthless Lawbringer; Selfcraft Mechan; Shrapnel Slinger; Shriek, Treblemaker; Skyfisher Spider; Slinza,
+  the Spiked Stampede; Smoke Bomb; Sorin, Imperious Bloodlord; Sutina, Speaker of the Tajuru; Taeko, the Patient
+  Avalanche; Terra, Herald of Hope; Terror Ballista; Tether Technician; The Falcon, Airship Restored; The
+  Restoration of Eiganjo // Architect of Restoration; Thousand Moons Crackshot; Ty Lee, Artful Acrobat; Undercity
+  Eliminator; Unscrupulous Contractor. Shapes: Earthbender Ascension (its own); Riveteers Overlook; Cabaretti
+  Courtyard; Maestros Theater; Brokers Hideout; Obscura Storefront (search); Eden, Seat of the Sanctum; Passenger
+  Ferry ("another target"). Each was read against its oracle text.
+- **Manual: "when you do" only in reminder text (108)**: madness, casualty, conspire, enlist … No reflexive in the
+  rules text, not touched.
+- **Manual: no reflexive parsed (60)**: the "when you do" is inside a clause the parser leaves Manual (exert, "say
+  Gotcha", replacements, "choose one" after it …), or in an ability an Equipment grants (Sunfire Torch, Spare
+  Dagger, Dire Flail), which doesn't trigger yet. As on main.
+- **Manual: part of the ability is not parsed (150)**: the parent or the reflexive has a Manual clause (Minsc & Boo,
+  Hypothesizzle's "nonland card", Bolg of the North's amass, Behemoth of Vault 0's energy amount …). Ajani, Nacatl
+  Pariah // Ajani, Nacatl Avenger; Ambergris, Agent of Balance; Ambergris, Agent of Tyranny; Ancestral Katana;
+  Ancient Brass Dragon; Ancient Bronze Dragon; Anthropede; Armix, Filigree Thrasher; Arteeoh, Dread Scavenger;
+  Atraxa's Skitterfang; Aurora Shifter; Behemoth of Vault 0; Biting-Palm Ninja; Blaster Hulk; Bolg of the North;
+  Bone Rattler; Bullseye, Death Dealer; Cabal Therapist; Campsite Cuisine; Celestine Cave Witch; Chancellor of the
+  Mulligan; Claim the Kingdom; Construct a Cosmic Cube; Curious Forager; Curse of the Werefox; Dáin Ironfoot; Death
+  to Our Enemies; Dimension X Pizzasaur; Diregraf Horde; Dokuchi Silencer; Doom Reigns Supreme; Dutiful Replicator;
+  Edgar's Awakening; Electro, Assaulting Battery; Elektra, Femme Fatale; Escape Protocol; Espers to Magicite; Etched
+  Slith; Euru, Acorn Scrounger; Ezio Auditore da Firenze; Fight the _____ Fight; Filigree Racer; Foray of Orcs;
+  Forum Filibuster; Gastal Blockbuster; Gilded Ambusher; Glissa's Retriever; Go-Shintai of Boundless Vigor;
+  Go-Shintai of Hidden Cruelty; Goblin Girder Gang; Grim Reaper, Lethal Legionnaire; Grishnákh, Brash Instigator;
+  Guide of Souls; Halana and Alena and Gisa and Geralf; Halo Forager; Hurska Sweet-Tooth; Hypothesizzle; Ill-Timed
+  Explosion; Imoen, Wily Trickster; Incinerator of the Guilty; Invasion of New Phyrexia // Teferi Akosa of Zhalfir;
+  Invasion of Tarkir // Defiant Thundermaw; Invasion of the Giants; Invisible Woman; Iroh, Tea Master; Isareth the
+  Awakener; Kappa Tech-Wrecker; Kishla Trawlers; Kitt Kanto, Mayhem Diva; Kroxa and Kunoros; Lavabrink Floodgates;
+  Leatherhead, Swamp Stalker; Leyline Tyrant; Lich's Relic; Loamcrafter Faun; Lockjaw, Slobbering Teleporter;
+  Meanders Guide; Megatron, Tyrant // Megatron, Destructive Force; Memory Vampire; Merry Bards; Miasma Demon; Minsc
+  & Boo, Timeless Heroes; Mohiam, Imperial Truthsayer; Mount Velus Manticore; Nihiloor; Nimble Hobbit; Numa, Joraga
+  Chieftain; Old Man Willow; Overseer of Vault 76; Oyaminartok, Polar Werebear; Princess Snowfall; Quantum
+  Entanglement; Ratchet, Field Medic // Ratchet, Rescue Racer; Ratonhnhaké꞉ton; Red Hulk; Regenerations Restored;
+  Resplendent Marshal; Rewrite History; Richlau, Headmaster; Rodolf Duskbringer; Rose Room Treasurer; Saheeli,
+  Radiant Creator; Sample Collector; Sandbender Scavengers; Savai Thundermane; Sigil of Myrkul; Slight Malfunction;
+  Slumbering Walker; Solitary Study // Endless Corridor; Specter of Mortality; Speed, Young Avenger; Spellbook
+  Vendor; Stensia Uprising; Stet, Draconic Proofreader; Surtland Flinger; Swashbuckler Extraordinaire; Sylvia Tilly,
+  Joy of Discovery; Territorial Aetherkite; Terror of Towashi; Tester of the Tangential; The Balrog of Moria; The
+  Disciple of Nissa; The Fugitive Doctor; The Motherlode, Excavator; The Rise of Sozin // Fire Lord Sozin; The Royal
+  Scions; The Thing; The War Games; Throw Shade; Tiger-Tribe Hunter; Tolarian Kraken; Venom, Deadly Devourer; Vhal,
+  Scholar of Elements; Vhal, Scholar of Mortality; Vhal, Scholar of Tactics; Villainous Syndication; Warren
+  Torchmaster; Weapons Vendor; Wick's Patrol; Windmill Slam; Wishing Well; Wolf in _____ Clothing; Wyll of the
+  Celestial Pact; Wyll of the Elder Pact; Wyll of the Fiend Pact; Yannik, Scavenging Sentinel; Yathan Roadwatcher;
+  Yotia Declares War; Young Necromancer; Zoraline, Cosmos Caller.
+- **Manual: the reflexive refers to the parent**: a creature's power ("that creature's power", "its power": Evereth,
+  Viceroy of Plunder; Heart-Piercer Manticore; Itzquinth, Firstborn of Gishath; Ziatora, the Incinerator; Halana,
+  Kessig Ranger), the sacrificed creature (Tip the Scales), the trigger object (Anointer of Valor), a choice ("of
+  their choice": Winter, Tormented Loner), its words (Go-Shintai of Ancient Wars ("X"); Go-Shintai of Lost Wisdom
+  ("X"); Skyrider Patrol ("another"); Snaremaster Sprite ("it"); Sparktongue Dragon ("it")), a second sentence
+  (Inti, Seneschal of the Sun; Spined Tyrranax), exile until it leaves (Shire Shirriff).
+- **Manual: the "do" step is not tracked exactly**: pay life, energy or X (Ambulatory Edifice; Cyclops
+  Superconductor; Jugan Defends the Temple // Remnant of the Rising Star; Rankle, Pitiless Trickster; Riddle Gate
+  Gargoyle; Wildborn Preserver), exile a card that left or from a graveyard (Caldera Breaker; Doombot Harbinger;
+  Flitting Guerrilla; Paramecia Coloniex; Ugin's Binding; Undead Butler), mill (Kraven's Last Hunt; Primal
+  Witchstalker; The Last Ronin), surveil (Dream Eater), tap (The Fire Nation Drill), remove counters (Forgehammer
+  Centurion), return from graveyard (Back for More), attach (Novel Nunchaku).
+- **Manual, other**: two reflexives in modes (Teachings of the Kirin // Kirin-Touched Orochi), its targets not
+  parsed (Invasion of New Capenna // Holy Frazzle-Cannon), a mana ability (Rubble Rouser; Shaun & Rebecca, Agents),
+  a delayed trigger in the parent (U.S.S. Farragut, Bold Explorer: "when you do" is about the end-step action).
 
 ## Static abilities (effects/statics.ts)
 
