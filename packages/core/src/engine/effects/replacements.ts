@@ -219,11 +219,11 @@ export function hazards(
             // T-183a: applied by the engine as each permanent enters (entering.ts).
             a.replacement.kind === "OthersEnterTapped"
           )) ||
+        // T-183b: statics about triggering (doublers, Torpor Orb, Traveling Chocobo) change no event of the
+        // resolution: the runtime weighs them as the event's triggers trigger (triggers.ts, CR 603.2d, 603.2e).
         (a.kind === "Static" &&
-          (a.effect.kind === "Manual" ||
-            a.effect.kind === "CantBeCountered" ||
-            a.effect.kind === "TriggerAdditional" ||
-            a.effect.kind === "TriggerAdditionalFrom"));
+          ((a.effect.kind === "Manual" && !/\btrigger/i.test(a.text)) ||
+            a.effect.kind === "CantBeCountered"));
       if (!unapplied) continue;
       const subject = entered && a.kind === "Static" ? enteringSubject(a.text) : undefined;
       if (entered && subject !== undefined) {

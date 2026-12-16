@@ -104,6 +104,14 @@ describe("T-183b statics about permanents entering only matter to what enters (C
     );
   });
 
+  it("CR 603.2d: Traveling Chocobo's trigger doubling changes no event of a resolution: Horizon Explorer's Lander is automated", () => {
+    let s = board([G({ battlefield: ["Horizon Explorer", "Traveling Chocobo", "Grizzly Bears"] }), R()]);
+    s = attack(s, 0, [["Grizzly Bears", 1]]);
+    s = drain(s);
+    expect(bf(s, 0).filter((n) => n === "Lander")).toHaveLength(1);
+    expect(manuals(s)).toEqual([]);
+  });
+
   it("CR 614.12: Metallic Mimic changes nothing when no creature enters: Edgar Markov's counters are automated", () => {
     let s = board([
       {
