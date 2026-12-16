@@ -15,6 +15,7 @@
 import type { CompactCard } from "../card.ts";
 import * as fx from "../rules/effects/index.ts";
 import * as turn from "../rules/turn/index.ts";
+import { earthbendState, fireEarthbend } from "./animate.ts";
 import { overloadText, rewrittenCard } from "./cards.ts";
 import { isLiving, locate, pid, refuse, seatName, seatOf } from "./core.ts";
 import { commit, safeTable } from "./effects/commit.ts";
@@ -290,6 +291,8 @@ function isWhollyManual(a: fx.Ability): boolean {
 
 interface EngineActs {
   readonly handled: Set<fx.Effect>;
+  /** T-193: lands earthbended (CR 701.66a), by table id. */
+  readonly earthbends: number[];
   readonly copies: { readonly stack: string; readonly newTargets: boolean; readonly colours?: string }[];
   readonly phases: turn.PhaseKind[][];
 }
@@ -314,8 +317,15 @@ function engineActions(
   text: string,
   cardText: string,
 ): EngineActs {
-  const out: EngineActs = { handled: new Set(), copies: [], phases: [] };
+  const out: EngineActs = { handled: new Set(), copies: [], phases: [], earthbends: [] };
   for (const a of actions) {
+    if (a.kind === "Earthbend" && a.what.kind === "ObjectIds") {
+      // CR 701.66a: the engine keeps the animation and the delayed trigger (T-193).
+      const ids = a.what.ids.map(Number).filter((id) => locate(g.table, id)?.zone === "battlefield");
+      out.earthbends.push(...ids);
+      out.handled.add(a);
+      continue;
+    }
     if (a.kind === "Copy" && a.object === "Spell" && a.what.kind === "Target") {
       const ids = ctx.targets?.[a.what.slot] ?? [];
       const found = ids.map((id) =>
@@ -559,12 +569,28 @@ function step(
     world: hz.world,
     actions: r0.actions.filter((a) => a.kind !== "GainClassLevel" && !acts.handled.has(a)),
   };
-  const done = commit(g, kit, before, r, d.controller, ctx.source, {
+  // T-193, CR 701.66a: the earthbended lands are 0/0 land creatures with haste before their counters are put on
+  // them (counter replacements and "on a creature" triggers see a creature), with the delayed return trigger.
+  let animated = g;
+  for (const id of acts.earthbends) animated = earthbendState(animated, id, d.controller, meta.name);
+  const done = commit(animated, kit, before, r, d.controller, ctx.source, {
     reveal: meta.flags?.reveal === true,
     lastingControl: "ability" in meta ? lastingControl((meta as Plan).ability, ctx) : [],
   });
   let state = done.state;
   const events: EventDraft[] = done.lines.map((l) => ({ ...l, seat: l.seat ?? d.controller }));
+  for (const id of acts.earthbends) {
+    const w = locate(state.table, id);
+    if (w?.zone !== "battlefield") continue;
+    events.push({
+      kind: "earthbend",
+      text: `${w.card.face.name} becomes a 0/0 land creature with haste (earthbend).`,
+      seat: d.controller,
+      cr: "701.66a",
+    });
+    // CR 701.66b: "whenever you earthbend" triggers as the delayed trigger is created.
+    state = fireEarthbend(kit, state, d.controller);
+  }
   for (const level of levels) {
     const gained = gainLevel(state, kit, done.ids.get(ctx.source) ?? Number(ctx.source), level);
     state = gained.state;

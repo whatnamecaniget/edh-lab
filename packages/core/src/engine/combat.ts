@@ -7,7 +7,7 @@ import * as combat from "../rules/combat/index.ts";
 import * as turn from "../rules/turn/index.ts";
 import type { TableCard } from "../table/types.ts";
 import { hasHaste, summoningSick } from "./actions.ts";
-import { cardData, characteristics, modsOf } from "./cards.ts";
+import { animationOf, cardData, characteristics, liveCharacteristics, modsOf } from "./cards.ts";
 import {
   addDecision,
   battlefield,
@@ -42,13 +42,14 @@ const commanderKey = (card: TableCard): string => `${card.owner}:${card.commande
 
 function isCreatureCard(g: GameState, card: TableCard): boolean {
   if (card.faceDown) return true;
-  return characteristics(cardData(g, card), card, info(g, card.id)?.face ?? 0).types.includes("Creature");
+  // T-193: an animation effect (Earthbend) makes a land a creature (CR 613.1d).
+  return liveCharacteristics(g, card, info(g, card.id)?.face ?? 0).types.includes("Creature");
 }
 
 export function combatCreature(g: GameState, card: TableCard): combat.CombatCreature {
   const data = cardData(g, card);
   const rec = info(g, card.id);
-  const ch = characteristics(data, card, rec?.face ?? 0);
+  const ch = liveCharacteristics(g, card, rec?.face ?? 0);
   const mod = modsOf(g, card.id);
   const counters = (card.counters["+1/+1"] ?? 0) - (card.counters["-1/-1"] ?? 0);
   const plus = counters + mod.power;
@@ -81,6 +82,8 @@ export function combatCreature(g: GameState, card: TableCard): combat.CombatCrea
     ...state,
     power: (ch.power ?? 0) + plus,
     toughness: (ch.toughness ?? 0) + plusT,
+    // T-193: an animated land is a "Land Creature" (CR 613.1d).
+    ...(animationOf(g, card.id) ? { types: [...ch.types, ...ch.subtypes] } : {}),
   });
   if (granted.length === 0) return made;
   return { ...made, keywords: [...new Set([...made.keywords, ...granted])] };

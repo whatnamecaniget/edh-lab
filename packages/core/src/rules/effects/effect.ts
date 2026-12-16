@@ -1091,6 +1091,18 @@ function parseVerbPhrase(vp: string, player: Ref, ctx: ParseCtx, imperative = fa
   }
   m = /^adapt (\d+)$/.exec(v);
   if (m && imperative) return { kind: "Adapt", amount: Number(m[1]) };
+  // T-193, CR 701.66a: "Earthbend N" = "Target land you control becomes a 0/0 land creature with haste in
+  // addition to its other types. Put N +1/+1 counters on it. When that land dies or is put into exile, return
+  // it to the battlefield tapped under your control." "That land" afterwards is the earthbended land.
+  m = /^earthbend (\d+|X)$/.exec(v);
+  if (m && player.kind === "You") {
+    const amount = parseAmount(m[1] as string, ctx);
+    const what = parseObjectRef("target land you control", ctx);
+    if (amount !== null && what !== null) {
+      ctx.it = what;
+      return { kind: "Earthbend", what, amount };
+    }
+  }
   m = /^(reveal|look at) the top card of your library$/.exec(v);
   if (m) {
     const what: Ref = { kind: "TopOfLibrary", player, count: 1 };

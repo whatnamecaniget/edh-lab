@@ -3,6 +3,7 @@
  * fields are refused (so nothing like `allowed` can ride along), numbers are bounded.
  */
 import type { TableAction } from "../table/types.ts";
+import { MAX_ANIMATE_COUNTERS, MAX_ANIMATE_PT } from "./animate.ts";
 import type {
   AttackTargetChoice,
   AutoPassStops,
@@ -354,6 +355,24 @@ function parse(raw: unknown): Intent {
     case "manual": {
       const o = f(["action"]);
       return { type: "manual", action: tableAction(o.action), ...c };
+    }
+    case "animate": {
+      const o = f(["card", "power", "toughness", "haste", "counters", "until", "returns"]);
+      if (o.until !== undefined && o.until !== "leaves" && o.until !== "turn")
+        bad("until must be leaves or turn");
+      return {
+        type: "animate",
+        card: id(o.card, "card"),
+        power: int(o.power, 0, MAX_ANIMATE_PT, "power"),
+        toughness: int(o.toughness, 0, MAX_ANIMATE_PT, "toughness"),
+        ...(o.haste !== undefined ? { haste: bool(o.haste, "haste") } : {}),
+        ...(o.counters !== undefined
+          ? { counters: int(o.counters, 0, MAX_ANIMATE_COUNTERS, "counters") }
+          : {}),
+        ...(o.until !== undefined ? { until: o.until as "leaves" | "turn" } : {}),
+        ...(o.returns !== undefined ? { returns: bool(o.returns, "returns") } : {}),
+        ...c,
+      };
     }
     case "requestManual": {
       const o = f(["reason"]);

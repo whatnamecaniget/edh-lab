@@ -1328,6 +1328,32 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
         q,
       );
     }
+    case "Earthbend": {
+      // CR 701.66a: the land becomes a 0/0 land creature with haste in addition to its other types (layers 4,
+      // 6, 7b), then N +1/+1 counters are put on it (so "on a creature" counter effects see a creature). The
+      // engine keeps the animation and the delayed return trigger (the action).
+      const n = amountOf(run, e.amount);
+      const ids = objectsOf(run, e.what).filter((id) => {
+        const o = run.w.objects[id];
+        return o?.zone === "battlefield" && o.types.includes("Land");
+      });
+      for (const id of ids) {
+        const o = run.w.objects[id];
+        if (!o) continue;
+        if (!o.types.includes("Creature")) o.types = [...o.types, "Creature"];
+        o.power = 0;
+        o.toughness = 0;
+        if (!o.keywords.includes("haste")) o.keywords = [...o.keywords, "haste"];
+      }
+      if (ids.length === 0) {
+        done(0, [], false);
+        return null;
+      }
+      run.actions.push({ kind: "Earthbend", what: { kind: "ObjectIds", ids }, amount: n });
+      step(run, { kind: "AddCounters", what: { kind: "ObjectIds", ids }, counter: "+1/+1", amount: n }, q);
+      done(ids.length, ids, true);
+      return null;
+    }
     case "Goad": {
       for (const id of objectsOf(run, e.what)) {
         const o = run.w.objects[id];

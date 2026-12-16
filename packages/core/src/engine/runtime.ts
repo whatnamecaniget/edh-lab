@@ -14,6 +14,7 @@ import type { TargetSpec } from "../rules/targeting/index.ts";
 import type { TableAction, TableCard } from "../table/types.ts";
 import { faceAbilities, manaProfile, typesOf } from "./cards.ts";
 import type {
+  Animation,
   ContinuousMods,
   Decision,
   DecisionAnswer,
@@ -105,6 +106,8 @@ export type TriggerEvent =
       readonly lki?: TableCard;
       /** Every permanent that left in the same event, this one included (CR 603.10a; T-172). */
       readonly batch?: readonly TableCard[];
+      /** T-193: the animation effects it had as it left (Earthbend's delayed trigger, CR 701.66a). */
+      readonly animations?: readonly Animation[];
     }
   | {
       readonly kind: "attacks";
@@ -164,6 +167,11 @@ export type TriggerEvent =
     }
   /** Counters were put on a permanent, entering with them included (CR 122.6; T-182a). */
   | { readonly kind: "counters"; readonly card: number; readonly counter: string; readonly amount: number }
+  /**
+   * T-193: a player earthbended (CR 701.66b: as the delayed trigger is created), waterbended (701.67c: paid a
+   * waterbend cost) or airbended (701.65b).
+   */
+  | { readonly kind: "bend"; readonly player: number; readonly bend: "earthbend" | "waterbend" | "airbend" }
   /** A Class's level became `level` (CR 717.2a; T-182a). */
   | {
       readonly kind: "classLevel";

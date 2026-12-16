@@ -127,6 +127,22 @@ export type IntentBody =
   | { readonly type: "answerDecision"; readonly decision: string; readonly answer: DecisionAnswer }
   | { readonly type: "manual"; readonly action: TableAction }
   | { readonly type: "requestManual"; readonly reason?: string }
+  /**
+   * T-193: in a manual window (or with the rules off), make a permanent a creature: "becomes a P/T creature
+   * [with haste] in addition to its other types" (Earthbend, Awaken, animate-land effects). `counters`: +1/+1
+   * counters to put on it; `until`: "leaves" (no end) or "turn" (until end of turn); `returns`: Earthbend's
+   * "when it dies or is put into exile, return it to the battlefield tapped under your control" (CR 701.66a).
+   */
+  | {
+      readonly type: "animate";
+      readonly card: number;
+      readonly power: number;
+      readonly toughness: number;
+      readonly haste?: boolean;
+      readonly counters?: number;
+      readonly until?: "leaves" | "turn";
+      readonly returns?: boolean;
+    }
   | { readonly type: "concede" }
   | { readonly type: "requestUndo" }
   | { readonly type: "answerUndo"; readonly accept: boolean }
@@ -426,6 +442,40 @@ export interface PermanentInfo {
    * its loyalty is 0, not unknown, and it goes to the graveyard (CR 704.5i, 306.5c).
    */
   readonly hadLoyalty?: boolean;
+  /**
+   * T-193: effects that make it a creature ("becomes a 0/0 land creature with haste", Earthbend, Awaken, the
+   * manual "make a creature" action), oldest first. They end when it leaves the battlefield (CR 400.7, 611.2a)
+   * or, "until end of turn", in the cleanup step (CR 514.2).
+   */
+  readonly animations?: readonly Animation[];
+}
+
+/**
+ * T-193: one effect that makes a permanent a creature: card types added (layer 4, CR 613.1d), base power and
+ * toughness set (layer 7b, CR 613.4b), keywords gained (layer 6, CR 613.1f). Counters and pumps still apply on
+ * top (layer 7c-d). It isn't a copiable value (CR 707.2): a copy of the permanent is a plain copy.
+ */
+export interface Animation {
+  /** Card types it gains in addition to its other types ("Creature"). */
+  readonly types: readonly string[];
+  /** Base power and toughness it gets; absent: unchanged. */
+  readonly power?: number;
+  readonly toughness?: number;
+  /** Keywords it gains, lower case ("haste"). */
+  readonly keywords: readonly string[];
+  /** "leaves": for as long as it stays on the battlefield; "turn": until the end of turn `turn`. */
+  readonly until: "leaves" | "turn";
+  /** The turn number it was made in. */
+  readonly turn: number;
+  /** Timestamp (CR 613.7): a later base P/T wins. */
+  readonly tick: number;
+  /** What did it, for the log ("Earthbend 2", "Badgermole Cub", "by hand"). */
+  readonly source: string;
+  /**
+   * CR 701.66a (Earthbend): "When that land dies or is put into exile, return it to the battlefield tapped under
+   * your control": the seat it returns under.
+   */
+  readonly returnTo?: number;
 }
 
 export interface CombatRecord {
@@ -689,6 +739,18 @@ export interface LegalIntents {
   readonly hold?: boolean;
 }
 
+/** T-193: what an animation effect made of a permanent (see `GameView.animated`). */
+export interface AnimatedView {
+  readonly types: readonly string[];
+  readonly power: number | null;
+  readonly toughness: number | null;
+  readonly keywords: readonly string[];
+  /** It returns to the battlefield when it dies or is exiled (Earthbend, CR 701.66a). */
+  readonly returns: boolean;
+  /** Until end of turn only. */
+  readonly endOfTurn: boolean;
+}
+
 export interface GameView {
   readonly you: number;
   readonly ruleMode: RuleMode;
@@ -706,6 +768,11 @@ export interface GameView {
   readonly stack: readonly StackItemView[];
   readonly decisions: readonly DecisionView[];
   readonly combat: CombatRecord | null;
+  /**
+   * T-193: permanents an effect made a creature (public): table id → its types, base power and toughness
+   * (counters not included) and the keywords it gained. Absent when there are none.
+   */
+  readonly animated?: Readonly<Record<string, AnimatedView>>;
   readonly pools: readonly string[];
   readonly left: readonly (LeftInfo | null)[];
   readonly result: GameResult | null;

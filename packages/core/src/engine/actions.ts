@@ -19,7 +19,9 @@ import {
   combatProfile,
   costsOf,
   isPermanentFace,
+  liveCharacteristics,
   manaProfile,
+  modsOf,
   overloadText,
   spellAbility,
   typesOf,
@@ -84,15 +86,19 @@ export function summoningSick(g: GameState, card: TableCard): boolean {
 }
 
 export function hasHaste(g: GameState, card: TableCard): boolean {
+  if (card.faceDown) return false;
   const data = cardData(g, card);
-  return data !== null && !card.faceDown && combatProfile(data).keywords.includes("haste");
+  if (data !== null && combatProfile(data).keywords.includes("haste")) return true;
+  // T-193: haste from an effect (Earthbend's "with haste", an anthem's "have haste"; CR 702.10a).
+  return modsOf(g, card.id).keywords.includes("haste");
 }
 
 function isCreature(g: GameState, card: TableCard): boolean {
   if (card.faceDown) return true;
   const data = cardData(g, card);
-  if (!data) return /\d+\s*\/\s*\d+/.test(card.face.name);
-  return typesOf(data, info(g, card.id)?.face ?? 0).types.includes("Creature");
+  if (!data) return liveCharacteristics(g, card).types.includes("Creature");
+  // T-193: an animation effect makes a land a creature (CR 613.1d): summoning sickness applies to it.
+  return liveCharacteristics(g, card, info(g, card.id)?.face ?? 0).types.includes("Creature");
 }
 
 function profileOf(g: GameState, card: TableCard): mana.ManaSourceProfile | null {

@@ -6,7 +6,7 @@
 import type { CompactCard } from "../../card.ts";
 import * as fx from "../../rules/effects/index.ts";
 import { PLAYER_ZONES, type TableCard } from "../../table/types.ts";
-import { cardData, characteristics, faceOf, modsOf } from "../cards.ts";
+import { cardData, characteristics, faceOf, liveCharacteristics, modsOf } from "../cards.ts";
 import { info, pid } from "../core.ts";
 import type { GameState, StackDetail } from "../types.ts";
 import { readData, turnNumber } from "./data.ts";
@@ -55,7 +55,8 @@ export function wobject(g: GameState, card: TableCard, zone: fx.Zone, face?: num
       damage: 0,
     };
   }
-  const ch = characteristics(data, card, f);
+  // T-193: on the battlefield, animation effects count (an earthbended land is a 0/0 land creature with haste).
+  const ch = zone === "battlefield" ? liveCharacteristics(g, card, f) : characteristics(data, card, f);
   const mod = zone === "battlefield" ? modsOf(g, card.id) : { power: 0, toughness: 0, keywords: [] };
   const kws = [...(data?.kw ?? []).map((k) => k.toLowerCase()), ...mod.keywords];
   return {

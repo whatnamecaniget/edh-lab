@@ -9,6 +9,7 @@ import * as turn from "../rules/turn/index.ts";
 import { apply } from "../table/apply.ts";
 import type { TableAction } from "../table/types.ts";
 import { hasAction, MAX_COPIES, payMana } from "./actions.ts";
+import { earthbendReturn, endAnimations, resolveEarthbendReturn } from "./animate.ts";
 import {
   cardData,
   characteristics,
@@ -196,6 +197,12 @@ function clearDamage(c: Ctx): void {
 /** CR 603.2: asks the runtime what triggered and queues it until a player would get priority. */
 export function fireTriggers(c: Ctx, event: TriggerEvent): void {
   if (c.g.ruleMode === "off" || !c.g.turn || c.g.turn.gameOver) return;
+  fireRuntimeTriggers(c, event);
+  // T-193: Earthbend's delayed trigger (CR 701.66a), whatever the runtime.
+  if (event.kind === "leaves" && event.animations) earthbendReturn(c, event, event.animations);
+}
+
+function fireRuntimeTriggers(c: Ctx, event: TriggerEvent): void {
   let found: readonly TriggerInstance[] = [];
   try {
     found = c.runtime.triggersFor(c.g, event);
@@ -564,6 +571,10 @@ function resolveTop(c: Ctx, o: turn.StackObject, announcedFizzle: boolean): void
   }
   emit(c, "resolve", `${d.name} resolves.`, { seat: d.controller, cr: "608.2" });
   if (engineTrigger(c, d)) return;
+  if (resolveEarthbendReturn(c, d)) {
+    finishResolving(c, d);
+    return;
+  }
   const seq0 = c.g.seq;
   let r: Resolution;
   try {
@@ -689,6 +700,8 @@ function cleanupStep(c: Ctx, a: { player: string; maxHandSize: number | null }):
     return false;
   }
   clearDamage(c);
+  // CR 514.2: "until end of turn" animation effects end (T-193).
+  endAnimations(c);
   if (c.runtime.endOfTurn) {
     try {
       c.g = c.runtime.endOfTurn(c.g, makeKit(c));

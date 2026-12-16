@@ -9,6 +9,7 @@ import { applyViewDiff, type ViewPatch, viewDiff } from "../table/sync.ts";
 import type { TableView } from "../table/types.ts";
 import { viewFor } from "../table/view.ts";
 import { abilityHints, castHints, landHints } from "./actions.ts";
+import { animatedView } from "./animate.ts";
 import { attackCandidates, blockCandidates } from "./combat.ts";
 import { isLiving, pid, seatOf } from "./core.ts";
 import { type AbilityRuntime, defaultRuntime } from "./runtime.ts";
@@ -179,6 +180,7 @@ export function viewForSeat(
 ): GameView {
   const isSeat = Number.isInteger(seat) && seat >= 0 && seat < state.names.length;
   const table = viewFor(state.table, isSeat ? seat : -1);
+  const animated = animatedView(state);
   const s = state.setup;
   const decisions: DecisionView[] = state.decisions.map((d) => ({
     id: d.id,
@@ -208,6 +210,7 @@ export function viewForSeat(
     stack: stackView(state, table),
     decisions,
     combat: state.combat,
+    ...(animated ? { animated } : {}),
     pools: state.names.map((_, i) => poolText(state, i)),
     left: [...state.left],
     result: state.result,

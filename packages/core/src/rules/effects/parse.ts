@@ -175,11 +175,21 @@ function parseActivated(costText: string, effectText: string): Ability {
   });
 }
 
+const BEND = "(?:waterbend|earthbend|firebend|airbend)";
+const BEND_LIST = new RegExp(`^(you ${BEND}(?:,? (?:or )?${BEND})+), (?!(?:or )?${BEND}\\b)([\\s\\S]+)$`);
+
 function parseTriggered(p: string): Ability | null {
   const m = /^(When|Whenever|At) ([\s\S]+)$/.exec(p);
   if (!m) return null;
   const word = m[1] as string;
   const body = m[2] as string;
+  // T-193: "Whenever you waterbend, earthbend, firebend, or airbend, …": the whole list is the condition.
+  const bends = BEND_LIST.exec(body);
+  if (word === "Whenever" && bends) {
+    const ctx = newCtx();
+    const trigger = parseTriggerCondition(word, bends[1] as string, ctx);
+    if (trigger !== null) return buildTriggered(p, trigger, bends[2] as string, ctx);
+  }
   const commas = splitOutsideQuotes(body, ", ");
   for (let i = 1; i < commas.length; i++) {
     const cond = commas.slice(0, i).join(", ");

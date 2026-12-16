@@ -475,6 +475,14 @@ export type Effect =
   | { readonly kind: "PhaseOut"; readonly what: Ref }
   /** CR 717.2a: "Level N": the Class becomes level N (an engine action; the engine tracks the level). */
   | { readonly kind: "GainClassLevel"; readonly level: number }
+  /**
+   * CR 701.66a (T-193): earthbend N: the target land you control becomes a 0/0 land creature with haste in
+   * addition to its other types (the engine keeps that animation and its delayed trigger: "when that land dies
+   * or is put into exile, return it to the battlefield tapped under your control"), then N +1/+1 counters are
+   * put on it. The interpreter makes it a creature in its world, puts the counters on and returns the
+   * animation as an engine action with the land (`ObjectIds`).
+   */
+  | { readonly kind: "Earthbend"; readonly what: Ref; readonly amount: Amount }
   /** CR 701.46a: adapt N: if this permanent has no +1/+1 counters on it, put N +1/+1 counters on it. */
   | { readonly kind: "Adapt"; readonly amount: Amount }
   /**
@@ -525,6 +533,9 @@ export type Effect =
     }
   /** Text the parser could not turn into data. The engine asks a human to resolve it. */
   | { readonly kind: "Manual"; readonly text: string };
+
+/** The Avatar bending actions (CR 701.65-701.67; firebending is a keyword, CR 702.189). */
+export type Bend = "earthbend" | "waterbend" | "airbend" | "firebend";
 
 export type TriggerSubject =
   | { readonly kind: "Self" }
@@ -605,6 +616,11 @@ export type Trigger =
   | { readonly kind: "TokensCreated"; readonly creator: "you"; readonly filter?: Filter }
   /** CR 717.2b: "When this Class becomes level N". */
   | { readonly kind: "ClassLevel"; readonly level: number }
+  /**
+   * T-193: "Whenever you waterbend, earthbend, firebend, or airbend" (CR 701.65b airbend, 701.66b earthbend:
+   * when the delayed trigger is created, 701.67c waterbend: paying a waterbend cost).
+   */
+  | { readonly kind: "Bends"; readonly bends: readonly Bend[] }
   /** "Whenever ~ is dealt damage". */
   | { readonly kind: "DealtDamage"; readonly subject: TriggerSubject }
   /** "Whenever ~ becomes tapped". */

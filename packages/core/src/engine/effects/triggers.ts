@@ -113,6 +113,7 @@ const WATCHED: Partial<Record<TriggerEvent["kind"], ReadonlySet<fx.Trigger["kind
   tappedForMana: new Set(["TappedForMana"]),
   counters: new Set(["CountersPut"]),
   classLevel: new Set(["ClassLevel"]),
+  bend: new Set(["Bends"]),
 };
 
 function watches(g: GameState, card: TableCard, kinds: ReadonlySet<fx.Trigger["kind"]>): boolean {
@@ -199,6 +200,8 @@ function manualMatch(event: TriggerEvent, text: string): boolean {
       return /counters? (?:is|are) put\b/.test(t);
     case "classLevel":
       return /becomes level\b/.test(t);
+    case "bend":
+      return new RegExp(`\\b${event.bend}s?\\b`).test(t);
   }
 }
 
@@ -716,6 +719,15 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       for (const src of sources)
         consider(src, {}, (t) =>
           t.kind === "ClassLevel" && t.level === event.level && src.card.id === event.card ? 1 : 0,
+        );
+      break;
+    }
+    case "bend": {
+      // T-193: "Whenever you earthbend …" (CR 701.66b: as the delayed trigger is created; 701.67c, 701.65b).
+      const who = pid(event.player);
+      for (const src of sources)
+        consider(src, { triggerPlayer: who }, (t) =>
+          t.kind === "Bends" && t.bends.includes(event.bend) && src.self.controller === who ? 1 : 0,
         );
       break;
     }

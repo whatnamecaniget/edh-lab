@@ -461,6 +461,15 @@ function expandKeyword(piece: string): KeywordExpansion | undefined {
   return undefined;
 }
 
+/**
+ * Keyword actions whose rules text targets, in the middle of an ability (the reminder text is stripped):
+ * "earthbend N" is "Target land you control becomes a 0/0 land creature with haste …" (CR 701.66a; T-193).
+ * Only the text scanned for targets changes; the ability keeps its own words.
+ */
+function keywordTargets(text: string): string {
+  return text.replace(/\b[Ee]arthbend (\d+|X)\b/g, "target land you control earthbends $1");
+}
+
 function costOf(raw: string | undefined): string {
   return (raw ?? "").replace(/^—/, "").trim();
 }
@@ -632,12 +641,12 @@ export function parseOracleTargets(text: string, options: ParseOptions = {}): Pa
     const st: ScanState = { next: 0 };
     // a "choose ..." header has no targets of its own; scan only what precedes it
     const headerText = d.modes ? d.text.replace(/,?\s*choose\b[\s\S]*$/i, "") : d.text;
-    const head = scan(headerText, st, []);
+    const head = scan(keywordTargets(headerText), st, []);
     const targets = d.enchant ? head.specs.map((s) => ({ ...s, fromEnchant: true })) : head.specs;
     let modes: ModeChoice | undefined;
     if (d.modes) {
       const list: ParsedMode[] = d.modes.list.map((m, mi) => {
-        const r = scan(stripAbilityWord(m.text), st, targets);
+        const r = scan(keywordTargets(stripAbilityWord(m.text)), st, targets);
         const mode: { -readonly [K in keyof ParsedMode]: ParsedMode[K] } = {
           index: mi,
           text: m.text,
