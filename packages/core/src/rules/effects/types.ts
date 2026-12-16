@@ -865,11 +865,16 @@ export type Ability =
       /** Zone the ability works from (CR 113.6): "from your graveyard" abilities, cycling-like hand abilities. */
       readonly zone: "battlefield" | "graveyard" | "hand";
     })
-  /** CR 603: When/Whenever/At. `condition` is an intervening "if" (CR 603.4). */
+  /**
+   * CR 603: When/Whenever/At. `condition` is an intervening "if" (CR 603.4). `during`: the trigger event counts
+   * only in its controller's turn ("during your turn") or an opponent's ("during an opponent's turn"); CR 603.2
+   * (T-195).
+   */
   | (AbilityBase & {
       readonly kind: "Triggered";
       readonly trigger: Trigger;
       readonly condition?: Condition;
+      readonly during?: "you" | "opponent";
       readonly effect: Effect;
       readonly oncePerTurn: boolean;
     })

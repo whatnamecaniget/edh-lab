@@ -130,8 +130,16 @@ function addsManaOnly(e: fx.Effect): boolean {
   return e.kind === "Sequence" && e.steps.length > 0 && e.steps.every(addsManaOnly);
 }
 
-export function triggerChecks(g: GameState): { name: string; text: string }[] {
-  const out: { name: string; text: string }[] = [];
+/** A static ability the runtime doesn't apply that changes whether (or how often) abilities trigger. */
+interface TriggerStatic {
+  readonly name: string;
+  readonly text: string;
+  readonly card: TableCard;
+  readonly effect: fx.StaticEffect;
+}
+
+function triggerStatics(g: GameState): TriggerStatic[] {
+  const out: TriggerStatic[] = [];
   for (const f of onField(g))
     for (const a of f.abilities)
       if (
@@ -140,8 +148,121 @@ export function triggerChecks(g: GameState): { name: string; text: string }[] {
           a.effect.kind === "TriggerAdditional" ||
           a.effect.kind === "TriggerAdditionalFrom")
       )
-        out.push({ name: f.card.face.name, text: a.text });
+        out.push({ name: f.card.face.name, text: a.text, card: f.card, effect: a.effect });
   return out;
+}
+
+export function triggerChecks(g: GameState): { name: string; text: string }[] {
+  return triggerStatics(g).map((c) => ({ name: c.name, text: c.text }));
+}
+
+/** The object an event is about, as the trigger sees it (null: no single object, or it can't be found). */
+function objectOf(g: GameState, event: TriggerEvent): fx.WObject | null {
+  const at = (id: number): fx.WObject | null => {
+    const w = locate(g.table, id);
+    return w ? wobject(g, w.card, w.zone, w.zone === "battlefield" ? undefined : 0) : null;
+  };
+  switch (event.kind) {
+    case "enters":
+    case "attacks":
+    case "cast":
+      return at(event.card);
+    case "tappedForMana":
+      return locate(g.table, event.card)?.zone === "battlefield"
+        ? at(event.card)
+        : event.lki
+          ? wobject(g, event.lki, "battlefield", 0)
+          : null;
+    case "leaves":
+      return event.lki ? wobject(g, event.lki, "battlefield", 0) : null;
+    case "combatDamage":
+      return at(event.source);
+    default:
+      return null;
+  }
+}
+
+/** CR 603.2: "during your turn" / "during an opponent's turn", for the trigger's controller (T-195). */
+function turnFits(during: "you" | "opponent", controller: string, active: string): boolean {
+  return during === "you" ? active === controller : active !== controller;
+}
+
+const TYPE_WORDS: Readonly<Record<string, string>> = {
+  creature: "Creature",
+  artifact: "Artifact",
+  land: "Land",
+  enchantment: "Enchantment",
+  planeswalker: "Planeswalker",
+};
+
+/**
+ * T-195: whether a static from `checks` can change the triggers of `src` on this event. Parsed statics by their
+ * filter (Katara, the Fearless: "an Ally you control"; Panharmonicon: "a permanent you control" and the entering
+ * object); unparsed ones by the words they use (whose permanents, which event, which objects). When the words
+ * don't settle it, the static counts (a reminder rather than a wrong automatic result).
+ */
+function checksFor(
+  checks: readonly TriggerStatic[],
+  src: Source,
+  world: () => fx.EffectWorld,
+  obj: fx.WObject | null,
+  event: TriggerEvent,
+): TriggerStatic[] {
+  const kind = event.kind;
+  const me = src.self.controller;
+  return checks.filter((c) => {
+    const owner = pid(c.card.controller);
+    const e = c.effect;
+    if (e.kind === "TriggerAdditionalFrom") {
+      if (e.source.kind === "Attached") return src.card.id === c.card.attachedTo;
+      if (e.source.kind !== "All") return true;
+      try {
+        return fx.matchesFilter(world(), src.self, e.source.filter, {
+          controller: owner,
+          source: String(c.card.id),
+        });
+      } catch {
+        return true;
+      }
+    }
+    if (e.kind === "TriggerAdditional") {
+      if (me !== owner) return false;
+      const wanted = e.event === "EntersBattlefield" ? "enters" : e.event === "Dies" ? "leaves" : "attacks";
+      if (kind !== wanted || (e.event === "Dies" && !(event.kind === "leaves" && event.dies))) return false;
+      if (obj === null) return true;
+      try {
+        return fx.matchesFilter(world(), { ...obj, zone: e.filter.zone }, e.filter, {
+          controller: owner,
+          source: String(c.card.id),
+        });
+      } catch {
+        return true;
+      }
+    }
+    const t = c.text.toLowerCase();
+    const mine = /\byou control\b/.test(t);
+    const theirs = /\b(?:an opponent controls|your opponents control|you don't control)\b/.test(t);
+    if (mine && !theirs && me !== owner) return false;
+    if (theirs && !mine && me === owner) return false;
+    const events: [RegExp, TriggerEvent["kind"]][] = [
+      [/\benter(?:s|ing)?\b/, "enters"],
+      [/\b(?:dying|dies|die|leaves?|leaving)\b/, "leaves"],
+      [/\battack(?:s|ing)?\b/, "attacks"],
+      [/\bcast(?:s|ing)?\b/, "cast"],
+    ];
+    const named = events.filter(([re]) => re.test(t));
+    if (named.length > 0 && !named.some(([, k]) => k === kind)) return false;
+    // "Creatures entering the battlefield don't cause abilities to trigger" (Torpor Orb): a land entering doesn't.
+    const subject = /^(?:if )?(?:an? )?([a-z ,]+?) (?:entering|dying|attacking)\b/.exec(t)?.[1];
+    if (subject && obj !== null && !/\bpermanents?\b/.test(subject)) {
+      const types = Object.entries(TYPE_WORDS)
+        .filter(([w]) => new RegExp(`\\b${w}s?\\b`).test(subject))
+        .map(([, ty]) => ty);
+      if (types.length > 0 && !types.some((ty) => (obj.types as readonly string[]).includes(ty)))
+        return false;
+    }
+    return true;
+  });
 }
 
 function reminder(src: Source, oracleId: string, text: string): TriggerInstance {
@@ -202,6 +323,92 @@ function manualMatch(event: TriggerEvent, text: string): boolean {
   }
 }
 
+/** The player an event is about (the caster, the drawer, the controller of the object …), when there is one. */
+function eventPlayer(event: TriggerEvent): number | null {
+  switch (event.kind) {
+    case "enters":
+    case "leaves":
+    case "attacks":
+    case "cast":
+    case "combatDamage":
+    case "tappedForMana":
+    case "blocks":
+    case "classLevel":
+      return event.controller;
+    case "draw":
+    case "life":
+    case "discard":
+    case "search":
+      return event.player;
+    case "step":
+      return event.active;
+    default:
+      return null;
+  }
+}
+
+/**
+ * T-195: the checks an unparsed trigger condition's own words allow before it becomes a "check whether this
+ * triggers" reminder (CR 603.2): "you" / "an opponent" against the event's player, "you control" / "an opponent
+ * controls" / "another" against the event's object, "during your turn" / "during an opponent's turn" against the
+ * trigger controller's turn. False only when a check clearly fails; words it can't read leave the reminder.
+ */
+function manualPlausible(event: TriggerEvent, text: string, src: Source, active: string): boolean {
+  const t = text.toLowerCase().replace(/^(?:when|whenever|at)\s+/, "");
+  const me = src.self.controller;
+  const turn =
+    /\bduring (your turn|each of your turns|an opponent's turn|each opponent's turn|one of your opponents' turns)\b/.exec(
+      t,
+    );
+  if (turn && !turnFits(/opponent/.test(turn[1] as string) ? "opponent" : "you", me, active)) return false;
+  const player = eventPlayer(event);
+  if (player !== null && event.kind !== "step") {
+    const who = pid(player);
+    if (/^you\b/.test(t) && who !== me) return false;
+    if (/^(?:an opponent|each opponent|another player|one of your opponents)\b/.test(t) && who === me)
+      return false;
+  }
+  const withObject = event.kind === "enters" || event.kind === "leaves" || event.kind === "attacks";
+  if (withObject && player !== null) {
+    const owner = pid(player);
+    const mine = /\b(?:you control|under your control)\b/.test(t);
+    const theirs =
+      /\b(?:an opponent controls|your opponents control|you don't control|under an opponent's control)\b/.test(
+        t,
+      );
+    if (mine && !theirs && owner !== me) return false;
+    if (theirs && !mine && owner === me) return false;
+    const id = event.kind === "leaves" ? event.lki?.id : event.card;
+    if (/^(?:another|one or more other)\b/.test(t) && id === src.card.id) return false;
+  }
+  return true;
+}
+
+/** A few words on the event, for a reminder ("Arid Mesa left the battlefield"). */
+function describe(g: GameState, event: TriggerEvent): string {
+  const name = (id: number | undefined): string =>
+    id === undefined ? "a card" : (locate(g.table, id)?.card.face.name ?? "a card");
+  const who = (seat: number): string => g.names[seat] ?? `seat ${seat + 1}`;
+  switch (event.kind) {
+    case "enters":
+      return `${name(event.card)} entered under ${who(event.controller)}'s control`;
+    case "leaves":
+      return `${event.lki?.face.name ?? "a permanent"} of ${who(event.controller)} left the battlefield`;
+    case "attacks":
+      return `${name(event.card)} attacked`;
+    case "cast":
+      return `${who(event.controller)} cast ${name(event.card)}`;
+    case "draw":
+      return `${who(event.player)} drew`;
+    case "life":
+      return `${who(event.player)} ${event.delta > 0 ? "gained" : "lost"} life`;
+    case "step":
+      return `${who(event.active)}'s ${event.step === "beginCombat" ? "beginning of combat" : `${event.step} step`}`;
+    default:
+      return event.kind;
+  }
+}
+
 /**
  * Parsed trigger kinds the engine raises no event for (T-180). Where an event plausibly matches one, the
  * trigger becomes a "check whether this triggers" reminder instead of silently not triggering (-1); else 0.
@@ -231,7 +438,12 @@ function unhandled(
       return locate(g.table, event.card)?.card.token ? -1 : 0;
     }
     case "PlaysLand":
-      return event.kind === "enters" && event.land ? -1 : 0;
+      // T-195: "whenever an opponent plays a land" isn't about the trigger controller's own land.
+      return event.kind === "enters" &&
+        event.land &&
+        relation(t.player, src.self.controller, pid(event.controller))
+        ? -1
+        : 0;
     case "BecomesTarget": {
       if (event.kind !== "cast") return 0;
       const chosen = Object.values(g.stack[event.stack]?.targets ?? {}).flat();
@@ -315,10 +527,17 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       if (card.commander !== null && isLiving(g, card.owner))
         sources.push({ card, self: wobject(g, card, "command", 0), left: false, commandZone: true });
   // Torpor Orb, Hushbringer, Panharmonicon …: the runtime doesn't apply these, so the trigger is left to players.
-  let checked: { name: string; text: string }[] | null = null;
-  const checks = (): { name: string; text: string }[] => {
-    checked ??= triggerChecks(g);
+  let checked: TriggerStatic[] | null = null;
+  const checks = (): TriggerStatic[] => {
+    checked ??= triggerStatics(g);
     return checked;
+  };
+  /** Whose turn it is (CR 603.2, T-195: "during your turn" means the trigger controller's turn). */
+  const active = g.turn.turn.active;
+  let evObj: fx.WObject | null | undefined;
+  const eventObj = (): fx.WObject | null => {
+    evObj ??= objectOf(g, event);
+    return evObj;
   };
   /**
    * "Check whether this triggers" reminders made in this event: one per source ability, saying how many of the
@@ -345,11 +564,18 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       if (src.commandZone && !/command zone/i.test(a.text)) return;
       // CR 717.2a: a Class's higher-level abilities only once it has that level (T-182a).
       if (!src.left && !abilityActive(g, src.card.id, a)) return;
+      // CR 603.2, T-195: "during your turn" is the trigger's controller's turn, not the acting player's.
+      if (a.during !== undefined && !turnFits(a.during, src.self.controller, active)) return;
       let times = 0;
       let unsure = false;
       for (const t of triggersOf(a.trigger)) {
         // A trigger the parser couldn't read, or one this event can't settle: a reminder, never silence.
-        const fired = t.kind === "Manual" ? (manualMatch(event, t.text) ? -1 : 0) : fires(t, a);
+        const fired =
+          t.kind === "Manual"
+            ? manualMatch(event, t.text) && manualPlausible(event, t.text, src, active)
+              ? -1
+              : 0
+            : fires(t, a);
         const n = fired === 0 ? unhandled(g, W, event, t, src) : fired;
         if (n < 0) unsure = true;
         else times = Math.max(times, n);
@@ -363,26 +589,28 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
           out[seen.at] = reminder(
             src,
             data.oid,
-            `Check whether this triggers (up to ${seen.n} times): ${a.text}`,
+            `Check whether this triggers (up to ${seen.n} times; ${describe(g, event)}): ${a.text}`,
           );
           return;
         }
         reminded.set(key, { at: out.length, n: 1 });
-        out.push(reminder(src, data.oid, `Check whether this triggers: ${a.text}`));
+        out.push(reminder(src, data.oid, `Check whether this triggers (${describe(g, event)}): ${a.text}`));
         return;
       }
       const onceKey = a.oncePerTurn ? `${src.card.id}:${index}` : undefined;
       // "This ability triggers only once each turn" (its own text, CR 603.2): not again this turn.
       if (onceKey && onceUsed(g, onceKey)) return;
       if (onceKey) times = 1;
-      if (CHECKED.has(event.kind) && checks().length > 0) {
+      // Only the statics that can change this trigger (T-195: Katara, the Fearless doubles her controller's Allies,
+      // not another player's Lotus Cobra).
+      const scoped =
+        CHECKED.has(event.kind) && checks().length > 0 ? checksFor(checks(), src, W, eventObj(), event) : [];
+      if (scoped.length > 0) {
         out.push(
           reminder(
             src,
             data.oid,
-            `${checks()
-              .map((c) => `${c.name}: "${c.text}"`)
-              .join("; ")} — check this trigger: ${a.text}`,
+            `${scoped.map((c) => `${c.name}: "${c.text}"`).join("; ")} — check this trigger: ${a.text}`,
           ),
         );
         return;
@@ -514,7 +742,8 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
           (t) => {
             if (t.kind !== "DealsDamage" || event.amount <= 0) return 0;
             if (t.to === "creature" || (t.to !== "any" && victim === null)) return 0;
-            if (t.to === "opponent" && victim === obj.controller) return 0;
+            // "one of your opponents" / "an opponent": the trigger controller's opponent (T-195), not the attacker's.
+            if (t.to === "opponent" && victim === src.self.controller) return 0;
             if (t.subject.kind === "Filter" && t.subject.oneOrMore) return 0;
             return subjectFits(W(), t.subject, src, obj, src.card.id === event.source) ? 1 : 0;
           },

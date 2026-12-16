@@ -155,7 +155,7 @@ describe.each([0, 2])("T-195 trigger owners, acting player in seat %i", (h) => {
     s = answer(s, search, { chosen: [mountain[0] as number] });
     // CR 603.2: the fetched land entering triggers the Cobra again.
     noManual(s);
-    expect(stackTriggers(s).filter(([n]) => n === COBRA)).toEqual([]);
+    expect(stackTriggers(s).filter(([n]) => n === COBRA)).toEqual([[COBRA, h, "auto"]]);
     s = passUntil(s, (x) => x.decisions.length > 0);
     s = pickColour(s, h, "{W}");
     noManual(s);
@@ -217,5 +217,9 @@ describe.each([0, 2])("T-195 trigger owners, acting player in seat %i", (h) => {
     s = passUntil(s, (x) => x.decisions.length > 0);
     s = pickColour(s, h, "{G}");
     noManual(s);
+    // Her own Ally's trigger (Katara, Waterbending Master in an opponent's turn) is the one she can double.
+    s = passUntil(s, (x) => x.turn?.priority === `p${kat}`);
+    s = submit(s, kat, { type: "castSpell", card: id(s, kat, "hand", "Opt") });
+    expect(stackTriggers(s)).toEqual([[KATARA, kat, "check"]]);
   });
 });
