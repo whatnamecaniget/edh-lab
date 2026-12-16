@@ -115,3 +115,23 @@ describe("audit of the effects runtime", () => {
     expect(auditable(card("Fog"))).toBe(false);
   });
 });
+
+describe("audit: which engine trigger belongs to which ability (review fix)", () => {
+  it('CR 603.6a: the parser\'s "enters" for "enters the battlefield" is the same ability (Noble Ox triggers, no finding)', () => {
+    const r = auditCard(card("Noble Ox"), TAPES);
+    expect(r.unmatched).toBe(0);
+    expect(r.findings).toEqual([]);
+  });
+
+  it('CR 603.2: an engine trigger the audit can\'t place gives no verdict for that event, never "nothing happened"', () => {
+    const warden = card("Soul Warden");
+    const strange = {
+      triggersFor: () => [
+        { controller: 0, source: 1, name: warden.name, oracleId: warden.oid, text: "Lifelink" },
+      ],
+    };
+    const r = auditCard(warden, TAPES, strange);
+    expect(r.unmatched).toBeGreaterThan(100);
+    expect(r.findings).toEqual([]);
+  });
+});

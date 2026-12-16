@@ -123,7 +123,15 @@ function withCardEvent(
 
 /** A "check whether this triggers" or "check this trigger" reminder (whatever else the runtime writes around it). */
 const REMINDER = /^Check whether this triggers|— check this trigger: /;
-const squash = (text: string): string => text.toLowerCase().replace(/[^a-z0-9~]/g, "");
+/**
+ * Text reduced to what both sides write alike. The parser's normaliser turns "enters the battlefield" into
+ * "enters" (rules/effects/text.ts), so the engine's trigger text has it and the card's text may not.
+ */
+const squash = (text: string): string =>
+  text
+    .replace(/enters the battlefield/g, "enters")
+    .toLowerCase()
+    .replace(/[^a-z0-9~]/g, "");
 
 interface Keys {
   /** The trigger condition and the whole sentence of each oracle ability, squashed. */
@@ -261,6 +269,8 @@ export function auditCard(
       for (const [call, evs] of byCall) {
         const auto = abilities.map(() => 0);
         const reminders = abilities.map(() => 0);
+        // A trigger of the card the audit can't place: no verdict for this event (never "nothing happened").
+        let unplaced = false;
         if (call >= 0) {
           const rec = tape.calls[call];
           if (!rec) continue;
@@ -269,11 +279,14 @@ export function auditCard(
           for (const inst of runtime.triggersFor(g, e)) {
             if (inst.oracleId !== card.oid) continue;
             const a = abilityOf(face, keys, inst);
-            if (a < 0) unmatched++;
-            else if (REMINDER.test(inst.text)) (reminders[a] as number)++;
+            if (a < 0) {
+              unmatched++;
+              unplaced = true;
+            } else if (REMINDER.test(inst.text)) (reminders[a] as number)++;
             else (auto[a] as number)++;
           }
         }
+        if (unplaced) continue;
         abilities.forEach((ability, a) => {
           if (!ability.alternatives) return;
           let min = 0;
