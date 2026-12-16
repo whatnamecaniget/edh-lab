@@ -1676,7 +1676,7 @@ acceptance:
 
 ### T-183a Conditional enters-tapped lands and ETB replacements, no manual window
 
-phase: P8b · priority: 1 · deps: T-172 · model: opus/high · status: todo
+phase: P8b · priority: 1 · deps: T-172 · model: opus/high · status: done (merged 32aa1933, 2026-12-16, review APPROVE round 2)
 paths: packages/core/src/rules/effects/**, packages/core/src/engine/**, packages/core/test/**, docs/rules/**
 goal: the owner played a land that enters tapped unless they control a basic land and had to resolve it by hand. Every "enters tapped unless" / "enters tapped if" land and every simple "as it enters" replacement must resolve with no manual window; a prompt is only for a real choice (shock lands: pay 2 life yes/no; "reveal a land card from your hand"; "choose a basic land type"). The condition is checked as the land enters (CR 614.1c, 614.12: the permanent is not yet on the battlefield, so "other lands" and "basic land" exclude itself).
 acceptance:
