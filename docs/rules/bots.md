@@ -78,7 +78,8 @@ opened), so it needs no memory between calls. Anything else, and every "cost", "
 closed with done; the note says the bot couldn't carry it out. A "check whether this triggers" or "check this
 trigger" reminder is never carried out (T-195: the trigger may not have triggered at all; an opponent's Suki made
 an Ally from the owner's fetch land that way): done, with a note that the bot can't tell. A trigger doubled by a
-static (Katara, the Fearless) resolves automatically; only its "may trigger an additional time" reminder is skipped.
+static (Katara, the Fearless) resolves automatically; only its "may trigger an additional time" reminder is skipped
+(a trigger that only adds mana gets its certain extra copies automated, Lotus Cobra under Traveling Chocobo).
 
 ## Evaluation
 

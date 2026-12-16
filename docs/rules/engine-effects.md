@@ -59,24 +59,37 @@ each turn" attacks, life-gained, counters-put, sacrificed and the other T-166 tr
 controller, never the acting or active player. `Triggered.during` ("during your turn" / "during an opponent's
 turn", Suki, Courageous Rescuer; Katara, Waterbending Master) is checked against the controller's turn;
 "combat damage to one of your opponents" against the controller; "whenever an opponent plays a land" against the
-land's controller. A Manual trigger condition becomes a reminder only when the words the runtime can read don't
-rule the event out: "you" / "an opponent" / "another player" against the event's player, "you control" / "an
-opponent controls" / "another" / "~ and …" against the event's object, "during your turn" against the turn,
-"enters tapped" against the entering permanent, "tap a creature for mana" against what was tapped. The reminder
-says what happened ("Check whether this triggers (Arid Mesa of Ann left the battlefield): …"). A static that
-changes triggering (Torpor Orb, Panharmonicon, Katara, the Fearless, Traveling Chocobo) affects only the triggers
-it can change. One that only adds "an additional time" (CR 603.2d) leaves the trigger automated and adds a reminder
-for the extra copy; any other (Torpor Orb: it may not trigger at all) turns the trigger into a reminder. Which triggers a static
+land's controller. A Manual trigger condition becomes a reminder only when the event may satisfy it
+(engine/effects/unparsed.ts). The condition is read clause by clause (CR 603.1: "Whenever an opponent casts a spell
+during your turn and when ~ dies" has two trigger events), and the reminder is silenced only when every clause is
+shown not to match: a clause about another event doesn't match; one the reader can't read keeps the reminder. In a
+clause about this event only explicit patterns count: the player right before the event's verb ("you cast", "an
+opponent draws", "you attack", "you sacrifice"; not "you or an opponent", not "you're dealt"); "you control" / "an
+opponent controls" / "you don't control" only when it follows the subject's own nouns (not after "that", "by",
+"with", "of": Killian, Decisive Mentor's "enchanted by an Aura you control", Artful Looter's "another permanent you
+control", Revenge of Ravens' "attacks you or a planeswalker you control"); "enters under your control"; "~" is the
+source, "~ or another …" the source or the rest, "another" not the source, "enchanted / equipped creature" the
+permanent the source is attached to; "during your turn" / "during an opponent's turn" closing the clause;
+"at the beginning of your upkeep" in the controller's turn; "enters tapped"; "tap a creature for mana". A second
+subject for the same event ("you sacrifice a permanent or a creature dies") switches the subject checks off; the
+card's own name left in the text ("General Kudro", "Éomer") reads as "~". The reminder says what happened ("Check
+whether this triggers (Arid Mesa of Ann left the battlefield): …"). A static that changes triggering (Torpor Orb,
+Panharmonicon, Katara, the Fearless, Traveling Chocobo) affects only the triggers it can change. One that only adds
+"an additional time" (CR 603.2d) leaves the trigger automated and adds a reminder for the extra copy; a trigger
+that only adds mana gets its extra copies automated instead when the static certainly applies (a parsed filter that
+fits as printed, Traveling Chocobo's "land or Bird you control entering": Lotus Cobra asks for two colours); any
+other static (Torpor Orb: it may not trigger at all) turns the trigger into a reminder. Which triggers a static
 affects: parsed ones by their filter ("an Ally you control"; an unrecorded "chosen type" counts as any type,
-Roaming Throne), the others by their words (whose permanents, which event, which card types or subtypes);
-before, one such static anywhere turned every trigger of every player into a reminder. The word checks silence a
-trigger only when they prove it: "you control" only in the words before the verb (not "attacks you or a
-planeswalker you control"), a leading "you" only for an event whose player acts (not "you're dealt combat
-damage"), "~ and at least one other" only for the source (not "~ or another … enters"). Tests:
-`test/engine/effects/trigger-owners.test.ts` (the owner's game, acting player in seat 0 and seat 2),
-`trigger-matrix.test.ts` (47 templates x trigger controller x event player x active player, plus guard tests with
-Fecund Greenshell, Revenge of Ravens, Contested Game Ball, Roaming Throne), corpus `triggers.test.ts` (Toph's
-lands against Katara, the Fearless's Allies: no manual window). Left: T-197.
+Roaming Throne; a permanent that "is the chosen type" or "every creature type" may have any creature type, Titan
+of Littjara, Arcane Adaptation), the others by their words (whose permanents, which event, which card types or
+subtypes). Card types are the printed ones: the engine has no type-changing effects, so a land animated by hand
+counts as a land for these checks as for parsed triggers. Tests: `test/engine/effects/trigger-owners.test.ts` (the
+owner's game, acting player in seat 0 and seat 2), `trigger-matrix.test.ts` (templates x trigger controller x
+event player x active player, plus guard tests with Voice of Resurgence, Kratos, Killian, Artful Looter, Titan of
+Littjara, Fecund Greenshell, Revenge of Ravens, Contested Game Ball, Roaming Throne), `unparsed.test.ts` (the
+clause reader), `unparsed-oracle.test.ts` (every Manual condition of the data branch against the T-196a oracle:
+no "can't happen" where the oracle says it fires; needs EDH_DATA_DIR and the oracle), corpus `triggers.test.ts`
+(Toph's lands against Katara, the Fearless's Allies: no manual window). Left: T-197.
 
 ## Static abilities (effects/statics.ts)
 
