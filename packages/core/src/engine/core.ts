@@ -437,9 +437,6 @@ export function bumpTick(c: Ctx): number {
  * are summoning sick, CR 302.6; a control change restarts it), spells whose card left the stack (countered by
  * hand, CR 701.6a), cards put on the stack by hand, and combat (CR 506.4).
  */
-const typesOfFace = (data: Parameters<typeof typesOf>[0], face: number): readonly string[] =>
-  typesOf(data, face).types;
-
 export function reconcile(c: Ctx): void {
   continuousPass(c);
   const g = c.g;

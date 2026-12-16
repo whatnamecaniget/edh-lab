@@ -54,7 +54,6 @@ export function targetView(g: GameState): targeting.GameView {
   }
   for (const card of battlefield(g.table)) {
     if (!isLiving(g, card.controller)) continue;
-    const data = cardData(g, card);
     const face = info(g, card.id)?.face ?? 0;
     // T-193: animation effects (Earthbend) count: a land creature is a creature target.
     const ch = liveCharacteristics(g, card, face);
