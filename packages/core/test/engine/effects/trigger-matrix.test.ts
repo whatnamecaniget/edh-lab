@@ -618,6 +618,20 @@ describe("T-195 guard: a word check silences only what it can prove; in doubt th
     expect(reminds(got)).toEqual([[1, true]]);
   });
 
+  it("CR 603.2d: Titan of Littjara's chosen type isn't recorded, so it may be an Ally: Katara, the Fearless leaves an extra-copy reminder", () => {
+    let s = two(["Katara, the Fearless", "Titan of Littjara"], ["Forest"]);
+    s = rig(s, 0, "battlefield", ["Katara, the Fearless", "Titan of Littjara"]);
+    s = toMainOf(s, 0);
+    const titan = id(s, 0, "battlefield", "Titan of Littjara");
+    const got = runtime
+      .triggersFor(s, { kind: "attacks", card: titan, controller: 0, defender: 1 })
+      .filter((t) => t.name === "Titan of Littjara");
+    expect(got.map((t) => [t.data !== undefined, /additional time/.test(t.text)])).toEqual([
+      [true, false],
+      [false, true],
+    ]);
+  });
+
   it("CR 603.2: Fecund Greenshell reminds when another creature of its controller enters (Ornithopter), not an opponent's", () => {
     let s = two(["Fecund Greenshell", "Ornithopter"], ["Ornithopter"]);
     s = rig(s, 0, "battlefield", ["Fecund Greenshell"]);

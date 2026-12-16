@@ -184,6 +184,13 @@ function objectOf(g: GameState, event: TriggerEvent): fx.WObject | null {
   }
 }
 
+/** The card an event is about (as it last existed for one that left), for typeUnknown. */
+function objectCard(g: GameState, event: TriggerEvent): TableCard | undefined {
+  if (event.kind === "leaves") return event.lki;
+  const id = event.kind === "combatDamage" ? event.source : "card" in event ? event.card : undefined;
+  return id === undefined ? undefined : locate(g.table, id)?.card;
+}
+
 /** CR 603.2: "during your turn" / "during an opponent's turn", for the trigger's controller (T-195). */
 function turnFits(during: "you" | "opponent", controller: string, active: string): boolean {
   return during === "you" ? active === controller : active !== controller;
@@ -193,7 +200,7 @@ function turnFits(during: "you" | "opponent", controller: string, active: string
  * Whether an object fits a short description such as "creatures", "artifact or creature", "land or Bird you
  * control" (card types, else subtypes; "you control" and such are checked elsewhere). True when it can't tell.
  */
-function objectFits(desc: string, obj: fx.WObject): boolean {
+function objectFits(desc: string, obj: fx.WObject, anySubtype = false): boolean {
   const words = desc
     .replace(
       /\b(?:you control|an opponent controls|your opponents control|you don't control|nontoken|another|other)\b/g,
@@ -207,7 +214,7 @@ function objectFits(desc: string, obj: fx.WObject): boolean {
   const subtypes = obj.subtypes.map((x) => x.toLowerCase());
   return words.some((w) => {
     const ty = TYPE_WORDS[w];
-    return ty !== undefined ? types.includes(ty) : subtypes.includes(w) || !/^[a-z]+$/.test(w);
+    return ty !== undefined ? types.includes(ty) : anySubtype || subtypes.includes(w) || !/^[a-z]+$/.test(w);
   });
 }
 
@@ -250,7 +257,50 @@ function withoutUnknownChoice(world: () => fx.EffectWorld, f: fx.Filter, source:
   return rest;
 }
 
+/**
+ * T-195 review 2: the engine records no creature type chosen as a permanent entered, so a permanent that "is the
+ * chosen type" (Titan of Littjara, Roaming Throne, Metallic Mimic), "is every creature type", or that a static of
+ * its controller makes the chosen type (Arcane Adaptation, Xenograft, Conspiracy) may have any creature type: its
+ * subtypes prove nothing.
+ */
+function typeUnknown(g: GameState, card: TableCard | undefined): boolean {
+  if (!card) return false;
+  let u = UNKNOWN_TYPES.get(g);
+  if (!u) {
+    const cards = new Set<number>();
+    const controllers = new Set<number>();
+    for (const f of onField(g))
+      for (const a of f.abilities) {
+        if (a.kind !== "Static") continue;
+        if (a.effect.kind === "IsChosenType") cards.add(f.card.id);
+        if (a.effect.kind !== "Manual") continue;
+        const t = a.text.toLowerCase();
+        if (!/\b(?:is|are) (?:the chosen|every) (?:creature )?type\b/.test(t)) continue;
+        if (/\bcreatures? you control (?:are|is) /.test(t)) controllers.add(f.card.controller);
+        else if (t.startsWith("~ is ") || t.startsWith(`${f.card.face.name.toLowerCase()} is `))
+          cards.add(f.card.id);
+        else if (/^(?:equipped|enchanted) creature\b/.test(t) && f.card.attachedTo !== null)
+          cards.add(f.card.attachedTo);
+      }
+    u = { cards, controllers };
+    UNKNOWN_TYPES.set(g, u);
+  }
+  return u.cards.has(card.id) || u.controllers.has(card.controller);
+}
+const UNKNOWN_TYPES = new WeakMap<
+  GameState,
+  { readonly cards: ReadonlySet<number>; readonly controllers: ReadonlySet<number> }
+>();
+
+/** A filter without its subtypes, when the object's subtypes can't be known (typeUnknown). */
+function withoutSubtypes(f: fx.Filter): fx.Filter | null {
+  if (f.subtypes === undefined) return null;
+  const { subtypes: _s, ...rest } = f;
+  return rest;
+}
+
 function checksFor(
+  g: GameState,
   checks: readonly TriggerStatic[],
   src: Source,
   world: () => fx.EffectWorld,
@@ -267,7 +317,11 @@ function checksFor(
       if (e.source.kind !== "All") return true;
       try {
         const f = withoutUnknownChoice(world, e.source.filter, String(c.card.id));
-        return fx.matchesFilter(world(), src.self, f, { controller: owner, source: String(c.card.id) });
+        const ctx = { controller: owner, source: String(c.card.id) };
+        if (fx.matchesFilter(world(), src.self, f, ctx)) return true;
+        // Titan of Littjara "is the chosen type": it may be the Ally Katara, the Fearless asks for.
+        const any = typeUnknown(g, src.card) ? withoutSubtypes(f) : null;
+        return any !== null && fx.matchesFilter(world(), src.self, any, ctx);
       } catch {
         return true;
       }
@@ -279,10 +333,10 @@ function checksFor(
       if (obj === null) return true;
       try {
         const f = withoutUnknownChoice(world, e.filter, String(c.card.id));
-        return fx.matchesFilter(world(), { ...obj, zone: f.zone }, f, {
-          controller: owner,
-          source: String(c.card.id),
-        });
+        const ctx = { controller: owner, source: String(c.card.id) };
+        if (fx.matchesFilter(world(), { ...obj, zone: f.zone }, f, ctx)) return true;
+        const any = typeUnknown(g, objectCard(g, event)) ? withoutSubtypes(f) : null;
+        return any !== null && fx.matchesFilter(world(), { ...obj, zone: any.zone }, any, ctx);
       } catch {
         return true;
       }
@@ -303,7 +357,12 @@ function checksFor(
     // "Creatures entering the battlefield don't cause abilities to trigger" (Torpor Orb): a land entering doesn't.
     // "If a land or Bird you control entering …" (Traveling Chocobo): a land or a Bird, nothing else.
     const subject = /^(?:if )?(?:an? )?([a-z ,]+?) (?:entering|dying|attacking)\b/.exec(t)?.[1];
-    if (subject && obj !== null && !/\bpermanents?\b/.test(subject) && !objectFits(subject, obj))
+    if (
+      subject &&
+      obj !== null &&
+      !/\bpermanents?\b/.test(subject) &&
+      !objectFits(subject, obj, typeUnknown(g, objectCard(g, event)))
+    )
       return false;
     return true;
   });
@@ -617,7 +676,9 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       // Only the statics that can change this trigger (T-195: Katara, the Fearless doubles her controller's Allies,
       // not another player's Lotus Cobra).
       const scoped =
-        CHECKED.has(event.kind) && checks().length > 0 ? checksFor(checks(), src, W, eventObj(), event) : [];
+        CHECKED.has(event.kind) && checks().length > 0
+          ? checksFor(g, checks(), src, W, eventObj(), event)
+          : [];
       const named = scoped.map((c) => `${c.name}: "${c.text}"`).join("; ");
       // A static that only makes it trigger an additional time (CR 603.2d: Katara, the Fearless, Roaming Throne,
       // Panharmonicon): the trigger certainly triggered; it resolves as usual and only the extra copy is left to
