@@ -122,20 +122,20 @@ function withCardEvent(
 }
 
 /** A "check whether this triggers" or "check this trigger" reminder (whatever else the runtime writes around it). */
-const REMINDER = /^Check whether this triggers|— check this trigger: /;
+export const REMINDER = /^Check whether this triggers|— check this trigger: /;
 /** The runtime's notice that a control-changing Aura left (CR 611.3a): not a trigger, so it places no ability. */
 const NOT_A_TRIGGER = /: its control effect ends\b/;
 /**
  * Text reduced to what both sides write alike. The parser's normaliser turns "enters the battlefield" into
  * "enters" (rules/effects/text.ts), so the engine's trigger text has it and the card's text may not.
  */
-const squash = (text: string): string =>
+export const squash = (text: string): string =>
   text
     .replace(/enters the battlefield/g, "enters")
     .toLowerCase()
     .replace(/[^a-z0-9~]/g, "");
 
-interface Keys {
+export interface Keys {
   /** The trigger condition and the whole sentence of each oracle ability, squashed. */
   readonly condition: readonly string[];
   readonly sentence: readonly string[];
@@ -152,7 +152,7 @@ function sameStart(a: string, b: string): number {
  * its text (a reminder puts words of its own before the ability's text; an ability can quote another one further
  * on); of several with the same condition (Palace Jailer's two "When ~ enters"), the one that goes on alike.
  */
-function abilityOf(face: { name: string; type: string }, keys: Keys, inst: TriggerInstance): number {
+export function abilityOf(face: { name: string; type: string }, keys: Keys, inst: TriggerInstance): number {
   const k = squash(selfText(face.name, inst.text, /\bLegendary\b/.test(face.type)));
   let best = -1;
   let at = Number.POSITIVE_INFINITY;
