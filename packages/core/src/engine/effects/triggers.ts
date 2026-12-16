@@ -401,17 +401,23 @@ function triggersOf(t: fx.Trigger): readonly fx.Trigger[] {
   return t.kind === "AnyOf" ? t.triggers : [t];
 }
 
-/** Does the event's object fit the trigger subject of `src`? */
+/**
+ * Does the event's object fit the trigger subject of `src`? `left`: the object's leaves event (CR 603.10a: an
+ * "equipped/enchanted creature dies" trigger looks back to what was attached to it; T-199).
+ */
 function subjectFits(
   world: fx.EffectWorld,
   subject: fx.TriggerSubject,
   src: Source,
   obj: fx.WObject,
   isSelf: boolean,
+  left?: TriggerEvent,
 ): boolean {
   if (subject.kind === "Self") return isSelf;
   if (subject.kind === "Attached")
-    return src.card.attachedTo !== null && obj.id === String(src.card.attachedTo);
+    return left
+      ? hostsSource(left, src, Number(obj.id))
+      : src.card.attachedTo !== null && obj.id === String(src.card.attachedTo);
   if (isSelf)
     return subject.orSelf === true || (!subject.filter.other && fits(world, subject.filter, obj, src));
   return fits(world, subject.filter, obj, src);
@@ -1175,7 +1181,7 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       for (const src of sources)
         consider(src, { triggerObject: now, triggerPlayer: obj.controller }, (t) =>
           ((t.kind === "Dies" && event.dies) || t.kind === "LeavesBattlefield") &&
-          subjectFits(W(), t.subject, src, obj, src.card.id === event.lki?.id)
+          subjectFits(W(), t.subject, src, obj, src.card.id === event.lki?.id, event)
             ? 1
             : 0,
         );

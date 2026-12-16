@@ -1957,6 +1957,57 @@
       "pow": "2",
       "tou": "2",
       "rank": 1035
+    },
+    {
+      "oid": "65986c1b-8e51-4604-b685-d82fa7d1263a",
+      "name": "Skullclamp",
+      "layout": "normal",
+      "mc": "{1}",
+      "mv": 1,
+      "type": "Artifact — Equipment",
+      "text": "Equipped creature gets +1/-1.\nWhenever equipped creature dies, draw two cards.\nEquip {1}",
+      "ci": "",
+      "colors": "",
+      "kw": ["Equip"],
+      "leg": "lnnllnllbbnnn",
+      "eur": 4.69,
+      "img": "https://cards.scryfall.io/normal/front/e/1/e1da8b79-249b-439a-a0ad-c8784bd716df.jpg?1793021175",
+      "set": "trc",
+      "rank": 39
+    },
+    {
+      "oid": "fa8ddc13-5108-4fe9-b3aa-dc28df476f7b",
+      "name": "Sticky Fingers",
+      "layout": "normal",
+      "mc": "{R}",
+      "mv": 1,
+      "type": "Enchantment — Aura",
+      "text": "Enchant creature\nEnchanted creature has menace and \"Whenever this creature deals combat damage to a player, create a Treasure token.\" (It can't be blocked except by two or more creatures. The token is an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nWhen enchanted creature dies, draw a card.",
+      "ci": "R",
+      "colors": "R",
+      "kw": ["Treasure", "Enchant"],
+      "leg": "llnlllnllllnl",
+      "eur": 0.2,
+      "img": "https://cards.scryfall.io/normal/front/3/6/3678fa3d-d41f-4b7a-b25e-6fc5f78876c7.jpg?1783923112",
+      "set": "snc",
+      "rank": 1910
+    },
+    {
+      "oid": "2c11c72f-5b04-47d8-bdf8-8d9d197ebc1b",
+      "name": "Gift of Immortality",
+      "layout": "normal",
+      "mc": "{2}{W}",
+      "mv": 3,
+      "type": "Enchantment — Aura",
+      "text": "Enchant creature\nWhen enchanted creature dies, return that card to the battlefield under its owner's control. Return this card to the battlefield attached to that creature at the beginning of the next end step.",
+      "ci": "W",
+      "colors": "W",
+      "kw": ["Enchant"],
+      "leg": "lnnllnnllllnn",
+      "eur": 0.25,
+      "img": "https://cards.scryfall.io/normal/front/6/7/673ec38c-0849-48ce-9f6f-cb195299c785.jpg?1783903809",
+      "set": "soc",
+      "rank": 1867
     }
   ]
 }
