@@ -9,6 +9,7 @@ import type {
   Ability,
   Amount,
   Condition,
+  Cost,
   Effect,
   Filter,
   ManaProduction,
@@ -24,6 +25,7 @@ import type {
   EffectWorld,
   GameEvent,
   Memo,
+  PaySplit,
   Pending,
   WObject,
   WPlayer,
@@ -844,6 +846,132 @@ function sacrifice(run: Run, ids: readonly string[]): string[] {
   return ids.map((id) => move(run, id, "graveyard", "sacrifice"));
 }
 
+// ------------------------------------------------------------------ costs paid while resolving (T-198)
+
+/**
+ * CR 118.12: a cost a resolving ability asks for ("you may pay 2 life", "pay {E}{E}", "pay {1}{G}"), split by who
+ * pays it: the engine's auto-pay takes the mana; the interpreter takes life (CR 119.4) and energy (CR 107.14) on
+ * "yes". `payable` is false when the life or energy isn't there (CR 118.3). A cost with any other part is left as
+ * text (an empty split), as before.
+ */
+function splitCost(run: Run, cost: Cost, payer: string, x?: number): PaySplit {
+  if (cost.tap || cost.untap || cost.loyalty !== undefined) return {};
+  let life = 0;
+  for (const p of cost.parts) {
+    if (p.kind !== "PayLife") return {};
+    life += amountOf(run, p.amount);
+  }
+  const symbols = x === undefined ? cost.mana : cost.mana.replace("{X}", `{${x}}`);
+  const energy = (symbols.match(/\{E\}/g) ?? []).length;
+  const p = player(run, payer);
+  // CR 119.4: life can be paid only up to the life total (0 always); CR 107.14: one energy counter per {E}
+  const payable =
+    p !== undefined &&
+    p.lost !== true &&
+    (life <= 0 || p.life >= life) &&
+    (energy === 0 || (p.counters.energy ?? 0) >= energy);
+  return { mana: symbols.replace(/\{E\}/g, ""), life, energy, payable };
+}
+
+/** "[You may] pay [cost]. [If you do, …]": one decision for the payer (T-198, CR 118.12). */
+function payDecision(
+  run: Run,
+  e: Extract<Effect, { kind: "Pay" }>,
+  fallback: string,
+  branches: { readonly ifDone?: Effect; readonly ifNotDone?: Effect },
+): Decision {
+  const payer = playersOf(run, e.player)[0] ?? fallback;
+  return { kind: "Pay", player: payer, cost: e.cost.text, ...branches, ...splitCost(run, e.cost, payer) };
+}
+
+/** Takes the life and energy part of a cost paid on "yes" (the engine has taken the mana). */
+function charge(run: Run, d: PaySplit & { readonly player: string }): void {
+  // CR 119.4: paying life is losing it
+  if ((d.life ?? 0) > 0) loseLife(run, d.player, d.life ?? 0);
+  const p = player(run, d.player);
+  if (p && (d.energy ?? 0) > 0) p.counters.energy = Math.max(0, (p.counters.energy ?? 0) - (d.energy ?? 0));
+}
+
+/**
+ * T-198, CR 118.3: whether the player can pay the action before "If you do" fully now: enough objects to sacrifice,
+ * cards to discard or exile, untapped permanents to tap, counters to remove. Undefined for an effect that isn't one
+ * of these (no check: the effect simply does what it can, as before).
+ */
+function costPayable(run: Run, e: Effect): boolean | undefined {
+  const self = (): MObject | undefined => run.w.objects[run.ctx.source];
+  const choosable = (ref: Extract<Ref, { kind: "Choose" }>, extra: (o: MObject) => boolean): boolean =>
+    ref.upTo === true ||
+    allObjectsIn(run, ref.filter.zone).filter(
+      (o) => extra(o) && matchesFilter(run.w as EffectWorld, o as WObject, ref.filter, run.ctx),
+    ).length >= amountOf(run, ref.count);
+  switch (e.kind) {
+    case "Sacrifice": {
+      const pids = playersOf(run, e.player);
+      if (pids.length === 0) return false;
+      if (e.what.kind !== "Choose")
+        return objectsOf(run, e.what).some((id) => {
+          const o = run.w.objects[id];
+          return o?.zone === "battlefield" && pids.includes(o.controller);
+        });
+      const f: Filter = { ...e.what.filter, controller: undefined, zone: "battlefield" };
+      const n = amountOf(run, e.what.count);
+      return pids.every(
+        (pid) =>
+          allObjectsIn(run, "battlefield").filter(
+            (o) =>
+              o.controller === pid &&
+              matchesFilter(run.w as EffectWorld, o as WObject, f, { ...run.ctx, controller: pid }),
+          ).length >= n,
+      );
+    }
+    case "Discard": {
+      if (e.mode === "hand") return undefined;
+      const n = amountOf(run, e.amount);
+      const pids = playersOf(run, e.player);
+      return (
+        pids.length > 0 &&
+        pids.every((pid) => {
+          const ids = player(run, pid)?.hand ?? [];
+          const f = e.filter;
+          const fits = f
+            ? ids.filter((id) => {
+                const o = run.w.objects[id];
+                return o !== undefined && matchesFilter(run.w as EffectWorld, o as WObject, f, run.ctx);
+              })
+            : ids;
+          return fits.length >= n;
+        })
+      );
+    }
+    case "Exile":
+    case "Tap":
+    case "Bounce": {
+      if (e.what.kind === "Choose")
+        return choosable(e.what, (o) => e.kind !== "Tap" || (o.zone === "battlefield" && o.tapped !== true));
+      if (e.what.kind !== "Self") return undefined;
+      const o = self();
+      if (!o) return false;
+      if (e.kind === "Tap") return o.zone === "battlefield" && o.tapped !== true;
+      if (e.kind === "Bounce") return o.zone === "battlefield";
+      return true;
+    }
+    case "RemoveCounters": {
+      if (e.amount === "all") return undefined;
+      const n = amountOf(run, e.amount);
+      const ids = objectsOf(run, e.what);
+      return (
+        ids.length > 0 &&
+        ids.every((id) => {
+          const o = run.w.objects[id];
+          return o?.zone === "battlefield" && (o.counters[e.counter] ?? 0) >= n;
+        })
+      );
+    }
+    default:
+      return undefined;
+  }
+}
+
 /**
  * "Each player sacrifices a creature" / "each opponent discards a card": every player chooses in APNAP order,
  * then all chosen objects are sacrificed or discarded at the same time (CR 101.4). Players with no more
@@ -919,11 +1047,20 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
     }
     case "Optional": {
       const who = playersOf(run, e.who)[0] ?? run.ctx.controller;
-      const d: Decision = { kind: "Optional", player: who, effect: e.effect };
-      return {
-        ...d,
+      const branches = {
         ...(e.ifDone ? { ifDone: e.ifDone } : {}),
         ...(e.ifNotDone ? { ifNotDone: e.ifNotDone } : {}),
+      };
+      // T-198, CR 118.12: "you may pay … If you do, …" is one choice: pay or don't (not "you may", then "pay?")
+      if (e.effect.kind === "Pay") return payDecision(run, e.effect, who, branches);
+      // CR 118.3: a cost before "If you do" can be chosen only when it can be paid fully
+      const payable = e.ifDone || e.ifNotDone ? costPayable(run, e.effect) : undefined;
+      return {
+        kind: "Optional",
+        player: who,
+        effect: e.effect,
+        ...branches,
+        ...(payable !== undefined ? { payable } : {}),
       };
     }
     case "UnlessPays": {
@@ -933,7 +1070,13 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
         return { kind: "Manual", player: run.ctx.controller, text: e.cost.text + " — who may pay?" };
       const x = e.x === undefined ? undefined : amountOf(run, e.x);
       const cost = x === undefined ? e.cost.text : e.cost.text.replace("{X}", "{" + x + "}");
-      return { kind: "UnlessPays", player: payer, cost, effect: e.effect };
+      return {
+        kind: "UnlessPays",
+        player: payer,
+        cost,
+        effect: e.effect,
+        ...splitCost(run, e.cost, payer, x),
+      };
     }
     case "Modal": {
       const valid =
@@ -961,7 +1104,7 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
     case "Manual":
       return { kind: "Manual", player: run.ctx.controller, text: e.text };
     case "Pay":
-      return { kind: "Pay", player: playersOf(run, e.player)[0] ?? run.ctx.controller, cost: e.cost.text };
+      return payDecision(run, e, run.ctx.controller, {});
     case "DealDamage": {
       const n = amountOf(run, e.amount);
       const src = objectsOf(run, e.source)[0] ?? run.ctx.source;
@@ -1635,16 +1778,26 @@ export function resolveDecision(
       break;
     }
     case "Optional":
-      if (answer.yes === true) q.unshift(d.effect, ...(d.ifDone ? [d.ifDone] : []));
+      // CR 118.3: an unpayable cost is declined (the engine refuses such a "yes" before it gets here)
+      if (answer.yes === true && d.payable !== false) q.unshift(d.effect, ...(d.ifDone ? [d.ifDone] : []));
       else if (d.ifNotDone) q.unshift(d.ifNotDone);
       break;
     case "UnlessPays":
-      if (answer.yes !== true) q.unshift(d.effect);
-      else run.log.push(`${d.player} paid ${d.cost}.`);
+      // CR 118.3: a cost that can't be paid isn't paid (the engine refuses such a "yes" before it gets here)
+      if (answer.yes !== true || d.payable === false) q.unshift(d.effect);
+      else {
+        charge(run, d);
+        run.log.push(`${d.player} paid ${d.cost}.`);
+      }
       break;
-    case "Pay":
-      run.memo = { ...run.memo, did: answer.yes === true };
+    case "Pay": {
+      const paid = answer.yes === true && d.payable !== false;
+      if (paid) charge(run, d);
+      run.memo = { ...run.memo, did: paid };
+      if (paid && d.ifDone) q.unshift(d.ifDone);
+      else if (!paid && d.ifNotDone) q.unshift(d.ifNotDone);
       break;
+    }
     case "Modal": {
       const modes = [...new Set(answer.modes ?? [])]
         .filter((i) => i >= 0 && i < d.modes.length)

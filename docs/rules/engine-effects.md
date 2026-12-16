@@ -20,8 +20,12 @@ manual window with the card text, and what parsed before and after it still runs
 
 The continuation of an effect waiting for an answer lives in `GameState.runtimeData.pending[stackId]` (plain
 JSON, in undo snapshots, never in a view). If the deciding seat leaves the game, the resolution goes on with
-the choice declined. "Unless … pays" and "may pay" are paid on "yes" through `kit.pay` (rules.mana auto-pay from
-the payer's pool and untapped sources, CR 118.12); the prompt says whether the seat can pay (`payable`).
+the choice declined. "Unless … pays" and "may pay" are paid on "yes" (CR 118.12): the mana through `kit.pay`
+(rules.mana auto-pay from the payer's pool and untapped sources), life (CR 119.4) and energy (CR 107.14) by the
+interpreter (T-198). "You may pay …. If you do, …" is one "pay" prompt. Other costs before "If you do" / "When you
+do" (sacrifice, discard, exile from your graveyard, tap an untapped permanent, remove counters) keep the "optional"
+prompt with `payable`. The prompt says whether the seat can pay (`payable`); "yes" is refused when it can't
+(CR 118.3).
 
 ## Safety net (effects/replacements.ts)
 
@@ -68,8 +72,8 @@ reflexive is closed when:
 - the whole ability is parsed (no Manual clause), is not a mana ability nor a Saga chapter (chapters resolve in a
   manual window as a whole, CR 715.2b) and has no part the engine leaves to the players (delayed triggers, copies,
   extra turns, modes, exile until it leaves …);
-- its "do" step is one whose outcome the interpreter records exactly: a mana payment the engine takes (not life or
-  energy, which `kit.pay` doesn't charge yet), a sacrifice, a discard the player chooses, returning a chosen
+- its "do" step is one whose outcome the interpreter records exactly: a payment of mana, life or energy (T-198), a
+  sacrifice, a discard the player chooses, returning a chosen
   permanent, creating tokens, earthbending, putting counters (done only when a counter was put). Not: tapping
   (counted as done when already tapped), milling and surveilling (done with an empty library), exiling a card that
   left the battlefield (dies triggers: the interpreter doesn't find it), removing counters;

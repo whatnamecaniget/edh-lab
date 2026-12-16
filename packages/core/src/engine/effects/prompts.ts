@@ -127,16 +127,24 @@ export function prompt(
     case "ChooseMana":
       return effect("mana", "Choose mana", { text, options: d.options, count: d.count }, "106.1");
     case "Optional":
-      return effect("optional", `${ability.name}: you may`, { text }, "608.2d");
-    case "UnlessPays":
+      // T-198: a cost before "If you do" says whether it can be paid (CR 118.3); "yes" is refused otherwise
+      return d.payable === undefined
+        ? effect("optional", `${ability.name}: you may`, { text }, "608.2d")
+        : effect("optional", `${ability.name}: you may`, { text, payable: d.payable }, "118.12");
+    case "UnlessPays": {
+      const cost = d.cost.replace(/^Pay /, "");
       return effect(
         "unless",
-        `${ability.name}: pay ${d.cost}?`,
-        { text: `Pay ${d.cost}, or this happens: ${text}`, cost: d.cost },
+        `${ability.name}: pay ${cost}?`,
+        { text: `Pay ${cost}, or this happens: ${text}`, cost },
         "118.12a",
       );
-    case "Pay":
-      return effect("pay", `${ability.name}: pay ${d.cost}?`, { text, cost: d.cost }, "118.12");
+    }
+    case "Pay": {
+      // "Pay 2 life" reads "pay 2 life?", not "pay Pay 2 life?"
+      const cost = d.cost.replace(/^Pay /, "");
+      return effect("pay", `${ability.name}: pay ${cost}?`, { text, cost }, "118.12");
+    }
     case "Modal":
       return effect(
         "modes",

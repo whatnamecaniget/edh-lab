@@ -68,6 +68,7 @@ function effectAnswers(rng: Rng, p: EffectPrompt): Record<string, unknown>[] {
     }
     case "unless":
     case "pay":
+    case "optional":
       return p.payable === false ? [{ yes: false }] : [{ yes: false }, { yes: true }];
     default:
       return [{ yes: false }, { yes: true }];

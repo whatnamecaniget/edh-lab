@@ -1031,6 +1031,19 @@ function parseVerbPhrase(vp: string, player: Ref, ctx: ParseCtx, imperative = fa
     if (what !== null && (what.kind === "Target" || what.kind === "All"))
       return { kind: "Exile", what, until: "SourceLeaves" };
   }
+  // T-198: "exile a creature card from your graveyard", "exile two cards from your graveyard": the player chooses
+  // (a cost before "If you do", CR 118.12)
+  m =
+    /^exile (a|an|one|two|three|four|five|six|seven|eight|another) (other )?(.+?) from your graveyard$/.exec(
+      v,
+    );
+  if (m && !/^(?:this|that|~)/.test(m[3] as string)) {
+    const count = m[1] === "another" ? 1 : parseNumber(m[1] as string);
+    const f = parseFilter(`${m[3] as string} from your graveyard`, "graveyard");
+    const other = m[1] === "another" || m[2] !== undefined;
+    if (count !== undefined && f !== null && f.zone === "graveyard")
+      return { kind: "Exile", what: { kind: "Choose", filter: other ? { ...f, other: true } : f, count } };
+  }
   m = /^exile (.+)$/.exec(v);
   if (m && !/ until /.test(v)) {
     const what = parseObjectRef(m[1] as string, ctx);
@@ -1046,6 +1059,14 @@ function parseVerbPhrase(vp: string, player: Ref, ctx: ParseCtx, imperative = fa
   if (m) {
     const dmg = parseObjectClause(m[1] as string, ctx);
     if (dmg !== null && dmg.kind === "DealDamage") return dmg;
+  }
+  // T-198: "tap two untapped creatures you control": the player chooses which (a cost before "If you do")
+  m = /^tap (an|one|two|three|four|five) untapped (.+?) you control$/.exec(v);
+  if (m) {
+    const count = parseNumber(m[1] as string);
+    const f = parseFilter(`${m[2] as string} you control`);
+    if (count !== undefined && f !== null)
+      return { kind: "Tap", what: { kind: "Choose", filter: { ...f, tapped: false }, count } };
   }
   m = /^tap (.+)$/.exec(v);
   if (m) {

@@ -50,7 +50,7 @@ import {
 } from "./core.ts";
 import { norm, reflexiveSlots, slotOf } from "./effects/triggers.ts";
 import { parsedAbilities } from "./effects/world.ts";
-import { afterEntering, fireTriggers, runTurn } from "./flow.ts";
+import { afterEntering, fireTriggers, queueInstances, runTurn } from "./flow.ts";
 import type { Ability, AbilityRuntime, DecisionDraft } from "./runtime.ts";
 import {
   checkTargets,
@@ -1579,6 +1579,19 @@ function activateMana(c: Ctx, seat: number, card: TableCard, a: Ability, intent:
       ...(gone && asTapped ? { lki: asTapped } : {}),
     });
   }
+  // T-198, CR 603.12: "{T}: Add {C}. When you do, mill two cards." The reflexive adds no mana, so it isn't a mana
+  // ability (CR 605.1b): it waits for the next time a player would get priority and resolves by hand.
+  const reflexive = /\bWhen you do, (.+)$/s.exec(a.text);
+  if (reflexive)
+    queueInstances(c, [
+      {
+        controller: seat,
+        source: card.id,
+        name: `${card.face.name} (when you do)`,
+        text: `When you do, ${(reflexive[1] as string).trim()}`,
+        oracleId: card.face.oracleId,
+      },
+    ]);
 }
 
 // ----------------------------------------------------------------------------------------------- hints

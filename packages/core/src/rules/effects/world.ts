@@ -205,6 +205,18 @@ export type GameEvent =
   | { readonly kind: "Tapped"; readonly id: string }
   | { readonly kind: "Untapped"; readonly id: string };
 
+/**
+ * T-198: a cost paid while resolving, split by who pays it: `mana` (the engine's auto-pay, CR 118.3a), `life`
+ * (CR 119.4) and `energy` (CR 107.14) by the interpreter on "yes". `payable`: false when the life or energy isn't
+ * there (the engine adds its own mana check). All absent for a cost with other parts (paid as text, as before).
+ */
+export interface PaySplit {
+  readonly mana?: string;
+  readonly life?: number;
+  readonly energy?: number;
+  readonly payable?: boolean;
+}
+
 /** A choice the interpreter needs from a player before it can go on. */
 export type Decision =
   /** CR 701.22a: put any number on the bottom, the rest on top in any order. */
@@ -265,9 +277,26 @@ export type Decision =
       readonly effect: Effect;
       readonly ifDone?: Effect;
       readonly ifNotDone?: Effect;
+      /**
+       * T-198, CR 118.3, 118.12: the "do" is a cost ("you may sacrifice a land. If you do, …"): whether the player
+       * can pay it fully now. Absent when the effect isn't one of the costs the interpreter checks.
+       */
+      readonly payable?: boolean;
     }
-  | { readonly kind: "UnlessPays"; readonly player: string; readonly cost: string; readonly effect: Effect }
-  | { readonly kind: "Pay"; readonly player: string; readonly cost: string }
+  | ({
+      readonly kind: "UnlessPays";
+      readonly player: string;
+      readonly cost: string;
+      readonly effect: Effect;
+    } & PaySplit)
+  | ({
+      readonly kind: "Pay";
+      readonly player: string;
+      readonly cost: string;
+      /** "You may pay …. If you do / When you do, …" (CR 118.12): one choice, pay or not. */
+      readonly ifDone?: Effect;
+      readonly ifNotDone?: Effect;
+    } & PaySplit)
   | {
       readonly kind: "Modal";
       readonly player: string;
