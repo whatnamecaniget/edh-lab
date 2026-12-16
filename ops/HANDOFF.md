@@ -1,5 +1,15 @@
 # Handoff (orchestrator session 2026-12-15c / 16, owner interactive; written 2026-12-16 ~03:35)
 
+## >>> UPDATE 2026-12-16 ~16:40 (orchestrator session "HANDOFF.md final handoff section"): READ THIS BEFORE THE FINAL HANDOFF BELOW <<<
+
+Done and merged to main this session (each with independent reviews): T-195 (wrong-player triggers), T-196a (rules audit + nightly workflow, ran green twice), T-190 (HTML 4-seat board), T-199 (Skullclamp-type equipped-creature-dies), T-183a (enters-tapped lands, no manual window), T-196c (Should be automatic button), T-196b (deck sweep + ledger; ledger published to data:audit/decks/), T-198 (costs paid inside a resolution). Steps 1-4 of the final handoff are finished.
+
+Running when this was written: T-183b builder (opus/high, worktree under .claude/worktrees, branch t/T-183b, report ops/reports/T-183b.md written progressively; work list = T-196b ledger, first Horizon Explorer wrong-player reminder). When it finishes: fresh Opus/high reviewer (rules fidelity, own probes, audit --check, fuzz), fix rounds, then a Sonnet integrator (pattern used all session: builder commits on its branch, reviewer writes review to scratchpad, orchestrator copies review into ops/reports/<id>-review*.md on the branch, integrator merges --no-ff in a worktree integ-<id>, runs check/test/build/audit, ff main, pushes).
+
+Next: T-197 (unreadable triggers no event reaches; Sokka alone; 'cast instant or sorcery from your hand'; Szarel/Tolls of War; Ghostform exile half), T-200 (entering prompt search box, web), T-201 (report seed + eviction, web), T-202 (T-198 follow-ups), T-194 (3D playtest, needs T-191/T-191b accepted by the owner), the T-191b polish list (step 5 of the final handoff), owner questions (step 7). The owner asked (idea only, 2026-12-16) whether the 3D game/hall would be easier in Unreal and playable on the web: answered in chat (UE5 has no HTML5 export; pixel streaming or a baked GLB conversion; recommend staying on Three.js, optional spike); NOTHING is on hold because of it; see STATE.md Needs you.
+
+Machine notes: the owner games on this PC (one heavy process at a time, vitest --maxWorkers=1; the table e2e needs PW_CHANNEL=chrome and a self-started vite preview with BASE_PATH=/edh-lab and MSYS_NO_PATHCONV=1). Old preview server pid 47572 from the earlier session was not started by this session and was left alone. Many old agent worktrees under .claude/worktrees (and scratchpad worktrees) can be pruned once nobody needs them.
+
 ## >>> FINAL HANDOFF (2026-12-16 ~12:35, written because the orchestrator context was very high): READ THIS FIRST <<<
 
 This session's subagents die with it and a new session cannot read their output (output files are empty): only branches and ops/reports/*.md survive. Do these in order; each step names the branch, the evidence file and the prompt idea. Always spawn FRESH agents (never the builder as its own reviewer). Run light: the owner games on this PC (one heavy process at a time, 1 Playwright worker).
