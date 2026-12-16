@@ -3,15 +3,18 @@ import { describe, expect, it } from "vitest";
 import {
   type CardView,
   changedPT,
+  chunkPiles,
   commanderDamageTaken,
   errorText,
   type GameView,
   groupBattlefield,
-  handColumns,
   isSick,
   logPages,
   needsConfirm,
+  opponentRows,
   pileLands,
+  pileLandsByName,
+  pileTokens,
   poolCounts,
   rowOf,
   shortName,
@@ -102,6 +105,126 @@ describe("battlefield rows", () => {
       lookup,
     ).lands;
     expect(pileLands(lands).map((p) => p.items.map((i) => i.card.id))).toEqual([[1, 2], [3], [4]]);
+    // A land chosen to pay with (or targeted) stands apart from its pile.
+    expect(pileLands(lands, (c) => c.id === 2).map((p) => p.items.map((i) => i.card.id))).toEqual([
+      [1],
+      [2],
+      [3],
+      [4],
+    ]);
+  });
+
+  it("someone else's lands: one pile per name, with how many of them are tapped, untapped ones on top", () => {
+    const lands = groupBattlefield(
+      [
+        card(1, "forest", { tapped: true }),
+        card(2, "forest"),
+        card(3, "forest", { tapped: true }),
+        card(4, "forest", { counters: { x: 1 } }),
+        card(5, "forest"),
+      ],
+      lookup,
+    ).lands;
+    const piles = pileLandsByName(lands, (c) => c.id === 5);
+    expect(piles.map((p) => [p.items.map((i) => i.card.id), p.tapped])).toEqual([
+      [[2, 1, 3], 2],
+      [[4], 0],
+      [[5], 0],
+    ]);
+  });
+
+  it("CR 111.1: identical tokens share a pile with a count; cards and anything set apart stay single", () => {
+    const row = groupBattlefield(
+      [
+        card(1, "goblin", { token: true }),
+        card(2, "bear"),
+        card(3, "goblin", { token: true }),
+        card(4, "goblin", { token: true, tapped: true }),
+        card(5, "goblin", { token: true }),
+        card(6, "bear"),
+        card(7, "goblin", { token: true, counters: { "+1/+1": 1 } }),
+      ],
+      lookup,
+    ).creatures;
+    // Token 5 attacks: it stands apart from the pile.
+    const piles = pileTokens(row, (c) => c.id === 5);
+    expect(piles.map((p) => p.items.map((i) => i.card.id))).toEqual([[1, 3], [2], [4], [5], [6], [7]]);
+    expect(
+      pileTokens(row)
+        .find((p) => p.items.length === 3)
+        ?.items.map((i) => i.card.id),
+    ).toEqual([1, 3, 5]);
+  });
+
+  it("CR 108.4: a permanent someone else controls never shares a pile with its neighbours", () => {
+    const stolen = { controller: 1 };
+    const rows = groupBattlefield(
+      [
+        card(1, "forest"),
+        card(2, "forest", stolen),
+        card(3, "forest"),
+        card(4, "goblin", { token: true }),
+        card(5, "goblin", { token: true, ...stolen }),
+        card(6, "goblin", { token: true }),
+      ],
+      lookup,
+    );
+    const ids = (piles: { items: { card: CardView }[] }[]) => piles.map((p) => p.items.map((i) => i.card.id));
+    expect(ids(pileLands(rows.lands))).toEqual([[1, 3], [2]]);
+    expect(ids(pileLandsByName(rows.lands))).toEqual([[1, 3], [2]]);
+    expect(ids(pileTokens(rows.creatures))).toEqual([[4, 6], [5]]);
+  });
+
+  it("CR 303.4: across the table an enchanted token stands alone next to its Aura; only the plain ones pile", () => {
+    // Soldier tokens made by hand: the card data does not know them, so they are not in the creature row.
+    const soldier = (id: number, over: Partial<CardView> = {}) =>
+      card(id, "token:Soldier", { token: true, ...over });
+    const rows = groupBattlefield(
+      [
+        card(1, "forest"),
+        soldier(2),
+        card(3, "rancor", { attachedTo: 2 }),
+        soldier(4),
+        soldier(5),
+        soldier(6, { counters: { "+1/+1": 1 } }),
+        soldier(7, { controller: 1 }),
+        card(8, "ring"),
+        card(9, "bear"),
+        card(10, "forest", { tapped: true }),
+      ],
+      lookup,
+    );
+    const loose = (c: CardView) => c.token && !c.face?.oracleId.startsWith("goblin");
+    const { front, back } = opponentRows(rows, { loose, apart: () => false });
+    expect(front.map((p) => p.items.map((i) => i.card.id))).toEqual([[9], [2], [3], [4, 5], [6], [7]]);
+    expect(back.map((p) => [p.items.map((i) => i.card.id), p.tapped])).toEqual([
+      [[1, 10], 1],
+      [[8], -1],
+    ]);
+    // What attacks (or can be chosen) comes first, with what is attached to it.
+    const marked = opponentRows(rows, { loose, apart: (c) => c.id === 2 });
+    expect(marked.front.map((p) => p.items.map((i) => i.card.id))).toEqual([[2], [3], [9], [4, 5], [6], [7]]);
+  });
+
+  it("CR 303.4: rows keep a permanent and what is attached to it together", () => {
+    const pile = (key: string, host?: string) => ({ key, items: [], tapped: -1, ...(host ? { host } : {}) });
+    const keys = (rows: { key: string }[][]) => rows.map((r) => r.map((p) => p.key));
+    // Six tiles at four a row would be three and three: the Aura "x" stays with its host "c".
+    const six = [pile("a"), pile("b"), pile("c"), pile("x", "c"), pile("d"), pile("e")];
+    expect(keys(chunkPiles(six, 4))).toEqual([
+      ["a", "b", "c", "x"],
+      ["d", "e"],
+    ]);
+    // Without attachments it is the balanced cut.
+    expect(keys(chunkPiles([pile("a"), pile("b"), pile("c"), pile("d"), pile("e")], 4))).toEqual([
+      ["a", "b", "c"],
+      ["d", "e"],
+    ]);
+    // A host with more attachments than a row holds still stays in one row.
+    const loaded = [pile("a"), pile("h"), pile("1", "h"), pile("2", "h"), pile("3", "h"), pile("b")];
+    expect(keys(chunkPiles(loaded, 3))).toEqual([["a"], ["h", "1", "2", "3"], ["b"]]);
+    expect(chunkPiles([], 4)).toEqual([]);
+    expect(keys(chunkPiles(six, 9))).toEqual([["a", "b", "c", "x", "d", "e"]]);
   });
 });
 
@@ -214,13 +337,5 @@ describe("words", () => {
   it("drops a bot's level from its name", () => {
     expect(shortName("Bot 3 (threat-aware)")).toBe("Bot 3");
     expect(shortName("Kami")).toBe("Kami");
-  });
-
-  it("sizes a hand to its width and balances its rows", () => {
-    expect(handColumns(7, 800, 90, 7)).toBe(7);
-    expect(handColumns(8, 800, 90, 7)).toBe(8);
-    expect(handColumns(8, 470, 90, 7)).toBe(4);
-    expect(handColumns(9, 470, 90, 7)).toBe(3);
-    expect(handColumns(3, 800, 90, 7)).toBe(3);
   });
 });

@@ -1,7 +1,15 @@
 import type { CompactCard } from "@edh-lab/core";
 import { describe, expect, it } from "vitest";
 import { type AnimatedView, animatedInfo, animatedPT, animateIntent, EARTHBEND_FORM } from "./animated";
-import { type CardView, type GameView, groupBattlefield, isSick, rowOf, trackSickness } from "./model";
+import {
+  type CardView,
+  type GameView,
+  groupBattlefield,
+  isSick,
+  opponentRows,
+  rowOf,
+  trackSickness,
+} from "./model";
 
 const info = (oid: string, type: string, kw: string[] = []): CompactCard =>
   ({
@@ -70,6 +78,15 @@ describe("animated permanents on the table (T-193)", () => {
     const rows = groupBattlefield([card(1), card(2)], lookup, { "2": earthbended });
     expect(rows.lands.map((p) => p.card.id)).toEqual([1]);
     expect(rows.creatures.map((p) => p.card.id)).toEqual([2]);
+  });
+
+  it("CR 205.2a: an opponent's animated land is in the front row, not with their lands", () => {
+    const rows = opponentRows(groupBattlefield([card(1), card(2)], lookup, { "2": earthbended }), {
+      loose: () => false,
+      apart: () => false,
+    });
+    expect(rows.front.map((p) => p.items[0]?.card.id)).toEqual([2]);
+    expect(rows.back.flatMap((p) => p.items.map((i) => i.card.id))).toEqual([1]);
   });
 
   it("CR 122.1b: its power and toughness chip is the base plus its counters, always shown", () => {

@@ -34,6 +34,9 @@ export function placePeek(
     // Above, flush with either edge of the card: off a side column or the screen edge.
     { left: x(anchor.left + anchor.width - size.width), top: y(anchor.top - gap - size.height) },
     { left: x(anchor.left), top: y(anchor.top - gap - size.height) },
+    // Above and to one side: off the row the card is in (the hand) and off what sits right above it.
+    { left: x(anchor.left + anchor.width + gap), top: y(anchor.top - gap - size.height) },
+    { left: x(anchor.left - gap - size.width), top: y(anchor.top - gap - size.height) },
   ];
   const cost = (c: { left: number; top: number }): number => {
     const box = { ...c, ...size };

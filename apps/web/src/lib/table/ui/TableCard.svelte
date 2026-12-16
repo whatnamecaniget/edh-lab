@@ -2,6 +2,7 @@
 import Card from "$lib/components/Card.svelte";
 import type { BoardCtx } from "./board.svelte";
 import { type CardView, cardImageSrc, cardName, counterBadges } from "./model";
+import { zoomGestures } from "./zoom";
 
 type Props = {
   ctx: BoardCtx;
@@ -66,37 +67,15 @@ const label = $derived(
     .join(", "),
 );
 
-let timer: ReturnType<typeof setTimeout> | null = null;
-let longPressed = false;
-const clear = () => {
-  if (timer) clearTimeout(timer);
-  timer = null;
+const hit = $derived(ctx.fx.damage[card.id]);
+const show = () => {
+  ctx.zoom = { card, info, name };
 };
-function down(e: PointerEvent): void {
-  longPressed = false;
-  clear();
-  // Long-press zooms on touch; a mouse hovers instead.
-  if (e.pointerType === "mouse") return;
-  timer = setTimeout(() => {
-    longPressed = true;
-    ctx.zoom = { card, info, name };
-  }, 450);
-}
-function enter(e: PointerEvent): void {
-  // A phone-sized window shows the card on a long press or a right click instead.
-  if (e.pointerType !== "mouse" || innerWidth < 768) return;
-  clear();
-  timer = setTimeout(() => (ctx.zoom = { card, info, name }), 350);
-}
-function leave(e: PointerEvent): void {
-  clear();
-  if (e.pointerType === "mouse" && ctx.zoom?.card?.id === card.id) ctx.zoom = null;
-}
+const zoom = zoomGestures(show, () => {
+  if (ctx.zoom?.card?.id === card.id) ctx.zoom = null;
+});
 function click(): void {
-  if (longPressed) {
-    longPressed = false;
-    return;
-  }
+  if (zoom.wasHeld()) return;
   if (onactivate) onactivate();
   else ctx.tapCard(card);
 }
@@ -111,14 +90,14 @@ function click(): void {
 	data-card={card.id}
 	data-testid="card"
 	onclick={click}
-	onpointerdown={down}
-	onpointerup={clear}
-	onpointercancel={clear}
-	onpointerenter={enter}
-	onpointerleave={leave}
+	onpointerdown={zoom.down}
+	onpointerup={zoom.clear}
+	onpointercancel={zoom.clear}
+	onpointerenter={zoom.enter}
+	onpointerleave={zoom.leave}
 	oncontextmenu={(e) => {
 		e.preventDefault();
-		ctx.zoom = { card, info, name };
+		show();
 	}}
 >
 	<span class="sr">{label}</span>
@@ -128,8 +107,9 @@ function click(): void {
 		{:else}
 			<span class="back"><span class="oval"></span></span>
 		{/if}
+		<span class="veil"><i class="ms ms-tap"></i></span>
 	</span>
-	{#if count > 1}<span class="count" aria-hidden="true">×{count}</span>{/if}
+	{#if count > 1}<span class="count" aria-hidden="true">x{count}</span>{/if}
 	<span class="badges" aria-hidden="true">
 		{#if sick}<span class="b sick" title="Summoning sick">zz</span>{/if}
 		{#if card.commander !== null}<span class="b cmd" title="Commander">★</span>{/if}
@@ -139,6 +119,7 @@ function click(): void {
 	</span>
 	{#if pt && !card.faceDown}<span class="pt" aria-hidden="true">{pt}</span>{/if}
 	{#if attached.length}<span class="att" aria-hidden="true">+{attached.length}</span>{/if}
+	{#if hit && ctx.fx.motion}{#key hit.id}<span class="hit" aria-hidden="true">−{hit.amount}</span>{/key}{/if}
 </button>
 
 <style>
@@ -156,23 +137,39 @@ function click(): void {
 		touch-action: manipulation;
 		-webkit-touch-callout: none;
 		user-select: none;
-		transition: width 0.18s ease, height 0.18s ease;
 	}
-	.tile.tapped {
-		width: calc(var(--w) * var(--ratio));
-		height: var(--w);
-	}
+	/* A tapped card tilts under a tap sign: its place on the table keeps its size, so nothing else moves. */
 	.face {
 		position: absolute;
 		left: 50%;
 		top: 50%;
 		width: var(--w);
 		transform: translate(-50%, -50%);
-		transition: transform 0.18s ease;
 		border-radius: 0.45rem;
 	}
 	.tapped .face {
-		transform: translate(-50%, -50%) rotate(90deg);
+		transform: translate(-50%, -50%) rotate(13deg) scale(0.93);
+	}
+	.veil {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		border-radius: 4.75% / 3.4%;
+		font-size: calc(var(--w, 5rem) * 0.36);
+		color: #fff;
+		text-shadow: 0 1px 4px rgb(0 0 0 / 0.9);
+		background: rgb(6 12 10 / 0.36);
+		opacity: 0;
+		pointer-events: none;
+	}
+	.tapped .veil {
+		opacity: 1;
+	}
+	/* An attacker steps toward the middle of the table (up for you, down for an opponent). */
+	.tile.attacker {
+		transform: translateY(calc(var(--fwd, -1) * 0.7rem));
+		z-index: 1;
 	}
 	/* A card without its picture: the name is small, so it stays clear of the badges under the title bar. */
 	.face :global(.placeholder-name) {
@@ -240,10 +237,13 @@ function click(): void {
 		border-style: dashed;
 	}
 	.tile.picked::after,
-	.tile.attacker::after,
 	.tile.selected::after {
 		border-color: var(--accent-strong);
 		box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent), 0 0 18px color-mix(in srgb, var(--accent) 50%, transparent);
+	}
+	.tile.attacker::after {
+		border-color: var(--attack, #ff8a4c);
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--attack, #ff8a4c) 30%, transparent), 0 0 20px color-mix(in srgb, var(--attack, #ff8a4c) 60%, transparent);
 	}
 	.tile.blocker::after {
 		border-color: var(--info);
@@ -269,7 +269,8 @@ function click(): void {
 	.b,
 	.count,
 	.pt,
-	.att {
+	.att,
+	.hit {
 		font-size: 0.75rem;
 		font-weight: 700;
 		line-height: 1;
@@ -293,10 +294,29 @@ function click(): void {
 	.b.dmg {
 		background: #8a1f17;
 	}
+	/* How many are in the pile, on the corner; the cards under it show at the edge. */
 	.count {
 		position: absolute;
-		top: 20%;
-		right: 0.25rem;
+		left: -0.35rem;
+		top: -0.4rem;
+		z-index: 2;
+		font-size: 0.8rem;
+		color: #1c1505;
+		background: #f0d284;
+		border-color: #1c1505;
+	}
+	.tile:has(.count) .face :global(.mtg-card) {
+		box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55), 3px 3px 0 0 #26332e, 6px 6px 0 0 #18211e, 0 8px 14px -6px rgb(0 0 0 / 0.7);
+	}
+	.hit {
+		position: absolute;
+		left: 50%;
+		top: 12%;
+		z-index: 3;
+		font-size: 1.05rem;
+		background: #a3251b;
+		opacity: 0;
+		pointer-events: none;
 	}
 	.b.sick {
 		font-style: italic;
@@ -326,10 +346,46 @@ function click(): void {
 		clip: rect(0 0 0 0);
 		white-space: nowrap;
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.tile,
+	@media (prefers-reduced-motion: no-preference) {
 		.face {
-			transition: none;
+			transition: transform 0.18s ease;
+		}
+		.veil {
+			transition: opacity 0.18s ease;
+		}
+		.tile.attacker {
+			animation: lunge 0.6s cubic-bezier(0.3, 0.6, 0.3, 1);
+		}
+		.hit {
+			animation: hit 1.2s ease-out;
+		}
+	}
+	@keyframes lunge {
+		0% {
+			transform: translateY(0);
+		}
+		40% {
+			transform: translateY(calc(var(--fwd, -1) * 2.1rem)) scale(1.1);
+		}
+		100% {
+			transform: translateY(calc(var(--fwd, -1) * 0.7rem));
+		}
+	}
+	@keyframes hit {
+		0% {
+			transform: translate(-50%, 40%) scale(0.7);
+			opacity: 0;
+		}
+		15% {
+			transform: translate(-50%, 0) scale(1.15);
+			opacity: 1;
+		}
+		70% {
+			opacity: 1;
+		}
+		100% {
+			transform: translate(-50%, -140%);
+			opacity: 0;
 		}
 	}
 </style>

@@ -1,6 +1,7 @@
 <script lang="ts">
 import type { BoardCtx } from "./board.svelte";
 import { PHASES, poolCounts, seatName, shortName, stepLabel, trackerStep } from "./model";
+import { seatTone } from "./seats";
 
 let { ctx, onstops }: { ctx: BoardCtx; onstops: () => void } = $props();
 
@@ -23,7 +24,7 @@ const pool = $derived(view && view.you >= 0 ? poolCounts(view.pools[view.you] ??
 <section class="turn" aria-label="Turn">
 	{#if t && view}
 		<div class="head">
-			<p class="who"><span class="n">Turn {t.number}</span> <strong title={turnOf}>{turnOf}</strong></p>
+			<p class="who"><span class="n">Turn {t.number}</span> <span class="pip" style:--tone="var(--seat-{seatTone(t.active)})" aria-hidden="true"></span><strong title={turnOf}>{turnOf}</strong></p>
 			<button type="button" class="stops" onclick={onstops}>Stops</button>
 		</div>
 		<div class="now">
@@ -82,6 +83,15 @@ const pool = $derived(view && view.you >= 0 ? poolCounts(view.pools[view.you] ??
 		gap: 0.4rem;
 		min-width: 0;
 		white-space: nowrap;
+	}
+	/* The active player's seat colour, beside the name. */
+	.pip {
+		flex: none;
+		align-self: center;
+		width: 0.6rem;
+		height: 0.6rem;
+		border-radius: 50%;
+		background: var(--tone);
 	}
 	.who strong {
 		min-width: 0;
@@ -214,5 +224,17 @@ const pool = $derived(view && view.you >= 0 ? poolCounts(view.pools[view.you] ??
 		overflow: hidden;
 		clip: rect(0 0 0 0);
 		white-space: nowrap;
+	}
+	/* Phone: a shorter bar, so more of the table is on the first screen (the phases are not buttons). */
+	@media (max-width: 599px) {
+		.turn {
+			gap: 0.3rem;
+			padding: var(--space-2) var(--space-3);
+		}
+		.phases li {
+			min-height: 2rem;
+			gap: 0.15rem;
+			padding: 0.2rem 0.15rem;
+		}
 	}
 </style>

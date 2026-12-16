@@ -6,12 +6,14 @@ import type { CompactCard, engine } from "@edh-lab/core";
 import type { Outcome } from "../session/host";
 import { animatedInfo, animatedPT } from "./animated";
 import type { TableClient } from "./client";
+import { Fx } from "./fx.svelte";
 import {
   type AbilityHint,
   abilitiesByCard,
   type CardLookup,
   type CardView,
   type CastHint,
+  cardImageSrc,
   cardsById,
   castsByCard,
   changedPT,
@@ -74,6 +76,8 @@ export class BoardCtx {
     message?: string | undefined;
   } | null>(null);
   busy = $state(false);
+  /** The board's motion: what just changed, for the components that show it (T-190). */
+  fx = new Fx();
   /** Sequence number of the newest log line the screen has seen (the game's own count of moves). */
   private lastSeq = -1;
 
@@ -103,10 +107,18 @@ export class BoardCtx {
   constructor(client: TableClient, cards: CardLookup) {
     this.client = client;
     this.cards = cards;
+    this.fx.cardOf = (id) => this.byId.get(id)?.card;
+    this.fx.imageOf = (card) => cardImageSrc(card, this.infoOf(card));
+  }
+
+  /** The table is left: the board's motion stops (timers, listeners). */
+  dispose(): void {
+    this.fx.dispose();
   }
 
   /** A new view from the host: keep what the player was building only while it still makes sense. */
   setView(view: GameView | null): void {
+    if (view) this.fx.observe(this.view, view);
     this.view = view;
     if (!view) return;
     // A refusal belongs to the state it was refused in: once the game moves on, it is stale.

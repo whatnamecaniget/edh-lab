@@ -512,7 +512,14 @@ test("one person and three bots play several turns; the host reloads and the gam
             // Abilities with targets on your permanents (Equip and the like, CR 602.2b).
             const mine = page.getByTestId("my-battlefield").getByTestId("card");
             for (let i = 0; i < (await mine.count()) && !acted; i++) {
-              await mine.nth(i).click();
+              // A permanent may leave while the loop runs (a land sacrificed by the ability just used): its
+              // place in the row is then gone, and the loop goes on instead of waiting for it.
+              const opened = await mine
+                .nth(i)
+                .click({ timeout: 3_000 })
+                .then(() => true)
+                .catch(() => false);
+              if (!opened) continue;
               const sheet = page.getByTestId("card-sheet");
               const ability = sheet
                 .getByRole("button")
@@ -643,8 +650,10 @@ test("1100 to 1440 px on a 900 px high screen: your hand is on the first screen"
   for (const width of [1100, 1250, 1380, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(() => window.scrollTo(0, 0));
-    const top = await hand.evaluate((e) => e.getBoundingClientRect().top);
-    expect(top, `hand at ${width} px`).toBeLessThan(900 - 200);
+    // The whole hand is on the first screen (a fan of full cards at the bottom edge of the table).
+    const box = await hand.evaluate((e) => e.getBoundingClientRect());
+    expect(box.top, `hand top at ${width} px`).toBeLessThan(900 - 150);
+    expect(box.bottom, `hand bottom at ${width} px`).toBeLessThanOrEqual(900);
   }
 });
 

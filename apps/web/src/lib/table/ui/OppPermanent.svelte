@@ -1,16 +1,31 @@
 <script lang="ts">
 import { onMount } from "svelte";
-import { scryfallImage } from "$lib/cards";
 import type { BoardCtx } from "./board.svelte";
 import { type CardView, cardName, counterBadges } from "./model";
+import { portraitSrc } from "./seats";
+import { zoomGestures } from "./zoom";
 
-/** An opponent's permanent as a compact, readable row: art crop, name, state. Tap: target, block or zoom. */
+/**
+ * An opponent's permanent as an art tile: Scryfall's art crop with power and toughness and counters on it, as
+ * wide as its seat's column allows. The name is in the label, the zoom and the card's sheet; it is written on
+ * the tile only when there is no picture. A pile of identical ones shows a count. Tap: target, block or open
+ * the card; hover or hold: zoom.
+ */
 let {
   ctx,
   card,
   count = 1,
-  compact = false,
-}: { ctx: BoardCtx; card: CardView; count?: number; compact?: boolean } = $props();
+  tappedCount = -1,
+  back = false,
+}: {
+  ctx: BoardCtx;
+  card: CardView;
+  count?: number;
+  /** A pile that mixes tapped and untapped ones: how many are tapped (-1: the pile is all like `card`). */
+  tappedCount?: number;
+  /** The smaller tile of the back row (lands and other permanents that are not creatures). */
+  back?: boolean;
+} = $props();
 
 const info = $derived(ctx.infoOf(card));
 const name = $derived(cardName(card));
@@ -18,16 +33,15 @@ const mark = $derived(ctx.markOf(card));
 const badges = $derived(counterBadges(card.counters));
 const pt = $derived(info?.pow !== undefined && info?.tou !== undefined ? `${info.pow}/${info.tou}` : "");
 const nowPt = $derived(ctx.ptOf(card));
-/** The art crop of the same Scryfall image (the CDN serves every version under the same path). */
-const art = $derived.by(() => {
-  if (!card.face) return "";
-  const img = info?.img ?? "";
-  if (img.includes("/normal/")) return img.replace("/normal/", "/art_crop/");
-  return `${scryfallImage(name).replace("version=normal", "version=art_crop")}`;
-});
+const damage = $derived(card.counters.damage ?? 0);
+const hit = $derived(ctx.fx.damage[card.id]);
+const art = $derived(card.face ? portraitSrc(card.face, info?.img) : "");
+/** All of the pile is tapped (or the one card is). */
+const tapped = $derived(tappedCount < 0 ? card.tapped : tappedCount >= count);
+const someTapped = $derived(tappedCount > 0 && tappedCount < count ? tappedCount : 0);
 let failed = $state("");
 let thumb = $state<HTMLImageElement>();
-// An image that failed before the page woke up never fires onerror here: the placeholder letter takes over.
+// An image that failed before the page woke up never fires onerror here: the placeholder takes over.
 onMount(() => {
   if (thumb?.complete && thumb.naturalWidth === 0) failed = art;
 });
@@ -41,152 +55,274 @@ const MARKS: Record<string, string> = {
 const label = $derived(
   [
     count > 1 ? `${count} ${name}` : name,
-    card.tapped ? "tapped" : "",
+    someTapped ? `${someTapped} tapped` : tapped ? "tapped" : "",
     card.token ? "token" : "",
-    pt,
+    nowPt || pt,
     ...badges.map((b) => `${b.kind} counters ${card.counters[b.kind]}`),
+    damage ? `${damage} damage` : "",
     mark ? (MARKS[mark] ?? "") : "",
   ]
     .filter(Boolean)
     .join(", "),
 );
+const show = () => {
+  ctx.zoom = { card, info, name };
+};
+const zoom = zoomGestures(show, () => {
+  if (ctx.zoom?.card?.id === card.id) ctx.zoom = null;
+});
 </script>
 
-<button type="button" class="perm {mark ?? ''}" class:compact class:tapped={card.tapped} data-card={card.id} data-testid="opp-card" title={name} onclick={() => ctx.tapCard(card)}
+<button
+	type="button"
+	class="perm {mark ?? ''}"
+	class:back
+	class:tapped
+	class:token={card.token}
+	data-card={card.id}
+	data-testid="opp-card"
+	title={name}
+	onclick={() => {
+		if (!zoom.wasHeld()) ctx.tapCard(card);
+	}}
+	onpointerdown={zoom.down}
+	onpointerup={zoom.clear}
+	onpointercancel={zoom.clear}
+	onpointerenter={zoom.enter}
+	onpointerleave={zoom.leave}
 	oncontextmenu={(e) => {
 		e.preventDefault();
-		ctx.zoom = { card, info, name };
-	}}>
+		show();
+	}}
+>
 	<span class="sr">{label}</span>
-	{#if !compact}
-	<span class="art" aria-hidden="true">
-		{#if art && failed !== art}<img bind:this={thumb} src={art} alt="" loading="lazy" onerror={() => (failed = art)} />{:else}<span class="ph">{name.slice(0, 1)}</span>{/if}
-	</span>
-	{/if}
-	<span class="txt" aria-hidden="true">
-		<span class="name">{count > 1 ? `${count}× ` : ""}{name}{#if compact && card.tapped}<span class="tapnote"> tapped</span>{/if}</span>
-		<span class="meta" class:none={compact && !card.token && !badges.length}>
-			{#if card.tapped && !compact}<span class="b tap">Tapped</span>{/if}
-			{#if card.token}<span class="b">Token</span>{/if}
-			{#each badges as b (b.kind)}<span class="b ctr">{b.text}</span>{/each}
-			{#if nowPt}<span class="b pt">{nowPt}</span>{:else if pt && !compact}<span class="b pt">{pt}</span>{/if}
+	<span class="body" aria-hidden="true">
+		<span class="art">
+			{#if art && failed !== art}<img bind:this={thumb} src={art} alt="" loading="lazy" decoding="async" onerror={() => (failed = art)} />{:else}<span class="ph">{name}</span>{/if}
 		</span>
+		<!-- On the left edge, the part of a tile that stays in view when the row overlaps. -->
+		<span class="chips">
+			{#each badges as b (b.kind)}<span class="b ctr" class:loyal={b.kind === "loyalty"}>{b.text}</span>{/each}
+			{#if damage}<span class="b dmg">{damage} dmg</span>{/if}
+			{#if !back && (nowPt || pt)}<span class="pt" class:changed={!!nowPt}>{nowPt || pt}</span>{/if}
+		</span>
+		<span class="veil"><i class="ms ms-tap"></i></span>
 	</span>
+	{#if count > 1}<span class="count" aria-hidden="true">x{count}{#if someTapped}<span class="some"><i class="ms ms-tap"></i>{someTapped}</span>{/if}</span>{/if}
+	{#if hit && ctx.fx.motion}{#key hit.id}<span class="hit" aria-hidden="true">−{hit.amount}</span>{/key}{/if}
 </button>
 
 <style>
 	.perm {
-		display: flex;
-		align-items: center;
-		gap: 0.45rem;
-		width: 100%;
-		min-height: 2.75rem;
-		height: 2.75rem;
-		padding: 0.2rem 0.45rem 0.2rem 0.2rem;
+		position: relative;
+		flex: none;
+		display: block;
+		/* As wide as its seat's column gives a tile (the smaller back row included); Scryfall's crop is 4 by 3. */
+		width: var(--pw, 4.3rem);
+		height: calc(var(--pw, 4.3rem) * 0.74);
+		padding: 0;
 		font: inherit;
-		text-align: left;
-		color: var(--text);
-		background: var(--surface-2);
-		border: 1px solid var(--line);
-		border-radius: var(--radius-sm);
+		color: #f4efe0;
+		background: none;
+		border: 0;
+		border-radius: 0.4rem;
 		cursor: pointer;
+		touch-action: manipulation;
+		-webkit-touch-callout: none;
+		user-select: none;
 	}
 	.perm:focus-visible {
 		outline: 3px solid var(--focus);
 		outline-offset: 2px;
 	}
-	.art {
-		flex: none;
-		width: 3.1rem;
-		height: 2.3rem;
-		border-radius: 0.3rem;
+	/* The tile itself: it tilts when tapped, so its slot never changes size. */
+	.body {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		flex-direction: column;
 		overflow: hidden;
-		background: var(--surface-3);
+		border-radius: 0.4rem;
+		background: #0b1512;
+		border: 1px solid #05080a;
+		/* A light rim and a shadow to the left, so a tile that lies over its neighbour reads as its own card. */
+		box-shadow: 0 0 0 1px rgb(255 255 255 / 0.32), -5px 0 8px -4px rgb(0 0 0 / 0.85), 0 4px 9px -4px rgb(0 0 0 / 0.75);
+	}
+	.tapped .body {
+		transform: rotate(13deg) scale(0.94);
+	}
+	/* The small tiles of the back row only dim: tilted, a crowded row would be a jumble. */
+	.back.tapped .body {
+		transform: none;
+	}
+	.art {
+		position: relative;
+		flex: 1;
+		min-height: 0;
 		display: grid;
 		place-items: center;
+		background: linear-gradient(160deg, #2b4a40, #10201b);
 	}
 	.art img {
+		position: absolute;
+		inset: 0;
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
 	}
-	/* A land pile: one chip, "8× Forest", no art. */
-	.perm.compact {
-		display: inline-flex;
-		width: auto;
-		max-width: 100%;
-		height: auto;
-		min-height: 2.25rem;
-		padding: 0.15rem 0.6rem;
-	}
-	.perm.compact.tapped {
-		background: color-mix(in srgb, var(--warn) 14%, var(--surface-2));
-	}
-	.tapnote {
-		margin-left: 0.3em;
-		font-weight: 500;
-		color: var(--muted);
-	}
-	.meta.none {
-		display: none;
-	}
-	.tapped .art {
-		opacity: 0.5;
-		filter: grayscale(0.5);
-	}
+	/* No picture: the name, on up to three lines. */
 	.ph {
-		font-family: var(--font-display);
-		font-weight: 600;
-		color: var(--muted);
-	}
-	.txt {
-		display: grid;
-		min-width: 0;
-		gap: 0.1rem;
-	}
-	.name {
-		font-size: 0.8rem;
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 3;
+		line-clamp: 3;
+		max-width: 100%;
+		padding: 0 0.25rem;
+		font-size: 0.75rem;
 		font-weight: 650;
-		line-height: 1.2;
+		line-height: 1.15;
+		text-align: center;
+		color: #e6efe9;
+		overflow: hidden;
+		overflow-wrap: anywhere;
+	}
+	/* A token: a gold line inside the edge (the label says "token"). */
+	.token .body {
+		outline: 2px solid rgb(240 210 132 / 0.8);
+		outline-offset: -3px;
+	}
+	/* Tapped: dimmed under a tap sign, as on a real table at a glance. */
+	.veil {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		font-size: 1.25rem;
+		color: #fff;
+		text-shadow: 0 1px 3px rgb(0 0 0 / 0.9);
+		background: rgb(6 12 10 / 0.38);
+		opacity: 0;
+		pointer-events: none;
+	}
+	.tapped .veil {
+		opacity: 1;
+	}
+	/* On the small tiles the sign sits in the corner, clear of the name. */
+	.back .veil {
+		place-items: start end;
+		padding: 0.12rem 0.2rem;
+		font-size: 0.85rem;
+	}
+	.chips {
+		position: absolute;
+		left: 0.15rem;
+		bottom: 0.15rem;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.1rem;
+		max-width: 92%;
+		z-index: 1;
+	}
+	.b,
+	.pt,
+	.count,
+	.hit {
+		font-size: 0.75rem;
+		font-weight: 700;
+		line-height: 1;
+		padding: 0.14rem 0.26rem;
+		border-radius: 0.3rem;
+		color: #fff;
+		background: rgb(8 14 12 / 0.9);
+		border: 1px solid rgb(255 255 255 / 0.3);
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+		max-width: 100%;
 		overflow: hidden;
 		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.meta {
-		display: flex;
-		flex-wrap: nowrap;
-		overflow: hidden;
-		gap: 0.2rem;
-	}
-	.b {
-		font-size: 0.75rem;
-		line-height: 1;
-		padding: 0.15rem 0.3rem;
-		border-radius: 0.3rem;
-		background: var(--surface-3);
-		color: var(--text);
-		font-variant-numeric: tabular-nums;
-	}
-	.b.tap {
-		background: color-mix(in srgb, var(--warn) 22%, var(--surface-3));
 	}
 	.b.ctr {
-		background: color-mix(in srgb, var(--success) 22%, var(--surface-3));
+		background: #12523a;
 	}
-	.b.pt {
-		font-weight: 700;
+	.b.loyal {
+		background: #3b2d68;
 	}
-	.perm.target {
-		border: 2px dashed var(--info);
+	.b.dmg {
+		background: #8a1f17;
 	}
-	.perm.picked,
-	.perm.attacker,
-	.perm.selected {
-		border: 2px solid var(--accent);
-		box-shadow: 0 0 12px -2px color-mix(in srgb, var(--accent) 60%, transparent);
+	.pt {
+		color: #111;
+		background: #f1eee4;
+		border-color: #111;
 	}
-	.perm.blocker {
-		border: 2px solid var(--info);
+	.pt.changed {
+		background: #f6dc98;
+	}
+	/* How many are in the pile, on the corner, as a dealer would call it. */
+	.count {
+		position: absolute;
+		left: -0.3rem;
+		top: -0.35rem;
+		z-index: 2;
+		font-size: 0.75rem;
+		color: #1c1505;
+		background: #f0d284;
+		border-color: #1c1505;
+		overflow: visible;
+	}
+	/* Some of the pile are tapped: how many, after the tap sign, on the same badge. */
+	.count:has(.some) {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+	}
+	.some {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.1rem;
+		padding-left: 0.3rem;
+		border-left: 1px solid #1c1505;
+	}
+	.some i {
+		font-size: 0.72rem;
+	}
+	.perm:has(.count) .body {
+		box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14), 2px 2px 0 0 #1b2a25, 4px 4px 0 0 #121d19, 0 6px 10px -4px rgb(0 0 0 / 0.75);
+	}
+	.perm.target .body {
+		outline: 2px dashed var(--info);
+		outline-offset: 1px;
+	}
+	.perm.picked .body,
+	.perm.selected .body {
+		outline: 2px solid var(--accent-strong);
+		outline-offset: 1px;
+		box-shadow: 0 0 12px 1px color-mix(in srgb, var(--accent) 60%, transparent);
+	}
+	.perm.attacker .body {
+		outline: 2px solid var(--attack, #ff8a4c);
+		outline-offset: 1px;
+		box-shadow: 0 0 14px 1px color-mix(in srgb, var(--attack, #ff8a4c) 65%, transparent);
+	}
+	/* An attacker steps toward the middle of the table. */
+	.perm.attacker {
+		transform: translateY(calc(var(--fwd, 1) * 0.55rem));
+		z-index: 1;
+	}
+	.perm.blocker .body {
+		outline: 2px solid var(--info);
+		outline-offset: 1px;
+	}
+	.hit {
+		position: absolute;
+		left: 50%;
+		top: 10%;
+		z-index: 3;
+		font-size: 0.95rem;
+		background: #a3251b;
+		opacity: 0;
+		pointer-events: none;
 	}
 	.sr {
 		position: absolute;
@@ -195,5 +331,47 @@ const label = $derived(
 		overflow: hidden;
 		clip: rect(0 0 0 0);
 		white-space: nowrap;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.body {
+			transition: transform 0.18s ease;
+		}
+		.veil {
+			transition: opacity 0.18s ease;
+		}
+		.perm.attacker {
+			animation: opp-lunge 0.6s cubic-bezier(0.3, 0.6, 0.3, 1);
+		}
+		.hit {
+			animation: opp-hit 1.2s ease-out;
+		}
+	}
+	@keyframes opp-lunge {
+		0% {
+			transform: translateY(0);
+		}
+		40% {
+			transform: translateY(calc(var(--fwd, 1) * 1.7rem)) scale(1.14);
+		}
+		100% {
+			transform: translateY(calc(var(--fwd, 1) * 0.55rem));
+		}
+	}
+	@keyframes opp-hit {
+		0% {
+			transform: translate(-50%, 40%) scale(0.7);
+			opacity: 0;
+		}
+		15% {
+			transform: translate(-50%, 0) scale(1.15);
+			opacity: 1;
+		}
+		70% {
+			opacity: 1;
+		}
+		100% {
+			transform: translate(-50%, -140%);
+			opacity: 0;
+		}
 	}
 </style>
