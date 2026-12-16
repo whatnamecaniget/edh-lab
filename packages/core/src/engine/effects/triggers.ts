@@ -187,6 +187,28 @@ function turnFits(during: "you" | "opponent", controller: string, active: string
   return during === "you" ? active === controller : active !== controller;
 }
 
+/**
+ * Whether an object fits a short description such as "creatures", "artifact or creature", "land or Bird you
+ * control" (card types, else subtypes; "you control" and such are checked elsewhere). True when it can't tell.
+ */
+function objectFits(desc: string, obj: fx.WObject): boolean {
+  const words = desc
+    .replace(
+      /\b(?:you control|an opponent controls|your opponents control|you don't control|nontoken|another|other)\b/g,
+      " ",
+    )
+    .split(/[\s,]+/)
+    .filter((w) => w.length > 0 && !["a", "an", "or", "and", "one", "more"].includes(w))
+    .map((w) => w.replace(/s$/, ""));
+  if (words.length === 0) return true;
+  const types = obj.types as readonly string[];
+  const subtypes = obj.subtypes.map((x) => x.toLowerCase());
+  return words.some((w) => {
+    const ty = TYPE_WORDS[w];
+    return ty !== undefined ? types.includes(ty) : subtypes.includes(w) || !/^[a-z]+$/.test(w);
+  });
+}
+
 const TYPE_WORDS: Readonly<Record<string, string>> = {
   creature: "Creature",
   artifact: "Artifact",
@@ -253,14 +275,10 @@ function checksFor(
     const named = events.filter(([re]) => re.test(t));
     if (named.length > 0 && !named.some(([, k]) => k === kind)) return false;
     // "Creatures entering the battlefield don't cause abilities to trigger" (Torpor Orb): a land entering doesn't.
+    // "If a land or Bird you control entering …" (Traveling Chocobo): a land or a Bird, nothing else.
     const subject = /^(?:if )?(?:an? )?([a-z ,]+?) (?:entering|dying|attacking)\b/.exec(t)?.[1];
-    if (subject && obj !== null && !/\bpermanents?\b/.test(subject)) {
-      const types = Object.entries(TYPE_WORDS)
-        .filter(([w]) => new RegExp(`\\b${w}s?\\b`).test(subject))
-        .map(([, ty]) => ty);
-      if (types.length > 0 && !types.some((ty) => (obj.types as readonly string[]).includes(ty)))
-        return false;
-    }
+    if (subject && obj !== null && !/\bpermanents?\b/.test(subject) && !objectFits(subject, obj))
+      return false;
     return true;
   });
 }
@@ -353,7 +371,13 @@ function eventPlayer(event: TriggerEvent): number | null {
  * controls" / "another" against the event's object, "during your turn" / "during an opponent's turn" against the
  * trigger controller's turn. False only when a check clearly fails; words it can't read leave the reminder.
  */
-function manualPlausible(event: TriggerEvent, text: string, src: Source, active: string): boolean {
+function manualPlausible(
+  g: GameState,
+  event: TriggerEvent,
+  text: string,
+  src: Source,
+  active: string,
+): boolean {
   const t = text.toLowerCase().replace(/^(?:when|whenever|at)\s+/, "");
   const me = src.self.controller;
   const turn =
@@ -380,6 +404,21 @@ function manualPlausible(event: TriggerEvent, text: string, src: Source, active:
     if (theirs && !mine && owner === me) return false;
     const id = event.kind === "leaves" ? event.lki?.id : event.card;
     if (/^(?:another|one or more other)\b/.test(t) && id === src.card.id) return false;
+    // "Whenever ~ and at least one other creature attack" (Sokka): about the source itself.
+    if (/^~ /.test(t) && id !== src.card.id) return false;
+    // "Whenever a permanent you control enters tapped" (Amulet of Vigor, Tiller Engine): not an untapped one.
+    if (
+      event.kind === "enters" &&
+      /\benters tapped\b/.test(t) &&
+      locate(g.table, event.card)?.card.tapped === false
+    )
+      return false;
+  }
+  // "Whenever you tap a creature for mana" (Badgermole Cub): not a land.
+  const tapped = event.kind === "tappedForMana" ? /\btap an? ([a-z]+) for mana\b/.exec(t) : null;
+  if (tapped) {
+    const w = locate(g.table, (event as { card: number }).card);
+    if (w && !objectFits(tapped[1] as string, wobject(g, w.card, w.zone))) return false;
   }
   return true;
 }
@@ -572,7 +611,7 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
         // A trigger the parser couldn't read, or one this event can't settle: a reminder, never silence.
         const fired =
           t.kind === "Manual"
-            ? manualMatch(event, t.text) && manualPlausible(event, t.text, src, active)
+            ? manualMatch(event, t.text) && manualPlausible(g, event, t.text, src, active)
               ? -1
               : 0
             : fires(t, a);
