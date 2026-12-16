@@ -148,11 +148,40 @@ describe.each([0, 2])("T-195 review 3, the trigger's controller in seat %i", (h)
   const forests = (s: GameState, who: number) =>
     (s.table.players[who]?.zones.battlefield ?? []).filter((c) => c.face.name === "Forest");
 
-  it("CR 605.1b, 603.2: Badgermole Cub reminds its controller when they tap a Forest with a +1/+1 counter for mana (it may be earthbent)", () => {
+  it("CR 605.1b, 603.2: Badgermole Cub adds its additional {G} when its controller taps an earthbent Forest (a creature) for mana, no window", () => {
+    // T-193 merged: earthbend records its animation, so the engine knows the land is a creature and the Cub's
+    // trigger is parsed (an automated trigger, not a reminder); T-195's reminder remains for what the engine
+    // can't know.
     let s = cub();
     const earthbent = forests(s, h).find((c) => (c.counters["+1/+1"] ?? 0) > 0);
+    const key = String(earthbent?.id);
+    const old = s.permanents[key];
+    if (!old) throw new Error("the rigged Forest has no permanent record");
+    s = {
+      ...s,
+      permanents: {
+        ...s.permanents,
+        [key]: {
+          ...old,
+          animations: [
+            {
+              types: ["Creature"],
+              power: 0,
+              toughness: 0,
+              keywords: ["haste"],
+              until: "leaves",
+              turn: 1,
+              tick: 1,
+              source: "Earthbend 1",
+            },
+          ],
+        },
+      },
+    };
     s = submit(s, h, { type: "activateAbility", card: earthbent?.id, ability: 0 });
-    expect(reminders(s, CUB).map(([seatNo]) => seatNo)).toEqual([h]);
+    // A triggered mana ability resolves at once (CR 605.4a): the additional {G} is in the pool, no window.
+    expect(reminders(s, CUB)).toEqual([]);
+    expect(s.pools[h]?.units.map((u) => u.type)).toEqual(["G", "G"]);
   });
 
   it("CR 605.1b, 603.2: Badgermole Cub stays silent for its controller's plain Forest and for another player's Forest", () => {
