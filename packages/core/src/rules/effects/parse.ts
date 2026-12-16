@@ -78,10 +78,19 @@ function stripAbilityWord(p: string, keywords: readonly string[]): string {
   if (left.split(" ").length > 5) return p;
   // A prefix Scryfall lists as a keyword but the CR does not list as an ability word ("Max speed",
   // "Unlock Ability", "Companion") can carry rules meaning: keep the line whole so it stays Manual.
-  if (keywords.some((k) => k.toLowerCase() === lower)) return p;
+  // Scryfall also lists flavor words as keywords ("Phalanx Commander", "Cosmo Memory", "Avoidance": CR 207.2d).
+  // Before a triggered ability only the prefixes that gate it carry rules meaning (T-196a: 250 cards whose
+  // triggers were unreadable statics and never triggered).
+  if (keywords.some((k) => k.toLowerCase() === lower))
+    return /^(?:When|Whenever|At) /.test(m[2] as string) && !GATING_PREFIXES.has(lower)
+      ? (m[2] as string)
+      : p;
   // anything else is a flavor word (CR 207.2d), which has no rules meaning
   return m[2] as string;
 }
+
+/** Prefixes before a triggered ability that say when it works (CR 702.179 max speed, 719.3 a solved Case). */
+const GATING_PREFIXES: ReadonlySet<string> = new Set(["max speed", "solved"]);
 
 /** Ability words Scryfall prints that the CR list (207.2c) on the data branch does not have yet. */
 const EXTRA_ABILITY_WORDS: ReadonlySet<string> = new Set(["corrupted"]);
