@@ -251,6 +251,7 @@ export function specHints(
     text: spec.text,
     min: spec.min,
     max: spec.variable === "X" || spec.variable === "upToX" ? (ctx.x ?? 0) : spec.max,
+    ...(spec.variable === "X" || spec.variable === "upToX" ? { variable: spec.variable } : {}),
     candidates: targeting
       .legalTargets(spec, view, ctx)
       .map(fromRef)

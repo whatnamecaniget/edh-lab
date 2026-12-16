@@ -373,6 +373,8 @@ export interface TargetSpecHint {
   readonly min: number;
   readonly max: number | null;
   readonly candidates: readonly TargetChoice[];
+  /** T-183b: "X target creatures" (exactly X) / "up to X targets": the count follows the X announced (CR 601.2c). */
+  readonly variable?: "X" | "upToX";
 }
 
 /** One line of the game log. Text is public: it never names a card hidden from any seat. */

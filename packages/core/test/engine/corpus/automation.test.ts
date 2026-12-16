@@ -3,7 +3,8 @@
  * cards, the effects runtime, four seats; each scenario names its Comprehensive Rules number.
  */
 import { describe, expect, it } from "vitest";
-import type { GameState } from "../../../src/engine/index.ts";
+import type { GameState, Intent } from "../../../src/engine/index.ts";
+import * as engine from "../../../src/engine/index.ts";
 import {
   activate,
   answerEffect,
@@ -22,6 +23,7 @@ import {
   stackNames,
   submit,
   toStep,
+  tryIntent,
 } from "./helpers.ts";
 
 const G = (extra: object = {}) => ({ commander: "Sigarda, Host of Herons", basic: "Forest", ...extra });
@@ -190,6 +192,45 @@ describe("T-183b The Ozolith: counters of a creature that left, moved at combat 
     s = drain(s);
     expect(s.log.some((e) => e.text === "The Ozolith triggers.")).toBe(false);
     expect(manuals(s)).toEqual([]);
+  });
+});
+
+describe("T-183b bots announce X their targets and mana allow (CR 107.3, 601.2c)", () => {
+  const firstCast = (s: GameState, seat: number, name: string): Intent | undefined =>
+    engine.bots
+      .botRank(s, seat, "basic", engine.bots.createRng(1))
+      .intents.find((i) => i.type === "castSpell" && tableName(s, i.card) === name);
+  const tableName = (s: GameState, cardId: number): string | undefined =>
+    s.table.players.flatMap((p) => p.zones.hand).find((c) => c.id === cardId)?.face.name;
+
+  it("CR 601.2c: Disorder in the Court's X is at most the creatures it can target, and the engine takes the cast", () => {
+    const s = board([
+      {
+        commander: "Sigarda, Host of Herons",
+        basic: "Plains",
+        hand: ["Disorder in the Court"],
+        battlefield: ["Plains", "Plains", "Plains", "Plains", "Island", "Island", "Island"],
+      },
+      R({ battlefield: ["Raging Goblin"] }),
+    ]);
+    const intent = firstCast(s, 0, "Disorder in the Court");
+    expect(intent?.type === "castSpell" && intent.x).toBe(1);
+    expect(tryIntent(s, 0, intent).ok).toBe(true);
+  });
+
+  it("CR 107.3: Hangarback Walker's {X}{X} is paid twice: X is half the mana", () => {
+    const s = board([
+      {
+        commander: "Sigarda, Host of Herons",
+        basic: "Plains",
+        hand: ["Hangarback Walker"],
+        battlefield: ["Plains", "Plains", "Plains", "Plains", "Plains"],
+      },
+      R(),
+    ]);
+    const intent = firstCast(s, 0, "Hangarback Walker");
+    expect(intent?.type === "castSpell" && intent.x).toBe(2);
+    expect(tryIntent(s, 0, intent).ok).toBe(true);
   });
 });
 

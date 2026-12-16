@@ -16546,6 +16546,42 @@
       "pow": "0",
       "tou": "1",
       "rank": 21991
+    },
+    {
+      "oid": "5e7586dd-d42e-4ac6-adb8-d46b6cdef923",
+      "name": "Disorder in the Court",
+      "layout": "normal",
+      "mc": "{X}{W}{U}",
+      "mv": 2,
+      "type": "Instant",
+      "text": "Exile X target creatures, then investigate X times. Return the exiled cards to the battlefield tapped under their owners' control at the beginning of the next end step. (To investigate, create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
+      "ci": "WU",
+      "colors": "WU",
+      "kw": ["Investigate"],
+      "leg": "lnnllnnllnnnn",
+      "eur": 0.27,
+      "img": "https://cards.scryfall.io/normal/front/0/7/07277df0-d306-4c3a-baa7-d7a49332c7dd.jpg?1783912979",
+      "set": "mkc",
+      "rank": 5744
+    },
+    {
+      "oid": "dde55256-5259-44e7-a267-fca45a7f0d04",
+      "name": "Hangarback Walker",
+      "layout": "normal",
+      "mc": "{X}{X}",
+      "mv": 0,
+      "type": "Artifact Creature — Construct",
+      "text": "This creature enters with X +1/+1 counters on it.\nWhen this creature dies, create a 1/1 colorless Thopter artifact creature token with flying for each +1/+1 counter on this creature.\n{1}, {T}: Put a +1/+1 counter on this creature.",
+      "ci": "",
+      "colors": "",
+      "kw": [],
+      "leg": "llnllnnllllnn",
+      "eur": 0.31,
+      "img": "https://cards.scryfall.io/normal/front/c/c/cc387ccf-f746-4855-81e5-64f5a5e0fdda.jpg?1783903740",
+      "set": "soc",
+      "pow": "0",
+      "tou": "0",
+      "rank": 1489
     }
   ]
 }
