@@ -4,7 +4,7 @@
  */
 import { parseFilter } from "./filter.ts";
 import type { ParseCtx } from "./refs.ts";
-import type { Bend, Filter, Step, Trigger, TriggerSubject } from "./types.ts";
+import type { AttackDefender, Bend, Filter, Step, Trigger, TriggerSubject } from "./types.ts";
 
 export interface ParsedTrigger {
   readonly trigger: Trigger;
@@ -119,6 +119,76 @@ function single(event: string, subj: TriggerSubject): Trigger | null {
     default:
       return null;
   }
+}
+
+const COUNT_WORDS: Readonly<Record<string, number>> = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+};
+
+/** T-183b: "you", "you or a planeswalker you control", "a player", "one of your opponents" after "attacks". */
+function attackDefender(text: string): AttackDefender | null {
+  if (text === "you") return "you";
+  if (/^you or (?:a|one or more) planeswalkers? you control$/.test(text)) return "yours";
+  if (text === "a player") return "player";
+  if (text === "one of your opponents" || text === "an opponent") return "opponent";
+  return null;
+}
+
+/**
+ * T-183b, CR 508.1, 508.3: "you attack [a player] [with N or more <creatures>]", "a player attacks [you] …",
+ * "~ attacks alone / you / a player", "~ and at least N other creatures attack".
+ */
+function parseAttack(cond: string, ctx: ParseCtx): Trigger | null {
+  let m =
+    /^(you|an opponent|a player) attacks?(?: (a player|you))?(?: with (one|two|three|four|five|six|seven) or more (.+))?$/.exec(
+      cond,
+    );
+  if (m) {
+    const player = who(m[1] as string);
+    if (player === null) return null;
+    let withF: Filter | undefined;
+    if (m[4] !== undefined) {
+      if (/\b(?:other|another)\b/.test(m[4] as string)) return null;
+      const f = parseFilter(m[4] as string);
+      if (f === null || [...(f.types ?? []), ...(f.subtypes ?? [])].length === 0) return null;
+      // "creatures" alone narrows nothing: every attacker is a creature (CR 506.3)
+      withF = f.text === "creatures" ? undefined : f;
+    }
+    const defender = m[2] === undefined ? undefined : m[2] === "you" ? "you" : "player";
+    if (defender === "you" && player === "you") return null;
+    if (player !== "you") ctx.player = { kind: "TriggerPlayer" };
+    const min = m[3] === undefined ? 1 : (COUNT_WORDS[m[3] as string] as number);
+    return {
+      kind: "YouAttack",
+      ...(player !== "you" ? { player } : {}),
+      ...(defender ? { defender } : {}),
+      ...(min > 1 ? { min } : {}),
+      ...(withF ? { with: withF } : {}),
+    };
+  }
+  m = /^~ and at least (one|two|three|four) other creatures? attack$/.exec(cond);
+  if (m) {
+    ctx.it = { kind: "Self" };
+    return { kind: "Attacks", subject: SELF, others: COUNT_WORDS[m[1] as string] as number };
+  }
+  m = /^(.+?) attacks (alone|.+)$/.exec(cond);
+  if (m) {
+    const tail = m[2] as string;
+    const defender = tail === "alone" ? null : attackDefender(tail);
+    if (tail !== "alone" && defender === null) return null;
+    const subj = subject(m[1] as string, ctx);
+    if (subj === null || (subj.kind === "Filter" && subj.oneOrMore)) return null;
+    return tail === "alone"
+      ? { kind: "Attacks", subject: subj, alone: true }
+      : { kind: "Attacks", subject: subj, defender: defender as AttackDefender };
+  }
+  return null;
 }
 
 function parseWhen(raw: string, ctx: ParseCtx): Trigger | null {
@@ -264,6 +334,10 @@ function parseWhen(raw: string, ctx: ParseCtx): Trigger | null {
     }
   }
   if (/^you attack$/.test(cond)) return { kind: "YouAttack" };
+  if (/\battacks?\b/.test(cond)) {
+    const attack = parseAttack(cond, ctx);
+    if (attack !== null) return attack;
+  }
   m = /^(you|an opponent|a player) (casts?|cast or copy) (?:a|an) (.+)$/.exec(cond);
   // "a spell from your graveyard": the filter can't say where a spell was cast from; left to players (T-195).
   if (m && /\bfrom\b/.test(m[3] as string)) m = null;

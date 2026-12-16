@@ -11,7 +11,7 @@ import type { TableCard } from "../../table/types.ts";
 import { cardData, faceAbilities } from "../cards.ts";
 import { battlefield, info, isLiving, locate, pid } from "../core.ts";
 import type { TriggerEvent, TriggerInstance } from "../runtime.ts";
-import type { GameState } from "../types.ts";
+import type { AttackTargetChoice, GameState } from "../types.ts";
 import { readData, turnNumber } from "./data.ts";
 import { onField } from "./replacements.ts";
 import type { EventFacts } from "./unparsed.ts";
@@ -1198,14 +1198,46 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       const now = g.turn?.turn.number ?? 0;
       const earlier = g.combats?.turn === now ? g.combats.attacked.slice(0, -1).flat() : [];
       const firstTime = !earlier.includes(event.card);
+      // A test's bare event (no declaration recorded): the attack it names is the declaration.
+      const declared = g.combat?.attacks ?? [];
+      const known = declared.some((a) => a.card === event.card);
+      const attacks = known ? declared : [{ card: event.card, target: { player: event.defender } }];
+      const attackerObj = (card: number): fx.WObject | null => {
+        const a = locate(g.table, card);
+        return a ? { ...wobject(g, a.card, "battlefield"), combat: "attacking" as const } : null;
+      };
+      /** T-183b (CR 508.1b): whom an attack goes at, from the trigger controller's side. */
+      const atDefender = (target: AttackTargetChoice, d: fx.AttackDefender, you: string): boolean => {
+        const player = "player" in target ? pid(target.player) : null;
+        if (d === "player") return player !== null;
+        if (d === "you") return player === you;
+        if (d === "opponent") return player !== null && player !== you;
+        const pw =
+          "planeswalker" in target ? locate(g.table, target.planeswalker)?.card.controller : undefined;
+        return player === you || (pw !== undefined && pid(pw) === you);
+      };
+      const mine = attacks.find((a) => a.card === event.card);
       for (const src of sources)
         consider(src, { triggerObject: obj.id, defendingPlayer: pid(event.defender) }, (t) => {
-          if (t.kind === "YouAttack") return first && pid(event.controller) === src.self.controller ? 1 : 0;
-          return t.kind === "Attacks" &&
-            (!t.firstEachTurn || firstTime) &&
-            subjectFits(W(), t.subject, src, obj, src.card.id === event.card)
-            ? 1
-            : 0;
+          const you = src.self.controller;
+          if (t.kind === "YouAttack") {
+            // CR 508.3: once per declaration, for the attacking player the trigger names.
+            if (!(known ? first : true) || !relation(t.player ?? "you", you, pid(event.controller))) return 0;
+            const fitting = attacks.filter((a) => {
+              if (t.defender !== undefined && !atDefender(a.target, t.defender, you)) return false;
+              if (t.with === undefined) return true;
+              const o = attackerObj(a.card);
+              return o !== null && fits(W(), t.with, o, src);
+            });
+            return fitting.length >= (t.min ?? 1) ? 1 : 0;
+          }
+          if (t.kind !== "Attacks") return 0;
+          if (t.firstEachTurn && !firstTime) return 0;
+          // CR 506.5: attacking alone: the only creature declared as an attacker.
+          if (t.alone && attacks.length !== 1) return 0;
+          if (t.others !== undefined && attacks.length - 1 < t.others) return 0;
+          if (t.defender !== undefined && (!mine || !atDefender(mine.target, t.defender, you))) return 0;
+          return subjectFits(W(), t.subject, src, obj, src.card.id === event.card) ? 1 : 0;
         });
       break;
     }

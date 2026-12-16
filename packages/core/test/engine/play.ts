@@ -26,6 +26,8 @@ export interface GameStats {
   /** T-183a: manual "enter" windows (a permanent's entering text by hand) and entering prompts (CR 614.12a). */
   enterWindows: number;
   enterPrompts: number;
+  /** T-183b: manual resolutions by card name and the first words of the text left by hand. */
+  manualBy: Record<string, number>;
 }
 
 /** Async only to yield to the test runner now and then (a long game would starve its RPC). */
@@ -52,6 +54,7 @@ export async function playGame(
   let resolutions = 0;
   const eventKinds: Record<string, number> = {};
   const manualStacks = new Set<string>();
+  const manualBy: Record<string, number> = {};
   const enterWindows = new Set<string>();
   const enterPrompts = new Set<string>();
   const opts = runtime ? { runtime } : {};
@@ -92,8 +95,14 @@ export async function playGame(
     resolutions += res.events.filter((e) => e.kind === "resolve").length;
     for (const e of res.events) eventKinds[e.kind] = (eventKinds[e.kind] ?? 0) + 1;
     for (const d of res.state.decisions) {
-      if (d.kind === "manual" && d.reason === "resolve" && d.stack)
-        manualStacks.add(`${d.stack}@${d.card?.id ?? 0}`);
+      if (d.kind === "manual" && d.reason === "resolve" && d.stack) {
+        const key = `${d.stack}@${d.card?.id ?? 0}`;
+        if (!manualStacks.has(key)) {
+          const why = `${d.card?.name ?? "?"}: ${d.text.replace(/\s+/g, " ").slice(0, 90)}`;
+          manualBy[why] = (manualBy[why] ?? 0) + 1;
+        }
+        manualStacks.add(key);
+      }
       if (d.kind === "manual" && d.reason === "enter") enterWindows.add(d.id);
       if (d.kind === "effect" && (d as { entering?: unknown }).entering) enterPrompts.add(d.id);
     }
@@ -126,5 +135,6 @@ export async function playGame(
     eventKinds,
     enterWindows: enterWindows.size,
     enterPrompts: enterPrompts.size,
+    manualBy,
   };
 }

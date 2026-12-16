@@ -204,11 +204,11 @@ const TEMPLATES: readonly Template[] = [
     manual: true,
     expect: (w) => check(w.e === w.s),
   },
+  // T-183b: read since (CR 508.3a): the attacked player decides, automated.
   {
     text: "Whenever a creature attacks you or a planeswalker you control, you gain 1 life.",
     on: "attacks",
-    manual: true,
-    expect: (w) => (w.v === w.s ? "check" : "maybe"),
+    expect: (w) => yes(w.v === w.s),
   },
   {
     text: "Whenever you're dealt combat damage, you gain 1 life.",
@@ -216,18 +216,17 @@ const TEMPLATES: readonly Template[] = [
     manual: true,
     expect: (w) => (w.v === w.s ? "check" : "maybe"),
   },
+  // T-183b: read since (CR 508.1): the probe attacks alone here, so it never triggers.
   {
     text: "Whenever ~ and at least one other creature attack, you gain 1 life.",
     on: "attacks",
-    manual: true,
     expect: () => 0,
   },
   {
     text: "Whenever ~ and at least one other creature attack, you gain 1 life.",
     on: "attacks",
     self: true,
-    manual: true,
-    expect: (w) => check(w.e === w.s),
+    expect: () => 0,
   },
   // unparsed conditions: a reminder only when the words the runtime can read allow it
   {
@@ -288,11 +287,11 @@ const TEMPLATES: readonly Template[] = [
     expect: (w) => check(w.e === w.s),
   },
   // "you attack" is the attacking player (CR 508.1); "~" is the source (a reminder for no other object).
+  // T-183b: read since (CR 508.3e).
   {
     text: "Whenever you attack a player, you gain 1 life.",
     on: "attacks",
-    manual: true,
-    expect: (w) => check(w.e === w.s),
+    expect: (w) => yes(w.e === w.s),
   },
   { text: "When ~ dies during combat, you gain 1 life.", on: "dies", manual: true, expect: () => 0 },
   {
@@ -650,7 +649,7 @@ describe("T-195 guard: a word check silences only what it can prove; in doubt th
     expect(d?.kind === "manual" && d.text).toMatch(/^Check whether this triggers \(Ornithopter entered/);
   });
 
-  it("CR 603.2, 508.1b: Revenge of Ravens reminds when a creature attacks its controller", () => {
+  it("CR 603.2, 508.3a: Revenge of Ravens triggers (automated, T-183b) when a creature attacks its controller", () => {
     let s = two(["Grizzly Bears"], ["Revenge of Ravens"]);
     s = rig(s, 0, "battlefield", ["Grizzly Bears"]);
     s = rig(s, 1, "battlefield", ["Revenge of Ravens"]);
@@ -658,7 +657,7 @@ describe("T-195 guard: a word check silences only what it can prove; in doubt th
     const bears = id(s, 0, "battlefield", "Grizzly Bears");
     const got = named(s, { kind: "attacks", card: bears, controller: 0, defender: 1 }, "Revenge of Ravens");
     expect(got.map(([c]) => c)).toEqual([1]);
-    expect(String(got[0]?.[1])).toMatch(/^Check whether this triggers/);
+    expect(String(got[0]?.[1])).not.toMatch(/^Check whether this triggers/);
   });
 
   it("CR 603.2, 510.2: Contested Game Ball reminds when its controller is dealt combat damage", () => {

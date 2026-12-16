@@ -248,6 +248,52 @@ describe("triggered abilities", () => {
     });
   });
 
+  it("CR 508.3d, 508.3e, 506.5 (T-183b): who attacks, whom, with how many, alone, battalion", () => {
+    const t = (text: string) => (only(text, "Creature — Cat") as { trigger: unknown }).trigger;
+    expect(t("Whenever you attack a player, create a Lander token.")).toEqual({
+      kind: "YouAttack",
+      defender: "player",
+    });
+    expect(t("Whenever a player attacks with three or more creatures, you draw a card.")).toEqual({
+      kind: "YouAttack",
+      player: "any",
+      min: 3,
+    });
+    expect(t("Whenever an opponent attacks you, you gain 1 life.")).toEqual({
+      kind: "YouAttack",
+      player: "opponent",
+      defender: "you",
+    });
+    expect(t("Whenever you attack with one or more Elves, draw a card.")).toMatchObject({
+      kind: "YouAttack",
+      with: { subtypes: ["Elf"] },
+    });
+    expect(
+      t("Whenever a creature you control attacks alone, it gets +1/+1 until end of turn."),
+    ).toMatchObject({
+      kind: "Attacks",
+      alone: true,
+      subject: { kind: "Filter", filter: { controller: "you" } },
+    });
+    expect(
+      t("Whenever a creature attacks you or a planeswalker you control, you gain 1 life."),
+    ).toMatchObject({
+      kind: "Attacks",
+      defender: "yours",
+    });
+    expect(t("Whenever this creature and at least two other creatures attack, draw a card.")).toEqual({
+      kind: "Attacks",
+      subject: { kind: "Self" },
+      others: 2,
+    });
+    // "other" attackers, "one of your opponents" for a player that attacks: left to players (Manual)
+    expect(t("Whenever you attack with one or more other creatures with flying, draw a card.")).toMatchObject(
+      {
+        kind: "Manual",
+      },
+    );
+  });
+
   it("CR 715.2: Saga chapters are triggered abilities", () => {
     const a = abilities("I, II — Draw a card.\nIII — Create a Treasure token.", "Enchantment — Saga");
     expect(a.map((x) => x.kind === "Triggered" && x.trigger)).toEqual([

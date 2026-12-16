@@ -588,6 +588,9 @@ export type Step =
   | "PostcombatMain"
   | "End";
 
+/** T-183b: whom an attacking creature attacks, relative to the trigger's controller (CR 508.1b). */
+export type AttackDefender = "you" | "yours" | "player" | "opponent";
+
 export type Trigger =
   /**
    * CR 603.6a: enters the battlefield. Landfall is a land entering under your control. `untapped`: "When ~ enters
@@ -604,10 +607,32 @@ export type Trigger =
   | { readonly kind: "Dies"; readonly subject: TriggerSubject }
   /** CR 603.6c: leaves-the-battlefield abilities "look back in time" (CR 603.10a). */
   | { readonly kind: "LeavesBattlefield"; readonly subject: TriggerSubject }
-  /** `firstEachTurn`: "Whenever ~ attacks for the first time each turn". */
-  | { readonly kind: "Attacks"; readonly subject: TriggerSubject; readonly firstEachTurn?: boolean }
-  /** CR 508.3: "Whenever you attack" triggers once per combat when you declare one or more attackers. */
-  | { readonly kind: "YouAttack" }
+  /**
+   * `firstEachTurn`: "Whenever ~ attacks for the first time each turn". T-183b (CR 508.1, 506.5): `alone`: "attacks
+   * alone" (the only creature declared as an attacker); `defender`: whom it attacks ("you": you, "yours": you or a
+   * planeswalker you control, "player": a player, "opponent": one of your opponents); `others`: "~ and at least N
+   * other creatures attack".
+   */
+  | {
+      readonly kind: "Attacks";
+      readonly subject: TriggerSubject;
+      readonly firstEachTurn?: boolean;
+      readonly alone?: boolean;
+      readonly defender?: AttackDefender;
+      readonly others?: number;
+    }
+  /**
+   * CR 508.3: "Whenever you attack" triggers once per combat when you declare one or more attackers. T-183b:
+   * `player`: "Whenever a player / an opponent attacks" (default you); `defender`: "attack a player" / "attacks you"
+   * (at least one attacker attacks one); `min` and `with`: "attack with two or more [Elves]".
+   */
+  | {
+      readonly kind: "YouAttack";
+      readonly player?: "opponent" | "any";
+      readonly defender?: "player" | "you";
+      readonly min?: number;
+      readonly with?: Filter;
+    }
   | { readonly kind: "Blocks"; readonly subject: TriggerSubject }
   | { readonly kind: "BecomesBlocked"; readonly subject: TriggerSubject }
   | {
