@@ -7,8 +7,9 @@
  * Rules it encodes: CR 603.1 (the "[When/Whenever/At] [condition], [effect]" template), 109.5 ("you" is the
  * ability's controller, "you control" its controller's permanents), 102.2-102.3 (opponents), 603.4 (an intervening
  * "if" only ever stops a trigger), 603.6a/603.6c/603.10a (enters and leaves-the-battlefield abilities), 700.4
- * ("dies": a creature put into a graveyard from the battlefield), 701.17a (sacrifice: its controller moves it to
- * the graveyard), 508.1/509.1 (attacks, blocks, becomes blocked), 510.2 + 120.2a (combat damage), 601.2i (cast),
+ * ("dies": put into a graveyard from the battlefield, whatever the permanent), 701.21a (sacrifice: its controller
+ * moves it to the graveyard), 110.4b (a permanent spell is not an instant or sorcery), 508.1/509.1 (attacks,
+ * blocks, becomes blocked), 510.2 + 120.2a (combat damage), 601.2i (cast),
  * 121.1 (draw), 119.3 (life), 305.1 (playing a land), 605.1b (tapped for mana), 503.1/504.1/507.1/513.1 (steps).
  *
  * Soundness rule: every word the reader skips can only narrow a condition ("with power 4 or greater", an
@@ -52,6 +53,8 @@ export type OracleEvent =
       readonly object: OracleObject;
       readonly defender: number;
       readonly first: boolean;
+      /** Creatures declared as attackers with it, itself included (1 when not given). */
+      readonly attackers?: number;
     }
   /** A creature was declared as a blocker (CR 509.1). */
   | { readonly kind: "blocks"; readonly object: OracleObject }
@@ -118,7 +121,18 @@ export type Alternative = (
   /** dies: a creature to the graveyard; leaves: any; graveyard: "is put into a graveyard from the battlefield". */
   | { readonly event: "dies" | "leaves" | "graveyard"; readonly object: ObjectPattern }
   | { readonly event: "sacrifice"; readonly player: Who; readonly object: ObjectPattern }
-  | { readonly event: "attacks"; readonly object: ObjectPattern; readonly defender: Who }
+  /** others: "~ and at least N other creatures attack". */
+  | {
+      readonly event: "attacks";
+      readonly object: ObjectPattern;
+      readonly defender: Who;
+      readonly others?: number;
+    }
+  /**
+   * A half of the condition the oracle doesn't know ("… or becomes the target of a spell"): it may trigger on
+   * anything, so the ability is never "silent".
+   */
+  | { readonly event: "other" }
   /** "you attack": once per declaration in which that player attacks (CR 508.1). */
   | { readonly event: "playerAttacks"; readonly player: Who }
   | { readonly event: "blocks" | "becomesBlocked"; readonly object: ObjectPattern }
@@ -275,6 +289,19 @@ const PLURAL: Readonly<Record<string, string>> = {
 const NO_OBJECT = { controller: "any" as Who, anyOf: [], noneOf: [], allOf: [], narrowed: false };
 
 /**
+ * Words the reader skips may only narrow. A skipped tail with "or" or "and" in it can hold another condition
+ * ("a spell with {X} in its mana cost or activate an ability …"): then the phrase isn't read at all.
+ * "4 or greater" and "one or more" are amounts, not alternatives.
+ */
+export function onlyNarrows(tail: string): boolean {
+  const rest = tail.replace(
+    /\b(?:\d+|X|one|two|three|four|five|six|seven) or (?:greater|less|more|fewer)\b/g,
+    "",
+  );
+  return !/\b(?:or|and)\b/.test(rest);
+}
+
+/**
  * Reads a noun phrase; with spell = true the phrase names a spell ("a noncreature spell"). Null: a word or shape
  * it doesn't know. Capitalised words are subtypes or names (CR 205.3): skipped as narrowing.
  */
@@ -296,8 +323,9 @@ export function readObject(phrase: string, spell = false): ObjectPattern | null 
   let narrowed = false;
   let controller: Who = "any";
   // "with ...", "of the chosen type", "named ...", "that ...": tails that only narrow.
-  const tail = /^(.*?) (?:with |of the chosen |named |that(?:'s| is| was| are|) |who )/.exec(p);
+  const tail = /^(.*?) ((?:with |of the chosen |named |that(?:'s| is| was| are|) |who ).*)$/.exec(p);
   if (tail) {
+    if (!onlyNarrows(tail[2] as string)) return null;
     p = tail[1] as string;
     narrowed = true;
   }
@@ -345,8 +373,12 @@ export function readObject(phrase: string, spell = false): ObjectPattern | null 
     const w = PLURAL[raw] ?? raw;
     const wasType = lastWasType;
     lastWasType = false;
-    if (w === "permanent" || (spell && w === "spell")) noun = true;
-    else if (kinds.has(w)) {
+    if (w === "spell" && spell) noun = true;
+    else if (w === "permanent") {
+      // CR 110.4b: a permanent spell is an artifact, battle, creature, enchantment or planeswalker spell.
+      if (spell) noneOf.push("instant", "sorcery");
+      else noun = true;
+    } else if (kinds.has(w)) {
       // "an artifact creature" asks for both types; read as "any of", it must not give a firm "fires".
       if (wasType) narrowed = true;
       anyOf.push(w);
@@ -438,8 +470,9 @@ function readPlayerEvent(player: Who, verb: string, tail: string): Read | null {
       let t = tail.replace(/^or cop(?:y|ies) /, "");
       let narrowed = false;
       // "... from your hand", "your second spell each turn": they only narrow.
-      const from = /^(.*? spells?) from .+$/.exec(t);
+      const from = /^(.*? spells?) (from .+)$/.exec(t);
       if (from) {
+        if (!onlyNarrows(from[2] as string)) return null;
         t = from[1] as string;
         narrowed = true;
       }
@@ -479,7 +512,7 @@ function readPlayerEvent(player: Who, verb: string, tail: string): Read | null {
       return /^(?:a|an|one or more) .+ cards?$/.test(tail) ? one({ event: "discard", player }, true) : null;
     case "sacrifice": {
       const object = readObject(tail);
-      // CR 701.17a: a player sacrifices only permanents they control.
+      // CR 701.21a: a player sacrifices only permanents they control.
       return object && object.controller === "any" ? one({ event: "sacrifice", player, object }) : null;
     }
     case "play":
@@ -506,6 +539,10 @@ function readPlayerEvent(player: Who, verb: string, tail: string): Read | null {
 const VERB =
   "enters?|dies?|leaves? the battlefield|attacks?|blocks?|becomes? blocked|deals?|is put into a graveyard from the battlefield|are put into a graveyard from the battlefield|becomes? tapped|becomes? untapped|is tapped for mana";
 
+/** Events of an object the oracle has no description for; they may be one half of a condition it does read. */
+const OTHER =
+  "becomes? the target of|is dealt|is turned face up|transforms?|mutates?|explores?|is put into exile|specializes|becomes? monstrous|becomes? renowned";
+
 function readObjectVerb(object: ObjectPattern, verb: string, tail: string): Read | null {
   switch (
     verb.replace(/^(enter|die|attack|block|deal|leave|become)s\b/, "$1").replace(/^are put/, "is put")
@@ -515,7 +552,7 @@ function readObjectVerb(object: ObjectPattern, verb: string, tail: string): Read
         /^(?:the battlefield)? ?(under your control|under an opponent's control)? ?(tapped|untapped|from .+)?$/.exec(
           tail,
         );
-      if (!m) return null;
+      if (!m || !onlyNarrows(m[2] ?? "")) return null;
       let o = object;
       if (m[1]) {
         if (object.controller !== "any" || object.self || object.attached) return null;
@@ -532,7 +569,7 @@ function readObjectVerb(object: ObjectPattern, verb: string, tail: string): Read
     case "attack": {
       if (tail === "" || tail === "a player") return one({ event: "attacks", object, defender: "any" });
       if (/^(?:alone$|a planeswalker$|a battle$|with )/.test(tail))
-        return one({ event: "attacks", object, defender: "any" }, true);
+        return onlyNarrows(tail) ? one({ event: "attacks", object, defender: "any" }, true) : null;
       if (/^you(?: or a (?:planeswalker|permanent) you control)?$/.test(tail))
         return one({ event: "attacks", object, defender: "you" });
       if (
@@ -587,7 +624,15 @@ function readClause(clause: string): Read | null {
     const r = who ? readPlayerEvent(who, pm[2] as string, pm[3] ?? "") : null;
     if (r) return r;
   }
-  const om = new RegExp(`^(.+?) (${VERB})(?: (.+))?$`).exec(body);
+  // "~ and at least one other creature attack" (CR 508.1): it attacks, and so do that many others.
+  const band = /^~ and at least (one|two|three|four) other creatures? attacks?$/.exec(body);
+  if (band) {
+    const others = ["one", "two", "three", "four"].indexOf(band[1] as string) + 1;
+    return one({ event: "attacks", object: { ...NO_OBJECT, self: true }, defender: "any", others });
+  }
+  // "attacks, blocks, or becomes the target of a spell": a list of events of one subject.
+  const listed = body.replace(new RegExp(`, (?:or )?(?=(?:${VERB}|${OTHER})(?: |,|$))`, "g"), " or ");
+  const om = new RegExp(`^(.+?) (${VERB})(?: (.+))?$`).exec(listed);
   if (!om) return null;
   const object = readObject(om[1] as string);
   if (!object) return null;
@@ -596,7 +641,7 @@ function readClause(clause: string): Read | null {
   let verb = om[2] as string;
   let rest = om[3] ?? "";
   for (;;) {
-    const next = new RegExp(`^(.*?)(?:^| )or (${VERB})(?: (.+))?$`).exec(rest);
+    const next = new RegExp(`^(.*?)(?:^| )or (${VERB}|${OTHER})(?: (.+))?$`).exec(rest);
     if (!next) {
       parts.push([verb, rest]);
       break;
@@ -608,6 +653,11 @@ function readClause(clause: string): Read | null {
   const alts: Bare[] = [];
   let narrowed = false;
   for (const [vb, tl] of parts) {
+    // A half the oracle has no event for: it stands for "anything", whatever follows it.
+    if (new RegExp(`^(?:${OTHER})$`).test(vb)) {
+      alts.push({ event: "other" });
+      continue;
+    }
     const r = readObjectVerb(object, vb, tl);
     if (!r) return null;
     alts.push(...r.alts);
@@ -709,10 +759,11 @@ function fitsAlternative(a: Alternative, s: OracleScenario): Fit {
       return e.kind === "enters" ? obj(a.object, e.object) : "no";
     case "playsLand":
       return e.kind === "enters" && e.played === true ? rel(a.player, c, e.object.controller) : "no";
+    case "other":
+      return "maybe";
     case "dies":
-      return e.kind === "leaves" && e.to === "graveyard" && e.object.types.includes("creature")
-        ? obj(a.object, e.object)
-        : "no";
+      // CR 700.4: "dies" means "is put into a graveyard from the battlefield"; the description says of what.
+      return e.kind === "leaves" && e.to === "graveyard" ? obj(a.object, e.object) : "no";
     case "leaves":
       return e.kind === "leaves" ? obj(a.object, e.object) : "no";
     case "graveyard":
@@ -722,7 +773,8 @@ function fitsAlternative(a: Alternative, s: OracleScenario): Fit {
         ? and(rel(a.player, c, e.object.controller), obj(a.object, e.object))
         : "no";
     case "attacks":
-      return e.kind === "attacks" ? and(obj(a.object, e.object), rel(a.defender, c, e.defender)) : "no";
+      if (e.kind !== "attacks" || (a.others !== undefined && (e.attackers ?? 1) - 1 < a.others)) return "no";
+      return and(obj(a.object, e.object), rel(a.defender, c, e.defender));
     case "playerAttacks":
       return e.kind === "attacks" && e.first ? rel(a.player, c, e.object.controller) : "no";
     case "blocks":

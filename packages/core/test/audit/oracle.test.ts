@@ -287,3 +287,71 @@ describe("trigger oracle: other shapes", () => {
     });
   });
 });
+
+describe("trigger oracle: review fixes", () => {
+  it("CR 110.4b: a permanent spell is not an instant or sorcery (The Countess of Counterspells and Fog)", () => {
+    const countess = "The Countess of Counterspells";
+    const cast = (types: string): OracleEvent => ({ kind: "cast", object: thing(types, 0), player: 0 });
+    expect(says(countess, 0, 0, cast("instant"))).toBe("silent");
+    expect(says(countess, 0, 0, cast("sorcery"))).toBe("silent");
+    expect(says(countess, 0, 0, cast("creature bear"))).toBe("fires");
+    expect(says(countess, 0, 0, cast("artifact"))).toBe("fires");
+    expect(says(countess, 0, 1, { kind: "cast", object: thing("creature", 1), player: 1 })).toBe("silent");
+  });
+
+  it("CR 700.4: \"dies\" is put into a graveyard from the battlefield, whatever the permanent (G'raha Tia, Ajani's Last Stand)", () => {
+    const dies = (o: OracleObject): OracleEvent => ({ kind: "leaves", object: o, to: "graveyard" });
+    expect(says("G'raha Tia", 0, 0, dies(thing("artifact", 0)))).toBe("fires");
+    expect(says("G'raha Tia", 0, 0, dies(creature(0)))).toBe("fires");
+    expect(says("G'raha Tia", 0, 0, dies(land(0)))).toBe("silent");
+    expect(says("G'raha Tia", 0, 0, dies(thing("artifact", 1)))).toBe("silent");
+    expect(says("Ajani's Last Stand", 0, 1, dies(thing("legendary planeswalker ajani", 0)))).toBe("fires");
+    expect(says("Ajani's Last Stand", 0, 1, dies(thing("enchantment", 0)))).toBe("silent");
+    // Not dying: exile or a return to hand (CR 700.4).
+    expect(says("Ajani's Last Stand", 0, 1, { kind: "leaves", object: creature(0), to: "exile" })).toBe(
+      "silent",
+    );
+  });
+
+  it("CR 603.2: a skipped tail that holds another condition is not read at all (Glava, Five-Advents Mage)", () => {
+    expect(readTriggers(card("Glava, Five-Advents Mage"))[0]?.alternatives).toBeNull();
+    expect(readObject("a creature with power 4 or greater")).toMatchObject({
+      anyOf: ["creature"],
+      narrowed: true,
+    });
+    expect(readObject("a spell with {X} in its mana cost or activate an ability", true)).toBeNull();
+    expect(readCondition("Whenever you cast a spell from your graveyard or activate an ability")).toBeNull();
+    expect(readCondition("Whenever a creature with flying or reach enters")).toBeNull();
+  });
+
+  it('CR 508.1: "~ and at least one other creature attack" doesn\'t trigger when it attacks alone (Sokka, Lateral Strategist)', () => {
+    const sokka = itself("legendary creature human warrior ally", 0);
+    const attack = (o: OracleObject, attackers: number): OracleEvent => ({
+      kind: "attacks",
+      object: o,
+      defender: 1,
+      first: true,
+      attackers,
+    });
+    expect(says("Sokka, Lateral Strategist", 0, 0, attack(sokka, 1))).toBe("silent");
+    expect(says("Sokka, Lateral Strategist", 0, 0, attack(sokka, 2))).toBe("fires");
+    expect(says("Sokka, Lateral Strategist", 0, 0, attack(creature(0), 2))).toBe("silent");
+  });
+
+  it('CR 603.2: a condition with a half the oracle doesn\'t know fires on the known half and is never "silent" (Giggling Skitterspike, Goldspan Dragon)', () => {
+    const spike = itself("artifact creature toy", 0);
+    const toy = "Giggling Skitterspike";
+    expect(says(toy, 0, 0, { kind: "attacks", object: spike, defender: 1, first: true })).toBe("fires");
+    expect(says(toy, 0, 1, { kind: "blocks", object: spike })).toBe("fires");
+    // "becomes the target of a spell": no verdict for anything else.
+    expect(says(toy, 0, 1, { kind: "cast", object: thing("instant", 1), player: 1 })).toBe("unknown");
+    expect(says(toy, 0, 1, { kind: "attacks", object: creature(1), defender: 0, first: true })).toBe(
+      "unknown",
+    );
+    const dragon = itself("creature dragon", 0);
+    expect(says("Goldspan Dragon", 0, 0, { kind: "attacks", object: dragon, defender: 1, first: true })).toBe(
+      "fires",
+    );
+    expect(says("Goldspan Dragon", 0, 0, { kind: "draw", player: 0 })).toBe("unknown");
+  });
+});
