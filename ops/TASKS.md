@@ -1767,7 +1767,7 @@ acceptance:
 
 ### T-196c "This should be automatic" button on every manual window (main app)
 
-phase: P8b · priority: 2 · deps: T-190 merged · model: sonnet/medium · status: todo
+phase: P8b · priority: 2 · deps: T-190 merged · model: sonnet/medium · status: done (merged 02922adb, 2026-12-16, review APPROVE; seed not recorded yet, see T-201)
 paths: apps/web/src/lib/table/ui/ManualWindow.svelte (small hunk), apps/web/src/lib/table/ui/** (new small component), apps/web/src/lib/table/report.ts (new), apps/web/src/routes/lab/table/**
 goal: when a manual window or a reminder opens, a small "Should be automatic" button records card name, window reason, ability text, turn, rules mode and the game's seed into a list kept in the browser (IndexedDB or localStorage), and a "Copy report" button on the table menu copies the list as text (markdown) so the owner can paste it into FEEDBACK.md without writing it up. No game state beyond the card names, no personal data.
 acceptance:
@@ -1847,3 +1847,14 @@ acceptance:
 - e2e in table-decisions: play Cavern of Souls, type "gob", pick Goblin; heading is the card's text
   commands: pnpm --filter @edh-lab/web test, pnpm check && pnpm build, the table e2e (2 workers)
   notes: found in ops/reports/T-183a-review.md finding 2.
+
+### T-201 Report recorder: seed and eviction
+
+phase: P8b · priority: 3 · deps: T-196c merged · model: sonnet/low · status: todo
+paths: apps/web/src/lib/table/session/host.ts, apps/web/src/lib/table/TableApp.svelte (attach), apps/web/src/lib/table/ui/board.svelte.ts, apps/web/src/lib/table/report.ts, tests next to them
+goal: (1) the 'Should be automatic' report has no game seed because the board's view lacks it: add seed: number | null to HostState (set in startGame after kind.create, host.ts ~line 633), copy it into board.seed in TableApp's attach for the host (guests stay null, no protocol change). (2) report.ts add(): when the 200 cap evicts the oldest entry, delete its key from the seen set too.
+acceptance:
+
+- unit tests for both; report lines show the seed for a host game
+  commands: pnpm --filter web exec vitest run --maxWorkers=1, pnpm check && pnpm build
+  notes: from ops/reports/T-196c-review.md notes 1-3.
