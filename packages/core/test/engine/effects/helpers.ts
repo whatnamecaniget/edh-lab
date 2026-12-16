@@ -38,8 +38,8 @@ export function refused(state: GameState, seatNo: number, intent: unknown): stri
 }
 
 /** Creates a game and keeps every opening hand. */
-export function game(seats: GameSeatInput[], seed = 11): GameState {
-  const r = engine.createGame(seats, { seed, startingSeat: 0, skipDeckValidation: true });
+export function game(seats: GameSeatInput[], seed = 11, startingSeat = 0): GameState {
+  const r = engine.createGame(seats, { seed, startingSeat, skipDeckValidation: true });
   if (!r.ok) throw new Error(r.errors.join("; "));
   let s = r.state;
   for (let i = 0; i < 40 && s.phase === "setup"; i++) {
@@ -121,6 +121,19 @@ export function toMain(state: GameState): GameState {
   return passUntil(
     submit(state, 0, { type: "setAutoPass", on: true }),
     (s) => s.turn?.turn.step === "main" && s.turn.priority === "p0" && s.turn.stack.length === 0,
+  );
+}
+
+/** To `seatNo`'s next main phase with priority and an empty stack (T-195: games where seat 0 isn't the one acting). */
+export function toMainOf(state: GameState, seatNo: number): GameState {
+  const p = `p${seatNo}`;
+  return passUntil(
+    submit(state, seatNo, { type: "setAutoPass", on: true }),
+    (s) =>
+      s.turn?.turn.active === p &&
+      s.turn.turn.step === "main" &&
+      s.turn.priority === p &&
+      s.turn.stack.length === 0,
   );
 }
 
