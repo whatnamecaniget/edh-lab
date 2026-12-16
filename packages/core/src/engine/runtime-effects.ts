@@ -366,7 +366,7 @@ function engineActions(
   for (const a of actions) {
     if (a.kind === "Transform") {
       const ids = refIds(a.what, ctx);
-      if (ids !== null && ids.every((id) => transformable(g, Number(id)))) {
+      if (ids?.every((id) => transformable(g, Number(id)))) {
         out.transforms.push(...ids.map(Number));
         out.handled.add(a);
         continue;

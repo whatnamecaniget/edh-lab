@@ -104,9 +104,21 @@ that is still a land.
   untapped artifacts and creatures you control for its generic mana (as improvise; 701.67a); with other mana in
   the same cost the engine leaves the choice to a manual cost window (701.67b). Paying it fires `bend` (701.67c).
   Waterbend as a spell's additional cost, in ward or "unless you waterbend" is by hand (engine-gaps.md).
-- **Airbend** (CR 701.65) isn't automated: the clause opens the manual window (exile it; casting it from exile
-  for {2} is done by hand). "Whenever you waterbend, earthbend, firebend, or airbend" (Avatar Aang) parses as a
-  `Bends` trigger.
+- **Airbend** (CR 701.65a): parsed as `Airbend` (permanents and spells, "target creature or spell" too). The
+  interpreter exiles them; the runtime records each exiled card in `GameState.airbended` (id → owner), and the
+  owner may cast it from exile for {2} rather than its mana cost (`castSpell` with `from: "exile"`, cast hints,
+  StackDetail `from: "exile"`, so "whenever you cast a spell from exile" (Appa) triggers). Fires `bend` (701.65b).
+  "Whenever you waterbend, earthbend, firebend, or airbend" (Avatar Aang) parses as a `Bends` trigger.
+- **Owner's deck follow-up** (Toph, the First Metalbender and the Katara bot deck): "the amount of mana spent to
+  cast her" (`ManaSpent`, `PermanentInfo.manaSpent` from the payment), "experience counters you have", "+1/+1
+  counters on lands you control" (`CountersAmong`; Toph, the Blind Bandit's characteristic-defining power, layer
+  7a), "You get an experience counter", "Nontoken artifacts you control are lands in addition to their other types"
+  (`AddTypes`, `ContinuousMods.types`, layer 4), "During your turn, ~ has hexproof" (statics with a whose-turn
+  condition), "Whenever you tap a creature for mana" (a triggered mana ability: Badgermole Cub with an earthbended
+  land), reflexive triggers (CR 603.12: "When you do, if …", their own targets chosen as they go on the stack:
+  Earthbender Ascension's quest counters), Transform (CR 701.27a, `PermanentInfo.face`) and delayed triggers about
+  their source only (CR 603.7, `GameState.delayed`: Aang, at the Crossroads), Bumi, Unleashed's extra combat in
+  which only land creatures can attack (`GameState.landAttackOnly`). Tests: `test/engine/corpus/owner-deck.test.ts`.
 
 Cards (data branch, 37 with Earthbend): fully automated Earthbend clauses on Earthbending Lesson, Badgermole Cub,
 Badgermole, Toph the Blind Bandit, Bumi Unleashed, Bumi Eclectic Earthbender, Earth Village Ruffians, Earthbending

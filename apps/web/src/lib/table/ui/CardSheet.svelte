@@ -61,7 +61,7 @@ async function playLand(): Promise<void> {
 					{#each casts as c (c.from + c.face)}
 						<div class="act">
 							<Button variant={c.castable ? "primary" : "secondary"} disabled={!c.castable || ctx.busy} onclick={() => ctx.startCast(c)}>
-								Cast {c.name}{c.from === "command" ? " from the command zone" : ""}
+								Cast {c.name}{c.from === "command" ? " from the command zone" : c.from === "exile" ? " from exile (airbended)" : ""}
 							</Button>
 							{#if c.cost}<span class="cost"><ManaCost cost={c.cost} /></span>{/if}
 							{#if c.castable && c.preview.length}
