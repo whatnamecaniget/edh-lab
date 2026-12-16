@@ -20,13 +20,21 @@ const unread = $derived(tab === "chat" ? 0 : Math.max(0, chat.length - seenChat)
 $effect(() => {
   if (tab === "chat") seenChat = chat.length;
 });
-/** Where the log has less room than its lines (the side column), it scrolls inside, newest line in view. */
+/**
+ * Where the log has less room than its lines (the side column), it scrolls inside. It follows the newest line
+ * only while the reader is at the bottom: someone who scrolled up to read is left where they are.
+ */
 let list = $state<HTMLOListElement>();
 let above = $state(false);
+let follow = true;
+$effect.pre(() => {
+  void lines;
+  if (list) follow = list.scrollHeight - list.scrollTop - list.clientHeight < 8;
+});
 $effect(() => {
   void lines;
   if (!list) return;
-  list.scrollTop = list.scrollHeight;
+  if (follow) list.scrollTop = list.scrollHeight;
   above = list.scrollTop > 2;
 });
 
@@ -124,7 +132,8 @@ async function send(e: SubmitEvent): Promise<void> {
 	.pane {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		grid-template-rows: minmax(0, 1fr);
+		/* Never less than about three lines of the list, however little room the column has left. */
+		grid-template-rows: minmax(4.2rem, 1fr);
 		grid-auto-rows: auto;
 		min-height: 0;
 		gap: var(--space-2);

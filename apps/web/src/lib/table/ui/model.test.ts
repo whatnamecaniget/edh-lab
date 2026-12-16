@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   type CardView,
   changedPT,
-  chunkRows,
+  chunkPiles,
   commanderDamageTaken,
   errorText,
   type GameView,
@@ -206,13 +206,25 @@ describe("battlefield rows", () => {
     expect(marked.front.map((p) => p.items.map((i) => i.card.id))).toEqual([[2], [3], [9], [4, 5], [6], [7]]);
   });
 
-  it("rows of piles: at most `max` in a row, balanced, never a lone last one", () => {
-    expect(chunkRows([1, 2, 3], 5)).toEqual([[1, 2, 3]]);
-    expect(chunkRows([1, 2, 3, 4, 5, 6, 7], 6)).toEqual([
-      [1, 2, 3, 4],
-      [5, 6, 7],
+  it("CR 303.4: rows keep a permanent and what is attached to it together", () => {
+    const pile = (key: string, host?: string) => ({ key, items: [], tapped: -1, ...(host ? { host } : {}) });
+    const keys = (rows: { key: string }[][]) => rows.map((r) => r.map((p) => p.key));
+    // Six tiles at four a row would be three and three: the Aura "x" stays with its host "c".
+    const six = [pile("a"), pile("b"), pile("c"), pile("x", "c"), pile("d"), pile("e")];
+    expect(keys(chunkPiles(six, 4))).toEqual([
+      ["a", "b", "c", "x"],
+      ["d", "e"],
     ]);
-    expect(chunkRows([], 4)).toEqual([]);
+    // Without attachments it is the balanced cut.
+    expect(keys(chunkPiles([pile("a"), pile("b"), pile("c"), pile("d"), pile("e")], 4))).toEqual([
+      ["a", "b", "c"],
+      ["d", "e"],
+    ]);
+    // A host with more attachments than a row holds still stays in one row.
+    const loaded = [pile("a"), pile("h"), pile("1", "h"), pile("2", "h"), pile("3", "h"), pile("b")];
+    expect(keys(chunkPiles(loaded, 3))).toEqual([["a"], ["h", "1", "2", "3"], ["b"]]);
+    expect(chunkPiles([], 4)).toEqual([]);
+    expect(keys(chunkPiles(six, 9))).toEqual([["a", "b", "c", "x", "d", "e"]]);
   });
 });
 

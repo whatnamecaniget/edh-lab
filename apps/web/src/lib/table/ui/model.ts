@@ -168,6 +168,8 @@ export interface Pile {
   items: Permanent[];
   /** In a pile of lands that mixes both: how many are tapped. -1: the pile is all like its first item. */
   tapped: number;
+  /** An attachment's tile: the key of the tile of what it is attached to (they stay in one row). */
+  host?: string;
 }
 
 /**
@@ -188,6 +190,7 @@ export function opponentRows(
             key: `id:${a.id}`,
             items: [{ card: a, attached: [] }],
             tapped: -1,
+            host: pile.key,
           }))
         : []),
     ]);
@@ -211,12 +214,39 @@ export function opponentRows(
   };
 }
 
-/** Cuts a row into as few rows as fit `max` each, balanced (seven at six a row is four and three). */
-export function chunkRows<T>(items: readonly T[], max: number): T[][] {
-  if (items.length === 0) return [];
-  const rows = Math.ceil(items.length / Math.max(1, max));
-  const per = Math.ceil(items.length / rows);
-  return Array.from({ length: rows }, (_, i) => items.slice(i * per, (i + 1) * per));
+/**
+ * Cuts tiles into as few rows as fit `max` each, about balanced, without parting a permanent from what is
+ * attached to it (CR 303.4, 301.5): a tile and the attachments that follow it always share a row, even when
+ * that makes the row longer than `max`.
+ */
+export function chunkPiles<T extends { key: string; host?: string }>(
+  piles: readonly T[],
+  max: number,
+): T[][] {
+  if (piles.length === 0) return [];
+  const groups: T[][] = [];
+  for (const p of piles) {
+    const last = groups.at(-1);
+    if (last && p.host !== undefined && last[0]?.key === p.host) last.push(p);
+    else groups.push([p]);
+  }
+  const fill = (limit: number): T[][] => {
+    const out: T[][] = [];
+    for (const g of groups) {
+      const row = out.at(-1);
+      if (row && row.length + g.length <= limit) row.push(...g);
+      else out.push([...g]);
+    }
+    return out;
+  };
+  const cap = Math.max(1, max);
+  const rows = Math.ceil(piles.length / cap);
+  // The most even cut that still needs no more rows than the tiles ask for.
+  for (let limit = Math.ceil(piles.length / rows); limit < cap; limit++) {
+    const out = fill(limit);
+    if (out.length <= rows) return out;
+  }
+  return fill(cap);
 }
 
 /* ---------- names ---------- */
