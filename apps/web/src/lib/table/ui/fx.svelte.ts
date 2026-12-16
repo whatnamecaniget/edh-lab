@@ -7,28 +7,31 @@ import { tick } from "svelte";
 import { cubicIn } from "svelte/easing";
 import type { TransitionConfig } from "svelte/transition";
 import { diffViews, type FxEvent } from "./fx";
-import { type GameView, type Located, shortName } from "./model";
+import { type CardView, type GameView, type Located, shortName } from "./model";
 
 type Enter = Extract<FxEvent, { kind: "enter" }>;
+type Leaving = { seat: number; owner: number; to: Located["zone"] | null };
 
 const visible = (el: Element | null | undefined): el is HTMLElement =>
   !!el && (el as HTMLElement).getClientRects().length > 0;
 
-/** The card's element on the board (a battlefield or hand tile, or its stack item). */
-export function cardElement(id: number): HTMLElement | null {
+const first = (selector: string): HTMLElement | null => {
   if (typeof document === "undefined") return null;
-  for (const el of document.querySelectorAll<HTMLElement>(`[data-card="${id}"], [data-spell="${id}"]`))
-    if (visible(el)) return el;
+  for (const el of document.querySelectorAll<HTMLElement>(selector)) if (visible(el)) return el;
   return null;
-}
+};
+
+/** The card's element on the board (a battlefield or hand tile, or its stack item). */
+export const cardElement = (id: number): HTMLElement | null =>
+  first(`[data-card="${id}"], [data-spell="${id}"]`);
 
 /** Where a seat is on the board: its medallion, or its summary chip while opponents are folded. */
-export function seatElement(seat: number): HTMLElement | null {
-  if (typeof document === "undefined") return null;
-  for (const el of document.querySelectorAll<HTMLElement>(`[data-seat-anchor="${seat}"]`))
-    if (visible(el)) return el;
-  return null;
-}
+export const seatElement = (seat: number): HTMLElement | null => first(`[data-seat-anchor="${seat}"]`);
+
+/** A seat's graveyard or exile pile on the board; its medallion when the pile has no button on screen. */
+export const zoneElement = (seat: number, zone: Located["zone"] | null): HTMLElement | null =>
+  (zone === "graveyard" || zone === "exile" ? first(`[data-zone-anchor="${zone}-${seat}"]`) : null) ??
+  seatElement(seat);
 
 export class Fx {
   /** The viewer has not asked for reduced motion. */
@@ -43,22 +46,55 @@ export class Fx {
   justOut = $state<number[]>([]);
   /** Goes up when cards have finished moving: the lines over the board are measured again. */
   settled = $state(0);
-  /** Permanents that are leaving the battlefield right now, and whose battlefield they leave. */
-  private leaving = new Map<number, { seat: number; to: Located["zone"] | null }>();
+  /** A card by id in the view on screen, and its picture: set by the board, for the card that flies. */
+  cardOf: (id: number) => CardView | undefined = () => undefined;
+  imageOf: (card: CardView) => string | undefined = () => undefined;
+  /** Permanents that are leaving the battlefield right now: whose battlefield, whose card, where to. */
+  private leaving = new Map<number, Leaving>();
   private n = 0;
+  private timers = new Set<ReturnType<typeof setTimeout>>();
+  private ghosts = new Set<HTMLElement>();
+  private query: MediaQueryList | null = null;
+  private gone = false;
+  private onQuery = (): void => {
+    this.motion = !!this.query?.matches;
+  };
 
   constructor() {
     if (typeof matchMedia !== "function") return;
-    const q = matchMedia("(prefers-reduced-motion: no-preference)");
-    this.motion = q.matches;
-    q.addEventListener("change", () => {
-      this.motion = q.matches;
-    });
+    this.query = matchMedia("(prefers-reduced-motion: no-preference)");
+    this.motion = this.query.matches;
+    this.query.addEventListener("change", this.onQuery);
+  }
+
+  /** The table is left: nothing more is shown, no timer runs on, nothing listens. */
+  dispose(): void {
+    this.gone = true;
+    this.query?.removeEventListener("change", this.onQuery);
+    this.query = null;
+    for (const t of this.timers) clearTimeout(t);
+    this.timers.clear();
+    for (const g of this.ghosts) g.remove();
+    this.ghosts.clear();
+    this.leaving.clear();
+    this.motion = false;
+    this.life = {};
+    this.damage = {};
+    this.banner = null;
+    this.justOut = [];
+  }
+
+  private later(fn: () => void, ms: number): void {
+    const t = setTimeout(() => {
+      this.timers.delete(t);
+      fn();
+    }, ms);
+    this.timers.add(t);
   }
 
   /** Called with the old and the new view just before the screen changes. */
   observe(prev: GameView | null, next: GameView): void {
-    if (!this.motion || typeof document === "undefined") return;
+    if (this.gone || !this.motion || typeof document === "undefined") return;
     const events = diffViews(prev, next);
     if (events.length === 0) return;
     const enters: { e: Enter; from: DOMRect | null }[] = [];
@@ -68,7 +104,7 @@ export class Fx {
         const id = ++this.n;
         this.life = { ...this.life, [e.seat]: { id, delta: e.delta } };
         // Gone once it has floated away: a medallion drawn later (another width, an opened seat) starts clean.
-        setTimeout(() => {
+        this.later(() => {
           if (this.life[e.seat]?.id !== id) return;
           const { [e.seat]: _, ...rest } = this.life;
           this.life = rest;
@@ -76,7 +112,7 @@ export class Fx {
       } else if (e.kind === "damage") {
         const id = ++this.n;
         this.damage = { ...this.damage, [e.card]: { id, amount: e.amount } };
-        setTimeout(() => {
+        this.later(() => {
           if (this.damage[e.card]?.id !== id) return;
           const { [e.card]: _, ...rest } = this.damage;
           this.damage = rest;
@@ -85,48 +121,94 @@ export class Fx {
         const id = ++this.n;
         const name = shortName(next.names[e.seat] ?? `Seat ${e.seat + 1}`);
         this.banner = { id, text: e.seat === next.you ? "Your turn" : `${name}'s turn` };
-        setTimeout(() => {
+        this.later(() => {
           if (this.banner?.id === id) this.banner = null;
-        }, 1500);
+        }, 1300);
       } else if (e.kind === "out") {
         this.justOut = [...this.justOut, e.seat];
-        setTimeout(() => {
+        this.later(() => {
           this.justOut = this.justOut.filter((s) => s !== e.seat);
         }, 1300);
       } else if (e.kind === "leave") {
-        this.leaving.set(e.card, { seat: e.seat, to: e.to });
+        this.leaving.set(e.card, { seat: e.seat, owner: e.owner, to: e.to });
         left.push(e.card);
       } else if (e.kind === "enter")
         enters.push({ e, from: e.from ? (cardElement(e.from.card)?.getBoundingClientRect() ?? null) : null });
     }
     // A whole board arriving at once (an undo, a reconnect) does not fly in card by card.
     if (enters.length > 0 && enters.length <= 12) void tick().then(() => this.fly(enters));
-    setTimeout(() => {
+    this.later(() => {
       for (const id of left) this.leaving.delete(id);
       this.settled += 1;
-    }, 520);
+    }, 620);
   }
 
-  /** First, last, invert, play: the new element starts where its card was and moves into place. */
+  /**
+   * A card travels from where it was (your hand card, or its player's medallion for a zone the viewer cannot
+   * see) to where it now is, on the battlefield or the stack; the real one appears as it lands.
+   */
   private fly(enters: { e: Enter; from: DOMRect | null }[]): void {
+    if (this.gone) return;
     for (const { e, from } of enters) {
       const el = cardElement(e.card);
       if (!el || typeof el.animate !== "function") continue;
       const to = el.getBoundingClientRect();
       const src = from ?? seatElement(e.seat)?.getBoundingClientRect() ?? null;
       if (!src || to.width === 0) continue;
-      const dx = src.left + src.width / 2 - (to.left + to.width / 2);
-      const dy = src.top + src.height / 2 - (to.top + to.height / 2);
-      const scale = from ? Math.max(0.35, Math.min(1.6, src.width / to.width)) : 0.4;
-      el.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${scale})`, opacity: from ? 1 : 0 }, {}], {
-        duration: 380,
-        easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
-      });
+      const card = this.cardOf(e.card);
+      // The flying card is drawn at a size that reads on the way, and shrinks onto its place.
+      const w = Math.max(64, Math.min(132, Math.max(to.width, from ? src.width : 0)));
+      const h = w * 1.3934;
+      const cx = to.left + to.width / 2;
+      const cy = to.top + to.height / 2;
+      const dx = src.left + src.width / 2 - cx;
+      const dy = src.top + src.height / 2 - cy;
+      const start = from ? Math.min(1.4, src.width / w) : 0.45;
+      const end = Math.min(1, to.width / w);
+      const ghost = document.createElement("div");
+      ghost.dataset.testid = "fx-ghost";
+      ghost.dataset.fly = String(e.card);
+      ghost.setAttribute("aria-hidden", "true");
+      ghost.style.cssText = `position:fixed;left:${cx - w / 2}px;top:${cy - h / 2}px;width:${w}px;height:${h}px;z-index:70;pointer-events:none;overflow:hidden;border-radius:4.75%/3.4%;background:radial-gradient(circle at 50% 50%,#6b4b2a,#2b1a0e 70%);border:2px solid #160d06;box-shadow:0 10px 24px -8px rgb(0 0 0 / 0.75);opacity:0;will-change:transform,opacity;`;
+      const src0 = card ? this.imageOf(card) : undefined;
+      if (src0) {
+        const img = document.createElement("img");
+        img.alt = "";
+        img.src = src0;
+        img.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover;";
+        img.onerror = () => img.remove();
+        ghost.append(img);
+      }
+      document.body.append(ghost);
+      this.ghosts.add(ghost);
+      const duration = 520;
+      const flight = ghost.animate(
+        [
+          { transform: `translate(${dx}px, ${dy}px) scale(${start})`, opacity: from ? 1 : 0 },
+          { opacity: 1, offset: 0.18 },
+          {
+            transform: `translate(${dx * 0.28}px, ${dy * 0.28 - 14}px) scale(${(start + end) / 2 + 0.08})`,
+            opacity: 1,
+            offset: 0.62,
+          },
+          { transform: `translate(0px, 0px) scale(${end})`, opacity: 1, offset: 0.92 },
+          { transform: `translate(0px, 0px) scale(${end})`, opacity: 0 },
+        ],
+        { duration, easing: "cubic-bezier(0.3, 0.1, 0.2, 1)" },
+      );
+      const done = (): void => {
+        ghost.remove();
+        this.ghosts.delete(ghost);
+      };
+      flight.onfinish = done;
+      flight.oncancel = done;
+      // The card itself shows as the flying one lands.
+      el.animate([{ opacity: 0 }, { opacity: 0, offset: 0.8 }, { opacity: 1 }], { duration });
     }
   }
 
   /** Where a permanent that is leaving goes, or undefined when it is not leaving (its tile was only redrawn). */
-  leavingOf(ids: readonly number[]): { seat: number; to: Located["zone"] | null } | undefined {
+  leavingOf(ids: readonly number[]): Leaving | undefined {
     for (const id of ids) {
       const l = this.leaving.get(id);
       if (l) return l;
@@ -135,26 +217,29 @@ export class Fx {
   }
 }
 
-/** Out transition of a permanent's tile: it shrinks and fades toward its seat's nameplate (the graveyard). */
+/**
+ * Out transition of a permanent's tile: it shrinks and fades toward where it goes, its owner's graveyard or
+ * exile pile (CR 400.3), or the owner's medallion for a hand or a library.
+ */
 export function depart(node: Element, { fx, ids }: { fx: Fx; ids: readonly number[] }): TransitionConfig {
   const gone = fx.motion ? fx.leavingOf(ids) : undefined;
   if (!gone) return { duration: 0 };
   const r = node.getBoundingClientRect();
-  const a = seatElement(gone.seat)?.getBoundingClientRect();
+  const a = zoneElement(gone.owner, gone.to)?.getBoundingClientRect();
   let dx = 0;
   let dy = 0;
   if (a) {
     const vx = a.left + a.width / 2 - (r.left + r.width / 2);
     const vy = a.top + a.height / 2 - (r.top + r.height / 2);
     const len = Math.hypot(vx, vy) || 1;
-    const step = Math.min(len * 0.5, 90);
+    const step = Math.min(len * 0.6, 120);
     dx = (vx / len) * step;
     dy = (vy / len) * step;
   }
   return {
-    duration: 340,
+    duration: 380,
     easing: cubicIn,
-    css: (t, u) => `transform: translate(${dx * u}px, ${dy * u}px) scale(${1 - 0.35 * u}); opacity: ${t};`,
+    css: (t, u) => `transform: translate(${dx * u}px, ${dy * u}px) scale(${1 - 0.4 * u}); opacity: ${t};`,
   };
 }
 

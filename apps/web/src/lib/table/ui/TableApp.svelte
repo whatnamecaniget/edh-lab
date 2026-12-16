@@ -175,6 +175,7 @@ async function leave(forget = true): Promise<void> {
   const current = client;
   off?.();
   off = null;
+  ctx?.dispose();
   client = null;
   cs = null;
   ctx = null;

@@ -12,6 +12,7 @@ import {
   type CardLookup,
   type CardView,
   type CastHint,
+  cardImageSrc,
   cardsById,
   castsByCard,
   errorText,
@@ -104,6 +105,13 @@ export class BoardCtx {
   constructor(client: TableClient, cards: CardLookup) {
     this.client = client;
     this.cards = cards;
+    this.fx.cardOf = (id) => this.byId.get(id)?.card;
+    this.fx.imageOf = (card) => cardImageSrc(card, this.infoOf(card));
+  }
+
+  /** The table is left: the board's motion stops (timers, listeners). */
+  dispose(): void {
+    this.fx.dispose();
   }
 
   /** A new view from the host: keep what the player was building only while it still makes sense. */
