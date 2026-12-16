@@ -12,7 +12,7 @@ manual window with the card text, and what parsed before and after it still runs
 
 | Step   | File               | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ------ | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| plan   | runtime-effects.ts | Spell: the face's `Spell` ability. Activated / loyalty: the engine's ability (index) matched to the parsed `Activated` by text. Trigger: the parsed ability carried in `StackDetail.data`. Nothing parsed, or wholly Manual: `kit.defaultResolve` (manual window). Permanent spells: `kit.enterBattlefield` + "enters with N counters" (CR 614.1c).                                                                                                                                                                                                                                                                                                                                                 |
+| plan   | runtime-effects.ts | Spell: the face's `Spell` ability. Activated / loyalty: the engine's ability (index) matched to the parsed `Activated` by text. Trigger: the parsed ability carried in `StackDetail.data`. Nothing parsed, or wholly Manual: `kit.defaultResolve` (manual window). Permanent spells: `kit.enterBattlefield` (the engine applies the permanent's entering replacements, T-183a below).                                                                                                                                                                                                                                                                                                               |
 | world  | effects/world.ts   | Engine state → `EffectWorld`: every card in every zone, ids = table ids, players `p0`…, spells on the stack, marked damage, combat, durations, monarch; continuous P/T and keywords folded into base values.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | run    | rules/effects      | `resolveAbility` (intervening "if" re-checked, CR 603.4) / `resolveDecision`. Context: targets per slot (`t0` → slot 0, `t1@p2` → slot 1), X, kicker, modes, trigger object/player, event amount, source LKI (CR 603.10a), seeded shuffles.                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | commit | effects/commit.ts  | Zone changes → T-141 moves (new id per CR 400.7; the interpreter's `base#n` ids are mapped to table ids), tokens → table tokens with card data (Treasure etc. stay predefined), Doubling Season-style doublers (CR 614.1a), taps, counters, damage (as damage counters the engine folds in), deathtouch, attachments, control, life, poison/energy, empty-library draws, mana into the pool, library order (scry, shuffles, put on top/bottom). The owner looks at a library the effect changes only within the step (T-141 moves only visible cards); looks renumber libraries, so cards are followed by position. Then `kit.fire`: enters, leaves (with the whole batch for look-back) and draws. |
@@ -292,6 +292,73 @@ Kyoshi (chapters; the Island part by hand), Earthbender Ascension, Toph the Firs
 Three Trials (modes up to X), Fatal Fissure (delayed), and the exhaust abilities (Rebellious Captives, Bitter
 Work). Tests: `test/engine/corpus/earthbend.test.ts` (25 scenarios through `submit()`, real cards).
 
+## Entering replacements (T-183a, CR 614.1c-d, 614.12)
+
+Code: `engine/entering.ts`, called from `afterEntering` (a land played, a permanent spell resolving) and from
+`kit.entering` in `effects/commit.ts` (a permanent an effect puts onto the battlefield: Nature's Lore fetching a
+shockland asks for the 2 life; Farseek's "put it onto the battlefield tapped" asks nothing). The permanent's own
+parsed replacements are applied as it enters, with no manual window; a prompt only for a real choice:
+
+- **Conditions** are checked against the game as it was before the permanent entered (CR 614.12): the entering
+  object is left out of the battlefield, so "two or fewer other lands" and "a basic land" never count it.
+  `EntersTapped.unless` / `.when` ("If you control two or more other lands, this land enters tapped"); new
+  conditions `AnyPlayerLifeAtMost`, `StartingPlayer`, `YourTurnNumberAtMost`, `All` (EffectWorld gets
+  `startingPlayer` and `turnsTaken` from the turn state).
+- **Prompts** (engine `effect` decisions with `entering` set; answered in `submit.ts` by `answerEntering`, not by
+  the runtime; they don't keep a resolving spell waiting): `pay` for "you may pay 2 (3) life" (no prompt when the
+  player's life is below the payment, CR 119.4), `choose` among matching hand cards for "you may reveal a Forest or
+  Island card" (no prompt when none matches, or when "or you control a Dragon" / behold already holds, CR 701.4a),
+  `modes` for "choose a color / creature type / card type / basic land type / player / opponent" (recorded in
+  `PermanentInfo.chosen`, read by the interpreter as `WObject.chosen` and by mana payment as the source's
+  `chosenColour`; creature types: the game's own first, then every other, CR 205.3m). Choices are asked first,
+  then the tapped choice, which is skipped once the permanent entered tapped anyway.
+- The permanent's **"enters" event waits** for the last answer (`EnteringMark.held`), so "enters tapped" (Amulet
+  of Vigor, Tiller Engine: new `EntersBattlefield.tapped` trigger) and "enters untapped" triggers see the result.
+- **Counters** ("enters [tapped] with N counters", "If ~ was kicked, it enters with …", counts and X) are put by the
+  engine for every runtime, with doublers (CR 614.1c, 122.6) and the `counters` event; the effects runtime no
+  longer adds them itself.
+- **Other permanents' `OthersEnterTapped`** ("Creatures your opponents control enter tapped": Authority of the
+  Consuls, Blind Obedience, Thalia, Heretic Cathar, Archon of Emeria, Frozen Aether; lists with `or`) tap it as
+  it enters; the safety net no longer treats them as unapplied.
+- What stays by hand (one "enter" manual window with just that text): a condition the reader can't judge, any
+  entering line the parser left Manual, copies and control changes (as before). A face with no parsed entering
+  replacement keeps the old reading (`cards.ts entersTapped` / `entersWithChoice`).
+
+Shapes on the data branch (cards.v2.json.gz of 2026-12-16; faces; every land of each shape is played in
+`test/engine/corpus/entering.test.ts`, 231 scenarios):
+
+| Shape                                                                                                                                 | Faces (lands) | Engine                    |
+| ------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ------------------------- |
+| "~ enters tapped" (taplands, guildgates, Triomes)                                                                                     | 586 (475)     | tapped                    |
+| check lands "unless you control a Plains or an Island" (basic land types)                                                             | 25 (25)       | condition                 |
+| fast lands "two or fewer other lands"                                                                                                 | 11 (11)       | condition                 |
+| slow lands "two or more other lands"                                                                                                  | 15 (15)       | condition                 |
+| "If you control two or more other lands, ~ enters tapped" (creature lands)                                                            | 5 (5)         | condition                 |
+| battle lands "two or more basic lands"                                                                                                | 10 (10)       | condition                 |
+| "a basic land" (Ba Sing Se and the Avatar lands)                                                                                      | 5 (5)         | condition                 |
+| "three or more other Islands" (and the other basic types)                                                                             | 5 (5)         | condition                 |
+| "a planeswalker" (Annexes), "a legendary [green] creature", "a Mount or Vehicle", "an Equipment", "a white, blue, or black permanent" | 24 (24)       | condition                 |
+| bond lands "two or more opponents"                                                                                                    | 10 (10)       | condition                 |
+| "a player has 13 or less life"                                                                                                        | 10 (10)       | condition                 |
+| "your opponents control eight or more lands"                                                                                          | 8 (8)         | condition                 |
+| "If you were the starting player" (+ "during your first three turns"), Starting Town                                                  | 5 (5)         | condition                 |
+| "unless it's your turn" / "if it's not your turn" (flash creatures)                                                                   | 2 (0)         | condition                 |
+| shock lands and Zendikar Rising MDFCs "you may pay 2 (3) life"                                                                        | 26 (26)       | prompt (pay)              |
+| reveal lands "you may reveal a Forest or Island card"                                                                                 | 19 (19)       | prompt (choose) or tapped |
+| reveal or control / behold (Temple of the Dragon Queen, Fortified Beachhead, Theorist's Sanctum)                                      | 3 (3)         | condition, else prompt    |
+| "enters tapped. As it enters, choose a color" (Thriving lands, Gates, Coldsteel Heart)                                                | 23 (22)       | tapped + prompt (modes)   |
+| "As ~ enters, choose a creature type / color / player / card type / basic land type"                                                  | 122 (5)       | prompt (modes)            |
+| Multiversal Passage: a basic land type, then 2 life                                                                                   | 1 (1)         | two prompts               |
+| "enters tapped with N counters" (Vivid lands, depletion lands, stun counters)                                                         | 20 (10)       | tapped + counters         |
+| "enters with N counters" (number, X, counts), kicked                                                                                  | 300+          | counters                  |
+| "… your opponents control enter tapped" and "Creatures enter tapped"                                                                  | 13            | other permanents tapped   |
+
+Left by hand: Temple of Khonshu ("a Dimension": no such type in the data), Desert Cenote's "choose up to two
+colors from among cards in your hand", Fetching Garden ("if it was played from your hand"), Eye of Ojer Taq
+(craft), "if you cast it from your hand" (Myojins), "for each color of mana spent", "for each time it was
+kicked", raid / morbid / revolt counters (no turn record in the world yet), choosing a card name, a number or a
+word: 333 Manual entering lines on the data branch (386 before).
+
 ## Engine hooks added (all additive)
 
 - `types.ts`: decision kind `effect` (`EffectPrompt`), answer `{ effect: EffectAnswer }`, `StackDetail.data`,
@@ -305,6 +372,9 @@ Work). Tests: `test/engine/corpus/earthbend.test.ts` (25 scenarios through `subm
 - `actions.ts`: `payMana`; cost modifiers and flash grants in `castable`. `cards.ts` `modsOf`; `combat.ts`,
   `sba.ts`, `targets.ts` add `mods` P/T (and granted combat keywords).
 - `intents.ts`: the `effect` answer; `bots/random.ts`, `bots/basic.ts`: answers to effect prompts.
+- T-183a: `Decision` (effect) `entering?: EnteringMark`; `PermanentInfo.chosen`; `RuntimeKit.entering`;
+  `afterEntering` returns whether the "enters" event is held; `Committed.decisions`; effect answers accept mode
+  indexes up to 499 (creature types).
 - Fix in `rules/effects/interpret.ts`: `PutIntoLibrary` aliased `memo.previous` with the list it was moving and
   looped forever (Sensei's Divining Top); found by the fuzz harness.
 

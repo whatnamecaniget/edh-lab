@@ -132,6 +132,10 @@ export interface EffectWorld {
   readonly combatDamagePrevented?: boolean;
   /** This turn's history for "this turn" conditions (the engine keeps it). */
   readonly turn?: TurnRecord;
+  /** T-183a, CR 103.1: the player who took the game's first turn (absent: unknown, a person judges). */
+  readonly startingPlayer?: string;
+  /** T-183a: turns each player has begun, the current one included (absent: unknown). */
+  readonly turnsTaken?: Readonly<Record<string, number>>;
 }
 
 /** What the controller chose when the spell or ability was put on the stack. */

@@ -31,7 +31,7 @@ describe("engine fuzz with the effect runtime", () => {
     const ends: Record<string, number> = {};
     for (const g of stats) ends[g.end] = (ends[g.end] ?? 0) + 1;
     console.log(
-      `effects fuzz: games ${stats.length}, steps ${sum((g) => g.steps)}, turns avg ${(sum((g) => g.turns) / stats.length).toFixed(1)}, refusals ${sum((g) => g.refusals)}\nresolutions ${res}: automated ${res - manual} (${((100 * (res - manual)) / Math.max(1, res)).toFixed(1)}%), manual ${manual} (${((100 * manual) / Math.max(1, res)).toFixed(1)}%)\nends ${JSON.stringify(ends)}`,
+      `effects fuzz: games ${stats.length}, steps ${sum((g) => g.steps)}, turns avg ${(sum((g) => g.turns) / stats.length).toFixed(1)}, refusals ${sum((g) => g.refusals)}\nresolutions ${res}: automated ${res - manual} (${((100 * (res - manual)) / Math.max(1, res)).toFixed(1)}%), manual ${manual} (${((100 * manual) / Math.max(1, res)).toFixed(1)}%)\nentering: manual windows ${sum((g) => g.enterWindows)}, prompts ${sum((g) => g.enterPrompts)} (T-183a)\nends ${JSON.stringify(ends)}`,
     );
   });
 });

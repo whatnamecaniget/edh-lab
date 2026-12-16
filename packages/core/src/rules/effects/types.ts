@@ -236,6 +236,17 @@ export type Condition =
   | { readonly kind: "XAtLeast"; readonly value: number }
   /** "there are four or more card types among cards in your graveyard" (delirium, CR 207.2c). */
   | { readonly kind: "CardTypesInGraveyardAtLeast"; readonly value: number }
+  /** T-183a: "a player has 13 or less life" (any player still in the game, you included; CR 800.4a). */
+  | { readonly kind: "AnyPlayerLifeAtMost"; readonly value: number }
+  /** T-183a, CR 103.1: "you were the starting player" (read from `EffectWorld.startingPlayer`). */
+  | { readonly kind: "StartingPlayer" }
+  /**
+   * T-183a: "it's your first, second, or third turn of the game": it's your turn and you have taken at most
+   * `value` turns, this one included (read from `EffectWorld.turnsTaken`).
+   */
+  | { readonly kind: "YourTurnNumberAtMost"; readonly value: number }
+  /** T-183a: every condition holds ("during your first three turns of the game … if you were the starting player"). */
+  | { readonly kind: "All"; readonly all: readonly Condition[] }
   | { readonly kind: "Manual"; readonly text: string };
 
 /** One part of a cost other than mana, tap and loyalty (CR 118, 602.1). */
@@ -582,7 +593,13 @@ export type Trigger =
    * CR 603.6a: enters the battlefield. Landfall is a land entering under your control. `untapped`: "When ~ enters
    * untapped" triggers only if it entered untapped.
    */
-  | { readonly kind: "EntersBattlefield"; readonly subject: TriggerSubject; readonly untapped?: boolean }
+  | {
+      readonly kind: "EntersBattlefield";
+      readonly subject: TriggerSubject;
+      readonly untapped?: boolean;
+      /** T-183a: "Whenever a permanent you control enters tapped" (Amulet of Vigor): only if it entered tapped. */
+      readonly tapped?: boolean;
+    }
   /** CR 700.4: "dies" means put into a graveyard from the battlefield. */
   | { readonly kind: "Dies"; readonly subject: TriggerSubject }
   /** CR 603.6c: leaves-the-battlefield abilities "look back in time" (CR 603.10a). */
@@ -799,17 +816,47 @@ export type StaticEffect =
   | { readonly kind: "Manual"; readonly text: string };
 
 export type Replacement =
-  /** CR 614.1c: "[this] enters tapped [unless …]"; `unlessPay`: "As ~ enters, you may pay 2 life. If you don't, it enters tapped." */
-  | { readonly kind: "EntersTapped"; readonly unless?: Condition; readonly unlessPay?: Cost }
+  /**
+   * CR 614.1c: "[this] enters tapped [unless …]"; `unlessPay`: "As ~ enters, you may pay 2 life. If you don't, it
+   * enters tapped."; `when` (T-183a): "If you control two or more other lands, this land enters tapped." / "This
+   * creature enters tapped if it's not your turn." The engine checks a condition as the permanent enters, before
+   * it is on the battlefield (CR 614.12).
+   */
+  | {
+      readonly kind: "EntersTapped";
+      readonly unless?: Condition;
+      readonly unlessPay?: Cost;
+      readonly when?: Condition;
+    }
   /** CR 614.1c / 122.6: "[this] enters with N [kind] counters on it". */
-  | { readonly kind: "EntersWithCounters"; readonly counter: string; readonly amount: Amount }
+  | {
+      readonly kind: "EntersWithCounters";
+      readonly counter: string;
+      readonly amount: Amount;
+      /** T-183a: "If ~ was kicked, it enters with …", "… if you attacked this turn" (checked as it enters). */
+      readonly condition?: Condition;
+    }
   /**
    * CR 614.12, 614.1c: "As ~ enters, you may reveal a Forest or Island card from your hand. If you don't, ~ enters
    * tapped." The land enters tapped unless its controller reveals a card matching `reveal`.
    */
-  | { readonly kind: "EntersTappedUnlessReveal"; readonly reveal: Filter }
+  | {
+      readonly kind: "EntersTappedUnlessReveal";
+      readonly reveal: Filter;
+      /**
+       * T-183a: "… unless you revealed a Dragon card this way or you control a Dragon" (Temple of the Dragon
+       * Queen), or behold (CR 701.4a: choose a permanent you control with that quality or reveal a card from
+       * your hand): controlling a match is enough, no reveal is asked.
+       */
+      readonly orControl?: Filter;
+    }
   /** CR 614.1c (Authority of the Consuls): permanents matching `filter` (other players') enter tapped. */
-  | { readonly kind: "OthersEnterTapped"; readonly filter: Filter }
+  | {
+      readonly kind: "OthersEnterTapped";
+      readonly filter: Filter;
+      /** T-183a: more kinds in the list ("Creatures and nonbasic lands your opponents control"): any matches. */
+      readonly or?: readonly Filter[];
+    }
   /**
    * CR 614.12, 614.1c: "As ~ enters, choose a color / creature type / player …". The engine asks the controller
    * as the permanent enters and stores the answer in `WObject.chosen`; `options` lists the allowed answers when

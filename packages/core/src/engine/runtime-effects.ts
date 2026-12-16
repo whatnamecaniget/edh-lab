@@ -734,7 +734,8 @@ function step(
     state = gained.state;
     events.push(...gained.events);
   }
-  const decisions: DecisionDraft[] = [];
+  // T-183a: the entering prompts of permanents it put onto the battlefield (a fetched shockland's 2 life).
+  const decisions: DecisionDraft[] = [...done.decisions];
   state = dropCopies(state, d, r0.events, events);
   for (const [i, phases] of acts.phases.entries()) {
     if (!state.turn) break;
@@ -1132,54 +1133,12 @@ function counterAbility(g: GameState, d: StackDetail, kit: RuntimeKit): Resoluti
   return { state, decisions: [], events };
 }
 
-/** A permanent spell enters (engine), then its "enters with counters" replacements (CR 614.1c, 122.6). */
+/**
+ * A permanent spell enters (engine). T-183a: its own entering replacements ("enters with counters", "enters
+ * tapped unless …", the choices) are applied by the engine as it enters (entering.ts, CR 614.1c, 614.12).
+ */
 function enterWithReplacements(state: GameState, d: StackDetail, kit: RuntimeKit): Resolution {
-  const r = kit.enterBattlefield(state, d);
-  const card = Object.hasOwn(state.cards, d.oracleId) ? state.cards[d.oracleId] : undefined;
-  if (!card) return r;
-  const reps = parsedAbilities(card, d.face).filter((a) => a.kind === "Replacement");
-  const counters = reps.flatMap((a) =>
-    a.kind === "Replacement" && a.replacement.kind === "EntersWithCounters" ? [a.replacement] : [],
-  );
-  if (counters.length === 0 || counters.length !== reps.length) return r;
-  const id = r.state.table.players[d.controller]?.zones.battlefield.at(-1)?.id;
-  if (id === undefined || locate(r.state.table, id)?.card.face.oracleId !== d.oracleId) return r;
-  let g = r.state;
-  // An unapplied counter replacement (Primal Vigor) leaves the "enters with" window to the players.
-  if (hazards(g, new Set(["counters"]), new Set()).length > 0) return r;
-  const w = locate(g.table, id);
-  if (!w) return r;
-  const world = toWorld(g);
-  const obj = world.objects[String(id)];
-  if (!obj) return r;
-  for (const rep of counters) {
-    const n = typeof rep.amount === "number" ? rep.amount : rep.amount.kind === "X" ? d.x : null;
-    if (n === null) return r;
-    // CR 614.1c, 122.6: entering with counters is counters being put on it: doublers apply (Hardened Scales).
-    const f = counterMod(g, world, obj, rep.counter);
-    if (f.mixed) return r;
-    const total = n > 0 ? n * f.factor + f.plus : 0;
-    if (total > 0) {
-      g = safeTable(
-        kit,
-        g,
-        { type: "counter", target: { card: id }, kind: rep.counter, delta: total },
-        d.controller,
-      );
-      // CR 122.6: entering with counters is counters being put on it (T-182a).
-      g = kit.fire(g, { kind: "counters", card: id, counter: rep.counter, amount: total });
-    }
-  }
-  return {
-    state: g,
-    decisions: r.decisions.filter(
-      (x) => !(x.kind === "manual" && x.reason === "enter" && /enters with/i.test(x.text)),
-    ),
-    events: [
-      ...r.events,
-      { kind: "enters", text: `${d.name} enters with counters.`, seat: d.controller, cr: "614.1c" },
-    ],
-  };
+  return kit.enterBattlefield(state, d);
 }
 
 function answerPending(

@@ -1,6 +1,6 @@
 # Rules coverage and trigger audit (T-196a)
 
-Generated 2026-12-16 by `pnpm --filter @edh-lab/core audit:cards` from the data branch (35,132 cards, 32,654 Commander-legal, EDHREC lists built 2026-12-15), in 180 s. Summary only: the full lists (coverage.json, audit.json) are published on the data branch under `audit/` by the nightly workflow. Do not edit by hand.
+Generated 2026-12-16 by `pnpm --filter @edh-lab/core audit:cards` from the data branch (35,132 cards, 32,654 Commander-legal, EDHREC lists built 2026-12-15), in 181 s. Summary only: the full lists (coverage.json, audit.json) are published on the data branch under `audit/` by the nightly workflow. Do not edit by hand.
 
 ## 1. Parser coverage (Commander-legal cards)
 
@@ -8,33 +8,33 @@ Generated 2026-12-16 by `pnpm --filter @edh-lab/core audit:cards` from the data 
 | -------------------- | -----: | -------------: | ----: |
 | top 100              |    100 |             87 |   87% |
 | top 500              |    500 |            398 | 79.6% |
-| top 1,000            |  1,000 |            731 | 73.1% |
-| top 3,000            |  3,000 |          1,739 |   58% |
-| top 10,000           | 10,000 |          4,366 | 43.7% |
-| all                  | 32,654 |         14,982 | 45.9% |
+| top 1,000            |  1,000 |            732 | 73.2% |
+| top 3,000            |  3,000 |          1,743 | 58.1% |
+| top 10,000           | 10,000 |          4,392 | 43.9% |
+| all                  | 32,654 |         15,046 | 46.1% |
 
 Weighted by play (estimated decks: EDHREC's 500 most-played commanders, decks times inclusion): **65.9%** of card slots are cards with no Manual part. Parse failures: 0.
 
 | Ability kind | Abilities | With a Manual part | Fully parsed |
 | ------------ | --------: | -----------------: | -----------: |
 | Keyword      |    16,182 |                  0 |         100% |
-| Triggered    |    15,875 |              8,195 |        48.4% |
+| Triggered    |    15,875 |              8,193 |        48.4% |
 | Activated    |    10,643 |              3,412 |        67.9% |
 | Spell        |     8,387 |              4,289 |        48.9% |
-| Static       |     8,336 |              4,845 |        41.9% |
-| Replacement  |     1,788 |                550 |        69.2% |
+| Static       |     8,278 |              4,784 |        42.2% |
+| Replacement  |     1,870 |                505 |          73% |
 
 ## 2. How triggered abilities reach the runtime (Commander-legal)
 
 | Route                                                                            | Abilities |  Cards | Estimated decks |
 | -------------------------------------------------------------------------------- | --------: | -----: | --------------: |
-| event: parsed, triggered from an engine event                                    |    12,268 | 11,140 |     119,174,715 |
-| **words: condition not parsed, matched by its words (can ask the wrong player)** |     2,448 |  2,358 |      16,611,291 |
+| event: parsed, triggered from an engine event                                    |    12,270 | 11,142 |     119,261,637 |
+| **words: condition not parsed, matched by its words (can ask the wrong player)** |     2,446 |  2,356 |      16,524,369 |
 | reminder: parsed, no engine event, a reminder when an event plausibly fits       |       252 |    249 |       2,980,326 |
 | never: parsed, the runtime never triggers it                                     |       288 |    280 |       3,812,760 |
 | engine: Saga chapters (lore counters)                                            |       619 |    237 |       2,341,089 |
 
-### Most played cards with a word-matched trigger (top 40 of 2,448 abilities)
+### Most played cards with a word-matched trigger (top 40 of 2,446 abilities)
 
 | Card                               | Rank | Trigger                                                                                                                                                |
 | ---------------------------------- | ---: | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -63,7 +63,6 @@ Weighted by play (estimated decks: EDHREC's 500 most-played commanders, decks ti
 | All Will Be One                    | 1375 | Whenever you put one or more counters on a permanent or player, ~ deals that much damage to target opponent, creature an opponent controls, or planesw |
 | Midnight Clock                     |  677 | When the twelfth hour counter is put on ~, shuffle your hand and graveyard into your library, then draw seven cards. Exile ~.                          |
 | Up the Beanstalk                   | 1163 | When ~ enters and whenever you cast a spell with mana value 5 or greater, draw a card.                                                                 |
-| Amulet of Vigor                    | 1250 | Whenever a permanent you control enters tapped, untap it.                                                                                              |
 | Teval's Judgment                   | 1657 | Whenever one or more cards leave your graveyard, choose one that hasn't been chosen this turn — • Draw a card. • Create a Treasure token. • Create a 2 |
 | Kinnan, Bonder Prodigy             | 1370 | Whenever you tap a nonland permanent for mana, add one mana of any type that permanent produced.                                                       |
 | Colossal Grave-Reaver              | 1796 | Whenever one or more creature cards are put into your graveyard from your library, put one of them onto the battlefield.                               |
@@ -78,6 +77,7 @@ Weighted by play (estimated decks: EDHREC's 500 most-played commanders, decks ti
 | Full Throttle                      | 1260 | At the beginning of each combat this turn, untap all creatures that attacked this turn.                                                                |
 | Valgavoth, Harrower of Souls       | 2380 | Whenever an opponent loses life for the first time during each of their turns, put a +1/+1 counter on ~ and draw a card.                               |
 | Edgar Markov                       | 3213 | Whenever you cast another Vampire spell, if Edgar is in the command zone or on the battlefield, create a 1/1 black Vampire creature token.             |
+| Edgar Markov                       | 3213 | Whenever Edgar attacks, put a +1/+1 counter on each Vampire you control.                                                                               |
 
 ### Most played cards with a trigger that never triggers or only reminds (top 25)
 
@@ -279,4 +279,4 @@ The nightly run fails when a card has a finding of a class it isn't filed under 
 | anthem-wrong-player                           |           0 |
 | anthem-not-applied                            |           0 |
 | claims-triggers-wrong                         |           0 |
-| word-matched fallback (Commander-legal cards) |        2358 |
+| word-matched fallback (Commander-legal cards) |        2356 |

@@ -4,6 +4,7 @@
  * targets from the targeting module, then onto the stack.
  */
 import type { CompactCard } from "../card.ts";
+import type { Colour } from "../colour.ts";
 import { normaliseColours } from "../colour.ts";
 import * as mana from "../rules/mana/index.ts";
 import type { TargetSpec } from "../rules/targeting/index.ts";
@@ -118,8 +119,15 @@ export function manaSources(g: GameState, seat: number): mana.ManaSourceState[] 
     const profile = profileOf(g, card);
     if (!profile || profile.abilities.length === 0) continue;
     const sick = isCreature(g, card) && summoningSick(g, card) && !hasHaste(g, card);
+    // T-183a: the colour chosen as it entered ("Add one mana of the chosen color", CR 614.12).
+    const chosen = info(g, card.id)?.chosen?.colour;
     out.push(
-      mana.manaSourceState(String(card.id), profile, { tapped: card.tapped, sick, counters: card.counters }),
+      mana.manaSourceState(String(card.id), profile, {
+        tapped: card.tapped,
+        sick,
+        counters: card.counters,
+        ...(chosen ? { chosenColour: chosen as Colour } : {}),
+      }),
     );
   }
   return out;
@@ -326,9 +334,10 @@ export function playLand(c: Ctx, seat: number, intent: LandIntent): void {
     cr: "305.1",
   });
   const drafts: DecisionDraft[] = [];
-  afterEntering(c, newId, seat, face, drafts);
+  const held = afterEntering(c, newId, seat, face, drafts, undefined, true);
   for (const d of drafts) addDecision(c, d);
-  fireTriggers(c, { kind: "enters", card: newId, controller: seat, land: true });
+  // T-183a: held back while an entering prompt is open; the last answer fires it (CR 614.12a).
+  if (!held) fireTriggers(c, { kind: "enters", card: newId, controller: seat, land: true });
 }
 
 // ------------------------------------------------------------------------------------ reflexive targets

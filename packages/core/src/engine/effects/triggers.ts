@@ -1157,6 +1157,7 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
         consider(src, { triggerObject: obj.id, triggerPlayer: obj.controller }, (t) =>
           t.kind === "EntersBattlefield" &&
           (!t.untapped || !w.card.tapped) &&
+          (!t.tapped || w.card.tapped) &&
           subjectFits(W(), t.subject, src, obj, src.card.id === event.card)
             ? 1
             : 0,

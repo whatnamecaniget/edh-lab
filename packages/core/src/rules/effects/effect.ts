@@ -434,6 +434,23 @@ export function parseCondition(text: string, ctx: ParseCtx): Condition {
     const n = parseNumber(m[1] as string);
     if (n !== undefined) return { kind: "OpponentsAtLeast", value: n };
   }
+  // T-183a: the conditions of lands that enter tapped (CR 614.1c).
+  m = /^an? player has (\w+) or less life$/.exec(t);
+  if (m) {
+    const n = parseNumber(m[1] as string);
+    if (n !== undefined) return { kind: "AnyPlayerLifeAtMost", value: n };
+  }
+  if (t === "you were the starting player") return { kind: "StartingPlayer" };
+  m =
+    /^it's your ((?:first|second|third|fourth|fifth)(?:,? (?:or )?(?:first|second|third|fourth|fifth))*) turn of the game$/.exec(
+      t,
+    );
+  if (m) {
+    const order = ["first", "second", "third", "fourth", "fifth"];
+    const said = (m[1] as string).split(/,? (?:or )?/).map((w) => order.indexOf(w) + 1);
+    // Only a run from the first turn ("first, second, or third") is "at most N".
+    if (said.every((n, i) => n === i + 1)) return { kind: "YourTurnNumberAtMost", value: said.length };
+  }
   void ctx;
   return { kind: "Manual", text: t };
 }

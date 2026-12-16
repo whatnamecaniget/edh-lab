@@ -139,6 +139,16 @@ function parseWhen(raw: string, ctx: ParseCtx): Trigger | null {
     ctx.it = { kind: "Self" };
     return { kind: "BecomesTapped", subject: SELF };
   }
+  // T-183a: "Whenever a permanent you control enters tapped" (Amulet of Vigor, Tiller Engine): CR 614.12, the
+  // entering replacements decide; entering tapped isn't becoming tapped (CR 603.2e).
+  m = /^(.+?) enters tapped$/.exec(cond);
+  if (m && m[1] !== "~") {
+    const subj = subject(m[1] as string, ctx);
+    if (subj !== null) {
+      ctx.it = { kind: "TriggerObject" };
+      return { kind: "EntersBattlefield", subject: subj, tapped: true };
+    }
+  }
   if (/^~ is put into a graveyard from anywhere$/.test(cond)) {
     ctx.it = { kind: "Self" };
     return { kind: "PutIntoGraveyard", subject: SELF };
