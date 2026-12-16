@@ -66,6 +66,19 @@ function covered(b: Board, ref: fx.Ref, source: TableCard, ctx: fx.EffectContext
   return [];
 }
 
+/** A characteristic-defining amount the engine can count over the battlefield; null otherwise (T-193). */
+function countAmount(b: Board, a: fx.Amount, ctx: fx.EffectContext): number | null {
+  if (typeof a === "number") return a;
+  const matching = (f: fx.Filter) =>
+    b.world.battlefield
+      .map((id) => b.world.objects[id] as fx.WObject)
+      .filter((o) => fx.matchesFilter(b.world, o, f, ctx));
+  if (a.kind === "Count" && a.filter.zone === "battlefield") return matching(a.filter).length;
+  if (a.kind === "CountersAmong" && a.filter.zone === "battlefield")
+    return matching(a.filter).reduce((n, o) => n + (o.counters[a.counter] ?? 0), 0);
+  return null;
+}
+
 /** A spell filter the engine can apply from card types alone, or null (left to the players). */
 function typeFilter(f: fx.Filter): Pick<CostModData, "types" | "anyTypes" | "notTypes" | "colours"> | null {
   const known = new Set(["zone", "types", "anyTypes", "notTypes", "text", "controller", "colours"]);
@@ -91,6 +104,8 @@ export function continuousMods(g: GameState): ContinuousMods | undefined {
   const keywords: Record<string, string[]> = {};
   const costs: CostModData[] = [];
   const flash: Omit<CostModData, "kind" | "mana">[] = [];
+  const types: Record<string, string[]> = {};
+  const active = g.turn?.turn.active;
   const add = (id: string, p: number, t: number, kws: readonly string[]) => {
     if (p !== 0 || t !== 0) {
       const cur = pt[id] ?? { power: 0, toughness: 0 };
@@ -101,7 +116,14 @@ export function continuousMods(g: GameState): ContinuousMods | undefined {
   };
   for (const card of b.cards) {
     for (const a of abilitiesOn(g, card)) {
-      if (a.kind !== "Static" || a.condition !== undefined) continue;
+      if (a.kind !== "Static") continue;
+      // T-193: "During your turn, ~ has hexproof" (Avatar Kyoshi): whose turn it is is known; other conditions
+      // stay with the players.
+      if (a.condition !== undefined) {
+        const c = a.condition.kind;
+        if (c !== "YourTurn" && c !== "NotYourTurn") continue;
+        if ((active === pid(card.controller)) !== (c === "YourTurn")) continue;
+      }
       const e = a.effect;
       const ctx: fx.EffectContext = { controller: pid(card.controller), source: String(card.id) };
       if (e.kind === "Anthem" && !e.goaded) {
@@ -121,6 +143,15 @@ export function continuousMods(g: GameState): ContinuousMods | undefined {
           ...f,
           source: card.face.name,
         });
+      } else if (e.kind === "AddTypes") {
+        // T-193, layer 4 (CR 613.1d): "Nontoken artifacts you control are lands in addition to their other types".
+        for (const id of covered(b, e.what, card, ctx))
+          types[id] = [...new Set([...(types[id] ?? []), ...e.types])];
+      } else if (e.kind === "CharacteristicPT" && e.power !== undefined && e.toughness === undefined) {
+        // T-193, layer 7a (CR 604.3): "~'s power is equal to the number of +1/+1 counters on lands you control".
+        const n = countAmount(b, e.power, ctx);
+        const printed = b.world.objects[String(card.id)]?.power ?? 0;
+        if (n !== null) add(String(card.id), n - printed, 0, []);
       } else if (e.kind === "CastAsThoughFlash") {
         const f = typeFilter(e.spells);
         if (f) flash.push({ seats: [card.controller], ...f, source: card.face.name });
@@ -170,8 +201,16 @@ export function continuousMods(g: GameState): ContinuousMods | undefined {
     Object.keys(keywords).length === 0 &&
     costs.length === 0 &&
     flash.length === 0 &&
+    Object.keys(types).length === 0 &&
     !prevent
   )
     return undefined;
-  return { pt, keywords, costs, flash, ...(prevent ? { preventCombatDamage: true } : {}) };
+  return {
+    pt,
+    keywords,
+    costs,
+    flash,
+    ...(Object.keys(types).length > 0 ? { types } : {}),
+    ...(prevent ? { preventCombatDamage: true } : {}),
+  };
 }

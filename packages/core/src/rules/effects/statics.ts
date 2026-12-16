@@ -242,6 +242,16 @@ function simple(text: string): StaticPart | null {
   if (text === "Your opponents can't gain life") return st({ kind: "CantGainLife", who: "opponents" });
   if (text === "~ attacks each combat if able")
     return st({ kind: "AttacksEachCombat", what: { kind: "Self" } });
+  // T-193, layer 4 (CR 613.1d): "Nontoken artifacts you control are lands in addition to their other types."
+  m = /^(.+) are (lands|artifacts|creatures|enchantments) in addition to their other types$/.exec(text);
+  if (m) {
+    const f = parseFilter((m[1] as string).charAt(0).toLowerCase() + (m[1] as string).slice(1));
+    const type = (
+      { lands: "Land", artifacts: "Artifact", creatures: "Creature", enchantments: "Enchantment" } as const
+    )[m[2] as "lands" | "artifacts" | "creatures" | "enchantments"];
+    if (f !== null && f.zone === "battlefield")
+      return st({ kind: "AddTypes", what: { kind: "All", filter: f }, types: [type] });
+  }
   m = /^Each land is an? (Plains|Island|Swamp|Mountain|Forest) in addition to its other land types$/.exec(
     text,
   );

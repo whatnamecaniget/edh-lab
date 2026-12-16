@@ -15,6 +15,7 @@
 import type { CompactCard } from "../card.ts";
 import * as fx from "../rules/effects/index.ts";
 import * as turn from "../rules/turn/index.ts";
+import { earthbendState, fireEarthbend } from "./animate.ts";
 import { overloadText, rewrittenCard } from "./cards.ts";
 import { isLiving, locate, pid, refuse, seatName, seatOf } from "./core.ts";
 import { commit, safeTable } from "./effects/commit.ts";
@@ -29,7 +30,16 @@ import {
   tokenMod,
 } from "./effects/replacements.ts";
 import { continuousMods } from "./effects/statics.ts";
-import { type MonarchData, norm, type TriggerData, triggerChecks, triggersFor } from "./effects/triggers.ts";
+import {
+  type MonarchData,
+  norm,
+  slotOf,
+  specsFor,
+  splitReflexives,
+  type TriggerData,
+  triggerChecks,
+  triggersFor,
+} from "./effects/triggers.ts";
 import { classLevelOf, parsedAbilities, stackUncounterable, toWorld } from "./effects/world.ts";
 import {
   type AbilityRuntime,
@@ -39,7 +49,7 @@ import {
   type Resolution,
   type RuntimeKit,
 } from "./runtime.ts";
-import type { GameState, StackDetail, TargetChoice } from "./types.ts";
+import type { DelayedTrigger, GameState, StackDetail, TargetChoice } from "./types.ts";
 
 interface Plan {
   readonly ability: fx.Ability;
@@ -194,7 +204,19 @@ function rawPlan(g: GameState, d: StackDetail): Plan | null {
     const td = d.data as TriggerData | undefined;
     if (td?.t172 !== 1) return null;
     const tcard = Object.hasOwn(g.cards, td.oracleId) ? g.cards[td.oracleId] : undefined;
-    const ability = tcard ? parsedAbilities(tcard, td.face)[td.ability] : undefined;
+    const parent = tcard ? parsedAbilities(tcard, td.face)[td.ability] : undefined;
+    // T-193, CR 603.12: a reflexive trigger resolves its own effect, with the targets chosen for it.
+    const ability: fx.Ability | undefined =
+      td.reflexive && tcard
+        ? {
+            kind: "Triggered",
+            trigger: { kind: "Manual", text: "when you do" },
+            effect: td.reflexive,
+            oncePerTurn: false,
+            text: d.text,
+            partial: false,
+          }
+        : parent;
     if (ability?.kind !== "Triggered") return null;
     const ctx: fx.EffectContext = {
       ...base,
@@ -290,8 +312,24 @@ function isWhollyManual(a: fx.Ability): boolean {
 
 interface EngineActs {
   readonly handled: Set<fx.Effect>;
+  /** T-193: lands earthbended (CR 701.66a), by table id. */
+  readonly earthbends: number[];
+  /** T-193: reflexive triggers to put on the stack (CR 603.12). */
+  readonly reflexives: fx.Effect[];
+  /** T-193: cards airbended (CR 701.65a), by world id in exile. */
+  readonly airbends: string[];
+  /** T-193: double-faced permanents to turn over (CR 701.27a), by table id. */
+  readonly transforms: number[];
+  /** T-193: delayed triggers about the source only (CR 603.7). */
+  readonly delayed: {
+    readonly step: "upkeep" | "end";
+    readonly whose: "next" | "yourNext";
+    readonly effect: fx.Effect;
+  }[];
   readonly copies: { readonly stack: string; readonly newTargets: boolean; readonly colours?: string }[];
   readonly phases: turn.PhaseKind[][];
+  /** T-193: per added combat phase, whether only land creatures can attack in it (Bumi, Unleashed). */
+  readonly landOnly: boolean[];
 }
 
 const COLOUR_LETTER: Readonly<Record<string, string>> = {
@@ -313,9 +351,53 @@ function engineActions(
   ctx: fx.EffectContext,
   text: string,
   cardText: string,
+  split: ReadonlySet<string>,
 ): EngineActs {
-  const out: EngineActs = { handled: new Set(), copies: [], phases: [] };
+  const out: EngineActs = {
+    handled: new Set(),
+    copies: [],
+    phases: [],
+    earthbends: [],
+    reflexives: [],
+    airbends: [],
+    transforms: [],
+    delayed: [],
+    landOnly: [],
+  };
   for (const a of actions) {
+    if (a.kind === "Transform") {
+      const ids = refIds(a.what, ctx);
+      if (ids?.every((id) => transformable(g, Number(id)))) {
+        out.transforms.push(...ids.map(Number));
+        out.handled.add(a);
+        continue;
+      }
+    }
+    if (a.kind === "Delayed" && (a.step === "Upkeep" || a.step === "End") && onlySelf(a.effect)) {
+      // CR 603.7: "transform ~ at the beginning of the next upkeep": the engine keeps it until that step.
+      out.delayed.push({ step: a.step === "Upkeep" ? "upkeep" : "end", whose: a.whose, effect: a.effect });
+      out.handled.add(a);
+      continue;
+    }
+    if (a.kind === "Airbend" && a.what.kind === "ObjectIds") {
+      out.airbends.push(...a.what.ids);
+      out.handled.add(a);
+      continue;
+    }
+    if (a.kind === "Reflexive" && split.has(JSON.stringify(a.effect))) {
+      // CR 603.12 (T-193): "When you do, …" is a triggered ability the engine puts on the stack (only the closed
+      // shapes of the whitelist in effects/triggers.ts; the others stay in the manual window).
+      out.reflexives.push(a.effect);
+      out.handled.add(a);
+      continue;
+    }
+    if (a.kind === "Earthbend" && a.what.kind === "ObjectIds") {
+      // CR 701.66a: the engine keeps the animation and the delayed trigger (T-193).
+      const ids = a.what.ids.map(Number).filter((id) => locate(g.table, id)?.zone === "battlefield");
+      out.earthbends.push(...ids);
+      out.handled.add(a);
+      continue;
+    }
     if (a.kind === "Copy" && a.object === "Spell" && a.what.kind === "Target") {
       const ids = ctx.targets?.[a.what.slot] ?? [];
       const found = ids.map((id) =>
@@ -346,6 +428,7 @@ function engineActions(
       // "After this main phase" only means something during a main phase.
       if (!m || (m[1] && turn.currentPhase(g.turn) !== "main")) continue;
       out.phases.push(m[2] ? ["combat", "main"] : ["combat"]);
+      out.landOnly.push(a.onlyLandCreatures === true);
       out.handled.add(a);
     }
   }
@@ -553,18 +636,99 @@ function step(
   // CR 717.2a: "Level N" is done by the engine (the runtime keeps the level), not in a manual window (T-182a).
   const levels = r0.actions.flatMap((a) => (a.kind === "GainClassLevel" ? [a.level] : []));
   // T-182b: copies of spells (CR 707.10) and additional combat phases (CR 500.8) are done by the engine too.
-  const acts = engineActions(g, r0.actions, ctx, meta.text, d.text);
+  const parents = r0.actions.some((a) => a.kind === "Reflexive") ? reflexiveParents(g, d) : null;
+  const split = parents ? splitReflexives(parents.card, parents.face, parents.abilities) : new Set<string>();
+  const acts = engineActions(g, r0.actions, ctx, meta.text, d.text, split);
+  if (
+    acts.reflexives.length > 0 &&
+    r0.actions.some((a) => a.kind !== "GainClassLevel" && a.kind !== "Reflexive" && !acts.handled.has(a))
+  ) {
+    // T-193: something else in this resolution is done by hand: the reflexive trigger goes to that window too.
+    for (const a of r0.actions) if (a.kind === "Reflexive") acts.handled.delete(a);
+    acts.reflexives.length = 0;
+  }
   const r: fx.EffectResult = {
     ...r0,
     world: hz.world,
     actions: r0.actions.filter((a) => a.kind !== "GainClassLevel" && !acts.handled.has(a)),
   };
-  const done = commit(g, kit, before, r, d.controller, ctx.source, {
+  // T-193, CR 701.66a: the earthbended lands are 0/0 land creatures with haste before their counters are put on
+  // them (counter replacements and "on a creature" triggers see a creature), with the delayed return trigger.
+  let animated = g;
+  for (const id of acts.earthbends) animated = earthbendState(animated, id, d.controller, meta.name);
+  const done = commit(animated, kit, before, r, d.controller, ctx.source, {
     reveal: meta.flags?.reveal === true,
     lastingControl: "ability" in meta ? lastingControl((meta as Plan).ability, ctx) : [],
   });
   let state = done.state;
   const events: EventDraft[] = done.lines.map((l) => ({ ...l, seat: l.seat ?? d.controller }));
+  for (const id of acts.transforms) {
+    const tr = transformState(state, id);
+    state = tr.state;
+    if (tr.line) events.push({ ...tr.line, seat: d.controller });
+  }
+  if (acts.delayed.length > 0) {
+    const td = d.from === "trigger" ? (d.data as TriggerData | undefined) : undefined;
+    const source = done.ids.get(ctx.source) ?? (/^\d+$/.test(ctx.source) ? Number(ctx.source) : d.card);
+    const add: DelayedTrigger[] = acts.delayed.map((x) => ({
+      step: x.step,
+      whose: x.whose,
+      controller: d.controller,
+      source,
+      name: `${d.name} (delayed)`,
+      text: meta.text,
+      oracleId: td?.oracleId ?? d.oracleId,
+      data: {
+        t172: 1,
+        oracleId: td?.oracleId ?? d.oracleId,
+        face: td?.face ?? d.face,
+        ability: td?.ability ?? -1,
+        reflexive: x.effect,
+      } satisfies TriggerData,
+    }));
+    state = { ...state, delayed: [...(state.delayed ?? []), ...add] };
+  }
+  if (acts.airbends.length > 0) {
+    // CR 701.65a: the owner of each exiled card may cast it for {2} while it stays exiled; 701.65b: "whenever you
+    // airbend" triggers.
+    const airbended: Record<string, number> = { ...(state.airbended ?? {}) };
+    for (const wid of acts.airbends) {
+      const tid = done.ids.get(wid);
+      const w = tid === undefined ? null : locate(state.table, tid);
+      if (w?.zone !== "exile" || tid === undefined) continue;
+      airbended[String(tid)] = w.card.owner;
+      events.push({
+        kind: "airbend",
+        text: `${w.card.face.name} is airbended: its owner may cast it from exile for {2}.`,
+        seat: d.controller,
+        cr: "701.65a",
+      });
+    }
+    state = { ...state, airbended };
+    state = kit.fire(state, { kind: "bend", player: d.controller, bend: "airbend" });
+  }
+  if (acts.reflexives.length > 0)
+    state = queueReflexives(
+      state,
+      kit,
+      d,
+      ctx,
+      { before, events: r0.events, ids: done.ids },
+      meta.text,
+      acts.reflexives,
+    );
+  for (const id of acts.earthbends) {
+    const w = locate(state.table, id);
+    if (w?.zone !== "battlefield") continue;
+    events.push({
+      kind: "earthbend",
+      text: `${w.card.face.name} becomes a 0/0 land creature with haste (earthbend).`,
+      seat: d.controller,
+      cr: "701.66a",
+    });
+    // CR 701.66b: "whenever you earthbend" triggers as the delayed trigger is created.
+    state = fireEarthbend(kit, state, d.controller);
+  }
   for (const level of levels) {
     const gained = gainLevel(state, kit, done.ids.get(ctx.source) ?? Number(ctx.source), level);
     state = gained.state;
@@ -572,9 +736,24 @@ function step(
   }
   const decisions: DecisionDraft[] = [];
   state = dropCopies(state, d, r0.events, events);
-  for (const phases of acts.phases) {
+  for (const [i, phases] of acts.phases.entries()) {
     if (!state.turn) break;
     state = { ...state, turn: turn.addExtraPhases(state.turn, phases) };
+    if (acts.landOnly[i]) {
+      // The added combat is the next one this turn (combats are counted as each begins).
+      const now = state.turn?.turn.number ?? 0;
+      const begun = state.combats?.turn === now ? state.combats.attacked.length : 0;
+      state = {
+        ...state,
+        landAttackOnly: [...(state.landAttackOnly ?? []), { turn: now, combat: begun + i }],
+      };
+      events.push({
+        kind: "phase",
+        text: "Only land creatures can attack during that combat phase.",
+        seat: d.controller,
+        cr: "508.1c",
+      });
+    }
     events.push({
       kind: "phase",
       text: `After this phase there is an additional combat phase${phases.length > 1 ? " followed by an additional main phase" : ""}.`,
@@ -670,6 +849,148 @@ function step(
   }
   state = writeData(state, { ...readData(state), pending });
   return { state, decisions, events };
+}
+
+/** T-193: the object ids a simple reference names now (Self, chosen ids, a target slot); null otherwise. */
+function refIds(ref: fx.Ref, ctx: fx.EffectContext): string[] | null {
+  if (ref.kind === "Self") return [ctx.source];
+  if (ref.kind === "ObjectIds") return [...ref.ids];
+  if (ref.kind === "Target") return [...(ctx.targets?.[ref.slot] ?? [])];
+  return null;
+}
+
+/** CR 701.27c: only a transforming double-faced permanent on the battlefield can transform. */
+function transformable(g: GameState, id: number): boolean {
+  const w = locate(g.table, id);
+  if (w?.zone !== "battlefield" || w.card.faceDown) return false;
+  const data = Object.hasOwn(g.cards, w.card.face.oracleId) ? g.cards[w.card.face.oracleId] : undefined;
+  return data !== undefined && /transform/.test(data.layout) && (data.faces?.length ?? 0) === 2;
+}
+
+/** CR 701.27a: turns a transforming double-faced permanent over (the same object, CR 711.8). */
+function transformState(g: GameState, id: number): { state: GameState; line: EventDraft | null } {
+  const key = String(id);
+  const rec = Object.hasOwn(g.permanents, key) ? g.permanents[key] : undefined;
+  const w = locate(g.table, id);
+  if (!rec || !w || !transformable(g, id)) return { state: g, line: null };
+  const face = rec.face === 0 ? 1 : 0;
+  const data = g.cards[w.card.face.oracleId];
+  const name = data?.faces?.[face]?.name ?? w.card.face.name;
+  return {
+    state: { ...g, permanents: { ...g.permanents, [key]: { ...rec, face } } },
+    line: { kind: "transform", text: `${w.card.face.name} transforms into ${name}.`, cr: "701.27a" },
+  };
+}
+
+/** A delayed effect that refers only to its source (and its controller): safe to keep for later (T-193). */
+function onlySelf(e: fx.Effect): boolean {
+  const s = JSON.stringify(e);
+  return !/"kind":"(?:Manual|Target|Previous|TriggerObject|TriggerPlayer|ObjectIds|Attached|Choose)"/.test(s);
+}
+
+/**
+ * T-193: the parsed abilities a stack object's reflexive triggers come from (the same ones the engine read for its
+ * targets: the face's spell abilities, the activated ability, the trigger's ability). None for a reflexive or
+ * delayed trigger itself: what it resolves is not split again.
+ */
+function reflexiveParents(
+  g: GameState,
+  d: StackDetail,
+): { readonly card: CompactCard; readonly face: number; readonly abilities: readonly fx.Ability[] } | null {
+  if (d.from === "trigger") {
+    const td = d.data as TriggerData | undefined;
+    if (td?.t172 !== 1 || td.reflexive) return null;
+    const card = Object.hasOwn(g.cards, td.oracleId) ? g.cards[td.oracleId] : undefined;
+    const a = card ? parsedAbilities(card, td.face)[td.ability] : undefined;
+    return card && a ? { card, face: td.face, abilities: [a] } : null;
+  }
+  const card = Object.hasOwn(g.cards, d.oracleId) ? g.cards[d.oracleId] : undefined;
+  if (!card) return null;
+  if (d.kind === "spell")
+    return { card, face: d.face, abilities: parsedAbilities(card, d.face).filter((a) => a.kind === "Spell") };
+  if (d.ability === undefined) return null;
+  const engineAbility = defaultAbilities(card, d.face)[d.ability];
+  if (!engineAbility) return null;
+  const want = norm(afterColon(engineAbility.text));
+  const a = parsedAbilities(card, d.face).find(
+    (x) => x.kind === "Activated" && !x.manaAbility && norm(afterColon(x.text)) === want,
+  );
+  return a ? { card, face: d.face, abilities: [a] } : null;
+}
+
+/**
+ * CR 603.12 (T-193): reflexive triggers ("When you do, …") go on the stack under the ability's controller, after
+ * the ability resolved; their targets (the ones inside them) are chosen then. They carry the parent's context: the
+ * source as it last existed when it left (CR 608.2h; a source moved by this resolution is followed to its new
+ * zone, so "another target" still leaves it out), the trigger object and player, the defending player and the
+ * event's amount.
+ */
+function queueReflexives(
+  g: GameState,
+  kit: RuntimeKit,
+  d: StackDetail,
+  ctx: fx.EffectContext,
+  step: {
+    readonly before: fx.EffectWorld;
+    readonly events: readonly fx.GameEvent[];
+    readonly ids: ReadonlyMap<string, number>;
+  },
+  text: string,
+  effects: readonly fx.Effect[],
+): GameState {
+  const td = d.from === "trigger" ? (d.data as TriggerData | undefined) : undefined;
+  const oracleId = td?.oracleId ?? d.oracleId;
+  const face = td?.face ?? d.face;
+  const card = Object.hasOwn(g.cards, oracleId) ? g.cards[oracleId] : undefined;
+  if (!card) return g;
+  let now = ctx.source;
+  for (const e of step.events) if (e.kind === "ZoneChange" && e.id === now) now = e.newId;
+  const moved = now !== ctx.source;
+  const source =
+    step.ids.get(now) ?? step.ids.get(ctx.source) ?? (/^\d+$/.test(ctx.source) ? Number(ctx.source) : d.card);
+  // A spell is in its graveyard by the time its reflexive trigger resolves: it is read as it was on the stack.
+  const lki = ctx.sourceLki ?? (moved || d.kind === "spell" ? step.before.objects[ctx.source] : undefined);
+  const all = specsFor(card, face, text) ?? [];
+  let world: fx.EffectWorld | null = null;
+  const live = effects.filter((effect) => {
+    // CR 603.4: "When you do, if …": an intervening "if" false now means it doesn't trigger.
+    if (effect.kind !== "Conditional") return true;
+    world ??= toWorld(g);
+    return (
+      fx.conditionHolds(world, effect.condition, {
+        ...ctx,
+        source: String(source),
+        ...(lki ? { sourceLki: lki } : {}),
+      }) !== false
+    );
+  });
+  const instances = live.map((effect) => {
+    const slots = new Set<number>();
+    for (const m of JSON.stringify(effect).matchAll(/"kind":"Target","slot":(\d+)/g)) slots.add(Number(m[1]));
+    const specs = all.filter((sp) => slots.has(slotOf(sp.id)));
+    const data: TriggerData = {
+      t172: 1,
+      oracleId,
+      face,
+      ability: td?.ability ?? -1,
+      reflexive: effect,
+      ...(ctx.triggerObject ? { triggerObject: ctx.triggerObject } : {}),
+      ...(ctx.triggerPlayer ? { triggerPlayer: ctx.triggerPlayer } : {}),
+      ...(ctx.defendingPlayer ? { defendingPlayer: ctx.defendingPlayer } : {}),
+      ...(ctx.eventAmount !== undefined ? { eventAmount: ctx.eventAmount } : {}),
+      ...(lki ? { sourceLki: lki } : {}),
+    };
+    return {
+      controller: d.controller,
+      source,
+      name: `${d.name} (when you do)`,
+      text,
+      oracleId,
+      ...(specs.length > 0 ? { targets: specs } : {}),
+      data,
+    };
+  });
+  return kit.trigger(g, instances);
 }
 
 /**

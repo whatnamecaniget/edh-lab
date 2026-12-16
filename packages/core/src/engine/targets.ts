@@ -6,7 +6,14 @@ import type { TargetSpec } from "../rules/targeting/index.ts";
 import * as targeting from "../rules/targeting/index.ts";
 import type * as turn from "../rules/turn/index.ts";
 import type { TableCard } from "../table/types.ts";
-import { cardData, characteristics, combatProfile, modsOf, spellAbility } from "./cards.ts";
+import {
+  cardData,
+  characteristics,
+  combatProfile,
+  liveCharacteristics,
+  modsOf,
+  spellAbility,
+} from "./cards.ts";
 import { battlefield, info, isLiving, locate, pid, seatOf, visibleTo } from "./core.ts";
 import type { GameState, StackDetail, TargetChoice, TargetChoices, TargetSpecHint } from "./types.ts";
 
@@ -47,9 +54,9 @@ export function targetView(g: GameState): targeting.GameView {
   }
   for (const card of battlefield(g.table)) {
     if (!isLiving(g, card.controller)) continue;
-    const data = cardData(g, card);
     const face = info(g, card.id)?.face ?? 0;
-    const ch = characteristics(data, card, face);
+    // T-193: animation effects (Earthbend) count: a land creature is a creature target.
+    const ch = liveCharacteristics(g, card, face);
     const mod = modsOf(g, card.id);
     const counters = (card.counters["+1/+1"] ?? 0) - (card.counters["-1/-1"] ?? 0);
     const plus = counters + mod.power;

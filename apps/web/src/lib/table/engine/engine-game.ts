@@ -66,6 +66,7 @@ const WORDS: Record<string, string> = {
   answerDecision: "made a choice",
   manual: "did something by hand",
   requestManual: "took a manual action",
+  animate: "made a permanent a creature",
   concede: "conceded",
   requestUndo: "asked to undo",
   answerUndo: "answered the undo request",

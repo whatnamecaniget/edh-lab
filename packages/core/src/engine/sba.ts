@@ -5,7 +5,7 @@
  */
 import * as sba from "../rules/sba/index.ts";
 import type { TableCard } from "../table/types.ts";
-import { cardData, characteristics, modsOf, sbaTraits } from "./cards.ts";
+import { cardData, liveCharacteristics, modsOf, sbaTraits } from "./cards.ts";
 import {
   addDecision,
   battlefield,
@@ -28,7 +28,8 @@ function permanentOf(g: GameState, card: TableCard): sba.SbaPermanent {
   const data = cardData(g, card);
   const rec = info(g, card.id);
   const face = rec?.face ?? 0;
-  const ch = characteristics(data, card, face);
+  // T-193: an animation effect makes it a creature with base P/T (an earthbended land is a 0/0, CR 704.5f).
+  const ch = liveCharacteristics(g, card, face);
   const traits = data && !card.faceDown ? sbaTraits(data, face) : null;
   const subtypes = card.faceDown ? [] : ch.subtypes;
   const types = card.faceDown ? ["Creature"] : ch.types.filter((t) => t !== "Battle");

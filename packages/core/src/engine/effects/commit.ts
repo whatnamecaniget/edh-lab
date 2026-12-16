@@ -9,10 +9,10 @@ import type { CompactCard } from "../../card.ts";
 import type * as fx from "../../rules/effects/index.ts";
 import * as mana from "../../rules/mana/index.ts";
 import type { TableAction, TableCard, TableFace, TableZone } from "../../table/types.ts";
-import { cardData, characteristics } from "../cards.ts";
+import { cardData, characteristics, liveCharacteristics } from "../cards.ts";
 import { info, locate, seatName, seatOf } from "../core.ts";
 import type { EventDraft, RuntimeKit } from "../runtime.ts";
-import type { GameState } from "../types.ts";
+import type { Animation, GameState } from "../types.ts";
 import { type ObjectState, readData, turnNumber, writeData } from "./data.ts";
 import { counterMod, tokenMod } from "./replacements.ts";
 
@@ -42,7 +42,8 @@ function chainEnd(next: ReadonlyMap<string, string>, id: string): string {
 
 function isCreatureCard(g: GameState, card: TableCard): boolean {
   if (card.faceDown) return true;
-  return characteristics(cardData(g, card), card, info(g, card.id)?.face ?? 0).types.includes("Creature");
+  // T-193: an earthbended land dies as a creature (CR 700.4, 603.10a).
+  return liveCharacteristics(g, card, info(g, card.id)?.face ?? 0).types.includes("Creature");
 }
 
 /** A token's table face; creature and other tokens get card data so the engine reads their characteristics. */
@@ -132,7 +133,13 @@ export function commit(
   const next = new Map<string, string>();
   for (const e of r.events) if (e.kind === "ZoneChange") next.set(e.id, e.newId);
   const entered: number[] = [];
-  const left: { card: TableCard; newId: number; to: string; dies: boolean }[] = [];
+  const left: {
+    card: TableCard;
+    newId: number;
+    to: string;
+    dies: boolean;
+    animations?: readonly Animation[];
+  }[] = [];
   const drawn = new Map<number, number>();
   /** T-182a: discards per player (CR 701.9a), taps (CR 701.26) and counters put (CR 122.6), fired at the end. */
   const discarded = new Map<number, number[]>();
@@ -213,7 +220,15 @@ export function commit(
             : w.card.face.name;
       if (w.zone === "battlefield") {
         const dies = to === "graveyard" && isCreatureCard(g0, w.card);
-        left.push({ card: w.card, newId: exists ? nextId : -1, to, dies });
+        // T-193: Earthbend's delayed trigger looks at the animation it had (CR 701.66a, 603.10a).
+        const animations = info(g0, w.card.id)?.animations;
+        left.push({
+          card: w.card,
+          newId: exists ? nextId : -1,
+          to,
+          dies,
+          ...(animations?.length ? { animations } : {}),
+        });
         lines.push({
           kind: dies ? "dies" : "leaves",
           text: dies ? `${name} dies.` : `${name} goes from the battlefield to ${where(to, false)}.`,
@@ -466,6 +481,7 @@ export function commit(
       dies: l.dies,
       lki: l.card,
       batch,
+      ...(l.animations ? { animations: l.animations } : {}),
     });
   for (const id of entered) {
     const w = locate(g.table, id);

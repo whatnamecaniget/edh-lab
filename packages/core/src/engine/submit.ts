@@ -9,6 +9,7 @@ import { apply } from "../table/apply.ts";
 import { UNDO_LIMIT } from "../table/state.ts";
 import type { TableAction, TableState, TableView } from "../table/types.ts";
 import { activateAbility, castSpell, playLand, targetsText, wardCheck } from "./actions.ts";
+import { animateIntent } from "./animate.ts";
 import { checkDivision, dealDamage, declareAttackers, declareBlockers } from "./combat.ts";
 import {
   addDecision,
@@ -193,6 +194,11 @@ function dispatch(c: Ctx, intent: Intent): void {
     return;
   }
   if (g.ruleMode === "off") {
+    // T-193: making a permanent a creature is a table action too (shown on the table).
+    if (intent.type === "animate") {
+      animateIntent(c, intent);
+      return;
+    }
     if (intent.type !== "manual") refuse("manual-only", "Rules are off at this table: use table actions.");
     const r = apply(g.table, intent.action, seat);
     if (!r.ok) refuse("table", `The table refused that: ${r.error}.`);
@@ -207,6 +213,9 @@ function dispatch(c: Ctx, intent: Intent): void {
       return;
     case "manual":
       manualAction(c, intent.action);
+      return;
+    case "animate":
+      animateIntent(c, intent);
       return;
     case "answerDecision":
       answerDecision(c, intent.decision, intent.answer);

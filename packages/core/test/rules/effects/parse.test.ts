@@ -688,6 +688,29 @@ describe("more templates", () => {
     expect(e).toMatchObject({ kind: "Optional", ifDone: { kind: "Reflexive", effect: { kind: "Destroy" } } });
   });
 
+  it.each([
+    "You may discard a card. When you do, put a +1/+1 counter on target attacking creature. It gains trample until end of turn.",
+    "You may pay {2}{G}. When you do, put a +1/+1 counter on target creature. That creature gains trample until end of turn.",
+  ])(
+    "CR 603.12: the sentence after a reflexive trigger that gives its target a keyword is part of it: %s",
+    (text) => {
+      const e = parseEffect(text, newCtx());
+      expect(e).toMatchObject({
+        kind: "Optional",
+        ifDone: {
+          kind: "Reflexive",
+          effect: {
+            kind: "Sequence",
+            steps: [
+              { kind: "AddCounters", what: { kind: "Target", slot: 0 } },
+              { kind: "Pump", what: { kind: "Target", slot: 0 }, keywords: ["trample"] },
+            ],
+          },
+        },
+      });
+    },
+  );
+
   it("CR 106.6: a spending restriction is kept on the mana", () => {
     const a = only(
       "{T}: Add one mana of any color. Spend this mana only to cast a creature spell.",

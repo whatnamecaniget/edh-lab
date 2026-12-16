@@ -19,7 +19,7 @@ type Props = {
   onzone: (seat: number, zone: "graveyard" | "exile" | "command" | "library") => void;
 };
 let { ctx, player, seatInfo, onzone }: Props = $props();
-const rows = $derived(groupBattlefield(player.battlefield, ctx.cards));
+const rows = $derived(groupBattlefield(player.battlefield, ctx.cards, ctx.view?.animated));
 /** Lands of one name and state share a row, with a count. */
 const lands = $derived(pileLands(rows.lands));
 /** Creatures first, and what attacks (or can be chosen) before the rest, so what you must answer is never hidden. */

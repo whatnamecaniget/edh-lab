@@ -9,6 +9,7 @@ import * as turn from "../rules/turn/index.ts";
 import { apply } from "../table/apply.ts";
 import type { TableAction } from "../table/types.ts";
 import { hasAction, MAX_COPIES, payMana } from "./actions.ts";
+import { earthbendReturn, endAnimations, resolveEarthbendReturn } from "./animate.ts";
 import {
   cardData,
   characteristics,
@@ -91,6 +92,7 @@ export function handleTurnEvents(c: Ctx, events: readonly turn.TurnEvent[]): voi
       case "stepStart":
         // T-182b: a combat phase begins (CR 506.1): the turn's combat log gets an entry (first, second combat).
         if (e.step === "beginCombat") beginCombatLog(c);
+        if (e.step === "upkeep" || e.step === "end") fireDelayed(c, e.step, seatOf(e.player));
         if (e.step === "upkeep" || e.step === "end" || e.step === "beginCombat" || e.step === "draw")
           fireTriggers(c, { kind: "step", step: e.step, active: seatOf(e.player) });
         if (e.step === "main" && e.precombatMain) sagaLore(c, seatOf(e.player));
@@ -118,6 +120,36 @@ export function handleTurnEvents(c: Ctx, events: readonly turn.TurnEvent[]): voi
         break;
     }
   }
+}
+
+/**
+ * CR 603.7 (T-193): delayed triggered abilities waiting for this step ("at the beginning of the next upkeep")
+ * trigger once and are gone.
+ */
+function fireDelayed(c: Ctx, step: "upkeep" | "end", active: number): void {
+  const list = c.g.delayed ?? [];
+  if (list.length === 0 || c.g.ruleMode === "off") return;
+  const due = list.filter((x) => x.step === step && (x.whose === "next" || x.controller === active));
+  if (due.length === 0) return;
+  const rest = list.filter((x) => !due.includes(x));
+  if (rest.length > 0) set(c, { delayed: rest });
+  else {
+    const { delayed: _gone, ...g } = c.g;
+    c.g = g;
+  }
+  queueInstances(
+    c,
+    due
+      .filter((x) => isLiving(c.g, x.controller))
+      .map((x) => ({
+        controller: x.controller,
+        source: x.source,
+        name: x.name,
+        text: x.text,
+        oracleId: x.oracleId,
+        data: x.data,
+      })),
+  );
 }
 
 /** T-182b: the turn's combat phases (CR 500.8, 506.1): a new entry as each one begins. */
@@ -196,6 +228,12 @@ function clearDamage(c: Ctx): void {
 /** CR 603.2: asks the runtime what triggered and queues it until a player would get priority. */
 export function fireTriggers(c: Ctx, event: TriggerEvent): void {
   if (c.g.ruleMode === "off" || !c.g.turn || c.g.turn.gameOver) return;
+  fireRuntimeTriggers(c, event);
+  // T-193: Earthbend's delayed trigger (CR 701.66a), whatever the runtime.
+  if (event.kind === "leaves" && event.animations) earthbendReturn(c, event, event.animations);
+}
+
+function fireRuntimeTriggers(c: Ctx, event: TriggerEvent): void {
   let found: readonly TriggerInstance[] = [];
   try {
     found = c.runtime.triggersFor(c.g, event);
@@ -215,6 +253,11 @@ export function fireTriggers(c: Ctx, event: TriggerEvent): void {
       queued.push(byHand);
     }
   }
+  queueInstances(c, queued);
+}
+
+/** Puts triggered abilities in the waiting list (CR 603.3): they go on the stack before a player gets priority. */
+export function queueInstances(c: Ctx, queued: readonly TriggerInstance[]): void {
   if (queued.length === 0) return;
   runTurn(c, (t) =>
     turn.queueTriggers(
@@ -377,7 +420,12 @@ function enter(c: Ctx, d: StackDetail): DecisionDraft[] {
   const card = locate(c.g.table, newId)?.card;
   if (!card) return [];
   reconcile(c);
-  setInfo(c, newId, { face: d.face, controller: d.controller });
+  setInfo(c, newId, {
+    face: d.face,
+    controller: d.controller,
+    // CR 601.2h: the mana spent to cast it, for "the amount of mana spent to cast her" (T-193).
+    ...(d.payment ? { manaSpent: d.payment.mana.length } : {}),
+  });
   const data = cardData(c.g, card);
   const out: DecisionDraft[] = [];
   emit(c, "enters", `${card.faceDown ? "A face-down permanent" : card.face.name} enters the battlefield.`, {
@@ -526,6 +574,15 @@ export function makeKit(c: Ctx): RuntimeKit {
       fireTriggers(x, event);
       return x.g;
     },
+    trigger: (state, instances) => {
+      const x = newCtx(state, c.runtime, c.actor, false);
+      if (x.g.ruleMode === "off" || !x.g.turn || x.g.turn.gameOver) return x.g;
+      queueInstances(
+        x,
+        instances.filter((t) => isLiving(x.g, t.controller)),
+      );
+      return x.g;
+    },
     pay: (state, seat, cost) => {
       const x = newCtx(state, c.runtime, c.actor, false);
       return payMana(x, seat, cost) ? x.g : null;
@@ -564,6 +621,10 @@ function resolveTop(c: Ctx, o: turn.StackObject, announcedFizzle: boolean): void
   }
   emit(c, "resolve", `${d.name} resolves.`, { seat: d.controller, cr: "608.2" });
   if (engineTrigger(c, d)) return;
+  if (resolveEarthbendReturn(c, d)) {
+    finishResolving(c, d);
+    return;
+  }
   const seq0 = c.g.seq;
   let r: Resolution;
   try {
@@ -689,6 +750,8 @@ function cleanupStep(c: Ctx, a: { player: string; maxHandSize: number | null }):
     return false;
   }
   clearDamage(c);
+  // CR 514.2: "until end of turn" animation effects end (T-193).
+  endAnimations(c);
   if (c.runtime.endOfTurn) {
     try {
       c.g = c.runtime.endOfTurn(c.g, makeKit(c));

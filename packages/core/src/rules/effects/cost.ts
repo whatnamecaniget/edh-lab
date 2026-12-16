@@ -110,6 +110,8 @@ function parsePart(raw: string, ctx: ParseCtx): CostPart {
     const what = selfOrIt(m[1] as string, ctx) ?? chooseObjects(m[1] as string, "battlefield");
     if (what !== null) return { kind: "ReturnToHand", what };
   }
+  m = /^Waterbend ((?:\{\d+\})+|\{X\})$/.exec(p);
+  if (m) return { kind: "Waterbend", mana: m[1] as string };
   return { kind: "Manual", text: p };
 }
 

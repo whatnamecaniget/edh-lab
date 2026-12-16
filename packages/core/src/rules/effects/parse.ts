@@ -175,11 +175,21 @@ function parseActivated(costText: string, effectText: string): Ability {
   });
 }
 
+const BEND = "(?:waterbend|earthbend|firebend|airbend)";
+const BEND_LIST = new RegExp(`^(you ${BEND}(?:,? (?:or )?${BEND})+), (?!(?:or )?${BEND}\\b)([\\s\\S]+)$`);
+
 function parseTriggered(p: string): Ability | null {
   const m = /^(When|Whenever|At) ([\s\S]+)$/.exec(p);
   if (!m) return null;
   const word = m[1] as string;
   const body = m[2] as string;
+  // T-193: "Whenever you waterbend, earthbend, firebend, or airbend, …": the whole list is the condition.
+  const bends = BEND_LIST.exec(body);
+  if (word === "Whenever" && bends) {
+    const ctx = newCtx();
+    const trigger = parseTriggerCondition(word, bends[1] as string, ctx);
+    if (trigger !== null) return buildTriggered(p, trigger, bends[2] as string, ctx);
+  }
   const commas = splitOutsideQuotes(body, ", ");
   for (let i = 1; i < commas.length; i++) {
     const cond = commas.slice(0, i).join(", ");
@@ -440,7 +450,12 @@ function conditionalStatic(p: string): Ability | null {
   let inner: string;
   const lead = /^As long as (.+?), (.+)$/.exec(t);
   const trail = /^(.+) as long as (.+)$/.exec(t);
-  if (lead) {
+  // T-193: "During your turn, ~ has hexproof." (Avatar Kyoshi)
+  const during = /^During (your turn|turns other than yours), (.+)$/.exec(t);
+  if (during) {
+    condText = during[1] === "your turn" ? "it's your turn" : "it's not your turn";
+    inner = during[2] as string;
+  } else if (lead) {
     condText = lead[1] as string;
     inner = lead[2] as string;
   } else if (trail) {
@@ -451,7 +466,7 @@ function conditionalStatic(p: string): Ability | null {
   // "it" in either half is the source: "~ has trample as long as it has ten or more +1/+1 counters on it"
   const selfCond =
     /^(?:~|it) (?:has|is) /.test(condText) || condText === "it's untapped" || condText === "it's tapped";
-  condText = condText.replace(/^it's /, "~ is ").replace(/^it /, "~ ");
+  if (!during) condText = condText.replace(/^it's /, "~ is ").replace(/^it /, "~ ");
   if (selfCond || /^~ /.test(inner)) inner = inner.replace(/^it /, "~ ");
   else if (/^it /.test(inner)) return null;
   const condition = parseCondition(condText, newCtx({ kind: "Self" }));

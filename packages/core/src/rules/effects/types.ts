@@ -145,8 +145,12 @@ export type Amount =
   | { readonly kind: "GreatestPower"; readonly filter: Filter }
   /** "the total power of creatures you control" / "the total mana value of artifacts you control". */
   | { readonly kind: "Total"; readonly stat: "power" | "manaValue"; readonly filter: Filter }
-  /** "the number of +1/+1 counters on ~". */
+  /** "the number of +1/+1 counters on ~"; with `You`: "the number of experience counters you have" (T-193). */
   | { readonly kind: "CountersOn"; readonly what: Ref; readonly counter: string }
+  /** T-193: "the number of +1/+1 counters on lands you control": the counters on every object matching. */
+  | { readonly kind: "CountersAmong"; readonly filter: Filter; readonly counter: string }
+  /** T-193, CR 601.2h: "the amount of mana spent to cast her" (the source's `WObject.manaSpent`, the engine sets it). */
+  | { readonly kind: "ManaSpent" }
   /**
    * "the sacrificed creature's power": a characteristic of the object sacrificed to pay the cost, from its last
    * known information (CR 608.2h) in `EffectContext.paidLki`.
@@ -246,6 +250,8 @@ export type CostPart =
   | { readonly kind: "AddCounters"; readonly counter: string; readonly amount: number; readonly to: Ref }
   | { readonly kind: "TapUntapped"; readonly filter: Filter; readonly count: number }
   | { readonly kind: "ReturnToHand"; readonly what: Ref }
+  /** T-193, CR 701.67a: "Waterbend {N}": pay the mana; artifacts and creatures may be tapped for its generic mana. */
+  | { readonly kind: "Waterbend"; readonly mana: string }
   | { readonly kind: "Manual"; readonly text: string };
 
 export interface Cost {
@@ -456,7 +462,12 @@ export type Effect =
   /** CR 500.7: an extra turn after this one. */
   | { readonly kind: "ExtraTurn"; readonly player: Ref }
   /** CR 500.8: an additional combat phase after this one (with `untap`, untap the creatures first). */
-  | { readonly kind: "ExtraCombat"; readonly untap: boolean }
+  | {
+      readonly kind: "ExtraCombat";
+      readonly untap: boolean;
+      /** T-193: "Only land creatures can attack during that combat phase." (Bumi, Unleashed) */
+      readonly onlyLandCreatures?: boolean;
+    }
   /** CR 615: prevent all combat damage that would be dealt this turn (a Fog). */
   | { readonly kind: "PreventCombatDamage" }
   /** CR 702.8a: "You may cast spells this turn as though they had flash" (an engine action for this turn). */
@@ -475,6 +486,19 @@ export type Effect =
   | { readonly kind: "PhaseOut"; readonly what: Ref }
   /** CR 717.2a: "Level N": the Class becomes level N (an engine action; the engine tracks the level). */
   | { readonly kind: "GainClassLevel"; readonly level: number }
+  /**
+   * CR 701.66a (T-193): earthbend N: the target land you control becomes a 0/0 land creature with haste in
+   * addition to its other types (the engine keeps that animation and its delayed trigger: "when that land dies
+   * or is put into exile, return it to the battlefield tapped under your control"), then N +1/+1 counters are
+   * put on it. The interpreter makes it a creature in its world, puts the counters on and returns the
+   * animation as an engine action with the land (`ObjectIds`).
+   */
+  | { readonly kind: "Earthbend"; readonly what: Ref; readonly amount: Amount }
+  /**
+   * CR 701.65a (T-193): airbend: exile the permanents and/or spells; for as long as each card stays exiled, its
+   * owner may cast it by paying {2} rather than its mana cost (the engine keeps that permission: the action).
+   */
+  | { readonly kind: "Airbend"; readonly what: Ref }
   /** CR 701.46a: adapt N: if this permanent has no +1/+1 counters on it, put N +1/+1 counters on it. */
   | { readonly kind: "Adapt"; readonly amount: Amount }
   /**
@@ -525,6 +549,9 @@ export type Effect =
     }
   /** Text the parser could not turn into data. The engine asks a human to resolve it. */
   | { readonly kind: "Manual"; readonly text: string };
+
+/** The Avatar bending actions (CR 701.65-701.67; firebending is a keyword, CR 702.189). */
+export type Bend = "earthbend" | "waterbend" | "airbend" | "firebend";
 
 export type TriggerSubject =
   | { readonly kind: "Self" }
@@ -605,6 +632,11 @@ export type Trigger =
   | { readonly kind: "TokensCreated"; readonly creator: "you"; readonly filter?: Filter }
   /** CR 717.2b: "When this Class becomes level N". */
   | { readonly kind: "ClassLevel"; readonly level: number }
+  /**
+   * T-193: "Whenever you waterbend, earthbend, firebend, or airbend" (CR 701.65b airbend, 701.66b earthbend:
+   * when the delayed trigger is created, 701.67c waterbend: paying a waterbend cost).
+   */
+  | { readonly kind: "Bends"; readonly bends: readonly Bend[] }
   /** "Whenever ~ is dealt damage". */
   | { readonly kind: "DealtDamage"; readonly subject: TriggerSubject }
   /** "Whenever ~ becomes tapped". */
@@ -664,6 +696,8 @@ export type StaticEffect =
   | { readonly kind: "AdditionalLand"; readonly count: number; readonly each?: boolean }
   /** Layer 4 (CR 613.1d): "Each land is a Swamp in addition to its other land types" (Urborg). */
   | { readonly kind: "AddSubtypes"; readonly what: Ref; readonly subtypes: readonly string[] }
+  /** T-193, layer 4 (CR 613.1d): "Nontoken artifacts you control are lands in addition to their other types". */
+  | { readonly kind: "AddTypes"; readonly what: Ref; readonly types: readonly CardType[] }
   /** "Players can't gain life" / "Your opponents can't gain life" (CR 101.2). */
   | { readonly kind: "CantGainLife"; readonly who: "each" | "opponents" }
   /** CR 508.1d: "~ attacks each combat if able". */

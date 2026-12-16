@@ -82,7 +82,7 @@ export type IntentBody =
   | {
       readonly type: "castSpell";
       readonly card: number;
-      readonly from?: "hand" | "command";
+      readonly from?: "hand" | "command" | "exile";
       readonly face?: number;
       readonly targets?: TargetChoices;
       readonly modes?: readonly number[];
@@ -127,6 +127,22 @@ export type IntentBody =
   | { readonly type: "answerDecision"; readonly decision: string; readonly answer: DecisionAnswer }
   | { readonly type: "manual"; readonly action: TableAction }
   | { readonly type: "requestManual"; readonly reason?: string }
+  /**
+   * T-193: in a manual window (or with the rules off), make a permanent a creature: "becomes a P/T creature
+   * [with haste] in addition to its other types" (Earthbend, Awaken, animate-land effects). `counters`: +1/+1
+   * counters to put on it; `until`: "leaves" (no end) or "turn" (until end of turn); `returns`: Earthbend's
+   * "when it dies or is put into exile, return it to the battlefield tapped under your control" (CR 701.66a).
+   */
+  | {
+      readonly type: "animate";
+      readonly card: number;
+      readonly power: number;
+      readonly toughness: number;
+      readonly haste?: boolean;
+      readonly counters?: number;
+      readonly until?: "leaves" | "turn";
+      readonly returns?: boolean;
+    }
   | { readonly type: "concede" }
   | { readonly type: "requestUndo" }
   | { readonly type: "answerUndo"; readonly accept: boolean }
@@ -266,6 +282,8 @@ export interface ContinuousMods {
   readonly costs: readonly CostModData[];
   /** CR 702.8a: spells these seats may cast as though they had flash (types as in CostModData). */
   readonly flash: readonly Omit<CostModData, "kind" | "mana">[];
+  /** T-193, layer 4 (CR 613.1d): table id → card types a static ability adds ("artifacts are lands"). */
+  readonly types?: Readonly<Record<string, readonly string[]>>;
   /** CR 615.1: all combat damage this turn is prevented (Fog, Holy Day; T-180). */
   readonly preventCombatDamage?: boolean;
 }
@@ -378,7 +396,7 @@ export interface StackDetail {
   readonly modes: readonly number[];
   readonly x: number;
   readonly kicked: number;
-  readonly from: "hand" | "command" | "battlefield" | "trigger" | "other";
+  readonly from: "hand" | "command" | "battlefield" | "trigger" | "other" | "exile";
   readonly commander: boolean;
   /** How it resolves: a permanent entering, a known engine effect, or by hand. */
   readonly effect: "permanent" | "manual" | "equip" | "attach";
@@ -426,6 +444,42 @@ export interface PermanentInfo {
    * its loyalty is 0, not unknown, and it goes to the graveyard (CR 704.5i, 306.5c).
    */
   readonly hadLoyalty?: boolean;
+  /**
+   * T-193: effects that make it a creature ("becomes a 0/0 land creature with haste", Earthbend, Awaken, the
+   * manual "make a creature" action), oldest first. They end when it leaves the battlefield (CR 400.7, 611.2a)
+   * or, "until end of turn", in the cleanup step (CR 514.2).
+   */
+  readonly animations?: readonly Animation[];
+  /** T-193, CR 601.2h: the total mana spent to cast it (a permanent spell that resolved). */
+  readonly manaSpent?: number;
+}
+
+/**
+ * T-193: one effect that makes a permanent a creature: card types added (layer 4, CR 613.1d), base power and
+ * toughness set (layer 7b, CR 613.4b), keywords gained (layer 6, CR 613.1f). Counters and pumps still apply on
+ * top (layer 7c-d). It isn't a copiable value (CR 707.2): a copy of the permanent is a plain copy.
+ */
+export interface Animation {
+  /** Card types it gains in addition to its other types ("Creature"). */
+  readonly types: readonly string[];
+  /** Base power and toughness it gets; absent: unchanged. */
+  readonly power?: number;
+  readonly toughness?: number;
+  /** Keywords it gains, lower case ("haste"). */
+  readonly keywords: readonly string[];
+  /** "leaves": for as long as it stays on the battlefield; "turn": until the end of turn `turn`. */
+  readonly until: "leaves" | "turn";
+  /** The turn number it was made in. */
+  readonly turn: number;
+  /** Timestamp (CR 613.7): a later base P/T wins. */
+  readonly tick: number;
+  /** What did it, for the log ("Earthbend 2", "Badgermole Cub", "by hand"). */
+  readonly source: string;
+  /**
+   * CR 701.66a (Earthbend): "When that land dies or is put into exile, return it to the battlefield tapped under
+   * your control": the seat it returns under.
+   */
+  readonly returnTo?: number;
 }
 
 export interface CombatRecord {
@@ -511,6 +565,21 @@ export interface GameState {
   readonly undoRequest: UndoRequest | null;
   /** Plain-JSON state owned by the effect runtime (pending effect decisions, durations); never in a view. */
   readonly runtimeData?: unknown;
+  /**
+   * T-193, CR 701.65a: airbended cards in exile (table id → owner seat): their owner may cast them for {2} rather
+   * than their mana cost for as long as they remain exiled (ids change when they leave, CR 400.7).
+   */
+  readonly airbended?: Readonly<Record<string, number>>;
+  /**
+   * T-193, CR 603.7: delayed triggered abilities waiting for a step ("transform ~ at the beginning of the next
+   * upkeep"): `whose` "next" is any player's, "yourNext" its controller's. `data` is what the runtime resolves.
+   */
+  readonly delayed?: readonly DelayedTrigger[];
+  /**
+   * T-193: combat phases in which only land creatures can attack (Bumi, Unleashed): turn number and combat index
+   * (0: the turn's first combat, as `combats` counts them).
+   */
+  readonly landAttackOnly?: readonly { readonly turn: number; readonly combat: number }[];
   /** Continuous effects the effect runtime computed (T-172); absent with the default runtime. */
   readonly mods?: ContinuousMods;
   /** T-182b: this turn's combat phases (CR 500.8, 506.1); absent before the first one. */
@@ -603,7 +672,8 @@ export interface DecisionView {
 
 export interface CastHint {
   readonly card: number;
-  readonly from: "hand" | "command";
+  /** T-193: "exile" for an airbended card (CR 701.65a). */
+  readonly from: "hand" | "command" | "exile";
   readonly face: number;
   readonly name: string;
   readonly cost: string;
@@ -689,6 +759,30 @@ export interface LegalIntents {
   readonly hold?: boolean;
 }
 
+/** T-193: a delayed triggered ability (CR 603.7) the engine puts on the stack when its step begins. */
+export interface DelayedTrigger {
+  readonly step: "upkeep" | "end";
+  readonly whose: "next" | "yourNext";
+  readonly controller: number;
+  readonly source: number;
+  readonly name: string;
+  readonly text: string;
+  readonly oracleId: string;
+  readonly data: unknown;
+}
+
+/** T-193: what an animation effect made of a permanent (see `GameView.animated`). */
+export interface AnimatedView {
+  readonly types: readonly string[];
+  readonly power: number | null;
+  readonly toughness: number | null;
+  readonly keywords: readonly string[];
+  /** It returns to the battlefield when it dies or is exiled (Earthbend, CR 701.66a). */
+  readonly returns: boolean;
+  /** Until end of turn only. */
+  readonly endOfTurn: boolean;
+}
+
 export interface GameView {
   readonly you: number;
   readonly ruleMode: RuleMode;
@@ -706,6 +800,11 @@ export interface GameView {
   readonly stack: readonly StackItemView[];
   readonly decisions: readonly DecisionView[];
   readonly combat: CombatRecord | null;
+  /**
+   * T-193: permanents an effect made a creature (public): table id → its types, base power and toughness
+   * (counters not included) and the keywords it gained. Absent when there are none.
+   */
+  readonly animated?: Readonly<Record<string, AnimatedView>>;
   readonly pools: readonly string[];
   readonly left: readonly (LeftInfo | null)[];
   readonly result: GameResult | null;

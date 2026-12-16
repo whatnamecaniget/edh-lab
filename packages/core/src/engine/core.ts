@@ -10,11 +10,12 @@ import * as turn from "../rules/turn/index.ts";
 import { apply } from "../table/apply.ts";
 import type { TableAction, TableCard, TableState, TableZone } from "../table/types.ts";
 import { PLAYER_ZONES } from "../table/types.ts";
-import { cardData, isPermanentFace, typesOf } from "./cards.ts";
+import { cardData, isPermanentFace, liveCharacteristics, typesOf } from "./cards.ts";
 import { fireTriggers } from "./flow.ts";
 import type { AbilityRuntime, DecisionDraft, TriggerEvent } from "./runtime.ts";
 import { targetStillLegal } from "./targets.ts";
 import type {
+  Animation,
   Decision,
   EngineError,
   EngineErrorCode,
@@ -281,28 +282,41 @@ function movedCards(
   return out;
 }
 
+/** A permanent leaving the battlefield as it last existed there (CR 603.10a), read before the move. */
+interface Leaving {
+  readonly card: TableCard;
+  readonly newId: number;
+  readonly creature: boolean;
+  readonly animations?: readonly Animation[];
+}
+
 /** Permanents a move takes off the battlefield (for leaves-the-battlefield triggers, CR 603.6c; T-172). */
-function leavingBattlefield(g: GameState, action: TableAction): { card: TableCard; newId: number }[] {
+function leavingBattlefield(g: GameState, action: TableAction): Leaving[] {
   if (action.type !== "move" || moveTo(action) === "battlefield") return [];
   if (!g.turn || g.ruleMode === "off") return [];
   return movedCards(g, action)
     .filter((m) => m.from === "battlefield")
-    .map((m) => ({ card: m.card, newId: m.newId }));
+    .map((m) => {
+      const card = m.card;
+      const rec = info(g, card.id);
+      // T-193: as it last existed (CR 603.10a): an earthbended land dies as a creature.
+      const creature =
+        card.faceDown ||
+        (cardData(g, card)
+          ? liveCharacteristics(g, card, rec?.face ?? 0).types.includes("Creature")
+          : /\d+\s*\/\s*\d+/.test(card.face.name));
+      return {
+        card,
+        newId: m.newId,
+        creature,
+        ...(rec?.animations?.length ? { animations: rec.animations } : {}),
+      };
+    });
 }
 
-function firedLeaving(
-  c: Ctx,
-  leaving: readonly { card: TableCard; newId: number }[],
-  to: TableZone,
-  _firstId: number,
-): void {
+function firedLeaving(c: Ctx, leaving: readonly Leaving[], to: TableZone, _firstId: number): void {
   const batch = leaving.map((l) => l.card);
-  for (const { card, newId } of leaving) {
-    const data = cardData(c.g, card);
-    const face = info(c.g, card.id)?.face ?? 0;
-    const creature =
-      card.faceDown ||
-      (data ? typesOfFace(data, face).includes("Creature") : /\d+\s*\/\s*\d+/.test(card.face.name));
+  for (const { card, newId, creature, animations } of leaving) {
     fireTriggers(c, {
       kind: "leaves",
       card: newId,
@@ -312,6 +326,7 @@ function firedLeaving(
       dies: to === "graveyard" && creature,
       lki: card,
       batch,
+      ...(animations ? { animations } : {}),
     });
   }
 }
@@ -422,9 +437,6 @@ export function bumpTick(c: Ctx): number {
  * are summoning sick, CR 302.6; a control change restarts it), spells whose card left the stack (countered by
  * hand, CR 701.6a), cards put on the stack by hand, and combat (CR 506.4).
  */
-const typesOfFace = (data: Parameters<typeof typesOf>[0], face: number): readonly string[] =>
-  typesOf(data, face).types;
-
 export function reconcile(c: Ctx): void {
   continuousPass(c);
   const g = c.g;

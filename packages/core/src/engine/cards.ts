@@ -11,7 +11,7 @@ import * as sba from "../rules/sba/index.ts";
 import * as targeting from "../rules/targeting/index.ts";
 import * as turn from "../rules/turn/index.ts";
 import type { TableCard } from "../table/types.ts";
-import type { GameState } from "./types.ts";
+import type { Animation, GameState } from "./types.ts";
 
 /**
  * Parsed facts per card object: keyed by the card data's identity (not its oracle id), so a new card
@@ -115,7 +115,10 @@ export function isPermanentFace(card: CompactCard, face: number): boolean {
   return !t.includes("Instant") && !t.includes("Sorcery");
 }
 
-/** Power/toughness change and granted keywords from continuous effects (an effect runtime's mods, T-172). */
+/**
+ * Power/toughness change and granted keywords from continuous effects (an effect runtime's mods, T-172), and the
+ * keywords an animation effect gave it (T-193: Earthbend's haste).
+ */
 export function modsOf(
   g: GameState,
   id: number,
@@ -123,7 +126,84 @@ export function modsOf(
   const key = String(id);
   const pt = g.mods && Object.hasOwn(g.mods.pt, key) ? g.mods.pt[key] : undefined;
   const kw = g.mods && Object.hasOwn(g.mods.keywords, key) ? g.mods.keywords[key] : undefined;
-  return { power: pt?.power ?? 0, toughness: pt?.toughness ?? 0, keywords: kw ?? [] };
+  const anim = animationOf(g, id);
+  const keywords = anim && anim.keywords.length > 0 ? [...new Set([...(kw ?? []), ...anim.keywords])] : kw;
+  return { power: pt?.power ?? 0, toughness: pt?.toughness ?? 0, keywords: keywords ?? [] };
+}
+
+/** T-193: the animation effects on a permanent that apply now (an "until end of turn" one only in its turn). */
+export function animationsOf(g: GameState, id: number): readonly Animation[] {
+  const key = String(id);
+  const list = Object.hasOwn(g.permanents, key) ? g.permanents[key]?.animations : undefined;
+  if (!list || list.length === 0) return [];
+  const now = animationTurn(g);
+  return list.filter((a) => a.until === "leaves" || a.turn === now);
+}
+
+/** The turn number animation durations count in (with the rules off, the table's own turn counter). */
+export function animationTurn(g: GameState): number {
+  return g.ruleMode === "off" ? g.table.turn : (g.turn?.turn.number ?? 0);
+}
+
+/**
+ * T-193: what the animation effects on a permanent add up to (CR 613): card types added (layer 4, 613.1d),
+ * keywords gained (layer 6), the base power and toughness of the latest one that sets them (layer 7b, 613.4b,
+ * timestamps 613.7). Null: none.
+ */
+export function animationOf(
+  g: GameState,
+  id: number,
+): {
+  readonly types: readonly string[];
+  readonly power?: number;
+  readonly toughness?: number;
+  readonly keywords: readonly string[];
+} | null {
+  const list = animationsOf(g, id);
+  if (list.length === 0) return null;
+  const ordered = [...list].sort((a, b) => a.tick - b.tick);
+  const types: string[] = [];
+  const keywords: string[] = [];
+  let power: number | undefined;
+  let toughness: number | undefined;
+  for (const a of ordered) {
+    for (const t of a.types) if (!types.includes(t)) types.push(t);
+    for (const k of a.keywords) if (!keywords.includes(k)) keywords.push(k);
+    if (a.power !== undefined) power = a.power;
+    if (a.toughness !== undefined) toughness = a.toughness;
+  }
+  return {
+    types,
+    keywords,
+    ...(power !== undefined ? { power } : {}),
+    ...(toughness !== undefined ? { toughness } : {}),
+  };
+}
+
+/**
+ * A permanent's characteristics with the animation effects on it applied (T-193; CR 613.1d, 613.4b): an
+ * earthbended Forest is a "Land Creature — Forest" 0/0. A face-down permanent keeps its 2/2 (CR 708.2).
+ */
+export function liveCharacteristics(g: GameState, c: TableCard, face?: number): Characteristics {
+  const f = face ?? (Object.hasOwn(g.permanents, String(c.id)) ? (g.permanents[String(c.id)]?.face ?? 0) : 0);
+  const ch = characteristics(cardData(g, c), c, f);
+  if (c.faceDown) return ch;
+  const key = String(c.id);
+  const added = g.mods?.types && Object.hasOwn(g.mods.types, key) ? (g.mods.types[key] ?? []) : [];
+  const a = animationOf(g, c.id);
+  if (!a && added.length === 0) return ch;
+  const extra = [...added, ...(a?.types ?? [])];
+  if (!a)
+    return {
+      ...ch,
+      types: [...ch.types, ...extra.filter((t, i) => !ch.types.includes(t) && extra.indexOf(t) === i)],
+    };
+  return {
+    ...ch,
+    types: [...ch.types, ...extra.filter((t, i) => !ch.types.includes(t) && extra.indexOf(t) === i)],
+    power: a.power ?? ch.power,
+    toughness: a.toughness ?? ch.toughness,
+  };
 }
 
 const TOKEN_PT = /(\d+)\s*\/\s*(\d+)/;

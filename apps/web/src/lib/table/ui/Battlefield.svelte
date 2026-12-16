@@ -19,7 +19,7 @@ let {
   out?: boolean;
 } = $props();
 
-const rows = $derived(groupBattlefield(player.battlefield, ctx.cards));
+const rows = $derived(groupBattlefield(player.battlefield, ctx.cards, ctx.view?.animated));
 const lands = $derived(pileLands(rows.lands));
 const empty = $derived(player.battlefield.length === 0);
 const who = $derived(mine ? "Your" : `${player.name}'s`);

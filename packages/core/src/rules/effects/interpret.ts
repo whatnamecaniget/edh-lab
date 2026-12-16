@@ -392,7 +392,16 @@ function amountOf(run: Run, a: Amount): number {
       );
       return objs.reduce((n, o) => n + (a.stat === "power" ? Math.max(0, powerOf(o as WObject)) : o.mv), 0);
     }
+    case "ManaSpent": {
+      const o = run.w.objects[run.ctx.source] ?? run.ctx.sourceLki;
+      return o?.manaSpent ?? 0;
+    }
+    case "CountersAmong":
+      return allObjectsIn(run, a.filter.zone)
+        .filter((o) => matchesFilter(run.w as EffectWorld, o as WObject, a.filter, run.ctx))
+        .reduce((n, o) => n + counter(o as WObject, a.counter), 0);
     case "CountersOn": {
+      if (a.what.kind === "You") return player(run, run.ctx.controller)?.counters[a.counter] ?? 0;
       const id = objectsOf(run, a.what)[0];
       const o = id === undefined ? undefined : known(run, id);
       return o === undefined ? 0 : counter(o, a.counter);
@@ -1070,27 +1079,31 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
         e.amount.kind === "CountersOn" &&
         JSON.stringify(e.amount.what) === JSON.stringify(e.what);
       let total = 0;
+      // CR 603.12: "Put a quest counter on ~. When you do, …" was done only if a counter was put on something.
+      let put = 0;
       for (const id of r.objects) {
         const o = run.w.objects[id];
         if (o?.zone !== "battlefield") continue;
         const cur = o.counters[e.counter] ?? 0;
         const k = perObject ? cur : n;
         total += k;
+        if (k > 0) put += 1;
         o.counters[e.counter] = add ? cur + k : Math.max(0, cur - k);
         if (add && k > 0) run.events.push({ kind: "CountersPut", on: id, counter: e.counter, amount: k });
       }
       if (perObject) {
-        done(total);
+        done(total, memo.previous, !add || put > 0);
         return null;
       }
       for (const pid of r.players) {
         const p = player(run, pid);
         if (!p) continue;
+        if (n > 0) put += 1;
         const cur = p.counters[e.counter] ?? 0;
         p.counters[e.counter] = add ? cur + n : Math.max(0, cur - n);
         if (add) run.events.push({ kind: "CountersPut", on: pid, counter: e.counter, amount: n });
       }
-      done(n);
+      done(n, memo.previous, !add || put > 0);
       return null;
     }
     case "Pump": {
@@ -1327,6 +1340,43 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
         { kind: "AddCounters", what: { kind: "Self" }, counter: "+1/+1", amount: e.amount },
         q,
       );
+    }
+    case "Airbend": {
+      // CR 701.65a: exile them (permanents or spells); the engine lets their owners cast them for {2}.
+      const ids = objectsOf(run, e.what).filter((id) => {
+        const z = run.w.objects[id]?.zone;
+        return z === "battlefield" || z === "stack";
+      });
+      const moved = ids.map((id) => move(run, id, "exile", "exile"));
+      if (moved.length > 0) run.actions.push({ kind: "Airbend", what: { kind: "ObjectIds", ids: moved } });
+      done(moved.length, moved, moved.length > 0);
+      return null;
+    }
+    case "Earthbend": {
+      // CR 701.66a: the land becomes a 0/0 land creature with haste in addition to its other types (layers 4,
+      // 6, 7b), then N +1/+1 counters are put on it (so "on a creature" counter effects see a creature). The
+      // engine keeps the animation and the delayed return trigger (the action).
+      const n = amountOf(run, e.amount);
+      const ids = objectsOf(run, e.what).filter((id) => {
+        const o = run.w.objects[id];
+        return o?.zone === "battlefield" && o.types.includes("Land");
+      });
+      for (const id of ids) {
+        const o = run.w.objects[id];
+        if (!o) continue;
+        if (!o.types.includes("Creature")) o.types = [...o.types, "Creature"];
+        o.power = 0;
+        o.toughness = 0;
+        if (!o.keywords.includes("haste")) o.keywords = [...o.keywords, "haste"];
+      }
+      if (ids.length === 0) {
+        done(0, [], false);
+        return null;
+      }
+      run.actions.push({ kind: "Earthbend", what: { kind: "ObjectIds", ids }, amount: n });
+      step(run, { kind: "AddCounters", what: { kind: "ObjectIds", ids }, counter: "+1/+1", amount: n }, q);
+      done(ids.length, ids, true);
+      return null;
     }
     case "Goad": {
       for (const id of objectsOf(run, e.what)) {

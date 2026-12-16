@@ -19,7 +19,9 @@ import {
   combatProfile,
   costsOf,
   isPermanentFace,
+  liveCharacteristics,
   manaProfile,
+  modsOf,
   overloadText,
   spellAbility,
   typesOf,
@@ -45,6 +47,8 @@ import {
   turnState,
   type Where,
 } from "./core.ts";
+import { norm, reflexiveSlots, slotOf } from "./effects/triggers.ts";
+import { parsedAbilities } from "./effects/world.ts";
 import { afterEntering, fireTriggers, runTurn } from "./flow.ts";
 import type { Ability, AbilityRuntime, DecisionDraft } from "./runtime.ts";
 import {
@@ -84,15 +88,19 @@ export function summoningSick(g: GameState, card: TableCard): boolean {
 }
 
 export function hasHaste(g: GameState, card: TableCard): boolean {
+  if (card.faceDown) return false;
   const data = cardData(g, card);
-  return data !== null && !card.faceDown && combatProfile(data).keywords.includes("haste");
+  if (data !== null && combatProfile(data).keywords.includes("haste")) return true;
+  // T-193: haste from an effect (Earthbend's "with haste", an anthem's "have haste"; CR 702.10a).
+  return modsOf(g, card.id).keywords.includes("haste");
 }
 
 function isCreature(g: GameState, card: TableCard): boolean {
   if (card.faceDown) return true;
   const data = cardData(g, card);
-  if (!data) return /\d+\s*\/\s*\d+/.test(card.face.name);
-  return typesOf(data, info(g, card.id)?.face ?? 0).types.includes("Creature");
+  if (!data) return liveCharacteristics(g, card).types.includes("Creature");
+  // T-193: an animation effect makes a land a creature (CR 613.1d): summoning sickness applies to it.
+  return liveCharacteristics(g, card, info(g, card.id)?.face ?? 0).types.includes("Creature");
 }
 
 function profileOf(g: GameState, card: TableCard): mana.ManaSourceProfile | null {
@@ -323,12 +331,70 @@ export function playLand(c: Ctx, seat: number, intent: LandIntent): void {
   fireTriggers(c, { kind: "enters", card: newId, controller: seat, land: true });
 }
 
+// ------------------------------------------------------------------------------------ reflexive targets
+
+const afterColon = (s: string): string => {
+  const i = s.indexOf(":");
+  return i >= 0 && !s.slice(0, i).includes(".") ? s.slice(i + 1) : s;
+};
+
+/**
+ * CR 603.12, 601.2c (T-193): the targets of a reflexive trigger ("When you do, …") the engine puts on the stack are
+ * chosen then, not when the spell is cast or the ability activated. Those specs are left out here.
+ */
+function laterTargetsOut(
+  specs: readonly TargetSpec[],
+  data: CompactCard,
+  face: number,
+  which: "spell" | { readonly text: string },
+): TargetSpec[] {
+  const abilities = parsedAbilities(data, face);
+  let slots: Set<number>;
+  if (which === "spell")
+    slots = reflexiveSlots(
+      data,
+      face,
+      abilities.filter((x) => x.kind === "Spell"),
+    );
+  else {
+    const want = norm(afterColon(which.text));
+    const hit = abilities.find((x) => x.kind === "Activated" && norm(afterColon(x.text)) === want);
+    slots = hit ? reflexiveSlots(data, face, [hit]) : new Set();
+  }
+  return slots.size === 0 ? [...specs] : specs.filter((sp) => !slots.has(slotOf(sp.id)));
+}
+
+/** An activated or loyalty ability's target specs announced on activation (reflexive ones later, T-193). */
+function abilitySpecs(g: GameState, card: TableCard, a: Ability, seat: number): TargetSpec[] {
+  const specs = expandSpecs(a.targets, seat, g, 0);
+  const data = cardData(g, card);
+  return data && !card.faceDown
+    ? laterTargetsOut(specs, data, info(g, card.id)?.face ?? 0, { text: a.text })
+    : specs;
+}
+
 // --------------------------------------------------------------------------------------------- casting
+
+/** T-193, CR 701.65a: an airbended card's owner may cast it from exile by paying {2} rather than its mana cost. */
+const AIRBEND_ALT: AltCost = {
+  kind: "alternative",
+  text: "Airbend: cast it from exile for {2}",
+  mana: "{2}",
+  life: 0,
+  exile: null,
+  condition: null,
+};
+
+/** T-193: the seat that may cast this exiled card for {2} (it was airbended), or null. */
+export function airbendOwner(g: GameState, id: number): number | null {
+  const key = String(id);
+  return g.airbended && Object.hasOwn(g.airbended, key) ? (g.airbended[key] ?? null) : null;
+}
 
 interface CastPlan {
   readonly data: CompactCard;
   readonly face: number;
-  readonly from: "hand" | "command";
+  readonly from: "hand" | "command" | "exile";
   readonly speed: turn.Speed;
   readonly ability: targeting.ParsedAbility | null;
   readonly specs: readonly TargetSpec[];
@@ -358,11 +424,15 @@ function castable(
   face: number,
   x: number,
   kicked: number,
-  alt: AltCost | null = null,
+  alt0: AltCost | null = null,
 ): CastPlan | string {
-  const from = w.zone === "command" ? "command" : w.zone === "hand" ? "hand" : null;
+  let alt = alt0;
+  const airbent = w.zone === "exile" && airbendOwner(g, w.card.id) === seat;
+  const from = w.zone === "command" ? "command" : w.zone === "hand" ? "hand" : airbent ? "exile" : null;
   if (!from)
     return "Spells are cast from your hand or the command zone here; use a manual action for other zones.";
+  // CR 701.65a: an airbended card is cast for {2} rather than its mana cost (T-193).
+  if (from === "exile") alt = AIRBEND_ALT;
   if (w.card.owner !== seat) return "That isn't your card.";
   if (from === "command" && w.card.commander === null)
     return "Only your commander can be cast from the command zone.";
@@ -393,7 +463,7 @@ function castable(
   const flash = (g.mods?.flash ?? []).some((m) => modsApply(m, seat, spellTypes, undefined, spellColours));
   // CR 702.96b: an overloaded spell has no targets.
   const raw = ability && alt?.kind !== "overload" ? (ability.modes ? [] : ability.targets) : [];
-  const specs = expandSpecs(raw, seat, g, kicked);
+  const specs = laterTargetsOut(expandSpecs(raw, seat, g, kicked), data, face, "spell");
   return { data, face, from, speed: flash ? "instant" : speed.speed, ability, specs, cost, alt };
 }
 
@@ -573,7 +643,12 @@ export function castSpell(c: Ctx, seat: number, intent: CastIntent): void {
   const x = intent.x ?? 0;
   const kicked = intent.kicked ?? 0;
   // T-182b: an alternative cost the engine pays (CR 118.9, 601.2b); any other is paid by hand.
-  const alt = intent.alternativeCost && !intent.faceDown ? chosenAlternative(c.g, w.card, face) : null;
+  const alt =
+    w.zone === "exile" && airbendOwner(c.g, w.card.id) === seat
+      ? AIRBEND_ALT
+      : intent.alternativeCost && !intent.faceDown
+        ? chosenAlternative(c.g, w.card, face)
+        : null;
   const manualAlt = intent.alternativeCost === true && alt === null;
   const got = castable(c.g, w, seat, face, x, kicked, alt);
   if (typeof got === "string")
@@ -625,7 +700,12 @@ export function castSpell(c: Ctx, seat: number, intent: CastIntent): void {
   const specs = faceDown
     ? []
     : plan.ability?.modes
-      ? expandSpecs(targeting.targetsForModes(plan.ability, modes), seat, c.g, kicked)
+      ? laterTargetsOut(
+          expandSpecs(targeting.targetsForModes(plan.ability, modes), seat, c.g, kicked),
+          plan.data,
+          face,
+          "spell",
+        )
       : plan.specs;
   const chosen: TargetChoices = alt?.kind === "overload" ? {} : (intent.targets ?? {});
   const unparsed = !faceDown && alt?.kind !== "overload" && (plan.ability?.unparsed.length ?? 0) > 0;
@@ -997,6 +1077,11 @@ export function abilitiesOf(g: GameState, card: TableCard, runtime: AbilityRunti
 
 interface AbilityCost {
   readonly mana: mana.Cost;
+  /**
+   * T-193: the generic mana of a "Waterbend {N}" cost (CR 701.67a): for each, an untapped artifact or creature
+   * may be tapped instead. 0: none (or a waterbend the engine leaves to the players, CR 701.67b).
+   */
+  readonly waterbend: number;
   readonly tap: boolean;
   readonly untap: boolean;
   readonly life: number;
@@ -1013,6 +1098,8 @@ function abilityCost(a: Ability, x: number): AbilityCost {
   let sacrificeSelf = false;
   let removeCounters: AbilityCost["removeCounters"] = null;
   const other: mana.AdditionalCost[] = [];
+  let waterbend = 0;
+  let otherMana = false;
   if (a.kind !== "loyalty") {
     for (const part of a.cost
       .split(/,\s*/)
@@ -1020,6 +1107,15 @@ function abilityCost(a: Ability, x: number): AbilityCost {
       .filter(Boolean)) {
       if (/^(?:\{[^}]+\})+$/.test(part) && !/^\{[TQ]\}$/i.test(part)) {
         req = mana.addRequirements(req, mana.parseManaRequirement(part));
+        otherMana = true;
+        continue;
+      }
+      // CR 701.67a: "Waterbend {N}" is a mana cost whose generic mana artifacts and creatures may pay (T-193).
+      const wb = /^waterbend ((?:\{(?:\d+|X)\})+)$/i.exec(part);
+      if (wb) {
+        const r = mana.parseManaRequirement(wb[1] ?? "");
+        req = mana.addRequirements(req, r);
+        waterbend += /\{X\}/i.test(wb[1] ?? "") ? x : mana.requirementSize(r);
         continue;
       }
       const clause = mana.parseCostClause(part);
@@ -1034,6 +1130,8 @@ function abilityCost(a: Ability, x: number): AbilityCost {
   }
   return {
     mana: mana.manaCost(mana.formatRequirement(req) === "" ? "" : mana.formatRequirement(req), { x }),
+    // CR 701.67b: with other mana in the cost, which generic mana the taps may pay is the players' call.
+    waterbend: otherMana ? 0 : waterbend,
     tap,
     untap,
     life,
@@ -1137,12 +1235,13 @@ function checkAbility(
   if (only) sources = sources.filter((s) => only.includes(Number(s.id)));
   if (cost.tap || cost.sacrificeSelf) sources = sources.filter((s) => s.id !== String(card.id));
   const needsMana = mana.requirementSize(mana.resolveX(cost.mana)) > 0;
+  const helpers = cost.waterbend > 0 ? waterbendHelpers(g, seat, card, cost, sources, only) : {};
   const pay = needsMana
     ? autoPayPreferLands(
         g,
         cost.mana,
         sources,
-        payOptions(g, seat, { purpose: { kind: "ability" }, exclude: [String(card.id)] }),
+        payOptions(g, seat, { purpose: { kind: "ability" }, exclude: [String(card.id)], ...helpers }),
       )
     : null;
   if (pay && !pay.ok) {
@@ -1150,6 +1249,35 @@ function checkAbility(
     cr = "601.2h";
   }
   return { ok: reasons.length === 0, reasons, cr, cost, pay, sources };
+}
+
+/**
+ * CR 701.67a (T-193): for each generic mana of a waterbend cost, an untapped artifact or creature you control may
+ * be tapped instead (summoning sickness doesn't matter: it isn't a {T} cost). Generic mana only, like improvise;
+ * permanents auto-pay can tap for mana anyway aren't offered twice, nor the source when {T} is in the cost.
+ */
+function waterbendHelpers(
+  g: GameState,
+  seat: number,
+  card: TableCard,
+  cost: AbilityCost,
+  sources: readonly mana.ManaSourceState[],
+  only: readonly number[] | undefined,
+): Partial<mana.PayOptions> {
+  const forMana = new Set(sources.filter((s) => !s.tapped && !s.sick).map((s) => s.id));
+  const improvise = (g.table.players[seat]?.zones.battlefield ?? [])
+    .filter(
+      (p) =>
+        p.controller === seat &&
+        !p.tapped &&
+        !forMana.has(String(p.id)) &&
+        !(cost.tap && p.id === card.id) &&
+        (only === undefined || only.includes(p.id)) &&
+        (isCreature(g, p) ||
+          (!p.faceDown && liveCharacteristics(g, p, info(g, p.id)?.face ?? 0).types.includes("Artifact"))),
+    )
+    .map((p) => ({ id: String(p.id) }));
+  return improvise.length > 0 ? { improvise } : {};
 }
 
 export function activateAbility(c: Ctx, seat: number, intent: ActivateIntent): void {
@@ -1200,7 +1328,7 @@ export function activateAbility(c: Ctx, seat: number, intent: ActivateIntent): v
     abilityKind: "activated",
     face: info(c.g, w.card.id)?.face ?? 0,
   });
-  const specs = expandSpecs(a.targets, seat, c.g, 0);
+  const specs = abilitySpecs(c.g, w.card, a, seat);
   const chosen = intent.targets ?? {};
   if (!a.targetsUnparsed) {
     const problem = checkTargets(c.g, specs, chosen, source, { x, kicked: 0 });
@@ -1261,6 +1389,9 @@ export function activateAbility(c: Ctx, seat: number, intent: ActivateIntent): v
   }
   let payment: PaymentRecord | undefined;
   if (check.pay?.ok) payment = carryOut(c, seat, check.pay.plan, check.sources, a.cost);
+  // CR 701.67c: paying a waterbend cost is waterbending, however it was paid (T-193).
+  if (/(?:^|,\s*)waterbend \{/i.test(a.cost))
+    fireTriggers(c, { kind: "bend", player: seat, bend: "waterbend" });
   if (cost.sacrificeSelf && locate(c.g.table, id)?.zone === "battlefield")
     tbl(c, { type: "move", cards: [id], to: { zone: "graveyard" } }, seat);
   const detail: StackDetail = {
@@ -1447,7 +1578,7 @@ function hintCast(
   g: GameState,
   seat: number,
   card: TableCard,
-  zone: "hand" | "command",
+  zone: "hand" | "command" | "exile",
   face: number,
   detail: boolean,
 ): CastHint | null {
@@ -1475,7 +1606,17 @@ function hintCast(
         ? mc.modes.map((_, i) =>
             specHints(
               g,
-              expandSpecs(targeting.targetsForModes(got.ability as targeting.ParsedAbility, [i]), seat, g, 0),
+              laterTargetsOut(
+                expandSpecs(
+                  targeting.targetsForModes(got.ability as targeting.ParsedAbility, [i]),
+                  seat,
+                  g,
+                  0,
+                ),
+                got.data,
+                face,
+                "spell",
+              ),
               ctx,
               seat,
             ),
@@ -1587,7 +1728,7 @@ export function castHints(g: GameState, seat: number, detail = true): CastHint[]
   const p = g.table.players[seat];
   if (!p || !g.turn) return [];
   const out: CastHint[] = [];
-  const consider = (card: TableCard, zone: "hand" | "command") => {
+  const consider = (card: TableCard, zone: "hand" | "command" | "exile") => {
     const data = cardData(g, card);
     if (!data) return;
     castSpeeds(data).forEach((s, face) => {
@@ -1598,6 +1739,9 @@ export function castHints(g: GameState, seat: number, detail = true): CastHint[]
   };
   for (const card of p.zones.hand) consider(card, "hand");
   for (const card of p.zones.command) if (card.commander !== null) consider(card, "command");
+  // T-193, CR 701.65a: airbended cards their owner may cast from exile for {2}.
+  for (const pl of g.table.players)
+    for (const card of pl.zones.exile) if (airbendOwner(g, card.id) === seat) consider(card, "exile");
   return out;
 }
 
@@ -1649,7 +1793,7 @@ export function abilityHints(
         abilityKind: "activated",
         face: info(g, card.id)?.face ?? 0,
       });
-      const specs = expandSpecs(a.targets, seat, g, 0);
+      const specs = abilitySpecs(g, card, a, seat);
       const ctx = targetCtx(g, source);
       if (
         reasons.length === 0 &&

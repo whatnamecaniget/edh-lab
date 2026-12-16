@@ -4,7 +4,7 @@
  */
 import { parseFilter } from "./filter.ts";
 import type { ParseCtx } from "./refs.ts";
-import type { Filter, Step, Trigger, TriggerSubject } from "./types.ts";
+import type { Bend, Filter, Step, Trigger, TriggerSubject } from "./types.ts";
 
 export interface ParsedTrigger {
   readonly trigger: Trigger;
@@ -178,7 +178,7 @@ function parseWhen(cond: string, ctx: ParseCtx): Trigger | null {
     ctx.it = { kind: "Attached" };
     return { kind: "TappedForMana", subject: { kind: "Attached" } };
   }
-  m = /^you tap an? (Plains|Island|Swamp|Mountain|Forest|land) for mana$/.exec(cond);
+  m = /^you tap an? (Plains|Island|Swamp|Mountain|Forest|land|creature) for mana$/.exec(cond);
   if (m) {
     const f = parseFilter(`${m[1] as string} you control`);
     if (f !== null) return { kind: "TappedForMana", subject: { kind: "Filter", filter: f } };
@@ -192,6 +192,15 @@ function parseWhen(cond: string, ctx: ParseCtx): Trigger | null {
   if (m) {
     const f = parseFilter(m[1] as string);
     if (f !== null) return { kind: "TokensCreated", creator: "you", filter: f };
+  }
+  // T-193: "Whenever you waterbend, earthbend, firebend, or airbend" (CR 701.65b, 701.66b, 701.67c).
+  m =
+    /^you ((?:waterbend|earthbend|firebend|airbend)(?:,? (?:or )?(?:waterbend|earthbend|firebend|airbend))*)$/.exec(
+      cond,
+    );
+  if (m) {
+    const bends = (m[1] as string).match(/waterbend|earthbend|firebend|airbend/g) as Bend[];
+    return { kind: "Bends", bends: [...new Set(bends)] };
   }
   m = /^~ becomes level (\d)$/.exec(cond);
   if (m) return { kind: "ClassLevel", level: Number(m[1]) };

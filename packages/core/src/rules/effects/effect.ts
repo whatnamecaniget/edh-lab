@@ -8,7 +8,7 @@ import { parseCost } from "./cost.ts";
 import { parseFilter, subtypeOf } from "./filter.ts";
 import { type ParseCtx, parseAmount, parseEqualTo, parseObjectRef, parsePlayerRef } from "./refs.ts";
 import { COLOUR_WORDS, parseKeywordList, parseNumber, splitOutsideQuotes, splitSentences } from "./text.ts";
-import type { Amount, CardType, Condition, Effect, ManaProduction, Ref, TokenSpec } from "./types.ts";
+import type { Amount, CardType, Condition, Effect, Filter, ManaProduction, Ref, TokenSpec } from "./types.ts";
 
 const manual = (text: string): Effect => ({ kind: "Manual", text });
 
@@ -349,6 +349,12 @@ export function parseCondition(text: string, ctx: ParseCtx): Condition {
   if (m) {
     const n = parseNumber(m[1] as string);
     if (n !== undefined) return { kind: "HandSizeAtLeast", value: n };
+  }
+  // T-193: "it" is the source (Earthbender Ascension: "put a quest counter on ~. When you do, if it has four …").
+  m = /^it has (\w+) or more (\S+) counters on it$/.exec(t);
+  if (m && ctx.it?.kind === "Self") {
+    const n = parseNumber(m[1] as string);
+    if (n !== undefined) return { kind: "SelfCountersAtLeast", counter: m[2] as string, value: n };
   }
   m = /^~ has (\w+) or more (\S+) counters on it$/.exec(t);
   if (m) {
@@ -1089,8 +1095,32 @@ function parseVerbPhrase(vp: string, player: Ref, ctx: ParseCtx, imperative = fa
     const amount = parseAmount(m[1] as string, ctx);
     if (amount !== null) return { kind: "Discover", player, amount };
   }
+  // T-193: "You get an experience counter" (CR 122.1: counters on a player).
+  m = /^get (an?|one|two|three|\d+) (\S+) counters?$/.exec(v);
+  if (m && !/^\{/.test(m[2] as string)) {
+    const amount = parseNumber(m[1] as string);
+    if (amount !== undefined) return { kind: "AddCounters", what: player, counter: m[2] as string, amount };
+  }
   m = /^adapt (\d+)$/.exec(v);
   if (m && imperative) return { kind: "Adapt", amount: Number(m[1]) };
+  // T-193, CR 701.66a: "Earthbend N" = "Target land you control becomes a 0/0 land creature with haste in
+  // addition to its other types. Put N +1/+1 counters on it. When that land dies or is put into exile, return
+  // it to the battlefield tapped under your control." "That land" afterwards is the earthbended land.
+  // T-193, CR 701.65a: "airbend up to one other target nonland permanent".
+  m = /^airbend (.+)$/.exec(v);
+  if (m && player.kind === "You") {
+    const what = parseObjectRef(m[1] as string, ctx) ?? creatureOrSpell(m[1] as string, ctx);
+    if (what !== null) return { kind: "Airbend", what };
+  }
+  m = /^earthbend (\d+|X)$/.exec(v);
+  if (m && player.kind === "You") {
+    const amount = parseAmount(m[1] as string, ctx);
+    const what = parseObjectRef("target land you control", ctx);
+    if (amount !== null && what !== null) {
+      ctx.it = what;
+      return { kind: "Earthbend", what, amount };
+    }
+  }
   m = /^(reveal|look at) the top card of your library$/.exec(v);
   if (m) {
     const what: Ref = { kind: "TopOfLibrary", player, count: 1 };
@@ -1286,6 +1316,40 @@ function lastStep(steps: Effect[]): Effect | undefined {
 }
 
 /** Applies a sentence to the step list (handles "If you do", "instead", "Otherwise", "unless"). */
+/**
+ * T-193: "[up to one] [other] target creature or spell" (Aang, Swift Savior): one target slot that is a creature on
+ * the battlefield or a spell on the stack.
+ */
+function creatureOrSpell(text: string, ctx: ParseCtx): Ref | null {
+  const m = /^(up to one )?(other |another )?target creature or spell$/.exec(text);
+  if (!m) return null;
+  const slot = ctx.nextSlot;
+  ctx.nextSlot += 1;
+  const min = m[1] ? 0 : 1;
+  const other = m[2] ? { other: true } : {};
+  const ref = (filter: Filter): Ref => ({ kind: "Target", slot, min, max: 1, spec: { filter }, text });
+  const it: Ref = {
+    kind: "Union",
+    refs: [
+      ref({ zone: "battlefield", types: ["Creature"], text: "creature", ...other }),
+      ref({ zone: "stack", text: "spell", ...other }),
+    ],
+  };
+  ctx.it = it;
+  return it;
+}
+
+/** A reflexive trigger's text (CR 603.12), with its own intervening "if" ("When you do, if it has four or more …"). */
+function reflexiveBody(text: string, ctx: ParseCtx): Effect {
+  const m = /^if (.+?), (.+)$/.exec(text);
+  if (m) {
+    const condition = parseCondition(m[1] as string, ctx);
+    if (condition.kind !== "Manual")
+      return { kind: "Conditional", condition, ifTrue: parseSentence(m[2] as string, ctx) };
+  }
+  return parseSentence(text, ctx);
+}
+
 function addSentence(sentence: string, steps: Effect[], ctx: ParseCtx): void {
   let s = sentence.trim().replace(/^Then,? /, "");
   let m: RegExpExecArray | null;
@@ -1328,7 +1392,7 @@ function addSentence(sentence: string, steps: Effect[], ctx: ParseCtx): void {
   if (m && prev?.kind === "Optional" && prev.ifDone === undefined) {
     steps[steps.length - 1] = {
       ...prev,
-      ifDone: { kind: "Reflexive", effect: parseSentence(m[1] as string, ctx) },
+      ifDone: { kind: "Reflexive", effect: reflexiveBody(m[1] as string, ctx) },
     };
     return;
   }
@@ -1338,9 +1402,28 @@ function addSentence(sentence: string, steps: Effect[], ctx: ParseCtx): void {
     steps.push({
       kind: "Conditional",
       condition: { kind: "DidPrevious" },
-      ifTrue: { kind: "Reflexive", effect: parseSentence(m[1] as string, ctx) },
+      ifTrue: { kind: "Reflexive", effect: reflexiveBody(m[1] as string, ctx) },
     });
     return;
+  }
+  // T-193: "It gains trample until end of turn." / "That creature gains trample …" right after a reflexive
+  // trigger's "… target creature …" is part of that reflexive trigger (CR 603.12: Earthbender Ascension, under its
+  // intervening "if"; Inti, Spined Tyrranax after "you may …"), never a step of the parent.
+  const reflexive =
+    prev?.kind === "Conditional" ? prev.ifTrue : prev?.kind === "Optional" ? prev.ifDone : undefined;
+  if (/^(?:It|That creature) /.test(s) && reflexive?.kind === "Reflexive" && ctx.it?.kind === "Target") {
+    const more = parseSentence(s, ctx);
+    if (more.kind !== "Manual") {
+      const inner = reflexive.effect;
+      const joined: Effect =
+        inner.kind === "Conditional" && inner.otherwise === undefined
+          ? { ...inner, ifTrue: { kind: "Sequence", steps: [inner.ifTrue, more] } }
+          : { kind: "Sequence", steps: [inner, more] };
+      const r: Effect = { kind: "Reflexive", effect: joined };
+      if (prev?.kind === "Conditional") steps[steps.length - 1] = { ...prev, ifTrue: r };
+      else if (prev?.kind === "Optional") steps[steps.length - 1] = { ...prev, ifDone: r };
+      return;
+    }
   }
   m = /^If you do, (.+)$/.exec(s);
   if (m && prev !== undefined && prev.kind !== "Optional") {
@@ -1746,6 +1829,9 @@ export function parseEffect(text: string, ctx: ParseCtx): Effect {
   }
   const sentences = splitSentences(t);
   const steps: Effect[] = [];
+  // T-193: "After this phase, there is an additional combat phase. Only land creatures can attack during that
+  // combat phase." (Bumi, Unleashed): the restriction belongs to that combat phase.
+  const onlyLand = /^Only land creatures can attack during that combat phase\.?$/;
   for (let i = 0; i < sentences.length; i++) {
     const s = sentences[i] as string;
     const next = sentences[i + 1];
@@ -1759,6 +1845,11 @@ export function parseEffect(text: string, ctx: ParseCtx): Effect {
     if (dig !== null) {
       steps.push(dig.effect);
       i += dig.used - 1;
+      continue;
+    }
+    const extra = steps.at(-1);
+    if (onlyLand.test(s.trim()) && extra?.kind === "ExtraCombat") {
+      steps[steps.length - 1] = { ...extra, onlyLandCreatures: true };
       continue;
     }
     addSentence(s, steps, ctx);

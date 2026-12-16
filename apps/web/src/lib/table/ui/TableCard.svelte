@@ -1,7 +1,7 @@
 <script lang="ts">
 import Card from "$lib/components/Card.svelte";
 import type { BoardCtx } from "./board.svelte";
-import { type CardView, cardImageSrc, cardName, changedPT, counterBadges } from "./model";
+import { type CardView, cardImageSrc, cardName, counterBadges } from "./model";
 
 type Props = {
   ctx: BoardCtx;
@@ -36,7 +36,7 @@ const badges = $derived(counterBadges(card.counters));
 const damage = $derived(card.counters.damage ?? 0);
 const src = $derived(cardImageSrc(card, info));
 /** Only a battlefield card whose counters changed its power and toughness gets a chip, over the printed box. */
-const pt = $derived(ctx.byId.get(card.id)?.zone === "battlefield" ? changedPT(card, info) : "");
+const pt = $derived(ctx.byId.get(card.id)?.zone === "battlefield" ? ctx.ptOf(card) : "");
 const MARKS: Record<string, string> = {
   target: "can be targeted",
   picked: "chosen as target",

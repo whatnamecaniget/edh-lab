@@ -37,7 +37,8 @@ All parsed data and all world state is plain JSON, so it can go over the relay a
 - `Triggered` (CR 603): the trigger as data: enters, dies, leaves, attacks, "you attack", blocks, deals
   (combat) damage, steps (upkeep, draw, main, combat, end; yours, each player's or each opponent's), cast
   (with a spell filter, "Nth spell each turn", "cast or copy"), draws, discards, life gained or lost,
-  sacrifices, counters put, becomes tapped, cycling, Saga chapters (CR 715.2). Also carries an intervening "if"
+  sacrifices, counters put, becomes tapped, cycling, Saga chapters (CR 715.2), bending ("whenever you
+  earthbend", CR 701.65b-701.67c; T-193). Also carries an intervening "if"
   (CR 603.4) and "only once each turn". "~ or another creature" sets `orSelf`.
 - `Static`: anthems (P/T, keywords, quoted granted abilities), no maximum hand size, cost reductions,
   self cost reductions, additional costs, can't block or be blocked, can't be countered, an additional land
@@ -57,7 +58,7 @@ permanent for keywords), Tap and Untap (also "up to N lands"), Scry, Surveil, Mi
 to battlefield tapped, to top, Cultivate split), Dig (look at or reveal the top N, take some, the rest to the
 bottom, top or graveyard), Reveal or look, ReturnFromGraveyard (moves to hand or battlefield from any zone),
 PutOntoBattlefield from hand, AddMana (fixed, one of, any colour, any combination, commander identity per
-CR 903.4f, "for each", spending restriction), GainControl, Copy (spell or permanent), Fight, Proliferate,
+CR 903.4f, "for each", spending restriction), GainControl, Copy (spell or permanent), Fight, Proliferate, Earthbend (CR 701.66a; T-193),
 Goad, Shuffle, Regenerate, CombatRestriction, Transform, BecomeMonarch, ExtraTurn, ExtraCombat,
 PreventCombatDamage, ImpulseDraw, Pay, Delayed (CR 603.7), Reflexive (CR 603.12), AdditionalLandPlay,
 GameResult.
@@ -216,7 +217,6 @@ Top 30 remaining Manual phrases (digits folded to N, mana symbols to {M}):
 | 6   | Roll a dN                                                                     | Ancient Copper Dragon         |
 | 5   | Choose a color                                                                | Nykthos, Shrine to Nyx        |
 | 5   | Do this only once each turn                                                   | Terrasymbiosis                |
-| 5   | Earthbend N                                                                   | Badgermole Cub                |
 | 5   | It's still a land                                                             | Destiny Spinner               |
 | 5   | Put the rest on the bottom of your library in a random order                  | Planar Genesis                |
 | 5   | Until end of turn, you don't lose this mana as steps and phases end           | Birgi, God of Storytelling // |
@@ -236,6 +236,13 @@ Top 30 remaining Manual phrases (digits folded to N, mana symbols to {M}):
 | 3   | You don't lose unspent red mana as steps and phases end.                      | Electro, Assaulting Battery   |
 | 3   | it's on the battlefield                                                       | Animate Dead                  |
 | 3   | play that card for as long as it remains exiled                               | Valakut Exploration           |
+| 3   | you search your library this way                                              | Finale of Devastation         |
+
+T-193 (2026-12-16): Earthbend N (CR 701.66a) parses as an `Earthbend` effect with its "target land you control"
+slot, and "Whenever you waterbend, earthbend, firebend, or airbend" as a `Bends` trigger. Top 3000: 1732 cards =
+57.7% (one more card; "Earthbend N" is gone from the list above). Of the 37 data-branch cards with Earthbend, 15
+now parse with no Manual part (0 before) and every "earthbend N" clause parses; the rest have other Manual parts
+or an X the parser can't count (engine-effects.md).
 
 ## T-166b self-audit (2026-12-15)
 
