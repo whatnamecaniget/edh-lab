@@ -1406,22 +1406,22 @@ function addSentence(sentence: string, steps: Effect[], ctx: ParseCtx): void {
     });
     return;
   }
-  // T-193: "It gains trample until end of turn." right after a reflexive trigger's "… target creature …" is part
-  // of that reflexive trigger (Earthbender Ascension), under its intervening "if".
-  if (
-    /^It /.test(s) &&
-    prev?.kind === "Conditional" &&
-    prev.ifTrue.kind === "Reflexive" &&
-    ctx.it?.kind === "Target"
-  ) {
+  // T-193: "It gains trample until end of turn." / "That creature gains trample …" right after a reflexive
+  // trigger's "… target creature …" is part of that reflexive trigger (CR 603.12: Earthbender Ascension, under its
+  // intervening "if"; Inti, Spined Tyrranax after "you may …"), never a step of the parent.
+  const reflexive =
+    prev?.kind === "Conditional" ? prev.ifTrue : prev?.kind === "Optional" ? prev.ifDone : undefined;
+  if (/^(?:It|That creature) /.test(s) && reflexive?.kind === "Reflexive" && ctx.it?.kind === "Target") {
     const more = parseSentence(s, ctx);
     if (more.kind !== "Manual") {
-      const inner = prev.ifTrue.effect;
+      const inner = reflexive.effect;
       const joined: Effect =
         inner.kind === "Conditional" && inner.otherwise === undefined
           ? { ...inner, ifTrue: { kind: "Sequence", steps: [inner.ifTrue, more] } }
           : { kind: "Sequence", steps: [inner, more] };
-      steps[steps.length - 1] = { ...prev, ifTrue: { kind: "Reflexive", effect: joined } };
+      const r: Effect = { kind: "Reflexive", effect: joined };
+      if (prev?.kind === "Conditional") steps[steps.length - 1] = { ...prev, ifTrue: r };
+      else if (prev?.kind === "Optional") steps[steps.length - 1] = { ...prev, ifDone: r };
       return;
     }
   }

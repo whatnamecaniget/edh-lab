@@ -1079,27 +1079,31 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
         e.amount.kind === "CountersOn" &&
         JSON.stringify(e.amount.what) === JSON.stringify(e.what);
       let total = 0;
+      // CR 603.12: "Put a quest counter on ~. When you do, …" was done only if a counter was put on something.
+      let put = 0;
       for (const id of r.objects) {
         const o = run.w.objects[id];
         if (o?.zone !== "battlefield") continue;
         const cur = o.counters[e.counter] ?? 0;
         const k = perObject ? cur : n;
         total += k;
+        if (k > 0) put += 1;
         o.counters[e.counter] = add ? cur + k : Math.max(0, cur - k);
         if (add && k > 0) run.events.push({ kind: "CountersPut", on: id, counter: e.counter, amount: k });
       }
       if (perObject) {
-        done(total);
+        done(total, memo.previous, !add || put > 0);
         return null;
       }
       for (const pid of r.players) {
         const p = player(run, pid);
         if (!p) continue;
+        if (n > 0) put += 1;
         const cur = p.counters[e.counter] ?? 0;
         p.counters[e.counter] = add ? cur + n : Math.max(0, cur - n);
         if (add) run.events.push({ kind: "CountersPut", on: pid, counter: e.counter, amount: n });
       }
-      done(n);
+      done(n, memo.previous, !add || put > 0);
       return null;
     }
     case "Pump": {
