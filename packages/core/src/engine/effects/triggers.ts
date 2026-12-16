@@ -14,6 +14,8 @@ import type { TriggerEvent, TriggerInstance } from "../runtime.ts";
 import type { GameState } from "../types.ts";
 import { readData, turnNumber } from "./data.ts";
 import { onField } from "./replacements.ts";
+import type { EventFacts } from "./unparsed.ts";
+import { manualPossible } from "./unparsed.ts";
 import { abilityActive, parsedAbilities, toWorld, wobject } from "./world.ts";
 
 /** What a trigger instance carries to its resolution (plain JSON). */
@@ -321,146 +323,64 @@ function onceUsed(g: GameState, key: string): boolean {
   );
 }
 
-/** Does an unparsed trigger condition plausibly match this event (by its words)? */
-function manualMatch(event: TriggerEvent, text: string): boolean {
-  const t = text.toLowerCase();
-  switch (event.kind) {
-    case "enters":
-      return /\benters?\b/.test(t);
-    case "leaves":
-      return /leaves the battlefield/.test(t) || (event.dies && /\bdies\b/.test(t));
-    case "attacks":
-      return /\battacks?\b/.test(t);
-    case "combatDamage":
-      return /combat damage/.test(t);
-    case "step": {
-      const words: Record<string, RegExp> = {
-        upkeep: /upkeep/,
-        draw: /draw step/,
-        beginCombat: /beginning of combat/,
-        end: /end step/,
-      };
-      return /at the beginning of/.test(t) && (words[event.step]?.test(t) ?? false);
-    }
-    case "cast":
-      return /\bcasts?\b/.test(t);
-    case "draw":
-      return /\bdraws?\b/.test(t);
-    case "blocks":
-      return /\bblocks?\b|becomes blocked/.test(t);
-    case "life":
-      return event.delta > 0 ? /\bgains? life\b/.test(t) : /\bloses? life\b/.test(t);
-    case "discard":
-      return /\bdiscards?\b|\bcycles?\b/.test(t);
-    case "search":
-      return /\bsearch(?:es)?\b/.test(t);
-    case "tap":
-      return event.tapped ? /becomes tapped|\bis tapped\b(?! for mana)/.test(t) : /becomes untapped/.test(t);
-    case "tappedForMana":
-      return /\bfor mana\b/.test(t);
-    case "counters":
-      return /counters? (?:is|are) put\b/.test(t);
-    case "classLevel":
-      return /becomes level\b/.test(t);
-  }
-}
-
-/** The player an event is about (the caster, the drawer, the controller of the object …), when there is one. */
-function eventPlayer(event: TriggerEvent): number | null {
+/** The player an event's act is about (who casts, draws, sacrifices, plays a land, attacks, taps …), if any. */
+function actorOf(event: TriggerEvent): number | null {
   switch (event.kind) {
     case "enters":
     case "leaves":
     case "attacks":
     case "cast":
-    case "combatDamage":
     case "tappedForMana":
-    case "blocks":
-    case "classLevel":
       return event.controller;
     case "draw":
     case "life":
     case "discard":
     case "search":
       return event.player;
-    case "step":
-      return event.active;
     default:
       return null;
   }
 }
 
+/** The id of the one object an event is about, for the kinds an unparsed condition's subject can describe. */
+function objectIdOf(event: TriggerEvent): number | undefined {
+  switch (event.kind) {
+    case "enters":
+    case "attacks":
+    case "tappedForMana":
+      return event.card;
+    case "leaves":
+      return event.lki?.id;
+    case "combatDamage":
+      return event.source;
+    default:
+      return undefined;
+  }
+}
+
 /**
- * T-195: the checks an unparsed trigger condition's own words allow before it becomes a "check whether this
- * triggers" reminder (CR 603.2): "you" / "an opponent" against the event's player, "you control" / "an opponent
- * controls" / "another" against the event's object, "during your turn" / "during an opponent's turn" against the
- * trigger controller's turn. False only when a check clearly fails; words it can't read leave the reminder.
+ * T-195: the event as facts relative to the controller of `src` (CR 109.5), for an unparsed trigger condition
+ * (unparsed.ts reads the condition clause by clause against them).
  */
-function manualPlausible(
-  g: GameState,
-  event: TriggerEvent,
-  text: string,
-  src: Source,
-  active: string,
-): boolean {
-  const t = text.toLowerCase().replace(/^(?:when|whenever|at)\s+/, "");
+function factsFor(event: TriggerEvent, src: Source, active: string, obj: fx.WObject | null): EventFacts {
   const me = src.self.controller;
-  const turn =
-    /\bduring (your turn|each of your turns|an opponent's turn|each opponent's turn|one of your opponents' turns)\b/.exec(
-      t,
-    );
-  if (turn && !turnFits(/opponent/.test(turn[1] as string) ? "opponent" : "you", me, active)) return false;
-  const player = eventPlayer(event);
-  // The event's player is the one who acts (casts, draws, discards, searches, gains or loses life, controls what
-  // entered or left). Not combat damage, blocks or attacks: there "you" may be the one dealt damage or attacked
-  // ("Whenever you're dealt combat damage", Contested Game Ball). "You're" / "you are" never counts.
-  const acts = ["cast", "draw", "life", "discard", "search", "enters", "leaves", "tappedForMana"].includes(
-    event.kind,
-  );
-  if (player !== null && acts && !/^you(?:'re| are)\b/.test(t)) {
-    const who = pid(player);
-    if (/^you\b/.test(t) && who !== me) return false;
-    if (/^(?:an opponent|each opponent|another player|one of your opponents)\b/.test(t) && who === me)
-      return false;
-  }
-  const withObject = event.kind === "enters" || event.kind === "leaves" || event.kind === "attacks";
-  if (withObject && player !== null) {
-    const owner = pid(player);
-    // Only the words that describe the event's object: the subject before the verb ("a creature you control
-    // attacks"), or "enters under your control". In "a creature attacks you or a planeswalker you control"
-    // (Revenge of Ravens) "you control" is about the planeswalker, not the attacker.
-    const verb = /\b(?:enters?|dies|die|leaves?|attacks?|is put|are put)\b/.exec(t);
-    const subject = verb ? t.slice(0, verb.index) : "";
-    const under = verb
-      ? /^(?:enters?|enter)(?: the battlefield)? under (your|an opponent's) control\b/.exec(
-          t.slice(verb.index),
-        )
-      : null;
-    const mine = /\byou control\b/.test(subject) || under?.[1] === "your";
-    const theirs =
-      /\b(?:an opponent controls|your opponents control|you don't control)\b/.test(subject) ||
-      under?.[1] === "an opponent's";
-    if (mine && !theirs && owner !== me) return false;
-    if (theirs && !mine && owner === me) return false;
-    const id = event.kind === "leaves" ? event.lki?.id : event.card;
-    if (/^(?:another|one or more other)\b/.test(t) && id === src.card.id) return false;
-    // "Whenever ~ and at least one other creature attack" (Sokka): about the source itself.
-    // Not "~ or another creature … enters" (Fecund Greenshell): there the other object may be the one that moves.
-    if (/^~ and (?:at least|another)\b/.test(t) && id !== src.card.id) return false;
-    // "Whenever a permanent you control enters tapped" (Amulet of Vigor, Tiller Engine): not an untapped one.
-    if (
-      event.kind === "enters" &&
-      /\benters tapped\b/.test(t) &&
-      locate(g.table, event.card)?.card.tapped === false
-    )
-      return false;
-  }
-  // "Whenever you tap a creature for mana" (Badgermole Cub): not a land.
-  const tapped = event.kind === "tappedForMana" ? /\btap an? ([a-z]+) for mana\b/.exec(t) : null;
-  if (tapped) {
-    const w = locate(g.table, (event as { card: number }).card);
-    if (w && !objectFits(tapped[1] as string, wobject(g, w.card, w.zone))) return false;
-  }
-  return true;
+  const actor = actorOf(event);
+  const id = objectIdOf(event);
+  return {
+    event,
+    actorIsYou: actor === null ? null : pid(actor) === me,
+    object:
+      obj === null || id === undefined
+        ? null
+        : {
+            yours: obj.controller === me,
+            isSource: id === src.card.id,
+            hostsSource: src.card.attachedTo !== null && src.card.attachedTo === id,
+            tapped: obj.tapped,
+            types: [...obj.supertypes, ...obj.types, ...obj.subtypes].map((w) => w.toLowerCase()),
+          },
+    yourTurn: active === me,
+  };
 }
 
 /** A few words on the event, for a reminder ("Arid Mesa left the battlefield"). */
@@ -665,7 +585,7 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
         // A trigger the parser couldn't read, or one this event can't settle: a reminder, never silence.
         const fired =
           t.kind === "Manual"
-            ? manualMatch(event, t.text) && manualPlausible(g, event, t.text, src, active)
+            ? manualPossible(t.text, factsFor(event, src, active, eventObj()))
               ? -1
               : 0
             : fires(t, a);

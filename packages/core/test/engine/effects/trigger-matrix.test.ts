@@ -248,6 +248,72 @@ const TEMPLATES: readonly Template[] = [
     manual: true,
     expect: (w) => check(w.e !== w.s && w.a === w.s),
   },
+  // T-195 review round 2: conditions read clause by clause (CR 603.1: one ability, several trigger events); the
+  // words of one clause don't decide another clause's event, and "you or an opponent" is everyone.
+  {
+    text: "Whenever you or an opponent casts a spell, you gain 1 life.",
+    on: "cast",
+    manual: true,
+    expect: () => "check",
+  },
+  {
+    text: "Whenever an opponent casts a spell and whenever a creature you control dies, you gain 1 life.",
+    on: "cast",
+    manual: true,
+    expect: (w) => check(w.e !== w.s),
+  },
+  {
+    text: "Whenever an opponent casts a spell and whenever a creature you control dies, you gain 1 life.",
+    on: "dies",
+    manual: true,
+    expect: (w) => check(w.e === w.s),
+  },
+  {
+    text: "Whenever an opponent casts a spell during your turn and when ~ dies, you gain 1 life.",
+    on: "cast",
+    manual: true,
+    expect: (w) => check(w.e !== w.s && w.a === w.s),
+  },
+  {
+    text: "Whenever an opponent casts a spell during your turn and when ~ dies, you gain 1 life.",
+    on: "dies",
+    manual: true,
+    expect: () => 0,
+  },
+  {
+    text: "Whenever an opponent casts a spell during your turn and when ~ dies, you gain 1 life.",
+    on: "dies",
+    self: true,
+    manual: true,
+    expect: (w) => check(w.e === w.s),
+  },
+  // "you attack" is the attacking player (CR 508.1); "~" is the source (a reminder for no other object).
+  {
+    text: "Whenever you attack a player, you gain 1 life.",
+    on: "attacks",
+    manual: true,
+    expect: (w) => check(w.e === w.s),
+  },
+  { text: "When ~ dies during combat, you gain 1 life.", on: "dies", manual: true, expect: () => 0 },
+  {
+    text: "When ~ dies during combat, you gain 1 life.",
+    on: "dies",
+    self: true,
+    manual: true,
+    expect: (w) => check(w.e === w.s),
+  },
+  {
+    text: "When ~ enters and at the beginning of your upkeep, you gain 1 life.",
+    on: "upkeep",
+    manual: true,
+    expect: (w) => check(w.a === w.s),
+  },
+  {
+    text: "When ~ enters and at the beginning of your upkeep, you gain 1 life.",
+    on: "enters",
+    manual: true,
+    expect: () => 0,
+  },
   // parsed filters still apply (Opt is neither historic nor mana value 5)
   {
     text: "Whenever an opponent casts a historic spell during your turn, you gain 1 life.",
@@ -461,6 +527,96 @@ describe("T-195 guard: a word check silences only what it can prove; in doubt th
       .triggersFor(s, event)
       .filter((t) => t.name === name)
       .map((t) => [t.controller, t.text.slice(0, 40)]);
+
+  const onField = (s: GameState, p: number, name: string) => {
+    const c = s.table.players[p]?.zones.battlefield.find((x) => x.face.name === name);
+    if (!c) throw new Error(`${name} isn't on seat ${p}'s battlefield`);
+    return c;
+  };
+  /** The permanent `name` of seat p died: the state after (it is in the graveyard) and the event (CR 603.10a). */
+  const death = (s: GameState, p: number, name: string): { s: GameState; event: TriggerEvent } => {
+    const c = onField(s, p, name);
+    return {
+      s: rig(s, p, "graveyard", [name]),
+      event: {
+        kind: "leaves",
+        card: -1,
+        controller: p,
+        oracleId: c.face.oracleId,
+        to: "graveyard",
+        dies: true,
+        lki: c,
+        batch: [c],
+      },
+    };
+  };
+  const reminds = (got: (string | number)[][]) =>
+    got.map(([c, t]) => [c, String(t).startsWith("Check whether this triggers")]);
+
+  it.each([0, 1])(
+    "CR 603.2, 603.10a: Voice of Resurgence reminds when it dies (active player %i), not when another creature dies",
+    (active) => {
+      let s = two(["Grizzly Bears"], ["Voice of Resurgence"]);
+      s = rig(s, 0, "battlefield", ["Grizzly Bears"]);
+      s = rig(s, 1, "battlefield", ["Voice of Resurgence"]);
+      s = toMainOf(s, active);
+      const voice = death(s, 1, "Voice of Resurgence");
+      expect(reminds(named(voice.s, voice.event, "Voice of Resurgence"))).toEqual([[1, true]]);
+      const bears = death(s, 0, "Grizzly Bears");
+      expect(named(bears.s, bears.event, "Voice of Resurgence")).toEqual([]);
+    },
+  );
+
+  it("CR 603.2: Kratos, Stoic Father reminds when another player's God dies; another player's attack isn't its controller's", () => {
+    let s = two(["Anzrag, the Quake-Mole", "Grizzly Bears"], ["Kratos, Stoic Father"]);
+    s = rig(s, 0, "battlefield", ["Anzrag, the Quake-Mole", "Grizzly Bears"]);
+    s = rig(s, 1, "battlefield", ["Kratos, Stoic Father"]);
+    s = toMainOf(s, 0);
+    const god = death(s, 0, "Anzrag, the Quake-Mole");
+    expect(reminds(named(god.s, god.event, "Kratos, Stoic Father"))).toEqual([[1, true]]);
+    const bears = id(s, 0, "battlefield", "Grizzly Bears");
+    expect(
+      named(s, { kind: "attacks", card: bears, controller: 0, defender: 1 }, "Kratos, Stoic Father"),
+    ).toEqual([]);
+  });
+
+  it("CR 603.2, 109.5: Killian, Decisive Mentor reminds when another player's creature wearing its controller's Aura attacks", () => {
+    let s = two(["Grizzly Bears"], ["Killian, Decisive Mentor", "Vow of Duty"]);
+    s = rig(s, 0, "battlefield", ["Grizzly Bears"]);
+    s = rig(s, 1, "battlefield", ["Killian, Decisive Mentor", "Vow of Duty"]);
+    s = toMainOf(s, 0);
+    const bears = id(s, 0, "battlefield", "Grizzly Bears");
+    const players = s.table.players.map((p, i) =>
+      i !== 1
+        ? p
+        : {
+            ...p,
+            zones: {
+              ...p.zones,
+              battlefield: p.zones.battlefield.map((c) =>
+                c.face.name === "Vow of Duty" ? { ...c, attachedTo: bears } : c,
+              ),
+            },
+          },
+    );
+    s = { ...s, table: { ...s.table, players } };
+    const got = named(
+      s,
+      { kind: "attacks", card: bears, controller: 0, defender: 1 },
+      "Killian, Decisive Mentor",
+    );
+    expect(reminds(got)).toEqual([[1, true]]);
+  });
+
+  it("CR 603.2, 109.5: Artful Looter reminds when another player's permanent enters (it may share an artist with Looter's controller's)", () => {
+    let s = two(["Forest"], ["Artful Looter"]);
+    s = rig(s, 1, "battlefield", ["Artful Looter"]);
+    s = rig(s, 0, "battlefield", ["Forest"]);
+    s = toMainOf(s, 0);
+    const forest = id(s, 0, "battlefield", "Forest");
+    const got = named(s, { kind: "enters", card: forest, controller: 0, land: true }, "Artful Looter");
+    expect(reminds(got)).toEqual([[1, true]]);
+  });
 
   it("CR 603.2: Fecund Greenshell reminds when another creature of its controller enters (Ornithopter), not an opponent's", () => {
     let s = two(["Fecund Greenshell", "Ornithopter"], ["Ornithopter"]);
