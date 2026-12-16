@@ -1,6 +1,7 @@
 <script lang="ts">
 import Button from "$lib/components/Button.svelte";
 import Chip from "$lib/components/Chip.svelte";
+import { formatReport } from "../report";
 import type { BoardCtx } from "./board.svelte";
 import { cardName, seatName, targetKey, targetText } from "./model";
 import Refusal from "./Refusal.svelte";
@@ -16,6 +17,17 @@ function showManual(): void {
   const h = document.getElementById("manual-h");
   h?.scrollIntoView({ block: "start" });
   h?.focus();
+}
+let copied = $state(false);
+/** The "Should be automatic" list as markdown, for FEEDBACK.md. */
+async function copyReport(): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(formatReport(ctx.reports.all()));
+    copied = true;
+    setTimeout(() => (copied = false), 2000);
+  } catch {
+    ctx.error = "The browser would not copy the report.";
+  }
 }
 const manualMine = $derived(legal?.decisions.find((d) => d.kind === "manual"));
 const myDecisions = $derived(legal?.decisions.filter((d) => d.kind !== "manual") ?? []);
@@ -211,12 +223,13 @@ const passLabel = $derived(
 		</div>
 	{/if}
 
-	{#if legal && !b && (legal.undo.request || legal.concede || (tight && legal.pass && legal.requestManual))}
+	{#if legal && !b && (legal.undo.request || legal.concede || ctx.reportCount > 0 || (tight && legal.pass && legal.requestManual))}
 		<details class="more" bind:open={moreOpen} bind:this={moreEl}>
 			<summary>More actions</summary>
 			<div class="more-row">
 				{#if tight && legal.pass && legal.requestManual}<Button variant="secondary" disabled={ctx.busy} onclick={() => { moreOpen = false; void ctx.send({ type: "requestManual" }); }}>Resolve manually</Button>{/if}
 				{#if legal.undo.request}<Button variant="ghost" onclick={() => { moreOpen = false; void ctx.client.requestUndo(); }}>Ask to undo</Button>{/if}
+				{#if ctx.reportCount > 0}<Button variant="ghost" onclick={() => { void copyReport(); }}>{copied ? "Copied" : `Copy report (${ctx.reportCount})`}</Button>{/if}
 				{#if legal.concede}<Button variant="ghost" onclick={() => { moreOpen = false; onconcede(); }}>Concede</Button>{/if}
 			</div>
 		</details>

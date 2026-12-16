@@ -3,6 +3,7 @@
  * attack, blocks, a manual window selection) and the one way moves go out. Components share it as `ctx`.
  */
 import type { CompactCard, engine } from "@edh-lab/core";
+import { type ReportEntry, ReportList } from "../report";
 import type { Outcome } from "../session/host";
 import { animatedInfo, animatedPT } from "./animated";
 import type { TableClient } from "./client";
@@ -103,6 +104,33 @@ export class BoardCtx {
             ? "manual"
             : "idle",
   );
+
+  /** The "Should be automatic" list (T-196c), kept in the browser. */
+  reports = new ReportList();
+  reportCount = $state(this.reports.count);
+  /** The game's seed where the screen knows it (the host's table does). */
+  seed: number | null = null;
+
+  reportEntry(card: string, reason: string, text: string): ReportEntry {
+    return {
+      card,
+      reason,
+      text,
+      turn: this.view?.turn?.number ?? null,
+      ruleMode: this.view?.ruleMode ?? "strict",
+      seed: this.seed,
+    };
+  }
+
+  reportNoted(e: ReportEntry): boolean {
+    void this.reportCount;
+    return this.reports.has(e);
+  }
+
+  report(e: ReportEntry): void {
+    this.reports.add(e);
+    this.reportCount = this.reports.count;
+  }
 
   constructor(client: TableClient, cards: CardLookup) {
     this.client = client;
