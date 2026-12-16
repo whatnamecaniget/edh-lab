@@ -68,3 +68,5 @@ Owner is OK with the pod room and gameplay concepts, except: gameplay cards must
 ## Update 2026-12-16 (later): camera and ghost model
 
 Owner: gameplay camera = head-on and high above the table (like the Arena screenshot), not first person: target still g9-play-camera-topdown.png (T-194 card and T-191b item 4b updated). Ghost: Higgsfield image-to-3D is blocked on the trial and Blender MCP generators are all off, so T-191b models the figure itself from edh-lab-art/ghost/ghost-ref-seated-spirit.png. Credits 18. T-195 and T-193 fixes done (9273cc9e, 0bdf14ca), fresh independent re-reviews running; T-196a (Fable) running; T-191b builder started.
+
+Correction 2026-12-16: the owner's ghosts are glowing human SILHOUETTES, not hooded spirits (my misreading). T-191b card and builder corrected; modelling reference is edh-lab-art/ghost/ghost-ref-seated-silhouette.png. Credits 16. T-193 round 2 re-review = CHANGES, escalated (opus xhigh, whitelist gate); T-195 re-review and T-191b running.
