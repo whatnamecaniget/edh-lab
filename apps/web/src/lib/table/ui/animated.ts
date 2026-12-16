@@ -89,6 +89,6 @@ export function animateIntent(card: number, f: AnimateForm): Record<string, unkn
     haste: f.haste,
     ...(whole(f.counters, 99) > 0 ? { counters: whole(f.counters, 99) } : {}),
     until: f.until,
-    ...(f.returns ? { returns: true } : {}),
+    ...(f.returns && f.until === "leaves" ? { returns: true } : {}),
   };
 }

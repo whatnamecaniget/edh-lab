@@ -478,6 +478,17 @@ describe("corpus: making a permanent a creature by hand (T-193)", () => {
     expect(
       refusal(s, 0, { type: "animate", card: perm(s, 0, "Forest"), power: 100, toughness: 1 }).code,
     ).toBe("bad-intent");
+    // CR 701.66a: Earthbend's return can't be combined with "until end of turn".
+    expect(
+      refusal(s, 0, {
+        type: "animate",
+        card: perm(s, 0, "Forest"),
+        power: 0,
+        toughness: 0,
+        until: "turn",
+        returns: true,
+      }).code,
+    ).toBe("bad-intent");
     let a = board([G({ battlefield: FORESTS(1), autoPass: false }), W({ battlefield: ["Plains"] })], {
       ruleMode: "assist",
     });

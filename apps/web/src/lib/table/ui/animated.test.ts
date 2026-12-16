@@ -108,5 +108,7 @@ describe("animated permanents on the table (T-193)", () => {
         returns: false,
       }),
     ).toEqual({ type: "animate", card: 9, power: 99, toughness: 0, haste: false, until: "turn" });
+    // Earthbend's return lasts until it leaves: never sent with "until end of turn" (the engine refuses it).
+    expect(animateIntent(9, { ...EARTHBEND_FORM, until: "turn" })).not.toHaveProperty("returns");
   });
 });

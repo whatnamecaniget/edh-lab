@@ -27,12 +27,12 @@ let form = $state<AnimateForm>({ ...EARTHBEND_FORM });
 			</select>
 		</label>
 		<label class="check"><input type="checkbox" bind:checked={form.haste} /> Haste</label>
-		<label class="check"><input type="checkbox" bind:checked={form.returns} /> Returns tapped if it dies or is exiled</label>
+		<label class="check"><input type="checkbox" bind:checked={form.returns} disabled={form.until === "turn"} /> Returns tapped if it dies or is exiled</label>
 	</div>
 	<p class="hint">It keeps its other types, so a land still taps for mana. Earthbend: 0/0, haste, returns.</p>
 	<div class="btns">
 		<Button disabled={ctx.busy} onclick={() => void ctx.send(animateIntent(card, form))}>Make it a creature</Button>
-		<Button variant="ghost" onclick={() => (form = { ...EARTHBEND_FORM, counters: form.counters })}>Earthbend</Button>
+		<Button variant="ghost" onclick={() => (form = { ...EARTHBEND_FORM, counters: form.counters })}>Earthbend preset</Button>
 	</div>
 </details>
 

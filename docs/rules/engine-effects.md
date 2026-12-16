@@ -101,8 +101,9 @@ that is still a land.
   the parser leaves Manual are never blocked. In a window the player asked for it reaches only their own
   permanents (assist: `confirm`); with the rules off, their own permanents.
 - **Waterbend** (CR 701.67): an activated ability's "Waterbend {N}" cost is paid by auto-pay, which may tap
-  untapped artifacts and creatures you control for its generic mana (as improvise; 701.67a); with other mana in
-  the same cost the engine leaves the choice to a manual cost window (701.67b). Paying it fires `bend` (701.67c).
+  untapped artifacts and creatures you control for its generic mana (as improvise; 701.67a). With other mana in
+  the same cost (701.67b) the engine pays all of it with mana and offers no taps; no card on the data branch has such
+  a cost today ("{1}{U}, Waterbend {2}"). Paying it fires `bend` (701.67c).
   Waterbend as a spell's additional cost, in ward or "unless you waterbend" is by hand (engine-gaps.md).
 - **Airbend** (CR 701.65a): parsed as `Airbend` (permanents and spells, "target creature or spell" too). The
   interpreter exiles them; the runtime records each exiled card in `GameState.airbended` (id → owner), and the

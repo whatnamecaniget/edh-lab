@@ -360,6 +360,8 @@ function parse(raw: unknown): Intent {
       const o = f(["card", "power", "toughness", "haste", "counters", "until", "returns"]);
       if (o.until !== undefined && o.until !== "leaves" && o.until !== "turn")
         bad("until must be leaves or turn");
+      // CR 701.66a: Earthbend's return lasts until the permanent leaves; it can't end with the turn (T-193).
+      if (o.until === "turn" && o.returns === true) bad("returns needs until leaves");
       return {
         type: "animate",
         card: id(o.card, "card"),
