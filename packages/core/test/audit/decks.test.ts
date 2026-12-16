@@ -4,9 +4,11 @@ import {
   deckFromEdhrec,
   deckFromText,
   decksFromEdhrec,
+  defaultOut,
   nameIndex,
   parseDeckText,
   tableFor,
+  tableForSeed,
 } from "../../src/audit/decks.ts";
 import { CARDS, card } from "./helpers.ts";
 
@@ -77,5 +79,26 @@ describe("deck sweep: deck lists", () => {
     expect(tableFor(many, 1)).toEqual(["e", "f", "a", "b"]);
     expect(tableFor(["a", "b"], 0)).toEqual(["a", "b", "a", "b"]);
     expect(tableFor(["a", "b"], 1)).toEqual(["b", "a", "b", "a"]);
+  });
+});
+
+describe("deck sweep: seating and output", () => {
+  it("CR 903.2: a game's table depends on its seed alone, whatever the run's first seed or deck count", () => {
+    for (const n of [2, 3, 4, 5, 6, 9, 100]) {
+      const decks = Array.from({ length: n }, (_, i) => `d${i}`);
+      for (const seed of [1, 2, 7, 25]) {
+        const alone = tableForSeed(decks, seed);
+        expect(alone).toEqual(tableFor(decks, seed - 1));
+      }
+    }
+  });
+
+  it("the ledger goes outside the repo for the owner's decks, to audit-out otherwise", () => {
+    expect(defaultOut({})).toBe("D:/Claude/edh-lab-private/ledger");
+    expect(defaultOut({ decks: "D:\\Claude\\edh-lab-private\\decks" })).toBe(
+      "D:/Claude/edh-lab-private/ledger",
+    );
+    expect(defaultOut({ decks: "test/engine/fixtures/decks.json" })).toBe("audit-out/decks");
+    expect(defaultOut({ edhrec: "edhrec.json.gz" })).toBe("audit-out/decks");
   });
 });

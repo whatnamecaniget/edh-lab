@@ -11,6 +11,8 @@ test-results/
 .DS_Store
 # large generated data lives on the `data` branch, never on main
 /data-out/
+audit-out/
+packages/*/audit-out/
 /packages/data/.cache/
 # Forge install dir (scripts/forge/install.mjs .forge); never commit Forge itself
 /.forge/

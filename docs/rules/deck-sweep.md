@@ -35,19 +35,21 @@ bots hide parser gaps from the table, so a window "the bot did" is still a gap. 
 - Engine errors (a throw, a deadlock, the bot failing) count as violations too.
 
 Violations are listed once per kind and card with the smallest seed that shows it and the move; the same decks and
-seed replay the same game (`--seed <s> --games 1`).
+seed replay the same game (`--seed <s> --games 1`): each game's table comes from its seed alone, so this holds for any
+number of decks and any run (EDHREC replay lines include `--cards`).
 
 ## Running it
 
 ```
 pnpm --filter @edh-lab/core audit:decks -- --decks test/engine/fixtures/decks.json --games 20
 pnpm --filter @edh-lab/core audit:decks -- --edhrec <edhrec.json.gz> --cards <cards.v2.json.gz> --top 100 --games 25 --jobs 3
-pnpm --filter @edh-lab/core audit:decks -- --cards <cards.v2.json.gz> --games 20 --out D:/Claude/edh-lab-private/ledger
+pnpm --filter @edh-lab/core audit:decks -- --cards <cards.v2.json.gz> --games 20
 ```
 
 The last one reads the owner's decks (default `--decks D:/Claude/edh-lab-private/decks`, Moxfield/MTGA text
 exports; the commander is the "Commander" section, else the card the file is named after). They stay out of the
-repo: keep `--out` outside it. Writes `ledger.json` and `ledger.md` (totals, violations, top 50 by card and reason
+repo: without `--out` the owner's decks write to `D:/Claude/edh-lab-private/ledger`, other sources to `audit-out/decks`
+(gitignored). Writes `ledger.json` and `ledger.md` (totals, violations, top 50 by card and reason
 per game, top 50 cards); exit 1 on a violation (`--no-fail`: 0), 2 when the sweep can't run. EDHREC decks: the
 commander's most included Commander-legal cards in its colour identity (64 nonlands, up to 36 lands), basics to 99;
 with four decks or more each game takes the next four, with fewer they rotate through the seats. The nightly

@@ -209,3 +209,19 @@ export function tableFor<T>(decks: readonly T[], game: number, seats = 4): T[] {
   const start = n >= seats ? (game * seats) % n : game % n;
   return Array.from({ length: seats }, (_, k) => decks[(start + k) % n] as T);
 }
+
+/** The table of the game played with this seed: seated by the seed itself, so `--seed S --games 1` replays game S of any run. */
+export function tableForSeed<T>(decks: readonly T[], seed: number, seats = 4): T[] {
+  return tableFor(decks, seed - 1, seats);
+}
+
+/** The owner's decks: local only, never committed. */
+export const OWNER_DECKS = "D:/Claude/edh-lab-private/decks";
+/** Where the ledger goes when --out is not given: outside the repo for the owner's decks, else audit-out/decks (gitignored). */
+export const OWNER_LEDGER = "D:/Claude/edh-lab-private/ledger";
+
+export function defaultOut(source: { readonly edhrec?: string; readonly decks?: string }): string {
+  if (source.edhrec) return "audit-out/decks";
+  const spec = source.decks ?? OWNER_DECKS;
+  return spec.replace(/\\/g, "/").startsWith(OWNER_DECKS) ? OWNER_LEDGER : "audit-out/decks";
+}

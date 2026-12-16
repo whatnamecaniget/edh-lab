@@ -3,6 +3,7 @@
  * runtime is held to them on real cards; the ledger groups and ranks what the games showed.
  */
 import { describe, expect, it } from "vitest";
+import { tableForSeed } from "../../src/audit/decks.ts";
 import { buildLedger, minimalViolations, renderLedger } from "../../src/audit/ledger.ts";
 import type { SweepDeck, SweepGame } from "../../src/audit/sweep.ts";
 import {
@@ -164,6 +165,18 @@ describe("deck sweep: the trigger oracle in whole games", () => {
     // Impact Tremors did trigger for its own controller's creatures, and the oracle agreed each time.
     expect(games.reduce((n, g) => n + g.triggers.automatic, 0)).toBeGreaterThan(0);
     expect(games.reduce((n, g) => n + g.triggers.checked, 0)).toBeGreaterThan(0);
+  }, 120_000);
+});
+
+describe("deck sweep: replay", () => {
+  it("CR 903.2: with 6 decks game seed 2 of a 2-game run replays alone move for move", () => {
+    const six = [0, 1, 2, 3, 4, 5].map((i) => tremorsDeck(`Tremors ${i}`));
+    const run = [1, 2].map((seed) => playSweepGame(tableForSeed(six, seed), seed, { turnCap: 12 }));
+    const alone = playSweepGame(tableForSeed(six, 2), 2, { turnCap: 12 });
+    expect(alone.decks).toEqual(run[1]?.decks);
+    expect(alone.moves).toBe(run[1]?.moves);
+    expect(alone.sightings).toEqual(run[1]?.sightings);
+    expect(alone.decks).not.toEqual(run[0]?.decks);
   }, 120_000);
 });
 

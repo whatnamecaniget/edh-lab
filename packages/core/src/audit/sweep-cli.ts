@@ -8,12 +8,12 @@
  *
  * Decks: --decks takes a folder of .txt exports, .txt files, or the engine fixture (packages/core/test/engine/
  * fixtures/decks.json), comma-separated; default D:/Claude/edh-lab-private/decks (the owner's decks: local only,
- * never committed; keep --out outside the repo for them). --edhrec <edhrec.json.gz> --top <n>: decks of the n most
+ * never committed; --out then defaults to D:/Claude/edh-lab-private/ledger). --edhrec <edhrec.json.gz> --top <n>: decks of the n most
  * popular commanders from the data branch's EDHREC cache instead. Text decks and EDHREC decks need --cards
  * <cards.v2.json.gz> (or EDH_DATA_DIR).
  *
  * Options: --games <n> (20), --seed <first seed> (1), --turns <turn cap> (40), --level <random|basic|threat-aware>
- * (basic), --jobs <n> worker threads (1), --out <dir> (audit-out/decks), --no-fail (exit 0 on violations).
+ * (basic), --jobs <n> worker threads (1), --out <dir> (audit-out/decks, gitignored; the owner's decks: D:/Claude/edh-lab-private/ledger), --no-fail (exit 0 on violations).
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -23,17 +23,22 @@ import type { CompactCard } from "../card.ts";
 import { decodeCards } from "../card-wire.ts";
 import type { engine } from "../index.ts";
 import type { DeckFixture, EdhrecCache } from "./decks.ts";
-import { deckFromText, decksFromEdhrec, decksFromFixture, nameIndex, tableFor } from "./decks.ts";
+import {
+  deckFromText,
+  decksFromEdhrec,
+  decksFromFixture,
+  defaultOut,
+  nameIndex,
+  OWNER_DECKS,
+  tableForSeed,
+} from "./decks.ts";
 import { buildLedger, renderLedger } from "./ledger.ts";
 import type { SweepDeck, SweepGame } from "./sweep.ts";
 import { playSweepGame } from "./sweep.ts";
 
-const OWNER_DECKS = "D:/Claude/edh-lab-private/decks";
-
 interface Job {
   readonly decks: readonly SweepDeck[];
   readonly seeds: readonly number[];
-  readonly first: number;
   readonly level: engine.bots.BotLevel;
   readonly turns: number;
 }
@@ -55,10 +60,10 @@ function loadCards(path: string): CompactCard[] {
   return typeof first?.leg === "string" ? decodeCards(raw as never) : (raw as CompactCard[]);
 }
 
-/** Game i of the run: its seed and table (the same for every --jobs). */
+/** Each game's table comes from its seed alone (the same for every --jobs and for --games 1). */
 function playJob(job: Job): SweepGame[] {
   return job.seeds.map((seed) =>
-    playSweepGame(tableFor(job.decks, seed - job.first), seed, { level: job.level, turnCap: job.turns }),
+    playSweepGame(tableForSeed(job.decks, seed), seed, { level: job.level, turnCap: job.turns }),
   );
 }
 
@@ -84,7 +89,7 @@ async function main(): Promise<void> {
   const turns = Math.max(1, Number(arg("turns") ?? 40));
   const level = (arg("level") ?? "basic") as engine.bots.BotLevel;
   const jobs = Math.max(1, Math.min(16, Number(arg("jobs") ?? 1)));
-  const out = arg("out") ?? "audit-out/decks";
+  const out = arg("out") ?? defaultOut({ edhrec: arg("edhrec"), decks: arg("decks") });
   const dataDir = process.env.EDH_DATA_DIR;
   const cardsPath = arg("cards") ?? (dataDir ? join(dataDir, "cards.v2.json.gz") : undefined);
   let cards: CompactCard[] | null = null;
@@ -138,7 +143,7 @@ async function main(): Promise<void> {
   const seeds = Array.from({ length: games }, (_, i) => first + i);
   const slices = await Promise.all(
     Array.from({ length: jobs }, (_, index) => {
-      const job: Job = { decks, seeds: seeds.filter((_, i) => i % jobs === index), first, level, turns };
+      const job: Job = { decks, seeds: seeds.filter((_, i) => i % jobs === index), level, turns };
       if (jobs === 1) return Promise.resolve(playJob(job));
       return new Promise<SweepGame[]>((done, fail) => {
         const w = new Worker(new URL(import.meta.url), { workerData: job });
@@ -158,7 +163,7 @@ async function main(): Promise<void> {
   const ledger = buildLedger(played);
   const seconds = (Date.now() - t0) / 1000;
   const source = edhrec
-    ? `--edhrec ${edhrec} --top ${arg("top") ?? 100}`
+    ? `--edhrec ${edhrec} --top ${arg("top") ?? 100} --cards ${cardsPath ?? "<cards.v2.json.gz>"}`
     : `--decks ${arg("decks") ?? OWNER_DECKS}`;
   const md = renderLedger(ledger, {
     title: "# Deck sweep ledger",

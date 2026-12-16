@@ -101,7 +101,7 @@ jobs:
         if: steps.download.outcome == 'success'
         run: |
           set -euo pipefail
-          test -f audit-out/coverage.json || { echo "no report to publish"; exit 0; }
+          test -f audit-out/coverage.json || test -f audit-out/decks/ledger.json || { echo "no report to publish"; exit 0; }
           publish="$(mktemp -d)"
           src="$PWD/audit-out"
           cd "$publish"
@@ -112,7 +112,7 @@ jobs:
           git fetch --depth 1 origin data
           git checkout -q FETCH_HEAD -- .
           mkdir -p audit
-          cp "$src/coverage.json" "$src/audit.json" "$src/coverage-report.md" audit/
+          if [ -f "$src/coverage.json" ]; then cp "$src/coverage.json" "$src/audit.json" "$src/coverage-report.md" audit/; fi
           if [ -f "$src/decks/ledger.json" ]; then mkdir -p audit/decks && cp "$src/decks/ledger.json" "$src/decks/ledger.md" audit/decks/; fi
           git add -A
           git commit -q -m "data: rules audit $(date -u +%Y-%m-%dT%H:%MZ)"
