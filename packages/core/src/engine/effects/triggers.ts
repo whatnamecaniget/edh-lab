@@ -443,8 +443,22 @@ function describe(g: GameState, event: TriggerEvent): string {
       return `${who(event.player)} ${event.delta > 0 ? "gained" : "lost"} life`;
     case "step":
       return `${who(event.active)}'s ${event.step === "beginCombat" ? "beginning of combat" : `${event.step} step`}`;
-    default:
-      return event.kind;
+    case "combatDamage":
+      return `${name(event.source)} dealt combat damage`;
+    case "blocks":
+      return "blockers were declared";
+    case "discard":
+      return `${who(event.player)} discarded`;
+    case "search":
+      return `${who(event.player)} searched a library`;
+    case "tap":
+      return `${name(event.cards[0])} became ${event.tapped ? "tapped" : "untapped"}`;
+    case "tappedForMana":
+      return `${name(event.card)} was tapped for mana`;
+    case "counters":
+      return `counters were put on ${name(event.card)}`;
+    case "classLevel":
+      return `${name(event.card)} gained a level`;
   }
 }
 

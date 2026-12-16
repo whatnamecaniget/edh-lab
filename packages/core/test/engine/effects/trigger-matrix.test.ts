@@ -8,7 +8,6 @@
 import { describe, expect, it } from "vitest";
 import type { CompactCard } from "../../../src/card.ts";
 import type { GameState, TriggerEvent } from "../../../src/engine/index.ts";
-import * as engine from "../../../src/engine/index.ts";
 import * as fx from "../../../src/rules/effects/index.ts";
 import { card, game, id, passUntil, rig, runtime, submit, toMainOf } from "./helpers.ts";
 
