@@ -64,3 +64,7 @@ He will keep playtesting on /lab/table (HTML) from main while the 3D room is bui
 ## Update 2026-12-16 (late): owner feedback on the concepts
 
 Owner is OK with the pod room and gameplay concepts, except: gameplay cards must face the PLAYER and be readable (Arena-like elevated camera, opponents' cards too), no hand when dragging (card floats with a light trail). Redone stills g7, g8 in edh-lab-art/gameplay; T-194 card updated; new card T-191b (ghosts as 3D figure + shader, light/table/disc/tablet fixes; start when a builder slot is free, Fable). Credits 22. I recommended a 3D ghost over painted clips; the owner has not replied to that yet (he asked my opinion).
+
+## Update 2026-12-16 (later): camera and ghost model
+
+Owner: gameplay camera = head-on and high above the table (like the Arena screenshot), not first person: target still g9-play-camera-topdown.png (T-194 card and T-191b item 4b updated). Ghost: Higgsfield image-to-3D is blocked on the trial and Blender MCP generators are all off, so T-191b models the figure itself from edh-lab-art/ghost/ghost-ref-seated-spirit.png. Credits 18. T-195 and T-193 fixes done (9273cc9e, 0bdf14ca), fresh independent re-reviews running; T-196a (Fable) running; T-191b builder started.
