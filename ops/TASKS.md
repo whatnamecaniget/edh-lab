@@ -1801,7 +1801,7 @@ acceptance:
 
 ### T-197 Unreadable triggers that no engine event reaches; "cast … from your hand" automated
 
-phase: P8b · priority: 2 · deps: T-195 · model: opus/high · status: todo
+phase: P8b · priority: 2 · deps: T-195 · model: opus/high · status: done (merged eaff292a, 2026-12-16, review rounds 1-2; no-event 68 -> 0, window-wrong 346 -> 235)
 paths: packages/core/src/engine/**, packages/core/src/rules/effects/**, packages/core/test/**, docs/rules/**
 goal: (1) a trigger the parser can't read and whose words match no event the engine raises never fires at all,
 not even as a "check whether this triggers" reminder (0 events in 120 bot-vs-bot games of the owner's decks in
@@ -1880,3 +1880,14 @@ acceptance:
 - real-card CR-numbered scenario tests per item; audit --check and fuzz green; the ledger numbers per game fall (report before/after)
   commands: pnpm --filter @edh-lab/core test, pnpm check && pnpm build
   notes: ops/reports/T-183b.md 'Still open' and ops/reports/T-183b-review-2.md nits N1-N3.
+
+### T-204 Trigger leftovers after T-197
+
+phase: P8b · priority: 3 · deps: T-197 merged · model: opus/medium · status: todo
+paths: packages/core/src/engine/**, packages/core/src/rules/effects/**, packages/core/test/**, docs/rules/**
+goal: (1) window-wrong left: 'plays a land' vs a land put onto the battlefield (Burgeoning), Orcish Bowmasters and Xyris ('except the first one'), tapped / tapped-for-mana subjects (Magda, Kinnan), combat damage 'to you' and modified creatures (Kodama of the West Tree); (2) Terrasymbiosis 'do this only once each turn' is resolved by hand; (3) Murktide Regent's own entering ability makes any graveyard exile a manual window; (4) proliferate adds no counters and opens no window (Steady Progress, Grim Affliction; class A); (5) abilities that work only from the graveyard (Erebos's Titan, Bloodghast, Prized Amalgam, Silversmote Ghoul) never trigger from there; (6) the 179 silent-wrong cards of the audit; (7) the audit has no probes for counters or graveyard moves; 8 enchantment-graveyard cards flagged once the saga tapes join the full audit (Starfield Mystic, Femeref Enchantress ...); (8) counters put in a manual window count as unknown and remind.
+acceptance:
+
+- real-card CR-numbered scenario tests per item fixed; audit --check and fuzz green; counts before/after in the report
+  commands: pnpm --filter @edh-lab/core test, pnpm check && pnpm build
+  notes: ops/reports/T-197.md 'Remaining', ops/reports/T-197-review*.md.
