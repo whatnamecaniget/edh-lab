@@ -414,13 +414,8 @@ describe("corpus: Earthbend edge cases (T-193)", () => {
     s = toPriority(r.s, 1);
     s = cast(s, 1, "Murder", { targets: { t0: [{ card: r.land }] } });
     s = resolveAll(s);
-    // The safety net leaves Murder to the players (Hushbringer may change what triggers): destroyed by hand.
-    expect(decision(s, "manual")).toMatchObject({ seat: 1, cr: "616.1" });
-    s = submit(s, 1, {
-      type: "manual",
-      action: { type: "move", cards: [r.land], to: { zone: "graveyard" } },
-    });
-    s = done(s);
+    // T-183b: Hushbringer changes no event of Murder's resolution (it is weighed as the dies trigger triggers,
+    // CR 603.2e): Murder resolves by itself and only the return trigger is left to check.
     s = settleTriggers(s);
     s = resolveAll(s);
     const w = decision(s, "manual");

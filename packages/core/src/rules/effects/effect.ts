@@ -361,6 +361,11 @@ export function parseCondition(text: string, ctx: ParseCtx): Condition {
     const n = parseNumber(m[1] as string);
     if (n !== undefined) return { kind: "SelfCountersAtLeast", counter: m[2] as string, value: n };
   }
+  if (/^~ has (?:one or more )?counters on it$/.test(t)) return { kind: "HasCounters", of: "Self" };
+  if (/^it had (?:one or more )?counters on it$/.test(t) && ctx.it?.kind === "TriggerObject")
+    return { kind: "HasCounters", of: "TriggerLki" };
+  if (t === "~ is in the command zone or on the battlefield")
+    return { kind: "SelfInZones", zones: ["command", "battlefield"] };
   if (t === "~ is tapped") return { kind: "SelfTapped", tapped: true };
   if (t === "~ is untapped") return { kind: "SelfTapped", tapped: false };
   if (t === "you're the monarch" || t === "you are the monarch") return { kind: "YouAreMonarch" };
@@ -802,6 +807,12 @@ function parseSearch(vp: string, player: Ref): Effect | null {
   };
 }
 
+/** T-183b: "burden counter on ~" after "for each" (The One Ring): the source's counters of that kind. */
+function countersOnSelf(text: string): Amount | null {
+  const m = /^([+\-\w/]+) counter on ~$/.exec(text);
+  return m ? { kind: "CountersOn", what: { kind: "Self" }, counter: m[1] as string } : null;
+}
+
 /** A verb phrase in base form ("draw two cards") with its player subject. */
 function parseVerbPhrase(vp: string, player: Ref, ctx: ParseCtx, imperative = false): Effect | null {
   let m: RegExpExecArray | null;
@@ -822,6 +833,8 @@ function parseVerbPhrase(vp: string, player: Ref, ctx: ParseCtx, imperative = fa
   }
   m = /^draw a card for each (.+)$/.exec(v);
   if (m) {
+    const per = countersOnSelf(m[1] as string);
+    if (per !== null) return { kind: "Draw", player, amount: per };
     const f = parseFilter(m[1] as string);
     if (f !== null) return { kind: "Draw", player, amount: { kind: "Count", filter: f } };
   }
@@ -843,6 +856,8 @@ function parseVerbPhrase(vp: string, player: Ref, ctx: ParseCtx, imperative = fa
   }
   m = /^(gain|lose) 1 life for each (.+)$/.exec(v);
   if (m) {
+    const per = countersOnSelf(m[2] as string);
+    if (per !== null) return { kind: m[1] === "gain" ? "GainLife" : "LoseLife", player, amount: per };
     const f = parseFilter(m[2] as string);
     if (f !== null)
       return {
@@ -916,6 +931,17 @@ function parseVerbPhrase(vp: string, player: Ref, ctx: ParseCtx, imperative = fa
     const what = parseObjectRef(m[3] as string, ctx);
     if (amount !== null && what !== null)
       return { kind: "AddCounters", what, counter: m[2] as string, amount };
+  }
+  // T-183b: The Ozolith (CR 122.5 move, 122.8 put the same counters)
+  m = /^put those counters on (.+)$/.exec(v);
+  if (m && ctx.it?.kind === "TriggerObject") {
+    const to = parseObjectRef(m[1] as string, ctx);
+    if (to !== null) return { kind: "MoveCounters", from: "TriggerLki", to };
+  }
+  m = /^move all counters from ~ onto (.+)$/.exec(v);
+  if (m) {
+    const to = parseObjectRef(m[1] as string, ctx);
+    if (to !== null) return { kind: "MoveCounters", from: "Self", to };
   }
   m = /^remove (a|an|one|two|three|X|\d+|all) (\S+) counters? from (.+)$/.exec(v);
   if (m) {

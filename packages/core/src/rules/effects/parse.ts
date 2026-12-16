@@ -237,6 +237,9 @@ function buildTriggered(
   if (ifm) {
     condition = parseCondition(ifm[1] as string, ctx);
     effectText = ifm[2] as string;
+    // T-183b, CR 608.2c: "At the beginning of your draw step, if ~ is tapped, it deals 1 damage to you" (Mana
+    // Vault): with no object in the trigger, "it" is the source the condition names.
+    if (ctx.it === null && /^~ /.test(ifm[1] as string)) ctx.it = { kind: "Self" };
   }
   const effect = parseEffect(effectText.charAt(0).toUpperCase() + effectText.slice(1), ctx);
   const base = {

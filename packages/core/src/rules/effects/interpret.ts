@@ -472,6 +472,15 @@ function holds(run: Run, c: Condition): boolean | null {
       return run.ctx.kicked === true;
     case "SelfTapped":
       return run.w.objects[run.ctx.source]?.tapped === c.tapped;
+    case "HasCounters": {
+      const o = c.of === "Self" ? run.w.objects[run.ctx.source] : run.ctx.triggerLki;
+      if (!o) return c.of === "Self" ? false : null;
+      return Object.values(o.counters).some((n) => n > 0);
+    }
+    case "SelfInZones": {
+      const zone = run.w.objects[run.ctx.source]?.zone;
+      return zone === "command" || zone === "battlefield" ? c.zones.includes(zone) : false;
+    }
     case "YouAreMonarch":
       return run.w.monarch === run.ctx.controller;
     case "ItMatches": {
@@ -1328,6 +1337,34 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
         if (add) run.events.push({ kind: "CountersPut", on: pid, counter: e.counter, amount: n });
       }
       done(n, memo.previous, !add || put > 0);
+      return null;
+    }
+    case "MoveCounters": {
+      const from = e.from === "Self" ? run.w.objects[run.ctx.source] : run.ctx.triggerLki;
+      const to = recipients(run, e.to).objects.filter((id) => run.w.objects[id]?.zone === "battlefield");
+      // CR 122.5: moving needs both objects, and not the same one; the source must still be on the battlefield
+      const moving = e.from === "Self";
+      if (
+        !from ||
+        to.length === 0 ||
+        (moving && (from.zone !== "battlefield" || to.includes(run.ctx.source)))
+      ) {
+        done(0, memo.previous, false);
+        return null;
+      }
+      const kinds = Object.entries(from.counters).filter(([, n]) => n > 0);
+      let total = 0;
+      for (const id of to) {
+        const o = run.w.objects[id] as MObject;
+        for (const [k, n] of kinds) {
+          o.counters[k] = (o.counters[k] ?? 0) + n;
+          total += n;
+          run.events.push({ kind: "CountersPut", on: id, counter: k, amount: n });
+        }
+      }
+      const left = run.w.objects[run.ctx.source];
+      if (moving && left) for (const [k] of kinds) delete left.counters[k];
+      done(total, memo.previous, total > 0);
       return null;
     }
     case "Pump": {

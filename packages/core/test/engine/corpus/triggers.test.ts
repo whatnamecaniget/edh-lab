@@ -166,7 +166,7 @@ describe("corpus: triggers", () => {
     expect(hand(s, 1).length).toBe(before + 1);
   });
 
-  it("CR 603.2d: Panharmonicon: an ETB trigger isn't silently resolved once (two triggers or a reminder)", () => {
+  it("CR 603.2d: Panharmonicon: an ETB trigger triggers an additional time (two triggers, no reminder)", () => {
     let s = board([
       B({
         hand: ["Ravenous Chupacabra"],
@@ -177,9 +177,9 @@ describe("corpus: triggers", () => {
     s = cast(s, 0, "Ravenous Chupacabra");
     s = resolveAll(s);
     s = settleTriggers(s);
-    const trig = s.turn?.stack.filter((o) => o.name === "Ravenous Chupacabra") ?? [];
-    const reminder = Object.values(s.stack).some((o) => /Panharmonicon|check/i.test(o.text));
-    expect(trig.length === 2 || reminder || manuals(s).length > 0).toBe(true);
+    // T-183b: Panharmonicon certainly applies to a creature entering: the trigger is put on the stack twice.
+    expect(s.log.filter((e) => e.text === "Ravenous Chupacabra triggers.")).toHaveLength(2);
+    expect(manuals(s)).toEqual([]);
   });
 
   it("CR 603.2: Torpor Orb: a creature entering doesn't trigger its ETB (Ravenous Chupacabra)", () => {

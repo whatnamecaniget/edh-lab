@@ -248,6 +248,111 @@ describe("triggered abilities", () => {
     });
   });
 
+  it("CR 608.2c, 122.1 (T-183b): 'it' after 'if ~ …' is the source; 'for each burden counter on ~' counts its counters", () => {
+    expect(
+      only(
+        "At the beginning of your draw step, if this artifact is tapped, it deals 1 damage to you.",
+        "Artifact",
+      ),
+    ).toMatchObject({
+      condition: { kind: "SelfTapped", tapped: true },
+      effect: { kind: "DealDamage", source: { kind: "Self" }, amount: 1 },
+    });
+    expect(
+      only(
+        "At the beginning of your upkeep, you lose 1 life for each burden counter on this artifact.",
+        "Artifact",
+      ),
+    ).toMatchObject({
+      effect: { kind: "LoseLife", amount: { kind: "CountersOn", what: { kind: "Self" }, counter: "burden" } },
+    });
+  });
+
+  it("CR 122.5, 122.8 (T-183b): The Ozolith's 'put those counters' and 'move all counters'", () => {
+    const [a, b] = abilities(
+      "Whenever a creature you control leaves the battlefield, if it had counters on it, put those counters on The Ozolith.\nAt the beginning of combat on your turn, if The Ozolith has counters on it, you may move all counters from The Ozolith onto target creature.",
+      "Legendary Artifact",
+      "The Ozolith",
+    );
+    expect(a).toMatchObject({
+      condition: { kind: "HasCounters", of: "TriggerLki" },
+      effect: { kind: "MoveCounters", from: "TriggerLki", to: { kind: "Self" } },
+    });
+    expect(b).toMatchObject({
+      condition: { kind: "HasCounters", of: "Self" },
+      effect: { kind: "Optional", effect: { kind: "MoveCounters", from: "Self", to: { kind: "Target" } } },
+    });
+  });
+
+  it("CR 201.5 (T-183b): a legendary two-word name's first name is the card itself; titles and creature types aren't", () => {
+    const t = (text: string, name: string) =>
+      (only(text, "Legendary Creature — Vampire", name) as { trigger: unknown }).trigger;
+    expect(t("Whenever Edgar attacks, draw a card.", "Edgar Markov")).toEqual({
+      kind: "Attacks",
+      subject: { kind: "Self" },
+    });
+    expect(t("When Rosie Cotton enters, draw a card.", "Rosie Cotton of South Lane")).toEqual({
+      kind: "EntersBattlefield",
+      subject: { kind: "Self" },
+    });
+    expect(t("Whenever a Sliver attacks, draw a card.", "Sliver Overlord")).toMatchObject({
+      kind: "Attacks",
+      subject: { kind: "Filter" },
+    });
+    expect(
+      t(
+        "Whenever you cast another Vampire spell, if Edgar is in the command zone or on the battlefield, draw a card.",
+        "Edgar Markov",
+      ),
+    ).toMatchObject({ kind: "Cast", filter: { subtypes: ["Vampire"], other: true } });
+  });
+
+  it("CR 508.3d, 508.3e, 506.5 (T-183b): who attacks, whom, with how many, alone, battalion", () => {
+    const t = (text: string) => (only(text, "Creature — Cat") as { trigger: unknown }).trigger;
+    expect(t("Whenever you attack a player, create a Lander token.")).toEqual({
+      kind: "YouAttack",
+      defender: "player",
+    });
+    expect(t("Whenever a player attacks with three or more creatures, you draw a card.")).toEqual({
+      kind: "YouAttack",
+      player: "any",
+      min: 3,
+    });
+    expect(t("Whenever an opponent attacks you, you gain 1 life.")).toEqual({
+      kind: "YouAttack",
+      player: "opponent",
+      defender: "you",
+    });
+    expect(t("Whenever you attack with one or more Elves, draw a card.")).toMatchObject({
+      kind: "YouAttack",
+      with: { subtypes: ["Elf"] },
+    });
+    expect(
+      t("Whenever a creature you control attacks alone, it gets +1/+1 until end of turn."),
+    ).toMatchObject({
+      kind: "Attacks",
+      alone: true,
+      subject: { kind: "Filter", filter: { controller: "you" } },
+    });
+    expect(
+      t("Whenever a creature attacks you or a planeswalker you control, you gain 1 life."),
+    ).toMatchObject({
+      kind: "Attacks",
+      defender: "yours",
+    });
+    expect(t("Whenever this creature and at least two other creatures attack, draw a card.")).toEqual({
+      kind: "Attacks",
+      subject: { kind: "Self" },
+      others: 2,
+    });
+    // "other" attackers, "one of your opponents" for a player that attacks: left to players (Manual)
+    expect(t("Whenever you attack with one or more other creatures with flying, draw a card.")).toMatchObject(
+      {
+        kind: "Manual",
+      },
+    );
+  });
+
   it("CR 715.2: Saga chapters are triggered abilities", () => {
     const a = abilities("I, II — Draw a card.\nIII — Create a Treasure token.", "Enchantment — Saga");
     expect(a.map((x) => x.kind === "Triggered" && x.trigger)).toEqual([

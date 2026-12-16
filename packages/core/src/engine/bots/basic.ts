@@ -277,7 +277,10 @@ function castChoice(s: BotSight, h: CastHint, early: boolean): Scored | null {
   const harmful = r.harmful || r.removal;
   let x: number | undefined;
   if (h.hasX) {
-    x = manaAvailable(s) - r.mv;
+    // CR 107.3: each {X} in the cost is paid X times (Hangarback Walker's {X}{X})
+    const mc = (data as { mc?: string } | null)?.mc ?? h.cost;
+    const xs = Math.max(1, (mc.split(" // ")[h.face]?.match(/\{X\}/g) ?? mc.match(/\{X\}/g) ?? []).length);
+    x = Math.floor((manaAvailable(s) - r.mv) / xs);
     if (x < 1) return null;
   }
   let targets: TargetChoices = {};
@@ -298,6 +301,19 @@ function castChoice(s: BotSight, h: CastHint, early: boolean): Scored | null {
       targets = { ...targets, ...o.t.targets };
       best = Math.max(best, o.t.best);
     }
+  } else if (x !== undefined && h.targets.some((t) => t.variable !== undefined)) {
+    // T-183b, CR 601.2c: "X target creatures" needs exactly X targets: X is at most the targets it can choose
+    let found: { targets: TargetChoices; best: number } | null = null;
+    for (let n = Math.min(x, ...h.targets.map((t) => t.candidates.length)); n >= 1 && !found; n--) {
+      const specs = h.targets.map((t) =>
+        t.variable === "X" ? { ...t, min: n, max: n } : t.variable === "upToX" ? { ...t, max: n } : t,
+      );
+      found = chooseTargets(s, specs, harmful, damageOf(text));
+      if (found) x = n;
+    }
+    if (!found) return null;
+    targets = found.targets;
+    best = found.best;
   } else {
     const t = chooseTargets(s, h.targets, harmful, damageOf(text));
     if (!t) return null;

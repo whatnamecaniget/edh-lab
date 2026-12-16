@@ -4,6 +4,7 @@
  * paragraphs and sentences.
  */
 import { stripReminderText } from "../../card-helpers.ts";
+import { CREATURE_TYPES } from "./subtypes.ts";
 
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^{}$()|[\]\\]/g, "\\$&");
@@ -14,6 +15,32 @@ const SELF_NOUNS =
 
 /** The end of a self-reference: no word character follows, and an apostrophe only as the possessive "'s" before a lower-case word ("Krenko's power", not "Koma's Coil"). */
 const SELF_END = "(?!\\w)(?!'(?!s [a-z]))";
+
+/** Title words that never stand for a card on their own ("Captain", "Commander"). */
+const TITLES =
+  /^(?:The|A|An|Captain|Commander|Lieutenant|General|Admiral|Doctor|Dr\.|Sir|Lady|Lord|King|Queen|Prince|Princess|Mister|Mr\.|Mrs\.|Professor|Agent|Saint|Uncle|Aunt|Old|Young|Great|Little|Big)$/;
+
+/**
+ * The short names a legendary card uses for itself (CR 201.5): "Krenko" for "Krenko, Mob Boss", "Sharuum" for
+ * "Sharuum the Hegemon", and T-183b: "Rosie Cotton" for "Rosie Cotton of South Lane", the first name of a two-word
+ * name ("Edgar" for "Edgar Markov"; never a title or a creature type: "Sliver Overlord" keeps "Sliver").
+ */
+export function shortNames(name: string, legendary: boolean): string[] {
+  if (!legendary) return [];
+  const short = name.split(/,| of the | the /)[0]?.trim();
+  if (short && short !== name) return short.length >= 3 ? [short] : [];
+  const of = /^(.{3,}?) (?:of|from|in) /.exec(name)?.[1];
+  if (of) return TITLES.test(of) ? [] : [of];
+  const words = name.split(" ");
+  const first = words[0] as string;
+  return words.length === 2 &&
+    first.length >= 3 &&
+    /^\p{Lu}/u.test(first) &&
+    !TITLES.test(first) &&
+    !CREATURE_TYPES.has(first)
+    ? [first]
+    : [];
+}
 
 /**
  * Normalises one face's oracle text. "name" is the face's name; "legendary" enables the short name
@@ -28,10 +55,8 @@ export function normaliseText(text: string, name: string, legendary: boolean): s
     .replace(/[ \t]+/g, " ");
   if (name.length > 0) {
     out = out.replace(new RegExp(`\\b${escapeRegExp(name)}${SELF_END}`, "g"), "~");
-    const short = legendary ? name.split(/,| of the | the /)[0]?.trim() : undefined;
-    if (short && short !== name && short.length >= 3) {
-      out = out.replace(new RegExp(`\\b${escapeRegExp(short)}${SELF_END}`, "g"), "~");
-    }
+    for (const short of shortNames(name, legendary))
+      out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(short)}${SELF_END}`, "gu"), "~");
   }
   // "this creature" inside quotes is the object that gets the quoted ability, not this card: keep it
   const self = new RegExp(`\\b[Tt]his (?:${SELF_NOUNS})\\b`, "g");

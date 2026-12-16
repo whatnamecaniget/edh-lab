@@ -9,7 +9,7 @@ import type * as Mana from "../rules/mana/types.ts";
 import type { GameSetup } from "../rules/setup/types.ts";
 import type { TargetSpec } from "../rules/targeting/types.ts";
 import type { TurnState } from "../rules/turn/types.ts";
-import type { CardView, TableAction, TableState, TableView } from "../table/types.ts";
+import type { CardView, TableAction, TableCard, TableState, TableView } from "../table/types.ts";
 
 /**
  * - strict: illegal intents are refused with a message and a CR number.
@@ -373,6 +373,8 @@ export interface TargetSpecHint {
   readonly min: number;
   readonly max: number | null;
   readonly candidates: readonly TargetChoice[];
+  /** T-183b: "X target creatures" (exactly X) / "up to X targets": the count follows the X announced (CR 601.2c). */
+  readonly variable?: "X" | "upToX";
 }
 
 /** One line of the game log. Text is public: it never names a card hidden from any seat. */
@@ -621,6 +623,12 @@ export interface GameState {
   readonly mods?: ContinuousMods;
   /** T-182b: this turn's combat phases (CR 500.8, 506.1); absent before the first one. */
   readonly combats?: CombatLog;
+  /**
+   * T-183b, CR 608.2h: permanents as they last existed on the battlefield (by their battlefield table id), kept
+   * while a spell or ability on the stack or waiting to go there comes from them: a source sacrificed to pay a
+   * cost (Culling Dais), an Aura put into a graveyard before its trigger resolves (Private Research).
+   */
+  readonly lastKnown?: Readonly<Record<string, TableCard>>;
 }
 
 /**

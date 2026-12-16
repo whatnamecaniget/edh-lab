@@ -40,7 +40,7 @@ import {
   triggerChecks,
   triggersFor,
 } from "./effects/triggers.ts";
-import { classLevelOf, parsedAbilities, stackUncounterable, toWorld } from "./effects/world.ts";
+import { classLevelOf, parsedAbilities, stackUncounterable, toWorld, wobject } from "./effects/world.ts";
 import {
   type AbilityRuntime,
   type DecisionDraft,
@@ -220,12 +220,14 @@ function rawPlan(g: GameState, d: StackDetail): Plan | null {
     if (ability?.kind !== "Triggered") return null;
     const ctx: fx.EffectContext = {
       ...base,
-      ...(td.sourceLki ? { source: td.sourceLki.id, sourceLki: td.sourceLki } : {}),
+      ...(td.sourceLki ? { source: td.sourceLki.id, sourceLki: td.sourceLki } : lastKnownSource(g, d)),
       ...(td.triggerObject ? { triggerObject: td.triggerObject } : {}),
       ...(td.triggerPlayer ? { triggerPlayer: td.triggerPlayer } : {}),
       ...(td.defendingPlayer ? { defendingPlayer: td.defendingPlayer } : {}),
       ...(td.eventAmount !== undefined ? { eventAmount: td.eventAmount } : {}),
+      ...(td.triggerLki ? { triggerLki: td.triggerLki } : {}),
     };
+    if (sourceUnknown(g, ability, ctx)) return null;
     return { ability, ctx, name, text: ability.text, ...(td.once ? { once: td.once } : {}) };
   }
   if (d.ability === undefined) return null;
@@ -236,7 +238,29 @@ function rawPlan(g: GameState, d: StackDetail): Plan | null {
     (a) => a.kind === "Activated" && !a.manaAbility && norm(afterColon(a.text)) === want,
   );
   if (!ability) return null;
-  return { ability, ctx: base, name, text: ability.text };
+  const ctx = { ...base, ...lastKnownSource(g, d) };
+  if (sourceUnknown(g, ability, ctx)) return null;
+  return { ability, ctx, name, text: ability.text };
+}
+
+/**
+ * T-183b, CR 608.2h: an ability whose source left the battlefield reads the source as it last existed there
+ * (Culling Dais sacrificed to pay its cost, Private Research put into the graveyard before its trigger resolves).
+ */
+function lastKnownSource(g: GameState, d: StackDetail): { sourceLki?: fx.WObject } {
+  if (locate(g.table, d.card)?.zone === "battlefield") return {};
+  const lk = g.lastKnown?.[String(d.card)];
+  return lk ? { sourceLki: wobject(g, lk, "battlefield", d.face) } : {};
+}
+
+/**
+ * T-183b, CR 608.2h: "for each … counter on ~" of a source no longer on the battlefield whose last known
+ * information wasn't kept: resolved by hand, never as 0.
+ */
+function sourceUnknown(g: GameState, a: fx.Ability, ctx: fx.EffectContext): boolean {
+  if (ctx.sourceLki !== undefined) return false;
+  if (!/"kind":"CountersOn","what":\{"kind":"Self"\}/.test(JSON.stringify(a))) return false;
+  return locate(g.table, Number(ctx.source))?.zone !== "battlefield";
 }
 
 /**
@@ -531,7 +555,11 @@ function safetyNet(
   r: fx.EffectResult,
 ): { hazards: Hazard[]; world: fx.EffectWorld } {
   const moved = new Set(r.events.flatMap((e) => (e.kind === "ZoneChange" ? [e.id] : [])));
-  const found: Hazard[] = hazards(g, eventKinds(before, r), moved);
+  // CR 400.7: what entered is the new object (ZoneChange.newId), not the card it was in the library or hand.
+  const entered = r.events.flatMap((e) =>
+    e.kind === "ZoneChange" && e.to === "battlefield" ? [e.newId] : e.kind === "Created" ? [e.id] : [],
+  );
+  const found: Hazard[] = hazards(g, eventKinds(before, r), moved, { world: r.world, ids: entered });
   const order = {
     name: "Replacement effects",
     text: 'a doubler and a "plus one" both apply: their order is chosen (CR 616.1e)',
@@ -983,6 +1011,7 @@ function queueReflexives(
       ...(ctx.triggerPlayer ? { triggerPlayer: ctx.triggerPlayer } : {}),
       ...(ctx.defendingPlayer ? { defendingPlayer: ctx.defendingPlayer } : {}),
       ...(ctx.eventAmount !== undefined ? { eventAmount: ctx.eventAmount } : {}),
+      ...(ctx.triggerLki ? { triggerLki: ctx.triggerLki } : {}),
       ...(lki ? { sourceLki: lki } : {}),
     };
     return {
