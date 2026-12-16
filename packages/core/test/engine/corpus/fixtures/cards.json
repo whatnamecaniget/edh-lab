@@ -16527,6 +16527,25 @@
       "pow": "2",
       "tou": "2",
       "rank": 2823
+    },
+    {
+      "oid": "b16cef02-dcf8-4866-ac42-6ee929ddbea2",
+      "name": "Steppe Lynx",
+      "layout": "normal",
+      "mc": "{W}",
+      "mv": 1,
+      "type": "Creature — Cat",
+      "text": "Landfall — Whenever a land you control enters, this creature gets +2/+2 until end of turn.",
+      "ci": "W",
+      "colors": "W",
+      "kw": ["Landfall"],
+      "leg": "lnnlllllllnnl",
+      "eur": 0.13,
+      "img": "https://cards.scryfall.io/normal/front/b/0/b0aaec1c-8084-4468-82e7-2e4cc5ebe244.jpg?1783942167",
+      "set": "zen",
+      "pow": "0",
+      "tou": "1",
+      "rank": 21991
     }
   ]
 }

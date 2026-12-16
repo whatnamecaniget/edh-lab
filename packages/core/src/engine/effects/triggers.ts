@@ -1121,12 +1121,11 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
         ...(src.left ? { sourceLki: src.self } : {}),
         ...(onceKey ? { once: onceKey } : {}),
       };
-      // CR 603.2d: a doubled trigger that only adds mana (Lotus Cobra under Traveling Chocobo) gets its extra copies
-      // automated when the doubler certainly applies: mana isn't something to add by hand. Other extra copies, and
-      // doublers that may not apply, stay a reminder.
-      const addsMana = !manual && !(specs && specs.length > 0) && addsManaOnly(a.effect);
-      const sure =
-        addsMana && !onceKey ? scoped.filter((c) => doublesCertainly(c, src, W, eventObj(), event)) : [];
+      // CR 603.2d: the extra copies of a trigger whose doubler certainly applies are automated (T-195 did it for
+      // mana triggers: Lotus Cobra under Traveling Chocobo); doublers that may not apply stay a reminder.
+      // T-183b: any trigger whose doubler certainly applies gets its extra copies (Katara, the Fearless on an Ally,
+      // Traveling Chocobo on a landfall trigger): the copies are the same trigger, put on the stack like it.
+      const sure = !onceKey ? scoped.filter((c) => doublesCertainly(c, src, W, eventObj(), event)) : [];
       const maybe = scoped.filter((c) => !sure.includes(c));
       for (let i = 0; i < Math.min(times * (1 + sure.length), 20); i++)
         out.push({

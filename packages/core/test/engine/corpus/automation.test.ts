@@ -13,12 +13,14 @@ import {
   cast,
   counters,
   hand,
+  id,
   life,
   manuals,
   perm,
   resolveAll,
   settleTriggers,
   stackNames,
+  submit,
   toStep,
 } from "./helpers.ts";
 
@@ -82,6 +84,42 @@ describe("T-183b counters on the source and 'it' of an intervening if (CR 608.2c
     s = drain(s);
     s = toStep(s, "main", 0);
     expect(life(s, 0)).toBe(39);
+    expect(manuals(s)).toEqual([]);
+  });
+});
+
+describe("T-183b doublers that certainly apply (CR 603.2d)", () => {
+  it("CR 603.2d: Traveling Chocobo: a land entering triggers Steppe Lynx an additional time, both automated", () => {
+    let s = board([
+      {
+        commander: "Sigarda, Host of Herons",
+        basic: "Plains",
+        hand: ["Forest"],
+        battlefield: ["Traveling Chocobo", "Steppe Lynx"],
+      },
+      R(),
+    ]);
+    s = submit(s, 0, { type: "playLand", card: id(s, 0, "hand", "Forest") });
+    s = drain(s);
+    expect(s.log.filter((e) => e.text === "Steppe Lynx triggers.")).toHaveLength(2);
+    expect(manuals(s)).toEqual([]);
+    expect(reminders(s)).toEqual([]);
+  });
+
+  it("CR 603.2d: Traveling Chocobo doesn't double another player's landfall", () => {
+    let s = board([
+      { commander: "Sigarda, Host of Herons", basic: "Plains", battlefield: ["Traveling Chocobo"] },
+      {
+        commander: "Sigarda, Host of Herons",
+        basic: "Plains",
+        hand: ["Forest"],
+        battlefield: ["Steppe Lynx"],
+      },
+    ]);
+    s = toStep(s, "main", 1);
+    s = submit(s, 1, { type: "playLand", card: id(s, 1, "hand", "Forest") });
+    s = drain(s);
+    expect(s.log.filter((e) => e.text === "Steppe Lynx triggers.")).toHaveLength(1);
     expect(manuals(s)).toEqual([]);
   });
 });

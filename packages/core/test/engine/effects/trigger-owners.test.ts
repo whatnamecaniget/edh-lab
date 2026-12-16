@@ -218,7 +218,7 @@ describe.each([0, 2])("T-195 trigger owners, acting player in seat %i", (h) => {
     s = pickColour(s, h, "{G}");
     noManual(s);
     // Her own Ally's trigger (Katara, Waterbending Master in an opponent's turn) is the one she can double: it
-    // resolves as usual, the additional time is a reminder (CR 603.2d).
+    // triggers an additional time (CR 603.2d; automated since T-183b, the doubler certainly applies).
     s = passUntil(s, (x) => x.turn?.priority === `p${kat}`);
     s = submit(s, kat, { type: "castSpell", card: id(s, kat, "hand", "Opt") });
     // Two triggers of the same player: their order is chosen (CR 603.3b).
@@ -231,7 +231,7 @@ describe.each([0, 2])("T-195 trigger owners, acting player in seat %i", (h) => {
     });
     expect(stackTriggers(s)).toEqual([
       [KATARA, kat, "auto"],
-      [KATARA, kat, "check"],
+      [KATARA, kat, "auto"],
     ]);
   });
 });
