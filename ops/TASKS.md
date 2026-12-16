@@ -1754,7 +1754,7 @@ acceptance:
 
 ### T-196b Deck sweep: play real decks, rank every manual window
 
-phase: P8b · priority: 1 · deps: T-195, T-196a · model: fable/high · status: todo
+phase: P8b · priority: 1 · deps: T-195, T-196a · model: fable/high · status: done (merged 97679678, 2026-12-16, review APPROVE round 2; ledger of the first runs in ops/reports/T-196b.md)
 paths: packages/core/src/audit/**, packages/core/test/audit/**, scripts/**, docs/rules/**
 goal: bot-vs-bot games with REAL decks (the owner's decks first, then the EDHREC top lists of the 100 most popular commanders from the data branch) through the engine with the effects runtime; record every manual window, reminder, refusal and unreadable trigger with card name, reason and game state key, and produce a ranked ledger. The ledger is the work list for T-183a/T-183b (fix the top entries first, re-run, watch the number fall). A game must also check invariants every move: no trigger fires for a source whose controller condition is false (use the T-196a oracle), no permanent changes controller by accident, mana pools empty at step ends, state-based actions leave no illegal state.
 acceptance:
