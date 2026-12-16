@@ -524,14 +524,15 @@ function selfFromGraveyard(name: string): RegExp {
 /**
  * CR 113.6m: an ability whose effect moves its own card out of the graveyard ("return this card from your graveyard
  * to …": Bloodghast, Erebos's Titan, Prized Amalgam) works only in the graveyard, unless its trigger condition puts
- * the card there ("When ~ dies, …"). The runtime watches no graveyard, so such an ability is never seen on the
- * battlefield either.
+ * the card there ("When ~ dies, …") or, for an Aura, its trigger is the enchanted object leaving the battlefield
+ * (Traveling Plague). The runtime watches no graveyard, so such an ability is never seen on the battlefield either.
  */
 export function graveyardOnly(text: string, name: string): boolean {
   if (!/from (?:your|its owner's|a) graveyard/i.test(text)) return false;
   if (!selfFromGraveyard(name).test(text)) return false;
   const condition = text.split(",")[0] ?? text;
-  return !/\b(?:dies|die|put into (?:a|your|its owner's) graveyard)\b/i.test(condition);
+  if (/\b(?:dies|die|put into (?:a|your|its owner's) graveyard)\b/i.test(condition)) return false;
+  return !/\benchanted \w+ leaves the battlefield\b/i.test(condition);
 }
 
 /** The object an event is about, as the trigger sees it (null: no single object, or it can't be found). */

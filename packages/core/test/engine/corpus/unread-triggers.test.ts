@@ -558,4 +558,44 @@ describe("T-197 review round 1", () => {
     expect(triggered(s, "Bloodghast")).toBe(0);
     expect(closed).toEqual([]);
   });
+  for (const [spell, basic] of [
+    ["Swords to Plowshares", "Plains"],
+    ["Lightning Bolt", "Mountain"],
+  ] as const) {
+    for (const seat of [0, 2]) {
+      it(`CR 113.6m: Traveling Plague (seat ${seat}) triggers when ${spell} removes its enchanted creature`, () => {
+        closed.length = 0;
+        const plague = {
+          battlefield: ["Grizzly Bears", "Traveling Plague"],
+          attach: [["Traveling Plague", "Grizzly Bears"]],
+        };
+        const caster = { hand: [spell], battlefield: [basic] };
+        let s = board([
+          G(seat === 0 ? { ...caster, ...plague, battlefield: [basic, ...plague.battlefield] } : caster),
+          R(),
+          R(seat === 2 ? plague : {}),
+          R(),
+        ]);
+        s = drain(cast(s, 0, spell, { targets: { t0: [{ card: perm(s, seat, "Grizzly Bears") }] } }));
+        expect(triggered(s, "Traveling Plague")).toBe(1);
+        expect(closed).toEqual([]);
+        expect(reminders(s)).toEqual([]);
+      });
+    }
+  }
+
+  it("CR 113.6m, 603.10a: Necrotic Plague's enchanted creature dying still triggers it", () => {
+    closed.length = 0;
+    let s = board([
+      R({ hand: ["Lightning Bolt"], battlefield: ["Mountain"] }),
+      R(),
+      R({
+        battlefield: ["Grizzly Bears", "Necrotic Plague"],
+        attach: [["Necrotic Plague", "Grizzly Bears"]],
+      }),
+      R({ battlefield: ["Grizzly Bears"] }),
+    ]);
+    s = drain(cast(s, 0, "Lightning Bolt", { targets: { t0: [{ card: perm(s, 2, "Grizzly Bears") }] } }));
+    expect(triggered(s, "Necrotic Plague")).toBe(1);
+  });
 });

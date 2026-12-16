@@ -56,7 +56,7 @@ controller in seat 0 and seat 2. Probe file and outputs: rv2-branch.json / rv2-m
 - Finding 4 (relay seed), three runs each, one at a time, RELAY_SEED patched in scratch only:
   c16c05b1 seed 9: 430 moves, phase ended, turn 34, life [0,-1,40,0], "Bot 3 (basic) wins the game." (Blood Artist drain), x3.
   c16c05b1 seed 11: 500 moves, turn 40, life [9,13,10,23], x3.
-  main 2058e113 seed 9: 500 moves, turn 41, life [2,10,41,30], x3.  main seed 11: 500, turn 40, [9,13,10,23], x3.
+  main 2058e113 seed 9: 500 moves, turn 41, life [2,10,41,30], x3. main seed 11: 500, turn 40, [9,13,10,23], x3.
   So the seed does change the game; seed 9's early end is a legitimate win, not a stall or an abort (no "stalled"/"could not
   move" error, phase "ended"). The round-1 reviewer's "seed 9 passes at the tip" did not reproduce. Seed 11 + the new comment are
   acceptable and accurate.

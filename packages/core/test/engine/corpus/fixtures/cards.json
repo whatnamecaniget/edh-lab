@@ -17331,6 +17331,40 @@
       "img": "https://cards.scryfall.io/normal/front/d/8/d8145805-daa8-43c0-9f22-e6829f6ed390.jpg?1783938413",
       "set": "mm2",
       "rank": 4567
+    },
+    {
+      "oid": "371e8e29-f569-4b23-bae4-cf89e5b09fd3",
+      "name": "Traveling Plague",
+      "layout": "normal",
+      "mc": "{3}{B}{B}",
+      "mv": 5,
+      "type": "Enchantment — Aura",
+      "text": "Enchant creature\nAt the beginning of each upkeep, put a plague counter on this Aura.\nEnchanted creature gets -1/-1 for each plague counter on this Aura.\nWhen enchanted creature leaves the battlefield, that creature's controller returns this Aura from its owner's graveyard to the battlefield.",
+      "ci": "B",
+      "colors": "B",
+      "kw": ["Enchant"],
+      "leg": "lnnllnlllnnnn",
+      "eur": 0.36,
+      "img": "https://cards.scryfall.io/normal/front/d/4/d4b6413d-68d3-4097-9bb3-873df4900e4c.jpg?1783945239",
+      "set": "ody",
+      "rank": 26000
+    },
+    {
+      "oid": "9d637892-26d7-46f1-bd7d-89bda523f649",
+      "name": "Necrotic Plague",
+      "layout": "normal",
+      "mc": "{2}{B}{B}",
+      "mv": 4,
+      "type": "Enchantment — Aura",
+      "text": "Enchant creature\nEnchanted creature has \"At the beginning of your upkeep, sacrifice this creature.\"\nWhen enchanted creature dies, its controller chooses target creature one of their opponents controls. Return this card from its owner's graveyard to the battlefield attached to that creature.",
+      "ci": "B",
+      "colors": "B",
+      "kw": ["Enchant"],
+      "leg": "lnnllnllllnnn",
+      "eur": 0.26,
+      "img": "https://cards.scryfall.io/normal/front/2/e/2e7573a8-be2b-46a5-8862-db0980968088.jpg?1783941813",
+      "set": "m11",
+      "rank": 18558
     }
   ]
 }
