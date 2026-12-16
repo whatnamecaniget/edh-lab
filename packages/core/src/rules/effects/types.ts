@@ -663,8 +663,11 @@ export type Trigger =
       readonly orCopy?: boolean;
       /** "their first/second … spell each turn": only the Nth such spell that player casts in a turn. */
       readonly nth?: number;
-      /** "a spell from exile" / "from anywhere other than your hand": the zone it was cast from (CR 601.2a). */
-      readonly from?: "exile" | "notHand";
+      /**
+       * "a spell from exile" / "from anywhere other than your hand" / T-197 "… from your hand / graveyard / library":
+       * the zone it was cast from (CR 601.2a).
+       */
+      readonly from?: "exile" | "notHand" | "hand" | "graveyard" | "library";
     }
   | { readonly kind: "Draws"; readonly player: "you" | "opponent" | "any"; readonly nth?: number }
   /** `filter`: "discards a creature card". */

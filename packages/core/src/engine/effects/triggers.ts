@@ -809,6 +809,9 @@ function objectIdOf(event: TriggerEvent): number | undefined {
       return event.lki?.id;
     case "combatDamage":
       return event.source;
+    // T-197: the spell cast ("cast an instant or sorcery spell": its card types).
+    case "cast":
+      return event.card;
     default:
       return undefined;
   }
@@ -1386,12 +1389,14 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       const fitsCast = (t: fx.Trigger, src: Source): number => {
         if (t.kind !== "Cast" || t.self || !relation(t.caster, src.self.controller, caster)) return 0;
         if (t.filter !== undefined && !fits(W(), t.filter, spell, src)) return 0;
-        // "from anywhere other than your hand": every zone but the hand; "from exile": the engine records other
-        // zones as "other", so it can't tell (a reminder).
+        // "from anywhere other than your hand": every zone but the hand. The engine casts from the hand, the
+        // command zone and (T-193, airbended) exile; any other zone is recorded as "other": it can't tell (a reminder).
         if (t.from === "notHand" && from === "hand") return 0;
-        // T-193: an airbended card cast from exile is known ("exile"); other zones are "other" (a reminder).
-        if (t.from === "exile" && from !== "other" && from !== "exile") return 0;
-        if (t.from === "exile" && from === "other") return -1;
+        if (t.from !== undefined && t.from !== "notHand") {
+          if (from === "other" || from === undefined) return -1;
+          // T-197: "from your hand" (Gale, Jodah …), "from your graveyard / library" (CR 601.2a).
+          if (from !== t.from) return 0;
+        }
         if (t.nth !== undefined) {
           // "their first noncreature spell each turn": count only spells that match the filter (Esper Sentinel).
           const n = castsThisTurn(g, event.controller, t.filter);

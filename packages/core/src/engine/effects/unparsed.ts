@@ -388,6 +388,35 @@ function typesOf(phrase: string): string[] | null {
   return words.length > 0 && words.every((w) => CARD_TYPES.has(w)) ? words : null;
 }
 
+const SPELL_TYPES = new Set([
+  "artifact",
+  "battle",
+  "creature",
+  "enchantment",
+  "instant",
+  "kindred",
+  "land",
+  "planeswalker",
+  "sorcery",
+]);
+
+/**
+ * "casts a creature spell" / "an instant or sorcery spell" / "a noncreature spell": false when the spell is shown
+ * not to fit; true when it fits or the words say more than card types ("a Dragon spell", "a multicolored …").
+ */
+function spellTypesFit(c: string, types: readonly string[]): boolean {
+  const m = /\bcasts? (?:a|an|another) ([a-z ,]+?) spells?\b/.exec(c);
+  if (!m) return true;
+  const alternatives = (m[1] as string).split(/,? or |, /).map((w) => w.trim());
+  const read = alternatives.map((w) => {
+    const not = /^non-?([a-z]+)$/.exec(w);
+    const type = not ? (not[1] as string) : w;
+    return SPELL_TYPES.has(type) ? { type, not: not !== null } : null;
+  });
+  if (read.some((r) => r === null)) return true;
+  return read.some((r) => r !== null && types.includes(r.type) !== r.not);
+}
+
 /** False only when the clause is shown not to match the event. */
 function clausePossible(clause: string, f: EventFacts): boolean {
   const kind = f.event.kind;
@@ -425,6 +454,9 @@ function clausePossible(clause: string, f: EventFacts): boolean {
       if (act.test(verb) && who !== "any" && (who === "you") !== f.actorIsYou) return false;
       break;
     }
+  // T-197: "you cast an instant or sorcery spell …" (Gale, Forum Necroscribe): the spell's card types (CR 601.2,
+  // 205.2a); only alternatives that are one card type each, or "non" and one (CR 205.4b), are read.
+  if (kind === "cast" && f.object && !spellTypesFit(c, f.object.types)) return false;
   // "Whenever you tap a creature for mana" (Badgermole Cub): not a land. The engine applies no type-changing
   // effects (earthbend is resolved by hand), so a land with counters on it may be a creature: kept.
   if (kind === "tappedForMana" && f.object) {

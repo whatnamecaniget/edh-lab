@@ -346,17 +346,21 @@ function parseWhen(raw: string, ctx: ParseCtx): Trigger | null {
     if (attack !== null) return attack;
   }
   m = /^(you|an opponent|a player) (casts?|cast or copy) (a|an|another) (.+)$/.exec(cond);
-  // "a spell from your graveyard": the filter can't say where a spell was cast from; left to players (T-195).
-  if (m && /\bfrom\b/.test(m[4] as string)) m = null;
+  // T-197: "… spell from your hand / graveyard / library": the zone it was cast from (CR 601.2a), kept apart from
+  // the filter (which can't say where a spell came from).
+  const zone = m ? /^(.+?) from (?:your|their) (hand|graveyard|library)$/.exec(m[4] as string) : null;
+  const spellText = zone ? (zone[1] as string) : (m?.[4] ?? "");
+  if (m && /\bfrom\b/.test(spellText)) m = null;
   if (m) {
     const caster = who(m[1] as string);
-    const parsed = parseFilter(m[4] as string, "stack");
+    const parsed = parseFilter(spellText, "stack");
     // T-183b: "another Vampire spell" (Edgar Markov's eminence): not this card being cast (CR 109.2)
     const f = parsed && m[3] === "another" ? { ...parsed, other: true } : parsed;
     if (caster !== null && f !== null && f.zone === "stack") {
       ctx.it = { kind: "TriggerObject" };
       if (caster !== "you") ctx.player = { kind: "TriggerPlayer" };
-      const base = { kind: "Cast" as const, caster, filter: f, self: false };
+      const from = zone?.[2] as "hand" | "graveyard" | "library" | undefined;
+      const base = { kind: "Cast" as const, caster, filter: f, self: false, ...(from ? { from } : {}) };
       return m[2] === "cast or copy" ? { ...base, orCopy: true } : base;
     }
   }

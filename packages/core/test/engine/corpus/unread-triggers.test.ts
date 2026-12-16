@@ -204,3 +204,57 @@ describe("T-197 sacrifice is known (CR 701.21a, 603.2)", () => {
     expect(closed).toEqual([]);
   });
 });
+
+describe("T-197 'cast … from your hand' from the zone the spell was cast from (CR 601.2a, 603.2)", () => {
+  it("CR 601.2a, 603.2: Gale triggers by itself for an instant cast from the hand, not for a creature spell", () => {
+    closed.length = 0;
+    let s = board([
+      G({
+        hand: ["Lightning Bolt", "Grizzly Bears"],
+        battlefield: ["Gale, Waterdeep Prodigy", "Mountain", "Forest", "Forest"],
+      }),
+      R(),
+      R(),
+      R(),
+    ]);
+    s = drain(cast(s, 0, "Lightning Bolt", { targets: { t0: [{ player: 1 }] } }));
+    expect(triggered(s, "Gale, Waterdeep Prodigy")).toBe(1);
+    expect(closed).toEqual([]);
+    s = drain(cast(s, 0, "Grizzly Bears"));
+    expect(triggered(s, "Gale, Waterdeep Prodigy")).toBe(1);
+    expect(closed).toEqual([]);
+  });
+
+  it("CR 601.2a, 903.8: Jodah triggers for a legendary spell cast from the hand, not for the commander cast from the command zone", () => {
+    closed.length = 0;
+    const seat = {
+      commander: "Krenko, Mob Boss",
+      basic: "Mountain",
+      autoPass: false,
+      hand: ["Inti, Seneschal of the Sun"],
+      battlefield: ["Jodah, the Unifier", "Mountain", "Mountain", "Mountain", "Mountain"],
+    };
+    let s = board([seat, R(), R(), R()]);
+    s = drain(cast(s, 0, "Krenko, Mob Boss", { from: "command" }));
+    expect(bf(s, 0)).toContain("Krenko, Mob Boss");
+    expect(triggered(s, "Jodah, the Unifier")).toBe(0);
+    expect(closed).toEqual([]);
+    s = board([seat, R(), R(), R()]);
+    s = drain(cast(s, 0, "Inti, Seneschal of the Sun"));
+    expect(triggered(s, "Jodah, the Unifier")).toBe(1);
+    expect(closed).toEqual([]);
+  });
+
+  it("CR 603.2: an unreadable cast trigger about instants and sorceries doesn't remind on a creature spell (Forum Necroscribe)", () => {
+    closed.length = 0;
+    let s = board([
+      G({ hand: ["Grizzly Bears"], battlefield: ["Forum Necroscribe", "Forest", "Forest"] }),
+      R(),
+      R(),
+      R(),
+    ]);
+    s = drain(cast(s, 0, "Grizzly Bears"));
+    expect(closed).toEqual([]);
+    expect(reminders(s)).toEqual([]);
+  });
+});

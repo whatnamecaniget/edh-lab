@@ -307,6 +307,37 @@ describe("triggered abilities", () => {
     ).toMatchObject({ kind: "Cast", filter: { subtypes: ["Vampire"], other: true } });
   });
 
+  it("CR 601.2a (T-197): 'cast … from your hand / graveyard / library' records the zone apart from the filter", () => {
+    const t = (text: string) => (only(text, "Creature — Human Wizard") as { trigger: unknown }).trigger;
+    expect(t("Whenever you cast an instant or sorcery spell from your hand, draw a card.")).toMatchObject({
+      kind: "Cast",
+      caster: "you",
+      from: "hand",
+      filter: { anyTypes: ["Instant", "Sorcery"] },
+    });
+    expect(
+      t("Whenever a player casts an instant or sorcery spell from their hand, draw a card."),
+    ).toMatchObject({
+      kind: "Cast",
+      caster: "any",
+      from: "hand",
+    });
+    expect(t("Whenever you cast a Dragon creature spell from your graveyard, draw a card.")).toMatchObject({
+      kind: "Cast",
+      from: "graveyard",
+      filter: { subtypes: ["Dragon"] },
+    });
+    expect(t("Whenever you cast a creature spell from your library, draw a card.")).toMatchObject({
+      kind: "Cast",
+      from: "library",
+    });
+    expect(
+      t(
+        "Whenever you cast an instant or sorcery spell with mana value 5 or greater from your hand, draw a card.",
+      ),
+    ).toMatchObject({ kind: "Cast", from: "hand" });
+  });
+
   it("CR 508.3d, 508.3e, 506.5 (T-183b): who attacks, whom, with how many, alone, battalion", () => {
     const t = (text: string) => (only(text, "Creature — Cat") as { trigger: unknown }).trigger;
     expect(t("Whenever you attack a player, create a Lander token.")).toEqual({
