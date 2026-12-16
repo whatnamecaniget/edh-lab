@@ -8,6 +8,7 @@
 import { describe, expect, it } from "vitest";
 import type { GameState } from "../../../src/engine/index.ts";
 import {
+  activate,
   answerEffect,
   board,
   cast,
@@ -877,4 +878,55 @@ describe("corpus: entering replacements around the rest of the game (T-183a)", (
     automatic(o);
     expect(tapped(o, named(o, 0, "Horned Loch-Whale // Lagoon Breach"))).toBe(true);
   });
+});
+
+describe("corpus: permanents entering at the same time don't count each other (CR 614.12; T-183a)", () => {
+  /** A 4-seat board with `spec` in `seat` (on its own main phase); the other seats W(). */
+  function pod(seat: number, spec: SeatSpec): GameState {
+    let s = board([0, 1, 2, 3].map((i) => (i === seat ? spec : W())));
+    if (seat !== 0) s = toStep(s, "main", seat);
+    return s;
+  }
+
+  /** Answers the open effect prompts (searches, looks) by taking every candidate, until none is left. */
+  function takeAll(state: GameState): GameState {
+    let s = state;
+    for (let i = 0; i < 5; i++) {
+      const d = s.decisions.find((x) => x.kind === "effect" && !x.entering);
+      if (d?.kind !== "effect") break;
+      s = answerEffect(s, d, { chosen: d.prompt.candidates ?? [] });
+    }
+    return resolveAll(s);
+  }
+
+  for (const seat of [0, 2])
+    it(`CR 614.12: Skyshroud Claim finds Cinder Glade and a Forest with one basic out: Cinder Glade enters tapped (seat ${seat})`, () => {
+      const spec = G({
+        hand: ["Skyshroud Claim", "Cinder Glade", "Forest"],
+        battlefield: ["Forest", "Command Tower", "Sol Ring"],
+      });
+      let s = pod(seat, spec);
+      s = handToLibrary(handToLibrary(s, seat, "Cinder Glade"), seat, "Forest");
+      s = takeAll(resolveAll(cast(s, seat, "Skyshroud Claim")));
+      automatic(s);
+      const lands = s.table.players[seat]?.zones.battlefield.map((c) => c.face.name) ?? [];
+      expect(lands.filter((n) => n === "Forest")).toHaveLength(2);
+      expect(tapped(s, named(s, seat, "Cinder Glade"))).toBe(true);
+    });
+
+  for (const seat of [0, 2])
+    it(`CR 614.12: Lord Windgrace returns a fast land and a Forest with two other lands out: the fast land enters untapped (seat ${seat})`, () => {
+      const spec = G({
+        battlefield: ["Lord Windgrace", "Forest", "Forest"],
+        graveyard: ["Copperline Gorge", "Forest"],
+      });
+      let s = pod(seat, spec);
+      const grave = s.table.players[seat]?.zones.graveyard.map((c) => ({ card: c.id })) ?? [];
+      expect(grave).toHaveLength(2);
+      s = takeAll(resolveAll(activate(s, seat, "Lord Windgrace", 1, { targets: { t0: grave } })));
+      automatic(s);
+      const lands = s.table.players[seat]?.zones.battlefield.map((c) => c.face.name) ?? [];
+      expect(lands.filter((n) => n === "Forest")).toHaveLength(3);
+      expect(tapped(s, named(s, seat, "Copperline Gorge"))).toBe(false);
+    });
 });

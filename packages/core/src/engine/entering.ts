@@ -147,10 +147,14 @@ function asksOf(p: EnteringParts): Ask[] {
   ];
 }
 
-/** CR 614.12: the game as it was before the permanent entered (it is in no zone's list; its object stays). */
-function worldBefore(c: Ctx, id: number): fx.EffectWorld {
+/**
+ * CR 614.12: the game as it was before the permanent entered (it is in no zone's list; its object stays). The
+ * permanents entering with it at the same time (`together`: Skyshroud Claim's two Forests) are left out too.
+ */
+function worldBefore(c: Ctx, id: number, together: readonly number[] = []): fx.EffectWorld {
   const w = toWorld(c.g);
-  return { ...w, battlefield: w.battlefield.filter((x) => x !== String(id)) };
+  const out = new Set([id, ...together].map(String));
+  return { ...w, battlefield: w.battlefield.filter((x) => !out.has(x)) };
 }
 
 const COLOURS: readonly (readonly [string, string])[] = [
@@ -254,7 +258,12 @@ export function applyEntering(
   controller: number,
   face: number,
   out: DecisionDraft[],
-  opts: { readonly d?: StackDetail | undefined; readonly land: boolean },
+  opts: {
+    readonly d?: StackDetail | undefined;
+    readonly land: boolean;
+    /** Permanents put onto the battlefield at the same time as this one (CR 614.12: they don't count). */
+    readonly together?: readonly number[] | undefined;
+  },
 ): { readonly held: boolean } | null {
   const w = locate(c.g.table, id);
   if (w?.zone !== "battlefield" || w.card.faceDown) return null;
@@ -264,7 +273,8 @@ export function applyEntering(
   if (!parts) return null;
   const name = w.card.face.name;
   const manual = [...parts.manual];
-  const world = worldBefore(c, id);
+  const together = (opts.together ?? []).filter((x) => x !== id);
+  const world = worldBefore(c, id, together);
   const ctx: fx.EffectContext = {
     controller: pid(controller),
     source: String(id),
@@ -327,7 +337,14 @@ export function applyEntering(
   }
   if (manual.length > 0) out.push(manualDraft(c, id, controller, manual.join(" ")));
   // The caller fires the "enters" event unless a prompt holds it back.
-  const held = nextAsk(c, { card: id, step: 0, land: opts.land, held: true }, controller, parts, out, false);
+  const mark: EnteringMark = {
+    card: id,
+    step: 0,
+    land: opts.land,
+    held: true,
+    ...(together.length > 0 ? { together } : {}),
+  };
+  const held = nextAsk(c, mark, controller, parts, out, false);
   return { held };
 }
 
@@ -399,7 +416,7 @@ function nextAsk(
     }
     const r = ask.part.r;
     const ctx: fx.EffectContext = { controller: pid(controller), source: String(mark.card) };
-    const before = worldBefore(c, mark.card);
+    const before = worldBefore(c, mark.card, mark.together);
     if (r.orControl && controls(before, r.orControl, ctx)) {
       emit(c, "enters", `${name} enters untapped.`, { seat: controller, cr: "614.12" });
       continue;

@@ -497,12 +497,13 @@ export function commit(
       ...(l.animations ? { animations: l.animations } : {}),
     });
   // T-183a, CR 614.12: a permanent put onto the battlefield gets its own entering replacements first ("enters
-  // tapped unless …"; a shockland fetched asks for 2 life), so "enters tapped" triggers see the result.
+  // tapped unless …"; a shockland fetched asks for 2 life), so "enters tapped" triggers see the result. The ones
+  // put onto the battlefield together don't see each other ("two or fewer other lands", CR 614.12).
   const decisions: DecisionDraft[] = [];
   for (const id of entered) {
     const w = locate(g.table, id);
     if (w?.zone !== "battlefield") continue;
-    const e = kit.entering(g, id, w.card.controller);
+    const e = kit.entering(g, id, w.card.controller, entered);
     g = e.state;
     decisions.push(...e.decisions);
     if (e.held) continue;

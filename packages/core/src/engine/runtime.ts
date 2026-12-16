@@ -83,12 +83,14 @@ export interface RuntimeKit {
   /**
    * T-183a: a permanent an effect put onto the battlefield gets its own entering replacements (CR 614.12): "enters
    * tapped unless …" checked, counters put, the choices asked. `held`: a prompt is open and its "enters" event
-   * fires with the last answer (the caller doesn't fire it).
+   * fires with the last answer (the caller doesn't fire it). `together`: every permanent the same event put onto
+   * the battlefield; their conditions see the game before all of them entered ("two or fewer other lands").
    */
   entering(
     state: GameState,
     card: number,
     controller: number,
+    together?: readonly number[],
   ): { readonly state: GameState; readonly decisions: readonly DecisionDraft[]; readonly held: boolean };
   /** Pays a mana cost ("{2}") for a seat from its pool and untapped sources; null when it can't (T-172). */
   pay(state: GameState, seat: number, cost: string): GameState | null;

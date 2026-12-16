@@ -487,6 +487,8 @@ export interface EnteringMark {
   readonly land: boolean;
   /** The "enters" event was held back and fires when the last choice is made. */
   readonly held: boolean;
+  /** Permanents put onto the battlefield at the same time (CR 614.12: a condition doesn't count them). */
+  readonly together?: readonly number[];
 }
 
 /**

@@ -597,7 +597,7 @@ export function makeKit(c: Ctx): RuntimeKit {
       const x = newCtx(state, c.runtime, c.actor, false);
       return payMana(x, seat, cost) ? x.g : null;
     },
-    entering: (state, card, controller) => {
+    entering: (state, card, controller, together) => {
       const x = newCtx(state, c.runtime, c.actor, false);
       const w = locate(x.g.table, card);
       const data = w ? cardData(x.g, w.card) : null;
@@ -605,7 +605,7 @@ export function makeKit(c: Ctx): RuntimeKit {
       const face = info(x.g, card)?.face ?? 0;
       const land = characteristics(data, w.card, face).types.includes("Land");
       const out: DecisionDraft[] = [];
-      const r = applyEntering(x, card, controller, face, out, { land });
+      const r = applyEntering(x, card, controller, face, out, { land, together });
       othersEnterTapped(x, card, controller);
       return { state: x.g, decisions: out, held: r?.held === true };
     },

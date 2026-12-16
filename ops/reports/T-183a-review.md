@@ -18,6 +18,7 @@ Verdict: CHANGES (one small rules fix, then approve). Everything else passes.
 ## Own probes (4 seats, acting seat 0 and seat 2, submit() with the effects runtime, cards from cards.v2.json.gz)
 
 All passed in both seats unless noted:
+
 - Woodland Cemetery (Swamp: untapped / Wastes: tapped); Blooming Marsh (2 others untapped / 3 tapped: itself not counted); Deathcap Glade (2 untapped / 1 tapped: itself not counted); Cinder Glade (Forest+Mountain untapped / Forest+Command Tower tapped); Ba Sing Se (Forest untapped / Command Tower tapped / empty board tapped); Zagoth Triome tapped.
 - Spire Garden: 3 opponents untapped; after two opponents conceded, tapped (CR 800.4a).
 - Stomping Ground: prompt to the right seat; pay -> untapped, life -2; decline -> tapped; life 1 -> tapped, no prompt (CR 119.4).
