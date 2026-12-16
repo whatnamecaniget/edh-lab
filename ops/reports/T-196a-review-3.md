@@ -55,6 +55,7 @@ There are two nits about wording the narrower rule doesn't cover yet. Neither af
 ## (4) baseline.json
 
 Compared c16afed3 and 379cbb7b class by class. No id was removed from any class.
+
 - window-wrong, 722 to 746, +24 ids:
   - Battlegate, Riverfall, Shorecrasher, Woodlurker and Nightsky Mimic; Shadow the Hedgehog; Fluros; Reparations;
   - Arnyn; Danitha; Dogmeat; Fin Fang Foom; Vesuvan Duplimancy; Duskana; Tetsuko Umezawa, Pursuer; Second Stage;
@@ -68,18 +69,18 @@ Compared c16afed3 and 379cbb7b class by class. No id was removed from any class.
 
 Fresh `audit:cards --jobs 3 --check`: 121 s, 14,529 audited, 16,323,352 compared, "audit check passed".
 
-| Measure | Fresh run |
-| --- | --- |
-| fires-wrong | 4 |
-| window-wrong | 746 (665), 49,040 scenarios |
-| silent-wrong | 181 (167), 1,600 scenarios |
-| no-event | 68 (61) |
-| not-automated | 257 (224), 5,426 scenarios |
-| claims-triggers-wrong | 35 (32) |
-| fallback | 2,370 |
-| play-outs | 870 / 839 / 97 |
-| conditions read | 14,131 of 16,339 |
-| shape "put into a graveyard" | 63 (60) |
+| Measure                      | Fresh run                   |
+| ---------------------------- | --------------------------- |
+| fires-wrong                  | 4                           |
+| window-wrong                 | 746 (665), 49,040 scenarios |
+| silent-wrong                 | 181 (167), 1,600 scenarios  |
+| no-event                     | 68 (61)                     |
+| not-automated                | 257 (224), 5,426 scenarios  |
+| claims-triggers-wrong        | 35 (32)                     |
+| fallback                     | 2,370                       |
+| play-outs                    | 870 / 839 / 97              |
+| conditions read              | 14,131 of 16,339            |
+| shape "put into a graveyard" | 63 (60)                     |
 
 - All of these match docs/rules/coverage-report.md, engine-gaps.md (77 noncreature, 2 208 unread) and ops/reports/T-196a.md.
 - My run had no edhrec.json.gz (review 2's scratchpad doesn't have it). So the Decks columns are 0, and the example and row
