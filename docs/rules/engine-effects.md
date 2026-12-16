@@ -174,6 +174,46 @@ kept with its parent):
   parsed (Invasion of New Capenna // Holy Frazzle-Cannon), a mana ability (Rubble Rouser; Shaun & Rebecca, Agents),
   a delayed trigger in the parent (U.S.S. Farragut, Bold Explorer: "when you do" is about the end-step action).
 
+**Whose trigger it is (T-195, CR 603.2).** "You", "your turn" and "you control" always mean the trigger's
+controller, never the acting or active player. `Triggered.during` ("during your turn" / "during an opponent's
+turn", Suki, Courageous Rescuer; Katara, Waterbending Master) is checked against the controller's turn;
+"combat damage to one of your opponents" against the controller; "whenever an opponent plays a land" against the
+land's controller. A Manual trigger condition becomes a reminder only when the event may satisfy it
+(engine/effects/unparsed.ts). The condition is read clause by clause (CR 603.1: "Whenever an opponent casts a spell
+during your turn and when ~ dies" has two trigger events), and the reminder is silenced only when every clause is
+shown not to match: a clause about another event doesn't match; one the reader can't read keeps the reminder. In a
+clause about this event only explicit patterns count: the player right before the event's verb ("you cast", "an
+opponent draws", "you attack", "you sacrifice"; not "you or an opponent", not "you're dealt"); "you control" / "an
+opponent controls" / "you don't control" only when it follows the subject's own nouns (not after "that", "by",
+"with", "of": Killian, Decisive Mentor's "enchanted by an Aura you control", Artful Looter's "another permanent you
+control", Revenge of Ravens' "attacks you or a planeswalker you control"); "enters under your control"; "~" is the
+source, "~ or another …" the source or the rest, "another" not the source, "enchanted / equipped creature" the
+permanent the source is attached to (on a leaves event, what was attached as it left: the leaves event records it,
+CR 603.10a, since the table detaches an Aura or Equipment before the event fires; a leaves event without that
+record keeps a detached Aura, Equipment or Fortification as a possible host: Kaya's Ghostform); "during your turn" / "during an opponent's turn" closing the clause;
+"at the beginning of your upkeep" in the controller's turn; "enters tapped"; "tap a creature for mana" (a land with counters on it keeps the reminder: it may be
+earthbent, Badgermole Cub). A second
+subject for the same event ("you sacrifice a permanent or a creature dies") switches the subject checks off; the
+card's own name left in the text ("General Kudro", "Éomer") reads as "~". The reminder says what happened ("Check
+whether this triggers (Arid Mesa of Ann left the battlefield): …"). A static that changes triggering (Torpor Orb,
+Panharmonicon, Katara, the Fearless, Traveling Chocobo) affects only the triggers it can change. One that only adds
+"an additional time" (CR 603.2d) leaves the trigger automated and adds a reminder for the extra copy; a trigger
+that only adds mana gets its extra copies automated instead when the static certainly applies (a parsed filter that
+fits as printed, Traveling Chocobo's "land or Bird you control entering": Lotus Cobra asks for two colours); any
+other static (Torpor Orb: it may not trigger at all) turns the trigger into a reminder. Which triggers a static
+affects: parsed ones by their filter ("an Ally you control"; an unrecorded "chosen type" counts as any type,
+Roaming Throne; a permanent that "is the chosen type" or "every creature type" may have any creature type, Titan
+of Littjara, Arcane Adaptation), the others by their words (whose permanents, which event, which card types or
+subtypes). Card types are the printed ones: the engine has no type-changing effects, so a land animated by hand
+counts as a land for these checks as for parsed triggers. Tests: `test/engine/effects/trigger-owners.test.ts` (the
+owner's game, acting player in seat 0 and seat 2), `trigger-lookback.test.ts` (Kaya's Ghostform and Badgermole Cub
+through submit(), the trigger's controller in seat 0 and seat 2), `trigger-matrix.test.ts` (templates x trigger controller x
+event player x active player, plus guard tests with Voice of Resurgence, Kratos, Killian, Artful Looter, Titan of
+Littjara, Fecund Greenshell, Revenge of Ravens, Contested Game Ball, Roaming Throne), `unparsed.test.ts` (the
+clause reader), `unparsed-oracle.test.ts` (every Manual condition of the data branch against the T-196a oracle:
+no "can't happen" where the oracle says it fires; needs EDH_DATA_DIR and the oracle), corpus `triggers.test.ts`
+(Toph's lands against Katara, the Fearless's Allies: no manual window). Left: T-197.
+
 ## Static abilities (effects/statics.ts)
 
 A minimal continuous-effects pass, recomputed by the engine on every reconcile and once per submit

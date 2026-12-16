@@ -39,7 +39,10 @@ All parsed data and all world state is plain JSON, so it can go over the relay a
   (with a spell filter, "Nth spell each turn", "cast or copy"), draws, discards, life gained or lost,
   sacrifices, counters put, becomes tapped, cycling, Saga chapters (CR 715.2), bending ("whenever you
   earthbend", CR 701.65b-701.67c; T-193). Also carries an intervening "if"
-  (CR 603.4) and "only once each turn". "~ or another creature" sets `orSelf`.
+  (CR 603.4) and "only once each turn". "~ or another creature" sets `orSelf`. "… during your turn" / "during
+  an opponent's turn" at the end of the condition sets `during` ("you" / "opponent", CR 603.2; T-195);
+  "another player" reads as an opponent (CR 102.3). "You cast a spell from your graveyard" stays Manual (a filter
+  can't say where a spell was cast from).
 - `Static`: anthems (P/T, keywords, quoted granted abilities), no maximum hand size, cost reductions,
   self cost reductions, additional costs, can't block or be blocked, can't be countered, an additional land
   each turn, doesn't untap.

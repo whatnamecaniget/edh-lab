@@ -1798,3 +1798,27 @@ acceptance:
 - scenario tests with real cards for each cost type, CR 118.3 / 118.12 in the titles; the T-196a audit and the 100-game fuzz stay green
   commands: pnpm --filter @edh-lab/core test, pnpm check && pnpm test && pnpm build
   notes: engine-gaps.md has it as an open A (priority: the engine gives a wrong result silently).
+
+### T-197 Unreadable triggers that no engine event reaches; "cast … from your hand" automated
+
+phase: P8b · priority: 2 · deps: T-195 · model: opus/high · status: todo
+paths: packages/core/src/engine/**, packages/core/src/rules/effects/**, packages/core/test/**, docs/rules/**
+goal: (1) a trigger the parser can't read and whose words match no event the engine raises never fires at all,
+not even as a "check whether this triggers" reminder (0 events in 120 bot-vs-bot games of the owner's decks in
+the T-195 review): Terrasymbiosis ("Whenever you put one or more +1/+1 counters on a creature you control"),
+Ark of Hunger ("Whenever one or more cards leave your graveyard") and the like silently do nothing. Find every
+unparsed trigger shape in the owner's two decks and the fixture decks with no matching `manualMatch` event, and
+either read it (parser + an engine event: counters put by a player, cards leaving a graveyard …) or raise a
+reminder from the event that can cause it. (2) 14 of the 23 "cast … from your hand" triggers that T-195 turned
+into reminders could be automated: the stack records the zone a spell was cast from (`StackDetail.from`), so
+`Cast.from: "hand"` (and "from your graveyard") can be checked like "anywhere other than your hand".
+acceptance:
+
+- CR 603.2 scenario tests with real cards: Terrasymbiosis triggers (or reminds) when its controller puts +1/+1
+  counters on their creature and not for another player's counters; Ark of Hunger when a card leaves its
+  controller's graveyard
+- CR 601.2, 603.2: "whenever you cast a spell from your hand" resolves automatically for a spell cast from the
+  hand and doesn't trigger for one cast from the command zone or graveyard
+- the T-195 trigger matrix and the owner's-decks corpus game still pass; corpus and 100-game fuzz pass
+  commands: pnpm --filter @edh-lab/core test (one process), pnpm check && pnpm test && pnpm build
+  notes: T-195 review (ops/reports/T-195-review.md) has the counts and the instrumentation patches.

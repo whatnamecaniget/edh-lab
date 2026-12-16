@@ -110,6 +110,11 @@ export type TriggerEvent =
       readonly batch?: readonly TableCard[];
       /** T-193: the animation effects it had as it left (Earthbend's delayed trigger, CR 701.66a). */
       readonly animations?: readonly Animation[];
+      /**
+       * The permanents attached to it as it left (CR 603.10a look-back; T-195): the table has already detached
+       * them when the event fires, so "when enchanted permanent dies" reads this.
+       */
+      readonly attached?: readonly number[];
     }
   | {
       readonly kind: "attacks";

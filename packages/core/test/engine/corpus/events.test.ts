@@ -140,7 +140,9 @@ describe("corpus: trigger events (T-182a)", () => {
     s = submit(s, 1, { type: "answerDecision", decision: decision(s, "manual").id, answer: { done: true } });
     s = settleTriggers(s);
     const texts = Object.values(s.stack).map((o) => o.text);
-    expect(texts.some((t) => /^Check whether this triggers: When you cycle/.test(t))).toBe(true);
+    expect(texts.some((t) => /^Check whether this triggers(?: \([^)]*\))?: When you cycle/.test(t))).toBe(
+      true,
+    );
   });
 
   it("CR 701.23a: Archivist of Oghma: an opponent searching their library (Rampant Growth) gains its controller 1 life and a card", () => {

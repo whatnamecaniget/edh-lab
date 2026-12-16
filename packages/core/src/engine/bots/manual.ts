@@ -148,6 +148,9 @@ const TYPE_WORD: Readonly<Record<string, RegExp>> = {
 /** The plan for a resolving spell or ability, in text order; empty when the bot can't read the effect. */
 export function manualPlan(s: BotSight, d: ManualDecision): Step[] {
   if (d.reason !== "resolve") return [];
+  // T-195: a "check whether this triggers" reminder may not have triggered at all (an opponent's Suki on another
+  // player's fetch land): the bot can't tell, so it never carries out the card text.
+  if (isReminder(d.text)) return [];
   // Reminder text and additional costs (paid when it was cast, CR 601.2f) aren't part of the effect.
   const text = d.text
     .toLowerCase()
@@ -262,6 +265,15 @@ export interface ManualChoice {
   readonly note: string;
 }
 
+/** A runtime "check whether this triggers" / "check this trigger" reminder, not a trigger known to have triggered. */
+export function isReminder(text: string): boolean {
+  return (
+    /^Check whether this triggers\b/.test(text) ||
+    /— check this trigger: /.test(text) ||
+    /— this may trigger an additional time; check it: /.test(text)
+  );
+}
+
 /** The next intent in an open manual window: the next table action of the plan, or done. */
 export function manualChoice(s: BotSight, d: ManualDecision): ManualChoice {
   const done = { type: "answerDecision", decision: d.id, answer: { done: true } } as Intent;
@@ -276,6 +288,8 @@ export function manualChoice(s: BotSight, d: ManualDecision): ManualChoice {
       note: `Resolving ${name} by hand (${k + 1}/${plan.length}).`,
     };
   }
+  if (isReminder(d.text))
+    return { intents: [done], note: `${name} may not have triggered; the bot can't tell, so it left it.` };
   return {
     intents: [done],
     note:

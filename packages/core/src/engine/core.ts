@@ -287,6 +287,7 @@ interface Leaving {
   readonly card: TableCard;
   readonly newId: number;
   readonly creature: boolean;
+  readonly attached: readonly number[];
   readonly animations?: readonly Animation[];
 }
 
@@ -309,14 +310,22 @@ function leavingBattlefield(g: GameState, action: TableAction): Leaving[] {
         card,
         newId: m.newId,
         creature,
+        attached: attachmentsOf(g.table, card.id),
         ...(rec?.animations?.length ? { animations: rec.animations } : {}),
       };
     });
 }
 
+/** The permanents attached to `id` (read before it moves: the table detaches them, CR 603.10a look-back). */
+export function attachmentsOf(table: TableState, id: number): number[] {
+  return battlefield(table)
+    .filter((c) => c.attachedTo === id)
+    .map((c) => c.id);
+}
+
 function firedLeaving(c: Ctx, leaving: readonly Leaving[], to: TableZone, _firstId: number): void {
   const batch = leaving.map((l) => l.card);
-  for (const { card, newId, creature, animations } of leaving) {
+  for (const { card, newId, creature, animations, attached } of leaving) {
     fireTriggers(c, {
       kind: "leaves",
       card: newId,
@@ -326,6 +335,7 @@ function firedLeaving(c: Ctx, leaving: readonly Leaving[], to: TableZone, _first
       dies: to === "graveyard" && creature,
       lki: card,
       batch,
+      attached,
       ...(animations ? { animations } : {}),
     });
   }

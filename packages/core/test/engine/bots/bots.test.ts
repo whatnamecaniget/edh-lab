@@ -410,6 +410,45 @@ describe("manual-resolution windows", () => {
     expect(r.note).toMatch(/can't carry out/);
   });
 
+  it("CR 603.2: a 'check whether this triggers' reminder is closed with done, the card text is never carried out (T-195)", () => {
+    let s = start();
+    s = {
+      ...s,
+      decisions: [
+        {
+          id: "d904",
+          seat: 0,
+          kind: "manual",
+          reason: "resolve",
+          title: "Resolve Suki, Courageous Rescuer",
+          text: "Check whether this triggers (Arid Mesa of Ana left the battlefield): Whenever another permanent you control leaves the battlefield during your turn, create a 1/1 white Ally creature token. This ability triggers only once each turn.",
+        },
+      ],
+    };
+    const r = rank(s, 0);
+    expect(r.intents).toEqual([{ type: "answerDecision", decision: "d904", answer: { done: true } }]);
+    expect(r.note).toMatch(/may not have triggered/);
+  });
+
+  it("CR 603.2d: the extra copy of a doubled trigger is left; the trigger itself resolved automatically (T-195 review)", () => {
+    let s = start();
+    s = {
+      ...s,
+      decisions: [
+        {
+          id: "d905",
+          seat: 0,
+          kind: "manual",
+          reason: "resolve",
+          title: "Resolve South Pole Voyager",
+          text: 'Katara, the Fearless: "If a triggered ability of an Ally you control triggers, that ability triggers an additional time." — this may trigger an additional time; check it: Whenever ~ or another Ally you control enters, you gain 1 life.',
+        },
+      ],
+    };
+    const r = rank(s, 0);
+    expect(r.intents).toEqual([{ type: "answerDecision", decision: "d905", answer: { done: true } }]);
+  });
+
   it("CR 701.6a: counters an opposing big spell and moves it to the graveyard", () => {
     let s = start();
     s = rig(s, 0, "battlefield", ["Forest", "Forest", "Plains", "Plains", "Plains"]);

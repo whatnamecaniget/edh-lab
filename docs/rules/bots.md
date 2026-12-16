@@ -75,7 +75,11 @@ for a basic land/land type/creature/any card to the battlefield (tapped) or hand
 Cultivate's split included), create N X/Y creature tokens or Treasures. Additional costs in the text are
 skipped (paid on casting). Progress is read from the public log (its own "(by hand)" lines since the window
 opened), so it needs no memory between calls. Anything else, and every "cost", "enter" and "request" window, is
-closed with done; the note says the bot couldn't carry it out.
+closed with done; the note says the bot couldn't carry it out. A "check whether this triggers" or "check this
+trigger" reminder is never carried out (T-195: the trigger may not have triggered at all; an opponent's Suki made
+an Ally from the owner's fetch land that way): done, with a note that the bot can't tell. A trigger doubled by a
+static (Katara, the Fearless) resolves automatically; only its "may trigger an additional time" reminder is skipped
+(a trigger that only adds mana gets its certain extra copies automated, Lotus Cobra under Traveling Chocobo).
 
 ## Evaluation
 

@@ -16,7 +16,7 @@ import {
   splitParagraphs,
   splitSentences,
 } from "./text.ts";
-import { parseTriggerCondition } from "./trigger.ts";
+import { parseTriggerCondition, splitTurnQualifier } from "./trigger.ts";
 import type {
   Ability,
   ActivationLimit,
@@ -195,8 +195,14 @@ function parseTriggered(p: string): Ability | null {
     const cond = commas.slice(0, i).join(", ");
     const ctx = newCtx();
     const trigger = parseTriggerCondition(word, cond, ctx);
-    if (trigger === null) continue;
-    return buildTriggered(p, trigger, commas.slice(i).join(", "), ctx);
+    if (trigger !== null) return buildTriggered(p, trigger, commas.slice(i).join(", "), ctx);
+    // T-195: "… during your turn" / "during an opponent's turn" qualifies the event, it isn't part of it.
+    const turn = splitTurnQualifier(cond);
+    if (turn === null) continue;
+    const ctx2 = newCtx();
+    const inner = parseTriggerCondition(word, turn.cond, ctx2);
+    if (inner === null) continue;
+    return buildTriggered(p, inner, commas.slice(i).join(", "), ctx2, turn.during);
   }
   const first = commas[0] as string;
   if (commas.length < 2) return finish({ kind: "Static", effect: { kind: "Manual", text: p }, text: p });
@@ -204,7 +210,13 @@ function parseTriggered(p: string): Ability | null {
   return buildTriggered(p, { kind: "Manual", text: `${word} ${first}` }, commas.slice(1).join(", "), ctx);
 }
 
-function buildTriggered(p: string, trigger: Trigger, rest: string, ctx: ParseCtx): Ability {
+function buildTriggered(
+  p: string,
+  trigger: Trigger,
+  rest: string,
+  ctx: ParseCtx,
+  during?: "you" | "opponent",
+): Ability {
   let effectText = rest;
   let oncePerTurn = false;
   effectText = effectText.replace(/ This ability triggers only once each turn\.$/, () => {
@@ -218,7 +230,14 @@ function buildTriggered(p: string, trigger: Trigger, rest: string, ctx: ParseCtx
     effectText = ifm[2] as string;
   }
   const effect = parseEffect(effectText.charAt(0).toUpperCase() + effectText.slice(1), ctx);
-  const base = { kind: "Triggered" as const, trigger, effect, oncePerTurn, text: p };
+  const base = {
+    kind: "Triggered" as const,
+    trigger,
+    effect,
+    oncePerTurn,
+    text: p,
+    ...(during !== undefined ? { during } : {}),
+  };
   return finish(condition === undefined ? base : { ...base, condition });
 }
 

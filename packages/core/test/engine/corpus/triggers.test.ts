@@ -14,8 +14,11 @@ import {
   decision,
   gy,
   hand,
+  id,
   life,
   manuals,
+  noManual,
+  passUntil,
   perm,
   resolveAll,
   settleTriggers,
@@ -271,6 +274,100 @@ describe("corpus: triggers", () => {
     s = cast(s, 0, "Lightning Bolt", { targets: { t0: [{ card: perm(s, 1, "Grizzly Bears") }] } });
     s = drain(s, () => ({ t0: [{ player: 2 }] }));
     expect(s.left[2]).toMatchObject({ reason: "life" });
+  });
+
+  describe("T-195: the owner's game (Toph's lands against Katara, the Fearless's Allies)", () => {
+    const owner = (extra: object = {}) => ({
+      commander: "Toph, the First Metalbender",
+      basic: "Mountain",
+      hand: ["Arid Mesa", "Opt"],
+      battlefield: ["Lotus Cobra", "Amulet of Vigor", "Tiller Engine", "Island", "Island"],
+      ...extra,
+    });
+    const allies = (extra: object = {}) => ({
+      commander: "Katara, the Fearless",
+      commanderOnBattlefield: true,
+      basic: "Island",
+      battlefield: [
+        "Suki, Courageous Rescuer",
+        "Katara, Waterbending Master",
+        "Sokka, Lateral Strategist",
+        "Unsettled Mariner",
+        "Guardian Project",
+        "The Great Henge",
+        "Lotus Cobra",
+      ],
+      ...extra,
+    });
+    /** Triggered abilities on the stack: [name, controller seat, automated or a reminder]. */
+    const triggers = (s: GameState) =>
+      (s.turn?.stack ?? [])
+        .filter((o) => o.kind === "ability" && o.abilityKind === "triggered")
+        .map((o) => [
+          o.name,
+          Number(o.controller.slice(1)),
+          (o.payload as { data?: unknown } | undefined)?.data ? "auto" : "check",
+        ]);
+    const colour = (s: GameState, c: string): GameState => {
+      const d = decision(s, "effect");
+      expect(d.seat).toBe(0);
+      expect(d.kind === "effect" && d.prompt.type).toBe("mana");
+      return answerEffect(s, d, { mana: c });
+    };
+
+    it("CR 603.2: with only other players' triggers on the table, fetching a land and casting a spell opens no manual window; the owner's Lotus Cobra triggers for both lands", () => {
+      let s = board([
+        owner(),
+        allies(),
+        allies({ commander: "Krenko, Mob Boss", commanderOnBattlefield: false }),
+        allies(),
+      ]);
+      s = submit(s, 0, { type: "playLand", card: id(s, 0, "hand", "Arid Mesa") });
+      expect(triggers(s)).toEqual([["Lotus Cobra", 0, "auto"]]);
+      noManual(s);
+      s = passUntil(s, (x) => x.decisions.length > 0);
+      s = colour(s, "{R}");
+      s = submit(s, 0, { type: "activateAbility", card: id(s, 0, "battlefield", "Arid Mesa"), ability: 0 });
+      expect(triggers(s)).toEqual([]);
+      noManual(s);
+      s = passUntil(s, (x) => x.decisions.length > 0);
+      s = answerEffect(s, decision(s, "effect"), { chosen: [id(s, 0, "library", "Mountain")] });
+      expect(triggers(s)).toEqual([["Lotus Cobra", 0, "auto"]]);
+      s = passUntil(s, (x) => x.decisions.length > 0);
+      s = colour(s, "{U}");
+      noManual(s);
+      s = submit(s, 0, { type: "castSpell", card: id(s, 0, "hand", "Opt") });
+      expect(triggers(s)).toEqual([]);
+      s = passUntil(s, (x) => x.decisions.length > 0 || (x.turn?.stack.length ?? 0) === 0);
+      const scry = s.decisions[0];
+      if (scry?.kind === "effect") s = answerEffect(s, scry, { top: [] });
+      noManual(s);
+      for (const seat of [1, 2, 3]) expect(bf(s, seat).filter((n) => n === "Ally")).toEqual([]);
+      expect(s.log.filter((e) => / triggers\.$/.test(e.text)).map((e) => e.text)).toEqual([
+        "Lotus Cobra triggers.",
+        "Lotus Cobra triggers.",
+      ]);
+    });
+
+    it("CR 603.2d, 605.4a: the owner's own Traveling Chocobo doubles his Lotus Cobra: both copies are mana abilities that add a colour each, no reminder; Katara, the Fearless doesn't", () => {
+      let s = board([owner({ battlefield: ["Lotus Cobra", "Traveling Chocobo", "Island"] }), allies()]);
+      s = submit(s, 0, { type: "playLand", card: id(s, 0, "hand", "Arid Mesa") });
+      // Two triggers of the same player: their order is chosen (CR 603.3b).
+      expect(decision(s, "orderTriggers").seat).toBe(0);
+      s = settleTriggers(s);
+      expect(triggers(s)).toEqual([
+        ["Lotus Cobra", 0, "auto"],
+        ["Lotus Cobra", 0, "auto"],
+      ]);
+      const pool = (x: GameState) => x.pools.reduce((n, p) => n + p.units.length, 0);
+      const before = pool(s);
+      s = passUntil(s, (x) => x.decisions.length > 0);
+      s = colour(s, "{R}");
+      s = passUntil(s, (x) => x.decisions.length > 0);
+      s = colour(s, "{G}");
+      expect(pool(s)).toBe(before + 2);
+      noManual(s);
+    });
   });
 });
 void toPriority;

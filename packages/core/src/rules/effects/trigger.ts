@@ -121,7 +121,9 @@ function single(event: string, subj: TriggerSubject): Trigger | null {
   }
 }
 
-function parseWhen(cond: string, ctx: ParseCtx): Trigger | null {
+function parseWhen(raw: string, ctx: ParseCtx): Trigger | null {
+  // CR 102.3: in a free-for-all game every other player is an opponent ("Whenever another player casts a spell").
+  const cond = raw.replace(/^another player /, "an opponent ");
   let m: RegExpExecArray | null;
   if (/^you cast (?:~|this spell)$/.test(cond)) return { kind: "Cast", caster: "you", self: true };
   if (/^you cycle (?:~|this card)$/.test(cond)) return { kind: "Cycled" };
@@ -253,6 +255,8 @@ function parseWhen(cond: string, ctx: ParseCtx): Trigger | null {
   }
   if (/^you attack$/.test(cond)) return { kind: "YouAttack" };
   m = /^(you|an opponent|a player) (casts?|cast or copy) (?:a|an) (.+)$/.exec(cond);
+  // "a spell from your graveyard": the filter can't say where a spell was cast from; left to players (T-195).
+  if (m && /\bfrom\b/.test(m[3] as string)) m = null;
   if (m) {
     const caster = who(m[1] as string);
     const f = parseFilter(m[3] as string, "stack");
@@ -326,6 +330,19 @@ function parseWhen(cond: string, ctx: ParseCtx): Trigger | null {
     if (subj !== null) return { kind: "CountersPut", subject: subj, counter: m[1] as string };
   }
   return null;
+}
+
+/**
+ * "… during your turn" / "… during an opponent's turn" at the end of a trigger condition (Suki, Courageous Rescuer;
+ * Katara, Waterbending Master): the condition without it and whose turn it names (T-195, CR 603.2).
+ */
+export function splitTurnQualifier(cond: string): { cond: string; during: "you" | "opponent" } | null {
+  const m =
+    /^(.+?) during (your turn|each of your turns|an opponent's turn|each opponent's turn|one of your opponents' turns)$/.exec(
+      cond,
+    );
+  if (!m) return null;
+  return { cond: m[1] as string, during: /opponent/.test(m[2] as string) ? "opponent" : "you" };
 }
 
 /** Parses "When/Whenever/At" + condition. Returns null when no template matches. */
