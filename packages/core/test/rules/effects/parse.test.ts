@@ -248,6 +248,26 @@ describe("triggered abilities", () => {
     });
   });
 
+  it("CR 608.2c, 122.1 (T-183b): 'it' after 'if ~ …' is the source; 'for each burden counter on ~' counts its counters", () => {
+    expect(
+      only(
+        "At the beginning of your draw step, if this artifact is tapped, it deals 1 damage to you.",
+        "Artifact",
+      ),
+    ).toMatchObject({
+      condition: { kind: "SelfTapped", tapped: true },
+      effect: { kind: "DealDamage", source: { kind: "Self" }, amount: 1 },
+    });
+    expect(
+      only(
+        "At the beginning of your upkeep, you lose 1 life for each burden counter on this artifact.",
+        "Artifact",
+      ),
+    ).toMatchObject({
+      effect: { kind: "LoseLife", amount: { kind: "CountersOn", what: { kind: "Self" }, counter: "burden" } },
+    });
+  });
+
   it("CR 201.5 (T-183b): a legendary two-word name's first name is the card itself; titles and creature types aren't", () => {
     const t = (text: string, name: string) =>
       (only(text, "Legendary Creature — Vampire", name) as { trigger: unknown }).trigger;

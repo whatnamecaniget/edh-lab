@@ -804,6 +804,12 @@ function parseSearch(vp: string, player: Ref): Effect | null {
   };
 }
 
+/** T-183b: "burden counter on ~" after "for each" (The One Ring): the source's counters of that kind. */
+function countersOnSelf(text: string): Amount | null {
+  const m = /^([+\-\w/]+) counter on ~$/.exec(text);
+  return m ? { kind: "CountersOn", what: { kind: "Self" }, counter: m[1] as string } : null;
+}
+
 /** A verb phrase in base form ("draw two cards") with its player subject. */
 function parseVerbPhrase(vp: string, player: Ref, ctx: ParseCtx, imperative = false): Effect | null {
   let m: RegExpExecArray | null;
@@ -824,6 +830,8 @@ function parseVerbPhrase(vp: string, player: Ref, ctx: ParseCtx, imperative = fa
   }
   m = /^draw a card for each (.+)$/.exec(v);
   if (m) {
+    const per = countersOnSelf(m[1] as string);
+    if (per !== null) return { kind: "Draw", player, amount: per };
     const f = parseFilter(m[1] as string);
     if (f !== null) return { kind: "Draw", player, amount: { kind: "Count", filter: f } };
   }
@@ -845,6 +853,8 @@ function parseVerbPhrase(vp: string, player: Ref, ctx: ParseCtx, imperative = fa
   }
   m = /^(gain|lose) 1 life for each (.+)$/.exec(v);
   if (m) {
+    const per = countersOnSelf(m[2] as string);
+    if (per !== null) return { kind: m[1] === "gain" ? "GainLife" : "LoseLife", player, amount: per };
     const f = parseFilter(m[2] as string);
     if (f !== null)
       return {

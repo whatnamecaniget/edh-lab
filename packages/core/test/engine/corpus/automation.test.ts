@@ -5,6 +5,8 @@
 import { describe, expect, it } from "vitest";
 import type { GameState } from "../../../src/engine/index.ts";
 import {
+  activate,
+  answerEffect,
   attack,
   bf,
   board,
@@ -27,6 +29,62 @@ const reminders = (s: GameState): string[] =>
   [...manuals(s).map((d) => (d.kind === "manual" ? d.text : "")), ...stackNames(s)].filter((t) =>
     /Check whether this triggers/.test(t),
   );
+
+/** Resolves everything, answering trigger order/targets with the first choices and "may" with no. */
+function drain(state: GameState): GameState {
+  let s = state;
+  for (let i = 0; i < 40; i++) {
+    s = resolveAll(s);
+    const d = s.decisions[0];
+    if (!d) break;
+    if (d.kind === "orderTriggers" || d.kind === "triggerTargets") s = settleTriggers(s);
+    else if (d.kind === "effect") s = answerEffect(s, d, { yes: false });
+    else break;
+  }
+  return s;
+}
+
+describe("T-183b counters on the source and 'it' of an intervening if (CR 608.2c, 122.1)", () => {
+  it("CR 603.4, 608.2c: Mana Vault deals 1 damage to its controller at the draw step only while tapped", () => {
+    const A = {
+      commander: "Sigarda, Host of Herons",
+      basic: "Plains",
+      battlefield: ["Mana Vault"],
+      autoPass: false,
+    };
+    let s = board([A, R()]);
+    s = toStep(s, "draw", 0);
+    s = drain(toStep(drain(s), "main", 0));
+    expect(life(s, 0)).toBe(40);
+    s = board([A, R()]);
+    s = activate(s, 0, "Mana Vault", 0);
+    s = toStep(s, "draw", 0);
+    s = drain(s);
+    s = drain(toStep(s, "main", 0));
+    // the upkeep trigger (pay {4}: declined) and the draw-step one
+    expect(s.log.filter((e) => e.text === "Mana Vault triggers.")).toHaveLength(2);
+    expect(life(s, 0)).toBe(39);
+    expect(manuals(s)).toEqual([]);
+  });
+
+  it("CR 122.1, 608.2c: The One Ring: a burden counter, then a card per burden counter; the upkeep loses 1 life per counter", () => {
+    let s = board([
+      { commander: "Sigarda, Host of Herons", basic: "Plains", battlefield: ["The One Ring"] },
+      R(),
+    ]);
+    const before = hand(s, 0).length;
+    s = activate(s, 0, "The One Ring", 0);
+    s = drain(s);
+    expect(counters(s, perm(s, 0, "The One Ring")).burden).toBe(1);
+    expect(hand(s, 0).length).toBe(before + 1);
+    expect(manuals(s)).toEqual([]);
+    s = toStep(s, "upkeep", 0);
+    s = drain(s);
+    s = toStep(s, "main", 0);
+    expect(life(s, 0)).toBe(39);
+    expect(manuals(s)).toEqual([]);
+  });
+});
 
 describe("T-183b legendary short names and eminence (CR 201.5, 903.3)", () => {
   const E = (extra: object = {}) => ({ commander: "Edgar Markov", basic: "Swamp", ...extra });
