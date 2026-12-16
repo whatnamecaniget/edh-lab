@@ -1733,3 +1733,41 @@ acceptance:
 - the 148 corpus scenarios and the 100-game fuzz pass
   commands: pnpm --filter @edh-lab/core test (re-run alone if load timeouts), pnpm check && pnpm test && pnpm build
   notes: engine trigger events were added in T-182a (docs/rules/engine-gaps.md, engine-effects.md). Landfall handled there? check that playLand and put-onto-battlefield both emit the enter event with the controller. Owner's words: "game is asking me to manually resolve enemy triggers that don't even happen ... it asked for enemy trigger, yet Lotus Cobra's landfall did not trigger when I played Arid Mesa".
+
+### T-196a Rules audit: scan every card, find what is not automated or misfires
+
+phase: P8b · priority: 1 · deps: T-195 (the first bug fix; start the tooling in parallel, the oracle comparison after T-195 lands) · model: opus/high · status: todo
+paths: packages/core/src/audit/** (new), packages/core/test/audit/**, packages/core/package.json (script only), docs/rules/coverage-report.md, docs/rules/engine-gaps.md
+goal: the owner's first playtest hit several wrong-player trigger and manual-window problems in minutes. Make sure that class of problem is found by machines, not by playtests. (1) Card scan: run the effects parser over EVERY card of the data branch (cards.v2.json.gz) and write docs/rules/coverage-report.md + coverage.json: per card and ability whether it parsed (kind) or is Manual, grouped by clause shape with card counts, with commander-legal cards weighted by EDHREC popularity; list separately every card whose triggered ability reaches the WORD-MATCHED FALLBACK (engine/effects/triggers.ts manualMatch / unhandled) because these are the ones that can fire for the wrong player. (2) Trigger oracle: an independent, simple, text-derived oracle (it must NOT reuse the parser's code: read 'you control', 'an opponent controls', 'another', 'each player', 'during your turn', 'during an opponent's turn', 'whenever you cast', 'enters/leaves/dies/attacks/blocks/deals damage/draw/gain life/landfall/tapped for mana') that says whether a trigger should fire for an event given (controller of the source, controller of the event object, active player). Generate synthetic 4-seat scenarios for EVERY card with a triggered ability on the battlefield (seat s) against the events that could trigger it (acted by seat o, active player a), run them through the engine with the effects runtime (the bots' manual windows included), and compare with the oracle: report each mismatch as a bug list (fires when it should not / does not fire when it should / opens a manual window although it does not fire). Run it for the human in seat 0 and seat 2. (3) The same for static and replacement shapes that carry a controller ('creatures you control get', 'creatures your opponents control', 'if a creature you control would die'). (4) A script (pnpm --filter @edh-lab/core audit:cards) that can run on GitHub Actions against the data branch, a nightly workflow that publishes the report on the data branch and FAILS when oracle mismatches > 0 or when the number of commander-legal word-matched fallback triggers goes up.
+acceptance:
+
+- the report is generated from real data and committed (docs/rules/coverage-report.md summary only; the full JSON stays on the data branch / CI artifact, never bulk data on main)
+- the oracle comparison runs over all triggered cards in under 15 minutes on CI; the mismatch list is empty or every remaining entry is a filed gap in engine-gaps.md with its card count
+- each mismatch class that is fixed gets a CR-numbered regression test with a real card
+- unit tests for the oracle itself with hand-written cases (Suki, Courageous Rescuer; Katara, Waterbending Master; Lotus Cobra; Rhystic Study; Smothering Tithe; Mulldrifter; Blood Artist; Soul Warden; Impact Tremors; Panharmonicon)
+  commands: pnpm --filter @edh-lab/core test, pnpm check && pnpm test && pnpm build
+  notes: owner's words (2026-12-16): "its my first manual playtest and i already encountered these problems, we need to scan all possible cases so it does not happen again". Related: T-195, T-183a, T-183b.
+
+### T-196b Deck sweep: play real decks, rank every manual window
+
+phase: P8b · priority: 1 · deps: T-195, T-196a · model: opus/high · status: todo
+paths: packages/core/src/audit/**, packages/core/test/audit/**, scripts/**, docs/rules/**
+goal: bot-vs-bot games with REAL decks (the owner's decks first, then the EDHREC top lists of the 100 most popular commanders from the data branch) through the engine with the effects runtime; record every manual window, reminder, refusal and unreadable trigger with card name, reason and game state key, and produce a ranked ledger. The ledger is the work list for T-183a/T-183b (fix the top entries first, re-run, watch the number fall). A game must also check invariants every move: no trigger fires for a source whose controller condition is false (use the T-196a oracle), no permanent changes controller by accident, mana pools empty at step ends, state-based actions leave no illegal state.
+acceptance:
+
+- pnpm --filter @edh-lab/core audit:decks -- --decks <dir|list> --games N writes ledger.json and a short markdown summary (top 50 windows by frequency per game and by card); runs on CI with the data branch decks
+- the owner's own decks: they are kept OUT of the repo (CLAUDE.md: never commit the owner's collection): the script reads them from a local folder (default D:/Claude/edh-lab-private/decks/*.txt, plain Moxfield or MTGA text exports) and prints the ledger to a local file; the first run with the four decks the owner playtested is part of the report
+- the invariant checks run in the sweep and fail the run on a violation, with the minimal game seed to reproduce
+  commands: pnpm --filter @edh-lab/core audit:decks -- --games 20 --decks <fixtures>, pnpm check && pnpm test
+  notes: bots carry out manual windows (docs/rules/bots.md); count those too, they hide parser gaps from the table.
+
+### T-196c "This should be automatic" button on every manual window (main app)
+
+phase: P8b · priority: 2 · deps: T-190 merged · model: sonnet/medium · status: todo
+paths: apps/web/src/lib/table/ui/ManualWindow.svelte (small hunk), apps/web/src/lib/table/ui/** (new small component), apps/web/src/lib/table/report.ts (new), apps/web/src/routes/lab/table/**
+goal: when a manual window or a reminder opens, a small "Should be automatic" button records card name, window reason, ability text, turn, rules mode and the game's seed into a list kept in the browser (IndexedDB or localStorage), and a "Copy report" button on the table menu copies the list as text (markdown) so the owner can paste it into FEEDBACK.md without writing it up. No game state beyond the card names, no personal data.
+acceptance:
+
+- unit tests for the recorder (dedupes the same card and reason per game), a component test for the button, no layout change to the manual window beyond one small button; axe stays at 0
+  commands: pnpm check && pnpm test && pnpm build
+  notes: this is the feedback channel for the playtests; it feeds the T-196b ledger.
