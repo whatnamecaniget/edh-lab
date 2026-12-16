@@ -55,6 +55,19 @@ jobs:
           --jobs 4
           --check
 
+      # T-196b: bot-vs-bot games of the 100 most popular commanders' EDHREC decks; exit 1 = an engine invariant broke
+      # (each listed with the smallest seed that shows it), 2 = the sweep itself failed.
+      - name: Deck sweep (EDHREC top 100)
+        if: ${{ !cancelled() }}
+        run: >
+          pnpm --filter @edh-lab/core audit:decks --
+          --edhrec "$GITHUB_WORKSPACE/.data-branch/edhrec.json.gz"
+          --cards "$GITHUB_WORKSPACE/.data-branch/cards.v2.json.gz"
+          --top 100
+          --games 25
+          --jobs 4
+          --out "$RUNNER_TEMP/audit/decks"
+
       - name: Upload the report
         if: always()
         uses: actions/upload-artifact@v4
@@ -100,6 +113,7 @@ jobs:
           git checkout -q FETCH_HEAD -- .
           mkdir -p audit
           cp "$src/coverage.json" "$src/audit.json" "$src/coverage-report.md" audit/
+          if [ -f "$src/decks/ledger.json" ]; then mkdir -p audit/decks && cp "$src/decks/ledger.json" "$src/decks/ledger.md" audit/decks/; fi
           git add -A
           git commit -q -m "data: rules audit $(date -u +%Y-%m-%dT%H:%MZ)"
           git push --force origin data

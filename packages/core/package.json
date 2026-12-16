@@ -9,6 +9,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p .",
     "audit:cards": "node --experimental-strip-types src/audit/cli.ts",
+    "audit:decks": "node --experimental-strip-types src/audit/sweep-cli.ts",
     "test": "vitest run --exclude \"**/*perf.test.ts\" && vitest run perf.test --no-file-parallelism"
   },
   "devDependencies": {
