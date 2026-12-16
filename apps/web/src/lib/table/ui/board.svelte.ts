@@ -4,6 +4,7 @@
  */
 import type { CompactCard, engine } from "@edh-lab/core";
 import type { Outcome } from "../session/host";
+import { animatedInfo, animatedPT } from "./animated";
 import type { TableClient } from "./client";
 import {
   type AbilityHint,
@@ -13,6 +14,7 @@ import {
   type CastHint,
   cardsById,
   castsByCard,
+  changedPT,
   errorText,
   type GameView,
   infoOf,
@@ -132,7 +134,14 @@ export class BoardCtx {
     return (this.abilities.get(b.card) ?? []).some((a) => a.ability === b.ability?.ability && a.activatable);
   }
 
-  infoOf = (card: CardView | null | undefined): CompactCard | undefined => infoOf(this.cards, card);
+  /** T-193: an animated permanent's data shows it as a creature (base P/T, haste: see animated.ts). */
+  infoOf = (card: CardView | null | undefined): CompactCard | undefined =>
+    animatedInfo(infoOf(this.cards, card), card ? this.view?.animated?.[String(card.id)] : undefined);
+  /** The power and toughness chip of a battlefield card (an animated permanent always shows its own). */
+  ptOf = (card: CardView): string => {
+    const anim = this.view?.animated?.[String(card.id)];
+    return anim ? animatedPT(card, anim) : changedPT(card, this.infoOf(card));
+  };
   isSick = (card: CardView): boolean => isSick(this.sick, card, this.infoOf(card));
 
   /** Sends one intent. A refusal shows its words; in assist mode a rules refusal asks to confirm. */

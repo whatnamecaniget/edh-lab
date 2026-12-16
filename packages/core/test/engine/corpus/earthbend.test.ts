@@ -19,7 +19,6 @@ import {
   hand,
   life,
   logCr,
-  manuals,
   noManual,
   perm,
   refusal,

@@ -3,6 +3,7 @@
  * No DOM, no network. The components only render what these return.
  */
 import type { CompactCard, engine } from "@edh-lab/core";
+import { type Animated, animatedInfo } from "./animated";
 
 export type GameView = engine.GameView;
 export type Intent = engine.Intent;
@@ -50,7 +51,7 @@ export type Rows = Record<Row, Permanent[]>;
  * Splits a battlefield into lands, creatures and the rest. Attachments go under what they are attached to when
  * that permanent is on this battlefield; otherwise they stay in their own row.
  */
-export function groupBattlefield(cards: readonly CardView[], lookup: CardLookup): Rows {
+export function groupBattlefield(cards: readonly CardView[], lookup: CardLookup, animated?: Animated): Rows {
   const ids = new Set(cards.map((c) => c.id));
   const rows: Rows = { lands: [], creatures: [], other: [] };
   const byId = new Map<number, Permanent>();
@@ -59,7 +60,10 @@ export function groupBattlefield(cards: readonly CardView[], lookup: CardLookup)
     if (hosted(card)) continue;
     const p: Permanent = { card, attached: [] };
     byId.set(card.id, p);
-    rows[card.face ? rowOf(infoOf(lookup, card)) : "other"].push(p);
+    // T-193: an animated land (Earthbend) sits with the creatures.
+    rows[card.face ? rowOf(animatedInfo(infoOf(lookup, card), animated?.[String(card.id)])) : "other"].push(
+      p,
+    );
   }
   for (const card of cards) {
     if (!hosted(card)) continue;

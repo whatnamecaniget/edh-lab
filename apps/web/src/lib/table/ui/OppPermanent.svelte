@@ -2,7 +2,7 @@
 import { onMount } from "svelte";
 import { scryfallImage } from "$lib/cards";
 import type { BoardCtx } from "./board.svelte";
-import { type CardView, cardName, changedPT, counterBadges } from "./model";
+import { type CardView, cardName, counterBadges } from "./model";
 
 /** An opponent's permanent as a compact, readable row: art crop, name, state. Tap: target, block or zoom. */
 let {
@@ -17,7 +17,7 @@ const name = $derived(cardName(card));
 const mark = $derived(ctx.markOf(card));
 const badges = $derived(counterBadges(card.counters));
 const pt = $derived(info?.pow !== undefined && info?.tou !== undefined ? `${info.pow}/${info.tou}` : "");
-const nowPt = $derived(changedPT(card, info));
+const nowPt = $derived(ctx.ptOf(card));
 /** The art crop of the same Scryfall image (the CDN serves every version under the same path). */
 const art = $derived.by(() => {
   if (!card.face) return "";

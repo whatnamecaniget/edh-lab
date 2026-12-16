@@ -1,5 +1,6 @@
 <script lang="ts">
 import Button from "$lib/components/Button.svelte";
+import AnimateAction from "./AnimateAction.svelte";
 import type { BoardCtx } from "./board.svelte";
 import { cardName, seatName, targetText } from "./model";
 import TableCard from "./TableCard.svelte";
@@ -69,6 +70,7 @@ const moveSel = (zone: string, at?: number | "last") =>
 					<Button onclick={() => void act({ type: "counter", target: { card: sel.card.id }, kind: counter, delta: -1 })}>Remove</Button>
 					<Button onclick={() => void act({ type: "counter", target: { card: sel.card.id }, kind: "damage", delta: 1 })}>1 damage</Button>
 				</div>
+				{#if sel.zone === "battlefield"}<AnimateAction {ctx} card={sel.card.id} />{/if}
 			{/if}
 		</div>
 
