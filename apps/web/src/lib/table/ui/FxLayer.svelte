@@ -58,19 +58,35 @@ const links = $derived.by((): Link[] => {
 });
 
 type Path = { key: string; tone: Tone; d: string; ox: number; oy: number };
+type Box = { x: number; y: number; w: number; h: number };
 let svg = $state<SVGSVGElement>();
 let paths = $state.raw<Path[]>([]);
+/** Where words are: the lines pass under them (they are masked out there), so nothing is struck through. */
+let keep = $state.raw<Box[]>([]);
+let size = $state.raw({ w: 0, h: 0 });
+const WORDS =
+  ".plate .who, .state .threats, .state .gone, .zones, .otabs .tx, [data-stack] .item, .cz .tax, .mid .waiting";
 
 /** The element a line ends at: the card, or its controller's medallion when the card is not on screen. */
 function endOf(end: TargetChoice): HTMLElement | null {
   if ("player" in end) return seatElement(end.player);
   if ("stack" in end) {
+    // The stack item's card picture, so an arrow starts beside the words and not across them.
     for (const el of document.querySelectorAll<HTMLElement>(`[data-stack="${end.stack}"]`))
-      if (el.getClientRects().length) return el;
+      if (el.getClientRects().length) return el.querySelector<HTMLElement>("[data-stack-art]") ?? el;
     return null;
   }
   const seat = ctx.byId.get(end.card)?.seat;
   return cardElement(end.card) ?? (seat === undefined ? null : seatElement(seat));
+}
+
+/** How far from its middle a box ends along a direction (a medallion is round). */
+function reach(el: HTMLElement, r: DOMRect, ux: number, uy: number): number {
+  if (el.dataset.seatAnchor !== undefined) return Math.min(r.width, r.height) / 2;
+  return Math.min(
+    Math.abs(ux) > 0.001 ? r.width / 2 / Math.abs(ux) : Number.POSITIVE_INFINITY,
+    Math.abs(uy) > 0.001 ? r.height / 2 / Math.abs(uy) : Number.POSITIVE_INFINITY,
+  );
 }
 
 function measure(): void {
@@ -80,13 +96,42 @@ function measure(): void {
     return;
   }
   const o = svg.getBoundingClientRect();
+  size = { w: Math.round(o.width), h: Math.round(o.height) };
+  keep = [...(host?.querySelectorAll<HTMLElement>(WORDS) ?? [])].flatMap((el) => {
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0
+      ? [{ x: r.left - o.left - 3, y: r.top - o.top - 2, w: r.width + 6, h: r.height + 4 }]
+      : [];
+  });
   const next: Path[] = [];
+  const f = (n: number) => Math.round(n * 10) / 10;
+  /** The opponents' side of the mat: a line between two of them dips into the middle of the table. */
+  const band = host?.querySelector<HTMLElement>(".opps")?.getBoundingClientRect();
   for (const l of links) {
     const a = endOf(l.from);
     const b = endOf(l.to);
     if (!a || !b || a === b) continue;
     const ra = a.getBoundingClientRect();
     const rb = b.getBoundingClientRect();
+    if (band && l.tone === "attack" && "player" in l.to && a.closest(".opps") && b.closest(".opps")) {
+      // One opponent attacks another: out of the attacker toward you, along the middle of the table, and up
+      // to the defender's medallion from the lower left (beside its life total), clear of the nameplates.
+      const sx = ra.left + ra.width / 2 - o.left;
+      const sy = ra.bottom - o.top + 2;
+      const r = Math.min(rb.width, rb.height) / 2;
+      const ex = rb.left + rb.width / 2 - o.left - r * 0.74;
+      const ey = rb.top + rb.height / 2 - o.top + r * 0.74;
+      const mid = band.bottom - o.top + 18;
+      const lean = ex > sx ? -1 : 1;
+      next.push({
+        key: l.key,
+        tone: l.tone,
+        d: `M${f(sx)} ${f(sy)} C${f(sx)} ${f(mid)} ${f(ex + lean * 46)} ${f(mid)} ${f(ex)} ${f(ey)}`,
+        ox: f(sx),
+        oy: f(sy),
+      });
+      continue;
+    }
     const ax = ra.left + ra.width / 2 - o.left;
     const ay = ra.top + ra.height / 2 - o.top;
     const bx = rb.left + rb.width / 2 - o.left;
@@ -96,8 +141,8 @@ function measure(): void {
     const ux = (bx - ax) / len;
     const uy = (by - ay) / len;
     // From the edge of the source to the edge of the target, so neither is covered.
-    const lead = Math.min(Math.min(ra.width, ra.height) * 0.32, len * 0.2);
-    const stop = Math.min(Math.min(rb.width, rb.height) * 0.46, len * 0.3);
+    const lead = Math.min(reach(a, ra, ux, uy) + 2, len * 0.4);
+    const stop = Math.min(reach(b, rb, ux, uy) * 0.92, len * 0.4);
     const sx = ax + ux * lead;
     const sy = ay + uy * lead;
     const ex = bx - ux * stop;
@@ -107,7 +152,6 @@ function measure(): void {
     const bend = l.tone === "target" ? 0.2 : seats && "player" in l.to ? 0.22 : 0.07;
     const mx = (sx + ex) / 2 + uy * len * bend;
     const my = (sy + ey) / 2 - ux * len * bend;
-    const f = (n: number) => Math.round(n * 10) / 10;
     next.push({
       key: l.key,
       tone: l.tone,
@@ -141,11 +185,15 @@ $effect(() => {
   };
   const ro = new ResizeObserver(later);
   ro.observe(host);
-  // The side column sticks while the page scrolls: a stack item's place changes against the table.
-  addEventListener("scroll", later, { passive: true });
+  // The side column sticks while the page scrolls: only a stack item's place changes against the table, so
+  // only a line that starts or ends there is measured again (at most once a frame).
+  const scrolled = () => {
+    if (links.some((l) => "stack" in l.from || "stack" in l.to)) later();
+  };
+  addEventListener("scroll", scrolled, { passive: true });
   return () => {
     ro.disconnect();
-    removeEventListener("scroll", later);
+    removeEventListener("scroll", scrolled);
     cancelAnimationFrame(raf);
   };
 });
@@ -158,13 +206,19 @@ $effect(() => {
 				<path class="head {tone}" d="M0 0.6L10 5L0 9.4z" />
 			</marker>
 		{/each}
+		<mask id="fx-under-words" maskUnits="userSpaceOnUse" x="0" y="0" width={size.w} height={size.h}>
+			<rect x="0" y="0" width={size.w} height={size.h} fill="#fff" />
+			{#each keep as k, i (i)}<rect x={k.x} y={k.y} width={k.w} height={k.h} rx="6" fill="#000" />{/each}
+		</mask>
 	</defs>
-	{#each paths as p (p.key)}
-		<g class="link {p.tone}" data-tone={p.tone} style:transform-origin="{p.ox}px {p.oy}px">
-			<path class="halo" d={p.d} />
-			<path class="core" d={p.d} marker-end="url(#fx-head-{p.tone})" />
-		</g>
-	{/each}
+	<g mask="url(#fx-under-words)">
+		{#each paths as p (p.key)}
+			<g class="link {p.tone}" data-tone={p.tone} style:transform-origin="{p.ox}px {p.oy}px">
+				<path class="halo" d={p.d} />
+				<path class="core" d={p.d} marker-end="url(#fx-head-{p.tone})" />
+			</g>
+		{/each}
+	</g>
 </svg>
 
 <style>
@@ -207,14 +261,15 @@ $effect(() => {
 		fill: var(--attack);
 	}
 	@media (prefers-reduced-motion: no-preference) {
+		/* The line is drawn from its source to its end, after the attacker has started to move. */
 		.link {
-			animation: reach 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+			animation: reach 0.34s cubic-bezier(0.4, 0, 0.5, 1) 0.1s both;
 		}
 	}
 	@keyframes reach {
 		0% {
-			transform: scale(0.05);
-			opacity: 0;
+			transform: scale(0);
+			opacity: 0.3;
 		}
 		100% {
 			transform: scale(1);

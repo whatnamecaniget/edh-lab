@@ -14,7 +14,9 @@ const items = $derived(view ? [...view.stack].reverse() : []);
 {#if view && items.length}
 	<section class="stack" aria-labelledby="stack-h" data-testid="stack">
 		<h2 id="stack-h">Stack <span class="n">{items.length}</span></h2>
-		<ol>
+		<!-- A tall stack scrolls inside the side column: the list takes the keyboard, like the log. -->
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<ol tabindex="0" aria-label="The stack, what resolves next first">
 			{#each items as s, i (s.id)}
 				{@const target = ctx.candidates.has(`s${s.id}`)}
 				{@const picked = ctx.isPicked({ stack: s.id })}
@@ -22,7 +24,7 @@ const items = $derived(view ? [...view.stack].reverse() : []);
 				{@const info = ctx.infoOf(source)}
 				<li class:top={i === 0} class:resolving={s.resolving} style:--tone="var(--seat-{seatTone(s.controller)})" data-stack={s.id} out:resolveOut|global={{ fx: ctx.fx }}>
 					{#if source?.face}
-						<div class="art" aria-hidden="true" data-spell={s.card?.id}><Card name={cardName(source)} type={info?.type ?? ""} src={cardImageSrc(source, info)} /></div>
+						<div class="art" aria-hidden="true" data-stack-art data-spell={s.card?.id}><Card name={cardName(source)} type={info?.type ?? ""} src={cardImageSrc(source, info)} /></div>
 					{/if}
 					<div class="item">
 					<div class="head">
@@ -48,6 +50,9 @@ const items = $derived(view ? [...view.stack].reverse() : []);
 	.stack {
 		container-type: inline-size;
 		display: grid;
+		grid-template-rows: auto minmax(0, 1fr);
+		min-height: 0;
+		max-height: 100%;
 		gap: var(--space-2);
 		padding: var(--space-3);
 		border-radius: var(--radius-lg);
@@ -69,6 +74,15 @@ const items = $derived(view ? [...view.stack].reverse() : []);
 		padding: 0;
 		display: grid;
 		gap: var(--space-2);
+		align-content: start;
+		min-height: 0;
+		overflow-y: auto;
+		scrollbar-width: thin;
+		border-radius: var(--radius-md);
+	}
+	ol:focus-visible {
+		outline: 3px solid var(--focus);
+		outline-offset: 2px;
 	}
 	li {
 		display: flex;

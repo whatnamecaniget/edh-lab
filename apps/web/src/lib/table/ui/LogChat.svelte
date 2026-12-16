@@ -20,6 +20,15 @@ const unread = $derived(tab === "chat" ? 0 : Math.max(0, chat.length - seenChat)
 $effect(() => {
   if (tab === "chat") seenChat = chat.length;
 });
+/** Where the log has less room than its lines (the side column), it scrolls inside, newest line in view. */
+let list = $state<HTMLOListElement>();
+let above = $state(false);
+$effect(() => {
+  void lines;
+  if (!list) return;
+  list.scrollTop = list.scrollHeight;
+  above = list.scrollTop > 2;
+});
 
 async function send(e: SubmitEvent): Promise<void> {
   e.preventDefault();
@@ -38,7 +47,7 @@ async function send(e: SubmitEvent): Promise<void> {
 	{#if tab === "log"}
 		<div id="pane-log" role="tabpanel" aria-labelledby="tab-log" class="pane">
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<ol class="lines" data-testid="game-log" tabindex="0" aria-label="Game log">
+			<ol class="lines" class:above bind:this={list} onscroll={() => (above = (list?.scrollTop ?? 0) > 2)} data-testid="game-log" tabindex="0" aria-label="Game log">
 				{#each lines as e (e.seq)}
 					<li class:ov={e.override} class:seat={e.seat !== undefined} style:--tone={e.seat !== undefined ? `var(--seat-${seatTone(e.seat)})` : undefined}>
 						<span class="t">T{e.turn}</span>
@@ -77,6 +86,9 @@ async function send(e: SubmitEvent): Promise<void> {
 <style>
 	.lc {
 		display: grid;
+		grid-template-rows: auto minmax(0, 1fr);
+		min-height: 0;
+		max-height: 100%;
 		gap: var(--space-2);
 		padding: var(--space-3);
 		border-radius: var(--radius-lg);
@@ -112,6 +124,9 @@ async function send(e: SubmitEvent): Promise<void> {
 	.pane {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr);
+		grid-auto-rows: auto;
+		min-height: 0;
 		gap: var(--space-2);
 	}
 	.lines {
@@ -122,6 +137,19 @@ async function send(e: SubmitEvent): Promise<void> {
 		gap: 0.3rem;
 		font-size: var(--text-sm);
 		overflow-wrap: anywhere;
+		align-content: start;
+		min-height: 0;
+		overflow-y: auto;
+		scrollbar-width: thin;
+	}
+	/* Older lines are above: they fade out at the top edge instead of being cut through. */
+	.lines.above {
+		-webkit-mask-image: linear-gradient(to bottom, transparent, #000 1.5rem);
+		mask-image: linear-gradient(to bottom, transparent, #000 1.5rem);
+	}
+	.lines:focus-visible {
+		outline: 3px solid var(--focus);
+		outline-offset: 2px;
 	}
 	.lines li {
 		display: flex;
