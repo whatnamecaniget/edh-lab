@@ -1645,7 +1645,7 @@ acceptance:
 
 ### T-190 Four-player table: Arena-style board, motion and friends-first UX
 
-phase: P8b · priority: 1 · deps: T-181 · model: fable/high · status: in-review (built on t/T-190, 8 commits; independent code and visual reviews running)
+phase: P8b · priority: 1 · deps: T-181 · model: fable/high · status: closing (owner 2026-12-16: finish as the fallback board; blocking fixes only, no further visual rounds or art pass; merge after the log regression is fixed)
 paths: apps/web/src/lib/table/ui/**, apps/web/src/lib/components/** (only new shared bits), apps/web/e2e/table*.spec.ts, docs/table-4p-design.md
 goal: the owner will play /lab/table with three friends. Make a 4-seat game look and feel like MTG Arena's board (references: C:\Users\kamil\Downloads\mtg-arena-1.jpg, magic-the-gathering-final-fantasy-1-1920x1080-5e721ef41dea.png, mtg-arena-gameplay-attack-target.webp): one shared themed mat, a glowing portrait medallion with the life total per player, stacked lands and tokens (x4 badges), tapped-card turns, attack lines, target arrows, big hover zoom, hand fan. Then add motion. Keep every rule, prompt and refusal working: this is presentation only (do not touch packages/core or the session code).
 acceptance:
@@ -1673,3 +1673,49 @@ acceptance:
 - docs/rules/engine-effects.md, effects.md coverage numbers and engine-gaps.md updated; fuzz (100 games) still passes
   commands: pnpm --filter @edh-lab/core test (re-run alone if load timeouts), pnpm check && pnpm test && pnpm build
   notes: owner's words: "It looks like I cannot really use earthbend ability in the game, no way to turn land into 0/0 creature with haste that's still a land". Engine notes: docs/rules/engine.md, engine-effects.md, effects.md (the unsupported clause table lists 'Earthbend N' with 5 cards), cost.ts already knows Earthbend/Waterbend/Airbend as cost words. The data branch rules.txt.gz has the CR text (701.65 to 701.67).
+
+### T-183a Conditional enters-tapped lands and ETB replacements, no manual window
+
+phase: P8b · priority: 1 · deps: T-172 · model: opus/high · status: todo
+paths: packages/core/src/rules/effects/**, packages/core/src/engine/**, packages/core/test/**, docs/rules/**
+goal: the owner played a land that enters tapped unless they control a basic land and had to resolve it by hand. Every "enters tapped unless" / "enters tapped if" land and every simple "as it enters" replacement must resolve with no manual window; a prompt is only for a real choice (shock lands: pay 2 life yes/no; "reveal a land card from your hand"; "choose a basic land type"). The condition is checked as the land enters (CR 614.1c, 614.12: the permanent is not yet on the battlefield, so "other lands" and "basic land" exclude itself).
+acceptance:
+
+- list from the data branch every card whose text matches enters tapped (unless|if) / enters with / "as ~ enters" patterns (cards.v2.json.gz), group them by condition shape, implement each shape in the parser and runtime (check lands, fast lands "two or fewer other lands", slow lands "two or more other lands", battle lands "two or more basic lands", "a basic land", "a Town", reveal lands, bond lands "two or more opponents", cycling and snow variants, "unless you pay N life", "unless it's turn N", "any player controls", Gate/Cave/Desert style types) and add a scenario test for EVERY real card in each shape (title cites CR 614.1c or 614.12 and names the card)
+- no manual window opens for them (corpus assertion: windows opened = 0); where a real choice exists the existing prompt screens are used
+- the simple ETB replacements next to them: enters with counters, "enters tapped" always, as-enters choose a basic land type or colour or creature type (prompt), copy-as-enters stays as it is
+- docs/rules/engine-effects.md coverage table and engine-gaps.md updated; the 100-game fuzz still passes
+  commands: pnpm --filter @edh-lab/core test (re-run alone if load timeouts), pnpm check && pnpm test && pnpm build
+  notes: owner's rule (2026-12-16): "most things should be automatically resolved unless there is a choice the player has to make".
+
+### T-183b Automatic resolution drive: from 58% to 85% of stack resolutions with no manual window
+
+phase: P8b · priority: 1 · deps: T-183a · model: opus/high · status: todo
+paths: packages/core/src/rules/effects/**, packages/core/src/engine/**, packages/core/test/**, docs/rules/**
+goal: close as many automatic-resolution gaps as possible. Rank the unsupported clause table in docs/rules/effects.md and the manual-window reasons in a fuzz run by how often they occur in real Commander decks (weight by EDHREC popularity from the data branch and by the owner's decks), then work down the list. Safety-net windows for unapplied static and replacement effects are the second target (cost reducers, "if would die, exile instead", prevention, "can't" effects, "enters with" effects, as-enters choices). Everything that is a real choice gets a dedicated prompt, not a manual window: scry, search, may, mode, order, X, divvy, vote, choose a card type or name.
+acceptance:
+
+- the fuzz report prints the share of resolutions with no manual window; before 58%, after >= 85% (or the next clauses are each under 1% of resolutions: say so with the numbers)
+- every new clause has a CR-numbered test with real cards; classify every remaining manual window as real-choice or parser gap in docs/rules/engine-gaps.md, with card counts
+- no regression in the 148 corpus scenarios; the 100-game fuzz passes; the web table still shows the manual window for what remains
+  commands: pnpm --filter @edh-lab/core test, pnpm check && pnpm test && pnpm build
+  notes: split the work in sessions by clause family; keep every merge small. Earthbend (T-193) and animate-a-permanent are being done separately.
+
+### T-194 The playtest in the 3D pod room: Arena-style, scenery over interface
+
+phase: P8b · priority: 1 · deps: T-191 (rooms and the pod room), T-190 (the engine session client stays the same) · model: fable/high · status: todo
+paths: apps/web/src/lib/world/** (new folder table3d/), apps/web/src/routes/world/+page.svelte (small hunks), apps/web/src/lib/table/** (reuse; additive changes only), apps/web/static/** for assets
+goal: the whole playtest happens inside the pod room of the 3D world, with the engine and the T-141 session untouched (HostSession/GuestSession, engine/1, bots, friends by link). Branch: start from the finished t/T-191-rooms and merge main into it first (the prototype has no engine or table client; its diff to main is additive, see docs/immersive-rooms.md). Owner's spec (2026-12-16), as written: scenery, less UI; play a card by dragging it to the battlefield; hovering over a card shows what it does (no click needed unless you act with it); double tap on a land adds the chosen mana (choose only when there is a choice); tap on a card that can attack or has an ability opens an action menu to choose either; mana crystals/orbs appear as you get mana or tap for mana.
+acceptance:
+
+- the field disc (T-191) is the battlefield: four quadrants, lands behind and creatures in front, cards as real 3D card meshes with the real Scryfall images (check CORS and cache; atlas or per-card textures; lite setting for phones), tapped cards turn, stacks of identical lands/tokens pile with a count, +1/+1 counters and damage shown on the card
+- hand: a fan at the bottom of the view; drag a card up to the field to play it (legal drops glow; a land goes to the land row; a spell with targets then asks for them with a glowing arrow; payment is automatic unless there is a choice); drag back or Escape cancels
+- hover (pointer) or long-press (touch) on any card in the world shows a large readable card with its text; no click needed
+- double tap/click on a land taps it for mana: one colour taps at once, a land with a choice opens a small radial of colour orbs; every mana produced appears as an orb above the player's seat pool and is spent or fades with the step
+- tap on a card that can attack or has an activated ability opens a radial action menu (Attack / each ability); with nothing to do it does nothing; attackers and blockers are chosen the same way (drag a blocker onto the attacker); targets and decisions (scry, search, may, modes) as floating in-world interfaces; only the lobby (invite link, bots, deck picks), the log and chat may stay as a small HTML panel
+- seats: ghosts for bots and people (T-191 setSeat), life on engraved plates, the phase as a rune ring round the disc, priority and the seat being waited on lit; the room reacts to events (T-191 room.react); effects art from edh-lab-art/table-art/web (slash, heal, damage, cast, dissolve, shield) on the matching events; sounds cues
+- automatic by default: auto-pass when nothing can be done, auto-resolve, no confirm dialogs for things the rules make forced
+- scripted e2e on a production build: a 4-seat game with three bots in the 3D room: drag a land, double-tap for mana, drag-cast a creature, attack through the menu, bots play on; no console errors; frame times at 1440 and 390 px; screenshots; no visual review score gate (owner decision 2026-12-16), but an independent code review and a recorded demo for the owner
+- the HTML /lab/table stays as the fallback (no WebGL, assistive tech, very small phones) and is linked from the pod room
+  commands: pnpm check && pnpm test && pnpm build, the new e2e on a production preview
+  notes: docs/immersive-handoff.md, docs/immersive-rooms.md (T-191), docs/rules/table.md, docs/table-session.md. The owner reviews by playing: give him a ?auto=1&station=4 link and a bot game that starts in one click.
