@@ -1662,7 +1662,7 @@ acceptance:
 
 ### T-193 Earthbend and animate-a-permanent (owner playtest bug)
 
-phase: P8b · priority: 1 · deps: T-172, T-182 · model: opus/high · status: review round 2 = CHANGES (8 cards resolve wrong under the reflexive blacklist gate); escalated to opus xhigh: invert the gate to a whitelist; t/T-193
+phase: P8b · priority: 1 · deps: T-172, T-182 · model: opus/high · status: escalation built (t/T-193 d1524bf8, reflexive WHITELIST gate), third review running
 paths: packages/core/src/engine/**, packages/core/src/rules/effects/**, packages/core/test/**, docs/rules/**, and only small hunks in apps/web/src/lib/table/** (T-190 is rewriting apps/web/src/lib/table/ui/GameBoard.svelte and ManualWindow.svelte on branch t/T-190: put new UI in NEW files and touch the existing ones by a few lines at most so the merge is easy)
 goal: the owner could not use an Earthbend ability in a game: there was no way to turn a land into a 0/0 creature with haste that is still a land. (1) Automate Earthbend N (CR 701.66a: "Target land you control becomes a 0/0 land creature with haste in addition to its other types. Put N +1/+1 counters on it. When that land dies or is put into exile, return it to the battlefield tapped under your control."; 701.66b: abilities that trigger whenever a player earthbends trigger when the delayed trigger is created) in the effects parser and runtime, as a spell/ability effect and as a cost word where it is one, for every card with Earthbend in the data branch (Badgermole Cub, Toph and the other Avatar cards: list them from cards.v2.json.gz on the data branch). (2) A generic manual action for what is not parsed: in the manual window, "Make a permanent a creature" with base P/T, haste yes/no, keeps its types, +1/+1 counters, and duration (permanent or until end of turn), so animate-land effects (Awaken, Nissa, Animate Land style) are never blocked again; assist/off modes only as the existing manual rules allow, logged as an override. (3) Check Waterbend (701.67, tap artifacts/creatures for generic mana) and Airbend (701.65) in the same way: automate if it is cheap, otherwise make sure a manual window opens and list them in docs/rules/engine-gaps.md.
 acceptance:
@@ -1787,3 +1787,14 @@ acceptance:
 - frame time on a production build measured again at 1440x900 and a phone emulation; lite setting for phones; no console errors at the four sizes
 - credits spent and assets generated listed in the report and in edh-lab-art PROMPTS.md
   notes: owner's rules in memory (references first, one quick still to him when unsure, do not rebuild what he rejected: stone deck boxes).
+
+### T-198 Costs paid inside a resolution (pay 2 life, pay {E}{E}) are accepted and nothing is paid
+
+phase: P8b · priority: 2 · deps: T-193 merged · model: opus/high · status: todo
+paths: packages/core/src/engine/**, packages/core/src/rules/effects/**, packages/core/test/**, docs/rules/**
+goal: found by the T-193 escalation builder: 'you may pay 2 life' or 'pay {E}{E}' during a resolution is accepted and nothing is paid, because kit.pay only pays mana (main does the same). Example: Ambulatory Edifice, paying 2 life leaves its controller at 40 life. Make every cost a resolving ability can ask for payable by the engine (life, energy, counters, sacrifice, discard, exile from graveyard, tap an untapped permanent, mana) with the prompt only when there is a choice, and refuse when it cannot be paid (CR 118.3). Also check whether mana abilities with 'when you do' (Rubble Rouser, Shaun & Rebecca) offer their reflexive at all.
+acceptance:
+
+- scenario tests with real cards for each cost type, CR 118.3 / 118.12 in the titles; the T-196a audit and the 100-game fuzz stay green
+  commands: pnpm --filter @edh-lab/core test, pnpm check && pnpm test && pnpm build
+  notes: engine-gaps.md has it as an open A (priority: the engine gives a wrong result silently).
