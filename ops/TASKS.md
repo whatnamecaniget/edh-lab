@@ -1726,7 +1726,7 @@ acceptance:
 
 ### T-195 Triggers fire for the wrong player (owner playtest bug)
 
-phase: P8b · priority: 1 · deps: T-172, T-182a · model: opus/high · status: escalation built (t/T-195 885d45b7, clause-level unparsed.ts), third review running
+phase: P8b · priority: 1 · deps: T-172, T-182a · model: opus/high · status: done (merged fff471ee + 0588f9f4, 2026-12-16; reviews 1-4, review 4 APPROVE)
 paths: packages/core/src/engine/**, packages/core/src/rules/effects/**, packages/core/test/**, docs/rules/**
 goal: in a real game (the owner is seat 0, three bots in the other seats) (1) the table asked the owner to resolve by hand the triggers of the OPPONENTS' Suki and Katara every time the owner played a card: those are "you" triggers of the opponents (Suki, Courageous Rescuer: "Whenever another permanent you control leaves the battlefield during your turn, create a 1/1 Ally"; Katara, Waterbending Master: "Whenever you cast a spell during an opponent's turn, you get an experience counter"), they must not trigger on the owner's actions at all; (2) the owner's own Lotus Cobra ("Landfall: whenever a land you control enters, add one mana of any color") did NOT trigger when the owner played Arid Mesa (and should trigger again when the fetched land enters). So who "you" is, and whose permanents "you control" covers, is evaluated for the wrong player somewhere between the trigger event, the parsed trigger condition and the runtime. Find the root cause (systematic-debugging skill: reproduce first), fix it, and make the whole class impossible.
 acceptance:
@@ -1740,7 +1740,7 @@ acceptance:
 
 ### T-196a Rules audit: scan every card, find what is not automated or misfires
 
-phase: P8b · priority: 1 · deps: T-195 (the first bug fix; start the tooling in parallel, the oracle comparison after T-195 lands) · model: fable/high · status: fixes built (t/T-196a 51e5a025), narrow re-review running
+phase: P8b · priority: 1 · deps: T-195 (the first bug fix; start the tooling in parallel, the oracle comparison after T-195 lands) · model: fable/high · status: done (merged e76d948c + baseline 80a71b22, 2026-12-16; nightly workflow run by hand once 2026-12-16, run 49788487499)
 paths: packages/core/src/audit/** (new), packages/core/test/audit/**, packages/core/package.json (script only), docs/rules/coverage-report.md, docs/rules/engine-gaps.md
 goal: the owner's first playtest hit several wrong-player trigger and manual-window problems in minutes. Make sure that class of problem is found by machines, not by playtests. (1) Card scan: run the effects parser over EVERY card of the data branch (cards.v2.json.gz) and write docs/rules/coverage-report.md + coverage.json: per card and ability whether it parsed (kind) or is Manual, grouped by clause shape with card counts, with commander-legal cards weighted by EDHREC popularity; list separately every card whose triggered ability reaches the WORD-MATCHED FALLBACK (engine/effects/triggers.ts manualMatch / unhandled) because these are the ones that can fire for the wrong player. (2) Trigger oracle: an independent, simple, text-derived oracle (it must NOT reuse the parser's code: read 'you control', 'an opponent controls', 'another', 'each player', 'during your turn', 'during an opponent's turn', 'whenever you cast', 'enters/leaves/dies/attacks/blocks/deals damage/draw/gain life/landfall/tapped for mana') that says whether a trigger should fire for an event given (controller of the source, controller of the event object, active player). Generate synthetic 4-seat scenarios for EVERY card with a triggered ability on the battlefield (seat s) against the events that could trigger it (acted by seat o, active player a), run them through the engine with the effects runtime (the bots' manual windows included), and compare with the oracle: report each mismatch as a bug list (fires when it should not / does not fire when it should / opens a manual window although it does not fire). Run it for the human in seat 0 and seat 2. (3) The same for static and replacement shapes that carry a controller ('creatures you control get', 'creatures your opponents control', 'if a creature you control would die'). (4) A script (pnpm --filter @edh-lab/core audit:cards) that can run on GitHub Actions against the data branch, a nightly workflow that publishes the report on the data branch and FAILS when oracle mismatches > 0 or when the number of commander-legal word-matched fallback triggers goes up.
 acceptance:
@@ -1822,3 +1822,16 @@ acceptance:
 - the T-195 trigger matrix and the owner's-decks corpus game still pass; corpus and 100-game fuzz pass
   commands: pnpm --filter @edh-lab/core test (one process), pnpm check && pnpm test && pnpm build
   notes: T-195 review (ops/reports/T-195-review.md) has the counts and the instrumentation patches.
+  Added after T-195 review 3/4 and the T-196a merge (2026-12-16): (3) Sokka, Lateral Strategist reminds when he attacks alone (needs the declared attackers in the reader); (4) the 15 "cast an instant or sorcery from your hand / mana value 5+" cards (Gale, Dirgur Focusmage, Geist of Regret, Jodah, Lilah, Melek, Myra, Rivaz ...) remind on creature spells: give the cast event its spell object or automate "from your hand" from StackDetail.from; (5) Szarel and Tolls of War (sacrifice during your turn) window-wrong in the audit baseline; (6) "enchanted creature dies or is put into exile" (Kaya's Ghostform): the exile half never reminds (unparsed.ts manualMatch only lets leaves through on "leaves the battlefield" / "dies").
+
+### T-199 Parsed "equipped/enchanted creature dies" never fires (Skullclamp and co)
+
+phase: P8b · priority: 2 · deps: T-195 · model: opus/medium · status: todo
+paths: packages/core/src/engine/effects/triggers.ts, packages/core/test/engine/effects/**, docs/rules/**
+goal: the parsed check for "enchanted/equipped creature dies" reads the Aura's current attachment, which is already cleared when the creature leaves, so Skullclamp (rank 39), Sticky Fingers, Gift of Immortality, Angelic Destiny, Heirloom Blade and Mask of Griselbrand never trigger. T-195 added `attached` to leave events; use it: call `hostsSource(event, src, Number(obj.id))` at triggers.ts ~83-84. Also Forgeborn Phoenix: the state-based action unequips a reconfigure Equipment (CR 702.151b), Alchemy only, low priority.
+acceptance:
+
+- CR 603.10a scenario tests through submit() with real cards: Skullclamp draws two when the equipped creature dies (bolt, in both turns, seats 0 and 2); the same for Sticky Fingers and Gift of Immortality; another player's equipment does not trigger
+- core suite, effects fuzz and engine fuzz pass
+  commands: pnpm --filter @edh-lab/core test (one process), pnpm check && pnpm test && pnpm build
+  notes: found in ops/reports/T-195-review-3.md and T-195-review-4.md (item 4 of the non-blocking list).
