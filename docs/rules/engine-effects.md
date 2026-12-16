@@ -64,12 +64,19 @@ rule the event out: "you" / "an opponent" / "another player" against the event's
 opponent controls" / "another" / "~ and …" against the event's object, "during your turn" against the turn,
 "enters tapped" against the entering permanent, "tap a creature for mana" against what was tapped. The reminder
 says what happened ("Check whether this triggers (Arid Mesa of Ann left the battlefield): …"). A static that
-changes triggering (Torpor Orb, Panharmonicon, Katara, the Fearless, Traveling Chocobo) turns only the triggers
-it can change into a reminder: parsed ones by their filter ("an Ally you control"), the others by their words
-(whose permanents, which event, which card types or subtypes); before, one such static anywhere turned every
-trigger of every player into a reminder. Tests: `test/engine/effects/trigger-owners.test.ts` (the owner's game,
-acting player in seat 0 and seat 2), `trigger-matrix.test.ts` (42 templates x trigger controller x event player x
-active player), corpus `triggers.test.ts` (Toph's lands against Katara, the Fearless's Allies: no manual window).
+changes triggering (Torpor Orb, Panharmonicon, Katara, the Fearless, Traveling Chocobo) affects only the triggers
+it can change. One that only adds "an additional time" (CR 603.2d) leaves the trigger automated and adds a reminder
+for the extra copy; any other (Torpor Orb: it may not trigger at all) turns the trigger into a reminder. Which triggers a static
+affects: parsed ones by their filter ("an Ally you control"; an unrecorded "chosen type" counts as any type,
+Roaming Throne), the others by their words (whose permanents, which event, which card types or subtypes);
+before, one such static anywhere turned every trigger of every player into a reminder. The word checks silence a
+trigger only when they prove it: "you control" only in the words before the verb (not "attacks you or a
+planeswalker you control"), a leading "you" only for an event whose player acts (not "you're dealt combat
+damage"), "~ and at least one other" only for the source (not "~ or another … enters"). Tests:
+`test/engine/effects/trigger-owners.test.ts` (the owner's game, acting player in seat 0 and seat 2),
+`trigger-matrix.test.ts` (47 templates x trigger controller x event player x active player, plus guard tests with
+Fecund Greenshell, Revenge of Ravens, Contested Game Ball, Roaming Throne), corpus `triggers.test.ts` (Toph's
+lands against Katara, the Fearless's Allies: no manual window). Left: T-197.
 
 ## Static abilities (effects/statics.ts)
 
