@@ -29,3 +29,7 @@ Phase 4 done (Gate P4 PASSED 2026-12-06, nightly 47586012116). Phase 3 follow-up
 ## 2026-12-15 (orchestrator b)
 
 Merged and reviewed: T-188 (flaky e2e), T-182a/b (engine triggers, alternative costs, convoke/delve, extra combats, copies), T-181 (table visuals, pass 6 = 8.0), T-184 (effect screens, refusal rule numbers, effects runtime wired into the table). Open: T-189 (visual follow-ups), T-183, T-185, T-186, T-187. Table game e2e takes ~4.3 min of its 7 min limit.
+
+## 2026-12-16 (orchestrator c): see ops/HANDOFF.md
+
+Owner direction: 3D world on the prototype branch until ready; HTML table (T-190) is the fallback board; automatic rules resolution first. In flight: T-191 rooms (Fable), T-193 Earthbend, T-195 wrong-player triggers, T-196a rules audit sweep (Fable). Queued: T-183a, T-196b, T-183b, T-196c, T-194. Reports land in ops/reports/<task>.md on each task's branch.
