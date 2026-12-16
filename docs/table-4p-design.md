@@ -81,19 +81,21 @@ the 900 px design), so on a 900 px high screen nothing needs a scroll in a norma
   that player's game (poison, commander damage per commander), the piles (command zone, graveyard, exile),
   the back row, the front row. The zones share these rows (a subgrid), so they line up whatever one seat has.
   Yours mirrors it: creatures nearest the middle, lands behind, then your nameplate and hand.
-- The piles are buttons with a sign and a count (a crown, a gravestone, a struck circle); their names are
-  always there for a screen reader and are drawn next to the sign where the zone is wide enough. A pill is
-  never narrower than its content, so nothing in it can be cut.
-- Opponent permanents are art tiles (Scryfall's art crop) that grow with their column: about 64 px wide at
-  1100, 80 px from 1440 (the back row at 80% of that). There is no name on a tile with a picture, as in the
+- The piles are buttons with a sign and a count (a crown, a gravestone, a struck circle). Their names are
+  always there for a screen reader, are written next to the sign where the zone is wide enough (from about
+  1440 px), and otherwise show above a pile under the pointer or the keyboard focus. A pill is never narrower
+  than its content, so nothing in it can be cut.
+- Opponent permanents are art tiles (Scryfall's art crop) that grow with their column, lands included: 64 px
+  wide at 1100, 84 px from 1440. A short screen does not shrink them. There is no name on a tile with a picture, as in the
   references; the name is in the label, the zoom and the card's sheet, and on the tile when there is no
   picture. Power and toughness and counters sit on the left edge, the part that stays in view when a row
   overlaps. Back row: lands, one pile per name with an xN badge and how many of them are tapped (what matters
   across the table is how much mana is open), then the other permanents that are not creatures. Front row:
   creatures; identical tokens are one pile with an xN badge. A pile holds only what is alike and controlled
   by one player: a token with an Aura, with a counter, or taken by someone else stands alone. A row does not
-  wrap until tiles would be less than about 45% visible: past the width they overlap like a fanned pile, what
-  attacks or can be targeted comes first and lifts on top. Hover or long-press zooms, a tap opens the card.
+  wrap until tiles would be less than about 45% visible: up to that they overlap like a fanned pile, past it
+  they wrap to a second row (a permanent and what is attached to it always share a row). What attacks or can
+  be targeted comes first and lifts on top. Hover or long-press zooms, a tap opens the card.
   While a player can be targeted, "Target this player" takes the place of the piles, so nothing jumps.
 - Your creatures and other permanents are one row of full cards; card width shrinks with the count before the
   cards overlap. Your lands pile per name and tapped state (you tap them one by one). Anything marked (an
@@ -103,8 +105,10 @@ the 900 px design), so on a 900 px high screen nothing needs a scroll in a norma
   pointer, so the hand is one row of whole cards to swipe.
 - The middle of the mat says who the game waits on ("Waiting for Bot 2", "Your move") with that seat's colour.
 - The side column is as high as the screen: turn bar on top, the stack, the log, and the actions in the
-  bottom right corner. A tall stack and the log scroll inside themselves (their lists take the keyboard), the
-  log with its newest line in view. While something is resolved by hand, the window docks in this column
+  bottom right corner. A tall stack and the log scroll inside themselves (their lists take the keyboard). The
+  log always keeps about three lines beside its tabs and pager (the stack gives way first), and follows the
+  newest line only while the reader is at the bottom of it. On a short desktop screen (under 860 px high)
+  the hand and your cards are a little smaller and the middle band thinner, so the table still fits. While something is resolved by hand, the window docks in this column
   (which then scrolls with the page) and the table stays in view beside it.
 
 ### 768 to 1099 px
@@ -121,9 +125,12 @@ the table) it is a sheet over the lower part of the screen, at most 46% of its h
 ### Phone
 
 As the tablet, with these differences: the actions are the bottom sheet, the strip for resolving by hand sits
-on it, and your hand is a row of whole cards to swipe that stays docked above both, so the hand is on the
-screen whatever the battlefield holds. Your nameplate leads your side (medallion, name, counts, your piles as
-signs with a count), then your battlefield scrolls under the docked hand. The turn bar is shorter.
+on it, and your hand is a thin strip docked above both: a row of cards to swipe that show their name and art and
+run off the strip's lower edge (a tap opens the card), so the hand is on the screen whatever the battlefield
+holds. Your nameplate leads your side (medallion, name, counts, your piles as signs with a count); your lands
+come right under it on one line, so what you tap for mana stays on the screen; then your creatures and other
+permanents scroll under the docked hand. The turn bar is shorter and a stack item is one line (its picture,
+its name, whose it is, what it targets).
 
 ### T-189 items folded in
 
@@ -165,22 +172,22 @@ Every animation moves `transform` and `opacity` only, never layout, and is off u
 motion tells is always also on the screen as a state: the lines, arrows, banners' words and numbers stay
 readable without it.
 
-| What                   | Trigger                                         | How                                                                                                                                                                  | Reduced motion          |
-| ---------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| Life total             | life changes                                    | number counts to the new value in 0.5 s, plaque flashes red or green, the difference floats up once                                                                  | number changes at once  |
-| Turn banner            | active player changes                           | "Your turn" / "Robin's turn" on a plate sweeps across the middle, 1.25 s                                                                                             | none (turn bar says it) |
-| Card enters            | new permanent or stack item                     | a card flies from where it left (your hand card, or that seat's medallion for hidden zones) to the battlefield or the stack, 0.5 s; the real one appears as it lands | appears in place        |
-| Spell leaves the stack | stack item gone                                 | slides out and fades, 0.25 s                                                                                                                                         | disappears              |
-| Permanent leaves       | permanent gone                                  | shrinks and fades toward its owner's graveyard or exile pile (the owner's medallion for a hand or library), 0.4 s                                                    | disappears              |
-| Tap / untap            | tapped changes                                  | card tilts 13 degrees under a tap sign, 0.18 s (the small back-row tiles only dim)                                                                                   | tilt without transition |
-| Attack                 | attackers declared                              | attacker lunges about 30 px toward the middle and stays pushed forward; 0.1 s later a line with an arrowhead is drawn from it to the defender's medallion in 0.35 s  | static line, no lunge   |
-| Block                  | blockers declared                               | dotted blue line from blocker to attacker                                                                                                                            | static line             |
-| Target                 | a target is chosen, or a stack item has targets | blue arc from the source (hand card or the stack item's card picture) to the target                                                                                  | static arc              |
-| Damage                 | damage marked on a creature                     | red number floats up from the card                                                                                                                                   | badge only              |
-| Eliminated             | a seat leaves the game                          | medallion shakes once, turns grey, skull fades in                                                                                                                    | grey with skull at once |
-| Game over              | game ends                                       | the dialog; once it is closed, a plate on the middle of the mat keeps the result                                                                                     | plate without entrance  |
-| Waiting                | the game waits on a seat                        | rings go out from its medallion                                                                                                                                      | still dashed ring       |
-| Active                 | a seat's turn                                   | its halo's rays turn slowly                                                                                                                                          | still halo              |
+| What                   | Trigger                                         | How                                                                                                                                                                                                                                                                    | Reduced motion          |
+| ---------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| Life total             | life changes                                    | number counts to the new value in 0.5 s, plaque flashes red or green, the difference floats up once                                                                                                                                                                    | number changes at once  |
+| Turn banner            | active player changes                           | "Your turn" / "Robin's turn" on a plate sweeps across the middle, 1.25 s                                                                                                                                                                                               | none (turn bar says it) |
+| Card enters            | new permanent or stack item                     | a card flies from where it left (your hand card, or that seat's medallion for hidden zones) to the battlefield or the stack, 0.6 s, at the size of a tile on the table (at least 84 px wide, a card back until its picture is there); the real one appears as it lands | appears in place        |
+| Spell leaves the stack | stack item gone                                 | slides out and fades, 0.25 s                                                                                                                                                                                                                                           | disappears              |
+| Permanent leaves       | permanent gone                                  | shrinks and fades toward its owner's graveyard or exile pile (the owner's medallion for a hand or library), 0.4 s                                                                                                                                                      | disappears              |
+| Tap / untap            | tapped changes                                  | card tilts 13 degrees under a tap sign, 0.18 s (the small back-row tiles only dim)                                                                                                                                                                                     | tilt without transition |
+| Attack                 | attackers declared                              | attacker lunges about 30 px toward the middle and stays pushed forward; 0.1 s later a line with an arrowhead is drawn from it to the defender's medallion in 0.35 s                                                                                                    | static line, no lunge   |
+| Block                  | blockers declared                               | dotted blue line from blocker to attacker                                                                                                                                                                                                                              | static line             |
+| Target                 | a target is chosen, or a stack item has targets | blue arc from the source (hand card or the stack item's card picture) to the target                                                                                                                                                                                    | static arc              |
+| Damage                 | damage marked on a creature                     | red number floats up from the card                                                                                                                                                                                                                                     | badge only              |
+| Eliminated             | a seat leaves the game                          | medallion shakes once, turns grey, skull fades in                                                                                                                                                                                                                      | grey with skull at once |
+| Game over              | game ends                                       | the dialog; once it is closed, a plate on the middle of the mat keeps the result                                                                                                                                                                                       | plate without entrance  |
+| Waiting                | the game waits on a seat                        | rings go out from its medallion                                                                                                                                                                                                                                        | still dashed ring       |
+| Active                 | a seat's turn                                   | its halo's rays turn slowly                                                                                                                                                                                                                                            | still halo              |
 
 Lines and arcs are one SVG over the board, measured from the cards' and medallions' positions after each
 change and on resize; nothing is measured per frame, and on scroll only a line that starts or ends at a stack

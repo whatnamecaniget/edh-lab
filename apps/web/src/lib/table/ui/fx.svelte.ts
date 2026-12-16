@@ -221,6 +221,8 @@ export class Fx {
 export function depart(node: Element, { fx, ids }: { fx: Fx; ids: readonly number[] }): TransitionConfig {
   const gone = fx.motion ? fx.leavingOf(ids) : undefined;
   if (!gone) return { duration: 0 };
+  // It is no longer on the battlefield: while it fades it takes no pointer, no focus and no screen reader.
+  if (node instanceof HTMLElement) node.inert = true;
   const r = node.getBoundingClientRect();
   const a = zoneElement(gone.owner, gone.to)?.getBoundingClientRect();
   let dx = 0;

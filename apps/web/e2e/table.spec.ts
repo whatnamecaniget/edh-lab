@@ -512,7 +512,14 @@ test("one person and three bots play several turns; the host reloads and the gam
             // Abilities with targets on your permanents (Equip and the like, CR 602.2b).
             const mine = page.getByTestId("my-battlefield").getByTestId("card");
             for (let i = 0; i < (await mine.count()) && !acted; i++) {
-              await mine.nth(i).click();
+              // A permanent may leave while the loop runs (a land sacrificed by the ability just used): its
+              // place in the row is then gone, and the loop goes on instead of waiting for it.
+              const opened = await mine
+                .nth(i)
+                .click({ timeout: 3_000 })
+                .then(() => true)
+                .catch(() => false);
+              if (!opened) continue;
               const sheet = page.getByTestId("card-sheet");
               const ability = sheet
                 .getByRole("button")
