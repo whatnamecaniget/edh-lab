@@ -1835,3 +1835,15 @@ acceptance:
 - core suite, effects fuzz and engine fuzz pass
   commands: pnpm --filter @edh-lab/core test (one process), pnpm check && pnpm test && pnpm build
   notes: found in ops/reports/T-195-review-3.md and T-195-review-4.md (item 4 of the non-blocking list).
+
+### T-200 Entering prompts: search for long lists, own heading, card picture
+
+phase: P8b · priority: 2 · deps: T-183a merged · model: sonnet/medium · status: todo
+paths: apps/web/src/lib/table/ui/ModeChoice.svelte, apps/web/src/lib/table/ui/EffectScreen.svelte, apps/web/e2e/table-decisions.spec.ts, apps/web/src/lib/table/**/*.test.ts
+goal: the "choose a creature type" prompt (Cavern of Souls, Kindred Discovery style) lists 367 options with no search or type-ahead, says "Choose one mode." / "Use this mode", and shows no card picture because EffectScreen looks the card up through decision.stack. Add a filter box (type-ahead) for lists over ~12 options, use the prompt's own text as the heading, and show the entering permanent's picture. Plain fallback board: no visual gate.
+acceptance:
+
+- unit test: the filter narrows 367 types to the typed prefix and keyboard Enter picks the first match
+- e2e in table-decisions: play Cavern of Souls, type "gob", pick Goblin; heading is the card's text
+  commands: pnpm --filter @edh-lab/web test, pnpm check && pnpm build, the table e2e (2 workers)
+  notes: found in ops/reports/T-183a-review.md finding 2.
