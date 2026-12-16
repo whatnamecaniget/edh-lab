@@ -246,6 +246,8 @@ function parseWhen(raw: string, ctx: ParseCtx): Trigger | null {
   }
   if (/^you attack$/.test(cond)) return { kind: "YouAttack" };
   m = /^(you|an opponent|a player) (casts?|cast or copy) (?:a|an) (.+)$/.exec(cond);
+  // "a spell from your graveyard": the filter can't say where a spell was cast from; left to players (T-195).
+  if (m && /\bfrom\b/.test(m[3] as string)) m = null;
   if (m) {
     const caster = who(m[1] as string);
     const f = parseFilter(m[3] as string, "stack");
