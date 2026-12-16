@@ -62,7 +62,21 @@ export function specsFor(card: CompactCard, face: number, text: string): readonl
 
 const hasTargets = (e: unknown): boolean => JSON.stringify(e).includes('"kind":"Target"');
 
-/** T-193: target slots used inside reflexive triggers (CR 603.12: chosen when the reflexive trigger is put on the stack). */
+/**
+ * T-193, CR 603.12: whether the engine puts a reflexive trigger ("When you do, …") on the stack as a trigger of its
+ * own. Only when its effect is fully parsed and refers to nothing the parent resolution bound ("it" = Previous,
+ * "that much", the sacrificed creature, X, kicked, a choice made there …): those stay in the parent's manual window.
+ */
+export function splitsReflexive(effect: unknown): boolean {
+  return !/"kind":"(?:Manual|Previous|PreviousResult|Sacrificed|X|XAtLeast|Kicked|ItMatches|DidPrevious|Choose|ObjectIds|GiftPromised|SourceWas)"/.test(
+    JSON.stringify(effect),
+  );
+}
+
+/**
+ * T-193: target slots used inside reflexive triggers the engine puts on the stack (CR 603.12: their targets are
+ * chosen then, not with the parent spell or ability).
+ */
 export function reflexiveSlots(e: unknown): Set<number> {
   const out = new Set<number>();
   const walk = (v: unknown, inside: boolean): void => {
@@ -72,7 +86,7 @@ export function reflexiveSlots(e: unknown): Set<number> {
       return;
     }
     const o = v as Record<string, unknown>;
-    const here = inside || o.kind === "Reflexive";
+    const here = inside || (o.kind === "Reflexive" && splitsReflexive(o.effect));
     if (here && o.kind === "Target" && typeof o.slot === "number") out.add(o.slot);
     for (const x of Object.values(o)) walk(x, here);
   };

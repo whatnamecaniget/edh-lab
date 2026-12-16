@@ -36,6 +36,7 @@ import {
   reflexiveSlots,
   slotOf,
   specsFor,
+  splitsReflexive,
   type TriggerData,
   triggerChecks,
   triggersFor,
@@ -383,7 +384,7 @@ function engineActions(
       out.handled.add(a);
       continue;
     }
-    if (a.kind === "Reflexive" && !JSON.stringify(a.effect).includes('"kind":"Manual"')) {
+    if (a.kind === "Reflexive" && splitsReflexive(a.effect)) {
       // CR 603.12 (T-193): "When you do, …" is a triggered ability the engine puts on the stack.
       out.reflexives.push(a.effect);
       out.handled.add(a);

@@ -47,6 +47,8 @@ import {
   turnState,
   type Where,
 } from "./core.ts";
+import { norm, reflexiveSlots, slotOf } from "./effects/triggers.ts";
+import { parsedAbilities } from "./effects/world.ts";
 import { afterEntering, fireTriggers, runTurn } from "./flow.ts";
 import type { Ability, AbilityRuntime, DecisionDraft } from "./runtime.ts";
 import {
@@ -329,6 +331,43 @@ export function playLand(c: Ctx, seat: number, intent: LandIntent): void {
   fireTriggers(c, { kind: "enters", card: newId, controller: seat, land: true });
 }
 
+// ------------------------------------------------------------------------------------ reflexive targets
+
+const afterColon = (s: string): string => {
+  const i = s.indexOf(":");
+  return i >= 0 && !s.slice(0, i).includes(".") ? s.slice(i + 1) : s;
+};
+
+/**
+ * CR 603.12, 601.2c (T-193): the targets of a reflexive trigger ("When you do, …") the engine puts on the stack are
+ * chosen then, not when the spell is cast or the ability activated. Those specs are left out here.
+ */
+function laterTargetsOut(
+  specs: readonly TargetSpec[],
+  data: CompactCard,
+  face: number,
+  which: "spell" | { readonly text: string },
+): TargetSpec[] {
+  const abilities = parsedAbilities(data, face);
+  let slots: Set<number>;
+  if (which === "spell") slots = reflexiveSlots(abilities.filter((x) => x.kind === "Spell"));
+  else {
+    const want = norm(afterColon(which.text));
+    const hit = abilities.find((x) => x.kind === "Activated" && norm(afterColon(x.text)) === want);
+    slots = hit ? reflexiveSlots(hit) : new Set();
+  }
+  return slots.size === 0 ? [...specs] : specs.filter((sp) => !slots.has(slotOf(sp.id)));
+}
+
+/** An activated or loyalty ability's target specs announced on activation (reflexive ones later, T-193). */
+function abilitySpecs(g: GameState, card: TableCard, a: Ability, seat: number): TargetSpec[] {
+  const specs = expandSpecs(a.targets, seat, g, 0);
+  const data = cardData(g, card);
+  return data && !card.faceDown
+    ? laterTargetsOut(specs, data, info(g, card.id)?.face ?? 0, { text: a.text })
+    : specs;
+}
+
 // --------------------------------------------------------------------------------------------- casting
 
 /** T-193, CR 701.65a: an airbended card's owner may cast it from exile by paying {2} rather than its mana cost. */
@@ -419,7 +458,7 @@ function castable(
   const flash = (g.mods?.flash ?? []).some((m) => modsApply(m, seat, spellTypes, undefined, spellColours));
   // CR 702.96b: an overloaded spell has no targets.
   const raw = ability && alt?.kind !== "overload" ? (ability.modes ? [] : ability.targets) : [];
-  const specs = expandSpecs(raw, seat, g, kicked);
+  const specs = laterTargetsOut(expandSpecs(raw, seat, g, kicked), data, face, "spell");
   return { data, face, from, speed: flash ? "instant" : speed.speed, ability, specs, cost, alt };
 }
 
@@ -656,7 +695,12 @@ export function castSpell(c: Ctx, seat: number, intent: CastIntent): void {
   const specs = faceDown
     ? []
     : plan.ability?.modes
-      ? expandSpecs(targeting.targetsForModes(plan.ability, modes), seat, c.g, kicked)
+      ? laterTargetsOut(
+          expandSpecs(targeting.targetsForModes(plan.ability, modes), seat, c.g, kicked),
+          plan.data,
+          face,
+          "spell",
+        )
       : plan.specs;
   const chosen: TargetChoices = alt?.kind === "overload" ? {} : (intent.targets ?? {});
   const unparsed = !faceDown && alt?.kind !== "overload" && (plan.ability?.unparsed.length ?? 0) > 0;
@@ -1279,7 +1323,7 @@ export function activateAbility(c: Ctx, seat: number, intent: ActivateIntent): v
     abilityKind: "activated",
     face: info(c.g, w.card.id)?.face ?? 0,
   });
-  const specs = expandSpecs(a.targets, seat, c.g, 0);
+  const specs = abilitySpecs(c.g, w.card, a, seat);
   const chosen = intent.targets ?? {};
   if (!a.targetsUnparsed) {
     const problem = checkTargets(c.g, specs, chosen, source, { x, kicked: 0 });
@@ -1557,7 +1601,17 @@ function hintCast(
         ? mc.modes.map((_, i) =>
             specHints(
               g,
-              expandSpecs(targeting.targetsForModes(got.ability as targeting.ParsedAbility, [i]), seat, g, 0),
+              laterTargetsOut(
+                expandSpecs(
+                  targeting.targetsForModes(got.ability as targeting.ParsedAbility, [i]),
+                  seat,
+                  g,
+                  0,
+                ),
+                got.data,
+                face,
+                "spell",
+              ),
               ctx,
               seat,
             ),
@@ -1734,7 +1788,7 @@ export function abilityHints(
         abilityKind: "activated",
         face: info(g, card.id)?.face ?? 0,
       });
-      const specs = expandSpecs(a.targets, seat, g, 0);
+      const specs = abilitySpecs(g, card, a, seat);
       const ctx = targetCtx(g, source);
       if (
         reasons.length === 0 &&
