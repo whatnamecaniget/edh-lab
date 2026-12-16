@@ -471,6 +471,7 @@ async function watchMotion(page: Page): Promise<void> {
       left: new Set<string>(),
       lunge: 0,
       line: 1,
+      ghost: 999,
       started: 0,
       running: 0,
       watch: "",
@@ -485,7 +486,10 @@ async function watchMotion(page: Page): Promise<void> {
     new MutationObserver((records) => {
       for (const r of records)
         for (const n of r.addedNodes)
-          if (n instanceof HTMLElement && n.dataset.testid === "fx-ghost") m.flown.add(n.dataset.fly ?? "");
+          if (n instanceof HTMLElement && n.dataset.testid === "fx-ghost") {
+            m.flown.add(n.dataset.fly ?? "");
+            m.ghost = Math.min(m.ghost, n.offsetWidth);
+          }
     }).observe(document.body, { childList: true });
     const board = ".mat, .mat *, [data-testid=fx-lines] *, .otabs *, [data-testid=stack] *";
     const note = () => {
@@ -523,6 +527,7 @@ type Motion = {
   left: string[];
   lunge: number;
   line: number;
+  ghost: number;
   started: number;
   running: number;
 };
@@ -645,7 +650,7 @@ test("four seats with a busy board: everyone is on one screen, piles count, a fr
             .toBeInViewport({ ratio: 1 });
         await expect.soft(page.getByTestId("my-battlefield")).toBeInViewport({ ratio: 1 });
         const hand = await page.getByTestId("hand").evaluate((e) => e.getBoundingClientRect());
-        expect.soft(hand.top, `hand top at ${width}`).toBeLessThan(height - 200);
+        expect.soft(hand.top, `hand top at ${width}`).toBeLessThan(height - 150);
         expect.soft(hand.bottom, `hand bottom at ${width}`).toBeLessThanOrEqual(height);
         expect
           .soft(await page.evaluate(() => document.documentElement.scrollHeight), `no scroll at ${width}`)
@@ -655,18 +660,45 @@ test("four seats with a busy board: everyone is on one screen, piles count, a fr
         await expect(page.getByTestId("hand")).toHaveAttribute("data-hand", "fan");
         // An opponent's permanent grows with its column (about 64 px at 1100, 84 px at 1440), and no pile's
         // button cuts its words.
-        const tile = await page
-          .getByTestId("battlefield-2")
-          .locator(".front")
-          .getByTestId("opp-card")
-          .first()
-          .evaluate((e) => e.getBoundingClientRect().width);
-        expect.soft(tile, `opponent tile at ${width}`).toBeGreaterThanOrEqual(width >= 1440 ? 78 : 60);
+        // Every opponent permanent, lands included, is at least 64 px wide at 1100 and 80 px at 1440.
+        const narrowest = await page.evaluate(() =>
+          Math.min(
+            ...[...document.querySelectorAll("[data-testid=opp-card]")].map(
+              (e) => e.getBoundingClientRect().width,
+            ),
+          ),
+        );
+        expect
+          .soft(narrowest, `narrowest opponent tile at ${width}`)
+          .toBeGreaterThanOrEqual(width >= 1440 ? 80 : 64);
+        // The piles say what they are: in words where there is room (1440), otherwise above the pile under
+        // the pointer or the keyboard focus (1100).
+        const pile = page.getByTestId("seat-1").getByRole("button", { name: "Graveyard 3" });
+        if (width >= 1440) await expect.soft(pile.locator(".w")).toBeInViewport();
+        else {
+          await pile.hover();
+          await expect
+            .poll(() =>
+              pile.evaluate((e) => {
+                const tip = getComputedStyle(e, "::after");
+                return `${tip.content} ${tip.opacity}`;
+              }),
+            )
+            .toBe('"Graveyard" 1');
+          await page.mouse.move(0, 0);
+        }
         expect
           .soft(
             await page.evaluate(() =>
               [...document.querySelectorAll(".opp .zones button")]
-                .filter((b) => b.scrollWidth > b.clientWidth + 1)
+                .filter((b) => {
+                  // Its sign, its name where it is written out, its count: all inside the pill.
+                  const box = b.getBoundingClientRect();
+                  return [...b.querySelectorAll("svg, .c, .roomy .w")].some((part) => {
+                    const r = part.getBoundingClientRect();
+                    return r.width > 2 && (r.left < box.left - 1 || r.right > box.right + 1);
+                  });
+                })
                 .map((b) => b.textContent),
             ),
             `cut pile buttons at ${width}`,
@@ -688,20 +720,33 @@ test("four seats with a busy board: everyone is on one screen, piles count, a fr
         } else {
           // Phone: a row of whole cards to swipe, docked right above the actions whatever the board holds.
           await expect(page.getByTestId("hand")).toHaveAttribute("data-hand", "row");
+          // The strip shows the top of each card (its name and art); the rest runs off its lower edge.
           await expect
             .soft(page.getByTestId("hand").getByTestId("card").first())
-            .toBeInViewport({ ratio: 1 });
+            .toBeInViewport({ ratio: 0.5 });
           const hand = await page.getByTestId("hand").boundingBox();
           const bar = await page.getByTestId("action-bar").boundingBox();
           expect
             .soft((hand?.y ?? 0) + (hand?.height ?? 0), "hand above the actions")
             .toBeLessThanOrEqual((bar?.y ?? 0) + 1);
           await page.getByTestId("hand").getByTestId("card").first().click({ trial: true, timeout: 3_000 });
-          // With a spell on the stack above it, a row of your battlefield still shows over the docked hand.
-          expect
-            .soft((hand?.y ?? 0) - top, "your battlefield above the docked hand")
-            .toBeGreaterThanOrEqual(90);
           await page.evaluate(() => window.scrollTo(0, 0));
+          // The hand is a thin strip, the stack one line: your lands (right under your nameplate) and a row
+          // of your creatures show above the hand, with a spell on the stack.
+          expect.soft(hand?.height ?? 999, "docked hand height").toBeLessThanOrEqual(76);
+          const stackBox = await page.getByTestId("stack").boundingBox();
+          expect.soft(stackBox?.height ?? 999, "stack height on a phone").toBeLessThanOrEqual(70);
+          const dock = await page.getByTestId("hand").boundingBox();
+          const lands = await page.getByTestId("my-battlefield").locator(".lands").boundingBox();
+          expect
+            .soft((lands?.y ?? 999) + (lands?.height ?? 0), "your lands above the docked hand")
+            .toBeLessThanOrEqual((dock?.y ?? 0) + 1);
+          expect
+            .soft(
+              (dock?.y ?? 0) - ((lands?.y ?? 0) + (lands?.height ?? 0)),
+              "room for creatures above the hand",
+            )
+            .toBeGreaterThanOrEqual(90);
         }
       }
       await axeClean(page, `at ${width} ${theme}`);
@@ -731,6 +776,20 @@ test("four seats with a busy board: everyone is on one screen, piles count, a fr
     await setTheme(page, theme);
     await axeClean(page, `with a tall stack, ${theme}`);
   }
+  // The log keeps about three lines beside a tall stack, also on a shorter screen.
+  for (const [width, height] of [
+    [1440, 900],
+    [1100, 900],
+    [1100, 800],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(250);
+    const log = await page.getByTestId("game-log").evaluate((e) => e.clientHeight);
+    expect
+      .soft(log, `log list height with six on the stack at ${width} x ${height}`)
+      .toBeGreaterThanOrEqual(60);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   await shot(page, "tall-stack-1440-dark");
 
   // Piles hold only what is alike: an enchanted token stands alone next to its Aura (CR 303.4), one with a
@@ -744,6 +803,31 @@ test("four seats with a busy board: everyone is on one screen, piles count, a fr
     await expect(front.locator(`[data-card="${id}"] .count`)).toHaveCount(0);
   }
   await expect(front.locator('[data-card="91201"] .count')).toHaveText("x2");
+  // The enchanted token and its Aura are in one row, also where the rows wrap.
+  for (const [width, height] of [
+    [1440, 900],
+    [1100, 900],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(250);
+    await expect(
+      page
+        .getByTestId("battlefield-1")
+        .locator("ul.front")
+        .filter({ has: page.locator('[data-card="91200"]') })
+        .locator('[data-card="91700"]'),
+      `the Aura beside its token at ${width}`,
+    ).toHaveCount(1);
+  }
+  // A shorter screen (1100 x 800) still shows the whole table without a scroll.
+  await scene(page, { mix: false });
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.waitForTimeout(400);
+  expect
+    .soft(await page.evaluate(() => document.documentElement.scrollHeight), "no scroll at 1100 x 800")
+    .toBeLessThanOrEqual(800);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await scene(page, { mix: true });
   await page.waitForTimeout(900);
   await shot(page, "mixed-piles-1440-dark");
   await guest.close();
@@ -828,9 +912,10 @@ test("phone and tablet: resolving by hand is a strip at the bottom; the table an
     // Your battlefield and a row of your hand are on the first screen, and nothing lies over the hand.
     await expect(page.getByTestId("my-battlefield").getByTestId("card").first()).toBeInViewport();
     const first = page.getByTestId("hand").getByTestId("card").first();
-    await expect(first).toBeInViewport({ ratio: 1 });
-    const card = await first.boundingBox();
-    expect((card?.y ?? 0) + (card?.height ?? 0), `hand above the strip at ${width}`).toBeLessThanOrEqual(
+    // (On a phone the docked hand is a strip that shows the top of each card.)
+    await expect(first).toBeInViewport({ ratio: width < 768 ? 0.5 : 1 });
+    const tray = await page.getByTestId("hand").boundingBox();
+    expect((tray?.y ?? 0) + (tray?.height ?? 0), `hand above the strip at ${width}`).toBeLessThanOrEqual(
       (strip?.y ?? 0) + 1,
     );
     await first.click({ trial: true, timeout: 3_000 });
@@ -919,6 +1004,8 @@ test("motion: life ticks and floats, the turn sweeps by, cards fly in and leave,
   await expect
     .poll(async () => (await motion(page)).flown, "the spell that flew to the stack")
     .toContain("92600");
+  // What flies is a card at the size of a tile on the table, never a speck.
+  expect((await motion(page)).ghost, "the narrowest flying card, px").toBeGreaterThanOrEqual(84);
   await expect(page.getByTestId("fx-ghost")).toHaveCount(0, { timeout: 5_000 });
 
   // CR 104.3b: a seat that is out shakes once, turns grey and shows a skull; the words say why.

@@ -90,7 +90,11 @@ const hintOf = (id: number): "castable" | "blocked" | null => {
 	li:last-child {
 		margin-right: auto;
 	}
-	/* Phone: docked above the actions (and the strip for resolving by hand), over the mat's own colour. */
+	/*
+	 * Phone: docked above the actions (and the strip for resolving by hand), over the mat's own colour. A thin
+	 * strip: the cards show their name and art and run off its lower edge, like a hand held under the table;
+	 * a tap opens the card.
+	 */
 	.dock {
 		position: sticky;
 		bottom: calc(var(--sheet-h, 4.5rem) + var(--strip-h, 0px));
@@ -100,6 +104,12 @@ const hintOf = (id: number): "castable" | "blocked" | null => {
 		border-top: 1px solid var(--mat-edge);
 		border-radius: 0 0 var(--radius-lg) var(--radius-lg);
 		box-shadow: 0 -12px 22px -12px rgb(0 0 0 / 0.6);
+		overflow: hidden;
+	}
+	.dock ul {
+		height: 3.9rem;
+		padding-bottom: 0;
+		overflow-y: hidden;
 	}
 	/* The fan: one line, cards overlap from the left, the last one whole. A slight arc, flat under the pointer. */
 	.fanned ul {

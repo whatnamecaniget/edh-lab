@@ -150,4 +150,25 @@ const who = $derived(mine ? "Your" : `${player.name}'s`);
 			display: contents;
 		}
 	}
+	/*
+	 * Phone: your lands come first, right under your nameplate, on one line (they overlap past the width): what
+	 * you tap for mana stays on the screen while the rest scrolls under your docked hand.
+	 */
+	@media (max-width: 767px) {
+		.mine .lands {
+			order: -1;
+			flex-wrap: nowrap;
+			justify-content: flex-start;
+			gap: 0;
+		}
+		.mine .lands > .stack {
+			flex: 0 1 auto;
+			min-width: 2.2rem;
+			padding-right: 0.4rem;
+		}
+		.mine .lands > .stack:last-child {
+			flex-shrink: 0;
+			padding-right: 0;
+		}
+	}
 </style>

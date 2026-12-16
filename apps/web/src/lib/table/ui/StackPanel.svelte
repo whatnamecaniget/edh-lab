@@ -156,4 +156,68 @@ const items = $derived(view ? [...view.stack].reverse() : []);
 			line-height: 1.45;
 		}
 	}
+	/*
+	 * Phone: one line an item (its picture, its name, whose it is and what it targets), so the stack takes
+	 * little of the first screen. The card's sheet and the log have the rest.
+	 */
+	@media (max-width: 599px) {
+		.stack {
+			gap: var(--space-1);
+			padding: var(--space-2);
+		}
+		h2 {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip: rect(0 0 0 0);
+			white-space: nowrap;
+		}
+		ol {
+			gap: var(--space-1);
+		}
+		li {
+			align-items: center;
+			padding: 0.25rem var(--space-2);
+		}
+		.art {
+			width: 1.7rem;
+		}
+		.item {
+			display: flex;
+			align-items: baseline;
+			gap: 0.15rem var(--space-2);
+			white-space: nowrap;
+			overflow: hidden;
+		}
+		.head {
+			flex: 0 1 auto;
+			flex-wrap: nowrap;
+			min-width: 0;
+			overflow: hidden;
+		}
+		.head strong {
+			flex: none;
+		}
+		.by,
+		.tg {
+			min-width: 0;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		.by {
+			flex: 0 1 auto;
+		}
+		.tg {
+			flex: 0 2 auto;
+		}
+		.text {
+			display: none;
+		}
+		.pick {
+			flex: none;
+			min-height: 2.2rem;
+		}
+	}
 </style>

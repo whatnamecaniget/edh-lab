@@ -156,20 +156,21 @@ export class Fx {
       const src = from ?? seatElement(e.seat)?.getBoundingClientRect() ?? null;
       if (!src || to.width === 0) continue;
       const card = this.cardOf(e.card);
-      // The flying card is drawn at a size that reads on the way, and shrinks onto its place.
-      const w = Math.max(64, Math.min(132, Math.max(to.width, from ? src.width : 0)));
+      // The flying card is a card at the size of a tile on the table (never a speck), whatever the size of
+      // the place it lands on; it shrinks onto that place at the very end.
+      const w = Math.max(84, Math.min(132, Math.max(to.width, from ? src.width : 0)));
       const h = w * 1.3934;
       const cx = to.left + to.width / 2;
       const cy = to.top + to.height / 2;
       const dx = src.left + src.width / 2 - cx;
       const dy = src.top + src.height / 2 - cy;
-      const start = from ? Math.min(1.4, src.width / w) : 0.45;
+      const start = from ? Math.min(1.4, src.width / w) : 0.7;
       const end = Math.min(1, to.width / w);
       const ghost = document.createElement("div");
       ghost.dataset.testid = "fx-ghost";
       ghost.dataset.fly = String(e.card);
       ghost.setAttribute("aria-hidden", "true");
-      ghost.style.cssText = `position:fixed;left:${cx - w / 2}px;top:${cy - h / 2}px;width:${w}px;height:${h}px;z-index:70;pointer-events:none;overflow:hidden;border-radius:4.75%/3.4%;background:radial-gradient(circle at 50% 50%,#6b4b2a,#2b1a0e 70%);border:2px solid #160d06;box-shadow:0 10px 24px -8px rgb(0 0 0 / 0.75);opacity:0;will-change:transform,opacity;`;
+      ghost.style.cssText = `position:fixed;left:${cx - w / 2}px;top:${cy - h / 2}px;width:${w}px;height:${h}px;z-index:70;pointer-events:none;overflow:hidden;border-radius:4.75%/3.4%;background:radial-gradient(ellipse 34% 40% at 50% 50%,#c79a56 0%,#6a4521 58%,transparent 60%),radial-gradient(circle at 50% 50%,#6b4b2a,#2b1a0e 72%);border:3px solid #160d06;box-shadow:inset 0 0 0 1px rgb(230 192 104 / 0.55),0 12px 26px -8px rgb(0 0 0 / 0.8);opacity:0;will-change:transform,opacity;`;
       const src0 = card ? this.imageOf(card) : undefined;
       if (src0) {
         const img = document.createElement("img");
@@ -181,17 +182,13 @@ export class Fx {
       }
       document.body.append(ghost);
       this.ghosts.add(ghost);
-      const duration = 520;
+      const duration = 620;
       const flight = ghost.animate(
         [
-          { transform: `translate(${dx}px, ${dy}px) scale(${start})`, opacity: from ? 1 : 0 },
-          { opacity: 1, offset: 0.18 },
-          {
-            transform: `translate(${dx * 0.28}px, ${dy * 0.28 - 14}px) scale(${(start + end) / 2 + 0.08})`,
-            opacity: 1,
-            offset: 0.62,
-          },
-          { transform: `translate(0px, 0px) scale(${end})`, opacity: 1, offset: 0.92 },
+          { transform: `translate(${dx}px, ${dy}px) scale(${start})`, opacity: from ? 1 : 0.2 },
+          { opacity: 1, offset: 0.08 },
+          { transform: `translate(${dx * 0.4}px, ${dy * 0.4 - 16}px) scale(1.04)`, opacity: 1, offset: 0.5 },
+          { transform: `translate(0px, 0px) scale(${Math.max(end, 0.7)})`, opacity: 1, offset: 0.86 },
           { transform: `translate(0px, 0px) scale(${end})`, opacity: 0 },
         ],
         { duration, easing: "cubic-bezier(0.3, 0.1, 0.2, 1)" },

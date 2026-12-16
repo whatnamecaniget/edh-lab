@@ -643,8 +643,10 @@ test("1100 to 1440 px on a 900 px high screen: your hand is on the first screen"
   for (const width of [1100, 1250, 1380, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(() => window.scrollTo(0, 0));
-    const top = await hand.evaluate((e) => e.getBoundingClientRect().top);
-    expect(top, `hand at ${width} px`).toBeLessThan(900 - 200);
+    // The whole hand is on the first screen (a fan of full cards at the bottom edge of the table).
+    const box = await hand.evaluate((e) => e.getBoundingClientRect());
+    expect(box.top, `hand top at ${width} px`).toBeLessThan(900 - 150);
+    expect(box.bottom, `hand bottom at ${width} px`).toBeLessThanOrEqual(900);
   }
 });
 

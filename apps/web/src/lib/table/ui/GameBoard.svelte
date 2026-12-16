@@ -80,6 +80,15 @@ $effect(() => {
   return () => q.removeEventListener("change", on);
 });
 const fanned = $derived(mouse && !narrow);
+/** Desktop on a short screen (a laptop at 800 px): the hand and the middle of the mat give up a little room. */
+let short = $state(false);
+$effect(() => {
+  const q = matchMedia("(min-width: 1100px) and (max-height: 859px)");
+  short = q.matches;
+  const on = () => (short = q.matches);
+  q.addEventListener("change", on);
+  return () => q.removeEventListener("change", on);
+});
 let boardEl = $state<HTMLDivElement>();
 /**
  * Phone and tablet: resolving by hand is a strip docked at the bottom of the screen that opens into a sheet.
@@ -137,7 +146,7 @@ const fieldW = $derived(
         ? 4.8
         : 4.3
     : wide
-      ? k * (nonLands <= 4 ? 6.6 : nonLands <= 6 ? 6.2 : nonLands <= 8 ? 5.8 : 5.4)
+      ? k * (short ? 0.94 : 1) * (nonLands <= 4 ? 6.6 : nonLands <= 6 ? 6.2 : nonLands <= 8 ? 5.8 : 5.4)
       : nonLands <= 3
         ? 7.2
         : nonLands <= 5
@@ -146,8 +155,10 @@ const fieldW = $derived(
             ? 5.6
             : 5,
 );
-const landScale = $derived(narrow ? 0.85 : wide ? 0.62 : landCount <= 7 ? 0.74 : 0.66);
-const handW = $derived(fanned ? (wide ? 6.9 * k : 7) : narrow ? 4.2 : wide ? 6.2 * k : 6.6);
+const landScale = $derived(narrow ? 0.68 : wide ? 0.6 : landCount <= 7 ? 0.74 : 0.66);
+const handW = $derived(
+  fanned ? (wide ? (short ? 5.8 : 6.5) * k : 7) : narrow ? 4.2 : wide ? (short ? 5.6 : 6.2) * k : 6.6,
+);
 
 /**
  * Choosing targets: the first one that can be chosen comes into view above the bottom sheet (on a phone the
@@ -1331,13 +1342,16 @@ const overText = $derived(
 			min-height: 0;
 			max-height: 42%;
 		}
-		/* The log takes the room that is left; its lines scroll inside it, the newest in view. */
+		/*
+		 * The log takes the room that is left; its lines scroll inside it. It keeps its tabs, about three lines
+		 * and its pager however tall the stack is: the stack gives way first.
+		 */
 		.s-log {
 			order: 2;
 			flex: 1 1 0;
 			display: flex;
 			flex-direction: column;
-			min-height: 7rem;
+			min-height: 12.75rem;
 		}
 		.s-log :global(.lc) {
 			flex: 1 1 auto;
@@ -1396,6 +1410,18 @@ const overText = $derived(
 		.s-manual :global(.manual .btn) {
 			min-height: 2.5rem;
 			padding: 0 0.9rem;
+		}
+	}
+	/* A short desktop screen: the middle band is only as high as it must be. */
+	@media (min-width: 1100px) and (max-height: 859px) {
+		.mat {
+			grid-template-rows: auto minmax(0.4rem, 1fr) auto auto;
+			gap: 0.25rem;
+			padding: 0.4rem var(--space-3) 0.35rem;
+		}
+		.waiting {
+			position: relative;
+			z-index: 2;
 		}
 	}
 	@media (min-width: 1500px) {
