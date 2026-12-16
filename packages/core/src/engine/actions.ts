@@ -1003,6 +1003,11 @@ export function abilitiesOf(g: GameState, card: TableCard, runtime: AbilityRunti
 
 interface AbilityCost {
   readonly mana: mana.Cost;
+  /**
+   * T-193: the generic mana of a "Waterbend {N}" cost (CR 701.67a): for each, an untapped artifact or creature
+   * may be tapped instead. 0: none (or a waterbend the engine leaves to the players, CR 701.67b).
+   */
+  readonly waterbend: number;
   readonly tap: boolean;
   readonly untap: boolean;
   readonly life: number;
@@ -1019,6 +1024,8 @@ function abilityCost(a: Ability, x: number): AbilityCost {
   let sacrificeSelf = false;
   let removeCounters: AbilityCost["removeCounters"] = null;
   const other: mana.AdditionalCost[] = [];
+  let waterbend = 0;
+  let otherMana = false;
   if (a.kind !== "loyalty") {
     for (const part of a.cost
       .split(/,\s*/)
@@ -1026,6 +1033,15 @@ function abilityCost(a: Ability, x: number): AbilityCost {
       .filter(Boolean)) {
       if (/^(?:\{[^}]+\})+$/.test(part) && !/^\{[TQ]\}$/i.test(part)) {
         req = mana.addRequirements(req, mana.parseManaRequirement(part));
+        otherMana = true;
+        continue;
+      }
+      // CR 701.67a: "Waterbend {N}" is a mana cost whose generic mana artifacts and creatures may pay (T-193).
+      const wb = /^waterbend ((?:\{(?:\d+|X)\})+)$/i.exec(part);
+      if (wb) {
+        const r = mana.parseManaRequirement(wb[1] ?? "");
+        req = mana.addRequirements(req, r);
+        waterbend += /\{X\}/i.test(wb[1] ?? "") ? x : mana.requirementSize(r);
         continue;
       }
       const clause = mana.parseCostClause(part);
@@ -1040,6 +1056,8 @@ function abilityCost(a: Ability, x: number): AbilityCost {
   }
   return {
     mana: mana.manaCost(mana.formatRequirement(req) === "" ? "" : mana.formatRequirement(req), { x }),
+    // CR 701.67b: with other mana in the cost, which generic mana the taps may pay is the players' call.
+    waterbend: otherMana ? 0 : waterbend,
     tap,
     untap,
     life,
@@ -1143,12 +1161,13 @@ function checkAbility(
   if (only) sources = sources.filter((s) => only.includes(Number(s.id)));
   if (cost.tap || cost.sacrificeSelf) sources = sources.filter((s) => s.id !== String(card.id));
   const needsMana = mana.requirementSize(mana.resolveX(cost.mana)) > 0;
+  const helpers = cost.waterbend > 0 ? waterbendHelpers(g, seat, card, cost, sources, only) : {};
   const pay = needsMana
     ? autoPayPreferLands(
         g,
         cost.mana,
         sources,
-        payOptions(g, seat, { purpose: { kind: "ability" }, exclude: [String(card.id)] }),
+        payOptions(g, seat, { purpose: { kind: "ability" }, exclude: [String(card.id)], ...helpers }),
       )
     : null;
   if (pay && !pay.ok) {
@@ -1156,6 +1175,35 @@ function checkAbility(
     cr = "601.2h";
   }
   return { ok: reasons.length === 0, reasons, cr, cost, pay, sources };
+}
+
+/**
+ * CR 701.67a (T-193): for each generic mana of a waterbend cost, an untapped artifact or creature you control may
+ * be tapped instead (summoning sickness doesn't matter: it isn't a {T} cost). Generic mana only, like improvise;
+ * permanents auto-pay can tap for mana anyway aren't offered twice, nor the source when {T} is in the cost.
+ */
+function waterbendHelpers(
+  g: GameState,
+  seat: number,
+  card: TableCard,
+  cost: AbilityCost,
+  sources: readonly mana.ManaSourceState[],
+  only: readonly number[] | undefined,
+): Partial<mana.PayOptions> {
+  const forMana = new Set(sources.filter((s) => !s.tapped && !s.sick).map((s) => s.id));
+  const improvise = (g.table.players[seat]?.zones.battlefield ?? [])
+    .filter(
+      (p) =>
+        p.controller === seat &&
+        !p.tapped &&
+        !forMana.has(String(p.id)) &&
+        !(cost.tap && p.id === card.id) &&
+        (only === undefined || only.includes(p.id)) &&
+        (isCreature(g, p) ||
+          (!p.faceDown && liveCharacteristics(g, p, info(g, p.id)?.face ?? 0).types.includes("Artifact"))),
+    )
+    .map((p) => ({ id: String(p.id) }));
+  return improvise.length > 0 ? { improvise } : {};
 }
 
 export function activateAbility(c: Ctx, seat: number, intent: ActivateIntent): void {
@@ -1267,6 +1315,9 @@ export function activateAbility(c: Ctx, seat: number, intent: ActivateIntent): v
   }
   let payment: PaymentRecord | undefined;
   if (check.pay?.ok) payment = carryOut(c, seat, check.pay.plan, check.sources, a.cost);
+  // CR 701.67c: paying a waterbend cost is waterbending, however it was paid (T-193).
+  if (/(?:^|,\s*)waterbend \{/i.test(a.cost))
+    fireTriggers(c, { kind: "bend", player: seat, bend: "waterbend" });
   if (cost.sacrificeSelf && locate(c.g.table, id)?.zone === "battlefield")
     tbl(c, { type: "move", cards: [id], to: { zone: "graveyard" } }, seat);
   const detail: StackDetail = {

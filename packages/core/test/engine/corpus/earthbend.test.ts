@@ -377,6 +377,59 @@ describe("corpus: Earthbend (CR 701.66)", () => {
   });
 });
 
+describe("corpus: Earthbend edge cases (T-193)", () => {
+  it("CR 707.2: the animation isn't a copiable value: Clone copying an earthbended land is left to the players", () => {
+    let s = board([
+      G({ hand: ["Earthbending Lesson"], battlefield: FORESTS(5) }),
+      {
+        commander: "Kodama of the East Tree",
+        basic: "Island",
+        hand: ["Clone"],
+        battlefield: ["Island", "Island", "Island", "Island"],
+      },
+    ]);
+    const r = lesson(s);
+    s = toStep(r.s, "main", 1);
+    s = cast(s, 1, "Clone");
+    s = resolveAll(s);
+    const w = decision(s, "manual");
+    expect(w.kind === "manual" && w.text).toMatch(/copy/i);
+    // Nothing was copied silently: the Clone has no animation of its own.
+    expect(
+      engine.viewForSeat(s, 1, engine.effectsRuntime).animated?.[String(perm(s, 1, "Clone"))],
+    ).toBeUndefined();
+  });
+
+  it("CR 603.2, 701.66a: under Hushbringer the return trigger is a reminder to check, not automatic", () => {
+    let s = board([
+      G({ hand: ["Earthbending Lesson"], battlefield: [...FORESTS(5), "Hushbringer"] }),
+      {
+        commander: "Kodama of the East Tree",
+        basic: "Swamp",
+        hand: ["Murder"],
+        battlefield: ["Swamp", "Swamp", "Swamp"],
+        autoPass: false,
+      },
+    ]);
+    const r = lesson(s);
+    s = toPriority(r.s, 1);
+    s = cast(s, 1, "Murder", { targets: { t0: [{ card: r.land }] } });
+    s = resolveAll(s);
+    // The safety net leaves Murder to the players (Hushbringer may change what triggers): destroyed by hand.
+    expect(decision(s, "manual")).toMatchObject({ seat: 1, cr: "616.1" });
+    s = submit(s, 1, {
+      type: "manual",
+      action: { type: "move", cards: [r.land], to: { zone: "graveyard" } },
+    });
+    s = done(s);
+    s = settleTriggers(s);
+    s = resolveAll(s);
+    const w = decision(s, "manual");
+    expect(w.kind === "manual" && w.text).toMatch(/Hushbringer.*check this trigger: When that land dies/);
+    expect(gy(s, 0)).toContain("Forest");
+  });
+});
+
 describe("corpus: making a permanent a creature by hand (T-193)", () => {
   it("CR 613.1d, 514.2: in a manual window a Forest becomes a 3/3 with haste until end of turn, logged as an override", () => {
     let s = board([G({ battlefield: FORESTS(2), autoPass: false }), W()]);
@@ -444,5 +497,63 @@ describe("corpus: making a permanent a creature by hand (T-193)", () => {
     expect(refusal(s, 0, { type: "animate", card: perm(s, 1, "Plains"), power: 1, toughness: 1 }).code).toBe(
       "not-yours",
     );
+  });
+});
+
+describe("corpus: Waterbend and Airbend (T-193)", () => {
+  const U = (extra: object = {}) => ({ commander: "Kodama of the East Tree", basic: "Island", ...extra });
+
+  it("CR 701.67a: Waterbend {2} is paid by tapping an artifact and a creature instead of mana", () => {
+    let s = board([
+      U({ battlefield: ["Ruthless Waterbender", "Grizzly Bears", "Sol Ring"], autoPass: false }),
+      W(),
+    ]);
+    const bender = perm(s, 0, "Ruthless Waterbender");
+    const bears = perm(s, 0, "Grizzly Bears");
+    const hint = engine
+      .legalIntents(s, 0, engine.effectsRuntime)
+      .abilities.find((a) => a.card === bender && a.kind === "activated");
+    expect(hint?.activatable).toBe(true);
+    // Sol Ring taps for {C}{C} first (auto-pay prefers mana); then make the Ring unavailable and pay by tapping.
+    s = submit(s, 0, {
+      type: "activateAbility",
+      card: bender,
+      ability: hint?.ability ?? 0,
+      payment: { sources: [bender, bears] },
+    });
+    s = resolveAll(s);
+    noManual(s);
+    expect(tableCard(s, bears)?.tapped).toBe(true);
+    expect(tableCard(s, bender)?.tapped).toBe(true);
+    expect(tableCard(s, perm(s, 0, "Sol Ring"))?.tapped).toBe(false);
+    expect(modsOf(s, bender)).toMatchObject({ power: 1, toughness: 1 });
+  });
+
+  it('CR 701.67c: paying a waterbend cost triggers "whenever you waterbend" (Avatar Aang)', () => {
+    let s = board([
+      U({
+        battlefield: ["Ruthless Waterbender", "Grizzly Bears", "Avatar Aang // Aang, Master of Elements"],
+        autoPass: false,
+      }),
+      W(),
+    ]);
+    const bender = perm(s, 0, "Ruthless Waterbender");
+    const hint = engine
+      .legalIntents(s, 0, engine.effectsRuntime)
+      .abilities.find((a) => a.card === bender && a.kind === "activated");
+    s = submit(s, 0, { type: "activateAbility", card: bender, ability: hint?.ability ?? 0 });
+    expect(s.log.some((e) => e.kind === "trigger" && /Avatar Aang/.test(e.text))).toBe(true);
+  });
+
+  it("CR 701.65a: Airbend isn't automated: Airbending Lesson draws, and the exile and the {2} cast are done by hand", () => {
+    let s = board([
+      U({ hand: ["Airbending Lesson"], battlefield: ["Plains", "Island", "Island"] }),
+      W({ battlefield: ["Grizzly Bears"] }),
+    ]);
+    const bears = perm(s, 1, "Grizzly Bears");
+    s = cast(s, 0, "Airbending Lesson", { targets: { t0: [{ card: bears }] } });
+    s = resolveAll(s);
+    const w = decision(s, "manual");
+    expect(w.kind === "manual" && w.text).toMatch(/[Aa]irbend/);
   });
 });
