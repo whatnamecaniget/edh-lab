@@ -1722,7 +1722,7 @@ acceptance:
 
 ### T-195 Triggers fire for the wrong player (owner playtest bug)
 
-phase: P8b · priority: 1 · deps: T-172, T-182a · model: opus/high · status: todo
+phase: P8b · priority: 1 · deps: T-172, T-182a · model: opus/high · status: built (t/T-195 2b1f7317), independent review running
 paths: packages/core/src/engine/**, packages/core/src/rules/effects/**, packages/core/test/**, docs/rules/**
 goal: in a real game (the owner is seat 0, three bots in the other seats) (1) the table asked the owner to resolve by hand the triggers of the OPPONENTS' Suki and Katara every time the owner played a card: those are "you" triggers of the opponents (Suki, Courageous Rescuer: "Whenever another permanent you control leaves the battlefield during your turn, create a 1/1 Ally"; Katara, Waterbending Master: "Whenever you cast a spell during an opponent's turn, you get an experience counter"), they must not trigger on the owner's actions at all; (2) the owner's own Lotus Cobra ("Landfall: whenever a land you control enters, add one mana of any color") did NOT trigger when the owner played Arid Mesa (and should trigger again when the fetched land enters). So who "you" is, and whose permanents "you control" covers, is evaluated for the wrong player somewhere between the trigger event, the parsed trigger condition and the runtime. Find the root cause (systematic-debugging skill: reproduce first), fix it, and make the whole class impossible.
 acceptance:
