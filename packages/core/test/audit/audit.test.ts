@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { auditable, auditCard } from "../../src/audit/audit.ts";
-import { buildTapes, findCard, probes } from "../../src/audit/tapes.ts";
+import { buildTapes, findCard, probes, sagaTapes } from "../../src/audit/tapes.ts";
 import type { GameState, TriggerEvent, TriggerInstance } from "../../src/engine/index.ts";
 import { CARDS, card } from "./helpers.ts";
 
@@ -27,13 +27,13 @@ describe("audit tapes", () => {
     }
   });
 
-  it("CR 505.1: the engine raises an event for everything the drivers do, except the main phases beginning", () => {
+  it("CR 505.1: the engine raises an event for everything the drivers do, the main phases beginning included (T-197)", () => {
     const missing = new Set<string>();
     for (const t of TAPES)
       for (const e of t.events)
         if (e.calls.length === 0)
           missing.add(e.event.kind === "step" ? `step ${e.event.step}` : e.event.kind);
-    expect([...missing].sort()).toEqual(["step main1", "step main2"]);
+    expect([...missing].sort()).toEqual([]);
   });
 
   it("CR 305.1 + 701.23a: the fetch tape is the owner's line: Arid Mesa played, cracked, a Mountain enters", () => {
@@ -70,13 +70,14 @@ describe("audit classes (faulty runtimes)", () => {
     expect(wrong?.example.oracle).toBe("silent");
   });
 
-  it("CR 603.2: a trigger that never happens is a silent-wrong finding (Soul Warden), or no-event without an engine event", () => {
+  it("CR 603.2: a trigger that never happens is a silent-wrong finding (Soul Warden, Coalition Relic's main phase)", () => {
     const never = { triggersFor: () => [] };
     const warden = auditCard(card("Soul Warden"), TAPES, never);
     expect(warden.findings.map((f) => f.cls)).toEqual(["silent-wrong"]);
     expect(warden.findings[0]?.example.event).toMatch(/^enters creature/);
+    // T-197: the engine raises the main phases' beginning, so a main phase trigger left out is silent-wrong now.
     const relic = auditCard(card("Coalition Relic"), TAPES, never);
-    expect(relic.findings.map((f) => f.cls)).toEqual(["no-event"]);
+    expect(relic.findings.map((f) => f.cls)).toEqual(["silent-wrong"]);
   });
 });
 
@@ -107,6 +108,19 @@ describe("audit of the effects runtime", () => {
       expect(classes).not.toContain("fires-wrong");
       expect(classes).not.toContain("silent-wrong");
     }
+  });
+
+  it("CR 704.5s, 701.21a: the saga tape: a Saga the state-based check sacrifices triggers Mayhem Devil for every seat (T-197 review)", () => {
+    const sagas = sagaTapes(probes(CARDS));
+    expect(sagas).toHaveLength(16);
+    for (const t of sagas) {
+      expect(t.problems, `${t.actor}/${t.active}`).toEqual([]);
+      expect(t.unlabelled, `${t.actor}/${t.active}`).toEqual([]);
+    }
+    const r = auditCard(card("Mayhem Devil"), sagas);
+    expect(r.compared).toBeGreaterThan(0);
+    expect(r.unmatched).toBe(0);
+    expect(r.findings).toEqual([]);
   });
 
   it("CR 603.1: only permanents with a triggered paragraph are audited", () => {

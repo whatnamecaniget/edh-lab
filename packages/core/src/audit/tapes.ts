@@ -30,10 +30,17 @@ export const PROBE_NAMES = [
   "Nourish",
   "Darksteel Relic",
   "Soul Warden",
+  "History of Benalia",
 ] as const;
 
 /** The one probe with a triggered ability: it is on the battlefield only in the witness tape (statics.ts). */
 export const WITNESS = "Soul Warden";
+
+/**
+ * T-197 review: a Saga for the state-based sacrifice (CR 704.5s). It is on the battlefield only in the saga tape,
+ * put there past its last chapter, so its chapter abilities never trigger.
+ */
+export const SAGA = "History of Benalia";
 
 /** The placeholder a card under audit replaces: a permanent that sits on its seat's battlefield. */
 export const PLACEHOLDER = "Darksteel Relic";
@@ -144,6 +151,7 @@ function seatInput(p: Probes, n: number): GameSeatInput {
     SELF_PLACEHOLDER,
     SELF_PLACEHOLDER,
     WITNESS,
+    SAGA,
     "Mountain",
     "Mountain",
   ];
@@ -615,6 +623,48 @@ export function tapeDies(p: Probes, actor: number, active: number): Tape {
   return d.tape("dies", actor, active);
 }
 
+/**
+ * T-197 review: a Saga of the actor with as many lore counters as its last chapter: the next state-based check has
+ * its controller sacrifice it (CR 704.5s, 715.4, 701.21a), so "whenever a player sacrifices" can be told apart from
+ * "dies" for a sacrifice no cost or effect made.
+ */
+export function tapeSaga(p: Probes, actor: number, active: number): Tape {
+  const d = board(p, active);
+  d.begin("Saga sacrificed");
+  const saga = d.card(actor, "library", SAGA);
+  if (!saga) {
+    d.problems.push(`saga: ${SAGA} not in seat ${actor}'s library`);
+    return d.tape("saga", actor, active);
+  }
+  // Scenario set-up, not a game action: the Saga is put onto the battlefield with three lore counters.
+  const players = d.state.table.players.map((pl, seat) =>
+    seat !== actor
+      ? pl
+      : {
+          ...pl,
+          zones: {
+            ...pl.zones,
+            library: pl.zones.library.filter((c) => c.id !== saga.id),
+            battlefield: [...pl.zones.battlefield, { ...saga, counters: { ...saga.counters, lore: 3 } }],
+          },
+        },
+  );
+  d.state = {
+    ...d.state,
+    table: { ...d.state.table, players },
+    permanents: {
+      ...d.state.permanents,
+      [String(saga.id)]: { controller: actor, since: -1, face: 0, damage: 0, deathtouched: false },
+    },
+  };
+  d.submit(actor, { type: "setAutoPass", on: false });
+  d.saw(
+    { kind: "leaves", object: obj(p, SAGA, actor), to: "graveyard", sacrificed: true },
+    (e) => e.kind === "leaves" && e.lki?.face.name === SAGA && e.lki.owner === actor,
+  );
+  return d.tape("saga", actor, active);
+}
+
 const awaiting = (s: GameState): string | undefined => (s.turn?.awaiting as { kind?: string } | null)?.kind;
 
 /**
@@ -703,7 +753,10 @@ export function tapeCombat(p: Probes, active: number, defender: number, blocked:
     const next = (active + 1) % 4;
     d.begin("end of turn");
     d.passUntil((s) => s.turn?.turn.active === `p${next}` && s.turn.turn.step === "main", 80);
-    d.saw({ kind: "step", step: "main2" }, () => false);
+    d.saw(
+      { kind: "step", step: "main2" },
+      (e) => e.kind === "step" && e.step === "main2" && e.active === active,
+    );
     d.saw({ kind: "step", step: "end" }, (e) => e.kind === "step" && e.step === "end" && e.active === active);
     d.active = next;
     d.saw(
@@ -712,7 +765,10 @@ export function tapeCombat(p: Probes, active: number, defender: number, blocked:
     );
     d.saw({ kind: "step", step: "draw" }, (e) => e.kind === "step" && e.step === "draw" && e.active === next);
     d.saw({ kind: "draw", player: next, drawStep: true }, (e) => e.kind === "draw" && e.player === next);
-    d.saw({ kind: "step", step: "main1" }, () => false);
+    d.saw(
+      { kind: "step", step: "main1" },
+      (e) => e.kind === "step" && e.step === "main1" && e.active === next,
+    );
   }
   return { ...d.tape(blocked ? "combat-blocked" : "combat", active, active), defender } as Tape;
 }
@@ -811,6 +867,16 @@ export function buildTapes(p: Probes): Tape[] {
 }
 
 /**
+ * T-197 review: the saga tapes, every acting and active seat. Not in buildTapes yet: with them the card audit finds
+ * the open silent-wrong class "a noncreature permanent is put into a graveyard from the battlefield" on 8 more cards
+ * (Starfield Mystic, Femeref Enchantress …; engine-gaps.md); add them once that class is fixed. audit.test.ts holds
+ * the sacrifice triggers (Mayhem Devil) to the oracle on them.
+ */
+export function sagaTapes(p: Probes): Tape[] {
+  return SEATS.flatMap((a) => SEATS.map((o) => tapeSaga(p, o, a)));
+}
+
+/**
  * Plays one tape again as a whole game with the real card on its seat's battlefield from the start: through
  * engine.submit with the effects runtime, bots in every seat but the human's, their manual windows carried out as
  * at the table. Null for the tapes in which the card itself is cast or attacks (its cost and type vary).
@@ -839,15 +905,17 @@ export function playOut(
             ? tapeCreature(p, at.actor, at.active)
             : at.tape === "dies"
               ? tapeDies(p, at.actor, at.active)
-              : at.tape === "land"
-                ? tapeLand(p, at.active)
-                : at.tape === "fetch"
-                  ? tapeFetch(p, at.active)
-                  : at.tape === "combat"
-                    ? tapeCombat(p, at.active, d, false)
-                    : at.tape === "combat-blocked"
-                      ? tapeCombat(p, at.active, d, true)
-                      : null;
+              : at.tape === "saga"
+                ? tapeSaga(p, at.actor, at.active)
+                : at.tape === "land"
+                  ? tapeLand(p, at.active)
+                  : at.tape === "fetch"
+                    ? tapeFetch(p, at.active)
+                    : at.tape === "combat"
+                      ? tapeCombat(p, at.active, d, false)
+                      : at.tape === "combat-blocked"
+                        ? tapeCombat(p, at.active, d, true)
+                        : null;
     return tape?.playout ?? null;
   } catch (e) {
     return { human, triggers: 0, reminders: 0, windows: [], byHand: [], problems: [String(e)] };

@@ -328,12 +328,13 @@ export function applyEntering(
     }
     const total = n > 0 ? n * f.factor + f.plus : 0;
     if (total <= 0) continue;
+    // The table action raises the counters event (CR 122.6; 122.6a: the controller puts them); T-197: it was also
+    // fired here a second time.
     tbl(c, { type: "counter", target: { card: id }, kind: r.counter, delta: total }, controller);
     emit(c, "enters", `${name} enters with ${total} ${r.counter} counter${total === 1 ? "" : "s"}.`, {
       seat: controller,
       cr: "614.1c",
     });
-    fireTriggers(c, { kind: "counters", card: id, counter: r.counter, amount: total });
   }
   if (manual.length > 0) out.push(manualDraft(c, id, controller, manual.join(" ")));
   // The caller fires the "enters" event unless a prompt holds it back.

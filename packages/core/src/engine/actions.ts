@@ -209,7 +209,8 @@ function carryOut(
   // The tapped permanents as they were tapped, for a source a cost also sacrificed (Treasure; T-182a).
   const asTapped = new Map(live.map((id) => [id, locate(c.g.table, id)?.card]));
   const sac = plan.sacrificed.map(Number).filter((id) => locate(c.g.table, id)?.zone === "battlefield");
-  if (sac.length > 0) tbl(c, { type: "move", cards: sac, to: { zone: "graveyard" } }, seat);
+  if (sac.length > 0)
+    tbl(c, { type: "move", cards: sac, to: { zone: "graveyard" } }, seat, { sacrifice: true });
   const lose = plan.life + plan.damage;
   if (lose > 0) {
     tbl(c, { type: "life", player: seat, delta: -lose }, seat);
@@ -1402,7 +1403,7 @@ export function activateAbility(c: Ctx, seat: number, intent: ActivateIntent): v
   if (/(?:^|,\s*)waterbend \{/i.test(a.cost))
     fireTriggers(c, { kind: "bend", player: seat, bend: "waterbend" });
   if (cost.sacrificeSelf && locate(c.g.table, id)?.zone === "battlefield")
-    tbl(c, { type: "move", cards: [id], to: { zone: "graveyard" } }, seat);
+    tbl(c, { type: "move", cards: [id], to: { zone: "graveyard" } }, seat, { sacrifice: true });
   const detail: StackDetail = {
     id: sid,
     kind: "ability",
@@ -1561,7 +1562,7 @@ function activateMana(c: Ctx, seat: number, card: TableCard, a: Ability, intent:
   set(c, { pools: c.g.pools.map((p, i) => (i === seat ? added : p)) });
   const asTapped = locate(c.g.table, card.id)?.card;
   if (m.sacrificeSelf && locate(c.g.table, card.id)?.zone === "battlefield")
-    tbl(c, { type: "move", cards: [card.id], to: { zone: "graveyard" } }, seat);
+    tbl(c, { type: "move", cards: [card.id], to: { zone: "graveyard" } }, seat, { sacrifice: true });
   reconcile(c);
   emit(
     c,

@@ -307,6 +307,90 @@ describe("triggered abilities", () => {
     ).toMatchObject({ kind: "Cast", filter: { subtypes: ["Vampire"], other: true } });
   });
 
+  it("CR 601.2a (T-197): 'cast … from your hand / graveyard / library' records the zone apart from the filter", () => {
+    const t = (text: string) => (only(text, "Creature — Human Wizard") as { trigger: unknown }).trigger;
+    expect(t("Whenever you cast an instant or sorcery spell from your hand, draw a card.")).toMatchObject({
+      kind: "Cast",
+      caster: "you",
+      from: "hand",
+      filter: { anyTypes: ["Instant", "Sorcery"] },
+    });
+    expect(
+      t("Whenever a player casts an instant or sorcery spell from their hand, draw a card."),
+    ).toMatchObject({
+      kind: "Cast",
+      caster: "any",
+      from: "hand",
+    });
+    expect(t("Whenever you cast a Dragon creature spell from your graveyard, draw a card.")).toMatchObject({
+      kind: "Cast",
+      from: "graveyard",
+      filter: { subtypes: ["Dragon"] },
+    });
+    expect(t("Whenever you cast a creature spell from your library, draw a card.")).toMatchObject({
+      kind: "Cast",
+      from: "library",
+    });
+    expect(
+      t(
+        "Whenever you cast an instant or sorcery spell with mana value 5 or greater from your hand, draw a card.",
+      ),
+    ).toMatchObject({ kind: "Cast", from: "hand" });
+  });
+
+  it("CR 122.6a (T-197): 'you put … counters on …' is read with the player who puts them; a comma list stays one condition", () => {
+    const t = (text: string, name = "Test Card") =>
+      (only(text, "Creature — Human Wizard", name) as { trigger: unknown }).trigger;
+    expect(
+      t(
+        "Whenever you put one or more +1/+1 counters on a creature you control, you may draw that many cards.",
+      ),
+    ).toMatchObject({ kind: "CountersPut", counter: "+1/+1", by: "you", subject: { kind: "Filter" } });
+    expect(
+      t("Whenever you put one or more counters on a creature you don't control, draw a card."),
+    ).toMatchObject({
+      kind: "CountersPut",
+      by: "you",
+    });
+    // CR 205.3: "a Goblin, Orc, or Army you control" is one subject, not "a Goblin" and an effect "Orc, or Army …"
+    expect(
+      t(
+        "Whenever you put one or more counters on a Goblin, Orc, or Army you control, The Great Goblin deals 2 damage to target opponent.",
+        "The Great Goblin",
+      ),
+    ).toMatchObject({
+      kind: "CountersPut",
+      subject: { kind: "Filter", filter: { subtypes: ["Goblin", "Orc", "Army"], controller: "you" } },
+    });
+    // An unread list keeps all its items for the reminder's words.
+    expect(t("Whenever you cast an instant, sorcery, or Wizard spell, you may draw a card.")).toEqual({
+      kind: "Manual",
+      text: "Whenever you cast an instant, sorcery, or Wizard spell",
+    });
+  });
+
+  it("CR 603.10a (T-197): 'one or more [creature] cards leave your graveyard'", () => {
+    const t = (text: string) => (only(text, "Artifact") as { trigger: unknown }).trigger;
+    expect(t("Whenever one or more cards leave your graveyard, you gain 1 life.")).toEqual({
+      kind: "LeavesGraveyard",
+      whose: "you",
+      oneOrMore: true,
+    });
+    expect(t("Whenever an instant or sorcery card leaves your graveyard, you gain 1 life.")).toMatchObject({
+      kind: "LeavesGraveyard",
+      whose: "you",
+      oneOrMore: false,
+      filter: { anyTypes: ["Instant", "Sorcery"] },
+    });
+    expect(
+      t("Whenever one or more artifact and/or creature cards leave your graveyard, you gain 1 life."),
+    ).toMatchObject({
+      kind: "LeavesGraveyard",
+      oneOrMore: true,
+      filter: { anyTypes: ["Artifact", "Creature"] },
+    });
+  });
+
   it("CR 508.3d, 508.3e, 506.5 (T-183b): who attacks, whom, with how many, alone, battalion", () => {
     const t = (text: string) => (only(text, "Creature — Cat") as { trigger: unknown }).trigger;
     expect(t("Whenever you attack a player, create a Lander token.")).toEqual({

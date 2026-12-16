@@ -127,6 +127,11 @@ export interface TblOptions {
   readonly entering?: boolean;
   /** Cards moved from a hand to the graveyard are discarded (CR 701.9a): cleanup, manual windows. */
   readonly discard?: boolean;
+  /**
+   * T-197: permanents moved off the battlefield are sacrificed (CR 701.21a): costs, evoke; a list: only these
+   * (the Sagas among the state-based actions' moves, CR 704.5s).
+   */
+  readonly sacrifice?: boolean | readonly number[];
 }
 
 /** Runs a T-141 action as the engine (`allowed`); a refusal is an engine bug. */
@@ -134,14 +139,28 @@ export function tbl(c: Ctx, action: TableAction, actor: number, opts: TblOptions
   markLoyalty(c, action);
   const leaving = leavingBattlefield(c.g, action);
   const events = tableEvents(c.g, action, actor, opts);
-  const nextId = c.g.table.nextId;
   const r = apply(c.g.table, action, actor, { allowed: true });
   if (!r.ok) throw new EngineBug(`table refused ${action.type}: ${r.error}`);
   c.g = { ...c.g, table: r.state };
   c.tableEntries++;
   if (leaving.length > 0 && action.type === "move")
-    firedLeaving(c, leaving, moveTo(action) ?? "graveyard", nextId);
+    firedLeaving(c, leaving, moveTo(action) ?? "graveyard", opts.sacrifice ?? false);
   for (const e of events) fireTriggers(c, e);
+}
+
+/**
+ * T-197: cards a move takes out of a graveyard, one event per graveyard (CR 603.2: "Whenever one or more cards leave
+ * your graveyard"), the cards as they were there (CR 603.10a).
+ */
+export function graveyardLeaves(
+  moved: readonly { readonly card: TableCard; readonly from: TableZone; readonly seat: number }[],
+  to: TableZone | null,
+): TriggerEvent[] {
+  if (to === null || to === "graveyard") return [];
+  const bySeat = new Map<number, TableCard[]>();
+  for (const m of moved)
+    if (m.from === "graveyard") bySeat.set(m.seat, [...(bySeat.get(m.seat) ?? []), m.card]);
+  return [...bySeat].map(([player, cards]) => ({ kind: "graveyardLeaves" as const, player, cards }));
 }
 
 /** Engine pseudo-counters: marked damage and deathtouch by hand (folded into the engine's record). */
@@ -175,19 +194,33 @@ function tableEvents(
       if (typeof t?.card !== "number" || !(action.delta > 0) || !counter || PSEUDO_COUNTERS.has(counter))
         return [];
       if (locate(g.table, t.card)?.zone !== "battlefield") return [];
-      return [{ kind: "counters", card: t.card, counter, amount: action.delta }];
+      // T-197: the engine's actor put them; by hand, who did is unknown (CR 122.6a).
+      return [
+        {
+          kind: "counters",
+          card: t.card,
+          counter,
+          amount: action.delta,
+          ...(opts.byHand ? {} : { player: actor }),
+        },
+      ];
     }
     case "move": {
-      if (!opts.discard || moveTo(action) !== "graveyard") return [];
+      const moved = movedCards(g, action);
+      const left = graveyardLeaves(moved, moveTo(action));
+      if (!opts.discard || moveTo(action) !== "graveyard") return left;
       const bySeat = new Map<number, number[]>();
-      for (const m of movedCards(g, action))
+      for (const m of moved)
         if (m.from === "hand" && m.newId > 0) bySeat.set(m.seat, [...(bySeat.get(m.seat) ?? []), m.newId]);
-      return [...bySeat].map(([player, cards]) => ({
-        kind: "discard" as const,
-        player,
-        cards,
-        ...(opts.byHand ? { byHand: true } : {}),
-      }));
+      return [
+        ...[...bySeat].map(([player, cards]) => ({
+          kind: "discard" as const,
+          player,
+          cards,
+          ...(opts.byHand ? { byHand: true } : {}),
+        })),
+        ...left,
+      ];
     }
     case "look": {
       if (!opts.byHand || action.count !== "all") return [];
@@ -221,7 +254,6 @@ export function triggersAround(c: Ctx, action: TableAction): () => void {
       return cards.length > 0 ? [{ ...e, cards }] : [];
     },
   );
-  const nextId = c.g.table.nextId;
   const before = new Set(battlefield(c.g.table).map((card) => card.id));
   return () => {
     for (const e of events) {
@@ -234,7 +266,8 @@ export function triggersAround(c: Ctx, action: TableAction): () => void {
       fireTriggers(c, e);
     }
     if (action.type !== "move") return;
-    if (leaving.length > 0) firedLeaving(c, leaving, action.to.zone, nextId);
+    // By hand: the engine can't tell whether the player sacrificed it (T-197: `sacrificed` left out).
+    if (leaving.length > 0) firedLeaving(c, leaving, action.to.zone, undefined);
     if (action.to.zone !== "battlefield" || !c.g.turn || c.g.ruleMode === "off") return;
     for (const card of battlefield(c.g.table)) {
       if (before.has(card.id)) continue;
@@ -340,10 +373,18 @@ function rememberLeaving(c: Ctx, cards: readonly TableCard[]): void {
   set(c, { lastKnown: kept });
 }
 
-function firedLeaving(c: Ctx, leaving: readonly Leaving[], to: TableZone, _firstId: number): void {
+function firedLeaving(
+  c: Ctx,
+  leaving: readonly Leaving[],
+  to: TableZone,
+  sacrificed: boolean | readonly number[] | undefined,
+): void {
   const batch = leaving.map((l) => l.card);
   rememberLeaving(c, batch);
   for (const { card, newId, creature, animations, attached } of leaving) {
+    const sac = Array.isArray(sacrificed)
+      ? sacrificed.includes(card.id)
+      : (sacrificed as boolean | undefined);
     fireTriggers(c, {
       kind: "leaves",
       card: newId,
@@ -351,6 +392,7 @@ function firedLeaving(c: Ctx, leaving: readonly Leaving[], to: TableZone, _first
       oracleId: card.face.oracleId,
       to,
       dies: to === "graveyard" && creature,
+      ...(sac !== undefined ? { sacrificed: sac } : {}),
       lki: card,
       batch,
       attached,

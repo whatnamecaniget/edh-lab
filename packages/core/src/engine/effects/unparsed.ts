@@ -18,13 +18,21 @@
  * silenced only when every clause is shown not to match; a clause that may match, or one that can't be read,
  * keeps it.
  */
+import {
+  ARTIFACT_TYPES,
+  CREATURE_TYPES,
+  ENCHANTMENT_TYPES,
+  LAND_TYPES,
+  PLANESWALKER_TYPES,
+  SPELL_TYPES as SPELL_SUBTYPES,
+} from "../../rules/effects/subtypes.ts";
 import type { TriggerEvent } from "../runtime.ts";
 
 type Kind = TriggerEvent["kind"];
 
 /** The parts of an event the words are matched against (a TriggerEvent is one). */
 export type EventShape =
-  | { readonly kind: "leaves"; readonly dies: boolean }
+  | { readonly kind: "leaves"; readonly dies: boolean; readonly sacrificed?: boolean; readonly to?: string }
   | { readonly kind: "life"; readonly delta: number }
   | { readonly kind: "step"; readonly step: string }
   | { readonly kind: "tap"; readonly tapped: boolean }
@@ -68,7 +76,12 @@ export function manualMatch(event: EventShape, text: string): boolean {
     case "enters":
       return /\benters?\b/.test(t);
     case "leaves":
-      return /leaves the battlefield/.test(t) || (event.dies && /\bdies\b/.test(t));
+      return (
+        /leaves the battlefield/.test(t) ||
+        (event.dies && /\bdies\b/.test(t)) ||
+        // T-197: "dies or is put into exile" (Kaya's Ghostform): a permanent exiled from the battlefield.
+        (event.to === "exile" && /\b(?:is|are) put into exile\b|\b(?:is|are) exiled\b/.test(t))
+      );
     case "attacks":
       return /\battacks?\b/.test(t);
     case "combatDamage":
@@ -77,7 +90,9 @@ export function manualMatch(event: EventShape, text: string): boolean {
       const words: Record<string, RegExp> = {
         upkeep: /upkeep/,
         draw: /draw step/,
+        main1: /(?:first|precombat) main phase/,
         beginCombat: /beginning of combat/,
+        main2: /(?:second|postcombat) main phase/,
         end: /end step/,
       };
       return /at the beginning of/.test(t) && (words[event.step]?.test(t) ?? false);
@@ -99,9 +114,14 @@ export function manualMatch(event: EventShape, text: string): boolean {
     case "tappedForMana":
       return /\bfor mana\b/.test(t);
     case "counters":
-      return /counters? (?:is|are) put\b/.test(t);
+      // T-197: "you put one or more counters on …" (the player who put them, CR 122.6a).
+      return /counters? (?:is|are) put\b|\bputs? (?:one or more |a |an )?(?:\S+ )?counters? on\b/.test(t);
     case "classLevel":
       return /becomes level\b/.test(t);
+    case "graveyardLeaves":
+      return /\bleaves? (?:your|a|an opponent's|their|a player's|one or more graveyards|that player's) graveyards?\b/.test(
+        t,
+      );
     case "bend":
       return new RegExp(`\\b${event.bend}s?\\b`).test(t);
   }
@@ -165,6 +185,7 @@ const ABOUT: Readonly<Record<Kind, RegExp>> = {
   tappedForMana: /\bmana\b|\btap/,
   counters: /\bcounter/,
   classLevel: /\blevel\b/,
+  graveyardLeaves: /\bgraveyard/,
   bend: /\b(?:earth|water|air)bend/,
 };
 
@@ -243,6 +264,7 @@ const ACTS: Partial<Readonly<Record<Kind, RegExp>>> = {
   enters: /^plays?$/,
   attacks: /^attacks?$/,
   tappedForMana: /^taps?$/,
+  counters: /^puts?$/,
 };
 
 /** The verb whose subject is the event's object. */
@@ -386,6 +408,51 @@ function typesOf(phrase: string): string[] | null {
   return words.length > 0 && words.every((w) => CARD_TYPES.has(w)) ? words : null;
 }
 
+/** Words of a type line (CR 205): card types, supertypes and every subtype, lower case. */
+const TYPE_WORDS: ReadonlySet<string> = new Set(
+  [
+    [
+      "artifact",
+      "battle",
+      "creature",
+      "enchantment",
+      "instant",
+      "kindred",
+      "land",
+      "planeswalker",
+      "sorcery",
+    ],
+    ["legendary", "basic", "snow", "world"],
+    ...[
+      ARTIFACT_TYPES,
+      ENCHANTMENT_TYPES,
+      LAND_TYPES,
+      PLANESWALKER_TYPES,
+      SPELL_SUBTYPES,
+      CREATURE_TYPES,
+    ].map((s) => [...s]),
+  ]
+    .flat()
+    .map((w) => w.toLowerCase()),
+);
+
+/**
+ * "casts a creature spell" / "an instant, sorcery, or Wizard spell" / "a noncreature spell": false when the spell is
+ * shown not to fit; true when it fits or the words say more than type-line words ("a multicolored …", "historic").
+ */
+function spellTypesFit(c: string, types: readonly string[]): boolean {
+  const m = /\bcasts? (?:a|an|another) ([a-z ,]+?) spells?\b/.exec(c);
+  if (!m) return true;
+  const alternatives = (m[1] as string).split(/,? or |, /).map((w) => w.trim());
+  const read = alternatives.map((w) => {
+    const not = /^non-?([a-z]+)$/.exec(w);
+    const type = not ? (not[1] as string) : w;
+    return TYPE_WORDS.has(type) ? { type, not: not !== null } : null;
+  });
+  if (read.some((r) => r === null)) return true;
+  return read.some((r) => r !== null && types.includes(r.type) !== r.not);
+}
+
 /** False only when the clause is shown not to match the event. */
 function clausePossible(clause: string, f: EventFacts): boolean {
   const kind = f.event.kind;
@@ -409,6 +476,11 @@ function clausePossible(clause: string, f: EventFacts): boolean {
   // Two predicates for this event ("you sacrifice a permanent or a creature dies"): no single subject.
   const verbs = EVENT_VERBS[kind];
   if (verbs && !onePredicate(c, verbs)) return true;
+  // T-197, CR 701.21a: "sacrifices" is the only verb for leaving, and the engine knows nothing was sacrificed.
+  if (f.event.kind === "leaves" && f.event.sacrificed === false && verbs) {
+    const said = [...c.matchAll(verbs)].map((m) => m[0]);
+    if (said.length > 0 && said.every((v) => /^sacrifices?$/.test(v))) return false;
+  }
   // Who acts: "you cast", "an opponent draws", "you attack", "you sacrifice" … (the player right before the verb).
   const act = ACTS[kind];
   if (act && f.actorIsYou !== null)
@@ -418,6 +490,9 @@ function clausePossible(clause: string, f: EventFacts): boolean {
       if (act.test(verb) && who !== "any" && (who === "you") !== f.actorIsYou) return false;
       break;
     }
+  // T-197: "you cast an instant or sorcery spell …" (Gale, Forum Necroscribe): the spell's card types (CR 601.2,
+  // 205.2a); only alternatives that are one card type each, or "non" and one (CR 205.4b), are read.
+  if (kind === "cast" && f.object && !spellTypesFit(c, f.object.types)) return false;
   // "Whenever you tap a creature for mana" (Badgermole Cub): not a land. The engine applies no type-changing
   // effects (earthbend is resolved by hand), so a land with counters on it may be a creature: kept.
   if (kind === "tappedForMana" && f.object) {

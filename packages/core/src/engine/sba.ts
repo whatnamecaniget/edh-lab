@@ -226,11 +226,16 @@ export function checkSba(c: Ctx): boolean {
 /** Carries out the SBA module's events on the table; losses go through the engine's leaving procedure. */
 function perform(c: Ctx, events: readonly sba.SbaEvent[]): void {
   const toGraveyard: number[] = [];
+  /** CR 704.5s, 715.4: the Saga's controller sacrifices it (CR 701.21a): its leaves event says so. */
+  const sacrificed: number[] = [];
   const losers: { seat: number; reason: LeftInfo["reason"]; cr: string }[] = [];
   for (const e of events) {
     if (e.type === "zone-change" && e.from === "battlefield" && e.to === "graveyard") {
       const id = Number(e.object);
-      if (locate(c.g.table, id)?.zone === "battlefield") toGraveyard.push(id);
+      if (locate(c.g.table, id)?.zone === "battlefield") {
+        toGraveyard.push(id);
+        if (e.rule === "704.5s") sacrificed.push(id);
+      }
       emit(c, e.dies ? "dies" : "graveyard", `${e.name || "A permanent"} is put into the graveyard.`, {
         cr: e.rule,
       });
@@ -266,7 +271,9 @@ function perform(c: Ctx, events: readonly sba.SbaEvent[]): void {
       losers.push({ seat: seatOf(e.player), reason, cr: e.rules[0] ?? "704.5a" });
     }
   }
-  if (toGraveyard.length > 0) tbl(c, { type: "move", cards: toGraveyard, to: { zone: "graveyard" } }, 0);
+  // One move: they leave at the same time (CR 704.3), the Sagas among them sacrificed.
+  if (toGraveyard.length > 0)
+    tbl(c, { type: "move", cards: toGraveyard, to: { zone: "graveyard" } }, 0, { sacrifice: sacrificed });
   const turnNo = c.g.turn?.turn.number ?? 0;
   // CR 704.3: they lose at the same time; with nobody left it is a draw (CR 104.4a).
   if (c.g.phase === "playing")

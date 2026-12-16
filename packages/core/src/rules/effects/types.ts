@@ -663,8 +663,11 @@ export type Trigger =
       readonly orCopy?: boolean;
       /** "their first/second … spell each turn": only the Nth such spell that player casts in a turn. */
       readonly nth?: number;
-      /** "a spell from exile" / "from anywhere other than your hand": the zone it was cast from (CR 601.2a). */
-      readonly from?: "exile" | "notHand";
+      /**
+       * "a spell from exile" / "from anywhere other than your hand" / T-197 "… from your hand / graveyard / library":
+       * the zone it was cast from (CR 601.2a).
+       */
+      readonly from?: "exile" | "notHand" | "hand" | "graveyard" | "library";
     }
   | { readonly kind: "Draws"; readonly player: "you" | "opponent" | "any"; readonly nth?: number }
   /** `filter`: "discards a creature card". */
@@ -701,7 +704,23 @@ export type Trigger =
   | { readonly kind: "LosesLife"; readonly player: "you" | "opponent" | "any" }
   | { readonly kind: "Sacrificed"; readonly subject: TriggerSubject }
   | { readonly kind: "BecomesTarget"; readonly subject: TriggerSubject }
-  | { readonly kind: "CountersPut"; readonly subject: TriggerSubject; readonly counter?: string }
+  | {
+      readonly kind: "CountersPut";
+      readonly subject: TriggerSubject;
+      readonly counter?: string;
+      /** T-197: "Whenever you put … counters on …" (Terrasymbiosis): only the counters this player puts (CR 122.6a). */
+      readonly by?: "you";
+    }
+  /**
+   * T-197: "Whenever one or more [creature] cards leave your graveyard" (CR 603.2, 603.10a): once per event with
+   * "one or more", else once per card that fits.
+   */
+  | {
+      readonly kind: "LeavesGraveyard";
+      readonly whose: "you" | "opponent" | "any";
+      readonly filter?: Filter;
+      readonly oneOrMore: boolean;
+    }
   /** Saga chapter abilities (CR 715.2). */
   | { readonly kind: "Chapter"; readonly chapters: readonly number[] }
   /** "Whenever ~ enters or attacks": any of these events. */

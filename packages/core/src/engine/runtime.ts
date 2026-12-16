@@ -116,6 +116,12 @@ export type TriggerEvent =
       readonly oracleId: string;
       readonly to: string;
       readonly dies: boolean;
+      /**
+       * T-197: it was sacrificed (CR 701.21a): true when the engine or the effects runtime sacrificed it (a cost, an
+       * effect, evoke), false when it left otherwise (destroyed, lethal damage, the legend rule, exiled …); absent
+       * when a player moved it by hand in a manual window (it may have been a sacrifice).
+       */
+      readonly sacrificed?: boolean;
       /** The card as it last existed on the battlefield (CR 603.10a look-back; T-172). */
       readonly lki?: TableCard;
       /** Every permanent that left in the same event, this one included (CR 603.10a; T-172). */
@@ -145,7 +151,8 @@ export type TriggerEvent =
     }
   | {
       readonly kind: "step";
-      readonly step: "upkeep" | "draw" | "beginCombat" | "end";
+      /** T-197: "main1" / "main2" are the beginnings of the precombat and postcombat main phases (CR 505.1a). */
+      readonly step: "upkeep" | "draw" | "main1" | "beginCombat" | "main2" | "end";
       readonly active: number;
     }
   | { readonly kind: "cast"; readonly stack: string; readonly card: number; readonly controller: number }
@@ -185,12 +192,27 @@ export type TriggerEvent =
       readonly lki?: TableCard;
     }
   /** Counters were put on a permanent, entering with them included (CR 122.6; T-182a). */
-  | { readonly kind: "counters"; readonly card: number; readonly counter: string; readonly amount: number }
+  | {
+      readonly kind: "counters";
+      readonly card: number;
+      readonly counter: string;
+      readonly amount: number;
+      /**
+       * T-197: the player who put them (CR 122.6a: a permanent entering with counters: its controller; an effect: its
+       * controller). Absent when they were put by hand in a manual window.
+       */
+      readonly player?: number;
+    }
   /**
    * T-193: a player earthbended (CR 701.66b: as the delayed trigger is created), waterbended (701.67c: paid a
    * waterbend cost) or airbended (701.65b).
    */
   | { readonly kind: "bend"; readonly player: number; readonly bend: "earthbend" | "waterbend" | "airbend" }
+  /**
+   * T-197: cards left a player's graveyard (CR 603.2, 603.10a: "Whenever one or more cards leave your graveyard"):
+   * `player` owns the graveyard, `cards` as they were in it.
+   */
+  | { readonly kind: "graveyardLeaves"; readonly player: number; readonly cards: readonly TableCard[] }
   /** A Class's level became `level` (CR 717.2a; T-182a). */
   | {
       readonly kind: "classLevel";

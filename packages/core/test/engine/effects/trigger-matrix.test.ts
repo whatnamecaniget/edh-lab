@@ -235,11 +235,17 @@ const TEMPLATES: readonly Template[] = [
     manual: true,
     expect: (w) => check(w.e === w.s),
   },
+  // T-197: the zone a spell was cast from is read (CR 601.2a): the matrix casts Opt from the hand, so "from your
+  // graveyard" never triggers and never reminds; "from your hand" triggers by itself.
   {
     text: "Whenever you cast a spell from your graveyard during an opponent's turn, you gain 1 life.",
     on: "cast",
-    manual: true,
-    expect: (w) => check(w.e === w.s && w.a !== w.s),
+    expect: () => 0,
+  },
+  {
+    text: "Whenever you cast a spell from your hand during an opponent's turn, you gain 1 life.",
+    on: "cast",
+    expect: (w) => yes(w.e === w.s && w.a !== w.s),
   },
   {
     text: "Whenever an opponent casts a spell that targets you during your turn, you gain 1 life.",

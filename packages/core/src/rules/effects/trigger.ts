@@ -87,6 +87,11 @@ function parseAt(cond: string, ctx: ParseCtx): Trigger | null {
   }
   if (/^the beginning of (?:each of )?your (?:postcombat|second) main phases?$/.test(cond))
     return { kind: "Step", step: "PostcombatMain", whose: "you" };
+  // T-197: Belbe, Corrupted Observer ("each postcombat main phase": every player's, CR 505.1a).
+  if (/^the beginning of (?:each|each player's) (?:postcombat|second) main phase$/.test(cond)) {
+    ctx.player = { kind: "TriggerPlayer" };
+    return { kind: "Step", step: "PostcombatMain", whose: "each" };
+  }
   if (/^the beginning of combat on your turn$/.test(cond))
     return { kind: "Step", step: "BeginningOfCombat", whose: "you" };
   if (/^the beginning of each combat$/.test(cond))
@@ -341,17 +346,21 @@ function parseWhen(raw: string, ctx: ParseCtx): Trigger | null {
     if (attack !== null) return attack;
   }
   m = /^(you|an opponent|a player) (casts?|cast or copy) (a|an|another) (.+)$/.exec(cond);
-  // "a spell from your graveyard": the filter can't say where a spell was cast from; left to players (T-195).
-  if (m && /\bfrom\b/.test(m[4] as string)) m = null;
+  // T-197: "… spell from your hand / graveyard / library": the zone it was cast from (CR 601.2a), kept apart from
+  // the filter (which can't say where a spell came from).
+  const zone = m ? /^(.+?) from (?:your|their) (hand|graveyard|library)$/.exec(m[4] as string) : null;
+  const spellText = zone ? (zone[1] as string) : (m?.[4] ?? "");
+  if (m && /\bfrom\b/.test(spellText)) m = null;
   if (m) {
     const caster = who(m[1] as string);
-    const parsed = parseFilter(m[4] as string, "stack");
+    const parsed = parseFilter(spellText, "stack");
     // T-183b: "another Vampire spell" (Edgar Markov's eminence): not this card being cast (CR 109.2)
     const f = parsed && m[3] === "another" ? { ...parsed, other: true } : parsed;
     if (caster !== null && f !== null && f.zone === "stack") {
       ctx.it = { kind: "TriggerObject" };
       if (caster !== "you") ctx.player = { kind: "TriggerPlayer" };
-      const base = { kind: "Cast" as const, caster, filter: f, self: false };
+      const from = zone?.[2] as "hand" | "graveyard" | "library" | undefined;
+      const base = { kind: "Cast" as const, caster, filter: f, self: false, ...(from ? { from } : {}) };
       return m[2] === "cast or copy" ? { ...base, orCopy: true } : base;
     }
   }
@@ -416,6 +425,27 @@ function parseWhen(raw: string, ctx: ParseCtx): Trigger | null {
   if (m) {
     const subj = subject(m[2] as string, ctx);
     if (subj !== null) return { kind: "CountersPut", subject: subj, counter: m[1] as string };
+  }
+  // T-197: "Whenever one or more [creature] cards leave your graveyard" (Ark of Hunger, Murktide Regent; CR 603.10a).
+  m = /^(one or more|a|an) (?:(.+?) )?cards? leaves? (your|an opponent's|a player's|a) graveyard$/.exec(cond);
+  if (m) {
+    const kind = m[2] === undefined ? null : parseFilter(`${m[2]} card`, "graveyard");
+    if (m[2] === undefined || kind !== null) {
+      const w = m[3] as string;
+      return {
+        kind: "LeavesGraveyard",
+        whose: w === "your" ? "you" : w === "an opponent's" ? "opponent" : "any",
+        ...(kind ? { filter: kind } : {}),
+        oneOrMore: m[1] === "one or more",
+      };
+    }
+  }
+  // T-197: "Whenever you put one or more +1/+1 counters on a creature you control" (Terrasymbiosis, CR 122.6a).
+  m = /^you put (?:one or more |a |an )?(?:(\+1\/\+1|-1\/-1|[a-z]+) )?counters? on (.+)$/.exec(cond);
+  if (m) {
+    const subj = subject(m[2] as string, ctx);
+    if (subj !== null)
+      return { kind: "CountersPut", subject: subj, ...(m[1] ? { counter: m[1] } : {}), by: "you" };
   }
   return null;
 }

@@ -458,6 +458,7 @@ const WATCHED: Partial<Record<TriggerEvent["kind"], ReadonlySet<fx.Trigger["kind
   tap: new Set(["BecomesTapped", "BecomesUntapped"]),
   tappedForMana: new Set(["TappedForMana"]),
   counters: new Set(["CountersPut"]),
+  graveyardLeaves: new Set(["LeavesGraveyard"]),
   classLevel: new Set(["ClassLevel"]),
   bend: new Set(["Bends"]),
 };
@@ -503,6 +504,37 @@ export function triggerChecks(g: GameState): { name: string; text: string }[] {
   return triggerStatics(g).map((c) => ({ name: c.name, text: c.text }));
 }
 
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const SELF_FROM_GRAVEYARD = new Map<string, RegExp>();
+/** "return / put / exile / shuffle / cast [this card | ~ | the card's name] from your graveyard". */
+function selfFromGraveyard(name: string): RegExp {
+  let re = SELF_FROM_GRAVEYARD.get(name);
+  if (!re) {
+    const short = name.split(",")[0] ?? name;
+    const self = ["~", "this card", "this creature", escapeRe(name), escapeRe(short)].join("|");
+    re = new RegExp(
+      `\\b(?:return|put|exile|shuffle|cast)s? (?:${self}) from (?:your|its owner's|a) graveyard\\b`,
+      "i",
+    );
+    SELF_FROM_GRAVEYARD.set(name, re);
+  }
+  return re;
+}
+
+/**
+ * CR 113.6m: an ability whose effect moves its own card out of the graveyard ("return this card from your graveyard
+ * to …": Bloodghast, Erebos's Titan, Prized Amalgam) works only in the graveyard, unless its trigger condition puts
+ * the card there ("When ~ dies, …") or, for an Aura, its trigger is the enchanted object leaving the battlefield
+ * (Traveling Plague). The runtime watches no graveyard, so such an ability is never seen on the battlefield either.
+ */
+export function graveyardOnly(text: string, name: string): boolean {
+  if (!/from (?:your|its owner's|a) graveyard/i.test(text)) return false;
+  if (!selfFromGraveyard(name).test(text)) return false;
+  const condition = text.split(",")[0] ?? text;
+  if (/\b(?:dies|die|put into (?:a|your|its owner's) graveyard)\b/i.test(condition)) return false;
+  return !/\benchanted \w+ leaves the battlefield\b/i.test(condition);
+}
+
 /** The object an event is about, as the trigger sees it (null: no single object, or it can't be found). */
 function objectOf(g: GameState, event: TriggerEvent): fx.WObject | null {
   const at = (id: number): fx.WObject | null => {
@@ -512,8 +544,13 @@ function objectOf(g: GameState, event: TriggerEvent): fx.WObject | null {
   switch (event.kind) {
     case "enters":
     case "attacks":
-    case "cast":
       return at(event.card);
+    case "cast": {
+      // The face cast (an adventure's or omen's spell half, a modal double-faced card's back face; CR 712.8c, 716.3,
+      // 721.3), as the parsed path reads it.
+      const w = locate(g.table, event.card);
+      return w ? wobject(g, w.card, w.zone, g.stack[event.stack]?.face ?? 0) : null;
+    }
     case "tappedForMana":
       return locate(g.table, event.card)?.zone === "battlefield"
         ? at(event.card)
@@ -793,6 +830,9 @@ function actorOf(event: TriggerEvent): number | null {
     case "discard":
     case "search":
       return event.player;
+    // T-197: who put the counters (absent: put by hand, unknown).
+    case "counters":
+      return event.player ?? null;
     default:
       return null;
   }
@@ -809,6 +849,9 @@ function objectIdOf(event: TriggerEvent): number | undefined {
       return event.lki?.id;
     case "combatDamage":
       return event.source;
+    // T-197: the spell cast ("cast an instant or sorcery spell": its card types).
+    case "cast":
+      return event.card;
     default:
       return undefined;
   }
@@ -853,6 +896,15 @@ function hostsSource(event: TriggerEvent, src: Source, id: number): boolean {
   return src.self.subtypes.some((t) => t === "Aura" || t === "Equipment" || t === "Fortification");
 }
 
+const STEP_WORDS: Readonly<Record<string, string>> = {
+  upkeep: "upkeep",
+  draw: "draw step",
+  main1: "precombat main phase",
+  beginCombat: "beginning of combat",
+  main2: "postcombat main phase",
+  end: "end step",
+};
+
 /** A few words on the event, for a reminder ("Arid Mesa left the battlefield"). */
 function describe(g: GameState, event: TriggerEvent): string {
   const name = (id: number | undefined): string =>
@@ -872,7 +924,7 @@ function describe(g: GameState, event: TriggerEvent): string {
     case "life":
       return `${who(event.player)} ${event.delta > 0 ? "gained" : "lost"} life`;
     case "step":
-      return `${who(event.active)}'s ${event.step === "beginCombat" ? "beginning of combat" : `${event.step} step`}`;
+      return `${who(event.active)}'s ${STEP_WORDS[event.step]}`;
     case "combatDamage":
       return `${name(event.source)} dealt combat damage`;
     case "blocks":
@@ -889,6 +941,8 @@ function describe(g: GameState, event: TriggerEvent): string {
       return `counters were put on ${name(event.card)}`;
     case "classLevel":
       return `${name(event.card)} gained a level`;
+    case "graveyardLeaves":
+      return `${event.cards.length === 1 ? "a card" : `${event.cards.length} cards`} left ${who(event.player)}'s graveyard`;
     case "bend":
       return `${who(event.player)} ${event.bend}ed`;
   }
@@ -914,6 +968,14 @@ function unhandled(
   };
   switch (t.kind) {
     case "Sacrificed":
+      // T-197: known sacrifices trigger in the leaves case; one moved by hand may have been one (a reminder).
+      return event.kind === "leaves" &&
+        event.sacrificed === undefined &&
+        event.to === "graveyard" &&
+        event.lki &&
+        fitsObj(t.subject, event.lki)
+        ? -1
+        : 0;
     case "PutIntoGraveyard":
       return event.kind === "leaves" && event.to === "graveyard" && event.lki && fitsObj(t.subject, event.lki)
         ? -1
@@ -981,7 +1043,9 @@ function castsThisTurn(g: GameState, seat: number, f: fx.Filter | undefined): nu
 const STEP: Readonly<Record<string, fx.Step>> = {
   upkeep: "Upkeep",
   draw: "Draw",
+  main1: "PrecombatMain",
   beginCombat: "BeginningOfCombat",
+  main2: "PostcombatMain",
   end: "End",
 };
 
@@ -1047,6 +1111,8 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
     parsedAbilities(data, face).forEach((a, index) => {
       if (a.kind !== "Triggered") return;
       if (src.commandZone && !/command zone/i.test(a.text)) return;
+      // CR 113.6m: "return this card from your graveyard …" works only from the graveyard (T-197 review).
+      if (!src.left && graveyardOnly(a.text, src.card.face.name)) return;
       // CR 717.2a: a Class's higher-level abilities only once it has that level (T-182a).
       if (!src.left && !abilityActive(g, src.card.id, a)) return;
       // CR 603.2, T-195: "during your turn" is the trigger's controller's turn, not the acting player's.
@@ -1215,7 +1281,10 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       const now = event.card > 0 ? String(event.card) : obj.id;
       for (const src of sources)
         consider(src, { triggerObject: now, triggerPlayer: obj.controller, triggerLki: obj }, (t) =>
-          ((t.kind === "Dies" && event.dies) || t.kind === "LeavesBattlefield") &&
+          ((t.kind === "Dies" && event.dies) ||
+            t.kind === "LeavesBattlefield" ||
+            // T-197, CR 701.21a: a sacrifice the engine made (by hand it's unknown: a reminder, see unhandled).
+            (t.kind === "Sacrificed" && event.sacrificed === true)) &&
           subjectFits(W(), t.subject, src, obj, src.card.id === event.lki?.id, event)
             ? 1
             : 0,
@@ -1364,12 +1433,14 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
       const fitsCast = (t: fx.Trigger, src: Source): number => {
         if (t.kind !== "Cast" || t.self || !relation(t.caster, src.self.controller, caster)) return 0;
         if (t.filter !== undefined && !fits(W(), t.filter, spell, src)) return 0;
-        // "from anywhere other than your hand": every zone but the hand; "from exile": the engine records other
-        // zones as "other", so it can't tell (a reminder).
+        // "from anywhere other than your hand": every zone but the hand. The engine casts from the hand, the
+        // command zone and (T-193, airbended) exile; any other zone is recorded as "other": it can't tell (a reminder).
         if (t.from === "notHand" && from === "hand") return 0;
-        // T-193: an airbended card cast from exile is known ("exile"); other zones are "other" (a reminder).
-        if (t.from === "exile" && from !== "other" && from !== "exile") return 0;
-        if (t.from === "exile" && from === "other") return -1;
+        if (t.from !== undefined && t.from !== "notHand") {
+          if (from === "other" || from === undefined) return -1;
+          // T-197: "from your hand" (Gale, Jodah …), "from your graveyard / library" (CR 601.2a).
+          if (from !== t.from) return 0;
+        }
         if (t.nth !== undefined) {
           // "their first noncreature spell each turn": count only spells that match the filter (Esper Sentinel).
           const n = castsThisTurn(g, event.controller, t.filter);
@@ -1514,15 +1585,36 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
         consider(
           src,
           { triggerObject: obj.id, triggerPlayer: obj.controller, eventAmount: event.amount },
-          (t, a) =>
-            t.kind === "CountersPut" &&
-            (t.counter === undefined || t.counter === event.counter) &&
-            subjectFits(W(), t.subject, src, obj, src.card.id === event.card)
-              ? /\bone or more\b/i.test(a.text)
-                ? 1
-                : event.amount
-              : 0,
+          (t, a) => {
+            if (
+              t.kind !== "CountersPut" ||
+              (t.counter !== undefined && t.counter !== event.counter) ||
+              !subjectFits(W(), t.subject, src, obj, src.card.id === event.card)
+            )
+              return 0;
+            // T-197: "Whenever you put …": only the counters its controller put; put by hand: who did is unknown.
+            if (t.by === "you") {
+              if (event.player === undefined) return -1;
+              if (pid(event.player) !== src.self.controller) return 0;
+            }
+            return /\bone or more\b/i.test(a.text) ? 1 : event.amount;
+          },
         );
+      break;
+    }
+    case "graveyardLeaves": {
+      // T-197, CR 603.2, 603.10a: "Whenever one or more [creature] cards leave your graveyard": the cards as they were
+      // in the graveyard; once per event with "one or more", else once per card that fits (CR 603.2c).
+      const owner = pid(event.player);
+      const objs = event.cards.map((card) => wobject(g, card, "graveyard", 0));
+      for (const src of sources)
+        consider(src, { triggerPlayer: owner }, (t) => {
+          if (t.kind !== "LeavesGraveyard" || !relation(t.whose, src.self.controller, owner)) return 0;
+          const n = t.filter
+            ? objs.filter((o) => fits(W(), t.filter as fx.Filter, o, src)).length
+            : objs.length;
+          return t.oneOrMore ? Math.min(n, 1) : n;
+        });
       break;
     }
     case "classLevel": {

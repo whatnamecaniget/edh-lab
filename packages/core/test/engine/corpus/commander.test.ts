@@ -16,6 +16,7 @@ import {
   castIntent,
   cmd,
   decision,
+  done,
   exile,
   gy,
   hand,
@@ -181,6 +182,8 @@ describe("corpus: commanders", () => {
       G(),
       G(),
     ]);
+    // T-197: Tymna's "each of your postcombat main phases" trigger (the board stops in one), closed by hand.
+    s = done(s);
     const players = s.table.players.map((p) =>
       p.seat === 1 ? { ...p, commanderDamage: [[19, 19], [0], [0]] } : p,
     );
@@ -206,6 +209,8 @@ describe("corpus: commanders", () => {
       },
       G(),
     ]);
+    // T-197: Tymna's "each of your postcombat main phases" trigger (the board stops in one), closed by hand.
+    s = done(s);
     const players = s.table.players.map((p) =>
       p.seat === 1 ? { ...p, commanderDamage: [[20, 0], [0]] } : p,
     );
