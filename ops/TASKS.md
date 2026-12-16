@@ -1790,7 +1790,7 @@ acceptance:
 
 ### T-198 Costs paid inside a resolution (pay 2 life, pay {E}{E}) are accepted and nothing is paid
 
-phase: P8b · priority: 2 · deps: T-193 merged · model: opus/high · status: todo
+phase: P8b · priority: 2 · deps: T-193 merged · model: opus/high · status: done (merged e90d0ed7, 2026-12-16, review rounds 1-2, edge fixed in round 3 and checked by the orchestrator diff)
 paths: packages/core/src/engine/**, packages/core/src/rules/effects/**, packages/core/test/**, docs/rules/**
 goal: found by the T-193 escalation builder: 'you may pay 2 life' or 'pay {E}{E}' during a resolution is accepted and nothing is paid, because kit.pay only pays mana (main does the same). Example: Ambulatory Edifice, paying 2 life leaves its controller at 40 life. Make every cost a resolving ability can ask for payable by the engine (life, energy, counters, sacrifice, discard, exile from graveyard, tap an untapped permanent, mana) with the prompt only when there is a choice, and refuse when it cannot be paid (CR 118.3). Also check whether mana abilities with 'when you do' (Rubble Rouser, Shaun & Rebecca) offer their reflexive at all.
 acceptance:
@@ -1858,3 +1858,14 @@ acceptance:
 - unit tests for both; report lines show the seed for a host game
   commands: pnpm --filter web exec vitest run --maxWorkers=1, pnpm check && pnpm build
   notes: from ops/reports/T-196c-review.md notes 1-3.
+
+### T-202 T-198 follow-ups: manual mana tapping during pay prompts, Smothering Tithe's extra question
+
+phase: P8b · priority: 3 · deps: T-198 merged · model: opus/medium · status: todo
+paths: packages/core/src/engine/**, packages/core/src/rules/effects/**, packages/core/test/**, docs/rules/**, apps/web/src/lib/table/ui/MayChoice.svelte
+goal: (1) during a pay prompt a player cannot tap mana sources by hand (refused not-now; CR 605.3a allows it): payment is auto-pay only; (2) Smothering Tithe still asks its controller 'the player doesn't?' after the opponent paid: automate; (3) the web 'Yes' button stays clickable when a non-mana cost cannot be paid (MayChoice.svelte: disable it with the reason).
+acceptance:
+
+- scenario tests with real cards (CR 605.3a, 118.3); web unit test for the disabled button
+  commands: pnpm --filter @edh-lab/core test, pnpm --filter web exec vitest run --maxWorkers=1, pnpm check && pnpm build
+  notes: from ops/reports/T-198-review.md follow-up 5 and ops/reports/T-198.md 'still open'.
