@@ -13,7 +13,7 @@ Phase 4 done (Gate P4 PASSED 2026-12-06, nightly 47586012116). Phase 3 follow-up
 
 ## Needs you
 
-- 2026-12-16 (owner idea): build the 3D game and hall in Unreal Engine, then adapt it to the website. Orchestrator view: UE5 has no HTML5 export, so the web version would be Pixel Streaming (GPU server per player, cost, latency, not static) or a rewrite; the TS rules engine (T-193..T-199) would need an embedded JS runtime or a port. Recommendation: keep the website on the Three.js prototype lineage (t/T-191-rooms -> T-194); optionally a 1-2 day Unreal spike (pod room driven by the TS engine over a local socket) judged on looks and effort. T-194 stays on hold until the owner decides. Rules/engine work continues.
+- 2026-12-16 (owner idea): build the 3D game and hall in Unreal Engine, then adapt it to the website. Orchestrator view: UE5 has no HTML5 export, so the web version would be Pixel Streaming (GPU server per player, cost, latency, not static) or a rewrite; the TS rules engine (T-193..T-199) would need an embedded JS runtime or a port. Recommendation: keep the website on the Three.js prototype lineage (t/T-191-rooms -> T-194); optionally a 1-2 day Unreal spike (pod room driven by the TS engine over a local socket) judged on looks and effort. Only a question, not a decision: no plan change, T-194 and all other work continue as planned.
 - F6: do one live Cardmarket Wants import with a double-faced card to confirm the export format (Gate P2 partial, non-blocking).
 
 - T-029: need a real Delver Lens and Archidekt CSV export (or tell Claude where to find them) to confirm importer headers. Non-blocking.
