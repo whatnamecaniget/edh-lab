@@ -1690,7 +1690,7 @@ acceptance:
 
 ### T-183b Automatic resolution drive: from 58% to 85% of stack resolutions with no manual window
 
-phase: P8b · priority: 1 · deps: T-183a · model: opus/high · status: todo
+phase: P8b · priority: 1 · deps: T-183a · model: opus/high · status: done (merged 9aee20d3, 2026-12-16, fuzz automation 76.2% -> 93.2%, review rounds 1-2 APPROVE)
 paths: packages/core/src/rules/effects/**, packages/core/src/engine/**, packages/core/test/**, docs/rules/**
 goal: close as many automatic-resolution gaps as possible. Rank the unsupported clause table in docs/rules/effects.md and the manual-window reasons in a fuzz run by how often they occur in real Commander decks (weight by EDHREC popularity from the data branch and by the owner's decks), then work down the list. Safety-net windows for unapplied static and replacement effects are the second target (cost reducers, "if would die, exile instead", prevention, "can't" effects, "enters with" effects, as-enters choices). Everything that is a real choice gets a dedicated prompt, not a manual window: scry, search, may, mode, order, X, divvy, vote, choose a card type or name.
 acceptance:
@@ -1869,3 +1869,14 @@ acceptance:
 - scenario tests with real cards (CR 605.3a, 118.3); web unit test for the disabled button
   commands: pnpm --filter @edh-lab/core test, pnpm --filter web exec vitest run --maxWorkers=1, pnpm check && pnpm build
   notes: from ops/reports/T-198-review.md follow-up 5 and ops/reports/T-198.md 'still open'.
+
+### T-203 T-183b follow-ups
+
+phase: P8b · priority: 3 · deps: T-183b merged · model: opus/medium · status: todo
+paths: packages/core/src/engine/**, packages/core/src/rules/effects/**, packages/core/test/**, docs/rules/**
+goal: (1) GameState.lastKnown keeps the latest batch of left permanents after the stack empties (core.ts ~330-341, types.ts ~626-631): prune on resolution or reword the comment; (2) runtime-effects.ts ~259-264 sourceUnknown finds 'counters on ~' by regex over the ability JSON (key-order fragile): use a typed check; (3) Panharmonicon with Inalla in the command zone opens a 'may change this' window though it cannot apply (CR 603.2d): no window; (4) owner-ledger leftovers: Scythecat Cub, The Earth King, Moraug, Ironwill Forger, Giggling Skitterspike, Kindred Summons, Raise the Palisade (need a choose-a-creature-type prompt), Titan of Littjara under Katara (chosen type not recorded), Horizon Explorer window when a land is put in tapped (untap it instead), Disorder in the Court cost refusal (bot counts one mana per untapped source), EDHREC triggers of Flubs, Xyris, Magda, Kinnan, Breena, Treasure Nabber; Trouble in Pairs split at the first comma; eminence cost reductions (Ur-Dragon, Ur-Sphinx, Efteekay) never applied.
+acceptance:
+
+- real-card CR-numbered scenario tests per item; audit --check and fuzz green; the ledger numbers per game fall (report before/after)
+  commands: pnpm --filter @edh-lab/core test, pnpm check && pnpm build
+  notes: ops/reports/T-183b.md 'Still open' and ops/reports/T-183b-review-2.md nits N1-N3.
