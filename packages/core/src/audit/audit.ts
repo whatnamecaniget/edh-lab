@@ -16,8 +16,8 @@ import * as engine from "../engine/index.ts";
 import type { TableCard } from "../table/types.ts";
 import type { OracleAbility, OracleEvent, OracleObject, Verdict } from "./oracle.ts";
 import { frontFace, readTriggers, selfText, typeWords, verdict } from "./oracle.ts";
-import type { Tape } from "./tapes.ts";
-import { PLACEHOLDER, SELF_PLACEHOLDER, SOURCE_SEATS } from "./tapes.ts";
+import type { Probes, Tape } from "./tapes.ts";
+import { PLACEHOLDER, playOut, SELF_PLACEHOLDER, SOURCE_SEATS } from "./tapes.ts";
 
 export type FindingClass = "fires-wrong" | "window-wrong" | "silent-wrong" | "no-event" | "not-automated";
 
@@ -37,9 +37,19 @@ export interface Finding {
     readonly source: number;
     readonly actor: number;
     readonly active: number;
+    /** Combat tapes: the seat attacked. */
+    readonly defender?: number;
     readonly event: string;
     readonly oracle: Verdict;
     readonly engine: string;
+  };
+  /** The example played out as a whole game with bots, once per human seat (confirm). */
+  readonly played?: {
+    /** Games in which the finding showed again, of how many. */
+    readonly confirmed: number;
+    readonly of: number;
+    /** What a bot did by hand in the window of a trigger that didn't trigger. */
+    readonly byHand: readonly string[];
   };
 }
 
@@ -64,7 +74,7 @@ export function auditable(card: CompactCard): boolean {
 }
 
 /** The game with this card in the place of the seat's placeholder (wherever the placeholder is). */
-function withCard(g: GameState, seat: number, placeholder: string, card: CompactCard): GameState {
+export function withCard(g: GameState, seat: number, placeholder: string, card: CompactCard): GameState {
   const swap = (c: TableCard): TableCard =>
     c.owner === seat && c.face.name === placeholder
       ? { ...c, face: { ...c.face, oracleId: card.oid, name: card.name } }
@@ -209,6 +219,7 @@ export function auditCard(
         count: 1,
         example: {
           tape: tape.id,
+          ...(tape.defender !== undefined ? { defender: tape.defender } : {}),
           step,
           source,
           actor: tape.actor,
@@ -318,4 +329,37 @@ export function auditCard(
     findings,
     unmatched,
   };
+}
+
+/** Seats the human sits in for the play-outs: the two table layouts the owner plays. */
+export const HUMAN_SEATS = [0, 2] as const;
+
+/**
+ * Plays a finding's example out as a whole game through engine.submit, with bots in every seat but the human's
+ * (their manual windows carried out as at the table), for the human in seat 0 and in seat 2. The finding stands
+ * in a game when the card's trigger went on the stack (fires-wrong), a window about the card opened
+ * (window-wrong), or nothing of the card happened (silent-wrong, no-event).
+ */
+export function confirm(p: Probes, card: CompactCard, f: Finding): Finding {
+  if (f.cls === "not-automated" || f.example.tape.startsWith("self-")) return f;
+  let confirmed = 0;
+  let of = 0;
+  const byHand: string[] = [];
+  for (const human of HUMAN_SEATS) {
+    const play = playOut(p, card, f.example, human);
+    if (!play || play.problems.length > 0) continue;
+    of++;
+    const window = play.windows.some((w) => w.card === card.name);
+    if (
+      f.cls === "fires-wrong"
+        ? play.triggers > 0
+        : f.cls === "window-wrong"
+          ? window
+          : play.triggers + play.reminders === 0
+    )
+      confirmed++;
+    if (f.cls === "window-wrong")
+      for (const line of play.byHand) if (!byHand.includes(line)) byHand.push(line);
+  }
+  return of === 0 ? f : { ...f, played: { confirmed, of, byHand } };
 }

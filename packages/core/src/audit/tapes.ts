@@ -22,7 +22,6 @@ export const PROBE_NAMES = [
   "Forest",
   "Island",
   "Mountain",
-  "Wastes",
   "Arid Mesa",
   "Grizzly Bears",
   "Ashcoat Bear",
@@ -30,7 +29,11 @@ export const PROBE_NAMES = [
   "Reach Through Mists",
   "Nourish",
   "Darksteel Relic",
+  "Soul Warden",
 ] as const;
+
+/** The one probe with a triggered ability: it is on the battlefield only in the witness tape (statics.ts). */
+export const WITNESS = "Soul Warden";
 
 /** The placeholder a card under audit replaces: a permanent that sits on its seat's battlefield. */
 export const PLACEHOLDER = "Darksteel Relic";
@@ -76,6 +79,8 @@ export interface Tape {
   readonly unlabelled: readonly number[];
   /** Combat tapes: the seat attacked. */
   readonly defender?: number;
+  /** Only from playOut: what the real card did in the game. */
+  readonly playout?: Playout;
   /** Problems while driving (a refused intent, an unexpected decision): the tape is not used. */
   readonly problems: readonly string[];
 }
@@ -90,14 +95,55 @@ const BATTLEFIELD = [PLACEHOLDER, "Grizzly Bears"];
 const LANDS = ["Forest", "Forest", "Island"];
 const HAND = ["Fog", "Reach Through Mists", "Nourish", "Arid Mesa", "Forest"];
 
+/** A play-out (playOut below): a real card instead of one seat's placeholder, bots in every seat but the human's. */
+interface Real {
+  readonly seat: number;
+  readonly card: CompactCard;
+  readonly human: number;
+}
+
+/** What a play-out showed of the card under audit. */
+export interface Playout {
+  readonly human: number;
+  /** Trigger instances of the card the runtime made: real triggers and "check whether this triggers" reminders. */
+  readonly triggers: number;
+  readonly reminders: number;
+  /** Manual windows that opened, for whom, and about which card. */
+  readonly windows: readonly {
+    readonly seat: number;
+    readonly human: boolean;
+    readonly card: string;
+    readonly text: string;
+  }[];
+  /** What bots did by hand in their windows (public log lines). */
+  readonly byHand: readonly string[];
+  readonly problems: readonly string[];
+}
+
+interface Play {
+  readonly real: Real;
+  readonly rng: engine.bots.Rng;
+  triggers: number;
+  reminders: number;
+  readonly windows: { seat: number; human: boolean; card: string; text: string }[];
+  readonly byHand: string[];
+}
+
+/** Set only while playOut runs a tape. */
+let REAL: Real | undefined;
+
+const REMINDER_TEXT = /^Check whether this triggers|— check this trigger: /;
+
 function seatInput(p: Probes, n: number): GameSeatInput {
-  const get = (name: string): CompactCard => p.get(name) as CompactCard;
+  const get = (name: string): CompactCard =>
+    name === PLACEHOLDER && REAL?.seat === n ? REAL.card : (p.get(name) as CompactCard);
   const list = [
     ...BATTLEFIELD,
     ...LANDS,
     ...HAND,
     SELF_PLACEHOLDER,
     SELF_PLACEHOLDER,
+    WITNESS,
     "Mountain",
     "Mountain",
   ];
@@ -121,17 +167,62 @@ class Driver {
   private step = "setup";
   private from = 0;
   private readonly runtime: engine.AbilityRuntime;
+  /** A play-out: decisions are answered (bots, or "done" for the human) instead of stopping the driver. */
+  readonly play: Play | undefined;
 
   constructor(state: GameState) {
     this.state = state;
     const base = engine.effectsRuntime;
+    const play: Play | undefined = REAL
+      ? { real: REAL, rng: engine.bots.createRng(196), triggers: 0, reminders: 0, windows: [], byHand: [] }
+      : undefined;
+    this.play = play;
     this.runtime = {
       ...base,
       triggersFor: (g, event) => {
         this.calls.push({ state: g, event, step: this.step });
-        return base.triggersFor(g, event);
+        const out = base.triggersFor(g, event);
+        if (play && this.step !== "setup")
+          for (const i of out)
+            if (i.oracleId === play.real.card.oid) {
+              if (REMINDER_TEXT.test(i.text)) play.reminders++;
+              else play.triggers++;
+            }
+        return out;
       },
     };
+  }
+
+  /**
+   * Play-out only: answers the first open decision. A manual window of the human's seat is closed untouched; a
+   * bot carries its window out as it would at the table (bots/manual.ts) and closes it; other choices get the
+   * bot's answer whoever's they are.
+   */
+  private decide(): boolean {
+    const play = this.play;
+    const first = this.state.decisions[0];
+    if (!play || !first) return false;
+    const seat = first.seat;
+    if (first.kind === "manual") {
+      const human = seat === play.real.human;
+      play.windows.push({ seat, human, card: first.card?.name ?? "", text: first.text });
+      if (human)
+        return this.submit(seat, { type: "answerDecision", decision: first.id, answer: { done: true } });
+    }
+    for (let i = 0; i < 12 && this.state.decisions[0]?.id === first.id; i++) {
+      const ranked = engine.bots.botRank(this.state, seat, "basic", play.rng, this.runtime);
+      let sent = false;
+      for (const intent of ranked.intents) {
+        const r = engine.submit(this.state, intent, seat, { runtime: this.runtime });
+        if (!r.ok) continue;
+        this.state = r.state;
+        for (const e of r.events) if (/\(by hand\)/.test(e.text)) play.byHand.push(e.text);
+        sent = true;
+        break;
+      }
+      if (!sent) return false;
+    }
+    return this.state.decisions[0]?.id !== first.id;
   }
 
   begin(step: string): void {
@@ -170,7 +261,9 @@ class Driver {
   passUntil(until: (s: GameState) => boolean, cap = 400): boolean {
     for (let i = 0; i < cap; i++) {
       if (until(this.state)) return true;
-      if (this.state.decisions.length > 0 || !this.pass()) break;
+      if (this.state.decisions.length > 0) {
+        if (!this.decide()) break;
+      } else if (!this.pass()) break;
     }
     if (until(this.state)) return true;
     this.problems.push(
@@ -213,18 +306,30 @@ class Driver {
     this.events.push({ step: this.step, active: this.active, event, calls: hits });
   }
 
-  /** Everyone passes until the stack is empty or somebody has to decide something. */
-  settle(): void {
-    for (let i = 0; i < 40; i++) {
+  /**
+   * Everyone passes until the stack is empty or somebody has to decide something (in a play-out: until the
+   * decision the driver waits for; the others are answered).
+   */
+  settle(wanted: (d: Decision) => boolean): void {
+    for (let i = 0; i < 60; i++) {
       const s = this.state;
       const idle =
         (s.turn?.stack.length ?? 0) === 0 &&
         (s.turn?.awaiting as { kind?: string } | null)?.kind !== "resolving";
-      if (idle || s.decisions.length > 0 || !this.pass()) return;
+      const first = s.decisions[0];
+      if (first) {
+        if (!this.play || wanted(first) || !this.decide()) return;
+      } else if (idle || !this.pass()) return;
     }
   }
 
   tape(id: string, actor: number, active: number, self?: number): Tape {
+    // A play-out goes on until the stack is empty: the card's own triggers and windows resolve.
+    if (this.play) {
+      this.begin("play out");
+      this.resolve();
+    }
+    const play = this.play;
     const unlabelled: number[] = [];
     this.calls.forEach((_, i) => {
       if (!this.claimed.has(i)) unlabelled.push(i);
@@ -238,6 +343,18 @@ class Driver {
       events: this.events,
       unlabelled,
       problems: this.problems,
+      ...(play
+        ? {
+            playout: {
+              human: play.real.human,
+              triggers: play.triggers,
+              reminders: play.reminders,
+              windows: play.windows,
+              byHand: play.byHand,
+              problems: this.problems,
+            },
+          }
+        : {}),
     };
   }
 }
@@ -270,6 +387,8 @@ interface BoardOptions {
   readonly self?: { readonly seat: number; readonly zone: "hand" | "battlefield" };
   /** The seat that will cast: it gets lands, and a flash creature in hand. */
   readonly caster?: number;
+  /** The seat with the witness (Soul Warden) on the battlefield. */
+  readonly witness?: number;
 }
 
 /**
@@ -303,7 +422,8 @@ function board(p: Probes, active: number, opts: BoardOptions = {}): Driver {
     >;
     z.library.push(...z.hand.splice(0));
     const move = (name: string, to: Zone): void => {
-      const i = z.library.findIndex((c) => c.face.name === name);
+      const real = name === PLACEHOLDER && REAL?.seat === seat ? REAL.card.oid : null;
+      const i = z.library.findIndex((c) => (real ? c.face.oracleId === real : c.face.name === name));
       if (i < 0) throw new Error(`${name} not in seat ${seat}'s library`);
       const c = z.library.splice(i, 1)[0] as TableCard;
       z[to].push(c);
@@ -316,6 +436,7 @@ function board(p: Probes, active: number, opts: BoardOptions = {}): Driver {
     for (const n of BATTLEFIELD) move(n, "battlefield");
     for (const n of HAND) move(n, "hand");
     if (opts.caster === seat) for (const n of LANDS) move(n, "battlefield");
+    if (opts.witness === seat) move(WITNESS, "battlefield");
     if (opts.self?.seat === seat) move(SELF_PLACEHOLDER, opts.self.zone);
     else if (opts.caster === seat) move(SELF_PLACEHOLDER, "hand");
     return { ...pl, zones: z };
@@ -442,8 +563,10 @@ export function tapeFetch(p: Probes, active: number): Tape {
     (e) => e.kind === "leaves" && e.lki?.face.name === "Arid Mesa",
   );
   d.begin("search for a Mountain");
-  d.settle();
-  const ask = d.state.decisions.find((x) => x.kind === "effect" && x.prompt.type === "search");
+  const search = (x: Decision): boolean =>
+    x.kind === "effect" && x.prompt.type === "search" && x.seat === active;
+  d.settle(search);
+  const ask = d.state.decisions.find(search);
   const mountain = d.state.table.players[active]?.zones.library.find((c) => c.face.name === "Mountain");
   if (!ask || !mountain) {
     d.problems.push(
@@ -644,6 +767,28 @@ export function describeCall(c: TapeCall): string {
   return `${c.step}: ${bits.join(" ")}${id !== undefined ? ` [${lki ?? nameOf(c.state, id)}]` : ""}`;
 }
 
+/**
+ * The witness tape: the seat's Soul Warden sees the actor's Ashcoat Bear enter. A card that changes how other
+ * permanents' abilities trigger (Panharmonicon, Torpor Orb) shows in what the runtime answers for the Warden.
+ */
+export function tapeWitness(p: Probes, seat: number, actor: number, active: number): Tape {
+  const d = board(p, active, { caster: actor, witness: seat });
+  const before = d.events.length;
+  const ok = cast(d, p, actor, SELF_PLACEHOLDER);
+  d.events.splice(before);
+  if (ok)
+    d.saw(
+      { kind: "enters", object: obj(p, SELF_PLACEHOLDER, actor) },
+      (e, g) => e.kind === "enters" && nameOf(g, e.card) === SELF_PLACEHOLDER,
+    );
+  return d.tape("witness", actor, active);
+}
+
+/** The plain board in seat 0's main phase (every seat: the placeholder and Grizzly Bears). */
+export function plainBoard(p: Probes): GameState {
+  return board(p, 0).state;
+}
+
 /** Seats the card under audit sits in: the human's seat in the two table layouts the owner plays (0 and 2). */
 export const SOURCE_SEATS = [0, 2] as const;
 
@@ -663,4 +808,50 @@ export function buildTapes(p: Probes): Tape[] {
       if (a !== s) out.push(tapeSelfAttacks(p, s, a), tapeSelfBlocks(p, s, a));
     }
   return out;
+}
+
+/**
+ * Plays one tape again as a whole game with the real card on its seat's battlefield from the start: through
+ * engine.submit with the effects runtime, bots in every seat but the human's, their manual windows carried out as
+ * at the table. Null for the tapes in which the card itself is cast or attacks (its cost and type vary).
+ */
+export function playOut(
+  p: Probes,
+  card: CompactCard,
+  at: {
+    readonly tape: string;
+    readonly source: number;
+    readonly actor: number;
+    readonly active: number;
+    readonly defender?: number;
+  },
+  human: number,
+): Playout | null {
+  REAL = { seat: at.source, card, human };
+  try {
+    const d = at.defender ?? (at.active + 1) % 4;
+    const tape =
+      at.tape === "fog"
+        ? tapeFog(p, at.actor, at.active)
+        : at.tape === "instants"
+          ? tapeInstants(p, at.actor, at.active)
+          : at.tape === "creature"
+            ? tapeCreature(p, at.actor, at.active)
+            : at.tape === "dies"
+              ? tapeDies(p, at.actor, at.active)
+              : at.tape === "land"
+                ? tapeLand(p, at.active)
+                : at.tape === "fetch"
+                  ? tapeFetch(p, at.active)
+                  : at.tape === "combat"
+                    ? tapeCombat(p, at.active, d, false)
+                    : at.tape === "combat-blocked"
+                      ? tapeCombat(p, at.active, d, true)
+                      : null;
+    return tape?.playout ?? null;
+  } catch (e) {
+    return { human, triggers: 0, reminders: 0, windows: [], byHand: [], problems: [String(e)] };
+  } finally {
+    REAL = undefined;
+  }
 }

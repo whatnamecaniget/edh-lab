@@ -1,0 +1,13 @@
+{
+  "note": "Cards per mismatch class that are filed gaps in docs/rules/engine-gaps.md (T-196a). The nightly audit fails above these numbers; lower them as the gaps are fixed, never raise them without filing the gap.",
+  "mismatch": {
+    "fires-wrong": 14,
+    "window-wrong": 699,
+    "silent-wrong": 389,
+    "no-event": 68,
+    "anthem-wrong-player": 0,
+    "anthem-not-applied": 0,
+    "claims-triggers-wrong": 40
+  },
+  "fallbackCommanderLegal": 2335
+}

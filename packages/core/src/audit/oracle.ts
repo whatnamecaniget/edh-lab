@@ -214,7 +214,7 @@ function listComma(rest: string): boolean {
 }
 
 /** Splits "[When/Whenever/At] [condition], [effect]" (CR 603.1) at the first comma that isn't a list comma. */
-function splitCondition(line: string): { condition: string; rest: string } | null {
+export function splitCondition(line: string): { condition: string; rest: string } | null {
   let from = 0;
   for (;;) {
     const i = line.indexOf(", ", from);
