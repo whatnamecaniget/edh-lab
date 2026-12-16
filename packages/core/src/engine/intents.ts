@@ -130,7 +130,8 @@ function effectAnswer(x: unknown): EffectAnswer {
     out.mana = x.mana as string;
   }
   if (x.yes !== undefined) out.yes = bool(x.yes, "yes");
-  if (x.modes !== undefined) out.modes = list(x.modes, "modes", (v) => int(v, 0, 20, "mode"));
+  // T-183a: an option index, a mode or (as a permanent enters, CR 614.12) one of ~300 creature types.
+  if (x.modes !== undefined) out.modes = list(x.modes, "modes", (v) => int(v, 0, 499, "mode"));
   return out;
 }
 

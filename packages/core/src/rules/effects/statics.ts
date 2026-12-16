@@ -8,9 +8,9 @@ import { parseCopyExcept } from "./copy.ts";
 import { parseCost } from "./cost.ts";
 import { parseCondition } from "./effect.ts";
 import { parseFilter } from "./filter.ts";
-import { newCtx, parseEqualTo, parseObjectRef } from "./refs.ts";
-import { COLOUR_WORDS, GRANTABLE_KEYWORDS } from "./text.ts";
-import type { Amount, Filter, Replacement, StaticEffect } from "./types.ts";
+import { newCtx, parseAmount, parseEqualTo, parseObjectRef } from "./refs.ts";
+import { COLOUR_WORDS, GRANTABLE_KEYWORDS, NUM } from "./text.ts";
+import type { Amount, Condition, Filter, Replacement, StaticEffect } from "./types.ts";
 
 /** One parsed line part: a static effect or a replacement effect. */
 export type StaticPart =
@@ -362,20 +362,120 @@ function simple(text: string): StaticPart | null {
     const f = parseFilter((m[1] as string).replace(/^an? /, ""), "hand");
     if (f !== null && f.zone === "hand") return rep({ kind: "EntersTappedUnlessReveal", reveal: f });
   }
+  // CR 614.1d: "Creatures your opponents control enter tapped" (Authority of the Consuls); T-183a: lists with
+  // "nonbasic" and "snow" (Thalia, Heretic Cathar; Frozen Aether) and every player's ("Creatures enter tapped").
+  m = /^([A-Z][^~.]*?)( your opponents control)? enter tapped$/.exec(text);
+  if (m) {
+    const items = (m[1] as string).split(/, and |, | and /);
+    const tail = m[2] ?? "";
+    const filters = items.map((it) =>
+      /s$/.test(it) ? parseFilter(`${it.charAt(0).toLowerCase()}${it.slice(1)}${tail}`) : null,
+    );
+    const ok = filters.every(
+      (f) =>
+        f !== null &&
+        f.zone === "battlefield" &&
+        (tail ? f.controller === "opponent" : f.controller === undefined),
+    );
+    const [first, ...rest] = filters as Filter[];
+    if (ok && first)
+      return rep({ kind: "OthersEnterTapped", filter: first, ...(rest.length > 0 ? { or: rest } : {}) });
+  }
+  return null;
+}
+
+const ENTERS_WITH = new RegExp(
+  `^(If ~ was kicked, (?:it|~)|~) enters with (${NUM}) (\\S+) counters? on (?:it|him|her)(?: if (.+))?$`,
+);
+const ENTERS_TAPPED_WITH = new RegExp(`^~ enters tapped (?:and )?with (${NUM}) (\\S+) counters? on it$`);
+
+/**
+ * T-183a, CR 614.1c, 614.12: entering replacements beside "enters tapped": with counters, "and doesn't untap",
+ * "If …, ~ enters tapped", "~ enters tapped if …", reveal-or-control lands, behold, a type choice then a life
+ * payment. Conditions the condition reader can't read leave the line to the older templates (Manual).
+ */
+function entering(text: string): StaticPart[] | null {
+  let m = ENTERS_TAPPED_WITH.exec(text);
+  if (m) {
+    const amount = parseAmount(m[1] as string, newCtx());
+    if (amount === null) return null;
+    return [
+      rep({ kind: "EntersTapped" }),
+      rep({ kind: "EntersWithCounters", counter: m[2] as string, amount }),
+    ];
+  }
+  // CR 614.1c: "~ enters with seven +1/+1 counters on it", "If ~ was kicked, it enters with two +1/+1 counters on
+  // it" (CR 702.33), "~ enters with a +1/+1 counter on it if you attacked this turn" (raid).
+  m = ENTERS_WITH.exec(text);
+  if (m) {
+    const amount = parseAmount(m[2] as string, newCtx());
+    const kicked = (m[1] as string).startsWith("If");
+    const cond = m[4] === undefined ? undefined : parseCondition(m[4], newCtx());
+    if (amount === null || cond?.kind === "Manual" || (kicked && cond !== undefined)) return null;
+    const condition: Condition | undefined = kicked ? { kind: "Kicked" } : cond;
+    return [
+      rep({
+        kind: "EntersWithCounters",
+        counter: m[3] as string,
+        amount,
+        ...(condition ? { condition } : {}),
+      }),
+    ];
+  }
+  if (text === "~ enters tapped and doesn't untap during your untap step")
+    return [rep({ kind: "EntersTapped" }), st({ kind: "DoesntUntap", what: { kind: "Self" } })];
+  m = /^During your first (\w+) turns of the game, ~ enters tapped if you were the starting player$/.exec(
+    text,
+  );
+  if (m) {
+    const n = { two: 2, three: 3, four: 4 }[m[1] as string];
+    if (n === undefined) return null;
+    return [
+      rep({
+        kind: "EntersTapped",
+        when: { kind: "All", all: [{ kind: "StartingPlayer" }, { kind: "YourTurnNumberAtMost", value: n }] },
+      }),
+    ];
+  }
+  m = /^If (.+), ~ enters tapped$/.exec(text) ?? /^~ enters tapped if (.+)$/.exec(text);
+  if (m) {
+    const when = parseCondition(m[1] as string, newCtx());
+    return when.kind === "Manual" ? null : [rep({ kind: "EntersTapped", when })];
+  }
   m =
-    /^((?:Creatures|Artifacts|Lands|Permanents)(?: and (?:creatures|artifacts|lands))? your opponents control) enter tapped$/.exec(
+    /^As ~ enters, you may reveal an? (.+?) card from your hand\. ~ enters tapped unless you revealed an? \1 card this way or you control an? \1$/.exec(
       text,
     );
   if (m) {
-    const desc = m[1] as string;
-    const f = parseFilter(desc.charAt(0).toLowerCase() + desc.slice(1));
-    if (f !== null && f.controller === "opponent") return rep({ kind: "OthersEnterTapped", filter: f });
+    const reveal = parseFilter(`${m[1]} card`, "hand");
+    const orControl = parseFilter(m[1] as string);
+    if (reveal?.zone !== "hand" || orControl?.zone !== "battlefield") return null;
+    return [rep({ kind: "EntersTappedUnlessReveal", reveal, orControl })];
   }
+  // CR 701.4a: to behold a Jace is to choose a Jace you control or reveal a Jace card from your hand.
+  m = /^As ~ enters, you may behold an? (.+?)\. If you don't, ~ enters tapped$/.exec(text);
+  if (m) {
+    const reveal = parseFilter(`${m[1]} card`, "hand");
+    const orControl = parseFilter(m[1] as string);
+    if (reveal?.zone !== "hand" || orControl?.zone !== "battlefield") return null;
+    return [rep({ kind: "EntersTappedUnlessReveal", reveal, orControl })];
+  }
+  m =
+    /^As ~ enters, choose a basic land type\. Then you may pay (\d+) life\. If you don't, it enters tapped$/.exec(
+      text,
+    );
+  if (m)
+    return [
+      rep({ kind: "ChooseAsEnters", choice: "basicLandType" }),
+      rep({ kind: "EntersTapped", unlessPay: parseCost(`Pay ${m[1]} life`, newCtx()) }),
+    ];
   return null;
 }
 
 /** Tries the T-166b templates on one line (without its final period). Several parts for two-sentence lines. */
 export function parseMoreStatics(text: string): StaticPart[] | null {
+  const enters = entering(text);
+  if (enters !== null) return enters;
   // "This land enters tapped. As it enters, choose a color other than blue." (Thriving lands)
   const two = /^~ enters tapped\. (As it enters, choose .+)$/.exec(text);
   if (two) {

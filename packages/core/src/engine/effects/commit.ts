@@ -11,7 +11,7 @@ import * as mana from "../../rules/mana/index.ts";
 import type { TableAction, TableCard, TableFace, TableZone } from "../../table/types.ts";
 import { cardData, characteristics, liveCharacteristics } from "../cards.ts";
 import { attachmentsOf, info, locate, seatName, seatOf } from "../core.ts";
-import type { EventDraft, RuntimeKit } from "../runtime.ts";
+import type { DecisionDraft, EventDraft, RuntimeKit } from "../runtime.ts";
 import type { Animation, GameState } from "../types.ts";
 import { type ObjectState, readData, turnNumber, writeData } from "./data.ts";
 import { counterMod, tokenMod } from "./replacements.ts";
@@ -21,6 +21,8 @@ export interface Committed {
   /** World id → table id, for every object that exists on the table after the commit. */
   readonly ids: ReadonlyMap<string, number>;
   readonly lines: readonly EventDraft[];
+  /** T-183a: prompts of permanents put onto the battlefield (their entering choices, CR 614.12a). */
+  readonly decisions: readonly DecisionDraft[];
 }
 
 /** A table action as the engine; a refusal (a table cap) skips the action instead of failing the game. */
@@ -494,9 +496,16 @@ export function commit(
       attached: l.attached,
       ...(l.animations ? { animations: l.animations } : {}),
     });
+  // T-183a, CR 614.12: a permanent put onto the battlefield gets its own entering replacements first ("enters
+  // tapped unless …"; a shockland fetched asks for 2 life), so "enters tapped" triggers see the result.
+  const decisions: DecisionDraft[] = [];
   for (const id of entered) {
     const w = locate(g.table, id);
     if (w?.zone !== "battlefield") continue;
+    const e = kit.entering(g, id, w.card.controller);
+    g = e.state;
+    decisions.push(...e.decisions);
+    if (e.held) continue;
     const land = characteristics(cardData(g, w.card), w.card, 0).types.includes("Land");
     g = kit.fire(g, { kind: "enters", card: id, controller: w.card.controller, land });
   }
@@ -506,5 +515,5 @@ export function commit(
   if (tapped.length > 0) g = kit.fire(g, { kind: "tap", cards: tapped, tapped: true });
   if (untapped.length > 0) g = kit.fire(g, { kind: "tap", cards: untapped, tapped: false });
   for (const x of countersPut) g = kit.fire(g, { kind: "counters", ...x });
-  return { state: g, ids: tid, lines };
+  return { state: g, ids: tid, lines, decisions };
 }

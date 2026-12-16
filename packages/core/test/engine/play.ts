@@ -23,6 +23,9 @@ export interface GameStats {
   manualResolutions: number;
   /** T-193: how many log events of each kind the game produced ("earthbend", "resolve" …). */
   eventKinds: Record<string, number>;
+  /** T-183a: manual "enter" windows (a permanent's entering text by hand) and entering prompts (CR 614.12a). */
+  enterWindows: number;
+  enterPrompts: number;
 }
 
 /** Async only to yield to the test runner now and then (a long game would starve its RPC). */
@@ -49,6 +52,8 @@ export async function playGame(
   let resolutions = 0;
   const eventKinds: Record<string, number> = {};
   const manualStacks = new Set<string>();
+  const enterWindows = new Set<string>();
+  const enterPrompts = new Set<string>();
   const opts = runtime ? { runtime } : {};
   for (; steps < STEP_CAP; steps++) {
     if (steps % 200 === 0) await new Promise((resolve) => setTimeout(resolve, 0));
@@ -86,9 +91,12 @@ export async function playGame(
       manualWindows++;
     resolutions += res.events.filter((e) => e.kind === "resolve").length;
     for (const e of res.events) eventKinds[e.kind] = (eventKinds[e.kind] ?? 0) + 1;
-    for (const d of res.state.decisions)
+    for (const d of res.state.decisions) {
       if (d.kind === "manual" && d.reason === "resolve" && d.stack)
         manualStacks.add(`${d.stack}@${d.card?.id ?? 0}`);
+      if (d.kind === "manual" && d.reason === "enter") enterWindows.add(d.id);
+      if (d.kind === "effect" && (d as { entering?: unknown }).entering) enterPrompts.add(d.id);
+    }
     s = res.state;
     const bad = problems(s, initial, { json: steps % 10 === 0 || seed < 3 });
     if (bad.length > 0)
@@ -116,5 +124,7 @@ export async function playGame(
     resolutions,
     manualResolutions: manualStacks.size,
     eventKinds,
+    enterWindows: enterWindows.size,
+    enterPrompts: enterPrompts.size,
   };
 }

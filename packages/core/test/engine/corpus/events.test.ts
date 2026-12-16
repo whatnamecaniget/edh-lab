@@ -237,7 +237,7 @@ describe("corpus: trigger events (T-182a)", () => {
     expect(s.log.some((e) => e.cr === "605.4a")).toBe(true);
   });
 
-  it("CR 603.2e: tapping a shockland by hand in its own enters window (2 life not paid) isn't becoming tapped", () => {
+  it("CR 603.2e, 614.12a: a shockland whose 2 life isn't paid enters tapped without becoming tapped; its enters event waits for the answer", () => {
     const rec = recording();
     let s = board([W({ hand: ["Hallowed Fountain"], autoPass: false }), R()]);
     const go = (intent: unknown): void => {
@@ -247,12 +247,14 @@ describe("corpus: trigger events (T-182a)", () => {
     };
     go({ type: "playLand", card: id(s, 0, "hand", "Hallowed Fountain") });
     const land = perm(s, 0, "Hallowed Fountain");
-    const w = decision(s, "manual");
-    expect(w.kind === "manual" && w.reason).toBe("enter");
-    go({ type: "manual", action: { type: "tap", cards: [land], tapped: true } });
-    go({ type: "answerDecision", decision: w.id, answer: { done: true } });
+    const w = decision(s, "effect");
+    expect(w.kind === "effect" && w.prompt.type).toBe("pay");
+    expect(s.decisions.some((x) => x.kind === "manual")).toBe(false);
+    expect(rec.seen.some((e) => e.kind === "enters" && e.card === land)).toBe(false);
+    go({ type: "answerDecision", decision: w.id, answer: { effect: { yes: false } } });
     expect(s.table.players[0]?.zones.battlefield.find((c) => c.id === land)?.tapped).toBe(true);
     expect(rec.seen.some((e) => e.kind === "tap" && e.cards.includes(land))).toBe(false);
+    expect(rec.seen.some((e) => e.kind === "enters" && e.card === land)).toBe(true);
   });
 
   it("CR 605.1b, 605.4a: a triggered mana ability that needs a choice (Fertile Ground: any colour) goes on the stack, where its prompt adds the mana", () => {

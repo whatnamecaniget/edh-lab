@@ -9,6 +9,7 @@ export { parseCondition, parseEffect, parseMana, predefinedToken } from "./effec
 export { parseFilter } from "./filter.ts";
 export {
   type ActivationState,
+  amountValue,
   apnapOrder,
   applyEffect,
   canActivate,

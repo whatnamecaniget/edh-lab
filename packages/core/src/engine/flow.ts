@@ -42,6 +42,7 @@ import {
   turnCtx,
   turnState,
 } from "./core.ts";
+import { applyEntering, othersEnterTapped } from "./entering.ts";
 import type { DecisionDraft, Resolution, RuntimeKit, TriggerEvent, TriggerInstance } from "./runtime.ts";
 import { checkSba } from "./sba.ts";
 import {
@@ -432,10 +433,9 @@ function enter(c: Ctx, d: StackDetail): DecisionDraft[] {
     seat: d.controller,
     cr: "608.3",
   });
-  if (data && !card.faceDown) {
-    afterEntering(c, newId, d.controller, d.face, out, d);
-  }
-  fireTriggers(c, { kind: "enters", card: newId, controller: d.controller, land: false });
+  const held = data && !card.faceDown ? afterEntering(c, newId, d.controller, d.face, out, d) : false;
+  // T-183a: held back while an entering prompt is open; the last answer fires it (CR 614.12a).
+  if (!held) fireTriggers(c, { kind: "enters", card: newId, controller: d.controller, land: false });
   // CR 702.74a: "When this permanent enters, if its evoke cost was paid, its controller sacrifices it." (T-182b)
   if (d.alternative === "evoke" && !card.faceDown && c.g.ruleMode !== "off") {
     const text = "When this permanent enters, if its evoke cost was paid, its controller sacrifices it.";
@@ -464,7 +464,11 @@ function enter(c: Ctx, d: StackDetail): DecisionDraft[] {
   return out;
 }
 
-/** ETB tapped, Aura attachment, loyalty and lore counters; choices go to a manual window. */
+/**
+ * ETB tapped, Aura attachment, loyalty and lore counters, the permanent's own entering replacements (T-183a:
+ * conditions checked, prompts for real choices); what the engine can't read goes to a manual window. Returns
+ * true when the permanent's "enters" event is held back for an entering prompt (the caller doesn't fire it).
+ */
 export function afterEntering(
   c: Ctx,
   id: number,
@@ -472,13 +476,18 @@ export function afterEntering(
   face: number,
   out: DecisionDraft[],
   d?: StackDetail,
-): void {
+  land = false,
+): boolean {
   const w = locate(c.g.table, id);
-  if (!w) return;
+  if (!w) return false;
   const data = cardData(c.g, w.card);
-  if (!data) return;
+  if (!data) return false;
   const ch = characteristics(data, w.card, face);
-  const tapped = entersTapped(data, face);
+  // T-183a, CR 614.1c-d, 614.12: the parsed entering replacements, applied as it enters; then other permanents'
+  // "… your opponents control enter tapped".
+  const applied = applyEntering(c, id, controller, face, out, { d, land });
+  othersEnterTapped(c, id, controller);
+  const tapped = applied ? "no" : entersTapped(data, face);
   // CR 603.2e: entering tapped isn't becoming tapped.
   if (tapped === "always") tbl(c, { type: "tap", cards: [id], tapped: true }, controller, { entering: true });
   if (ch.types.includes("Planeswalker") && ch.loyalty !== undefined && ch.loyalty > 0) {
@@ -493,7 +502,7 @@ export function afterEntering(
   }
   const lore = ch.subtypes.includes("Saga");
   if (lore) tbl(c, { type: "counter", target: { card: id }, kind: "lore", delta: 1 }, controller);
-  const choice = entersWithChoice(data, face);
+  const choice = applied ? null : entersWithChoice(data, face);
   if (tapped === "maybe" || choice || lore) {
     const text = lore
       ? `Chapter I: ${ch.lines.find((l) => /^I\b/.test(l)) ?? ch.lines.join(" ")}`
@@ -508,6 +517,7 @@ export function afterEntering(
       card: { id, name: ch.name },
     });
   }
+  return applied?.held === true;
 }
 
 function manualDraft(_g: GameState, d: StackDetail): DecisionDraft {
@@ -586,6 +596,18 @@ export function makeKit(c: Ctx): RuntimeKit {
     pay: (state, seat, cost) => {
       const x = newCtx(state, c.runtime, c.actor, false);
       return payMana(x, seat, cost) ? x.g : null;
+    },
+    entering: (state, card, controller) => {
+      const x = newCtx(state, c.runtime, c.actor, false);
+      const w = locate(x.g.table, card);
+      const data = w ? cardData(x.g, w.card) : null;
+      if (!w || !data || w.zone !== "battlefield") return { state, decisions: [], held: false };
+      const face = info(x.g, card)?.face ?? 0;
+      const land = characteristics(data, w.card, face).types.includes("Land");
+      const out: DecisionDraft[] = [];
+      const r = applyEntering(x, card, controller, face, out, { land });
+      othersEnterTapped(x, card, controller);
+      return { state: x.g, decisions: out, held: r?.held === true };
     },
     copySpell: (state, stack, controller, opts) => {
       const x = newCtx(state, c.runtime, c.actor, false);
@@ -708,7 +730,8 @@ export function applyResolution(c: Ctx, d: StackDetail, r: Resolution, seq0: num
   let waits = false;
   for (const draft of r.decisions) {
     const isWindow = draft.kind === "manual" && draft.reason === "resolve";
-    const isEffect = draft.kind === "effect";
+    // T-183a: an entering prompt (a shockland's 2 life) is the permanent's, not the resolving object's.
+    const isEffect = draft.kind === "effect" && draft.entering === undefined;
     if ((isWindow || isEffect) && !isLiving(c.g, draft.seat)) continue;
     addDecision(c, isWindow || isEffect ? { ...draft, stack: d.id } : draft);
     if (isWindow || isEffect) waits = true;

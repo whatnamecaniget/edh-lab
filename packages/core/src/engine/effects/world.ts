@@ -77,6 +77,7 @@ export function wobject(g: GameState, card: TableCard, zone: fx.Zone, face?: num
     ...(zone === "battlefield" && info(g, card.id)?.manaSpent !== undefined
       ? { manaSpent: info(g, card.id)?.manaSpent }
       : {}),
+    ...(zone === "battlefield" && info(g, card.id)?.chosen ? { chosen: chosenOf(g, card.id) } : {}),
     keywords: [...new Set(kws)],
     damage: 0,
   };
@@ -184,7 +185,17 @@ export function toWorld(g: GameState): fx.EffectWorld {
     ...(rt.combatPrevented !== undefined && rt.combatPrevented === now
       ? { combatDamagePrevented: true }
       : {}),
+    // T-183a: "if you were the starting player", "your first, second, or third turn of the game".
+    ...(g.turn ? { startingPlayer: g.turn.startingPlayer, turnsTaken: g.turn.turnsTaken } : {}),
   };
+}
+
+/** T-183a, CR 614.12: what the controller chose as the permanent entered, as the interpreter reads it. */
+function chosenOf(g: GameState, id: number): fx.WObject["chosen"] | undefined {
+  const c = info(g, id)?.chosen;
+  if (!c) return undefined;
+  const { player, ...rest } = c;
+  return player === undefined ? rest : { ...rest, player: pid(player) };
 }
 
 /** CR 101.2: a spell on the stack (a copy included, T-182b) that says "This spell can't be countered." */

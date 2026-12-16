@@ -519,6 +519,25 @@ function holds(run: Run, c: Condition): boolean | null {
       for (const id of you?.graveyard ?? []) for (const t of run.w.objects[id]?.types ?? []) types.add(t);
       return types.size >= c.value;
     }
+    case "AnyPlayerLifeAtMost":
+      // CR 800.4a: a player who left the game is no longer a player.
+      return run.w.players.some((p) => p.lost !== true && p.life <= c.value);
+    case "StartingPlayer":
+      return run.w.startingPlayer === undefined ? null : run.w.startingPlayer === run.ctx.controller;
+    case "YourTurnNumberAtMost": {
+      if (run.w.activePlayer !== run.ctx.controller) return false;
+      const n = run.w.turnsTaken?.[run.ctx.controller];
+      return n === undefined ? null : n <= c.value;
+    }
+    case "All": {
+      let unknown = false;
+      for (const x of c.all) {
+        const ok = holds(run, x);
+        if (ok === false) return false;
+        if (ok === null) unknown = true;
+      }
+      return unknown ? null : true;
+    }
     default:
       return null;
   }
@@ -1671,6 +1690,11 @@ export function endTurnCleanup(world: EffectWorld): EffectWorld {
   }
   delete w.combatDamagePrevented;
   return w as EffectWorld;
+}
+
+/** T-183a: an amount's value now ("enters with a +1/+1 counter on it for each creature card in your graveyard"). */
+export function amountValue(world: EffectWorld, amount: Amount, ctx: EffectContext): number {
+  return amountOf(newRun(world, ctx, START), amount);
 }
 
 /** Whether a condition holds now (null: a Manual condition a person must judge). */

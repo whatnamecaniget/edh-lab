@@ -327,8 +327,16 @@ export type Decision =
       readonly from: "graveyard" | "exile";
     })
   | (DecisionBase & { readonly kind: "discard"; readonly count: number })
-  /** A choice asked by the effect runtime while `stack` resolves (T-172). */
-  | (DecisionBase & { readonly kind: "effect"; readonly prompt: EffectPrompt; readonly stack?: string })
+  /**
+   * A choice asked by the effect runtime while `stack` resolves (T-172), or (`entering`, T-183a) by the engine
+   * for a permanent's own entering replacement (CR 614.12a): pay 2 life, reveal a card, choose a colour.
+   */
+  | (DecisionBase & {
+      readonly kind: "effect";
+      readonly prompt: EffectPrompt;
+      readonly stack?: string;
+      readonly entering?: EnteringMark;
+    })
   | (DecisionBase & {
       readonly kind: "orderTriggers";
       readonly triggers: readonly { readonly id: string; readonly name: string }[];
@@ -452,6 +460,33 @@ export interface PermanentInfo {
   readonly animations?: readonly Animation[];
   /** T-193, CR 601.2h: the total mana spent to cast it (a permanent spell that resolved). */
   readonly manaSpent?: number;
+  /**
+   * T-183a, CR 614.12: what its controller chose as it entered ("As this land enters, choose a color"): a WUBRG
+   * letter, a creature, card or basic land type, or a seat.
+   */
+  readonly chosen?: ChosenAsEntered;
+}
+
+/** T-183a: the answers to a permanent's "as it enters, choose …" replacements (CR 614.12). */
+export interface ChosenAsEntered {
+  readonly colour?: string;
+  readonly creatureType?: string;
+  readonly cardType?: string;
+  readonly basicLandType?: string;
+  readonly player?: number;
+}
+
+/**
+ * T-183a: an engine prompt for a permanent's entering replacement (CR 614.12a): the permanent, the step of its
+ * entering choices being asked, and whether its "enters" event (held back until the choices are made, so "enters
+ * tapped" and "enters untapped" triggers see the result) is a land's.
+ */
+export interface EnteringMark {
+  readonly card: number;
+  readonly step: number;
+  readonly land: boolean;
+  /** The "enters" event was held back and fires when the last choice is made. */
+  readonly held: boolean;
 }
 
 /**

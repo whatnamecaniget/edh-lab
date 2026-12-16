@@ -168,7 +168,9 @@ export function hazards(g: GameState, kinds: ReadonlySet<string>, moved: Readonl
             a.replacement.kind === "EntersWithCounters" ||
             a.replacement.kind === "ChooseAsEnters" ||
             a.replacement.kind === "EnterAsCopy" ||
-            a.replacement.kind === "EntersTappedUnlessReveal"
+            a.replacement.kind === "EntersTappedUnlessReveal" ||
+            // T-183a: applied by the engine as each permanent enters (entering.ts).
+            a.replacement.kind === "OthersEnterTapped"
           )) ||
         (a.kind === "Static" &&
           (a.effect.kind === "Manual" ||

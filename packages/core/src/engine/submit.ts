@@ -36,6 +36,7 @@ import {
   turnCtx,
   turnState,
 } from "./core.ts";
+import { answerEntering } from "./entering.ts";
 import { applyResolution, finishResolving, makeKit, runTurn, settle } from "./flow.ts";
 import { setupStep } from "./game.ts";
 import { parseIntent } from "./intents.ts";
@@ -422,6 +423,13 @@ function answerDecision(c: Ctx, id: string, answer: DecisionAnswer): void {
     }
     case "effect": {
       if (!("effect" in answer)) refuse("decision", "Answer with { effect: { … } }.");
+      if (d.entering) {
+        // T-183a: the engine's own prompt for a permanent's entering replacement (CR 614.12a).
+        const next = answerEntering(c, d.entering, seat, answer.effect);
+        dropDecision(c, d.id);
+        for (const x of next) addDecision(c, x);
+        return;
+      }
       const detail = d.stack ? c.g.stack[d.stack] : undefined;
       const r = runtimeAnswer(c, d, answer);
       if (!r) refuse("decision", "That choice can't be made now.");

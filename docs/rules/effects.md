@@ -173,6 +173,17 @@ can resolve it, it does; otherwise it is an engine action or a static/replacemen
 | Effects resolved by the interpreter: `Adapt`, `Attach`, per-object counter doubling, `ReturnFromGraveyard.types`, `AddMana.player`, amounts `Total` and `Sacrificed`                                                                                                                                                                            | Evolution Witness, Embercleave, Kalonian Hydra, Enduring Vitality, Wild Growth, Ghalta, Ghoulcaller Gisa | interpreter                                                                           |
 | Engine actions: `FlashThisTurn`, `CantCastThisTurn`, `Discover`, `CreateEmblem`, `GainClassLevel`, `Populate`, `PhaseOut` (with ids), `Exile.until: "SourceLeaves"` (with ids)                                                                                                                                                                  | Borne Upon a Wind, Silence, Elspeth, Banishing Light                                                     | engine                                                                                |
 
+T-183a (entering replacements, applied by `engine/entering.ts`, see engine-effects.md): `EntersTapped.when`
+("If you control two or more other lands, ~ enters tapped", "~ enters tapped if it's not your turn"), "enters tapped
+with N counters" and "enters tapped and doesn't untap" as two parts, `EntersWithCounters.condition` ("If ~ was
+kicked, it enters with …", "… if you attacked this turn"; any number word, "on him/her"),
+`EntersTappedUnlessReveal.orControl` (Temple of the Dragon Queen; behold, CR 701.4a), Multiversal Passage's choice
+then payment, `OthersEnterTapped` lists (`or`: "Creatures and nonbasic lands your opponents control", "Creatures
+enter tapped"), trigger `EntersBattlefield.tapped` (Amulet of Vigor); conditions `AnyPlayerLifeAtMost`,
+`StartingPlayer`, `YourTurnNumberAtMost`, `All`; `amountValue` exported. Cards with no Manual part on the data
+branch: 14 982 → 15 046 of 32 654 Commander-legal (top 3 000: 1 739 → 1 743, 58.1%); replacement abilities fully
+read 69.2% → 73% (docs/rules/coverage-report.md).
+
 Conditions added: `ThisTurn` (life gained, attacked, creature died, token created), `OpponentMoreLands`,
 `OpponentsControlAtLeast`, `CityBlessing`, `FirstCombatPhase`, `SourceWas`, `GiftPromised`, `XAtLeast`,
 `CardTypesInGraveyardAtLeast`, `SelfCountersAtLeast`, `HandSizeAtLeast`, `CardsInGraveyardAtLeast.filter`.
