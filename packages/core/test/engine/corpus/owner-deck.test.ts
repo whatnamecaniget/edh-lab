@@ -14,6 +14,7 @@ import {
   cast,
   counters,
   decision,
+  life,
   noManual,
   perm,
   resolveAll,
@@ -119,6 +120,24 @@ describe("corpus: the owner's Earthbend cards (T-193)", () => {
     expect(counters(s, ring)["+1/+1"]).toBe(4);
   });
 
+  it("CR 500.8, 508.1c: Bumi, Unleashed: after his combat damage, lands untap and only land creatures attack in the extra combat", () => {
+    let s = board([
+      G({ battlefield: ["Bumi, Unleashed", "Grizzly Bears", "Dryad Arbor", ...FORESTS(2)] }),
+      W(),
+    ]);
+    s = attack(s, 0, [["Bumi, Unleashed", 1]]);
+    s = resolveAll(s);
+    s = settleTriggers(s);
+    s = resolveAll(s);
+    noManual(s);
+    expect(s.log.some((e) => /Only land creatures can attack/.test(e.text))).toBe(true);
+    s = toStep(s, "declareAttackers", 0);
+    const second =
+      engine.legalIntents(s, 0, engine.effectsRuntime).attack?.candidates.map((c) => c.card) ?? [];
+    expect(second).toContain(perm(s, 0, "Dryad Arbor"));
+    expect(second).not.toContain(perm(s, 0, "Grizzly Bears"));
+  });
+
   it("CR 702.11a: Avatar Kyoshi, Earthbender has hexproof during her controller's turn only", () => {
     // No land: her beginning-of-combat earthbend has no target and is removed (CR 603.3d).
     let s = board([G({ battlefield: ["Avatar Kyoshi, Earthbender"], basic: "Wastes" }), W()]);
@@ -196,5 +215,160 @@ describe("corpus: the owner's Earthbend cards (T-193)", () => {
     s = resolveAll(s);
     noManual(s);
     expect(counters(s, asc).quest).toBe(1);
+  });
+});
+
+describe("corpus: the bot deck's Airbend and Waterbend cards (T-193)", () => {
+  const U = (extra: object = {}) => ({ commander: "Kodama of the East Tree", basic: "Island", ...extra });
+
+  it("CR 701.65a: Aang, the Last Airbender exiles a permanent; its owner casts it from exile for {2}", () => {
+    let s = board([
+      U({ hand: ["Aang, the Last Airbender"], battlefield: ["Plains", "Plains", "Island", "Island"] }),
+      W({ battlefield: ["Grizzly Bears", "Forest", "Forest"], autoPass: false }),
+    ]);
+    const bears = perm(s, 1, "Grizzly Bears");
+    s = cast(s, 0, "Aang, the Last Airbender");
+    s = resolveAll(s);
+    const d = decision(s, "triggerTargets");
+    s = answer(s, d, {
+      targets: { [d.kind === "triggerTargets" ? (d.specs[0]?.id ?? "t0") : "t0"]: [{ card: bears }] },
+    });
+    s = resolveAll(s);
+    noManual(s);
+    expect(bf(s, 1)).not.toContain("Grizzly Bears");
+    const exiled = s.table.players[1]?.zones.exile.find((c) => c.face.name === "Grizzly Bears");
+    expect(exiled).toBeDefined();
+    // On its owner's turn: cast for {2} from exile.
+    s = toStep(s, "main", 1);
+    const hint = engine.legalIntents(s, 1, engine.effectsRuntime).casts.find((h) => h.card === exiled?.id);
+    expect(hint).toMatchObject({ from: "exile", cost: "{2}", castable: true });
+    s = submit(s, 1, { type: "castSpell", card: exiled?.id, from: "exile" });
+    s = resolveAll(s);
+    expect(bf(s, 1)).toContain("Grizzly Bears");
+    expect(
+      s.table.players[1]?.zones.battlefield.filter((c) => c.face.name === "Forest" && c.tapped),
+    ).toHaveLength(2);
+  });
+
+  it("CR 701.65a, 601.2: Appa airbends your own permanents; casting one from exile makes an Ally token", () => {
+    let s = board([
+      U({
+        hand: ["Appa, Steadfast Guardian"],
+        battlefield: ["Grizzly Bears", "Plains", "Plains", ...Array(5).fill("Island")],
+        autoPass: false,
+      }),
+      W(),
+    ]);
+    s = cast(s, 0, "Appa, Steadfast Guardian");
+    s = resolveAll(s);
+    const bears = perm(s, 0, "Grizzly Bears");
+    const d = decision(s, "triggerTargets");
+    s = answer(s, d, {
+      targets: { [d.kind === "triggerTargets" ? (d.specs[0]?.id ?? "t0") : "t0"]: [{ card: bears }] },
+    });
+    s = resolveAll(s);
+    noManual(s);
+    const exiled = s.table.players[0]?.zones.exile.find((c) => c.face.name === "Grizzly Bears");
+    s = submit(s, 0, { type: "castSpell", card: exiled?.id, from: "exile" });
+    s = resolveAll(s);
+    s = settleTriggers(s);
+    s = resolveAll(s);
+    noManual(s);
+    expect(bf(s, 0)).toContain("Grizzly Bears");
+    expect(bf(s, 0).some((n) => /Ally/.test(n))).toBe(true);
+  });
+
+  it("CR 701.67a, 701.27a: Aang, Swift Savior's Waterbend {8} is paid by tapping, and he transforms", () => {
+    let s = board([
+      U({
+        battlefield: [
+          "Aang, Swift Savior // Aang and La, Ocean's Fury",
+          ...Array(6).fill("Island"),
+          "Grizzly Bears",
+          "Sol Ring",
+        ],
+        autoPass: false,
+      }),
+      W(),
+    ]);
+    const aang = perm(s, 0, "Aang, Swift Savior // Aang and La, Ocean's Fury");
+    const hint = engine
+      .legalIntents(s, 0, engine.effectsRuntime)
+      .abilities.find((a) => a.card === aang && a.kind === "activated");
+    expect(hint?.activatable).toBe(true);
+    s = submit(s, 0, { type: "activateAbility", card: aang, ability: hint?.ability ?? 0 });
+    s = resolveAll(s);
+    noManual(s);
+    expect(s.permanents[String(aang)]?.face).toBe(1);
+    expect(s.log.some((e) => e.cr === "701.27a")).toBe(true);
+  });
+
+  it("CR 701.65a: Aang, Swift Savior airbends a spell on the stack; its owner may cast it again for {2}", () => {
+    let s = board([
+      U({
+        hand: ["Aang, Swift Savior // Aang and La, Ocean's Fury"],
+        battlefield: ["Plains", "Plains", "Island", "Island", "Island"],
+        autoPass: false,
+      }),
+      {
+        commander: "Krenko, Mob Boss",
+        basic: "Mountain",
+        hand: ["Lightning Bolt"],
+        battlefield: ["Mountain", "Mountain", "Mountain"],
+        autoPass: false,
+      },
+    ]);
+    // Ben bolts Ann; Ann flashes Aang in and airbends the Bolt (CR 701.65a: spells too).
+    s = submit(s, 0, { type: "passPriority" });
+    s = cast(s, 1, "Lightning Bolt", { targets: { t0: [{ player: 0 }] } });
+    const bolt = s.turn?.stack.at(-1)?.id as string;
+    s = submit(s, 1, { type: "passPriority" });
+    s = cast(s, 0, "Aang, Swift Savior // Aang and La, Ocean's Fury");
+    s = submit(s, 0, { type: "passPriority" });
+    s = submit(s, 1, { type: "passPriority" });
+    const d = decision(s, "triggerTargets");
+    expect(d.kind === "triggerTargets" && d.specs[0]?.candidates).toContainEqual({ stack: bolt });
+    s = answer(s, d, {
+      targets: { [d.kind === "triggerTargets" ? (d.specs[0]?.id ?? "t0") : "t0"]: [{ stack: bolt }] },
+    });
+    s = resolveAll(s);
+    noManual(s);
+    expect(life(s, 0)).toBe(40);
+    const exiled = s.table.players[1]?.zones.exile.find((c) => c.face.name === "Lightning Bolt");
+    expect(exiled).toBeDefined();
+    const hint = engine
+      .legalIntents(toStep(s, "main", 1), 1, engine.effectsRuntime)
+      .casts.find((h) => h.card === exiled?.id);
+    expect(hint).toMatchObject({ from: "exile", cost: "{2}" });
+  });
+
+  it("CR 603.7, 701.27a: Aang, at the Crossroads transforms at the beginning of the next upkeep after a creature leaves", () => {
+    let s = board([
+      U({
+        battlefield: ["Aang, at the Crossroads // Aang, Destined Savior", "Grizzly Bears"],
+        autoPass: false,
+      }),
+      {
+        commander: "Kodama of the East Tree",
+        basic: "Swamp",
+        hand: ["Murder"],
+        battlefield: ["Swamp", "Swamp", "Swamp"],
+        autoPass: false,
+      },
+    ]);
+    const aang = perm(s, 0, "Aang, at the Crossroads // Aang, Destined Savior");
+    s = toStep(s, "main", 0);
+    s = submit(s, 0, { type: "passPriority" });
+    s = cast(s, 1, "Murder", { targets: { t0: [{ card: perm(s, 0, "Grizzly Bears") }] } });
+    s = resolveAll(s);
+    s = settleTriggers(s);
+    s = resolveAll(s);
+    noManual(s);
+    expect(s.delayed?.length).toBe(1);
+    s = toStep(s, "upkeep", 1);
+    s = settleTriggers(s);
+    s = resolveAll(s);
+    noManual(s);
+    expect(s.permanents[String(aang)]?.face).toBe(1);
   });
 });

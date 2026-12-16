@@ -1337,6 +1337,17 @@ function step(run: Run, e: Effect, q: Effect[]): Decision | null {
         q,
       );
     }
+    case "Airbend": {
+      // CR 701.65a: exile them (permanents or spells); the engine lets their owners cast them for {2}.
+      const ids = objectsOf(run, e.what).filter((id) => {
+        const z = run.w.objects[id]?.zone;
+        return z === "battlefield" || z === "stack";
+      });
+      const moved = ids.map((id) => move(run, id, "exile", "exile"));
+      if (moved.length > 0) run.actions.push({ kind: "Airbend", what: { kind: "ObjectIds", ids: moved } });
+      done(moved.length, moved, moved.length > 0);
+      return null;
+    }
     case "Earthbend": {
       // CR 701.66a: the land becomes a 0/0 land creature with haste in addition to its other types (layers 4,
       // 6, 7b), then N +1/+1 counters are put on it (so "on a creature" counter effects see a creature). The

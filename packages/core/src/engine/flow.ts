@@ -92,6 +92,7 @@ export function handleTurnEvents(c: Ctx, events: readonly turn.TurnEvent[]): voi
       case "stepStart":
         // T-182b: a combat phase begins (CR 506.1): the turn's combat log gets an entry (first, second combat).
         if (e.step === "beginCombat") beginCombatLog(c);
+        if (e.step === "upkeep" || e.step === "end") fireDelayed(c, e.step, seatOf(e.player));
         if (e.step === "upkeep" || e.step === "end" || e.step === "beginCombat" || e.step === "draw")
           fireTriggers(c, { kind: "step", step: e.step, active: seatOf(e.player) });
         if (e.step === "main" && e.precombatMain) sagaLore(c, seatOf(e.player));
@@ -119,6 +120,36 @@ export function handleTurnEvents(c: Ctx, events: readonly turn.TurnEvent[]): voi
         break;
     }
   }
+}
+
+/**
+ * CR 603.7 (T-193): delayed triggered abilities waiting for this step ("at the beginning of the next upkeep")
+ * trigger once and are gone.
+ */
+function fireDelayed(c: Ctx, step: "upkeep" | "end", active: number): void {
+  const list = c.g.delayed ?? [];
+  if (list.length === 0 || c.g.ruleMode === "off") return;
+  const due = list.filter((x) => x.step === step && (x.whose === "next" || x.controller === active));
+  if (due.length === 0) return;
+  const rest = list.filter((x) => !due.includes(x));
+  if (rest.length > 0) set(c, { delayed: rest });
+  else {
+    const { delayed: _gone, ...g } = c.g;
+    c.g = g;
+  }
+  queueInstances(
+    c,
+    due
+      .filter((x) => isLiving(c.g, x.controller))
+      .map((x) => ({
+        controller: x.controller,
+        source: x.source,
+        name: x.name,
+        text: x.text,
+        oracleId: x.oracleId,
+        data: x.data,
+      })),
+  );
 }
 
 /** T-182b: the turn's combat phases (CR 500.8, 506.1): a new entry as each one begins. */

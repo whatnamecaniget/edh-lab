@@ -82,7 +82,7 @@ export type IntentBody =
   | {
       readonly type: "castSpell";
       readonly card: number;
-      readonly from?: "hand" | "command";
+      readonly from?: "hand" | "command" | "exile";
       readonly face?: number;
       readonly targets?: TargetChoices;
       readonly modes?: readonly number[];
@@ -396,7 +396,7 @@ export interface StackDetail {
   readonly modes: readonly number[];
   readonly x: number;
   readonly kicked: number;
-  readonly from: "hand" | "command" | "battlefield" | "trigger" | "other";
+  readonly from: "hand" | "command" | "battlefield" | "trigger" | "other" | "exile";
   readonly commander: boolean;
   /** How it resolves: a permanent entering, a known engine effect, or by hand. */
   readonly effect: "permanent" | "manual" | "equip" | "attach";
@@ -565,6 +565,21 @@ export interface GameState {
   readonly undoRequest: UndoRequest | null;
   /** Plain-JSON state owned by the effect runtime (pending effect decisions, durations); never in a view. */
   readonly runtimeData?: unknown;
+  /**
+   * T-193, CR 701.65a: airbended cards in exile (table id → owner seat): their owner may cast them for {2} rather
+   * than their mana cost for as long as they remain exiled (ids change when they leave, CR 400.7).
+   */
+  readonly airbended?: Readonly<Record<string, number>>;
+  /**
+   * T-193, CR 603.7: delayed triggered abilities waiting for a step ("transform ~ at the beginning of the next
+   * upkeep"): `whose` "next" is any player's, "yourNext" its controller's. `data` is what the runtime resolves.
+   */
+  readonly delayed?: readonly DelayedTrigger[];
+  /**
+   * T-193: combat phases in which only land creatures can attack (Bumi, Unleashed): turn number and combat index
+   * (0: the turn's first combat, as `combats` counts them).
+   */
+  readonly landAttackOnly?: readonly { readonly turn: number; readonly combat: number }[];
   /** Continuous effects the effect runtime computed (T-172); absent with the default runtime. */
   readonly mods?: ContinuousMods;
   /** T-182b: this turn's combat phases (CR 500.8, 506.1); absent before the first one. */
@@ -657,7 +672,8 @@ export interface DecisionView {
 
 export interface CastHint {
   readonly card: number;
-  readonly from: "hand" | "command";
+  /** T-193: "exile" for an airbended card (CR 701.65a). */
+  readonly from: "hand" | "command" | "exile";
   readonly face: number;
   readonly name: string;
   readonly cost: string;
@@ -741,6 +757,18 @@ export interface LegalIntents {
   readonly undo: { readonly request: boolean; readonly answer: boolean; readonly cancel?: boolean };
   /** holdPriority is useful now (auto-pass would skip this seat's next priority). */
   readonly hold?: boolean;
+}
+
+/** T-193: a delayed triggered ability (CR 603.7) the engine puts on the stack when its step begins. */
+export interface DelayedTrigger {
+  readonly step: "upkeep" | "end";
+  readonly whose: "next" | "yourNext";
+  readonly controller: number;
+  readonly source: number;
+  readonly name: string;
+  readonly text: string;
+  readonly oracleId: string;
+  readonly data: unknown;
 }
 
 /** T-193: what an animation effect made of a permanent (see `GameView.animated`). */

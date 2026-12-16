@@ -585,8 +585,9 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
         // "from anywhere other than your hand": every zone but the hand; "from exile": the engine records other
         // zones as "other", so it can't tell (a reminder).
         if (t.from === "notHand" && from === "hand") return 0;
-        if (t.from === "exile" && from !== "other") return 0;
-        if (t.from === "exile") return -1;
+        // T-193: an airbended card cast from exile is known ("exile"); other zones are "other" (a reminder).
+        if (t.from === "exile" && from !== "other" && from !== "exile") return 0;
+        if (t.from === "exile" && from === "other") return -1;
         if (t.nth !== undefined) {
           // "their first noncreature spell each turn": count only spells that match the filter (Esper Sentinel).
           const n = castsThisTurn(g, event.controller, t.filter);

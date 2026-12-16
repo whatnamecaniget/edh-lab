@@ -250,6 +250,8 @@ export type CostPart =
   | { readonly kind: "AddCounters"; readonly counter: string; readonly amount: number; readonly to: Ref }
   | { readonly kind: "TapUntapped"; readonly filter: Filter; readonly count: number }
   | { readonly kind: "ReturnToHand"; readonly what: Ref }
+  /** T-193, CR 701.67a: "Waterbend {N}": pay the mana; artifacts and creatures may be tapped for its generic mana. */
+  | { readonly kind: "Waterbend"; readonly mana: string }
   | { readonly kind: "Manual"; readonly text: string };
 
 export interface Cost {
@@ -460,7 +462,12 @@ export type Effect =
   /** CR 500.7: an extra turn after this one. */
   | { readonly kind: "ExtraTurn"; readonly player: Ref }
   /** CR 500.8: an additional combat phase after this one (with `untap`, untap the creatures first). */
-  | { readonly kind: "ExtraCombat"; readonly untap: boolean }
+  | {
+      readonly kind: "ExtraCombat";
+      readonly untap: boolean;
+      /** T-193: "Only land creatures can attack during that combat phase." (Bumi, Unleashed) */
+      readonly onlyLandCreatures?: boolean;
+    }
   /** CR 615: prevent all combat damage that would be dealt this turn (a Fog). */
   | { readonly kind: "PreventCombatDamage" }
   /** CR 702.8a: "You may cast spells this turn as though they had flash" (an engine action for this turn). */
@@ -487,6 +494,11 @@ export type Effect =
    * animation as an engine action with the land (`ObjectIds`).
    */
   | { readonly kind: "Earthbend"; readonly what: Ref; readonly amount: Amount }
+  /**
+   * CR 701.65a (T-193): airbend: exile the permanents and/or spells; for as long as each card stays exiled, its
+   * owner may cast it by paying {2} rather than its mana cost (the engine keeps that permission: the action).
+   */
+  | { readonly kind: "Airbend"; readonly what: Ref }
   /** CR 701.46a: adapt N: if this permanent has no +1/+1 counters on it, put N +1/+1 counters on it. */
   | { readonly kind: "Adapt"; readonly amount: Amount }
   /**

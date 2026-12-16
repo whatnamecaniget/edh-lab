@@ -46,6 +46,15 @@ function isCreatureCard(g: GameState, card: TableCard): boolean {
   return liveCharacteristics(g, card, info(g, card.id)?.face ?? 0).types.includes("Creature");
 }
 
+/** T-193: the current combat phase lets only land creatures attack (Bumi, Unleashed). */
+function landOnlyCombat(g: GameState): boolean {
+  const list = g.landAttackOnly;
+  if (!list || list.length === 0) return false;
+  const now = g.turn?.turn.number ?? 0;
+  const index = g.combats?.turn === now ? g.combats.attacked.length - 1 : -1;
+  return list.some((x) => x.turn === now && x.combat === index);
+}
+
 export function combatCreature(g: GameState, card: TableCard): combat.CombatCreature {
   const data = cardData(g, card);
   const rec = info(g, card.id);
@@ -58,6 +67,8 @@ export function combatCreature(g: GameState, card: TableCard): combat.CombatCrea
     (combat.COMBAT_KEYWORDS as readonly string[]).includes(k),
   );
   const state: Partial<combat.CombatCreature> = {
+    // T-193: a combat phase in which only land creatures can attack (Bumi, Unleashed).
+    ...(landOnlyCombat(g) && !ch.types.includes("Land") ? { cantAttack: true } : {}),
     owner: pid(card.owner),
     damage: rec?.damage ?? 0,
     counters: card.counters,

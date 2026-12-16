@@ -544,7 +544,7 @@ describe("corpus: Waterbend and Airbend (T-193)", () => {
     expect(s.log.some((e) => e.kind === "trigger" && /Avatar Aang/.test(e.text))).toBe(true);
   });
 
-  it("CR 701.65a: Airbend isn't automated: Airbending Lesson draws, and the exile and the {2} cast are done by hand", () => {
+  it("CR 701.65a: Airbending Lesson exiles the permanent and draws; its owner may cast it from exile for {2}", () => {
     let s = board([
       U({ hand: ["Airbending Lesson"], battlefield: ["Plains", "Island", "Island"] }),
       W({ battlefield: ["Grizzly Bears"] }),
@@ -552,7 +552,9 @@ describe("corpus: Waterbend and Airbend (T-193)", () => {
     const bears = perm(s, 1, "Grizzly Bears");
     s = cast(s, 0, "Airbending Lesson", { targets: { t0: [{ card: bears }] } });
     s = resolveAll(s);
-    const w = decision(s, "manual");
-    expect(w.kind === "manual" && w.text).toMatch(/[Aa]irbend/);
+    noManual(s);
+    const exiled = s.table.players[1]?.zones.exile.find((c) => c.face.name === "Grizzly Bears");
+    expect(exiled && s.airbended?.[String(exiled.id)]).toBe(1);
+    expect(logCr(s, "701.65a")).toBe(true);
   });
 });

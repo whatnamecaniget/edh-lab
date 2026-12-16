@@ -276,8 +276,8 @@ function parse(raw: unknown): Intent {
         "delve",
         "faceDown",
       ]);
-      if (o.from !== undefined && o.from !== "hand" && o.from !== "command")
-        bad("from must be hand or command");
+      if (o.from !== undefined && o.from !== "hand" && o.from !== "command" && o.from !== "exile")
+        bad("from must be hand, command or exile");
       const payment = opt(o.payment, (v) => {
         const p = obj(v, ["sources"], "payment");
         return { sources: list(p.sources, "sources", (s) => id(s, "source")) };
@@ -285,7 +285,7 @@ function parse(raw: unknown): Intent {
       return {
         type: "castSpell",
         card: id(o.card, "card"),
-        ...(o.from !== undefined ? { from: o.from as "hand" | "command" } : {}),
+        ...(o.from !== undefined ? { from: o.from as "hand" | "command" | "exile" } : {}),
         ...(o.face !== undefined ? { face: int(o.face, 0, 3, "face") } : {}),
         ...(o.targets !== undefined ? { targets: targets(o.targets) } : {}),
         ...(o.modes !== undefined ? { modes: list(o.modes, "modes", (m) => int(m, 0, 20, "mode"), 20) } : {}),

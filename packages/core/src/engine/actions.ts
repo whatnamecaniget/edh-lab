@@ -331,10 +331,26 @@ export function playLand(c: Ctx, seat: number, intent: LandIntent): void {
 
 // --------------------------------------------------------------------------------------------- casting
 
+/** T-193, CR 701.65a: an airbended card's owner may cast it from exile by paying {2} rather than its mana cost. */
+const AIRBEND_ALT: AltCost = {
+  kind: "alternative",
+  text: "Airbend: cast it from exile for {2}",
+  mana: "{2}",
+  life: 0,
+  exile: null,
+  condition: null,
+};
+
+/** T-193: the seat that may cast this exiled card for {2} (it was airbended), or null. */
+export function airbendOwner(g: GameState, id: number): number | null {
+  const key = String(id);
+  return g.airbended && Object.hasOwn(g.airbended, key) ? (g.airbended[key] ?? null) : null;
+}
+
 interface CastPlan {
   readonly data: CompactCard;
   readonly face: number;
-  readonly from: "hand" | "command";
+  readonly from: "hand" | "command" | "exile";
   readonly speed: turn.Speed;
   readonly ability: targeting.ParsedAbility | null;
   readonly specs: readonly TargetSpec[];
@@ -364,11 +380,15 @@ function castable(
   face: number,
   x: number,
   kicked: number,
-  alt: AltCost | null = null,
+  alt0: AltCost | null = null,
 ): CastPlan | string {
-  const from = w.zone === "command" ? "command" : w.zone === "hand" ? "hand" : null;
+  let alt = alt0;
+  const airbent = w.zone === "exile" && airbendOwner(g, w.card.id) === seat;
+  const from = w.zone === "command" ? "command" : w.zone === "hand" ? "hand" : airbent ? "exile" : null;
   if (!from)
     return "Spells are cast from your hand or the command zone here; use a manual action for other zones.";
+  // CR 701.65a: an airbended card is cast for {2} rather than its mana cost (T-193).
+  if (from === "exile") alt = AIRBEND_ALT;
   if (w.card.owner !== seat) return "That isn't your card.";
   if (from === "command" && w.card.commander === null)
     return "Only your commander can be cast from the command zone.";
@@ -579,7 +599,12 @@ export function castSpell(c: Ctx, seat: number, intent: CastIntent): void {
   const x = intent.x ?? 0;
   const kicked = intent.kicked ?? 0;
   // T-182b: an alternative cost the engine pays (CR 118.9, 601.2b); any other is paid by hand.
-  const alt = intent.alternativeCost && !intent.faceDown ? chosenAlternative(c.g, w.card, face) : null;
+  const alt =
+    w.zone === "exile" && airbendOwner(c.g, w.card.id) === seat
+      ? AIRBEND_ALT
+      : intent.alternativeCost && !intent.faceDown
+        ? chosenAlternative(c.g, w.card, face)
+        : null;
   const manualAlt = intent.alternativeCost === true && alt === null;
   const got = castable(c.g, w, seat, face, x, kicked, alt);
   if (typeof got === "string")
@@ -1504,7 +1529,7 @@ function hintCast(
   g: GameState,
   seat: number,
   card: TableCard,
-  zone: "hand" | "command",
+  zone: "hand" | "command" | "exile",
   face: number,
   detail: boolean,
 ): CastHint | null {
@@ -1644,7 +1669,7 @@ export function castHints(g: GameState, seat: number, detail = true): CastHint[]
   const p = g.table.players[seat];
   if (!p || !g.turn) return [];
   const out: CastHint[] = [];
-  const consider = (card: TableCard, zone: "hand" | "command") => {
+  const consider = (card: TableCard, zone: "hand" | "command" | "exile") => {
     const data = cardData(g, card);
     if (!data) return;
     castSpeeds(data).forEach((s, face) => {
@@ -1655,6 +1680,9 @@ export function castHints(g: GameState, seat: number, detail = true): CastHint[]
   };
   for (const card of p.zones.hand) consider(card, "hand");
   for (const card of p.zones.command) if (card.commander !== null) consider(card, "command");
+  // T-193, CR 701.65a: airbended cards their owner may cast from exile for {2}.
+  for (const pl of g.table.players)
+    for (const card of pl.zones.exile) if (airbendOwner(g, card.id) === seat) consider(card, "exile");
   return out;
 }
 
