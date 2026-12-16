@@ -1,9 +1,12 @@
 name: rules-audit-nightly
 
 # T-196a: every card of the data branch through the effects parser and the trigger oracle
-# (pnpm --filter @edh-lab/core audit:cards). Publishes coverage.json, audit.json and coverage-report.md under
-# audit/ on the data branch, and fails when a mismatch class has more cards than filed in
-# packages/core/src/audit/baseline.json or when more Commander-legal cards have a word-matched trigger.
+# (pnpm --filter @edh-lab/core audit:cards). The audit job only reads; the publish job puts coverage.json,
+# audit.json and coverage-report.md under audit/ on the data branch. The run fails when a card has a finding of
+# a mismatch class it isn't filed under in packages/core/src/audit/baseline.json, or when more Commander-legal
+# cards have a word-matched trigger than before.
+#
+# This workflow has never run on Actions: after the merge, start it once by hand (workflow_dispatch) and watch it.
 
 on:
   schedule:
@@ -11,11 +14,10 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read # the publish job overrides this with contents: write (data branch)
 
-# Shares the group with data-nightly and data-weekly so nobody force-pushes `data` at the same time.
 concurrency:
-  group: data-branch-publish
+  group: rules-audit-nightly
   cancel-in-progress: false
 
 jobs:
@@ -24,6 +26,15 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Card data (the data branch)
+        uses: actions/checkout@v4
+        with:
+          ref: data
+          path: .data-branch
+          persist-credentials: false
 
       - run: corepack enable
 
@@ -34,21 +45,12 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Card data from the data branch
-        run: |
-          set -euo pipefail
-          git fetch --depth 1 origin data
-          mkdir -p "$RUNNER_TEMP/data"
-          git show FETCH_HEAD:cards.v2.json.gz > "$RUNNER_TEMP/data/cards.v2.json.gz"
-          git show FETCH_HEAD:edhrec.json.gz > "$RUNNER_TEMP/data/edhrec.json.gz"
-
+      # Exit 1 = a card that isn't filed in baseline.json, 2 = the audit itself failed. The report is uploaded either way.
       - name: Audit every card
-        id: audit
-        continue-on-error: true
         run: >
           pnpm --filter @edh-lab/core audit:cards --
-          --cards "$RUNNER_TEMP/data/cards.v2.json.gz"
-          --edhrec "$RUNNER_TEMP/data/edhrec.json.gz"
+          --cards "$GITHUB_WORKSPACE/.data-branch/cards.v2.json.gz"
+          --edhrec "$GITHUB_WORKSPACE/.data-branch/edhrec.json.gz"
           --out "$RUNNER_TEMP/audit"
           --jobs 4
           --check
@@ -61,11 +63,34 @@ jobs:
           path: ${{ runner.temp }}/audit
           if-no-files-found: ignore
 
-      - name: Publish to the data branch under audit/ (keep everything else)
+  # Only this job writes: it adds audit/ to the data branch (everything else there is kept).
+  publish:
+    needs: audit
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    # Shared with data-nightly and data-weekly so nobody force-pushes `data` at the same time; held only here.
+    concurrency:
+      group: data-branch-publish
+      cancel-in-progress: false
+    steps:
+      - name: Download the report
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: rules-audit
+          path: audit-out
+
+      - name: Publish to the data branch under audit/
+        if: steps.download.outcome == 'success'
         run: |
           set -euo pipefail
-          test -f "$RUNNER_TEMP/audit/coverage.json" || { echo "no report to publish"; exit 0; }
+          test -f audit-out/coverage.json || { echo "no report to publish"; exit 0; }
           publish="$(mktemp -d)"
+          src="$PWD/audit-out"
           cd "$publish"
           git init -q -b data
           git config user.name "github-actions[bot]"
@@ -74,13 +99,7 @@ jobs:
           git fetch --depth 1 origin data
           git checkout -q FETCH_HEAD -- .
           mkdir -p audit
-          cp "$RUNNER_TEMP/audit/coverage.json" "$RUNNER_TEMP/audit/audit.json" "$RUNNER_TEMP/audit/coverage-report.md" audit/
+          cp "$src/coverage.json" "$src/audit.json" "$src/coverage-report.md" audit/
           git add -A
           git commit -q -m "data: rules audit $(date -u +%Y-%m-%dT%H:%MZ)"
           git push --force origin data
-
-      - name: Fail on new mismatches
-        if: steps.audit.outcome == 'failure'
-        run: |
-          echo "The rules audit found more mismatches than filed in packages/core/src/audit/baseline.json (see the log of 'Audit every card')."
-          exit 1
