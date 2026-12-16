@@ -1,6 +1,6 @@
 # Rules coverage and trigger audit (T-196a)
 
-Generated 2026-12-16 by `pnpm --filter @edh-lab/core audit:cards` from the data branch (35,132 cards, 32,654 Commander-legal, EDHREC lists built 2026-12-15), in 120 s. Summary only: the full lists (coverage.json, audit.json) are published on the data branch under `audit/` by the nightly workflow. Do not edit by hand.
+Generated 2026-12-16 by `pnpm --filter @edh-lab/core audit:cards` from the data branch (35,132 cards, 32,654 Commander-legal, EDHREC lists built 2026-12-15), in 115 s. Summary only: the full lists (coverage.json, audit.json) are published on the data branch under `audit/` by the nightly workflow. Do not edit by hand.
 
 ## 1. Parser coverage (Commander-legal cards)
 
@@ -156,17 +156,17 @@ Weighted by play (estimated decks: EDHREC's 500 most-played commanders, decks ti
 
 ## 4. Trigger audit: the oracle against the engine
 
-14,529 permanents with a triggered paragraph; the oracle (packages/core/src/audit/oracle.ts, independent of the parser) read 14,104 of 16,339 conditions. Each card sat in seat 0 and seat 2 of 124 recorded four-player games (every acting and active seat: land played, fetch land cracked, spells cast, cards drawn, life gained, creatures entering, dying, attacking, blocking, dealing combat damage, steps), and the effects runtime was asked for every recorded event: **16,292,652 comparisons** with a firm oracle verdict.
+14,529 permanents with a triggered paragraph; the oracle (packages/core/src/audit/oracle.ts, independent of the parser) read 14,131 of 16,339 conditions. Each card sat in seat 0 and seat 2 of 124 recorded four-player games (every acting and active seat: land played, fetch land cracked, spells cast, cards drawn, life gained, creatures entering, dying, attacking, blocking, dealing combat damage, steps), and the effects runtime was asked for every recorded event: **16,323,352 comparisons** with a firm oracle verdict.
 
 | Class         | Cards | Commander-legal | Scenarios | Meaning                                                                                   |
 | ------------- | ----: | --------------: | --------: | ----------------------------------------------------------------------------------------- |
 | fires-wrong   |     4 |               4 |        24 | triggers automatically although the condition is false (wrong player or event)            |
-| window-wrong  |   722 |             645 |    47,216 | a "check whether this triggers" window although the condition is false; bots carry it out |
-| silent-wrong  |   180 |             166 |     1,592 | the condition is true and nothing happens (no trigger, no window)                         |
+| window-wrong  |   746 |             665 |    49,040 | a "check whether this triggers" window although the condition is false; bots carry it out |
+| silent-wrong  |   181 |             167 |     1,600 | the condition is true and nothing happens (no trigger, no window)                         |
 | no-event      |    68 |              61 |       480 | the condition is true and the engine raises no event for it                               |
-| not-automated |   255 |             222 |     5,404 | the condition is true and only a reminder window opens (correct, by hand)                 |
+| not-automated |   257 |             224 |     5,426 | the condition is true and only a reminder window opens (correct, by hand)                 |
 
-Played out as whole games through submit with bots (human in seat 0 and in seat 2): 846 findings, 815 showed again; in 94 a bot carried out the window of a trigger that had not triggered.
+Played out as whole games through submit with bots (human in seat 0 and in seat 2): 870 findings, 839 showed again; in 97 a bot carried out the window of a trigger that had not triggered.
 
 ### fires-wrong: top shapes
 
@@ -209,7 +209,7 @@ Played out as whole games through submit with bots (human in seat 0 and in seat 
 | Cards | Legal |   Decks | Condition → event: engine                                                                                                                             | Examples                                                                                                  |
 | ----: | ----: | ------: | ----------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 |    25 |    22 | 666,511 | Whenever one or more creatures you control deal combat damage to a player  →  damage: nothing                                                         | Professional Face-Breaker, Grim Hireling, Knuckles the Echidna, Grazilaxx, Illithid Scholar               |
-|    62 |    59 | 312,544 | When ~ is put into a graveyard from the battlefield  →  leaves (itself): nothing                                                                      | Rancor, Eumidian Hatchery, Eye of Nidhogg, Spine of Ish Sah                                               |
+|    63 |    60 | 312,544 | When ~ is put into a graveyard from the battlefield  →  leaves (itself): nothing                                                                      | Rancor, Eumidian Hatchery, Eye of Nidhogg, Spine of Ish Sah                                               |
 |     6 |     6 | 157,543 | When ~ enters or is put into a graveyard from the battlefield  →  leaves (itself): nothing                                                            | Ichor Wellspring, Mycosynth Wellspring, Prized Statue, Servo Schematic                                    |
 |     1 |     1 |  92,004 | Whenever a land you control is put into a graveyard from the battlefield  →  leaves: nothing                                                          | Titania, Protector of Argoth                                                                              |
 |    25 |    25 |  69,404 | Whenever ~ deals combat damage to a creature  →  damage (itself): nothing                                                                             | Obelisk Spider, Stinkweed Imp, Creepy Doll, Mirri the Cursed                                              |
@@ -279,8 +279,8 @@ The nightly run fails when a card has a finding of a class it isn't filed under 
 | Class                                         | Cards filed |
 | --------------------------------------------- | ----------: |
 | fires-wrong                                   |           4 |
-| window-wrong                                  |         722 |
-| silent-wrong                                  |         180 |
+| window-wrong                                  |         746 |
+| silent-wrong                                  |         181 |
 | no-event                                      |          68 |
 | anthem-wrong-player                           |           0 |
 | anthem-not-applied                            |           0 |

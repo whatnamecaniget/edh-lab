@@ -289,16 +289,16 @@ const PLURAL: Readonly<Record<string, string>> = {
 const NO_OBJECT = { controller: "any" as Who, anyOf: [], noneOf: [], allOf: [], narrowed: false };
 
 /**
- * Words the reader skips may only narrow. A skipped tail with "or" or "and" in it can hold another condition
- * ("a spell with {X} in its mana cost or activate an ability …"): then the phrase isn't read at all.
- * "4 or greater" and "one or more" are amounts, not alternatives.
+ * Words the reader skips may only narrow. A skipped tail whose "or"/"and" starts another clause holds another
+ * condition: a verb ("… or activate an ability"), a new subject ("… or you cast", "… or a land you control
+ * enters") or a second spell ("… or a creature spell of the chosen type"). Then the phrase isn't read at all.
+ * Plain lists ("both red and white", "with flying or reach", "power or toughness 1 or less") only narrow.
  */
+const NEW_CLAUSE =
+  /\b(?:or|and) (?:activates?|casts?|copies|copy|plays?|you |(?:an?|another|one or more) [^,]*?\b(?:enters?|dies|die|attacks?|blocks?|spells?)\b)/;
+
 export function onlyNarrows(tail: string): boolean {
-  const rest = tail.replace(
-    /\b(?:\d+|X|one|two|three|four|five|six|seven) or (?:greater|less|more|fewer)\b/g,
-    "",
-  );
-  return !/\b(?:or|and)\b/.test(rest);
+  return !NEW_CLAUSE.test(tail);
 }
 
 /**

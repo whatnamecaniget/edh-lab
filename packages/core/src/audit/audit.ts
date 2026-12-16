@@ -123,6 +123,8 @@ function withCardEvent(
 
 /** A "check whether this triggers" or "check this trigger" reminder (whatever else the runtime writes around it). */
 const REMINDER = /^Check whether this triggers|— check this trigger: /;
+/** The runtime's notice that a control-changing Aura left (CR 611.3a): not a trigger, so it places no ability. */
+const NOT_A_TRIGGER = /: its control effect ends\b/;
 /**
  * Text reduced to what both sides write alike. The parser's normaliser turns "enters the battlefield" into
  * "enters" (rules/effects/text.ts), so the engine's trigger text has it and the card's text may not.
@@ -279,6 +281,10 @@ export function auditCard(
           const e = withCardEvent(rec.event, seat, placeholder, card, creature);
           for (const inst of runtime.triggersFor(g, e)) {
             if (inst.oracleId !== card.oid) continue;
+            if (NOT_A_TRIGGER.test(inst.text)) {
+              unmatched++;
+              continue;
+            }
             const a = abilityOf(face, keys, inst);
             if (a < 0) {
               unmatched++;

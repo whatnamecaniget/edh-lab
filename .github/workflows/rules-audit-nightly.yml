@@ -66,7 +66,7 @@ jobs:
   # Only this job writes: it adds audit/ to the data branch (everything else there is kept).
   publish:
     needs: audit
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

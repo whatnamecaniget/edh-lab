@@ -135,6 +135,24 @@ describe("audit: which engine trigger belongs to which ability (review fix)", ()
     expect(r.findings).toEqual([]);
   });
 
+  it("CR 611.3a: the engine's \"control effect ends\" notice is not a trigger and doesn't hide a missing one (Krovikan Whispers)", () => {
+    const warden = card("Soul Warden");
+    const notice = {
+      triggersFor: () => [
+        {
+          controller: 0,
+          source: 1,
+          name: warden.name,
+          oracleId: warden.oid,
+          text: `${warden.name} left the battlefield: its control effect ends. Give the permanent it controlled back by hand (CR 611.3a, 613.1b).`,
+        },
+      ],
+    };
+    const r = auditCard(warden, TAPES, notice);
+    expect(r.unmatched).toBeGreaterThan(100);
+    expect(r.findings.map((f) => f.cls)).toContain("silent-wrong");
+  });
+
   it("CR 603.2d: two triggers for one event are a finding, except on a card whose own static doubles triggers", () => {
     const warden = card("Soul Warden");
     const inst = { controller: 0, source: 1, name: warden.name, oracleId: warden.oid, text: warden.text };

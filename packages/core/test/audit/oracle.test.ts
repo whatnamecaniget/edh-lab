@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import type { OracleEvent, OracleObject, Verdict } from "../../src/audit/oracle.ts";
 import {
+  onlyNarrows,
   readCondition,
   readObject,
   readTriggers,
@@ -313,15 +314,45 @@ describe("trigger oracle: review fixes", () => {
     );
   });
 
-  it("CR 603.2: a skipped tail that holds another condition is not read at all (Glava, Five-Advents Mage)", () => {
+  it("CR 603.2: a skipped tail that holds another condition is not read at all (Glava, Neerdiv, Kai Winn, Faldorn, The Lost and the Damned, The Strixhaven-Lorwyn Rover)", () => {
     expect(readTriggers(card("Glava, Five-Advents Mage"))[0]?.alternatives).toBeNull();
+    expect(readObject("a spell with {X} in its mana cost or activate an ability", true)).toBeNull();
+    const clauses = [
+      // Neerdiv, Devious Diver
+      "Whenever you cast a spell from your graveyard or activate an ability of a card in your graveyard",
+      // Kai Winn, Faithless Leader
+      "Whenever an opponent casts a spell with the chosen name or activates an ability of a source with the chosen name",
+      // Faldorn, Dread Wolf Herald
+      "Whenever you cast a spell from exile or a land you control enters from exile",
+      // The Lost and the Damned
+      "Whenever a land you control enters from anywhere other than your hand or you cast a spell from anywhere other than your hand",
+      // The Strixhaven-Lorwyn Rover
+      "Whenever you cast an instant or sorcery spell that's both the chosen college's colors or a creature spell of the chosen creature type",
+    ];
+    for (const c of clauses) expect(readCondition(c), c).toBeNull();
+  });
+
+  it('CR 603.2: an "or"/"and" list in a skipped tail only narrows: the condition is read (Battlegate Mimic, Dogmeat, Arnyn, Reparations)', () => {
     expect(readObject("a creature with power 4 or greater")).toMatchObject({
       anyOf: ["creature"],
       narrowed: true,
     });
-    expect(readObject("a spell with {X} in its mana cost or activate an ability", true)).toBeNull();
-    expect(readCondition("Whenever you cast a spell from your graveyard or activate an ability")).toBeNull();
-    expect(readCondition("Whenever a creature with flying or reach enters")).toBeNull();
+    expect(onlyNarrows("with flying or reach")).toBe(true);
+    const lists = [
+      "Whenever a creature with flying or reach enters",
+      "Whenever you cast a spell that's both red and white",
+      "Whenever a creature you control that's enchanted or equipped attacks",
+      "Whenever another creature you control with flash or haste dies",
+      "Whenever a creature you control with power or toughness 1 or less dies",
+      "Whenever you cast a spell with mana value 4, 5, or 6",
+      "Whenever an opponent casts a spell that targets you or a creature you control",
+      "Whenever an opponent casts a spell that targets an opponent or a creature an opponent controls",
+    ];
+    for (const c of lists) expect(readCondition(c), c).not.toBeNull();
+    expect(readCondition("Whenever you cast a spell that's both red and white")?.[0]).toMatchObject({
+      event: "cast",
+      object: { anyOf: [], narrowed: true },
+    });
   });
 
   it('CR 508.1: "~ and at least one other creature attack" doesn\'t trigger when it attacks alone (Sokka, Lateral Strategist)', () => {
