@@ -1,0 +1,86 @@
+name: rules-audit-nightly
+
+# T-196a: every card of the data branch through the effects parser and the trigger oracle
+# (pnpm --filter @edh-lab/core audit:cards). Publishes coverage.json, audit.json and coverage-report.md under
+# audit/ on the data branch, and fails when a mismatch class has more cards than filed in
+# packages/core/src/audit/baseline.json or when more Commander-legal cards have a word-matched trigger.
+
+on:
+  schedule:
+    - cron: "47 3 * * *" # after data-nightly (02:17 UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Shares the group with data-nightly and data-weekly so nobody force-pushes `data` at the same time.
+concurrency:
+  group: data-branch-publish
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - run: corepack enable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Card data from the data branch
+        run: |
+          set -euo pipefail
+          git fetch --depth 1 origin data
+          mkdir -p "$RUNNER_TEMP/data"
+          git show FETCH_HEAD:cards.v2.json.gz > "$RUNNER_TEMP/data/cards.v2.json.gz"
+          git show FETCH_HEAD:edhrec.json.gz > "$RUNNER_TEMP/data/edhrec.json.gz"
+
+      - name: Audit every card
+        id: audit
+        continue-on-error: true
+        run: >
+          pnpm --filter @edh-lab/core audit:cards --
+          --cards "$RUNNER_TEMP/data/cards.v2.json.gz"
+          --edhrec "$RUNNER_TEMP/data/edhrec.json.gz"
+          --out "$RUNNER_TEMP/audit"
+          --jobs 4
+          --check
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rules-audit
+          path: ${{ runner.temp }}/audit
+          if-no-files-found: ignore
+
+      - name: Publish to the data branch under audit/ (keep everything else)
+        run: |
+          set -euo pipefail
+          test -f "$RUNNER_TEMP/audit/coverage.json" || { echo "no report to publish"; exit 0; }
+          publish="$(mktemp -d)"
+          cd "$publish"
+          git init -q -b data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch --depth 1 origin data
+          git checkout -q FETCH_HEAD -- .
+          mkdir -p audit
+          cp "$RUNNER_TEMP/audit/coverage.json" "$RUNNER_TEMP/audit/audit.json" "$RUNNER_TEMP/audit/coverage-report.md" audit/
+          git add -A
+          git commit -q -m "data: rules audit $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push --force origin data
+
+      - name: Fail on new mismatches
+        if: steps.audit.outcome == 'failure'
+        run: |
+          echo "The rules audit found more mismatches than filed in packages/core/src/audit/baseline.json (see the log of 'Audit every card')."
+          exit 1
