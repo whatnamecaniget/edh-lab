@@ -1,6 +1,6 @@
 # Rules coverage and trigger audit (T-196a)
 
-Generated 2026-12-16 by `pnpm --filter @edh-lab/core audit:cards` from the data branch (35,132 cards, 32,654 Commander-legal, EDHREC lists built 2026-12-15), in 121 s. Summary only: the full lists (coverage.json, audit.json) are published on the data branch under `audit/` by the nightly workflow. Do not edit by hand.
+Generated 2026-12-16 by `pnpm --filter @edh-lab/core audit:cards` from the data branch (35,132 cards, 32,654 Commander-legal, EDHREC lists built 2026-12-15), in 120 s. Summary only: the full lists (coverage.json, audit.json) are published on the data branch under `audit/` by the nightly workflow. Do not edit by hand.
 
 ## 1. Parser coverage (Commander-legal cards)
 
@@ -156,17 +156,17 @@ Weighted by play (estimated decks: EDHREC's 500 most-played commanders, decks ti
 
 ## 4. Trigger audit: the oracle against the engine
 
-14,529 permanents with a triggered paragraph; the oracle (packages/core/src/audit/oracle.ts, independent of the parser) read 14,070 of 16,339 conditions. Each card sat in seat 0 and seat 2 of 124 recorded four-player games (every acting and active seat: land played, fetch land cracked, spells cast, cards drawn, life gained, creatures entering, dying, attacking, blocking, dealing combat damage, steps), and the effects runtime was asked for every recorded event: **16,299,372 comparisons** with a firm oracle verdict.
+14,529 permanents with a triggered paragraph; the oracle (packages/core/src/audit/oracle.ts, independent of the parser) read 14,104 of 16,339 conditions. Each card sat in seat 0 and seat 2 of 124 recorded four-player games (every acting and active seat: land played, fetch land cracked, spells cast, cards drawn, life gained, creatures entering, dying, attacking, blocking, dealing combat damage, steps), and the effects runtime was asked for every recorded event: **16,292,652 comparisons** with a firm oracle verdict.
 
 | Class         | Cards | Commander-legal | Scenarios | Meaning                                                                                   |
 | ------------- | ----: | --------------: | --------: | ----------------------------------------------------------------------------------------- |
 | fires-wrong   |     4 |               4 |        24 | triggers automatically although the condition is false (wrong player or event)            |
-| window-wrong  |   717 |             645 |    47,610 | a "check whether this triggers" window although the condition is false; bots carry it out |
-| silent-wrong  |   239 |             162 |     2,092 | the condition is true and nothing happens (no trigger, no window)                         |
+| window-wrong  |   722 |             645 |    47,216 | a "check whether this triggers" window although the condition is false; bots carry it out |
+| silent-wrong  |   180 |             166 |     1,592 | the condition is true and nothing happens (no trigger, no window)                         |
 | no-event      |    68 |              61 |       480 | the condition is true and the engine raises no event for it                               |
-| not-automated |   218 |             198 |     5,046 | the condition is true and only a reminder window opens (correct, by hand)                 |
+| not-automated |   255 |             222 |     5,404 | the condition is true and only a reminder window opens (correct, by hand)                 |
 
-Played out as whole games through submit with bots (human in seat 0 and in seat 2): 846 findings, 811 showed again; in 96 a bot carried out the window of a trigger that had not triggered.
+Played out as whole games through submit with bots (human in seat 0 and in seat 2): 846 findings, 815 showed again; in 94 a bot carried out the window of a trigger that had not triggered.
 
 ### fires-wrong: top shapes
 
@@ -206,33 +206,33 @@ Played out as whole games through submit with bots (human in seat 0 and in seat 
 
 ### silent-wrong: top shapes
 
-| Cards | Legal |   Decks | Condition → event: engine                                                                                                            | Examples                                                                                                  |
-| ----: | ----: | ------: | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-|    25 |    22 | 666,511 | Whenever one or more creatures you control deal combat damage to a player  →  damage: nothing                                        | Professional Face-Breaker, Grim Hireling, Knuckles the Echidna, Grazilaxx, Illithid Scholar               |
-|    63 |    60 | 312,544 | When ~ is put into a graveyard from the battlefield  →  leaves (itself): nothing                                                     | Rancor, Eumidian Hatchery, Eye of Nidhogg, Spine of Ish Sah                                               |
-|     6 |     6 | 157,543 | When ~ enters or is put into a graveyard from the battlefield  →  leaves (itself): nothing                                           | Ichor Wellspring, Mycosynth Wellspring, Prized Statue, Servo Schematic                                    |
-|     1 |     1 |  92,004 | Whenever a land you control is put into a graveyard from the battlefield  →  leaves: nothing                                         | Titania, Protector of Argoth                                                                              |
-|    25 |    25 |  69,404 | Whenever ~ deals combat damage to a creature  →  damage (itself): nothing                                                            | Obelisk Spider, Stinkweed Imp, Creepy Doll, Mirri the Cursed                                              |
-|     1 |     1 |  41,593 | Whenever you sacrifice another nontoken permanent during your turn  →  leaves: nothing                                               | Szarel, Genesis Shepherd                                                                                  |
-|     4 |     3 |  37,248 | Whenever a creature deals damage to you  →  damage: nothing                                                                          | No Mercy, Dread, Aurification, Snow Mercy                                                                 |
-|    16 |    16 |  22,704 | Whenever ~ deals damage  →  damage (itself): nothing                                                                                 | The Foretold Soldier, Olivia's Attendants, Phantom Nishoba, Cecil, Dark Knight // Cecil, Redeemed Paladin |
-|     2 |     2 |  17,043 | Whenever ~ attacks  →  attacks (itself): nothing                                                                                     | Jumbo Cactuar, Ace, Fearless Rebel                                                                        |
-|     2 |     2 |  11,913 | Whenever you gain or lose life during your turn  →  gainLife: nothing                                                                | Moonstone Harbinger, Wax-Wane Witness                                                                     |
-|     1 |     1 |  10,773 | Whenever one or more nontoken creatures you control deal combat damage to a player  →  damage: nothing                               | Rooftop Bypass                                                                                            |
-|     1 |     1 |   7,788 | Whenever a permanent deals damage to you  →  damage: nothing                                                                         | Dissipation Field                                                                                         |
-|     1 |     1 |   6,391 | Whenever one or more artifacts you control leave the battlefield during your turn  →  leaves (itself): nothing                       | Oni-Cult Anvil                                                                                            |
-|     1 |     1 |   1,473 | When ~ enters and whenever another creature or artifact you control is put into a graveyard from the battlefield  →  leaves: nothing | Exuberant Fuseling                                                                                        |
-|     1 |     1 |   1,099 | Whenever you sacrifice a permanent during your turn  →  leaves: nothing                                                              | Tolls of War                                                                                              |
-|    55 |     0 |       0 | When ~ enters the battlefield  →  enters (itself): nothing                                                                           | Adventurer Beguiler, Agoraphobic Phyrexian, All-Star Kicker, Battle Myrsphere                             |
-|     7 |     6 |       0 | Whenever ~ deals damage to a creature  →  damage (itself): nothing                                                                   | Bellowing Fiend, Lowland Basilisk, Matsu-Tribe Sniper, Pit Spawn                                          |
-|     2 |     0 |       0 | When ~ enters the battlefield and at the beginning of your upkeep  →  step: nothing                                                  | A Girl and Her Dogs, Princess Snowfall                                                                    |
-|     2 |     2 |       0 | Whenever a land is put into a graveyard from the battlefield  →  leaves: nothing                                                     | Akki Raider, Dingus Egg                                                                                   |
-|     2 |     1 |       0 | Whenever one or more creatures you control become blocked  →  becomesBlocked: nothing                                                | Big Spender, Hezrou // Demonic Stench                                                                     |
-|     2 |     1 |       0 | Whenever one or more permanents you control leave the battlefield  →  leaves: nothing                                                | Minthara of the Absolute, Nefarious Imp                                                                   |
-|     1 |     0 |       0 | When ~ enters  →  enters (itself): nothing                                                                                           | "Brims" Barone, Midway Mobster                                                                            |
-|     1 |     0 |       0 | Whenever another creature enters the battlefield under your control  →  enters: nothing                                              | Champion of the Hareish                                                                                   |
-|     1 |     0 |       0 | Whenever a land enters the battlefield under your control  →  enters: nothing                                                        | Locus Cobra                                                                                               |
-|     1 |     1 |       0 | Whenever ~ or another nonland permanent you control is put into a graveyard from the battlefield  →  leaves (itself): nothing        | Martyr's Bond                                                                                             |
+| Cards | Legal |   Decks | Condition → event: engine                                                                                                                             | Examples                                                                                                  |
+| ----: | ----: | ------: | ----------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+|    25 |    22 | 666,511 | Whenever one or more creatures you control deal combat damage to a player  →  damage: nothing                                                         | Professional Face-Breaker, Grim Hireling, Knuckles the Echidna, Grazilaxx, Illithid Scholar               |
+|    62 |    59 | 312,544 | When ~ is put into a graveyard from the battlefield  →  leaves (itself): nothing                                                                      | Rancor, Eumidian Hatchery, Eye of Nidhogg, Spine of Ish Sah                                               |
+|     6 |     6 | 157,543 | When ~ enters or is put into a graveyard from the battlefield  →  leaves (itself): nothing                                                            | Ichor Wellspring, Mycosynth Wellspring, Prized Statue, Servo Schematic                                    |
+|     1 |     1 |  92,004 | Whenever a land you control is put into a graveyard from the battlefield  →  leaves: nothing                                                          | Titania, Protector of Argoth                                                                              |
+|    25 |    25 |  69,404 | Whenever ~ deals combat damage to a creature  →  damage (itself): nothing                                                                             | Obelisk Spider, Stinkweed Imp, Creepy Doll, Mirri the Cursed                                              |
+|     1 |     1 |  41,593 | Whenever you sacrifice another nontoken permanent during your turn  →  leaves: nothing                                                                | Szarel, Genesis Shepherd                                                                                  |
+|     4 |     3 |  37,248 | Whenever a creature deals damage to you  →  damage: nothing                                                                                           | No Mercy, Dread, Aurification, Snow Mercy                                                                 |
+|    16 |    16 |  22,704 | Whenever ~ deals damage  →  damage (itself): nothing                                                                                                  | The Foretold Soldier, Olivia's Attendants, Phantom Nishoba, Cecil, Dark Knight // Cecil, Redeemed Paladin |
+|     2 |     2 |  17,043 | Whenever ~ attacks  →  attacks (itself): nothing                                                                                                      | Jumbo Cactuar, Ace, Fearless Rebel                                                                        |
+|     1 |     1 |  13,677 | Whenever ~ attacks, blocks, or becomes the target of a spell  →  blocks (itself): nothing                                                             | Giggling Skitterspike                                                                                     |
+|     2 |     2 |  11,913 | Whenever you gain or lose life during your turn  →  gainLife: nothing                                                                                 | Moonstone Harbinger, Wax-Wane Witness                                                                     |
+|     1 |     1 |  10,773 | Whenever one or more nontoken creatures you control deal combat damage to a player  →  damage: nothing                                                | Rooftop Bypass                                                                                            |
+|     2 |     2 |   8,148 | Whenever ~ or another nontoken artifact you control is put into a graveyard from the battlefield or is put into exile from the battlefield  →  leaves | Psychomancer, Slagstone Refinery                                                                          |
+|     1 |     1 |   7,788 | Whenever a permanent deals damage to you  →  damage: nothing                                                                                          | Dissipation Field                                                                                         |
+|     1 |     1 |   6,391 | Whenever one or more artifacts you control leave the battlefield during your turn  →  leaves (itself): nothing                                        | Oni-Cult Anvil                                                                                            |
+|     1 |     1 |   1,473 | When ~ enters and whenever another creature or artifact you control is put into a graveyard from the battlefield  →  leaves: nothing                  | Exuberant Fuseling                                                                                        |
+|     1 |     1 |   1,099 | Whenever you sacrifice a permanent during your turn  →  leaves: nothing                                                                               | Tolls of War                                                                                              |
+|     7 |     6 |       0 | Whenever ~ deals damage to a creature  →  damage (itself): nothing                                                                                    | Bellowing Fiend, Lowland Basilisk, Matsu-Tribe Sniper, Pit Spawn                                          |
+|     2 |     2 |       0 | Whenever a land is put into a graveyard from the battlefield  →  leaves: nothing                                                                      | Akki Raider, Dingus Egg                                                                                   |
+|     2 |     1 |       0 | Whenever one or more creatures you control become blocked  →  becomesBlocked: nothing                                                                 | Big Spender, Hezrou // Demonic Stench                                                                     |
+|     2 |     1 |       0 | Whenever one or more permanents you control leave the battlefield  →  leaves: nothing                                                                 | Minthara of the Absolute, Nefarious Imp                                                                   |
+|     1 |     0 |       0 | When ~ enters  →  enters (itself): nothing                                                                                                            | "Brims" Barone, Midway Mobster                                                                            |
+|     1 |     1 |       0 | When ~ dies  →  leaves (itself): nothing                                                                                                              | Fire Nation Warship                                                                                       |
+|     1 |     1 |       0 | Whenever ~ or another nonland permanent you control is put into a graveyard from the battlefield  →  leaves (itself): nothing                         | Martyr's Bond                                                                                             |
+|     1 |     1 |       0 | Whenever a creature you control deals combat damage to a creature  →  damage: nothing                                                                 | Quest for the Gemblades                                                                                   |
 
 ### no-event: top shapes
 
@@ -252,14 +252,14 @@ Played out as whole games through submit with bots (human in seat 0 and in seat 
 | ----: | ----: | ------: | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 |    13 |    12 | 345,090 | When ~ enters  →  enters (itself): reminder                                                                                       | Annie Joins Up, Cloud, Midgar Mercenary, Rosie Cotton of South Lane, Éomer, King of Rohan |
 |     1 |     1 | 254,277 | When ~ enters and whenever an opponent draws a card except the first one they draw in each of their draw steps  →  draw: reminder | Orcish Bowmasters                                                                         |
+|     1 |     1 | 205,067 | Whenever ~ attacks or becomes the target of a spell  →  attacks (itself): reminder                                                | Goldspan Dragon                                                                           |
 |     3 |     3 | 187,424 | Whenever a player sacrifices a permanent  →  leaves: reminder                                                                     | Mayhem Devil, Carmen, Cruel Skymarcher, Merchant of Venom                                 |
 |     1 |     1 | 152,661 | Whenever you cast or copy an instant or sorcery spell  →  cast: reminder                                                          | Veyran, Voice of Duality                                                                  |
 |     7 |     6 | 141,836 | Whenever you sacrifice a permanent  →  leaves: reminder                                                                           | Korvold, Fae-Cursed King, Juri, Master of the Revue, Havoc Jester, Blood Aspirant         |
 |     6 |     6 | 120,646 | Whenever a player taps a land for mana  →  tappedForMana: reminder                                                                | Manabarbs, Heartbeat of Spring, Mana Flare, Dictate of Karametra                          |
 |    12 |    10 | 113,667 | When ~ enters and at the beginning of your upkeep  →  step: reminder                                                              | Deep Space 9, Gathering Stone, Minsc & Boo, Timeless Heroes, Grell Philosopher            |
 |     3 |     3 | 106,902 | Whenever you sacrifice a land  →  leaves: reminder                                                                                | Hearthhull, the Worldseed, Baloth Prime, Scouring Swarm                                   |
-|     3 |     3 |  88,712 | When ~ enters and whenever you cast a spell with mana value N or greater  →  enters (itself): reminder                            | Up the Beanstalk, Brinelin, the Moon Kraken, Flaring Cinder                               |
-|     2 |     2 |  81,535 | Whenever an opponent plays a land  →  enters: reminder                                                                            | Burgeoning, Dirtcowl Wurm                                                                 |
+|     5 |     5 | 103,107 | When ~ dies or is put into exile from the battlefield  →  leaves (itself): reminder                                               | Ilharg, the Raze-Boar, God-Eternal Oketra, God-Eternal Bontu, God-Eternal Rhonas          |
 
 ## 5. Static abilities with a controller
 
@@ -274,15 +274,15 @@ anthem: "Creatures you control / your opponents control get +N/+N" against the r
 
 ## 6. Baseline
 
-The nightly run fails when a class has more cards than filed here (packages/core/src/audit/baseline.json; the gaps are in engine-gaps.md):
+The nightly run fails when a card has a finding of a class it isn't filed under (packages/core/src/audit/baseline.json keeps the cards' ids per class; the gaps are in engine-gaps.md), or when the word-matched fallback grows:
 
-| Class                                         | Filed |
-| --------------------------------------------- | ----: |
-| fires-wrong                                   |     4 |
-| window-wrong                                  |   717 |
-| silent-wrong                                  |   239 |
-| no-event                                      |    68 |
-| anthem-wrong-player                           |     0 |
-| anthem-not-applied                            |     0 |
-| claims-triggers-wrong                         |    35 |
-| word-matched fallback (Commander-legal cards) |  2370 |
+| Class                                         | Cards filed |
+| --------------------------------------------- | ----------: |
+| fires-wrong                                   |           4 |
+| window-wrong                                  |         722 |
+| silent-wrong                                  |         180 |
+| no-event                                      |          68 |
+| anthem-wrong-player                           |           0 |
+| anthem-not-applied                            |           0 |
+| claims-triggers-wrong                         |          35 |
+| word-matched fallback (Commander-legal cards) |        2370 |
