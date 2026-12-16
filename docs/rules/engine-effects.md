@@ -65,17 +65,20 @@ reflexive is closed when:
 
 - it is the ability's only "when you do" and its last part: no later sentence outside it changes it ("It gains
   trample" after it is parsed into it, and its "It" then keeps it manual: Inti, Spined Tyrranax);
-- the whole ability is parsed (no Manual clause), is not a mana ability and has no part the engine leaves to the
-  players (delayed triggers, copies, extra turns, modes, exile until it leaves …);
+- the whole ability is parsed (no Manual clause), is not a mana ability nor a Saga chapter (chapters resolve in a
+  manual window as a whole, CR 714.2b) and has no part the engine leaves to the players (delayed triggers, copies,
+  extra turns, modes, exile until it leaves …);
 - its "do" step is one whose outcome the interpreter records exactly: a mana payment the engine takes (not life or
   energy, which `kit.pay` doesn't charge yet), a sacrifice, a discard the player chooses, returning a chosen
   permanent, creating tokens, earthbending, putting counters (done only when a counter was put). Not: tapping
   (counted as done when already tapped), milling and surveilling (done with an empty library), exiling a card that
   left the battlefield (dies triggers: the interpreter doesn't find it), removing counters;
 - its effect uses only closed kinds (damage, draw, discard, life, destroy, exile, bounce, put into library, tokens,
-  counters, pumps, tap/untap, return from graveyard, fight, can't block / be blocked, mill, search, "you may";
-  references: its own targets, you, players, all …, the source); no "it" (Previous), X, "that much", sacrificed
-  object, trigger object, power of …, choice made in the parent;
+  counters, pumps, tap/untap, return from graveyard, fight, mill, search, "you may"; references: its own targets,
+  you, players, all …, the source); no "it" (Previous), X, "that much", sacrificed object, trigger object, power of
+  …, choice made in the parent. Not "can't block" / "can't be blocked": the interpreter stores them but combat
+  doesn't enforce them yet (CR 509.1b, engine-gaps.md), so those reflexives keep the manual window, where the
+  players enforce them;
 - its target slots are its own (none shared with the parent) and the targeting parser has a spec for each, with the
   same text;
 - its text has no word that points back into the parent ("it", "its", "that", "those", "them", "they", X, "this
@@ -83,7 +86,10 @@ reflexive is closed when:
   zone), unless the whole text is one of three proven shapes: Earthbender Ascension's ("if it has four or more quest
   counters on it" is the source, checked as an intervening "if", CR 603.4; "It gains trample" is its own target),
   the New Capenna family lands' search ("put it onto the battlefield tapped": the card found), and "another target
-  …" with a single target that the targeting parser reads as "not the source".
+  …" with a single target that the targeting parser reads as "not the source";
+- no other trigger of the same card is one the parser couldn't read: it may watch for what the reflexive does
+  (Ant-Man, Colony Commander's "whenever you put a +1/+1 counter", Icewrought Sentry's "whenever you tap"), and no
+  reminder would open for it; the manual window shows the whole card.
 
 At resolution the runtime matches the `Reflexive` action against the whitelist of its parent ability (the spell's
 abilities, the activated ability or the trigger's ability; a reflexive or delayed trigger is never split again) and
@@ -97,18 +103,16 @@ Eden's "another target permanent card" never offers the sacrificed Eden.
 the fixture's cards through `submit()` and checks every fixture reflexive: whitelisted with a resolution test, or
 kept with its parent):
 
-- **Split off (51)**. Closed text: Ant-Man, Colony Commander; Awaken the Honored Dead; Boilerbilges Ripper; Cavalier
-  of Night; Cornered Crook; Dahar Master; Earth Rumble; Eastfarthing Farmer; Faebloom Trick; Felothar, Dawn of the
-  Abzan; Fireblade Artist; Flaxen Intruder // Welcome Home; General Traag, Heart of Stone; Generous Plunderer;
-  Glorifier of Suffering; Grist, the Hunger Tide; Icewrought Sentry; Kardur's Vicious Return; Killmonger, Scourge of
-  Wakanda; Labyrinth Adversary; Lithobraking; Matt Murdock, Justice Seeker; Nevinyrral, Urborg Tyrant; Pyroclastic
-  Hellion; Ruthless Lawbringer; Selfcraft Mechan; Shrapnel Slinger; Shriek, Treblemaker; Skyfisher Spider; Slinza,
-  the Spiked Stampede; Smoke Bomb; Sorin, Imperious Bloodlord; Sutina, Speaker of the Tajuru; Taeko, the Patient
-  Avalanche; Terra, Herald of Hope; Terror Ballista; Tether Technician; The Falcon, Airship Restored; The
-  Restoration of Eiganjo // Architect of Restoration; Thousand Moons Crackshot; Ty Lee, Artful Acrobat; Undercity
-  Eliminator; Unscrupulous Contractor. Shapes: Earthbender Ascension (its own); Riveteers Overlook; Cabaretti
-  Courtyard; Maestros Theater; Brokers Hideout; Obscura Storefront (search); Eden, Seat of the Sanctum; Passenger
-  Ferry ("another target"). Each was read against its oracle text.
+- **Split off (40)**. Closed text: Boilerbilges Ripper; Cavalier of Night; Cornered Crook; Dahar Master; Earth
+  Rumble; Eastfarthing Farmer; Faebloom Trick; Felothar, Dawn of the Abzan; Fireblade Artist; Flaxen Intruder //
+  Welcome Home; General Traag, Heart of Stone; Generous Plunderer; Glorifier of Suffering; Grist, the Hunger Tide;
+  Killmonger, Scourge of Wakanda; Lithobraking; Matt Murdock, Justice Seeker; Nevinyrral, Urborg Tyrant; Pyroclastic
+  Hellion; Ruthless Lawbringer; Selfcraft Mechan; Shrapnel Slinger; Skyfisher Spider; Slinza, the Spiked Stampede;
+  Sorin, Imperious Bloodlord; Sutina, Speaker of the Tajuru; Terra, Herald of Hope; Terror Ballista; Tether
+  Technician; The Falcon, Airship Restored; Thousand Moons Crackshot; Undercity Eliminator; Unscrupulous Contractor.
+  Shapes: Earthbender Ascension (its own); Riveteers Overlook; Cabaretti Courtyard; Maestros Theater; Brokers
+  Hideout; Obscura Storefront (search); Eden, Seat of the Sanctum ("another target"). Each was read against its
+  oracle text.
 - **Manual: "when you do" only in reminder text (108)**: madness, casualty, conspire, enlist … No reflexive in the
   rules text, not touched.
 - **Manual: no reflexive parsed (60)**: the "when you do" is inside a clause the parser leaves Manual (exert, "say
@@ -146,6 +150,14 @@ kept with its parent):
   Torchmaster; Weapons Vendor; Wick's Patrol; Windmill Slam; Wishing Well; Wolf in _____ Clothing; Wyll of the
   Celestial Pact; Wyll of the Elder Pact; Wyll of the Fiend Pact; Yannik, Scavenging Sentinel; Yathan Roadwatcher;
   Yotia Declares War; Young Necromancer; Zoraline, Cosmos Caller.
+- **Manual: "can't block" / "can't be blocked" (6)**: combat doesn't enforce them yet (CR 509.1b): Labyrinth
+  Adversary; Passenger Ferry; Shriek, Treblemaker; Smoke Bomb; Taeko, the Patient Avalanche; Ty Lee, Artful Acrobat.
+  (Passenger Ferry's trigger can't happen yet either: the engine has no crew. Shriek's "at the beginning of your
+  first main phase" never triggers yet: engine-gaps.md.)
+- **Manual: a Saga chapter (5)**: chapter abilities resolve in a manual window as a whole (CR 714.2b), so their
+  reflexive never splits: Awaken the Honored Dead; Kardur's Vicious Return; Kraven's Last Hunt; The Last Ronin; The
+  Restoration of Eiganjo // Architect of Restoration.
+- **Manual: another trigger of the card is unparsed (2)**: Ant-Man, Colony Commander; Icewrought Sentry.
 - **Manual: the reflexive refers to the parent**: a creature's power ("that creature's power", "its power": Evereth,
   Viceroy of Plunder; Heart-Piercer Manticore; Itzquinth, Firstborn of Gishath; Ziatora, the Incinerator; Halana,
   Kessig Ranger), the sacrificed creature (Tip the Scales), the trigger object (Anointer of Valor), a choice ("of
@@ -155,9 +167,9 @@ kept with its parent):
 - **Manual: the "do" step is not tracked exactly**: pay life, energy or X (Ambulatory Edifice; Cyclops
   Superconductor; Jugan Defends the Temple // Remnant of the Rising Star; Rankle, Pitiless Trickster; Riddle Gate
   Gargoyle; Wildborn Preserver), exile a card that left or from a graveyard (Caldera Breaker; Doombot Harbinger;
-  Flitting Guerrilla; Paramecia Coloniex; Ugin's Binding; Undead Butler), mill (Kraven's Last Hunt; Primal
-  Witchstalker; The Last Ronin), surveil (Dream Eater), tap (The Fire Nation Drill), remove counters (Forgehammer
-  Centurion), return from graveyard (Back for More), attach (Novel Nunchaku).
+  Flitting Guerrilla; Paramecia Coloniex; Ugin's Binding; Undead Butler), mill (Primal Witchstalker), surveil (Dream
+  Eater), tap (The Fire Nation Drill), remove counters (Forgehammer Centurion), return from graveyard (Back for
+  More), attach (Novel Nunchaku).
 - **Manual, other**: two reflexives in modes (Teachings of the Kirin // Kirin-Touched Orochi), its targets not
   parsed (Invasion of New Capenna // Holy Frazzle-Cannon), a mana ability (Rubble Rouser; Shaun & Rebecca, Agents),
   a delayed trigger in the parent (U.S.S. Farragut, Bold Explorer: "when you do" is about the end-step action).
