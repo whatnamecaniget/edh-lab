@@ -15,7 +15,7 @@ import type { GameState } from "../types.ts";
 import { readData, turnNumber } from "./data.ts";
 import { onField } from "./replacements.ts";
 import type { EventFacts } from "./unparsed.ts";
-import { manualPossible } from "./unparsed.ts";
+import { manualMatch, manualPossible, selfReferences } from "./unparsed.ts";
 import { abilityActive, parsedAbilities, toWorld, wobject } from "./world.ts";
 
 /** What a trigger instance carries to its resolution (plain JSON). */
@@ -644,7 +644,11 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
         // A trigger the parser couldn't read, or one this event can't settle: a reminder, never silence.
         const fired =
           t.kind === "Manual"
-            ? manualPossible(t.text, factsFor(event, src, active, eventObj()))
+            ? manualMatch(event, t.text) &&
+              manualPossible(
+                selfReferences(t.text, src.card.face.name, /\bLegendary\b/.test(data.type)),
+                factsFor(event, src, active, eventObj()),
+              )
               ? -1
               : 0
             : fires(t, a);

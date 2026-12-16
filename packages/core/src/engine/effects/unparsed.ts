@@ -122,6 +122,26 @@ export function manualPossible(condition: string, facts: EventFacts): boolean {
   return triggerClauses(condition).some((c) => clausePossible(c.toLowerCase(), facts));
 }
 
+/**
+ * CR 201.5: the card's own name in its text means the card itself. The parser writes "~" for most self references;
+ * this also catches the ones it leaves (a legendary card's short name, "General Kudro" of General Kudro of
+ * Drannith; names with letters outside a-z, "Éomer"; short names, "Ao").
+ */
+export function selfReferences(text: string, name: string, legendary: boolean): string {
+  const names = [name.split(" // ")[0] as string];
+  const first = names[0] as string;
+  const comma = first.indexOf(", ");
+  if (comma > 0) names.push(first.slice(0, comma));
+  const short = legendary ? /^(.{3,}?) (?:of|the|from|in) /.exec(first)?.[1] : undefined;
+  if (short && !/^(?:the|a|an)$/i.test(short)) names.push(short);
+  let out = text;
+  for (const n of names) {
+    const esc = n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, "gu"), "~");
+  }
+  return out;
+}
+
 /** Words that may belong to each kind of event (wider than manualMatch: a clause with them may be about it). */
 const ABOUT: Readonly<Record<Kind, RegExp>> = {
   enters: /\benter|\bonto the battlefield\b|\bcreates?\b|\bplays?\b/,
@@ -155,7 +175,7 @@ function mayBeAbout(kind: Kind, clause: string): boolean {
 const TURN =
   / during (your turn|each of your turns|an opponent's turn|each opponent's turn|one of your opponents' turns|your opponents' turns|a turn other than your own)$/;
 
-/** A subject or object joined by "or" / "and" to another one with its own determiner: two subjects, unreadable. */
+/** Two noun phrases joined by "or" / "and" (each with its own determiner): maybe two subjects. */
 const COMPOUND =
   /\b(?:or|and|and\/or)\s+(?:a|an|another|one|each|you|your|you're|~|target|enchanted|equipped|it|its|they|their|this|that|any|no|two|three|the|all|those|some)\b/;
 
@@ -175,6 +195,36 @@ const PLAYERS: readonly [string, Who][] = [
   ["any player", "any"],
   ["one or more players", "any"],
 ];
+
+/** Every verb that can say this event happened. */
+const EVENT_VERBS: Partial<Readonly<Record<Kind, RegExp>>> = {
+  cast: /\bcasts?\b/g,
+  draw: /\bdraws?\b/g,
+  life: /\b(?:gains?|loses?)\b/g,
+  discard: /\b(?:discards?|cycles?)\b/g,
+  search: /\bsearch(?:es)?\b/g,
+  leaves:
+    /\b(?:sacrifices?|dies|die|leaves?|put into|exiled|exiles|destroyed|destroys?|returned|returns?)\b/g,
+  enters: /\b(?:plays?|enters?|enter|creates?|put onto)\b/g,
+  attacks: /\battacks?\b/g,
+  tappedForMana: /\b(?:taps?|tapped)\b/g,
+  combatDamage: /\b(?:deals?|dealt)\b/g,
+};
+
+/**
+ * Whether every verb for the event in the clause has the first one's subject: "you gain or lose life" and "dies or
+ * is put into exile" do; "you sacrifice a permanent or a creature dies" doesn't (a subject after "or").
+ */
+function onePredicate(c: string, verbs: RegExp): boolean {
+  const hits = [...c.matchAll(verbs)];
+  for (let i = 1; i < hits.length; i++) {
+    const prev = hits[i - 1] as RegExpMatchArray;
+    const between = c.slice((prev.index ?? 0) + prev[0].length, (hits[i] as RegExpMatchArray).index);
+    const joint = /(?:^|\s)(?:or|and|and\/or)\s+(?:(?:is|are|was|were|becomes?)\s+)?$/.exec(between);
+    if (!joint) return false;
+  }
+  return true;
+}
 
 /** The verb, right after the player, that is the event's act. */
 const ACTS: Partial<Readonly<Record<Kind, RegExp>>> = {
@@ -343,13 +393,16 @@ function clausePossible(clause: string, f: EventFacts): boolean {
   const orSelf = /^~ or (.+)$/.exec(c);
   if (orSelf && f.object?.isSource) return true;
   if (orSelf) c = orSelf[1] as string;
-  if (COMPOUND.test(c)) return true;
-  // CR 603.2: "during your turn" / "during an opponent's turn" closing the clause: the controller's turn or not.
+  // CR 603.2: "during your turn" / "during an opponent's turn" closing the clause: the controller's turn or not
+  // (not after two subjects: it may close only the second one).
   const turn = TURN.exec(c);
-  if (turn) {
+  if (turn && !COMPOUND.test(c)) {
     if (/^(?:your turn|each of your turns)$/.test(turn[1] as string) !== f.yourTurn) return false;
     c = c.slice(0, turn.index);
   }
+  // Two predicates for this event ("you sacrifice a permanent or a creature dies"): no single subject.
+  const verbs = EVENT_VERBS[kind];
+  if (verbs && !onePredicate(c, verbs)) return true;
   // Who acts: "you cast", "an opponent draws", "you attack", "you sacrifice" … (the player right before the verb).
   const act = ACTS[kind];
   if (act && f.actorIsYou !== null)

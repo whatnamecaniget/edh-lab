@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { EventFacts, EventObject, EventShape } from "../../../src/engine/effects/unparsed.ts";
-import { manualPossible, triggerClauses } from "../../../src/engine/effects/unparsed.ts";
+import { manualPossible, selfReferences, triggerClauses } from "../../../src/engine/effects/unparsed.ts";
 
 const obj = (o: Partial<EventObject> = {}): EventObject => ({
   yours: true,
@@ -192,5 +192,47 @@ describe("T-195: unparsed trigger conditions, clause by clause", () => {
         facts({ kind: "tappedForMana" }, { object: obj() }),
       ),
     ).toBe(true);
+  });
+  it("CR 109.5, 603.2: a compound object ('targets you or a creature you control') doesn't hide who acts; two predicates for the event do", () => {
+    const reparations = "Whenever an opponent casts a spell that targets you or a creature you control";
+    expect(manualPossible(reparations, cast(true))).toBe(false);
+    expect(manualPossible(reparations, cast(false))).toBe(true);
+    const danitha = "Whenever you cast a spell that targets an opponent or a creature an opponent controls";
+    expect(manualPossible(danitha, cast(false))).toBe(false);
+    const dogmeat = "Whenever a creature you control that's enchanted or equipped attacks";
+    expect(manualPossible(dogmeat, attacks({ yours: false }))).toBe(false);
+    expect(
+      manualPossible("Whenever you sacrifice a permanent or a creature dies", dies({ yours: false })),
+    ).toBe(true);
+    expect(manualPossible("Whenever you cast a spell or an opponent casts a spell", cast(false))).toBe(true);
+  });
+  it("CR 119.3, 603.2: one subject with two verbs ('you gain or lose life', 'dies or is put into exile') is still one subject", () => {
+    const moonstone = "Whenever you gain or lose life during your turn";
+    const life = (byYou: boolean, yourTurn: boolean) =>
+      facts({ kind: "life", delta: -1 }, { actorIsYou: byYou, yourTurn });
+    expect(manualPossible(moonstone, life(false, true))).toBe(false);
+    expect(manualPossible(moonstone, life(true, false))).toBe(false);
+    expect(manualPossible(moonstone, life(true, true))).toBe(true);
+    const exile = "Whenever a creature you control dies or is put into exile";
+    expect(manualPossible(exile, dies({ yours: false }))).toBe(false);
+    expect(manualPossible(exile, dies({ yours: true }))).toBe(true);
+  });
+
+  it("CR 201.5: the card's own name (or the short name of a legendary card) is the source", () => {
+    expect(
+      selfReferences(
+        "Whenever General Kudro or another Human you control enters",
+        "General Kudro of Drannith",
+        true,
+      ),
+    ).toBe("Whenever ~ or another Human you control enters");
+    expect(selfReferences("When Éomer enters", "Éomer, King of Rohan", true)).toBe("When ~ enters");
+    expect(selfReferences("When Ao dies", "Ao, the Dawn Sky", true)).toBe("When ~ dies");
+    expect(selfReferences("Whenever a Herald attacks", "Herald of Kozilek", false)).toBe(
+      "Whenever a Herald attacks",
+    );
+    expect(selfReferences("Whenever an Aura you control enters", "Aura Gnarlid", false)).toBe(
+      "Whenever an Aura you control enters",
+    );
   });
 });
