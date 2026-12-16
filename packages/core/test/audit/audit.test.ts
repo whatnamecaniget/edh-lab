@@ -5,8 +5,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { auditable, auditCard } from "../../src/audit/audit.ts";
-import { buildTapes, probes } from "../../src/audit/tapes.ts";
-import type { TriggerInstance } from "../../src/engine/index.ts";
+import { buildTapes, findCard, probes } from "../../src/audit/tapes.ts";
+import type { GameState, TriggerEvent, TriggerInstance } from "../../src/engine/index.ts";
 import { CARDS, card } from "./helpers.ts";
 
 const TAPES = buildTapes(probes(CARDS));
@@ -133,5 +133,24 @@ describe("audit: which engine trigger belongs to which ability (review fix)", ()
     const r = auditCard(warden, TAPES, strange);
     expect(r.unmatched).toBeGreaterThan(100);
     expect(r.findings).toEqual([]);
+  });
+
+  it("CR 603.2d: two triggers for one event are a finding, except on a card whose own static doubles triggers", () => {
+    const warden = card("Soul Warden");
+    const inst = { controller: 0, source: 1, name: warden.name, oracleId: warden.oid, text: warden.text };
+    // Twice whenever a probe creature (Ashcoat Bear) enters: once too often.
+    const twice = {
+      triggersFor: (g: GameState, e: TriggerEvent) =>
+        e.kind === "enters" && findCard(g, e.card)?.face.name === "Ashcoat Bear" ? [inst, inst] : [],
+    };
+    const plain = auditCard(warden, TAPES, twice).findings;
+    expect(plain.map((f) => [f.cls, f.example.oracle, f.example.engine])).toEqual([
+      ["fires-wrong", "fires", "triggers x2"],
+    ]);
+    const doubler = {
+      ...warden,
+      text: `${warden.text}\nIf a triggered ability of a permanent you control triggers, that ability triggers an additional time.`,
+    };
+    expect(auditCard(doubler, TAPES, twice).findings).toEqual([]);
   });
 });

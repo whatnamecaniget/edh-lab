@@ -210,6 +210,7 @@ export function auditCard(
   };
   const types = typeWords(face.type);
   const creature = types.includes("creature");
+  const doubles = /triggers? an additional time/i.test(face.text);
   const found = new Map<string, Tally>();
   let compared = 0;
   let unmatched = 0;
@@ -317,7 +318,9 @@ export function auditCard(
                   : "nothing";
           const at = (cls: FindingClass, v: Verdict): void =>
             note(a, cls, tape, first.step, seat, first.active, first.event, v, says);
-          if (A > max) at("fires-wrong", max === 0 ? "silent" : "fires");
+          // More triggers than events: not a finding for a card whose own static makes abilities trigger an
+          // additional time (Veyran, Voice of Duality doubles its own magecraft; CR 603.2d).
+          if (A > max && (max === 0 || !doubles)) at("fires-wrong", max === 0 ? "silent" : "fires");
           else if (R > 0 && max === 0) at("window-wrong", "silent");
           else if (A === 0 && R === 0 && min > 0) at(call < 0 ? "no-event" : "silent-wrong", "fires");
           else if (A === 0 && R > 0 && min > 0) at("not-automated", "fires");
