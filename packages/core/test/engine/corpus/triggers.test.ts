@@ -349,24 +349,24 @@ describe("corpus: triggers", () => {
       ]);
     });
 
-    it("CR 603.2d: the owner's own Traveling Chocobo doubles his Lotus Cobra (it resolves, the extra copy is a reminder); Katara, the Fearless doesn't", () => {
+    it("CR 603.2d, 605.4a: the owner's own Traveling Chocobo doubles his Lotus Cobra: both copies are mana abilities that add a colour each, no reminder; Katara, the Fearless doesn't", () => {
       let s = board([owner({ battlefield: ["Lotus Cobra", "Traveling Chocobo", "Island"] }), allies()]);
       s = submit(s, 0, { type: "playLand", card: id(s, 0, "hand", "Arid Mesa") });
       // Two triggers of the same player: their order is chosen (CR 603.3b).
       expect(decision(s, "orderTriggers").seat).toBe(0);
       s = settleTriggers(s);
-      const ts = triggers(s);
-      expect(ts.map(([n, c]) => [n, c]).sort()).toEqual([
-        ["Lotus Cobra", 0],
-        ["Lotus Cobra", 0],
+      expect(triggers(s)).toEqual([
+        ["Lotus Cobra", 0, "auto"],
+        ["Lotus Cobra", 0, "auto"],
       ]);
-      expect(ts.map(([, , k]) => k).sort()).toEqual(["auto", "check"]);
-      const extra = s.turn?.stack.find(
-        (o) => o.name === "Lotus Cobra" && !(o.payload as { data?: unknown } | undefined)?.data,
-      );
-      const text = (extra?.payload as { text?: string } | undefined)?.text ?? "";
-      expect(text).toMatch(/^Traveling Chocobo: .*additional time/);
-      expect(text).not.toMatch(/Katara/);
+      const pool = (x: GameState) => x.pools.reduce((n, p) => n + p.units.length, 0);
+      const before = pool(s);
+      s = passUntil(s, (x) => x.decisions.length > 0);
+      s = colour(s, "{R}");
+      s = passUntil(s, (x) => x.decisions.length > 0);
+      s = colour(s, "{G}");
+      expect(pool(s)).toBe(before + 2);
+      noManual(s);
     });
   });
 });

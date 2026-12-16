@@ -368,6 +368,56 @@ function checksFor(
   });
 }
 
+/**
+ * T-195 review 2: a doubling static that certainly applies to this trigger (CR 603.2d): a parsed one whose filter
+ * fits as printed (no unrecorded choice), or "If a land or Bird you control entering the battlefield causes a
+ * triggered ability of a permanent you control to trigger, …" (Traveling Chocobo) for an object of a type it names.
+ * Used for triggers that only add mana, whose extra copies are automated.
+ */
+function doublesCertainly(
+  c: TriggerStatic,
+  src: Source,
+  world: () => fx.EffectWorld,
+  obj: fx.WObject | null,
+  event: TriggerEvent,
+): boolean {
+  const owner = pid(c.card.controller);
+  const ctx = { controller: owner, source: String(c.card.id) };
+  const e = c.effect;
+  const unknown = (f: fx.Filter): boolean => f.chosenType === true || f.chosenColour === true;
+  try {
+    if (e.kind === "TriggerAdditionalFrom") {
+      if (e.source.kind === "Attached") return src.card.id === c.card.attachedTo;
+      return (
+        e.source.kind === "All" &&
+        !unknown(e.source.filter) &&
+        fx.matchesFilter(world(), src.self, e.source.filter, ctx)
+      );
+    }
+    if (e.kind === "TriggerAdditional") {
+      const wanted = e.event === "EntersBattlefield" ? "enters" : e.event === "Dies" ? "leaves" : "attacks";
+      if (src.self.controller !== owner || event.kind !== wanted || obj === null || unknown(e.filter))
+        return false;
+      if (e.event === "Dies" && !(event.kind === "leaves" && event.dies)) return false;
+      return fx.matchesFilter(world(), { ...obj, zone: e.filter.zone }, e.filter, ctx);
+    }
+  } catch {
+    return false;
+  }
+  const m =
+    /^if an? ([a-z ,]+?) you control entering(?: the battlefield)? causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time\.$/.exec(
+      c.text.toLowerCase(),
+    );
+  if (!m || event.kind !== "enters" || obj === null) return false;
+  if (src.self.controller !== owner || obj.controller !== owner) return false;
+  const types = obj.types.map((t) => t.toLowerCase());
+  const subtypes = obj.subtypes.map((t) => t.toLowerCase());
+  return (m[1] as string)
+    .split(/[\s,]+/)
+    .filter((w) => w.length > 0 && !["or", "and"].includes(w))
+    .some((w) => types.includes(w) || subtypes.includes(w));
+}
+
 function reminder(src: Source, oracleId: string, text: string): TriggerInstance {
   return { controller: src.card.controller, source: src.card.id, name: src.card.face.name, text, oracleId };
 }
@@ -714,7 +764,14 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
         ...(src.left ? { sourceLki: src.self } : {}),
         ...(onceKey ? { once: onceKey } : {}),
       };
-      for (let i = 0; i < Math.min(times, 20); i++)
+      // CR 603.2d: a doubled trigger that only adds mana (Lotus Cobra under Traveling Chocobo) gets its extra copies
+      // automated when the doubler certainly applies: mana isn't something to add by hand. Other extra copies, and
+      // doublers that may not apply, stay a reminder.
+      const addsMana = !manual && !(specs && specs.length > 0) && addsManaOnly(a.effect);
+      const sure =
+        addsMana && !onceKey ? scoped.filter((c) => doublesCertainly(c, src, W, eventObj(), event)) : [];
+      const maybe = scoped.filter((c) => !sure.includes(c));
+      for (let i = 0; i < Math.min(times * (1 + sure.length), 20); i++)
         out.push({
           controller: src.card.controller,
           source: src.card.id,
@@ -725,9 +782,13 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
           ...(manual ? {} : { data: td }),
           ...(manaAbility ? { manaAbility: true } : {}),
         });
-      if (scoped.length > 0)
+      if (maybe.length > 0)
         out.push(
-          reminder(src, data.oid, `${named} — this may trigger an additional time; check it: ${a.text}`),
+          reminder(
+            src,
+            data.oid,
+            `${maybe.map((c) => `${c.name}: "${c.text}"`).join("; ")} — this may trigger an additional time; check it: ${a.text}`,
+          ),
         );
     });
   };
