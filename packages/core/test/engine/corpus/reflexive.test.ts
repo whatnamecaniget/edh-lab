@@ -689,6 +689,69 @@ describe("corpus: reflexive triggers that stay in the parent's manual window (CR
   });
 
   it.each([
+    ["Ty Lee, Artful Acrobat", "Mountain", ["Ty Lee, Artful Acrobat", "Mountain"]],
+    ["Labyrinth Adversary", "Mountain", ["Labyrinth Adversary", "Mountain", "Mountain"]],
+    ["Taeko, the Patient Avalanche", "Island", ["Taeko, the Patient Avalanche", "Island"]],
+  ] as const)(
+    'CR 603.12, 509.1b: %s: combat doesn\'t enforce "can\'t block" or "can\'t be blocked" yet, so the paid reflexive opens the manual window',
+    (name, basic, battlefield) => {
+      let s = board([
+        { commander: "Kodama of the East Tree", basic, battlefield: [...battlefield], autoPass: false },
+        W({ battlefield: ["Hill Giant"] }),
+      ]);
+      s = attack(s, 0, [[name, 1]]);
+      s = drive(s);
+      expect(reflexiveWindow(s)).toBe(true);
+      expect(whenYouDo(s)).toBe(false);
+    },
+  );
+
+  it('CR 603.12, 509.1b: Smoke Bomb is sacrificed, then "can\'t be blocked" is done by hand in the manual window', () => {
+    let s = board([G({ battlefield: ["Smoke Bomb", "Grizzly Bears"], autoPass: false }), W()]);
+    s = toStep(s, "upkeep", 0);
+    s = toStep(s, "upkeep", 0);
+    s = drive(s);
+    expect(gy(s, 0)).toContain("Smoke Bomb");
+    expect(reflexiveWindow(s)).toBe(true);
+    expect(whenYouDo(s)).toBe(false);
+  });
+
+  it("CR 603.12: Ant-Man, Colony Commander: its own unparsed counter trigger watches the reflexive's counter, so it is done by hand", () => {
+    let s = board([
+      {
+        commander: "Kodama of the East Tree",
+        basic: "Forest",
+        battlefield: ["Ant-Man, Colony Commander", "Forest"],
+        autoPass: false,
+      },
+      W(),
+    ]);
+    s = attack(s, 0, [["Ant-Man, Colony Commander", 1]]);
+    s = drive(s);
+    expect(reflexiveWindow(s)).toBe(true);
+    expect(whenYouDo(s)).toBe(false);
+    expect(counters(s, perm(s, 0, "Ant-Man, Colony Commander"))["+1/+1"]).toBeUndefined();
+  });
+
+  it("CR 603.12: Icewrought Sentry: its own unparsed tap trigger watches the reflexive's tap, so it is done by hand", () => {
+    let s = board([
+      {
+        commander: "Kodama of the East Tree",
+        basic: "Island",
+        battlefield: ["Icewrought Sentry", "Island", "Island"],
+        autoPass: false,
+      },
+      W({ battlefield: ["Hill Giant"] }),
+    ]);
+    const giant = perm(s, 1, "Hill Giant");
+    s = attack(s, 0, [["Icewrought Sentry", 1]]);
+    s = drive(s, { targets: (d) => every(d, [{ card: giant }]) });
+    expect(reflexiveWindow(s)).toBe(true);
+    expect(whenYouDo(s)).toBe(false);
+    expect(tableCard(s, giant)?.tapped).toBe(false);
+  });
+
+  it.each([
     ["Ambulatory Edifice", /"do" step \(Pay\)/],
     ["Cyclops Superconductor", /"do" step \(Pay\)/],
     ["The Fire Nation Drill", /"do" step \(Tap\)/],
@@ -703,6 +766,15 @@ describe("corpus: reflexive triggers that stay in the parent's manual window (CR
     ["Behemoth of Vault 0", /not parsed/],
     ["Hypothesizzle", /not parsed/],
     ["Teachings of the Kirin // Kirin-Touched Orochi", /more than one reflexive/],
+    ["Ty Lee, Artful Acrobat", /CombatRestriction/],
+    ["Labyrinth Adversary", /CombatRestriction/],
+    ["Taeko, the Patient Avalanche", /CombatRestriction/],
+    ["Shriek, Treblemaker", /CombatRestriction/],
+    ["Smoke Bomb", /CombatRestriction/],
+    ["Passenger Ferry", /CombatRestriction/],
+    ["Ant-Man, Colony Commander", /trigger the parser can't read/],
+    ["Icewrought Sentry", /trigger the parser can't read/],
+    ["Awaken the Honored Dead", /Saga chapter/],
   ])("CR 603.12: %s stays in the manual window (%s)", (name, reason) => {
     const found = reflexiveAbilities(card(name));
     expect(found.length).toBeGreaterThan(0);

@@ -70,7 +70,9 @@ const hasTargets = (e: unknown): boolean => JSON.stringify(e).includes('"kind":"
  * triggered ability"), as before T-193. A reflexive is closed when
  * - it is the ability's only "when you do" and the last thing in it: no later sentence changes it (Inti's "It gains
  *   trample …" is parsed into it, and then its "It" keeps it manual);
- * - the ability is fully parsed (no Manual part: nothing in the parent is done by hand) and is not a mana ability;
+ * - the ability is fully parsed (no Manual part: nothing in the parent is done by hand), is not a mana ability nor a
+ *   Saga chapter (chapters resolve by hand), and no other trigger of the card is unparsed (it may watch for what the
+ *   reflexive does);
  * - the parent has none of the actions the engine leaves to a manual window (delayed triggers, copies, extra
  *   turns, modes …);
  * - the step it depends on (the "do") is one whose "did it happen" the interpreter knows for sure ({@link doStepClosed});
@@ -91,12 +93,14 @@ export interface ReflexiveVerdict {
   readonly effect?: fx.Effect;
 }
 
-/** Effect, reference, amount and condition kinds a closed reflexive may use. */
+/**
+ * Effect, reference, amount and condition kinds a closed reflexive may use. Not "can't block" / "can't be blocked"
+ * (CombatRestriction): the interpreter stores it but combat doesn't enforce it yet (CR 509.1b; engine-gaps.md).
+ */
 const CLOSED_KINDS: ReadonlySet<string> = new Set([
   "AddCounters",
   "All",
   "Bounce",
-  "CombatRestriction",
   "Conditional",
   "Count",
   "CreateToken",
@@ -217,7 +221,7 @@ export const CLOSED_SHAPES: readonly { readonly name: string; readonly text: Reg
     text: /^search your library for an? basic [\w ,]+ card, put it onto the battlefield tapped, then shuffle(?: and you gain \d+ life)?\.?$/i,
   },
   {
-    // Eden, Seat of the Sanctum; Passenger Ferry: with one target, "another target" means other than the source
+    // Eden, Seat of the Sanctum: with one target, "another target" means other than the source
     // (the targeting parser's excludeSource), wherever the source is now.
     name: '"another target" with a single target',
     text: /^(?:return )?another target [^.]*\.?$/i,
@@ -285,6 +289,9 @@ export function reflexiveVerdict(card: CompactCard, face: number, a: fx.Ability)
   const effect = found[0] as fx.Effect;
   if (a.kind === "Activated" && a.manaAbility) return stay("a mana ability", effect);
   if (a.partial) return stay("part of the ability is not parsed", effect);
+  // CR 714.2b: a Saga's chapter abilities resolve in a manual window as a whole (flow.ts, sagaLore).
+  if (a.kind === "Triggered" && triggersOf(a.trigger).some((t) => t.kind === "Chapter"))
+    return stay("a Saga chapter (chapters resolve in a manual window as a whole)", effect);
   const place = reflexivePlace(a.effect);
   if (!place || place.effect !== effect) return stay("text after the reflexive is outside it", effect);
   const parent = withoutReflexives(a.effect);
@@ -313,6 +320,15 @@ export function reflexiveVerdict(card: CompactCard, face: number, a: fx.Ability)
       if (!sp || norm(sp.text) !== norm(t)) return stay("its targets are not parsed", effect);
     }
   }
+  // A trigger of the same face the parser couldn't read may watch for what the reflexive does (Ant-Man's "whenever you
+  // put a +1/+1 counter", Icewrought Sentry's "whenever you tap"): no reminder covers it, the manual window does.
+  const unread = parsedAbilities(card, face).some(
+    (x) => x.kind === "Triggered" && triggersOf(x.trigger).some((t) => t.kind === "Manual"),
+  );
+  const closed = (): ReflexiveVerdict =>
+    unread
+      ? stay("the card has a trigger the parser can't read", effect)
+      : { split: true, reason: "", effect };
   const tail = (parts[1] as string).trim();
   const shape = CLOSED_SHAPES.find((s) => s.text.test(tail));
   if (shape?.name.startsWith('"another target"')) {
@@ -322,13 +338,13 @@ export function reflexiveVerdict(card: CompactCard, face: number, a: fx.Ability)
     if (own.size !== 1 || sp?.excludeSource !== true)
       return stay('"another" may not mean the source', effect);
     if (PARENT_WORDS.test(tail.replace(/\banother\b/gi, ""))) return stay("it refers to the parent", effect);
-    return { split: true, reason: "", effect };
+    return closed();
   }
-  if (shape) return { split: true, reason: "", effect };
+  if (shape) return closed();
   if (/\.\s+\S/.test(tail)) return stay("more than one sentence", effect);
   const word = PARENT_WORDS.exec(tail.replace(/\b(?:its|their) owner's\b/gi, "an owner's"));
   if (word) return stay(`it refers to the parent ("${word[0]}")`, effect);
-  return { split: true, reason: "", effect };
+  return closed();
 }
 
 /**
