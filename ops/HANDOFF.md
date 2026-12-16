@@ -60,3 +60,7 @@ Session name of the old orchestrator: "Pod playtest 4-player visuals". The owner
 ## What the owner experienced and expects next
 
 He will keep playtesting on /lab/table (HTML) from main while the 3D room is built. The fixes that reach his games first: T-193 (Earthbend), T-195 (wrong-player triggers), T-183a (enters tapped lands), then the T-196 sweep. Tell him as each merges to main.
+
+## Update 2026-12-16 (late): owner feedback on the concepts
+
+Owner is OK with the pod room and gameplay concepts, except: gameplay cards must face the PLAYER and be readable (Arena-like elevated camera, opponents' cards too), no hand when dragging (card floats with a light trail). Redone stills g7, g8 in edh-lab-art/gameplay; T-194 card updated; new card T-191b (ghosts as 3D figure + shader, light/table/disc/tablet fixes; start when a builder slot is free, Fable). Credits 22. I recommended a 3D ghost over painted clips; the owner has not replied to that yet (he asked my opinion).
