@@ -145,8 +145,12 @@ export type Amount =
   | { readonly kind: "GreatestPower"; readonly filter: Filter }
   /** "the total power of creatures you control" / "the total mana value of artifacts you control". */
   | { readonly kind: "Total"; readonly stat: "power" | "manaValue"; readonly filter: Filter }
-  /** "the number of +1/+1 counters on ~". */
+  /** "the number of +1/+1 counters on ~"; with `You`: "the number of experience counters you have" (T-193). */
   | { readonly kind: "CountersOn"; readonly what: Ref; readonly counter: string }
+  /** T-193: "the number of +1/+1 counters on lands you control": the counters on every object matching. */
+  | { readonly kind: "CountersAmong"; readonly filter: Filter; readonly counter: string }
+  /** T-193, CR 601.2h: "the amount of mana spent to cast her" (the source's `WObject.manaSpent`, the engine sets it). */
+  | { readonly kind: "ManaSpent" }
   /**
    * "the sacrificed creature's power": a characteristic of the object sacrificed to pay the cost, from its last
    * known information (CR 608.2h) in `EffectContext.paidLki`.
@@ -680,6 +684,8 @@ export type StaticEffect =
   | { readonly kind: "AdditionalLand"; readonly count: number; readonly each?: boolean }
   /** Layer 4 (CR 613.1d): "Each land is a Swamp in addition to its other land types" (Urborg). */
   | { readonly kind: "AddSubtypes"; readonly what: Ref; readonly subtypes: readonly string[] }
+  /** T-193, layer 4 (CR 613.1d): "Nontoken artifacts you control are lands in addition to their other types". */
+  | { readonly kind: "AddTypes"; readonly what: Ref; readonly types: readonly CardType[] }
   /** "Players can't gain life" / "Your opponents can't gain life" (CR 101.2). */
   | { readonly kind: "CantGainLife"; readonly who: "each" | "opponents" }
   /** CR 508.1d: "~ attacks each combat if able". */

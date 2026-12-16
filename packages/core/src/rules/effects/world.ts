@@ -55,6 +55,8 @@ export interface WObject {
   /** Impulse draw: the player may play this card from exile until the given time. */
   readonly playableBy?: { readonly player: string; readonly until: "EndOfTurn" | "NextTurn" };
   readonly uncounterable?: boolean;
+  /** T-193, CR 601.2h: the total mana spent to cast this permanent (the engine sets it; absent: unknown, 0). */
+  readonly manaSpent?: number;
   /**
    * Set by the engine while a prevention shield covers this permanent ("prevent all damage that would be dealt
    * to …", CR 615). The interpreter prevents all damage to it; other prevention is the engine's job.

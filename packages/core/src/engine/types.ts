@@ -282,6 +282,8 @@ export interface ContinuousMods {
   readonly costs: readonly CostModData[];
   /** CR 702.8a: spells these seats may cast as though they had flash (types as in CostModData). */
   readonly flash: readonly Omit<CostModData, "kind" | "mana">[];
+  /** T-193, layer 4 (CR 613.1d): table id → card types a static ability adds ("artifacts are lands"). */
+  readonly types?: Readonly<Record<string, readonly string[]>>;
   /** CR 615.1: all combat damage this turn is prevented (Fog, Holy Day; T-180). */
   readonly preventCombatDamage?: boolean;
 }
@@ -448,6 +450,8 @@ export interface PermanentInfo {
    * or, "until end of turn", in the cleanup step (CR 514.2).
    */
   readonly animations?: readonly Animation[];
+  /** T-193, CR 601.2h: the total mana spent to cast it (a permanent spell that resolved). */
+  readonly manaSpent?: number;
 }
 
 /**

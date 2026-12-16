@@ -275,6 +275,16 @@ export function parseEqualTo(text: string, ctx: ParseCtx): Amount | null {
       kind: "Sacrificed",
       stat: m[1] === "mana value" ? "manaValue" : (m[1] as "power" | "toughness"),
     };
+  // T-193: player counters, counters over a group, mana spent to cast the source (CR 601.2h).
+  m = /^the number of (\S+) counters you have$/.exec(t);
+  if (m) return { kind: "CountersOn", what: { kind: "You" }, counter: m[1] as string };
+  if (/^the amount of mana spent to cast (?:~|her|him|it|this spell)$/.test(t)) return { kind: "ManaSpent" };
+  m = /^the number of (\S+) counters on (.+? you control)$/.exec(t);
+  if (m) {
+    const f = parseFilter(m[2] as string, "battlefield");
+    if (f !== null && f.zone === "battlefield")
+      return { kind: "CountersAmong", filter: f, counter: m[1] as string };
+  }
   m = /^the number of (\S+) counters on (~|it|that creature)$/.exec(t);
   if (m) {
     const what = m[2] === "~" ? ({ kind: "Self" } as Ref) : ctx.it;

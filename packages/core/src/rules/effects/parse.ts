@@ -450,7 +450,12 @@ function conditionalStatic(p: string): Ability | null {
   let inner: string;
   const lead = /^As long as (.+?), (.+)$/.exec(t);
   const trail = /^(.+) as long as (.+)$/.exec(t);
-  if (lead) {
+  // T-193: "During your turn, ~ has hexproof." (Avatar Kyoshi)
+  const during = /^During (your turn|turns other than yours), (.+)$/.exec(t);
+  if (during) {
+    condText = during[1] === "your turn" ? "it's your turn" : "it's not your turn";
+    inner = during[2] as string;
+  } else if (lead) {
     condText = lead[1] as string;
     inner = lead[2] as string;
   } else if (trail) {
@@ -461,7 +466,7 @@ function conditionalStatic(p: string): Ability | null {
   // "it" in either half is the source: "~ has trample as long as it has ten or more +1/+1 counters on it"
   const selfCond =
     /^(?:~|it) (?:has|is) /.test(condText) || condText === "it's untapped" || condText === "it's tapped";
-  condText = condText.replace(/^it's /, "~ is ").replace(/^it /, "~ ");
+  if (!during) condText = condText.replace(/^it's /, "~ is ").replace(/^it /, "~ ");
   if (selfCond || /^~ /.test(inner)) inner = inner.replace(/^it /, "~ ");
   else if (/^it /.test(inner)) return null;
   const condition = parseCondition(condText, newCtx({ kind: "Self" }));

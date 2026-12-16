@@ -392,7 +392,16 @@ function amountOf(run: Run, a: Amount): number {
       );
       return objs.reduce((n, o) => n + (a.stat === "power" ? Math.max(0, powerOf(o as WObject)) : o.mv), 0);
     }
+    case "ManaSpent": {
+      const o = run.w.objects[run.ctx.source] ?? run.ctx.sourceLki;
+      return o?.manaSpent ?? 0;
+    }
+    case "CountersAmong":
+      return allObjectsIn(run, a.filter.zone)
+        .filter((o) => matchesFilter(run.w as EffectWorld, o as WObject, a.filter, run.ctx))
+        .reduce((n, o) => n + counter(o as WObject, a.counter), 0);
     case "CountersOn": {
+      if (a.what.kind === "You") return player(run, run.ctx.controller)?.counters[a.counter] ?? 0;
       const id = objectsOf(run, a.what)[0];
       const o = id === undefined ? undefined : known(run, id);
       return o === undefined ? 0 : counter(o, a.counter);

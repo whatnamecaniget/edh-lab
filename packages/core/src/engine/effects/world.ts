@@ -68,8 +68,15 @@ export function wobject(g: GameState, card: TableCard, zone: fx.Zone, face?: num
     colours: ch.colours,
     manaCost: data ? manaCostOf(data, f) : "",
     mv: ch.manaValue,
-    ...(ch.power !== undefined ? { power: ch.power + mod.power } : {}),
-    ...(ch.toughness !== undefined ? { toughness: ch.toughness + mod.toughness } : {}),
+    // A "*" power (Toph, the Blind Bandit) is 0 plus what its characteristic-defining ability adds (T-193).
+    ...(ch.power !== undefined || mod.power !== 0 ? { power: (ch.power ?? 0) + mod.power } : {}),
+    ...(ch.toughness !== undefined || mod.toughness !== 0
+      ? { toughness: (ch.toughness ?? 0) + mod.toughness }
+      : {}),
+    // CR 601.2h: the mana spent to cast it ("earthbend X, where X is the amount of mana spent to cast her").
+    ...(zone === "battlefield" && info(g, card.id)?.manaSpent !== undefined
+      ? { manaSpent: info(g, card.id)?.manaSpent }
+      : {}),
     keywords: [...new Set(kws)],
     damage: 0,
   };

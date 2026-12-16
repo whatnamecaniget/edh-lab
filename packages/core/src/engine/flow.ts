@@ -384,7 +384,12 @@ function enter(c: Ctx, d: StackDetail): DecisionDraft[] {
   const card = locate(c.g.table, newId)?.card;
   if (!card) return [];
   reconcile(c);
-  setInfo(c, newId, { face: d.face, controller: d.controller });
+  setInfo(c, newId, {
+    face: d.face,
+    controller: d.controller,
+    // CR 601.2h: the mana spent to cast it, for "the amount of mana spent to cast her" (T-193).
+    ...(d.payment ? { manaSpent: d.payment.mana.length } : {}),
+  });
   const data = cardData(c.g, card);
   const out: DecisionDraft[] = [];
   emit(c, "enters", `${card.faceDown ? "A face-down permanent" : card.face.name} enters the battlefield.`, {

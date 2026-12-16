@@ -188,11 +188,19 @@ export function liveCharacteristics(g: GameState, c: TableCard, face?: number): 
   const f = face ?? (Object.hasOwn(g.permanents, String(c.id)) ? (g.permanents[String(c.id)]?.face ?? 0) : 0);
   const ch = characteristics(cardData(g, c), c, f);
   if (c.faceDown) return ch;
+  const key = String(c.id);
+  const added = g.mods?.types && Object.hasOwn(g.mods.types, key) ? (g.mods.types[key] ?? []) : [];
   const a = animationOf(g, c.id);
-  if (!a) return ch;
+  if (!a && added.length === 0) return ch;
+  const extra = [...added, ...(a?.types ?? [])];
+  if (!a)
+    return {
+      ...ch,
+      types: [...ch.types, ...extra.filter((t, i) => !ch.types.includes(t) && extra.indexOf(t) === i)],
+    };
   return {
     ...ch,
-    types: [...ch.types, ...a.types.filter((t) => !ch.types.includes(t))],
+    types: [...ch.types, ...extra.filter((t, i) => !ch.types.includes(t) && extra.indexOf(t) === i)],
     power: a.power ?? ch.power,
     toughness: a.toughness ?? ch.toughness,
   };

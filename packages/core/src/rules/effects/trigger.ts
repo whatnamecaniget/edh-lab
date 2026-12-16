@@ -178,7 +178,7 @@ function parseWhen(cond: string, ctx: ParseCtx): Trigger | null {
     ctx.it = { kind: "Attached" };
     return { kind: "TappedForMana", subject: { kind: "Attached" } };
   }
-  m = /^you tap an? (Plains|Island|Swamp|Mountain|Forest|land) for mana$/.exec(cond);
+  m = /^you tap an? (Plains|Island|Swamp|Mountain|Forest|land|creature) for mana$/.exec(cond);
   if (m) {
     const f = parseFilter(`${m[1] as string} you control`);
     if (f !== null) return { kind: "TappedForMana", subject: { kind: "Filter", filter: f } };

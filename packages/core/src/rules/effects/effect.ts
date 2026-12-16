@@ -350,6 +350,12 @@ export function parseCondition(text: string, ctx: ParseCtx): Condition {
     const n = parseNumber(m[1] as string);
     if (n !== undefined) return { kind: "HandSizeAtLeast", value: n };
   }
+  // T-193: "it" is the source (Earthbender Ascension: "put a quest counter on ~. When you do, if it has four …").
+  m = /^it has (\w+) or more (\S+) counters on it$/.exec(t);
+  if (m && ctx.it?.kind === "Self") {
+    const n = parseNumber(m[1] as string);
+    if (n !== undefined) return { kind: "SelfCountersAtLeast", counter: m[2] as string, value: n };
+  }
   m = /^~ has (\w+) or more (\S+) counters on it$/.exec(t);
   if (m) {
     const n = parseNumber(m[1] as string);
@@ -1089,6 +1095,12 @@ function parseVerbPhrase(vp: string, player: Ref, ctx: ParseCtx, imperative = fa
     const amount = parseAmount(m[1] as string, ctx);
     if (amount !== null) return { kind: "Discover", player, amount };
   }
+  // T-193: "You get an experience counter" (CR 122.1: counters on a player).
+  m = /^get (an?|one|two|three|\d+) (\S+) counters?$/.exec(v);
+  if (m && !/^\{/.test(m[2] as string)) {
+    const amount = parseNumber(m[1] as string);
+    if (amount !== undefined) return { kind: "AddCounters", what: player, counter: m[2] as string, amount };
+  }
   m = /^adapt (\d+)$/.exec(v);
   if (m && imperative) return { kind: "Adapt", amount: Number(m[1]) };
   // T-193, CR 701.66a: "Earthbend N" = "Target land you control becomes a 0/0 land creature with haste in
@@ -1298,6 +1310,17 @@ function lastStep(steps: Effect[]): Effect | undefined {
 }
 
 /** Applies a sentence to the step list (handles "If you do", "instead", "Otherwise", "unless"). */
+/** A reflexive trigger's text (CR 603.12), with its own intervening "if" ("When you do, if it has four or more …"). */
+function reflexiveBody(text: string, ctx: ParseCtx): Effect {
+  const m = /^if (.+?), (.+)$/.exec(text);
+  if (m) {
+    const condition = parseCondition(m[1] as string, ctx);
+    if (condition.kind !== "Manual")
+      return { kind: "Conditional", condition, ifTrue: parseSentence(m[2] as string, ctx) };
+  }
+  return parseSentence(text, ctx);
+}
+
 function addSentence(sentence: string, steps: Effect[], ctx: ParseCtx): void {
   let s = sentence.trim().replace(/^Then,? /, "");
   let m: RegExpExecArray | null;
@@ -1340,7 +1363,7 @@ function addSentence(sentence: string, steps: Effect[], ctx: ParseCtx): void {
   if (m && prev?.kind === "Optional" && prev.ifDone === undefined) {
     steps[steps.length - 1] = {
       ...prev,
-      ifDone: { kind: "Reflexive", effect: parseSentence(m[1] as string, ctx) },
+      ifDone: { kind: "Reflexive", effect: reflexiveBody(m[1] as string, ctx) },
     };
     return;
   }
@@ -1350,9 +1373,28 @@ function addSentence(sentence: string, steps: Effect[], ctx: ParseCtx): void {
     steps.push({
       kind: "Conditional",
       condition: { kind: "DidPrevious" },
-      ifTrue: { kind: "Reflexive", effect: parseSentence(m[1] as string, ctx) },
+      ifTrue: { kind: "Reflexive", effect: reflexiveBody(m[1] as string, ctx) },
     });
     return;
+  }
+  // T-193: "It gains trample until end of turn." right after a reflexive trigger's "… target creature …" is part
+  // of that reflexive trigger (Earthbender Ascension), under its intervening "if".
+  if (
+    /^It /.test(s) &&
+    prev?.kind === "Conditional" &&
+    prev.ifTrue.kind === "Reflexive" &&
+    ctx.it?.kind === "Target"
+  ) {
+    const more = parseSentence(s, ctx);
+    if (more.kind !== "Manual") {
+      const inner = prev.ifTrue.effect;
+      const joined: Effect =
+        inner.kind === "Conditional" && inner.otherwise === undefined
+          ? { ...inner, ifTrue: { kind: "Sequence", steps: [inner.ifTrue, more] } }
+          : { kind: "Sequence", steps: [inner, more] };
+      steps[steps.length - 1] = { ...prev, ifTrue: { kind: "Reflexive", effect: joined } };
+      return;
+    }
   }
   m = /^If you do, (.+)$/.exec(s);
   if (m && prev !== undefined && prev.kind !== "Optional") {
