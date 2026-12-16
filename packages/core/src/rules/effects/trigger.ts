@@ -230,14 +230,14 @@ function parseWhen(cond: string, ctx: ParseCtx): Trigger | null {
     const subj = subject(m[1] as string, ctx);
     if (subj !== null) {
       const target = m[3] as string;
+      // "a player or planeswalker" (Psychic Frog) is read as a player: read as "any" it also triggered on damage to
+      // a creature (T-196a). Combat damage to a planeswalker doesn't trigger it yet (engine-gaps.md).
       const to =
         target === "an opponent" || target === "one of your opponents"
           ? "opponent"
           : target === "a creature"
             ? "creature"
-            : target === "a player or planeswalker"
-              ? "any"
-              : "player";
+            : "player";
       if (to !== "creature") ctx.player = { kind: "TriggerPlayer" };
       return { kind: "DealsDamage", subject: subj, combatOnly: m[2] !== undefined, to };
     }

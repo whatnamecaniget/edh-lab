@@ -37,3 +37,16 @@ describe("flavor words before triggered abilities (CR 207.2d)", () => {
     expect(triggers("Rising Chicane")).toEqual([]);
   });
 });
+
+describe("combat damage recipients (CR 510.2)", () => {
+  it("CR 510.2 + 120.2a: Psychic Frog's \"deals combat damage to a player or planeswalker\" doesn't trigger on damage to a creature", () => {
+    // It was read as "deals combat damage" to anything: the Frog drew a card whenever it blocked.
+    const frog = triggers("Psychic Frog")[0];
+    expect(frog?.kind === "Triggered" && frog.trigger).toMatchObject({
+      kind: "DealsDamage",
+      combatOnly: true,
+      to: "player",
+    });
+    expect(classes("Psychic Frog")).toEqual([]);
+  });
+});
