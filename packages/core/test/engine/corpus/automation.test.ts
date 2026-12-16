@@ -88,6 +88,103 @@ describe("T-183b counters on the source and 'it' of an intervening if (CR 608.2c
   });
 });
 
+describe("T-183b statics about permanents entering only matter to what enters (CR 614.12, 616.1)", () => {
+  it("CR 614.12: Horizon Explorer's 'Lands you control enter untapped' still leaves Rampant Growth's tapped land to players", () => {
+    let s = board([
+      G({ hand: ["Rampant Growth"], battlefield: ["Horizon Explorer", "Forest", "Forest"] }),
+      R(),
+    ]);
+    s = cast(s, 0, "Rampant Growth");
+    s = resolveAll(s);
+    const d = s.decisions[0];
+    if (d?.kind === "effect") s = answerEffect(s, d, { chosen: (d.prompt.candidates ?? []).slice(0, 1) });
+    const w = manuals(s)[0];
+    expect(w?.kind === "manual" && w.text).toMatch(
+      /Horizon Explorer: "Lands you control enter untapped\." may change this/,
+    );
+  });
+
+  it("CR 614.12: Metallic Mimic changes nothing when no creature enters: Edgar Markov's counters are automated", () => {
+    let s = board([
+      {
+        commander: "Edgar Markov",
+        basic: "Swamp",
+        commanderOnBattlefield: true,
+        battlefield: ["Viscera Seer", "Metallic Mimic"],
+      },
+      R(),
+    ]);
+    s = attack(s, 0, [["Edgar Markov", 1]]);
+    s = drain(s);
+    expect(counters(s, perm(s, 0, "Viscera Seer"))["+1/+1"]).toBe(1);
+    expect(manuals(s)).toEqual([]);
+  });
+
+  it("CR 614.12, 616.1: Metallic Mimic with no recorded type still names a creature token entering (Raise the Alarm)", () => {
+    let s = board([
+      {
+        commander: "Sigarda, Host of Herons",
+        basic: "Plains",
+        hand: ["Raise the Alarm"],
+        battlefield: ["Plains", "Plains", "Metallic Mimic"],
+      },
+      R(),
+    ]);
+    s = cast(s, 0, "Raise the Alarm");
+    s = resolveAll(s);
+    const w = manuals(s)[0];
+    expect(w?.kind === "manual" && w.text).toMatch(/Metallic Mimic/);
+  });
+});
+
+describe("T-183b The Ozolith: counters of a creature that left, moved at combat (CR 122.5, 122.8, 603.10a)", () => {
+  it("CR 122.8, 603.10a, 122.5: a creature with a +1/+1 counter dies, The Ozolith gets it and moves it at the next combat", () => {
+    let s = board([
+      {
+        commander: "Edgar Markov",
+        basic: "Mountain",
+        commanderOnBattlefield: true,
+        hand: ["Lightning Bolt"],
+        battlefield: ["Viscera Seer", "The Ozolith", "Mountain"],
+      },
+      R(),
+    ]);
+    s = attack(s, 0, [["Edgar Markov", 1]]);
+    s = drain(s);
+    s = toStep(s, "main", 0);
+    expect(counters(s, perm(s, 0, "Viscera Seer"))["+1/+1"]).toBe(1);
+    s = cast(s, 0, "Lightning Bolt", { targets: { t0: [{ card: perm(s, 0, "Viscera Seer") }] } });
+    s = drain(s);
+    expect(counters(s, perm(s, 0, "The Ozolith"))["+1/+1"]).toBe(1);
+    expect(manuals(s)).toEqual([]);
+    s = toStep(s, "beginCombat", 0);
+    for (let i = 0; i < 6 && s.decisions[0]; i++) {
+      const d = s.decisions[0];
+      s = d?.kind === "effect" ? answerEffect(s, d, { yes: true }) : settleTriggers(s);
+      s = resolveAll(s);
+    }
+    expect(counters(s, perm(s, 0, "Edgar Markov"))["+1/+1"]).toBe(2);
+    expect(counters(s, perm(s, 0, "The Ozolith"))["+1/+1"] ?? 0).toBe(0);
+    expect(manuals(s)).toEqual([]);
+  });
+
+  it("CR 603.4: The Ozolith doesn't trigger for a creature without counters", () => {
+    let s = board([
+      {
+        commander: "Krenko, Mob Boss",
+        basic: "Mountain",
+        hand: ["Lightning Bolt"],
+        battlefield: ["Raging Goblin", "The Ozolith", "Mountain"],
+      },
+      R(),
+    ]);
+    s = cast(s, 0, "Lightning Bolt", { targets: { t0: [{ card: perm(s, 0, "Raging Goblin") }] } });
+    s = drain(s);
+    expect(s.log.some((e) => e.text === "The Ozolith triggers.")).toBe(false);
+    expect(manuals(s)).toEqual([]);
+  });
+});
+
 describe("T-183b doublers that certainly apply (CR 603.2d)", () => {
   it("CR 603.2d: Traveling Chocobo: a land entering triggers Steppe Lynx an additional time, both automated", () => {
     let s = board([
@@ -167,6 +264,10 @@ describe("T-183b attack triggers (CR 508.3, 506.5)", () => {
     s = settleTriggers(s);
     expect(s.log.filter((e) => e.text === "Horizon Explorer triggers.")).toHaveLength(1);
     expect(reminders(s)).toEqual([]);
+    // CR 614.12: "Lands you control enter untapped" can't change a Lander token entering: no manual window
+    s = resolveAll(s);
+    expect(bf(s, 0).filter((n) => n === "Lander")).toHaveLength(1);
+    expect(manuals(s)).toEqual([]);
   });
 
   it("CR 508.3e, 603.2: Horizon Explorer doesn't trigger, and no reminder opens, when another player attacks", () => {

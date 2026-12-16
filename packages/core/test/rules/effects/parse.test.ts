@@ -268,6 +268,22 @@ describe("triggered abilities", () => {
     });
   });
 
+  it("CR 122.5, 122.8 (T-183b): The Ozolith's 'put those counters' and 'move all counters'", () => {
+    const [a, b] = abilities(
+      "Whenever a creature you control leaves the battlefield, if it had counters on it, put those counters on The Ozolith.\nAt the beginning of combat on your turn, if The Ozolith has counters on it, you may move all counters from The Ozolith onto target creature.",
+      "Legendary Artifact",
+      "The Ozolith",
+    );
+    expect(a).toMatchObject({
+      condition: { kind: "HasCounters", of: "TriggerLki" },
+      effect: { kind: "MoveCounters", from: "TriggerLki", to: { kind: "Self" } },
+    });
+    expect(b).toMatchObject({
+      condition: { kind: "HasCounters", of: "Self" },
+      effect: { kind: "Optional", effect: { kind: "MoveCounters", from: "Self", to: { kind: "Target" } } },
+    });
+  });
+
   it("CR 201.5 (T-183b): a legendary two-word name's first name is the card itself; titles and creature types aren't", () => {
     const t = (text: string, name: string) =>
       (only(text, "Legendary Creature — Vampire", name) as { trigger: unknown }).trigger;

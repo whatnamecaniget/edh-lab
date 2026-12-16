@@ -225,6 +225,7 @@ function rawPlan(g: GameState, d: StackDetail): Plan | null {
       ...(td.triggerPlayer ? { triggerPlayer: td.triggerPlayer } : {}),
       ...(td.defendingPlayer ? { defendingPlayer: td.defendingPlayer } : {}),
       ...(td.eventAmount !== undefined ? { eventAmount: td.eventAmount } : {}),
+      ...(td.triggerLki ? { triggerLki: td.triggerLki } : {}),
     };
     return { ability, ctx, name, text: ability.text, ...(td.once ? { once: td.once } : {}) };
   }
@@ -531,7 +532,10 @@ function safetyNet(
   r: fx.EffectResult,
 ): { hazards: Hazard[]; world: fx.EffectWorld } {
   const moved = new Set(r.events.flatMap((e) => (e.kind === "ZoneChange" ? [e.id] : [])));
-  const found: Hazard[] = hazards(g, eventKinds(before, r), moved);
+  const entered = r.events.flatMap((e) =>
+    (e.kind === "ZoneChange" && e.to === "battlefield") || e.kind === "Created" ? [e.id] : [],
+  );
+  const found: Hazard[] = hazards(g, eventKinds(before, r), moved, { world: r.world, ids: entered });
   const order = {
     name: "Replacement effects",
     text: 'a doubler and a "plus one" both apply: their order is chosen (CR 616.1e)',
@@ -983,6 +987,7 @@ function queueReflexives(
       ...(ctx.triggerPlayer ? { triggerPlayer: ctx.triggerPlayer } : {}),
       ...(ctx.defendingPlayer ? { defendingPlayer: ctx.defendingPlayer } : {}),
       ...(ctx.eventAmount !== undefined ? { eventAmount: ctx.eventAmount } : {}),
+      ...(ctx.triggerLki ? { triggerLki: ctx.triggerLki } : {}),
       ...(lki ? { sourceLki: lki } : {}),
     };
     return {

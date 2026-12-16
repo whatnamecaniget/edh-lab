@@ -197,6 +197,8 @@ export type Condition =
   | { readonly kind: "Kicked" }
   /** "~ is tapped" / "~ is untapped" (Mana Vault, Howling Mine). */
   | { readonly kind: "SelfTapped"; readonly tapped: boolean }
+  /** T-183b: "if ~ has counters on it" / "if it had counters on it" (the object that left, CR 603.10a, 122.8). */
+  | { readonly kind: "HasCounters"; readonly of: "Self" | "TriggerLki" }
   /** T-183b: "if ~ is in the command zone or on the battlefield" (eminence, CR 903.3): where the source is. */
   | { readonly kind: "SelfInZones"; readonly zones: readonly ("command" | "battlefield")[] }
   /** "If it's a land card, …" after a reveal: the revealed object matches the filter. */
@@ -337,6 +339,12 @@ export type Effect =
       readonly attacking?: boolean;
     }
   | { readonly kind: "AddCounters"; readonly what: Ref; readonly counter: string; readonly amount: Amount }
+  /**
+   * T-183b: "move all counters from ~ onto target creature" (\`Self\`: CR 122.5, removed from the source) and "put
+   * those counters on ~" after "if it had counters on it" (\`TriggerLki\`: the object that left, CR 122.8: the
+   * same number of each kind is put, nothing is removed).
+   */
+  | { readonly kind: "MoveCounters"; readonly from: "Self" | "TriggerLki"; readonly to: Ref }
   | {
       readonly kind: "RemoveCounters";
       readonly what: Ref;

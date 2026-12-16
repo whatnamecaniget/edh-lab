@@ -35,6 +35,8 @@ export interface TriggerData {
   readonly defendingPlayer?: string;
   readonly eventAmount?: number;
   readonly sourceLki?: fx.WObject;
+  /** T-183b: the trigger's object as it last existed (a leaves-the-battlefield trigger, CR 603.10a). */
+  readonly triggerLki?: fx.WObject;
   /** The source's id when it triggered ("source:ability" for "only once each turn"). */
   readonly once?: string;
 }
@@ -1101,6 +1103,7 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
         ...(extra.triggerObject ? { triggerObject: extra.triggerObject } : {}),
         ...(extra.triggerPlayer ? { triggerPlayer: extra.triggerPlayer } : {}),
         ...(extra.eventAmount !== undefined ? { eventAmount: extra.eventAmount } : {}),
+        ...(extra.triggerLki ? { triggerLki: extra.triggerLki } : {}),
       };
       // CR 603.4: an intervening "if" must be true when the event happens.
       if (a.condition && fx.conditionHolds(W(), a.condition, ctx) === false) return;
@@ -1180,7 +1183,7 @@ export function triggersFor(g: GameState, event: TriggerEvent): TriggerInstance[
         });
       const now = event.card > 0 ? String(event.card) : obj.id;
       for (const src of sources)
-        consider(src, { triggerObject: now, triggerPlayer: obj.controller }, (t) =>
+        consider(src, { triggerObject: now, triggerPlayer: obj.controller, triggerLki: obj }, (t) =>
           ((t.kind === "Dies" && event.dies) || t.kind === "LeavesBattlefield") &&
           subjectFits(W(), t.subject, src, obj, src.card.id === event.lki?.id, event)
             ? 1

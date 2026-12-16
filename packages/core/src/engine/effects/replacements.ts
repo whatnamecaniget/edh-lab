@@ -148,8 +148,55 @@ const PATTERNS: readonly [string, RegExp, RegExp][] = [
   ["countered", /can't be countered/i, /./],
 ];
 
-/** Abilities on the battlefield that could change these events and that the runtime doesn't apply. */
-export function hazards(g: GameState, kinds: ReadonlySet<string>, moved: ReadonlySet<string>): Hazard[] {
+/** T-183b: the objects that entered the battlefield in an interpreter result, in its world. */
+export interface Entered {
+  readonly world: fx.EffectWorld;
+  readonly ids: readonly string[];
+}
+
+/**
+ * T-183b: a static about other permanents entering ("Lands you control enter untapped", "Each other creature you
+ * control of the chosen type enters with an additional +1/+1 counter on it"): the filter of what it is about, null
+ * when that can't be read. Undefined: not this shape (the static's own "~ enters tapped", "If … would enter …").
+ */
+export function enteringSubject(text: string): fx.Filter | null | undefined {
+  const m = /^(?:each |all )?(.+?) enters? (?:the battlefield )?(?:tapped|untapped|with [^.]+)\.?$/i.exec(
+    text.trim(),
+  );
+  if (!m || /^(?:~|if|as|when|whenever)\b/i.test(m[1] as string)) return undefined;
+  const subject = m[1] as string;
+  const f = fx.parseFilter(subject.charAt(0).toLowerCase() + subject.slice(1));
+  return f !== null && f.zone === "battlefield" ? f : null;
+}
+
+/** Does an entered object fit an entering static of \`card\`? An unrecorded chosen type counts as any (in doubt, yes). */
+function enteredFits(entered: Entered, f: fx.Filter, id: string, card: TableCard): boolean {
+  const o = entered.world.objects[id];
+  if (!o) return true;
+  const source = String(card.id);
+  const known = entered.world.objects[source]?.chosen !== undefined;
+  const { chosenType: _t, chosenColour: _c, ...loose } = f;
+  const filter = known ? f : loose;
+  try {
+    return fx.matchesFilter(entered.world, { ...o, zone: "battlefield" }, filter, {
+      controller: pid(card.controller),
+      source,
+    });
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Abilities on the battlefield that could change these events and that the runtime doesn't apply. \`entered\`
+ * (T-183b): what entered; a static about permanents entering is a hazard only when one of them fits it.
+ */
+export function hazards(
+  g: GameState,
+  kinds: ReadonlySet<string>,
+  moved: ReadonlySet<string>,
+  entered?: Entered,
+): Hazard[] {
   if (kinds.size === 0) return [];
   const out: Hazard[] = [];
   for (const f of onField(g)) {
@@ -178,6 +225,13 @@ export function hazards(g: GameState, kinds: ReadonlySet<string>, moved: Readonl
             a.effect.kind === "TriggerAdditional" ||
             a.effect.kind === "TriggerAdditionalFrom"));
       if (!unapplied) continue;
+      const subject = entered && a.kind === "Static" ? enteringSubject(a.text) : undefined;
+      if (entered && subject !== undefined) {
+        // CR 614.12: it changes only what enters and fits it (Horizon Explorer: lands, not a Lander token).
+        if (subject === null || entered.ids.some((id) => enteredFits(entered, subject, id, f.card)))
+          out.push({ name: f.card.face.name, text: a.text });
+        continue;
+      }
       const hit = PATTERNS.some(([k, what, how]) => kinds.has(k) && what.test(a.text) && how.test(a.text));
       if (hit) out.push({ name: f.card.face.name, text: a.text });
     }

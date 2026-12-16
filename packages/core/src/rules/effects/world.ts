@@ -167,6 +167,11 @@ export interface EffectContext {
    */
   readonly sourceLki?: WObject;
   /**
+   * T-183b: the trigger's object as it last existed on the battlefield, for leaves-the-battlefield triggers ("if it
+   * had counters on it, put those counters on ~", CR 603.10a, 122.8).
+   */
+  readonly triggerLki?: WObject;
+  /**
    * Last known information of the objects sacrificed to pay the cost ("the sacrificed creature's power",
    * CR 608.2h). The engine passes it for abilities and spells with a sacrifice cost.
    */

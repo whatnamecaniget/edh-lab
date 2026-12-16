@@ -361,6 +361,9 @@ export function parseCondition(text: string, ctx: ParseCtx): Condition {
     const n = parseNumber(m[1] as string);
     if (n !== undefined) return { kind: "SelfCountersAtLeast", counter: m[2] as string, value: n };
   }
+  if (/^~ has (?:one or more )?counters on it$/.test(t)) return { kind: "HasCounters", of: "Self" };
+  if (/^it had (?:one or more )?counters on it$/.test(t) && ctx.it?.kind === "TriggerObject")
+    return { kind: "HasCounters", of: "TriggerLki" };
   if (t === "~ is in the command zone or on the battlefield")
     return { kind: "SelfInZones", zones: ["command", "battlefield"] };
   if (t === "~ is tapped") return { kind: "SelfTapped", tapped: true };
@@ -928,6 +931,17 @@ function parseVerbPhrase(vp: string, player: Ref, ctx: ParseCtx, imperative = fa
     const what = parseObjectRef(m[3] as string, ctx);
     if (amount !== null && what !== null)
       return { kind: "AddCounters", what, counter: m[2] as string, amount };
+  }
+  // T-183b: The Ozolith (CR 122.5 move, 122.8 put the same counters)
+  m = /^put those counters on (.+)$/.exec(v);
+  if (m && ctx.it?.kind === "TriggerObject") {
+    const to = parseObjectRef(m[1] as string, ctx);
+    if (to !== null) return { kind: "MoveCounters", from: "TriggerLki", to };
+  }
+  m = /^move all counters from ~ onto (.+)$/.exec(v);
+  if (m) {
+    const to = parseObjectRef(m[1] as string, ctx);
+    if (to !== null) return { kind: "MoveCounters", from: "Self", to };
   }
   m = /^remove (a|an|one|two|three|X|\d+|all) (\S+) counters? from (.+)$/.exec(v);
   if (m) {
