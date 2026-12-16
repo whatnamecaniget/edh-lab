@@ -17086,6 +17086,23 @@
       "img": "https://cards.scryfall.io/normal/front/3/6/3696d65c-fffd-4685-bb2d-e8769bf476e3.jpg?1785412571",
       "set": "hob",
       "rank": 12400
+    },
+    {
+      "oid": "b15c6203-6311-44eb-916d-a4c271960c74",
+      "name": "Kaya's Ghostform",
+      "layout": "normal",
+      "mc": "{B}",
+      "mv": 1,
+      "type": "Enchantment — Aura",
+      "text": "Enchant creature or planeswalker you control\nWhen enchanted permanent dies or is put into exile, return that card to the battlefield under your control.",
+      "ci": "B",
+      "colors": "B",
+      "kw": ["Enchant"],
+      "leg": "llnlllnllllnl",
+      "eur": 1.37,
+      "img": "https://cards.scryfall.io/normal/front/9/8/98f3be88-24e2-433f-9138-f0cb59d09a0f.jpg?1783933444",
+      "set": "war",
+      "rank": 767
     }
   ]
 }

@@ -32,7 +32,7 @@ type Kind = TriggerEvent["kind"];
 
 /** The parts of an event the words are matched against (a TriggerEvent is one). */
 export type EventShape =
-  | { readonly kind: "leaves"; readonly dies: boolean; readonly sacrificed?: boolean }
+  | { readonly kind: "leaves"; readonly dies: boolean; readonly sacrificed?: boolean; readonly to?: string }
   | { readonly kind: "life"; readonly delta: number }
   | { readonly kind: "step"; readonly step: string }
   | { readonly kind: "tap"; readonly tapped: boolean }
@@ -76,7 +76,12 @@ export function manualMatch(event: EventShape, text: string): boolean {
     case "enters":
       return /\benters?\b/.test(t);
     case "leaves":
-      return /leaves the battlefield/.test(t) || (event.dies && /\bdies\b/.test(t));
+      return (
+        /leaves the battlefield/.test(t) ||
+        (event.dies && /\bdies\b/.test(t)) ||
+        // T-197: "dies or is put into exile" (Kaya's Ghostform): a permanent exiled from the battlefield.
+        (event.to === "exile" && /\b(?:is|are) put into exile\b|\b(?:is|are) exiled\b/.test(t))
+      );
     case "attacks":
       return /\battacks?\b/.test(t);
     case "combatDamage":

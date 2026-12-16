@@ -8,6 +8,7 @@ import type { GameState } from "../../../src/engine/index.ts";
 import {
   activate,
   answerEffect,
+  attack,
   bf,
   board,
   cast,
@@ -377,6 +378,65 @@ describe("T-197 cards leaving a graveyard (CR 603.2, 603.10a)", () => {
     ]);
     s = crypt(s, 0);
     expect(triggered(s, "Along the Crooked Way")).toBe(2);
+    expect(closed).toEqual([]);
+  });
+});
+
+describe("T-197 named leftovers: Kaya's Ghostform's exile half, Sokka alone (CR 603.6c, 603.10a, 508.3a)", () => {
+  it("CR 603.6c, 603.10a: Kaya's Ghostform reminds when the enchanted creature is put into exile (Swords to Plowshares)", () => {
+    closed.length = 0;
+    let s = board([
+      G({
+        hand: ["Swords to Plowshares"],
+        battlefield: ["Grizzly Bears", "Kaya's Ghostform", "Plains"],
+        attach: [["Kaya's Ghostform", "Grizzly Bears"]],
+      }),
+      R({ battlefield: ["Grizzly Bears"] }),
+      R(),
+      R(),
+    ]);
+    const ghost = (x: string) => /enchanted permanent dies or is put into exile/.test(x);
+    const swords = (x: GameState, seat: number) =>
+      drain(
+        cast(x, 0, "Swords to Plowshares", { targets: { t0: [{ card: perm(x, seat, "Grizzly Bears") }] } }),
+      );
+    // Another player's creature exiled: not the enchanted one.
+    s = swords(s, 1);
+    expect(closed.some(ghost)).toBe(false);
+    s = board([
+      G({
+        hand: ["Swords to Plowshares"],
+        battlefield: ["Grizzly Bears", "Kaya's Ghostform", "Plains"],
+        attach: [["Kaya's Ghostform", "Grizzly Bears"]],
+      }),
+      R({ battlefield: ["Grizzly Bears"] }),
+      R(),
+      R(),
+    ]);
+    s = swords(s, 0);
+    expect(closed.some(ghost)).toBe(true);
+  });
+
+  it("CR 508.3a, 603.2: Sokka, Lateral Strategist doesn't trigger when it attacks alone; with another creature it draws", () => {
+    closed.length = 0;
+    const seat = (bf0: string[]) => ({
+      commander: "Sigarda, Host of Herons",
+      basic: "Forest",
+      autoPass: false,
+      battlefield: bf0,
+    });
+    let s = board([seat(["Sokka, Lateral Strategist", "Grizzly Bears"]), R(), R(), R()]);
+    s = attack(s, 0, [["Sokka, Lateral Strategist", 1]]);
+    s = drain(s);
+    expect(triggered(s, "Sokka, Lateral Strategist")).toBe(0);
+    expect(closed).toEqual([]);
+    s = board([seat(["Sokka, Lateral Strategist", "Grizzly Bears"]), R(), R(), R()]);
+    s = attack(s, 0, [
+      ["Sokka, Lateral Strategist", 1],
+      ["Grizzly Bears", 2],
+    ]);
+    s = drain(s);
+    expect(triggered(s, "Sokka, Lateral Strategist")).toBe(1);
     expect(closed).toEqual([]);
   });
 });
