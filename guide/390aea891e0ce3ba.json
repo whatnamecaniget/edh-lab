@@ -1,0 +1,217 @@
+{
+ "schema": 1,
+ "deckKey": "390aea891e0ce3ba",
+ "deckId": "64318e79-a255-4fc7-a4dd-fda7f27fb596",
+ "deckName": "Zethi Test #2",
+ "generatedAt": "2026-12-08T04:02:47.584Z",
+ "model": "claude-opus-5-5",
+ "attempts": 1,
+ "check": {
+  "ok": true,
+  "cards": [
+   "Arcane Signet",
+   "Archmage Emeritus",
+   "Astral Steel",
+   "Azorius Signet",
+   "Baral, Chief of Compliance",
+   "Boon of Safety",
+   "Brainstorm",
+   "Case of the Ransacked Lab",
+   "Consider",
+   "Counterspell",
+   "Curate",
+   "Disenchant",
+   "Dovin's Veto",
+   "Dramatic Reversal",
+   "Frantic Search",
+   "Generous Gift",
+   "Ghostly Prison",
+   "Hallowed Fountain",
+   "High Tide",
+   "Irrigated Farmland",
+   "Island",
+   "Jace's Sanctum",
+   "Kykar, Zephyr Awakener",
+   "Leonin Lightscribe",
+   "Lyse Hext",
+   "Mana Drain",
+   "Mindsplice Apparatus",
+   "Mocking Sprite",
+   "Monastery Mentor",
+   "Murmuring Mystic",
+   "Niblis of Frost",
+   "Opt",
+   "Path to Exile",
+   "Propaganda",
+   "Sentinel Tower",
+   "Shark Typhoon",
+   "Shelter",
+   "Show of Confidence",
+   "Single Combat",
+   "Snap",
+   "Sol Ring",
+   "Stenn, Paranoid Partisan",
+   "Stirring Hopesinger",
+   "Stroke of Midnight",
+   "Surge of Brilliance",
+   "Swiftfoot Boots",
+   "Swords to Plowshares",
+   "Take Up the Shield",
+   "Talisman of Progress",
+   "Talrand, Sky Summoner",
+   "Temple of Enlightenment",
+   "Thassa's Oracle",
+   "Thought Scour",
+   "Time Wipe",
+   "Tundra",
+   "Vega, the Watcher",
+   "Zethi, Arcane Blademaster"
+  ]
+ },
+ "sources": {
+  "goldfishGames": 2000,
+  "matchupDate": null
+ },
+ "guide": {
+  "schema": 1,
+  "commanders": [
+   "Zethi, Arcane Blademaster"
+  ],
+  "colourIdentity": "WU",
+  "cardCount": 100,
+  "planSummary": [
+   {
+    "heading": "Recast your best instants every attack",
+    "text": "[[Zethi, Arcane Blademaster]] is the engine. Kick it as many times as you can afford, and it exiles that many instants from your graveyard with kick counters. Each time Zethi attacks, you copy all of those cards and may cast the copies. You still pay their mana costs, so cost reducers matter a lot here: [[Baral, Chief of Compliance]], [[Case of the Ransacked Lab]], [[Jace's Sanctum]], [[Mocking Sprite]], [[Mindsplice Apparatus]], [[Lyse Hext]] and [[Stenn, Paranoid Partisan]] set to instant."
+   },
+   {
+    "heading": "Turn spells into a board",
+    "text": "Every instant you cast, copies included, feeds your spellslinger creatures. [[Talrand, Sky Summoner]], [[Murmuring Mystic]], [[Monastery Mentor]], [[Kykar, Zephyr Awakener]] and [[Shark Typhoon]] make flying or prowess tokens. [[Leonin Lightscribe]] and [[Stirring Hopesinger]] pump the team. [[Archmage Emeritus]] and [[Vega, the Watcher]] draw cards. Copies cast through Zethi are not cast from your hand, so they trigger Vega and count for [[Surge of Brilliance]]."
+   },
+   {
+    "heading": "Closing the game",
+    "text": "This deck wins slowly. The goldfish kill comes on turn 10 (median). Protect your engine with [[Propaganda]] and [[Ghostly Prison]], keep counters up with [[Counterspell]], [[Mana Drain]] and [[Dovin's Veto]], and grow a flying army. [[Sentinel Tower]] turns a big spell turn into direct damage. [[Lyse Hext]] with double strike and team pumps finish opponents off."
+   }
+  ],
+  "openingHands": [
+   {
+    "heading": "Lands plus cheap spells",
+    "text": "The best keeps have three or four lands, a mana rock or cheap cantrip, and one engine piece or cost reducer. Cards like [[Opt]], [[Consider]], [[Thought Scour]] and [[Curate]] smooth your draws. They also go to the graveyard as future Zethi targets. The deck keeps its opening seven 81% of the time, so most hands are fine."
+   },
+   {
+    "heading": "Fast mana hands",
+    "text": "[[Sol Ring]], [[Arcane Signet]], [[Azorius Signet]] or [[Talisman of Progress]] with two or three lands is a strong keep. Fast mana lets you kick Zethi more times on turn 4 or 5. It also lets you hold up [[Counterspell]] while you develop."
+   },
+   {
+    "heading": "Interaction-heavy hands",
+    "text": "Two lands, a rock, and a mix of removal and counters is fine at a slower table. [[Swords to Plowshares]], [[Path to Exile]] and [[Mana Drain]] buy time while you draw into creatures. All colours are available by turn 3 in 98% of games, so colour is rarely a problem."
+   }
+  ],
+  "mulligan": [
+   {
+    "heading": "Too few lands",
+    "text": "Send back one-land hands unless you also hold [[Sol Ring]] plus a cantrip. The deck needs steady land drops to kick Zethi and to cast copies on attack."
+   },
+   {
+    "heading": "Engine pieces with nothing to cast",
+    "text": "A hand of [[Jace's Sanctum]], [[Case of the Ransacked Lab]] and [[Mindsplice Apparatus]] with no instants does nothing. Reducers only help when you have spells to cast. Mulligan hands that are all setup and no action."
+   },
+   {
+    "heading": "All reactive, no development",
+    "text": "Several counters, a couple of lands, and no rocks, cantrips or creatures will fall behind. You need to build mana and fill the graveyard, not just react."
+   }
+  ],
+  "turnByTurn": [
+   {
+    "turn": 1,
+    "text": "Play a tapped land like [[Temple of Enlightenment]] or [[Irrigated Farmland]] if you have no one-drop. Otherwise cast [[Sol Ring]], or cast [[Opt]] or [[Consider]] at the end of an opponent's turn."
+   },
+   {
+    "turn": 2,
+    "text": "Cast a mana rock or [[Baral, Chief of Compliance]]. [[Stenn, Paranoid Partisan]] naming instant also works. Leaving up [[Counterspell]] or [[Mana Drain]] is fine if your hand is already strong."
+   },
+   {
+    "turn": 3,
+    "text": "The goldfish casts Zethi on turn 3 (median). Only cast it unkicked if you need pressure. It is usually better to add [[Talrand, Sky Summoner]]'s cheaper partners like [[Monastery Mentor]] or [[Mocking Sprite]] while you fill the graveyard with cheap instants."
+   },
+   {
+    "turn": 4,
+    "text": "Cast Zethi with one or two kicks once good instants are in the yard. Good picks are [[Frantic Search]], [[Snap]], [[Dramatic Reversal]], [[Swords to Plowshares]], [[Brainstorm]] or [[Shelter]]. Mean mana available on turn 4 is 4.4, so plan your kicks around that."
+   },
+   {
+    "turn": 5,
+    "text": "Equip [[Swiftfoot Boots]] to Zethi and attack. Cast the copies with cost reducers out, and leave enough mana for the protection copies. Add [[Talrand, Sky Summoner]], [[Murmuring Mystic]] or [[Archmage Emeritus]] to cash in every copy."
+   },
+   {
+    "turn": 6,
+    "text": "Lock down the board with [[Propaganda]] or [[Ghostly Prison]], keep counters up, and grow your token army each attack. Deploy [[Sentinel Tower]] or [[Shark Typhoon]] to turn big spell turns into damage and fliers."
+   }
+  ],
+  "combos": [
+   {
+    "heading": "Free untaps on attack",
+    "text": "Exile [[Frantic Search]] and [[Snap]] with Zethi. With a cost reducer out, each copy untaps lands and draws or bounces, so it costs little or nothing. [[Dramatic Reversal]] copies untap all your mana rocks. That pays for the rest of your copies."
+   },
+   {
+    "heading": "High Tide turns",
+    "text": "[[High Tide]] makes each Island tap for extra blue. Basic [[Island]], [[Tundra]], [[Hallowed Fountain]] and the other Plains Island duals all count. Follow it with [[Frantic Search]] to untap Islands for a big spell turn into [[Talrand, Sky Summoner]] or [[Sentinel Tower]]."
+   },
+   {
+    "heading": "Copies feed triggers",
+    "text": "Each copy you cast triggers [[Talrand, Sky Summoner]], [[Murmuring Mystic]], [[Archmage Emeritus]], [[Leonin Lightscribe]] and [[Niblis of Frost]]. They count for the storm on [[Astral Steel]] and for [[Show of Confidence]]. They also trigger [[Vega, the Watcher]], since they are not cast from your hand."
+   },
+   {
+    "heading": "Sentinel Tower chains",
+    "text": "[[Sentinel Tower]] deals more damage with each instant or sorcery you cast that turn. A Zethi attack with several copies, plus spells from hand, can burn out a creature or a player."
+   },
+   {
+    "heading": "Resetting Zethi",
+    "text": "Cards with kick counters stay exiled even if Zethi leaves play. Recasting Zethi after [[Time Wipe]] or after it dies adds more kicked cards on top of the old ones. [[Kykar, Zephyr Awakener]] can blink Zethi to dodge removal, but the blink adds no new cards."
+   }
+  ],
+  "matchups": [
+   {
+    "opponent": "Go-wide creature aggro",
+    "text": "[[Propaganda]] and [[Ghostly Prison]] slow them down a lot. [[Time Wipe]] and [[Single Combat]] reset the board while you keep Zethi or your best engine. Fliers from [[Talrand, Sky Summoner]] block well."
+   },
+   {
+    "opponent": "Fast combo (e.g. Thassa's Oracle lines)",
+    "text": "Hold up [[Dovin's Veto]], [[Counterspell]] or [[Mana Drain]] and do not tap out early. [[Swords to Plowshares]] and [[Path to Exile]] answer creature-based combos. Zethi copies of removal give you repeat answers."
+   },
+   {
+    "opponent": "Blue control",
+    "text": "Bait counters with [[Talrand, Sky Summoner]] or [[Monastery Mentor]] before you cast Zethi. Kicked cards stay exiled even if Zethi is countered later, so recast it when the coast is clear. [[Dovin's Veto]] wins counter wars."
+   },
+   {
+    "opponent": "Artifact and enchantment stax",
+    "text": "[[Disenchant]], [[Generous Gift]] and [[Stroke of Midnight]] handle problem permanents. Lean on lands and cheap spells over rocks when tax effects are out."
+   },
+   {
+    "opponent": "Big creature midrange",
+    "text": "Exile [[Swords to Plowshares]] or [[Path to Exile]] with Zethi for repeat removal on every attack. [[Niblis of Frost]] keeps their biggest threats tapped down."
+   }
+  ],
+  "mistakes": [
+   {
+    "heading": "Casting Zethi with an empty graveyard",
+    "text": "Zethi kicked zero times does nothing on its own. Fill the yard with cantrips first, or wait a turn for more mana to kick it."
+   },
+   {
+    "heading": "Exiling counterspells",
+    "text": "Copies are cast during your attack, when there is usually nothing to counter. Exile instants that do something on your own turn, like [[Frantic Search]], [[Snap]] or removal."
+   },
+   {
+    "heading": "Tapping out before combat",
+    "text": "You must pay for the copies. Leave mana open or exile cards that untap lands and rocks, so the attack trigger actually pays off."
+   },
+   {
+    "heading": "Attacking without protection",
+    "text": "Equip [[Swiftfoot Boots]] or keep [[Shelter]], [[Boon of Safety]] or [[Take Up the Shield]] among the kicked cards. The trigger still resolves if Zethi dies in combat, but keeping it alive repeats the value every turn."
+   },
+   {
+    "heading": "Playing reducers with no follow-up",
+    "text": "[[Jace's Sanctum]] and [[Mindsplice Apparatus]] are slow on their own. Cast threats first when the table is applying pressure."
+   }
+  ]
+ }
+}

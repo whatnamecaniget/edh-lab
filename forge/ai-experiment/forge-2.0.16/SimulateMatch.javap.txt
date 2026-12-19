@@ -1,0 +1,1295 @@
+Compiled from "SimulateMatch.java"
+public class forge.view.SimulateMatch {
+  private static java.lang.Boolean flatMonteCarlo;
+
+  private static java.lang.Boolean flatMonteCarloMax;
+
+  public forge.view.SimulateMatch();
+    Code:
+       0: aload_0
+       1: invokespecial #1                  // Method java/lang/Object."<init>":()V
+       4: return
+
+  public static void simulate(java.lang.String[]);
+    Code:
+       0: aconst_null
+       1: aconst_null
+       2: invokestatic  #7                  // Method forge/model/FModel.initialize:(Lforge/gui/interfaces/IProgressBar;Ljava/util/function/Function;)V
+       5: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+       8: ldc           #19                 // String Simulation mode
+      10: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+      13: aload_0
+      14: arraylength
+      15: iconst_4
+      16: if_icmpge     23
+      19: invokestatic  #27                 // Method argumentHelp:()V
+      22: return
+      23: new           #32                 // class java/util/HashMap
+      26: dup
+      27: invokespecial #34                 // Method java/util/HashMap."<init>":()V
+      30: astore_1
+      31: aconst_null
+      32: astore_2
+      33: iconst_1
+      34: istore_3
+      35: iload_3
+      36: aload_0
+      37: arraylength
+      38: if_icmpge     139
+      41: aload_0
+      42: iload_3
+      43: aaload
+      44: astore        4
+      46: aload         4
+      48: iconst_0
+      49: invokevirtual #35                 // Method java/lang/String.charAt:(I)C
+      52: bipush        45
+      54: if_icmpne     108
+      57: aload         4
+      59: invokevirtual #41                 // Method java/lang/String.length:()I
+      62: iconst_2
+      63: if_icmpge     83
+      66: getstatic     #45                 // Field java/lang/System.err:Ljava/io/PrintStream;
+      69: aload         4
+      71: invokedynamic #48,  0             // InvokeDynamic #0:makeConcatWithConstants:(Ljava/lang/String;)Ljava/lang/String;
+      76: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+      79: invokestatic  #27                 // Method argumentHelp:()V
+      82: return
+      83: new           #52                 // class java/util/ArrayList
+      86: dup
+      87: invokespecial #54                 // Method java/util/ArrayList."<init>":()V
+      90: astore_2
+      91: aload_1
+      92: aload         4
+      94: iconst_1
+      95: invokevirtual #55                 // Method java/lang/String.substring:(I)Ljava/lang/String;
+      98: aload_2
+      99: invokeinterface #59,  3           // InterfaceMethod java/util/Map.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+     104: pop
+     105: goto          133
+     108: aload_2
+     109: ifnull        124
+     112: aload_2
+     113: aload         4
+     115: invokeinterface #65,  2           // InterfaceMethod java/util/List.add:(Ljava/lang/Object;)Z
+     120: pop
+     121: goto          133
+     124: getstatic     #45                 // Field java/lang/System.err:Ljava/io/PrintStream;
+     127: ldc           #71                 // String Illegal parameter usage
+     129: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+     132: return
+     133: iinc          3, 1
+     136: goto          35
+     139: aconst_null
+     140: astore_3
+     141: aload_1
+     142: ldc           #73                 // String D
+     144: invokeinterface #75,  2           // InterfaceMethod java/util/Map.containsKey:(Ljava/lang/Object;)Z
+     149: ifeq          173
+     152: aload_1
+     153: ldc           #73                 // String D
+     155: invokeinterface #78,  2           // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     160: checkcast     #66                 // class java/util/List
+     163: iconst_0
+     164: invokeinterface #82,  2           // InterfaceMethod java/util/List.get:(I)Ljava/lang/Object;
+     169: checkcast     #36                 // class java/lang/String
+     172: astore_3
+     173: iconst_1
+     174: istore        4
+     176: aload_1
+     177: ldc           #85                 // String n
+     179: invokeinterface #75,  2           // InterfaceMethod java/util/Map.containsKey:(Ljava/lang/Object;)Z
+     184: ifeq          212
+     187: aload_1
+     188: ldc           #85                 // String n
+     190: invokeinterface #78,  2           // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     195: checkcast     #66                 // class java/util/List
+     198: iconst_0
+     199: invokeinterface #82,  2           // InterfaceMethod java/util/List.get:(I)Ljava/lang/Object;
+     204: checkcast     #36                 // class java/lang/String
+     207: invokestatic  #87                 // Method java/lang/Integer.parseInt:(Ljava/lang/String;)I
+     210: istore        4
+     212: iconst_0
+     213: istore        5
+     215: aload_1
+     216: ldc           #93                 // String m
+     218: invokeinterface #75,  2           // InterfaceMethod java/util/Map.containsKey:(Ljava/lang/Object;)Z
+     223: ifeq          251
+     226: aload_1
+     227: ldc           #93                 // String m
+     229: invokeinterface #78,  2           // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     234: checkcast     #66                 // class java/util/List
+     237: iconst_0
+     238: invokeinterface #82,  2           // InterfaceMethod java/util/List.get:(I)Ljava/lang/Object;
+     243: checkcast     #36                 // class java/lang/String
+     246: invokestatic  #87                 // Method java/lang/Integer.parseInt:(Ljava/lang/String;)I
+     249: istore        5
+     251: aload_1
+     252: ldc           #95                 // String q
+     254: invokeinterface #75,  2           // InterfaceMethod java/util/Map.containsKey:(Ljava/lang/Object;)Z
+     259: ifne          266
+     262: iconst_1
+     263: goto          267
+     266: iconst_0
+     267: istore        6
+     269: aconst_null
+     270: putstatic     #97                 // Field flatMonteCarlo:Ljava/lang/Boolean;
+     273: aconst_null
+     274: putstatic     #101                // Field flatMonteCarloMax:Ljava/lang/Boolean;
+     277: aload_1
+     278: ldc           #104                // String mc
+     280: invokeinterface #75,  2           // InterfaceMethod java/util/Map.containsKey:(Ljava/lang/Object;)Z
+     285: ifeq          426
+     288: aload_1
+     289: ldc           #104                // String mc
+     291: invokeinterface #78,  2           // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     296: checkcast     #66                 // class java/util/List
+     299: astore        7
+     301: aload         7
+     303: invokeinterface #106,  1          // InterfaceMethod java/util/List.isEmpty:()Z
+     308: ifeq          316
+     311: ldc           #110                // String on
+     313: goto          327
+     316: aload         7
+     318: iconst_0
+     319: invokeinterface #82,  2           // InterfaceMethod java/util/List.get:(I)Ljava/lang/Object;
+     324: checkcast     #36                 // class java/lang/String
+     327: astore        8
+     329: ldc           #110                // String on
+     331: aload         8
+     333: invokevirtual #112                // Method java/lang/String.equalsIgnoreCase:(Ljava/lang/String;)Z
+     336: ifne          349
+     339: ldc           #116                // String true
+     341: aload         8
+     343: invokevirtual #112                // Method java/lang/String.equalsIgnoreCase:(Ljava/lang/String;)Z
+     346: ifeq          358
+     349: getstatic     #118                // Field java/lang/Boolean.TRUE:Ljava/lang/Boolean;
+     352: putstatic     #97                 // Field flatMonteCarlo:Ljava/lang/Boolean;
+     355: goto          426
+     358: ldc           #123                // String max
+     360: aload         8
+     362: invokevirtual #112                // Method java/lang/String.equalsIgnoreCase:(Ljava/lang/String;)Z
+     365: ifeq          383
+     368: getstatic     #118                // Field java/lang/Boolean.TRUE:Ljava/lang/Boolean;
+     371: putstatic     #97                 // Field flatMonteCarlo:Ljava/lang/Boolean;
+     374: getstatic     #118                // Field java/lang/Boolean.TRUE:Ljava/lang/Boolean;
+     377: putstatic     #101                // Field flatMonteCarloMax:Ljava/lang/Boolean;
+     380: goto          426
+     383: ldc           #125                // String off
+     385: aload         8
+     387: invokevirtual #112                // Method java/lang/String.equalsIgnoreCase:(Ljava/lang/String;)Z
+     390: ifne          403
+     393: ldc           #127                // String false
+     395: aload         8
+     397: invokevirtual #112                // Method java/lang/String.equalsIgnoreCase:(Ljava/lang/String;)Z
+     400: ifeq          412
+     403: getstatic     #129                // Field java/lang/Boolean.FALSE:Ljava/lang/Boolean;
+     406: putstatic     #97                 // Field flatMonteCarlo:Ljava/lang/Boolean;
+     409: goto          426
+     412: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     415: aload         8
+     417: invokedynamic #132,  0            // InvokeDynamic #1:makeConcatWithConstants:(Ljava/lang/String;)Ljava/lang/String;
+     422: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+     425: return
+     426: invokestatic  #133                // Method forge/ai/simulation/FlatMonteCarloStats.reset:()V
+     429: aconst_null
+     430: astore        7
+     432: aload_1
+     433: ldc           #138                // String s
+     435: invokeinterface #75,  2           // InterfaceMethod java/util/Map.containsKey:(Ljava/lang/Object;)Z
+     440: ifeq          486
+     443: aload_1
+     444: ldc           #138                // String s
+     446: invokeinterface #78,  2           // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     451: checkcast     #66                 // class java/util/List
+     454: iconst_0
+     455: invokeinterface #82,  2           // InterfaceMethod java/util/List.get:(I)Ljava/lang/Object;
+     460: checkcast     #36                 // class java/lang/String
+     463: invokestatic  #140                // Method java/lang/Long.parseLong:(Ljava/lang/String;)J
+     466: invokestatic  #146                // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+     469: astore        7
+     471: new           #150                // class java/util/Random
+     474: dup
+     475: aload         7
+     477: invokevirtual #152                // Method java/lang/Long.longValue:()J
+     480: invokespecial #156                // Method java/util/Random."<init>":(J)V
+     483: invokestatic  #159                // Method forge/util/MyRandom.setRandom:(Ljava/util/Random;)V
+     486: getstatic     #165                // Field forge/game/GameType.Constructed:Lforge/game/GameType;
+     489: astore        8
+     491: aload_1
+     492: ldc           #171                // String f
+     494: invokeinterface #75,  2           // InterfaceMethod java/util/Map.containsKey:(Ljava/lang/Object;)Z
+     499: ifeq          530
+     502: aload_1
+     503: ldc           #171                // String f
+     505: invokeinterface #78,  2           // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     510: checkcast     #66                 // class java/util/List
+     513: iconst_0
+     514: invokeinterface #82,  2           // InterfaceMethod java/util/List.get:(I)Ljava/lang/Object;
+     519: checkcast     #36                 // class java/lang/String
+     522: invokestatic  #173                // Method forge/util/WordUtil.capitalize:(Ljava/lang/String;)Ljava/lang/String;
+     525: invokestatic  #178                // Method forge/game/GameType.valueOf:(Ljava/lang/String;)Lforge/game/GameType;
+     528: astore        8
+     530: new           #181                // class forge/game/GameRules
+     533: dup
+     534: aload         8
+     536: invokespecial #183                // Method forge/game/GameRules."<init>":(Lforge/game/GameType;)V
+     539: astore        9
+     541: aload         9
+     543: aload         8
+     545: invokestatic  #186                // Method java/util/EnumSet.of:(Ljava/lang/Enum;)Ljava/util/EnumSet;
+     548: invokevirtual #192                // Method forge/game/GameRules.setAppliedVariants:(Ljava/util/Set;)V
+     551: iload         5
+     553: ifeq          563
+     556: aload         9
+     558: iload         5
+     560: invokevirtual #196                // Method forge/game/GameRules.setGamesPerMatch:(I)V
+     563: aload_1
+     564: ldc           #200                // String t
+     566: invokeinterface #75,  2           // InterfaceMethod java/util/Map.containsKey:(Ljava/lang/Object;)Z
+     571: ifeq          589
+     574: aload_1
+     575: aload         9
+     577: iload         6
+     579: invokestatic  #202                // Method simulateTournament:(Ljava/util/Map;Lforge/game/GameRules;Z)V
+     582: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     585: invokevirtual #206                // Method java/io/PrintStream.flush:()V
+     588: return
+     589: new           #52                 // class java/util/ArrayList
+     592: dup
+     593: invokespecial #54                 // Method java/util/ArrayList."<init>":()V
+     596: astore        10
+     598: new           #209                // class java/lang/StringBuilder
+     601: dup
+     602: invokespecial #211                // Method java/lang/StringBuilder."<init>":()V
+     605: astore        11
+     607: iconst_1
+     608: istore        12
+     610: aload_1
+     611: ldc           #212                // String a
+     613: invokeinterface #78,  2           // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     618: checkcast     #66                 // class java/util/List
+     621: astore        13
+     623: aload         13
+     625: ifnull        715
+     628: aload         13
+     630: invokeinterface #214,  1          // InterfaceMethod java/util/List.iterator:()Ljava/util/Iterator;
+     635: astore        14
+     637: aload         14
+     639: invokeinterface #218,  1          // InterfaceMethod java/util/Iterator.hasNext:()Z
+     644: ifeq          715
+     647: aload         14
+     649: invokeinterface #223,  1          // InterfaceMethod java/util/Iterator.next:()Ljava/lang/Object;
+     654: checkcast     #36                 // class java/lang/String
+     657: astore        15
+     659: invokestatic  #227                // Method forge/ai/AiProfileUtil.getProfilesDisplayList:()Ljava/util/List;
+     662: aload         15
+     664: invokeinterface #233,  2          // InterfaceMethod java/util/List.contains:(Ljava/lang/Object;)Z
+     669: ifne          712
+     672: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     675: iconst_4
+     676: anewarray     #36                 // class java/lang/String
+     679: dup
+     680: iconst_0
+     681: ldc           #236                // String Unknown AI profile -
+     683: aastore
+     684: dup
+     685: iconst_1
+     686: aload         15
+     688: aastore
+     689: dup
+     690: iconst_2
+     691: ldc           #238                // String . Available profiles:
+     693: aastore
+     694: dup
+     695: iconst_3
+     696: ldc           #240                // String ,
+     698: invokestatic  #227                // Method forge/ai/AiProfileUtil.getProfilesDisplayList:()Ljava/util/List;
+     701: invokestatic  #242                // Method java/lang/String.join:(Ljava/lang/CharSequence;Ljava/lang/Iterable;)Ljava/lang/String;
+     704: aastore
+     705: invokestatic  #246                // Method forge/util/TextUtil.concatNoSpace:([Ljava/lang/String;)Ljava/lang/String;
+     708: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+     711: return
+     712: goto          637
+     715: aload_1
+     716: ldc           #252                // String d
+     718: invokeinterface #75,  2           // InterfaceMethod java/util/Map.containsKey:(Ljava/lang/Object;)Z
+     723: ifeq          1004
+     726: aload_1
+     727: ldc           #252                // String d
+     729: invokeinterface #78,  2           // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     734: checkcast     #66                 // class java/util/List
+     737: invokeinterface #214,  1          // InterfaceMethod java/util/List.iterator:()Ljava/util/Iterator;
+     742: astore        14
+     744: aload         14
+     746: invokeinterface #218,  1          // InterfaceMethod java/util/Iterator.hasNext:()Z
+     751: ifeq          1004
+     754: aload         14
+     756: invokeinterface #223,  1          // InterfaceMethod java/util/Iterator.next:()Ljava/lang/Object;
+     761: checkcast     #36                 // class java/lang/String
+     764: astore        15
+     766: aload         15
+     768: aload         8
+     770: aload_3
+     771: invokestatic  #254                // Method deckFromCommandLineParameter:(Ljava/lang/String;Lforge/game/GameType;Ljava/lang/String;)Lforge/deck/Deck;
+     774: astore        16
+     776: aload         16
+     778: ifnonnull     812
+     781: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     784: iconst_3
+     785: anewarray     #36                 // class java/lang/String
+     788: dup
+     789: iconst_0
+     790: ldc_w         #258                // String Could not load deck -
+     793: aastore
+     794: dup
+     795: iconst_1
+     796: aload         15
+     798: aastore
+     799: dup
+     800: iconst_2
+     801: ldc_w         #260                // String , match cannot start
+     804: aastore
+     805: invokestatic  #246                // Method forge/util/TextUtil.concatNoSpace:([Ljava/lang/String;)Ljava/lang/String;
+     808: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+     811: return
+     812: iload         12
+     814: iconst_1
+     815: if_icmple     827
+     818: aload         11
+     820: ldc_w         #262                // String  vs
+     823: invokevirtual #264                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     826: pop
+     827: aload         13
+     829: ifnull        861
+     832: aload         13
+     834: invokeinterface #268,  1          // InterfaceMethod java/util/List.size:()I
+     839: iload         12
+     841: if_icmplt     861
+     844: aload         13
+     846: iload         12
+     848: iconst_1
+     849: isub
+     850: invokeinterface #82,  2           // InterfaceMethod java/util/List.get:(I)Ljava/lang/Object;
+     855: checkcast     #36                 // class java/lang/String
+     858: goto          864
+     861: ldc_w         #271                // String
+     864: astore        17
+     866: iconst_4
+     867: anewarray     #36                 // class java/lang/String
+     870: dup
+     871: iconst_0
+     872: ldc_w         #273                // String Ai(
+     875: aastore
+     876: dup
+     877: iconst_1
+     878: iload         12
+     880: invokestatic  #275                // Method java/lang/String.valueOf:(I)Ljava/lang/String;
+     883: aastore
+     884: dup
+     885: iconst_2
+     886: ldc_w         #277                // String )-
+     889: aastore
+     890: dup
+     891: iconst_3
+     892: aload         16
+     894: invokevirtual #279                // Method forge/deck/Deck.getName:()Ljava/lang/String;
+     897: aastore
+     898: invokestatic  #246                // Method forge/util/TextUtil.concatNoSpace:([Ljava/lang/String;)Ljava/lang/String;
+     901: astore        18
+     903: aload         11
+     905: aload         18
+     907: invokevirtual #264                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     910: pop
+     911: aload         17
+     913: invokevirtual #285                // Method java/lang/String.isEmpty:()Z
+     916: ifne          939
+     919: aload         11
+     921: ldc_w         #286                // String  [
+     924: invokevirtual #264                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     927: aload         17
+     929: invokevirtual #264                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     932: ldc_w         #288                // String ]
+     935: invokevirtual #264                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     938: pop
+     939: aload         8
+     941: getstatic     #290                // Field forge/game/GameType.Commander:Lforge/game/GameType;
+     944: invokevirtual #293                // Method forge/game/GameType.equals:(Ljava/lang/Object;)Z
+     947: ifeq          960
+     950: aload         16
+     952: invokestatic  #296                // Method forge/game/player/RegisteredPlayer.forCommander:(Lforge/deck/Deck;)Lforge/game/player/RegisteredPlayer;
+     955: astore        19
+     957: goto          971
+     960: new           #297                // class forge/game/player/RegisteredPlayer
+     963: dup
+     964: aload         16
+     966: invokespecial #302                // Method forge/game/player/RegisteredPlayer."<init>":(Lforge/deck/Deck;)V
+     969: astore        19
+     971: aload         19
+     973: aload         18
+     975: iload         12
+     977: iconst_1
+     978: isub
+     979: aload         17
+     981: invokestatic  #305                // Method forge/player/GamePlayerUtil.createAiPlayer:(Ljava/lang/String;ILjava/lang/String;)Lforge/LobbyPlayer;
+     984: invokevirtual #311                // Method forge/game/player/RegisteredPlayer.setPlayer:(Lforge/LobbyPlayer;)Lforge/game/player/RegisteredPlayer;
+     987: pop
+     988: aload         10
+     990: aload         19
+     992: invokeinterface #65,  2           // InterfaceMethod java/util/List.add:(Ljava/lang/Object;)Z
+     997: pop
+     998: iinc          12, 1
+    1001: goto          744
+    1004: aload_1
+    1005: ldc_w         #315                // String c
+    1008: invokeinterface #75,  2           // InterfaceMethod java/util/Map.containsKey:(Ljava/lang/Object;)Z
+    1013: ifeq          1045
+    1016: aload         9
+    1018: aload_1
+    1019: ldc_w         #315                // String c
+    1022: invokeinterface #78,  2           // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+    1027: checkcast     #66                 // class java/util/List
+    1030: iconst_0
+    1031: invokeinterface #82,  2           // InterfaceMethod java/util/List.get:(I)Ljava/lang/Object;
+    1036: checkcast     #36                 // class java/lang/String
+    1039: invokestatic  #87                 // Method java/lang/Integer.parseInt:(Ljava/lang/String;)I
+    1042: invokevirtual #317                // Method forge/game/GameRules.setSimTimeout:(I)V
+    1045: aload         11
+    1047: ldc_w         #320                // String  -
+    1050: invokevirtual #264                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    1053: iload         4
+    1055: ldc_w         #322                // String game
+    1058: invokestatic  #324                // Method forge/util/Lang.nounWithNumeral:(ILjava/lang/String;)Ljava/lang/String;
+    1061: invokevirtual #264                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    1064: ldc_w         #330                // String  of
+    1067: invokevirtual #264                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    1070: aload         8
+    1072: invokevirtual #332                // Method java/lang/StringBuilder.append:(Ljava/lang/Object;)Ljava/lang/StringBuilder;
+    1075: pop
+    1076: aload         7
+    1078: ifnull        1095
+    1081: aload         11
+    1083: ldc_w         #335                // String  seed
+    1086: invokevirtual #264                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    1089: aload         7
+    1091: invokevirtual #332                // Method java/lang/StringBuilder.append:(Ljava/lang/Object;)Ljava/lang/StringBuilder;
+    1094: pop
+    1095: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+    1098: aload         11
+    1100: invokevirtual #337                // Method java/io/PrintStream.println:(Ljava/lang/Object;)V
+    1103: new           #340                // class forge/game/Match
+    1106: dup
+    1107: aload         9
+    1109: aload         10
+    1111: ldc_w         #342                // String Test
+    1114: invokespecial #344                // Method forge/game/Match."<init>":(Lforge/game/GameRules;Ljava/util/List;Ljava/lang/String;)V
+    1117: astore        14
+    1119: iload         5
+    1121: ifeq          1153
+    1124: iconst_0
+    1125: istore        15
+    1127: aload         14
+    1129: invokevirtual #347                // Method forge/game/Match.isMatchOver:()Z
+    1132: ifne          1150
+    1135: aload         14
+    1137: iload         15
+    1139: iload         6
+    1141: invokestatic  #350                // Method simulateSingleMatch:(Lforge/game/Match;IZ)V
+    1144: iinc          15, 1
+    1147: goto          1127
+    1150: goto          1178
+    1153: iconst_0
+    1154: istore        15
+    1156: iload         15
+    1158: iload         4
+    1160: if_icmpge     1178
+    1163: aload         14
+    1165: iload         15
+    1167: iload         6
+    1169: invokestatic  #350                // Method simulateSingleMatch:(Lforge/game/Match;IZ)V
+    1172: iinc          15, 1
+    1175: goto          1156
+    1178: getstatic     #118                // Field java/lang/Boolean.TRUE:Ljava/lang/Boolean;
+    1181: getstatic     #97                 // Field flatMonteCarlo:Ljava/lang/Boolean;
+    1184: invokevirtual #354                // Method java/lang/Boolean.equals:(Ljava/lang/Object;)Z
+    1187: ifeq          1199
+    1190: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+    1193: invokestatic  #355                // Method forge/ai/simulation/FlatMonteCarloStats.summary:()Ljava/lang/String;
+    1196: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+    1199: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+    1202: invokevirtual #206                // Method java/io/PrintStream.flush:()V
+    1205: return
+
+  private static void argumentHelp();
+    Code:
+       0: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+       3: ldc_w         #358                // String Syntax: forge.exe sim -d <deck1[.dck]> ... <deckX[.dck]> -D [D] -n [N] -m [M] -t [T] -p [P] -f [F] -s [S] -a [A] -mc [on|off] -q
+       6: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+       9: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+      12: ldc_w         #360                // String \tsim - stands for simulation mode
+      15: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+      18: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+      21: ldc_w         #362                // String \tdeck1 (or deck2,...,X) - constructed deck name or filename (has to be quoted when contains multiple words)
+      24: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+      27: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+      30: ldc_w         #364                // String \tdeck is treated as file if it ends with a dot followed by three numbers or letters
+      33: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+      36: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+      39: ldc_w         #366                // String \tD - absolute directory to load decks from
+      42: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+      45: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+      48: ldc_w         #368                // String \tN - number of games, defaults to 1 (Ignores match setting)
+      51: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+      54: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+      57: ldc_w         #370                // String \tM - Play full match of X games, typically 1,3,5 games. (Optional, overrides N)
+      60: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+      63: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+      66: ldc_w         #372                // String \tT - Type of tournament to run with all provided decks (Bracket, RoundRobin, Swiss)
+      69: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+      72: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+      75: ldc_w         #374                // String \tP - Amount of players per match (used only with Tournaments, defaults to 2)
+      78: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+      81: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+      84: ldc_w         #376                // String \tF - format of games, defaults to constructed
+      87: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+      90: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+      93: ldc_w         #378                // String \tS - RNG seed for simulation
+      96: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+      99: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     102: ldc_w         #380                // String \tA - AI profile per player, in the same order as the decks (e.g. -a Default Experimental)
+     105: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+     108: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     111: ldc_w         #382                // String \tc - Clock flag. Set the maximum time in seconds before calling the match a draw, defaults to 120.
+     114: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+     117: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     120: ldc_w         #384                // String \tmc - Flat Monte Carlo AI refinement for this run, on, max or off (default off in simulations; max = desktop strength). Prints timing statistics at the end when on.
+     123: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+     126: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     129: ldc_w         #386                // String \tq - Quiet flag. Output just the game result, not the entire game log.
+     132: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+     135: return
+
+  public static void simulateSingleMatch(forge.game.Match, int, boolean);
+    Code:
+       0: new           #388                // class org/apache/commons/lang3/time/StopWatch
+       3: dup
+       4: invokespecial #390                // Method org/apache/commons/lang3/time/StopWatch."<init>":()V
+       7: astore_3
+       8: aload_3
+       9: invokevirtual #391                // Method org/apache/commons/lang3/time/StopWatch.start:()V
+      12: aload_0
+      13: invokevirtual #394                // Method forge/game/Match.createGame:()Lforge/game/Game;
+      16: astore        4
+      18: aload         4
+      20: invokevirtual #398                // Method forge/game/Game.setNoGUIUser:()V
+      23: getstatic     #97                 // Field flatMonteCarlo:Ljava/lang/Boolean;
+      26: ifnull        54
+      29: aload         4
+      31: getstatic     #97                 // Field flatMonteCarlo:Ljava/lang/Boolean;
+      34: invokevirtual #403                // Method java/lang/Boolean.booleanValue:()Z
+      37: putfield      #406                // Field forge/game/Game.AI_FLAT_MONTE_CARLO:Z
+      40: aload         4
+      42: getstatic     #118                // Field java/lang/Boolean.TRUE:Ljava/lang/Boolean;
+      45: getstatic     #101                // Field flatMonteCarloMax:Ljava/lang/Boolean;
+      48: invokevirtual #354                // Method java/lang/Boolean.equals:(Ljava/lang/Object;)Z
+      51: putfield      #410                // Field forge/game/Game.AI_FLAT_MONTE_CARLO_MAX:Z
+      54: aload_0
+      55: aload         4
+      57: aload_3
+      58: invokedynamic #413,  0            // InvokeDynamic #2:run:(Lforge/game/Match;Lforge/game/Game;Lorg/apache/commons/lang3/time/StopWatch;)Ljava/lang/Runnable;
+      63: aload_0
+      64: invokevirtual #417                // Method forge/game/Match.getRules:()Lforge/game/GameRules;
+      67: invokevirtual #421                // Method forge/game/GameRules.getSimTimeout:()I
+      70: i2l
+      71: getstatic     #424                // Field java/util/concurrent/TimeUnit.SECONDS:Ljava/util/concurrent/TimeUnit;
+      74: invokestatic  #430                // Method forge/view/TimeLimitedCodeBlock.runWithTimeout:(Ljava/lang/Runnable;JLjava/util/concurrent/TimeUnit;)V
+      77: aload_3
+      78: invokevirtual #436                // Method org/apache/commons/lang3/time/StopWatch.isStarted:()Z
+      81: ifeq          88
+      84: aload_3
+      85: invokevirtual #439                // Method org/apache/commons/lang3/time/StopWatch.stop:()V
+      88: aload         4
+      90: getstatic     #442                // Field forge/game/GameEndReason.Draw:Lforge/game/GameEndReason;
+      93: invokevirtual #448                // Method forge/game/Game.setGameOver:(Lforge/game/GameEndReason;)V
+      96: goto          185
+      99: astore        5
+     101: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     104: ldc_w         #454                // String Stopping slow match as draw
+     107: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+     110: aload_3
+     111: invokevirtual #436                // Method org/apache/commons/lang3/time/StopWatch.isStarted:()Z
+     114: ifeq          121
+     117: aload_3
+     118: invokevirtual #439                // Method org/apache/commons/lang3/time/StopWatch.stop:()V
+     121: aload         4
+     123: getstatic     #442                // Field forge/game/GameEndReason.Draw:Lforge/game/GameEndReason;
+     126: invokevirtual #448                // Method forge/game/Game.setGameOver:(Lforge/game/GameEndReason;)V
+     129: goto          185
+     132: astore        5
+     134: aload         5
+     136: invokevirtual #460                // Method java/lang/Throwable.printStackTrace:()V
+     139: aload_3
+     140: invokevirtual #436                // Method org/apache/commons/lang3/time/StopWatch.isStarted:()Z
+     143: ifeq          150
+     146: aload_3
+     147: invokevirtual #439                // Method org/apache/commons/lang3/time/StopWatch.stop:()V
+     150: aload         4
+     152: getstatic     #442                // Field forge/game/GameEndReason.Draw:Lforge/game/GameEndReason;
+     155: invokevirtual #448                // Method forge/game/Game.setGameOver:(Lforge/game/GameEndReason;)V
+     158: goto          185
+     161: astore        6
+     163: aload_3
+     164: invokevirtual #436                // Method org/apache/commons/lang3/time/StopWatch.isStarted:()Z
+     167: ifeq          174
+     170: aload_3
+     171: invokevirtual #439                // Method org/apache/commons/lang3/time/StopWatch.stop:()V
+     174: aload         4
+     176: getstatic     #442                // Field forge/game/GameEndReason.Draw:Lforge/game/GameEndReason;
+     179: invokevirtual #448                // Method forge/game/Game.setGameOver:(Lforge/game/GameEndReason;)V
+     182: aload         6
+     184: athrow
+     185: iload_2
+     186: ifeq          203
+     189: aload         4
+     191: invokevirtual #465                // Method forge/game/Game.getGameLog:()Lforge/game/GameLog;
+     194: aconst_null
+     195: invokevirtual #469                // Method forge/game/GameLog.getLogEntries:(Lforge/game/GameLogEntryType;)Ljava/util/List;
+     198: astore        5
+     200: goto          216
+     203: aload         4
+     205: invokevirtual #465                // Method forge/game/Game.getGameLog:()Lforge/game/GameLog;
+     208: getstatic     #475                // Field forge/game/GameLogEntryType.MATCH_RESULTS:Lforge/game/GameLogEntryType;
+     211: invokevirtual #469                // Method forge/game/GameLog.getLogEntries:(Lforge/game/GameLogEntryType;)Ljava/util/List;
+     214: astore        5
+     216: aload         5
+     218: invokestatic  #481                // Method java/util/Collections.reverse:(Ljava/util/List;)V
+     221: aload         5
+     223: invokeinterface #214,  1          // InterfaceMethod java/util/List.iterator:()Ljava/util/Iterator;
+     228: astore        6
+     230: aload         6
+     232: invokeinterface #218,  1          // InterfaceMethod java/util/Iterator.hasNext:()Z
+     237: ifeq          263
+     240: aload         6
+     242: invokeinterface #223,  1          // InterfaceMethod java/util/Iterator.next:()Ljava/lang/Object;
+     247: checkcast     #487                // class forge/game/GameLogEntry
+     250: astore        7
+     252: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     255: aload         7
+     257: invokevirtual #337                // Method java/io/PrintStream.println:(Ljava/lang/Object;)V
+     260: goto          230
+     263: aload         4
+     265: invokevirtual #489                // Method forge/game/Game.getOutcome:()Lforge/game/GameOutcome;
+     268: invokevirtual #493                // Method forge/game/GameOutcome.isDraw:()Z
+     271: ifeq          310
+     274: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     277: ldc_w         #498                // String \nGame Result: Game %d ended in a Draw! Took %d ms.%n
+     280: iconst_2
+     281: anewarray     #2                  // class java/lang/Object
+     284: dup
+     285: iconst_0
+     286: iconst_1
+     287: iload_1
+     288: iadd
+     289: invokestatic  #500                // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+     292: aastore
+     293: dup
+     294: iconst_1
+     295: aload_3
+     296: invokevirtual #503                // Method org/apache/commons/lang3/time/StopWatch.getTime:()J
+     299: invokestatic  #146                // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+     302: aastore
+     303: invokevirtual #506                // Method java/io/PrintStream.printf:(Ljava/lang/String;[Ljava/lang/Object;)Ljava/io/PrintStream;
+     306: pop
+     307: goto          357
+     310: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     313: ldc_w         #510                // String \nGame Result: Game %d ended in %d ms. %s has won!\n%n
+     316: iconst_3
+     317: anewarray     #2                  // class java/lang/Object
+     320: dup
+     321: iconst_0
+     322: iconst_1
+     323: iload_1
+     324: iadd
+     325: invokestatic  #500                // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+     328: aastore
+     329: dup
+     330: iconst_1
+     331: aload_3
+     332: invokevirtual #503                // Method org/apache/commons/lang3/time/StopWatch.getTime:()J
+     335: invokestatic  #146                // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+     338: aastore
+     339: dup
+     340: iconst_2
+     341: aload         4
+     343: invokevirtual #489                // Method forge/game/Game.getOutcome:()Lforge/game/GameOutcome;
+     346: invokevirtual #512                // Method forge/game/GameOutcome.getWinningLobbyPlayer:()Lforge/LobbyPlayer;
+     349: invokevirtual #516                // Method forge/LobbyPlayer.getName:()Ljava/lang/String;
+     352: aastore
+     353: invokevirtual #506                // Method java/io/PrintStream.printf:(Ljava/lang/String;[Ljava/lang/Object;)Ljava/io/PrintStream;
+     356: pop
+     357: return
+    Exception table:
+       from    to  target type
+          54    77    99   Class java/util/concurrent/TimeoutException
+          54    77   132   Class java/lang/Exception
+          54    77   132   Class java/lang/StackOverflowError
+          54    77   161   any
+          99   110   161   any
+         132   139   161   any
+         161   163   161   any
+
+  private static void simulateTournament(java.util.Map<java.lang.String, java.util.List<java.lang.String>>, forge.game.GameRules, boolean);
+    Code:
+       0: aload_0
+       1: ldc           #200                // String t
+       3: invokeinterface #78,  2           // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+       8: checkcast     #66                 // class java/util/List
+      11: iconst_0
+      12: invokeinterface #82,  2           // InterfaceMethod java/util/List.get:(I)Ljava/lang/Object;
+      17: checkcast     #36                 // class java/lang/String
+      20: astore_3
+      21: aconst_null
+      22: astore        4
+      24: aload_0
+      25: ldc_w         #519                // String p
+      28: invokeinterface #75,  2           // InterfaceMethod java/util/Map.containsKey:(Ljava/lang/Object;)Z
+      33: ifeq          63
+      36: aload_0
+      37: ldc_w         #519                // String p
+      40: invokeinterface #78,  2           // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+      45: checkcast     #66                 // class java/util/List
+      48: iconst_0
+      49: invokeinterface #82,  2           // InterfaceMethod java/util/List.get:(I)Ljava/lang/Object;
+      54: checkcast     #36                 // class java/lang/String
+      57: invokestatic  #87                 // Method java/lang/Integer.parseInt:(Ljava/lang/String;)I
+      60: goto          64
+      63: iconst_2
+      64: istore        5
+      66: new           #521                // class forge/deck/DeckGroup
+      69: dup
+      70: ldc_w         #523                // String SimulatedTournament
+      73: invokespecial #525                // Method forge/deck/DeckGroup."<init>":(Ljava/lang/String;)V
+      76: astore        6
+      78: new           #52                 // class java/util/ArrayList
+      81: dup
+      82: invokespecial #54                 // Method java/util/ArrayList."<init>":()V
+      85: astore        7
+      87: iconst_0
+      88: istore        8
+      90: aload_0
+      91: ldc           #252                // String d
+      93: invokeinterface #75,  2           // InterfaceMethod java/util/Map.containsKey:(Ljava/lang/Object;)Z
+      98: ifeq          228
+     101: aload_0
+     102: ldc           #252                // String d
+     104: invokeinterface #78,  2           // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     109: checkcast     #66                 // class java/util/List
+     112: invokeinterface #214,  1          // InterfaceMethod java/util/List.iterator:()Ljava/util/Iterator;
+     117: astore        9
+     119: aload         9
+     121: invokeinterface #218,  1          // InterfaceMethod java/util/Iterator.hasNext:()Z
+     126: ifeq          228
+     129: aload         9
+     131: invokeinterface #223,  1          // InterfaceMethod java/util/Iterator.next:()Ljava/lang/Object;
+     136: checkcast     #36                 // class java/lang/String
+     139: astore        10
+     141: aload         10
+     143: aload_1
+     144: invokevirtual #527                // Method forge/game/GameRules.getGameType:()Lforge/game/GameType;
+     147: aconst_null
+     148: invokestatic  #254                // Method deckFromCommandLineParameter:(Ljava/lang/String;Lforge/game/GameType;Ljava/lang/String;)Lforge/deck/Deck;
+     151: astore        11
+     153: aload         11
+     155: ifnonnull     189
+     158: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     161: iconst_3
+     162: anewarray     #36                 // class java/lang/String
+     165: dup
+     166: iconst_0
+     167: ldc_w         #258                // String Could not load deck -
+     170: aastore
+     171: dup
+     172: iconst_1
+     173: aload         10
+     175: aastore
+     176: dup
+     177: iconst_2
+     178: ldc_w         #260                // String , match cannot start
+     181: aastore
+     182: invokestatic  #246                // Method forge/util/TextUtil.concatNoSpace:([Ljava/lang/String;)Ljava/lang/String;
+     185: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+     188: return
+     189: aload         6
+     191: aload         11
+     193: invokevirtual #531                // Method forge/deck/DeckGroup.addAiDeck:(Lforge/deck/Deck;)V
+     196: aload         7
+     198: new           #534                // class forge/gamemodes/tournament/system/TournamentPlayer
+     201: dup
+     202: aload         11
+     204: invokevirtual #279                // Method forge/deck/Deck.getName:()Ljava/lang/String;
+     207: iconst_0
+     208: invokestatic  #536                // Method forge/player/GamePlayerUtil.createAiPlayer:(Ljava/lang/String;I)Lforge/LobbyPlayer;
+     211: iload         8
+     213: invokespecial #539                // Method forge/gamemodes/tournament/system/TournamentPlayer."<init>":(Lforge/LobbyPlayer;I)V
+     216: invokeinterface #65,  2           // InterfaceMethod java/util/List.add:(Ljava/lang/Object;)Z
+     221: pop
+     222: iinc          8, 1
+     225: goto          119
+     228: aload_0
+     229: ldc           #73                 // String D
+     231: invokeinterface #75,  2           // InterfaceMethod java/util/Map.containsKey:(Ljava/lang/Object;)Z
+     236: ifeq          418
+     239: aload_0
+     240: ldc           #73                 // String D
+     242: invokeinterface #78,  2           // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     247: checkcast     #66                 // class java/util/List
+     250: iconst_0
+     251: invokeinterface #82,  2           // InterfaceMethod java/util/List.get:(I)Ljava/lang/Object;
+     256: checkcast     #36                 // class java/lang/String
+     259: astore        9
+     261: new           #542                // class java/io/File
+     264: dup
+     265: aload         9
+     267: invokespecial #544                // Method java/io/File."<init>":(Ljava/lang/String;)V
+     270: astore        10
+     272: aload         10
+     274: invokevirtual #545                // Method java/io/File.isDirectory:()Z
+     277: ifne          296
+     280: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     283: aload         9
+     285: invokedynamic #548,  0            // InvokeDynamic #3:makeConcatWithConstants:(Ljava/lang/String;)Ljava/lang/String;
+     290: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+     293: goto          418
+     296: aload         10
+     298: invokedynamic #549,  0            // InvokeDynamic #4:accept:()Ljava/io/FilenameFilter;
+     303: invokevirtual #553                // Method java/io/File.listFiles:(Ljava/io/FilenameFilter;)[Ljava/io/File;
+     306: astore        11
+     308: aload         11
+     310: arraylength
+     311: istore        12
+     313: iconst_0
+     314: istore        13
+     316: iload         13
+     318: iload         12
+     320: if_icmpge     418
+     323: aload         11
+     325: iload         13
+     327: aaload
+     328: astore        14
+     330: aload         14
+     332: invokestatic  #557                // Method forge/deck/io/DeckSerializer.fromFile:(Ljava/io/File;)Lforge/deck/Deck;
+     335: astore        15
+     337: aload         15
+     339: ifnonnull     376
+     342: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     345: iconst_3
+     346: anewarray     #36                 // class java/lang/String
+     349: dup
+     350: iconst_0
+     351: ldc_w         #258                // String Could not load deck -
+     354: aastore
+     355: dup
+     356: iconst_1
+     357: aload         14
+     359: invokevirtual #563                // Method java/io/File.getName:()Ljava/lang/String;
+     362: aastore
+     363: dup
+     364: iconst_2
+     365: ldc_w         #260                // String , match cannot start
+     368: aastore
+     369: invokestatic  #246                // Method forge/util/TextUtil.concatNoSpace:([Ljava/lang/String;)Ljava/lang/String;
+     372: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+     375: return
+     376: aload         6
+     378: aload         15
+     380: invokevirtual #531                // Method forge/deck/DeckGroup.addAiDeck:(Lforge/deck/Deck;)V
+     383: aload         7
+     385: new           #534                // class forge/gamemodes/tournament/system/TournamentPlayer
+     388: dup
+     389: aload         15
+     391: invokevirtual #279                // Method forge/deck/Deck.getName:()Ljava/lang/String;
+     394: iconst_0
+     395: invokestatic  #536                // Method forge/player/GamePlayerUtil.createAiPlayer:(Ljava/lang/String;I)Lforge/LobbyPlayer;
+     398: iload         8
+     400: invokespecial #539                // Method forge/gamemodes/tournament/system/TournamentPlayer."<init>":(Lforge/LobbyPlayer;I)V
+     403: invokeinterface #65,  2           // InterfaceMethod java/util/List.add:(Ljava/lang/Object;)Z
+     408: pop
+     409: iinc          8, 1
+     412: iinc          13, 1
+     415: goto          316
+     418: iload         8
+     420: ifne          432
+     423: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     426: ldc_w         #564                // String No decks/Players found. Please try again.
+     429: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+     432: ldc_w         #566                // String bracket
+     435: aload_3
+     436: invokevirtual #112                // Method java/lang/String.equalsIgnoreCase:(Ljava/lang/String;)Z
+     439: ifeq          458
+     442: new           #568                // class forge/gamemodes/tournament/system/TournamentBracket
+     445: dup
+     446: aload         7
+     448: iload         5
+     450: invokespecial #570                // Method forge/gamemodes/tournament/system/TournamentBracket."<init>":(Ljava/util/List;I)V
+     453: astore        4
+     455: goto          507
+     458: ldc_w         #573                // String roundrobin
+     461: aload_3
+     462: invokevirtual #112                // Method java/lang/String.equalsIgnoreCase:(Ljava/lang/String;)Z
+     465: ifeq          484
+     468: new           #575                // class forge/gamemodes/tournament/system/TournamentRoundRobin
+     471: dup
+     472: aload         7
+     474: iload         5
+     476: invokespecial #577                // Method forge/gamemodes/tournament/system/TournamentRoundRobin."<init>":(Ljava/util/List;I)V
+     479: astore        4
+     481: goto          507
+     484: ldc_w         #578                // String swiss
+     487: aload_3
+     488: invokevirtual #112                // Method java/lang/String.equalsIgnoreCase:(Ljava/lang/String;)Z
+     491: ifeq          507
+     494: new           #580                // class forge/gamemodes/tournament/system/TournamentSwiss
+     497: dup
+     498: aload         7
+     500: iload         5
+     502: invokespecial #582                // Method forge/gamemodes/tournament/system/TournamentSwiss."<init>":(Ljava/util/List;I)V
+     505: astore        4
+     507: aload         4
+     509: ifnonnull     522
+     512: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     515: ldc_w         #583                // String Failed to initialize tournament, bailing out
+     518: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+     521: return
+     522: aload         4
+     524: invokevirtual #585                // Method forge/gamemodes/tournament/system/AbstractTournament.initializeTournament:()V
+     527: ldc_w         #271                // String
+     530: astore        9
+     532: iconst_0
+     533: istore        10
+     535: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     538: bipush        7
+     540: anewarray     #36                 // class java/lang/String
+     543: dup
+     544: iconst_0
+     545: ldc_w         #590                // String Starting a
+     548: aastore
+     549: dup
+     550: iconst_1
+     551: aload_3
+     552: aastore
+     553: dup
+     554: iconst_2
+     555: ldc_w         #592                // String  tournament with
+     558: aastore
+     559: dup
+     560: iconst_3
+     561: iload         8
+     563: invokestatic  #275                // Method java/lang/String.valueOf:(I)Ljava/lang/String;
+     566: aastore
+     567: dup
+     568: iconst_4
+     569: ldc_w         #594                // String  players over
+     572: aastore
+     573: dup
+     574: iconst_5
+     575: aload         4
+     577: invokevirtual #596                // Method forge/gamemodes/tournament/system/AbstractTournament.getTotalRounds:()I
+     580: invokestatic  #275                // Method java/lang/String.valueOf:(I)Ljava/lang/String;
+     583: aastore
+     584: dup
+     585: bipush        6
+     587: ldc_w         #599                // String  rounds
+     590: aastore
+     591: invokestatic  #246                // Method forge/util/TextUtil.concatNoSpace:([Ljava/lang/String;)Ljava/lang/String;
+     594: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+     597: aload         4
+     599: invokevirtual #601                // Method forge/gamemodes/tournament/system/AbstractTournament.isTournamentOver:()Z
+     602: ifne          1038
+     605: aload         4
+     607: invokevirtual #604                // Method forge/gamemodes/tournament/system/AbstractTournament.getActiveRound:()I
+     610: iload         10
+     612: if_icmpeq     747
+     615: iload         10
+     617: ifeq          647
+     620: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     623: iconst_2
+     624: anewarray     #36                 // class java/lang/String
+     627: dup
+     628: iconst_0
+     629: ldc_w         #607                // String End Round -
+     632: aastore
+     633: dup
+     634: iconst_1
+     635: iload         10
+     637: invokestatic  #275                // Method java/lang/String.valueOf:(I)Ljava/lang/String;
+     640: aastore
+     641: invokestatic  #246                // Method forge/util/TextUtil.concatNoSpace:([Ljava/lang/String;)Ljava/lang/String;
+     644: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+     647: aload         4
+     649: invokevirtual #604                // Method forge/gamemodes/tournament/system/AbstractTournament.getActiveRound:()I
+     652: istore        10
+     654: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     657: invokevirtual #609                // Method java/io/PrintStream.println:()V
+     660: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     663: iconst_3
+     664: anewarray     #36                 // class java/lang/String
+     667: dup
+     668: iconst_0
+     669: ldc_w         #611                // String Round
+     672: aastore
+     673: dup
+     674: iconst_1
+     675: iload         10
+     677: invokestatic  #275                // Method java/lang/String.valueOf:(I)Ljava/lang/String;
+     680: aastore
+     681: dup
+     682: iconst_2
+     683: ldc_w         #613                // String  Pairings:
+     686: aastore
+     687: invokestatic  #246                // Method forge/util/TextUtil.concatNoSpace:([Ljava/lang/String;)Ljava/lang/String;
+     690: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+     693: aload         4
+     695: invokevirtual #615                // Method forge/gamemodes/tournament/system/AbstractTournament.getActivePairings:()Ljava/util/List;
+     698: invokeinterface #214,  1          // InterfaceMethod java/util/List.iterator:()Ljava/util/Iterator;
+     703: astore        11
+     705: aload         11
+     707: invokeinterface #218,  1          // InterfaceMethod java/util/Iterator.hasNext:()Z
+     712: ifeq          741
+     715: aload         11
+     717: invokeinterface #223,  1          // InterfaceMethod java/util/Iterator.next:()Ljava/lang/Object;
+     722: checkcast     #618                // class forge/gamemodes/tournament/system/TournamentPairing
+     725: astore        12
+     727: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     730: aload         12
+     732: invokevirtual #620                // Method forge/gamemodes/tournament/system/TournamentPairing.outputHeader:()Ljava/lang/String;
+     735: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+     738: goto          705
+     741: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     744: invokevirtual #609                // Method java/io/PrintStream.println:()V
+     747: aload         4
+     749: invokevirtual #623                // Method forge/gamemodes/tournament/system/AbstractTournament.getNextPairing:()Lforge/gamemodes/tournament/system/TournamentPairing;
+     752: astore        11
+     754: aload         11
+     756: aload         6
+     758: invokestatic  #627                // Method forge/gamemodes/tournament/system/AbstractTournament.registerTournamentPlayers:(Lforge/gamemodes/tournament/system/TournamentPairing;Lforge/deck/DeckGroup;)Ljava/util/List;
+     761: astore        12
+     763: new           #209                // class java/lang/StringBuilder
+     766: dup
+     767: invokespecial #211                // Method java/lang/StringBuilder."<init>":()V
+     770: astore        13
+     772: aload         13
+     774: ldc_w         #611                // String Round
+     777: invokevirtual #264                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     780: aload         4
+     782: invokevirtual #604                // Method forge/gamemodes/tournament/system/AbstractTournament.getActiveRound:()I
+     785: invokevirtual #631                // Method java/lang/StringBuilder.append:(I)Ljava/lang/StringBuilder;
+     788: ldc_w         #320                // String  -
+     791: invokevirtual #264                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     794: pop
+     795: aload         13
+     797: aload         11
+     799: invokevirtual #620                // Method forge/gamemodes/tournament/system/TournamentPairing.outputHeader:()Ljava/lang/String;
+     802: invokevirtual #264                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     805: pop
+     806: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     809: aload         13
+     811: invokevirtual #634                // Method java/lang/StringBuilder.toString:()Ljava/lang/String;
+     814: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+     817: aload         11
+     819: invokevirtual #637                // Method forge/gamemodes/tournament/system/TournamentPairing.isBye:()Z
+     822: ifne          1027
+     825: new           #340                // class forge/game/Match
+     828: dup
+     829: aload_1
+     830: aload         12
+     832: ldc_w         #640                // String TourneyMatch
+     835: invokespecial #344                // Method forge/game/Match."<init>":(Lforge/game/GameRules;Ljava/util/List;Ljava/lang/String;)V
+     838: astore        14
+     840: iconst_0
+     841: istore        15
+     843: iconst_0
+     844: istore        16
+     846: aload         14
+     848: invokevirtual #347                // Method forge/game/Match.isMatchOver:()Z
+     851: ifne          914
+     854: aload         14
+     856: iload         16
+     858: iload_2
+     859: invokestatic  #350                // Method simulateSingleMatch:(Lforge/game/Match;IZ)V
+     862: iinc          16, 1
+     865: goto          846
+     868: astore        17
+     870: iinc          15, 1
+     873: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     876: aload         17
+     878: invokevirtual #642                // Method java/lang/Exception.toString:()Ljava/lang/String;
+     881: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+     884: iload         15
+     886: iconst_5
+     887: if_icmple     902
+     890: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     893: ldc_w         #643                // String Exceeded number of exceptions thrown. Abandoning match...
+     896: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+     899: goto          914
+     902: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     905: ldc_w         #645                // String Game threw exception. Abandoning game and continuing...
+     908: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+     911: goto          846
+     914: aload         14
+     916: invokevirtual #647                // Method forge/game/Match.getWinner:()Lforge/game/player/RegisteredPlayer;
+     919: invokevirtual #651                // Method forge/game/player/RegisteredPlayer.getPlayer:()Lforge/LobbyPlayer;
+     922: astore        17
+     924: aload         11
+     926: invokevirtual #654                // Method forge/gamemodes/tournament/system/TournamentPairing.getPairedPlayers:()Ljava/util/List;
+     929: invokeinterface #214,  1          // InterfaceMethod java/util/List.iterator:()Ljava/util/Iterator;
+     934: astore        18
+     936: aload         18
+     938: invokeinterface #218,  1          // InterfaceMethod java/util/Iterator.hasNext:()Z
+     943: ifeq          1027
+     946: aload         18
+     948: invokeinterface #223,  1          // InterfaceMethod java/util/Iterator.next:()Ljava/lang/Object;
+     953: checkcast     #534                // class forge/gamemodes/tournament/system/TournamentPlayer
+     956: astore        19
+     958: aload         17
+     960: aload         19
+     962: invokevirtual #657                // Method forge/gamemodes/tournament/system/TournamentPlayer.getPlayer:()Lforge/LobbyPlayer;
+     965: invokevirtual #658                // Method forge/LobbyPlayer.equals:(Ljava/lang/Object;)Z
+     968: ifeq          1024
+     971: aload         11
+     973: aload         19
+     975: invokevirtual #659                // Method forge/gamemodes/tournament/system/TournamentPairing.setWinner:(Lforge/gamemodes/tournament/system/TournamentPlayer;)V
+     978: aload         17
+     980: invokevirtual #516                // Method forge/LobbyPlayer.getName:()Ljava/lang/String;
+     983: astore        9
+     985: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     988: iconst_3
+     989: anewarray     #36                 // class java/lang/String
+     992: dup
+     993: iconst_0
+     994: ldc_w         #663                // String Match Winner -
+     997: aastore
+     998: dup
+     999: iconst_1
+    1000: aload         9
+    1002: aastore
+    1003: dup
+    1004: iconst_2
+    1005: ldc_w         #665                // String !
+    1008: aastore
+    1009: invokestatic  #246                // Method forge/util/TextUtil.concatNoSpace:([Ljava/lang/String;)Ljava/lang/String;
+    1012: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+    1015: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+    1018: invokevirtual #609                // Method java/io/PrintStream.println:()V
+    1021: goto          1027
+    1024: goto          936
+    1027: aload         4
+    1029: aload         11
+    1031: invokevirtual #667                // Method forge/gamemodes/tournament/system/AbstractTournament.reportMatchCompletion:(Lforge/gamemodes/tournament/system/TournamentPairing;)Z
+    1034: pop
+    1035: goto          597
+    1038: aload         4
+    1040: invokevirtual #671                // Method forge/gamemodes/tournament/system/AbstractTournament.outputTournamentResults:()V
+    1043: return
+    Exception table:
+       from    to  target type
+         854   865   868   Class java/lang/Exception
+
+  public static forge.game.Match simulateOffthreadGame(java.util.List<forge.deck.Deck>, forge.game.GameType, int);
+    Code:
+       0: aconst_null
+       1: areturn
+
+  private static forge.deck.Deck deckFromCommandLineParameter(java.lang.String, forge.game.GameType, java.lang.String);
+    Code:
+       0: aload_0
+       1: bipush        46
+       3: invokevirtual #674                // Method java/lang/String.lastIndexOf:(I)I
+       6: istore_3
+       7: iload_3
+       8: ifle          117
+      11: iload_3
+      12: aload_0
+      13: invokevirtual #41                 // Method java/lang/String.length:()I
+      16: iconst_4
+      17: isub
+      18: if_icmpne     117
+      21: aload_2
+      22: ifnull        29
+      25: aload_2
+      26: goto          48
+      29: aload_1
+      30: getstatic     #290                // Field forge/game/GameType.Commander:Lforge/game/GameType;
+      33: invokevirtual #293                // Method forge/game/GameType.equals:(Ljava/lang/Object;)Z
+      36: ifeq          45
+      39: getstatic     #678                // Field forge/localinstance/properties/ForgeConstants.DECK_COMMANDER_DIR:Ljava/lang/String;
+      42: goto          48
+      45: getstatic     #684                // Field forge/localinstance/properties/ForgeConstants.DECK_CONSTRUCTED_DIR:Ljava/lang/String;
+      48: astore        4
+      50: aload         4
+      52: getstatic     #687                // Field java/io/File.separator:Ljava/lang/String;
+      55: invokevirtual #690                // Method java/lang/String.endsWith:(Ljava/lang/String;)Z
+      58: ifne          73
+      61: aload         4
+      63: getstatic     #687                // Field java/io/File.separator:Ljava/lang/String;
+      66: invokedynamic #693,  0            // InvokeDynamic #5:makeConcatWithConstants:(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+      71: astore        4
+      73: new           #542                // class java/io/File
+      76: dup
+      77: aload         4
+      79: aload_0
+      80: invokedynamic #693,  0            // InvokeDynamic #5:makeConcatWithConstants:(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+      85: invokespecial #544                // Method java/io/File."<init>":(Ljava/lang/String;)V
+      88: astore        5
+      90: aload         5
+      92: invokevirtual #696                // Method java/io/File.exists:()Z
+      95: ifne          111
+      98: getstatic     #13                 // Field java/lang/System.out:Ljava/io/PrintStream;
+     101: aload         4
+     103: invokedynamic #699,  0            // InvokeDynamic #6:makeConcatWithConstants:(Ljava/lang/String;)Ljava/lang/String;
+     108: invokevirtual #21                 // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+     111: aload         5
+     113: invokestatic  #557                // Method forge/deck/io/DeckSerializer.fromFile:(Ljava/io/File;)Lforge/deck/Deck;
+     116: areturn
+     117: aconst_null
+     118: astore        4
+     120: aload_1
+     121: getstatic     #290                // Field forge/game/GameType.Commander:Lforge/game/GameType;
+     124: invokevirtual #293                // Method forge/game/GameType.equals:(Ljava/lang/Object;)Z
+     127: ifeq          141
+     130: invokestatic  #700                // Method forge/model/FModel.getDecks:()Lforge/model/CardCollections;
+     133: invokevirtual #704                // Method forge/model/CardCollections.getCommander:()Lforge/util/storage/IStorage;
+     136: astore        4
+     138: goto          149
+     141: invokestatic  #700                // Method forge/model/FModel.getDecks:()Lforge/model/CardCollections;
+     144: invokevirtual #710                // Method forge/model/CardCollections.getConstructed:()Lforge/util/storage/IStorage;
+     147: astore        4
+     149: aload         4
+     151: aload_0
+     152: invokeinterface #713,  2          // InterfaceMethod forge/util/storage/IStorage.get:(Ljava/lang/String;)Ljava/lang/Object;
+     157: checkcast     #280                // class forge/deck/Deck
+     160: areturn
+
+  private static boolean lambda$simulateTournament$1(java.io.File, java.lang.String);
+    Code:
+       0: aload_1
+       1: ldc_w         #718                // String .dck
+       4: invokevirtual #690                // Method java/lang/String.endsWith:(Ljava/lang/String;)Z
+       7: ireturn
+
+  private static void lambda$simulateSingleMatch$0(forge.game.Match, forge.game.Game, org.apache.commons.lang3.time.StopWatch);
+    Code:
+       0: aload_0
+       1: aload_1
+       2: invokevirtual #720                // Method forge/game/Match.startGame:(Lforge/game/Game;)V
+       5: aload_2
+       6: invokevirtual #439                // Method org/apache/commons/lang3/time/StopWatch.stop:()V
+       9: return
+
+  static {};
+    Code:
+       0: aconst_null
+       1: putstatic     #97                 // Field flatMonteCarlo:Ljava/lang/Boolean;
+       4: aconst_null
+       5: putstatic     #101                // Field flatMonteCarloMax:Ljava/lang/Boolean;
+       8: return
+}

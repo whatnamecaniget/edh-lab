@@ -1,0 +1,36 @@
+{
+ "schema": 1,
+ "date": "2026-12-09",
+ "forgeVersion": "2.0.16",
+ "games": 1440,
+ "plannedGames": 1440,
+ "msPerGame": 52918,
+ "timeouts": 45,
+ "unknownCards": [],
+ "unknownCardDecks": {},
+ "failures": [],
+ "skippedPods": 0,
+ "retries": 0,
+ "shards": 11,
+ "maxShardMinutes": 87.96,
+ "calibrationGames": 0,
+ "seatBias": {
+  "decided": 1393,
+  "wins": [
+   373,
+   381,
+   297,
+   342
+  ],
+  "expected": [
+   348.25,
+   348.25,
+   348.25,
+   348.25
+  ],
+  "chiSquare": 12.493180186647523,
+  "df": 3,
+  "p": 0.005871261115305264
+ },
+ "warnings": []
+}
