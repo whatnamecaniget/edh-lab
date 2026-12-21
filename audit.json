@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-14T07:21:16.425Z",
-  "sha": "c55fb0b2c41481db95bcda38bf39ef9802ad72a7",
+  "generatedAt": "2026-12-21T13:08:40.155Z",
+  "sha": "7a52811acfe6e807b2a4d00234bf699774f6cdf3",
   "routes": [
     {
       "route": "/",
@@ -8,15 +8,15 @@
       "a11y": 100,
       "bestPractices": 100,
       "seo": 90,
-      "jsKb": 17
+      "jsKb": 5
     },
     {
       "route": "/collection/",
-      "perf": 87,
+      "perf": 85,
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
-      "jsKb": 131
+      "jsKb": 271
     },
     {
       "route": "/collection/import/",
@@ -24,47 +24,47 @@
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
-      "jsKb": 123
+      "jsKb": 313
     },
     {
       "route": "/commanders/",
-      "perf": 88,
+      "perf": 86,
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
-      "jsKb": 179
+      "jsKb": 302
     },
     {
       "route": "/decks/",
-      "perf": 88,
+      "perf": 86,
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
-      "jsKb": 95
+      "jsKb": 314
     },
     {
       "route": "/decks/build/",
-      "perf": 84,
+      "perf": 83,
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
-      "jsKb": 241
+      "jsKb": 174
     },
     {
       "route": "/decks/guide/",
-      "perf": 89,
+      "perf": 87,
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
-      "jsKb": 33
+      "jsKb": 150
     },
     {
       "route": "/decks/upgrade/",
-      "perf": 91,
+      "perf": 90,
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
-      "jsKb": 151
+      "jsKb": 378
     },
     {
       "route": "/lab/",
@@ -80,15 +80,15 @@
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
-      "jsKb": 2
+      "jsKb": 57
     },
     {
       "route": "/lab/goldfish/",
-      "perf": 88,
+      "perf": 86,
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
-      "jsKb": 400
+      "jsKb": 177
     },
     {
       "route": "/lab/kit/",
@@ -100,19 +100,19 @@
     },
     {
       "route": "/lab/matchups/",
-      "perf": 88,
+      "perf": 86,
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
-      "jsKb": 63
+      "jsKb": 238
     },
     {
       "route": "/lab/optimise/",
-      "perf": 100,
+      "perf": 99,
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
-      "jsKb": 159
+      "jsKb": 375
     },
     {
       "route": "/lab/replay/",
@@ -120,23 +120,31 @@
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
-      "jsKb": 157
+      "jsKb": 323
     },
     {
       "route": "/lab/table/",
+      "perf": 78,
+      "a11y": 100,
+      "bestPractices": 100,
+      "seo": 60,
+      "jsKb": 561
+    },
+    {
+      "route": "/lab/table/check/",
       "perf": 100,
       "a11y": 100,
       "bestPractices": 100,
       "seo": 60,
-      "jsKb": 4
+      "jsKb": 12
     },
     {
       "route": "/pod/",
-      "perf": 88,
+      "perf": 86,
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
-      "jsKb": 133
+      "jsKb": 302
     }
   ],
   "findings": [
@@ -144,60 +152,66 @@
       "severity": "medium",
       "kind": "perf",
       "route": "/collection/",
-      "message": "Lighthouse performance 87 < 90"
+      "message": "Lighthouse performance 85 < 90"
     },
     {
       "severity": "medium",
       "kind": "perf",
       "route": "/commanders/",
-      "message": "Lighthouse performance 88 < 90"
+      "message": "Lighthouse performance 86 < 90"
     },
     {
       "severity": "medium",
       "kind": "perf",
       "route": "/decks/",
-      "message": "Lighthouse performance 88 < 90"
+      "message": "Lighthouse performance 86 < 90"
     },
     {
       "severity": "medium",
       "kind": "perf",
       "route": "/decks/build/",
-      "message": "Lighthouse performance 84 < 90"
+      "message": "Lighthouse performance 83 < 90"
     },
     {
       "severity": "medium",
       "kind": "perf",
       "route": "/decks/guide/",
-      "message": "Lighthouse performance 89 < 90"
+      "message": "Lighthouse performance 87 < 90"
     },
     {
       "severity": "medium",
       "kind": "perf",
       "route": "/lab/goldfish/",
-      "message": "Lighthouse performance 88 < 90"
-    },
-    {
-      "severity": "medium",
-      "kind": "bundle",
-      "route": "/lab/goldfish/",
-      "message": "JS 400 KB > budget 400 KB"
+      "message": "Lighthouse performance 86 < 90"
     },
     {
       "severity": "medium",
       "kind": "perf",
       "route": "/lab/matchups/",
-      "message": "Lighthouse performance 88 < 90"
+      "message": "Lighthouse performance 86 < 90"
+    },
+    {
+      "severity": "high",
+      "kind": "perf",
+      "route": "/lab/table/",
+      "message": "Lighthouse performance 78 < 80"
+    },
+    {
+      "severity": "medium",
+      "kind": "bundle",
+      "route": "/lab/table/",
+      "message": "JS 561 KB > budget 400 KB"
     },
     {
       "severity": "medium",
       "kind": "perf",
       "route": "/pod/",
-      "message": "Lighthouse performance 88 < 90"
+      "message": "Lighthouse performance 86 < 90"
     }
   ],
   "counts": {
-    "high": 0,
+    "high": 1,
     "medium": 9
   },
-  "summary": "audit: 17 routes, 0 high, 9 medium"
+  "summary": "audit: 18 routes, 1 high, 9 medium"
 }
