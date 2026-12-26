@@ -1,0 +1,16 @@
+{
+ "schema": 1,
+ "date": "2026-12-20",
+ "forgeVersion": "2.0.16",
+ "games": 3600,
+ "plannedGames": 3600,
+ "gamesPerPod": 5,
+ "clockSec": 60,
+ "msPerGame": 13979,
+ "timeouts": 144,
+ "shards": 6,
+ "maxShardMinutes": 99.24,
+ "shardMinutesPerGame": 0.13,
+ "skippedPods": 0,
+ "failures": []
+}

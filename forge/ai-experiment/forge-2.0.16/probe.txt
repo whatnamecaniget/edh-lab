@@ -1,0 +1,65 @@
+## res/ai
+total 152
+drwxr-xr-x  2 runner runner  4096 Dec  5 17:24 .
+drwxr-xr-x 28 runner runner  4096 Dec  5 17:24 ..
+-rw-r--r--  1 runner runner 21157 Nov 11 01:28 Cautious.ai
+-rw-r--r--  1 runner runner 20927 Nov 11 01:28 Default.ai
+-rw-r--r--  1 runner runner 21477 Nov 11 01:28 Experimental.ai
+-rw-r--r--  1 runner runner 20939 Nov 11 01:28 Hard.ai
+-rw-r--r--  1 runner runner 20923 Nov 11 01:28 Hardest.ai
+-rw-r--r--  1 runner runner 21061 Nov 11 01:28 Reckless.ai
+
+## sim --help (lines about -a, -mc)
+34:Syntax: forge.exe sim -d <deck1[.dck]> ... <deckX[.dck]> -D [D] -n [N] -m [M] -t [T] -p [P] -f [F] -s [S] -a [A] -mc [on|off] -q
+45:	A - AI profile per player, in the same order as the decks (e.g. -a Default Experimental)
+47:	mc - Flat Monte Carlo AI refinement for this run, on, max or off (default off in simulations; max = desktop strength). Prints timing statistics at the end when on.
+
+## SimulateMatch: strings and calls about AI profiles and simulation
+1:Compiled from "SimulateMatch.java"
+2:public class forge.view.SimulateMatch {
+3:  private static java.lang.Boolean flatMonteCarlo;
+5:  private static java.lang.Boolean flatMonteCarloMax;
+7:  public forge.view.SimulateMatch();
+13:  public static void simulate(java.lang.String[]);
+19:       8: ldc           #19                 // String Simulation mode
+136:     270: putstatic     #97                 // Field flatMonteCarlo:Ljava/lang/Boolean;
+138:     274: putstatic     #101                // Field flatMonteCarloMax:Ljava/lang/Boolean;
+140:     278: ldc           #104                // String mc
+144:     289: ldc           #104                // String mc
+151:     311: ldc           #110                // String on
+158:     329: ldc           #110                // String on
+167:     352: putstatic     #97                 // Field flatMonteCarlo:Ljava/lang/Boolean;
+169:     358: ldc           #123                // String max
+174:     371: putstatic     #97                 // Field flatMonteCarlo:Ljava/lang/Boolean;
+176:     377: putstatic     #101                // Field flatMonteCarloMax:Ljava/lang/Boolean;
+178:     383: ldc           #125                // String off
+187:     406: putstatic     #97                 // Field flatMonteCarlo:Ljava/lang/Boolean;
+194:     426: invokestatic  #133                // Method forge/ai/simulation/FlatMonteCarloStats.reset:()V
+254:     579: invokestatic  #202                // Method simulateTournament:(Ljava/util/Map;Lforge/game/GameRules;Z)V
+269:     611: ldc           #212                // String a
+285:     659: invokestatic  #227                // Method forge/ai/AiProfileUtil.getProfilesDisplayList:()Ljava/util/List;
+294:     681: ldc           #236                // String Unknown AI profile -
+302:     691: ldc           #238                // String . Available profiles:
+307:     698: invokestatic  #227                // Method forge/ai/AiProfileUtil.getProfilesDisplayList:()Ljava/util/List;
+497:    1141: invokestatic  #350                // Method simulateSingleMatch:(Lforge/game/Match;IZ)V
+509:    1169: invokestatic  #350                // Method simulateSingleMatch:(Lforge/game/Match;IZ)V
+513:    1181: getstatic     #97                 // Field flatMonteCarlo:Ljava/lang/Boolean;
+517:    1193: invokestatic  #355                // Method forge/ai/simulation/FlatMonteCarloStats.summary:()Ljava/lang/String;
+529:      12: ldc_w         #360                // String \tsim - stands for simulation mode
+556:      93: ldc_w         #378                // String \tS - RNG seed for simulation
+559:     102: ldc_w         #380                // String \tA - AI profile per player, in the same order as the decks (e.g. -a Default Experimental)
+565:     120: ldc_w         #384                // String \tmc - Flat Monte Carlo AI refinement for this run, on, max or off (default off in simulations; max = desktop strength). Prints timing statistics at the end when on.
+572:  public static void simulateSingleMatch(forge.game.Match, int, boolean);
+585:      23: getstatic     #97                 // Field flatMonteCarlo:Ljava/lang/Boolean;
+588:      31: getstatic     #97                 // Field flatMonteCarlo:Ljava/lang/Boolean;
+590:      37: putfield      #406                // Field forge/game/Game.AI_FLAT_MONTE_CARLO:Z
+593:      45: getstatic     #101                // Field flatMonteCarloMax:Ljava/lang/Boolean;
+595:      51: putfield      #410                // Field forge/game/Game.AI_FLAT_MONTE_CARLO_MAX:Z
+741:  private static void simulateTournament(java.util.Map<java.lang.String, java.util.List<java.lang.String>>, forge.game.GameRules, boolean);
+770:      70: ldc_w         #523                // String SimulatedTournament
+1118:     859: invokestatic  #350                // Method simulateSingleMatch:(Lforge/game/Match;IZ)V
+1197:  public static forge.game.Match simulateOffthreadGame(java.util.List<forge.deck.Deck>, forge.game.GameType, int);
+1272:  private static boolean lambda$simulateTournament$1(java.io.File, java.lang.String);
+1279:  private static void lambda$simulateSingleMatch$0(forge.game.Match, forge.game.Game, org.apache.commons.lang3.time.StopWatch);
+1291:       1: putstatic     #97                 // Field flatMonteCarlo:Ljava/lang/Boolean;
+1293:       5: putstatic     #101                // Field flatMonteCarloMax:Ljava/lang/Boolean;
