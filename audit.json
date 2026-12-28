@@ -1,26 +1,26 @@
 {
-  "generatedAt": "2026-12-21T13:08:40.155Z",
+  "generatedAt": "2026-12-28T14:19:31.565Z",
   "sha": "7a52811acfe6e807b2a4d00234bf699774f6cdf3",
   "routes": [
     {
       "route": "/",
-      "perf": 99,
+      "perf": 98,
       "a11y": 100,
       "bestPractices": 100,
       "seo": 90,
-      "jsKb": 5
+      "jsKb": 188
     },
     {
       "route": "/collection/",
-      "perf": 85,
+      "perf": 84,
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
-      "jsKb": 271
+      "jsKb": 312
     },
     {
       "route": "/collection/import/",
-      "perf": 100,
+      "perf": 99,
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
@@ -32,7 +32,7 @@
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
-      "jsKb": 302
+      "jsKb": 369
     },
     {
       "route": "/decks/",
@@ -40,15 +40,15 @@
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
-      "jsKb": 314
+      "jsKb": 156
     },
     {
       "route": "/decks/build/",
-      "perf": 83,
+      "perf": 82,
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
-      "jsKb": 174
+      "jsKb": 193
     },
     {
       "route": "/decks/guide/",
@@ -56,15 +56,15 @@
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
-      "jsKb": 150
+      "jsKb": 312
     },
     {
       "route": "/decks/upgrade/",
-      "perf": 90,
+      "perf": 89,
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
-      "jsKb": 378
+      "jsKb": 339
     },
     {
       "route": "/lab/",
@@ -80,15 +80,15 @@
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
-      "jsKb": 57
+      "jsKb": 4
     },
     {
       "route": "/lab/goldfish/",
-      "perf": 86,
+      "perf": 85,
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
-      "jsKb": 177
+      "jsKb": 340
     },
     {
       "route": "/lab/kit/",
@@ -104,7 +104,7 @@
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
-      "jsKb": 238
+      "jsKb": 151
     },
     {
       "route": "/lab/optimise/",
@@ -112,7 +112,7 @@
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
-      "jsKb": 375
+      "jsKb": 166
     },
     {
       "route": "/lab/replay/",
@@ -120,7 +120,7 @@
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
-      "jsKb": 323
+      "jsKb": 317
     },
     {
       "route": "/lab/table/",
@@ -128,7 +128,7 @@
       "a11y": 100,
       "bestPractices": 100,
       "seo": 60,
-      "jsKb": 561
+      "jsKb": 1199
     },
     {
       "route": "/lab/table/check/",
@@ -144,7 +144,7 @@
       "a11y": 100,
       "bestPractices": 100,
       "seo": 100,
-      "jsKb": 302
+      "jsKb": 160
     }
   ],
   "findings": [
@@ -152,7 +152,7 @@
       "severity": "medium",
       "kind": "perf",
       "route": "/collection/",
-      "message": "Lighthouse performance 85 < 90"
+      "message": "Lighthouse performance 84 < 90"
     },
     {
       "severity": "medium",
@@ -170,7 +170,7 @@
       "severity": "medium",
       "kind": "perf",
       "route": "/decks/build/",
-      "message": "Lighthouse performance 83 < 90"
+      "message": "Lighthouse performance 82 < 90"
     },
     {
       "severity": "medium",
@@ -181,8 +181,14 @@
     {
       "severity": "medium",
       "kind": "perf",
+      "route": "/decks/upgrade/",
+      "message": "Lighthouse performance 89 < 90"
+    },
+    {
+      "severity": "medium",
+      "kind": "perf",
       "route": "/lab/goldfish/",
-      "message": "Lighthouse performance 86 < 90"
+      "message": "Lighthouse performance 85 < 90"
     },
     {
       "severity": "medium",
@@ -200,7 +206,7 @@
       "severity": "medium",
       "kind": "bundle",
       "route": "/lab/table/",
-      "message": "JS 561 KB > budget 400 KB"
+      "message": "JS 1199 KB > budget 400 KB"
     },
     {
       "severity": "medium",
@@ -211,7 +217,7 @@
   ],
   "counts": {
     "high": 1,
-    "medium": 9
+    "medium": 10
   },
-  "summary": "audit: 18 routes, 1 high, 9 medium"
+  "summary": "audit: 18 routes, 1 high, 10 medium"
 }
