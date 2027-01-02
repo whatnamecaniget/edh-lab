@@ -1,0 +1,315 @@
+Compiled from "AiProfileUtil.java"
+public class forge.ai.AiProfileUtil {
+  private static java.util.Map<java.lang.String, java.util.Map<forge.ai.AiProps, java.lang.String>> loadedProfiles;
+
+  private static java.lang.String AI_PROFILE_DIR;
+
+  private static final java.lang.String AI_PROFILE_EXT = ".ai";
+
+  public static final java.lang.String AI_PROFILE_RANDOM_MATCH = "Random (Every Match)";
+
+  public static final java.lang.String AI_PROFILE_RANDOM_DUEL = "Random (Every Game)";
+
+  private static forge.ai.AiProfileUtil$AISideboardingMode aiSideboardingMode;
+
+  public forge.ai.AiProfileUtil();
+    Code:
+       0: aload_0
+       1: invokespecial #1                  // Method java/lang/Object."<init>":()V
+       4: return
+
+  public static forge.ai.AiProfileUtil$AISideboardingMode getAISideboardingMode();
+    Code:
+       0: getstatic     #7                  // Field aiSideboardingMode:Lforge/ai/AiProfileUtil$AISideboardingMode;
+       3: areturn
+
+  public static void setAiSideboardingMode(forge.ai.AiProfileUtil$AISideboardingMode);
+    Code:
+       0: aload_0
+       1: putstatic     #7                  // Field aiSideboardingMode:Lforge/ai/AiProfileUtil$AISideboardingMode;
+       4: return
+
+  private static java.lang.String buildFileName(java.lang.String);
+    Code:
+       0: iconst_4
+       1: anewarray     #13                 // class java/lang/String
+       4: dup
+       5: iconst_0
+       6: getstatic     #15                 // Field AI_PROFILE_DIR:Ljava/lang/String;
+       9: aastore
+      10: dup
+      11: iconst_1
+      12: ldc           #19                 // String /
+      14: aastore
+      15: dup
+      16: iconst_2
+      17: aload_0
+      18: aastore
+      19: dup
+      20: iconst_3
+      21: ldc           #21                 // String .ai
+      23: aastore
+      24: invokestatic  #23                 // Method forge/util/TextUtil.concatNoSpace:([Ljava/lang/String;)Ljava/lang/String;
+      27: areturn
+
+  public static final void loadAllProfiles(java.lang.String);
+    Code:
+       0: aload_0
+       1: putstatic     #15                 // Field AI_PROFILE_DIR:Ljava/lang/String;
+       4: getstatic     #29                 // Field loadedProfiles:Ljava/util/Map;
+       7: invokeinterface #33,  1           // InterfaceMethod java/util/Map.clear:()V
+      12: invokestatic  #38                 // Method getAvailableProfiles:()Ljava/util/List;
+      15: astore_1
+      16: aload_1
+      17: invokeinterface #42,  1           // InterfaceMethod java/util/List.iterator:()Ljava/util/Iterator;
+      22: astore_2
+      23: aload_2
+      24: invokeinterface #48,  1           // InterfaceMethod java/util/Iterator.hasNext:()Z
+      29: ifeq          59
+      32: aload_2
+      33: invokeinterface #54,  1           // InterfaceMethod java/util/Iterator.next:()Ljava/lang/Object;
+      38: checkcast     #13                 // class java/lang/String
+      41: astore_3
+      42: getstatic     #29                 // Field loadedProfiles:Ljava/util/Map;
+      45: aload_3
+      46: aload_3
+      47: invokestatic  #58                 // Method loadProfile:(Ljava/lang/String;)Ljava/util/Map;
+      50: invokeinterface #62,  3           // InterfaceMethod java/util/Map.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+      55: pop
+      56: goto          23
+      59: return
+
+  private static java.util.Map<forge.ai.AiProps, java.lang.String> loadProfile(java.lang.String);
+    Code:
+       0: new           #66                 // class java/util/HashMap
+       3: dup
+       4: invokespecial #68                 // Method java/util/HashMap."<init>":()V
+       7: astore_1
+       8: aload_0
+       9: invokestatic  #69                 // Method buildFileName:(Ljava/lang/String;)Ljava/lang/String;
+      12: invokestatic  #73                 // Method forge/util/FileUtil.readFile:(Ljava/lang/String;)Ljava/util/List;
+      15: astore_2
+      16: aload_2
+      17: invokeinterface #42,  1           // InterfaceMethod java/util/List.iterator:()Ljava/util/Iterator;
+      22: astore_3
+      23: aload_3
+      24: invokeinterface #48,  1           // InterfaceMethod java/util/Iterator.hasNext:()Z
+      29: ifeq          137
+      32: aload_3
+      33: invokeinterface #54,  1           // InterfaceMethod java/util/Iterator.next:()Ljava/lang/Object;
+      38: checkcast     #13                 // class java/lang/String
+      41: astore        4
+      43: aload         4
+      45: ldc           #79                 // String #
+      47: invokevirtual #81                 // Method java/lang/String.startsWith:(Ljava/lang/String;)Z
+      50: ifne          23
+      53: aload         4
+      55: invokevirtual #85                 // Method java/lang/String.length:()I
+      58: ifne          64
+      61: goto          23
+      64: aload         4
+      66: ldc           #89                 // String =
+      68: invokevirtual #91                 // Method java/lang/String.split:(Ljava/lang/String;)[Ljava/lang/String;
+      71: astore        5
+      73: aload         5
+      75: arraylength
+      76: iconst_2
+      77: if_icmpne     101
+      80: aload_1
+      81: aload         5
+      83: iconst_0
+      84: aaload
+      85: invokestatic  #95                 // Method forge/ai/AiProps.valueOf:(Ljava/lang/String;)Lforge/ai/AiProps;
+      88: aload         5
+      90: iconst_1
+      91: aaload
+      92: invokeinterface #62,  3           // InterfaceMethod java/util/Map.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+      97: pop
+      98: goto          134
+     101: aload         5
+     103: arraylength
+     104: iconst_1
+     105: if_icmpne     134
+     108: aload         4
+     110: ldc           #89                 // String =
+     112: invokevirtual #101                // Method java/lang/String.endsWith:(Ljava/lang/String;)Z
+     115: ifeq          134
+     118: aload_1
+     119: aload         5
+     121: iconst_0
+     122: aaload
+     123: invokestatic  #95                 // Method forge/ai/AiProps.valueOf:(Ljava/lang/String;)Lforge/ai/AiProps;
+     126: ldc           #104                // String
+     128: invokeinterface #62,  3           // InterfaceMethod java/util/Map.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+     133: pop
+     134: goto          23
+     137: aload_1
+     138: areturn
+
+  public static java.lang.String getProperty(forge.game.player.Player, forge.ai.AiProps);
+    Code:
+       0: aload_0
+       1: invokevirtual #106                // Method forge/game/player/Player.getLobbyPlayer:()Lforge/LobbyPlayer;
+       4: aload_1
+       5: invokestatic  #112                // Method getAIProp:(Lforge/LobbyPlayer;Lforge/ai/AiProps;)Ljava/lang/String;
+       8: astore_2
+       9: aload_2
+      10: ifnull        20
+      13: aload_2
+      14: invokevirtual #116                // Method java/lang/String.isEmpty:()Z
+      17: ifeq          25
+      20: aload_1
+      21: invokevirtual #119                // Method forge/ai/AiProps.getDefault:()Ljava/lang/String;
+      24: areturn
+      25: aload_2
+      26: areturn
+
+  public static int getIntProperty(forge.game.player.Player, forge.ai.AiProps);
+    Code:
+       0: aload_0
+       1: aload_1
+       2: invokestatic  #123                // Method getProperty:(Lforge/game/player/Player;Lforge/ai/AiProps;)Ljava/lang/String;
+       5: invokestatic  #127                // Method java/lang/Integer.parseInt:(Ljava/lang/String;)I
+       8: ireturn
+
+  public static boolean getBoolProperty(forge.game.player.Player, forge.ai.AiProps);
+    Code:
+       0: aload_0
+       1: aload_1
+       2: invokestatic  #123                // Method getProperty:(Lforge/game/player/Player;Lforge/ai/AiProps;)Ljava/lang/String;
+       5: invokestatic  #133                // Method java/lang/Boolean.parseBoolean:(Ljava/lang/String;)Z
+       8: ireturn
+
+  public static java.lang.String getAIProp(forge.LobbyPlayer, forge.ai.AiProps);
+    Code:
+       0: aconst_null
+       1: astore_2
+       2: aload_0
+       3: instanceof    #138                // class forge/ai/LobbyPlayerAi
+       6: ifne          12
+       9: ldc           #104                // String
+      11: areturn
+      12: aload_0
+      13: checkcast     #138                // class forge/ai/LobbyPlayerAi
+      16: invokevirtual #140                // Method forge/ai/LobbyPlayerAi.getAiProfile:()Ljava/lang/String;
+      19: astore_3
+      20: getstatic     #29                 // Field loadedProfiles:Ljava/util/Map;
+      23: aload_3
+      24: invokeinterface #143,  2          // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+      29: ifnull        54
+      32: getstatic     #29                 // Field loadedProfiles:Ljava/util/Map;
+      35: aload_3
+      36: invokeinterface #143,  2          // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+      41: checkcast     #34                 // class java/util/Map
+      44: aload_1
+      45: invokeinterface #143,  2          // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+      50: checkcast     #13                 // class java/lang/String
+      53: astore_2
+      54: aload_2
+      55: ifnonnull     63
+      58: aload_1
+      59: invokevirtual #119                // Method forge/ai/AiProps.getDefault:()Ljava/lang/String;
+      62: astore_2
+      63: aload_2
+      64: areturn
+
+  public static java.util.List<java.lang.String> getAvailableProfiles();
+    Code:
+       0: new           #147                // class java/util/ArrayList
+       3: dup
+       4: invokespecial #149                // Method java/util/ArrayList."<init>":()V
+       7: astore_0
+       8: new           #150                // class java/io/File
+      11: dup
+      12: getstatic     #15                 // Field AI_PROFILE_DIR:Ljava/lang/String;
+      15: invokespecial #152                // Method java/io/File."<init>":(Ljava/lang/String;)V
+      18: astore_1
+      19: aload_1
+      20: invokevirtual #155                // Method java/io/File.list:()[Ljava/lang/String;
+      23: astore_2
+      24: aload_2
+      25: ifnonnull     39
+      28: getstatic     #159                // Field java/lang/System.err:Ljava/io/PrintStream;
+      31: ldc           #165                // String AIProfile > can\'t find AI profile directory!
+      33: invokevirtual #167                // Method java/io/PrintStream.println:(Ljava/lang/String;)V
+      36: goto          101
+      39: aload_2
+      40: astore_3
+      41: aload_3
+      42: arraylength
+      43: istore        4
+      45: iconst_0
+      46: istore        5
+      48: iload         5
+      50: iload         4
+      52: if_icmpge     101
+      55: aload_3
+      56: iload         5
+      58: aaload
+      59: astore        6
+      61: aload         6
+      63: ldc           #21                 // String .ai
+      65: invokevirtual #101                // Method java/lang/String.endsWith:(Ljava/lang/String;)Z
+      68: ifeq          95
+      71: aload_0
+      72: aload         6
+      74: iconst_0
+      75: aload         6
+      77: invokevirtual #85                 // Method java/lang/String.length:()I
+      80: ldc           #21                 // String .ai
+      82: invokevirtual #85                 // Method java/lang/String.length:()I
+      85: isub
+      86: invokevirtual #172                // Method java/lang/String.substring:(II)Ljava/lang/String;
+      89: invokeinterface #176,  2          // InterfaceMethod java/util/List.add:(Ljava/lang/Object;)Z
+      94: pop
+      95: iinc          5, 1
+      98: goto          48
+     101: aload_0
+     102: areturn
+
+  public static java.util.List<java.lang.String> getProfilesDisplayList();
+    Code:
+       0: new           #147                // class java/util/ArrayList
+       3: dup
+       4: invokespecial #149                // Method java/util/ArrayList."<init>":()V
+       7: astore_0
+       8: aload_0
+       9: ldc           #180                // String Random (Every Match)
+      11: invokeinterface #176,  2          // InterfaceMethod java/util/List.add:(Ljava/lang/Object;)Z
+      16: pop
+      17: aload_0
+      18: ldc           #182                // String Random (Every Game)
+      20: invokeinterface #176,  2          // InterfaceMethod java/util/List.add:(Ljava/lang/Object;)Z
+      25: pop
+      26: aload_0
+      27: invokestatic  #38                 // Method getAvailableProfiles:()Ljava/util/List;
+      30: invokeinterface #184,  2          // InterfaceMethod java/util/List.addAll:(Ljava/util/Collection;)Z
+      35: pop
+      36: aload_0
+      37: areturn
+
+  public static java.lang.String[] getProfilesArray();
+    Code:
+       0: invokestatic  #188                // Method getProfilesDisplayList:()Ljava/util/List;
+       3: getstatic     #191                // Field org/apache/commons/lang3/ArrayUtils.EMPTY_STRING_ARRAY:[Ljava/lang/String;
+       6: invokeinterface #197,  2          // InterfaceMethod java/util/List.toArray:([Ljava/lang/Object;)[Ljava/lang/Object;
+      11: checkcast     #201                // class "[Ljava/lang/String;"
+      14: areturn
+
+  public static java.lang.String getRandomProfile();
+    Code:
+       0: invokestatic  #38                 // Method getAvailableProfiles:()Ljava/util/List;
+       3: invokestatic  #202                // Method forge/util/Aggregates.random:(Ljava/lang/Iterable;)Ljava/lang/Object;
+       6: checkcast     #13                 // class java/lang/String
+       9: areturn
+
+  static {};
+    Code:
+       0: new           #66                 // class java/util/HashMap
+       3: dup
+       4: invokespecial #68                 // Method java/util/HashMap."<init>":()V
+       7: putstatic     #29                 // Field loadedProfiles:Ljava/util/Map;
+      10: getstatic     #208                // Field forge/ai/AiProfileUtil$AISideboardingMode.Off:Lforge/ai/AiProfileUtil$AISideboardingMode;
+      13: putstatic     #7                  // Field aiSideboardingMode:Lforge/ai/AiProfileUtil$AISideboardingMode;
+      16: return
+}

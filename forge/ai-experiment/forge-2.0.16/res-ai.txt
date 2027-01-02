@@ -1,0 +1,9 @@
+total 152
+drwxr-xr-x  2 runner runner  4096 Dec  5 17:24 .
+drwxr-xr-x 28 runner runner  4096 Dec  5 17:24 ..
+-rw-r--r--  1 runner runner 21157 Nov 11 01:28 Cautious.ai
+-rw-r--r--  1 runner runner 20927 Nov 11 01:28 Default.ai
+-rw-r--r--  1 runner runner 21477 Nov 11 01:28 Experimental.ai
+-rw-r--r--  1 runner runner 20939 Nov 11 01:28 Hard.ai
+-rw-r--r--  1 runner runner 20923 Nov 11 01:28 Hardest.ai
+-rw-r--r--  1 runner runner 21061 Nov 11 01:28 Reckless.ai

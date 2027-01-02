@@ -1,0 +1,5820 @@
+{
+ "date": "2027-01-02T10:56:57.804Z",
+ "seconds": 53.676,
+ "ledger": {
+  "games": 25,
+  "moves": 47416,
+  "turns": 953,
+  "ends": {
+   "turn cap": 10,
+   "won": 15
+  },
+  "totals": {
+   "manual": 832,
+   "reminder": 323,
+   "refusal": 20,
+   "error": 0
+  },
+  "byBot": 218,
+  "undone": 937,
+  "triggers": {
+   "automatic": 1436,
+   "reminders": 335,
+   "checked": 1071,
+   "falseReminders": 50
+  },
+  "entries": [
+   {
+    "card": "Trespasser's Curse",
+    "kind": "reminder",
+    "reason": "unreadable trigger (matched by its words)",
+    "example": {
+     "key": "s23 m212 t6 main",
+     "text": "Check whether this triggers (Trespasser's Curse entered under Eriette of the Charmed Apple (2)'s control): Whenever a creature enchanted player controls enters…",
+     "seat": 1
+    },
+    "count": 72,
+    "games": 1,
+    "perGame": 2.88,
+    "byBot": 0,
+    "undone": 72
+   },
+   {
+    "card": "Mindcrank",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s5 m504 t12 combatDamage",
+     "text": "Whenever an opponent loses life, that player mills that many cards.",
+     "seat": 1
+    },
+    "count": 45,
+    "games": 2,
+    "perGame": 1.8,
+    "byBot": 0,
+    "undone": 45
+   },
+   {
+    "card": "Choco, Seeker of Paradise",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s18 m673 t17 declareAttackers",
+     "text": "Look at that many cards from the top of your library — Whenever one or more Birds you control attack, look at that many cards from the top of your library. You…",
+     "seat": 0
+    },
+    "count": 42,
+    "games": 1,
+    "perGame": 1.68,
+    "byBot": 0,
+    "undone": 42
+   },
+   {
+    "card": "Flubs, the Fool",
+    "kind": "reminder",
+    "reason": "unreadable trigger (matched by its words)",
+    "example": {
+     "key": "s14 m315 t9 main",
+     "text": "Check whether this triggers (Flubs, the Fool (2) cast Flubs, the Fool): Whenever you play a land or cast a spell, draw a card if you have no cards in hand. Oth…",
+     "seat": 1
+    },
+    "count": 41,
+    "games": 1,
+    "perGame": 1.64,
+    "byBot": 0,
+    "undone": 41
+   },
+   {
+    "card": "Orcish Bowmasters",
+    "kind": "reminder",
+    "reason": "unreadable trigger (matched by its words)",
+    "example": {
+     "key": "s5 m290 t8 main",
+     "text": "Check whether this triggers (Orcish Bowmasters entered under Kefka, Court Mage // Kefka, Ruler of Ruin (4)'s control): When ~ enters and whenever an opponent d…",
+     "seat": 3
+    },
+    "count": 35,
+    "games": 2,
+    "perGame": 1.4,
+    "byBot": 0,
+    "undone": 35
+   },
+   {
+    "card": "Celebr-8000",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s12 m715 t17 beginCombat",
+     "text": "Roll two six-sided dice — At the beginning of combat on your turn, roll two six-sided dice. For each result of 1, ~ gets +1/+1 until end of turn. For each othe…",
+     "seat": 3
+    },
+    "count": 30,
+    "games": 1,
+    "perGame": 1.2,
+    "byBot": 0,
+    "undone": 30
+   },
+   {
+    "card": "High Perfect Morcant",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s10 m1335 t29 main",
+     "text": "Whenever ~ or another Elf you control enters, each opponent blights 1.",
+     "seat": 1
+    },
+    "count": 26,
+    "games": 2,
+    "perGame": 1.04,
+    "byBot": 0,
+    "undone": 26
+   },
+   {
+    "card": "Braids, Arisen Nightmare",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s14 m1707 t31 end",
+     "text": "each opponent may sacrifice a permanent of their choice that shares a card type with it — At the beginning of your end step, you may sacrifice an artifact, cre…",
+     "seat": 3
+    },
+    "count": 24,
+    "games": 2,
+    "perGame": 0.96,
+    "byBot": 24,
+    "undone": 0
+   },
+   {
+    "card": "Mangara, the Diplomat",
+    "kind": "reminder",
+    "reason": "condition false (the oracle says it did not trigger)",
+    "example": {
+     "key": "s22 m957 t20 declareAttackers",
+     "text": "Check whether this triggers (Beast attacked): Whenever an opponent attacks with creatures, if two or more of those creatures are attacking you and/or planeswal…",
+     "seat": 0
+    },
+    "count": 24,
+    "games": 1,
+    "perGame": 0.96,
+    "byBot": 0,
+    "undone": 24
+   },
+   {
+    "card": "Killian, Decisive Mentor",
+    "kind": "reminder",
+    "reason": "unreadable trigger (matched by its words)",
+    "example": {
+     "key": "s23 m1740 t31 declareAttackers",
+     "text": "Check whether this triggers (Ashiok's Reaper attacked): Whenever one or more creatures that are enchanted by an Aura you control attack, draw a card.",
+     "seat": 1
+    },
+    "count": 22,
+    "games": 1,
+    "perGame": 0.88,
+    "byBot": 0,
+    "undone": 22
+   },
+   {
+    "card": "Meren of Clan Nel Toth",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s2 m1050 t22 end",
+     "text": "Choose target creature card in your graveyard — At the beginning of your end step, choose target creature card in your graveyard. If that card's mana value is …",
+     "seat": 2
+    },
+    "count": 20,
+    "games": 2,
+    "perGame": 0.8,
+    "byBot": 0,
+    "undone": 20
+   },
+   {
+    "card": "Silent Hallcreeper",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s24 m538 t13 combatDamage",
+     "text": "Choose one that hasn't been chosen —\n• Put two +1/+1 counters on ~ — Whenever ~ deals combat damage to a player, choose one that hasn't been chosen —\n• Put two…",
+     "seat": 1
+    },
+    "count": 18,
+    "games": 1,
+    "perGame": 0.72,
+    "byBot": 0,
+    "undone": 18
+   },
+   {
+    "card": "Jin Sakai, Ghost of Tsushima",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s24 m711 t17 declareAttackers",
+     "text": "Standoff — It gains double strike until end of turn — Whenever a creature you control attacks a player, if no other creatures are attacking that player, choose…",
+     "seat": 1
+    },
+    "count": 16,
+    "games": 1,
+    "perGame": 0.64,
+    "byBot": 0,
+    "undone": 16
+   },
+   {
+    "card": "Ophiomancer",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s6 m665 t17 upkeep",
+     "text": "Windcrag Siege: \"As ~ enters, choose Mardu or Jeskai.\n• Mardu — If a creature attacking causes a triggered ability of a permanent you control to trigger, that …",
+     "seat": 0
+    },
+    "count": 15,
+    "games": 1,
+    "perGame": 0.6,
+    "byBot": 15,
+    "undone": 0
+   },
+   {
+    "card": "Tyvar the Bellicose",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s23 m2112 t38 declareAttackers",
+     "text": "Whenever one or more Elves you control attack, they gain deathtouch until end of turn.",
+     "seat": 2
+    },
+    "count": 14,
+    "games": 1,
+    "perGame": 0.56,
+    "byBot": 0,
+    "undone": 14
+   },
+   {
+    "card": "Valgavoth, Harrower of Souls",
+    "kind": "reminder",
+    "reason": "unreadable trigger (matched by its words)",
+    "example": {
+     "key": "s8 m886 t20 combatDamage",
+     "text": "Check whether this triggers (Miirym, Sentinel Wyrm (2) lost life): Whenever an opponent loses life for the first time during each of their turns, put a +1/+1 c…",
+     "seat": 0
+    },
+    "count": 14,
+    "games": 1,
+    "perGame": 0.56,
+    "byBot": 0,
+    "undone": 14
+   },
+   {
+    "card": "Font of Mythos",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s22 m1128 t23 draw",
+     "text": "At the beginning of each player's draw step, that player draws two additional cards.",
+     "seat": 3
+    },
+    "count": 13,
+    "games": 1,
+    "perGame": 0.52,
+    "byBot": 0,
+    "undone": 13
+   },
+   {
+    "card": "Kutzil, Malamet Exemplar",
+    "kind": "reminder",
+    "reason": "unreadable trigger (matched by its words)",
+    "example": {
+     "key": "s4 m1492 t26 combatDamage",
+     "text": "Check whether this triggers (Loran of the Third Path dealt combat damage): Whenever one or more creatures you control each with power greater than its base pow…",
+     "seat": 0
+    },
+    "count": 13,
+    "games": 1,
+    "perGame": 0.52,
+    "byBot": 0,
+    "undone": 13
+   },
+   {
+    "card": "Authority of the Consuls",
+    "kind": "manual",
+    "reason": "a static may change it: Leyline of Hope, Angel of Vitality",
+    "example": {
+     "key": "s22 m655 t15 main",
+     "text": "Leyline of Hope: \"If you would gain life, you gain that much life plus 1 instead.\"; Angel of Vitality: \"If you would gain life, you gain that much life plus 1 …",
+     "seat": 1
+    },
+    "count": 12,
+    "games": 1,
+    "perGame": 0.48,
+    "byBot": 12,
+    "undone": 0
+   },
+   {
+    "card": "Caesar, Legion's Emperor",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s12 m840 t19 declareAttackers",
+     "text": "When you do, choose two —\n• Create two 1/1 red and white Soldier creature tokens with haste that are tapped and attacking — Whenever you attack, you may sacrif…",
+     "seat": 1
+    },
+    "count": 12,
+    "games": 1,
+    "perGame": 0.48,
+    "byBot": 12,
+    "undone": 0
+   },
+   {
+    "card": "Nelly Borca, Impulsive Accuser",
+    "kind": "reminder",
+    "reason": "unreadable trigger (matched by its words)",
+    "example": {
+     "key": "s17 m1244 t28 combatDamage",
+     "text": "Check whether this triggers (Auntie Ool, Cursewretch dealt combat damage): Whenever one or more creatures an opponent controls deal combat damage to one or mor…",
+     "seat": 2
+    },
+    "count": 12,
+    "games": 1,
+    "perGame": 0.48,
+    "byBot": 0,
+    "undone": 12
+   },
+   {
+    "card": "Orcish Bowmasters",
+    "kind": "reminder",
+    "reason": "condition false (the oracle says it did not trigger)",
+    "example": {
+     "key": "s5 m472 t12 draw",
+     "text": "Check whether this triggers (Kefka, Court Mage // Kefka, Ruler of Ruin (4) drew): When ~ enters and whenever an opponent draws a card except the first one they…",
+     "seat": 3
+    },
+    "count": 11,
+    "games": 2,
+    "perGame": 0.44,
+    "byBot": 0,
+    "undone": 11
+   },
+   {
+    "card": "Kuja, Genome Sorcerer // Trance Kuja, Fate Defied",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s5 m1515 t28 end",
+     "text": "At the beginning of your end step, create a tapped 0/1 black Wizard creature token with \"Whenever you cast a noncreature spell, this token deals 1 damage to ea…",
+     "seat": 3
+    },
+    "count": 9,
+    "games": 2,
+    "perGame": 0.36,
+    "byBot": 9,
+    "undone": 0
+   },
+   {
+    "card": "Black Market Connections",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s16 m1122 t26 main",
+     "text": "Sell Contraband — Create a Treasure token — At the beginning of your first main phase, choose one or more —\n• Sell Contraband — Create a Treasure token. You lo…",
+     "seat": 0
+    },
+    "count": 9,
+    "games": 1,
+    "perGame": 0.36,
+    "byBot": 9,
+    "undone": 0
+   },
+   {
+    "card": "Jodah, the Unifier",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s5 m1676 t31 main",
+     "text": "Exile cards from the top of your library until you exile a legendary nonland card with lesser mana value — Whenever you cast a legendary spell from your hand, …",
+     "seat": 2
+    },
+    "count": 9,
+    "games": 1,
+    "perGame": 0.36,
+    "byBot": 0,
+    "undone": 9
+   },
+   {
+    "card": "Monument to Endurance",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s5 m2164 t38 main",
+     "text": "Choose one that hasn't been chosen this turn —\n• Draw a card — Whenever you discard a card, choose one that hasn't been chosen this turn —\n• Draw a card.\n• Cre…",
+     "seat": 3
+    },
+    "count": 9,
+    "games": 1,
+    "perGame": 0.36,
+    "byBot": 4,
+    "undone": 5
+   },
+   {
+    "card": "Rosie Cotton of South Lane",
+    "kind": "reminder",
+    "reason": "no engine event for this trigger",
+    "example": {
+     "key": "s7 m737 t18 main",
+     "text": "Check whether this triggers (Food entered under Baylen, the Haymaker (4)'s control): Whenever you create a token, put a +1/+1 counter on target creature you co…",
+     "seat": 3
+    },
+    "count": 9,
+    "games": 1,
+    "perGame": 0.36,
+    "byBot": 0,
+    "undone": 9
+   },
+   {
+    "card": "Sauron, the Dark Lord",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s2 m1124 t24 main",
+     "text": "Whenever an opponent casts a spell, amass Orcs 1.",
+     "seat": 3
+    },
+    "count": 9,
+    "games": 1,
+    "perGame": 0.36,
+    "byBot": 0,
+    "undone": 9
+   },
+   {
+    "card": "The Thirteenth Doctor",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s19 m418 t11 end",
+     "text": "At the beginning of your end step, untap each creature you control with a counter on it.",
+     "seat": 1
+    },
+    "count": 9,
+    "games": 1,
+    "perGame": 0.36,
+    "byBot": 0,
+    "undone": 9
+   },
+   {
+    "card": "Xyris, the Writhing Storm",
+    "kind": "reminder",
+    "reason": "unreadable trigger (matched by its words)",
+    "example": {
+     "key": "s22 m1458 t27 draw",
+     "text": "Check whether this triggers (Hope Estheim (1) drew): Whenever an opponent draws a card except the first one they draw in each of their draw steps, create a 1/1…",
+     "seat": 3
+    },
+    "count": 9,
+    "games": 1,
+    "perGame": 0.36,
+    "byBot": 0,
+    "undone": 9
+   },
+   {
+    "card": "Cosmos Elixir",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s12 m1281 t26 end",
+     "text": "Draw a card if your life total is greater than your starting life total — At the beginning of your end step, draw a card if your life total is greater than you…",
+     "seat": 0
+    },
+    "count": 8,
+    "games": 1,
+    "perGame": 0.32,
+    "byBot": 8,
+    "undone": 0
+   },
+   {
+    "card": "Fallen Shinobi",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s24 m1202 t25 combatDamage",
+     "text": "That player exiles the top two cards of their library — Whenever ~ deals combat damage to a player, that player exiles the top two cards of their library. Unti…",
+     "seat": 1
+    },
+    "count": 8,
+    "games": 1,
+    "perGame": 0.32,
+    "byBot": 0,
+    "undone": 8
+   },
+   {
+    "card": "Ichormoon Gauntlet",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s20 m1121 t25 main",
+     "text": "Choose a counter on target permanent — Whenever you cast a noncreature spell, choose a counter on target permanent. Put an additional counter of that kind on t…",
+     "seat": 2
+    },
+    "count": 8,
+    "games": 1,
+    "perGame": 0.32,
+    "byBot": 0,
+    "undone": 8
+   },
+   {
+    "card": "Kinnan, Bonder Prodigy",
+    "kind": "reminder",
+    "reason": "condition false (the oracle says it did not trigger)",
+    "example": {
+     "key": "s12 m446 t12 main",
+     "text": "Check whether this triggers (Mana Confluence was tapped for mana): Whenever you tap a nonland permanent for mana, add one mana of any type that permanent produ…",
+     "seat": 2
+    },
+    "count": 8,
+    "games": 1,
+    "perGame": 0.32,
+    "byBot": 0,
+    "undone": 8
+   },
+   {
+    "card": "Six-Sided Die",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s12 m1696 t33 main",
+     "text": "Choose target creature — Choose target creature. Roll a six-sided die. 1 — It has base toughness 1 until end of turn. 2 — Put two -1/-1 counters on it. 3 — ~ d…",
+     "seat": 3
+    },
+    "count": 8,
+    "games": 1,
+    "perGame": 0.32,
+    "byBot": 3,
+    "undone": 5
+   },
+   {
+    "card": "Twins of Discord",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s8 m1498 t30 declareAttackers",
+     "text": "Choose odd or even — Whenever you attack, choose odd or even. Creatures with mana value of that quality can't block this turn.",
+     "seat": 3
+    },
+    "count": 8,
+    "games": 1,
+    "perGame": 0.32,
+    "byBot": 0,
+    "undone": 8
+   },
+   {
+    "card": "Urza, Lord High Artificer",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s18 m1030 t24 main",
+     "text": "When ~ enters, create a 0/0 colorless Construct artifact creature token with \"This token gets +1/+1 for each artifact you control.\"",
+     "seat": 3
+    },
+    "count": 8,
+    "games": 1,
+    "perGame": 0.32,
+    "byBot": 8,
+    "undone": 0
+   },
+   {
+    "card": "Zuko, Firebending Master",
+    "kind": "reminder",
+    "reason": "unreadable trigger (matched by its words)",
+    "example": {
+     "key": "s3 m870 t21 main",
+     "text": "Check whether this triggers (Fire Lord Azula (1) cast Zuko, Firebending Master): Whenever you cast a spell during combat, you get an experience counter.",
+     "seat": 0
+    },
+    "count": 8,
+    "games": 1,
+    "perGame": 0.32,
+    "byBot": 0,
+    "undone": 8
+   },
+   {
+    "card": "(none)",
+    "kind": "refusal",
+    "reason": "manual: table",
+    "example": {
+     "key": "s5 m2170 t38 main",
+     "text": "The table refused that: bad-action.",
+     "seat": 3
+    },
+    "count": 7,
+    "games": 1,
+    "perGame": 0.28,
+    "byBot": 0,
+    "undone": 0
+   },
+   {
+    "card": "Descendants' Path",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s3 m599 t16 upkeep",
+     "text": "cast it without paying its mana cost — At the beginning of your upkeep, reveal the top card of your library. If it's a creature card that shares a creature typ…",
+     "seat": 3
+    },
+    "count": 7,
+    "games": 1,
+    "perGame": 0.28,
+    "byBot": 0,
+    "undone": 7
+   },
+   {
+    "card": "Fire Lord Azula",
+    "kind": "reminder",
+    "reason": "unreadable trigger (matched by its words)",
+    "example": {
+     "key": "s3 m1101 t25 main",
+     "text": "Check whether this triggers (Fire Lord Azula (1) cast Fire Lord Azula): Whenever you cast a spell while ~ is attacking, copy that spell. You may choose new tar…",
+     "seat": 0
+    },
+    "count": 7,
+    "games": 1,
+    "perGame": 0.28,
+    "byBot": 0,
+    "undone": 7
+   },
+   {
+    "card": "Hakbal of the Surging Soul",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s9 m473 t13 beginCombat",
+     "text": "At the beginning of combat on your turn, each Merfolk creature you control explores.",
+     "seat": 3
+    },
+    "count": 7,
+    "games": 1,
+    "perGame": 0.28,
+    "byBot": 0,
+    "undone": 7
+   },
+   {
+    "card": "Hanweir Garrison",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s6 m1204 t27 declareAttackers",
+     "text": "Windcrag Siege: \"As ~ enters, choose Mardu or Jeskai.\n• Mardu — If a creature attacking causes a triggered ability of a permanent you control to trigger, that …",
+     "seat": 3
+    },
+    "count": 7,
+    "games": 1,
+    "perGame": 0.28,
+    "byBot": 7,
+    "undone": 0
+   },
+   {
+    "card": "Tidus, Yuna's Guardian",
+    "kind": "reminder",
+    "reason": "unreadable trigger (matched by its words)",
+    "example": {
+     "key": "s11 m898 t20 combatDamage",
+     "text": "Check whether this triggers (Frog Lizard dealt combat damage): Whenever one or more creatures you control with counters on them deal combat damage to a player,…",
+     "seat": 1
+    },
+    "count": 7,
+    "games": 1,
+    "perGame": 0.28,
+    "byBot": 0,
+    "undone": 7
+   },
+   {
+    "card": "Ulalek, Fused Atrocity",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s8 m1364 t27 main",
+     "text": "copy all spells you control, then copy all other activated and triggered abilities you control — Whenever you cast an Eldrazi spell, you may pay {C}{C}. If you…",
+     "seat": 3
+    },
+    "count": 7,
+    "games": 1,
+    "perGame": 0.28,
+    "byBot": 0,
+    "undone": 7
+   },
+   {
+    "card": "Chaos Warp",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s16 m1223 t28 main",
+     "text": "The owner of target permanent shuffles it into their library, then reveals the top card of their library — The owner of target permanent shuffles it into their…",
+     "seat": 2
+    },
+    "count": 6,
+    "games": 3,
+    "perGame": 0.24,
+    "byBot": 0,
+    "undone": 6
+   },
+   {
+    "card": "Akroma's Will",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s3 m1244 t27 main",
+     "text": "choose both — Choose one. If you control a commander as you cast ~, you may choose both instead.\n• Creatures you control gain flying, vigilance, and double str…",
+     "seat": 2
+    },
+    "count": 6,
+    "games": 2,
+    "perGame": 0.24,
+    "byBot": 0,
+    "undone": 6
+   },
+   {
+    "card": "Flux Channeler",
+    "kind": "manual",
+    "reason": "a static may change it: Vampire Socialite, Everflowing Chalice",
+    "example": {
+     "key": "s1 m1717 t33 main",
+     "text": "Vampire Socialite: \"As long as an opponent lost life this turn, each other Vampire you control enters with an additional +1/+1 counter on it.\"; Everflowing Cha…",
+     "seat": 3
+    },
+    "count": 6,
+    "games": 1,
+    "perGame": 0.24,
+    "byBot": 0,
+    "undone": 6
+   },
+   {
+    "card": "Gishath, Sun's Avatar",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s18 m1707 t34 combatDamage",
+     "text": "Reveal that many cards from the top of your library — Whenever ~ deals combat damage to a player, reveal that many cards from the top of your library. Put any …",
+     "seat": 2
+    },
+    "count": 6,
+    "games": 1,
+    "perGame": 0.24,
+    "byBot": 0,
+    "undone": 6
+   },
+   {
+    "card": "Nelly Borca, Impulsive Accuser",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s17 m1332 t30 declareAttackers",
+     "text": "Suspect target creature — Whenever ~ attacks, suspect target creature. Then goad all suspected creatures.",
+     "seat": 2
+    },
+    "count": 6,
+    "games": 1,
+    "perGame": 0.24,
+    "byBot": 0,
+    "undone": 6
+   },
+   {
+    "card": "Scute Swarm",
+    "kind": "manual",
+    "reason": "resolve: part not automated (copy it)",
+    "example": {
+     "key": "s24 m1033 t23 main",
+     "text": "Do by hand: copy it — Whenever a land you control enters, create a 1/1 green Insect creature token. If you control six or more lands, create a token that's a c…",
+     "seat": 3
+    },
+    "count": 6,
+    "games": 1,
+    "perGame": 0.24,
+    "byBot": 6,
+    "undone": 0
+   },
+   {
+    "card": "Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s6 m635 t16 declareAttackers",
+     "text": "sacrifice any number of other creatures — Whenever ~ attacks, you may sacrifice any number of other creatures. If you do, draw that many cards.",
+     "seat": 0
+    },
+    "count": 6,
+    "games": 1,
+    "perGame": 0.24,
+    "byBot": 0,
+    "undone": 6
+   },
+   {
+    "card": "Teferi, Time Raveler ability",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s20 m880 t20 main",
+     "text": "Until your next turn, you may cast sorcery spells as though they had flash.",
+     "seat": 1
+    },
+    "count": 6,
+    "games": 1,
+    "perGame": 0.24,
+    "byBot": 0,
+    "undone": 6
+   },
+   {
+    "card": "Authority of the Consuls",
+    "kind": "manual",
+    "reason": "a static may change it: Leyline of Hope",
+    "example": {
+     "key": "s22 m316 t9 upkeep",
+     "text": "Leyline of Hope: \"If you would gain life, you gain that much life plus 1 instead.\" may change this. Resolve by hand: Whenever a creature an opponent controls e…",
+     "seat": 1
+    },
+    "count": 5,
+    "games": 1,
+    "perGame": 0.2,
+    "byBot": 5,
+    "undone": 0
+   },
+   {
+    "card": "Chulane, Teller of Tales",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s5 m1378 t27 main",
+     "text": "Whenever you cast a creature spell, draw a card, then you may put a land card from your hand onto the battlefield.",
+     "seat": 2
+    },
+    "count": 5,
+    "games": 1,
+    "perGame": 0.2,
+    "byBot": 0,
+    "undone": 5
+   },
+   {
+    "card": "Edgar Markov",
+    "kind": "manual",
+    "reason": "a static may change it: Vampire Socialite, Everflowing Chalice",
+    "example": {
+     "key": "s1 m1814 t34 declareAttackers",
+     "text": "Vampire Socialite: \"As long as an opponent lost life this turn, each other Vampire you control enters with an additional +1/+1 counter on it.\"; Everflowing Cha…",
+     "seat": 1
+    },
+    "count": 5,
+    "games": 1,
+    "perGame": 0.2,
+    "byBot": 3,
+    "undone": 2
+   },
+   {
+    "card": "Mangara, the Diplomat",
+    "kind": "reminder",
+    "reason": "unreadable trigger (matched by its words)",
+    "example": {
+     "key": "s22 m962 t20 declareAttackers",
+     "text": "Check whether this triggers (Scrap Trawler attacked): Whenever an opponent attacks with creatures, if two or more of those creatures are attacking you and/or p…",
+     "seat": 0
+    },
+    "count": 5,
+    "games": 1,
+    "perGame": 0.2,
+    "byBot": 0,
+    "undone": 5
+   },
+   {
+    "card": "Omnath, Locus of Creation",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s24 m1888 t35 main",
+     "text": "You gain 4 life if this is the first time this ability has resolved this turn — Whenever a land you control enters, you gain 4 life if this is the first time t…",
+     "seat": 3
+    },
+    "count": 5,
+    "games": 1,
+    "perGame": 0.2,
+    "byBot": 5,
+    "undone": 0
+   },
+   {
+    "card": "Springheart Nantuko",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s15 m1351 t28 main",
+     "text": "pay {1}{G} if ~ is attached to a creature you control — Whenever a land you control enters, you may pay {1}{G} if ~ is attached to a creature you control. If y…",
+     "seat": 1
+    },
+    "count": 5,
+    "games": 1,
+    "perGame": 0.2,
+    "byBot": 5,
+    "undone": 0
+   },
+   {
+    "card": "Springheart Nantuko",
+    "kind": "manual",
+    "reason": "resolve: part not automated (copy it)",
+    "example": {
+     "key": "s15 m1353 t28 main",
+     "text": "Do by hand: copy it — Whenever a land you control enters, you may pay {1}{G} if ~ is attached to a creature you control. If you do, create a token that's a cop…",
+     "seat": 1
+    },
+    "count": 5,
+    "games": 1,
+    "perGame": 0.2,
+    "byBot": 5,
+    "undone": 0
+   },
+   {
+    "card": "Sylvan Offering",
+    "kind": "refusal",
+    "reason": "castSpell: cost",
+    "example": {
+     "key": "s22 m1017 t21 main",
+     "text": "The mana can't be made in a usable order: some sources need mana first.",
+     "seat": 2
+    },
+    "count": 5,
+    "games": 1,
+    "perGame": 0.2,
+    "byBot": 0,
+    "undone": 0
+   },
+   {
+    "card": "Teval, the Balanced Scale",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s2 m562 t14 declareAttackers",
+     "text": "return a land card from your graveyard to the battlefield tapped — Whenever ~ attacks, mill three cards. Then you may return a land card from your graveyard to…",
+     "seat": 2
+    },
+    "count": 5,
+    "games": 1,
+    "perGame": 0.2,
+    "byBot": 0,
+    "undone": 5
+   },
+   {
+    "card": "The Wise Mothman",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s5 m593 t14 main",
+     "text": "Whenever ~ enters or attacks, each player gets a rad counter.",
+     "seat": 1
+    },
+    "count": 5,
+    "games": 1,
+    "perGame": 0.2,
+    "byBot": 0,
+    "undone": 5
+   },
+   {
+    "card": "Dreadhorde Invasion",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s2 m1557 t32 upkeep",
+     "text": "At the beginning of your upkeep, you lose 1 life and amass Zombies 1.",
+     "seat": 3
+    },
+    "count": 4,
+    "games": 2,
+    "perGame": 0.16,
+    "byBot": 4,
+    "undone": 0
+   },
+   {
+    "card": "Ripples of Potential",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s11 m453 t12 main",
+     "text": "Proliferate, then choose any number of permanents you control that had a counter put on them this way — Proliferate, then choose any number of permanents you c…",
+     "seat": 1
+    },
+    "count": 4,
+    "games": 2,
+    "perGame": 0.16,
+    "byBot": 0,
+    "undone": 4
+   },
+   {
+    "card": "Teferi's Protection",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s5 m1393 t27 main",
+     "text": "Until your next turn, your life total can't change and you gain protection from everything — Until your next turn, your life total can't change and you gain pr…",
+     "seat": 2
+    },
+    "count": 4,
+    "games": 2,
+    "perGame": 0.16,
+    "byBot": 0,
+    "undone": 4
+   },
+   {
+    "card": "Atraxa, Praetors' Voice",
+    "kind": "manual",
+    "reason": "a static may change it: Vampire Socialite, Everflowing Chalice",
+    "example": {
+     "key": "s1 m1782 t33 end",
+     "text": "Vampire Socialite: \"As long as an opponent lost life this turn, each other Vampire you control enters with an additional +1/+1 counter on it.\"; Everflowing Cha…",
+     "seat": 3
+    },
+    "count": 4,
+    "games": 1,
+    "perGame": 0.16,
+    "byBot": 0,
+    "undone": 4
+   },
+   {
+    "card": "Garnet, Princess of Alexandria",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s19 m1658 t36 declareAttackers",
+     "text": "remove a lore counter from each of any number of Sagas you control — Whenever ~ attacks, you may remove a lore counter from each of any number of Sagas you con…",
+     "seat": 2
+    },
+    "count": 4,
+    "games": 1,
+    "perGame": 0.16,
+    "byBot": 0,
+    "undone": 4
+   },
+   {
+    "card": "Gisela, the Broken Blade",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s3 m1281 t27 end",
+     "text": "At the beginning of your end step, if you both own and control ~ and a creature named Bruna, the Fading Light, exile them, then meld them into Brisela, Voice o…",
+     "seat": 2
+    },
+    "count": 4,
+    "games": 1,
+    "perGame": 0.16,
+    "byBot": 0,
+    "undone": 4
+   },
+   {
+    "card": "Impact Tremors",
+    "kind": "manual",
+    "reason": "a static may change it: Collective Inferno",
+    "example": {
+     "key": "s9 m1306 t31 main",
+     "text": "Collective Inferno: \"Double all damage that sources you control of the chosen type would deal.\" may change this. Resolve by hand: Whenever a creature you contr…",
+     "seat": 2
+    },
+    "count": 4,
+    "games": 1,
+    "perGame": 0.16,
+    "byBot": 0,
+    "undone": 4
+   },
+   {
+    "card": "Jace, Multiverse Architect",
+    "kind": "reminder",
+    "reason": "unreadable trigger (matched by its words)",
+    "example": {
+     "key": "s20 m1828 t37 beginCombat",
+     "text": "Check whether this triggers (Jace, Multiverse Architect (3)'s beginning of combat): At the beginning of combat on each opponent's turn, they may pay {2}. If th…",
+     "seat": 2
+    },
+    "count": 4,
+    "games": 1,
+    "perGame": 0.16,
+    "byBot": 0,
+    "undone": 4
+   },
+   {
+    "card": "Kaalia of the Vast",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s3 m521 t14 declareAttackers",
+     "text": "put an Angel, Demon, or Dragon creature card from your hand onto the battlefield tapped and attacking that opponent — Whenever ~ attacks an opponent, you may p…",
+     "seat": 1
+    },
+    "count": 4,
+    "games": 1,
+    "perGame": 0.16,
+    "byBot": 0,
+    "undone": 4
+   },
+   {
+    "card": "Kotis, the Fangkeeper",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s19 m1204 t27 combatDamage",
+     "text": "Exile the top X cards of their library, where X is the amount of damage dealt — Whenever ~ deals combat damage to a player, exile the top X cards of their libr…",
+     "seat": 1
+    },
+    "count": 4,
+    "games": 1,
+    "perGame": 0.16,
+    "byBot": 0,
+    "undone": 4
+   },
+   {
+    "card": "Kuja, Genome Sorcerer // Trance Kuja, Fate Defied",
+    "kind": "manual",
+    "reason": "a static changes this trigger: Harmonic Prodigy",
+    "example": {
+     "key": "s10 m1030 t23 end",
+     "text": "Harmonic Prodigy: \"If a triggered ability of a Shaman or another Wizard you control triggers, that ability triggers an additional time.\" — this may trigger an …",
+     "seat": 3
+    },
+    "count": 4,
+    "games": 1,
+    "perGame": 0.16,
+    "byBot": 0,
+    "undone": 4
+   },
+   {
+    "card": "Lotho, Corrupt Shirriff",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s6 m1134 t26 main",
+     "text": "Windcrag Siege: \"As ~ enters, choose Mardu or Jeskai.\n• Mardu — If a creature attacking causes a triggered ability of a permanent you control to trigger, that …",
+     "seat": 2
+    },
+    "count": 4,
+    "games": 1,
+    "perGame": 0.16,
+    "byBot": 4,
+    "undone": 0
+   },
+   {
+    "card": "Moraug, Fury of Akoum",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s24 m2174 t40 main",
+     "text": "There's an additional combat phase after this phase — Whenever a land you control enters, if it's your main phase, there's an additional combat phase after thi…",
+     "seat": 3
+    },
+    "count": 4,
+    "games": 1,
+    "perGame": 0.16,
+    "byBot": 0,
+    "undone": 4
+   },
+   {
+    "card": "Norman Osborn // Green Goblin",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s21 m647 t16 combatDamage",
+     "text": "Whenever ~ deals combat damage to a player, he connives.",
+     "seat": 1
+    },
+    "count": 4,
+    "games": 1,
+    "perGame": 0.16,
+    "byBot": 0,
+    "undone": 4
+   },
+   {
+    "card": "Owlin Spiralmancer",
+    "kind": "reminder",
+    "reason": "unreadable trigger (matched by its words)",
+    "example": {
+     "key": "s20 m1384 t30 main",
+     "text": "Check whether this triggers (Zaxara, the Exemplary (4) cast Owlin Spiralmancer): Whenever you cast your first spell with {X} in its mana cost each turn, you ma…",
+     "seat": 3
+    },
+    "count": 4,
+    "games": 1,
+    "perGame": 0.16,
+    "byBot": 0,
+    "undone": 4
+   },
+   {
+    "card": "Smothering Tithe",
+    "kind": "manual",
+    "reason": "a static may change it: Vampire Socialite, Everflowing Chalice",
+    "example": {
+     "key": "s1 m1706 t33 draw",
+     "text": "Vampire Socialite: \"As long as an opponent lost life this turn, each other Vampire you control enters with an additional +1/+1 counter on it.\"; Everflowing Cha…",
+     "seat": 2
+    },
+    "count": 4,
+    "games": 1,
+    "perGame": 0.16,
+    "byBot": 4,
+    "undone": 0
+   },
+   {
+    "card": "Tawnos, the Toymaker",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s18 m1623 t33 main",
+     "text": "copy it, except the copy is an artifact in addition to its other types — Whenever you cast a Beast or Bird creature spell, you may copy it, except the copy is …",
+     "seat": 0
+    },
+    "count": 4,
+    "games": 1,
+    "perGame": 0.16,
+    "byBot": 0,
+    "undone": 4
+   },
+   {
+    "card": "Tidus, Yuna's Guardian",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s11 m879 t20 beginCombat",
+     "text": "move a counter from target creature you control onto a second target creature you control — At the beginning of combat on your turn, you may move a counter fro…",
+     "seat": 1
+    },
+    "count": 4,
+    "games": 1,
+    "perGame": 0.16,
+    "byBot": 0,
+    "undone": 4
+   },
+   {
+    "card": "Will of the Jeskai",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s21 m621 t16 main",
+     "text": "choose both — Choose one. If you control a commander as you cast ~, you may choose both instead.\n• Each player may discard their hand and draw five cards.\n• Ea…",
+     "seat": 1
+    },
+    "count": 4,
+    "games": 1,
+    "perGame": 0.16,
+    "byBot": 0,
+    "undone": 4
+   },
+   {
+    "card": "Brainstorm",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s3 m157 t5 main",
+     "text": "Draw three cards, then put two cards from your hand on top of your library in any order.",
+     "seat": 0
+    },
+    "count": 3,
+    "games": 3,
+    "perGame": 0.12,
+    "byBot": 3,
+    "undone": 0
+   },
+   {
+    "card": "Feed the Swarm",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s10 m410 t11 main",
+     "text": "You lose life equal to that permanent's mana value — Destroy target creature or enchantment an opponent controls. You lose life equal to that permanent's mana …",
+     "seat": 3
+    },
+    "count": 3,
+    "games": 3,
+    "perGame": 0.12,
+    "byBot": 0,
+    "undone": 3
+   },
+   {
+    "card": "Urza's Saga",
+    "kind": "manual",
+    "reason": "enter: not automated",
+    "example": {
+     "key": "s3 m556 t15 main",
+     "text": "Chapter I: I — This Saga gains \"{T}: Add {C}.\"",
+     "seat": 2
+    },
+    "count": 3,
+    "games": 3,
+    "perGame": 0.12,
+    "byBot": 0,
+    "undone": 3
+   },
+   {
+    "card": "Village Rites",
+    "kind": "manual",
+    "reason": "cost: not automated",
+    "example": {
+     "key": "s1 m1085 t23 main",
+     "text": "Sacrifice a creature",
+     "seat": 1
+    },
+    "count": 3,
+    "games": 3,
+    "perGame": 0.12,
+    "byBot": 0,
+    "undone": 3
+   },
+   {
+    "card": "Urza's Saga",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s3 m766 t19 main",
+     "text": "II — This Saga gains \"{2}, {T}: Create a 0/0 colorless Construct artifact creature token with 'This token gets +1/+1 for each artifact you control.'\"",
+     "seat": 2
+    },
+    "count": 3,
+    "games": 2,
+    "perGame": 0.12,
+    "byBot": 2,
+    "undone": 1
+   },
+   {
+    "card": "Captain N'ghathrod",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s24 m1709 t32 combatDamage",
+     "text": "Whenever a Horror you control deals combat damage to a player, that player mills that many cards.",
+     "seat": 0
+    },
+    "count": 3,
+    "games": 1,
+    "perGame": 0.12,
+    "byBot": 0,
+    "undone": 3
+   },
+   {
+    "card": "City of Brass",
+    "kind": "manual",
+    "reason": "a static may change it: Everflowing Chalice",
+    "example": {
+     "key": "s1 m1746 t33 main",
+     "text": "Everflowing Chalice: \"~ enters with a charge counter on it for each time it was kicked.\" may change this. Resolve by hand: Whenever ~ becomes tapped, it deals …",
+     "seat": 3
+    },
+    "count": 3,
+    "games": 1,
+    "perGame": 0.12,
+    "byBot": 0,
+    "undone": 3
+   },
+   {
+    "card": "Cloud's Limit Break",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s5 m999 t21 main",
+     "text": "Tiered\n• Cross-Slash — {0} — Destroy target tapped creature — Tiered\n• Cross-Slash — {0} — Destroy target tapped creature.\n• Blade Beam — {1} — Destroy any num…",
+     "seat": 0
+    },
+    "count": 3,
+    "games": 1,
+    "perGame": 0.12,
+    "byBot": 0,
+    "undone": 3
+   },
+   {
+    "card": "Clown Car",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s25 m90 t3 main",
+     "text": "Roll X six-sided dice — When ~ enters, roll X six-sided dice. For each odd result, create a 1/1 white Clown Robot artifact creature token. For each even result…",
+     "seat": 1
+    },
+    "count": 3,
+    "games": 1,
+    "perGame": 0.12,
+    "byBot": 3,
+    "undone": 0
+   },
+   {
+    "card": "Comeuppance",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s17 m1803 t38 main",
+     "text": "Prevent all damage that would be dealt to you and planeswalkers you control this turn by sources you don't control — Prevent all damage that would be dealt to …",
+     "seat": 2
+    },
+    "count": 3,
+    "games": 1,
+    "perGame": 0.12,
+    "byBot": 0,
+    "undone": 3
+   },
+   {
+    "card": "Expressive Iteration",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s2 m654 t16 main",
+     "text": "Look at the top three cards of your library — Look at the top three cards of your library. Put one of them into your hand, put one of them on the bottom of you…",
+     "seat": 0
+    },
+    "count": 3,
+    "games": 1,
+    "perGame": 0.12,
+    "byBot": 0,
+    "undone": 3
+   },
+   {
+    "card": "Hope Estheim",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s22 m459 t11 end",
+     "text": "At the beginning of your end step, each opponent mills X cards, where X is the amount of life you gained this turn.",
+     "seat": 0
+    },
+    "count": 3,
+    "games": 1,
+    "perGame": 0.12,
+    "byBot": 0,
+    "undone": 3
+   },
+   {
+    "card": "Jace, Reality Sculptor ability",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s20 m1339 t29 main",
+     "text": "Empower ~ X, where X is the number of Islands you control.",
+     "seat": 2
+    },
+    "count": 3,
+    "games": 1,
+    "perGame": 0.12,
+    "byBot": 0,
+    "undone": 3
+   },
+   {
+    "card": "Kefka, Court Mage // Kefka, Ruler of Ruin",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s5 m1779 t32 main",
+     "text": "you draw a card for each card type among cards discarded this way — Whenever ~ enters or attacks, each player discards a card. Then you draw a card for each ca…",
+     "seat": 3
+    },
+    "count": 3,
+    "games": 1,
+    "perGame": 0.12,
+    "byBot": 3,
+    "undone": 0
+   },
+   {
+    "card": "Kimahri, Valiant Guardian",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s11 m1088 t24 beginCombat",
+     "text": "have ~ become a copy of that creature, except its name is ~ and it has vigilance and this ability — At the beginning of combat on your turn, put a +1/+1 counte…",
+     "seat": 1
+    },
+    "count": 3,
+    "games": 1,
+    "perGame": 0.12,
+    "byBot": 0,
+    "undone": 3
+   },
+   {
+    "card": "Malcolm, Alluring Scoundrel",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s24 m1799 t33 combatDamage",
+     "text": "cast the discarded card without paying its mana cost — Whenever ~ deals combat damage to a player, put a chorus counter on it. Draw a card, then discard a card…",
+     "seat": 1
+    },
+    "count": 3,
+    "games": 1,
+    "perGame": 0.12,
+    "byBot": 3,
+    "undone": 0
+   },
+   {
+    "card": "Pantlaza, Sun-Favored",
+    "kind": "manual",
+    "reason": "resolve: part not automated (discover)",
+    "example": {
+     "key": "s3 m1537 t31 main",
+     "text": "Do by hand: discover — Whenever ~ or another Dinosaur you control enters, you may discover X, where X is that creature's toughness. Do this only once each turn.",
+     "seat": 3
+    },
+    "count": 3,
+    "games": 1,
+    "perGame": 0.12,
+    "byBot": 0,
+    "undone": 3
+   },
+   {
+    "card": "Pantlaza, Sun-Favored",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s3 m1538 t31 main",
+     "text": "Do this only once each turn — Whenever ~ or another Dinosaur you control enters, you may discover X, where X is that creature's toughness. Do this only once ea…",
+     "seat": 3
+    },
+    "count": 3,
+    "games": 1,
+    "perGame": 0.12,
+    "byBot": 0,
+    "undone": 3
+   },
+   {
+    "card": "Ragavan, Nimble Pilferer",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s20 m668 t16 combatDamage",
+     "text": "Until end of turn, you may cast that card — Whenever ~ deals combat damage to a player, create a Treasure token and exile the top card of that player's library…",
+     "seat": 1
+    },
+    "count": 3,
+    "games": 1,
+    "perGame": 0.12,
+    "byBot": 3,
+    "undone": 0
+   },
+   {
+    "card": "Sinister Gnarlbark",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s17 m458 t12 end",
+     "text": "At the beginning of your end step, draw a card and blight 1.",
+     "seat": 0
+    },
+    "count": 3,
+    "games": 1,
+    "perGame": 0.12,
+    "byBot": 0,
+    "undone": 3
+   },
+   {
+    "card": "Summon: G.F. Ifrit",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s19 m1236 t28 main",
+     "text": "I, II — You may discard a card. If you do, draw a card.",
+     "seat": 2
+    },
+    "count": 3,
+    "games": 1,
+    "perGame": 0.12,
+    "byBot": 0,
+    "undone": 3
+   },
+   {
+    "card": "The Ur-Dragon",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s1 m1674 t32 declareAttackers",
+     "text": "Whenever one or more Dragons you control attack, draw that many cards, then you may put a permanent card from your hand onto the battlefield.",
+     "seat": 2
+    },
+    "count": 3,
+    "games": 1,
+    "perGame": 0.12,
+    "byBot": 0,
+    "undone": 3
+   },
+   {
+    "card": "Thickest in the Thicket",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s9 m1417 t33 end",
+     "text": "At the beginning of your end step, draw two cards if you control the creature with the greatest power or tied for the greatest power.",
+     "seat": 0
+    },
+    "count": 3,
+    "games": 1,
+    "perGame": 0.12,
+    "byBot": 0,
+    "undone": 3
+   },
+   {
+    "card": "Thrummingbird",
+    "kind": "manual",
+    "reason": "a static may change it: Vampire Socialite, Everflowing Chalice",
+    "example": {
+     "key": "s1 m1768 t33 combatDamage",
+     "text": "Vampire Socialite: \"As long as an opponent lost life this turn, each other Vampire you control enters with an additional +1/+1 counter on it.\"; Everflowing Cha…",
+     "seat": 3
+    },
+    "count": 3,
+    "games": 1,
+    "perGame": 0.12,
+    "byBot": 0,
+    "undone": 3
+   },
+   {
+    "card": "Tidus, Yuna's Guardian",
+    "kind": "reminder",
+    "reason": "condition false (the oracle says it did not trigger)",
+    "example": {
+     "key": "s11 m1537 t32 combatDamage",
+     "text": "Check whether this triggers (Chocobo Knights dealt combat damage): Whenever one or more creatures you control with counters on them deal combat damage to a pla…",
+     "seat": 1
+    },
+    "count": 3,
+    "games": 1,
+    "perGame": 0.12,
+    "byBot": 0,
+    "undone": 3
+   },
+   {
+    "card": "Ugin, Eye of the Storms",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s8 m1554 t32 main",
+     "text": "When you cast ~, exile up to one target permanent that's one or more colors.",
+     "seat": 3
+    },
+    "count": 3,
+    "games": 1,
+    "perGame": 0.12,
+    "byBot": 3,
+    "undone": 0
+   },
+   {
+    "card": "Valley Rotcaller",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s8 m1321 t26 declareAttackers",
+     "text": "Whenever ~ attacks, each opponent loses X life and you gain X life, where X is the number of other Squirrels, Bats, Lizards, and Rats you control.",
+     "seat": 2
+    },
+    "count": 3,
+    "games": 1,
+    "perGame": 0.12,
+    "byBot": 0,
+    "undone": 3
+   },
+   {
+    "card": "Vraska, Betrayal's Sting ability",
+    "kind": "manual",
+    "reason": "a static may change it: Everflowing Chalice",
+    "example": {
+     "key": "s1 m1739 t33 main",
+     "text": "Everflowing Chalice: \"~ enters with a charge counter on it for each time it was kicked.\" may change this. Resolve by hand: 0: You draw a card and lose 1 life. …",
+     "seat": 3
+    },
+    "count": 3,
+    "games": 1,
+    "perGame": 0.12,
+    "byBot": 3,
+    "undone": 0
+   },
+   {
+    "card": "Dispatch",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s5 m1261 t25 main",
+     "text": "exile that creature — Tap target creature. If you control three or more artifacts, exile that creature.",
+     "seat": 0
+    },
+    "count": 2,
+    "games": 2,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Eclipsed Realms",
+    "kind": "manual",
+    "reason": "enter: not automated",
+    "example": {
+     "key": "s4 m1147 t25 main",
+     "text": "As ~ enters, choose Elemental, Elf, Faerie, Giant, Goblin, Kithkin, Merfolk, or Treefolk.",
+     "seat": 3
+    },
+    "count": 2,
+    "games": 2,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Joshua, Phoenix's Dominant // Phoenix, Warden of Fire",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s14 m880 t19 main",
+     "text": "When ~ enters, discard up to two cards, then draw that many cards.",
+     "seat": 3
+    },
+    "count": 2,
+    "games": 2,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Windcrag Siege",
+    "kind": "manual",
+    "reason": "enter: not automated",
+    "example": {
+     "key": "s6 m403 t11 main",
+     "text": "As ~ enters, choose Mardu or Jeskai.",
+     "seat": 3
+    },
+    "count": 2,
+    "games": 2,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "(none)",
+    "kind": "refusal",
+    "reason": "declareBlockers: block",
+    "example": {
+     "key": "s5 m2095 t37 declareBlockers",
+     "text": "Captain Sisay can't be blocked except by 2 or more creatures.",
+     "seat": 3
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 0
+   },
+   {
+    "card": "Animate Dead",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s13 m503 t13 main",
+     "text": "It loses \"enchant creature card in a graveyard\" and gains \"enchant creature put onto the battlefield with this Aura.\" Return enchanted creature card to the bat…",
+     "seat": 3
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Astral Cornucopia",
+    "kind": "refusal",
+    "reason": "castSpell: cost",
+    "example": {
+     "key": "s1 m2149 t40 main",
+     "text": "Needs 12 mana, you can make 10.",
+     "seat": 3
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 0
+   },
+   {
+    "card": "Beast Within",
+    "kind": "manual",
+    "reason": "a static may change it: Lake of the Dead",
+    "example": {
+     "key": "s19 m768 t19 main",
+     "text": "Lake of the Dead: \"If ~ would enter, sacrifice a Swamp instead. If you do, put ~ onto the battlefield. If you don't, put it into its owner's graveyard.\" may ch…",
+     "seat": 1
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Betor, Ancestor's Voice",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s16 m1405 t30 end",
+     "text": "Put a number of +1/+1 counters on up to one other target creature you control equal to the amount of life you gained this turn — At the beginning of your end s…",
+     "seat": 0
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Bilbo, Retired Burglar",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s2 m1477 t30 main",
+     "text": "When ~ enters or leaves the battlefield, the Ring tempts you.",
+     "seat": 3
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Bloodchief Ascension",
+    "kind": "manual",
+    "reason": "a static may change it: Everflowing Chalice",
+    "example": {
+     "key": "s1 m1506 t29 end",
+     "text": "Everflowing Chalice: \"~ enters with a charge counter on it for each time it was kicked.\" may change this. Resolve by hand: At the beginning of each end step, i…",
+     "seat": 0
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Brokers Ascendancy",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s1 m2093 t38 end",
+     "text": "At the beginning of your end step, put a +1/+1 counter on each creature you control and a loyalty counter on each planeswalker you control.",
+     "seat": 3
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Cavalier of Thorns",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s7 m1330 t29 main",
+     "text": "Reveal the top five cards of your library — When ~ enters, reveal the top five cards of your library. Put a land card from among them onto the battlefield and …",
+     "seat": 2
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Chocobo Knights",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s11 m1322 t28 declareAttackers",
+     "text": "Whenever you attack, creatures you control with counters on them gain double strike until end of turn.",
+     "seat": 1
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Dance of the Manse",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s20 m1652 t35 main",
+     "text": "Return up to X target artifact and/or non-Aura enchantment cards each with mana value X or less from your graveyard to the battlefield — Return up to X target …",
+     "seat": 0
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Etali, Primal Conqueror // Etali, Primal Sickness",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s16 m1430 t31 main",
+     "text": "Each player exiles cards from the top of their library until they exile a nonland card — When ~ enters, each player exiles cards from the top of their library …",
+     "seat": 2
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Expel the Interlopers",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s15 m1405 t29 main",
+     "text": "Choose a number between 0 and 10 — Choose a number between 0 and 10. Destroy all creatures with power greater than or equal to the chosen number.",
+     "seat": 3
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Explore the Vastlands",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s17 m154 t5 main",
+     "text": "Each player looks at the top five cards of their library and may reveal a land card and/or an instant or sorcery card from among them — Each player looks at th…",
+     "seat": 1
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Goldspan Dragon",
+    "kind": "reminder",
+    "reason": "unreadable trigger (matched by its words)",
+    "example": {
+     "key": "s1 m1670 t32 declareAttackers",
+     "text": "Check whether this triggers (Goldspan Dragon attacked): Whenever ~ attacks or becomes the target of a spell, create a Treasure token.",
+     "seat": 2
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Hero of Bladehold",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s6 m1650 t35 declareAttackers",
+     "text": "Windcrag Siege: \"As ~ enters, choose Mardu or Jeskai.\n• Mardu — If a creature attacking causes a triggered ability of a permanent you control to trigger, that …",
+     "seat": 3
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 2,
+    "undone": 0
+   },
+   {
+    "card": "Inventors' Fair",
+    "kind": "manual",
+    "reason": "a static may change it: Leyline of Hope, Angel of Vitality",
+    "example": {
+     "key": "s22 m1188 t24 upkeep",
+     "text": "Leyline of Hope: \"If you would gain life, you gain that much life plus 1 instead.\"; Angel of Vitality: \"If you would gain life, you gain that much life plus 1 …",
+     "seat": 1
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 2,
+    "undone": 0
+   },
+   {
+    "card": "Kindred Dominance",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s25 m782 t20 main",
+     "text": "Choose a creature type — Choose a creature type. Destroy all creatures that aren't of the chosen type.",
+     "seat": 2
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Maralen, Fae Ascendant",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s10 m702 t17 main",
+     "text": "Whenever ~ or another Elf or Faerie you control enters, exile the top two cards of target opponent's library.",
+     "seat": 1
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Patron of the Vein",
+    "kind": "manual",
+    "reason": "a static may change it: Vampire Socialite, Everflowing Chalice",
+    "example": {
+     "key": "s1 m2075 t38 combatDamage",
+     "text": "Vampire Socialite: \"As long as an opponent lost life this turn, each other Vampire you control enters with an additional +1/+1 counter on it.\"; Everflowing Cha…",
+     "seat": 1
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Pest Infestation",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s13 m1531 t34 main",
+     "text": "Destroy up to X target artifacts and/or enchantments — Destroy up to X target artifacts and/or enchantments. Create twice X 1/1 black and green Pest creature t…",
+     "seat": 0
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 2,
+    "undone": 0
+   },
+   {
+    "card": "Pitiless Plunderer",
+    "kind": "manual",
+    "reason": "a static may change it: Chatterfang, Squirrel General",
+    "example": {
+     "key": "s13 m1772 t39 combatDamage",
+     "text": "Chatterfang, Squirrel General: \"If one or more tokens would be created under your control, those tokens plus that many 1/1 green Squirrel creature tokens are c…",
+     "seat": 0
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 2,
+    "undone": 0
+   },
+   {
+    "card": "Plan for All Outcomes",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s20 m1548 t33 main",
+     "text": "When ~ enters, the owner of up to one other target nonland permanent puts it on their choice of the top or bottom of their library.",
+     "seat": 2
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Prishe's Wanderings",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s15 m644 t16 main",
+     "text": "Search your library for a basic land card or Town card, put it onto the battlefield tapped, then shuffle — Search your library for a basic land card or Town ca…",
+     "seat": 0
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 2,
+    "undone": 0
+   },
+   {
+    "card": "Promise of Loyalty",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s11 m1458 t31 main",
+     "text": "Each player puts a vow counter on a creature they control and sacrifices the rest — Each player puts a vow counter on a creature they control and sacrifices th…",
+     "seat": 1
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Reshape",
+    "kind": "refusal",
+    "reason": "castSpell: cost",
+    "example": {
+     "key": "s18 m1946 t38 main",
+     "text": "Needs 6 mana, you can make 5.",
+     "seat": 3
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 0
+   },
+   {
+    "card": "Scavenger's Talent",
+    "kind": "manual",
+    "reason": "a static may change it: Chatterfang, Squirrel General",
+    "example": {
+     "key": "s13 m1768 t39 combatDamage",
+     "text": "Chatterfang, Squirrel General: \"If one or more tokens would be created under your control, those tokens plus that many 1/1 green Squirrel creature tokens are c…",
+     "seat": 0
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Scion of Calamity",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s18 m1245 t27 combatDamage",
+     "text": "Whenever ~ deals combat damage to a player, destroy target artifact or enchantment that player controls.",
+     "seat": 2
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 2,
+    "undone": 0
+   },
+   {
+    "card": "Scrap Trawler",
+    "kind": "reminder",
+    "reason": "unreadable trigger (matched by its words)",
+    "example": {
+     "key": "s22 m835 t18 main",
+     "text": "Check whether this triggers (Ragost, Deft Gastronaut of Ragost, Deft Gastronaut (2) left the battlefield): Whenever ~ dies or another artifact you control is p…",
+     "seat": 1
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Selfless Safewright",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s23 m1951 t36 main",
+     "text": "Choose a creature type — When ~ enters, choose a creature type. Other permanents you control of that type gain hexproof and indestructible until end of turn.",
+     "seat": 2
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Shanid, Sleepers' Scourge",
+    "kind": "reminder",
+    "reason": "unreadable trigger (matched by its words)",
+    "example": {
+     "key": "s5 m2070 t37 main",
+     "text": "Check whether this triggers (Jodah, the Unifier (3) cast Shanid, Sleepers' Scourge): Whenever you play a legendary land or cast a legendary spell, you draw a c…",
+     "seat": 2
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Smothering Tithe",
+    "kind": "manual",
+    "reason": "a static may change it: Everflowing Chalice",
+    "example": {
+     "key": "s1 m1527 t30 draw",
+     "text": "Everflowing Chalice: \"~ enters with a charge counter on it for each time it was kicked.\" may change this. Resolve by hand: Whenever an opponent draws a card, t…",
+     "seat": 2
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 2,
+    "undone": 0
+   },
+   {
+    "card": "Song of Eärendil",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s17 m1371 t31 main",
+     "text": "II — Create a Treasure token and a 2/2 blue Bird creature token with flying.",
+     "seat": 3
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 1,
+    "undone": 1
+   },
+   {
+    "card": "Talion, the Kindly Lord",
+    "kind": "reminder",
+    "reason": "unreadable trigger (matched by its words)",
+    "example": {
+     "key": "s25 m1408 t35 main",
+     "text": "Check whether this triggers (Voja, Jaws of the Conclave (1) cast Arwen, Weaver of Hope): Whenever an opponent casts a spell with mana value, power, or toughnes…",
+     "seat": 2
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Tempt with Bunnies",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s7 m1848 t40 main",
+     "text": "each opponent may draw a card and create a 1/1 white Rabbit creature token — Draw a card and create a 1/1 white Rabbit creature token. Then each opponent may d…",
+     "seat": 3
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 2,
+    "undone": 0
+   },
+   {
+    "card": "Thassa's Oracle",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s10 m1764 t37 main",
+     "text": "Look at the top X cards of your library — When ~ enters, look at the top X cards of your library, where X is your devotion to blue. Put up to one of them on to…",
+     "seat": 2
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Tireless Provisioner",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s15 m1764 t38 main",
+     "text": "Whenever a land you control enters, create a Food token or a Treasure token.",
+     "seat": 1
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Valley Floodcaller",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s3 m1589 t32 main",
+     "text": "Birds, Frogs, Otters, and Rats you control get +1/+1 until end of turn — Whenever you cast a noncreature spell, Birds, Frogs, Otters, and Rats you control get …",
+     "seat": 0
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Victimize",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s14 m1817 t34 main",
+     "text": "Choose two target creature cards in your graveyard — Choose two target creature cards in your graveyard. Sacrifice a creature. If you do, return the chosen car…",
+     "seat": 3
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Wan Shi Tong, Librarian",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s12 m926 t20 main",
+     "text": "Put X +1/+1 counters on him — When ~ enters, put X +1/+1 counters on him. Then draw half X cards, rounded down.",
+     "seat": 2
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Ward (Ghyrson Starn, Kelermorph)",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s23 m396 t10 main",
+     "text": "Counter Darksteel Mutation unless its controller pays {2}.",
+     "seat": 0
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Warstorm Surge",
+    "kind": "manual",
+    "reason": "a static may change it: Collective Inferno",
+    "example": {
+     "key": "s9 m1086 t26 main",
+     "text": "Collective Inferno: \"Double all damage that sources you control of the chosen type would deal.\" may change this. Resolve by hand: Whenever a creature you contr…",
+     "seat": 0
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Xyris, the Writhing Storm",
+    "kind": "reminder",
+    "reason": "condition false (the oracle says it did not trigger)",
+    "example": {
+     "key": "s22 m1761 t30 draw",
+     "text": "Check whether this triggers (Xyris, the Writhing Storm (4) drew): Whenever an opponent draws a card except the first one they draw in each of their draw steps,…",
+     "seat": 3
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Xyris, the Writhing Storm",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s22 m1793 t30 combatDamage",
+     "text": "Whenever ~ deals combat damage to a player, you and that player each draw that many cards.",
+     "seat": 3
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Zaxara, the Exemplary",
+    "kind": "reminder",
+    "reason": "unreadable trigger (matched by its words)",
+    "example": {
+     "key": "s20 m555 t14 main",
+     "text": "Check whether this triggers (Zaxara, the Exemplary (4) cast Zaxara, the Exemplary): Whenever you cast a spell with {X} in its mana cost, create a 0/0 green Hyd…",
+     "seat": 3
+    },
+    "count": 2,
+    "games": 1,
+    "perGame": 0.08,
+    "byBot": 0,
+    "undone": 2
+   },
+   {
+    "card": "Aragorn, King of Gondor",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s11 m1525 t32 declareAttackers",
+     "text": "creatures can't block this turn — Whenever ~ attacks, up to one target creature can't block this turn. If you're the monarch, creatures can't block this turn.",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Arcane Denial",
+    "kind": "manual",
+    "reason": "resolve: part not automated (a delayed triggered ability)",
+    "example": {
+     "key": "s4 m1172 t25 main",
+     "text": "Do by hand: a delayed triggered ability — Counter target spell. Its controller may draw up to two cards at the beginning of the next turn's upkeep. You draw a …",
+     "seat": 0
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Atraxa, Praetors' Voice",
+    "kind": "manual",
+    "reason": "a static may change it: Everflowing Chalice",
+    "example": {
+     "key": "s1 m1512 t29 end",
+     "text": "Everflowing Chalice: \"~ enters with a charge counter on it for each time it was kicked.\" may change this. Resolve by hand: At the beginning of your end step, p…",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Avatar Aang // Aang, Master of Elements",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s14 m1367 t26 main",
+     "text": "if you've done all four this turn, transform ~ — Whenever you waterbend, earthbend, firebend, or airbend, draw a card. Then if you've done all four this turn, …",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Bastion of Remembrance",
+    "kind": "manual",
+    "reason": "a static may change it: Chatterfang, Squirrel General",
+    "example": {
+     "key": "s8 m1522 t31 main",
+     "text": "Chatterfang, Squirrel General: \"If one or more tokens would be created under your control, those tokens plus that many 1/1 green Squirrel creature tokens are c…",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Battle of Hoover Dam",
+    "kind": "manual",
+    "reason": "enter: not automated",
+    "example": {
+     "key": "s12 m2119 t38 main",
+     "text": "As ~ enters, choose NCR or Legion.",
+     "seat": 1
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Beast Within",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s6 m1127 t26 main",
+     "text": "Windcrag Siege: \"As ~ enters, choose Mardu or Jeskai.\n• Mardu — If a creature attacking causes a triggered ability of a permanent you control to trigger, that …",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Big Score",
+    "kind": "manual",
+    "reason": "cost: not automated",
+    "example": {
+     "key": "s22 m1204 t24 main",
+     "text": "Discard a card",
+     "seat": 1
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Binding the Old Gods",
+    "kind": "manual",
+    "reason": "enter: not automated",
+    "example": {
+     "key": "s17 m1615 t35 main",
+     "text": "Chapter I: I — Destroy target nonland permanent an opponent controls.",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Binding the Old Gods",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s17 m1882 t39 main",
+     "text": "III — Creatures you control gain deathtouch until end of turn.",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Blightbelly Rat",
+    "kind": "manual",
+    "reason": "a static may change it: Vampire Socialite, Everflowing Chalice",
+    "example": {
+     "key": "s1 m2079 t38 combatDamage",
+     "text": "Vampire Socialite: \"As long as an opponent lost life this turn, each other Vampire you control enters with an additional +1/+1 counter on it.\"; Everflowing Cha…",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Bojuka Bog",
+    "kind": "manual",
+    "reason": "a static changes this trigger: Harmonic Prodigy",
+    "example": {
+     "key": "s10 m798 t19 main",
+     "text": "Harmonic Prodigy: \"If a triggered ability of a Shaman or another Wizard you control triggers, that ability triggers an additional time.\" — this may trigger an …",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Brainsurge",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s20 m1127 t25 main",
+     "text": "Draw four cards, then put two cards from your hand on top of your library in any order.",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Careful Study",
+    "kind": "manual",
+    "reason": "a static may change it: Putrid Imp",
+    "example": {
+     "key": "s7 m281 t8 main",
+     "text": "Putrid Imp: \"As long as there are seven or more cards in your graveyard, ~ gets +1/+1 and can't block.\" may change this. Resolve by hand: Draw two cards, then …",
+     "seat": 1
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Celes, Rune Knight",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s14 m1119 t23 main",
+     "text": "When ~ enters, discard any number of cards, then draw that many cards plus one.",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Champion of the Path",
+    "kind": "manual",
+    "reason": "cost: not automated",
+    "example": {
+     "key": "s7 m1807 t39 main",
+     "text": "behold an Elemental; exile it",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Chatter of the Squirrel",
+    "kind": "manual",
+    "reason": "a static may change it: Chatterfang, Squirrel General",
+    "example": {
+     "key": "s8 m1309 t26 main",
+     "text": "Chatterfang, Squirrel General: \"If one or more tokens would be created under your control, those tokens plus that many 1/1 green Squirrel creature tokens are c…",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Chrome Mox",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s12 m132 t4 main",
+     "text": "exile a nonartifact, nonland card from your hand — When ~ enters, you may exile a nonartifact, nonland card from your hand.",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Condescend",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s20 m1801 t37 main",
+     "text": "Counter target spell unless its controller pays {X} — Counter target spell unless its controller pays {X}. Scry 2.",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Contagion Engine",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s1 m1921 t36 main",
+     "text": "When ~ enters, put a -1/-1 counter on each creature target player controls.",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Counterspell",
+    "kind": "manual",
+    "reason": "a static may change it: Hexing Squelcher, Hexing Squelcher",
+    "example": {
+     "key": "s5 m1770 t32 main",
+     "text": "Hexing Squelcher: \"~ can't be countered.\"; Hexing Squelcher: \"Spells you control can't be countered.\" may change this. Resolve by hand: Counter target spell.",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Crop Rotation",
+    "kind": "manual",
+    "reason": "cost: not automated",
+    "example": {
+     "key": "s4 m88 t3 main",
+     "text": "Sacrifice a land",
+     "seat": 1
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Damn",
+    "kind": "manual",
+    "reason": "a static may change it: Everflowing Chalice",
+    "example": {
+     "key": "s1 m1594 t31 main",
+     "text": "Everflowing Chalice: \"~ enters with a charge counter on it for each time it was kicked.\" may change this. Resolve by hand: Destroy target creature. A creature …",
+     "seat": 1
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Deadly Dispute",
+    "kind": "manual",
+    "reason": "cost: not automated",
+    "example": {
+     "key": "s16 m1174 t27 main",
+     "text": "sacrifice an artifact or creature",
+     "seat": 1
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Demonic Tutor",
+    "kind": "manual",
+    "reason": "a static may change it: Everflowing Chalice",
+    "example": {
+     "key": "s1 m1722 t33 main",
+     "text": "Everflowing Chalice: \"~ enters with a charge counter on it for each time it was kicked.\" may change this. Resolve by hand: Search your library for a card, put …",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Diabolic Intent",
+    "kind": "manual",
+    "reason": "cost: not automated",
+    "example": {
+     "key": "s16 m1063 t25 main",
+     "text": "Sacrifice a creature",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Dragon's Hoard",
+    "kind": "manual",
+    "reason": "a static may change it: Vampire Socialite, Everflowing Chalice",
+    "example": {
+     "key": "s1 m1658 t32 main",
+     "text": "Vampire Socialite: \"As long as an opponent lost life this turn, each other Vampire you control enters with an additional +1/+1 counter on it.\"; Everflowing Cha…",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Earth-Cult Elemental",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s12 m990 t21 main",
+     "text": "When ~ enters, roll a d20.",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Edgar Markov",
+    "kind": "manual",
+    "reason": "a static may change it: Everflowing Chalice",
+    "example": {
+     "key": "s1 m1600 t31 main",
+     "text": "Everflowing Chalice: \"~ enters with a charge counter on it for each time it was kicked.\" may change this. Resolve by hand: Whenever you cast another Vampire sp…",
+     "seat": 1
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Elanor Gardner",
+    "kind": "manual",
+    "reason": "a static may change it: Chatterfang, Squirrel General",
+    "example": {
+     "key": "s13 m1809 t40 main",
+     "text": "Chatterfang, Squirrel General: \"If one or more tokens would be created under your control, those tokens plus that many 1/1 green Squirrel creature tokens are c…",
+     "seat": 0
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Esper Origins",
+    "kind": "manual",
+    "reason": "a static may change it: Lake of the Dead",
+    "example": {
+     "key": "s19 m1787 t39 main",
+     "text": "Lake of the Dead: \"If ~ would enter, sacrifice a Swamp instead. If you do, put ~ onto the battlefield. If you don't, put it into its owner's graveyard.\" may ch…",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Everflowing Chalice",
+    "kind": "manual",
+    "reason": "enter: not automated",
+    "example": {
+     "key": "s1 m1463 t29 main",
+     "text": "~ enters with a charge counter on it for each time it was kicked.",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Explore",
+    "kind": "manual",
+    "reason": "resolve: part not automated (an additional land play this turn)",
+    "example": {
+     "key": "s14 m1268 t25 main",
+     "text": "Do by hand: an additional land play this turn — You may play an additional land this turn. Draw a card.",
+     "seat": 1
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Exsanguinate",
+    "kind": "refusal",
+    "reason": "castSpell: cost",
+    "example": {
+     "key": "s19 m1695 t37 main",
+     "text": "Needs 9 mana, you can make 7.",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 0
+   },
+   {
+    "card": "Farseek",
+    "kind": "manual",
+    "reason": "a static may change it: Lake of the Dead",
+    "example": {
+     "key": "s19 m1448 t32 main",
+     "text": "Lake of the Dead: \"If ~ would enter, sacrifice a Swamp instead. If you do, put ~ onto the battlefield. If you don't, put it into its owner's graveyard.\" may ch…",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Fell the Mighty",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s13 m1223 t28 main",
+     "text": "Destroy all creatures with power greater than target creature's power.",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Finale of Devastation",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s12 m1390 t28 main",
+     "text": "Search your library and/or graveyard for a creature card with mana value X or less and put it onto the battlefield — Search your library and/or graveyard for a…",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Firebender Ascension",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s3 m1414 t29 main",
+     "text": "When ~ enters, create a 2/2 red Soldier creature token with firebending 1.",
+     "seat": 0
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Fumigate",
+    "kind": "manual",
+    "reason": "a static may change it: Leyline of Hope, Angel of Vitality",
+    "example": {
+     "key": "s22 m1473 t27 main",
+     "text": "Leyline of Hope: \"If you would gain life, you gain that much life plus 1 instead.\"; Angel of Vitality: \"If you would gain life, you gain that much life plus 1 …",
+     "seat": 0
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Gamble",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s2 m898 t20 main",
+     "text": "Search your library for a card, put that card into your hand, discard a card at random, then shuffle.",
+     "seat": 0
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Generous Gift",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s6 m575 t15 main",
+     "text": "Windcrag Siege: \"As ~ enters, choose Mardu or Jeskai.\n• Mardu — If a creature attacking causes a triggered ability of a permanent you control to trigger, that …",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Glissa Sunslayer",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s23 m2263 t40 firstStrikeDamage",
+     "text": "Remove up to three counters from target permanent — Whenever ~ deals combat damage to a player, choose one —\n• You draw a card and lose 1 life.\n• Destroy targe…",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Glistening Sphere",
+    "kind": "manual",
+    "reason": "a static may change it: Vampire Socialite, Everflowing Chalice",
+    "example": {
+     "key": "s1 m2036 t38 main",
+     "text": "Vampire Socialite: \"As long as an opponent lost life this turn, each other Vampire you control enters with an additional +1/+1 counter on it.\"; Everflowing Cha…",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Go-Shintai of Life's Origin",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s21 m1122 t26 main",
+     "text": "Windcrag Siege: \"As ~ enters, choose Mardu or Jeskai.\n• Mardu — If a creature attacking causes a triggered ability of a permanent you control to trigger, that …",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Goblin Grenade",
+    "kind": "manual",
+    "reason": "cost: not automated",
+    "example": {
+     "key": "s2 m1202 t25 main",
+     "text": "Sacrifice a Goblin",
+     "seat": 1
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Grapple with the Past",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s2 m1516 t31 main",
+     "text": "Mill three cards, then you may return a creature or land card from your graveyard to your hand. (To mill three cards, put the top three cards of your library i…",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Harrow",
+    "kind": "manual",
+    "reason": "cost: not automated",
+    "example": {
+     "key": "s24 m2093 t38 main",
+     "text": "Sacrifice a land",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Inspiring Call",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s20 m1603 t34 main",
+     "text": "Those creatures gain indestructible until end of turn — Draw a card for each creature you control with a +1/+1 counter on it. Those creatures gain indestructib…",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Isochron Scepter",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s18 m1759 t35 main",
+     "text": "exile an instant card with mana value 2 or less from your hand — When ~ enters, you may exile an instant card with mana value 2 or less from your hand.",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Jace, Multiverse Architect ability",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s20 m1818 t37 main",
+     "text": "Draw two cards, then put a card from your hand on the bottom of your library.",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Kaya's Ghostform",
+    "kind": "reminder",
+    "reason": "unreadable trigger (matched by its words)",
+    "example": {
+     "key": "s10 m1301 t28 combatDamage",
+     "text": "Check whether this triggers (Sidisi, Brood Tyrant of Muldrotha, the Gravetide (1) left the battlefield): When enchanted permanent dies or is put into exile, re…",
+     "seat": 0
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Liliana, Dreadhorde General ability",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s6 m1590 t34 main",
+     "text": "Windcrag Siege: \"As ~ enters, choose Mardu or Jeskai.\n• Mardu — If a creature attacking causes a triggered ability of a permanent you control to trigger, that …",
+     "seat": 0
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Locke, Treasure Hunter",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s14 m1842 t34 declareAttackers",
+     "text": "Until end of turn, you may cast a spell from among those cards — Whenever ~ attacks, each player mills a card. If a land card was milled this way, create a Tre…",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Luminous Broodmoth",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s14 m1876 t34 end",
+     "text": "Whenever a creature you control without flying dies, return it to the battlefield under its owner's control with a flying counter on it.",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Misleading Signpost",
+    "kind": "reminder",
+    "reason": "unreadable trigger (matched by its words)",
+    "example": {
+     "key": "s25 m289 t8 main",
+     "text": "Check whether this triggers (Misleading Signpost entered under Alela, Cunning Conqueror (3)'s control): When ~ enters during the declare attackers step, you ma…",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Mole Man, Moloid Master",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s15 m936 t21 main",
+     "text": "Whenever a land you control enters, create a 1/1 green Minion creature token named Moloid with \"Whenever this token attacks, you may mill a card.\"",
+     "seat": 1
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Negate",
+    "kind": "manual",
+    "reason": "a static may change it: Putrid Imp",
+    "example": {
+     "key": "s7 m1584 t34 main",
+     "text": "Putrid Imp: \"As long as there are seven or more cards in your graveyard, ~ gets +1/+1 and can't block.\" may change this. Resolve by hand: Counter target noncre…",
+     "seat": 0
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "New Blood",
+    "kind": "manual",
+    "reason": "cost: not automated",
+    "example": {
+     "key": "s1 m848 t19 main",
+     "text": "tap an untapped Vampire you control",
+     "seat": 1
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "New Blood",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s1 m853 t19 main",
+     "text": "Change the text of that creature by replacing all instances of one creature type with Vampire — Gain control of target creature. Change the text of that creatu…",
+     "seat": 1
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Orzhov Basilica",
+    "kind": "manual",
+    "reason": "a static may change it: Everflowing Chalice",
+    "example": {
+     "key": "s1 m1588 t31 main",
+     "text": "Everflowing Chalice: \"~ enters with a charge counter on it for each time it was kicked.\" may change this. Resolve by hand: When ~ enters, return a land you con…",
+     "seat": 1
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Patron of the Vein",
+    "kind": "manual",
+    "reason": "a static may change it: Everflowing Chalice",
+    "example": {
+     "key": "s1 m1991 t37 main",
+     "text": "Everflowing Chalice: \"~ enters with a charge counter on it for each time it was kicked.\" may change this. Resolve by hand: When ~ enters, destroy target creatu…",
+     "seat": 1
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Pest Infestation",
+    "kind": "refusal",
+    "reason": "castSpell: cost",
+    "example": {
+     "key": "s13 m1523 t34 main",
+     "text": "The mana can't be made in a usable order: some sources need mana first.",
+     "seat": 0
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 0
+   },
+   {
+    "card": "Phyresis Outbreak",
+    "kind": "manual",
+    "reason": "a static may change it: Vampire Socialite, Everflowing Chalice",
+    "example": {
+     "key": "s1 m2044 t38 main",
+     "text": "Vampire Socialite: \"As long as an opponent lost life this turn, each other Vampire you control enters with an additional +1/+1 counter on it.\"; Everflowing Cha…",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Pitiless Plunderer",
+    "kind": "manual",
+    "reason": "a static may change it: Chatterfang, Squirrel General, Peregrin Took",
+    "example": {
+     "key": "s13 m1688 t37 combatDamage",
+     "text": "Chatterfang, Squirrel General: \"If one or more tokens would be created under your control, those tokens plus that many 1/1 green Squirrel creature tokens are c…",
+     "seat": 0
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Repulsive Mutation",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s20 m747 t18 main",
+     "text": "counter up to one target spell unless its controller pays mana equal to the greatest power among creatures you control — Put X +1/+1 counters on target creatur…",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Rishkar's Expertise",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s22 m2087 t35 main",
+     "text": "cast a spell with mana value 5 or less from your hand without paying its mana cost — Draw cards equal to the greatest power among creatures you control. You ma…",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Satoru, the Infiltrator",
+    "kind": "reminder",
+    "reason": "unreadable trigger (matched by its words)",
+    "example": {
+     "key": "s7 m794 t19 main",
+     "text": "Check whether this triggers (Satoru, the Infiltrator entered under Yuriko, the Tiger's Shadow (1)'s control): Whenever ~ and/or one or more other nontoken crea…",
+     "seat": 0
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Scavenger's Talent",
+    "kind": "manual",
+    "reason": "a static may change it: Chatterfang, Squirrel General, Peregrin Took",
+    "example": {
+     "key": "s13 m1684 t37 combatDamage",
+     "text": "Chatterfang, Squirrel General: \"If one or more tokens would be created under your control, those tokens plus that many 1/1 green Squirrel creature tokens are c…",
+     "seat": 0
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Sevinne's Reclamation",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s15 m1784 t38 main",
+     "text": "copy ~ and may choose a new target for the copy — Return target permanent card with mana value 3 or less from your graveyard to the battlefield. If ~ was cast …",
+     "seat": 1
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Shriekmaw",
+    "kind": "manual",
+    "reason": "a static may change it: Putrid Imp",
+    "example": {
+     "key": "s7 m1522 t33 main",
+     "text": "Putrid Imp: \"As long as there are seven or more cards in your graveyard, ~ gets +1/+1 and can't block.\" may change this. Resolve by hand: When ~ enters, destro…",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Siege-Gang Lieutenant",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s21 m1362 t32 beginCombat",
+     "text": "Windcrag Siege: \"As ~ enters, choose Mardu or Jeskai.\n• Mardu — If a creature attacking causes a triggered ability of a permanent you control to trigger, that …",
+     "seat": 0
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Simic Ascendancy",
+    "kind": "manual",
+    "reason": "resolve: part not automated (a player wins or loses the game)",
+    "example": {
+     "key": "s4 m1660 t29 upkeep",
+     "text": "Do by hand: a player wins or loses the game — At the beginning of your upkeep, if ~ has twenty or more growth counters on it, you win the game.",
+     "seat": 0
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Slaughter the Strong",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s15 m1653 t35 main",
+     "text": "Each player chooses any number of creatures they control with total power 4 or less, then sacrifices all other creatures they control.",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Song of Eärendil",
+    "kind": "manual",
+    "reason": "enter: not automated",
+    "example": {
+     "key": "s17 m1178 t27 main",
+     "text": "Chapter I: I — Scry 2, then draw two cards.",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Song of Totentanz",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s21 m1168 t27 main",
+     "text": "Create X 1/1 black Rat creature tokens with \"This token can't block.\" Creatures you control gain haste until end of turn.",
+     "seat": 0
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Storm-Kiln Artist",
+    "kind": "manual",
+    "reason": "a static changes this trigger: Harmonic Prodigy",
+    "example": {
+     "key": "s10 m985 t23 main",
+     "text": "Harmonic Prodigy: \"If a triggered ability of a Shaman or another Wizard you control triggers, that ability triggers an additional time.\" — this may trigger an …",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Summon: Choco/Mog",
+    "kind": "manual",
+    "reason": "enter: not automated",
+    "example": {
+     "key": "s18 m1825 t36 main",
+     "text": "Chapter I: I, II, III, IV — Stampede! — Other creatures you control get +1/+0 until end of turn.",
+     "seat": 0
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Summon: Fenrir",
+    "kind": "manual",
+    "reason": "enter: not automated",
+    "example": {
+     "key": "s17 m570 t15 main",
+     "text": "Chapter I: I — Crescent Fang — Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Summon: Fenrir",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s17 m755 t19 main",
+     "text": "II — Heavenward Howl — When you next cast a creature spell this turn, that creature enters with an additional +1/+1 counter on it.",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Summon: G.F. Ifrit",
+    "kind": "manual",
+    "reason": "enter: not automated",
+    "example": {
+     "key": "s19 m1047 t24 main",
+     "text": "Chapter I: I, II — You may discard a card. If you do, draw a card.",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Summon: Shiva",
+    "kind": "manual",
+    "reason": "enter: not automated",
+    "example": {
+     "key": "s19 m1643 t36 main",
+     "text": "Chapter I: I, II — Heavenly Strike — Tap target creature an opponent controls. Put a stun counter on it.",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Summon: Shiva",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s19 m1771 t39 main",
+     "text": "I, II — Heavenly Strike — Tap target creature an opponent controls. Put a stun counter on it.",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Talion, the Kindly Lord",
+    "kind": "manual",
+    "reason": "enter: not automated",
+    "example": {
+     "key": "s25 m1379 t34 main",
+     "text": "As ~ enters, choose a number between 1 and 10.",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Terra, Magical Adept // Esper Terra",
+    "kind": "manual",
+    "reason": "a static may change it: Lake of the Dead",
+    "example": {
+     "key": "s19 m637 t16 main",
+     "text": "Lake of the Dead: \"If ~ would enter, sacrifice a Swamp instead. If you do, put ~ onto the battlefield. If you don't, put it into its owner's graveyard.\" may ch…",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Thassa's Oracle",
+    "kind": "manual",
+    "reason": "resolve: part not automated (a player wins or loses the game)",
+    "example": {
+     "key": "s10 m1767 t37 main",
+     "text": "Do by hand: a player wins or loses the game — When ~ enters, look at the top X cards of your library, where X is your devotion to blue. Put up to one of them o…",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "The Kami War",
+    "kind": "manual",
+    "reason": "enter: not automated",
+    "example": {
+     "key": "s17 m1888 t39 main",
+     "text": "Chapter I: I — Exile target nonland permanent an opponent controls.",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "The Mouth of Sauron",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s2 m835 t19 main",
+     "text": "amass Orcs X, where X is the number of instant and sorcery cards in that player's graveyard — When ~ enters, target player mills three cards. Then amass Orcs X…",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Thrummingbird",
+    "kind": "manual",
+    "reason": "a static may change it: Everflowing Chalice",
+    "example": {
+     "key": "s1 m1487 t29 combatDamage",
+     "text": "Everflowing Chalice: \"~ enters with a charge counter on it for each time it was kicked.\" may change this. Resolve by hand: Whenever ~ deals combat damage to a …",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Thunderherd Migration",
+    "kind": "manual",
+    "reason": "cost: not automated",
+    "example": {
+     "key": "s18 m402 t11 main",
+     "text": "reveal a Dinosaur card from your hand or pay {1}",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Tinybones, Bauble Burglar",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s5 m1784 t32 main",
+     "text": "Whenever an opponent discards a card, exile it from their graveyard with a stash counter on it.",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Titan of Industry",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s7 m1804 t39 main",
+     "text": "Put a shield counter on a creature you control — When ~ enters, choose two —\n• Destroy target artifact or enchantment.\n• Target player gains 5 life.\n• Create a…",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Toxic Deluge",
+    "kind": "manual",
+    "reason": "cost: not automated",
+    "example": {
+     "key": "s15 m955 t21 main",
+     "text": "pay X life",
+     "seat": 1
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Unexpected Windfall",
+    "kind": "manual",
+    "reason": "cost: not automated",
+    "example": {
+     "key": "s22 m923 t20 main",
+     "text": "Discard a card",
+     "seat": 1
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Untimely Malfunction",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s10 m994 t23 main",
+     "text": "One or two target creatures can't block this turn — Choose one —\n• Destroy target artifact.\n• Change the target of target spell or ability with a single target…",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Vampire Socialite",
+    "kind": "manual",
+    "reason": "a static may change it: Vampire Socialite, Everflowing Chalice",
+    "example": {
+     "key": "s1 m1611 t31 main",
+     "text": "Vampire Socialite: \"As long as an opponent lost life this turn, each other Vampire you control enters with an additional +1/+1 counter on it.\"; Everflowing Cha…",
+     "seat": 1
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Vraska, Betrayal's Sting ability",
+    "kind": "manual",
+    "reason": "a static may change it: Bloodletter of Aclazotz, Everflowing Chalice",
+    "example": {
+     "key": "s1 m2146 t40 main",
+     "text": "Bloodletter of Aclazotz: \"If an opponent would lose life during your turn, they lose twice that much life instead.\"; Everflowing Chalice: \"~ enters with a char…",
+     "seat": 3
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Wall of Stolen Identity",
+    "kind": "manual",
+    "reason": "enter: not automated",
+    "example": {
+     "key": "s13 m444 t12 main",
+     "text": "You may have ~ enter as a copy of any creature on the battlefield, except it's a Wall in addition to its other types and has defender. When you do, tap the cop…",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Ward (Miirym, Sentinel Wyrm)",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s8 m1140 t24 main",
+     "text": "Counter Infernal Grasp unless its controller pays {2}.",
+     "seat": 1
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Ward (Ygra, Eater of All)",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s13 m1417 t32 main",
+     "text": "Counter Path to Exile unless its controller pays the ward cost.",
+     "seat": 0
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Warping Wail",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s17 m478 t13 main",
+     "text": "Exile target creature with power or toughness 1 or less — Choose one —\n• Exile target creature with power or toughness 1 or less.\n• Counter target sorcery spel…",
+     "seat": 1
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 1,
+    "undone": 0
+   },
+   {
+    "card": "Waterbender's Restoration",
+    "kind": "manual",
+    "reason": "cost: not automated",
+    "example": {
+     "key": "s14 m1766 t33 main",
+     "text": "waterbend {X}",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Waterbender's Restoration",
+    "kind": "manual",
+    "reason": "resolve: not automated",
+    "example": {
+     "key": "s14 m1774 t33 main",
+     "text": "Exile X target creatures you control — Exile X target creatures you control. Return those cards to the battlefield under their owner's control at the beginning…",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   },
+   {
+    "card": "Waterbender's Restoration",
+    "kind": "manual",
+    "reason": "resolve: part not automated (a delayed triggered ability)",
+    "example": {
+     "key": "s14 m1775 t33 main",
+     "text": "Do by hand: a delayed triggered ability — Exile X target creatures you control. Return those cards to the battlefield under their owner's control at the beginn…",
+     "seat": 2
+    },
+    "count": 1,
+    "games": 1,
+    "perGame": 0.04,
+    "byBot": 0,
+    "undone": 1
+   }
+  ],
+  "cards": [
+   {
+    "card": "Trespasser's Curse",
+    "count": 72,
+    "perGame": 2.88,
+    "kinds": {
+     "reminder": 72
+    }
+   },
+   {
+    "card": "Orcish Bowmasters",
+    "count": 46,
+    "perGame": 1.84,
+    "kinds": {
+     "reminder": 46
+    }
+   },
+   {
+    "card": "Mindcrank",
+    "count": 45,
+    "perGame": 1.8,
+    "kinds": {
+     "manual": 45
+    }
+   },
+   {
+    "card": "Choco, Seeker of Paradise",
+    "count": 42,
+    "perGame": 1.68,
+    "kinds": {
+     "manual": 42
+    }
+   },
+   {
+    "card": "Flubs, the Fool",
+    "count": 41,
+    "perGame": 1.64,
+    "kinds": {
+     "reminder": 41
+    }
+   },
+   {
+    "card": "Celebr-8000",
+    "count": 30,
+    "perGame": 1.2,
+    "kinds": {
+     "manual": 30
+    }
+   },
+   {
+    "card": "Mangara, the Diplomat",
+    "count": 29,
+    "perGame": 1.16,
+    "kinds": {
+     "reminder": 29
+    }
+   },
+   {
+    "card": "High Perfect Morcant",
+    "count": 26,
+    "perGame": 1.04,
+    "kinds": {
+     "manual": 26
+    }
+   },
+   {
+    "card": "Braids, Arisen Nightmare",
+    "count": 24,
+    "perGame": 0.96,
+    "kinds": {
+     "manual": 24
+    }
+   },
+   {
+    "card": "Killian, Decisive Mentor",
+    "count": 22,
+    "perGame": 0.88,
+    "kinds": {
+     "reminder": 22
+    }
+   },
+   {
+    "card": "Meren of Clan Nel Toth",
+    "count": 20,
+    "perGame": 0.8,
+    "kinds": {
+     "manual": 20
+    }
+   },
+   {
+    "card": "Nelly Borca, Impulsive Accuser",
+    "count": 18,
+    "perGame": 0.72,
+    "kinds": {
+     "reminder": 12,
+     "manual": 6
+    }
+   },
+   {
+    "card": "Silent Hallcreeper",
+    "count": 18,
+    "perGame": 0.72,
+    "kinds": {
+     "manual": 18
+    }
+   },
+   {
+    "card": "Authority of the Consuls",
+    "count": 17,
+    "perGame": 0.68,
+    "kinds": {
+     "manual": 17
+    }
+   },
+   {
+    "card": "Jin Sakai, Ghost of Tsushima",
+    "count": 16,
+    "perGame": 0.64,
+    "kinds": {
+     "manual": 16
+    }
+   },
+   {
+    "card": "Ophiomancer",
+    "count": 15,
+    "perGame": 0.6,
+    "kinds": {
+     "manual": 15
+    }
+   },
+   {
+    "card": "Tidus, Yuna's Guardian",
+    "count": 14,
+    "perGame": 0.56,
+    "kinds": {
+     "manual": 4,
+     "reminder": 10
+    }
+   },
+   {
+    "card": "Tyvar the Bellicose",
+    "count": 14,
+    "perGame": 0.56,
+    "kinds": {
+     "manual": 14
+    }
+   },
+   {
+    "card": "Valgavoth, Harrower of Souls",
+    "count": 14,
+    "perGame": 0.56,
+    "kinds": {
+     "reminder": 14
+    }
+   },
+   {
+    "card": "Font of Mythos",
+    "count": 13,
+    "perGame": 0.52,
+    "kinds": {
+     "manual": 13
+    }
+   },
+   {
+    "card": "Kuja, Genome Sorcerer // Trance Kuja, Fate Defied",
+    "count": 13,
+    "perGame": 0.52,
+    "kinds": {
+     "manual": 13
+    }
+   },
+   {
+    "card": "Kutzil, Malamet Exemplar",
+    "count": 13,
+    "perGame": 0.52,
+    "kinds": {
+     "reminder": 13
+    }
+   },
+   {
+    "card": "Xyris, the Writhing Storm",
+    "count": 13,
+    "perGame": 0.52,
+    "kinds": {
+     "reminder": 11,
+     "manual": 2
+    }
+   },
+   {
+    "card": "Caesar, Legion's Emperor",
+    "count": 12,
+    "perGame": 0.48,
+    "kinds": {
+     "manual": 12
+    }
+   },
+   {
+    "card": "Springheart Nantuko",
+    "count": 10,
+    "perGame": 0.4,
+    "kinds": {
+     "manual": 10
+    }
+   },
+   {
+    "card": "(none)",
+    "count": 9,
+    "perGame": 0.36,
+    "kinds": {
+     "refusal": 9
+    }
+   },
+   {
+    "card": "Black Market Connections",
+    "count": 9,
+    "perGame": 0.36,
+    "kinds": {
+     "manual": 9
+    }
+   },
+   {
+    "card": "Jodah, the Unifier",
+    "count": 9,
+    "perGame": 0.36,
+    "kinds": {
+     "manual": 9
+    }
+   },
+   {
+    "card": "Monument to Endurance",
+    "count": 9,
+    "perGame": 0.36,
+    "kinds": {
+     "manual": 9
+    }
+   },
+   {
+    "card": "Rosie Cotton of South Lane",
+    "count": 9,
+    "perGame": 0.36,
+    "kinds": {
+     "reminder": 9
+    }
+   },
+   {
+    "card": "Sauron, the Dark Lord",
+    "count": 9,
+    "perGame": 0.36,
+    "kinds": {
+     "manual": 9
+    }
+   },
+   {
+    "card": "The Thirteenth Doctor",
+    "count": 9,
+    "perGame": 0.36,
+    "kinds": {
+     "manual": 9
+    }
+   },
+   {
+    "card": "Cosmos Elixir",
+    "count": 8,
+    "perGame": 0.32,
+    "kinds": {
+     "manual": 8
+    }
+   },
+   {
+    "card": "Fallen Shinobi",
+    "count": 8,
+    "perGame": 0.32,
+    "kinds": {
+     "manual": 8
+    }
+   },
+   {
+    "card": "Ichormoon Gauntlet",
+    "count": 8,
+    "perGame": 0.32,
+    "kinds": {
+     "manual": 8
+    }
+   },
+   {
+    "card": "Kinnan, Bonder Prodigy",
+    "count": 8,
+    "perGame": 0.32,
+    "kinds": {
+     "reminder": 8
+    }
+   },
+   {
+    "card": "Six-Sided Die",
+    "count": 8,
+    "perGame": 0.32,
+    "kinds": {
+     "manual": 8
+    }
+   },
+   {
+    "card": "Twins of Discord",
+    "count": 8,
+    "perGame": 0.32,
+    "kinds": {
+     "manual": 8
+    }
+   },
+   {
+    "card": "Urza, Lord High Artificer",
+    "count": 8,
+    "perGame": 0.32,
+    "kinds": {
+     "manual": 8
+    }
+   },
+   {
+    "card": "Zuko, Firebending Master",
+    "count": 8,
+    "perGame": 0.32,
+    "kinds": {
+     "reminder": 8
+    }
+   },
+   {
+    "card": "Descendants' Path",
+    "count": 7,
+    "perGame": 0.28,
+    "kinds": {
+     "manual": 7
+    }
+   },
+   {
+    "card": "Fire Lord Azula",
+    "count": 7,
+    "perGame": 0.28,
+    "kinds": {
+     "reminder": 7
+    }
+   },
+   {
+    "card": "Hakbal of the Surging Soul",
+    "count": 7,
+    "perGame": 0.28,
+    "kinds": {
+     "manual": 7
+    }
+   },
+   {
+    "card": "Hanweir Garrison",
+    "count": 7,
+    "perGame": 0.28,
+    "kinds": {
+     "manual": 7
+    }
+   },
+   {
+    "card": "Ulalek, Fused Atrocity",
+    "count": 7,
+    "perGame": 0.28,
+    "kinds": {
+     "manual": 7
+    }
+   },
+   {
+    "card": "Akroma's Will",
+    "count": 6,
+    "perGame": 0.24,
+    "kinds": {
+     "manual": 6
+    }
+   },
+   {
+    "card": "Chaos Warp",
+    "count": 6,
+    "perGame": 0.24,
+    "kinds": {
+     "manual": 6
+    }
+   },
+   {
+    "card": "Edgar Markov",
+    "count": 6,
+    "perGame": 0.24,
+    "kinds": {
+     "manual": 6
+    }
+   },
+   {
+    "card": "Flux Channeler",
+    "count": 6,
+    "perGame": 0.24,
+    "kinds": {
+     "manual": 6
+    }
+   },
+   {
+    "card": "Gishath, Sun's Avatar",
+    "count": 6,
+    "perGame": 0.24,
+    "kinds": {
+     "manual": 6
+    }
+   },
+   {
+    "card": "Pantlaza, Sun-Favored",
+    "count": 6,
+    "perGame": 0.24,
+    "kinds": {
+     "manual": 6
+    }
+   },
+   {
+    "card": "Scute Swarm",
+    "count": 6,
+    "perGame": 0.24,
+    "kinds": {
+     "manual": 6
+    }
+   },
+   {
+    "card": "Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel",
+    "count": 6,
+    "perGame": 0.24,
+    "kinds": {
+     "manual": 6
+    }
+   },
+   {
+    "card": "Smothering Tithe",
+    "count": 6,
+    "perGame": 0.24,
+    "kinds": {
+     "manual": 6
+    }
+   },
+   {
+    "card": "Teferi, Time Raveler ability",
+    "count": 6,
+    "perGame": 0.24,
+    "kinds": {
+     "manual": 6
+    }
+   },
+   {
+    "card": "Urza's Saga",
+    "count": 6,
+    "perGame": 0.24,
+    "kinds": {
+     "manual": 6
+    }
+   },
+   {
+    "card": "Atraxa, Praetors' Voice",
+    "count": 5,
+    "perGame": 0.2,
+    "kinds": {
+     "manual": 5
+    }
+   },
+   {
+    "card": "Chulane, Teller of Tales",
+    "count": 5,
+    "perGame": 0.2,
+    "kinds": {
+     "manual": 5
+    }
+   },
+   {
+    "card": "Omnath, Locus of Creation",
+    "count": 5,
+    "perGame": 0.2,
+    "kinds": {
+     "manual": 5
+    }
+   },
+   {
+    "card": "Sylvan Offering",
+    "count": 5,
+    "perGame": 0.2,
+    "kinds": {
+     "refusal": 5
+    }
+   },
+   {
+    "card": "Teval, the Balanced Scale",
+    "count": 5,
+    "perGame": 0.2,
+    "kinds": {
+     "manual": 5
+    }
+   },
+   {
+    "card": "The Wise Mothman",
+    "count": 5,
+    "perGame": 0.2,
+    "kinds": {
+     "manual": 5
+    }
+   },
+   {
+    "card": "Dreadhorde Invasion",
+    "count": 4,
+    "perGame": 0.16,
+    "kinds": {
+     "manual": 4
+    }
+   },
+   {
+    "card": "Garnet, Princess of Alexandria",
+    "count": 4,
+    "perGame": 0.16,
+    "kinds": {
+     "manual": 4
+    }
+   },
+   {
+    "card": "Gisela, the Broken Blade",
+    "count": 4,
+    "perGame": 0.16,
+    "kinds": {
+     "manual": 4
+    }
+   },
+   {
+    "card": "Impact Tremors",
+    "count": 4,
+    "perGame": 0.16,
+    "kinds": {
+     "manual": 4
+    }
+   },
+   {
+    "card": "Jace, Multiverse Architect",
+    "count": 4,
+    "perGame": 0.16,
+    "kinds": {
+     "reminder": 4
+    }
+   },
+   {
+    "card": "Kaalia of the Vast",
+    "count": 4,
+    "perGame": 0.16,
+    "kinds": {
+     "manual": 4
+    }
+   },
+   {
+    "card": "Kotis, the Fangkeeper",
+    "count": 4,
+    "perGame": 0.16,
+    "kinds": {
+     "manual": 4
+    }
+   },
+   {
+    "card": "Lotho, Corrupt Shirriff",
+    "count": 4,
+    "perGame": 0.16,
+    "kinds": {
+     "manual": 4
+    }
+   },
+   {
+    "card": "Moraug, Fury of Akoum",
+    "count": 4,
+    "perGame": 0.16,
+    "kinds": {
+     "manual": 4
+    }
+   },
+   {
+    "card": "Norman Osborn // Green Goblin",
+    "count": 4,
+    "perGame": 0.16,
+    "kinds": {
+     "manual": 4
+    }
+   },
+   {
+    "card": "Owlin Spiralmancer",
+    "count": 4,
+    "perGame": 0.16,
+    "kinds": {
+     "reminder": 4
+    }
+   },
+   {
+    "card": "Ripples of Potential",
+    "count": 4,
+    "perGame": 0.16,
+    "kinds": {
+     "manual": 4
+    }
+   },
+   {
+    "card": "Summon: G.F. Ifrit",
+    "count": 4,
+    "perGame": 0.16,
+    "kinds": {
+     "manual": 4
+    }
+   },
+   {
+    "card": "Tawnos, the Toymaker",
+    "count": 4,
+    "perGame": 0.16,
+    "kinds": {
+     "manual": 4
+    }
+   },
+   {
+    "card": "Teferi's Protection",
+    "count": 4,
+    "perGame": 0.16,
+    "kinds": {
+     "manual": 4
+    }
+   },
+   {
+    "card": "Thrummingbird",
+    "count": 4,
+    "perGame": 0.16,
+    "kinds": {
+     "manual": 4
+    }
+   },
+   {
+    "card": "Vraska, Betrayal's Sting ability",
+    "count": 4,
+    "perGame": 0.16,
+    "kinds": {
+     "manual": 4
+    }
+   },
+   {
+    "card": "Will of the Jeskai",
+    "count": 4,
+    "perGame": 0.16,
+    "kinds": {
+     "manual": 4
+    }
+   },
+   {
+    "card": "Beast Within",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "Brainstorm",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "Captain N'ghathrod",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "City of Brass",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "Cloud's Limit Break",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "Clown Car",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "Comeuppance",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "Expressive Iteration",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "Feed the Swarm",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "Hope Estheim",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "Jace, Reality Sculptor ability",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "Kefka, Court Mage // Kefka, Ruler of Ruin",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "Kimahri, Valiant Guardian",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "Malcolm, Alluring Scoundrel",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "Patron of the Vein",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "Pest Infestation",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "refusal": 1,
+     "manual": 2
+    }
+   },
+   {
+    "card": "Pitiless Plunderer",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "Ragavan, Nimble Pilferer",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "Scavenger's Talent",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "Sinister Gnarlbark",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "Song of Eärendil",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "Talion, the Kindly Lord",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 1,
+     "reminder": 2
+    }
+   },
+   {
+    "card": "Thassa's Oracle",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "The Ur-Dragon",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "Thickest in the Thicket",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "Ugin, Eye of the Storms",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "Valley Rotcaller",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "Village Rites",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "Waterbender's Restoration",
+    "count": 3,
+    "perGame": 0.12,
+    "kinds": {
+     "manual": 3
+    }
+   },
+   {
+    "card": "Animate Dead",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Astral Cornucopia",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "refusal": 2
+    }
+   },
+   {
+    "card": "Betor, Ancestor's Voice",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Bilbo, Retired Burglar",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Binding the Old Gods",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Bloodchief Ascension",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Brokers Ascendancy",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Cavalier of Thorns",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Chocobo Knights",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Dance of the Manse",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Dispatch",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Eclipsed Realms",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Etali, Primal Conqueror // Etali, Primal Sickness",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Expel the Interlopers",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Explore the Vastlands",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Goldspan Dragon",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "reminder": 2
+    }
+   },
+   {
+    "card": "Hero of Bladehold",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Inventors' Fair",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Joshua, Phoenix's Dominant // Phoenix, Warden of Fire",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Kindred Dominance",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Maralen, Fae Ascendant",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "New Blood",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Plan for All Outcomes",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Prishe's Wanderings",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Promise of Loyalty",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Reshape",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "refusal": 2
+    }
+   },
+   {
+    "card": "Scion of Calamity",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Scrap Trawler",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "reminder": 2
+    }
+   },
+   {
+    "card": "Selfless Safewright",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Shanid, Sleepers' Scourge",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "reminder": 2
+    }
+   },
+   {
+    "card": "Summon: Fenrir",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Summon: Shiva",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Tempt with Bunnies",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Tireless Provisioner",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Valley Floodcaller",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Victimize",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Wan Shi Tong, Librarian",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Ward (Ghyrson Starn, Kelermorph)",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Warstorm Surge",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Windcrag Siege",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "manual": 2
+    }
+   },
+   {
+    "card": "Zaxara, the Exemplary",
+    "count": 2,
+    "perGame": 0.08,
+    "kinds": {
+     "reminder": 2
+    }
+   },
+   {
+    "card": "Aragorn, King of Gondor",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Arcane Denial",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Avatar Aang // Aang, Master of Elements",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Bastion of Remembrance",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Battle of Hoover Dam",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Big Score",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Blightbelly Rat",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Bojuka Bog",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Brainsurge",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Careful Study",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Celes, Rune Knight",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Champion of the Path",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Chatter of the Squirrel",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Chrome Mox",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Condescend",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Contagion Engine",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Counterspell",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Crop Rotation",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Damn",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Deadly Dispute",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Demonic Tutor",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Diabolic Intent",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Dragon's Hoard",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Earth-Cult Elemental",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Elanor Gardner",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Esper Origins",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Everflowing Chalice",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Explore",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Exsanguinate",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "refusal": 1
+    }
+   },
+   {
+    "card": "Farseek",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Fell the Mighty",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Finale of Devastation",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Firebender Ascension",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Fumigate",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Gamble",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Generous Gift",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Glissa Sunslayer",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Glistening Sphere",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Go-Shintai of Life's Origin",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Goblin Grenade",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Grapple with the Past",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Harrow",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Inspiring Call",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Isochron Scepter",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Jace, Multiverse Architect ability",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Kaya's Ghostform",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "reminder": 1
+    }
+   },
+   {
+    "card": "Liliana, Dreadhorde General ability",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Locke, Treasure Hunter",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Luminous Broodmoth",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Misleading Signpost",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "reminder": 1
+    }
+   },
+   {
+    "card": "Mole Man, Moloid Master",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Negate",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Orzhov Basilica",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Phyresis Outbreak",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Repulsive Mutation",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Rishkar's Expertise",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Satoru, the Infiltrator",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "reminder": 1
+    }
+   },
+   {
+    "card": "Sevinne's Reclamation",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Shriekmaw",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Siege-Gang Lieutenant",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Simic Ascendancy",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Slaughter the Strong",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Song of Totentanz",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Storm-Kiln Artist",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Summon: Choco/Mog",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Terra, Magical Adept // Esper Terra",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "The Kami War",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "The Mouth of Sauron",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Thunderherd Migration",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Tinybones, Bauble Burglar",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Titan of Industry",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Toxic Deluge",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Unexpected Windfall",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Untimely Malfunction",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Vampire Socialite",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Wall of Stolen Identity",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Ward (Miirym, Sentinel Wyrm)",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Ward (Ygra, Eater of All)",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   },
+   {
+    "card": "Warping Wail",
+    "count": 1,
+    "perGame": 0.04,
+    "kinds": {
+     "manual": 1
+    }
+   }
+  ],
+  "violations": [
+   {
+    "kind": "sba-not-fixpoint",
+    "card": "",
+    "seed": 10,
+    "move": 1872,
+    "turn": 39,
+    "step": "combatDamage",
+    "detail": "destroy (CR 704.5g)",
+    "count": 2
+   },
+   {
+    "kind": "control-changed",
+    "card": "Morophon, the Boundless",
+    "seed": 1,
+    "move": 853,
+    "turn": 19,
+    "step": "main",
+    "detail": "Morophon, the Boundless (id 2104) went from seat 2 to seat 1",
+    "count": 1
+   }
+  ]
+ }
+}
